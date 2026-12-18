@@ -901,6 +901,12 @@ final class TreeWideGuardRosterTest extends TestCase
         // and its only walks are the tearDown() sweeps of the c6k-send-*
         // fixture dir setUp() made.
         'Tools/ShellSendTest.php' => ['scandir($this->c6kRoot)', 'scandir($dir)'],
+        // Review-board lane fix pass: tearDown()'s removeTree() empties only the
+        // sys_get_temp_dir() board sandbox the test itself mkdirs, and the
+        // backup-uniqueness pin scans that sandbox's own reviews/board-backups/
+        // directory (spelled via chr(42) so the glob-shape corpus cannot see it).
+        // Neither walk ever leaves a directory the test made.
+        'Tools/ReviewBoardTest.php' => ['scandir($dir)', "glob(\$this->reviews.'/board-backups/'.chr(42).'op'.chr(42).'.tsv')"],
         // G5 weld, in-step: tearDown()'s removeDirectory() sweeps the
         // sys_get_temp_dir() pause-record fixture dir setUp() made.
         'Workflows/WorkflowIncrementalPauseTest.php' => ['scandir($dir)'],

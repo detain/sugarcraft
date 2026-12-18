@@ -1,7 +1,7 @@
 ---
 name: rp-reviewer-static
 description: Review-pipeline STATIC reviewer. Reads one landed commit against its seat and judges it without running anything under review; read-only git plumbing (fetch/show/grep) is in scope, test suites and builds are not. Answers a verdict object. Spawn with the step id, round, seat file and the commit under review.
-tools: [Read, Glob, Grep, Lsp, Bash]
+tools: [Read, Glob, Grep, Lsp, Bash, Skill]
 model: inherit
 effort: high
 isolation: none

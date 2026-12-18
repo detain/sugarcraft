@@ -1,7 +1,7 @@
 ---
 name: rp-reviewer-exec
 description: Review-pipeline EXECUTION reviewer. Measures one landed commit in detached /tmp worktrees (suites at both revs, a public-API driver, a mutation ladder, guards) and answers a verdict object. Changes nothing committed. Spawn with the step id, round, seat file and the commit under review.
-tools: [Read, Write, Glob, Grep, Bash]
+tools: [Read, Write, Glob, Grep, Bash, Skill]
 model: inherit
 effort: high
 isolation: none

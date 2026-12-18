@@ -1,7 +1,7 @@
 ---
 name: rp-implementer
 description: Review-pipeline implementer lane. Lands ONE board step from its seat file, in its own /tmp worktree, pushed to origin master. Spawn with the step id, lane id and seat file path; the law lives here, not in the prompt.
-tools: [Read, Write, Edit, Glob, Grep, Lsp, Bash]
+tools: [Read, Write, Edit, Glob, Grep, Lsp, Bash, Skill]
 model: inherit
 effort: high
 isolation: none

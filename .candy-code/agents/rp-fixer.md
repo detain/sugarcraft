@@ -1,7 +1,7 @@
 ---
 name: rp-fixer
 description: Review-pipeline fixer lane. Cures exactly the findings in an adjudicated cure order as ONE new commit on top of origin master, in its own /tmp worktree. Spawn with the step id, lane id, seat file, landing sha and the cure order.
-tools: [Read, Write, Edit, Glob, Grep, Lsp, Bash]
+tools: [Read, Write, Edit, Glob, Grep, Lsp, Bash, Skill]
 model: inherit
 effort: high
 isolation: none

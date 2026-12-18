@@ -648,7 +648,14 @@ final class AgentManagerWiringTest extends TestCase
         // that the merge replaced the prompt and nothing else.
         $this->assertSame(Isolation::Worktree, $reviewer->isolation);
         $this->assertSame('green', $reviewer->color);
-        $this->assertSame('sonnet', $reviewer->model);
+        // The roster this method builds carries the CLI's -m override, which masks
+        // the frontmatter value; the model the shipped bundle actually declares is
+        // only visible by reading the file itself. That declared value belongs to
+        // the same proof as the two lines above: the merge replaced the prompt and
+        // left the frontmatter intact.
+        $reviewerFrontmatter = (string) file_get_contents(\dirname(__DIR__, 3) . '/.candy-code/agents/reviewer.md');
+        $this->assertMatchesRegularExpression('/^model: inherit$/m', $reviewerFrontmatter);
+        $this->assertSame('m', $reviewer->model);
     }
 
     /**

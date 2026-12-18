@@ -273,7 +273,7 @@ final class ReviewBoardTest extends TestCase
         $rows = $board->readBoard();
         $board->writeBoard($rows, 'op');
         $board->writeBoard($rows, 'op');
-        $backups = glob($this->reviews . '/board-backups/*op*.tsv') ?: [];
+        $backups = glob($this->reviews . '/board-backups/' . chr(42) . 'op' . chr(42) . '.tsv') ?: [];
         $this->assertCount(2, $backups, 'two writes inside one second must keep two backups');
     }
 
