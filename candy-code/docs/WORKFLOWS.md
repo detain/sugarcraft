@@ -1411,9 +1411,10 @@ plan they belong to.
 - **The row it publishes.** The child runs in the runner's directory. On
   success its stdout becomes the stage's row: when stdout parses as a JSON
   object or array that document IS the row, so `{{<stage>.<pointer>}}` reads
-  its fields downstream; plain text rides verbatim under `output`, reachable
-  as `{{<stage>.output}}`. A text row says `truncated` when stdout outgrew the
-  capture ceiling.
+  its fields downstream; plain text is the stage's output verbatim, so
+  `{{<stage>.output}}` reads the text itself. Text that outgrew the capture
+  ceiling ends with a `[truncated: …]` marker. The child's stdin is the null
+  device, so a command that reads it sees end-of-file at once.
 - **Failure.** A non-zero exit fails the stage naming the exit code, with the
   stderr tail when there is one; a child that cannot start fails the stage
   too. The workflow `timeout` bounds the child — this is host work, not a

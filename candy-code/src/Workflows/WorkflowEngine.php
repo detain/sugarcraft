@@ -6363,7 +6363,10 @@ final class WorkflowEngine implements WorkflowEngineInterface
         }
 
         $pipes = [];
-        $process = @proc_open($argv, [1 => ['pipe', 'w'], 2 => ['pipe', 'r']], $pipes, getcwd());
+        // stdin is /dev/null so a command that reads it sees EOF instead of
+        // stealing the host's terminal; both output pipes are the child's
+        // WRITE ends ('w'), so the parent holds their read ends.
+        $process = @proc_open($argv, [0 => ['file', PHP_OS_FAMILY === 'Windows' ? 'NUL' : '/dev/null', 'r'], 1 => ['pipe', 'w'], 2 => ['pipe', 'w']], $pipes, getcwd());
         if (!\is_resource($process)) {
             return new StageResult(
                 stageName: $name,
@@ -6405,9 +6408,12 @@ final class WorkflowEngine implements WorkflowEngineInterface
             }
 
             foreach ($read as $pipe) {
-                $chunk = fread($pipe, 8192);
+                $chunk = @fread($pipe, 8192);
                 if ($chunk === false || $chunk === '') {
-                    if (feof($pipe)) {
+                    // A read error is terminal too: stream_select keeps
+                    // reporting a broken pipe ready, and skipping it without
+                    // closing would spin this loop forever.
+                    if ($chunk === false || feof($pipe)) {
                         foreach ($open as $slot => $candidate) {
                             if ($candidate === $pipe) {
                                 fclose($candidate);
@@ -6449,9 +6455,13 @@ final class WorkflowEngine implements WorkflowEngineInterface
 
         $out = trim($stdout);
         $decoded = json_decode($out, true);
-        $document = \is_array($decoded)
+        // A JSON document IS the typed row; plain text is the stage's output
+        // verbatim, so `{{<stage>.output}}` reads the text itself rather than
+        // a wrapper object.
+        $typed = \is_array($decoded);
+        $document = $typed || !$stdoutTruncated
             ? $out
-            : self::compactJson(['output' => $out] + ($stdoutTruncated ? ['truncated' => true] : []));
+            : $out . "\n[truncated: stdout exceeded " . self::COMMAND_OUTPUT_MAX_BYTES . ' bytes]';
 
         $completedAt = new \DateTimeImmutable();
         $agent = new AgentResult(
@@ -6465,7 +6475,7 @@ final class WorkflowEngine implements WorkflowEngineInterface
         $dispatched[] = [
             'key' => self::resultKey(null, $name),
             'result' => $agent,
-            'schema' => true,
+            'schema' => $typed,
         ];
 
         if ($timedOut) {

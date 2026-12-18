@@ -136,6 +136,55 @@ final class WorkflowCommandStageTest extends TestCase
         self::assertSame([], $this->prompts, 'a failed command still never books a model');
     }
 
+    /**
+     * The child's stderr is a pipe the runner READS: opened the other way
+     * round, every read failed with a bad descriptor that select kept
+     * reporting ready, and the stage spun at full CPU forever. The workflow
+     * timeout bounds this test, so a regression fails here instead of hanging.
+     */
+    public function testStderrIsReadBackIntoTheFailureAndNeverSpinsTheRunner(): void
+    {
+        $registry = new WorkflowRegistry($this->tempDir . '/workflows');
+        $registry->register($registry->fromYamlString(
+            "name: cmdstderr\n"
+            . "description: stderr reaches the failure sentence\n"
+            . "config: {timeout: 20}\n"
+            . "stages:\n"
+            . "  - name: noisy\n"
+            . "    type: command\n"
+            . "    command: [/bin/sh, -c, 'echo out-line; echo boom-on-stderr >&2; exit 3']\n",
+            'cmdstderr',
+        ));
+
+        $run = $this->commandEngine($registry)->run('cmdstderr');
+
+        self::assertSame(WorkflowStatus::Failed, $run->status);
+        $error = (string) $run->stageResults[0]->error;
+        self::assertStringContainsString('exited with code 3', $error);
+        self::assertStringContainsString('boom-on-stderr', $error, 'the stderr tail was read, not lost to a broken pipe');
+        self::assertStringNotContainsString('wall-clock', $error, 'the reader finished on EOF, not on the deadline');
+    }
+
+    public function testTheChildReadsEndOfFileOnStdin(): void
+    {
+        $registry = new WorkflowRegistry($this->tempDir . '/workflows');
+        $registry->register($registry->fromYamlString(
+            "name: cmdstdin\n"
+            . "description: a stdin reader sees EOF, not the host terminal\n"
+            . "config: {timeout: 20}\n"
+            . "stages:\n"
+            . "  - name: reader\n"
+            . "    type: command\n"
+            . "    command: [/bin/sh, -c, 'if [ -c /dev/stdin ] || [ -p /dev/stdin ] || [ -f /dev/stdin ]; then wc -c; fi; readlink /proc/self/fd/0 2>/dev/null || true']\n",
+            'cmdstdin',
+        ));
+
+        $run = $this->commandEngine($registry)->run('cmdstdin');
+
+        self::assertSame(WorkflowStatus::Completed, $run->status, (string) $run->firstFailure()?->error);
+        self::assertStringContainsString('/dev/null', (string) $run->stageResults[0]->output, 'stdin is the null device, whatever the runner was started with');
+    }
+
     public function testACommandMapStepRunsPerItemAndNeverDispatchesAModel(): void
     {
         $registry = new WorkflowRegistry($this->tempDir . '/workflows');
