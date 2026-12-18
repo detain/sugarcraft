@@ -57,6 +57,15 @@ final class PermissionPrompt
 
         $ask = $request->pendingAsk;
         if ($ask !== null) {
+            // A policy question is answered per FILE or per DIRECTORY, not per
+            // call-pattern: its `a`/`d` rows name the canonical subjects via
+            // policyFileScope()/policyDirScope(), and nulling the call scope
+            // here also takes the `p`/`e` rows off the modal (persistScope()
+            // and editableScope() both stand down when it is null).
+            if ($ask->isPolicyAsk()) {
+                return null;
+            }
+
             return $ask->offers(PermissionReply::Always)
                 ? SessionPermissionMemo::scopeOf($ask->tool, $ask->arguments, $this->projectRoot)
                 : null;
@@ -76,6 +85,62 @@ final class PermissionPrompt
         }
 
         return null;
+    }
+
+    /**
+     * The canonical subjects of the policy question that is up, in the shape
+     * a relayed frame carries — `['files' => list<string>, 'dirs' =>
+     * list<string>]` — read off the {@see PendingAsk} for a relayed prompt, or
+     * off the live batch's stamped {@see HookResult} when Chat asked the tool
+     * itself (a hook question lives in the jobs tuple, where no frame object
+     * was ever built). Null for every other question.
+     */
+    public function policyScope(): ?array
+    {
+        $request = $this->flow->pendingPermission;
+        if ($request === null) {
+            return null;
+        }
+
+        $ask = $request->pendingAsk;
+        if ($ask !== null) {
+            return $ask->isPolicyAsk() ? $ask->policyScope : null;
+        }
+
+        foreach ($this->flow->jobs as $job) {
+            if ($job[0] === $request->toolCall && $job[3]?->isPolicyRememberable() === true) {
+                return [
+                    'files' => $job[3]->policyScope?->files() ?? [],
+                    'dirs' => $job[3]->policyScope?->roots() ?? [],
+                ];
+            }
+        }
+
+        return null;
+    }
+
+    /**
+     * The file an `a` on the policy question up would allow — the first
+     * canonical subject the question mapped to ({@see PolicyAskScope::files()}).
+     * Null when no question is up, when it is not a policy question, or when
+     * the command only named globs — a glob-only question has no single file
+     * to promise, only directories.
+     */
+    public function policyFileScope(): ?string
+    {
+        return ($this->policyScope()['files'] ?? [])[0] ?? null;
+    }
+
+    /**
+     * The directory a second `d` on the policy question up would allow — the
+     * first protected root the question matched inside ({@see
+     * PolicyAskScope::roots()}). Null when no question is up, when it is not a
+     * policy question, or when the match was a single-file pattern with no
+     * directory to grow into.
+     */
+    public function policyDirScope(): ?string
+    {
+        return ($this->policyScope()['dirs'] ?? [])[0] ?? null;
     }
 
     /**
@@ -107,6 +172,11 @@ final class PermissionPrompt
     {
         $request = $this->flow->pendingPermission;
         if ($request === null) {
+            return [];
+        }
+        // A policy answer is a SESSION grant over a path, never a saved rule:
+        // no pattern of ours reproduces "this file, this session, not saved".
+        if ($request->pendingAsk?->isPolicyAsk() === true) {
             return [];
         }
         [$tool, $arguments] = $request->pendingAsk !== null
@@ -221,6 +291,12 @@ final class PermissionPrompt
 
         $ask = $request->pendingAsk;
         if ($ask !== null) {
+            // A policy question's `a`/`d` rows name the file/directory they
+            // allow — there is nothing that always asks here to warn about.
+            if ($ask->isPolicyAsk()) {
+                return null;
+            }
+
             if ($ask->question() !== null) {
                 return null;
             }
@@ -230,6 +306,12 @@ final class PermissionPrompt
 
         foreach ($this->flow->jobs as $job) {
             if ($job[0] === $request->toolCall && $job[3] !== null) {
+                // A policy question answers per subject: its `a`/`d` rows
+                // name the scope themselves, so nothing here always-asks.
+                if ($job[3]->isPolicyRememberable()) {
+                    return null;
+                }
+
                 $reason = PendingAsk::alwaysAsksReason($request->toolCall->name, $job[3]);
 
                 return $reason === '' ? null : $reason;
@@ -675,6 +757,30 @@ final class PermissionPrompt
      */
     public function rememberedLabel(PermissionRequestMsg $request, ?string $scope): ?string
     {
+        // A policy `always` remembers its SUBJECT, not a call pattern: the row
+        // names the file it just allowed (or the directory, when the question
+        // only mapped to globs). The wire's 'file'/'dir' scope words are
+        // answer-kind labels, never patterns — feeding them to scopeLabel()
+        // would render a nonsense rule.
+        $ask = $request->pendingAsk;
+        if ($ask !== null && $ask->isPolicyAsk()) {
+            return ($ask->policyScope['files'] ?? [])[0]
+                ?? ($ask->policyScope['dirs'] ?? [])[0]
+                ?? null;
+        }
+
+        // The same question answered off the batch queue: the subjects live on
+        // the queued HookResult's scope, not on a PendingAsk frame.
+        if ($ask === null) {
+            foreach ($this->flow->jobs as $job) {
+                if ($job[0] === $request->toolCall && $job[3]?->isPolicyRememberable() === true) {
+                    $subjects = $job[3]->policyScope;
+
+                    return $subjects->files()[0] ?? $subjects->roots()[0] ?? null;
+                }
+            }
+        }
+
         return $scope !== null
             ? \SugarCraft\Code\Permissions\SessionPermissionMemo::scopeLabel(
                 $scope,
