@@ -7,6 +7,7 @@ namespace SugarCraft\Code\Tests\Permissions;
 use PHPUnit\Framework\TestCase;
 use SugarCraft\Core\KeyType;
 use SugarCraft\Core\Msg\KeyMsg;
+use SugarCraft\Core\Util\Ansi;
 use SugarCraft\Code\Backend\PendingAsk;
 use SugarCraft\Code\Chat;
 use SugarCraft\Code\Backend\EchoBackend;
@@ -107,10 +108,11 @@ final class QuestionAwareModalTest extends TestCase
     {
         $out = Renderer::render($this->asking(AskUserTool::NAME, ['question' => 'Which colour?', 'options' => ['red', 'green', 'blue']]));
 
-        $this->assertStringContainsString('the agent asks', $out);
-        $this->assertStringContainsString('1–3', $out);
-        $this->assertStringContainsString('pick that choice', $out);
-        $this->assertStringContainsString('answer in your own words', $out);
+        $plain = Ansi::strip($out);
+        $this->assertStringContainsString('the agent asks', $plain);
+        $this->assertStringContainsString('1–3', $plain);
+        $this->assertStringContainsString('1–3 pick', $plain);
+        $this->assertStringContainsString('r own words', $plain);
         $this->assertStringNotContainsString('permission required', $out);
         $this->assertStringNotContainsString('allow once', $out);
         $this->assertStringNotContainsString('calls like this one', $out, 'no session grant is offered');

@@ -77,7 +77,8 @@ final class AskUserModalLayoutTest extends TestCase
         self::assertStringNotContainsString('AskUser(question:', $text, 'no argument dump');
         self::assertStringNotContainsString("Agent's note", $text, 'no caption repeating the question');
         self::assertStringNotContainsString('y = option 1', $text, 'no key line folded into the question');
-        self::assertStringContainsString('pick that choice', $text, 'the footer names the answers');
+        self::assertStringContainsString('1–4 pick', $text, 'the footer names the answers');
+        self::assertStringContainsString('x decline and stop', $text);
 
         $boxRows = explode("\n", Ansi::strip($box));
         self::assertLessThanOrEqual($rows - 2, \count($boxRows), 'OD-4: the box stays within rows - 2');
