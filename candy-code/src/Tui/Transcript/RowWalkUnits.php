@@ -34,7 +34,10 @@ use SugarCraft\Code\ToolResult;
  * history's messages (compared by identity, a cheap C loop, as
  * {@see Renderer}'s history plan does — {@see StepNarration::paintedRows()}
  * reads only those same rows, so the memo key stays sound), the expansion
- * map, the compressed-section starts and the `expandToolOutput` setting.
+ * map, the ledger's active compression blocks and the `expandToolOutput`
+ * setting. The section starts are a pure function of the history and those
+ * blocks, so the kept answer compares the blocks — a list of a handful of
+ * objects — instead of recomputing the very history scan they are made from.
  * Those are everything the grouping law and the expansion test read; a
  * {@see Message} is immutable, so a row that changes is a new object and
  * misses the memo.
@@ -44,7 +47,7 @@ final class RowWalkUnits
     /**
      * The last walk and the inputs it was made from.
      *
-     * @var array{history: array<int, Message>, expanded: array<string, bool>, sectionStarts: list<int>, expand: bool, units: list<list<string>>}|null
+     * @var array{history: array<int, Message>, expanded: array<string, bool>, ranges: list<\SugarCraft\Code\Context\Pruning\CompressionBlock>, expand: bool, units: list<list<string>>}|null
      */
     private static ?array $kept = null;
 
@@ -63,20 +66,21 @@ final class RowWalkUnits
         $history = $chat->history;
         $expanded = $chat->expanded();
         $ledger = $chat->contextLedgerView();
-        $sectionStarts = $ledger === null ? [] : array_keys(Renderer::compressedSectionStarts($history, $ledger));
+        $ranges = $ledger === null ? [] : $ledger->activeRangeBlocks();
         $expand = Renderer::toolOutputExpandedByDefault();
 
         $kept = self::$kept;
-        if ($kept !== null && $kept['expand'] === $expand && $kept['sectionStarts'] === $sectionStarts
-            && $kept['expanded'] === $expanded && $kept['history'] === $history) {
+        if ($kept !== null && $kept['expand'] === $expand && $kept['expanded'] === $expanded
+            && $kept['history'] === $history && $kept['ranges'] === $ranges) {
             return $kept['units'];
         }
 
+        $sectionStarts = $ranges === [] ? [] : array_keys(Renderer::compressedSectionStarts($history, $ledger));
         $units = self::walk($chat, $history, $sectionStarts);
         self::$kept = [
             'history' => $history,
             'expanded' => $expanded,
-            'sectionStarts' => $sectionStarts,
+            'ranges' => $ranges,
             'expand' => $expand,
             'units' => $units,
         ];
