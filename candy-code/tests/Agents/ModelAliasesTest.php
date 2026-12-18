@@ -54,6 +54,20 @@ final class ModelAliasesTest extends TestCase
         self::assertSame('served/model', $aliases->resolve('good'));
     }
 
+    /**
+     * `fast: opus` would dial the tier name itself, one hop, which no provider
+     * serves: the reader skips the row, so `fast` is an unmapped name again.
+     */
+    public function testATierNameTargetIsSkippedByTheReader(): void
+    {
+        $aliases = ModelAliases::fromConfig(['modelAliases' => ['fast' => 'opus', 'sonnet' => 'HAIKU', 'good' => 'served/model']]);
+
+        self::assertNull($aliases->resolve('fast'));
+        self::assertNull($aliases->resolve('sonnet'));
+        self::assertNull($aliases->dialed('sonnet'), 'the tier key falls back as an unmapped tier');
+        self::assertSame('served/model', $aliases->dialed('good'));
+    }
+
     public function testCurrentReadsTheConfigItIsHanded(): void
     {
         self::assertSame('served/model', ModelAliases::current(['modelAliases' => ['sonnet' => 'served/model']])->resolve('sonnet'));
@@ -80,7 +94,8 @@ final class ModelAliasesTest extends TestCase
             'a blank name' => [[' ' => 'x'], 'cannot be a name'],
             'a non-string target' => [['sonnet' => 5], 'must map to a model id'],
             'a spaced target' => [['sonnet' => 'two words'], 'not a model id'],
-            'a chain' => [['opus' => 'sonnet', 'sonnet' => 'x'], 'one hop'],
+            'a chain' => [['fast' => 'cheap', 'cheap' => 'x'], 'one hop'],
+            'a tier name as the target' => [['fast' => 'Opus'], 'tier name no provider serves'],
             'a case-folded duplicate' => [['sonnet' => 'x', 'SONNET' => 'y'], 'listed twice'],
         ];
     }

@@ -23,6 +23,8 @@ use SugarCraft\Code\Lang;
  * a key would make the answer depend on how many doors re-resolve a pin
  * (the workflow parent resolves, then the forked child sees the pin), so
  * {@see self::problem()} refuses that shape and the lenient reader skips it.
+ * A target that is a Claude Code tier name (`fast: opus`) is refused and
+ * skipped the same way: one hop would dial the tier name itself.
  */
 final class ModelAliases
 {
@@ -199,6 +201,11 @@ final class ModelAliases
         }
         if (preg_match('/[\s[:cntrl:]]/', trim($target)) === 1) {
             return sprintf('"%s" maps to "%s", which is not a model id (no spaces or control characters)', $key, trim($target));
+        }
+        // A tier name is what the map exists to translate: as a target it would
+        // be dialed as-is, one hop, and no provider serves it.
+        if (\in_array(self::fold($target), ModelChoice::ALIASES, true)) {
+            return sprintf('"%s" maps to "%s", a Claude Code tier name no provider serves; map it to a model id, or to "inherit"', $key, trim($target));
         }
 
         return null;
