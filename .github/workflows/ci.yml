@@ -249,22 +249,35 @@ jobs:
       # no composer autoload and, until round 58, no workflow. Every step of
       # `path-repo-check` is a hard gate whose classifier nothing checked.
       #
-      # WHAT THIS STEP CERTIFIES IS THE WORKING TREE, NOT HEAD: every drift
-      # guard in the run below reads its inputs from disk. GenApiReferenceTest
-      # regenerates from `<slug>/src`; ParallelShardTuningTest re-derives from
-      # the durations TSV and the suite figure; RootRowsCheckTest, GenDocsTest
-      # and CheckDocsAssets* derive from the docs tree. So a
-      # green run on a dirty clone (foreign WIP, or an untracked file inside
-      # the scored set, as one review window carried) certifies that tree,
-      # not the commit. ANCHOR CERTIFICATION THEREFORE REQUIRES A CLEAN
-      # CLONE: `actions/checkout` above delivers exactly that, so this job's
-      # verdict is the SHA's; on a dev box, "gates green at tip" only means
-      # something once `git status` says the tree is clean. The
-      # `git show HEAD:<path>`-into-tmp rewrite that would decouple the two
-      # is deliberately NOT taken here — widening five guards at once is out
-      # of proportion for a documentation-truth step; the idiom is recorded
-      # at tools/check-published-channel.php for any future guard that needs
-      # it.
+      # WHAT THIS STEP CERTIFIES IS THE WORKING TREE — FOR THE FIVE DRIFT
+      # GUARDS NAMED HERE, NOT FOR THE RUN AS A WHOLE. GenApiReferenceTest
+      # regenerates from `<slug>/src` and compares it with the
+      # docs/_data/*.api.html beside it; ParallelShardTuningTest re-derives
+      # from the durations TSV, the suite figure and this file;
+      # RootRowsCheckTest, CheckDocsAssetsTest and
+      # CheckDocsAssetsBodyClaimsTest derive from the docs tree. For those
+      # five, a green run on a dirty clone (foreign WIP, or an untracked file
+      # inside the scored set, as one review window carried) certifies that
+      # tree, not the commit.
+      #
+      # DEPTHSCOREDRIFTTEST IS THE ONE GUARD IN THIS RUN THAT READS A NAMED
+      # COMMIT INSTEAD OF THE CHECKOUT: it regenerates docs/DEPTH-SCORES.md
+      # from the commit that file's header names — `git ls-tree` of that
+      # commit's docs/_data, never the checkout's — so a body file edited or
+      # a lib added in the worktree is invisible to it, exactly as its own
+      # doc-block states. That is why the checkout step above asks for
+      # `fetch-depth: 0`: the header commit has to stay resolvable, or the
+      # guard fails loudly instead of passing on a table it could not check.
+      #
+      # ANCHOR CERTIFICATION THEREFORE REQUIRES A CLEAN CLONE for those five:
+      # `actions/checkout` above delivers exactly that, so their verdict is
+      # the SHA's; on a dev box, "gates green at tip" only means something
+      # once `git status` says the tree is clean. The
+      # `git show HEAD:<path>`-into-memory rewrite that would decouple the
+      # two is deliberately NOT taken here — widening five guards at once is
+      # out of proportion for a documentation-truth step; the idiom is
+      # recorded at tools/check-published-channel.php for any future guard
+      # that needs it.
       - name: Verify the tools/ guards
         run: phpunit --no-configuration --colors=never tools/tests/
       # plan_plugin.md 3.3 / 6.5: the plugin libs must not depend on candy-code,
