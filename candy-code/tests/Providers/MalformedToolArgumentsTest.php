@@ -155,6 +155,24 @@ final class MalformedToolArgumentsTest extends TestCase
         $this->assertNull(ToolCall::concatenatedObjects('{"a":1}[1]'), 'every piece must be an object');
     }
 
+    /**
+     * A run-together call that arrived with no id still splits into calls
+     * that each have one of their own, so every result pairs with exactly one
+     * call; the ids are derived from the arguments, so a replay agrees.
+     */
+    public function testASplitOfACallWithNoIdGivesEachPieceItsOwnId(): void
+    {
+        $raw = '{"action":"save"}{"action":"recall"}{"action":"save"}';
+        $calls = ToolCall::fromWire(['id' => '', 'name' => 'Memory', 'rawArguments' => $raw]);
+        $ids = array_map(static fn (ToolCall $call): string => $call->id(), $calls);
+
+        $this->assertCount(3, $ids);
+        $this->assertSame($ids, array_values(array_unique($ids)), 'no two pieces share an id');
+        $this->assertNotContains('', $ids);
+        $this->assertSame($ids, array_map(static fn (ToolCall $call): string => $call->id(), ToolCall::fromWire(['id' => '', 'name' => 'Memory', 'rawArguments' => $raw])), 'a replay derives the same ids');
+        $this->assertNotSame($ids[0], ToolCall::fromWire(['id' => '', 'name' => 'Memory', 'rawArguments' => '{"a":1}{"b":2}'])[0]->id(), 'another call\'s pieces do not collide');
+    }
+
     /** A name carrying tool-call markup is flagged, so a reply of only such calls is re-asked. */
     public function testANameCarryingToolCallMarkupCarriesAnArgumentsError(): void
     {
