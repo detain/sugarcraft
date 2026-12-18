@@ -2608,7 +2608,12 @@ final class AgentManager
                     }
                     continue;
                 }
-                if (!$sessionExists($session) || ($days > 0 && $newest <= $now - $days * 86400)) {
+                // A plan run's stage-agent transcripts are not a session's:
+                // they live as long as the run's record and go with it
+                // ({@see \SugarCraft\Code\Workflows\WorkflowRunSidecars}),
+                // so a failed run can still be examined the next day.
+                $planRun = \SugarCraft\Code\Workflows\WorkflowRunId::isValid($session);
+                if ((!$planRun && !$sessionExists($session)) || ($days > 0 && $newest <= $now - $days * 86400)) {
                     if (self::removeTree($dir, 2, $root)) {
                         $removed++;
                     }

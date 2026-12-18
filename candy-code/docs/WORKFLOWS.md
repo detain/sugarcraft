@@ -2568,7 +2568,10 @@ and an optional `resumeFrom` run ID:
   journal, `.running/<runId>.progress.jsonl` (stage starts and ends, each
   stage agent's start and settle with its spend; rotated at 2 MiB), and every
   stage agent keeps a transcript under `~/.candy-code/subagents/<runId>/` —
-  in the foreground too. The TUI folds the journal into the run's row in the
+  in the foreground too. The transcripts are kept as long as the run's record:
+  the hourly sweep of ended sessions' transcripts leaves them alone, and they
+  go when the record is pruned (or, with `sessionRetentionDays` set, when they
+  age past it). The TUI folds the journal into the run's row in the
   agents strip, a `wf` chip on the status bar and a `Workflow runs:` group in
   `/tasks`; the `Subagents` tool lists the run with its stage, waits on it
   and cancels it by its session id or run id.

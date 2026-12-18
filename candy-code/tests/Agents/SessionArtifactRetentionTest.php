@@ -176,6 +176,24 @@ final class SessionArtifactRetentionTest extends TestCase
         $this->assertSame(1, $removed);
     }
 
+    /**
+     * A plan run's stage-agent transcripts are named for the run, which is
+     * never a stored session: the gone-session sweep leaves them for the
+     * run's record prune to take, so a failed run can be examined later.
+     */
+    public function testAPlanRunsTranscriptsOutliveTheGoneSessionSweep(): void
+    {
+        $old = time() - 7200;
+        $this->file('subagents/plan-0000000a-1/a-1.jsonl', $old);
+        $this->file('subagents/gone/run-1.jsonl', $old);
+
+        $removed = AgentManager::pruneSessionArtifacts(static fn (): bool => false, $this->home);
+
+        $this->assertSame(1, $removed);
+        $this->assertFileExists($this->home . '/subagents/plan-0000000a-1/a-1.jsonl');
+        $this->assertDirectoryDoesNotExist($this->home . '/subagents/gone');
+    }
+
     public function testNoDirectoriesNoWork(): void
     {
         $this->assertSame(0, AgentManager::pruneSessionArtifacts(static fn (): bool => false, $this->home . '/nothing-here'));
