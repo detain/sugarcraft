@@ -1835,19 +1835,24 @@ final class WorkflowRegistry
     }
 
     /**
-     * A stage's `capture:` flag (S3) — strict boolean, the same spelling law
-     * as `parallel:`: `capture: true` or `capture: false` unquoted, anything
+     * A stage's `capture:` flag (S3) — `true`, `false`, or the bare word
+     * `perItem`; the same spelling law as `parallel:`: unquoted, anything
      * else is the author's intent mangled, so it is refused, not coerced.
+     * `perItem` additionally writes one capture file per fan-out item.
      */
-    private function requireCaptureFlag(array $stage, string $where): bool
+    private function requireCaptureFlag(array $stage, string $where): bool|string
     {
         if (!array_key_exists('capture', $stage)) {
             return false;
         }
 
+        if ($stage['capture'] === 'perItem') {
+            return 'perItem';
+        }
+
         if (!is_bool($stage['capture'])) {
             throw new WorkflowLoadException(
-                "{$where} \"capture\" must be a boolean (true or false, unquoted), got "
+                "{$where} \"capture\" must be a boolean (true or false, unquoted) or the bare word perItem, got "
                 . get_debug_type($stage['capture'])
             );
         }
@@ -2784,7 +2789,7 @@ final class WorkflowRegistry
      * @param array<array-key, mixed> $stage
      * @param list<string> $priorStages
      */
-    private function parseMapStage(WorkflowBuilder $builder, array $stage, string $stageName, string $where, array $priorStages, bool $capture, bool $cache): WorkflowBuilder
+    private function parseMapStage(WorkflowBuilder $builder, array $stage, string $stageName, string $where, array $priorStages, bool|string $capture, bool $cache): WorkflowBuilder
     {
         foreach (['agents', 'tasks', 'task', 'verifier', 'stages'] as $body) {
             if (array_key_exists($body, $stage)) {

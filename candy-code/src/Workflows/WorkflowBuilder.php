@@ -43,7 +43,7 @@ final class WorkflowBuilder
      * Every key a stage() / parallel() / pipeline() / map() / uses() row or a
      * later modifier (when, loop, minSuccess, announce) can carry.
      *
-     * @var array<int, array{name: string, type: string, tasks?: array<int, mixed>, stages?: array<int, mixed>, steps?: array<int, mixed>, uses?: string, with?: array<string, string>, from?: mixed, capture?: true, cache?: true, when?: mixed, loop?: mixed, minSuccess?: mixed, announce?: string}>
+     * @var array<int, array{name: string, type: string, tasks?: array<int, mixed>, stages?: array<int, mixed>, steps?: array<int, mixed>, uses?: string, with?: array<string, string>, from?: mixed, capture?: true|'perItem', cache?: true, when?: mixed, loop?: mixed, minSuccess?: mixed, announce?: string}>
      */
     private array $stages = [];
     private ?int $maxConcurrent = null;
@@ -82,7 +82,7 @@ final class WorkflowBuilder
      * same time use {@see parallel()} instead.
      *
      * @param TaskBuilder|list<TaskBuilder> $tasks
-     * @param bool $capture S3: write this stage's FULL output to the run's
+     * @param bool|string $capture S3: write this stage's FULL output to the run's
      *        capture file and hand downstream stages the path plus a bounded
      *        preview instead of the dump — see
      *        {@see WorkflowEngine::captureStageOutput()}.
@@ -95,7 +95,7 @@ final class WorkflowBuilder
      * @throws \InvalidArgumentException When $tasks is an empty list or holds
      *         something other than TaskBuilders.
      */
-    public function stage(string $name, TaskBuilder|array $tasks, bool $capture = false, bool $cache = false): self
+    public function stage(string $name, TaskBuilder|array $tasks, bool|string $capture = false, bool $cache = false): self
     {
         $tasks = $tasks instanceof TaskBuilder ? [$tasks] : array_values($tasks);
         if ($tasks === []) {
@@ -120,7 +120,7 @@ final class WorkflowBuilder
             'type' => 'stage',
             'tasks' => $built,
         ]
-            + ($capture === true ? ['capture' => true] : [])
+            + ($capture !== false ? ['capture' => $capture] : [])
             + ($cache === true ? ['cache' => true] : []);
 
         return $this;
@@ -156,7 +156,7 @@ final class WorkflowBuilder
      *
      * @throws \InvalidArgumentException When $from is not that shape.
      */
-    public function parallel(string $name, array $tasks, bool $capture = false, bool $cache = false, array $from = []): self
+    public function parallel(string $name, array $tasks, bool|string $capture = false, bool $cache = false, array $from = []): self
     {
         if ($from !== []) {
             $from = self::normalizedFrom($name, $from);
@@ -172,7 +172,7 @@ final class WorkflowBuilder
             'type' => 'parallel',
             'tasks' => $builtTasks,
         ]
-            + ($capture === true ? ['capture' => true] : [])
+            + ($capture !== false ? ['capture' => $capture] : [])
             + ($cache === true ? ['cache' => true] : [])
             + ($from !== [] ? ['from' => $from] : []);
 
@@ -331,7 +331,7 @@ final class WorkflowBuilder
      * @param TaskBuilder[]|array[] $stages Each element is a TaskBuilder instance or a plain array
      *                                     with 'name', 'type', 'tasks' keys.
      */
-    public function pipeline(string $name, array $stages, bool $capture = false, bool $cache = false): self
+    public function pipeline(string $name, array $stages, bool|string $capture = false, bool $cache = false): self
     {
         $nestedStageArrays = [];
         foreach ($stages as $index => $stage) {
@@ -355,7 +355,7 @@ final class WorkflowBuilder
             'type' => 'pipeline',
             'stages' => $nestedStageArrays,
         ]
-            + ($capture === true ? ['capture' => true] : [])
+            + ($capture !== false ? ['capture' => $capture] : [])
             + ($cache === true ? ['cache' => true] : []);
 
         return $this;
@@ -389,7 +389,7 @@ final class WorkflowBuilder
      *
      * @throws \InvalidArgumentException naming the malformed spec or step.
      */
-    public function map(string $name, array $from, array $steps, bool $capture = false, bool $cache = false): self
+    public function map(string $name, array $from, array $steps, bool|string $capture = false, bool $cache = false): self
     {
         if ($from === []) {
             throw new \InvalidArgumentException("Map stage '{$name}' needs a from: source (glob, stage + pointer, or context)");
@@ -456,7 +456,7 @@ final class WorkflowBuilder
             'from' => $from,
             'steps' => $built,
         ]
-            + ($capture === true ? ['capture' => true] : [])
+            + ($capture !== false ? ['capture' => $capture] : [])
             + ($cache === true ? ['cache' => true] : []);
 
         return $this;
@@ -653,13 +653,13 @@ final class WorkflowBuilder
      * @param string      $name     Human-readable name for this stage.
      * @param TaskBuilder $task     The task to run and then verify.
      * @param TaskBuilder $verifier The verifier that checks the task output.
-     * @param bool        $capture  Same S3 law as {@see stage()}'s capture.
+     * @param bool|string $capture  Same S3 law as {@see stage()}'s capture, plus the perItem fan-out mode.
      * @param bool        $cache    Same C13 opt-in resume-reuse law as
      *        {@see stage()}'s cache: the recorded hash covers BOTH slots'
      *        task and verifier prompts, so a carried stage replays exactly
      *        what a prior run verified.
      */
-    public function withVerification(string $name, TaskBuilder $task, TaskBuilder $verifier, bool $capture = false, bool $cache = false): self
+    public function withVerification(string $name, TaskBuilder $task, TaskBuilder $verifier, bool|string $capture = false, bool $cache = false): self
     {
         $clone = clone $this;
         $clone->stages[] = [
@@ -668,7 +668,7 @@ final class WorkflowBuilder
             'task' => $task->build(),
             'verifier' => $verifier->build(),
         ]
-            + ($capture === true ? ['capture' => true] : [])
+            + ($capture !== false ? ['capture' => $capture] : [])
             + ($cache === true ? ['cache' => true] : []);
 
         return $clone;
@@ -690,7 +690,7 @@ final class WorkflowBuilder
      *
      * @param array<string, string> $with
      */
-    public function uses(string $name, string $included, array $with = [], bool $capture = false, bool $cache = false): self
+    public function uses(string $name, string $included, array $with = [], bool|string $capture = false, bool $cache = false): self
     {
         $this->stages[] = [
             'name' => $name,
@@ -698,7 +698,7 @@ final class WorkflowBuilder
             'uses' => $included,
         ]
             + ($with !== [] ? ['with' => $with] : [])
-            + ($capture === true ? ['capture' => true] : [])
+            + ($capture !== false ? ['capture' => $capture] : [])
             + ($cache === true ? ['cache' => true] : []);
 
         return $this;

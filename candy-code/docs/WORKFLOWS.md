@@ -116,7 +116,7 @@ stages:                          # a LIST, never a map
     maxTurns: 80                   # optional; positive int, this task's step cap (unset: the preset's, then subagentMaxTurns, then none)
     stallTimeout: 120              # optional; whole number >= 1; seconds a forked worker may go silent before it expires
     restarts: 1                    # optional; whole number >= 0; re-dispatch budget for stall expiries — its own, apart from retries:
-    capture: true                  # optional; publish this stage's full output to a file (downstream sees path + preview)
+    capture: true                  # optional; publish this stage's full output to a file (downstream sees path + preview); `perItem` also writes one file per fan-out item
     announce: "lint found {{lint.output}}"  # optional; a line the run announces once this stage settles
 
   - name: fix
@@ -865,6 +865,11 @@ mechanical instead of a convention somebody remembered to write down.
   lock file at all — pre-O3 runs, byte for byte.
 
 ### `capture` moves a stage's output into a file
+
+`capture: perItem` goes one step further on a fan-out stage: every item's
+output also gets its own file under `<runId>.items/`, and the envelope lists
+those paths — so one giant capture is never the only record of a pile of
+structured results.
 
 `capture: true` on a stage — or `->stage($name, $tasks, capture: true)` in
 PHP — publishes that stage's FULL output to a run-scoped file the moment the

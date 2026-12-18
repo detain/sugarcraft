@@ -229,6 +229,18 @@ final class WorkflowStageCaptureTest extends TestCase
         );
         self::assertTrue($besideTasks->stages[0]['capture'], 'capture is a stage flag, legal beside tasks:');
 
+        $perItem = (new WorkflowRegistry($this->tempDir . '/workflows'))->fromYamlString(
+            "name: yper\n"
+            . "description: five\n"
+            . "stages:\n"
+            . "  - name: work\n"
+            . "    agent: coder\n"
+            . "    prompt: check\n"
+            . "    capture: perItem\n",
+            'yper',
+        );
+        self::assertSame('perItem', $perItem->stages[0]['capture'], 'the bare perItem word survives parsing verbatim');
+
         $this->expectException(WorkflowLoadException::class);
         $this->expectExceptionMessageMatches('/"capture" must be a boolean/');
 
@@ -242,6 +254,35 @@ final class WorkflowStageCaptureTest extends TestCase
             . "    capture: 'yes'\n",
             'ybad',
         );
+    }
+
+    public function testAFanOutStageWritesOneCaptureFilePerItemBesideTheWholeStageRecord(): void
+    {
+        $this->registry->register(
+            (new WorkflowBuilder())
+                ->name('fan')
+                ->description('per item captures')
+                ->parallel('sweep', [Tasks::agent('coder')->prompt('one'), Tasks::agent('coder')->prompt('two')], capture: 'perItem')
+                ->build(),
+        );
+
+        $run = $this->engine->run('fan');
+        self::assertSame(WorkflowStatus::Completed, $run->status);
+
+        $file = WorkflowEngine::stageCapturePath($this->tempDir . '/workflows/.running', 'fan', 0, 'sweep');
+        self::assertFileExists($file, 'the whole-stage capture is still written beside the item files');
+
+        $itemsDir = dirname(dirname($file)) . '/fan.items';
+        $first = $itemsDir . '/0-sweep-0.json';
+        $second = $itemsDir . '/0-sweep-1.json';
+        self::assertFileExists($first);
+        self::assertStringEqualsFile($first, 'OUT[one]');
+        self::assertStringEqualsFile($second, 'OUT[two]');
+        clearstatcache();
+        self::assertSame(0600, fileperms($first) & 0777, 'a captured record is private like every other run artifact');
+
+        self::assertStringContainsString('[output captured to ' . $file . ']', $run->context['sweep.output'], 'the anchor leads exactly as a plain capture writes it');
+        self::assertStringContainsString('  1: ' . $second, $run->context['sweep.output']);
     }
 
     private function removeDirectory(string $dir): void

@@ -1904,6 +1904,7 @@ final class WorkflowEngine implements WorkflowEngineInterface
             @unlink($record);
             @unlink($plan);
             self::removeCaptureDir($directory . '/' . $runId . '.stages');
+            self::removeCaptureDir($directory . '/' . $runId . '.items');
         }
     }
 
@@ -3244,8 +3245,8 @@ final class WorkflowEngine implements WorkflowEngineInterface
                     // happened this run, so neither StageStarted nor a settle
                     // event would be true. The replayed row still rides the
                     // workflow's own totals and its WorkflowComplete totals.
-                    $context[$cached->stageName . '.output'] = ($stage['capture'] ?? false) === true
-                        ? $this->captureStageOutput($interruptId, $stageIndex, $cached)
+                    $context[$cached->stageName . '.output'] = ($stage['capture'] ?? false) !== false
+                        ? $this->captureStageOutput($interruptId, $stageIndex, $cached, ($stage['capture'] ?? false))
                         : $cached->output ?? '';
                     $stageResults[] = $cached;
                     if (($prior['totalsCountRecordedRows'] ?? false) !== true) {
@@ -3412,8 +3413,8 @@ final class WorkflowEngine implements WorkflowEngineInterface
                     // envelope stays cache-stable, and no reader inherits a
                     // length-truncation hazard. Uncaptured runs take the right
                     // side of the ternary: byte-identical to before S3.
-                    $context[$stageResult->stageName . '.output'] = ($stage['capture'] ?? false) === true && !$stageResult->isFailure()
-                        ? $this->captureStageOutput($interruptId, $stageIndex, $stageResult)
+                    $context[$stageResult->stageName . '.output'] = ($stage['capture'] ?? false) !== false && !$stageResult->isFailure()
+                        ? $this->captureStageOutput($interruptId, $stageIndex, $stageResult, ($stage['capture'] ?? false))
                         : $stageResult->output ?? '';
                     $context = self::withResults($context, $dispatched);
                     // P1-3: a minSuccess stage records its casualties for
@@ -3503,8 +3504,8 @@ final class WorkflowEngine implements WorkflowEngineInterface
                             startedAt: $stageResult->startedAt,
                             completedAt: $stageResult->completedAt,
                         );
-                        $context[$stageResult->stageName . '.output'] = ($stage['capture'] ?? false) === true
-                            ? $this->captureStageOutput($interruptId, $stageIndex, $stageResult)
+                        $context[$stageResult->stageName . '.output'] = ($stage['capture'] ?? false) !== false
+                            ? $this->captureStageOutput($interruptId, $stageIndex, $stageResult, ($stage['capture'] ?? false))
                             : $document;
                         $typedRows = is_array($context[self::TYPED_RESULTS_CONTEXT_KEY] ?? null) ? $context[self::TYPED_RESULTS_CONTEXT_KEY] : [];
                         $typedRows[$stageResult->stageName] = $document;
@@ -4277,12 +4278,15 @@ final class WorkflowEngine implements WorkflowEngineInterface
      * file's size. The write publishes by rename, the same discipline as
      * the pause file: a reader never sees half a capture.
      *
+     * With the `perItem` mode the envelope also lists one private capture
+     * file per fan-out item, written under `<runId>.items/`.
+     *
      * A failed capture write degrades LOUDLY — the returned context carries
      * the full dump plus the failure, because the stage's work must survive
      * the loss of the file the author asked for. 0600: the capture is the
      * agent's raw work product, the same trust class as the pause record.
      */
-    public function captureStageOutput(string $interruptId, int $stageIndex, StageResult $stageResult): string
+    public function captureStageOutput(string $interruptId, int $stageIndex, StageResult $stageResult, bool|string $captureMode = true): string
     {
         $output = $stageResult->output ?? '';
         $file = self::stageCapturePath(
@@ -4312,12 +4316,56 @@ final class WorkflowEngine implements WorkflowEngineInterface
         }
 
         $preview = self::previewOf($output);
-        if ($preview === $output) {
-            return "[output captured to {$file}]\n{$output}";
+        $envelope = $preview === $output
+            ? "[output captured to {$file}]\n{$output}"
+            : "[output captured to {$file}]\n{$preview}\n"
+                . '[…prompt preview only: the full ' . strlen($output) . ' bytes are in the file]';
+
+        return $captureMode === 'perItem'
+            ? self::appendItemCaptures($envelope, $file, $stageIndex, $stageResult)
+            : $envelope;
+    }
+
+    /**
+     * `capture: perItem`: one file per fan-out item beside the stage file,
+     * under `<runId>.items/` — the same publish-by-rename 0600 discipline.
+     * The stage envelope is never lost; a per-item failure says so inside
+     * it instead of replacing it. Items are keyed by position so a reader
+     * can pair a file with the stage's own item order.
+     */
+    private static function appendItemCaptures(string $envelope, string $stageFile, int $stageIndex, StageResult $stageResult): string
+    {
+        if ($stageResult->agents === []) {
+            return $envelope . "\n[per-item captures skipped: no agent items in this stage]";
         }
 
-        return "[output captured to {$file}]\n{$preview}\n"
-            . '[…prompt preview only: the full ' . strlen($output) . ' bytes are in the file]';
+        $stagesDir = \dirname($stageFile);
+        $itemsDir = \dirname($stagesDir) . '/' . basename($stagesDir, '.stages') . '.items';
+        $slug = preg_replace('/[^A-Za-z0-9._-]+/', '-', $stageResult->stageName) ?? $stageResult->stageName;
+
+        try {
+            PrivateDir::ensure($itemsDir, 'workflow item captures');
+
+            $lines = [];
+            foreach (array_values($stageResult->agents) as $position => $agent) {
+                $file = $itemsDir . '/' . $stageIndex . '-' . trim($slug, '-.') . '-' . $position . '.json';
+                $partial = $file . '.partial';
+                if (@file_put_contents($partial, (string) ($agent->output ?? '')) === false) {
+                    throw new \RuntimeException("could not write the item capture at position {$position}");
+                }
+                @chmod($partial, 0600);
+                if (!rename($partial, $file)) {
+                    @unlink($partial);
+
+                    throw new \RuntimeException("could not publish the item capture at position {$position}");
+                }
+                $lines[] = '  ' . $position . ': ' . $file;
+            }
+
+            return $envelope . "\n[per-item captures in {$itemsDir}]\n" . implode("\n", $lines);
+        } catch (\Throwable $e) {
+            return $envelope . "\n[per-item capture FAILED: {$e->getMessage()} — the stage capture above is the full record]";
+        }
     }
 
     /**
