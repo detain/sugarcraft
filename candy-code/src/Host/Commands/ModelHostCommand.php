@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace SugarCraft\Code\Host\Commands;
 
+use SugarCraft\Code\Agents\ModelAliases;
 use SugarCraft\Code\Backend\EngineBackend;
 use SugarCraft\Code\Cli\Bootstrap;
 use SugarCraft\Code\Config\Settings\ModelChoice;
@@ -57,7 +58,13 @@ final class ModelHostCommand implements HostCommand
         }
 
         [$provider, $modelArg] = [$words[0], $words[1] ?? ''];
-        $model = trim($modelArg) === '' ? null : trim($modelArg);
+        // The model word is a NAME the user spoke: one hop through the alias
+        // map before it is saved or dialed, as on the terminal's `/model`. An
+        // `inherit` target or an unmapped tier name is no choice, so the
+        // provider keeps its own model, and the tier name says so.
+        $aliases = ModelAliases::current();
+        $tierNotice = $aliases->tierNotice($modelArg, '/model');
+        $model = trim($modelArg) === '' ? null : $aliases->dialed(trim($modelArg));
 
         // The save rides the native route: only a named model is persisted,
         // only under a real provider name, and a failure is carried into the
@@ -121,7 +128,7 @@ final class ModelHostCommand implements HostCommand
             ]),
         };
 
-        return CommandResult::reply($text, $report)
+        return CommandResult::reply($text, $tierNotice === null ? $report : $report . "\n" . $tierNotice)
             ->withEffect(CommandEffect::setModel($provider, $model ?? '', $backend));
     }
 

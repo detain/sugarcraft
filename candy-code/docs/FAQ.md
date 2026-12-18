@@ -57,7 +57,7 @@ say who operates its endpoint, so do not use it for private code. The details ar
 
 Under `~/.candy-code/`. `config.json` holds settings and any saved key,
 `session.db` holds sessions, transcripts and checkpoints
-(`src/Cli/Bootstrap.php:10381`), and `logs/candy-code.log` holds the TUI's
+(`src/Cli/Bootstrap.php:10390`), and `logs/candy-code.log` holds the TUI's
 error log (`src/Diagnostics/TuiErrorLog.php:73`). Project settings live in
 `<project>/.candy-code/`.
 

@@ -6,6 +6,7 @@ namespace SugarCraft\Code\Tests\Permissions;
 
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
+use SugarCraft\Code\Agents\ModelAliases;
 use React\Promise\PromiseInterface;
 use SugarCraft\Code\Backend;
 use SugarCraft\Async\CancellationSource;
@@ -174,6 +175,28 @@ final class AutoReviewScopeTest extends TestCase
             (new \ReflectionProperty(\SugarCraft\Code\Backend\EngineBackend::class, 'tools'))->getValue($backend),
             'the reviewer runs on a TOOL-LESS backend: routing the reviewer onto a user-chosen provider must not hand that provider the live tool set (audit 15b-12)',
         );
+    }
+
+    /**
+     * The model half is a spoken name: `modelAliases` routes it, and an
+     * unmapped tier name reviews on the named provider's own model (with one
+     * warning) instead of being dialed as an id no provider serves.
+     */
+    public function testTheOverridesModelHalfIsDialedThroughTheAliasMap(): void
+    {
+        $providers = ['probe7d' => ['type' => 'custom', 'name' => 'Probe7d', 'baseUrl' => 'http://127.0.0.1:9', 'model' => 'probe-own-7d']];
+        $model = static function ($gate): string {
+            $backend = (new \ReflectionProperty(ExecReviewer::class, 'backend'))->getValue($gate->reviewer());
+
+            return (new \ReflectionProperty(\SugarCraft\Code\Backend\EngineBackend::class, 'model'))->getValue($backend);
+        };
+
+        $this->userSettings(['autoReview' => true, 'autoReviewModel' => 'probe7d/cheap', 'providers' => $providers, 'modelAliases' => ['cheap' => 'probe-mapped-7d']]);
+        self::assertSame('probe-mapped-7d', $model(Bootstrap::permissionGate(false, false)), 'a mapped name reviews on its target');
+
+        $this->userSettings(['autoReview' => true, 'autoReviewModel' => 'probe7d/opus', 'providers' => $providers]);
+        self::assertSame('probe-own-7d', $model(Bootstrap::permissionGate(false, false)), 'an unmapped tier name takes the provider\'s own model');
+        self::assertTrue(LaunchNotices::reported((string) ModelAliases::none()->tierNotice('opus', 'autoReviewModel')), 'and says so');
     }
 
     public function testAnEmptyOverrideIsAbsenceAndFallsBackToTheTitlePath(): void

@@ -12268,11 +12268,11 @@ final class Chat implements Model
             ]]), null];
         }
 
-        // The model token is a NAME the user spoke: one hop through the
-        // alias map before it is dialed, exactly like every other seam.
-        $spoke = isset($args[1]) && $args[1] !== '' ? $args[1] : null;
-        $asked = $spoke === null ? null : \SugarCraft\Code\Agents\ModelAliases::current()->dialed($spoke);
-        [$next, $cmd] = $this->withInputBuf('')->selectPaletteProvider($args[0], $asked);
+        // The model token is a NAME the user spoke, dialed through the alias map like every other seam.
+        $aliases = \SugarCraft\Code\Agents\ModelAliases::current();
+        [$next, $cmd] = $this->withInputBuf('')->selectPaletteProvider($args[0], isset($args[1]) && $args[1] !== '' ? $aliases->dialed($args[1]) : null);
+        $tierNotice = $aliases->tierNotice($args[1] ?? '', '/model');
+        $next = $tierNotice === null ? $next : $next->mutate(['history' => [...$next->history, Message::assistant($tierNotice)->withUiOnly()]]);
         // PRV-1: `/model <provider> [model]` never passes the palette's
         // reopen gate, but the next palette open should still find a warm
         // catalog for the provider it just switched to.

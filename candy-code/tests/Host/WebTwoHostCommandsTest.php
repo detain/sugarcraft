@@ -48,6 +48,8 @@ use SugarCraft\Code\Usage;
  */
 final class WebTwoHostCommandsTest extends TestCase
 {
+    use \SugarCraft\Code\Tests\Support\HomeSandboxTrait;
+
     private string $dir;
 
     private EnhancedSessionStore $store;
@@ -212,6 +214,42 @@ final class WebTwoHostCommandsTest extends TestCase
         // W7a-2: the reply is the native sentence pair. This fixture has no
         // SettingsWriter service, so the switch reports itself as session-only.
         self::assertStringContainsString("Switched to provider 'rebindable', model 'new-model'", $row->content);
+    }
+
+    /**
+     * The served `/model` dials the model word through `modelAliases` as the
+     * terminal's does: a mapped name switches to its target, and an unmapped
+     * tier name keeps the provider's own model and says so.
+     */
+    public function testTheModelWordIsDialedThroughTheAliasMap(): void
+    {
+        $this->useHomeSandbox($this->dir . '/home');
+        try {
+            \SugarCraft\Code\Cli\Bootstrap::writeUserConfig(['modelAliases' => ['cheap' => 'mapped-model']]);
+            $host = $this->host(backendFactory: static fn (string $provider): \SugarCraft\Code\Backend
+                => EngineBackend::new(new ScriptedProvider([]), 'launch-' . $provider));
+
+            $host->runCommand('model', 'openai cheap');
+            self::assertSame('mapped-model', self::backend($host)->model());
+
+            $host->runCommand('model', 'openai opus');
+            self::assertSame('launch-openai', self::backend($host)->model(), 'the tier name is not dialed');
+            $rows = $host->history();
+            self::assertStringContainsString(
+                (string) \SugarCraft\Code\Agents\ModelAliases::none()->tierNotice('opus', '/model'),
+                end($rows)->content,
+            );
+        } finally {
+            $this->restoreHomeSandbox();
+            $tree = new \RecursiveIteratorIterator(
+                new \RecursiveDirectoryIterator($this->dir . '/home', \FilesystemIterator::SKIP_DOTS),
+                \RecursiveIteratorIterator::CHILD_FIRST,
+            );
+            foreach ($tree as $item) {
+                $item->isDir() ? rmdir($item->getPathname()) : unlink($item->getPathname());
+            }
+            rmdir($this->dir . '/home');
+        }
     }
 
     /**

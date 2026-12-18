@@ -2148,12 +2148,14 @@ final class LaunchContext
             ->withEnvironment(\is_string($env) ? [(string) $definition->envVar => $env] : [])
             ->withFlags($override === null ? [] : [(string) $definition->cliFlag => $override])
             ->resolve($definition);
+        $aliases = ModelAliases::current();
         if ($resolved->source === SettingSource::Flag || $resolved->source === SettingSource::Env) {
             // The typed name goes through the alias map before it is dialed:
             // `--model`/`$CANDY_CODE_MODEL` may speak a name the user config
-            // gave a meaning to. `inherit` answers null — not a choice — so
-            // the pick falls through to the persisted link instead.
-            $dial = ModelAliases::current()->dialed((string) $resolved->value);
+            // gave a meaning to. `inherit` and an unmapped tier name answer
+            // null — not a choice — so the pick falls through to the
+            // persisted link instead, and the tier name says so.
+            $dial = self::dialedOrNoted($aliases, (string) $resolved->value, $resolved->source === SettingSource::Flag ? '--model' : '$CANDY_CODE_MODEL');
             if ($dial !== null) {
                 return $dial;
             }
@@ -2169,7 +2171,22 @@ final class LaunchContext
 
         // A persisted value may itself be a spoke-name — legacy rows stored
         // what the user typed. Same one hop, same `inherit` means-absent.
-        return ModelAliases::current()->dialed(trim($model));
+        return self::dialedOrNoted($aliases, trim($model), 'models.' . $providerName);
+    }
+
+    /**
+     * {@see ModelAliases::dialed()}, with the tier-name fallback said on the
+     * launch's transcript shelf: the shelf de-dupes on the sentence, so the
+     * several readers of {@see selectedModelName()} raise it once.
+     */
+    private static function dialedOrNoted(ModelAliases $aliases, string $asked, string $source): ?string
+    {
+        $notice = $aliases->tierNotice($asked, $source);
+        if ($notice !== null) {
+            LaunchNotices::record($notice, Bootstrap::launchNoticeLimit());
+        }
+
+        return $aliases->dialed($asked);
     }
     /**
      * The config array one provider NAME resolves to on this launch: the

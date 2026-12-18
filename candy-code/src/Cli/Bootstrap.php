@@ -7516,6 +7516,15 @@ public static function useMaxCost(?string $maxCost): void
                     try {
                         $factory = new ProviderFactory();
                         $config = self::providerConfigFor($overrideProvider, $factory);
+                        // The model half is a spoken name like any other: an
+                        // `inherit` target or an unmapped tier name reviews on
+                        // the named provider's own model.
+                        $aliases = \SugarCraft\Code\Agents\ModelAliases::current();
+                        $tierNotice = $aliases->tierNotice($overrideModel, 'autoReviewModel');
+                        if ($tierNotice !== null) {
+                            self::warnPermissionConfigOnce($tierNotice);
+                        }
+                        $overrideModel = $aliases->dialed($overrideModel) ?? (string) ($config['model'] ?? '');
                         $config['model'] = $overrideModel;
                         // The reviewer titles nothing and summarises nothing:
                         // it answers one JSON question, so it runs without a
@@ -10915,8 +10924,9 @@ public static function useMaxCost(?string $maxCost): void
                         ?? (string) ($config['model'] ?? '')));
             }
             // One hop through the alias map before dialing: a mapped name
-            // dials on its target, an inherit target is no choice at all and
-            // falls back to the default chain, an unmapped id passes through.
+            // dials on its target, an inherit target or an unmapped tier name
+            // is no choice at all and falls back to the default chain, an
+            // unmapped id passes through.
             $dial = \SugarCraft\Code\Agents\ModelAliases::current()->dialed((string) $model);
             $model = $dial ?? ($defaultModel
                 ?? (ProviderFactory::auxiliaryModelFor((string) ($config['type'] ?? ''))

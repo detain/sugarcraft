@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace SugarCraft\Code\Tests\Cli;
 
 use PHPUnit\Framework\TestCase;
+use SugarCraft\Code\Lang;
 use SugarCraft\Code\Cli\ArgvParser;
 use SugarCraft\Code\Cli\Bootstrap;
 use SugarCraft\Code\Cli\NonInteractive;
@@ -344,6 +345,34 @@ final class ImportSubcommandTest extends TestCase
         self::assertSame('claude-sonnet-x', $after['models']['anthropic'] ?? null);
         self::assertSame('gpt-keep-me', $after['models']['openai'] ?? null,
             'another provider entry is never lost');
+    }
+
+    /**
+     * Claude's `model: sonnet` is a tier name no provider serves: unless
+     * `modelAliases` maps it, it is skipped by name and the current model
+     * stays; a mapped one lands as spoken, and the launch dials its target.
+     */
+    public function testAnUnmappedTierNameIsSkippedAndAMappedOneLands(): void
+    {
+        $this->writeUserSettings(['model' => 'sonnet']);
+        file_put_contents($this->configPath, '{"provider":"anthropic","models":{"anthropic":"claude-keep-me"}}');
+
+        [$code, $out] = $this->capture(fn (): int => $this->dispatch(['import', 'claude', '--yes']));
+
+        self::assertSame(NonInteractive::EXIT_OK, $code, $out);
+        self::assertStringContainsString(
+            Lang::t('cli.sub.import.skipped_row', ['key' => 'model', 'note' => Lang::t('cli.sub.import.skipped_tier_unmapped', ['model' => 'sonnet'])]),
+            $out,
+        );
+        self::assertStringNotContainsString('  model     sonnet', $out);
+        self::assertSame('claude-keep-me', $this->readConfig()['models']['anthropic'] ?? null, 'the current model stays');
+
+        file_put_contents($this->configPath, '{"provider":"anthropic","models":{"anthropic":"claude-keep-me"},"modelAliases":{"sonnet":"claude-mapped"}}');
+        [$code, $out] = $this->capture(fn (): int => $this->dispatch(['import', 'claude', '--yes']));
+
+        self::assertSame(NonInteractive::EXIT_OK, $code, $out);
+        self::assertStringContainsString('  model     sonnet', $out);
+        self::assertSame('sonnet', $this->readConfig()['models']['anthropic'] ?? null);
     }
 
     public function testProjectAndUserFilesMergeUnderDenyWins(): void

@@ -6,7 +6,9 @@ namespace SugarCraft\Code\Tests\Cli;
 
 use PHPUnit\Framework\TestCase;
 use SugarCraft\Code\Cli\Bootstrap;
+use SugarCraft\Code\Agents\ModelAliases;
 use SugarCraft\Code\Cli\LaunchContext;
+use SugarCraft\Code\Cli\LaunchNotices;
 use SugarCraft\Code\Config\LayeredSettings;
 use SugarCraft\Code\Config\Settings\SettingSource;
 use SugarCraft\Code\Config\Settings\SettingsSchema;
@@ -133,6 +135,34 @@ final class PersistedModelResolutionTest extends TestCase
         self::assertSame('gpt-persisted', Bootstrap::selectedProviderLabel()[1]);
     }
 
+    /**
+     * An unmapped tier name on the flag, the variable or the persisted row is
+     * served by no provider: it falls to the next link, with one launch
+     * notice naming where it came from.
+     */
+    public function testAnUnmappedTierNameFallsToTheNextLinkWithANotice(): void
+    {
+        LaunchNotices::reset();
+        $this->writeConfig(['models' => ['openai' => 'gpt-persisted', 'sglang' => 'Sonnet']]);
+        putenv('CANDY_CODE_PROVIDER=openai');
+        Bootstrap::useModel('opus');
+
+        self::assertSame('gpt-persisted', LaunchContext::selectedModelName('openai'), 'the flag\'s tier name falls to the persisted model');
+        Bootstrap::useModel(null);
+        putenv('CANDY_CODE_MODEL=haiku');
+        self::assertSame('gpt-persisted', LaunchContext::selectedModelName('openai'), 'so does the variable\'s');
+        putenv('CANDY_CODE_MODEL=');
+        self::assertNull(LaunchContext::selectedModelName('sglang'), 'a persisted tier name leaves the provider default');
+
+        $aliases = ModelAliases::none();
+        self::assertSame([
+            $aliases->tierNotice('opus', '--model'),
+            $aliases->tierNotice('haiku', '$CANDY_CODE_MODEL'),
+            $aliases->tierNotice('Sonnet', 'models.sglang'),
+        ], Bootstrap::launchNotices());
+        LaunchNotices::reset();
+    }
+
     /** A legacy persisted row stored the spoke name; the launch resolves it the same way. */
     public function testAPersistedAliasNameIsDialedThroughTheMapToo(): void
     {
@@ -177,6 +207,13 @@ final class PersistedModelResolutionTest extends TestCase
 
         self::assertNotNull($inherit, 'inherit still leaves a backend, on the caller default');
         self::assertSame('caller-default', (new \ReflectionProperty($inherit, 'model'))->getValue($inherit));
+
+        // A tier name nothing maps is no choice either: no provider serves it.
+        putenv('CANDY_CODE_TITLE_MODEL=haiku');
+        $this->writeConfig([]);
+        $tier = $method->invoke(null, 'CANDY_CODE_TITLE_MODEL', 'titleModel', 'caller-default');
+        self::assertNotNull($tier);
+        self::assertSame('caller-default', (new \ReflectionProperty($tier, 'model'))->getValue($tier));
         putenv('CANDY_CODE_TITLE_MODEL=');
     }
 

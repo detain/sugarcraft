@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace SugarCraft\Code\Agents;
 
 use SugarCraft\Code\Cli\Bootstrap;
+use SugarCraft\Code\Lang;
 
 /**
  * The `modelAliases` user setting: a map from a model NAME a preset, a
@@ -58,7 +59,10 @@ final class ModelAliases
             if (self::entryProblem($name, $target) !== null) {
                 continue;
             }
-            $map[self::fold((string) $name)] = trim((string) $target);
+            // `Inherit`, `INHERIT`: one spelling for every reader, so a strict
+            // comparison downstream cannot turn it into a model id to dial.
+            $target = trim((string) $target);
+            $map[self::fold((string) $name)] = self::fold($target) === self::INHERIT ? self::INHERIT : $target;
         }
         foreach ($map as $key => $target) {
             if (isset($map[self::fold($target)]) && self::fold($target) !== $key) {
@@ -131,25 +135,52 @@ final class ModelAliases
      * The model NAME a user spoke, turned into what to actually dial.
      *
      * A name the launch seam reads (`--model`, `$CANDY_CODE_MODEL`, a
-     * persisted per-provider pick, `titleModel`) is a request, and the map is
-     * how the config gives that request a meaning the provider catalog answers
-     * to. One hop, exactly as the delegated-run ladder takes it: a mapped name
-     * becomes its target; a target of `inherit` answers `null`, meaning THIS
-     * NAME IS NOT A CHOICE — the caller must fall through to its own next
-     * link (the session's model, an auxiliary default) rather than dialing
-     * "inherit" at anything; an unmapped name comes back verbatim, because an
-     * explicit typed id is not a guess to quietly rewrite — if the provider
-     * cannot answer for it, that must be the provider's loud error.
+     * persisted per-provider pick, `titleModel`, `autoReviewModel`, `/model`)
+     * is a request, and the map is how the config gives that request a
+     * meaning the provider catalog answers to. One hop, exactly as the
+     * delegated-run ladder takes it: a mapped name becomes its target. Null
+     * means THIS NAME IS NOT A CHOICE, and the caller falls through to its
+     * own next link (the session's model, an auxiliary default) rather than
+     * dialing it: a target of `inherit`, silently, and a Claude Code tier
+     * name the map does not route ({@see self::unmappedTier()}), which no
+     * provider serves, so it takes the session-model fallback the Task, stage
+     * and command doors give it, with {@see self::tierNotice()} where the
+     * door has somewhere to say so. Any other unmapped name comes back
+     * verbatim: an explicit typed id is not a guess to quietly rewrite, and
+     * if the provider cannot answer for it, that is the provider's loud error.
      */
     public function dialed(string $asked): ?string
     {
         $target = $this->resolve($asked);
 
         if ($target === null) {
-            return $asked;
+            return $this->unmappedTier($asked) ? null : $asked;
         }
 
-        return strcasecmp($target, self::INHERIT) === 0 ? null : $target;
+        return $target === self::INHERIT ? null : $target;
+    }
+
+    /**
+     * Whether $asked is a Claude Code tier name ({@see ModelChoice::ALIASES})
+     * that this map gives no target: a name no provider serves.
+     */
+    public function unmappedTier(string $asked): bool
+    {
+        return $this->resolve($asked) === null && \in_array(self::fold($asked), ModelChoice::ALIASES, true);
+    }
+
+    /**
+     * The one-line notice for a door that fell back because $asked is an
+     * unmapped tier name, or null when it did not. $source names the door
+     * the way the user spelled it (`--model`, `autoReviewModel`, `/model`).
+     */
+    public function tierNotice(string $asked, string $source): ?string
+    {
+        if (!$this->unmappedTier($asked)) {
+            return null;
+        }
+
+        return Lang::t('cli.warn.model_tier_unmapped', ['model' => trim($asked), 'source' => $source]);
     }
 
     public function isEmpty(): bool

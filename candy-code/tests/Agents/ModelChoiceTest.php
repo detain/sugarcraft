@@ -58,12 +58,15 @@ final class ModelChoiceTest extends TestCase
     {
         $engine = EngineBackend::new(self::served('Served/Model'), 'default');
 
-        $decision = self::ask($engine, 'sonnet', ModelAliases::fromConfig(['modelAliases' => ['sonnet' => 'inherit']]));
+        // Any letter case: an `Inherit` target was once pinned as a model id.
+        foreach (['inherit', 'Inherit', 'INHERIT'] as $spelling) {
+            $decision = self::ask($engine, 'sonnet', ModelAliases::fromConfig(['modelAliases' => ['sonnet' => $spelling]]));
 
-        self::assertNull($decision->pin);
-        self::assertTrue($decision->silent());
-        self::assertFalse($decision->fellBack());
-        self::assertFalse($decision->aliased());
+            self::assertNull($decision->pin, $spelling);
+            self::assertTrue($decision->silent(), $spelling);
+            self::assertFalse($decision->fellBack(), $spelling);
+            self::assertFalse($decision->aliased(), $spelling);
+        }
     }
 
     public function testATargetTheServerDoesNotServeFallsBackNamingTheEntry(): void

@@ -99,7 +99,50 @@ final class ModelAliasesTest extends TestCase
         self::assertSame('served/real', $aliases->dialed('cheap'), 'a mapped name dials its target');
         self::assertSame('served/real', $aliases->dialed(' CHEAP '), 'the name matches like resolve does');
         self::assertNull($aliases->dialed('haiku'), 'inherit is not a choice: the caller falls through');
-        self::assertSame('opus', $aliases->dialed('opus'), 'an unmapped id stays loud');
+        self::assertSame('served/other', $aliases->dialed('served/other'), 'an unmapped id stays loud');
         self::assertSame('anything', ModelAliases::none()->dialed('anything'), 'no map changes nothing');
+    }
+
+    /**
+     * An unmapped Claude Code tier name is served by no provider, so every
+     * door that dials a spoken name takes the session-model fallback for it,
+     * as the Task, stage and command doors already do, and says so once.
+     */
+    public function testAnUnmappedTierNameFallsBackAtTheDialWithANotice(): void
+    {
+        $aliases = ModelAliases::current(['modelAliases' => ['sonnet' => 'served/real', 'haiku' => 'inherit']]);
+
+        self::assertNull($aliases->dialed('opus'), 'an unmapped tier name is no choice');
+        self::assertNull($aliases->dialed(' Opus '), 'tier names match like resolve does');
+        self::assertNull(ModelAliases::none()->dialed('sonnet'), 'with no map at all, too');
+        self::assertTrue($aliases->unmappedTier('OPUS'));
+        self::assertFalse($aliases->unmappedTier('sonnet'), 'a mapped tier name dials its target');
+        self::assertFalse($aliases->unmappedTier('haiku'), 'an inherit-mapped tier name falls back in silence');
+        self::assertFalse($aliases->unmappedTier('qwen'), 'not a tier name');
+
+        $notice = $aliases->tierNotice('opus', '--model');
+        self::assertIsString($notice);
+        self::assertStringContainsString('--model', $notice);
+        self::assertStringContainsString('"opus"', $notice);
+        self::assertStringContainsString('modelAliases', $notice);
+        self::assertNull($aliases->tierNotice('sonnet', '--model'));
+        self::assertNull($aliases->tierNotice('haiku', '--model'));
+        self::assertNull($aliases->tierNotice('served/other', '--model'));
+    }
+
+    /**
+     * The `inherit` target is one value for every reader, whatever its letter
+     * case in the file: the ladder compares it strictly, and an `Inherit` that
+     * survived as written was pinned as a literal model id.
+     */
+    public function testAnInheritTargetIsNormalisedInAnyLetterCase(): void
+    {
+        foreach (['Inherit', 'INHERIT', ' inherit '] as $spelling) {
+            $aliases = ModelAliases::fromConfig(['modelAliases' => ['haiku' => $spelling]]);
+
+            self::assertSame(ModelAliases::INHERIT, $aliases->resolve('haiku'), $spelling);
+            self::assertNull($aliases->dialed('haiku'), $spelling);
+            self::assertNull(ModelAliases::problem(['haiku' => $spelling]), $spelling);
+        }
     }
 }

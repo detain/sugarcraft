@@ -230,7 +230,7 @@ and `"permissionRules": []` is a well-formed empty list that still outranks
 | `advisorModel` | `Bootstrap::advisorBackend()` | **no** |
 | `maxOutputTokens` | `EngineBackend::complete()` | **no** |
 | `modelPrices` | `ProviderFactory::createOpenAI()`, `createAnthropic()`, `createVertex()`, `createBedrock()`, `createCustom()` → `userTierModelPrices()` | **no** |
-| `modelAliases` | `ModelChoice::decide()` / `resolveAsk()` → `ModelAliases::current()`, for `TaskTool`, workflow stages (`EngineExecutor::modelDecision()`) and command `model:` (`TurnController::commandTurnModel()`) | **no** |
+| `modelAliases` | `ModelChoice::decide()` / `resolveAsk()` → `ModelAliases::current()`, for `TaskTool`, workflow stages (`EngineExecutor::modelDecision()`) and command `model:` (`TurnController::commandTurnModel()`); `ModelAliases::dialed()` for `--model`, `models`, `/model`, the `titleModel` family and `autoReviewModel` | **no** |
 | `extraBody` | `ProviderFactory::createCustom()` → `CustomProvider` | **no** |
 | `thinkingBudget` | `ProviderFactory::createVertex()` → `VertexProvider`, `createAnthropic()` → `AnthropicProvider` | **no** |
 | `reasoningEffort` | `Bootstrap::backend()`, `backendFor()`, `Chat::applySettings()` → `resolvedReasoningEffort()` | **no** |
@@ -1258,8 +1258,14 @@ workflow run, once per delegated run. Names match trimmed and
 case-insensitively, and a target is never looked up again (a target that is
 itself a name is refused). It is a Spend key, so only the user tier may set it,
 and like every map a higher tier replaces the whole map rather than merging
-entries. It does not rename `/model`, `--model` or the `titleModel` family:
-those are explicit picks of real ids.
+entries. The same map routes the names you pick directly: `/model`
+(terminal and served), `--model`, `$CANDY_CODE_MODEL`, the saved `models`
+entries, the `titleModel` family, the model half of `autoReviewModel`, and the
+`model` that `candy-code import claude` brings in. There a tier name the map
+does not cover is no choice: the default model runs, with a notice where the
+door has one (a launch notice, the `/model` reply, a stderr line for
+`autoReviewModel`), and the import skips it by name. Any other unmapped name
+is dialed as typed.
 
 ## The model catalog the palette lists
 

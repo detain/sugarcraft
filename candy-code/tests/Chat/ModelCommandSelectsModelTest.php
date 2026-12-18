@@ -91,6 +91,28 @@ final class ModelCommandSelectsModelTest extends TestCase
         $this->assertStringContainsString('saved as models.custom', $reply);
     }
 
+    /**
+     * The model word is a spoken name: a mapped one switches to its target,
+     * and a tier name nothing maps leaves the provider on its own model and
+     * says so, rather than dialing an id no provider serves.
+     */
+    public function testTheModelWordIsDialedThroughTheAliasMap(): void
+    {
+        Bootstrap::writeUserConfig(['modelAliases' => ['cheap' => 'mapped-model']]);
+        $mapped = $this->submit($this->chat(), '/model custom cheap');
+        $this->assertSame('mapped-model', $mapped->backend()->model());
+        $this->assertSame(['custom' => 'mapped-model'], $this->savedModels());
+
+        $tier = $this->submit($this->chat(), '/model custom sonnet');
+        $this->assertInstanceOf(EngineBackend::class, $tier->backend());
+        $this->assertSame('mapped-model', $tier->backend()->model(), 'the saved model stays, the tier name is not dialed');
+        $this->assertSame(['custom' => 'mapped-model'], $this->savedModels(), 'and nothing is saved over it');
+        $this->assertSame(
+            \SugarCraft\Code\Agents\ModelAliases::none()->tierNotice('sonnet', '/model'),
+            $this->lastReply($tier),
+        );
+    }
+
     public function testTheSaveCarriesTheOtherProvidersEntries(): void
     {
         Bootstrap::writeUserConfig(['models' => ['openai' => 'gpt-4o']]);

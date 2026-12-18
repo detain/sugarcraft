@@ -6629,6 +6629,12 @@ final class Subcommands
             if ($providerName === null) {
                 $report['model'] = null;
                 $report['skipped'][] = ['key' => 'model', 'note' => Lang::t('cli.sub.import.skipped_noprovider')];
+            } elseif (\SugarCraft\Code\Agents\ModelAliases::current()->unmappedTier($report['model'])) {
+                // A Claude `model: sonnet` names a tier no provider serves.
+                // Saved, it would only ever fall back at launch, so the
+                // current model stays until the operator maps the name.
+                $report['skipped'][] = ['key' => 'model', 'note' => Lang::t('cli.sub.import.skipped_tier_unmapped', ['model' => $report['model']])];
+                $report['model'] = null;
             }
         }
 
