@@ -7,7 +7,10 @@ namespace SugarCraft\Code\Tools\BuiltIn;
 use SugarCraft\Code\Agents\Live\AgentInbox;
 use SugarCraft\Code\Agents\Live\AgentMessage;
 use SugarCraft\Code\Agents\Live\AgentRunCards;
+use SugarCraft\Code\Agents\Live\WorkflowRunProjection;
 use SugarCraft\Code\Backend\EngineBackend;
+use SugarCraft\Code\Background\BackgroundStopOutcome;
+use SugarCraft\Code\Background\BackgroundSupervisor;
 use SugarCraft\Code\Context\PromptFence;
 use SugarCraft\Code\Tools\Catalog\BuildsFromCatalog;
 use SugarCraft\Code\Tools\Catalog\BuiltInTool;
@@ -78,6 +81,8 @@ final readonly class SubagentsTool implements Tool, BuildsFromCatalog, Delegates
     /**
      * @param (\Closure(float): void)|null $sleeper how `wait` sleeps between looks; null is usleep()
      * @param (\Closure(): float)|null     $clock   seconds; null is microtime(true)
+     * @param (\Closure(): BackgroundSupervisor)|null $daemon the daemon's session index; null is a
+     *                                                      fresh supervisor at its default root
      */
     private function __construct(
         private ?EngineBackend $engine = null,
@@ -85,6 +90,7 @@ final readonly class SubagentsTool implements Tool, BuildsFromCatalog, Delegates
         private ?string $root = null,
         private ?\Closure $sleeper = null,
         private ?\Closure $clock = null,
+        private ?\Closure $daemon = null,
     ) {
     }
 
@@ -100,13 +106,13 @@ final readonly class SubagentsTool implements Tool, BuildsFromCatalog, Delegates
 
     public function withEngine(EngineBackend $engine, ?\Closure $heartbeat = null, ?\Closure $subAgentEmitter = null): self
     {
-        return new self($engine, $heartbeat, $this->root, $this->sleeper, $this->clock);
+        return new self($engine, $heartbeat, $this->root, $this->sleeper, $this->clock, $this->daemon);
     }
 
     /** The same tool, keeping its cards and mailboxes below $root (a test seam). */
     public function withRoot(?string $root): self
     {
-        return new self($this->engine, $this->heartbeat, $root, $this->sleeper, $this->clock);
+        return new self($this->engine, $this->heartbeat, $root, $this->sleeper, $this->clock, $this->daemon);
     }
 
     /**
@@ -118,7 +124,25 @@ final readonly class SubagentsTool implements Tool, BuildsFromCatalog, Delegates
      */
     public function withWaitClock(\Closure $sleeper, \Closure $clock): self
     {
-        return new self($this->engine, $this->heartbeat, $this->root, $sleeper, $clock);
+        return new self($this->engine, $this->heartbeat, $this->root, $sleeper, $clock, $this->daemon);
+    }
+
+    /**
+     * The same tool, reading the daemon's session index through $daemon
+     * (a test seam: the workflow rows to fold are the ones the supervisor
+     * knows, and the daemon keeps its index on disk, so any instance can
+     * reach the same records).
+     *
+     * @param \Closure(): BackgroundSupervisor $daemon
+     */
+    public function withDaemon(\Closure $daemon): self
+    {
+        return new self($this->engine, $this->heartbeat, $this->root, $this->sleeper, $this->clock, $daemon);
+    }
+
+    private function daemon(): BackgroundSupervisor
+    {
+        return ($this->daemon ?? static fn (): BackgroundSupervisor => new BackgroundSupervisor())();
     }
 
     public function name(): string
@@ -288,8 +312,18 @@ final readonly class SubagentsTool implements Tool, BuildsFromCatalog, Delegates
         }
         $children = $this->children($scope);
         [$named, $unknown] = self::select($children, $ids);
-        if ($unknown !== []) {
-            return new ToolResult($callId, self::notYours($unknown, $children), true);
+        $daemonRuns = [];
+        $refused = [];
+        foreach ($unknown as $id) {
+            $runId = $this->ownedWorkflowRun($id, $scope);
+            if ($runId === null) {
+                $refused[] = $id;
+                continue;
+            }
+            $daemonRuns[$id] = $runId;
+        }
+        if ($refused !== []) {
+            return new ToolResult($callId, self::notYours($refused, $children), true);
         }
 
         $lines = [];
@@ -312,6 +346,18 @@ final readonly class SubagentsTool implements Tool, BuildsFromCatalog, Delegates
             }
         }
 
+        foreach ($daemonRuns as $id => $runId) {
+            $outcome = $this->daemon()->stopSession($id);
+            if ($outcome->stopped()) {
+                $lines[] = sprintf('- %s: stopped through the daemon at its current step; resume the run with `resumeFrom: "%s"`', $id, $runId);
+            } elseif ($outcome === BackgroundStopOutcome::AlreadyFinished || $outcome === BackgroundStopOutcome::UnknownSession) {
+                $lines[] = sprintf('- %s: the run is not live; nothing to cancel', $id);
+            } else {
+                $failed = true;
+                $lines[] = sprintf('- %s: the daemon could not stop it (%s)', $id, $outcome->value);
+            }
+        }
+
         return new ToolResult($callId, implode("\n", $lines), $failed);
     }
 
@@ -325,6 +371,56 @@ final readonly class SubagentsTool implements Tool, BuildsFromCatalog, Delegates
     private function children(string $scope): array
     {
         return AgentRunCards::childrenOf($scope, AgentRunCards::MAIN, $this->root);
+    }
+
+    /**
+     * The workflow run a daemon session id names, if it is one this session
+     * launched; null for every other id, which keeps the old refusal bytes.
+     */
+    private function ownedWorkflowRun(string $id, string $scope): ?string
+    {
+        if (preg_match(BackgroundSupervisor::SESSION_ID_PATTERN, $id) !== 1) {
+            return null;
+        }
+        $session = $this->daemon()->session($id);
+        if ($session === null || $session->parentSessionId() !== $scope) {
+            return null;
+        }
+
+        return WorkflowRunProjection::workflowRunId($session);
+    }
+
+    /**
+     * The workflow runs this session handed to the daemon. They write no run
+     * cards, so the card listing never saw them; the rows carry the id that
+     * cancels a run and the resume id that continues one.
+     */
+    private function workflowSection(string $scope): string
+    {
+        $found = [];
+        foreach ($this->daemon()->activeSessions() as $session) {
+            $runId = WorkflowRunProjection::workflowRunId($session);
+            if ($runId === null || $session->parentSessionId() !== $scope) {
+                continue;
+            }
+            $found[] = [$session->createdAt, $session->id, $runId, $session->name];
+        }
+        if ($found === []) {
+            return '';
+        }
+        usort($found, static fn (array $a, array $b): int => $a[0] <=> $b[0]);
+        $rows = [];
+        foreach ($found as [, $id, $runId, $name]) {
+            $rows[] = sprintf(
+                '- %s · agent "workflow" · running · "%s" · resume id %s · cancel by the session id; a stopped run resumes with `resumeFrom: "%s"`',
+                $id,
+                $this->escape($name),
+                $runId,
+                $runId,
+            );
+        }
+
+        return "\n\n" . sprintf('Workflow runs in the daemon (%d):', \count($rows)) . "\n" . implode("\n", $rows);
     }
 
     /**
@@ -357,7 +453,7 @@ final readonly class SubagentsTool implements Tool, BuildsFromCatalog, Delegates
                 'None of your sub-agents is %s; `status: "%s"` lists the others.',
                 $status === 'running' ? 'running' : 'settled',
                 $status === 'running' ? 'settled' : 'running',
-            ));
+            )) . $this->workflowSection($scope);
         }
 
         // Under the default filter the settled count would otherwise be a
@@ -367,7 +463,7 @@ final readonly class SubagentsTool implements Tool, BuildsFromCatalog, Delegates
             ? sprintf(' `status: "settled"` lists the %d finished runs with their resume ids.', \count($settled))
             : '';
 
-        return $count . $hint . "\n\n" . $this->report($scope, $shown, [], true, null, $status === 'all' ? '' : $status . ' ');
+        return $count . $hint . "\n\n" . $this->report($scope, $shown, [], true, null, $status === 'all' ? '' : $status . ' ') . $this->workflowSection($scope);
     }
 
     /**

@@ -5,11 +5,15 @@ declare(strict_types=1);
 namespace SugarCraft\Code\Tests\Tools;
 
 use PHPUnit\Framework\TestCase;
+use SugarCraft\Code\Agents\Agent;
 use SugarCraft\Code\Agents\AgentManager;
 use SugarCraft\Code\Agents\Live\AgentRunCards;
 use SugarCraft\Code\Agents\Live\AgentInbox;
 use SugarCraft\Code\Agents\Live\AgentMessage;
 use SugarCraft\Code\Agents\SuspendedDelegations;
+use SugarCraft\Code\Background\BackgroundSession;
+use SugarCraft\Code\Background\BackgroundSessionStatus;
+use SugarCraft\Code\Background\BackgroundSupervisor;
 use SugarCraft\Code\Backend\EngineBackend;
 use SugarCraft\Code\Backend\TurnInbox;
 use SugarCraft\Code\Messages\ToolResultMessage;
@@ -53,6 +57,14 @@ final class SubagentsToolTest extends TestCase
             @unlink($file);
         }
         @rmdir($this->storeDir);
+        $daemon = $this->storeDir . '-daemon';
+        if (is_dir($daemon)) {
+            $items = new \RecursiveIteratorIterator(new \RecursiveDirectoryIterator($daemon, \FilesystemIterator::SKIP_DOTS), \RecursiveIteratorIterator::CHILD_FIRST);
+            foreach ($items as $item) {
+                $item->isDir() ? @rmdir($item->getPathname()) : @unlink($item->getPathname());
+            }
+            @rmdir($daemon);
+        }
     }
 
     public function testBothToolsAreNoAskCatalogTools(): void
@@ -302,6 +314,108 @@ final class SubagentsToolTest extends TestCase
     /**
      * @param array<string, mixed> $fields
      */
+    public function testAWorkflowRunInTheDaemonAppearsInItsLaunchersListing(): void
+    {
+        $engine = $this->engine(new ScriptedProvider([]), []);
+        $tool = SubagentsTool::new()
+            ->withDaemon($this->daemonWith(self::workflowSession(parent: $this->session)))
+            ->withEngine($engine);
+
+        $listed = $tool->execute(['action' => 'list'])->content();
+
+        self::assertFalse($listed === '', 'the listing answered');
+        self::assertStringContainsString('Workflow runs in the daemon (1):', $listed);
+        self::assertStringContainsString(
+            '- sess_20261218120000_deadbeef · agent "workflow" · running · "workflow: demo" · resume id wf-9'
+            . ' · cancel by the session id; a stopped run resumes with `resumeFrom: "wf-9"`',
+            $listed,
+            'the row carries the id that cancels it and the door that continues it',
+        );
+    }
+
+    public function testDaemonSessionsThatAreNotWorkflowsLeaveTheListingUntouched(): void
+    {
+        $engine = $this->engine(new ScriptedProvider([]), []);
+        $stranger = self::workflowSession();
+        $plain = new BackgroundSession(
+            id: 'sess_20261218120000_feedface',
+            name: 'some plain run',
+            agent: new Agent(name: 'coder', description: 'codes', prompt: '', model: 'm', provider: 'p', tools: [], skillNames: [], hooks: [], isActive: false),
+            task: 'not a workflow',
+            workingDirectory: '/tmp',
+            tags: ['task', 'agent:coder'],
+            status: BackgroundSessionStatus::Running,
+        );
+
+        $listed = SubagentsTool::new()
+            ->withDaemon($this->daemonWith($stranger, $plain))
+            ->withEngine($engine)
+            ->execute(['action' => 'list'])->content();
+
+        self::assertStringNotContainsString('Workflow runs in the daemon', $listed, 'foreign-owned and untagged sessions stay invisible to this session');
+
+        $cardless = SubagentsTool::new()->withEngine($engine)->execute(['action' => 'list'])->content();
+        self::assertSame($cardless, $listed, 'a listing with nothing to fold is byte-identical to the old one');
+    }
+
+    public function testCancelOfAnOwnedWorkflowRunGoesThroughTheDaemon(): void
+    {
+        $engine = $this->engine(new ScriptedProvider([]), []);
+
+        $result = SubagentsTool::new()
+            ->withDaemon($this->daemonWith(self::workflowSession(parent: $this->session)))
+            ->withEngine($engine)
+            ->execute(['action' => 'cancel', 'ids' => ['sess_20261218120000_deadbeef']]);
+
+        self::assertStringNotContainsString('is not one of the sub-agents you launched', $result->content(), 'the daemon route replaced the old refusal');
+        $spoken = $result->content();
+        self::assertTrue(
+            str_contains($spoken, 'stopped through the daemon at its current step')
+                || str_contains($spoken, 'the run is not live; nothing to cancel')
+                || str_contains($spoken, 'the daemon could not stop it'),
+            'one of the daemon voices answered: ' . $spoken,
+        );
+    }
+
+    public function testCancelRefusesAWorkflowSessionAnotherSessionLaunched(): void
+    {
+        $engine = $this->engine(new ScriptedProvider([]), []);
+
+        $result = SubagentsTool::new()
+            ->withDaemon($this->daemonWith(self::workflowSession()))
+            ->withEngine($engine)
+            ->execute(['action' => 'cancel', 'ids' => ['sess_20261218120000_deadbeef']]);
+
+        self::assertTrue($result->isError());
+        self::assertStringContainsString('"sess_20261218120000_deadbeef" is not one of the sub-agents you launched', $result->content());
+    }
+
+    /**
+     * @param list<BackgroundSession> ...$sessions
+     */
+    private function daemonWith(BackgroundSession ...$sessions): \Closure
+    {
+        $supervisor = new BackgroundSupervisor(tempRoot: $this->storeDir . '-daemon');
+        foreach ($sessions as $session) {
+            $supervisor->addSession($session);
+        }
+
+        return static fn (): BackgroundSupervisor => $supervisor;
+    }
+
+    private static function workflowSession(string $runId = 'wf-9', ?string $parent = null): BackgroundSession
+    {
+        return new BackgroundSession(
+            id: 'sess_20261218120000_deadbeef',
+            name: 'workflow: demo',
+            agent: new Agent(name: 'workflow', description: 'd', prompt: '', model: 'm', provider: 'p', tools: [], skillNames: [], hooks: [], isActive: true),
+            task: 'demo task',
+            workingDirectory: '/tmp',
+            tags: ['workflow', 'workflow-run:' . $runId, BackgroundSession::PARENT_TAG_PREFIX . ($parent ?? 'other-session')],
+            status: BackgroundSessionStatus::Running,
+        );
+    }
+
     private function card(string $runId, array $fields = []): void
     {
         self::assertTrue(AgentRunCards::recordRun($this->session, $fields + [
