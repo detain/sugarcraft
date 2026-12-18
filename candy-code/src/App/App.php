@@ -6850,42 +6850,49 @@ final class App implements Model, RevisionCapable
     /** The full shell render, with the per-paint seams it reads. */
     private function renderFrame(): View
     {
-        // E682: the composite adopts the abandonment signal. The predicate is
-        // E666's, computed for this frame; the flag lives exactly as long as
-        // the paint it governs (reset in the `finally`), so a standalone
-        // Renderer path can never inherit a stale value.
-        Renderer::setPaletteAbandoned(KeyboardHandler::paletteIsAbandoned($this));
-        // P-C2: the open Agent View rides the same per-paint seam — the chat's
-        // renderer swaps the transcript area for it, for this frame only.
-        Renderer::setAgentView($this->agentViewFrame());
-        // CL-2 FIX 2: a docked Agents sidebar IS the frame's agent listing —
-        // the same per-paint seam tells the transcript renderer to hold its
-        // footer off so the frame never carries two listings.
-        Renderer::setAgentsPaneDocked($this->isDocked(Pane::Agents));
-        // W7-B: the settled Ctrl+F row cursor rides the same per-paint seam —
-        // the transcript paints its unit's rows in the theme's active style,
-        // for this frame only.
-        Renderer::setFocusedToolRowKeys($focusKeys = $this->focusedToolRowKeys());
-        // The Tools pane reads the same keys while it lays out — twice, when
-        // it is stacked — so the frame answers it from here.
-        self::$paintFocusKeys = ['app' => $this, 'keys' => $focusKeys];
-        // The floating panels are NOT baked into this frame: the cached base
-        // stays panel-free so a chained highlight repaint can splice the
-        // CURRENT boxes (see the view seam and TuiRenderer::replayPanels());
-        // every frame that reaches the screen gets them via the replay.
-        TuiRenderer::setPanelBake(false);
-        // Note the slow-UI warning's state this frame is rendered against, so
-        // update() can tell when an inert message would leave it stale.
-        LoopHealth::markPainted(\count($this->chat->history ?? []));
-        // Note what this frame reads from the live-agent registries, so a
-        // parked tab's pump tick can tell whether it moved any of it. A turn
-        // in progress draws its spinner and elapsed figures off that clock
-        // whether or not an agent is running.
-        AgentLiveRegistry::beginPaint($this->chat !== null && ($this->chat->inFlight || $this->chat->isStreaming()));
+        // Every seam is set inside the `try`, so a throw while setting one
+        // up still resets them all and none keeps this App past the paint.
+        $painting = false;
         try {
+            // E682: the composite adopts the abandonment signal. The predicate is
+            // E666's, computed for this frame; the flag lives exactly as long as
+            // the paint it governs (reset in the `finally`), so a standalone
+            // Renderer path can never inherit a stale value.
+            Renderer::setPaletteAbandoned(KeyboardHandler::paletteIsAbandoned($this));
+            // P-C2: the open Agent View rides the same per-paint seam — the chat's
+            // renderer swaps the transcript area for it, for this frame only.
+            Renderer::setAgentView($this->agentViewFrame());
+            // CL-2 FIX 2: a docked Agents sidebar IS the frame's agent listing —
+            // the same per-paint seam tells the transcript renderer to hold its
+            // footer off so the frame never carries two listings.
+            Renderer::setAgentsPaneDocked($this->isDocked(Pane::Agents));
+            // W7-B: the settled Ctrl+F row cursor rides the same per-paint seam —
+            // the transcript paints its unit's rows in the theme's active style,
+            // for this frame only.
+            Renderer::setFocusedToolRowKeys($focusKeys = $this->focusedToolRowKeys());
+            // The Tools pane reads the same keys while it lays out, so the
+            // frame answers it from here.
+            self::$paintFocusKeys = ['app' => $this, 'keys' => $focusKeys];
+            // The floating panels are NOT baked into this frame: the cached base
+            // stays panel-free so a chained highlight repaint can splice the
+            // CURRENT boxes (see the view seam and TuiRenderer::replayPanels());
+            // every frame that reaches the screen gets them via the replay.
+            TuiRenderer::setPanelBake(false);
+            // Note the slow-UI warning's state this frame is rendered against, so
+            // update() can tell when an inert message would leave it stale.
+            LoopHealth::markPainted(\count($this->chat?->history ?? []));
+            // Note what this frame reads from the live-agent registries, so a
+            // parked tab's pump tick can tell whether it moved any of it. A turn
+            // in progress draws its spinner and elapsed figures off that clock
+            // whether or not an agent is running.
+            AgentLiveRegistry::beginPaint($this->chat !== null && ($this->chat->inFlight || $this->chat->isStreaming()));
+            $painting = true;
+
             return TuiRenderer::renderView($this, $this->cols, $this->rows);
         } finally {
-            AgentLiveRegistry::endPaint();
+            if ($painting) {
+                AgentLiveRegistry::endPaint();
+            }
             Renderer::setPaletteAbandoned(false);
             Renderer::setAgentView(null);
             Renderer::setAgentsPaneDocked(false);

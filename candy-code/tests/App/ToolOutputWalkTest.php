@@ -569,8 +569,7 @@ final class ToolOutputWalkTest extends TestCase
     // The paint's walk budget: the units list reads the whole history, and a
     // long session's history is megabytes of thoughts. A frame with no
     // settled cursor must not walk it at all, and a frame with one walks it at
-    // most once — the docked Tools pane, painted twice when stacked, reads
-    // the frame's answer.
+    // most once — the docked Tools pane reads the frame's answer.
     // =========================================================================
 
     public function testAFrameWithNoSettledCursorNeverWalksTheTranscript(): void
@@ -619,6 +618,33 @@ final class ToolOutputWalkTest extends TestCase
             $opened = $afterF->withChat($afterF->chat->toggleToolOutput('call_new'));
             $this->assertSame(['call_old'], $opened->focusedToolRowKeys());
             $this->assertSame(2, $walks, 'a changed expansion map is a new walk');
+        } finally {
+            RowWalkUnits::observeWalksForTesting(null);
+        }
+    }
+
+    /**
+     * Two sessions asked in turn — tabs switched back and forth on a
+     * settled cursor — each keep their walk, rather than each frame
+     * evicting the other's.
+     */
+    public function testTwoTranscriptsAskedInTurnEachKeepTheirWalk(): void
+    {
+        $one = new \SugarCraft\Code\Chat([Message::assistant('a')->withToolResults([ToolResult::ok('grep', 'a', 'call_one')])]);
+        $other = new \SugarCraft\Code\Chat([Message::assistant('b')->withToolResults([ToolResult::ok('grep', 'b', 'call_other')])]);
+
+        $walks = 0;
+        RowWalkUnits::forgetForTesting();
+        RowWalkUnits::observeWalksForTesting(function () use (&$walks): void {
+            $walks++;
+        });
+        try {
+            $first = RowWalkUnits::of($one);
+            $second = RowWalkUnits::of($other);
+            $this->assertSame(2, $walks);
+            $this->assertSame($first, RowWalkUnits::of($one));
+            $this->assertSame($second, RowWalkUnits::of($other));
+            $this->assertSame(2, $walks, 'neither session walks again');
         } finally {
             RowWalkUnits::observeWalksForTesting(null);
         }

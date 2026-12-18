@@ -30,7 +30,7 @@ use SugarCraft\Code\ToolResult;
  * hidden behind its step's tool row is skipped, and a painted narration
  * carries no thought unit, exactly as {@see StepNarration} rules the paint.
  * It reads those rows in full, and the shell asks on every frame a row cursor
- * is settled, so the last answer is kept while its inputs stay the same: the
+ * is settled, so its recent answers are kept while their inputs hold: the
  * history's messages (compared by identity, a cheap C loop, as
  * {@see Renderer}'s history plan does — {@see StepNarration::paintedRows()}
  * reads only those same rows, so the memo key stays sound), the expansion
@@ -44,12 +44,17 @@ use SugarCraft\Code\ToolResult;
  */
 final class RowWalkUnits
 {
+    /** Walks {@see $kept} keeps: a few tabs' worth, so switching between them does not walk again. */
+    private const KEPT_MAX = 4;
+
     /**
-     * The last walk and the inputs it was made from.
+     * The last walks and the inputs each was made from, oldest first. More
+     * than one, so two sessions asked in turn (tabs switched back and forth
+     * on a settled cursor) each keep theirs.
      *
-     * @var array{history: array<int, Message>, expanded: array<string, bool>, ranges: list<\SugarCraft\Code\Context\Pruning\CompressionBlock>, expand: bool, units: list<list<string>>}|null
+     * @var list<array{history: array<int, Message>, expanded: array<string, bool>, ranges: list<\SugarCraft\Code\Context\Pruning\CompressionBlock>, expand: bool, units: list<list<string>>}>
      */
-    private static ?array $kept = null;
+    private static array $kept = [];
 
     /** @var (\Closure(): void)|null fired once per walk that reads the history */
     private static ?\Closure $walkObserver = null;
@@ -69,21 +74,25 @@ final class RowWalkUnits
         $ranges = $ledger === null ? [] : $ledger->activeRangeBlocks();
         $expand = Renderer::toolOutputExpandedByDefault();
 
-        $kept = self::$kept;
-        if ($kept !== null && $kept['expand'] === $expand && $kept['expanded'] === $expanded
-            && $kept['history'] === $history && $kept['ranges'] === $ranges) {
-            return $kept['units'];
+        foreach (self::$kept as $kept) {
+            if ($kept['expand'] === $expand && $kept['expanded'] === $expanded
+                && $kept['history'] === $history && $kept['ranges'] === $ranges) {
+                return $kept['units'];
+            }
         }
 
         $sectionStarts = $ranges === [] ? [] : array_keys(Renderer::compressedSectionStarts($history, $ledger));
         $units = self::walk($chat, $history, $sectionStarts);
-        self::$kept = [
+        self::$kept[] = [
             'history' => $history,
             'expanded' => $expanded,
             'ranges' => $ranges,
             'expand' => $expand,
             'units' => $units,
         ];
+        if (\count(self::$kept) > self::KEPT_MAX) {
+            array_shift(self::$kept);
+        }
 
         return $units;
     }
@@ -100,7 +109,7 @@ final class RowWalkUnits
     /** Drop the kept walk, so the next {@see of()} reads the history. Tests only. */
     public static function forgetForTesting(): void
     {
-        self::$kept = null;
+        self::$kept = [];
     }
 
     /**

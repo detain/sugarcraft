@@ -69,6 +69,21 @@ final class TodoPaneTest extends TestCase
         $this->assertTrue(TodoPane::todos(self::app([]))->isEmpty());
     }
 
+    /**
+     * Two sessions painted in turn — tabs switched back and forth — each
+     * keep their scan, rather than each paint evicting the other's.
+     */
+    public function testTwoTranscriptsAskedInTurnEachKeepTheirScan(): void
+    {
+        $one = self::historyWith(self::list());
+        $other = self::historyWith(TodoList::new(TodoItem::new('Ship it', TodoStatus::InProgress)));
+        $first = TodoPane::todos(self::app($one));
+        $second = TodoPane::todos(self::app($other));
+
+        $this->assertSame($first, TodoPane::todos(self::app($one)), 'the first session answers from its kept scan');
+        $this->assertSame($second, TodoPane::todos(self::app($other)), 'and so does the second');
+    }
+
     public function testTheRunnersHeldListWinsOverTheTranscript(): void
     {
         $runner = TurnRunner::new();

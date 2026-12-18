@@ -41,12 +41,17 @@ final class TodoPane
     /** Lang key of the text shown while the session has no list. */
     public const EMPTY_TEXT = 'tui.todo.empty';
 
+    /** Transcripts {@see $latest} keeps: a few tabs' worth, so switching between them does not rescan. */
+    private const LATEST_MAX = 4;
+
     /**
-     * The last transcript {@see todos()} scanned and the list it found.
+     * The last transcripts {@see todos()} scanned and the list each held,
+     * oldest first. More than one, so two sessions painted in turn (tabs
+     * switched back and forth) each keep theirs.
      *
-     * @var array{history: array<mixed>, list: TodoList}|null
+     * @var list<array{history: array<mixed>, list: TodoList}>
      */
-    private static ?array $latest = null;
+    private static array $latest = [];
 
     public static function render(App $a, int $width, int $rows): string
     {
@@ -122,14 +127,18 @@ final class TodoPane
 
         $history = $chat?->history ?? $a->messages;
         // The transcript scan reads every row, and the pane is painted every
-        // frame (twice when stacked), so the answer is kept while the rows are
+        // frame, so the answer is kept while the rows are
         // the same objects — a pure function of them, compared by identity.
-        $kept = self::$latest;
-        if ($kept !== null && $kept['history'] === $history) {
-            return $kept['list'];
+        foreach (self::$latest as $kept) {
+            if ($kept['history'] === $history) {
+                return $kept['list'];
+            }
         }
         $list = TodoReminder::latestIn($history) ?? TodoList::new();
-        self::$latest = ['history' => $history, 'list' => $list];
+        self::$latest[] = ['history' => $history, 'list' => $list];
+        if (\count(self::$latest) > self::LATEST_MAX) {
+            array_shift(self::$latest);
+        }
 
         return $list;
     }

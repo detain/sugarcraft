@@ -285,6 +285,28 @@ final class AppRevisionTest extends TestCase
         self::assertNotSame($revision, $next->revision());
     }
 
+    /**
+     * A paint that throws while it is still setting up its seams — the loop
+     * probe failing inside markPainted() — resets every one of them, so no
+     * static keeps this App past the paint, and the next paint starts clean.
+     */
+    public function testAPaintThatThrowsWhileSettingUpLeavesNoSeamBehind(): void
+    {
+        LoopHealth::attach(static function (): array {
+            throw new \RuntimeException('probe failed');
+        });
+        $app = App::new($this->createMock(ProviderInterface::class), 'test-model');
+
+        try {
+            $app->view();
+            self::fail('the probe failure escapes the paint');
+        } catch (\RuntimeException $e) {
+            self::assertSame('probe failed', $e->getMessage());
+        }
+
+        self::assertNull((new \ReflectionProperty(App::class, 'paintFocusKeys'))->getValue(), 'the App is not kept past the failed paint');
+    }
+
     public function testAnInertTickClearsAPaintedSlowWarningOnceThenSkipsAgain(): void
     {
         $now = 100.0;
