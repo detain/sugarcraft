@@ -251,17 +251,19 @@ final class PolicyAskScopeTest extends TestCase
         }
     }
 
-    public function testADotDotAfterASymlinkClimbsFromTheLinkTarget(): void
+    public function testADotDotAfterASymlinkLeavesTheQuestionUncoverable(): void
     {
         $outside = $this->root . '/outside';
         @\mkdir($outside . '/sub', 0777, true);
         @\mkdir($this->root . '/.candy-code/agents/real');
         \symlink($outside . '/sub', $this->root . '/.candy-code/agents/link');
         try {
-            // `link/..` is `outside/`, not `agents/`: the write lands on
-            // outside/x.md, so no grant over agents/x.md may be minted for it.
+            // The kernel resolves `link/..` from the link's target, so the
+            // write lands on outside/x.md, not agents/x.md. The question
+            // still asks, but it carries no scope: nothing can be granted
+            // for it, and no grant over agents/x.md is minted from it.
             $escaped = PolicyAskScope::of('Bash', ['command' => 'echo hi > .candy-code/agents/link/../x.md'], $this->patterns, $this->root);
-            self::assertNull($escaped);
+            self::assertNull($escaped, 'a `..` after a symlink leaves the question with no scope, so no answer can be remembered');
 
             // A real directory's `..` stays where it is spelled.
             $plain = PolicyAskScope::of('Bash', ['command' => 'echo hi > .candy-code/agents/real/../y.md'], $this->patterns, $this->root);

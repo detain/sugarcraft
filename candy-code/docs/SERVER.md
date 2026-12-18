@@ -813,7 +813,9 @@ asked about — the `askId` is a hash of the call's id, tool and arguments.
   and additionally saves the question's patterns as allow-rules in your user
   config — the same set the TUI's `p` writes — reported back in the answer's
   `saved` notice; saved rules take effect at the next launch, and the gate
-  `permission.forget` takes one back out. A relayed background question
+  `permission.forget` takes one back out. It is refused (`remember_refused`,
+  nothing applied) for a protect-files policy question, whose `always` is a
+  session-only path grant that is never saved. A relayed background question
   refuses it (`remember_user_unavailable`): its answer carries no grant to
   persist.
 - A question still open when its turn ends — cancelled, failed, or settled —

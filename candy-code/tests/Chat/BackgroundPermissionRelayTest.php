@@ -258,8 +258,15 @@ final class BackgroundPermissionRelayTest extends TestCase
         $this->assertSame('reject', $answers[0]['reply']);
         $this->assertStringContainsString('background run', (string) ($answers[0]['note'] ?? ''));
         // The stop itself is the returned command (driven by the loop, like
-        // `/bg stop`); it is not run here — the planted daemon pid is ours.
+        // `/bg stop`); it is not run here — the planted daemon pid is ours —
+        // so the test reads what the command closes over: the supervisor's
+        // stop thunk, aimed at the run that asked.
         $this->assertInstanceOf(\Closure::class, $cmd, 'the background run is stopped');
+        $thunk = (new \ReflectionFunction($cmd))->getStaticVariables()['factory'] ?? null;
+        $this->assertInstanceOf(\Closure::class, $thunk, 'the command wraps a stop thunk');
+        $target = (new \ReflectionFunction($thunk))->getStaticVariables();
+        $this->assertSame(self::RELAY_SESSION_ID, $target['sessionId'] ?? null, 'the stop targets the run that asked');
+        $this->assertSame($supervisor, $target['supervisor'] ?? null, 'through the supervisor that relayed it');
     }
 
     public function testRejectAndStopOnAForegroundQuestionStillStopsTheTurn(): void

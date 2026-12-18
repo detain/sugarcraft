@@ -285,6 +285,27 @@ final class PolicyGrantDecisionTest extends TestCase
         );
 
         self::assertFalse(PolicyGrantDecision::coversAsk(PolicyPathGrants::new()->withFile($file), [], $ask, $this->root));
+
+        // The same on the wire: a frame whose scope has no `globs` key keeps
+        // no scope at all, so the file grant answers nothing and the question
+        // offers no `always` to remember.
+        $frame = PendingAsk::describe(
+            new EngineToolCall('call_1', 'Edit', ['file_path' => $file]),
+            $this->policyAsk('Edit', ['.candy-code/skills/n.md']),
+            PermissionMode::Default->value,
+            $this->root,
+        );
+        self::assertSame([], $frame['policyScope']['globs'] ?? null, 'fixture: describe() lists the wildcards, even none');
+        $listed = PendingAsk::fromFrame($frame, static function (): void {
+        });
+        self::assertTrue(PolicyGrantDecision::autoAnswers($listed, [], PolicyPathGrants::new()->withFile($file), $this->root), 'fixture: the listed frame is covered');
+
+        unset($frame['policyScope']['globs']);
+        $wired = PendingAsk::fromFrame($frame, static function (): void {
+        });
+        self::assertNull($wired->policyScope, 'a scope that does not list its wildcards is dropped whole');
+        self::assertFalse(PolicyGrantDecision::autoAnswers($wired, [], PolicyPathGrants::new()->withFile($file), $this->root));
+        self::assertNotContains('always', $wired->suggestions);
     }
 
     /**

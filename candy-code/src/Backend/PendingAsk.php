@@ -425,7 +425,11 @@ final class PendingAsk
      */
     private static function policyScopeOf(mixed $rawScope): ?array
     {
-        if (!is_array($rawScope)) {
+        // A frame that does not say which wildcards it asked about cannot be
+        // judged covered by a file grant, so a missing `globs` list (an older
+        // or hand-built frame) drops the whole scope instead of reading as
+        // "no wildcards".
+        if (!is_array($rawScope) || !array_key_exists('globs', $rawScope)) {
             return null;
         }
 

@@ -1203,7 +1203,8 @@ situations, not two:
   deny/ask rules), `remember: "user"` answers `always` and saves the question's
   patterns as allow-rules in your user config exactly as `p` does (effective
   next launch; reported in the answer's `saved`, and `permission.forget`
-  takes one back out), and a reject sent with `cascade: true` rejects the session's other
+  takes one back out; for a protect-files policy question it is refused
+  `remember_refused` and nothing is applied), and a reject sent with `cascade: true` rejects the session's other
   open questions and stops the turn at its next step. With
   `server.askTimeoutSeconds` set, a question nobody answers in time is
   refused; unset (the default), it waits. Server sessions start in `default`,

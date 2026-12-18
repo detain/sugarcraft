@@ -1796,7 +1796,8 @@ it with `permissionRules` such as `{"pattern": "Bash(rm *)", "action":
 "deny"}`. `/permissions` shows the live policy and the session's grants. At the modal,
 `y` allows once, `a` allows calls like this one for the session (`e` edits
 that scope first), `n` refuses, `r`
-refuses with a note the model reads, and `x` refuses and stops the turn.
+refuses with a note the model reads, and `x` refuses and stops the turn (on
+a question relayed from a background run, `x` stops that run instead).
 Whatever you allow, `/undo` and `/rewind` can take the files back. On Linux,
 `"bashSandbox": "on"` (or `"no-network"`) additionally runs every `Bash`
 command inside bubblewrap, writable only in the project.
