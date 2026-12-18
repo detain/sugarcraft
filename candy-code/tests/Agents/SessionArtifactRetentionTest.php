@@ -100,6 +100,66 @@ final class SessionArtifactRetentionTest extends TestCase
         $this->assertTrue(BackgroundSupervisor::isSessionId($make->invoke(new BackgroundSupervisor())), 'the shape the supervisor makes');
     }
 
+    /**
+     * Past the lanes' joint cap the oldest quiet lanes go first, until the
+     * rest fit; a lane in the session index or written within the grace is
+     * never removed to make room, and conversation records are not counted.
+     */
+    public function testTheLaneRecordsAreCappedOldestFirstSparingLanesInUse(): void
+    {
+        $now = time();
+        $lane = static fn (int $n): string => sprintf('sess_202612170800%02d_%08x', $n, $n);
+        foreach ([1 => 5, 2 => 4, 3 => 3, 4 => 2] as $n => $daysAgo) {
+            $this->file('subagents/' . $lane($n) . '/run.jsonl', $now - $daysAgo * 86400);
+            file_put_contents($this->home . '/subagents/' . $lane($n) . '/run.jsonl', str_repeat('x', 1000));
+            touch($this->home . '/subagents/' . $lane($n) . '/run.jsonl', $now - $daysAgo * 86400);
+        }
+        $this->file('subagents/' . $lane(5) . '/run.jsonl', $now);
+        file_put_contents($this->home . '/subagents/' . $lane(5) . '/run.jsonl', str_repeat('x', 1000));
+        $this->file('subagents/conversation/run.jsonl', $now - 5 * 86400);
+        file_put_contents($this->home . '/subagents/conversation/run.jsonl', str_repeat('x', 5000));
+        touch($this->home . '/subagents/conversation/run.jsonl', $now - 5 * 86400);
+
+        putenv('CANDY_CODE_SESSION_RETENTION_DAYS=0');
+        try {
+            // Five lanes of 1000 bytes against a 3000-byte cap: the oldest
+            // (lane 1) is in use, so lanes 2 and 3 go; lane 4 and the fresh
+            // lane 5 stay.
+            $removed = AgentManager::pruneSessionArtifacts(
+                static fn (string $id): bool => true,
+                $this->home,
+                now: $now,
+                laneCapBytes: 3000,
+                lanesInUse: [$lane(1) => true],
+            );
+        } finally {
+            putenv('CANDY_CODE_SESSION_RETENTION_DAYS');
+        }
+
+        $this->assertSame(2, $removed);
+        $this->assertDirectoryExists($this->home . '/subagents/' . $lane(1), 'a lane in the session index is spared');
+        $this->assertDirectoryDoesNotExist($this->home . '/subagents/' . $lane(2));
+        $this->assertDirectoryDoesNotExist($this->home . '/subagents/' . $lane(3));
+        $this->assertDirectoryExists($this->home . '/subagents/' . $lane(4));
+        $this->assertDirectoryExists($this->home . '/subagents/' . $lane(5));
+        $this->assertDirectoryExists($this->home . '/subagents/conversation', 'only lanes count against the cap');
+    }
+
+    /** The lanes in use by default are the ones the session index names. */
+    public function testTheSessionIndexNamesTheLanesInUse(): void
+    {
+        if (!\function_exists('posix_getuid')) {
+            $this->markTestSkipped('the session index needs ext-posix');
+        }
+        $index = $this->home . '/' . BackgroundSupervisor::IPC_DIR_PREFIX . posix_getuid() . BackgroundSupervisor::INDEX_DIR_SUFFIX;
+        mkdir($index, 0o700);
+        file_put_contents($index . '/sess_20261217082004_7f365b47.json', '{}');
+        file_put_contents($index . '/not-a-lane.json', '{}');
+
+        $this->assertSame(['sess_20261217082004_7f365b47' => true], BackgroundSupervisor::indexedSessionIds($this->home));
+        $this->assertSame([], BackgroundSupervisor::indexedSessionIds($this->home . '/nowhere'));
+    }
+
     /** An opted-in retention shorter than the week ages a lane out on its own clock. */
     public function testAShorterRetentionWindowAlsoBoundsALanesRecords(): void
     {

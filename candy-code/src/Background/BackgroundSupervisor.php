@@ -1971,6 +1971,36 @@ exit(\SugarCraft\Code\Background\BackgroundSessionRunner::main(json_decode(%s, t
         return preg_match('/^sess_\d{14}_[0-9a-f]{8}$/', $id) === 1;
     }
 
+    /**
+     * The background session ids this uid's session index holds a record
+     * for: the ones still running, and settled ones whose result is not yet
+     * delivered. Empty without ext-posix, or when the index is missing or is
+     * not provably this uid's private directory ({@see indexDir()}).
+     *
+     * @return array<string, true>
+     */
+    public static function indexedSessionIds(?string $tempRoot = null): array
+    {
+        if (!function_exists('posix_getuid')) {
+            return [];
+        }
+        $uid = posix_getuid();
+        $dir = (rtrim($tempRoot ?? sys_get_temp_dir(), '/') ?: '/') . '/' . self::IPC_DIR_PREFIX . $uid . self::INDEX_DIR_SUFFIX;
+        if (!PrivateDir::isPrivate($dir, $uid)) {
+            return [];
+        }
+
+        $ids = [];
+        foreach (scandir($dir) ?: [] as $entry) {
+            $id = substr($entry, 0, -5);
+            if (str_ends_with($entry, '.json') && self::isSessionId($id)) {
+                $ids[$id] = true;
+            }
+        }
+
+        return $ids;
+    }
+
     // =========================================================================
     // Health Monitoring (Heartbeat Ticker)
     // =========================================================================

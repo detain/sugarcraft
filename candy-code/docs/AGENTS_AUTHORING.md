@@ -374,7 +374,8 @@ sweeps the ones whose session is gone — pruned by retention or deleted from th
 session picker — once nothing in them has been written for an hour. A
 background lane's transcripts, filed under its background session id, are kept
 for a week after their last write instead, so a day's lanes can still be
-examined the next day.
+examined the next day, within 500 MB for all lanes together (the oldest quiet
+lane goes first; a running lane, or one whose result is undelivered, never).
 
 How much authority a message has depends on who sent it:
 

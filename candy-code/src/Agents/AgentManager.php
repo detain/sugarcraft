@@ -95,6 +95,14 @@ final class AgentManager
      */
     public const int LANE_RECORD_RETENTION_SECONDS = 7 * 86400;
 
+    /**
+     * The most a week of lane transcripts may hold together. A busy fleet can
+     * write far more than the measured day, so past this the oldest lanes go
+     * first, while a lane still being written or still in the background
+     * session index (running, or its result not yet delivered) is never one.
+     */
+    public const int LANE_RECORDS_CAP_BYTES = 500 * 1024 * 1024;
+
     /** @var array<string, Agent> */
     private array $agents = [];
 
@@ -2516,7 +2524,11 @@ final class AgentManager
      * They are kept for {@see self::LANE_RECORD_RETENTION_SECONDS} after their
      * last write instead, so a day's lanes can still be examined the next day,
      * not only within the hour; the opted-in retention below shortens that
-     * when it is shorter.
+     * when it is shorter, and {@see self::LANE_RECORDS_CAP_BYTES} bounds them
+     * all together: past it the oldest quiet lanes go first, and a lane in
+     * $lanesInUse (default: the background session index,
+     * {@see \SugarCraft\Code\Background\BackgroundSupervisor::indexedSessionIds()})
+     * or written within the grace is never removed to make room.
      *
      * A directory is spared while anything in it is younger than
      * $graceSeconds: a session's row can trail its first sub-agent's files
@@ -2544,10 +2556,19 @@ final class AgentManager
      *        {@see Live\AgentInbox::defaultRoot()},
      *        {@see BackgroundResultInbox::defaultRoot()})
      *
+     * @param int|null $laneCapBytes the lanes' joint cap; null is {@see self::LANE_RECORDS_CAP_BYTES}
+     * @param array<string, true>|null $lanesInUse lane ids never removed to make room; null reads the session index
+     *
      * @return int artifact directories and export files removed
      */
-    public static function pruneSessionArtifacts(\Closure $sessionExists, ?string $home = null, int $graceSeconds = 3600, ?int $now = null): int
-    {
+    public static function pruneSessionArtifacts(
+        \Closure $sessionExists,
+        ?string $home = null,
+        int $graceSeconds = 3600,
+        ?int $now = null,
+        ?int $laneCapBytes = null,
+        ?array $lanesInUse = null,
+    ): int {
         $now ??= time();
         $days = \SugarCraft\Code\Cli\Bootstrap::sessionRetentionDays();
         $roots = $home === null
@@ -2595,6 +2616,13 @@ final class AgentManager
             }
         }
 
+        $removed += self::capLaneRecords(
+            $roots[0],
+            $laneCapBytes ?? self::LANE_RECORDS_CAP_BYTES,
+            $now - $graceSeconds,
+            $lanesInUse ?? \SugarCraft\Code\Background\BackgroundSupervisor::indexedSessionIds(),
+        );
+
         if ($days > 0) {
             $mediaRoot = $home === null ? null : rtrim($home, '/') . '/media';
             $exportsRoot = $home === null ? null : rtrim($home, '/') . '/exports';
@@ -2603,6 +2631,70 @@ final class AgentManager
         }
 
         return $removed;
+    }
+
+    /**
+     * Remove the oldest quiet lane directories under $root until what the
+     * lanes hold together is within $capBytes. A lane written after
+     * $quietBefore, or named in $inUse, is never removed, even when that
+     * leaves the total over the cap.
+     *
+     * @param array<string, true> $inUse
+     *
+     * @return int lane directories removed
+     */
+    private static function capLaneRecords(?string $root, int $capBytes, int $quietBefore, array $inUse): int
+    {
+        if ($root === null || is_link($root) || !is_dir($root) || !SafeDelete::baseIsSane($root)) {
+            return 0;
+        }
+
+        $lanes = [];
+        $total = 0;
+        foreach (scandir($root) ?: [] as $session) {
+            $dir = $root . '/' . $session;
+            if (!\SugarCraft\Code\Background\BackgroundSupervisor::isSessionId($session) || is_link($dir) || !is_dir($dir)) {
+                continue;
+            }
+            $bytes = self::treeBytes($dir, 2);
+            $total += $bytes;
+            $lanes[] = ['id' => $session, 'dir' => $dir, 'bytes' => $bytes, 'newest' => self::newestMtime($dir, 2)];
+        }
+        if ($total <= $capBytes) {
+            return 0;
+        }
+
+        usort($lanes, static fn (array $a, array $b): int => [$a['newest'], $a['id']] <=> [$b['newest'], $b['id']]);
+        $removed = 0;
+        foreach ($lanes as $lane) {
+            if ($total <= $capBytes) {
+                break;
+            }
+            if ($lane['newest'] > $quietBefore || isset($inUse[$lane['id']])) {
+                continue;
+            }
+            if (self::removeTree($lane['dir'], 2, $root)) {
+                $total -= $lane['bytes'];
+                $removed++;
+            }
+        }
+
+        return $removed;
+    }
+
+    /** The bytes the regular files under $dir hold, $depth levels down, without following links. */
+    private static function treeBytes(string $dir, int $depth): int
+    {
+        $bytes = 0;
+        foreach (scandir($dir) ?: [] as $entry) {
+            $path = $dir . '/' . $entry;
+            if ($entry === '.' || $entry === '..' || is_link($path)) {
+                continue;
+            }
+            $bytes += is_dir($path) ? ($depth > 0 ? self::treeBytes($path, $depth - 1) : 0) : (int) @filesize($path);
+        }
+
+        return $bytes;
     }
 
     /** The newest mtime under $dir, $depth levels down, without following links. */
