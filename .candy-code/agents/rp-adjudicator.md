@@ -1,6 +1,6 @@
 ---
 name: rp-adjudicator
-description: Review-pipeline adjudicator. Reads a static + execution verdict pair for one step and decides approve or a self-contained cure order; needs no tools. Spawn with both verdicts in the prompt.
+description: Review-pipeline adjudicator. Decides approve or a self-contained cure order from a static + execution verdict pair delivered in its prompt; it does not re-review code and needs no filesystem access. Spawn with both verdicts in the prompt.
 tools: [Read]
 model: inherit
 effort: low

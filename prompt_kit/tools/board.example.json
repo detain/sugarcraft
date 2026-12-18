@@ -1,0 +1,9 @@
+{
+    "project": "example",
+    "board_file": "plan_review.queue.tsv",
+    "twin": null,
+    "default_wave": 10,
+    "max_wave": 15,
+    "max_fix_rounds": 20,
+    "global_tags": ["ci-gate", "suite-figure", "durations-tsv", "web-dist"]
+}

@@ -35,8 +35,13 @@ final class ReviewBoard
     /** Statuses whose rows will never be dispatched again. */
     public const TERMINAL = ['done', 'done-honest-zero', 'blocked', 'skipped'];
 
-    /** A prereq in one of these statuses no longer holds its dependents back. */
-    public const SATISFIED = ['done', 'done-honest-zero', 'skipped'];
+    /**
+     * A prereq in one of these statuses no longer holds its dependents back.
+     * A SKIPPED prereq is not satisfied by default: skipping work without doing it
+     * must not silently open every door behind it. It releases its dependent only
+     * when a written ruling names that exact (dependent, prereq) pair.
+     */
+    public const SATISFIED = ['done', 'done-honest-zero'];
 
     /** Rows in these statuses hold their locks: a fixer may still edit the files. */
     public const ACTIVE = ['running', 'review', 'fix'];
@@ -50,7 +55,13 @@ final class ReviewBoard
 
     public const MAX_FIX_ROUNDS = 20;
 
-    /** Lock tags that name one fleet-wide resource; every other tag is scoped to its target. */
+    /**
+     * Lock tags that name one fleet-wide resource; every other tag is scoped to its target.
+     * gen-docs and gen-api-reference stay TARGET-scoped by a dated decision (2026-12-18):
+     * each package regenerates only its own fragment and page, so a fleet-wide tag would
+     * serialize every docs-touching lane against every other one for no safety gain; the
+     * genuinely shared artifacts are already covered by @suite-figure and @durations-tsv.
+     */
     public const GLOBAL_TAGS = ['ci-gate', 'suite-figure', 'durations-tsv', 'web-dist'];
 
     private const STEP_ID = '[a-z][a-z0-9-]*-STEP-\d+';
@@ -59,16 +70,49 @@ final class ReviewBoard
     private string $reviews;
     private ?string $twin;
     private bool $verifyGit;
+    public int $maxWave = self::MAX_WAVE;
+    public int $defaultWave = self::DEFAULT_WAVE;
+    public int $maxFixRounds = self::MAX_FIX_ROUNDS;
+    /** @var list<string> */
+    public array $globalTags = self::GLOBAL_TAGS;
+    public string $boardFile = 'plan_review.queue.tsv';
 
     /** @var resource|null */
     private $lock = null;
 
-    public function __construct(string $root, ?string $reviews = null, ?string $twin = null, bool $verifyGit = true)
+    /**
+     * The tool is one shared program for every project board (owner decision: the
+     * phlix board runs on this same code). A small JSON profile — reviews/board.json
+     * by convention, or --profile explicitly — tunes the board file name, the forensics
+     * twin, the wave and fix-round caps and which lock tags are fleet-wide. With no
+     * profile every default reproduces the sugarcraft board byte-for-byte.
+     *
+     * @param array<string, mixed>|null $profile
+     */
+    public function __construct(string $root, ?string $reviews = null, ?string $twin = null, bool $verifyGit = true, ?array $profile = null)
     {
         $this->root = rtrim($root, '/');
         $this->reviews = rtrim($reviews ?? $this->root . '/reviews', '/');
         $this->twin = $twin === null ? null : rtrim($twin, '/');
         $this->verifyGit = $verifyGit;
+        if (is_string($profile['board_file'] ?? null) && $profile['board_file'] !== '') {
+            $this->boardFile = (string) $profile['board_file'];
+        }
+        if ($this->twin === null && is_string($profile['twin'] ?? null) && $profile['twin'] !== '') {
+            $this->twin = rtrim((string) $profile['twin'], '/');
+        }
+        foreach ([['max_wave', 'maxWave'], ['default_wave', 'defaultWave'], ['max_fix_rounds', 'maxFixRounds']] as [$key, $prop]) {
+            if (is_int($profile[$key] ?? null) && $profile[$key] > 0) {
+                /** @phpstan-ignore-next-line property type is int by the guard above */
+                $this->$prop = $profile[$key];
+            }
+        }
+        if (is_array($profile['global_tags'] ?? null) && $profile['global_tags'] !== []) {
+            $this->globalTags = array_values(array_map('strval', $profile['global_tags']));
+        }
+        if ($this->defaultWave > $this->maxWave) {
+            $this->defaultWave = $this->maxWave;
+        }
     }
 
     public function __destruct()
@@ -81,7 +125,7 @@ final class ReviewBoard
 
     public function boardPath(): string
     {
-        return $this->reviews . '/plan_review.queue.tsv';
+        return $this->reviews . '/' . $this->boardFile;
     }
 
     // ------------------------------------------------------------------
@@ -150,7 +194,9 @@ final class ReviewBoard
         if (is_file($path)) {
             $dir = $this->reviews . '/board-backups';
             self::ensureDir($dir);
-            $backup = sprintf('%s/plan_review.queue.%s.%s.tsv', $dir, gmdate('Ymd\THis\Z'), preg_replace('/[^a-z0-9-]+/i', '-', $op));
+            // The random suffix keeps backups unique per call: two writes inside the same
+            // clock second must never clobber each other's backup.
+            $backup = sprintf('%s/plan_review.queue.%s.%s.%s.tsv', $dir, gmdate('Ymd\THis\Z'), preg_replace('/[^a-z0-9-]+/i', '-', $op), bin2hex(random_bytes(3)));
             if (!copy($path, $backup)) {
                 throw new RuntimeException("could not back up the board to $backup");
             }
@@ -167,11 +213,14 @@ final class ReviewBoard
         if ($this->twin === null) {
             return;
         }
-        $prefix = $this->reviews . '/';
-        if (!str_starts_with($absPath, $prefix)) {
+        // Compare resolved real paths: a string prefix check lets '../' segments inside
+        // an otherwise-prefixed path escape the reviews directory onto the twin's parent.
+        $real = realpath($absPath);
+        $prefix = realpath($this->reviews);
+        if ($real === false || $prefix === false || !str_starts_with($real, $prefix . '/')) {
             throw new RuntimeException("refusing to mirror a path outside reviews/: $absPath");
         }
-        $dest = $this->twin . '/' . substr($absPath, strlen($prefix));
+        $dest = $this->twin . '/' . substr($real, strlen($prefix) + 1);
         self::ensureDir(dirname($dest));
         self::atomicWrite($dest, (string) file_get_contents($absPath));
         if (md5_file($dest) !== md5_file($absPath)) {
@@ -181,6 +230,12 @@ final class ReviewBoard
 
     public function lockExclusive(): void
     {
+        if (is_resource($this->lock)) {
+            // Already held by this process. A second call must not open a fresh descriptor
+            // on the same file: flock locks are owned per open file description, so a new fd
+            // in the same process deadlocks against the one it already holds.
+            return;
+        }
         self::ensureDir($this->reviews);
         $handle = fopen($this->reviews . '/.board.lock', 'c');
         if ($handle === false || !flock($handle, LOCK_EX)) {
@@ -355,8 +410,11 @@ final class ReviewBoard
             if (!ctype_digit($row['round'])) {
                 $errors[] = "line $line: $id round '{$row['round']}' is not a whole number";
             }
-            if (in_array($row['status'], ['running'], true) && $row['run_id'] === '-') {
-                $errors[] = "line $line: $id is running with no run_id";
+            if (in_array($row['status'], ['running', 'review'], true) && $row['run_id'] === '-') {
+                // A running or review row without a run is a wedge: unclaimable, invisible
+                // to next-round, yet still holding locks. (An unowned `fix` row is legal by
+                // design — nextRound dispatches those straight from the cure ledger.)
+                $errors[] = "line $line: $id is {$row['status']} with no run_id";
             }
             foreach (self::listCell($row['locks']) as $lock) {
                 if (str_starts_with($lock, '@')) {
@@ -369,6 +427,16 @@ final class ReviewBoard
             }
             if ($row['seat_file'] !== '-' && !is_file($this->reviews . '/' . $row['seat_file'])) {
                 $errors[] = "line $line: $id seat_file {$row['seat_file']} does not exist";
+            }
+            if ($row['locks'] === '-' && $row['seat_file'] !== '-' && !in_array($row['status'], self::TERMINAL, true)) {
+                // Migration can drop every lock token from a seat annotation; the ledger keeps
+                // them, but the board row now guards nothing. Say so once per row.
+                foreach ($this->ledgerEvents($id) as $event) {
+                    if (($event['event'] ?? '') === 'migrate-dropped-lock-tokens') {
+                        $warnings[] = "line $line: $id lost every lock token to migration (the tokens live in its ledger); run relock or record a locks:none ruling";
+                        break;
+                    }
+                }
             }
             if ($row['seat_file'] === '-' && !in_array($row['status'], self::TERMINAL, true)) {
                 $errors[] = "line $line: $id is {$row['status']} but has no seat file";
@@ -401,6 +469,16 @@ final class ReviewBoard
                     }
                     if ($hard) {
                         $graph[$id][] = $p;
+                        // A skipped prereq releases its dependent only under a written
+                        // ruling; a dangling unruled skip is a board-level lie about order.
+                        if ($rows[$index[$p]]['status'] === 'skipped'
+                            && !in_array($row['status'], self::TERMINAL, true)
+                            && !$this->edgeIsRuled($id, $p)) {
+                            // Visibility, not a dispatch-blocker: ready/claim already hold such a row back
+                            // (a skipped prereq releases only via a ruling naming the pair); check must not
+                            // freeze every other lane's dispatch while a ruling on one pair is still owed.
+                            $warnings[] = "line $line: $id names prereq $p which is skipped without a ruling naming the pair";
+                        }
                     }
                 }
             }
@@ -565,6 +643,41 @@ final class ReviewBoard
         return '(none)';
     }
 
+    /** @var list<array<string, string>>|null */
+    private ?array $rulingRowsCache = null;
+
+    /** @return list<array<string, string>> */
+    private function rulingRows(): array
+    {
+        return $this->rulingRowsCache ??= $this->rulings();
+    }
+
+    /**
+     * Does a prereq edge release its dependent? Done statuses always do; a skipped
+     * prereq does so only when a written ruling names both steps of the pair —
+     * skipping work without doing it must not silently open every door behind it.
+     */
+    private function prereqMet(string $prereq, string $dependent, string $status): bool
+    {
+        if (in_array($status, self::SATISFIED, true)) {
+            return true;
+        }
+
+        return $status === 'skipped' && $this->edgeIsRuled($dependent, $prereq);
+    }
+
+    /** Does any RULINGS.tsv row for the dependent step name the skipped prereq id? */
+    private function edgeIsRuled(string $dependent, string $prereq): bool
+    {
+        foreach ($this->rulingRows() as $r) {
+            if ($r['step_id'] === $dependent && (str_contains($r['text'], $prereq) || str_contains($r['resolved'], $prereq))) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
     /** @return array<string, string> follow-on step id => file */
     public function followOnIds(): array
     {
@@ -589,8 +702,8 @@ final class ReviewBoard
      */
     public function ready(int $n, bool $onePerTarget, string $order, string $lanePrefix): array
     {
-        if ($n < 1 || $n > self::MAX_WAVE) {
-            throw new RuntimeException(sprintf('--n must be 1..%d: a wave runs in one background shell, which candy-code caps at 6 h', self::MAX_WAVE));
+        if ($n < 1 || $n > $this->maxWave) {
+            throw new RuntimeException(sprintf('--n must be 1..%d: a wave runs in one background shell, which candy-code caps at 6 h', $this->maxWave));
         }
         $rows = $this->readBoard();
         $index = self::index($rows);
@@ -620,7 +733,7 @@ final class ReviewBoard
                     $counts['blocked_on_follow_on']++;
                     break;
                 }
-                if (!isset($index[$p]) || !in_array($rows[$index[$p]]['status'], self::SATISFIED, true)) {
+                if (!isset($index[$p]) || !$this->prereqMet($p, $row['step_id'], $rows[$index[$p]]['status'])) {
                     $met = false;
                     $counts['blocked_by_prereq']++;
                     break;
@@ -708,7 +821,7 @@ final class ReviewBoard
      * @param list<string> $ids
      * @return list<string> the claimed ids
      */
-    public function claim(array $ids, string $run, string $owner): array
+    public function claim(array $ids, string $run, string $owner, bool $onePerTarget = true): array
     {
         if ($ids === []) {
             throw new RuntimeException('claim needs at least one step id');
@@ -725,6 +838,56 @@ final class ReviewBoard
             if (!in_array($row['status'], ['pending', 'fix'], true) || $row['run_id'] !== '-') {
                 throw new RuntimeException("claim: $id is {$row['status']} (run {$row['run_id']}); only an unowned pending or fix row can be claimed; nothing was claimed");
             }
+        }
+        // A claim is a dispatch decision and must pass the same gates ready() applies:
+        // prereqs satisfied (a skipped prereq only under a written ruling naming the pair),
+        // no unpromoted follow-on edge, locks disjoint with the ACTIVE board and with the
+        // other ids in the call, and one row per target unless the caller opts out.
+        // Every refusal happens before a single row is written.
+        $activeTargets = [];
+        $activeLocks = [];
+        foreach ($rows as $row) {
+            if (in_array($row['status'], self::ACTIVE, true) && !in_array($row['step_id'], $ids, true)) {
+                $activeTargets[$row['target']] = true;
+                foreach (self::listCell($row['locks']) as $lock) {
+                    $activeLocks[] = $lock;
+                }
+            }
+        }
+        $reasons = [];
+        $batchTargets = [];
+        $batchLocks = [];
+        foreach ($ids as $id) {
+            $row = $rows[$index[$id]];
+            foreach (self::listCell($row['prereqs']) as $p) {
+                if (str_starts_with($p, 'follow-on:')) {
+                    $reasons[] = "$id waits on $p, which has not been promoted";
+                    continue;
+                }
+                if (!isset($index[$p])) {
+                    $reasons[] = "$id names an unknown prereq $p";
+                    continue;
+                }
+                if (!$this->prereqMet($p, $id, $rows[$index[$p]]['status'])) {
+                    $reasons[] = "$id waits on prereq $p (status {$rows[$index[$p]]['status']})";
+                }
+            }
+            if ($onePerTarget && (isset($activeTargets[$row['target']]) || isset($batchTargets[$row['target']]))) {
+                $reasons[] = "$id targets {$row['target']}, which an active or same-call row already holds";
+            }
+            foreach (self::listCell($row['locks']) as $lock) {
+                foreach (array_merge($activeLocks, $batchLocks) as $held) {
+                    if (self::locksConflict($lock, $held)) {
+                        $reasons[] = "$id locks $lock, which collides with active or same-call lock $held";
+                        continue 2;
+                    }
+                }
+                $batchLocks[] = $lock;
+            }
+            $batchTargets[$row['target']] = true;
+        }
+        if ($reasons !== []) {
+            throw new RuntimeException('claim refused: ' . implode('; ', $reasons) . '; nothing was claimed');
         }
         $now = self::now();
         foreach ($ids as $id) {
@@ -754,6 +917,12 @@ final class ReviewBoard
             }
             $from = $row['status'];
             if ($from === 'running') {
+                $rows[$i]['status'] = (int) $row['round'] > 0 ? 'fix' : 'pending';
+            } elseif ($from === 'review') {
+                // A released review row must not keep 'review' while losing its run: that
+                // shape is wedged — unclaimable, invisible to the next round, yet still
+                // ACTIVE and holding its locks. Round rows return to fix (a cure exists);
+                // clean rows return to pending for a fresh adjudication pass.
                 $rows[$i]['status'] = (int) $row['round'] > 0 ? 'fix' : 'pending';
             }
             $rows[$i]['run_id'] = '-';
@@ -955,11 +1124,34 @@ final class ReviewBoard
         }
         $final = end($adjs);
         if (($final['approve'] ?? false) === true) {
-            return $out('done', "approved by {$final['step']} at round $newRound");
+            // Approval books done only over clean reviewer verdicts: the standing law is
+            // that the final round's static and execution verdicts must each carry zero
+            // criticals and zero majors. A missing count sheet fails the gate — absence is
+            // not proof — and such a row stays in review for the orchestrator to rule on.
+            if ($verdicts === []) {
+                return $out('review', 'approved with no reviewer verdicts on the capture; verdicts are the gate, the adjudicator alone cannot open it');
+            }
+            $dirty = [];
+            foreach ($verdicts as $name => $verdict) {
+                if ((int) ($verdict['critical'] ?? 1) !== 0 || (int) ($verdict['major'] ?? 1) !== 0) {
+                    $dirty[] = $name;
+                }
+            }
+            if ($dirty !== []) {
+                return $out('review', 'approved despite unclean verdicts (' . implode(', ', $dirty) . ' carry criticals or majors); kept for the orchestrator');
+            }
+
+            return $out('done', "approved by {$final['step']} at round $newRound with clean verdicts");
         }
         $brief = (string) ($final['cure_brief'] ?? '');
         if ($newRound >= $maxRounds) {
-            return $out('blocked', "still rejected after $newRound rounds (MAX_FIX_ROUNDS $maxRounds)", ['cure' => $brief]);
+            return $out('blocked', "still rejected after $newRound rounds (the fix-round cap is $maxRounds)", ['cure' => $brief]);
+        }
+        if ($brief === '') {
+            // A rejection with no cure order has nothing for a fixer to execute; booking it
+            // as fix would make the next round silently report it exhausted. A review row
+            // keeps it visible instead.
+            return $out('review', "rejected by {$final['step']} with an empty cure order; no fixer dispatch is possible");
         }
 
         return $out('fix', "rejected by {$final['step']} at round $newRound; cure order stored", ['cure' => $brief]);
@@ -1039,6 +1231,11 @@ final class ReviewBoard
         if (!in_array($status, self::STATUSES, true)) {
             throw new RuntimeException("book: status '$status' is not in the enum");
         }
+        if ($status === 'done' && ($sha === null || trim($sha) === '')) {
+            // Shape is refused before any board I/O: a done row asserts a landing, so the
+            // sha is mandatory — never bookable on a note alone.
+            throw new RuntimeException('book: a done row needs --sha (subject-only, ancestor of origin/master, author law honored); nothing was booked');
+        }
         $this->lockExclusive();
         $rows = $this->readBoard();
         $index = self::index($rows);
@@ -1050,7 +1247,8 @@ final class ReviewBoard
         if ($owner !== '-' && $owner !== $run && !$force) {
             throw new RuntimeException("book: $id is owned by run $owner; pass --run $owner (or --force with a reason)");
         }
-        if ($sha !== null && $status === 'done') {
+        if ($status === 'done') {
+            // The sha is mandatory (refused above); here it must also survive disk-verify.
             if ($this->verifyGit) {
                 $this->git(['fetch', '--quiet', 'origin', 'master']);
             }
@@ -1079,8 +1277,8 @@ final class ReviewBoard
     /** @return array{items: list<array<string, mixed>>, exhausted: list<string>} */
     public function nextRound(int $n, int $maxRounds, string $lanePrefix): array
     {
-        if ($n < 1 || $n > self::MAX_WAVE) {
-            throw new RuntimeException(sprintf('--n must be 1..%d', self::MAX_WAVE));
+        if ($n < 1 || $n > $this->maxWave) {
+            throw new RuntimeException(sprintf('--n must be 1..%d', $this->maxWave));
         }
         $items = [];
         $exhausted = [];
@@ -1141,7 +1339,7 @@ final class ReviewBoard
                 throw new RuntimeException("promote: $id is not a step in reviews/follow-on/");
             }
         }
-        $parser = new PlanParser($this->root);
+        $parser = new PlanParser($this->root, $this->globalTags);
         foreach ($ids as $id) {
             $seat = $seats[$id];
             $seatFile = 'seats/' . $id . '.md';
@@ -1168,13 +1366,17 @@ final class ReviewBoard
     }
 
     /** @return array<string, mixed> */
-    public function set(string $id, string $status, string $reason, ?int $round, string $cure = '', string $sha = ''): array
+    public function set(string $id, string $status, string $reason, ?int $round = null, string $cure = '', string $sha = ''): array
     {
         if (!in_array($status, self::STATUSES, true)) {
             throw new RuntimeException("set: status '$status' is not in the enum");
         }
         if (trim($reason) === '') {
             throw new RuntimeException('set: --reason is required; the ledger is the only record of why');
+        }
+        if ($status === 'done' && $sha === '') {
+            // Shape before I/O: a done row asserts a landing and must name the sha.
+            throw new RuntimeException('set: a done row needs --sha (the landing it asserts); nothing was set');
         }
         $this->lockExclusive();
         $rows = $this->readBoard();
@@ -1188,6 +1390,16 @@ final class ReviewBoard
         // next-round dispatches a fix row only with a cure order to hand the fixer.
         if ($status === 'fix' && trim($cure) === '' && $this->latestCure($id) === '') {
             throw new RuntimeException("set: a fix row needs --cure (the fixer's whole order); $id has none in its ledger");
+        }
+        if ($status === 'done') {
+            // Same proof bar as book: the sha is mandatory (refused above) and must survive disk-verify.
+            if ($this->verifyGit) {
+                $this->git(['fetch', '--quiet', 'origin', 'master']);
+            }
+            $problem = $this->verifyLanding($sha, null);
+            if ($problem !== null) {
+                throw new RuntimeException("set: disk-verify failed: $problem; nothing was set");
+            }
         }
         $i = $index[$id];
         $from = $rows[$i]['status'];
@@ -1291,7 +1503,7 @@ final class ReviewBoard
     {
         $this->lockExclusive();
         $rows = $this->readBoard();
-        $parser = new PlanParser($this->root);
+        $parser = new PlanParser($this->root, $this->globalTags);
         $changed = [];
         $skipped = [];
         foreach ($rows as $i => $row) {
@@ -1302,6 +1514,12 @@ final class ReviewBoard
             $seat = PlanParser::seats((string) file_get_contents($file), $row['seat_file'])[0] ?? null;
             if ($seat === null || $seat['annotation'] === null) {
                 continue;
+            }
+            // Preserve migration-era losses in the row's own ledger before anything else:
+            // dropped lock tokens and prose prereq notes are evidence, and a re-run must
+            // never duplicate them (see persistMigrationLosses).
+            if (!$dryRun) {
+                $this->persistMigrationLosses($row['step_id'], $seat, $parser);
             }
             $locks = self::joinCell($parser->normalizeLocks($seat['annotation']['locks'], $row['target'])['locks']);
             if ($locks === $row['locks']) {
@@ -1325,6 +1543,36 @@ final class ReviewBoard
         return ['dry_run' => $dryRun, 'changed' => $changed, 'skipped_active' => $skipped];
     }
 
+    /**
+     * Ledger the losses a migration can quietly cause: lock tokens the normalizer
+     * discarded, and prereq prose that never became an edge. Both are written once —
+     * the event names act as their own idempotence sentinel — so the board's history
+     * carries what the columns do not.
+     *
+     * @param array<string, mixed> $seat
+     */
+    private function persistMigrationLosses(string $id, array $seat, PlanParser $parser): void
+    {
+        $seen = [];
+        foreach ($this->ledgerEvents($id) as $event) {
+            $seen[(string) ($event['event'] ?? '')] = true;
+        }
+        if (!isset($seen['migrate-dropped-lock-tokens'])) {
+            $dropped = $parser->normalizeLocks($seat['annotation']['locks'] ?? '', $seat['target'])['dropped'];
+            if ($dropped !== []) {
+                $this->ledger($id, ['event' => 'migrate-dropped-lock-tokens', 'tokens' => $dropped]);
+            }
+        }
+        if (!isset($seen['migrate-prereq-notes'])) {
+            // Passing an empty known-set keeps this pass about notes only: dangling
+            // reporting belongs to the migration itself, not to a loss-archiving run.
+            $notes = $parser->prereqEdges($seat, [])['notes'];
+            if ($notes !== []) {
+                $this->ledger($id, ['event' => 'migrate-prereq-notes', 'notes' => $notes]);
+            }
+        }
+    }
+
     // ------------------------------------------------------------------
     // sweep
     // ------------------------------------------------------------------
@@ -1338,9 +1586,13 @@ final class ReviewBoard
      *
      * @return array<string, mixed>
      */
-    public function sweep(string $run, bool $dryRun): array
+    public function sweep(string $run, bool $dryRun, bool $force = false): array
     {
         self::assertRunLabel($run);
+        if (!$dryRun && !$force && self::runIsLive($run)) {
+            // Sweeping a live run deletes its lanes' worktrees under it mid-flight.
+            throw new RuntimeException("sweep: run $run still has a live workflow process; let it finish, or pass --force with a recorded reason");
+        }
         $prefix = "/tmp/rp-$run-";
         $out = ['run' => $run, 'dry_run' => $dryRun, 'worktrees' => [], 'branches' => [], 'dirs' => []];
         foreach (explode("\n", (string) $this->git(['worktree', 'list', '--porcelain'])) as $line) {
@@ -1450,7 +1702,7 @@ final class PlanParser
     /** @var array<string, array<string, string>> target => annotation id => step id */
     private array $annotationIds = [];
 
-    public function __construct(private readonly string $root)
+    public function __construct(private readonly string $root, public array $globalTags = ReviewBoard::GLOBAL_TAGS)
     {
     }
 
@@ -1771,7 +2023,7 @@ final class PlanParser
             return null;
         }
 
-        return in_array($word, ReviewBoard::GLOBAL_TAGS, true) ? '@' . $word : '@' . $word . ':' . $target;
+        return in_array($word, $this->globalTags, true) ? '@' . $word : '@' . $word . ':' . $target;
     }
 
     private function rootRelative(string $path, ?string $targetDir): string
@@ -1811,7 +2063,7 @@ final class PlanParser
     }
 
     /**
-     * The select-next-40 normalizer, kept only so `migrate` can report which
+     * The retired selector's token normalizer, kept only so `migrate` can report which
      * of its tokens were malformed and what each became.
      *
      * @param array{target: string, text: string} $seat
@@ -1867,7 +2119,7 @@ final class Migrator
         $planText = (string) file_get_contents($this->reviews . '/plan_review.md');
         $planLines = explode("\n", $planText);
         $sections = self::sections($planLines);
-        $parser = new PlanParser($this->root);
+        $parser = new PlanParser($this->root, $this->board->globalTags);
 
         $planSeats = [];
         foreach ($sections['targets'] as [$name, $from, $to]) {
@@ -1976,6 +2228,7 @@ final class Migrator
                 $report['legacy_malformed_tokens'][] = ['step' => $id, 'legacy_token' => $tok, 'prereqs' => $r['row']['prereqs'], 'soft_prereqs' => $r['row']['soft_prereqs']];
             }
             $r['dropped_locks'] = $locks['dropped'];
+            $r['prereq_notes'] = $edges['notes'];
         }
         unset($r);
         if ($report['dangling_prereqs'] !== []) {
@@ -2010,6 +2263,19 @@ final class Migrator
         }
         foreach ($report['promoted'] as $p) {
             $this->board->ledger($p, ['event' => 'promote', 'from' => $followSeats[$p]['source'] . ':' . $followSeats[$p]['line'], 'why' => 'referenced as a hard prereq by a non-terminal row (owner ruling: promote referenced follow-on steps)']);
+        }
+        // What the normalization could not keep must not silently vanish: per row, the
+        // dropped lock tokens and the prose prereq notes land in that step's ledger
+        // (same event shapes the relock command writes for an already-migrated board).
+        foreach ($rows as $id => $r) {
+            if (($r['dropped_locks'] ?? []) !== []) {
+                $this->board->ledger($id, ['event' => 'migrate-dropped-lock-tokens', 'tokens' => $r['dropped_locks']]);
+                $report['ledger_rows']++;
+            }
+            if (($r['prereq_notes'] ?? []) !== []) {
+                $this->board->ledger($id, ['event' => 'migrate-prereq-notes', 'notes' => $r['prereq_notes']]);
+                $report['ledger_rows']++;
+            }
         }
         $md5 = $this->board->writeBoard(array_values(array_map(static fn (array $r): array => $r['row'], $rows)), 'migrate');
         $report['board_md5'] = $md5;
@@ -2253,7 +2519,7 @@ final class Migrator
 final class ReviewBoardCli
 {
     private const HELP = <<<'TXT'
-review-board.php — the review pipeline's board CLI (JSON on stdout, exit 1 on any refusal)
+review-board.php — the review pipeline's board CLI (JSON on stdout; exit 1 on any refusal, exit 2 on bad usage)
 
   migrate [--promote-referenced]     one-shot: legacy 5-col queue + 2 MB plan -> 13-col board, reviews/seats/,
                                      DECISIONS.md, targets/, slim plan_review.md (originals kept as *.full.md / *.legacy.tsv)
@@ -2263,18 +2529,22 @@ review-board.php — the review pipeline's board CLI (JSON on stdout, exit 1 on 
                                      next eligible wave (default 15, max 20, shortest-first, one per target,
                                      prereqs met, locks disjoint from active rows); lanes are <R>-NN-<pkg><step>;
                                      --out writes the workflow context (the `steps` param)
-  claim <id>... --run R [--owner O] | claim --from ctx.json --run R
-                                     pending/fix -> running, owned by run R (all-or-nothing)
-  release --run R [--reason T]       a dead run's rows: running -> pending (or fix if mid-loop); clears ownership
+  claim <id>... --run R [--owner O] [--many-per-target] | claim --from ctx.json --run R
+                                     pending/fix -> running, owned by run R (all-or-nothing; re-checks prereqs,
+                                     follow-ons and lock-disjointness exactly like ready, unless --many-per-target)
+  release --run R [--reason T]       a dead run's rows: running -> pending (or fix if mid-loop), review resets the
+                                     same way (an unowned review row would wedge); clears ownership
   book --from-capture FILE --run R [--context ctx.json] [--wave-log FILE] [--max-rounds 20]
                                      book a drive-wave / fix-round capture: disk-verify landings (ancestry,
                                      identity, empty body, patch-id), flip status, write ledgers + wave log
   book <id> --status S [--sha SHA] [--patch-id P] [--run R] [--note T] [--force]
-                                     book one row by hand (a done with --sha is disk-verified first)
+                                     book one row by hand (a done needs --sha and is disk-verified first)
   next-round --run R [--n N] [--max-rounds 20] [--out ctx.json]
                                      rows in `fix` with their stored cure order: the fix-round.yaml context
   relock [--dry-run]                 re-derive every idle row's locks from its seat's annotation line
-  sweep --run R [--dry-run]          remove run R's lane residue: /tmp/rp-<R>-* worktrees and dirs, lane/<R>-* branches
+  sweep --run R [--dry-run] [--force] remove run R's lane residue: /tmp/rp-<R>-* worktrees and dirs, lane/<R>-*
+                                     branches; refuses while a live workflow process still carries the run
+                                     label, unless --force or --dry-run
   rulings <id>                       the resolved owner/doctrine choice for a step
   promote <follow-on-id>...          put follow-on steps on the board as pending rows
   set <id> --status S --reason T [--round N] [--cure TEXT] [--sha SHA]
@@ -2284,6 +2554,8 @@ review-board.php — the review pipeline's board CLI (JSON on stdout, exit 1 on 
                                      mirror the board (or the named files) to the forensics twin, md5-proved
 
 Global: --root DIR (repo root; default: this script's repo) · --reviews DIR · --twin DIR · --no-twin · --no-git
+      · --profile FILE (project profile; default: reviews/board.json when present — keys board_file, twin,
+        default_wave, max_wave, max_fix_rounds, global_tags; absent, every default is this repo's board)
 
 Board: reviews/plan_review.queue.tsv, TSV, header line 1, line N = row N-1, one value per cell, '-' = empty:
   step_id  target  severity  est_min  status  prereqs  soft_prereqs  locks  round  run_id  owner  seat_file  updated
@@ -2293,7 +2565,8 @@ Board: reviews/plan_review.queue.tsv, TSV, header line 1, line N = row N-1, one 
   soft_prereqs  ordering only: a row whose soft prereq is unfinished sorts after rows without one; never blocks
   locks         repo-root-relative paths, or @tags (@gen-docs:<target>, @goldens:<target>, @lang-fanout:<target>,
                 fleet-wide @ci-gate, @suite-figure, @web-dist)
-  round         review rounds adjudicated so far; MAX_FIX_ROUNDS 20 then blocked
+  round         review rounds adjudicated so far; after the fix-round cap (default 20, profile key
+                max_fix_rounds) a rejected row goes blocked
   seat_file     reviews-relative path of the step's contract; seat:<id> rows are seat amendments owed (never dispatched)
 Free text never goes on the board: it lives in reviews/exec/<step_id>/ledger.jsonl.
 TXT;
@@ -2303,6 +2576,10 @@ TXT;
     {
         array_shift($argv);
         $opts = ['root' => dirname(__DIR__, 2), 'reviews' => null, 'twin' => '/home/sites/sugarcraft-forensics/review-pipeline-1213/reviews', 'git' => true];
+        // One shared tool, per-project profiles: reviews/board.json (or --profile FILE)
+        // tunes the board name, twin, caps and fleet tags; absent, every default is sugarcraft's.
+        $boolFlags = ['--no-twin', '--no-git', '--offline', '--promote-referenced', '--many-per-target', '--force', '--dry-run'];
+        $valueFlags = ['--root', '--reviews', '--twin', '--profile', '--lane-prefix', '--run', '--owner', '--n', '--order', '--out', '--from', '--from-capture', '--context', '--wave-log', '--max-rounds', '--status', '--sha', '--patch-id', '--note', '--reason', '--round', '--cure', '--event', '--text'];
         $flags = [];
         $args = [];
         for ($i = 0; $i < count($argv); $i++) {
@@ -2312,11 +2589,16 @@ TXT;
 
                 return 0;
             }
-            if (in_array($a, ['--no-twin', '--no-git', '--offline', '--promote-referenced', '--many-per-target', '--force', '--dry-run'], true)) {
+            if (in_array($a, $boolFlags, true)) {
                 $flags[$a] = true;
                 continue;
             }
             if (str_starts_with($a, '--')) {
+                if (!in_array($a, $valueFlags, true)) {
+                    fwrite(STDERR, "review-board: unknown flag $a; valid flags: --help " . implode(' ', array_merge($boolFlags, $valueFlags)) . " (see the help text)\n");
+
+                    return 2;
+                }
                 if (!array_key_exists($i + 1, $argv)) {
                     fwrite(STDERR, "review-board: $a needs a value\n");
 
@@ -2328,11 +2610,35 @@ TXT;
             $args[] = $a;
         }
         $root = (string) ($flags['--root'] ?? getenv('REVIEW_BOARD_ROOT') ?: $opts['root']);
-        $twin = isset($flags['--no-twin']) ? null : (string) ($flags['--twin'] ?? getenv('REVIEW_BOARD_TWIN') ?: $opts['twin']);
-        if ($twin !== null && !isset($flags['--twin']) && getenv('REVIEW_BOARD_TWIN') === false && !is_dir($twin)) {
+        $reviewsDir = isset($flags['--reviews']) ? (string) $flags['--reviews'] : null;
+        if (isset($flags['--profile'])) {
+            $profileFile = (string) $flags['--profile'];
+            if (!is_file($profileFile)) {
+                fwrite(STDERR, "review-board: profile not readable: $profileFile\n");
+
+                return 2;
+            }
+        } else {
+            $profileFile = ($reviewsDir ?? $root . '/reviews') . '/board.json';
+        }
+        $profile = null;
+        if (is_file($profileFile)) {
+            $decoded = json_decode((string) file_get_contents($profileFile), true);
+            if (!is_array($decoded)) {
+                fwrite(STDERR, "review-board: profile is not valid JSON: $profileFile\n");
+
+                return 2;
+            }
+            $profile = $decoded;
+        }
+        $defaultTwin = (string) $opts['twin'];
+        $envTwin = getenv('REVIEW_BOARD_TWIN');
+        $twin = isset($flags['--no-twin']) ? null : (string) ($flags['--twin'] ?? ($envTwin !== false && $envTwin !== '' ? $envTwin : (($profile['twin'] ?? null) ?: $defaultTwin)));
+        if ($twin !== null && !isset($flags['--twin']) && ($envTwin === false || $envTwin === '') && ($profile['twin'] ?? null) === null && !is_dir($defaultTwin)) {
+            fwrite(STDERR, "review-board: forensics twin dir $defaultTwin does not exist; mirroring is off for this run (pass --twin DIR to name one, --no-twin to silence)\n");
             $twin = null;
         }
-        $board = new ReviewBoard($root, isset($flags['--reviews']) ? (string) $flags['--reviews'] : null, $twin, !isset($flags['--no-git']));
+        $board = new ReviewBoard($root, $reviewsDir, $twin, !isset($flags['--no-git']), $profile);
         $cmd = array_shift($args) ?? '';
         try {
             $result = self::dispatch($board, $cmd, $args, $flags, $root);
@@ -2373,11 +2679,11 @@ TXT;
             case 'status':
                 return $board->status(isset($flags['--offline']));
             case 'ready':
-                $res = $board->ready((int) $str('--n', (string) ReviewBoard::DEFAULT_WAVE), !isset($flags['--many-per-target']), $str('--order', 'shortest') === 'longest' ? 'longest' : 'shortest', (string) $prefix);
+                $res = $board->ready((int) $str('--n', (string) $board->defaultWave), !isset($flags['--many-per-target']), $str('--order', 'shortest') === 'longest' ? 'longest' : 'shortest', (string) $prefix);
 
                 return self::maybeOut($res, $str('--out'));
             case 'next-round':
-                $res = $board->nextRound((int) $str('--n', (string) ReviewBoard::DEFAULT_WAVE), (int) $str('--max-rounds', (string) ReviewBoard::MAX_FIX_ROUNDS), (string) $prefix);
+                $res = $board->nextRound((int) $str('--n', (string) $board->defaultWave), (int) $str('--max-rounds', (string) $board->maxFixRounds), (string) $prefix);
 
                 return self::maybeOut($res, $str('--out'));
             case 'claim':
@@ -2387,12 +2693,12 @@ TXT;
                     $ids = array_merge($ids, array_map(static fn (array $it): string => (string) $it['id'], $ctx));
                 }
 
-                return ['claimed' => $board->claim($ids, $need('--run'), (string) $str('--owner', 'orchestrator'))];
+                return ['claimed' => $board->claim($ids, $need('--run'), (string) $str('--owner', 'orchestrator'), !isset($flags['--many-per-target']))];
             case 'release':
                 return ['released' => $board->release($need('--run'), (string) $str('--reason', 'run is no longer live'))];
             case 'book':
                 if ($str('--from-capture') !== null) {
-                    return $board->bookCapture((string) $str('--from-capture'), $need('--run'), $str('--context'), $str('--wave-log'), (int) $str('--max-rounds', (string) ReviewBoard::MAX_FIX_ROUNDS));
+                    return $board->bookCapture((string) $str('--from-capture'), $need('--run'), $str('--context'), $str('--wave-log'), (int) $str('--max-rounds', (string) $board->maxFixRounds));
                 }
                 if (count($args) !== 1) {
                     throw new RuntimeException('book needs exactly one step id, or --from-capture');
@@ -2424,11 +2730,11 @@ TXT;
             case 'relock':
                 return $board->relock(isset($flags['--dry-run']));
             case 'sweep':
-                return $board->sweep($need('--run'), isset($flags['--dry-run']));
+                return $board->sweep($need('--run'), isset($flags['--dry-run']), isset($flags['--force']));
             case 'sync-twin':
                 $board->lockExclusive();
                 $reviews = dirname($board->boardPath());
-                $paths = $args === [] ? ['plan_review.queue.tsv'] : $args;
+                $paths = $args === [] ? [$board->boardFile] : $args;
                 foreach ($paths as $p) {
                     $board->mirror($reviews . '/' . ltrim($p, '/'));
                 }

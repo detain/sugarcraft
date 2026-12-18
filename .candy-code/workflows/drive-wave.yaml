@@ -1,0 +1,269 @@
+name: drive-wave
+description: >
+  Drive one review-pipeline wave of at most 20 board steps, already claimed by
+  review-board.php under the run label `run`. Per step: an implementer, then up
+  to three adjudicated review rounds (r1, fix1, r2, fix2, r3) with a static and
+  an execution reviewer each, or an independent verify when the implementer
+  answers phantom. Then one deterministic booking pass and a run-scoped sweep,
+  both done by review-board.php. Steps still rejected after r3 land on the board
+  as `fix` rows; fix-round.yaml takes them from there. Launch headless in a
+  background shell (see reviews/prompt_review.md):
+  candy-code workflow run drive-wave --param run=<run> --param steps:=<ready --out JSON>
+config:
+  maxConcurrent: 15
+  maxAgents: 600
+  maxTokens: 600000000
+  # Per stage. drive + book + sweep budgets stay under the 21,600 s ceiling
+  # candy-code puts on a background shell.
+  timeout: 19800
+  stopOnFirstFailure: false
+schemas:
+  impl:
+    type: object
+    properties:
+      landed: {type: boolean}
+      phantom: {type: boolean}
+      sha: {type: string}
+      parent: {type: string}
+      patch_id: {type: string}
+      suite_before: {type: string}
+      suite_after: {type: string}
+      notes: {type: string}
+    required: [landed, phantom, notes]
+  verdict:
+    type: object
+    properties:
+      approve: {type: boolean}
+      critical: {type: integer}
+      major: {type: integer}
+      minor: {type: integer}
+      nit: {type: integer}
+      findings: {type: string}
+    required: [approve, critical, major, minor, nit, findings]
+  adjud:
+    type: object
+    properties:
+      approve: {type: boolean}
+      cure_brief: {type: string}
+    required: [approve, cure_brief]
+stages:
+  - name: drive
+    type: map
+    capture: true
+    # Any surviving item lets the booking pass run; a dropped item is booked as
+    # `review` (or released) instead of failing the whole wave.
+    minSuccess: 1
+    from: {context: steps, key: /id, chunk: 15}
+    steps:
+      - name: impl
+        preset: rp-implementer
+        timeout: 3300
+        outputSchema: {$ref: impl}
+        prompt: >
+          Step {{item.id}} (package {{item.pkg}}, lane {{item.lane}}, run {{run}}).
+          Seat file: {{item.seat_file}}
+          Ruling: {{item.ruling}}
+          Answer via StructuredOutput.
+
+      - name: verify
+        preset: rp-reviewer-exec
+        when: {step: impl, pointer: /phantom, equals: "true"}
+        retries: 1
+        timeout: 2400
+        outputSchema: {$ref: verdict}
+        prompt: >
+          HONEST-ZERO VERIFY for step {{item.id}} (package {{item.pkg}}, lane
+          {{item.lane}}-v). Seat file: {{item.seat_file}}. The implementer
+          landed nothing and claims the acceptance already holds at the tip, or
+          the seat's evidence is phantom: {{impl.notes}}
+          Re-probe independently in one detached worktree at the fetched
+          origin/master tip (no parent comparison, no mutation ladder): prove
+          or refute every leg of that claim against the seat. approve = the
+          claim holds and nothing is owed. Answer via StructuredOutput.
+
+      - name: r1s
+        preset: rp-reviewer-static
+        when: {step: impl, pointer: /landed, equals: "true"}
+        retries: 1
+        timeout: 2400
+        outputSchema: {$ref: verdict}
+        prompt: >
+          Round 1 STATIC review of step {{item.id}} (package {{item.pkg}}, lane
+          {{item.lane}}-r1s). Seat file: {{item.seat_file}}. Ruling:
+          {{item.ruling}}. Scope: the whole step. Commit {{impl.sha}} (parent
+          {{impl.parent}}, patch-id {{impl.patch_id}}). Implementer claims:
+          suite {{impl.suite_before}} -> {{impl.suite_after}}; notes:
+          {{impl.notes}} Answer via StructuredOutput.
+
+      - name: r1e
+        preset: rp-reviewer-exec
+        when: {step: impl, pointer: /landed, equals: "true"}
+        retries: 1
+        timeout: 2400
+        outputSchema: {$ref: verdict}
+        prompt: >
+          Round 1 EXECUTION review of step {{item.id}} (package {{item.pkg}},
+          lane {{item.lane}}-r1e). Seat file: {{item.seat_file}}. Commit
+          {{impl.sha}}, parent {{impl.parent}}. Implementer claims: suite
+          {{impl.suite_before}} -> {{impl.suite_after}}; notes: {{impl.notes}}
+          Answer via StructuredOutput.
+
+      - name: adj1
+        preset: rp-adjudicator
+        tools: []
+        when: {step: impl, pointer: /landed, equals: "true"}
+        retries: 1
+        timeout: 600
+        outputSchema: {$ref: adjud}
+        prompt: >
+          Adjudicate round 1 of step {{item.id}} (commit {{impl.sha}}).
+          STATIC: approve={{r1s.approve}} counts
+          {{r1s.critical}}/{{r1s.major}}/{{r1s.minor}}/{{r1s.nit}} —
+          {{r1s.findings}}
+          EXECUTION: approve={{r1e.approve}} counts
+          {{r1e.critical}}/{{r1e.major}}/{{r1e.minor}}/{{r1e.nit}} —
+          {{r1e.findings}}
+
+      - name: fix1
+        preset: rp-fixer
+        when: {step: adj1, pointer: /approve, equals: "false"}
+        timeout: 3300
+        outputSchema: {$ref: impl}
+        prompt: >
+          Fix round 1 of step {{item.id}} (package {{item.pkg}}, lane
+          {{item.lane}}-f1, run {{run}}). Seat file: {{item.seat_file}}. The
+          landing under review is {{impl.sha}}. CURE ORDER:
+          {{adj1.cure_brief}}
+          Answer via StructuredOutput (landed=true only if pushed).
+
+      - name: r2s
+        preset: rp-reviewer-static
+        when: {step: fix1, pointer: /landed, equals: "true"}
+        retries: 1
+        timeout: 2400
+        outputSchema: {$ref: verdict}
+        prompt: >
+          Round 2 STATIC review of step {{item.id}} (package {{item.pkg}}, lane
+          {{item.lane}}-r2s). Seat file: {{item.seat_file}}. Scope: the FIX
+          diff only — commit {{fix1.sha}} (parent {{fix1.parent}}, patch-id
+          {{fix1.patch_id}}) against the cure order; the original landing
+          {{impl.sha}} keeps its approved surface. Cure order:
+          {{adj1.cure_brief}}
+          Fixer notes: {{fix1.notes}} Answer via StructuredOutput.
+
+      - name: r2e
+        preset: rp-reviewer-exec
+        when: {step: fix1, pointer: /landed, equals: "true"}
+        retries: 1
+        timeout: 2400
+        outputSchema: {$ref: verdict}
+        prompt: >
+          Round 2 EXECUTION review of step {{item.id}} (package {{item.pkg}},
+          lane {{item.lane}}-r2e). Seat file: {{item.seat_file}}. Scope: the
+          FIX {{fix1.sha}} (parent {{fix1.parent}}) against the original
+          landing {{impl.sha}} and its parent {{impl.parent}}. Cure order that
+          was owed: {{adj1.cure_brief}}
+          Fixer claims: suite {{fix1.suite_before}} -> {{fix1.suite_after}}.
+          Answer via StructuredOutput.
+
+      - name: adj2
+        preset: rp-adjudicator
+        tools: []
+        when: {step: fix1, pointer: /landed, equals: "true"}
+        retries: 1
+        timeout: 600
+        outputSchema: {$ref: adjud}
+        prompt: >
+          Adjudicate round 2 of step {{item.id}} (fix {{fix1.sha}}). The cure
+          order was: {{adj1.cure_brief}}
+          STATIC: approve={{r2s.approve}} counts
+          {{r2s.critical}}/{{r2s.major}}/{{r2s.minor}}/{{r2s.nit}} —
+          {{r2s.findings}}
+          EXECUTION: approve={{r2e.approve}} counts
+          {{r2e.critical}}/{{r2e.major}}/{{r2e.minor}}/{{r2e.nit}} —
+          {{r2e.findings}}
+
+      - name: fix2
+        preset: rp-fixer
+        when: {step: adj2, pointer: /approve, equals: "false"}
+        timeout: 3300
+        outputSchema: {$ref: impl}
+        prompt: >
+          Fix round 2 of step {{item.id}} (package {{item.pkg}}, lane
+          {{item.lane}}-f2, run {{run}}). Seat file: {{item.seat_file}}. The
+          landings so far are {{impl.sha}} and {{fix1.sha}}. CURE ORDER:
+          {{adj2.cure_brief}}
+          Answer via StructuredOutput (landed=true only if pushed).
+
+      - name: r3s
+        preset: rp-reviewer-static
+        when: {step: fix2, pointer: /landed, equals: "true"}
+        retries: 1
+        timeout: 2400
+        outputSchema: {$ref: verdict}
+        prompt: >
+          Round 3 STATIC review of step {{item.id}} (package {{item.pkg}}, lane
+          {{item.lane}}-r3s). Seat file: {{item.seat_file}}. Scope: the FIX
+          diff only — commit {{fix2.sha}} (parent {{fix2.parent}}, patch-id
+          {{fix2.patch_id}}) against the cure order. Cure order:
+          {{adj2.cure_brief}}
+          Fixer notes: {{fix2.notes}} Answer via StructuredOutput.
+
+      - name: r3e
+        preset: rp-reviewer-exec
+        when: {step: fix2, pointer: /landed, equals: "true"}
+        retries: 1
+        timeout: 2400
+        outputSchema: {$ref: verdict}
+        prompt: >
+          Round 3 EXECUTION review of step {{item.id}} (package {{item.pkg}},
+          lane {{item.lane}}-r3e). Seat file: {{item.seat_file}}. Scope: the
+          FIX {{fix2.sha}} (parent {{fix2.parent}}) against the earlier
+          landings {{impl.sha}} and {{fix1.sha}}. Cure order that was owed:
+          {{adj2.cure_brief}}
+          Fixer claims: suite {{fix2.suite_before}} -> {{fix2.suite_after}}.
+          Answer via StructuredOutput.
+
+      - name: adj3
+        preset: rp-adjudicator
+        tools: []
+        when: {step: fix2, pointer: /landed, equals: "true"}
+        retries: 1
+        timeout: 600
+        outputSchema: {$ref: adjud}
+        prompt: >
+          Adjudicate round 3 of step {{item.id}} (fix {{fix2.sha}}). The cure
+          order was: {{adj2.cure_brief}}
+          STATIC: approve={{r3s.approve}} counts
+          {{r3s.critical}}/{{r3s.major}}/{{r3s.minor}}/{{r3s.nit}} —
+          {{r3s.findings}}
+          EXECUTION: approve={{r3e.approve}} counts
+          {{r3e.critical}}/{{r3e.major}}/{{r3e.minor}}/{{r3e.nit}} —
+          {{r3e.findings}}
+          If still rejected, the cure brief you write is the next fix round's
+          whole order.
+
+  - name: book
+    effort: low
+    tools: [Bash]
+    timeout: 600
+    prompt: >
+      You run one command and report its output; you decide nothing. The first
+      line of the drive stage's output below reads
+      `[output captured to <path>]`. Run exactly:
+      php /home/sites/sugarcraft/prompt_kit/tools/review-board.php book --from-capture <path> --run {{run}}
+      and answer with its stdout verbatim. If it exits non-zero, answer with
+      its stderr verbatim and stop: do not retry, do not edit any file, do not
+      run anything else.
+
+      {{drive.output}}
+
+  - name: sweep
+    effort: low
+    tools: [Bash]
+    timeout: 300
+    prompt: >
+      You run one command and report its output; you decide nothing. Run
+      exactly: php /home/sites/sugarcraft/prompt_kit/tools/review-board.php sweep --run {{run}}
+      and answer with its stdout verbatim (stderr if it exits non-zero). Do not
+      run anything else.
