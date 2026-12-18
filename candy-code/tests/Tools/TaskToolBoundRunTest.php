@@ -235,6 +235,46 @@ final class TaskToolBoundRunTest extends TestCase
         self::assertStringContainsString('timeout=90 turns=7', $own->content(), $own->content());
     }
 
+    /**
+     * The unbound fallback dials the spoken name through modelAliases: a
+     * mapped name sends its target, and an unmapped tier name or `inherit`
+     * sends none, so the worker runs its provider's own model.
+     */
+    public function testTheUnboundFallbackDialsTheModelThroughTheAliasMap(): void
+    {
+        $executor = new class implements \SugarCraft\Code\Agents\ExecutorInterface {
+            public function execute(SubAgent $agent, CompleteRequest $request): \SugarCraft\Code\Agents\AgentResult
+            {
+                return new \SugarCraft\Code\Agents\AgentResult($agent->id, AgentStatus::Completed, 'model=[' . $request->model . ']');
+            }
+
+            public function executeStream(SubAgent $agent, CompleteRequest $request): \Generator
+            {
+                yield $this->execute($agent, $request);
+            }
+
+            public function cancel(string $agentId): void
+            {
+            }
+
+            public function cancelAll(): void
+            {
+            }
+        };
+        $pool = new \SugarCraft\Code\Agents\AgentWorkerPool(maxConcurrent: 1, executor: $executor);
+        $preset = new Agent(name: 'coder', description: 'd', prompt: 'p', model: 'inherit', provider: 'p', tools: [], skillNames: [], hooks: [], isActive: true);
+        $run = fn (array $args): string => (new TaskTool(self::manager([], $preset), $pool, suspended: $this->store))->execute(self::call($args))->content();
+
+        \SugarCraft\Code\Config\Settings\SessionSettings::apply(['modelAliases' => ['sonnet' => 'served/sonnet']]);
+        try {
+            self::assertStringContainsString('model=[served/sonnet]', $run(['model' => 'sonnet']));
+            self::assertStringContainsString('model=[]', $run(['model' => 'opus']), 'an unmapped tier name sends no name');
+            self::assertStringContainsString('model=[]', $run([]), 'the preset\'s inherit is not a model name');
+        } finally {
+            \SugarCraft\Code\Config\Settings\SessionSettings::reset();
+        }
+    }
+
     // ------------------------------------------------------------------ shared harness
 
     private static function call(array $overrides = []): array

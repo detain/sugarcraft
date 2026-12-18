@@ -643,6 +643,22 @@ final class ProcessExecutor implements ExecutorInterface
      *
      * @return array{process: resource, stdin: resource, stdout: resource, stderr: resource}
      */
+    /**
+     * The model the worker dials: the run's own pin when the parent resolved
+     * one (a stage's `model:` after modelAliases), else the request's, else
+     * the worker provider's configured model. An empty name is what a door
+     * sends when the alias map left nothing to dial (an unmapped tier name,
+     * `inherit`), and no provider answers to an empty model.
+     */
+    private function requestModel(SubAgent $agent, CompleteRequest $request): string
+    {
+        if ($agent->model !== null && $agent->model !== '') {
+            return $agent->model;
+        }
+
+        return $request->model !== '' ? $request->model : (string) ($this->workerProvider['model'] ?? '');
+    }
+
     private function spawnWorker(SubAgent $agent, CompleteRequest $request): array
     {
         $workerScript = $this->simulatedWorker
@@ -678,7 +694,7 @@ final class ProcessExecutor implements ExecutorInterface
             ],
             'task' => $agent->task,
             'request' => [
-                'model' => $request->model,
+                'model' => $this->requestModel($agent, $request),
                 'messages' => self::encodeMessages($request->messages),
                 'tools' => self::encodeTools($request->tools),
                 'toolSpecs' => self::encodeToolSpecs($request->tools),

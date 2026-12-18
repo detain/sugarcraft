@@ -80,6 +80,23 @@ final class ProcessExecutorTest extends TestCase
         );
     }
 
+    /**
+     * The worker dials the run's pin when the parent resolved one (a stage's
+     * aliased `model:`), the request's model otherwise, and the worker
+     * provider's own model when a door left nothing to dial.
+     */
+    public function testTheWorkerDialsThePinThenTheRequestThenItsProvidersModel(): void
+    {
+        $executor = new ProcessExecutor(simulatedWorker: true, workerProvider: ['type' => 'echo', 'model' => 'worker-default']);
+        $model = static fn (SubAgent $agent, CompleteRequest $request): string
+            => (new \ReflectionMethod(ProcessExecutor::class, 'requestModel'))->invoke($executor, $agent, $request);
+        $pinned = new SubAgent(id: 'pinned', agent: $this->agent->agent, task: 't', model: 'served/sonnet');
+
+        $this->assertSame('served/sonnet', $model($pinned, $this->request));
+        $this->assertSame('test-model', $model($this->agent, $this->request));
+        $this->assertSame('worker-default', $model($this->agent, new CompleteRequest(model: '', messages: [])));
+    }
+
     // -------------------------------------------------------------------------
     // execute() - basic spawn and run
     // -------------------------------------------------------------------------

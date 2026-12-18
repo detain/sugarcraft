@@ -1189,8 +1189,14 @@ final readonly class TaskTool implements Tool, ParallelSafe, ExemptFromParallelD
         // path applies (the call's, then the preset's, then the settings').
         $subAgent = self::withRunBounds($subAgent, $callMaxTurns, $callTimeout);
 
+        // The spoken name is dialed through modelAliases like every other
+        // door; '' (an unmapped tier name, `inherit`) leaves the worker on its
+        // provider's own model.
+        $asked = $requestedModel !== '' ? $requestedModel : $subAgent->agent->model;
         $request = new CompleteRequest(
-            model: $requestedModel !== '' ? $requestedModel : $subAgent->agent->model,
+            model: \in_array(strtolower(trim($asked)), ['', \SugarCraft\Code\Agents\ModelAliases::INHERIT], true)
+                ? ''
+                : \SugarCraft\Code\Agents\ModelAliases::current()->dialed($asked) ?? '',
             messages: [],
             tools: null,
             systemPrompt: $subAgent->agent->prompt,
