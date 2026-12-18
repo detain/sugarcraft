@@ -142,7 +142,7 @@ final class ModelProviderSettings implements SettingDefinitionSet
                 ->withLabel(Lang::t('settings.modelAliases.label'))
                 ->withHelp(Lang::t('settings.modelAliases.help'))
                 ->withReaderSymbol(ModelAliases::class . '::current')
-                ->withReadBy('`ModelChoice::decide()` / `resolveAsk()` → `ModelAliases::current()`, for `TaskTool`, workflow stages (`EngineExecutor::modelDecision()`) and command `model:` (`TurnController::commandTurnModel()`); `ModelAliases::dialed()` for `--model`, `models`, `/model`, the `titleModel` family and `autoReviewModel`'),
+                ->withReadBy('`ModelChoice::decide()` / `resolveAsk()` → `ModelAliases::current()`, for `TaskTool`, workflow stages (`EngineExecutor::modelDecision()`), command `model:` (`TurnController::commandTurnModel()`) and a primary agent\'s preset (`PrimaryAgent::apply()`); `ModelAliases::dialed()` for `--model`, `models`, `/model`, the `titleModel` family, `LaunchContext::summaryModel()`, `autoReviewModel`, skill and prompt-hook `model:`, process-pool stages and the unbound `Task` fallback'),
             SettingDefinition::new('extraBody', SettingType::Map)
                 ->withCategory(SettingCategory::ModelProvider)
                 ->withRiskClass(RiskClass::Egress)

@@ -230,7 +230,7 @@ and `"permissionRules": []` is a well-formed empty list that still outranks
 | `advisorModel` | `Bootstrap::advisorBackend()` | **no** |
 | `maxOutputTokens` | `EngineBackend::complete()` | **no** |
 | `modelPrices` | `ProviderFactory::createOpenAI()`, `createAnthropic()`, `createVertex()`, `createBedrock()`, `createCustom()` → `userTierModelPrices()` | **no** |
-| `modelAliases` | `ModelChoice::decide()` / `resolveAsk()` → `ModelAliases::current()`, for `TaskTool`, workflow stages (`EngineExecutor::modelDecision()`) and command `model:` (`TurnController::commandTurnModel()`); `ModelAliases::dialed()` for `--model`, `models`, `/model`, the `titleModel` family and `autoReviewModel` | **no** |
+| `modelAliases` | `ModelChoice::decide()` / `resolveAsk()` → `ModelAliases::current()`, for `TaskTool`, workflow stages (`EngineExecutor::modelDecision()`), command `model:` (`TurnController::commandTurnModel()`) and a primary agent's preset (`PrimaryAgent::apply()`); `ModelAliases::dialed()` for `--model`, `models`, `/model`, the `titleModel` family, `LaunchContext::summaryModel()`, `autoReviewModel`, skill and prompt-hook `model:`, process-pool stages and the unbound `Task` fallback | **no** |
 | `extraBody` | `ProviderFactory::createCustom()` → `CustomProvider` | **no** |
 | `thinkingBudget` | `ProviderFactory::createVertex()` → `VertexProvider`, `createAnthropic()` → `AnthropicProvider` | **no** |
 | `reasoningEffort` | `Bootstrap::backend()`, `backendFor()`, `Chat::applySettings()` → `resolvedReasoningEffort()` | **no** |
@@ -1260,12 +1260,17 @@ itself a name is refused). It is a Spend key, so only the user tier may set it,
 and like every map a higher tier replaces the whole map rather than merging
 entries. The same map routes the names you pick directly: `/model`
 (terminal and served), `--model`, `$CANDY_CODE_MODEL`, the saved `models`
-entries, the `titleModel` family, the model half of `autoReviewModel`, and the
+entries, the `titleModel` family (including the summary model the step
+summary and compaction use), the model half of `autoReviewModel`, a skill's or
+a prompt hook's `model:`, a primary agent's preset (`/agent use`), and the
 `model` that `candy-code import claude` brings in. There a tier name the map
 does not cover is no choice: the default model runs, with a notice where the
 door has one (a launch notice, the `/model` reply, a stderr line for
-`autoReviewModel`), and the import skips it by name. Any other unmapped name
-is dialed as typed.
+`autoReviewModel`, the run's announcement for a workflow stage), and the
+import skips it by name. Any other unmapped name is dialed as typed. A
+target that is itself a tier name (`"fast": "opus"`) is refused, since one hop
+would dial the tier name; a stage routed through the map leaves one quiet
+`model: <target> (<name> via modelAliases)` line on its run.
 
 ## The model catalog the palette lists
 
