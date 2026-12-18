@@ -17,6 +17,7 @@ use SugarCraft\Code\Background\BackgroundSessionStatus;
 use SugarCraft\Code\Background\BackgroundSupervisor;
 use SugarCraft\Code\Events\SubAgentActivity;
 use SugarCraft\Code\Tui\AgentStrip;
+use SugarCraft\Code\Workflows\WorkflowProgressJournal;
 
 /**
  * Background `Task` runs, read from their transcript logs on the background
@@ -229,6 +230,42 @@ final class BackgroundRunProjectionTest extends TestCase
             WorkflowRunProjection::of($registry)->sync($registry, $supervisor),
             'an active run folds once; later polls add nothing',
         );
+    }
+
+    public function testAWorkflowRowFollowsItsStagesFromTheRunsJournal(): void
+    {
+        $id = self::sessionId();
+        $journal = WorkflowProgressJournal::at($this->root . '/plan-00000001-1' . WorkflowProgressJournal::SUFFIX);
+        $journal->runStarted('plan-00000001-1', 'demo', ['scan', 'fix']);
+        $supervisor = new BackgroundSupervisor(tempRoot: $this->root);
+        $supervisor->addSession(self::session($id, tags: ['workflow', 'workflow-run:plan-00000001-1', 'workflow-journal:' . $journal->path(), 'parent:' . self::PARENT]));
+        $registry = $this->registry();
+        $projection = WorkflowRunProjection::of($registry);
+        self::assertTrue($projection->sync($registry, $supervisor));
+
+        $journal->stage('scan', 'started');
+        $journal->agentStarted('scan-1', 'coder');
+        self::assertTrue($projection->sync($registry, $supervisor), 'a stage that moved is a new frame');
+        self::assertSame('Port it (@coder) · scan 1/2 · 1 running', $registry->get($id)?->description);
+        self::assertSame('scan 1/2 · 1 running', $projection->progress()[$id]['progress']->display());
+
+        $journal->agentSettled('scan-1', 'coder', 'completed', 2500, 0.01);
+        $journal->stage('scan', 'completed');
+        $journal->stage('fix', 'started');
+        self::assertTrue($projection->sync($registry, $supervisor));
+        self::assertSame('Port it (@coder) · fix 2/2 · 2.5k tokens', $registry->get($id)?->description);
+        self::assertSame(2500, $registry->get($id)?->tokensUsed);
+
+        self::assertFalse($projection->sync($registry, $supervisor), 'an unchanged journal adds nothing');
+        self::assertGreaterThan(0, $projection->reads());
+    }
+
+    public function testAJournalTagOutsideTheRunRecordShapeIsNotFollowed(): void
+    {
+        self::assertNull(WorkflowRunProjection::journalPath(['workflow-journal:relative/x.progress.jsonl']));
+        self::assertNull(WorkflowRunProjection::journalPath(['workflow-journal:/tmp/../etc/x.progress.jsonl']));
+        self::assertNull(WorkflowRunProjection::journalPath(['workflow-journal:/etc/passwd']));
+        self::assertSame('/tmp/a/plan-1.progress.jsonl', WorkflowRunProjection::journalPath(['workflow', 'workflow-journal:/tmp/a/plan-1.progress.jsonl']));
     }
 
     public function testAWorkflowRunEndsCancelledWhenItsSessionStops(): void

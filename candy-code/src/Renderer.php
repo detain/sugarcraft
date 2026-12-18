@@ -2893,6 +2893,16 @@ final class Renderer
                 $processing .= $segment;
             }
         }
+        // A workflow run in the daemon: its stage and agent counts, from the
+        // state the background tick folded (no read here). Same fit rule.
+        $workflowChip = \SugarCraft\Code\Tui\WorkflowChip::text($chat->agentLive());
+        if ($workflowChip !== '') {
+            $segment = ' · ' . $workflowChip;
+            $floor = Width::of(self::stripZoneMarkers($processing)) + Width::of($segment) + 3 + 2;
+            if ($floor <= $cols) {
+                $processing .= $segment;
+            }
+        }
         // The slow-UI warning: frames, or the loop's lateness, staying above
         // LoopHealth::WARN_SECONDS (or one spike far above it), with what
         // the time went on. Read at paint time and nowhere else, so it shows

@@ -98,7 +98,7 @@ final class TasksPane
         );
 
         $lines = [];
-        foreach (['shells', 'sessions', 'agents'] as $kind) {
+        foreach (TasksCommand::KINDS as $kind) {
             if ($groups[$kind] === []) {
                 continue;
             }

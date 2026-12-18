@@ -102,13 +102,22 @@ separate line when the process is up.
 - Workflow runs dispatched by the `Workflow` tool share this daemon. The
   `workflow.background` setting decides whether a call that names no `background`
   runs here; the call's own argument outranks the setting. A dispatched run keeps
-  its resume id, and the `Subagents` tool lists it so it can be cancelled back to
-  a resumable stop.
-- Stopping a dispatched workflow run is a pause, not a silent death: `/bg stop`
-  leaves a `[session:task:stopped]` line in the session tail naming the run and
-  the `resumeFrom` id that continues it. While the run is live, the launching
-  session also sees it in the agent strip and the status chips — that fold
-  reads only the daemon's in-memory records, so painting never touches disk.
+  its resume id, and the `Subagents` tool lists it (with its stage progress),
+  waits on it and cancels it back to a resumable stop — from any turn, because
+  it reads the daemon's session index rather than one process's memory.
+- Stopping a dispatched workflow run is a pause, not a silent death: `/bg stop`,
+  `Subagents` cancel and `/workflow pause <runId>` all leave a
+  `[session:task:stopped]` line in the session tail naming the run and the
+  `resumeFrom` id that continues it, and the processes the run's worker started
+  (forked stage agents, their commands) are stopped with it. A run that a token
+  budget paused settles the same way, stopped and resumable. While the run is
+  live, the launching session also sees it in the agent strip, the `wf` status
+  chip and the `Workflow runs:` group of `/tasks`, with the stage it is on;
+  that progress comes from the run's journal, read in bounded slices on the
+  background poll, never while painting.
+- A dispatched workflow run's summary names its full report,
+  `<workflows dir>/.running/<runId>.report.md`. The run has no wall-clock bound
+  of its own; each stage agent is held to its stage's timeout.
 - A background session has no one at its terminal to answer a permission prompt. A
   call that needs approval is refused at the daemon's console approver, unless your
   permission rules already allow it. Set those rules before you start the session.
@@ -120,6 +129,8 @@ separate line when the process is up.
 - A session that ends (completed, failed, stopped or timed out) stays in the Agents
   pane and the other agents lists for `agentListLingerSeconds` (10 s by default), then
   leaves them; it no longer counts toward the status bar's background figure.
+- A timed-out session has ended, like a completed one. `/tasks`, a bare `/bg stop` and
+  the `Subagents` tool never list it as running or as something to stop.
 - Once its result has been handed to the agent, an ended session stays in memory for an
   hour, so `bg.list` and `bg.output` can still read it (and `/tasks` still lists a
   timed-out one), then the supervisor drops it. Past 64 such sessions the oldest go

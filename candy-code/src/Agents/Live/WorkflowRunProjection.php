@@ -7,11 +7,14 @@ namespace SugarCraft\Code\Agents\Live;
 use SugarCraft\Code\Background\BackgroundSession;
 use SugarCraft\Code\Background\BackgroundSessionStatus;
 use SugarCraft\Code\Events\SubAgentActivity;
+use SugarCraft\Code\Workflows\WorkflowProgress;
+use SugarCraft\Code\Workflows\WorkflowProgressJournal;
+use SugarCraft\Code\Workflows\WorkflowProgressTail;
 
 /**
  * Folds workflow runs the daemon executes into the same live registry the
  * background Task runs ride, so the strip, the status chips and the Agent
- * View learn a workflow is in progress and how it ended.
+ * View learn a workflow is in progress, where it stands, and how it ended.
  *
  * A workflow session is one the `Workflow` tool started through the daemon:
  * it carries the `workflow` tag plus a `workflow-run:<id>` tag naming the
@@ -21,14 +24,20 @@ use SugarCraft\Code\Events\SubAgentActivity;
  * returns null for it and the Task projection skips it; this projection
  * folds it instead, one row per session, while it is active.
  *
- * Where the Task projection tails transcript files and cards, this one reads
- * nothing: the supervisor's session records live in memory and carry the
- * name, task, cost and outcome of the run, so `sync()` performs zero file
- * operations — the paint-time discipline the Task projection shares, here by
- * construction. It emits exactly two frames per run: `OP_STARTED` on first
- * sighting (which makes the registry state RUNNING, so the chip counts it)
- * and `OP_FINISHED` when the session settles or goes, with the outcome read
- * from the session status the way the Task projection reads it.
+ * STAGE PROGRESS. The session's `workflow-journal:<path>` tag names the run's
+ * {@see WorkflowProgressJournal}; each sync tails it with a bounded read
+ * ({@see WorkflowProgressTail}) and, when it moved, emits an `OP_PROGRESS`
+ * frame whose description reads `workflow: <plan> · build 2/5 · 3 running ·
+ * 4 ok · 12.4k tokens`. Sync runs on the background tick, never during
+ * paint, and a journal that did not grow costs one `stat`; {@see reads()}
+ * counts the reads. {@see progress()} hands the folded state to the status
+ * chip ({@see \SugarCraft\Code\Tui\WorkflowChip}) and the `/tasks`
+ * workflows group without another read.
+ *
+ * Opening and closing: `OP_STARTED` on first sighting (which makes the
+ * registry state RUNNING, so the chip counts it) and `OP_FINISHED` when the
+ * session settles or goes, with the outcome read from the session status the
+ * way the Task projection reads it.
  *
  * Row lifetime is the registry's and the linger's, the same as every other
  * background row: `AgentLinger` tracks every session the supervisor lists
@@ -43,6 +52,9 @@ final class WorkflowRunProjection
     /** The tag marking a session as a workflow run at all. */
     public const WORKFLOW_TAG = 'workflow';
 
+    /** The tag naming the run's progress journal file. */
+    public const JOURNAL_TAG_PREFIX = 'workflow-journal:';
+
     private static ?\WeakMap $byRegistry = null;
 
     /**
@@ -52,6 +64,12 @@ final class WorkflowRunProjection
      * @var array<string, array{name: string, description: string, task: string, startedAt: float, runId: string, seq: int}>
      */
     private array $runs = [];
+
+    /** @var array<string, WorkflowProgressTail> the journal tails of the followed runs, by session id */
+    private array $tails = [];
+
+    /** Reads made by tails of runs no longer followed. */
+    private int $retiredReads = 0;
 
     private function __construct()
     {
@@ -96,6 +114,10 @@ final class WorkflowRunProjection
                 'runId' => $runId,
                 'seq' => 0,
             ];
+            $journal = self::journalPath($session->tags);
+            if ($journal !== null) {
+                $this->tails[$id] = WorkflowProgressTail::at($journal);
+            }
         }
 
         $folded = false;
@@ -106,14 +128,65 @@ final class WorkflowRunProjection
                 $registry->apply($this->frame($id, SubAgentActivity::OP_STARTED, $session));
                 $folded = true;
             }
+            if (isset($this->tails[$id]) && $this->tails[$id]->poll()) {
+                $registry->apply($this->frame($id, SubAgentActivity::OP_PROGRESS, $session));
+                $folded = true;
+            }
             if ($settled) {
                 $registry->apply($this->finish($id, $session));
                 unset($this->runs[$id]);
+                if (isset($this->tails[$id])) {
+                    $this->retiredReads += $this->tails[$id]->reads();
+                    unset($this->tails[$id]);
+                }
                 $folded = true;
             }
         }
 
         return $folded;
+    }
+
+    /**
+     * Where each followed run stands, from what the journals said at the last
+     * sync — no read here, so a paint may ask.
+     *
+     * @return array<string, array{runId: string, name: string, progress: WorkflowProgress}> by session id
+     */
+    public function progress(): array
+    {
+        $out = [];
+        foreach ($this->runs as $id => $run) {
+            $out[$id] = [
+                'runId' => $run['runId'],
+                'name' => $run['description'],
+                'progress' => isset($this->tails[$id]) ? $this->tails[$id]->snapshot() : new WorkflowProgress(),
+            ];
+        }
+
+        return $out;
+    }
+
+    /**
+     * The journal path a session's `workflow-journal:` tag names, or null.
+     * Only a path shaped like a journal is taken, so a tag cannot point the
+     * tail at an arbitrary file.
+     *
+     * @param list<mixed> $tags
+     */
+    public static function journalPath(array $tags): ?string
+    {
+        foreach ($tags as $tag) {
+            if (!is_string($tag) || !str_starts_with($tag, self::JOURNAL_TAG_PREFIX)) {
+                continue;
+            }
+            $path = substr($tag, \strlen(self::JOURNAL_TAG_PREFIX));
+
+            return str_starts_with($path, '/') && str_ends_with($path, WorkflowProgressJournal::SUFFIX) && !str_contains($path, '/../')
+                ? $path
+                : null;
+        }
+
+        return null;
     }
 
     /** Whether $runId names a workflow run this projection is following. */
@@ -128,10 +201,15 @@ final class WorkflowRunProjection
         return false;
     }
 
-    /** File operations this projection has made: always zero — it reads memory. */
+    /** Journal reads this projection has made; a run with no journal costs none. */
     public function reads(): int
     {
-        return 0;
+        $reads = $this->retiredReads;
+        foreach ($this->tails as $tail) {
+            $reads += $tail->reads();
+        }
+
+        return $reads;
     }
 
     /**
@@ -179,6 +257,8 @@ final class WorkflowRunProjection
         $seq = $run['seq'] + 1;
         $this->runs[$id]['seq'] = $seq;
         $parent = $session?->parentSessionId();
+        $progress = isset($this->tails[$id]) ? $this->tails[$id]->snapshot() : null;
+        $summary = $progress?->display() ?? '';
 
         return new SubAgentActivity(
             $op,
@@ -186,11 +266,12 @@ final class WorkflowRunProjection
             $run['name'],
             $run['task'],
             $seq,
-            // The tail is the wire's v1 field; workflow runs have no transcript.
-            '',
-            $session->tokensUsed ?? 0,
-            $session->costUsd ?? 0.0,
-            description: $run['description'],
+            // The tail is the wire's v1 field; a workflow row's live line is
+            // its stage progress.
+            $summary,
+            max($session->tokensUsed ?? 0, $progress->tokens ?? 0),
+            max($session->costUsd ?? 0.0, $progress->costUsd ?? 0.0),
+            description: $summary === '' ? $run['description'] : $run['description'] . ' · ' . $summary,
             items: [],
             stats: ['tools' => 0, 'startedAt' => $run['startedAt']],
             outcome: $outcome,

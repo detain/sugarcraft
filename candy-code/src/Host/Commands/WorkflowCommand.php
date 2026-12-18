@@ -65,8 +65,8 @@ final class WorkflowCommand implements HostCommand
 
         return match ($command) {
             'run' => self::start($engine, $inputText, $args, $context),
-            'pause' => self::pause($engine, $inputText, $args),
-            'resume' => self::resume($engine, $inputText, $args),
+            'pause' => WorkflowDaemonControl::pause($context, $inputText, trim($args)) ?? self::pause($engine, $inputText, $args),
+            'resume' => WorkflowDaemonControl::resume($context, $inputText, trim($args), self::registryFor($context)) ?? self::resume($engine, $inputText, $args),
             'status' => self::status($engine, $inputText, $args, $context),
             'list' => self::list($engine, $inputText),
             'lint' => self::lintCommand($inputText, $args, $context),
@@ -749,7 +749,7 @@ final class WorkflowCommand implements HostCommand
             }
         });
 
-// A resumed run is a turn exactly as a fresh one is; see start().
+        // A resumed run is a turn exactly as a fresh one is; see start().
         return CommandResult::echo($inputText)->withEffect(
             CommandEffect::occupyTurn(static fn (): PromiseInterface => self::drive($fiber), $cancellation),
         );

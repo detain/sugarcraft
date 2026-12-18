@@ -474,6 +474,11 @@ final class ReadPathCensusTest extends TestCase
                 . 'from the typed argument; the bytes are parsed as data (never required), so a '
                 . 'hostile path costs at most a read the person at the terminal could have done anyway',
         ],
+        'Host/Commands/WorkflowDaemonControl.php|file_get_contents' => [
+            'SELF_LOCATED — resume(): the stored plan of a Workflow-tool run the engine wrote under '
+                . 'its own `.running/<runId>.plan` (run id shape-checked); the YAML is parsed as data '
+                . 'to decide whether the run may resume in the daemon',
+        ],
         'Host/TurnController.php|file_get_contents' => [
             'SELF_LOCATED — a forked child\'s result file (roadmap O-2g takePayload()), named by '
                 . 'Support\\ToolIpcFiles::reserve() in this process before the fork, read once and discarded',
@@ -1273,6 +1278,10 @@ final class ReadPathCensusTest extends TestCase
             'SELF_LOCATED — keepSettledRecord() reads the `<id>.json` index record of a session '
                 . 'this supervisor just reaped, in the 0700 index directory indexDir() verified, '
                 . 'named by a SESSION_ID_PATTERN id; only a record whose id matches is rewritten',
+            'SELF_LOCATED — indexRecords() reads one `sess_*.json` index record a supervisor of '
+                . 'this uid wrote into the 0700 index directory indexDir() verified (a link is '
+                . 'skipped, the id must match SESSION_ID_PATTERN); the rows only list and locate '
+                . 'background workflow runs, and liveness is re-proved from the pid\'s start time',
         ],
         'Backend/BackgroundResultInbox.php|file_get_contents' => [
             'SELF_LOCATED — drain() reads one result file from the session\'s own 0700 inbox '
@@ -1302,6 +1311,8 @@ final class ReadPathCensusTest extends TestCase
                 . 'same fopen and vetting as reconnect()',
             'NAMES_ONLY — ownedActiveSummaries() (roadmap 4.3-2) lists the same index directory; '
                 . 'the record is read by the file_get_contents above',
+            'NAMES_ONLY — indexRecords() lists the same index directory; each record is read by '
+                . 'the file_get_contents above',
         ],
         'Background/BackgroundSupervisor.php|fopen' => [
             'SELF_LOCATED — one index record a supervisor of this uid wrote 0600 into its own 0700 '
@@ -1696,6 +1707,10 @@ final class ReadPathCensusTest extends TestCase
                 . 'to the shouldOffer()/markDismissed() seam); an unreadable or empty body reads as '
                 . '"no stamp" and fails soft toward OFFERING the wizard again, never as data consumed',
         ],
+        'Workflows/BackgroundWorkflowRun.php|file_get_contents' => [
+            'SELF_LOCATED — planToRun(): the stored plan of the run this daemon was delegated, the '
+                . 'engine\'s own `.running/<runId>.plan`; parsed as data, never required',
+        ],
         'Workflows/CpuCount.php|file_get_contents' => [
             'PROCESS_DERIVED — probe(): the kernel\'s `/sys/devices/system/cpu/online` CPU list, a '
                 . 'fixed literal path, parsed for a count that sizes the default workflow width',
@@ -1751,6 +1766,26 @@ final class ReadPathCensusTest extends TestCase
         'Workflows/WorkflowLinter.php|glob' => [
             'NAMES_ONLY — readPauseLedger(): lists the pause directory to match a ledger whose '
                 . 'workflowId equals the requested identifier; nothing is read through the listing',
+        ],
+        'Workflows/WorkflowProgressTail.php|fopen' => [
+            'SELF_LOCATED — poll(): a run\'s own `.running/<runId>.progress.jsonl` journal, named '
+                . 'by the session tag the launch wrote and shape-checked by '
+                . 'WorkflowRunProjection::journalPath(); read in bounded whole lines and folded as '
+                . 'data, a malformed line skipped',
+        ],
+        'Workflows/WorkflowResumeRequest.php|file_get_contents' => [
+            'SELF_LOCATED — take(): the `.running/<runId>.resume.json` a resume staged (0600) for '
+                . 'the daemon, read once and unlinked; its plan is linted and parsed as data',
+        ],
+        'Workflows/WorkflowRunLease.php|file_get_contents' => [
+            'SELF_LOCATED — liveHolder(): the run\'s own `.running/<runId>.lease`, read for the '
+                . 'holder pid and its start time, which are re-proved against /proc',
+            'SELF_LOCATED — release(): the same lease, read to give it back only when this '
+                . 'process holds it',
+        ],
+        'Workflows/WorkflowRunLease.php|fopen' => [
+            'SELF_LOCATED — acquire(): opens (`c+`) the run\'s own lease to flock it; the bytes '
+                . 'written are this process\'s pid and start time',
         ],
         'Workflows/WorkflowRegistry.php|file_get_contents' => [
             'CONTAINED — sourceDeclaresFileScopeSymbols(): the C16 edited-memo scan reads the very '

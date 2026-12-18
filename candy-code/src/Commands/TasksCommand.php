@@ -6,6 +6,7 @@ namespace SugarCraft\Code\Commands;
 
 use SugarCraft\Code\Agents\Live\AgentLiveRegistry;
 use SugarCraft\Code\Agents\Live\AgentLiveState;
+use SugarCraft\Code\Agents\Live\WorkflowRunProjection;
 use SugarCraft\Code\Background\BackgroundShellRegistry;
 use SugarCraft\Code\Background\BackgroundSupervisor;
 use SugarCraft\Code\Chat;
@@ -18,19 +19,21 @@ use SugarCraft\Code\Lang;
 /**
  * `/tasks`: the work this session has running in the background, in one list.
  *
- * Three kinds are listed: background shells (the registry's rows this session
- * can see), background sessions (the supervisor's active ones) and sub-agent
- * runs (the live agent registry, scoped to this session). Each row carries its
- * state and elapsed time, so a forgotten job is never a mystery.
+ * Four kinds are listed: background shells (the registry's rows this session
+ * can see), background sessions (the supervisor's live ones), workflow runs
+ * the daemon executes for this session (with the stage in flight and its
+ * agent counts, from the progress the live projection folded) and sub-agent
+ * runs (the live agent registry, scoped to this session). Each row carries
+ * its state and elapsed time, so a forgotten job is never a mystery. A
+ * session that timed out has ended and is not listed.
  *
  *   /tasks                  the list
  *   /tasks tail <shell-id>  the last lines a shell has written
  *   /tasks stop <shell-id>  stop a shell, through the same door as /shells stop
  *
  * Shells are the only kind with a tail and a stop here: a session is stopped
- * with its own command, and a sub-agent run is cancelled from its own view.
- * Workflow runs have no live registry to list (a run is a blocking call), so
- * they are not in the list.
+ * with its own command, a workflow run with `/workflow pause <runId>`, and a
+ * sub-agent run is cancelled from its own view.
  */
 final class TasksCommand implements HostCommand
 {
@@ -41,6 +44,9 @@ final class TasksCommand implements HostCommand
 
     /** Verbs that only read; `stop` touches a live child and so is a write. */
     public const READ_VERBS = ['list', 'tail'];
+
+    /** The groups, in the order `/tasks` and its pane print them. */
+    public const KINDS = ['shells', 'sessions', 'workflows', 'agents'];
 
     /** Lines of shell output `tail` shows. */
     private const TAIL_LINES = 20;
@@ -71,7 +77,7 @@ final class TasksCommand implements HostCommand
         $groups = self::groups($registry, $context->backgroundSupervisor, $this->agents, $owner, \microtime(true));
 
         $sections = [];
-        foreach (['shells', 'sessions', 'agents'] as $kind) {
+        foreach (self::KINDS as $kind) {
             if ($groups[$kind] === []) {
                 continue;
             }
@@ -96,7 +102,7 @@ final class TasksCommand implements HostCommand
      * @param ?AgentLiveRegistry $agents the session's live sub-agent registry, if wired
      * @param ?string $owner the session whose shells and agent runs are listed
      * @param float $now the clock agent ages are measured against (microtime)
-     * @return array{shells: list<string>, sessions: list<string>, agents: list<string>}
+     * @return array{shells: list<string>, sessions: list<string>, workflows: list<string>, agents: list<string>}
      */
     public static function groups(
         ?BackgroundShellRegistry $registry,
@@ -121,8 +127,24 @@ final class TasksCommand implements HostCommand
         }
 
         $sessions = [];
+        $workflows = [];
+        $workflowSessions = [];
         if ($supervisor !== null) {
-            foreach ($supervisor->activeSessions() as $id => $session) {
+            $progress = $agents === null ? [] : WorkflowRunProjection::of($agents)->progress();
+            foreach ($supervisor->liveSessions() as $id => $session) {
+                $runId = WorkflowRunProjection::workflowRunId($session);
+                if ($runId !== null) {
+                    $workflowSessions[(string) $id] = true;
+                    $summary = isset($progress[$id]) ? $progress[$id]['progress']->display() : '';
+                    $workflows[] = Lang::t('host.tasks.workflow_row', [
+                        'id' => $runId,
+                        'name' => Chat::reportField(preg_replace('/^workflow:\s*/', '', $session->name) ?? $session->name),
+                        'progress' => $summary === '' ? Lang::t('host.tasks.workflow_starting') : Chat::reportField($summary),
+                        'session' => (string) $id,
+                        'age' => $session->elapsedDisplay(),
+                    ]);
+                    continue;
+                }
                 $sessions[] = Lang::t('host.tasks.session_row', [
                     'id' => (string) $id,
                     'name' => Chat::reportField($session->name),
@@ -138,6 +160,10 @@ final class TasksCommand implements HostCommand
                 if ($state->status !== AgentLiveState::STATUS_RUNNING && $state->status !== AgentLiveState::STATUS_QUEUED) {
                     continue;
                 }
+                // A workflow run's own live row is listed under its group.
+                if (isset($workflowSessions[$state->id])) {
+                    continue;
+                }
                 $runs[] = Lang::t('host.tasks.agent_row', [
                     'id' => $state->id,
                     'name' => Chat::reportField($state->name),
@@ -147,7 +173,7 @@ final class TasksCommand implements HostCommand
             }
         }
 
-        return ['shells' => $shells, 'sessions' => $sessions, 'agents' => $runs];
+        return ['shells' => $shells, 'sessions' => $sessions, 'workflows' => $workflows, 'agents' => $runs];
     }
 
     /** @param list<string> $words */
@@ -201,6 +227,7 @@ final class TasksCommand implements HostCommand
         return match ($kind) {
             'shells' => Lang::t('host.tasks.shells_heading'),
             'sessions' => Lang::t('host.tasks.sessions_heading'),
+            'workflows' => Lang::t('host.tasks.workflows_heading'),
             default => Lang::t('host.tasks.agents_heading'),
         };
     }

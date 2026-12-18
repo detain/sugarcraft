@@ -198,11 +198,16 @@ lint warnings ride `result.lint` of a normal run without blocking it. The
 
 A third path exists beside the `-p` model-mediated one and the native verb: a
 run DISPATCHED INTO THE DAEMON (the `Workflow` tool's background arm, gated by
-`workflow.background`). `/bg stop` signals the daemon's child, and the
+`workflow.background`). `/bg stop` (or `Subagents` cancel, or
+`/workflow pause <runId>`) signals the daemon's child, and the
 engine's pause handler there names the stop instead of dying silent: the
 session tail carries the `[session:task:stopped]` line naming the run and the
 `resumeFrom <runId>` door (plus the pause record path when the engine wrote
-one), and the run settles as stopped-and-resumable. The run's per-stage
+one), and the run settles as stopped-and-resumable; whatever the worker had
+started (forked stage agents and their commands) is stopped with it. The run's
+progress journal (`.running/<runId>.progress.jsonl`), its stage agents'
+transcripts and, once it settles, its full report (`.running/<runId>.report.md`)
+sit beside the record. The run's per-stage
 record makes `candy-code workflow resume <runId>` (or a `Workflow` call's
 `resumeFrom`) continue after the settled prefix, exactly as for the other
 paths.

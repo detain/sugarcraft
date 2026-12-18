@@ -2552,6 +2552,31 @@ and an optional `resumeFrom` run ID:
 - **The permission gate sees the tool call itself.** `Workflow` is
   write-capable, so it asks under `default` and is denied under `plan` and
   `dont-ask`, before any stage runs.
+- **A run can leave the turn.** When `workflow.background` (or the call's
+  `background: true`) sends it to the session daemon, the run is claimed and
+  stored here and executed there, under the calling session's permission
+  mode (a `plan`-mode session's run cannot write, whatever the daemon's own
+  gate). Each stage agent is held to its stage's timeout; the run as a whole
+  has no wall-clock bound. A `resumeFrom` that carries an edited plan or a new
+  `context` runs that edit in the daemon; a `resumeFrom` of a run the daemon
+  (or another process) is still driving is refused, so a run never has two
+  drivers. When it settles, a compact summary — one line per stage with its
+  agent counts and spend — arrives as a new message, and the full report
+  (the same document a foreground call returns) is written to
+  `.running/<runId>.report.md` (0600) beside the record.
+- **Its progress is visible while it runs.** The run appends a progress
+  journal, `.running/<runId>.progress.jsonl` (stage starts and ends, each
+  stage agent's start and settle with its spend; rotated at 2 MiB), and every
+  stage agent keeps a transcript under `~/.candy-code/subagents/<runId>/` —
+  in the foreground too. The TUI folds the journal into the run's row in the
+  agents strip, a `wf` chip on the status bar and a `Workflow runs:` group in
+  `/tasks`; the `Subagents` tool lists the run with its stage, waits on it
+  and cancels it by its session id or run id.
+- **`/workflow pause|resume <runId>` reach it.** `/workflow pause` stops the
+  run's daemon session, which records a resumable pause; `/workflow resume`
+  of a plan run hands it back to the daemon when its plan cannot raise a
+  permission question (or the session bypasses them), and resumes it in the
+  turn otherwise.
 
 **The result.** A one-line headline — `Workflow '<name>' <status>: X of N
 stages succeeded, T tokens[ of a B-token budget], $C.`, then ` K stages
