@@ -263,7 +263,9 @@ final class SessionSearchIndex
      * Never throws: a failed sync records the index dirty DURABLY for the
      * next rebuild, because a search index is never worth failing a save over
      * — the same law that keeps {@see MemorySearchIndex::sync()} off the note
-     * writer's error path.
+     * writer's error path. A sync that had already moved rows when it stopped
+     * also strikes the session's search generation: the partial cannot be
+     * left standing with the generation it did not finish earning.
      *
      * @param array<string, string> $bodies
      */
@@ -281,8 +283,14 @@ final class SessionSearchIndex
             $this->syncMessagesInside($sessionId, $bodies);
         } catch (\Throwable) {
             // A sync that stopped part-way left the table somewhere between
-            // the memo and the bodies; the next save reads it fresh.
+            // the memo and the bodies; the next save reads it fresh. If the
+            // attempt had already moved rows, its generation cannot move
+            // with the row it did not finish writing: strike the session's
+            // row so no connection's memo vouches for the half-written table.
             unset($this->synced[$sessionId]);
+            if ($this->wrote) {
+                $this->invalidateSyncGeneration($sessionId);
+            }
             $this->recordDirty();
         }
     }
@@ -379,6 +387,12 @@ final class SessionSearchIndex
             $this->rememberSync($sessionId, $dataVersion, $maxId, $rows, $generation);
         } catch (\Throwable) {
             unset($this->synced[$sessionId]);
+
+            // Same debt the full sync keeps: rows moved without earning a generation.
+            if ($this->wrote) {
+                $this->invalidateSyncGeneration($sessionId);
+            }
+
             $this->recordDirty();
         }
 
@@ -717,10 +731,41 @@ final class SessionSearchIndex
             $this->statement('UPDATE session_message_rows SET hash = ? WHERE id = ?')->execute([$hash, $current['id']]);
             $rowid = $current['id'];
         }
+        $this->maybeFailFtsInsertForTesting($messageId);
         $this->statement('INSERT INTO session_messages_fts (rowid, session_id, message_id, body) VALUES (?, ?, ?, ?)')
             ->execute([$rowid, $sessionId, $messageId, $body]);
 
         return ['id' => $rowid, 'hash' => $hash, 'body' => $raw];
+    }
+
+    /**
+     * Consume the armed test failure, if this is the row it was armed for.
+     */
+    private function maybeFailFtsInsertForTesting(string $messageId): void
+    {
+        $fail = self::$failFtsInsertFor;
+        if ($fail !== null && $fail === $messageId) {
+            self::$failFtsInsertFor = null;
+            throw new \PDOException('injected search row failure');
+        }
+    }
+
+    /**
+     * A sync that stopped part-way must not leave its generation behind to
+     * vouch for it: the partial rows' fingerprint (count/highest-id) cannot
+     * tell another connection's memo what changed, so the session's row is
+     * deleted and every memo reads the table fresh. Best effort — a delete
+     * the database refused leaves the dirty marker as the only signal, the
+     * pre-generation shape of the same failure.
+     */
+    private function invalidateSyncGeneration(string $sessionId): void
+    {
+        try {
+            $stmt = $this->pdo->prepare('DELETE FROM session_search_syncs WHERE session_id = ?');
+            $stmt->execute([$sessionId]);
+        } catch (\Throwable) {
+            // The dirty marker stands as the durable ask for the rebuild.
+        }
     }
 
     /**

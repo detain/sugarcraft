@@ -48,6 +48,7 @@ final class SessionSearchIndexTest extends TestCase
         parent::tearDown();
         SessionSearchIndex::observeSyncsForTesting(null);
         SessionSearchIndex::observeHashesForTesting(null);
+        SessionSearchIndex::failFtsInsertForTesting(null);
         // Known names only: no directory walker here, so this file stays out
         // of the tree-wide walkers' rosters.
         foreach (['search.db', 'search.db-wal', 'search.db-shm', 'search.db-journal', 'busy.db', 'busy.db-journal'] as $name) {
@@ -689,5 +690,46 @@ final class SessionSearchIndexTest extends TestCase
         self::assertSame(0, (int) $store->getPdo()
             ->query("SELECT COUNT(*) FROM sqlite_master WHERE name IN ('session_message_rows', 'session_messages_fts', 'session_search_meta')")
             ->fetchColumn(), 'the degrade-not-fail promise is schema-visible: an FTS5-less database looks exactly like one from before SES-2');
+    }
+
+    /**
+     * A sync that moved a row's hash and then lost its FTS write commits
+     * the partial without taking a new generation — and the fingerprint
+     * cannot tell that apart from an untouched session. The session's
+     * generation must go, so no other connection's memo vouches for the
+     * half-written rows.
+     */
+    public function testAPartialSyncStrikesTheGenerationItCannotVouchFor(): void
+    {
+        $store = $this->baseStore();
+        $store->createSession('s1', 'p', 'm');
+        $index = SessionSearchIndex::new($store->getPdo());
+        $index->syncMessages('s1', ['m1' => 'our prose about walrus teeth']);
+
+        $other = SessionSearchIndex::new($this->barePdo($this->dbPath));
+        $other->syncMessages('s1', ['m1' => 'our prose about walrus teeth']);
+
+        SessionSearchIndex::failFtsInsertForTesting('m1');
+        $index->syncMessages('s1', ['m1' => 'sharpened prose about walrus teeth']);
+
+        self::assertFalse(
+            $other->syncMessageDelta('s1', ['m2' => 'more words about dugongs'], []),
+            'a half-written session must not vouch for another connection\'s memo'
+        );
+
+        $other->syncMessages('s1', ['m1' => 'sharpened prose about walrus teeth', 'm2' => 'more words about dugongs']);
+
+        $after = SessionSearchIndex::new($this->barePdo($this->dbPath));
+        $after->syncMessages('s1', ['m1' => 'sharpened prose about walrus teeth', 'm2' => 'more words about dugongs']);
+        self::assertSame(
+            ['s1'],
+            array_column($after->search('dugongs') ?? [], 'session_id'),
+            'the recovered connection indexes the row the strike refused to trust a delta for',
+        );
+        self::assertSame(
+            [],
+            $after->search('walrus') ?? [],
+            'the lost row waits for the rebuild pass; the strike is what keeps every memo honest until it runs',
+        );
     }
 }
