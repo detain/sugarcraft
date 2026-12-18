@@ -725,9 +725,9 @@ never loses the good lines that follow it.</p>
 <table class="api-table">
 <thead><tr><th>Method</th><th>Summary</th></tr></thead>
 <tbody>
-<tr><td><code>static new(?LoopInterface $loop = null): self</code></td><td></td></tr>
+<tr><td><code>static new(?LoopInterface $loop = null, ?int $maxWaiters = self::DEFAULT_MAX_WAITERS): self</code></td><td></td></tr>
 <tr><td><code>notify(): void</code></td><td>Wake every waiter, or remember one pending signal when none is waiting.</td></tr>
-<tr><td><code>waiting(): int</code></td><td>Number of waits currently parked on a notify.</td></tr>
+<tr><td><code>waiting(): int</code></td><td>Number of waits currently parked on a notify. A waiter that is never notified, timed out or cancelled stays in this count for the life of the Notifier, which is what wait()&#039;s ceiling refuses to accumulate.</td></tr>
 <tr><td><code>wait(?float $seconds = null): PromiseInterface</code></td><td></td></tr>
 </tbody>
 </table>
