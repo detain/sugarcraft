@@ -515,7 +515,7 @@ candy-code/tests/Commands/MemoryLogRestoreCommandTest.php	1.646	6
 candy-code/tests/Chat/SessionCommandTest.php	1.624	14
 candy-code/tests/Host/ServedProjectCommandTrustTest.php	1.624	10
 candy-code/tests/Backend/MemoryRecallPrimeTest.php	1.619	6
-candy-code/tests/Renderer/PermissionModalDiffTest.php	1.616	7
+candy-code/tests/Renderer/PermissionModalDiffTest.php	1.616	8
 candy-code/tests/Workflows/ParallelPerAgentGrantTest.php	1.605	3
 candy-code/tests/RepoMap/CtagsSymbolExtractorTest.php	1.603	12
 candy-code/tests/Server/AttachPagingTest.php	1.587	2

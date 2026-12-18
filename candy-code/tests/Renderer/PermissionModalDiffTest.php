@@ -171,6 +171,13 @@ final class PermissionModalDiffTest extends TestCase
         );
     }
 
+    public function testTheBoxInteriorCarriesTheThemeFill(): void
+    {
+        $raw = $this->box($this->editing(1, 80, 40));
+        self::assertStringContainsString("\x1b[48;", $raw, 'the panel is a solid surface: its interior rides the theme background');
+        self::assertStringContainsString('Edit big.php', Ansi::strip($raw), 'the fill is chrome; the text survives stripping');
+    }
+
     public function testTheBlankedRowsAreTheOnesVeilCentersTheBoxOn(): void
     {
         // Five rows (the trailing newline is not a row) under a two-row box:

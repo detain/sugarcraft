@@ -39,6 +39,11 @@ final class PermissionModal
             return '';
         }
 
+        // The panel is a solid surface: the theme's row fill carries the box
+        // interior, so the blank padding reads as the panel rather than as
+        // holes punched in the transcript. The band outside the box stays
+        // blanked ({@see ModalBackdrop}); the content rows keep their own
+        // colors, and the fill is chrome — nothing is hidden by it.
         return Style::new()
             ->border(ScreenReaderMode::border(Border::rounded()->withTitle(match ($request->pendingAsk?->question()) {
                 AskUserTool::NAME => ' ' . Lang::t('tui.permission.title_ask') . ' ',
@@ -46,6 +51,7 @@ final class PermissionModal
                 default => ' ' . Lang::t('tui.permission.title') . ' ',
             })))
             ->borderForeground($theme->border)
+            ->background($theme->shellSeparator)
             ->padding(1, 2)
             ->width($view->inner)
             ->render(implode("\n", $view->rows));
