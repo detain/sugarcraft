@@ -612,23 +612,52 @@ final class BackgroundSupervisor implements SessionNotificationInterface, Sessio
     }
 
     /**
-     * Open ask rows and settled ids from one pass of the ask file.
+     * Open ask rows decorated for a FOREGROUND human: each gains `run` (the
+     * session's name, falling back to its id) and `item` (which question of
+     * this run it is — 1-based in ask-file order, stable across re-issues).
+     * The labels are minted here, in the one in-process read the TUI relay
+     * uses: the daemon's ask file and the serve wire keep their exact shape,
+     * because a label is display data, never authority — the same law
+     * {@see \SugarCraft\Code\Permissions\AskOrigin} pins for sub-agent asks.
      *
-     * @return array{0: list<array<string, mixed>>, 1: list<string>}
+     * @return list<array<string, mixed>>
+     */
+    public function permissionAsksForRelay(string $sessionId): array
+    {
+        [$asks, , $ordinal] = $this->askRows($sessionId);
+        if ($asks === []) {
+            return [];
+        }
+        $run = $this->session($sessionId)?->name ?? $sessionId;
+        foreach ($asks as &$row) {
+            $row['run'] = $run;
+            $row['item'] = $ordinal[$row['askId']] ?? 1;
+        }
+        unset($row);
+
+        return $asks;
+    }
+
+    /**
+     * Open ask rows, settled ids, and first-seen ordinals from one pass of
+     * the ask file.
+     *
+     * @return array{0: list<array<string, mixed>>, 1: list<string>, 2: array<string, int>}
      */
     private function askRows(string $sessionId): array
     {
         $channel = $this->permissionAskChannel($sessionId);
         if ($channel === null) {
-            return [[], []];
+            return [[], [], []];
         }
         $text = @file_get_contents($channel['askPath']);
         if (!is_string($text) || $text === '') {
-            return [[], []];
+            return [[], [], []];
         }
 
         $asks = [];
         $settled = [];
+        $ordinal = [];
         foreach (explode("\n", $text) as $line) {
             $line = trim($line);
             if ($line === '') {
@@ -654,13 +683,19 @@ final class BackgroundSupervisor implements SessionNotificationInterface, Sessio
             if (!isset($row['tool']) || !is_string($row['tool']) || $row['tool'] === '') {
                 continue;
             }
+            // Which question of the run this line is, counted once per ask id
+            // in file order: a re-issue keeps the number it was first given,
+            // because it is the same question wearing a fresh token.
+            if (!isset($ordinal[$row['askId']])) {
+                $ordinal[$row['askId']] = \count($ordinal) + 1;
+            }
             $asks[$row['askId']] = $row;
             // A re-issue after a settle clears the closure: the newest line
             // for the id is the truth, whichever polarity it speaks.
             $settled = array_values(array_filter($settled, static fn (string $id): bool => $id !== $row['askId']));
         }
 
-        return [array_values($asks), $settled];
+        return [array_values($asks), $settled, $ordinal];
     }
 
     /**

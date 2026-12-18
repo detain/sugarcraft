@@ -187,6 +187,46 @@ final class BackgroundSupervisorAskChannelTest extends TestCase
         self::assertMatchesRegularExpression('/^[0-9a-f]{32}$/', (string) $rows[0]['askToken'], 'the row echoes the asking token it matched (F2)');
     }
 
+    public function testRelayRowsCarryTheRunLabelAndAStableItemOrdinal(): void
+    {
+        // The foreground relay labels asks by JOINING here, at the supervisor
+        // read — the daemon's file and the serve wire never see these fields,
+        // because a label is display data, never authority.
+        $files = $this->adopt('sess_20261017000000_10101010');
+        $ask = static fn (string $askId, string $tool, string $token): string => (string) json_encode([
+            'askId' => $askId, 'askToken' => $token, 'toolCallId' => 'c', 'tool' => $tool,
+            'arguments' => [], 'reason' => 'r', 'source' => 'gate', 'mode' => 'auto',
+            'options' => ['once', 'reject'],
+        ]);
+
+        \file_put_contents($files['dir'] . '/sess_20261017000000_10101010.ask', implode("\n", [
+            $ask('1212121212121212', 'Bash', \str_repeat('a', 32)),
+            $ask('3434343434343434', 'Edit', \str_repeat('b', 32)),
+            // a re-issue of the FIRST question with a fresh token: same item.
+            $ask('1212121212121212', 'Bash', \str_repeat('c', 32)),
+        ]) . "\n");
+
+        $rows = $this->adopted->permissionAsksForRelay('sess_20261017000000_10101010');
+        self::assertSame(['1212121212121212', '3434343434343434'], \array_column($rows, 'askId'));
+        self::assertSame('ask channel job', $rows[0]['run'], 'the session name labels the run');
+        self::assertSame(1, $rows[0]['item'], 'a re-issued question keeps the number it was first given');
+        self::assertSame('ask channel job', $rows[1]['run']);
+        self::assertSame(2, $rows[1]['item'], 'the second question of the run is item 2');
+        self::assertSame(\str_repeat('c', 32), $rows[0]['askToken'], 'the newest line still speaks');
+
+        foreach ($this->adopted->permissionAsks('sess_20261017000000_10101010') as $row) {
+            self::assertArrayNotHasKey('run', $row, 'the unlabeled read is byte-untouched');
+            self::assertArrayNotHasKey('item', $row);
+        }
+    }
+
+    public function testRelayRowsOnASessionWithNoChannelAreEmpty(): void
+    {
+        $supervisor = new BackgroundSupervisor(tempRoot: $this->root);
+
+        self::assertSame([], $supervisor->permissionAsksForRelay('sess_20261017000000_none'));
+    }
+
     public function testAMintedAnswerPathRidesTheRecordIntoTheChannel(): void
     {
         // F1 adoption: a restarted server reads the minted name off the
