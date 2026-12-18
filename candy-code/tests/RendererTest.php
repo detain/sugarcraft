@@ -2254,15 +2254,29 @@ final class RendererTest extends TestCase
 
     public function testThePathologicalBudgetWindowKeepsHeightAndDropsTheTitleLastResort(): void
     {
-        // rows 8: budget = max(1, 8-2-4) = 2 — even the marker+title shape
-        // does not fit beside the option tail, so the window is the tail's
-        // leading rows (spacer + first option). Height is absolute; content
-        // degrades in the documented order.
-        $box = self::permissionModal($this->chatAwaitingPermission(rows: 8));
+        // rows 8: budget = max(1, 8-2-4) = 2 — too small to keep a scroll
+        // window beside the answer tail, so the WHOLE frame joins the scroll
+        // and the answers wait at its end. Height is absolute; rows are
+        // hidden behind the scroll (and announced by its hint), never cut.
+        $chat = $this->chatAwaitingPermission(rows: 8);
+        $box = self::permissionModal($chat);
         $stripped = Ansi::strip($box);
         $this->assertLessThanOrEqual(8 - 2, count(explode("\n", $box)));
-        $this->assertStringNotContainsString('more lines', $stripped, 'the tail-window shape carries no marker — it is a slice, not an elision');
-        $this->assertStringContainsString('y ', $stripped, 'the first answer key survives even the extreme window');
+        $this->assertStringNotContainsString('more lines', $stripped, 'the scrolled shape carries no elision marker — nothing was deleted, the keys still lead');
+        $this->assertStringContainsString('to scroll', $stripped, 'a clipped frame must say where the hidden rows went');
+
+        $scrolled = $chat;
+        $seen = Ansi::strip(self::permissionModal($scrolled));
+        $last = -1;
+        while ($scrolled->permissionScroll() > $last) {
+            // Walk every reachable scroll position. The keys clamp at the end,
+            // so the position stops climbing once the whole frame has been
+            // panned — at that point no row can still be hiding.
+            $last = $scrolled->permissionScroll();
+            [$scrolled] = $scrolled->update(new KeyMsg(KeyType::Down));
+            $seen .= Ansi::strip(self::permissionModal($scrolled));
+        }
+        $this->assertStringContainsString('y ', $seen, 'the answer keys ride inside the scroll: reachable, not dropped');
     }
 
     // CC-UXD-09: the permission question is printed ONCE.
