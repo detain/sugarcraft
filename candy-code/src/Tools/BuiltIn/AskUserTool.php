@@ -181,8 +181,11 @@ final readonly class AskUserTool implements Tool, BuildsFromCatalog, DelegatesTo
         }
 
         $callId = is_string($args['id'] ?? null) ? $args['id'] : '';
+        // The row carries the question alone: the modal that renders this
+        // very call prints its own header, and the old prefix made the same
+        // sentence appear twice on one screen.
         $call = new ToolCall($callId, self::NAME, [
-            'description' => self::label('The agent asks: ' . $question),
+            'description' => self::label($question),
             'question' => $question,
             'options' => $options,
         ]);

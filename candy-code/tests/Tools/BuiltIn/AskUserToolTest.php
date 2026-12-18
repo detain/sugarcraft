@@ -117,7 +117,7 @@ final class AskUserToolTest extends TestCase
         self::assertSame(AskUserTool::NAME, $call->name());
         self::assertSame('Which store?[31m', $call->arguments()['question'], 'control bytes reach no screen');
         self::assertSame(['SQLite', 'Postgres'], $call->arguments()['options']);
-        self::assertStringStartsWith('The agent asks: ', $call->arguments()['description']);
+        self::assertSame('Which store?[31m', $call->arguments()['description'], 'the row carries the question alone; the modal prints its own header');
         self::assertTrue($ask->isAsk());
         self::assertSame([], $ask->askedBy, 'a tool question offers no session-wide "always"');
 

@@ -227,7 +227,7 @@ final class AskUserModalLayoutTest extends TestCase
     {
         $ask = PendingAsk::fromFrame(
             PendingAsk::describe(new EngineToolCall('call_q', AskUserTool::NAME, [
-                'description' => AskUserTool::label('The agent asks: ' . $question),
+                'description' => AskUserTool::label($question),
                 'question' => $question,
                 'options' => $options,
             ]), HookResult::ask(AskUserTool::prompt($question, $options)), 'default'),
