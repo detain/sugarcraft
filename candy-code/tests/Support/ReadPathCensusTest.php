@@ -1586,6 +1586,13 @@ final class ReadPathCensusTest extends TestCase
                 . 'backends were extracted), same shape: a pinned HTTP(S) URL through '
                 . 'a stream context, redirects refused and the body read bounded (F-W3)',
         ],
+        'Tools/BuiltIn/WorkflowTool.php|file_get_contents' => [
+            'PATH_JAIL — a `workflow:` path form: every read is of a path PathJail::resolve() '
+                . 'returned for the session root (or the process working directory when no root is '
+                . 'bound), which answers null for anything outside it; saved-name reads go through '
+                . 'WorkflowRegistry::yamlDefinition(), gated at its own sink',
+            'PATH_JAIL — a `contextFile:` body, read on the same jailed-path contract as the row above',
+        ],
         'Tools/BuiltIn/Write.php|file_get_contents' => [
             'PATH_JAIL — reads the existing file to diff before writing, same jailed path',
             'PATH_JAIL — the preview\'s bounded cap+1 head read (ISS-010): the PRE-WRITE diff the permission modal '
@@ -1736,6 +1743,10 @@ final class ReadPathCensusTest extends TestCase
         'Workflows/WorkflowRegistry.php|file_get_contents' => [
             'CONTAINED — sourceDeclaresFileScopeSymbols(): the C16 edited-memo scan reads the very '
                 . '`.php` bytes the require row below executes, the same tier-confined path',
+            'CONTAINED — yamlDefinition(): the saved-name launch reads the very `.yaml` file '
+                . 'loadYaml() would load — found by the same tier walk (directories anchored to the '
+                . 'project root / the owned user dir) and cleared by the same containedIn() check '
+                . 'before the bytes are taken',
         ],
         'Workflows/WorkflowRegistry.php|require' => [
             'CONTAINED — THE TENTH READ PATH: the user tier\'s directory is anchored to $HOME and '

@@ -113,6 +113,88 @@ final class WorkflowToolTest extends TestCase
         }
     }
 
+    public function testASavedWorkflowNameRunsTheFileTheRegistryHolds(): void
+    {
+        // Re-typing a multi-KB plan on every launch billed the whole body
+        // again; naming the saved file must run the bytes from disk instead.
+        $root = $this->root();
+        $dir = $root . '/workflows';
+        mkdir($dir, 0o700);
+        file_put_contents($dir . '/drive.yaml', "name: drive\nstages:\n  - name: only\n    prompt: go\n");
+
+        $provider = new ScriptedProvider([new CompleteResponse(content: 'done')]);
+        $tool = (new WorkflowTool($root))
+            ->withWorkflowsPath($dir)
+            ->withEngine(EngineBackend::new($provider, 'm'));
+
+        $result = $tool->execute(['id' => 'call_saved', 'workflow' => 'drive']);
+        $this->assertFalse($result->isError(), $result->content());
+        $this->assertStringStartsWith("Workflow 'drive' completed", $result->content());
+        $this->assertSame('go', self::lastUserTurn($provider->requests[0]), 'the file on disk ran, not a placeholder');
+    }
+
+    public function testTheContextFileFillsPlaceholdersAndInlineKeysWin(): void
+    {
+        $root = $this->root();
+        $dir = $root . '/workflows';
+        mkdir($dir, 0o700);
+        file_put_contents($dir . '/greet.yaml', "name: greet\nstages:\n  - name: only\n    prompt: hello {{who}} {{extra}}\n");
+        file_put_contents($root . '/ctx.json', json_encode(['who' => 'file', 'extra' => 'from file']));
+
+        $provider = new ScriptedProvider([new CompleteResponse(content: 'done')]);        $tool = (new WorkflowTool($root))
+            ->withWorkflowsPath($dir)
+            ->withEngine(EngineBackend::new($provider, 'm'));
+
+        $result = $tool->execute([
+            'workflow' => 'greet',
+            'contextFile' => 'ctx.json',
+            'context' => ['who' => 'inline'],
+        ]);
+        $this->assertFalse($result->isError(), $result->content());
+        $this->assertSame('hello inline from file', self::lastUserTurn($provider->requests[0]), 'a key passed inline outranks the file copy');
+    }
+
+    public function testTheSavedNameFormsRefuseCleanlyWhenWrong(): void
+    {
+        $root = $this->root();
+        $tool = (new WorkflowTool($root))->withEngine(EngineBackend::new(new ScriptedProvider([]), 'm'));
+
+        $both = $tool->execute(['plan' => self::TWO_STAGES, 'workflow' => 'drive']);
+        $this->assertTrue($both->isError());
+        $this->assertStringContainsString('are alternatives', $both->content());
+
+        $ghost = $tool->execute(['workflow' => 'ghost']);
+        $this->assertTrue($ghost->isError());
+        $this->assertStringContainsString('no saved workflow "ghost"', $ghost->content());
+
+        $escape = $tool->execute(['workflow' => '../outside.yaml']);
+        $this->assertTrue($escape->isError());
+        $this->assertStringContainsString('not a readable file inside the session root', $escape->content());
+
+        file_put_contents($root . '/list.json', json_encode(['a', 'b']));
+        $badContext = $tool->execute(['plan' => "stages:\n  - name: only\n    prompt: go\n", 'contextFile' => 'list.json']);
+        $this->assertTrue($badContext->isError());
+        $this->assertStringContainsString('must hold a JSON or YAML object', $badContext->content(), 'a context file that is not a map refuses');
+    }
+
+    public function testADryRunBySavedNameReportsWithoutDispatching(): void
+    {
+        $root = $this->root();
+        $dir = $root . '/workflows';
+        mkdir($dir, 0o700);
+        file_put_contents($dir . '/drive.yaml', "name: drive\nstages:\n  - name: only\n    prompt: go\n");
+
+        $provider = new ScriptedProvider([]);
+        $tool = (new WorkflowTool($root))
+            ->withWorkflowsPath($dir)
+            ->withEngine(EngineBackend::new($provider, 'm'));
+
+        $result = $tool->execute(['workflow' => 'drive', 'dryRun' => true]);
+        $this->assertFalse($result->isError(), $result->content());
+        $this->assertStringStartsWith("Dry run of workflow 'drive'", $result->content());
+        $this->assertSame([], $provider->requests, 'a dry run dispatches nobody');
+    }
+
     public function testAStageAgentNeverGetsTaskOrWorkflowEvenWhenItDeclaresNoTools(): void
     {
         $provider = new ScriptedProvider([new CompleteResponse(content: 'done')]);
@@ -223,7 +305,9 @@ final class WorkflowToolTest extends TestCase
         $tool = $this->tool(new ScriptedProvider([]), []);
 
         $this->assertStringContainsString('needs a non-empty "plan"', $tool->execute([])->content());
-        $this->assertStringContainsString('needs a non-empty "plan"', $tool->execute(['plan' => '  '])->content());
+        // A blank plan is a malformed one now that naming a saved workflow is
+        // the other way to supply it: the refusal says which input failed.
+        $this->assertStringContainsString('must be a non-empty YAML string', $tool->execute(['plan' => '  '])->content());
         $this->assertStringContainsString('"context" must be an object', $tool->execute(['plan' => 'stages: []', 'context' => ['a', 'b']])->content());
         $this->assertStringContainsString('"context.k" must be a JSON value', $tool->execute(['plan' => 'stages: []', 'context' => ['k' => NAN]])->content());
         $this->assertStringContainsString('"context.k" must be a JSON value', $tool->execute(['plan' => 'stages: []', 'context' => ['k' => ['deep' => [INF]]]])->content());

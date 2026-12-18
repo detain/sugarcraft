@@ -138,7 +138,18 @@ final class WorkflowToolDescriptionDriftTest extends TestCase
         $schema = (new WorkflowTool())->inputSchema();
 
         $this->assertSame('boolean', $schema['properties']['dryRun']['type']);
-        $this->assertSame(['plan'], $schema['required']);
+        // `plan` is no longer schema-required: it and `workflow` are
+        // alternatives, and exactly-one is enforced in execute() where the
+        // refusal can be a readable message instead of a validator error.
+        $this->assertSame([], $schema['required']);
+    }
+
+    public function testTheSavedNameAndContextFileInputsAreInTheSchema(): void
+    {
+        $schema = (new WorkflowTool())->inputSchema();
+
+        $this->assertSame('string', $schema['properties']['workflow']['type']);
+        $this->assertSame('string', $schema['properties']['contextFile']['type']);
     }
 
     /** @return list<string> the registry's private stage-key roster */

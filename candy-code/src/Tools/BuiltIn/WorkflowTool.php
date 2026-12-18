@@ -16,6 +16,7 @@ use SugarCraft\Code\Tools\Catalog\ToolBuildContext;
 use SugarCraft\Code\Tools\Catalog\ToolPermissionClass;
 use SugarCraft\Code\Tools\DelegatesToEngine;
 use SugarCraft\Code\Tools\ExemptFromParallelDeadline;
+use SugarCraft\Code\Tools\PathJail;
 use SugarCraft\Code\Tools\TakesToolCallId;
 use SugarCraft\Code\Tools\Tool;
 use SugarCraft\Code\Tools\ToolResult;
@@ -32,6 +33,7 @@ use SugarCraft\Code\Workflows\WorkflowRegistry;
 use SugarCraft\Code\Workflows\WorkflowResult;
 use SugarCraft\Code\Workflows\WorkflowStatus;
 use SugarCraft\Code\Workflows\WorkflowTask;
+use Symfony\Component\Yaml\Yaml;
 
 /**
  * Model-authored workflows (roadmap 4.10-2): the model writes a YAML plan in
@@ -205,6 +207,10 @@ final readonly class WorkflowTool implements Tool, BuildsFromCatalog, DelegatesT
             . '(a changed `context` carries nothing; omit `context` to reuse the run\'s). '
             . 'A parallel stage\'s agents run concurrently only when none of their tools could ask permission under '
             . 'this session\'s mode and rules; an agent that might ask runs inline, one at a time, and `dispatch` says which happened. '
+            . 'To run or resume an established workflow without re-sending its text, pass `workflow: "<saved name or path>"` — '
+            . 'a `.yaml` in the session\'s workflows directory (what `/workflow list` enumerates) or a file inside the root — '
+            . 'and, for a bulky context, `contextFile: "<path>"` naming a JSON/YAML file whose object becomes the context '
+            . '(inline `context` keys override the file\'s). '
             . 'Load the `workflow-authoring` skill before authoring a non-trivial plan.';
     }
 
@@ -216,6 +222,17 @@ final readonly class WorkflowTool implements Tool, BuildsFromCatalog, DelegatesT
                 'plan' => [
                     'type' => 'string',
                     'description' => WorkflowGrammarGlossary::planDescription(),
+                ],
+                'workflow' => [
+                    'type' => 'string',
+                    'description' => 'A saved workflow instead of a `plan`: its name as `/workflow list` shows it, or a path to a '
+                        . '`.yaml`/`.yml` workflow file inside the session root. Use it to run or resume an established workflow '
+                        . 'without re-sending the plan text.',
+                ],
+                'contextFile' => [
+                    'type' => 'string',
+                    'description' => 'A path inside the session root to a JSON (or YAML) file holding the context object — the bulk '
+                        . 'alternative to inlining `context`. Keys given inline in `context` win over the file\'s.',
                 ],
                 'context' => [
                     'type' => 'object',
@@ -240,7 +257,10 @@ final readonly class WorkflowTool implements Tool, BuildsFromCatalog, DelegatesT
                         . 'Unchanged leading stages are carried at no cost; the first changed stage and every later one run live.',
                 ],
             ],
-            'required' => ['plan'],
+            // Exactly one of `plan` / `workflow` is enforced in execute() with
+            // a readable message; a schema-level `required` could not express
+            // the alternative.
+            'required' => [],
         ];
     }
 
@@ -253,8 +273,26 @@ final readonly class WorkflowTool implements Tool, BuildsFromCatalog, DelegatesT
         }
 
         $plan = $args['plan'] ?? null;
-        if (!is_string($plan) || trim($plan) === '') {
-            return new ToolResult($toolCallId, 'Error: the Workflow tool needs a non-empty "plan": the workflow as YAML, with a `stages:` list.', true);
+        $saved = $args['workflow'] ?? null;
+        $contextFile = $args['contextFile'] ?? null;
+
+        if ($plan !== null && (!is_string($plan) || trim($plan) === '')) {
+            return new ToolResult($toolCallId, 'Error: "plan" must be a non-empty YAML string when passed.', true);
+        }
+        if ($saved !== null && (!is_string($saved) || trim($saved) === '')) {
+            return new ToolResult($toolCallId, 'Error: "workflow" must be a saved workflow name or a path to a workflow file.', true);
+        }
+        if ($contextFile !== null && (!is_string($contextFile) || trim($contextFile) === '')) {
+            return new ToolResult($toolCallId, 'Error: "contextFile" must be a path to a JSON or YAML file holding an object.', true);
+        }
+        // The two plan inputs are ALTERNATIVES, and an ambiguous call is
+        // refused rather than settled by precedence: a model that meant to
+        // edit one copy and passed both would otherwise run bytes silently.
+        if ($plan !== null && $saved !== null) {
+            return new ToolResult($toolCallId, 'Error: "plan" and "workflow" are alternatives — pass the YAML in one or name a saved workflow, not both.', true);
+        }
+        if ($plan === null && $saved === null) {
+            return new ToolResult($toolCallId, 'Error: the Workflow tool needs a non-empty "plan": the workflow as YAML, with a `stages:` list — or a "workflow" naming a saved one.', true);
         }
 
         $dryRun = $args['dryRun'] ?? false;
@@ -273,16 +311,92 @@ final readonly class WorkflowTool implements Tool, BuildsFromCatalog, DelegatesT
         }
         $resumeFrom = $resumeFrom === null ? null : trim($resumeFrom);
 
-        // A resume with no `context` reuses the one the run was started with.
+        // A resume with no context reuses the one the run was started with.
         $contextGiven = array_key_exists('context', $args) && $args['context'] !== null;
         $context = $args['context'] ?? [];
         if (!is_array($context) || ($context !== [] && array_is_list($context))) {
             return new ToolResult($toolCallId, 'Error: "context" must be an object of placeholder values.', true);
         }
+
+        $registry = $this->registry();
+
+        // A saved workflow is read whole from where /workflow reads it, so a
+        // retry or a resume costs the name, not the plan text; the source
+        // label becomes the file, so a load error names what the user can
+        // edit. `uses:` inside it still resolves through the registry.
+        $planSource = self::PLAN_SOURCE;
+        if ($saved !== null) {
+            $saved = trim($saved);
+            if (str_contains($saved, '/')) {
+                $foundPath = self::jailedReadPath($this->root, $saved);
+                if ($foundPath === null) {
+                    return new ToolResult($toolCallId, sprintf('Error: "workflow" path "%s" is not a readable file inside the session root.', $saved), true);
+                }
+                if (str_ends_with(strtolower($foundPath), '.php')) {
+                    return new ToolResult($toolCallId, sprintf('Error: "%s" is a PHP workflow; run it with `/workflow run`.', $saved), true);
+                }
+                $bytes = file_get_contents($foundPath);
+                if ($bytes === false) {
+                    return new ToolResult($toolCallId, sprintf('Error: the workflow file "%s" could not be read.', $foundPath), true);
+                }
+                $plan = $bytes;
+                $planSource = $foundPath;
+            } else {
+                // `deploy` and `deploy.yaml` name the same saved file; the
+                // registry's walk wants the bare name.
+                $name = preg_replace('/\.(ya?ml)$/i', '', $saved) ?? $saved;
+                try {
+                    $found = $registry->yamlDefinition($name);
+                } catch (WorkflowNotFoundException | WorkflowLoadException $e) {
+                    return new ToolResult($toolCallId, 'Error: ' . $e->getMessage(), true);
+                }
+                if ($found === null) {
+                    // PHP workflows live in the user tier; naming one is a
+                    // near-miss worth its own answer. The walk already put
+                    // $name through the registry's validation, and a name
+                    // that failed it threw above, so this cannot traverse.
+                    if ($this->workflowsPath !== null && is_file($this->workflowsPath . '/' . $name . '.php')) {
+                        return new ToolResult($toolCallId, sprintf('Error: "%s" is a PHP workflow; run it with `/workflow run`.', $saved), true);
+                    }
+
+                    return new ToolResult($toolCallId, sprintf('Error: no saved workflow "%s" — `/workflow list` names the ones this session can run.', $saved), true);
+                }
+
+                $plan = $found['text'];
+                $planSource = $found['path'];
+            }
+        }
+
+        if ($contextFile !== null) {
+            $foundPath = self::jailedReadPath($this->root, trim($contextFile));
+            if ($foundPath === null) {
+                return new ToolResult($toolCallId, sprintf('Error: "contextFile" path "%s" is not a readable file inside the session root.', trim($contextFile)), true);
+            }
+            $bytes = @file_get_contents($foundPath);
+            if ($bytes === false) {
+                return new ToolResult($toolCallId, sprintf('Error: the context file "%s" could not be read.', $foundPath), true);
+            }
+            $decoded = json_decode($bytes, true);
+            if (!is_array($decoded)) {
+                try {
+                    $decoded = Yaml::parse($bytes);
+                } catch (\Throwable) {
+                    $decoded = null;
+                }
+            }
+            if (!is_array($decoded) || ($decoded !== [] && array_is_list($decoded))) {
+                return new ToolResult($toolCallId, 'Error: "contextFile" must hold a JSON or YAML object of placeholder values.', true);
+            }
+            // The file is the bulk base; inline keys are the delta and win.
+            $contextGiven = true;
+            $context = $context + $decoded;
+        }
+
         // Arrays and objects pass through untouched: the engine renders them
         // as compact JSON in a `{{key}}` and walks a list for
         // `from: {context: key}`. Only `@` keys (the engine's own run-state
-        // namespace) and a value JSON cannot carry are refused here.
+        // namespace) and a value JSON cannot carry are refused here — after
+        // the merge, so a file cannot smuggle a reserved key either.
         foreach ($context as $key => $value) {
             if (str_starts_with((string) $key, '@')) {
                 return new ToolResult($toolCallId, sprintf('Error: "context.%s" is not allowed: keys starting with "@" are reserved for the workflow engine.', $key), true);
@@ -292,9 +406,8 @@ final readonly class WorkflowTool implements Tool, BuildsFromCatalog, DelegatesT
             }
         }
 
-        $registry = $this->registry();
         try {
-            $workflow = $registry->fromYamlString($plan, self::PLAN_SOURCE);
+            $workflow = $registry->fromYamlString((string) $plan, $planSource);
         } catch (WorkflowLoadException $e) {
             return new ToolResult($toolCallId, 'Error: the plan was not run. ' . $e->getMessage(), true);
         }
@@ -370,8 +483,8 @@ final readonly class WorkflowTool implements Tool, BuildsFromCatalog, DelegatesT
 
         try {
             $result = $resumeFrom === null
-                ? $workflows->runPlan($workflow, $plan, $context, null, $budget)
-                : $workflows->resumePlan($resumeFrom, $workflow, $plan, $contextGiven ? $context : null, null, $budget);
+                ? $workflows->runPlan($workflow, (string) $plan, $context, null, $budget)
+                : $workflows->resumePlan($resumeFrom, $workflow, (string) $plan, $contextGiven ? $context : null, null, $budget);
         } catch (WorkflowNotRunningException $e) {
             $narration->finished(SubAgentActivity::OUTCOME_FAILED, $e->getMessage());
 
@@ -565,6 +678,20 @@ final readonly class WorkflowTool implements Tool, BuildsFromCatalog, DelegatesT
             $lint->warningCount(),
             $lint->warningCount() === 1 ? '' : 's',
         );
+    }
+
+    /**
+     * A model-supplied path cleared for reading: {@see PathJail::resolve()}
+     * answers only with an absolute path proven inside the root (relative
+     * inputs resolve against it), and the site additionally requires an
+     * existing regular file. With no root bound the process working directory
+     * is the jail — the same absent-root answer `preset:` resolution gives.
+     */
+    private static function jailedReadPath(?string $root, string $path): ?string
+    {
+        $resolved = PathJail::resolve($root ?? (getcwd() ?: '.'), $path);
+
+        return $resolved !== null && is_file($resolved) ? $resolved : null;
     }
 
     private static function dryRunReport(Workflow $workflow, WorkflowLinter $lint): string

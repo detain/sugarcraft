@@ -1197,6 +1197,40 @@ final class WorkflowRegistry
     }
 
     /**
+     * The bytes and path of the `.yaml` that defines $name, or null when no
+     * YAML tier file defines it.
+     *
+     * The same walk and the same containment as {@see loadYaml()} — that is
+     * the point: a caller that needs the plan TEXT (the Workflow tool's
+     * saved-name launch, which fingerprints and records the very bytes a
+     * resume later compares) reads exactly the file {@see loadYaml()} would
+     * have loaded, never a second copy of the tier rules.
+     *
+     * @return array{path: string, text: string}|null
+     *
+     * @throws WorkflowNotFoundException When $name cannot name a workflow at all.
+     * @throws WorkflowLoadException When the found file cannot be read.
+     */
+    public function yamlDefinition(string $name): ?array
+    {
+        $this->validateName($name);
+
+        foreach ($this->yamlDirectories() as $dir) {
+            $yamlPath = $dir . "/{$name}.yaml";
+            if (is_file($yamlPath) && $this->containedIn($yamlPath, $dir)) {
+                $text = file_get_contents($yamlPath);
+                if ($text === false) {
+                    throw new WorkflowLoadException("Workflow file {$yamlPath} could not be read.");
+                }
+
+                return ['path' => $yamlPath, 'text' => $text];
+            }
+        }
+
+        return null;
+    }
+
+    /**
      * Parse, validate and map one YAML workflow file onto a builder chain.
      *
      * Every key this loader READS is shape-checked, and every failed check
