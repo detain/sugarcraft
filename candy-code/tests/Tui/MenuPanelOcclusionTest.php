@@ -268,7 +268,7 @@ final class MenuPanelOcclusionTest extends TestCase
 
         $scan = new \ReflectionMethod(TuiRenderer::class, 'scanChrome');
         $scan->setAccessible(true);
-        $scan->invoke(null, $app, $cols, '', 0, self::FRAME_ROWS, $panelTop, $dock);
+        $scan->invoke(null, $app, $cols, 0, self::FRAME_ROWS, $panelTop, $dock);
 
         $seam = TuiRenderer::chromeZoneAt(1, $first->row + 1);
         self::assertNotNull($seam, 'the seam left of the open box stays grabbable');

@@ -341,6 +341,45 @@ final class HoverMotionTest extends TestCase
         self::assertGreaterThan(3, $overlay, 'the sweep really chained several slides');
     }
 
+    public function testSlidingTheLitRowRemarksThePanelsWithoutRenderingTheBarAgain(): void
+    {
+        $app = $this->app();
+        $this->view($app);
+        [$app] = $app->update(new KeyMsg(KeyType::F10));
+        $this->view($app);
+
+        $rowZones = [];
+        for ($k = 1; $k <= 12; ++$k) {
+            $zone = TuiRenderer::chromeScanner()->get('menuitem:' . $k);
+            if ($zone === null) {
+                break;
+            }
+            $rowZones[] = $zone;
+        }
+        self::assertGreaterThanOrEqual(3, count($rowZones), 'fixture: the opened menu offers a row sweep');
+        $title = TuiRenderer::chromeScanner()->get('menu:1');
+        self::assertNotNull($title, 'fixture: the bar is marked');
+
+        $marks = TuiRenderer::barMarks();
+        $slides = 0;
+        foreach ($rowZones as $row) {
+            [$app] = $app->update($this->hoverAt($row->startCol + 2, $row->startRow));
+            if (!HoverState::wasRowChange()) {
+                continue;
+            }
+            $this->view($app);
+            ++$slides;
+            self::assertSame($marks, TuiRenderer::barMarks(), 'a highlight move re-marks the panels only, not the bar');
+            self::assertEquals($title, TuiRenderer::chromeScanner()->get('menu:1'), 'the bar keeps its zones from the full render');
+            self::assertNotNull(TuiRenderer::chromeScanner()->get($rowZones[0]->id), 'the panel rows are re-marked');
+        }
+        self::assertGreaterThan(1, $slides, 'fixture: the sweep chained several slides');
+
+        [$forced] = $app->update(new WindowSizeMsg(self::FRAME_COLS, self::FRAME_ROWS));
+        $this->view($forced);
+        self::assertGreaterThan($marks, TuiRenderer::barMarks(), 'a full render still marks the bar');
+    }
+
     private function app(): App
     {
         TuiRenderer::setSize(self::FRAME_COLS, self::FRAME_ROWS);

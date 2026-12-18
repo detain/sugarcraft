@@ -575,25 +575,38 @@ final class Renderer
     private static function scanChrome(
         App $a,
         int $cols,
-        string $menuBar,
         int $dropped,
         int $frameRows,
         ?int $panelTop,
         array $dockRows = [],
     ): void {
-        // Recorded so a chained highlight repaint can re-mark the panels
-        // with the SAME geometry the full render used
-        // ({@see replayPanels()}) — the dock rows do not move when only
-        // the menu's lit row moves.
-        self::$chromeScan = [$cols, $dropped, $frameRows, $panelTop, $dockRows];
-
         if ($dropped > 0 || !Chat::mouseClicksEnabled()) {
+            self::$chromeScan = [$cols, $dropped, $frameRows, $panelTop, $dockRows, []];
             self::chromeScanner()->clear();
 
             return;
         }
 
-        $lines = explode("\n", MenuBar::renderMarked($a, $cols));
+        ++self::$barMarks;
+        $bar = explode("\n", MenuBar::renderMarked($a, $cols));
+        // Recorded so a chained highlight repaint can re-mark the panels
+        // with the SAME geometry the full render used
+        // ({@see replayPanels()}): neither the dock rows nor the bar move
+        // when only the menu's lit row moves (a move onto another title
+        // changes the bar's bytes and renders in full).
+        self::$chromeScan = [$cols, $dropped, $frameRows, $panelTop, $dockRows, $bar];
+        self::markChrome($a, $cols, $bar, $frameRows, $panelTop, $dockRows);
+    }
+
+    /**
+     * {@see scanChrome()}'s marking half, over the bar's already-marked
+     * $lines: the open panels composed over them, the dock rows beside.
+     *
+     * @param list<string>       $lines
+     * @param array<int, string> $dockRows
+     */
+    private static function markChrome(App $a, int $cols, array $lines, int $frameRows, ?int $panelTop, array $dockRows): void
+    {
 
         if ($panelTop !== null) {
             // Paint ⇔ mark, to the CELL: the overlay splices each panel over
@@ -666,8 +679,21 @@ final class Renderer
     /** @var ?array{0: int, 1: int} cols, panel top — the last paint order seen */
     private static ?array $panelGeometry = null;
 
-    /** @var ?array{0: int, 1: int, 2: int, 3: ?int, 4: array<int, string>} scanChrome's last inputs, for the replay */
+    /**
+     * scanChrome's last inputs and the bar's marked lines, for the replay.
+     *
+     * @var ?array{0: int, 1: int, 2: int, 3: ?int, 4: array<int, string>, 5: list<string>}
+     */
     private static ?array $chromeScan = null;
+
+    /** How many times the chrome scan has marked the bar: a work counter, read by tests. */
+    private static int $barMarks = 0;
+
+    /** @see $barMarks */
+    public static function barMarks(): int
+    {
+        return self::$barMarks;
+    }
 
     public static function setPanelBake(bool $bake): void
     {
@@ -690,8 +716,14 @@ final class Renderer
         [$cols, $top] = self::$panelGeometry;
         $body = self::overlayMenu($a, $base->body, $cols, $top);
 
-        [$c, $dropped, $frameRows, $panelTop, $dockRows] = self::$chromeScan;
-        self::scanChrome($a, $c, '', $dropped, $frameRows, $panelTop, $dockRows);
+        // Highlight-only: the panels are re-marked over the bar the full
+        // render marked; the bar itself is not rendered again.
+        [$c, $dropped, $frameRows, $panelTop, $dockRows, $bar] = self::$chromeScan;
+        if ($dropped > 0 || !Chat::mouseClicksEnabled()) {
+            self::chromeScanner()->clear();
+        } else {
+            self::markChrome($a, $c, $bar, $frameRows, $panelTop, $dockRows);
+        }
 
         if ($body === $base->body) {
             return $base;
@@ -1056,7 +1088,7 @@ final class Renderer
         // The bar's own click zones, recorded against the frame that was just
         // composed — the menu bar is chrome, so this is the terminal's own
         // coordinate space and NOT the pane-local space declared below.
-        self::scanChrome($a, $cols, $menuBar, $dropped, self::lineCount($frame), self::lineCount($menuBar), $dockRows);
+        self::scanChrome($a, $cols, $dropped, self::lineCount($frame), self::lineCount($menuBar), $dockRows);
 
         // The composite is final, so the hosted chat's zone registry — recorded
         // against the chat's own body, one nesting level down — can be told
@@ -1254,7 +1286,6 @@ final class Renderer
         self::scanChrome(
             $a,
             $cols,
-            $menuBar,
             self::lineCount($joined) - self::lineCount($frame),
             self::lineCount($frame),
             self::lineCount($menuBar),
@@ -1365,7 +1396,7 @@ final class Renderer
             $zoneRows[$absRow] = self::scratchRow($cols, $spans);
         }
 
-        self::scanChrome($a, $cols, $menuBar, $dropped, self::lineCount($frame), self::lineCount($menuBar), $zoneRows);
+        self::scanChrome($a, $cols, $dropped, self::lineCount($frame), self::lineCount($menuBar), $zoneRows);
 
         return self::shellView($a, $frame);
     }
@@ -1427,7 +1458,7 @@ final class Renderer
         $a->adoptPaintedDockFrame(null);
         self::$scrollRegions = [];
 
-        self::scanChrome($a, $cols, $menuBar, $dropped, self::lineCount($frame), self::lineCount($menuBar), []);
+        self::scanChrome($a, $cols, $dropped, self::lineCount($frame), self::lineCount($menuBar), []);
 
         return self::shellView($a, $frame);
     }
@@ -1496,7 +1527,7 @@ final class Renderer
         $a->adoptPaintedDockFrame(null);
         self::$scrollRegions = [];
 
-        self::scanChrome($a, $cols, $menuBar, $dropped, self::lineCount($frame), self::lineCount($menuBar), []);
+        self::scanChrome($a, $cols, $dropped, self::lineCount($frame), self::lineCount($menuBar), []);
 
         return self::shellView($a, $frame);
     }
@@ -1665,7 +1696,7 @@ final class Renderer
             }
         }
 
-        self::scanChrome($a, $cols, $menuBar, $dropped, self::lineCount($frame), self::lineCount($menuBar), $zoneRows);
+        self::scanChrome($a, $cols, $dropped, self::lineCount($frame), self::lineCount($menuBar), $zoneRows);
 
         return self::shellView($a, $frame);
     }
@@ -1746,7 +1777,7 @@ final class Renderer
             $zoneRows[$absRow] = self::scratchRow($cols, [[$from, $to, \SugarCraft\Mouse\Mark::zone($id, \str_repeat(' ', $to - $from))]]);
         }
 
-        self::scanChrome($a, $cols, $menuBar, $dropped, self::lineCount($frame), self::lineCount($menuBar), $zoneRows);
+        self::scanChrome($a, $cols, $dropped, self::lineCount($frame), self::lineCount($menuBar), $zoneRows);
 
         return self::shellView($a, $frame);
     }
@@ -2089,7 +2120,7 @@ final class Renderer
             }
         }
 
-        self::scanChrome($a, $cols, $menuBar, $dropped, self::lineCount($frame), $cellGrid ? self::lineCount($menuBar) : null, $zoneRows);
+        self::scanChrome($a, $cols, $dropped, self::lineCount($frame), $cellGrid ? self::lineCount($menuBar) : null, $zoneRows);
 
         return self::shellView($a, $frame);
     }
@@ -2152,7 +2183,7 @@ final class Renderer
             $zoneRows[$absRow] = self::scratchRow($cols, $spans);
         }
 
-        self::scanChrome($a, $cols, $menuBar, $dropped, self::lineCount($frame), self::lineCount($menuBar), $zoneRows);
+        self::scanChrome($a, $cols, $dropped, self::lineCount($frame), self::lineCount($menuBar), $zoneRows);
 
         return self::shellView($a, $frame);
     }
