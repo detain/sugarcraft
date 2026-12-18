@@ -238,7 +238,7 @@ final class WorkflowProgressJournalTest extends TestCase
             . '\\SugarCraft\\Code\\Workflows\\WorkflowProgressJournal::at($argv[2])->runEnded("completed", 1, 0.0);');
         $log = $this->dir . '/writer.log';
         $child = proc_open(
-            [PHP_BINARY, $script, \dirname(__DIR__, 2) . '/vendor/autoload.php', $journal->path()],
+            [PHP_BINARY, $script, \dirname((string) (new \ReflectionClass(\Composer\Autoload\ClassLoader::class))->getFileName(), 2) . '/autoload.php', $journal->path()],
             [0 => ['pipe', 'r'], 1 => ['file', $log, 'a'], 2 => ['file', $log, 'a']],
             $pipes,
         );

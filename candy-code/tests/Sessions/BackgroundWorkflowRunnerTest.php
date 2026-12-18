@@ -193,7 +193,7 @@ final class BackgroundWorkflowRunnerTest extends TestCase
         file_put_contents($script, self::sigtermChild());
         $log = $this->dir . '/daemon.log';
         $child = proc_open(
-            [PHP_BINARY, $script, \dirname(__DIR__, 2) . '/vendor/autoload.php', $this->dir, $runId],
+            [PHP_BINARY, $script, \dirname((string) (new \ReflectionClass(\Composer\Autoload\ClassLoader::class))->getFileName(), 2) . '/autoload.php', $this->dir, $runId],
             [0 => ['pipe', 'r'], 1 => ['file', $log, 'a'], 2 => ['file', $log, 'a']],
             $pipes,
             null,

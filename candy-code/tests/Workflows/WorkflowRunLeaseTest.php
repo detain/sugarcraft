@@ -116,22 +116,26 @@ final class WorkflowRunLeaseTest extends TestCase
         $runId = $engine->claimPlanRun(self::LEASE_PLAN);
         $lease = WorkflowRunLease::pathFor($this->runningDir(), $runId);
 
+        $caught = null;
         try {
             $engine->resumePlan($runId, null, null, ['@bad' => 1]);
-            self::fail('a reserved key was accepted');
-        } catch (\InvalidArgumentException) {
+        } catch (\InvalidArgumentException $e) {
+            $caught = $e;
         }
+        self::assertNotNull($caught, 'a reserved key was refused');
         self::assertFileDoesNotExist($lease, 'a refused context leaves no lease');
 
         $planFile = $this->runningDir() . '/' . $runId . '.plan';
         $stored = json_decode((string) file_get_contents($planFile), true);
         $stored['plan'] = "name: lease\nstages: [[[ not yaml";
         file_put_contents($planFile, (string) json_encode($stored));
+        $caught = null;
         try {
             $engine->resumePlan($runId);
-            self::fail('an unparsable plan was resumed');
-        } catch (WorkflowLoadException) {
+        } catch (WorkflowLoadException $e) {
+            $caught = $e;
         }
+        self::assertNotNull($caught, 'an unparsable plan was refused');
         self::assertFileDoesNotExist($lease, 'an unparsable plan leaves no lease');
         self::assertNull(WorkflowRunLease::liveHolder($this->runningDir(), $runId, true));
         self::assertSame([], $this->prompts);
@@ -144,12 +148,14 @@ final class WorkflowRunLeaseTest extends TestCase
             throw new \RuntimeException('sink failed for ' . $runId);
         });
 
+        $caught = null;
         try {
             $engine->runPlan($this->registry->fromYamlString(self::LEASE_PLAN), self::LEASE_PLAN);
-            self::fail('the sink did not throw');
         } catch (\RuntimeException $e) {
-            $runId = substr($e->getMessage(), \strlen('sink failed for '));
+            $caught = $e;
         }
+        self::assertNotNull($caught, 'the sink threw');
+        $runId = substr($caught->getMessage(), \strlen('sink failed for '));
         self::assertFileDoesNotExist(WorkflowRunLease::pathFor($this->runningDir(), $runId));
     }
 
