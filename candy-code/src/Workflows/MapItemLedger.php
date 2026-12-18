@@ -1,0 +1,198 @@
+<?php
+
+declare(strict_types=1);
+
+namespace SugarCraft\Code\Workflows;
+
+/**
+ * The item-level resume credit of a `type: map` stage: a ledger of every
+ * settled (or partly settled) item that rides the run record, so a pause, a
+ * crash or a `resumeFrom` carries finished items whole and continues an
+ * unfinished one at its first step whose declaration is unchanged.
+ *
+ * WHY a ledger and not a re-run: map steps are often side-effecting (an
+ * implementer that pushed, a writer that booked a queue row), and a resume
+ * that re-dispatched them would repeat the side effect.
+ *
+ * Shape, as stored on the record:
+ *
+ *     {stage, stageIndex, round, hash, items: {index: {key, index, item,
+ *      status, steps: {name: {status, output, data?, votes?, hash, typedKey?}},
+ *      error?}}}
+ *
+ * `hash` is the fan-out identity (the stage declaration minus its steps),
+ * `item` the identity of the item value, and each step's `hash` its own
+ * declaration — the stage-level cache law, one and two floors lower. The
+ * `hash`, `item` and `typedKey` fields are ledger-only: {@see publishedRow()}
+ * strips them, so the stage's JSON document is byte-identical to a run
+ * that never paused.
+ *
+ * Pure functions only; the engine owns the live slot and its persistence.
+ */
+final class MapItemLedger
+{
+    /** Ledger-only fields of an item row. */
+    private const ITEM_LEDGER_FIELDS = ['item'];
+
+    /** Ledger-only fields of a step row. */
+    private const STEP_LEDGER_FIELDS = ['hash', 'typedKey'];
+
+    private function __construct()
+    {
+    }
+
+    /**
+     * A fresh ledger for a map stage about to run, seeded with the usable
+     * rows of a stored one. A stored ledger for another stage, index, round
+     * or fan-out is dropped whole; a single row whose item moved (a different
+     * value at that index) is dropped alone.
+     *
+     * @param list<mixed> $items the stage's materialized items, in order
+     * @return array{stage: string, stageIndex: int, round: int, hash: string, items: array<int, array<string, mixed>>}
+     */
+    public static function seed(mixed $stored, string $stageName, int $stageIndex, int $round, string $fanOutHash, array $items): array
+    {
+        $ledger = ['stage' => $stageName, 'stageIndex' => $stageIndex, 'round' => $round, 'hash' => $fanOutHash, 'items' => []];
+        if (!is_array($stored)
+            || ($stored['stage'] ?? null) !== $stageName
+            || ($stored['stageIndex'] ?? null) !== $stageIndex
+            || (int) ($stored['round'] ?? 1) !== $round
+            || ($stored['hash'] ?? null) !== $fanOutHash
+            || !is_array($stored['items'] ?? null)
+        ) {
+            return $ledger;
+        }
+
+        $count = count($items);
+        foreach ($stored['items'] as $index => $row) {
+            if (!is_int($index) && !ctype_digit($index)) {
+                continue;
+            }
+            $index = (int) $index;
+            if ($index >= $count || !is_array($row) || ($row['item'] ?? null) !== self::itemIdentity($items[$index])) {
+                continue;
+            }
+            $ledger['items'][$index] = $row;
+        }
+
+        return $ledger;
+    }
+
+    /** The identity of one item value: a moved item at the same index earns no credit. */
+    public static function itemIdentity(mixed $item): string
+    {
+        try {
+            return hash('sha256', json_encode($item, JSON_UNESCAPED_SLASHES | JSON_PRESERVE_ZERO_FRACTION | JSON_THROW_ON_ERROR));
+        } catch (\JsonException) {
+            return '';
+        }
+    }
+
+    /** Whether a stored item row settled completed, so the item carries whole. */
+    public static function isSettled(mixed $row): bool
+    {
+        return is_array($row) && ($row['status'] ?? null) === 'completed';
+    }
+
+    /**
+     * The settled step rows of an unfinished item, for the chain to carry the
+     * ones whose declaration is unchanged; null for a settled or absent row.
+     *
+     * @return array<string, mixed>|null
+     */
+    public static function priorSteps(mixed $row): ?array
+    {
+        if (!is_array($row) || self::isSettled($row) || !is_array($row['steps'] ?? null)) {
+            return null;
+        }
+
+        return $row['steps'];
+    }
+
+    /**
+     * A step row from a previous pass, when its declaration is unchanged and
+     * it completed; null when the step must dispatch.
+     *
+     * @param array<string, mixed>|null $priorSteps
+     * @return array<string, mixed>|null
+     */
+    public static function carriedStep(?array $priorSteps, string $name, string $stepHash): ?array
+    {
+        $prior = $priorSteps[$name] ?? null;
+        if (!is_array($prior) || ($prior['status'] ?? null) !== 'completed' || !is_string($prior['hash'] ?? null) || $stepHash === '') {
+            return null;
+        }
+
+        return hash_equals($prior['hash'], $stepHash) ? $prior : null;
+    }
+
+    /**
+     * A carried step's outputs restored onto the item context, as the live
+     * dispatch would have left them: `{{<step>.output}}`, `{{<step>.votes}}`
+     * and the typed row that `{{<step>.<pointer>}}` reads.
+     *
+     * @param array<array-key, mixed> $context
+     * @param array<string, mixed> $prior
+     * @return array<array-key, mixed>
+     */
+    public static function restoreStep(array $context, string $name, array $prior): array
+    {
+        $output = is_string($prior['output'] ?? null) ? $prior['output'] : '';
+        $context[$name . '.output'] = $output;
+        if (array_key_exists('votes', $prior)) {
+            $context[$name . '.votes'] = json_encode($prior['votes'], JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE) ?: '[]';
+        }
+        $key = $prior['typedKey'] ?? null;
+        if (is_string($key) && $key !== '') {
+            $results = is_array($context[WorkflowEngine::RESULTS_CONTEXT_KEY] ?? null) ? $context[WorkflowEngine::RESULTS_CONTEXT_KEY] : [];
+            $results[$key] = $output;
+            $context[WorkflowEngine::RESULTS_CONTEXT_KEY] = $results;
+            if (is_array($prior['data'] ?? null)) {
+                $typed = is_array($context[WorkflowEngine::TYPED_RESULTS_CONTEXT_KEY] ?? null) ? $context[WorkflowEngine::TYPED_RESULTS_CONTEXT_KEY] : [];
+                $encoded = json_encode($prior['data']);
+                if (is_string($encoded)) {
+                    $typed[$key] = $encoded;
+                    $context[WorkflowEngine::TYPED_RESULTS_CONTEXT_KEY] = $typed;
+                }
+            }
+        }
+
+        return $context;
+    }
+
+    /**
+     * An item row as the stage document publishes it: the ledger-only fields
+     * stripped from the row and from each of its step rows.
+     *
+     * @param array<string, mixed> $row
+     * @return array<string, mixed>
+     */
+    public static function publishedRow(array $row): array
+    {
+        foreach (self::ITEM_LEDGER_FIELDS as $field) {
+            unset($row[$field]);
+        }
+        if (is_array($row['steps'] ?? null)) {
+            $steps = [];
+            foreach ($row['steps'] as $name => $step) {
+                $steps[$name] = is_array($step) ? self::publishedStep($step) : $step;
+            }
+            $row['steps'] = $steps === [] ? new \stdClass() : $steps;
+        }
+
+        return $row;
+    }
+
+    /**
+     * @param array<string, mixed> $step
+     * @return array<string, mixed>
+     */
+    public static function publishedStep(array $step): array
+    {
+        foreach (self::STEP_LEDGER_FIELDS as $field) {
+            unset($step[$field]);
+        }
+
+        return $step;
+    }
+}

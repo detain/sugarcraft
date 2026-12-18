@@ -1372,11 +1372,18 @@ candy's own `pipeline` is the sequential one-item chain (see the
   named `TaskBuilder`, `WorkflowBuilder::mapStep($task, when: …)` or
   `WorkflowBuilder::mapVerification($name, $task, $verifier, when: …)`.
 
-Four limits to design around:
+Four rules to design around:
 
-- **Pause and resume are whole-stage.** The materialised item list rides the
-  pause record exactly as a parallel `from:` list does, but a pause mid-map
-  re-runs EVERY item on resume — there is no per-item credit yet.
+- **Pause and resume are per item and per step.** The materialised item list
+  rides the pause record exactly as a parallel `from:` list does, and beside it
+  an item ledger: every settled step of every item, written as steps settle
+  (best-effort, at most once a second, plus on every pause). A resume carries
+  completed items whole and continues an unfinished item at its first step
+  that did not complete or whose declaration changed, with the carried steps'
+  `{{<step>.output}}` and typed rows restored. Editing the stage's fan-out
+  (anything but its `steps:`) or the item at an index drops that credit; a
+  looped map's ledger belongs to one round, so a new round never inherits the
+  previous round's items.
 - **No per-step hooks.** The map announces `StageStarted` per round and one
   `StageComplete`/`StageFail` like any stage — no per-item or per-step
   events, by design.
@@ -1921,9 +1928,10 @@ ends without a standing pause (completed, failed, or cancelled), so an
 undisturbed run still leaves no file behind — a budget stop is a pause and
 keeps it. (A `Workflow` tool run is the exception: its record is kept at
 every terminal.) Honest limit: a stage that was
-mid-flight when the process died always **re-runs in full** — records are per
-whole stage, and there is no partial credit inside a stage (or inside a
-`parallel` sub-stage).
+mid-flight when the process died **re-runs in full** — records are per whole
+stage, and there is no partial credit inside a stage (or inside a `parallel`
+sub-stage). A `map` stage is the exception: its item ledger carries settled
+items and steps (see [`type: map`](#type-map-streams-each-item-through-its-steps)).
 
 Every record is stamped with the identity of the process that wrote it: its
 pid, plus that process's start time where the platform can read one. That is
@@ -2010,9 +2018,13 @@ under the [longest-unchanged-prefix rule](#model-authored-plans-the-workflow-too
   unreadable ledger fails soft: no columns, no crash. Path-shaped workflow
   identifiers are refused before any filesystem access.
 
-Granularity is still one whole stage. A `parallel` or `map` stage that is still
-running when an interrupt lands is re-run from scratch on resume (every item of
-a map included; a `from:` list is replayed as recorded). The run's context,
+Granularity is one whole stage, except that a `map` stage settles item by item.
+A `parallel` stage still running when an interrupt lands is re-run from scratch
+on resume (a `from:` list is replayed as recorded). A resumed map keeps items
+that already settled: completed items carry without re-dispatch, and an
+unfinished item continues at its first step whose declaration is unchanged;
+editing the map stage's fan-out discards the credit, the same cache law the
+stage-level resume already honors. The run's context,
 with every finished stage's `{{name.results}}` entries, is in the pause file,
 so the resumed stages interpolate exactly as they would have.
 

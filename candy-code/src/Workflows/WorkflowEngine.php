@@ -554,6 +554,14 @@ final class WorkflowEngine implements WorkflowEngineInterface
     private ?\Closure $announcementSink = null;
 
     /**
+     * The live map's ledger writer ({@see mapLedgerFlusher()}), set only
+     * while a registry-backed run dispatches a map stage.
+     *
+     * @var ?\Closure(): void
+     */
+    private ?\Closure $mapLedgerFlush = null;
+
+    /**
      * Fired once with the Workflow-tool run ID as soon as the run is claimed,
      * before any stage executes ({@see setRunStartedSink()}).
      *
@@ -1670,7 +1678,7 @@ final class WorkflowEngine implements WorkflowEngineInterface
 
         $sameContext = self::canonicalJson($context) === self::canonicalJson($storedContext);
         [$carry, $prior] = $data === null || !$sameContext ? [0, []] : $this->planPrefix($workflow, $data);
-        $runContext = $carry > 0 || isset($prior['loopRound'])
+        $runContext = $carry > 0 || isset($prior['loopRound']) || isset($prior['mapProgress'])
             ? [...self::withSanitizedResults(is_array($data['context'] ?? null) ? $data['context'] : []), ...$context]
             : $context;
 
@@ -1742,7 +1750,14 @@ final class WorkflowEngine implements WorkflowEngineInterface
         if ($loopRound !== null && ($loopRound['stageIndex'] ?? null) !== count($carried)) {
             $loopRound = null;
         }
-        if ($carried === [] && $loopRound === null) {
+        // Item-level map credit, same seat and same rule as #26 above: only the
+        // map stage directly after the carried prefix can resume, and only while
+        // its declaration is unchanged (the hash guard lives in executeMapStage).
+        $mapProgress = is_array($data['mapProgress'] ?? null) ? $data['mapProgress'] : null;
+        if ($mapProgress !== null && ($mapProgress['stageIndex'] ?? null) !== count($carried)) {
+            $mapProgress = null;
+        }
+        if ($carried === [] && $loopRound === null && $mapProgress === null) {
             return [0, []];
         }
 
@@ -1764,6 +1779,7 @@ final class WorkflowEngine implements WorkflowEngineInterface
             'recordedResults' => [],
             'totalsCountRecordedRows' => true,
             'loopRound' => $loopRound,
+            'mapProgress' => $mapProgress,
         ]];
     }
 
@@ -2313,6 +2329,9 @@ final class WorkflowEngine implements WorkflowEngineInterface
             // #26: an in-flight accumulate loop's settled rounds. An old record
             // has none, and null is what starts that loop from round 1.
             'loopRound' => is_array($data['loopRound'] ?? null) ? $data['loopRound'] : null,
+            // Item-level map credit. An old record has none, and null is what
+            // re-runs every item, exactly as before this feature existed.
+            'mapProgress' => is_array($data['mapProgress'] ?? null) ? $data['mapProgress'] : null,
         ]];
     }
 
@@ -2764,6 +2783,12 @@ final class WorkflowEngine implements WorkflowEngineInterface
         if ($loopRound !== null) {
             $data['loopRound'] = $loopRound;
         }
+        // Item-level map credit, while a map stage is in flight. Absent once
+        // the stage settles, so a finished stage never carries one.
+        $mapProgress = $slotToken === null ? [] : ($this->liveRuns[$slotToken]['mapProgress'] ?? []);
+        if ($mapProgress !== []) {
+            $data['mapProgress'] = $mapProgress;
+        }
         // P0-3: the run-wide dispatch count, so a resume keeps counting
         // against config.maxAgents instead of starting a fresh allowance.
         // Only a LIVE run's count is true; a run with none omits the key.
@@ -3191,7 +3216,12 @@ final class WorkflowEngine implements WorkflowEngineInterface
                 'inputJoins' => $prior['inputJoins'] ?? [],
                 // P1-8: a plan run's carried whole-declaration hashes.
                 'planHashes' => $prior['planStageHashes'] ?? [],
+                // Item-level map credit: settled items carry on resume; an old
+                // record has none and absence downstream is a full re-run.
+                'mapProgress' => $prior['mapProgress'] ?? [],
             ];
+            // The record's item ledger, spent by the first map dispatch.
+            $mapLedgerSeed = is_array($prior['mapProgress'] ?? null) ? $prior['mapProgress'] : null;
 
             // M-11 (cc-fix-1111): one run, one signal register; reset at the
             // top so a fresh run (or a resume) starts with no positive
@@ -3395,7 +3425,19 @@ final class WorkflowEngine implements WorkflowEngineInterface
                         } elseif ($stageType === 'stage') {
                             $stageResult = $this->executeStage($stage, $context, $dispatched, $workflow->timeout);
                         } elseif ($stageType === 'map') {
-                            $stageResult = $this->executeMapStage($stage, $context, $workflow, $dispatched, $this->liveRuns[$liveToken]['dynamicWaves'], $failedNames);
+                            // The record's item ledger seeds ONE pass: the first map
+                            // dispatch after the resume point. A later map stage or a
+                            // later round of a looped map starts a fresh ledger, so a
+                            // round never inherits the items of the round before it.
+                            $this->liveRuns[$liveToken]['mapProgress'] = $mapLedgerSeed;
+                            $mapLedgerSeed = null;
+                            $previousFlush = $this->mapLedgerFlush;
+                            $this->mapLedgerFlush = $loadPath === null ? null : $this->mapLedgerFlusher($interruptId, $snapshot, $loadPath);
+                            try {
+                                $stageResult = $this->executeMapStage($stage, $context, $workflow, $dispatched, $this->liveRuns[$liveToken]['dynamicWaves'], $failedNames, $this->liveRuns[$liveToken]['mapProgress'], $stageIndex, $round);
+                            } finally {
+                                $this->mapLedgerFlush = $previousFlush;
+                            }
                         } elseif ($stageType === 'pipeline') {
                             $stageResult = $this->executePipelineStage($stage, $context, $dispatched, $workflow->maxConcurrent, $workflow->timeout);
                         } elseif ($stageType === 'command') {
@@ -3589,6 +3631,9 @@ final class WorkflowEngine implements WorkflowEngineInterface
                     $joinRows = $this->stageJoinDeclarations($stage, $stageType);
                     if ($joinRows !== []) {
                         $this->liveRuns[$liveToken]['inputJoins'][$stageResult->stageName] = $joinRows;
+                    }
+                    if ($stageType === 'map') {
+                        $this->liveRuns[$liveToken]['mapProgress'] = null;
                     }
                 }
 
@@ -6561,15 +6606,19 @@ final class WorkflowEngine implements WorkflowEngineInterface
      * first casualty. An agent-ceiling refusal (`config.maxAgents`) admits
      * no further item and fails the stage whatever `minSuccess` says.
      *
-     * Pause/resume is whole-stage: the materialised item list rides the
-     * pause record exactly as a parallel `from:` does, and a resume re-runs
-     * every item.
+     * Pause/resume is item-level: settled items ride the pause record as a
+     * ledger and carry on resume without re-dispatch; an unfinished item
+     * continues at its first step whose declaration is unchanged, and a
+     * moved fan-out drops the ledger whole.
      *
      * @param list<array{key: string, result: AgentResult, schema: bool}> $dispatched Out: ONE record, the stage's own JSON row.
      * @param ?array<array-key, mixed> $waveLedger
      * @param ?list<string> $failedNames
+     * @param array<string, mixed>|null $mapProgress In: a resumed run's stored
+     *        item ledger ({@see MapItemLedger}); out: this pass's ledger, which
+     *        a later resume replays.
      */
-    private function executeMapStage(array $stage, array $context, Workflow $workflow, array &$dispatched, ?array &$waveLedger = null, ?array &$failedNames = null): StageResult
+    private function executeMapStage(array $stage, array $context, Workflow $workflow, array &$dispatched, ?array &$waveLedger = null, ?array &$failedNames = null, ?array &$mapProgress = null, int $stageIndex = 0, int $round = 1): StageResult
     {
         $stageName = (string) ($stage['name'] ?? 'unknown');
         $stageStartedAt = new \DateTimeImmutable();
@@ -6657,6 +6706,18 @@ final class WorkflowEngine implements WorkflowEngineInterface
         $configRefusal = null;
         $running = [];
         $next = 0;
+        // Item-level credit: keep a live ledger even on a first pass, so a
+        // pause or crash mid-map carries the credit a later resume replays.
+        // Settled items carry whole; partial rows stay in the ledger for the
+        // item's chain to carry its unchanged settled steps.
+        $mapProgress = MapItemLedger::seed($mapProgress, $stageName, $stageIndex, $round, self::mapFanOutHash($stage), $items);
+        foreach ($mapProgress['items'] as $idx => $stored) {
+            if (MapItemLedger::isSettled($stored)) {
+                $outcomes[$idx] = ['row' => MapItemLedger::publishedRow($stored), 'agents' => [], 'ceiling' => null, 'configRefusal' => null];
+            }
+        }
+        $itemIdentities = array_map(MapItemLedger::itemIdentity(...), $items);
+        $flushLedger = $this->mapLedgerFlush;
         // A templated `resource:` is a PER-ITEM binding: the declaring tasks'
         // names resolve against each item's context and are taken at
         // admission, held for the item's whole life, and given back when it
@@ -6675,8 +6736,12 @@ final class WorkflowEngine implements WorkflowEngineInterface
         // A configuration refusal (an undeclared or denied tool) fails every
         // item the same way, so the first one stops admitting items: one
         // preset typo must not land N items' earlier steps first.
-        $settle = function (int $i, array $outcome) use (&$outcomes, &$halt, &$ceiling, &$configRefusal, $failFast): void {
+        $settle = function (int $i, array $outcome) use (&$outcomes, &$halt, &$ceiling, &$configRefusal, $failFast, &$mapProgress, $itemIdentities, $flushLedger): void {
             $outcomes[$i] = $outcome;
+            $mapProgress['items'][$i] = ['item' => $itemIdentities[$i]] + ($outcome['ledger'] ?? $outcome['row']);
+            if ($flushLedger !== null) {
+                $flushLedger();
+            }
             if ($outcome['ceiling'] !== null) {
                 $ceiling ??= $outcome['ceiling'];
                 $halt = true;
@@ -6715,6 +6780,10 @@ final class WorkflowEngine implements WorkflowEngineInterface
                     if ($this->runCancellation?->isCancelled()) {
                         $halt = true;
                         break;
+                    }
+                    if (isset($outcomes[$next])) {
+                        $next++;
+                        continue;
                     }
                     $i = $next;
                     if ($lockTasks !== []) {
@@ -6774,9 +6843,21 @@ final class WorkflowEngine implements WorkflowEngineInterface
                     }
                     unset($blockedSince[$i]);
                     $next++;
+                    // Item-level resume: a stored failed/in-flight row hands its
+                    // settled step rows to the chain, which skips the ones whose
+                    // declarations are unchanged.
+                    $priorSteps = MapItemLedger::priorSteps($mapProgress['items'][$i] ?? null);
+                    // Per-step credit: the item's settled prefix reaches the
+                    // ledger as each step settles, flushed best-effort.
+                    $onStep = static function (array $ledgerSteps) use (&$mapProgress, $i, $keys, $itemIdentities, $flushLedger): void {
+                        $mapProgress['items'][$i] = ['item' => $itemIdentities[$i], 'key' => $keys[$i], 'index' => $i, 'status' => 'running', 'steps' => $ledgerSteps];
+                        if ($flushLedger !== null) {
+                            $flushLedger();
+                        }
+                    };
                     // A full closure: the chain must see $halt flip while it runs.
-                    $fiber = new \Fiber(function () use ($steps, $context, $items, $keys, $i, $isGlob, $workflow, $stageClock, &$halt): array {
-                        return $this->runMapItem($steps, $context, $items, $keys[$i], $i, $isGlob, $workflow->timeout, $stageClock, $halt);
+                    $fiber = new \Fiber(function () use ($steps, $context, $items, $keys, $i, $isGlob, $workflow, $stageClock, &$halt, $priorSteps, $onStep): array {
+                        return $this->runMapItem($steps, $context, $items, $keys[$i], $i, $isGlob, $workflow->timeout, $stageClock, $halt, $priorSteps, $onStep);
                     });
                     try {
                         $fiber->start();
@@ -6926,11 +7007,14 @@ final class WorkflowEngine implements WorkflowEngineInterface
      * @param list<mixed> $items
      * @return array{row: array<string, mixed>, agents: list<AgentResult>, ceiling: ?string}
      */
-    private function runMapItem(array $steps, array $context, array $items, ?string $key, int $index, bool $isGlob, ?int $stageTimeout, int $stageClock, bool &$halt): array
+    private function runMapItem(array $steps, array $context, array $items, ?string $key, int $index, bool $isGlob, ?int $stageTimeout, int $stageClock, bool &$halt, ?array $priorSteps = null, ?\Closure $onStep = null): array
     {
         $itemContext = self::fanOutItemContext($context, $isGlob, $isGlob ? $key : null, $items, $index);
         $prevResult = '';
         $stepRows = [];
+        // The resume ledger's view of the same steps: each row plus its
+        // declaration hash and typed-row key (MapItemLedger has the law).
+        $ledgerSteps = [];
         $agents = [];
         $status = 'completed';
         $error = null;
@@ -6947,6 +7031,19 @@ final class WorkflowEngine implements WorkflowEngineInterface
 
             if (is_array($step['when'] ?? null) && !StageCondition::evaluate($step['when'], $itemContext)) {
                 $stepRows[$name] = ['status' => 'skipped'];
+                $ledgerSteps[$name] = $stepRows[$name];
+                continue;
+            }
+
+            $stepHash = self::planStageHash($step);
+            $prior = MapItemLedger::carriedStep($priorSteps, $name, $stepHash);
+            if ($prior !== null) {
+                // The step's declaration is unchanged since a previous pass
+                // settled it; its recorded row carries forward undispatched.
+                $stepRows[$name] = MapItemLedger::publishedStep($prior);
+                $ledgerSteps[$name] = $prior;
+                $itemContext = MapItemLedger::restoreStep($itemContext, $name, $prior);
+                $prevResult = (string) ($prior['output'] ?? '');
                 continue;
             }
 
@@ -6990,6 +7087,7 @@ final class WorkflowEngine implements WorkflowEngineInterface
             }
 
             $row = ['status' => $result->isFailure() ? 'failed' : 'completed', 'output' => $result->output ?? ''];
+            $ledgerExtra = ['hash' => $stepHash];
             // The step's typed document: a task step's own, a verification
             // step's TASK (the work; the verdict is in `votes`/`status`).
             $primary = $records[0] ?? null;
@@ -6997,6 +7095,7 @@ final class WorkflowEngine implements WorkflowEngineInterface
                 $decoded = json_decode($primary['result']->output ?? '', true);
                 if (is_array($decoded)) {
                     $row['data'] = $decoded;
+                    $ledgerExtra['typedKey'] = $primary['key'];
                 }
             }
             if ($votes !== null) {
@@ -7008,21 +7107,29 @@ final class WorkflowEngine implements WorkflowEngineInterface
                 // a clipped one has hidden the cause before.
                 $row['error'] = self::flatLine((string) ($result->error ?? 'the step did not complete'));
                 $stepRows[$name] = $row;
+                $ledgerSteps[$name] = $row + $ledgerExtra;
                 $status = 'failed';
                 $error = "step '{$name}' failed: " . $row['error'];
                 break;
             }
 
             $stepRows[$name] = $row;
+            $ledgerSteps[$name] = $row + $ledgerExtra;
             $prevResult = $result->output ?? '';
+            // Per-step credit: the settled prefix reaches the ledger now, so a
+            // crash before the item settles still carries these steps.
+            if ($onStep !== null) {
+                $onStep($ledgerSteps);
+            }
         }
 
         $row = ['key' => $key, 'index' => $index, 'status' => $status, 'steps' => $stepRows === [] ? new \stdClass() : $stepRows];
         if ($error !== null) {
             $row['error'] = $error;
         }
+        $ledger = ['steps' => $ledgerSteps === [] ? new \stdClass() : $ledgerSteps] + $row;
 
-        return ['row' => $row, 'agents' => $agents, 'ceiling' => $ceiling, 'configRefusal' => $configRefusal];
+        return ['row' => $row, 'ledger' => $ledger, 'agents' => $agents, 'ceiling' => $ceiling, 'configRefusal' => $configRefusal];
     }
 
     /**
@@ -7126,6 +7233,42 @@ final class WorkflowEngine implements WorkflowEngineInterface
             'matched' => $matched,
             'dropped' => $dropped,
         ];
+    }
+
+    /**
+     * The best-effort writer of a live map's item ledger: the run record is
+     * rewritten as items and steps settle, at most once a second, so a crash
+     * mid-map loses at most that second's credit. A pause and the stage's
+     * own settle still write the record unconditionally.
+     */
+    private function mapLedgerFlusher(string $interruptId, \Closure $snapshot, string $loadPath): \Closure
+    {
+        $last = null;
+
+        return function () use (&$last, $interruptId, $snapshot, $loadPath): void {
+            $now = hrtime(true);
+            if ($last !== null && $now - $last < 1_000_000_000) {
+                return;
+            }
+            $last = $now;
+            try {
+                $this->writePauseFile($interruptId, $snapshot(WorkflowStatus::Paused), $loadPath, false);
+            } catch (\Throwable) {
+                // Ignored: the next flush, the pause or the settle retries.
+            }
+        };
+    }
+
+    /**
+     * The map stage's fan-out identity: its whole declaration minus the steps.
+     * The item ledger is credit about WHICH items ran, which the source,
+     * chunking and stage name decide; what each item's steps say is checked
+     * per step instead, against {@see planStageHash()} of the step itself.
+     */
+    private static function mapFanOutHash(array $stage): string
+    {
+        unset($stage['steps']);
+        return self::planStageHash($stage);
     }
 
     /**

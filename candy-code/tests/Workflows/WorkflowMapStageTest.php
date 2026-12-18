@@ -456,8 +456,11 @@ final class WorkflowMapStageTest extends TestCase
         $resumed = $engine->resume($run->workflowId);
 
         self::assertSame(WorkflowStatus::Completed, $resumed->status, (string) $resumed->firstFailure()?->error);
-        self::assertSame(['do one', 'do two'], $this->prompts, 'the whole stage re-runs from the recorded list; find is not re-read');
+        self::assertSame(['do two'], $this->prompts, 'the stage resumes from the recorded list: the settled item carries, the broken one re-runs, find is not re-read');
         self::assertSame(1, $calls);
+        $items = json_decode((string) $resumed->stageResults[1]->output, true)['items'];
+        self::assertSame(['completed', 'completed'], array_column($items, 'status'), 'the carried item is in the document as it settled');
+        self::assertSame('ok', $items[0]['steps']['s']['output']);
     }
 
     // ------------------------------------------------------------------ lint

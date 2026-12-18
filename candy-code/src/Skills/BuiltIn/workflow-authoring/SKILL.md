@@ -496,8 +496,10 @@ failures at `high` behind a `when:`) and self-repair loops compose from the same
   result's totals and `budget` count only this call's spend.
 - Saved runs: `/workflow pause|resume|status <runId|name>` (headless `candy-code workflow
   resume <id>`). Resume continues after the last successful stage; a budget pause resumes under a
-  raised ceiling. Granularity is one whole stage: an interrupted parallel or map stage re-runs
-  every item (from the recorded list), a looped stage restarts at round 1, a `when:` skip stays
+  raised ceiling. Granularity is one whole stage, except that a map stage settles item by item:
+  an interrupted parallel stage re-runs every item (from the recorded list), while an interrupted
+  map carries its already-settled items and continues each unfinished item at its first step
+  whose declaration is unchanged; a looped stage restarts at round 1, a `when:` skip stays
   skipped. `cache: true` additionally carries an unchanged stage's recorded result.
 - Capture files live under `<workflowsPath>/.running/<runId>.stages/<n>-<stage>.txt` and outlive
   the run. Before concluding a stage "returned nothing", **read its capture file**.
