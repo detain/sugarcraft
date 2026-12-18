@@ -581,6 +581,13 @@ final readonly class WorkflowTool implements Tool, BuildsFromCatalog, DelegatesT
                 );
             }
             $foregroundNote = 'Foreground note: ' . $why . '. The run executes here instead. ';
+            if ($idOnlyResume) {
+                // A plan-less resume has no bytes to run inline: the recovery
+                // the background note promises ("resume with resumeFrom") must
+                // refuse with the reason, not dereference the workflow it
+                // never parsed. Background-only in every ask-capable mode.
+                return new ToolResult($toolCallId, 'Error: a resume without its plan text runs in the background only; ' . $why . '. Pass the plan to resume in the foreground.', true);
+            }
         }
 
         $narration = $idOnlyResume ? null : new WorkflowNarration($this->subAgentEmitter, $toolCallId, $workflow->name);
@@ -603,15 +610,15 @@ final readonly class WorkflowTool implements Tool, BuildsFromCatalog, DelegatesT
                 ? $workflows->runPlan($workflow, (string) $plan, $context, null, $budget)
                 : $workflows->resumePlan($resumeFrom, $workflow, (string) $plan, $contextGiven ? $context : null, null, $budget);
         } catch (WorkflowNotRunningException $e) {
-            $narration->finished(SubAgentActivity::OUTCOME_FAILED, $e->getMessage());
+            $narration?->finished(SubAgentActivity::OUTCOME_FAILED, $e->getMessage());
 
             return new ToolResult($toolCallId, 'Error: the plan was not resumed: ' . $e->getMessage(), true);
         } catch (\Throwable $e) {
-            $narration->finished(SubAgentActivity::OUTCOME_FAILED, $e->getMessage());
+            $narration?->finished(SubAgentActivity::OUTCOME_FAILED, $e->getMessage());
 
             return new ToolResult($toolCallId, 'Error: the workflow could not run. ' . $e->getMessage(), true);
         }
-        $narration->finished(match ($result->status) {
+        $narration?->finished(match ($result->status) {
             WorkflowStatus::Completed => SubAgentActivity::OUTCOME_COMPLETE,
             WorkflowStatus::Cancelled => SubAgentActivity::OUTCOME_CANCELLED,
             WorkflowStatus::Paused => SubAgentActivity::OUTCOME_EMPTY,

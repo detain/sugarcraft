@@ -79,6 +79,18 @@ final class WorkflowToolBackgroundTest extends TestCase
         self::assertStringStartsWith('Dry run of workflow', $result->content(), 'the gate stayed closed for the preview');
     }
 
+    public function testAPlanlessResumeWithADaemonRefusesWithTheReasonInsteadOfCrashing(): void
+    {
+        $provider = new ScriptedProvider([]);
+        $result = $this->tool($provider)->withBackgroundSupervisor($this->supervisor())
+            ->execute(['resumeFrom' => 'plan-fake']);
+
+        self::assertTrue($result->isError(), 'a default-mode planless resume never runs inline and never fatalled');
+        self::assertStringContainsString('background only', $result->content());
+        self::assertStringContainsString('does not bypass permission prompts', $result->content(), 'the reason is named');
+        self::assertSame([], $provider->requests, 'no stage was dispatched');
+    }
+
     private function supervisor(): BackgroundSupervisor
     {
         return new BackgroundSupervisor(tempRoot: $this->root());
