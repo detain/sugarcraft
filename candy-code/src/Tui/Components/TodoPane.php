@@ -55,59 +55,73 @@ final class TodoPane
 
     public static function render(App $a, int $width, int $rows): string
     {
-        $theme = $a->theme();
+        return self::plan($a, $width, $rows)[1]();
+    }
+
+    /**
+     * {@see render()}: the rows the pane paints at $rows, counted without
+     * painting it, and the paint — a stacked side sizes each pane before it
+     * paints it once.
+     *
+     * @return array{0: int, 1: \Closure(): string}
+     */
+    public static function plan(App $a, int $width, int $rows): array
+    {
         $budget = max(1, $rows - self::CHROME_ROWS);
-        // Style::width() is the CONTENT width — the border and padding paint
-        // outside it — so the whole request is text budget.
-        $labelWidth = max(1, $width);
         $todos = self::todos($a);
+        $items = $todos->items();
 
-        $title = ' ' . ScreenReaderMode::paneIcon(Pane::Todo) . ' ' . Lang::t('tui.pane.title.todo') . ' ';
-        if ($todos->isEmpty()) {
-            $body = Style::new()->foreground($theme->shellMuted)->render(RowElide::text(Lang::t(self::EMPTY_TEXT), $labelWidth));
-        } else {
-            $title = ' ' . ScreenReaderMode::paneIcon(Pane::Todo) . ' ' . Lang::t('tui.pane.title.todo') . ' ' . $todos->countOf(TodoStatus::Completed) . '/' . $todos->count() . ' ';
-            $items = $todos->items();
-
-            // Keep the item being worked on in view on a list longer than
-            // the pane — with the one before it for context — rather than
-            // cutting the list where the work is.
-            $anchor = null;
-            $firstOpen = null;
-            foreach ($items as $i => $item) {
-                if ($item->status === TodoStatus::InProgress) {
-                    $anchor = $i;
-                    break;
-                }
-                if ($firstOpen === null && $item->status->isOpen()) {
-                    $firstOpen = $i;
-                }
+        // Keep the item being worked on in view on a list longer than the
+        // pane — with the one before it for context — rather than cutting
+        // the list where the work is.
+        $anchor = null;
+        $firstOpen = null;
+        foreach ($items as $i => $item) {
+            if ($item->status === TodoStatus::InProgress) {
+                $anchor = $i;
+                break;
             }
-            $anchor ??= $firstOpen ?? 0;
-            $offset = max(0, min($anchor - 1, \count($items) - $budget));
-
-            $lines = [];
-            foreach (\array_slice($items, $offset, $budget) as $item) {
-                $style = match ($item->status) {
-                    TodoStatus::InProgress => Style::new()->foreground($theme->shellPrimary)->bold(),
-                    TodoStatus::Pending => Style::new()->foreground($theme->shellForeground),
-                    TodoStatus::Completed, TodoStatus::Cancelled => Style::new()->foreground($theme->shellMuted),
-                };
-                $lines[] = $style->render(RowElide::text($item->status->glyph() . ' ' . $item->content, $labelWidth));
+            if ($firstOpen === null && $item->status->isOpen()) {
+                $firstOpen = $i;
             }
-            $body = implode("\n", $lines);
         }
+        $anchor ??= $firstOpen ?? 0;
+        $shown = \array_slice($items, max(0, min($anchor - 1, \count($items) - $budget)), $budget);
 
-        $st = Style::new()
-            ->border(Border::rounded()->withTitle($title))
-            ->padding(0, 1)
-            ->width($width);
+        return [PaneFrame::height(\count($shown)), static function () use ($a, $width, $todos, $shown): string {
+            $theme = $a->theme();
+            // Style::width() is the CONTENT width — the border and padding paint
+            // outside it — so the whole request is text budget.
+            $labelWidth = max(1, $width);
 
-        $st = $a->pane === Pane::Todo
-            ? $st->borderForeground($theme->shellPrimary)
-            : $st->borderForeground($theme->border);
+            $title = ' ' . ScreenReaderMode::paneIcon(Pane::Todo) . ' ' . Lang::t('tui.pane.title.todo') . ' ';
+            if ($todos->isEmpty()) {
+                $body = Style::new()->foreground($theme->shellMuted)->render(RowElide::text(Lang::t(self::EMPTY_TEXT), $labelWidth));
+            } else {
+                $title = ' ' . ScreenReaderMode::paneIcon(Pane::Todo) . ' ' . Lang::t('tui.pane.title.todo') . ' ' . $todos->countOf(TodoStatus::Completed) . '/' . $todos->count() . ' ';
+                $lines = [];
+                foreach ($shown as $item) {
+                    $style = match ($item->status) {
+                        TodoStatus::InProgress => Style::new()->foreground($theme->shellPrimary)->bold(),
+                        TodoStatus::Pending => Style::new()->foreground($theme->shellForeground),
+                        TodoStatus::Completed, TodoStatus::Cancelled => Style::new()->foreground($theme->shellMuted),
+                    };
+                    $lines[] = $style->render(RowElide::text($item->status->glyph() . ' ' . $item->content, $labelWidth));
+                }
+                $body = PaneFrame::body($lines);
+            }
 
-        return PaneFrame::render($st, $body, $theme->border);
+            $st = Style::new()
+                ->border(Border::rounded()->withTitle($title))
+                ->padding(0, 1)
+                ->width($width);
+
+            $st = $a->pane === Pane::Todo
+                ? $st->borderForeground($theme->shellPrimary)
+                : $st->borderForeground($theme->border);
+
+            return PaneFrame::render($st, $body, $theme->border);
+        }];
     }
 
     /**

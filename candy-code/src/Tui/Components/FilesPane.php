@@ -33,8 +33,39 @@ final class FilesPane
 
     public static function render(App $a, int $width, int $rows): string
     {
+        return self::prepare($a, $width, $rows)($rows)[1]();
+    }
+
+    /**
+     * The pane's walk for every height up to $maxRows, done once, and a
+     * planner that answers, for any of those heights, how many rows the pane
+     * paints there and the paint itself, exactly as {@see render()} would: a
+     * stacked side sizes each pane before it paints it once. Exact because
+     * the walk for a shorter pane is a prefix of this one — it collects the
+     * same paths in the same order and stops sooner.
+     *
+     * @return \Closure(int): array{0: int, 1: \Closure(): string}
+     */
+    public static function prepare(App $a, int $width, int $maxRows): \Closure
+    {
+        $files = self::recentFiles($a, max(1, $maxRows - self::CHROME_ROWS));
+
+        return static function (int $rows) use ($a, $width, $maxRows, $files): array {
+            if ($rows > $maxRows) {
+                return self::prepare($a, $width, $rows)($rows);
+            }
+            $shown = array_slice($files, 0, max(1, $rows - self::CHROME_ROWS));
+
+            return [PaneFrame::height(count($shown)), static fn (): string => self::paint($a, $width, $shown)];
+        };
+    }
+
+    /**
+     * @param list<string> $files
+     */
+    private static function paint(App $a, int $width, array $files): string
+    {
         $theme = $a->theme();
-        $files = self::recentFiles($a, max(1, $rows - self::CHROME_ROWS));
 
         if ($files === []) {
             $body = Style::new()->foreground($theme->shellMuted)
@@ -51,7 +82,7 @@ final class FilesPane
                         max(1, $width),
                     ));
             }
-            $body = implode("\n", $lines);
+            $body = PaneFrame::body($lines);
         }
 
         $st = Style::new()

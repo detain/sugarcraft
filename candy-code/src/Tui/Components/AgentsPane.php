@@ -59,53 +59,56 @@ final class AgentsPane
      */
     public static function layout(App $a, int $width, int $rows): array
     {
-        return self::prepare($a, $width)($rows);
+        return self::prepare($a, $width)($rows)[1]();
     }
 
     /**
-     * The pane's entries, read once, and a painter that lays them out at any
-     * size exactly as {@see layout()} would: a stacked side measures each
-     * pane at the whole stack's height and paints it again at its share, and
-     * reading the runs is the half worth sharing. The width is fixed per
-     * prepare; each paint picks its height.
+     * The pane's entries, read once, and a planner that answers, for any
+     * height, how many rows the pane paints there and the paint itself,
+     * exactly as {@see layout()} would: a stacked side sizes each pane from
+     * its rows at the whole stack's height and then paints it once, at its
+     * share. The width is fixed per prepare; each plan picks its height.
      *
-     * @return \Closure(int): array{0: string, 1: list<?string>, 2: int}
+     * @return \Closure(int): array{0: int, 1: \Closure(): array{0: string, 1: list<?string>, 2: int}}
      */
     public static function prepare(App $a, int $width): \Closure
     {
         $entries = AgentDashboardPane::entries($a);
 
-        return static fn (int $rows): array => self::paint($a, $entries, $width, $rows);
+        return static fn (int $rows): array => self::plan($a, $entries, $width, $rows);
     }
 
     /**
-     * {@see layout()} over entries already read.
+     * {@see layout()} over entries already read: the rows it paints, counted
+     * without painting, and the paint.
      *
      * @param list<\SugarCraft\Code\Tui\AgentOutputState> $entries
-     * @return array{0: string, 1: list<?string>, 2: int}
+     * @return array{0: int, 1: \Closure(): array{0: string, 1: list<?string>, 2: int}}
      */
-    private static function paint(App $a, array $entries, int $width, int $rows): array
+    private static function plan(App $a, array $entries, int $width, int $rows): array
     {
         $theme = $a->theme();
         $muted = Style::new()->foreground($theme->shellMuted);
         $keys = [];
         $maxOffset = max(0, count($entries) - 1);
+        // Style::width() is the CONTENT width — the border and padding paint
+        // outside it — so the whole request is text budget.
+        $inner = max(1, $width);
 
+        // Each row is laid out here and painted only in the paint.
+        /** @var list<\Closure(): string> $lines */
+        $lines = [];
         if ($entries === []) {
-            $body = $muted->render(Lang::t('tui.agents.none_active'));
+            $lines[] = static fn (): string => $muted->render(Lang::t('tui.agents.none_active'));
             $keys[] = null;
         } else {
             // Same row-truncation idiom the dashboard applies at its own
             // width: measure the finished ANSI line, cut only when it
             // overflows, so the dot/name/status survive a 34-column side.
             $budget = max(1, $rows - self::CHROME_ROWS);
-            // Style::width() is the CONTENT width — the border and padding paint
-            // outside it — so the whole request is text budget.
-            $inner = max(1, $width);
             $offset = min($a->paneScroll(self::SCROLL_ID), max(0, count($entries) - 1));
-            $lines = [];
             if ($offset > 0) {
-                $lines[] = $muted->render(RowElide::text(Lang::t('tui.pane.scrolled_more', ['count' => $offset]), $inner));
+                $lines[] = static fn (): string => $muted->render(RowElide::text(Lang::t('tui.pane.scrolled_more', ['count' => $offset]), $inner));
                 $keys[] = null;
             }
 
@@ -118,8 +121,11 @@ final class AgentsPane
                 if (count($lines) >= $budget - ($remaining > 1 ? 1 : 0)) {
                     break;
                 }
-                $line = AgentStatusBar::renderAgentLine($entry, $theme);
-                $lines[] = Width::string($line) > $inner ? Width::truncateAnsi($line, $inner) : $line;
+                $lines[] = static function () use ($entry, $theme, $inner): string {
+                    $line = AgentStatusBar::renderAgentLine($entry, $theme);
+
+                    return Width::string($line) > $inner ? Width::truncateAnsi($line, $inner) : $line;
+                };
                 $keys[] = $entry->key;
                 $shown++;
 
@@ -131,28 +137,31 @@ final class AgentsPane
                     if (count($lines) >= $budget - 1) {
                         break;
                     }
-                    $lines[] = $muted->render(RowElide::text('  ' . PaneLabel::safe($text), $inner));
+                    $lines[] = static fn (): string => $muted->render(RowElide::text('  ' . PaneLabel::safe($text), $inner));
                     $keys[] = null;
                 }
             }
 
             $hidden = count($entries) - $offset - $shown;
             if ($hidden > 0) {
-                $lines[] = $muted->render(Lang::t('tui.pane.more_below', ['count' => $hidden]));
+                $lines[] = static fn (): string => $muted->render(Lang::t('tui.pane.more_below', ['count' => $hidden]));
                 $keys[] = null;
             }
-            $body = implode("\n", $lines);
         }
 
-        $st = Style::new()
-            ->border(Border::rounded()->withTitle(' ' . ScreenReaderMode::paneIcon(Pane::Agents) . ' ' . Lang::t('tui.pane.title.agents') . ' '))
-            ->padding(0, 1)
-            ->width($width);
+        return [PaneFrame::height(count($lines)), static function () use ($a, $theme, $width, $lines, $keys, $maxOffset): array {
+            $body = PaneFrame::body(array_map(static fn (\Closure $line): string => $line(), $lines));
 
-        $st = $a->pane === \SugarCraft\Code\Tui\Pane::Agents
-            ? $st->borderForeground($theme->shellPrimary)
-            : $st->borderForeground($theme->border);
+            $st = Style::new()
+                ->border(Border::rounded()->withTitle(' ' . ScreenReaderMode::paneIcon(Pane::Agents) . ' ' . Lang::t('tui.pane.title.agents') . ' '))
+                ->padding(0, 1)
+                ->width($width);
 
-        return [PaneFrame::render($st, $body, $theme->border), $keys, $maxOffset];
+            $st = $a->pane === \SugarCraft\Code\Tui\Pane::Agents
+                ? $st->borderForeground($theme->shellPrimary)
+                : $st->borderForeground($theme->border);
+
+            return [PaneFrame::render($st, $body, $theme->border), $keys, $maxOffset];
+        }];
     }
 }

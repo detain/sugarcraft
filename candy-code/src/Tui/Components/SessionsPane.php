@@ -88,28 +88,41 @@ final class SessionsPane
      */
     public static function layout(WindowList $list, Theme $theme, int $width, int $rows): array
     {
+        return self::plan($list, $theme, $width, $rows)[1]();
+    }
+
+    /**
+     * {@see layout()}: the rows the pane paints at $rows, counted without
+     * painting it, and the paint — a stacked side sizes each pane before it
+     * paints it once, and only the rows in the window are ever painted.
+     *
+     * @return array{0: int, 1: \Closure(): array{0: string, 1: list<?string>, 2: int}}
+     */
+    public static function plan(WindowList $list, Theme $theme, int $width, int $rows): array
+    {
         $budget = max(1, $rows - self::CHROME_ROWS);
         // Style::width() is the CONTENT width — the border and padding paint
         // outside it — so the whole request is text budget.
         $inner = max(1, $width);
         $windowBudget = max(0, $budget - 1);
+        $focusedKey = $list->focusedKey();
 
         // One flat list: session row first, its agent rows nested right
         // under it, so slicing one window keeps every pair adjacent.
-        /** @var list<array{0: string, 1: string, 2: WindowEntry}> $flat */
+        /** @var list<array{0: string, 1: \Closure(): string}> $flat */
         $flat = [];
         foreach ($list->entries() as $entry) {
-            $flat[] = [self::KEY_SESSION_PREFIX . $entry->ref->key, self::sessionLine($entry, $theme, $list->focusedKey(), $inner), $entry];
+            $flat[] = [self::KEY_SESSION_PREFIX . $entry->ref->key, static fn (): string => self::sessionLine($entry, $theme, $focusedKey, $inner)];
             foreach ($entry->children as $agent) {
-                $flat[] = [self::KEY_AGENT_PREFIX . $agent->ref->key, self::agentLine($agent, $theme, $inner), $agent];
+                $flat[] = [self::KEY_AGENT_PREFIX . $agent->ref->key, static fn (): string => self::agentLine($agent, $theme, $inner)];
             }
         }
 
         $maxOffset = max(0, count($flat) - $windowBudget);
-        $offset = max(0, min(self::anchorIndex($flat, $list->focusedKey()) - 1, $maxOffset));
+        $offset = max(0, min(self::anchorIndex($flat, $focusedKey) - 1, $maxOffset));
 
         $keys = [self::zoneableKey(self::KEY_NEW)];
-        $lines = [Style::new()->foreground($theme->shellMuted)
+        $lines = [static fn (): string => Style::new()->foreground($theme->shellMuted)
             ->render(RowElide::text(Lang::t('tui.sessions.new'), $inner))];
         for ($i = $offset; $i < $offset + $windowBudget && $i < count($flat); $i++) {
             [$raw, $line] = $flat[$i];
@@ -117,13 +130,15 @@ final class SessionsPane
             $lines[] = $line;
         }
 
-        $st = Style::new()
-            ->border(Border::rounded()->withTitle(' ' . Lang::t('tui.sessions.title') . ' '))
-            ->padding(0, 1)
-            ->width($width)
-            ->borderForeground($theme->border);
+        return [PaneFrame::height(count($lines)), static function () use ($theme, $width, $lines, $keys, $maxOffset): array {
+            $st = Style::new()
+                ->border(Border::rounded()->withTitle(' ' . Lang::t('tui.sessions.title') . ' '))
+                ->padding(0, 1)
+                ->width($width)
+                ->borderForeground($theme->border);
 
-        return [PaneFrame::render($st, implode("\n", $lines), $theme->border), $keys, $maxOffset];
+            return [PaneFrame::render($st, PaneFrame::body(array_map(static fn (\Closure $line): string => $line(), $lines)), $theme->border), $keys, $maxOffset];
+        }];
     }
 
     /**

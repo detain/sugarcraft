@@ -119,28 +119,53 @@ final class ContextPane
      */
     public static function layoutModel(ContextPaneModel $model, Theme $theme, int $width, int $rows): array
     {
+        return self::planModel($model, $theme, $width, $rows)[1]();
+    }
+
+    /**
+     * {@see layoutModel()}: the rows the box paints, counted without
+     * painting it, and the paint. $body is the model's lines when already
+     * built for this width — they do not depend on the height.
+     *
+     * @param array{0: list<string>, 1: list<?string>}|null $body
+     * @return array{0: int, 1: \Closure(): array{0: string, 1: list<?string>}}
+     */
+    private static function planModel(ContextPaneModel $model, Theme $theme, int $width, int $rows, ?array $body = null): array
+    {
         // Style::width() is the CONTENT width — the border and padding paint
         // outside it — so the whole request is text budget.
         $inner = max(1, $width);
         $budget = max(1, $rows - self::CHROME_ROWS);
 
-        [$lines, $keys] = $model->expanded
-            ? self::expandedBody($model, $theme, $inner)
-            : self::collapsedBody($model, $theme, $inner);
+        [$lines, $keys] = $body ?? self::body($model, $theme, $inner);
 
         $lines = array_slice($lines, 0, $budget);
         $keys = array_slice($keys, 0, $budget);
 
-        $st = Style::new()
-            ->border(Border::rounded()->withTitle(' ' . Lang::t('tui.context.title') . ' '))
-            ->padding(0, 1)
-            // Same contract as every sibling pane: the box paints
-            // $width + AgentSplitColumn::PANE_CHROME, so a stacked side
-            // column stays one uniform width with no gutter beside Context.
-            ->width($inner)
-            ->borderForeground($theme->border);
+        return [PaneFrame::height(count($lines)), static function () use ($theme, $inner, $lines, $keys): array {
+            $st = Style::new()
+                ->border(Border::rounded()->withTitle(' ' . Lang::t('tui.context.title') . ' '))
+                ->padding(0, 1)
+                // Same contract as every sibling pane: the box paints
+                // $width + AgentSplitColumn::PANE_CHROME, so a stacked side
+                // column stays one uniform width with no gutter beside Context.
+                ->width($inner)
+                ->borderForeground($theme->border);
 
-        return [PaneFrame::render($st, implode("\n", $lines), $theme->border), $keys];
+            return [PaneFrame::render($st, PaneFrame::body($lines), $theme->border), $keys];
+        }];
+    }
+
+    /**
+     * The box's lines and their click keys, before the height cuts them.
+     *
+     * @return array{0: list<string>, 1: list<?string>}
+     */
+    private static function body(ContextPaneModel $model, Theme $theme, int $inner): array
+    {
+        return $model->expanded
+            ? self::expandedBody($model, $theme, $inner)
+            : self::collapsedBody($model, $theme, $inner);
     }
 
     /** The category's marker glyph — distinct across all eleven. */
@@ -302,22 +327,28 @@ final class ContextPane
      */
     public static function layout(App $a, int $width, int $rows): array
     {
-        return self::prepare($a, $width)($rows);
+        return self::prepare($a, $width)($rows)[1]();
     }
 
     /**
-     * {@see model()}, read once, and a painter that lays it out at any size
-     * exactly as {@see layout()} would — a stacked side measures and then
-     * paints each pane, and both paints share the one read.
+     * {@see model()}, read once, and a planner that answers, for any height,
+     * how many rows the box paints there and the paint itself, exactly as
+     * {@see layout()} would — a stacked side sizes each pane before it
+     * paints it once, and every height shares the one read and its lines.
      *
-     * @return \Closure(int): array{0: string, 1: list<?string>}
+     * @return \Closure(int): array{0: int, 1: \Closure(): array{0: string, 1: list<?string>}}
      */
     public static function prepare(App $a, int $width): \Closure
     {
         $model = self::model($a);
         $theme = $a->theme();
+        $body = null;
 
-        return static fn (int $rows): array => self::layoutModel($model, $theme, $width, $rows);
+        return static function (int $rows) use ($model, $theme, $width, &$body): array {
+            $body ??= self::body($model, $theme, max(1, $width));
+
+            return self::planModel($model, $theme, $width, $rows, $body);
+        };
     }
 
     /**

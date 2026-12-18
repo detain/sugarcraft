@@ -9,6 +9,7 @@ use SugarCraft\Core\Util\Ansi;
 use SugarCraft\Code\App\App;
 use SugarCraft\Code\Chat;
 use SugarCraft\Code\Providers\ProviderInterface;
+use SugarCraft\Code\Tui\Components\PaneFrame;
 use SugarCraft\Code\Tui\Components\ToolsPane;
 use SugarCraft\Code\Tui\Pane;
 use SugarCraft\Code\Tui\Renderer as TuiRenderer;
@@ -184,13 +185,14 @@ final class DockGeometryPlumbingTest extends TestCase
     }
 
     /**
-     * The overflowing pane of a stack is measured at the stack's height and
-     * painted again at its share, and both paints read the one walk of the
-     * transcript — the walk is the pane's cost, and it ran twice a frame.
-     * That the two paints match a lone paint at each height is pinned by
-     * PaneDataWiringTest::testToolsPanePrepareMatchesLayoutAtEveryHeight().
+     * The overflowing panes of a stack are sized from the rows they count
+     * at the stack's height and painted once, at their share, from the one
+     * walk of the transcript — the walk and the paint are the pane's cost,
+     * and each ran twice a frame. That the count and the paint match a
+     * lone paint at each height is pinned by
+     * PaneDataWiringTest::testEveryPaneCountsTheRowsItPaints().
      */
-    public function testAStackedPaneCutShortWalksTheTranscriptOnce(): void
+    public function testAStackedPaneCutShortWalksAndPaintsOnce(): void
     {
         $manager = new \SugarCraft\Code\Agents\AgentManager($this->provider, new \SugarCraft\Code\Skills\SkillRegistry());
         $manager->register(\SugarCraft\Code\Tests\Support\RosterAgent::named('reviewer')->withActive(false));
@@ -205,13 +207,18 @@ final class DockGeometryPlumbingTest extends TestCase
         $app = $this->app()->withDock($dock)->withPane(Pane::Chat)->withChat(new Chat($history, agentManager: $manager));
 
         $walks = 0;
+        $paints = 0;
         ToolsPane::observeWalksForTesting(function () use (&$walks): void {
             $walks++;
+        });
+        PaneFrame::observeRendersForTesting(function () use (&$paints): void {
+            $paints++;
         });
         try {
             [$block] = self::invoke('renderSide', $app, Side::Right, 160, 48);
         } finally {
             ToolsPane::observeWalksForTesting(null);
+            PaneFrame::observeRendersForTesting(null);
         }
 
         $lines = explode("\n", $block);
@@ -224,7 +231,8 @@ final class DockGeometryPlumbingTest extends TestCase
         }
         self::assertGreaterThan(2, $toolsRows);
         self::assertLessThan(47, $toolsRows, 'both panes overflow, so Tools is cut short of the stack');
-        self::assertSame(1, $walks, 'measured and painted from one walk');
+        self::assertSame(1, $walks, 'sized and painted from one walk');
+        self::assertSame(2, $paints, 'each of the two panes painted once');
     }
 
     private function app(): App

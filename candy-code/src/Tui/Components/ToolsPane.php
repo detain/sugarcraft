@@ -68,7 +68,7 @@ final class ToolsPane
      * frames by the result that carries them, each for the last width it was
      * built at: {@see PaneLabel::head()} is bounded per value, but a value
      * dense with control bytes or escapes still costs it its whole bound, and
-     * the pane paints the same rows every frame — twice when stacked.
+     * the pane paints the same rows every frame.
      *
      * @var \WeakMap<ToolResult, array{0: int, 1: string}>|null
      */
@@ -102,24 +102,24 @@ final class ToolsPane
      */
     public static function layout(App $a, int $width, int $rows): array
     {
-        return self::prepare($a, $width, $rows)($rows);
+        return self::prepare($a, $width, $rows)($rows)[1]();
     }
 
     /**
      * The pane's walk for every height up to $maxRows, done once, and a
-     * painter that lays the pane out at any of those heights exactly as
-     * {@see layout()} would. A stacked side measures each pane at the whole
-     * stack's height and paints it again at its share
-     * ({@see \SugarCraft\Code\Tui\Renderer}'s `fitStack()`): the walk over
-     * the transcript is the costly half, so both paints share one.
+     * planner that answers, for any of those heights, how many rows the pane
+     * paints there and the paint itself, exactly as {@see layout()} would. A
+     * stacked side sizes each pane from its rows at the whole stack's height
+     * and then paints it once, at its share ({@see
+     * \SugarCraft\Code\Tui\Renderer}'s `fitStack()`).
      *
      * Exact because each list the walk builds is a prefix of the same list
      * built for a taller pane — the session's calls stop at the budget,
      * newest first, and a run's calls are sorted before they are cut — and
-     * the merge runs per paint, over the prefixes that height would have
-     * fetched. A paint taller than $maxRows walks afresh.
+     * the merge runs per height, over the prefixes that height would have
+     * fetched. A height past $maxRows walks afresh.
      *
-     * @return \Closure(int): array{0: string, 1: list<?string>, 2: int}
+     * @return \Closure(int): array{0: int, 1: \Closure(): array{0: string, 1: list<?string>, 2: int}}
      */
     public static function prepare(App $a, int $width, int $maxRows): \Closure
     {
@@ -148,7 +148,7 @@ final class ToolsPane
             $budget = max(1, $rows - self::CHROME_ROWS);
             $take = $budget + $wanted + 1;
 
-            return self::paint(
+            return self::plan(
                 $a,
                 $width,
                 $theme,
@@ -163,14 +163,15 @@ final class ToolsPane
     }
 
     /**
-     * {@see layout()}'s paint, over the entries a walk for this height found.
+     * {@see layout()} over the entries a walk for this height found: the
+     * rows it paints, counted without painting, and the paint.
      *
      * @param list<array{0: string, 1: \SugarCraft\Core\Util\Color, 2: ?string, 3: \Closure(int): list<string>}> $entries
      * @param array<string, bool> $expanded
      * @param list<string> $focusKeys
-     * @return array{0: string, 1: list<?string>, 2: int}
+     * @return array{0: int, 1: \Closure(): array{0: string, 1: list<?string>, 2: int}}
      */
-    private static function paint(
+    private static function plan(
         App $a,
         int $width,
         Theme $theme,
@@ -186,18 +187,20 @@ final class ToolsPane
         $entries = array_slice($entries, $offset);
         $muted = Style::new()->foreground($theme->shellMuted);
 
-        $lines = [];
+        // Each row is laid out here and styled only in the paint.
+        /** @var list<array{0: Style, 1: string, 2: bool}> $rows [style, text, clipped to the row] */
+        $rows = [];
         $keys = [];
         if ($entries === []) {
-            $lines[] = $muted->render(Lang::t('tui.tools.empty'));
+            $rows[] = [$muted, Lang::t('tui.tools.empty'), false];
             $keys[] = null;
         } else {
             if ($offset > 0) {
-                $lines[] = $muted->render(Width::truncate(Lang::t('tui.tools.newer', ['count' => $offset]), $inner));
+                $rows[] = [$muted, Width::truncate(Lang::t('tui.tools.newer', ['count' => $offset]), $inner), false];
                 $keys[] = null;
             }
             foreach ($entries as [$label, $color, $key, $detail]) {
-                if (count($lines) >= $budget) {
+                if (count($rows) >= $budget) {
                     break;
                 }
                 // W7-B: the settled Ctrl+F cursor paints its rows here too —
@@ -209,7 +212,7 @@ final class ToolsPane
                 if ($key !== null && in_array($key, $focusKeys, true)) {
                     $entry = $entry->bold();
                 }
-                $lines[] = $entry->render(self::clip($label, $inner));
+                $rows[] = [$entry, $label, true];
                 $keys[] = $key;
                 // `=== true`: under `expandToolOutput` a `false` entry is a
                 // call the user closed (Chat::isToolOutputExpanded()).
@@ -217,32 +220,38 @@ final class ToolsPane
                     continue;
                 }
                 foreach ($detail($inner) as $line) {
-                    if (count($lines) >= $budget) {
+                    if (count($rows) >= $budget) {
                         break;
                     }
-                    $lines[] = $muted->render(self::clip('  ' . $line, $inner));
+                    $rows[] = [$muted, '  ' . $line, true];
                     $keys[] = null;
                 }
             }
         }
-        $body = implode("\n", $lines);
 
-        $st = Style::new()
-            ->border(Border::rounded()->withTitle(' ' . ScreenReaderMode::paneIcon(Pane::Tools) . ' ' . Lang::t('tui.pane.title.tools') . ' '))
-            ->padding(0, 1)
-            ->width($width);
+        return [PaneFrame::height(count($rows)), static function () use ($a, $width, $theme, $inner, $rows, $keys, $maxOffset): array {
+            $body = PaneFrame::body(array_map(
+                static fn (array $row): string => $row[0]->render($row[2] ? self::clip($row[1], $inner) : $row[1]),
+                $rows,
+            ));
 
-        $st = $a->pane === \SugarCraft\Code\Tui\Pane::Tools
-            ? $st->borderForeground($theme->shellPrimary)
-            : $st->borderForeground($theme->border);
+            $st = Style::new()
+                ->border(Border::rounded()->withTitle(' ' . ScreenReaderMode::paneIcon(Pane::Tools) . ' ' . Lang::t('tui.pane.title.tools') . ' '))
+                ->padding(0, 1)
+                ->width($width);
 
-        return [PaneFrame::render($st, $body, $theme->border), $keys, $maxOffset];
+            $st = $a->pane === \SugarCraft\Code\Tui\Pane::Tools
+                ? $st->borderForeground($theme->shellPrimary)
+                : $st->borderForeground($theme->border);
+
+            return [PaneFrame::render($st, $body, $theme->border), $keys, $maxOffset];
+        }];
     }
 
     /**
      * `Width::truncate($text, $cells)`, kept across frames: the pane paints
-     * the same rows frame after frame — twice a frame when it is stacked —
-     * and measuring a row's clusters is most of what the pane costs.
+     * the same rows frame after frame, and measuring a row's clusters is
+     * most of what the pane costs.
      */
     private static function clip(string $text, int $cells): string
     {
@@ -364,7 +373,17 @@ final class ToolsPane
      */
     private static function deferredDetail(array $arguments, string $output, ?ToolResult $carrier = null): \Closure
     {
-        return static fn (int $cells): array => self::detail($arguments, $output, $cells, $carrier);
+        // Kept per row for the frame: a stacked pane plans the row at two
+        // heights, and a pending row has no carrier to memo its scan by.
+        $built = null;
+
+        return static function (int $cells) use ($arguments, $output, $carrier, &$built): array {
+            if ($built === null || $built[0] !== $cells) {
+                $built = [$cells, self::detail($arguments, $output, $cells, $carrier)];
+            }
+
+            return $built[1];
+        };
     }
 
     /**
@@ -441,8 +460,8 @@ final class ToolsPane
 
     /**
      * Test seam: arm (or disarm with null) an observer fired once per walk
-     * {@see prepare()} makes for the pane's rows — a stacked pane measured
-     * and painted at its share walks once.
+     * {@see prepare()} makes for the pane's rows — a stacked pane sized and
+     * painted at its share walks once.
      */
     public static function observeWalksForTesting(?\Closure $observer): void
     {

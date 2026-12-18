@@ -60,6 +60,9 @@ final class PaneFrame
      *  support is not renegotiated mid-session here). */
     private static ?ColorProfile $detected = null;
 
+    /** Test seam — fired once per frame {@see render()} paints. */
+    private static ?\Closure $renderObserver = null;
+
     private function __construct()
     {
     }
@@ -73,6 +76,9 @@ final class PaneFrame
      */
     public static function render(Style $st, string $body, Color $side, ?ColorProfile $profile = null): string
     {
+        if (self::$renderObserver !== null) {
+            (self::$renderObserver)();
+        }
         $frame = $st->render($body);
         $profile ??= self::profile();
 
@@ -181,6 +187,38 @@ final class PaneFrame
     {
         /** @var resource|null $stdout */
         return ColorProfile::detect($env, $stdout);
+    }
+
+    /**
+     * The rows a box of $lines body lines paints: its body, at least one
+     * line even when empty, and the rounded border's top and bottom edges.
+     * Exact for a body joined by {@see body()}, which is what lets a stacked
+     * side size its panes before it paints them.
+     */
+    public static function height(int $lines): int
+    {
+        return 2 + max(1, $lines);
+    }
+
+    /**
+     * $lines as a box body, one row each: a line break inside a row (a
+     * multi-line description, say) would make the box taller than the rows
+     * its pane counted, so it reads as a space instead.
+     *
+     * @param list<string> $lines
+     */
+    public static function body(array $lines): string
+    {
+        return implode("\n", str_replace("\n", ' ', $lines));
+    }
+
+    /**
+     * Test seam: arm (or disarm with null) an observer fired once per frame
+     * {@see render()} paints — one per pane box.
+     */
+    public static function observeRendersForTesting(?\Closure $observer): void
+    {
+        self::$renderObserver = $observer;
     }
 
     public static function resetProfileCacheForTesting(): void

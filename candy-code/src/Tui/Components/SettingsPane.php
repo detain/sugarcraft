@@ -114,34 +114,51 @@ final class SettingsPane
      */
     public static function render(App $a, int $width, int $rows): string
     {
-        // Style::width() is the CONTENT width — the border and padding paint
-        // outside it — so the whole request is text budget.
-        $inner = max(1, $width);
+        return self::plan($a, $width, $rows)[1]();
+    }
+
+    /**
+     * {@see render()}: the rows the pane paints at $rows, counted without
+     * painting it, and the paint — a stacked side sizes each pane before it
+     * paints it once.
+     *
+     * @return array{0: int, 1: \Closure(): string}
+     */
+    public static function plan(App $a, int $width, int $rows): array
+    {
         $budget = max(1, $rows - self::CHROME_ROWS);
+        $settings = self::settings($a);
 
-        $theme = $a->theme();
-        $labelStyle = Style::new()->foreground($theme->shellMuted);
-        $valueStyle = Style::new()->foreground($theme->shellForeground);
+        // A label row and a value row per setting, then the footer.
+        return [PaneFrame::height(min($budget, 2 * count($settings) + 1)), static function () use ($a, $width, $budget, $settings): string {
+            // Style::width() is the CONTENT width — the border and padding paint
+            // outside it — so the whole request is text budget.
+            $inner = max(1, $width);
 
-        $lines = [];
-        foreach (self::settings($a) as [$label, $value]) {
-            $lines[] = $labelStyle->render(RowElide::text($label, $inner));
-            $lines[] = $valueStyle->render(str_repeat(' ', self::VALUE_INDENT) . Width::truncateMiddle(
-                PaneLabel::of($value),
-                max(1, $inner - self::VALUE_INDENT),
-            ));
-        }
-        $lines[] = $labelStyle->render(RowElide::text(Lang::t(self::FOOTER), $inner));
+            $theme = $a->theme();
+            $labelStyle = Style::new()->foreground($theme->shellMuted);
+            $valueStyle = Style::new()->foreground($theme->shellForeground);
 
-        $st = Style::new()
-            ->border(Border::rounded()->withTitle(' ' . ScreenReaderMode::paneIcon(Pane::Settings) . ' ' . Lang::t('tui.pane.title.settings') . ' '))
-            ->padding(0, 1)
-            ->width($width);
+            $lines = [];
+            foreach ($settings as [$label, $value]) {
+                $lines[] = $labelStyle->render(RowElide::text($label, $inner));
+                $lines[] = $valueStyle->render(str_repeat(' ', self::VALUE_INDENT) . Width::truncateMiddle(
+                    PaneLabel::of($value),
+                    max(1, $inner - self::VALUE_INDENT),
+                ));
+            }
+            $lines[] = $labelStyle->render(RowElide::text(Lang::t(self::FOOTER), $inner));
 
-        $st = $a->pane === Pane::Settings
-            ? $st->borderForeground($theme->shellPrimary)
-            : $st->borderForeground($theme->border);
+            $st = Style::new()
+                ->border(Border::rounded()->withTitle(' ' . ScreenReaderMode::paneIcon(Pane::Settings) . ' ' . Lang::t('tui.pane.title.settings') . ' '))
+                ->padding(0, 1)
+                ->width($width);
 
-        return PaneFrame::render($st, implode("\n", array_slice($lines, 0, $budget)), $theme->border);
+            $st = $a->pane === Pane::Settings
+                ? $st->borderForeground($theme->shellPrimary)
+                : $st->borderForeground($theme->border);
+
+            return PaneFrame::render($st, PaneFrame::body(array_slice($lines, 0, $budget)), $theme->border);
+        }];
     }
 }

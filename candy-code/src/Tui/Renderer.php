@@ -2863,11 +2863,12 @@ final class Renderer
      *     repeated until nobody is short or nothing is left.
      *
      * The total never exceeds the shares' total, so the side keeps the exact
-     * height the dock gave it. A pane whose natural height fits is painted
-     * once (the measurement IS its paint); only a pane cut short of its
-     * measured height is painted again, at its final size. Each pane reads
-     * its data once for both paints ({@see panePainter()}): for the panes
-     * that walk the transcript or the runs, that read is the cost.
+     * height the dock gave it. Every pane is painted once: a pane counts its
+     * rows without painting ({@see panePlanner()}), so it is sized from that
+     * count and painted at its final size — at the whole budget when it
+     * fits, so its paint is the one it measured. Each pane reads its data
+     * once for every height it is asked: for the panes that walk the
+     * transcript or the runs, that read is the cost.
      *
      * @param list<Pane> $panes
      * @param list<int>  $shares
@@ -2877,13 +2878,13 @@ final class Renderer
     private static function fitStack(App $a, array $panes, int $width, array $shares): array
     {
         $budget = max(1, array_sum($shares));
-        $painters = [];
-        $measured = [];
+        $planners = [];
+        $plans = [];
         $demand = [];
         foreach ($panes as $i => $pane) {
-            $painters[$i] = self::panePainter($a, $pane, $width, $budget);
-            $measured[$i] = $painters[$i]($budget);
-            $demand[$i] = min($budget, self::lineCount($measured[$i]));
+            $planners[$i] = self::panePlanner($a, $pane, $width, $budget);
+            $plans[$i] = $planners[$i]($budget);
+            $demand[$i] = min($budget, $plans[$i][0]);
         }
 
         $alloc = [];
@@ -2923,10 +2924,8 @@ final class Renderer
         }
 
         $blocks = [];
-        foreach ($panes as $i => $pane) {
-            $blocks[] = $alloc[$i] >= $demand[$i]
-                ? $measured[$i]
-                : $painters[$i]($alloc[$i]);
+        foreach ($panes as $i => $_) {
+            $blocks[] = ($alloc[$i] >= $demand[$i] ? $plans[$i] : $planners[$i]($alloc[$i]))[1]();
         }
 
         return $blocks;
@@ -3029,62 +3028,60 @@ final class Renderer
     }
 
     /**
-     * {@see renderPane()} at any height up to $maxRows, for a pane painted
-     * more than once in a frame: the panes whose data read is costly — the
-     * transcript walk of Tools, the runs of Agents, the measurement of
-     * Context — read it here once, and each paint only lays it out. The
-     * other panes read little and paint afresh.
+     * Each sidebar pane at any height up to $maxRows: how many rows it
+     * paints there, counted without painting, and its paint, which also
+     * records the keys of a keyed pane ({@see keyed()}). The panes whose
+     * data read is costly — the transcript walk of Tools and Files, the runs
+     * of Agents, the measurement of Context — read it here once for every
+     * height. A pane with no sidebar form paints nothing.
      *
-     * @return \Closure(int): string
+     * @return \Closure(int): array{0: int, 1: \Closure(): string}
      */
-    private static function panePainter(App $a, Pane $pane, int $width, int $maxRows): \Closure
+    private static function panePlanner(App $a, Pane $pane, int $width, int $maxRows): \Closure
     {
-        $layout = match ($pane) {
+        $planner = match ($pane) {
+            Pane::Files => FilesPane::prepare($a, $width, $maxRows),
             Pane::Tools => ToolsPane::prepare($a, $width, $maxRows),
+            Pane::Skills => static fn (int $rows): array => SkillsPane::plan($a, $width, $rows),
+            Pane::Settings => static fn (int $rows): array => SettingsPane::plan($a, $width, $rows),
             Pane::Agents => AgentsPane::prepare($a, $width),
+            Pane::Todo => static fn (int $rows): array => TodoPane::plan($a, $width, $rows),
+            Pane::Tasks => static fn (int $rows): array => TasksPane::plan($a, $width, $rows),
+            // Keyed like Tools and Agents: a click key per body row
+            // (category / toggle / dump) and no scroll slot, which keyed()
+            // reads as a zero maximum.
             Pane::Context => ContextPane::prepare($a, $width),
-            default => null,
-        };
-        if ($layout === null) {
-            return static fn (int $rows): string => self::renderPane($a, $pane, $width, $rows);
-        }
-
-        return static fn (int $rows): string => self::keyed($pane, $layout($rows));
-    }
-
-    /**
-     * Paint one sidebar pane at the given box size. The eight component
-     * renderers share this signature; anything else has no sidebar form and
-     * paints nothing.
-     */
-    private static function renderPane(App $a, Pane $pane, int $width, int $rows): string
-    {
-        unset(self::$paneRowKeys[$pane->value], self::$paneScrollMax[$pane->value], self::$paneBlockRows[$pane->value]);
-
-        return match ($pane) {
-            Pane::Files => FilesPane::render($a, $width, $rows),
-            Pane::Tools => self::keyed($pane, ToolsPane::layout($a, $width, $rows)),
-            Pane::Skills => SkillsPane::render($a, $width, $rows),
-            Pane::Settings => SettingsPane::render($a, $width, $rows),
-            Pane::Agents => self::keyed($pane, AgentsPane::layout($a, $width, $rows)),
-            Pane::Todo => TodoPane::render($a, $width, $rows),
-            Pane::Tasks => TasksPane::render($a, $width, $rows),
-            // P-CTX.e: keyed like Tools and Agents — the layout hands back a
-            // click key per body row (category / toggle / dump) and no scroll
-            // slot, which keyed() already reads as a zero maximum.
-            Pane::Context => self::keyed($pane, ContextPane::layout($a, $width, $rows)),
-            // P-TABS.g: keyed like Context — the deck projection becomes a
-            // WindowList row-for-row, one `siderow:sessions:` key per row
-            // (session tab, agent child, the `+` opener), dispatched by
+            // Keyed like Context: the deck projection becomes a WindowList
+            // row-for-row, one `siderow:sessions:` key per row (session tab,
+            // agent child, the `+` opener), dispatched by
             // App::dispatchSessionsRow().
-            Pane::Sessions => self::keyed($pane, SessionsPane::layout(
+            Pane::Sessions => static fn (int $rows): array => SessionsPane::plan(
                 $a->windowList() ?? WindowList::empty(),
                 $a->theme(),
                 $width,
                 $rows,
-            )),
-            default => '',
+            ),
+            default => static fn (int $rows): array => [self::lineCount(''), static fn (): string => ''],
         };
+
+        return static function (int $rows) use ($planner, $pane): array {
+            [$height, $paint] = $planner($rows);
+
+            return [$height, static function () use ($paint, $pane): string {
+                unset(self::$paneRowKeys[$pane->value], self::$paneScrollMax[$pane->value], self::$paneBlockRows[$pane->value]);
+                $painted = $paint();
+
+                return is_array($painted) ? self::keyed($pane, $painted) : $painted;
+            }];
+        };
+    }
+
+    /**
+     * Paint one sidebar pane at the given box size.
+     */
+    private static function renderPane(App $a, Pane $pane, int $width, int $rows): string
+    {
+        return self::panePlanner($a, $pane, $width, $rows)($rows)[1]();
     }
 
     /**

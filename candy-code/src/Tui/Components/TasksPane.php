@@ -31,39 +31,51 @@ final class TasksPane
 
     public static function render(App $a, int $width, int $rows): string
     {
-        $theme = $a->theme();
+        return self::plan($a, $width, $rows)[1]();
+    }
+
+    /**
+     * {@see render()}: the rows the pane paints at $rows, counted without
+     * painting it, and the paint — a stacked side sizes each pane before it
+     * paints it once.
+     *
+     * @return array{0: int, 1: \Closure(): string}
+     */
+    public static function plan(App $a, int $width, int $rows): array
+    {
         $budget = max(1, $rows - self::CHROME_ROWS);
-        // Style::width() is the CONTENT width — the border and padding paint
-        // outside it — so the whole request is text budget.
-        $labelWidth = max(1, $width);
-
         $lines = self::lines($a);
-        $title = ' ' . ScreenReaderMode::paneIcon(Pane::Tasks) . ' ' . Lang::t('tui.pane.title.tasks') . ' ';
-
-        if ($lines === []) {
-            $body = Style::new()->foreground($theme->shellMuted)->render(RowElide::text(Lang::t('host.tasks.none'), $labelWidth));
-        } else {
-            $shown = \array_slice($lines, 0, $budget);
-            if (\count($lines) > $budget && $budget > 1) {
-                $shown = \array_slice($lines, 0, $budget - 1);
-                $shown[] = Lang::t('tui.pane.more_below', ['count' => (string) (\count($lines) - \count($shown))]);
-            }
-            $body = implode("\n", array_map(
-                static fn (string $line): string => self::styled($line, $theme, $labelWidth),
-                $shown,
-            ));
+        $shown = \array_slice($lines, 0, $budget);
+        if (\count($lines) > $budget && $budget > 1) {
+            $shown = \array_slice($lines, 0, $budget - 1);
+            $shown[] = Lang::t('tui.pane.more_below', ['count' => (string) (\count($lines) - \count($shown))]);
         }
 
-        $st = Style::new()
-            ->border(Border::rounded()->withTitle($title))
-            ->padding(0, 1)
-            ->width($width);
+        return [PaneFrame::height(\count($shown)), static function () use ($a, $width, $shown): string {
+            $theme = $a->theme();
+            // Style::width() is the CONTENT width — the border and padding paint
+            // outside it — so the whole request is text budget.
+            $labelWidth = max(1, $width);
+            $title = ' ' . ScreenReaderMode::paneIcon(Pane::Tasks) . ' ' . Lang::t('tui.pane.title.tasks') . ' ';
 
-        $st = $a->pane === Pane::Tasks
-            ? $st->borderForeground($theme->shellPrimary)
-            : $st->borderForeground($theme->border);
+            $body = $shown === []
+                ? Style::new()->foreground($theme->shellMuted)->render(RowElide::text(Lang::t('host.tasks.none'), $labelWidth))
+                : PaneFrame::body(array_map(
+                    static fn (string $line): string => self::styled($line, $theme, $labelWidth),
+                    $shown,
+                ));
 
-        return PaneFrame::render($st, $body, $theme->border);
+            $st = Style::new()
+                ->border(Border::rounded()->withTitle($title))
+                ->padding(0, 1)
+                ->width($width);
+
+            $st = $a->pane === Pane::Tasks
+                ? $st->borderForeground($theme->shellPrimary)
+                : $st->borderForeground($theme->border);
+
+            return PaneFrame::render($st, $body, $theme->border);
+        }];
     }
 
     /**

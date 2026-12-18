@@ -418,14 +418,15 @@ final class PaneDataWiringTest extends TestCase
     }
 
     /**
-     * A stacked side measures each pane at the whole stack's height and
-     * paints it again at its share. {@see ToolsPane::prepare()} walks once
-     * for both, so its paint at every height up to the measured one must be
-     * the pane {@see ToolsPane::layout()} paints at that height — across a
-     * scroll offset, a run's calls tied with and interleaved among the
-     * session's, out-of-order timestamps, pending and expanded rows.
+     * A stacked side sizes each pane from its rows at the whole stack's
+     * height and paints it once, at its share. {@see ToolsPane::prepare()}
+     * walks once for every height, so its paint at each height up to the
+     * stack's must be the pane {@see ToolsPane::layout()} paints at that
+     * height, and the rows it counts must be the rows that paint has —
+     * across a scroll offset, a run's calls tied with and interleaved among
+     * the session's, out-of-order timestamps, pending and expanded rows.
      *
-     * @testdox ToolsPane::prepare() paints every height exactly as layout() does
+     * @testdox ToolsPane::prepare() counts and paints every height exactly as layout() does
      */
     public function testToolsPanePrepareMatchesLayoutAtEveryHeight(): void
     {
@@ -450,9 +451,62 @@ final class PaneDataWiringTest extends TestCase
 
         foreach ([0, 3, 50] as $scroll) {
             $app = $base->withPaneScroll(ToolsPane::SCROLL_ID, $scroll);
-            $paint = ToolsPane::prepare($app, 40, 30);
+            $plan = ToolsPane::prepare($app, 40, 30);
             for ($rows = 1; $rows <= 34; $rows++) {
-                $this->assertSame(ToolsPane::layout($app, 40, $rows), $paint($rows), "scroll {$scroll}, {$rows} rows");
+                [$height, $paint] = $plan($rows);
+                $layout = ToolsPane::layout($app, 40, $rows);
+                $this->assertSame($layout, $paint(), "scroll {$scroll}, {$rows} rows");
+                $this->assertSame(substr_count($layout[0], "\n") + 1, $height, "scroll {$scroll}, {$rows} rows counted");
+            }
+        }
+    }
+
+    /**
+     * A stacked side sizes every pane from the rows it counts and then
+     * paints it once, so for every pane, at every height, the count must be
+     * the rows its paint has, and the paint must be the pane's own lone
+     * paint — with a line break inside a row (a todo, a skill name) among
+     * the data.
+     *
+     * @testdox Every sidebar pane counts exactly the rows it paints, at every height
+     */
+    public function testEveryPaneCountsTheRowsItPaints(): void
+    {
+        $todos = \SugarCraft\Code\Todo\TodoList::new(
+            \SugarCraft\Code\Todo\TodoItem::new('Write the parser', \SugarCraft\Code\Todo\TodoStatus::Completed),
+            \SugarCraft\Code\Todo\TodoItem::new("Wire the\npane", \SugarCraft\Code\Todo\TodoStatus::InProgress),
+            \SugarCraft\Code\Todo\TodoItem::new('Update the docs'),
+            \SugarCraft\Code\Todo\TodoItem::new('Ship it'),
+        );
+        $history = [
+            Message::assistant('')->withToolResults([ToolResult::ok(\SugarCraft\Code\Tools\BuiltIn\Todo::NAME, \SugarCraft\Code\Tools\BuiltIn\Todo::UPDATED . "\n\n" . $todos->render(), 't1')]),
+        ];
+        for ($i = 0; $i < 12; $i++) {
+            $history[] = $this->callMessage(['file_path' => "/src/f{$i}.php"]);
+            $history[] = Message::assistant('x')->withToolResults([ToolResult::ok('Read', "one\ntwo\nthree", 'c' . $i)]);
+        }
+        $manager = new \SugarCraft\Code\Agents\AgentManager($this->provider, new SkillRegistry());
+        $manager->register(\SugarCraft\Code\Tests\Support\RosterAgent::named('reviewer')->withActive(false));
+        for ($i = 0; $i < 6; $i++) {
+            $manager->projectRemoteSubAgent(new \SugarCraft\Code\Events\SubAgentActivity('started', 'r' . $i, 'reviewer', 'Audit ' . $i, 1, ''));
+        }
+        $registry = new SkillRegistry();
+        $registry->register(['on-disk' => $this->skill('on-disk', SkillSource::Native)]);
+        $app = App::new($this->provider, 'test-model')
+            ->withChat((new Chat($history, agentManager: $manager))->toggleToolOutput('c11')->toggleToolOutput('c9'))
+            ->withAvailableSkills($registry)
+            ->withEnabledSkills(['plain', "two\nlines", 'three'])
+            ->toggleAgentExpanded('r5');
+
+        $planner = new \ReflectionMethod(Renderer::class, 'panePlanner');
+        $lone = new \ReflectionMethod(Renderer::class, 'renderPane');
+        foreach ([Pane::Files, Pane::Tools, Pane::Skills, Pane::Settings, Pane::Agents, Pane::Todo, Pane::Tasks, Pane::Context, Pane::Sessions] as $pane) {
+            $plan = $planner->invoke(null, $app, $pane, 30, 24);
+            for ($rows = 1; $rows <= 26; $rows++) {
+                [$height, $paint] = $plan($rows);
+                $painted = $paint();
+                $this->assertSame(substr_count($painted, "\n") + 1, $height, "{$pane->value} at {$rows} rows");
+                $this->assertSame($lone->invoke(null, $app, $pane, 30, $rows), $painted, "{$pane->value} at {$rows} rows");
             }
         }
     }
