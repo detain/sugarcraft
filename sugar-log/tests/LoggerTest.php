@@ -766,6 +766,60 @@ final class LoggerTest extends TestCase
     }
 
     // -------------------------------------------------------------------------
+    // withStyles - clone form of the styling knob [sugar-log-070]
+    // -------------------------------------------------------------------------
+
+    public function testWithStylesReturnsChildWithRewiredFormatterLeavingParentUntouched(): void
+    {
+        $log = $this->logger();
+        $parentStyles = $log->styles();
+        // A fresh independent instance — Styles::shared() is what the logger
+        // already rides, and mutating it would repaint every other logger.
+        $newStyles = new \SugarCraft\Log\Styles();
+
+        $child = $log->withStyles($newStyles);
+
+        $this->assertNotSame($log, $child, 'withStyles must build a child, not restyle in place');
+        $this->assertSame($newStyles, $child->styles());
+
+        // The child's wired TextFormatter must carry the object passed in;
+        // dropping the reseed would silently dead-end the knob — the same
+        // failure the setStyles pin above guards.
+        $childFormatter = (new \ReflectionProperty(Logger::class, 'formatter'))->getValue($child);
+        $this->assertInstanceOf(TextFormatter::class, $childFormatter);
+        $this->assertSame(
+            $newStyles,
+            (new \ReflectionProperty(TextFormatter::class, 'styles'))->getValue($childFormatter),
+            'the child formatter must carry the object passed to withStyles',
+        );
+
+        // Clone-form semantics: the parent is untouched — both the styles
+        // property and the wired formatter still hold the original object.
+        $this->assertSame($parentStyles, $log->styles(), 'the parent styles object must be untouched');
+        $parentFormatter = (new \ReflectionProperty(Logger::class, 'formatter'))->getValue($log);
+        $this->assertSame(
+            $parentStyles,
+            (new \ReflectionProperty(TextFormatter::class, 'styles'))->getValue($parentFormatter),
+            'the parent formatter must still carry its own styles object',
+        );
+    }
+
+    public function testWithStylesCarriesStylesAndLeavesNonTextFormatterUntouched(): void
+    {
+        $json = $this->logger()->withFormatter(new JsonFormatter());
+        $newStyles = new \SugarCraft\Log\Styles();
+
+        $child = $json->withStyles($newStyles);
+
+        // Json carries no styles of its own, so the formatter object is the
+        // same instance on parent and child; the Logger-side value is
+        // retained and flows into any TextFormatter adopted later through
+        // the re-seed seam.
+        $this->assertSame($newStyles, $child->styles());
+        $this->assertSame($json->formatter(), $child->formatter());
+    }
+
+    // -------------------------------------------------------------------------
     // withPartsOrder - text formatter part ordering
     // -------------------------------------------------------------------------
 

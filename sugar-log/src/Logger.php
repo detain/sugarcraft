@@ -759,6 +759,32 @@ final class Logger
     }
 
     /**
+     * Child logger rendering its text line with $styles [sugar-log-070].
+     *
+     * The clone form of the styling knob, born in the sanctioned mutate()
+     * shape: a live TextFormatter is rewired through the formatter's own
+     * immutable wither, exactly as {@see setStyles()} does in place, so the
+     * child carries the new styles and THIS logger is left untouched.
+     * Non-text formatters (Json, Logfmt) carry no styles and stay as they
+     * are; the Logger-side value is retained either way and flows into any
+     * TextFormatter adopted later through the re-seed seam.
+     *
+     * setStyles() stays for process-knob use: recoloring a logger already
+     * handed out by reference, or riding the shared singleton
+     * ({@see Styles::shared()}) — see {@see styles()} for the snapshot
+     * contract. To restyle a child instead, use this wither.
+     */
+    public function withStyles(Styles $styles): self
+    {
+        $changes = ['styles' => $styles];
+        if ($this->formatter instanceof TextFormatter) {
+            $changes['formatter'] = $this->formatter->withStyles($styles);
+        }
+
+        return $this->mutate($changes);
+    }
+
+    /**
      * The formatter currently rendering records. A bare `TextFormatter`
      * handed to the constructor or withFormatter() comes back re-seeded with
      * this logger's caller/timestamp/time-format state (SL-14 adopt seam),
@@ -839,6 +865,12 @@ final class Logger
         $this->rotation = $rotation;
     }
 
+    /**
+     * Restyle this logger in place. The process-knob spelling: it repaints a
+     * logger already handed out by reference, and is how the shared
+     * singleton ({@see Styles::shared()}) is ridden — see {@see styles()}
+     * for the snapshot contract. {@see withStyles()} is the clone form.
+     */
     public function setStyles(Styles $styles): void
     {
         $this->styles = $styles;

@@ -234,6 +234,7 @@
 <tr><td><code>withOutput(mixed $stream): self</code></td><td>Create a child logger with a different main output stream (the error stream, if any, is kept).</td></tr>
 <tr><td><code>withErrorStream(mixed $stream, ?Level $errorStreamAt = null): self</code></td><td>Create a child logger routing severe records to a second stream.</td></tr>
 <tr><td><code>styles(): Styles</code></td><td>Styles object for text-formatter styling.</td></tr>
+<tr><td><code>withStyles(Styles $styles): self</code></td><td>Child logger rendering its text line with $styles [sugar-log-070].</td></tr>
 <tr><td><code>formatter(): Formatter</code></td><td>The formatter currently rendering records. A bare <code>TextFormatter</code> handed to the constructor or withFormatter() comes back re-seeded with this logger&#039;s caller/timestamp/time-format state (SL-14 adopt seam), so the returned object is the one actually on the write path.</td></tr>
 <tr><td><code>level(): Level</code></td><td>Minimum level this logger writes. Named for the constructor parameter (<code>level:</code>), not <code>withMinLevel()</code> — the ctor noun is the source of truth.</td></tr>
 <tr><td><code>prefix(): ?string</code></td><td>Prefix string, or null when none is set.</td></tr>
@@ -241,7 +242,7 @@
 <tr><td><code>rotation(): ?Rotator</code></td><td>The rotation policy in force, or null when this logger never rotates.</td></tr>
 <tr><td><code>withRotation(Rotator $rotation): self</code></td><td>Create a child logger carrying a rotation policy (SL-ROT-1).</td></tr>
 <tr><td><code>setRotation(Rotator $rotation): void</code></td><td>Install a rotation policy in-place. withRotation() for the semantics.</td></tr>
-<tr><td><code>setStyles(Styles $styles): void</code></td><td></td></tr>
+<tr><td><code>setStyles(Styles $styles): void</code></td><td>Restyle this logger in place. The process-knob spelling: it repaints a logger already handed out by reference, and is how the shared singleton (Styles::shared()) is ridden — see styles() for the snapshot contract. withStyles() is the clone form.</td></tr>
 </tbody>
 </table>
 <h4 id="api-sugarcraft-log-panicformatter"><code>PanicFormatter</code> <small>final class</small></h4>
