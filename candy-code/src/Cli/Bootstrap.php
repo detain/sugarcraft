@@ -992,17 +992,9 @@ final class Bootstrap
     private static array $projectTierRefusals = [];
 
     /**
-     * The tiers a launch never CONSTRUCTED at all — as distinct from
-     * {@see $projectTierRefusals}, which is about a configured directory
-     * that was refused after construction. A skip has no path to name (the
-     * root that would have held it resolved to null), so the key is the
-     * TIER and the value the reason — the subject a not-found refusal used
-     * to omit entirely: a project workflow invisible because the tier was
-     * never built, and the message naming only the directories that were.
-     * Recorded (and UNSET when a later construction builds the tier) by
-     * {@see workflowRegistry()}, reset per launch beside
-     * {@see $projectTierRefusals} in {@see workspace()}.
-     *
+     * Tiers a launch never CONSTRUCTED (no root resolved), vs. directories
+     * built then refused — see {@see $projectTierRefusals}. Recorded by
+     * {@see workflowRegistry()}, reset per launch in {@see workspace()}.
      * @var array<string, string> tier name => why it was never constructed
      */
     private static array $workflowTierSkips = [];
@@ -1794,9 +1786,7 @@ final class Bootstrap
         // stays true across launches, while "these are the directories refused"
         // is a fact about the launch being built.
         self::$projectTierRefusals = [];
-        // The skip map is the same kind of launch-fact — which tiers THIS
-        // root built — and rides the same reset for the same reason.
-        self::$workflowTierSkips = [];
+        self::$workflowTierSkips = []; // same launch-fact, same reset as the refusals above
 
         // Reset HERE, for {@see $projectTierRefusals}'s reason and in the same
         // breath: what the transcript being built has to carry is a fact about
@@ -2220,13 +2210,9 @@ final class Bootstrap
         // engine's `environmentRoot` below stays the launch directory.
         $configRoot = self::configRoot($root);
 
-        // A null root does not mean "the project has no workflows" — it
-        // means the tier was never constructed at all, an entirely different
-        // fact than a directory refused for being hostile. Both are
-        // launch-scoped; the unset is what stops a stale skip from an
-        // earlier null-root build riding a later root-bound one.
+        // A null root means the tier was never built; the unset keeps a stale skip off a later root-bound build.
         if ($configRoot === null) {
-            self::$workflowTierSkips['project'] = 'no project root was resolved for this launch, so the .candy-code/workflows tier was never constructed';
+            self::$workflowTierSkips['project'] = 'no project root was resolved, so the .candy-code/workflows tier was never constructed';
         } else {
             unset(self::$workflowTierSkips['project']);
         }
@@ -2491,14 +2477,9 @@ final class Bootstrap
     }
 
     /**
-     * The tiers this launch never constructed, keyed by tier name. The
-     * companion of {@see projectTierRefusals()} — refusals are about a
-     * directory that existed and was declined, skips about one that was
-     * never built because no root resolved. The `workflow` verbs read both
-     * when a name is not found, so the answer names every tier the user
-     * could reasonably have expected to be searched — and says why when
-     * one was not.
-     *
+     * The tiers this launch never constructed, keyed by tier name; the
+     * companion of {@see projectTierRefusals()}, read by the `workflow`
+     * verbs so a not-found answer names every tier the user expected.
      * @return array<string, string> tier name => why it was never constructed
      */
     public static function workflowTierSkips(): array
