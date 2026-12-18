@@ -629,4 +629,68 @@ final class PaneDataWiringTest extends TestCase
             source: $source,
         );
     }
+
+    /**
+     * @testdox A collapsed row never builds its detail; expanding one row builds it exactly once
+     *
+     * The detail is handed to the layout as a deferred build so a row the
+     * reader never opened costs nothing. The scan observer is the pin:
+     * building a detail walks that row's output once, so the count says
+     * which rows were built.
+     */
+    public function testCollapsedRowsNeverBuildTheirDetail(): void
+    {
+        $chat = new Chat([
+            Message::assistant('ran')->withToolResults([ToolResult::ok('Bash', str_repeat("line\n", 200), 'c1')]),
+            Message::assistant('read')->withToolResults([ToolResult::ok('Read', 'contents of the file', 'c2')]),
+        ]);
+        $app = App::new($this->provider, 'test-model')->withPane(Pane::Tools)->withChat($chat);
+
+        $builds = 0;
+        ToolsPane::observeOutputScansForTesting(static function () use (&$builds): void {
+            $builds++;
+        });
+        try {
+            $plain = \SugarCraft\Core\Util\Ansi::strip(ToolsPane::render($app, 40, 20));
+            $this->assertSame(0, $builds, 'a collapsed row builds no detail');
+            $this->assertStringContainsString('Bash', $plain, 'the collapsed row still paints its label');
+            $this->assertStringContainsString('Read', $plain);
+
+            $opened = $chat->toggleToolOutput('c1');
+            $expanded = App::new($this->provider, 'test-model')->withPane(Pane::Tools)->withChat($opened);
+            ToolsPane::render($expanded, 40, 20);
+            $this->assertSame(1, $builds, 'one expanded row builds its detail exactly once');
+        } finally {
+            ToolsPane::observeOutputScansForTesting(null);
+        }
+    }
+
+    /**
+     * @testdox An expanded row scans its output once across frames, not once per frame
+     *
+     * The pane lays out twice in a stacked frame and repaints on every
+     * tick; re-walking a megabyte of output for the line count each time
+     * made an open row the most expensive thing on the screen.
+     */
+    public function testAnExpandedRowScansItsOutputOnceAcrossFrames(): void
+    {
+        $chat = (new Chat([
+            Message::assistant('ran')->withToolResults([ToolResult::ok('Bash', str_repeat("line\n", 5000), 'c1')]),
+        ]))->toggleToolOutput('c1');
+        $app = App::new($this->provider, 'test-model')->withPane(Pane::Tools)->withChat($chat);
+
+        $scans = 0;
+        ToolsPane::observeOutputScansForTesting(static function () use (&$scans): void {
+            $scans++;
+        });
+        try {
+            $first = ToolsPane::render($app, 40, 20);
+            $second = ToolsPane::render($app, 40, 20);
+        } finally {
+            ToolsPane::observeOutputScansForTesting(null);
+        }
+
+        $this->assertSame(1, $scans, 'the second frame rides the head memo');
+        $this->assertSame($first, $second, 'the memo paints the same bytes');
+    }
 }

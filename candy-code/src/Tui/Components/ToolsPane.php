@@ -55,6 +55,17 @@ final class ToolsPane
     /** @var array<string, string> {@see clip()}'s rows, by width and text */
     private static array $clipped = [];
 
+    /**
+     * The output head of a call, kept across frames by the result that
+     * carries it: an expanded row would otherwise rescan its whole output
+     * every frame — the line walk plus the count of everything after it,
+     * megabytes per keystroke.
+     */
+    private static ?\WeakMap $headMemo = null;
+
+    /** Test seam — fired once per real output scan, never on a memo hit. */
+    private static ?\Closure $scanObserver = null;
+
     public static function render(App $a, int $width, int $rows): string
     {
         return self::layout($a, $width, $rows)[0];
@@ -174,9 +185,10 @@ final class ToolsPane
      * reading them for rows that paint no detail cost most of a frame.
      *
      * @param array<string, mixed> $arguments
+     * @param ToolResult|null $carrier The result whose identity keys the output head's memo
      * @return list<string>
      */
-    private static function detail(array $arguments, string $output, int $cells): array
+    private static function detail(array $arguments, string $output, int $cells, ?ToolResult $carrier = null): array
     {
         $lines = [];
         foreach (array_slice($arguments, 0, self::DETAIL_ARGUMENTS, true) as $name => $value) {
@@ -187,7 +199,7 @@ final class ToolsPane
             $lines[] = PaneLabel::head((string) $name, $cells) . ': ' . PaneLabel::head($shown, $cells);
         }
 
-        [$head, $more] = self::outputHead(str_replace("\r", '', $output));
+        [$head, $more] = self::outputHead($output, $carrier);
         foreach ($head as $line) {
             $lines[] = '│ ' . PaneLabel::head($line, $cells);
         }
@@ -201,12 +213,26 @@ final class ToolsPane
     /**
      * The first {@see DETAIL_OUTPUT_LINES} non-blank lines of $output, and
      * how many non-blank lines follow them — without splitting the whole
-     * output into an array of lines.
+     * output into an array of lines. Kept across frames under
+     * {@see $headMemo} while the call's result object is known; a fresh
+     * result — or a pending row, which has none — is walked.
      *
      * @return array{0: list<string>, 1: int}
      */
-    private static function outputHead(string $output): array
+    private static function outputHead(string $raw, ?ToolResult $carrier): array
     {
+        if ($carrier !== null) {
+            self::$headMemo ??= new \WeakMap();
+            if (isset(self::$headMemo[$carrier])) {
+                return self::$headMemo[$carrier];
+            }
+        }
+
+        if (self::$scanObserver !== null) {
+            (self::$scanObserver)();
+        }
+
+        $output = str_replace("\r", '', $raw);
         $head = [];
         $at = 0;
         $length = strlen($output);
@@ -217,26 +243,37 @@ final class ToolsPane
                 $head[] = $line;
             }
             if ($end === false) {
-                return [$head, 0];
+                $result = [$head, 0];
+                if ($carrier !== null) {
+                    self::$headMemo[$carrier] = $result;
+                }
+
+                return $result;
             }
             $at = $end + 1;
         }
 
         // trim()'s blank set, less the line break that ends a line.
-        $more = preg_match_all('/^[ \t\x00\x0B]*[^ \t\x00\x0B\n]/m', substr($output, $at));
+        $rest = substr($output, $at);
+        $count = $rest === '' ? 0 : (preg_match_all('/^[ \t\x00\x0B]*[^ \t\x00\x0B\n]/m', $rest) ?: 0);
+        $result = [$head, $count];
+        if ($carrier !== null) {
+            self::$headMemo[$carrier] = $result;
+        }
 
-        return [$head, $more === false ? 0 : $more];
+        return $result;
     }
 
     /**
      * {@see detail()} for a row, built only when the pane paints it open.
      *
      * @param array<string, mixed> $arguments
+     * @param ToolResult|null $carrier The result whose identity keys the output head's memo; a pending row has none
      * @return \Closure(int): list<string>
      */
-    private static function deferredDetail(array $arguments, string $output): \Closure
+    private static function deferredDetail(array $arguments, string $output, ?ToolResult $carrier = null): \Closure
     {
-        return static fn (int $cells): array => self::detail($arguments, $output, $cells);
+        return static fn (int $cells): array => self::detail($arguments, $output, $cells, $carrier);
     }
 
     /**
@@ -252,7 +289,7 @@ final class ToolsPane
      * Labels are flattened only as far as a row of $cells can show
      * ({@see PaneLabel::head()}).
      *
-     * @return list<array{0: string, 1: \SugarCraft\Core\Util\Color, 2: ?string, 3: \Closure(int): list<string>}> [label, colour, click key, expanded detail]
+     * @return list<array{0: string, 1: \SugarCraft\Core\Util\Color, 2: ?string, 3: \Closure(int): list<string>}> [label, color, click key, expanded detail]
      */
     private static function recentCalls(App $a, int $budget, Theme $theme, int $cells): array
     {
@@ -283,6 +320,17 @@ final class ToolsPane
     public static function hasCalls(App $a): bool
     {
         return self::recentCalls($a, 1, Theme::dark(), 1) !== [];
+    }
+
+    /**
+     * Test seam: arm (or disarm with null) an observer fired once per real
+     * output walk — every detail() build performs exactly one, so the count
+     * tells a test which rows had their detail built, and a memo hit tells
+     * it which did not.
+     */
+    public static function observeOutputScansForTesting(?\Closure $observer): void
+    {
+        self::$scanObserver = $observer;
     }
 
     /**
@@ -320,7 +368,7 @@ final class ToolsPane
                 }
                 $name = self::label($result, $cells);
                 $key = $result->id ?? $result->name;
-                $detail = self::deferredDetail($result->arguments, $result->isError() ? (string) $result->error : $result->result);
+                $detail = self::deferredDetail($result->arguments, $result->isError() ? (string) $result->error : $result->result, $result);
                 $entries[] = $result->isError()
                     ? ['✖ ' . $name . ' — ' . PaneLabel::head((string) $result->error, $cells), $theme->shellError, $message->createdAt, 0, $key, $detail]
                     : ['✔ ' . $name, $theme->shellSuccess, $message->createdAt, 0, $key, $detail];
