@@ -215,6 +215,76 @@ final class WorkflowSubcommandTest extends TestCase
         self::assertStringContainsString('nope-not-here', (string) ($result['refusal'] ?? ''));
     }
 
+    /**
+     * The project tier is consulted WITHOUT --root: a checkout the user is
+     * standing in carries `.candy-code/workflows/demo.yaml`, HOME's user
+     * tier is empty, and nothing names a root. The verb must resolve the
+     * working directory as its project root (the way every other entry
+     * point does) and find the workflow there. Before the root fallback the
+     * null travelled through to `configRoot`, the project tier was never
+     * constructed, and this same leg refused with a not-found naming only
+     * the user directory.
+     */
+    public function testAProjectTierWorkflowIsFoundWithoutRoot(): void
+    {
+        self::boundWorkflowVerbAlarm();
+        $project = $this->home . '/proj';
+        if (!\is_dir($project) && !\mkdir($project . '/.candy-code/workflows', 0700, true)) {
+            self::fail('could not create the temp project dir');
+        }
+        // The workflow lives ONLY in the project tier; the user tier (the
+        // temp HOME's .candy-code/workflows) stays empty.
+        self::writeWorkflowVerbDemoFile($project);
+        self::startWorkflowVerbStub($this->home);
+
+        [$code, $out, $err] = self::runWorkflowVerbChild(
+            $this->home,
+            ['workflow', 'run', 'demo', '--format', 'json'],
+            null,
+            $project,
+        );
+
+        self::assertSame(0, $code, 'the project-tier workflow must run from the cwd alone; stderr was: ' . $err);
+        $result = self::decodeSingleWorkflowVerbDocument($out)['result'] ?? null;
+        self::assertSame('completed', $result['status'] ?? null, 'the found run must complete against the stub');
+    }
+
+    /**
+     * The companion honesty leg: when a name matches nothing, the refusal
+     * lists EVERY tier the launch actually constructed — the project
+     * directory it resolved from the cwd AND the user directory. Neither
+     * tier is allowed to vanish from the message the user reads.
+     */
+    public function testNotFoundRefusalNamesEveryConstructedTier(): void
+    {
+        self::boundWorkflowVerbAlarm();
+        $project = $this->home . '/proj-empty';
+        if (!\is_dir($project) && !\mkdir($project . '/.candy-code/workflows', 0700, true)) {
+            self::fail('could not create the temp project dir');
+        }
+
+        // No stub: nothing must dispatch; the refusal is the load failure.
+        [$code, $out, $err] = self::runWorkflowVerbChild(
+            $this->home,
+            ['workflow', 'run', 'nothing-here', '--format', 'json'],
+            null,
+            $project,
+        );
+
+        self::assertSame(1, $code, 'stderr: ' . $err);
+        $refusal = (string) (self::decodeSingleWorkflowVerbDocument($out)['result']['refusal'] ?? '');
+        self::assertStringContainsString(
+            $project . '/.candy-code/workflows',
+            $refusal,
+            'the project tier the cwd resolved must be named in the not-found refusal',
+        );
+        self::assertStringContainsString(
+            $this->home . '/.candy-code/workflows',
+            $refusal,
+            'the user tier stays named too — construction never swallows a tier',
+        );
+    }
+
     public function testStatusWithoutAnyRecordIsRefusedHonestly(): void
     {
         self::boundWorkflowVerbAlarm();
@@ -780,10 +850,15 @@ PHP;
      * mid-flight when the signal lands.
      *
      * @param list<string> $argv
+     * @param ?string $cwd the working directory to launch in (default: the
+     *        lib dir — where the launch has no project of its own); passing a
+     *        temp project dir is what pins the CLI's root fallback, because
+     *        the child then runs WITHOUT --root exactly like a human in a
+     *        checkout.
      *
      * @return array{0:int, 1:string, 2:string} exit code, stdout, stderr
      */
-    private static function runWorkflowVerbChild(string $home, array $argv, ?string $signalAfterMarker = null): array
+    private static function runWorkflowVerbChild(string $home, array $argv, ?string $signalAfterMarker = null, ?string $cwd = null): array
     {
         $binary = \dirname(__DIR__, 2) . '/bin/candy-code';
         \assert(\is_file($binary), 'bin/candy-code must exist beside the tests');
@@ -801,7 +876,7 @@ PHP;
             [\PHP_BINARY, ...ChildOpcache::iniArgs(), $binary, ...$argv],
             [0 => ['pipe', 'r'], 1 => ['pipe', 'w'], 2 => ['pipe', 'w']],
             $pipes,
-            \dirname(__DIR__, 2),
+            $cwd ?? \dirname(__DIR__, 2),
             $env,
         );
         if (!\is_resource($process)) {
