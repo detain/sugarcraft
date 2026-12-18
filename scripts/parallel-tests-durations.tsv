@@ -1210,6 +1210,7 @@ candy-code/tests/Cli/NonInteractiveTest.php	0.069	25
 candy-code/tests/Tools/BuiltIn/EditFailureHintsTest.php	0.069	10
 candy-code/tests/Config/FactoryNamingDriftTest.php	0.069	3
 candy-code/tests/Tui/McpPanelTest.php	0.069	22
+candy-code/tests/Hooks/PolicyScopeAttributionTest.php	0.069	5
 candy-code/tests/Tui/Components/ContextPaneTest.php	0.068	10
 candy-code/tests/Config/ReadmeSettingsTierClaimTest.php	0.068	6
 candy-code/tests/Skills/TruncatesOutputNudgeMarginDocTest.php	0.068	4

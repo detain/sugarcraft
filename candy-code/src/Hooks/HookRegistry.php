@@ -548,6 +548,8 @@ final class HookRegistry
         // that asked about the proposal and was then satisfied by a rewrite
         // still asked a question no memo has answered.
         $askers = [];
+        $forced = [];
+        $scopes = [];
 
         // The model-visible `additionalContext` accumulated ACROSS passes, so a
         // plain permitting result on an early pass (which files no proposal)
@@ -566,6 +568,8 @@ final class HookRegistry
                 $spend,
                 $armedAt,
                 $askers,
+                $forced,
+                $scopes,
                 $failClosedOnThrow,
             );
 
@@ -651,7 +655,8 @@ final class HookRegistry
                 // a user hook's.
                 return HookResult::ask($blocking->message, $modified?->modifiedInput, $additional)
                     ->withAskedBy($askers)
-                    ->withAskEveryTime($blocking->askEveryTime);
+                    ->withAskEveryTime($forced === [] ? null : $forced[0])
+                    ->withPolicyScope($scopes === [] ? null : $scopes[0]);
             }
 
             // ALLOW, settled against the arguments in $context. A permitting
@@ -910,6 +915,20 @@ final class HookRegistry
      *        ASK (every one, not only the first — the first is the question
      *        put, but each is a question a remembered approval must not
      *        silently answer; see {@see HookResult::$askedBy}).
+     * @param list<string> $forced BY REFERENCE, accumulated across passes by
+     *        {@see executeHooks()}: the reason of every asking result that
+     *        carried one. ANY asker forcing makes the settled question
+     *        unanswerable by a memo — a later hook's security finding may not
+     *        be muted by an earlier hook's plainness (audit F-P7 follow-up:
+     *        the reason used to be read from the FIRST asking result alone,
+     *        so a chain where protect-files asked before the gate lost the
+     *        gate's force and a remembered "always" answered a question the
+     *        gate put every time).
+     * @param list<\SugarCraft\Code\Permissions\PolicyAskScope> $scopes BY
+     *        REFERENCE, accumulated across passes: the scope of every asking
+     *        result the real {@see BuiltIn\ProtectFilesHook} instance — an
+     *        `instanceof` check, so a script hook configured under that name
+     *        cannot stamp a scope and make its own question rememberable.
      * @param bool $failClosedOnThrow when true, a hook that throws becomes a
      *        DENY stamped with its name instead of propagating — see the note
      *        at the call; {@see executeHooks()} passes it through
@@ -931,6 +950,8 @@ final class HookRegistry
         array &$spend = [],
         float $armedAt = 0.0,
         array &$askers = [],
+        array &$forced = [],
+        array &$scopes = [],
         bool $failClosedOnThrow = false,
     ): array {
         $pendingAsk = null;
@@ -1058,6 +1079,18 @@ final class HookRegistry
 
             if ($result->isAsk()) {
                 $askers[] = $hook->name();
+
+                // EVERY asker's force counts on the settled question — see
+                // the note on {@see self::scan()}'s $forced parameter; and a
+                // policy scope travels only from the real hook's instance, so
+                // a question configured into that name cannot forge one.
+                if ($result->askEveryTime !== null) {
+                    $forced[] = $result->askEveryTime;
+                }
+
+                if ($hook instanceof BuiltIn\ProtectFilesHook && $result->policyScope !== null) {
+                    $scopes[] = $result->policyScope;
+                }
 
                 // First question asked wins; a second ASK adds nothing since
                 // one unanswered prompt already blocks the call.
