@@ -2010,7 +2010,6 @@ parameters:
 			count: 1
 			path: src/Tools/BuiltIn/TaskTool.php
 
-
 		-
 			message: '#^If condition is always false\.$#'
 			identifier: if.alwaysFalse
