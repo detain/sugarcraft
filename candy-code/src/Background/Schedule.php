@@ -204,10 +204,9 @@ final class Schedule
 
     /**
      * Wall-clock ceiling on ONE fired run (C-AGT-7.a P4), in seconds, or null
-     * for the background session's own default (3600 — single-sourced in
-     * {@see BackgroundSupervisor::spawnSession()}, never mirrored here).
-     * The row's raisable knob for a task that legitimately runs longer than
-     * an hour. This is the daemon's RUN bound, not a timeout on any model
+     * for no ceiling: a fired run goes until it finishes or is stopped, and
+     * `/schedule list` shows a run still going at the next due time as busy.
+     * This is the daemon's RUN bound, not a timeout on any model
      * request — the E646 law does not live on this field; the ceiling that IS
      * enforced against untrusted spellings is the permission-mode one in
      * {@see fromArray()}.
@@ -421,9 +420,8 @@ final class Schedule
         }
         // C-AGT-7.a P4: the optional run bound. Same grammar as `nextDue` —
         // int or digit-string, anything else named and refused; ABSENT is not
-        // a value, it is the session default (3600), and stays null all the
-        // way to the spawner so the single source in spawnSession keeps
-        // answering.
+        // a value, it is "no ceiling", and stays null all the way to the
+        // spawner, which then arms no deadline.
         $timeout = $row['timeoutSeconds'] ?? null;
         if ($timeout !== null && !(is_int($timeout) || (is_string($timeout) && ctype_digit($timeout)))) {
             throw new \InvalidArgumentException("schedule '{$name}' carries a non-integer \"timeoutSeconds\"");
@@ -529,7 +527,7 @@ final class Schedule
      * this path is due-COUNTS; no timer bounds the act of firing itself. The
      * run a fire spawns carries a wall-clock bound only when the row sets
      * {@see self::$timeoutSeconds} — a daemon ceiling, not a timeout on any
-     * model request; 
+     * model request;
      * untouched).
      */
     public function nextDueAfter(int $now): int

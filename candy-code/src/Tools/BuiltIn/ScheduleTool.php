@@ -143,7 +143,7 @@ final readonly class ScheduleTool implements Tool, BuildsFromCatalog, DelegatesT
                 ],
                 'timeout_seconds' => [
                     'type' => 'integer',
-                    'description' => 'create: optional wall-clock ceiling on one fired run, 60 up to 31,622,400 seconds. Absent means the background session default of 3600.',
+                    'description' => 'create: optional wall-clock ceiling on one fired run, 60 up to 31,622,400 seconds. Absent means no limit: the run goes until it finishes or is stopped.',
                 ],
                 'kind' => [
                     'type' => 'string',

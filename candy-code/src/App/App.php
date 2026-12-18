@@ -3539,8 +3539,8 @@ final class App implements Model, RevisionCapable
      *  3. **`executeOne()` is synchronous, and `update()` must not block.**
      *     {@see handleSelectSkill()} runs inside the TEA update path;
      *     `AgentWorkerPool::executeOne()` blocks until the worker finishes, and
-     *     {@see ProcessExecutor}'s default ceiling is 300 seconds. Calling this
-     *     from `update()` would freeze the interface for the fork's whole life.
+     *     {@see ProcessExecutor} has no default ceiling. Calling this from
+     *     `update()` would freeze the interface for the fork's whole life.
      *
      * MEASURED consequence of leaving that gap unstated, and the reason
      * {@see handleSelectSkill()} now says something different for these skills:
@@ -3562,11 +3562,10 @@ final class App implements Model, RevisionCapable
      *
      * `$timeoutSeconds` becomes the SubAgent's `timeout`, which the pool has
      * ENFORCED on its forking path since WF-1 (a): the worker and its whole
-     * process tree are killed when it expires. The SubAgent constructor's
-     * default is 300 seconds, and this path used to take it silently — so the
-     * day a caller wires this up, every fork-context skill would have been
-     * killed at five minutes whatever the configured pool timeout said. The
-     * default here is 0, no per-agent bound, because this method has no
+     * process tree are killed when it expires. The SubAgent constructor once
+     * defaulted to 300 seconds, and this path used to take it silently — so
+     * every fork-context skill would have been killed at five minutes whatever
+     * the configured pool timeout said. The default here is 0, no per-agent bound, because this method has no
      * configuration of its own to read; a caller with an
      * {@see \SugarCraft\Code\Agents\AgentPoolConfig} passes its
      * `defaultTimeoutSeconds`, as `Chat::executeAgents()`' process branch does.

@@ -104,7 +104,7 @@ description: >                # optional
   Find bugs in the diff, verify each adversarially, summarise.
 config:                       # optional
   maxConcurrent: 8            # width; unset = min(16, CPUs-2); 0 = no cap (lint warns)
-  timeout: 1800               # seconds PER STAGE (default 3600), shared by that stage's agents
+  timeout: 1800               # seconds PER STAGE (default: none), shared by that stage's agents
   maxAgents: 300              # run-wide dispatch ceiling (default 1000); retries, rounds, votes count
   maxTokens: 400000           # hard token ceiling; a dispatch at or past it PAUSES the run
   maxCost: 5.00               # hard USD ceiling; same behaviour
@@ -155,7 +155,8 @@ stages:                       # a LIST; names unique, [a-zA-Z_][a-zA-Z0-9_]* to 
 | verification | `type: verification` + `task:` + `verifier:` | the task, then a verifier (or a vote panel) judges it |
 | include | `uses: <workflow>` + `with: {k: "{{x.output}}"}` | another saved workflow as this stage's body (depth ≤ 3, no cycles) |
 
-- `uses:` loads `<project>/.candy-code/workflows/<name>.yaml`, then `~/.candy-code/workflows/<name>.yaml`;
+- `uses:` loads `<project>/.candy-code/workflows/<name>.yaml`, then `~/.candy-code/workflows/<name>.yaml`
+  or `<name>.php` (the user tier also runs PHP workflows; the project tier is YAML only);
   a name in neither is a lint error. The included run sees **only** its `with:` values (strings,
   interpolated in this plan's scope), not this plan's context, and nothing flows back except the
   stage's result.
