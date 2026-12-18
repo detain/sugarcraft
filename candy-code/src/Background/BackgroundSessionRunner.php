@@ -267,6 +267,15 @@ final class BackgroundSessionRunner
          */
         public readonly string $permissionMode = '',
         /**
+         * The clock the delegated run's activity frames are paced by, null
+         * for wall time. A test seam: it lets a test step past
+         * {@see \SugarCraft\Code\Agents\Live\SubAgentActivityBuffer::FLUSH_INTERVAL_SECONDS}
+         * without sleeping through it.
+         *
+         * @var (\Closure(): float)|null
+         */
+        public readonly ?\Closure $activityClock = null,
+        /**
          * Seconds to wait for a human answer to a relayed permission question
          * (ISS-004), 0 waiting forever; negative — the value a TUI `/bg`
          * carries, since no host-side spawn names a window — switches the
@@ -287,15 +296,6 @@ final class BackgroundSessionRunner
          * carries no window and so arms no relay.
          */
         public readonly string $permissionAnswerPath = '',
-        /**
-         * The clock the delegated run's activity frames are paced by, null
-         * for wall time. A test seam: it lets a test step past
-         * {@see \SugarCraft\Code\Agents\Live\SubAgentActivityBuffer::FLUSH_INTERVAL_SECONDS}
-         * without sleeping through it.
-         *
-         * @var (\Closure(): float)|null
-         */
-        public readonly ?\Closure $activityClock = null,
     ) {}
 
     /**
