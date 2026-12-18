@@ -130,7 +130,55 @@ final class ProtectFilesAgentsAskClassTest extends TestCase
             'composer config --file=' => ['composer config --file=%s x y'],
             'awk print >' => ['awk \'BEGIN{print 1 > "%s"}\''],
             'sed w' => ['sed -n \'w %s\' notes.txt'],
+            'sort -o glued' => ['sort -o%s notes.txt'],
+            'curl -so glued' => ['curl -so%s https://example.com/x'],
         ];
+    }
+
+    /**
+     * The same policy path spelled the ways the kernel reads it: `//`, `/./`
+     * and `x/..` collapse, and a relative write after a `cd` (or a
+     * launcher's `-C`) lands in that directory. `%s` is the name inside
+     * `.candy-code/`.
+     *
+     * @return array<string, array{string}>
+     */
+    public static function respelledPolicyWrites(): array
+    {
+        return [
+            'double slash' => ['cp notes.txt .candy-code//%s'],
+            'dot segment' => ['cp notes.txt .candy-code/./%s'],
+            'dot-dot segment' => ['cp notes.txt .candy-code/x/../%s'],
+            'cd then a relative write' => ['cd .candy-code && printf x > %s'],
+            'cd then dd of=' => ['cd .candy-code; dd if=/dev/zero of=%s count=1'],
+            'cd inside sh -c' => ["sh -c 'cd .candy-code && printf x > %s'"],
+            'cd inside a substitution' => ['echo $(cd .candy-code && printf x > %s)'],
+            'env -C then a shell line' => ["env -C .candy-code sh -c 'printf x > %s'"],
+        ];
+    }
+
+    #[DataProvider('respelledPolicyWrites')]
+    public function testARespelledPolicyPathStillAsksAndMeetsTheFloor(string $shape): void
+    {
+        $preset = self::chainVerdict('Bash', ['command' => sprintf($shape, 'agents/y.md')], PermissionMode::BypassPermissions);
+        self::assertTrue($preset->isAsk(), sprintf($shape, 'agents/y.md'));
+        self::assertTrue($preset->askedOnlyBy(ProtectFilesHook::NAME));
+
+        $floor = self::chainVerdict('Bash', ['command' => sprintf($shape, 'hooks.yaml')], PermissionMode::BypassPermissions);
+        self::assertTrue($floor->isDenied(), sprintf($shape, 'hooks.yaml'));
+        self::assertStringStartsWith('This hook prevents modification of files matching', (string) $floor->message);
+    }
+
+    public function testACdIntoGitThenAHookWriteMeetsTheFloor(): void
+    {
+        $hook = self::chainVerdict('Bash', ['command' => 'cd .git && printf x > hooks/pre-commit'], PermissionMode::BypassPermissions);
+        self::assertTrue($hook->isDenied());
+
+        $elsewhere = self::chainVerdict('Bash', ['command' => 'cd sub && printf x > hooks.yaml'], PermissionMode::BypassPermissions);
+        self::assertTrue($elsewhere->permitsExecution(), 'a cd into another directory writes another file');
+
+        $back = self::chainVerdict('Bash', ['command' => 'cd .candy-code/.. && printf x > hooks.yaml'], PermissionMode::BypassPermissions);
+        self::assertTrue($back->permitsExecution(), 'a cd that returns to the root');
     }
 
     /**

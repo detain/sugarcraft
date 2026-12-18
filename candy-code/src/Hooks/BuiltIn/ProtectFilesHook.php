@@ -538,7 +538,7 @@ final readonly class ProtectFilesHook implements HookInterface
      * The `command` half is BEST-EFFORT DEFENCE IN DEPTH and nothing more. It
      * is a substring match against one shell string, and a shell has unbounded
      * ways to name a file without spelling it: `$HOME` expansion, `cd
-     * ~/.candy-code && … > hooks.yaml`, `sh -c 'e''cho'`, a path built in a
+     * "$D" && … > hooks.yaml`, `sh -c 'e''cho'`, a path built in a
      * variable, `tee`, `python -c`, a heredoc. It catches the obvious
      * `>> ~/.candy-code/config.json` and is worth having for that; it is not a
      * containment boundary, and the reason the read side does not depend on it
@@ -555,7 +555,8 @@ final readonly class ProtectFilesHook implements HookInterface
      * name inside a substitution (`$(cat.env)` stays one word) or an
      * unterminated parse. Matching both is the deny-side union: a spelling
      * either form catches is refused. Still best-effort — `$HOME`, globs
-     * (`cat.en?`), variables and `cd` remain outside what any text match can
+     * (`cat.en?`), variables and a `cd` to a directory named at run time
+     * (a literal `cd .candy-code` is followed) remain outside what any text match can
      * see.
      *
      * `Read`, `Grep`, `Glob` AND `Lsp` ARE JUDGED AGAINST A SHORTER LIST —
@@ -755,9 +756,21 @@ final readonly class ProtectFilesHook implements HookInterface
      * (which {@see \SugarCraft\Code\Permissions\ShellWords::dequoted()} leaves
      * out — `cat < ".git/config"` reads the file through one).
      *
+     * Each word and target is also spelled the ways the kernel would read
+     * the same file: with `//`, `/./` and `x/..` collapsed
+     * (`.candy-code//hooks.yaml`, `.candy-code/x/../hooks.yaml`), with a
+     * leading short option stripped (`sort -o.candy-code/hooks.yaml`,
+     * `curl -so…`), and — after a `cd`, `pushd` or a launcher's directory
+     * option (`env -C`, `git -C`, `--chdir=`) — joined to that directory, so
+     * `cd .candy-code && printf x > hooks.yaml` names `.candy-code/hooks.yaml`.
+     * A word that is itself a command line (`sh -c '…'`, a substitution) is
+     * read the same way, two levels deep.
+     *
+     * @param list<string> $bases directories the command may run in, relative
+     *        to the project root ('' for the root itself)
      * @return list<string>
      */
-    private static function shellSpellings(mixed $command): array
+    private static function shellSpellings(mixed $command, int $depth = 0, array $bases = ['']): array
     {
         if (!\is_string($command) || $command === '') {
             return [''];
@@ -765,18 +778,128 @@ final readonly class ProtectFilesHook implements HookInterface
 
         $words = ShellWords::parse($command);
         $spellings = [$command, $words->dequoted()];
-        foreach ($words->commands as $argv) {
+        $current = $bases;
+        foreach ($words->commands as $index => $argv) {
+            $local = $current;
+            $count = \count($argv);
+            foreach ($argv as $i => $word) {
+                $directory = null;
+                if (\in_array($word, ['-C', '--chdir', '--directory', '--wd'], true) && $i + 1 < $count) {
+                    $directory = $argv[$i + 1];
+                } elseif (preg_match('/^(?:--(?:chdir|directory|wd)=|-C)(.+)$/s', $word, $m) === 1) {
+                    $directory = $m[1];
+                }
+                if ($directory !== null) {
+                    $local = self::rebased($local, $directory);
+                }
+            }
             foreach ($argv as $word) {
-                $spellings[] = $word;
+                array_push($spellings, ...self::wordSpellings($word, $local));
+                if ($depth < 2 && preg_match('/\s/', $word) === 1) {
+                    $line = strtr($word, ['$(' => ';', '<(' => ';', '>(' => ';', '`' => ';', ')' => ';']);
+                    array_push($spellings, ...self::shellSpellings($line, $depth + 1, $local));
+                }
+            }
+            foreach ($words->redirections as $redirection) {
+                if ($redirection['command'] === $index && $redirection['target'] !== null) {
+                    array_push($spellings, ...self::wordSpellings($redirection['target'], $local));
+                }
+            }
+            if (\in_array($argv[0] ?? '', ['cd', 'pushd'], true)) {
+                $operands = array_values(array_filter(\array_slice($argv, 1), static fn (string $w): bool => !str_starts_with($w, '-')));
+                // Both directories stay candidates: `cd x || true` may not move.
+                $current = array_values(array_unique([...$current, ...self::rebased($current, $operands[0] ?? '~')]));
             }
         }
         foreach ($words->redirections as $redirection) {
-            if ($redirection['target'] !== null) {
-                $spellings[] = $redirection['target'];
+            if ($redirection['target'] !== null && !isset($words->commands[$redirection['command']])) {
+                // A redirection with no command of its own (`> hooks.yaml`).
+                array_push($spellings, ...self::wordSpellings($redirection['target'], $current));
             }
         }
 
         return array_values(array_unique($spellings));
+    }
+
+    /**
+     * $word, its normalized and option-stripped forms, the value after a
+     * `key=`, and each of those relative ones joined to every directory in
+     * $bases.
+     *
+     * @param list<string> $bases
+     * @return list<string>
+     */
+    private static function wordSpellings(string $word, array $bases): array
+    {
+        $forms = [$word];
+        if (preg_match('/^-([A-Za-z0-9]{1,3})/', $word, $m) === 1) {
+            for ($k = 1; $k <= \strlen($m[1]); $k++) {
+                $forms[] = substr($word, 1 + $k);
+            }
+        }
+        $eq = strpos($word, '=');
+        if ($eq !== false) {
+            $forms[] = substr($word, $eq + 1);
+        }
+        $spellings = [];
+        foreach ($forms as $form) {
+            $spellings[] = $form;
+            $spellings[] = self::normalizedSpelling($form);
+            if ($form === '' || $form[0] === '/' || $form[0] === '~' || $form[0] === '-') {
+                continue;
+            }
+            foreach ($bases as $base) {
+                if ($base !== '') {
+                    $spellings[] = self::normalizedSpelling($base . '/' . $form);
+                }
+            }
+        }
+
+        return $spellings;
+    }
+
+    /**
+     * Each of $bases moved to $directory (absolute or `~` replaces it), at
+     * most eight, so a line of many `cd`s stays cheap.
+     *
+     * @param list<string> $bases
+     * @return list<string>
+     */
+    private static function rebased(array $bases, string $directory): array
+    {
+        if ($directory === '') {
+            return $bases;
+        }
+        $moved = [];
+        foreach ($bases as $base) {
+            $moved[] = $directory[0] === '/' || $directory[0] === '~' || $base === ''
+                ? self::normalizedSpelling($directory)
+                : self::normalizedSpelling($base . '/' . $directory);
+        }
+
+        return \array_slice(array_values(array_unique($moved)), 0, 8);
+    }
+
+    /** $path with empty and `.` segments dropped and each `x/..` pair collapsed. */
+    private static function normalizedSpelling(string $path): string
+    {
+        if (!str_contains($path, '/')) {
+            return $path;
+        }
+        $kept = [];
+        foreach (explode('/', $path) as $segment) {
+            if ($segment === '' || $segment === '.') {
+                continue;
+            }
+            if ($segment === '..' && $kept !== [] && end($kept) !== '..') {
+                array_pop($kept);
+
+                continue;
+            }
+            $kept[] = $segment;
+        }
+
+        return ($path[0] === '/' ? '/' : '') . implode('/', $kept);
     }
 
     /**
