@@ -7,9 +7,11 @@ namespace SugarCraft\Code\Tests\Agents\Live;
 use PHPUnit\Framework\TestCase;
 use SugarCraft\Code\Agents\Agent;
 use SugarCraft\Code\Agents\Live\AgentLiveRegistry;
+use SugarCraft\Code\Agents\Live\AgentLiveState;
 use SugarCraft\Code\Agents\Live\AgentRunCards;
 use SugarCraft\Code\Agents\Live\BackgroundRunProjection;
 use SugarCraft\Code\Agents\Live\SubAgentTranscriptLog;
+use SugarCraft\Code\Agents\Live\WorkflowRunProjection;
 use SugarCraft\Code\Background\BackgroundSession;
 use SugarCraft\Code\Background\BackgroundSessionStatus;
 use SugarCraft\Code\Background\BackgroundSupervisor;
@@ -198,6 +200,88 @@ final class BackgroundRunProjectionTest extends TestCase
             $this->sync($registry, $supervisor);
         }
         self::assertSame($calls, $registry->get($id)?->toolCount, 'later polls catch up, each call counted once');
+    }
+
+    public function testAWorkflowRunShowsInTheStripUnderItsParentSession(): void
+    {
+        $id = self::sessionId();
+        $supervisor = new BackgroundSupervisor(tempRoot: $this->root);
+        $supervisor->addSession(self::session($id, tags: ['workflow', 'workflow-run:wf-1', 'parent:' . self::PARENT]));
+        $registry = $this->registry();
+
+        self::assertTrue(WorkflowRunProjection::of($registry)->sync($registry, $supervisor));
+
+        $state = $registry->get($id);
+        self::assertNotNull($state);
+        self::assertTrue($state->isBackground());
+        self::assertTrue($state->isRunning());
+        self::assertSame('workflow', $state->name);
+        self::assertSame('Port it (@coder)', $state->description);
+        self::assertSame(self::PARENT, $state->parentSessionId);
+        self::assertSame('', $state->transcriptLog);
+        self::assertNull($state->currentCall());
+        self::assertSame(
+            [$id],
+            array_map(static fn (AgentLiveState $s): string => $s->id, AgentStrip::itemsFor($registry, [], self::PARENT)),
+        );
+        self::assertSame(0, WorkflowRunProjection::of($registry)->reads());
+        self::assertFalse(
+            WorkflowRunProjection::of($registry)->sync($registry, $supervisor),
+            'an active run folds once; later polls add nothing',
+        );
+    }
+
+    public function testAWorkflowRunEndsCancelledWhenItsSessionStops(): void
+    {
+        $id = self::sessionId();
+        $supervisor = new BackgroundSupervisor(tempRoot: $this->root);
+        $supervisor->addSession(self::session($id, tags: ['workflow', 'workflow-run:wf-2', 'parent:' . self::PARENT]));
+        $registry = $this->registry();
+        WorkflowRunProjection::of($registry)->sync($registry, $supervisor);
+
+        $supervisor->addSession($supervisor->session($id)->withStatus(BackgroundSessionStatus::Stopped));
+        self::assertTrue(WorkflowRunProjection::of($registry)->sync($registry, $supervisor));
+
+        $state = $registry->get($id);
+        self::assertTrue($state?->isFinished());
+        self::assertSame(SubAgentActivity::OUTCOME_CANCELLED, $state?->outcome);
+        self::assertFalse(WorkflowRunProjection::of($registry)->follows('wf-2'));
+        self::assertFalse(WorkflowRunProjection::of($registry)->sync($registry, $supervisor));
+    }
+
+    public function testAWorkflowRunEndsCompleteOrFailedWithItsSession(): void
+    {
+        $registry = $this->registry();
+        $done = self::sessionId();
+        $bad = self::sessionId();
+        $supervisor = new BackgroundSupervisor(tempRoot: $this->root);
+        $supervisor->addSession(self::session($done, tags: ['workflow', 'workflow-run:wf-3', 'parent:' . self::PARENT]));
+        $supervisor->addSession(self::session($bad, tags: ['workflow', 'workflow-run:wf-4', 'parent:' . self::PARENT]));
+        WorkflowRunProjection::of($registry)->sync($registry, $supervisor);
+
+        $supervisor->addSession($supervisor->session($done)->withStatus(BackgroundSessionStatus::Completed));
+        $supervisor->addSession($supervisor->session($bad)->withStatus(BackgroundSessionStatus::Failed));
+        self::assertTrue(WorkflowRunProjection::of($registry)->sync($registry, $supervisor));
+
+        self::assertSame(SubAgentActivity::OUTCOME_COMPLETE, $registry->get($done)?->outcome);
+        self::assertSame(SubAgentActivity::OUTCOME_FAILED, $registry->get($bad)?->outcome);
+    }
+
+    public function testAWorkflowProjectionIgnoresSessionsThatAreNotRuns(): void
+    {
+        $registry = $this->registry();
+        $task = self::sessionId();
+        $bare = self::sessionId();
+        $plain = self::sessionId();
+        $supervisor = new BackgroundSupervisor(tempRoot: $this->root);
+        $supervisor->addSession(self::session($task, tags: ['task', 'agent:coder']));
+        $supervisor->addSession(self::session($bare, tags: ['workflow']));
+        $supervisor->addSession(self::session($plain, tags: ['bg']));
+
+        self::assertFalse(WorkflowRunProjection::of($registry)->sync($registry, $supervisor));
+        self::assertNull($registry->get($task));
+        self::assertNull($registry->get($bare));
+        self::assertNull($registry->get($plain));
     }
 
     private function sync(AgentLiveRegistry $registry, BackgroundSupervisor $supervisor): bool
