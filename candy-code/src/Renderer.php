@@ -10236,6 +10236,24 @@ final class Renderer
         // so hiding the caret would leave the box looking dead while it is live,
         // and the report would stand with the block fixed.
         $cursor = '█';
+
+        // While a permission prompt is up the keys belong to the prompt —
+        // answering, declining, and scrolling run through it and the draft
+        // cannot be edited — so the full composer would be lying about being
+        // live. It shrinks to a stub instead: the two-line frame holding just
+        // the caret, anchored at the bottom left, drawn with the same border
+        // as the real box. The draft itself is parked, not discarded; any
+        // answer restores the full composer around it.
+        if ($chat->pendingPermission() !== null) {
+            $stub = Style::new()
+                ->border(ScreenReaderMode::border(Border::normal()))
+                ->borderForeground($theme->border)
+                ->padding(0, 1)
+                ->render('> ' . $cursor);
+            $stubTitle = self::renderTitleEditorRow($chat, $theme);
+            return $stubTitle === '' ? $stub : $stubTitle . "\n" . $stub;
+        }
+
         // The in-progress input buffer is untrusted keystroke data (e.g. a
         // bracketed-paste dump can smuggle ESC/C0/DEL). Strip it before it hits
         // the terminal so a paste can't inject control sequences at draw time.

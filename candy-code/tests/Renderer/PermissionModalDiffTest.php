@@ -131,6 +131,46 @@ final class PermissionModalDiffTest extends TestCase
         self::assertStringContainsString('transcript words beside the box', implode("\n", $frame), 'the rows above keep the transcript');
     }
 
+    public function testTheComposerShrinksToAStubWhileThePromptIsUp(): void
+    {
+        // A parked draft and a prompt that owns the keys: the composer is a
+        // caret-only stub, not a live box advertising text it cannot edit.
+        $ask = PendingAsk::fromFrame(
+            PendingAsk::describe(new EngineToolCall('call_s', 'Bash', ['command' => 'make']), HookResult::ask('allow?')->withAskedBy(['x']), 'default'),
+            static function (): void {
+            },
+        );
+        self::assertNotNull($ask);
+        $inbox = new \ArrayObject();
+        $chat = (new Chat(
+            history: [Message::user('go')],
+            backend: new EchoBackend(),
+            inFlight: true,
+            generation: 1,
+            liveToolEvents: $inbox,
+            inputBuf: 'finish the refactor',
+        ))->withSize(80, 40);
+        $inbox[] = [1, new PermissionAsked($ask)];
+        [$chat] = $chat->update(new ToolEventPumpMsg());
+        self::assertNotNull($chat->pendingPermission(), 'fixture: the modal is up');
+
+        $lines = array_map(
+            static fn (string $row): string => rtrim($row),
+            explode("\n", Ansi::strip(Renderer::render($chat))),
+        );
+        self::assertContains('┌─────┐', $lines, 'the parked composer keeps only its tiny frame');
+        self::assertContains('│ > █ │', $lines, 'the stub holds nothing but the caret');
+        self::assertStringNotContainsString('finish the refactor', implode("\n", $lines), 'the parked draft is not painted while it cannot be edited');
+
+        [$answered] = $chat->update(new KeyMsg(KeyType::Char, 'n'));
+        self::assertNull($answered->pendingPermission(), 'fixture: the answer landed');
+        self::assertStringContainsString(
+            'finish the refactor',
+            Ansi::strip(Renderer::render($answered)),
+            'the draft rides through the prompt and returns to a full composer',
+        );
+    }
+
     public function testTheBlankedRowsAreTheOnesVeilCentersTheBoxOn(): void
     {
         // Five rows (the trailing newline is not a row) under a two-row box:
