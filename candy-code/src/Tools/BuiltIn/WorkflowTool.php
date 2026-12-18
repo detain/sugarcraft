@@ -769,6 +769,43 @@ final readonly class WorkflowTool implements Tool, BuildsFromCatalog, DelegatesT
      * registry default stands in.
      */
     /**
+     * The daemon's engine for a claimed background run: the same construction
+     * the tool's own execute() uses — inline executor, probe loop off, the
+     * session's tools and hook dispatcher — rebuilt here because the daemon
+     * boots without a host turn and must never route back through
+     * execute() (which could try to re-background under a supervisor).
+     */
+    public static function backgroundEngine(EngineBackend $engine, string $workingDirectory = ''): WorkflowEngine
+    {
+        try {
+            $workflowsPath = Bootstrap::trustedConfigDirPath() . '/workflows';
+        } catch (\Throwable) {
+            $workflowsPath = null;
+        }
+
+        $registry = $workflowsPath === null ? new WorkflowRegistry() : new WorkflowRegistry($workflowsPath);
+        $root = $workingDirectory !== '' ? $workingDirectory : null;
+        $executor = new EngineExecutor($engine, heartbeat: null, forkAskFree: true);
+        $workflows = new WorkflowEngine(
+            $registry,
+            new AgentWorkerPool(executor: $executor, probeLoop: false),
+            model: $engine->model(),
+            provider: $engine->provider()->name(),
+            permissionGate: $engine->permissionGate(),
+            environmentRoot: $root,
+            toolRegistry: $engine->tools(),
+            hookDispatcher: $engine->hookDispatcher(),
+        );
+        $workflows->setAgentRosterSource(static fn (): array => Bootstrap::agentRoster(
+            $root ?? (getcwd() ?: '.'),
+            $engine->provider()->name(),
+            $engine->model(),
+        ));
+
+        return $workflows;
+    }
+
+    /**
      * Why this plan could raise a permission question when its stages have no
      * host turn to ask into, or null when every stage is ask-free under the
      * session's current gate. This mirrors the engine executor's fork law from

@@ -11,6 +11,7 @@ use SugarCraft\Code\Cli\Bootstrap;
 use SugarCraft\Code\Cli\PermissionConfigException;
 use SugarCraft\Code\Hooks\HookEvent;
 use SugarCraft\Code\Host\TurnController;
+use SugarCraft\Code\Tools\BuiltIn\WorkflowTool;
 use SugarCraft\Code\Lang;
 use SugarCraft\Code\Message;
 use SugarCraft\Code\Permissions\ToolRefusal;
@@ -334,19 +335,21 @@ final class BackgroundSessionRunner
         }
 
         $clean = [];
-        foreach (['agent', 'description', 'model', 'resume', 'permissionMode', 'scope', 'affinity'] as $key) {
+        foreach (['agent', 'description', 'model', 'resume', 'permissionMode', 'scope', 'affinity', 'kind', 'workflowRun'] as $key) {
             if (\is_string($delegation[$key] ?? null) && $delegation[$key] !== '') {
                 $clean[$key] = $delegation[$key];
             }
         }
         // The Task call's own bounds: digit strings only, anything else dropped.
-        foreach (['maxTurns', 'timeout'] as $key) {
+        foreach (['maxTurns', 'timeout', 'budget'] as $key) {
             if (\is_string($delegation[$key] ?? null) && preg_match('/^[1-9][0-9]{0,8}$/', $delegation[$key]) === 1) {
                 $clean[$key] = $delegation[$key];
             }
         }
 
-        return isset($clean['agent']) ? $clean : [];
+        // A workflow delegation carries a run id instead of an agent: it
+        // still has to carry its claim to be a session at all.
+        return isset($clean['agent']) || ($clean['kind'] ?? '') === 'workflow' ? $clean : [];
     }
 
     /**
@@ -573,6 +576,10 @@ final class BackgroundSessionRunner
         // the whole turn instead of none. Each billed step is summed on the
         // way, because the reply's own usage covers only its last step.
         if ($this->delegation !== []) {
+            if (($this->delegation['kind'] ?? '') === 'workflow') {
+                return $this->executeWorkflow($backend);
+            }
+
             return $this->executeDelegation($backend, $agents);
         }
 
@@ -851,6 +858,70 @@ final class BackgroundSessionRunner
             $logged = $frame->tokensUsed;
             $this->log(sprintf('%s tokens=%d cost=%.6F', self::USAGE_RECORD, $frame->tokensUsed, $frame->costUsd));
         };
+    }
+
+    /**
+     * The daemon's side of a backgrounded Workflow run. The host claimed and
+     * stored the plan before spawning and proved no stage can raise a
+     * permission ask, so the daemon resumes by id alone — the plan bytes
+     * never travel through the world-readable argv. The run's compact report
+     * becomes this session's buffer (announcements cap it later; the record
+     * directory keeps every stage file for anyone who needs all of it), and
+     * the terminal grammar matches a delegated agent session exactly so no
+     * consumer learns a second shape. A SIGTERM here is a normal stop: the
+     * engine writes a pause record mid-stage and the run stays resumable.
+     */
+    private function executeWorkflow(Backend $backend): int
+    {
+        $runId = $this->delegation['workflowRun'] ?? '';
+        if (!$backend instanceof EngineBackend) {
+            $this->log('[session:task:failed] background workflow ' . $this->oneLine($runId)
+                . ' needs the engine backend, and this provider has none');
+
+            return 1;
+        }
+
+        $budget = isset($this->delegation['budget']) && \preg_match('/^[1-9][0-9]{0,12}$/', $this->delegation['budget']) === 1
+            ? (int) $this->delegation['budget']
+            : null;
+
+        $workflows = WorkflowTool::backgroundEngine($backend, $this->workingDirectory);
+        try {
+            $result = $workflows->resumePlan($runId, null, null, null, null, $budget);
+        } catch (\Throwable $e) {
+            $this->log('[session:task:failed] workflow run ' . $this->oneLine($runId) . ': '
+                . $this->oneLine(\mb_strimwidth($e->getMessage(), 0, 400, '…', 'UTF-8')));
+
+            return 1;
+        }
+
+        $lines = [\sprintf(
+            'Workflow run %s %s%s',
+            $runId,
+            $result->status->name,
+            $result->isSuccess() ? '' : ' — ' . $this->oneLine((string) $result->firstFailure()?->error),
+        )];
+        foreach ($result->stageResults as $stage) {
+            $lines[] = \sprintf(
+                '  %s: %s%s',
+                $stage->stageName,
+                $stage->status->name,
+                $stage->error === null ? '' : ' — ' . \mb_strimwidth($stage->error, 0, 160, '…', 'UTF-8'),
+            );
+        }
+        $lines[] = 'Run record directory: ' . $workflows->runRecordDirectory();
+        $lines[] = 'Resume a stopped run with the Workflow tool: resumeFrom ' . $runId . '.';
+        $this->append(\mb_substr(\implode("\n", $lines), 0, 15_900, 'UTF-8') . "\n");
+
+        if (!$result->isSuccess()) {
+            $this->log('[session:task:failed] workflow run ' . $this->oneLine($runId) . ' did not complete');
+
+            return 1;
+        }
+
+        $this->log('[session:task:complete]');
+
+        return 0;
     }
 
     /**
