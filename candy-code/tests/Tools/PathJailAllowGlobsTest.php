@@ -7,6 +7,7 @@ namespace SugarCraft\Code\Tests\Tools;
 use PHPUnit\Framework\TestCase;
 use SugarCraft\Code\Agents\PathJail as AgentPathJail;
 use SugarCraft\Code\Agents\PathJailConfig;
+use SugarCraft\Code\Tests\Support\HomeSandboxTrait;
 
 /**
  * The jailAllow grants: named path patterns a confined run may reach outside
@@ -18,6 +19,8 @@ use SugarCraft\Code\Agents\PathJailConfig;
  */
 final class PathJailAllowGlobsTest extends TestCase
 {
+    use HomeSandboxTrait;
+
     private string $worktree;
     private string $verdicts;
     private string $notes;
@@ -36,6 +39,7 @@ final class PathJailAllowGlobsTest extends TestCase
 
     protected function tearDown(): void
     {
+        $this->restoreHomeSandbox();
         $base = dirname($this->worktree);
         if (is_dir($base)) {
             $this->rrmdir($base);
@@ -142,22 +146,15 @@ final class PathJailAllowGlobsTest extends TestCase
 
     public function testAHomePatternAnchorsAtTheOwnedHomeAndIsRefusedWithoutOne(): void
     {
-        $saved = getenv('HOME');
-        $home = dirname($this->worktree) . '/home';
-        mkdir($home, 0755);
-        try {
-            putenv('HOME=' . $home);
-            self::assertSame($home . '/reviews/x.md', PathJailConfig::anchorPattern('~/reviews/x.md'));
+        $home = $this->useHomeSandbox(dirname($this->worktree) . '/home');
+        self::assertSame($home . '/reviews/x.md', PathJailConfig::anchorPattern('~/reviews/x.md'));
 
-            // HOME=/ has no owner but root, and path()'s temp-directory
-            // stand-in would hand the grant to a directory every user shares.
-            putenv('HOME=/');
-            $this->expectException(\InvalidArgumentException::class);
-            $this->expectExceptionMessage('jailAllow pattern ~/reviews/x.md names the home directory, and this user has no home directory it owns.');
-            PathJailConfig::anchorPattern('~/reviews/x.md');
-        } finally {
-            putenv($saved === false ? 'HOME' : 'HOME=' . $saved);
-        }
+        // HOME=/ has no owner but root, and path()'s temp-directory stand-in
+        // would hand the grant to a directory every user shares.
+        $this->useHomeSandbox('/', false);
+        $this->expectException(\InvalidArgumentException::class);
+        $this->expectExceptionMessage('jailAllow pattern ~/reviews/x.md names the home directory, and this user has no home directory it owns.');
+        PathJailConfig::anchorPattern('~/reviews/x.md');
     }
 
     public function testWritableBasesCoverOnlyRwGrants(): void
