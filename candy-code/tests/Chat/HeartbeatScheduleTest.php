@@ -63,6 +63,18 @@ final class HeartbeatScheduleTest extends TestCase
     // The spawn-side vocabulary the pump reads
     // =====================================================================
 
+    /**
+     * A row with no `timeoutSeconds` spawns with no limit: the spawner's
+     * doc-block must not promise the session default that was removed.
+     */
+    public function testTheSpawnerDocNamesNoHiddenSessionDefault(): void
+    {
+        $doc = (string) (new \ReflectionClass(ScheduleSpawner::class))->getDocComment();
+
+        $this->assertStringNotContainsString('3600', $doc);
+        $this->assertStringContainsString('the run has no limit', $doc);
+    }
+
     public function testAHeartbeatFireCarriesTheOkInstructionAndTheTag(): void
     {
         $row = (new Schedule(name: 'watch', everySeconds: 60, prompt: 'check the build'))->withKind(Schedule::KIND_HEARTBEAT);

@@ -30,9 +30,9 @@ use SugarCraft\Code\Host\Commands\BackgroundCommand;
  * session's (the dontAsk floor from {@see Schedule}; bypass-class spellings
  * never reach this line — {@see Schedule::fromArray()} refuses them at load,
  * C-AGT-7.a P3). The row's optional `timeoutSeconds` rides too (P4): absent,
- * the run takes the supervisor's own 3600s session default; present, it raises
- * that ONE row's ceiling. Both are daemon-run bounds and mode grants — neither
- * puts a timeout on a model request (E646).
+ * the run has no limit (`/schedule list` shows it busy until it is stopped);
+ * present, it bounds that ONE row's runs. Both are daemon-run bounds and mode
+ * grants — neither puts a timeout on a model request (E646).
  *
  * A HEARTBEAT row (C-AGT-5.c) spawns with two additions, both visible here
  * and nowhere else: {@see taskFor()} appends the reply-exactly-HEARTBEAT_OK

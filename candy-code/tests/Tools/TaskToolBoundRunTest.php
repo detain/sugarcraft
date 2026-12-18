@@ -199,6 +199,42 @@ final class TaskToolBoundRunTest extends TestCase
         self::assertCount(200, $probe->calls);
     }
 
+    /**
+     * A Task tool with no engine bound dispatches through the worker pool,
+     * which reads the run's bounds off the SubAgent: the call's own timeout
+     * and turn cap must reach it there too, else the preset's.
+     */
+    public function testTheUnboundFallbackCarriesTheCallsAndThePresetsBounds(): void
+    {
+        $executor = new class implements \SugarCraft\Code\Agents\ExecutorInterface {
+            public function execute(SubAgent $agent, CompleteRequest $request): \SugarCraft\Code\Agents\AgentResult
+            {
+                return new \SugarCraft\Code\Agents\AgentResult($agent->id, AgentStatus::Completed, sprintf('timeout=%d turns=%s', $agent->timeout, var_export($agent->agent->maxTurns, true)));
+            }
+
+            public function executeStream(SubAgent $agent, CompleteRequest $request): \Generator
+            {
+                yield $this->execute($agent, $request);
+            }
+
+            public function cancel(string $agentId): void
+            {
+            }
+
+            public function cancelAll(): void
+            {
+            }
+        };
+        $pool = new \SugarCraft\Code\Agents\AgentWorkerPool(maxConcurrent: 1, executor: $executor);
+        $preset = new Agent(name: 'coder', description: 'd', prompt: 'p', model: 'm', provider: 'p', tools: [], skillNames: [], hooks: [], isActive: true, maxTurns: 7, timeout: 90);
+
+        $called = (new TaskTool(self::manager([], $preset), $pool, suspended: $this->store))->execute(self::call(['timeout' => 30, 'max_turns' => 3]));
+        self::assertStringContainsString('timeout=30 turns=3', $called->content(), $called->content());
+
+        $own = (new TaskTool(self::manager([], $preset), $pool, suspended: $this->store))->execute(self::call());
+        self::assertStringContainsString('timeout=90 turns=7', $own->content(), $own->content());
+    }
+
     // ------------------------------------------------------------------ shared harness
 
     private static function call(array $overrides = []): array

@@ -438,6 +438,16 @@ final readonly class Agent
     }
 
     /**
+     * The same agent with its turn cap replaced; null is uncapped. A
+     * delegation's own `max_turns` rides this way onto a run whose executor
+     * reads the cap off the agent.
+     */
+    public function withMaxTurns(?int $maxTurns): self
+    {
+        return $this->mutate(['maxTurns' => $maxTurns]);
+    }
+
+    /**
      * The model this agent DICTATES to a fresh process, or '' when it follows
      * its session instead (ISS-087 — the same inheritance reading
      * {@see \SugarCraft\Code\Tools\BuiltIn\TaskTool::chooseModel()} applies to

@@ -456,6 +456,17 @@ final class AgentTest extends TestCase
      * the value back through the rendered block, not just the property, so a
      * dropped argument fails where it costs something.
      */
+    public function testWithMaxTurnsReplacesOnlyTheCapOnACopy(): void
+    {
+        $agent = Agent::fromArray(['name' => 'coder', 'prompt' => 'p', 'max_turns' => 7]);
+
+        $capped = $agent->withMaxTurns(3);
+        $this->assertSame(7, $agent->maxTurns, 'the original keeps its cap');
+        $this->assertSame(3, $capped->maxTurns);
+        $this->assertSame('coder', $capped->name);
+        $this->assertNull($agent->withMaxTurns(null)->maxTurns, 'null is uncapped');
+    }
+
     public function testTheEnvironmentRootSurvivesTheWitherRebuilds(): void
     {
         $root = sys_get_temp_dir() . '/p3af3-carry-' . getmypid() . '-' . bin2hex(random_bytes(4));

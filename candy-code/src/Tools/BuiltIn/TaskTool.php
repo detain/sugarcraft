@@ -1184,6 +1184,11 @@ final readonly class TaskTool implements Tool, ParallelSafe, ExemptFromParallelD
             return $lead === [] ? $result : $result->withContent(implode("\n\n", $lead) . "\n\n" . $result->content());
         }
 
+        // The unbound fallback dispatches through the pool, which reads the
+        // run's bounds off the SubAgent: the same precedence the engine-bound
+        // path applies (the call's, then the preset's, then the settings').
+        $subAgent = self::withRunBounds($subAgent, $callMaxTurns, $callTimeout);
+
         $request = new CompleteRequest(
             model: $requestedModel !== '' ? $requestedModel : $subAgent->agent->model,
             messages: [],
@@ -1252,6 +1257,34 @@ final readonly class TaskTool implements Tool, ParallelSafe, ExemptFromParallelD
             durationMs: $durationMs,
             usage: $spent,
         );
+    }
+
+    /**
+     * $subAgent rebuilt to carry its run's bounds for the pool: the wall-clock
+     * timeout the pool enforces, and the turn cap on the agent, where an
+     * executor that steps an engine reads it. Still pending, so nothing it
+     * has done is lost; the manager re-registers it by id on dispatch.
+     */
+    private static function withRunBounds(SubAgent $subAgent, ?int $callMaxTurns, ?int $callTimeout): SubAgent
+    {
+        $timeout = $callTimeout ?? $subAgent->agent->timeout ?? \SugarCraft\Code\Agents\AgentLimits::timeoutSeconds();
+        $maxTurns = $callMaxTurns ?? $subAgent->agent->maxTurns ?? \SugarCraft\Code\Agents\AgentLimits::maxTurns();
+        if ($timeout === null && $maxTurns === $subAgent->agent->maxTurns) {
+            return $subAgent;
+        }
+
+        $bounded = new SubAgent(
+            id: $subAgent->id,
+            agent: $subAgent->agent->withMaxTurns($maxTurns),
+            task: $subAgent->task,
+            createdAt: $subAgent->createdAt,
+            timeout: $timeout ?? 0,
+            isolation: $subAgent->isolation,
+            permissionGate: $subAgent->permissionGate,
+        );
+        $bounded->inheritedContext = $subAgent->inheritedContext;
+
+        return $bounded;
     }
 
     /**
