@@ -34,6 +34,7 @@ return [
     'memory.max_samples'              => 'maxSamplesPerKey tem de ser >= 1, obtido {value}',
     'memory.max_series'               => 'maxSeries tem de ser >= 0, obtido {value}',
     'multibackend.no_children'        => 'o MultiBackend exige pelo menos um backend secundário',
+    'prom.buckets_fold_collision'     => 'os limites do histograma têm de ser reduzidos a etiquetas le distintas; colisão no índice {index}',
     'prom.buckets_invalid'            => 'os limites do histograma têm de ser finitos e estritamente crescentes; primeira violação no índice {index}',
     'prom.duplicate_series'           => 'prometheus textfile: série duplicada {name} com etiquetas {labels}',
     'prom.max_series'                 => 'maxSeriesPerFamily tem de ser >= 1, obtido {limit}',

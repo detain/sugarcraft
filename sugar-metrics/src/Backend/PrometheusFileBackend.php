@@ -191,7 +191,11 @@ final class PrometheusFileBackend implements Backend
      *                                  Must be finite and strictly increasing (the exposition's
      *                                  cumulative `le` lines and the `value <= $b` accumulation
      *                                  both assume ascending order; duplicates and out-of-order
-     *                                  bounds silently corrupt every bucket count).
+     *                                  bounds silently corrupt every bucket count), and their
+     *                                  `(string)` folds must be pairwise distinct — bounds
+     *                                  differing only below the precision=14 cast band
+     *                                  (1e16 vs 1e16+2) render duplicate `le` series
+     *                                  (sugar-metrics-023).
      * @param int $maxSeriesPerFamily Distinct series each metric family may accumulate
      *                                before the oldest is FIFO-dropped. Must be >= 1.
      * @param int|null $fileMode      Publish mode for the textfile (sugar-metrics-029):
@@ -224,10 +228,23 @@ final class PrometheusFileBackend implements Backend
         $this->fileMode = $fileMode ?? self::DEFAULT_FILE_MODE;
         $this->buckets = $buckets ?? self::DEFAULT_BUCKETS;
         $previous = -\INF;
+        $folds = [];
         foreach ($this->buckets as $index => $boundary) {
             if (is_finite($boundary) === false || $boundary <= $previous) {
                 throw new \InvalidArgumentException(Lang::t('prom.buckets_invalid', ['index' => (string) $index]));
             }
+            // sugar-metrics-023: the exposition's bucket identity is the
+            // `(string)` cast (PHP precision=14), so bounds that are float-
+            // distinct yet fold to one string (1e16 vs 1e16+2) would forge
+            // duplicate `le` series and wedge every later flush on the
+            // duplicate-series guard from inside the accumulator. Assert the
+            // render fold is strictly unique here, at the only door that can
+            // admit it.
+            $fold = (string) $boundary;
+            if (isset($folds[$fold])) {
+                throw new \InvalidArgumentException(Lang::t('prom.buckets_fold_collision', ['index' => (string) $index]));
+            }
+            $folds[$fold] = true;
             $previous = $boundary;
         }
     }

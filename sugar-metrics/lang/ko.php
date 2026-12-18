@@ -34,6 +34,7 @@ return [
     'memory.max_samples'              => 'maxSamplesPerKey는 1 이상이어야 합니다. 받은 값: {value}',
     'memory.max_series'               => 'maxSeries는 0 이상이어야 합니다. 받은 값: {value}',
     'multibackend.no_children'        => 'MultiBackend에는 최소 하나의 하위 백엔드가 필요합니다',
+    'prom.buckets_fold_collision'     => '히스토그램 경계는 서로 다른 le 레이블로 접혀야 합니다. 충돌 인덱스: {index}',
     'prom.buckets_invalid'            => '히스토그램 경계는 유한하며 엄격히 증가해야 합니다. 첫 위반 인덱스: {index}',
     'prom.duplicate_series'           => 'prometheus textfile: 시리즈 {name}이(가) 레이블 {labels}(으)로 중복되었습니다',
     'prom.max_series'                 => 'maxSeriesPerFamily는 1 이상이어야 합니다. 받은 값: {limit}',

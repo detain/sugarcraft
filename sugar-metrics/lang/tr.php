@@ -34,6 +34,7 @@ return [
     'memory.max_samples'              => 'maxSamplesPerKey >= 1 olmalıdır, alınan {value}',
     'memory.max_series'               => 'maxSeries >= 0 olmalıdır, alınan {value}',
     'multibackend.no_children'        => 'MultiBackend en az bir alt arka uç gerektirir',
+    'prom.buckets_fold_collision'     => 'histogram sınırları farklı le etiketlerine katlanmalıdır; dizin {index} içinde çakışma',
     'prom.buckets_invalid'            => 'histogram sınırları sonlu ve kesin artan olmalıdır; ilk ihlal dizin {index}',
     'prom.duplicate_series'           => 'prometheus textfile: yinelenen seri {name}, etiketler {labels}',
     'prom.max_series'                 => 'maxSeriesPerFamily >= 1 olmalıdır, alınan {limit}',

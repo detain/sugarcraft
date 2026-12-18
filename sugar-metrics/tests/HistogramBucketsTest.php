@@ -114,4 +114,79 @@ final class HistogramBucketsTest extends TestCase
         $this->assertStringContainsString('# TYPE request_latency histogram', $content);
         $this->assertStringContainsString('request_latency_bucket{route="/api",le="0.05"} 1', $content);
     }
+
+    /**
+     * sugar-metrics-023 pin: bounds that are float-distinct but collide under
+     * the `(string)` fold the exposition uses for `le` (PHP precision=14)
+     * passed the old ctor gate, then wedged EVERY later flush on the
+     * duplicate-series guard from inside the accumulator. The fold collision
+     * must be refused at construction with its named error.
+     */
+    public function testCtorRefusesBoundariesThatCollideUnderTheStringFold(): void
+    {
+        self::assertSame((string) 1e16, (string) (1e16 + 2), 'pin requires the default precision=14 (string) fold');
+
+        $this->expectException(\InvalidArgumentException::class);
+        $this->expectExceptionMessage('histogram bucket boundaries must fold to distinct le labels; collision at index 1');
+
+        new PrometheusFileBackend($this->path, buckets: [1e16, 1e16 + 2]);
+    }
+
+    public function testCtorRefusesFractionBoundariesThatCollideUnderTheStringFold(): void
+    {
+        self::assertSame((string) 0.3, (string) 0.30000000000000004, 'pin requires the default precision=14 (string) fold');
+
+        $this->expectException(\InvalidArgumentException::class);
+        $this->expectExceptionMessage('histogram bucket boundaries must fold to distinct le labels; collision at index 1');
+
+        new PrometheusFileBackend($this->path, buckets: [0.3, 0.30000000000000004]);
+    }
+
+    /**
+     * The refused-able poison shape can never reach the duplicate-series
+     * guard via the ctor door: construction throws before the backend (and
+     * any file) exists.
+     */
+    public function testRefusedFoldNeverReachesTheDuplicateSeriesGuard(): void
+    {
+        try {
+            new PrometheusFileBackend($this->path, buckets: [1e16, 1e16 + 2]);
+            $this->fail('ctor must refuse the colliding fold');
+        } catch (\InvalidArgumentException) {
+            // expected
+        }
+        $this->assertFileDoesNotExist($this->path);
+        $this->assertFileDoesNotExist($this->path . '.tmp');
+    }
+
+    /**
+     * The fold gate must not over-refuse: float-distinct bounds whose folds
+     * are also distinct construct and flush normally.
+     */
+    public function testFoldDistinctLargeBoundariesStillFlushNormally(): void
+    {
+        $b = new PrometheusFileBackend($this->path, buckets: [1e16, 1e17]);
+        $b->histogram('lat', 5.0);
+        $b->flush();
+
+        $content = (string) file_get_contents($this->path);
+        $this->assertStringContainsString('lat_bucket{le="1.0E+16"} 1', $content);
+        $this->assertStringContainsString('lat_bucket{le="1.0E+17"} 1', $content);
+    }
+
+    /**
+     * Default-bucket construction is byte-unchanged: the shipped
+     * DEFAULT_BUCKETS folds are pairwise distinct, so the new gate never
+     * fires on the default path.
+     */
+    public function testDefaultBucketsFoldPairwiseDistinct(): void
+    {
+        $folds = array_map('strval', PrometheusFileBackend::DEFAULT_BUCKETS);
+        $this->assertCount(count($folds), array_unique($folds));
+
+        $b = new PrometheusFileBackend($this->path);
+        $b->histogram('lat', 0.05);
+        $b->flush();
+        $this->assertStringContainsString('# TYPE lat histogram', (string) file_get_contents($this->path));
+    }
 }

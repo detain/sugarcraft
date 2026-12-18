@@ -34,6 +34,7 @@ return [
     'memory.max_samples'              => 'maxSamplesPerKey 必须 >= 1，实际为 {value}',
     'memory.max_series'               => 'maxSeries 必须 >= 0，实际为 {value}',
     'multibackend.no_children'        => 'MultiBackend 至少需要一个子后端',
+    'prom.buckets_fold_collision'     => '直方图边界必须折叠为不同的 le 标签；索引 {index} 处发生冲突',
     'prom.buckets_invalid'            => '直方图边界必须有限且严格递增；首个违规位于索引 {index}',
     'prom.duplicate_series'           => 'prometheus textfile：重复序列 {name}，标签 {labels}',
     'prom.max_series'                 => 'maxSeriesPerFamily 必须 >= 1，实际为 {limit}',

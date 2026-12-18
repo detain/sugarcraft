@@ -34,6 +34,7 @@ return [
     'memory.max_samples'              => 'maxSamplesPerKey должен быть >= 1, получено {value}',
     'memory.max_series'               => 'maxSeries должен быть >= 0, получено {value}',
     'multibackend.no_children'        => 'MultiBackend требует хотя бы один дочерний бэкэнд',
+    'prom.buckets_fold_collision'     => 'границы гистограммы должны сворачиваться в различные метки le; коллизия на индексе {index}',
     'prom.buckets_invalid'            => 'границы гистограммы должны быть конечными и строго возрастающими; первое нарушение на индексе {index}',
     'prom.duplicate_series'           => 'prometheus textfile: дублирующаяся серия {name} с метками {labels}',
     'prom.max_series'                 => 'maxSeriesPerFamily должен быть >= 1, получено {limit}',

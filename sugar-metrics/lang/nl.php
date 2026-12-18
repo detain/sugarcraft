@@ -34,6 +34,7 @@ return [
     'memory.max_samples'              => 'maxSamplesPerKey moet >= 1 zijn, gekregen {value}',
     'memory.max_series'               => 'maxSeries moet >= 0 zijn, gekregen {value}',
     'multibackend.no_children'        => 'MultiBackend heeft minstens één subbackend nodig',
+    'prom.buckets_fold_collision'     => 'histogramgrenzen moeten vouwen naar verschillende le-labels; botsing op index {index}',
     'prom.buckets_invalid'            => 'histogramgrenzen moeten eindig en strikt oplopend zijn; eerste overtreding op index {index}',
     'prom.duplicate_series'           => 'prometheus textfile: dubbele serie {name} met labels {labels}',
     'prom.max_series'                 => 'maxSeriesPerFamily moet >= 1 zijn, gekregen {limit}',

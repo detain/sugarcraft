@@ -34,6 +34,7 @@ return [
     'memory.max_samples'              => 'يجب أن يكون maxSamplesPerKey أكبر من أو يساوي 1، القيمة: {value}',
     'memory.max_series'               => 'يجب أن يكون maxSeries أكبر من أو يساوي 0، القيمة: {value}',
     'multibackend.no_children'        => 'يحتاج MultiBackend إلى خلفية فرعية واحدة على الأقل',
+    'prom.buckets_fold_collision'     => 'يجب أن تتطابق حدود المدرج في تسميات le متمايزة؛ تصادم عند الفهرس {index}',
     'prom.buckets_invalid'            => 'يجب أن تكون حدود المدرج منتهية ومتزايدة بصرامة؛ أول انتهاك عند الفهرس {index}',
     'prom.duplicate_series'           => 'prometheus textfile: سلسلة مكررة {name} بوسوم {labels}',
     'prom.max_series'                 => 'يجب أن يكون maxSeriesPerFamily أكبر من أو يساوي 1، القيمة: {limit}',

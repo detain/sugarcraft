@@ -34,6 +34,7 @@ return [
     'memory.max_samples'              => 'maxSamplesPerKey must be >= 1, got {value}',
     'memory.max_series'               => 'maxSeries must be >= 0, got {value}',
     'multibackend.no_children'        => 'MultiBackend requires at least one child backend',
+    'prom.buckets_fold_collision'     => 'histogram bucket boundaries must fold to distinct le labels; collision at index {index}',
     'prom.buckets_invalid'            => 'histogram bucket boundaries must be finite and strictly increasing; violation at index {index}',
     'prom.duplicate_series'           => 'Prometheus textfile: duplicate series {name} with labels {labels}',
     'prom.max_series'                 => 'maxSeriesPerFamily must be >= 1, got {limit}',

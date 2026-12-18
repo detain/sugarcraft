@@ -34,6 +34,7 @@ return [
     'memory.max_samples'              => 'maxSamplesPerKey deve essere >= 1, ricevuto {value}',
     'memory.max_series'               => 'maxSeries deve essere >= 0, ricevuto {value}',
     'multibackend.no_children'        => 'MultiBackend richiede almeno un backend figlio',
+    'prom.buckets_fold_collision'     => 'i limiti dell\'istogramma devono essere ripiegati in etichette le distinte; collisione all\'indice {index}',
     'prom.buckets_invalid'            => 'i limiti dellistogramma devono essere finiti e strettamente crescenti; prima violazione allindice {index}',
     'prom.duplicate_series'           => 'prometheus textfile: serie duplicata {name} con etichette {labels}',
     'prom.max_series'                 => 'maxSeriesPerFamily deve essere >= 1, ricevuto {limit}',

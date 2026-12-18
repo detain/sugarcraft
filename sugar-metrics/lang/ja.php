@@ -34,6 +34,7 @@ return [
     'memory.max_samples'              => 'maxSamplesPerKey は 1 以上である必要があります。指定値: {value}',
     'memory.max_series'               => 'maxSeries は 0 以上である必要があります。指定値: {value}',
     'multibackend.no_children'        => 'MultiBackend には少なくとも 1 つの子バックエンドが必要です',
+    'prom.buckets_fold_collision'     => 'ヒストグラム境界は異なる le ラベルに折りたたまれる必要があります。インデックス {index} で衝突',
     'prom.buckets_invalid'            => 'ヒストグラム境界は有限かつ厳密に増加している必要があります。最初の違反はインデックス {index}',
     'prom.duplicate_series'           => 'prometheus textfile: シリーズ {name} がラベル {labels} で重複しています',
     'prom.max_series'                 => 'maxSeriesPerFamily は 1 以上である必要があります。指定値: {limit}',

@@ -34,6 +34,7 @@ return [
     'memory.max_samples'              => 'maxSamplesPerKey musí být >= 1, obdrženo {value}',
     'memory.max_series'               => 'maxSeries musí být >= 0, obdrženo {value}',
     'multibackend.no_children'        => 'MultiBackend vyžaduje alespoň jeden dílčí backend',
+    'prom.buckets_fold_collision'     => 'meze histogramu se musí skládat do různých popisků le; kolize na indexu {index}',
     'prom.buckets_invalid'            => 'meze histogramu musí být konečné a ostře rostoucí; první porušení na indexu {index}',
     'prom.duplicate_series'           => 'prometheus textfile: duplicitní řada {name} se štítky {labels}',
     'prom.max_series'                 => 'maxSeriesPerFamily musí být >= 1, obdrženo {limit}',
