@@ -235,8 +235,17 @@ final class HandlerAdapter implements BulkPrintHandler
         if (str_starts_with($data, '8;')) {
             $backtick = str_ends_with($data, '`');
             $payload = $backtick ? substr($data, 0, -1) : $data;
-            if (preg_match('/^8;([^;]*);(.*)$/s', $payload, $m) === 1) {
-                $this->osc->hyperlink($m[2], $this->parseHyperlinkId($m[1]));
+            // strpos/substr, not PCRE (finding sugar-ansi-parser-021): this
+            // leg runs on the hot parse path. Offset 2 skips the `8;` prefix,
+            // so the first `;` from there is the params/uri split — the old
+            // `[^;]*` could not cross it, and its `.*` with /s is exactly
+            // "everything after", which is what substr returns.
+            $split = strpos($payload, ';', 2);
+            if ($split !== false) {
+                $this->osc->hyperlink(
+                    substr($payload, $split + 1),
+                    $this->parseHyperlinkId(substr($payload, 2, $split - 2)),
+                );
             } elseif ($backtick) {
                 $this->osc->hyperlink(substr($payload, 2), '');
             } else {
@@ -246,10 +255,19 @@ final class HandlerAdapter implements BulkPrintHandler
         }
 
         // OSC 0/1/2 — window / icon title.
-        // .* allows an empty payload (e.g. "2;" = clear title).
-        if (preg_match('/^([0-2]);(.*)$/', $data, $m) === 1) {
-            $this->osc->title($m[2]);
-            return;
+        // An empty payload is allowed (e.g. "2;" = clear title). The old leg
+        // ran WITHOUT /s, so a payload holding a newline matched only when
+        // that newline was the single final byte (PCRE `$` before a trailing
+        // \n): "2;a\n" titled "a" while "2;a\n\n" fell through to the
+        // fallback. The strpos leg reproduces that quirk byte-for-byte
+        // (finding sugar-ansi-parser-021).
+        if (strlen($data) >= 2 && $data[1] === ';' && ord($data[0]) >= 0x30 && ord($data[0]) <= 0x32) {
+            $title = substr($data, 2);
+            $newline = strpos($title, "\n");
+            if ($newline === false || $newline === strlen($title) - 1) {
+                $this->osc->title($newline === false ? $title : substr($title, 0, $newline));
+                return;
+            }
         }
 
         $this->fallback?->oscDispatch($data);

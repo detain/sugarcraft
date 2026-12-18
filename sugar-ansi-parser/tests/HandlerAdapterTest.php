@@ -669,4 +669,38 @@ final class HandlerAdapterTest extends TestCase
         $this->assertSame([], $recorder->log, 'marked r must not reach any CsiHandler method');
         $this->assertSame(1, $fallback->csiCount(), 'the sieve forwards the unconsumed marked r to the fallback');
     }
+
+    /**
+     * Absence pin (finding sugar-ansi-parser-021): the OSC 8 and OSC 0/1/2
+     * legs of oscDispatch run on the hot parse path, so they are
+     * strpos/substr by law — the method's comment-stripped source may not
+     * contain a preg_match call. Comment-stripped because the explanatory
+     * prose in the method legitimately names the retired patterns.
+     */
+    public function testOscDispatchSourceCarriesNoPregMatch(): void
+    {
+        $method = new \ReflectionMethod(HandlerAdapter::class, 'oscDispatch');
+        $file = $method->getFileName();
+        $this->assertIsString($file);
+
+        $stripped = '';
+        foreach (\token_get_all((string) file_get_contents($file)) as $token) {
+            if (is_array($token) && ($token[0] === T_COMMENT || $token[0] === T_DOC_COMMENT)) {
+                // Blank the comment but keep its newline count so the
+                // method's start/end line numbers still address the slice.
+                $stripped .= str_repeat("\n", substr_count($token[1], "\n"));
+                continue;
+            }
+            $stripped .= is_array($token) ? $token[1] : $token;
+        }
+
+        $lines = explode("\n", $stripped);
+        $source = implode("\n", array_slice(
+            $lines,
+            $method->getStartLine() - 1,
+            $method->getEndLine() - $method->getStartLine() + 1,
+        ));
+
+        $this->assertStringNotContainsString('preg_match', $source);
+    }
 }
