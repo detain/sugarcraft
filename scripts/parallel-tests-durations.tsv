@@ -341,7 +341,6 @@ candy-code/tests/Attachments/FileMentionsTest.php	3.035	35
 candy-code/tests/Integration/ParallelDeadlineBeatExtensionTest.php	3.028	1
 candy-code/tests/Sessions/BackgroundWorkflowRunnerTest.php	3.000	11
 candy-code/tests/Tools/Script/ScriptRunnerTest.php	2.996	20
-candy-code/tests/Tools/Script/ScriptBridgeLoopbackTest.php	2.700	3
 candy-code/tests/Sessions/BackgroundSupervisorTest.php	2.993	35
 candy-code/tests/Channels/MsTeamsBundleWeldTest.php	2.993	3
 candy-code/tests/Cli/CommandOverrideLaunchNoticeTest.php	2.983	2
@@ -374,6 +373,7 @@ candy-code/tests/MCP/StdioMcpServerToolTimeoutTest.php	2.751	13
 candy-code/tests/MCP/McpMessageResultTypeTest.php	2.732	5
 candy-code/tests/Acp/AcpSessionLoadTest.php	2.717	6
 candy-code/tests/App/DockGeometryParityTest.php	2.716	64
+candy-code/tests/Tools/Script/ScriptBridgeLoopbackTest.php	2.700	3
 candy-code/tests/Server/SessionListBodySearchTest.php	2.695	5
 candy-code/tests/Chat/SessionStartHookWireTest.php	2.667	14
 candy-code/tests/Support/NonBlockingVocabularyTest.php	2.660	25
