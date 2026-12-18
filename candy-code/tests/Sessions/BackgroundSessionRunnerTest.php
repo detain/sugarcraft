@@ -1433,6 +1433,59 @@ final class BackgroundSessionRunnerTest extends TestCase
     {
         putenv($value === false ? $name : $name . '=' . $value);
     }
+
+    public function testTheDaemonNamesThePauseInItsBufferWhenAWorkflowRunStopsBySignal(): void
+    {
+        $buffer = $this->bufferPath();
+        $runner = new BackgroundSessionRunner(
+            sessionId: 'sess_test_1',
+            socketPath: $buffer . '.sock',
+            bufferPath: $buffer,
+            task: 'carry the plan',
+            tokenPath: '',
+        );
+        $method = new \ReflectionMethod(BackgroundSessionRunner::class, 'workflowSignalPause');
+        $pause = $method->invoke($runner, 'plan-pin-7');
+        $partial = new \SugarCraft\Code\Workflows\WorkflowResult(
+            'plan-pin-7',
+            \SugarCraft\Code\Workflows\WorkflowStatus::Paused,
+        );
+
+        self::assertSame(3, $pause($partial, '/tmp/pause-record.json'));
+        $written = (string) file_get_contents($buffer);
+        self::assertStringContainsString('[session:task:stopped] workflow run plan-pin-7', $written);
+        self::assertStringContainsString('resumeFrom plan-pin-7', $written);
+        self::assertStringContainsString('(record: /tmp/pause-record.json)', $written);
+
+        self::assertSame(3, $pause($partial, null));
+        $after = (string) file_get_contents($buffer);
+        self::assertStringContainsString('resumeFrom plan-pin-7', $after);
+        self::assertStringNotContainsString('(record:', substr($after, strlen($written)));
+    }
+
+    public function testTheReapedWorkflowPauseVerdictSettlesAsStopped(): void
+    {
+        $method = new \ReflectionMethod(BackgroundSessionRunner::class, 'taskOutcome');
+
+        self::assertSame('completed', $method->invoke(null, 0));
+        self::assertSame('stopped', $method->invoke(null, 3));
+        self::assertSame('failed', $method->invoke(null, 1));
+        self::assertSame('failed', $method->invoke(null, null));
+    }
+
+    public function testTheSignalPauseArmSitsBetweenTheEngineBuildAndTheResume(): void
+    {
+        $source = (string) file_get_contents(\dirname(__DIR__, 2) . '/src/Background/BackgroundSessionRunner.php');
+        $build = strpos($source, 'WorkflowTool::backgroundEngine($backend, $this->workingDirectory)');
+        $arm = strpos($source, '$workflows->setSignalPauseHandler($this->workflowSignalPause($runId))');
+        $resume = strpos($source, '$workflows->resumePlan($runId');
+
+        self::assertIsInt($build);
+        self::assertIsInt($arm);
+        self::assertIsInt($resume);
+        self::assertGreaterThan($build, $arm);
+        self::assertLessThan($resume, $arm);
+    }
 }
 
 /**

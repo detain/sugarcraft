@@ -12,6 +12,7 @@ use SugarCraft\Code\Cli\PermissionConfigException;
 use SugarCraft\Code\Hooks\HookEvent;
 use SugarCraft\Code\Host\TurnController;
 use SugarCraft\Code\Tools\BuiltIn\WorkflowTool;
+use SugarCraft\Code\Workflows\WorkflowResult;
 use SugarCraft\Code\Lang;
 use SugarCraft\Code\Message;
 use SugarCraft\Code\Permissions\ToolRefusal;
@@ -209,6 +210,12 @@ final class BackgroundSessionRunner
 
     /** How long signal 9 gets before the daemon exits without having reaped. */
     private const KILL_GRACE_SECONDS = 2.0;
+
+    /**
+     * Verdict code for a workflow child that paused at a signal; mirrors the
+     * CLI's own WORKFLOW_EXIT_STOPPED answer for the same event.
+     */
+    private const WORKFLOW_STOPPED_EXIT = 3;
 
     /**
      * How long the initial connect to the supervisor's spawn listener may be
@@ -886,6 +893,11 @@ final class BackgroundSessionRunner
             : null;
 
         $workflows = WorkflowTool::backgroundEngine($backend, $this->workingDirectory);
+        // /bg stop mid-plan: the engine's own handler already wrote the
+        // pause record that makes resumeFrom work; this arm names the pause
+        // in the session tail instead of leaving a silent 143 that the
+        // parent below settles as a plain failure.
+        $workflows->setSignalPauseHandler($this->workflowSignalPause($runId));
         try {
             $result = $workflows->resumePlan($runId, null, null, null, null, $budget);
         } catch (\Throwable $e) {
@@ -1453,9 +1465,9 @@ final class BackgroundSessionRunner
             $status = 0;
             $reaped = \pcntl_waitpid($worker, $status, \WNOHANG);
             if ($reaped === $worker) {
-                $exited = \pcntl_wifexited($status) && \pcntl_wexitstatus($status) === 0;
-                $result = $exited ? 'completed' : 'failed';
-                $this->log('[session:task:' . $result . ']');
+                $code = \pcntl_wifexited($status) ? \pcntl_wexitstatus($status) : null;
+                $result = self::taskOutcome($code);
+                $this->log('[session:task:' . $result . ']' . ($result === 'stopped' ? ' via=workflow-pause' : ''));
                 break;
             }
 
@@ -1651,6 +1663,37 @@ final class BackgroundSessionRunner
         $status = 0;
 
         return \pcntl_waitpid($worker, $status, \WNOHANG) !== 0;
+    }
+
+    /**
+     * The daemon's voice for a workflow run stopped by a signal: the engine
+     * keeps the crash record that makes resumeFrom work on its own; this
+     * names the pause in the session buffer, where a silent signal death
+     * left nothing to read.
+     */
+    private function workflowSignalPause(string $runId): \Closure
+    {
+        return function (WorkflowResult $partial, ?string $pausePath) use ($runId): int {
+            $this->log('[session:task:stopped] workflow run ' . $this->oneLine($runId)
+                . ' was stopped by signal and stays resumable: resume with the Workflow tool: resumeFrom '
+                . $this->oneLine($runId) . ($pausePath === null ? '' : ' (record: ' . $this->oneLine($pausePath) . ')'));
+
+            return self::WORKFLOW_STOPPED_EXIT;
+        };
+    }
+
+    /**
+     * The settle word for a reaped worker: 0 completed, the workflow pause
+     * verdict stopped (resumably), anything else — including a signal death
+     * — failed.
+     */
+    private static function taskOutcome(?int $exitCode): string
+    {
+        return match (true) {
+            $exitCode === 0 => 'completed',
+            $exitCode === self::WORKFLOW_STOPPED_EXIT => 'stopped',
+            default => 'failed',
+        };
     }
 
     /** Collapse a message to one line so it cannot corrupt the buffer's line protocol. */
