@@ -33,7 +33,10 @@ final readonly class TeamConfig
          * the claim reads as overdue ({@see TeamManager::overdueSeconds()}).
          * Nothing is failed or stopped automatically: the Team tool's `list`
          * marks the claim overdue, and the lead may `release` it. `0` never
-         * marks one.
+         * marks one. The name is historical — it marks a held claim, and it
+         * has nothing to do with the per-agent wall-clock bounds, which no
+         * longer carry any default (an agent without a `timeout:` runs
+         * unbounded).
          */
         public int $defaultTimeoutSeconds = 600,
 
