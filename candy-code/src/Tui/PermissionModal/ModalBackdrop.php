@@ -30,7 +30,7 @@ final class ModalBackdrop
 {
     /**
      * $backdrop with every row $overlay will cover replaced by $width spaces.
-     * $width is the backdrop's widest VISIBLE row, so Veil centres the box on
+     * $width is the backdrop's widest VISIBLE row, so Veil centers the box on
      * the same canvas it would have used.
      */
     public static function blankBand(string $backdrop, string $overlay, int $width): string

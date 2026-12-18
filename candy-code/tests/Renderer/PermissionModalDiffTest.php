@@ -131,10 +131,10 @@ final class PermissionModalDiffTest extends TestCase
         self::assertStringContainsString('transcript words beside the box', implode("\n", $frame), 'the rows above keep the transcript');
     }
 
-    public function testTheBlankedRowsAreTheOnesVeilCentresTheBoxOn(): void
+    public function testTheBlankedRowsAreTheOnesVeilCentersTheBoxOn(): void
     {
         // Five rows (the trailing newline is not a row) under a two-row box:
-        // Veil centres it on rows 1 and 2, so exactly those go blank, at the
+        // Veil centers it on rows 1 and 2, so exactly those go blank, at the
         // width the backdrop is measured to.
         self::assertSame(
             "row0\n      \n      \nrow3\nrow4\n",
