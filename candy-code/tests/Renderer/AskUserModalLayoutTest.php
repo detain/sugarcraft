@@ -292,4 +292,57 @@ final class AskUserModalLayoutTest extends TestCase
 
         return $kept;
     }
+
+    /**
+     * The frame without color: every SGR sequence dropped and each row
+     * right-trimmed, so the snapshot pins the layout the pane actually shows
+     * rather than the palette that paints it.
+     */
+    private static function plainFrame(string $box): string
+    {
+        $rows = [];
+        foreach (explode("\n", $box) as $row) {
+            $rows[] = rtrim((string) preg_replace('/\x{1b}\[[0-9;]*m/u', '', $row));
+        }
+
+        return implode("\n", $rows);
+    }
+
+    /**
+     * The small-pane layout is frozen as committed snapshots, not only
+     * asserted property by property: CANDY_CODE_UPDATE_GOLDENS=1 rewrites
+     * these three files; the default run fails closed against the committed
+     * bytes, and a red diff shows the whole frame, like the prompt
+     * snapshots' discipline.
+     *
+     * @return array<string,array{0:int,1:int}>
+     */
+    public static function goldenSizes(): array
+    {
+        return ['80x24' => [80, 24], '160x40' => [160, 40], '250x50' => [250, 50]];
+    }
+
+    #[DataProvider('goldenSizes')]
+    public function testTheAskUserFormMatchesItsCommittedSnapshot(int $cols, int $rows): void
+    {
+        $plain = self::plainFrame($this->box($this->asking(self::QUESTION, self::OPTIONS, $cols, $rows)));
+        $path = __DIR__ . '/golden/askuser-' . $cols . 'x' . $rows . '.txt';
+
+        if (getenv('CANDY_CODE_UPDATE_GOLDENS') === '1') {
+            $dir = \dirname($path);
+            if (!\is_dir($dir)) {
+                self::assertTrue(mkdir($dir, 0777, true), 'cannot create the golden directory');
+            }
+            self::assertGreaterThan(0, (int) file_put_contents($path, $plain . "\n"), 'cannot write the golden');
+
+            return;
+        }
+
+        $bytes = @file_get_contents($path);
+        if ($bytes === false) {
+            self::fail("Snapshot missing: {$path} - regenerate it with CANDY_CODE_UPDATE_GOLDENS=1. Actual frame:\n" . $plain . "\n(end)");
+        }
+
+        self::assertSame($bytes, $plain . "\n", 'the AskUser form at ' . $cols . 'x' . $rows . " drifted from tests/Renderer/golden/askuser-{$cols}x{$rows}.txt");
+    }
 }
