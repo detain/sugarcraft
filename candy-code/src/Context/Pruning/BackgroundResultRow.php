@@ -30,12 +30,61 @@ final class BackgroundResultRow
     {
     }
 
-    /** Whether $content is a background-result row (its ref tag ignored). */
+    /**
+     * Whether $content is a background-result row (its ref tag ignored).
+     *
+     * Detection is structural, not a text prefix: the WHOLE row must be
+     * announcement blocks the harness itself wrote — each opening with the
+     * header and task echo and closing on its own stats line or live count.
+     * A prompt that merely OPENS with a copied notice header, the owner's
+     * question following the pasted report, stays a prompt and unprunable.
+     */
     public static function isOne(string $content): bool
     {
-        $content = ltrim(RefTag::stripFrom($content));
+        $text = trim(RefTag::stripFrom($content));
+        if ($text === '') {
+            return false;
+        }
+        if (str_starts_with($text, BackgroundResultInbox::PREFIX)) {
+            $text = trim(substr($text, strlen(BackgroundResultInbox::PREFIX)));
+            if ($text === '') {
+                return false;
+            }
+        }
 
-        return str_starts_with($content, BackgroundResultInbox::PREFIX) || BackgroundSession::isAnnouncement($content);
+        $blocks = preg_split("/\n\n(?=\[Background session )/", $text);
+        if ($blocks === false || $blocks === []) {
+            return false;
+        }
+        foreach ($blocks as $block) {
+            if (!self::isCompleteAnnouncement($block)) {
+                return false;
+            }
+        }
+
+        return true;
+    }
+
+    /**
+     * Whether $block is one whole announcement: the header, the task echo
+     * beneath it, and the harness's own last line (its stats, or the live
+     * count that closes a running set). The answer is quoted verbatim, so
+     * anything sitting AFTER a block's last line, or a header with no stats
+     * line to end on, is not the harness's row.
+     */
+    private static function isCompleteAnnouncement(string $block): bool
+    {
+        if (preg_match(BackgroundSession::ANNOUNCEMENT_HEADER, $block) !== 1) {
+            return false;
+        }
+        $lines = explode("\n", $block);
+        if (($lines[1] ?? '') === '' || !str_starts_with($lines[1], 'Task: ')) {
+            return false;
+        }
+        $last = $lines[count($lines) - 1];
+
+        return str_starts_with($last, 'Stats: ')
+            || preg_match('/^Background agents still running for this conversation: \d+\.$/', $last) === 1;
     }
 
     /**

@@ -218,6 +218,38 @@ final class PruneToolTest extends TestCase
         $this->assertSame("[r2 — recalled: the background result you pruned, word for word]\n" . $report, $recalled->content());
     }
 
+    /**
+     * Detection is structural: a row is background result only when EVERY
+     * block is one whole announcement the harness wrote. A prompt that pastes
+     * a real report and then asks a question — however genuine the header —
+     * stays the user's word, and `Prune` refuses it by name.
+     */
+    public function testAWholeRowOfCompleteAnnouncementsIsPrunableAndAPromptQuotingOneIsNot(): void
+    {
+        $done = "[Background session sess_2 ('check the flaky test (@qa)') completed]\nTask: check the flaky test\nOutput:\nall three legs are green\nStats: runtime 3m";
+        $this->assertTrue(BackgroundResultRow::isOne($done), 'one whole announcement is the harness row');
+        $this->assertTrue(BackgroundResultRow::isOne(BackgroundResultInbox::content($done)), 'the inbox prefix rides along');
+
+        $running = "[Background session sess_3 ('rebuild the site (@coder)') completed]\nTask: rebuild the site\nOutput: (none)\nStats: runtime 1m\nBackground agents still running for this conversation: 2.";
+        $this->assertTrue(BackgroundResultRow::isOne(BackgroundResultInbox::content($running)), 'the live count closes the block too');
+        $this->assertTrue(BackgroundResultRow::isOne(BackgroundResultInbox::content($done . "\n\n" . $running)), 'joined blocks all complete');
+
+        $quoted = $done . "\n\nseconded — can you check it too?";
+        $this->assertFalse(BackgroundResultRow::isOne($quoted), 'the owner question after a real report makes it a prompt');
+        $this->assertFalse(BackgroundResultRow::isOne(BackgroundResultInbox::content($quoted)), 'nor does the inbox prefix launder it');
+        $this->assertFalse(BackgroundResultRow::isOne($done . "\nseconded"), 'even one glued line after the stats makes it a prompt');
+
+        $bareHeader = "[Background session sess_4 ('x') completed]\nI am asking about the background session above";
+        $this->assertFalse(BackgroundResultRow::isOne($bareHeader), 'a header with no task echo or stats is a prompt');
+        $this->assertFalse(BackgroundResultRow::isOne(BackgroundResultInbox::content('')), 'the prefix alone is nothing');
+
+        $rows = [new UserMessage('look around'), new UserMessage($quoted), new UserMessage('continue')];
+        $result = $this->bound($rows)->execute(['reason' => 'done', 'targets' => [['ref' => 'r2', 'distillation' => 'sess_2: flaky test checked']]]);
+        $this->assertTrue($result->isError(), 'nothing applies when the only target was a prompt');
+        $this->assertStringContainsString('r2 (a prompt, not a tool result)', $result->content());
+        $this->assertSame([], $this->applied);
+    }
+
     // ── harness ─────────────────────────────────────────────────────────
 
     /** @param list<TypedMessage>|null $rows */

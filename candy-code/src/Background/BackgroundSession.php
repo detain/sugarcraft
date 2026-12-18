@@ -49,7 +49,7 @@ final class BackgroundSession
      * How every {@see announcement()} opens, and therefore how a queued
      * prompt is recognised as one ({@see isAnnouncement()}).
      */
-    private const ANNOUNCEMENT_HEADER = '/\A\[Background session \S+ \(\'/';
+    public const ANNOUNCEMENT_HEADER = '/\A\[Background session \S+ \(\'/';
 
     /** The tag prefix `/fork` marks a session's stored transcript copy with. */
     private const FORK_TAG_PREFIX = 'session:';
