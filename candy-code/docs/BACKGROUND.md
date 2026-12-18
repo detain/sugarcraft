@@ -123,8 +123,9 @@ separate line when the process is up.
 - Once its result has been handed to the agent, an ended session stays in memory for an
   hour, so `bg.list` and `bg.output` can still read it (and `/tasks` still lists a
   timed-out one), then the supervisor drops it. Past 64 such sessions the oldest go
-  first. A result still waiting, such as one held for `bg.inject`, keeps its session
-  until it is handed over.
+  first, though never one an agents list still shows inside its linger. A result
+  still waiting, such as one held for `bg.inject`, keeps its session until it is
+  handed over.
 
 ## Related
 

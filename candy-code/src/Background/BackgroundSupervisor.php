@@ -197,6 +197,16 @@ final class BackgroundSupervisor implements SessionNotificationInterface, Sessio
     private array $sessions = [];
 
     /**
+     * Settled sessions an agents view still lists, by the ledger listing
+     * them ({@see holdListed()}): the prune never drops one of these, so a
+     * row inside its linger cannot vanish early because many other jobs
+     * ended. Weak, so a ledger that is gone holds nothing.
+     *
+     * @var \WeakMap<object, list<string>>|null
+     */
+    private ?\WeakMap $listedHolds = null;
+
+    /**
      * When each settled session's result was handed over ({@see
      * markAnnounced()}), on the {@see tick()} clock. Its presence is what
      * marks the session announced: only handed-over sessions are ever pruned,
@@ -2005,10 +2015,18 @@ exit(\SugarCraft\Code\Background\BackgroundSessionRunner::main(json_decode(%s, t
      * saw the session end, is what keeps a late announcement from arriving
      * already expired. Without the prune every finished session stayed in
      * memory, and a timed-out one counted as active, for the life of the
-     * process.
+     * process. A session an agents view still lists inside its linger
+     * ({@see holdListed()}) is neither aged out nor counted against the cap:
+     * it keeps its row until the linger lets it go.
      */
     private function pruneSettled(int $now): void
     {
+        $held = [];
+        foreach ($this->listedHolds ?? [] as $ids) {
+            foreach ($ids as $id) {
+                $held[$id] = true;
+            }
+        }
         $kept = [];
         foreach ($this->sessions as $id => $session) {
             if (!$session->isSettled()) {
@@ -2020,7 +2038,9 @@ exit(\SugarCraft\Code\Background\BackgroundSessionRunner::main(json_decode(%s, t
                 if ($stamp <= 0) {
                     $stamp = $this->announcedAt[$id] = $now;
                 }
-                $kept[$id] = $stamp;
+                if (!isset($held[$id])) {
+                    $kept[$id] = $stamp;
+                }
             }
         }
 
@@ -2932,6 +2952,24 @@ exit(\SugarCraft\Code\Background\BackgroundSessionRunner::main(json_decode(%s, t
         $encoded = json_encode($record, JSON_UNESCAPED_SLASHES | JSON_INVALID_UTF8_SUBSTITUTE);
 
         return $encoded !== false && ToolIpcFiles::write($path, $encoded);
+    }
+
+    /**
+     * Name the settled sessions $holder (an agents-view ledger) still lists,
+     * replacing what it named before; {@see pruneSettled()} keeps every one
+     * of them. An empty list releases the holder's sessions.
+     *
+     * @param list<string> $sessionIds
+     */
+    public function holdListed(object $holder, array $sessionIds): void
+    {
+        $this->listedHolds ??= new \WeakMap();
+        if ($sessionIds === []) {
+            unset($this->listedHolds[$holder]);
+
+            return;
+        }
+        $this->listedHolds[$holder] = array_values($sessionIds);
     }
 
     /**

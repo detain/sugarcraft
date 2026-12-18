@@ -175,6 +175,36 @@ final class AgentLingerTest extends TestCase
         self::assertSame(['sess_a', 'sess_b', 'sess_c', 'sess_d'], self::sessionIds($linger->listedSessions($live, $supervisor, 10)), 'the ended one keeps its slot; one spawned since the poll goes last');
     }
 
+    public function testTheSupervisorsCapNeverTakesASessionStillLingering(): void
+    {
+        $live = $this->registry();
+        $supervisor = new BackgroundSupervisor();
+        $supervisor->addSession(self::session('sess_linger', BackgroundSessionStatus::Running));
+        $linger = AgentLinger::of($live);
+        $linger->stampSettled($live, $supervisor);
+        $supervisor->addSession($supervisor->session('sess_linger')->withStatus(BackgroundSessionStatus::Completed));
+        $linger->stampSettled($live, $supervisor);
+        $supervisor->markAnnounced('sess_linger');
+        $supervisor->tick(1000);
+
+        // More hand-overs than the cap, all newer, inside one linger window.
+        for ($i = 0; $i < BackgroundSupervisor::SETTLED_KEPT_MAX + 2; $i++) {
+            $supervisor->addSession(self::session("sess_{$i}", BackgroundSessionStatus::Completed));
+            $supervisor->markAnnounced("sess_{$i}");
+            $supervisor->tick(1001 + $i);
+        }
+        self::assertNotNull($supervisor->session('sess_linger'), 'the oldest hand-over is still listed, so the cap passes it over');
+        self::assertSame(['sess_linger'], self::sessionIds($linger->listedSessions($live, $supervisor, 10)));
+        self::assertNull($supervisor->session('sess_0'), 'fixture: the cap does take the oldest rows nobody lists');
+
+        // Past the linger the ledger lets it go, and the cap takes it.
+        $this->now += 10.5;
+        $live->advance();
+        $linger->stampSettled($live, $supervisor);
+        $supervisor->tick(1100);
+        self::assertNull($supervisor->session('sess_linger'));
+    }
+
     public function testLingeringIsTrueOnlyWhileAFinishedRunIsInsideItsWindow(): void
     {
         $live = $this->registry();

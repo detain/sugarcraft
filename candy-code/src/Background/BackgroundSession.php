@@ -468,11 +468,13 @@ final class BackgroundSession
     }
 
     /**
-     * Elapsed time in seconds since the session was created.
+     * Seconds since the session was created, stopping when it settled: an
+     * ended row that lingers in the agents pane, or a timed-out one in
+     * `/tasks`, says how long it ran rather than counting on.
      */
     public function elapsedSeconds(): int
     {
-        return time() - $this->createdAt->getTimestamp();
+        return $this->runtimeSeconds();
     }
 
     /**

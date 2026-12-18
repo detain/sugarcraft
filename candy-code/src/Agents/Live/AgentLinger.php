@@ -221,7 +221,8 @@ final class AgentLinger
      * clock, the end of each one seen working before that is now over. Called
      * from the update path on every background poll; a stamp whose linger is
      * over is forgotten, so the ledger holds only working and lingering
-     * sessions.
+     * sessions, and the lingering ones are held against the supervisor's
+     * prune ({@see BackgroundSupervisor::holdListed()}).
      */
     public function stampSettled(AgentLiveRegistry $live, ?BackgroundSupervisor $supervisor): void
     {
@@ -258,6 +259,9 @@ final class AgentLinger
             }
             $this->sessions[$id] = $now;
         }
+
+        // The supervisor's prune must not take a row this ledger still lists.
+        $supervisor->holdListed($this, array_map('strval', array_keys(array_filter($this->sessions, static fn (?float $endedAt): bool => $endedAt !== null))));
     }
 
     /**

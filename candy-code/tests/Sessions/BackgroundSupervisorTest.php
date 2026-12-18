@@ -164,6 +164,46 @@ final class BackgroundSupervisorTest extends TestCase
         $this->assertNotNull($supervisor->session('s' . ($count - 1)));
     }
 
+    public function testAHeldSessionOutlivesTheCapAndTheRetentionUntilReleased(): void
+    {
+        $supervisor = new BackgroundSupervisor();
+        $holder = new \stdClass();
+        $supervisor->addSession($this->makeSession('held', BackgroundSessionStatus::Completed));
+        $supervisor->markAnnounced('held');
+        $supervisor->holdListed($holder, ['held']);
+        $supervisor->tick(1000);
+        for ($i = 0; $i < BackgroundSupervisor::SETTLED_KEPT_MAX + 1; $i++) {
+            $supervisor->addSession($this->makeSession("s{$i}", BackgroundSessionStatus::Completed));
+            $supervisor->markAnnounced("s{$i}");
+        }
+        $supervisor->tick(1000 + BackgroundSupervisor::SETTLED_RETENTION_SECONDS - 1);
+        $this->assertNotNull($supervisor->session('held'), 'a listed row is not counted against the cap');
+
+        $supervisor->tick(1000 + BackgroundSupervisor::SETTLED_RETENTION_SECONDS + 5);
+        $this->assertNotNull($supervisor->session('held'), 'nor aged out while it is listed');
+
+        $supervisor->holdListed($holder, []);
+        $supervisor->tick(1000 + BackgroundSupervisor::SETTLED_RETENTION_SECONDS + 6);
+        $this->assertNull($supervisor->session('held'), 'released, it goes');
+    }
+
+    public function testAnEndedSessionsElapsedTimeStopsWhenItSettled(): void
+    {
+        $session = new BackgroundSession(
+            id: 'ended',
+            name: 'Session ended',
+            agent: $this->makeAgent(),
+            task: 'test task',
+            workingDirectory: '/tmp',
+            createdAt: new \DateTimeImmutable('@1000'),
+        );
+        $session = $session->withStatus(BackgroundSessionStatus::TimedOut);
+        $session->completedAt = new \DateTimeImmutable('@1030');
+
+        $this->assertSame(30, $session->elapsedSeconds(), 'an ended row says how long it ran, not how long ago it started');
+        $this->assertSame('30s', $session->elapsedDisplay());
+    }
+
     public function testTheRetentionOutlastsTheLongestAgentListLinger(): void
     {
         $this->assertGreaterThanOrEqual(\SugarCraft\Code\Agents\Live\AgentLinger::MAX_SECONDS, BackgroundSupervisor::SETTLED_RETENTION_SECONDS);
