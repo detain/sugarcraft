@@ -5191,6 +5191,13 @@ final class App implements Model, RevisionCapable
         };
 
         if ($name === null) {
+            if ($this->chat?->pendingPermission() !== null) {
+                // An agent waiting on an answer outranks the list: the key
+                // the user is typing belongs to the ask, not the popup. The
+                // list closes and the press continues down the usual path.
+                return $this->closePermissionModeMenu()->handleKey($msg);
+            }
+
             return [$this, null];
         }
 

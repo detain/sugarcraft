@@ -7,8 +7,11 @@ namespace SugarCraft\Code\Tests\App;
 use PHPUnit\Framework\TestCase;
 use SugarCraft\Code\App\App;
 use SugarCraft\Code\App\OpenPermissionModeMenuMsg;
+use SugarCraft\Code\App\ToolEventPumpMsg;
 use SugarCraft\Code\Backend\EchoBackend;
+use SugarCraft\Code\Backend\PendingAsk;
 use SugarCraft\Code\Chat;
+use SugarCraft\Code\Events\PermissionAsked;
 use SugarCraft\Code\Hooks\BuiltIn\PermissionGateHook;
 use SugarCraft\Code\Hooks\HookManager;
 use SugarCraft\Code\Hooks\HookRegistry;
@@ -16,6 +19,7 @@ use SugarCraft\Code\Lang;
 use SugarCraft\Code\Message;
 use SugarCraft\Code\Permissions\PermissionGate;
 use SugarCraft\Code\Permissions\PermissionMode;
+use SugarCraft\Code\Permissions\PermissionReply;
 use SugarCraft\Code\Providers\ProviderInterface;
 use SugarCraft\Code\Renderer as LiveRenderer;
 use SugarCraft\Code\Tests\Support\CarriesStandardFrameTrait;
@@ -253,6 +257,74 @@ final class PermissionModeBadgeClickTest extends TestCase
 
         self::assertSame(0, MenuBar::activeMenu(), 'a mode row closes the menu');
         self::assertSame(PermissionMode::Plan, $app->chat->currentPermissionMode());
+    }
+
+    public function testTheOpenListStepsAsideForAPendingPermissionAnswer(): void
+    {
+        [$chat, $ask] = $this->askingChat();
+        TuiRenderer::setSize(self::FRAME_COLS, self::FRAME_ROWS);
+        [$app] = App::new($this->provider, 'test-model')
+            ->withChat($chat)
+            ->update(new WindowSizeMsg(self::FRAME_COLS, self::FRAME_ROWS));
+        $this->paintFrame($app);
+        [$app] = $app->update(new OpenPermissionModeMenuMsg());
+        self::assertNotNull($app->modeMenu, 'fixture: the list is open while the agent waits');
+        [$app] = $app->update(new KeyMsg(KeyType::Char, 'y'));
+        $this->paintFrame($app);
+
+        self::assertNull($app->modeMenu, 'the list closes: the letter was typed for the ask, not the popup');
+        self::assertNull($app->chat->pendingPermission(), 'and the answer reached the prompt');
+        self::assertSame(PermissionReply::Once, $ask->resolution()?->reply, 'answered once, exactly as a bare y would');
+    }
+
+    public function testTheOpenListStaysModalWhenNothingAwaitsAnAnswer(): void
+    {
+        $app = $this->clickBadge($this->app(PermissionMode::Plan));
+        self::assertNotNull($app->modeMenu, 'fixture: the list is open');
+
+        [$app] = $app->update(new KeyMsg(KeyType::Char, 'y'));
+
+        self::assertNotNull($app->modeMenu, 'with no question standing, the stray letter is still swallowed');
+    }
+
+    /**
+     * A Chat mid-turn with a gate question on the screen, as the engine's
+     * pump leaves one.
+     *
+     * @return array{0: Chat, 1: PendingAsk}
+     */
+    private function askingChat(): array
+    {
+        $inbox = new \ArrayObject();
+        $hooks = new HookManager(new HookRegistry());
+        $hooks->register(new PermissionGateHook(new PermissionGate(PermissionMode::Plan)));
+
+        $chat = new Chat(
+            history: [Message::user('hello'), Message::assistant('hi')],
+            backend: new EchoBackend(),
+            hooks: $hooks,
+            inFlight: true,
+            generation: 7,
+            liveToolEvents: $inbox,
+        );
+        $ask = new PendingAsk(
+            PendingAsk::askId('call_askaside', 'Bash', ['command' => 'git status']),
+            'call_askaside',
+            'Bash',
+            ['command' => 'git status'],
+            'needs approval',
+            'gate',
+            'default',
+            [PermissionReply::Once->value, PermissionReply::Always->value, PermissionReply::Reject->value],
+            ['tool' => 'Bash'],
+            static function (): void {
+            },
+        );
+        $inbox[] = [7, new PermissionAsked($ask)];
+        [$asking] = $chat->update(new ToolEventPumpMsg());
+        self::assertSame($ask, $asking->pendingPermission()?->pendingAsk, 'fixture: the modal is up');
+
+        return [$asking, $ask];
     }
 
     private function chat(PermissionMode $mode, bool $inFlight = false): Chat
