@@ -34,9 +34,11 @@ namespace SugarCraft\Code\Tools;
  * means the array; refusing the call only made it send the same thing
  * again. The value is read as the array it spells, and the result says so
  * once, so the model learns the schema's shape without losing the step.
- * Free text is never cut into pieces: a string that does not decode to a
- * JSON array arrives as one whole value, because a sentence that happens
- * to contain a comma is a thought, not a list. A tool with a documented
+ * A plain string for a list of strings is read the way its schema says
+ * ({@see self::COMMA_LIST}): a list of ids or tags, whose items never hold a
+ * comma, is split on commas (`"a, b, c"` is three tags); free text and paths
+ * arrive as one whole value, because a sentence that happens to contain a
+ * comma is a thought, not a list. A tool with a documented
  * alternative shape (Edit's `edits`-only call) maps it onto its schema
  * through {@see NormalizesArguments} before `required` is checked.
  *
@@ -45,6 +47,15 @@ namespace SugarCraft\Code\Tools;
  */
 final class ArgumentCheck
 {
+    /**
+     * The schema keyword every built-in list-of-strings parameter carries, so
+     * how a plain string sent for it is read is declared, never guessed from
+     * its name: true splits it on commas (ids, tags: an item never holds a
+     * comma), false passes it as one value (free text, paths).
+     * {@see self::wireSchema()} takes it off before a schema leaves the process.
+     */
+    public const COMMA_LIST = 'x-comma-list';
+
     /** Required in the schema, but only ever read as an optional label. */
     private const LABEL_ONLY = ['description'];
 
@@ -60,10 +71,12 @@ final class ArgumentCheck
      * that is not built in).
      *
      * An `array` parameter that arrived as a string is decoded when the text
-     * is a JSON list; any other non-empty string is passed as one whole
-     * trimmed value, never split on commas. A tool that needs several items
-     * refuses a single one in its own words. Then a {@see NormalizesArguments}
-     * tool maps its alternative shapes onto the schema.
+     * is a JSON list. Any other non-empty string is split on commas when the
+     * parameter is a {@see self::COMMA_LIST} list (a bracketed `[a, b]` that
+     * is not JSON is read without its brackets), and otherwise passed as one
+     * whole trimmed value. A tool that needs several items refuses a single
+     * one in its own words. Then a {@see NormalizesArguments} tool maps its
+     * alternative shapes onto the schema.
      *
      * @param array<array-key, mixed> $args the call's arguments as the model sent them
      * @return array{0: array<array-key, mixed>, 1: list<string>}
@@ -89,10 +102,26 @@ final class ArgumentCheck
                 $notes[] = sprintf('`%s` arrived as a JSON string and was read as the array it spells', $name);
                 continue;
             }
-            if ($trimmed !== '') {
-                $args[$name] = [$trimmed];
-                $notes[] = sprintf('`%s` arrived as one string and was passed as a single value', $name);
+            if ($trimmed === '') {
+                continue;
             }
+            if (($property[self::COMMA_LIST] ?? false) === true) {
+                $list = str_starts_with($trimmed, '[') && str_ends_with($trimmed, ']') ? substr($trimmed, 1, -1) : $trimmed;
+                $parts = array_values(array_filter(
+                    array_map(static fn (string $part): string => trim(trim($part), '"\''), explode(',', $list)),
+                    static fn (string $part): bool => $part !== '',
+                ));
+                $args[$name] = $parts;
+                $notes[] = sprintf(
+                    '`%s` arrived as one comma-separated string and was split into %d %s',
+                    $name,
+                    \count($parts),
+                    \count($parts) === 1 ? 'item' : 'items',
+                );
+                continue;
+            }
+            $args[$name] = [$trimmed];
+            $notes[] = sprintf('`%s` arrived as one string and was passed as a single value', $name);
         }
 
         if ($tool instanceof NormalizesArguments) {
@@ -100,6 +129,29 @@ final class ArgumentCheck
         }
 
         return [$args, $notes];
+    }
+
+    /**
+     * $schema as a provider or an MCP client should see it: the
+     * {@see self::COMMA_LIST} marks are this process's reading instructions,
+     * not JSON Schema, and a strict schema validator may refuse a keyword it
+     * does not know.
+     *
+     * @param array<array-key, mixed> $schema a tool's `inputSchema()`
+     * @return array<array-key, mixed>
+     */
+    public static function wireSchema(array $schema): array
+    {
+        if (!\is_array($schema['properties'] ?? null)) {
+            return $schema;
+        }
+        foreach ($schema['properties'] as $name => $property) {
+            if (\is_array($property) && \array_key_exists(self::COMMA_LIST, $property)) {
+                unset($schema['properties'][$name][self::COMMA_LIST]);
+            }
+        }
+
+        return $schema;
     }
 
     /**

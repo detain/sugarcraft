@@ -89,7 +89,7 @@ trait ToolSchema
      */
     private function normalizeToolSchema(array $schema): array
     {
-        return self::normalizeSchemaNode($schema);
+        return self::normalizeSchemaNode(\SugarCraft\Code\Tools\ArgumentCheck::wireSchema($schema));
     }
 
     /**

@@ -51,6 +51,18 @@ final class ToolSchemaEncodingTest extends TestCase
         $this->assertStringNotContainsString('"properties":[]', (string) $json);
     }
 
+    /**
+     * The comma-list reading marks a built-in list declares are this
+     * process's, not JSON Schema: the provider wire never carries them.
+     */
+    public function testTheCommaListMarksNeverReachTheWire(): void
+    {
+        $json = (string) json_encode($this->buildParams(self::builtInTools()));
+
+        $this->assertStringContainsString('"tags"', $json, 'the marked tool is on the wire');
+        $this->assertStringNotContainsString(\SugarCraft\Code\Tools\ArgumentCheck::COMMA_LIST, $json);
+    }
+
     /** A tool that DOES take parameters must be untouched. */
     public function testPopulatedPropertiesAreLeftAlone(): void
     {

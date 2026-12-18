@@ -119,16 +119,19 @@ final readonly class RepoMapTool implements Tool, AcceptsWorktreeJail, AcceptsHe
                 ],
                 'focus_files' => [
                     'type' => 'array',
+                    \SugarCraft\Code\Tools\ArgumentCheck::COMMA_LIST => false,
                     'items' => ['type' => 'string'],
                     'description' => 'Project-relative paths of the files you are working in: the map ranks what they reference and leaves them out.',
                 ],
                 'mentioned_files' => [
                     'type' => 'array',
+                    \SugarCraft\Code\Tools\ArgumentCheck::COMMA_LIST => false,
                     'items' => ['type' => 'string'],
                     'description' => 'Project-relative paths the task names, ranked up but still shown.',
                 ],
                 'mentioned_idents' => [
                     'type' => 'array',
+                    \SugarCraft\Code\Tools\ArgumentCheck::COMMA_LIST => true,
                     'items' => ['type' => 'string'],
                     'description' => 'Identifiers (class, function, method names) the task is about, ranked up.',
                 ],

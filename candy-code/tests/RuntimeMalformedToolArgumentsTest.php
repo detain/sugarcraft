@@ -321,21 +321,26 @@ final class RuntimeMalformedToolArgumentsTest extends TestCase
     }
 
     /**
-     * A free-text string for a string-list parameter arrives as ONE whole
-     * value, never cut at its commas — Memory's `tags: "review-pipeline,
-     * lost-lane"` was silently becoming two tags the owner never wrote. A
-     * non-built-in tool's arguments are still never reshaped.
+     * A comma string for a list of tags or ids is the list it spells: Memory's
+     * `tags: "review-pipeline, lost-lane, stale"` is three tags, as the
+     * schema declares. Free text (AskUser's `options`) still arrives whole,
+     * commas and all. A non-built-in tool's arguments are never reshaped.
      */
-    public function testACommaStringForAStringListIsPassedWholeAndOnlyBuiltInsAreReshaped(): void
+    public function testACommaStringForATagListIsSplitAndFreeTextIsPassedWhole(): void
     {
         $memory = new \SugarCraft\Code\Tools\BuiltIn\MemoryTool();
-        [$args, $notes] = \SugarCraft\Code\Tools\ArgumentCheck::coerce($memory, ['action' => 'save', 'tags' => 'review-pipeline, lost-lane,, x ']);
-        $this->assertSame(['review-pipeline, lost-lane,, x'], $args['tags']);
-        $this->assertSame(['`tags` arrived as one string and was passed as a single value'], $notes);
+        [$args, $notes] = \SugarCraft\Code\Tools\ArgumentCheck::coerce($memory, ['action' => 'save', 'tags' => 'review-pipeline, lost-lane,, stale ']);
+        $this->assertSame(['review-pipeline', 'lost-lane', 'stale'], $args['tags']);
+        $this->assertSame(['`tags` arrived as one comma-separated string and was split into 3 items'], $notes);
 
         [$same, $none] = \SugarCraft\Code\Tools\ArgumentCheck::coerce($memory, ['action' => 'save', 'tags' => ['a']]);
         $this->assertSame(['a'], $same['tags']);
         $this->assertSame([], $none);
+
+        $ask = \SugarCraft\Code\Tools\BuiltIn\AskUserTool::new();
+        [$asked, $askNotes] = \SugarCraft\Code\Tools\ArgumentCheck::coerce($ask, ['question' => 'q', 'options' => 'Yes, ship it']);
+        $this->assertSame(['Yes, ship it'], $asked['options'], 'an option with a comma is one option');
+        $this->assertSame(['`options` arrived as one string and was passed as a single value'], $askNotes);
 
         $foreign = new class implements Tool {
             public function name(): string { return 'foreign'; }

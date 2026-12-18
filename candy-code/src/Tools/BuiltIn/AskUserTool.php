@@ -155,6 +155,7 @@ final readonly class AskUserTool implements Tool, BuildsFromCatalog, DelegatesTo
                 ],
                 'options' => [
                     'type' => 'array',
+                    \SugarCraft\Code\Tools\ArgumentCheck::COMMA_LIST => false,
                     'description' => sprintf(
                         'Optional choices, 2 to %d, the recommended one first (each at most %d characters)',
                         self::MAX_OPTIONS,

@@ -57,28 +57,73 @@ final class ArgumentCheckTest extends TestCase
     }
 
     /**
-     * Free text for an `array` parameter is never cut into pieces: a sentence
-     * with commas, or a quoted string, arrives as one whole trimmed value with
-     * a single note, and only a value that decodes to a JSON array becomes a
-     * list. An empty string is left alone for the tool to refuse in its words.
+     * How a plain string for a list of strings is read is the schema's call,
+     * never a guess: a tag list splits on commas (a bracketed `[a, b]` that is
+     * not JSON reads without its brackets), free text arrives whole, and only
+     * a value that decodes to a JSON array is read as JSON. An empty string is
+     * left alone for the tool to refuse in its words.
      */
-    public function testAFreeTextArrayParameterIsPassedWholeAndAJsonListIsStillDecoded(): void
+    public function testATagListSplitsOnCommasAndFreeTextIsPassedWhole(): void
     {
         $tool = new MemoryTool();
 
-        [$args, $notes] = ArgumentCheck::coerce($tool, ['action' => 'save', 'tags' => 'wait for the build, then run tests, quietly']);
-        $this->assertSame(['wait for the build, then run tests, quietly'], $args['tags']);
-        $this->assertSame(['`tags` arrived as one string and was passed as a single value'], $notes);
+        [$args, $notes] = ArgumentCheck::coerce($tool, ['action' => 'save', 'tags' => 'red, green ,blue']);
+        $this->assertSame(['red', 'green', 'blue'], $args['tags']);
+        $this->assertSame(['`tags` arrived as one comma-separated string and was split into 3 items'], $notes);
 
-        [$quoted] = ArgumentCheck::coerce($tool, ['action' => 'save', 'tags' => '"red, green"']);
-        $this->assertSame(['"red, green"'], $quoted['tags']);
+        [$bracketed] = ArgumentCheck::coerce($tool, ['action' => 'save', 'tags' => "[red, 'green']"]);
+        $this->assertSame(['red', 'green'], $bracketed['tags'], 'the list intent survives a non-JSON bracket');
 
-        [$decoded, $jsonNotes] = ArgumentCheck::coerce($tool, ['action' => 'save', 'tags' => '["red", "green"]']);
-        $this->assertSame(['red', 'green'], $decoded['tags']);
+        [$one, $oneNote] = ArgumentCheck::coerce($tool, ['action' => 'save', 'tags' => 'solo']);
+        $this->assertSame(['solo'], $one['tags']);
+        $this->assertSame(['`tags` arrived as one comma-separated string and was split into 1 item'], $oneNote);
+
+        [$decoded, $jsonNotes] = ArgumentCheck::coerce($tool, ['action' => 'save', 'tags' => '["red, green", "blue"]']);
+        $this->assertSame(['red, green', 'blue'], $decoded['tags'], 'JSON is read as JSON, never re-split');
         $this->assertSame(['`tags` arrived as a JSON string and was read as the array it spells'], $jsonNotes);
 
         [$blank, $noNotes] = ArgumentCheck::coerce($tool, ['action' => 'save', 'tags' => '']);
         $this->assertSame('', $blank['tags']);
         $this->assertSame([], $noNotes);
+
+        $board = \SugarCraft\Code\Tools\BuiltIn\BoardPostTool::new();
+        [$paths, $pathNotes] = ArgumentCheck::coerce($board, ['kind' => 'CLAIM', 'paths' => 'docs/a, b.md']);
+        $this->assertSame(['docs/a, b.md'], $paths['paths'], 'a path is free text: its comma is part of the name');
+        $this->assertSame(['`paths` arrived as one string and was passed as a single value'], $pathNotes);
+    }
+
+    /**
+     * Every list-of-strings parameter a built-in tool takes declares how a
+     * plain string is read, so a new one cannot fall into either reading by
+     * accident, and the declaration never leaves the process: the providers'
+     * and the MCP server's schema is plain JSON Schema.
+     */
+    public function testEveryBuiltInStringListDeclaresItsReadingAndTheWireNeverSeesIt(): void
+    {
+        $declared = [];
+        foreach (\SugarCraft\Code\Tests\Tools\BuiltInToolCorpus::instances() as $tool) {
+            $schema = $tool->inputSchema();
+            foreach ((array) ($schema['properties'] ?? []) as $name => $property) {
+                if (!\is_array($property) || ($property['type'] ?? null) !== 'array' || (($property['items'] ?? [])['type'] ?? null) !== 'string') {
+                    continue;
+                }
+                $mark = $property[ArgumentCheck::COMMA_LIST] ?? null;
+                $this->assertIsBool($mark, sprintf('%s.%s must declare %s true (ids, tags) or false (free text, paths)', $tool->name(), $name, ArgumentCheck::COMMA_LIST));
+                $declared[$tool->name() . '.' . $name] = $mark;
+                $this->assertStringNotContainsString(ArgumentCheck::COMMA_LIST, (string) json_encode(ArgumentCheck::wireSchema($schema)), $tool->name());
+            }
+        }
+        ksort($declared);
+
+        $this->assertSame([
+            'AskUser.options' => false,
+            'BoardPost.paths' => false,
+            'Memory.tags' => true,
+            'RepoMap.focus_files' => false,
+            'RepoMap.mentioned_files' => false,
+            'RepoMap.mentioned_idents' => true,
+            'Subagents.ids' => true,
+            'Team.blocked_by' => true,
+        ], $declared);
     }
 }

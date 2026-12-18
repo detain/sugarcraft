@@ -220,7 +220,7 @@ final class McpServeHost
             $rows[] = [
                 'name' => $tool->name(),
                 'description' => $tool->description(),
-                'inputSchema' => $tool->inputSchema(),
+                'inputSchema' => \SugarCraft\Code\Tools\ArgumentCheck::wireSchema($tool->inputSchema()),
             ];
         }
 

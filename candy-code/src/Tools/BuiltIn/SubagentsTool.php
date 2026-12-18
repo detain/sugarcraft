@@ -180,6 +180,7 @@ final readonly class SubagentsTool implements Tool, BuildsFromCatalog, Delegates
                 ],
                 'ids' => [
                     'type' => 'array',
+                    \SugarCraft\Code\Tools\ArgumentCheck::COMMA_LIST => true,
                     'items' => ['type' => 'string'],
                     'description' => 'For `wait` and `cancel`: sub-agent ids as `list` shows them (a run id, a'
                         . ' background `agent_id` or a resume id). `cancel` needs at least one; `wait` with none'

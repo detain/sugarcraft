@@ -235,6 +235,7 @@ final readonly class TeamTool implements Tool, BuildsFromCatalog
                 'task' => $string('Task id (as `add` returned it)'),
                 'blocked_by' => [
                     'type' => 'array',
+                    \SugarCraft\Code\Tools\ArgumentCheck::COMMA_LIST => true,
                     'items' => ['type' => 'string'],
                     'description' => '`add` / `depend`: ids of tasks that must complete before this one can be claimed',
                 ],

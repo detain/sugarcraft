@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace SugarCraft\Code\Tools\BuiltIn;
 
+use SugarCraft\Code\Tools\ArgumentCheck;
 use SugarCraft\Code\Agents\MemoryScope;
 use SugarCraft\Code\Cli\Bootstrap;
 use SugarCraft\Code\Context\ProjectMemoryWriter;
@@ -205,7 +206,7 @@ final readonly class MemoryTool implements Tool, BuildsFromCatalog, AcceptsShell
                 ],
                 'type' => ['type' => 'string', 'enum' => MemoryWriter::TYPES, 'description' => 'Note type (save; default pattern)'],
                 'when' => ['type' => 'string', 'description' => 'Trigger, save with type intent only: path:<glob> or keyword:<word>[,<word>…]; a glob matches file paths tools touch, a keyword matches one appearing as a whole word in the touched path'],
-                'tags' => ['type' => 'array', 'items' => ['type' => 'string'], 'description' => 'Tags (save)'],
+                'tags' => ['type' => 'array', 'items' => ['type' => 'string'], ArgumentCheck::COMMA_LIST => true, 'description' => 'Tags (save)'],
                 'old_str' => ['type' => 'string', 'description' => 'Exact text to replace; must occur once (str_replace)'],
                 'new_str' => ['type' => 'string', 'description' => 'Replacement text (str_replace)'],
                 'query' => ['type' => 'string', 'description' => 'Text to search for (notes and sessions recall)'],

@@ -97,6 +97,7 @@ final readonly class BoardPostTool implements Tool, PromptGuidance
                 ],
                 'paths' => [
                     'type' => 'array',
+                    \SugarCraft\Code\Tools\ArgumentCheck::COMMA_LIST => false,
                     'items' => ['type' => 'string'],
                     'description' => 'The files this post reserves or clears. Required for CLAIM and RELEASE (a CLAIM'
                         . ' names the paths it is standing on); must be left off every other kind. At most '

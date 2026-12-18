@@ -3443,7 +3443,7 @@ final class EngineBackend implements Backend, ReportsContextWindow, ReportsPromp
             $tools[] = [
                 'name' => $tool->name(),
                 'description' => $tool->description(),
-                'input_schema' => $tool->inputSchema(),
+                'input_schema' => \SugarCraft\Code\Tools\ArgumentCheck::wireSchema($tool->inputSchema()),
             ];
         }
 
