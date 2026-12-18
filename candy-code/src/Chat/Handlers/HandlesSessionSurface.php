@@ -272,6 +272,7 @@ trait HandlesSessionSurface
         }
         if ($msg instanceof BackgroundTickMsg) {
             [$next, $cmd] = $this->pumpBackgroundSessions();
+            [$next, $cmd] = $this->pumpRelayedPermissionAsks($next, $cmd);
 
             return [$next, $this->rewakeWhileStopWaits($msg, $cmd)];
         }
@@ -525,5 +526,200 @@ trait HandlesSessionSurface
             $action === \SugarCraft\Code\Palette\PaletteAction::CloseOtherTabs && $this->tabHosted => [$this, Cmd::send(new \SugarCraft\Code\App\Tabs\CloseOtherTabsMsg())],
             default => $this->closeDeckTab(),
         };
+    }
+
+    /**
+     * The bridge's bookkeeping. The TUI has exactly one Chat, so a static is
+     * the honest single seat, and it must not ride {@see flow}: the relay's
+     * memos are display plumbing for another process's questions, not
+     * foreground state, and the carry census would have to widen for them.
+     * Tests clear the seat through reflection.
+     */
+    private static ?\SugarCraft\Code\Background\ForegroundAskRelayBridge $relayBridge = null;
+
+    /** @var array<string, \SugarCraft\Code\Backend\PendingAsk> the shown relayed question, keyed "bgId:askId" */
+    private static array $relayShown = [];
+
+    /** @var array<string, array{run: string, item: int}> label of the shown relayed question */
+    private static array $relayLabels = [];
+
+    /**
+     * The TUI permission relay: a background run's permission question
+     * surfaces in the normal prompt, labelled with its run and item, and the
+     * human's answer rides back to the waiting daemon through the very
+     * answer file the serve host writes.
+     *
+     * A relayed question is put once-strength — only `once` and `reject` on
+     * offer — so answering it can neither consume nor grow a remembered
+     * grant: the run's question must be asked every time, and relaying must
+     * never widen what the foreground's policy remembers. The answer routes
+     * through {@see answerPermission()}'s engine path, which grants
+     * remembering only when `always` is on offer and the question is policy
+     * answerable; neither is true here, so policy storage is kept out by
+     * construction, and the daemon's own relay coerces `always` to `once`
+     * for anything that reaches its files.
+     */
+    private function pumpRelayedPermissionAsks(self $chat, ?\Closure $cmd): array
+    {
+        $supervisor = $chat->backgroundSupervisor;
+        if ($supervisor === null) {
+            return [$chat, $cmd];
+        }
+
+        $bridge = self::$relayBridge ??= new \SugarCraft\Code\Background\ForegroundAskRelayBridge();
+
+        $asks = [];
+        $settled = [];
+        $answered = [];
+        $live = [];
+        foreach ($supervisor->activeSessions() as $session) {
+            $bgId = (string) $session->id;
+            $live[$bgId] = true;
+            $asks[$bgId] = $supervisor->permissionAsksForRelay($bgId);
+            $settled[$bgId] = $supervisor->permissionSettledAskIds($bgId);
+            $answered[$bgId] = $supervisor->permissionAnswers($bgId);
+        }
+        foreach ($bridge->knownSessions() as $bgId) {
+            if (! isset($live[$bgId])) {
+                // A daemon that left took its question with it: the files
+                // are gone and nobody waits for an answer anymore.
+                $bridge->forgetSession($bgId);
+            }
+        }
+
+        $plan = $bridge->tick($asks, $settled, $answered, $chat->flow->pendingPermission === null);
+        $notices = [];
+
+        $dismissed = $plan['dismissed'];
+        if ($dismissed !== null) {
+            $key = $dismissed['bgId'] . ':' . $dismissed['askId'];
+            // Take the seat down only while it still holds THIS question —
+            // the busy-leash never clears somebody else's modal.
+            if (($chat->flow->pendingPermission?->pendingAsk ?? null) === (self::$relayShown[$key] ?? null)) {
+                $chat = $chat->mutate([
+                    'pendingPermission' => null,
+                    'permissionStage' => \SugarCraft\Code\Permissions\PermissionPromptStage::Armed,
+                    'permissionDeferred' => null,
+                    'permissionPolicyDirArmed' => null,
+                    'pendingPermissionJobs' => [],
+                ]);
+                $label = self::$relayLabels[$key] ?? ['run' => $dismissed['bgId'], 'item' => 0];
+                $notices[] = \SugarCraft\Code\Message::notice(\SugarCraft\Code\Lang::t(
+                    'chat.permission.relay_withdrawn',
+                    ['run' => $label['run'], 'item' => (string) $label['item']],
+                ));
+            }
+            unset(self::$relayShown[$key], self::$relayLabels[$key]);
+        }
+
+        $arm = $plan['arm'];
+        if ($arm !== null) {
+            [$chat, $cmd] = $this->armRelayedPermissionAsk($chat, $arm, $cmd);
+        }
+
+        if ($notices !== []) {
+            $chat = $chat->mutate(['history' => [...$chat->history, ...$notices]]);
+        }
+
+        return [$chat, $cmd];
+    }
+
+    /**
+     * Turn one open ask row into the shown question. The row's own fields
+     * drive everything; the label is display data only. The settle closure
+     * mirrors the serve host: answers go back once-strength, a take-down
+     * nobody answered writes no answer row, and the bridge seat is freed
+     * either way so the next question in line can have it.
+     *
+     * @param array{bgId: string, askId: string, token: string, row: array<string, mixed>} $arm
+     *
+     * @return array{0: self, 1: ?\Closure}
+     */
+    private function armRelayedPermissionAsk(self $chat, array $arm, ?\Closure $cmd): array
+    {
+        $supervisor = $chat->backgroundSupervisor;
+        $bridge = self::$relayBridge;
+        \assert($supervisor !== null && $bridge !== null);
+        $row = $arm['row'];
+        $askId = $arm['askId'];
+        $key = $arm['bgId'] . ':' . $askId;
+
+        $askedAt = isset($row['requestedAt']) ? \strtotime((string) $row['requestedAt']) : false;
+        $settle = function (\SugarCraft\Code\Events\PermissionResolved $resolved) use ($supervisor, $bridge, $arm, $key): void {
+            unset(self::$relayShown[$key], self::$relayLabels[$key]);
+            $bridge->confirmTakenDown($arm['bgId'], $arm['askId']);
+            if ($resolved->cancelled || $resolved->reply === null) {
+                // Never answer a question nobody decided: the daemon keeps
+                // its own patience bound and settles its side meanwhile.
+                return;
+            }
+            $supervisor->answerPermissionAsk($arm['bgId'], $arm['askId'], $resolved->reply->value, $resolved->note);
+        };
+
+        $ask = new \SugarCraft\Code\Backend\PendingAsk(
+            askId: $askId,
+            toolCallId: (string) ($row['toolCallId'] ?? ''),
+            tool: (string) ($row['tool'] ?? ''),
+            arguments: \is_array($row['arguments'] ?? null) ? $row['arguments'] : [],
+            reason: (string) ($row['reason'] ?? ''),
+            source: (string) ($row['source'] ?? ''),
+            mode: (string) ($row['mode'] ?? ''),
+            suggestions: [
+                \SugarCraft\Code\Permissions\PermissionReply::Once->value,
+                \SugarCraft\Code\Permissions\PermissionReply::Reject->value,
+            ],
+            alwaysScope: [],
+            settle: $settle,
+            askedAt: $askedAt === false ? null : $askedAt,
+        );
+
+        $label = \SugarCraft\Code\Lang::t(
+            'chat.permission.relayed_label',
+            ['run' => (string) ($row['run'] ?? $arm['bgId']), 'item' => (string) ((int) ($row['item'] ?? 1))],
+        );
+        $armed = $chat->permissionPrompt()->armAsk(
+            new \SugarCraft\Code\App\PermissionRequestMsg(
+                \SugarCraft\Code\Message::assistant(''),
+                new \SugarCraft\Code\ToolCall(
+                    (string) ($row['tool'] ?? ''),
+                    \is_array($row['arguments'] ?? null) ? $row['arguments'] : [],
+                    (string) ($row['toolCallId'] ?? ''),
+                ),
+                $label . "\n" . (string) ($row['reason'] ?? ''),
+                $chat->generation,
+                $ask,
+            ),
+            $chat->generation,
+            $chat->history,
+            $chat->agentLive(),
+        );
+        if ($armed === null) {
+            $bridge->confirmTakenDown($arm['bgId'], $askId);
+
+            return [$chat, $cmd];
+        }
+
+        // No parked promise rides this seat, and the turn is not in
+        // flight: a daemon's question must never hold the foreground
+        // hostage — the settle closure is the answer channel.
+        $chat = $chat->mutate([
+            'pendingPermission' => $armed->ask,
+            'permissionStage' => \SugarCraft\Code\Permissions\PermissionPromptStage::Armed,
+            'permissionScroll' => 0,
+            'permissionPolicyDirArmed' => null,
+            'permissionDeferred' => null,
+            'keyHelp' => null,
+        ]);
+        self::$relayShown[$key] = $ask;
+        self::$relayLabels[$key] = [
+            'run' => (string) ($row['run'] ?? $arm['bgId']),
+            'item' => (int) ($row['item'] ?? 1),
+        ];
+        $chat->dispatchOutboundWebhook(\SugarCraft\Code\Automation\WebhookEvent::permissionAsked(
+            (string) ($chat->currentSessionId ?? ''),
+            $ask->tool,
+        ));
+
+        return [$chat, $cmd ?? $chat->terminalNotification($armed->notifyTitle)];
     }
 }
