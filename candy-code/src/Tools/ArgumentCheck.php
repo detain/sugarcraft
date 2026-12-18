@@ -30,11 +30,13 @@ namespace SugarCraft\Code\Tools;
  * was left off would cost a step for nothing the tool needs.
  *
  * SHAPE SLIPS ARE UNDONE FIRST ({@see coerce()}). A model that sends an
- * `array` parameter as the JSON text of that array (`"[{\"ref\": …}]"`), or a
- * list of words as one comma-separated string (`"a, b, c"`), means the array;
- * refusing the call only made it send the same thing again. The value is read
- * as the array it spells, and the result says so once, so the model learns
- * the schema's shape without losing the step. A tool with a documented
+ * `array` parameter as the JSON text of that array (`"[{\"ref\": …}]"`)
+ * means the array; refusing the call only made it send the same thing
+ * again. The value is read as the array it spells, and the result says so
+ * once, so the model learns the schema's shape without losing the step.
+ * Free text is never cut into pieces: a string that does not decode to a
+ * JSON array arrives as one whole value, because a sentence that happens
+ * to contain a comma is a thought, not a list. A tool with a documented
  * alternative shape (Edit's `edits`-only call) maps it onto its schema
  * through {@see NormalizesArguments} before `required` is checked.
  *
@@ -58,10 +60,10 @@ final class ArgumentCheck
      * that is not built in).
      *
      * An `array` parameter that arrived as a string is decoded when the text
-     * is a JSON list, else split on commas when the schema's items are
-     * strings; any other string is left alone for the tool to refuse in its
-     * own words. Then a {@see NormalizesArguments} tool maps its alternative
-     * shapes onto the schema.
+     * is a JSON list; any other non-empty string is passed as one whole
+     * trimmed value, never split on commas. A tool that needs several items
+     * refuses a single one in its own words. Then a {@see NormalizesArguments}
+     * tool maps its alternative shapes onto the schema.
      *
      * @param array<array-key, mixed> $args the call's arguments as the model sent them
      * @return array{0: array<array-key, mixed>, 1: list<string>}
@@ -87,19 +89,9 @@ final class ArgumentCheck
                 $notes[] = sprintf('`%s` arrived as a JSON string and was read as the array it spells', $name);
                 continue;
             }
-            $items = \is_array($property['items'] ?? null) ? $property['items'] : [];
-            if (($items['type'] ?? null) === 'string' && $trimmed !== '' && !str_starts_with($trimmed, '[')) {
-                $parts = array_values(array_filter(
-                    array_map('trim', explode(',', $trimmed)),
-                    static fn (string $part): bool => $part !== '',
-                ));
-                $args[$name] = $parts;
-                $notes[] = sprintf(
-                    '`%s` arrived as one comma-separated string and was split into %d %s',
-                    $name,
-                    \count($parts),
-                    \count($parts) === 1 ? 'item' : 'items',
-                );
+            if ($trimmed !== '') {
+                $args[$name] = [$trimmed];
+                $notes[] = sprintf('`%s` arrived as one string and was passed as a single value', $name);
             }
         }
 
