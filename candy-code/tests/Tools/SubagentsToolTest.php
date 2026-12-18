@@ -108,14 +108,21 @@ final class SubagentsToolTest extends TestCase
         self::assertStringContainsString('Your running sub-agents (1, oldest first):', $first);
         self::assertStringContainsString('- old_busy · agent "coder" · running', $first, 'an old running run is not buried by newer finished ones');
         self::assertStringNotContainsString('done_01', $first);
+        self::assertStringContainsString(
+            '`status: "settled"` lists the 52 finished runs with their resume ids.',
+            $first,
+            'a count of finished runs without this pointer is a number with no door'
+        );
 
         AgentRunCards::updateRun($this->session, 'old_busy', static fn (array $card): array => ['status' => 'complete', 'finishedAt' => PHP_INT_MAX] + $card);
         $second = $tool->execute(['action' => 'list'])->content();
         self::assertStringStartsWith('Running 0 · settled since your last list 1 (53 in all).', $second);
         self::assertStringContainsString('None of your sub-agents is running; `status: "settled"` lists the others.', $second);
+        self::assertStringNotContainsString('finished runs with their resume ids', $second, 'the empty list has its own pointer; the count must not carry a second one');
 
         $settled = $tool->execute(['action' => 'list', 'status' => 'settled'])->content();
         self::assertStringContainsString('Your settled sub-agents (53, oldest first, the newest 50 shown):', $settled);
+        self::assertStringNotContainsString('finished runs with their resume ids', $settled, 'the pointer belongs to the running filter only');
         self::assertTrue($tool->execute(['action' => 'list', 'status' => 'finished'])->isError(), 'an unknown status is refused');
     }
 

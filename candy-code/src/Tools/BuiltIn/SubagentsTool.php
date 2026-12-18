@@ -360,7 +360,14 @@ final readonly class SubagentsTool implements Tool, BuildsFromCatalog, Delegates
             ));
         }
 
-        return $count . "\n\n" . $this->report($scope, $shown, [], true, null, $status === 'all' ? '' : $status . ' ');
+        // Under the default filter the settled count would otherwise be a
+        // number with no door: a model chasing a finished run's resume id
+        // is one `status` parameter away from it, so the line says so.
+        $hint = $status === 'running' && $settled !== []
+            ? sprintf(' `status: "settled"` lists the %d finished runs with their resume ids.', \count($settled))
+            : '';
+
+        return $count . $hint . "\n\n" . $this->report($scope, $shown, [], true, null, $status === 'all' ? '' : $status . ' ');
     }
 
     /**
