@@ -102,7 +102,7 @@ final class SessionHub
         $host = SessionHost::new(
             $sessionId,
             $this->workspace,
-            $transcripts->load($sessionId),
+            $transcripts->open($sessionId),
             $transcripts,
             $lease,
             $this->compactorConfig,

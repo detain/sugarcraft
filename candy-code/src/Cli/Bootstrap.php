@@ -1698,7 +1698,7 @@ final class Bootstrap
                 return [
                     'id' => $sessionId,
                     'name' => \is_string($row['name'] ?? null) && $row['name'] !== '' ? $row['name'] : null,
-                    'history' => Chat::loadTranscript($store, $sessionId),
+                    'history' => \SugarCraft\Code\Host\TranscriptStore::new($store)->open($sessionId),
                     'picker' => false,
                 ];
             }
@@ -4434,7 +4434,7 @@ public static function pinPromptHistoryPath(?string $path): void
                 [$id, $name] = self::seedSession($store, $provider, $model);
             }
 
-            return ['id' => $id, 'name' => $name, 'history' => Chat::loadTranscript($store, $id), 'picker' => false];
+            return ['id' => $id, 'name' => $name, 'history' => \SugarCraft\Code\Host\TranscriptStore::new($store)->open($id), 'picker' => false];
         }
 
         if (LaunchContext::sessionLaunchMode() === 'resume' && LaunchContext::sessionLaunchTarget() !== null) {
@@ -4454,7 +4454,7 @@ public static function pinPromptHistoryPath(?string $path): void
                     ));
                 }
 
-                return ['id' => $id, 'name' => $name, 'history' => Chat::loadTranscript($store, $id), 'picker' => false];
+                return ['id' => $id, 'name' => $name, 'history' => \SugarCraft\Code\Host\TranscriptStore::new($store)->open($id), 'picker' => false];
             }
         }
 

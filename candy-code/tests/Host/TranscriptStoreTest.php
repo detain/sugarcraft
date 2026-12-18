@@ -175,6 +175,41 @@ final class TranscriptStoreTest extends TestCase
         self::assertSame(Chat::CANCELLED_TOOL_CALL, $cancelled->toolResults[0]->error);
     }
 
+    /**
+     * open() is load() for a session this process goes on saving: the store
+     * keeps the opened rows as its last save, so the first save after it is
+     * a delta. load() is a read only — a one-off reader (an @mention, an
+     * export) leaves nothing held for a session nothing saves.
+     */
+    public function testOpenKeepsTheRowsForTheNextSaveAndLoadDoesNot(): void
+    {
+        $history = [];
+        for ($i = 0; $i < 30; $i++) {
+            $history[] = Message::user("row {$i}");
+        }
+        $this->store->saveTranscript('s', $history);
+        $saves = [];
+        EnhancedSessionStore::observeTranscriptSavesForTesting(static function (int $rows) use (&$saves): void {
+            $saves[] = $rows;
+        });
+        try {
+            $read = new EnhancedSessionStore($this->dir . '/session.db');
+            $rows = TranscriptStore::new($read)->load('s');
+            self::assertSame(array_map(static fn (Message $m): string => $m->content, $history), array_map(static fn (Message $m): string => $m->content, $rows));
+            $read->saveTranscript('s', [...$rows, Message::user('after a read')]);
+
+            $opener = new EnhancedSessionStore($this->dir . '/session.db');
+            $opened = TranscriptStore::new($opener)->open('s');
+            self::assertEquals($opened, TranscriptStore::new($opener)->load('s'), 'the same rows either way');
+            $opener->saveTranscript('s', [...$opened, Message::user('after an open')]);
+        } finally {
+            EnhancedSessionStore::observeTranscriptSavesForTesting(null);
+        }
+
+        self::assertSame([31, 1], $saves, 'after a read the save is full; after an open it works on the new row');
+        self::assertSame([], TranscriptStore::new(null)->open('s'));
+    }
+
     /** Chat's static entry points are the store's builders, unchanged. */
     public function testChatsRevivalEntryPointsDelegateToTheStore(): void
     {

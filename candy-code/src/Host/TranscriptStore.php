@@ -175,6 +175,8 @@ final class TranscriptStore
      * placeholder healed ({@see reviveRow()}), or [] when the store has none
      * or cannot say.
      *
+     * A read only: for a session this process goes on saving, {@see open()}.
+     *
      * @return list<Message>
      */
     public function load(string $sessionId): array
@@ -186,10 +188,37 @@ final class TranscriptStore
         $store = $this->store;
 
         return LoopBlame::during(LoopBlame::SESSION_OPEN, static function () use ($store, $sessionId): array {
-            // Through the store, so it keeps the revived rows as its last
-            // save and the first save after the open works as a delta. Only
-            // the store's own failure reads as "nothing to resume": a row
-            // that cannot be revived still escapes, as it always did, never
+            try {
+                $rows = $store->loadTranscript($sessionId) ?? [];
+            } catch (\Throwable) {
+                return [];
+            }
+
+            return array_map(static fn (array $row): Message => self::reviveRow($row), $rows);
+        });
+    }
+
+    /**
+     * {@see load()} for a session this process goes on saving — a resume, a
+     * switch, a tab or a host opening it. The store keeps the rows as its
+     * last save of the session ({@see EnhancedSessionStore::loadTranscriptMessages()}),
+     * so the first save after the open works only on what changed since. A
+     * one-off read stays with {@see load()}: the kept rows would be held for
+     * a session nothing saves.
+     *
+     * @return list<Message>
+     */
+    public function open(string $sessionId): array
+    {
+        if ($this->store === null) {
+            return [];
+        }
+
+        $store = $this->store;
+
+        return LoopBlame::during(LoopBlame::SESSION_OPEN, static function () use ($store, $sessionId): array {
+            // Only the store's own failure reads as "nothing to resume", as
+            // in load(): a row that cannot be revived still escapes, never
             // an empty history the next save would write over the transcript.
             /** @var \ArrayObject<int, \Throwable> $reviveFailures */
             $reviveFailures = new \ArrayObject();

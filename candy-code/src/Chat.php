@@ -2448,7 +2448,7 @@ final class Chat implements Model
             'sessionLock' => $lock,
             'readOnlySession' => false,
             'readOnlyDraft' => null,
-            'history' => [...$transcripts->load($id), Message::notice(Lang::t('chat.session.writable', [
+            'history' => [...$transcripts->open($id), Message::notice(Lang::t('chat.session.writable', [
                 'session' => $this->currentSessionName ?? $id,
             ]))],
             ...($draft !== null && trim($this->inputBuf) === '' ? ['inputBuf' => $draft] : []),
@@ -2553,7 +2553,7 @@ final class Chat implements Model
         // tick (audit R2). Written now, so switching straight back reads it.
         $transcripts = $this->transcripts();
         $transcripts->flush();
-        $history = $transcripts->load($sessionId);
+        $history = $transcripts->open($sessionId);
 
         return $this->mutate([
             ...SessionSwitch::resumed($history, $this->tabState, $this->sessionStore, $sessionId, $name),
@@ -19109,7 +19109,7 @@ final class Chat implements Model
 
         $transcripts = $this->transcripts();
         $transcripts->flush();
-        $seeded = $transcripts->load($msg->sessionId);
+        $seeded = $transcripts->open($msg->sessionId);
         $name = SessionSwitch::storedName($this->sessionStore, $msg->sessionId);
 
         return [$this->mutate([
