@@ -158,7 +158,7 @@ final class MalformedToolArgumentsTest extends TestCase
     /**
      * A run-together call that arrived with no id still splits into calls
      * that each have one of their own, so every result pairs with exactly one
-     * call; the ids are derived from the arguments, so a replay agrees.
+     * call, even when one turn repeats the same run-together call.
      */
     public function testASplitOfACallWithNoIdGivesEachPieceItsOwnId(): void
     {
@@ -169,8 +169,8 @@ final class MalformedToolArgumentsTest extends TestCase
         $this->assertCount(3, $ids);
         $this->assertSame($ids, array_values(array_unique($ids)), 'no two pieces share an id');
         $this->assertNotContains('', $ids);
-        $this->assertSame($ids, array_map(static fn (ToolCall $call): string => $call->id(), ToolCall::fromWire(['id' => '', 'name' => 'Memory', 'rawArguments' => $raw])), 'a replay derives the same ids');
-        $this->assertNotSame($ids[0], ToolCall::fromWire(['id' => '', 'name' => 'Memory', 'rawArguments' => '{"a":1}{"b":2}'])[0]->id(), 'another call\'s pieces do not collide');
+        $again = array_map(static fn (ToolCall $call): string => $call->id(), ToolCall::fromWire(['id' => '', 'name' => 'Memory', 'rawArguments' => $raw]));
+        $this->assertSame([], array_intersect($ids, $again), 'the same run-together call twice in one turn shares no id');
     }
 
     /** A name carrying tool-call markup is flagged, so a reply of only such calls is re-asked. */

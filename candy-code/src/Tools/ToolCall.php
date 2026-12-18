@@ -270,9 +270,10 @@ final readonly class ToolCall
      * are {@see concatenatedObjects()} — one call per object, the first under
      * its own id and the rest under `<id>-2`, `<id>-3`, … so each result still
      * pairs with exactly one call. A wire call with no id gives every piece
-     * one of its own, `split_<hash of the arguments>_<n>`: a shared empty id
-     * would pair each result with every piece, and the hash keeps a replayed
-     * stream's ids the same.
+     * one of its own, `split_<random>_<n>`: a shared empty id would pair each
+     * result with every piece, and a stem derived from the arguments would
+     * still collide when one turn repeats the same run-together call. The ids
+     * are minted once, as the reply is parsed, and the transcript keeps them.
      *
      * @param array<string, mixed> $data the {@see fromArray()} shape, `rawArguments` carrying the wire text
      * @return list<self>
@@ -286,7 +287,7 @@ final readonly class ToolCall
 
         $calls = [];
         $id = is_string($data['id'] ?? null) ? $data['id'] : '';
-        $stem = $id === '' ? 'split_' . substr(hash('sha256', (string) $data['rawArguments']), 0, 12) : null;
+        $stem = $id === '' ? 'split_' . bin2hex(random_bytes(6)) : null;
         foreach ($objects as $n => $arguments) {
             $calls[] = self::fromArray([
                 'id' => $stem !== null ? $stem . '_' . ($n + 1) : ($n === 0 ? $id : $id . '-' . ($n + 1)),
