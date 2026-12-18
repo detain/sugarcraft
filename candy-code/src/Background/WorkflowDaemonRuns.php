@@ -135,17 +135,25 @@ final class WorkflowDaemonRuns
      * own stop rungs; one known only from the index is sent SIGTERM, which
      * the daemon turns into the same orderly stop as an authenticated
      * `STOP` — the run then records a resumable pause.
+     *
+     * NO SIGNAL WITHOUT PROOF. The signal goes only to a pid whose start time
+     * matches the one the index recorded for the daemon. Where either is
+     * unknown (no /proc, a record without one) a daemon that died and whose
+     * pid was reused would look alive to a bare existence check, and SIGTERM
+     * would land on an unrelated process of the user — so that answers
+     * CouldNotStop instead.
      */
     public function stop(WorkflowDaemonRun $run): BackgroundStopOutcome
     {
         if ($this->supervisor->session($run->sessionId) !== null) {
             return $this->supervisor->stopSession($run->sessionId);
         }
-        if (!$run->live) {
+        if (!$run->live || !self::daemonAlive($run->pid, $run->startTime)) {
             return BackgroundStopOutcome::AlreadyFinished;
         }
-        if (!self::daemonAlive($run->pid, $run->startTime)) {
-            return BackgroundStopOutcome::AlreadyFinished;
+        $observed = BackgroundSupervisor::procStartTime($run->pid);
+        if ($run->startTime === null || $observed === null || $observed !== $run->startTime) {
+            return BackgroundStopOutcome::CouldNotStop;
         }
         if (!\function_exists('posix_kill') || !@\posix_kill($run->pid, 15)) {
             return BackgroundStopOutcome::CouldNotStop;

@@ -125,13 +125,34 @@ final class WorkflowDaemonRunsTest extends TestCase
         }
     }
 
+    /**
+     * Without a start time to prove the pid still names the daemon (no
+     * /proc, or a record without one), a reused pid would look alive — so
+     * the stop refuses to signal it rather than hit an unrelated process.
+     */
+    public function testARunWhoseDaemonCannotBeProvedIsNeverSignalled(): void
+    {
+        $stranger = SleeperChild::start();
+        try {
+            $this->record('sess_20261218120000_aaaaaaa8', 'plan-00000011-1', 'conv-1', $stranger->pid, proven: false);
+            $runs = new WorkflowDaemonRuns($this->indexedSupervisor());
+            $run = $runs->liveFor('plan-00000011-1');
+            self::assertNotNull($run, 'the pid exists, so the run may still be running');
+
+            self::assertSame(BackgroundStopOutcome::CouldNotStop, $runs->stop($run));
+            self::assertNull($stranger->endedBySignal(0.3), 'no signal went to a process the index cannot vouch for');
+        } finally {
+            $stranger->stop();
+        }
+    }
+
     private function indexedSupervisor(): BackgroundSupervisor
     {
         return new BackgroundSupervisor(tempRoot: $this->root);
     }
 
     /** @param ?array<string, mixed> $settled */
-    private function record(string $id, string $runId, string $parent, int $pid, ?array $settled = null, int $startTimeOffset = 0, ?string $journal = null): void
+    private function record(string $id, string $runId, string $parent, int $pid, ?array $settled = null, int $startTimeOffset = 0, ?string $journal = null, bool $proven = true): void
     {
         if (!is_dir($this->indexDir())) {
             mkdir($this->indexDir(), 0o700);
@@ -153,6 +174,9 @@ final class WorkflowDaemonRunsTest extends TestCase
             'pid' => $pid,
             'startTime' => $startTime + $startTimeOffset,
         ];
+        if (!$proven) {
+            unset($record['startTime']);
+        }
         if ($settled !== null) {
             $record['settled'] = $settled;
         }
