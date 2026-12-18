@@ -81,13 +81,28 @@ final class PermissionModalHeightTest extends TestCase
         self::assertSame(\array_slice($body, 7, 3), \array_slice($past->rows, 0, 3), 'a scroll past the end shows the last rows');
     }
 
-    public function testThePathologicalBudgetKeepsTheLeadingAnswerRows(): void
+    public function testThePathologicalBudgetScrollsTheWholeFrame(): void
     {
         $bottom = self::rows('answer', 8);
 
         $view = self::compose(['title'], self::rows('body', 10), $bottom, 5, 0);
 
-        self::assertSame(\array_slice($bottom, 0, 5), $view->rows, 'the answers alone overrun: their first rows, nothing else');
+        self::assertSame('title', $view->rows[0], 'nothing can be pinned: the merged frame leads with the title');
+        self::assertLessThanOrEqual(5, \count($view->rows));
+        self::assertSame(15, $view->maxScroll, 'nineteen rows through a four-row window plus the scroll line');
+
+        $seen = [];
+        foreach (range(0, $view->maxScroll) as $scroll) {
+            $frame = self::compose(['title'], self::rows('body', 10), $bottom, 5, $scroll);
+            self::assertLessThanOrEqual(5, \count($frame->rows));
+            foreach ($frame->rows as $row) {
+                $seen[] = self::visible($row);
+            }
+        }
+
+        foreach ([...self::rows('body', 10), ...self::rows('answer', 8)] as $row) {
+            self::assertContains($row, $seen, "no row may hide at every scroll: {$row}");
+        }
     }
 
     public function testABudgetOfOneKeepsASingleRowWithoutThrowing(): void
@@ -95,7 +110,7 @@ final class PermissionModalHeightTest extends TestCase
         $view = self::compose(['title'], self::rows('body', 3), self::rows('answer', 3), 1, 0);
 
         self::assertCount(1, $view->rows);
-        self::assertSame('answer-1', $view->rows[0], 'the extreme window keeps the answer lead, never the title');
+        self::assertSame('title', $view->rows[0], 'the degenerate one-row window leads with the title; live budgets never go this small');
     }
 
     public function testWithRoomForOnlyOneBodyRowTheTitleIsThatRow(): void

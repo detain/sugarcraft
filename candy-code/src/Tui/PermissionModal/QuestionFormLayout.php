@@ -84,11 +84,17 @@ final class QuestionFormLayout
         ];
 
         // The options are pinned while they leave the question a row and the
-        // scroll line; on a shorter pane they scroll with it, whole.
+        // scroll line; on a shorter pane they scroll with it, whole. When even
+        // the answer footer cannot be pinned within that room, it scrolls too:
+        // no row of a question is ever unreachable.
         $pinned = $options === [] ? $tail : ['', ...$options, ...$tail];
         if ($options !== [] && $body !== [] && \count($pinned) + 2 > $budget) {
             $body = [...$body, '', ...$options];
             $pinned = $tail;
+        }
+        if ($body !== [] && \count($pinned) + 2 > $budget) {
+            $body = [...$body, ...$pinned];
+            $pinned = [];
         }
 
         return PermissionModalFrame::compose([], $body, $pinned, $budget, $chat->permissionScroll(), $theme, $inner);

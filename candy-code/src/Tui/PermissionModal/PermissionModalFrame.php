@@ -27,12 +27,12 @@ use SugarCraft\Style\Style;
  *      keys move it. Nothing is unreachable: `v` lifts every cap and the
  *      window scrolls through all of it.
  *
- * Only when even the answers alone overrun the budget (a wide answer list on
- * a tiny terminal) is the bottom itself sliced to its leading rows — a
- * clipped answer list still beats a title-only box. Every shape returns at
- * most the budget's rows; array_slice() and integer arithmetic only, so
- * nothing here can throw onto the view() path, which Program.php calls
- * without a try/catch.
+ * When even the answers alone overrun the budget (a wide answer list on a
+ * tiny terminal) they join the scrolled body instead of being sliced: the
+ * answers wait at the end of the scroll, reachable with the scroll keys, and
+ * no row is ever unreachable. Every shape returns at most the budget's rows;
+ * array_slice() and integer arithmetic only, so nothing here can throw onto
+ * the view() path, which Program.php calls without a try/catch.
  *
  * Mirrors no upstream file: charmbracelet has no permission prompt.
  */
@@ -159,7 +159,10 @@ final class PermissionModalFrame
 
         $room = $budget - \count($bottom);
         if ($room <= 0) {
-            return new PermissionModalView(\array_slice($bottom, 0, $budget), inner: $inner);
+            // Even the answers cannot be pinned without eating the window:
+            // nothing is dropped. The whole frame joins the scroll and the
+            // answers wait at its end, reachable with the scroll keys.
+            return self::compose([], [...$top, ...$body, ...$bottom], [], $budget, $scroll, $theme, $inner);
         }
 
         // The title is worth keeping over a one-row window; with no room for
