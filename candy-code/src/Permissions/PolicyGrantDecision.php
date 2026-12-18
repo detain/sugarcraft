@@ -33,9 +33,8 @@ final class PolicyGrantDecision
      * Does $policy answer the live hook result $ask, given the ordinary
      * session grants $gateGrants the same surface already consults?
      *
-     * @param array<int, array<string, mixed>> $gateGrants The saved/native
-     *        grant list, exactly as {@see PermissionPrompt::grantCovers()}
-     *        receives it.
+     * @param array<string, bool> $gateGrants The session's grant map,
+     *        exactly as {@see PermissionPrompt::grantCovers()} receives it.
      */
     public static function covers(PolicyPathGrants $policy, array $gateGrants, ToolCall $toolCall, HookResult $ask, ?string $projectRoot): bool
     {
@@ -59,7 +58,7 @@ final class PolicyGrantDecision
      * ever committed through the deliberate double-press, never by the frame
      * side deciding a glob is covered.
      *
-     * @param array<int, array<string, mixed>> $gateGrants
+     * @param array<string, bool> $gateGrants
      */
     public static function coversAsk(PolicyPathGrants $policy, array $gateGrants, PendingAsk $ask, ?string $projectRoot): bool
     {
@@ -90,8 +89,8 @@ final class PolicyGrantDecision
     /**
      * Did the gate join the question, and if so is its half answered?
      *
-     * @param list<string>                 $askedBy
-     * @param array<int, array<string, mixed>> $gateGrants
+     * @param list<string>         $askedBy
+     * @param array<string, bool> $gateGrants
      */
     private static function gateHalfAnswered(array $askedBy, array $gateGrants, string $tool, array $arguments, ?string $projectRoot): bool
     {

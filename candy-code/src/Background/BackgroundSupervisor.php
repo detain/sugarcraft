@@ -653,7 +653,7 @@ final class BackgroundSupervisor implements SessionNotificationInterface, Sessio
         if ($asks === []) {
             return [];
         }
-        $run = $this->session($sessionId)?->name ?? $sessionId;
+        $run = $this->session($sessionId)->name ?? $sessionId;
         foreach ($asks as &$row) {
             $row['run'] = $run;
             $row['item'] = $ordinal[$row['askId']] ?? 1;

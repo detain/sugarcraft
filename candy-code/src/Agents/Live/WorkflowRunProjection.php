@@ -188,8 +188,8 @@ final class WorkflowRunProjection
             $seq,
             // The tail is the wire's v1 field; workflow runs have no transcript.
             '',
-            $session?->tokensUsed ?? 0,
-            $session?->costUsd ?? 0.0,
+            $session->tokensUsed ?? 0,
+            $session->costUsd ?? 0.0,
             description: $run['description'],
             items: [],
             stats: ['tools' => 0, 'startedAt' => $run['startedAt']],

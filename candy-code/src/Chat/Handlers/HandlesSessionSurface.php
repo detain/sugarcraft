@@ -595,7 +595,7 @@ trait HandlesSessionSurface
             $key = $dismissed['bgId'] . ':' . $dismissed['askId'];
             // Take the seat down only while it still holds THIS question —
             // the busy-leash never clears somebody else's modal.
-            if (($chat->flow->pendingPermission?->pendingAsk ?? null) === (self::$relayShown[$key] ?? null)) {
+            if (($chat->flow->pendingPermission->pendingAsk ?? null) === (self::$relayShown[$key] ?? null)) {
                 $chat = $chat->mutate([
                     'pendingPermission' => null,
                     'permissionStage' => \SugarCraft\Code\Permissions\PermissionPromptStage::Armed,

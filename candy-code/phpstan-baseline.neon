@@ -2010,11 +2010,6 @@ parameters:
 			count: 1
 			path: src/Tools/BuiltIn/TaskTool.php
 
-		-
-			message: '#^Expression on left side of \?\? is not nullable\.$#'
-			identifier: nullCoalesce.expr
-			count: 1
-			path: src/Tools/BuiltIn/TaskTool.php
 
 		-
 			message: '#^If condition is always false\.$#'
