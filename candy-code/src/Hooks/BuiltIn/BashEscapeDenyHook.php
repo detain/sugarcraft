@@ -60,13 +60,30 @@ use SugarCraft\Code\Permissions\ShellWords;
  *   2026-12-18). The program is found through the launchers
  *   {@see CommandLaunchers} knows with their value-taking options (`nice`,
  *   `timeout 5`, `env -u X`, `sudo -u u`, `exec -a NAME`, `xargs`,
- *   `find -exec … ;`); behind any OTHER command a sed or awk word is still
- *   judged as a program, and its text is judged as a path as well. An
- *   option it cannot read, a program from stdin or a substitution
+ *   `find -exec … ;`, `strace`, `unshare`, `fakeroot`); behind any OTHER
+ *   command a sed or awk word is still judged as a program, and its text is
+ *   judged as a path as well. An option it cannot read, an option missing
+ *   its value, no program at all (`xargs sed -n`), a program filled in by
+ *   `xargs -I`/`find -exec` (`{}`), a program from stdin or a substitution
  *   (`-f -`, `-f /dev/stdin`, `-f <(…)`), and a `-f` script it cannot read
- *   (missing, outside, behind a `cd`, or named again in the same line, which
- *   may write it first) are denials; a `-f` script inside the root is read
- *   and judged;
+ *   are denials. A `-f` script is read and judged only when it is inside
+ *   the root and its sed or awk is the line's one simple command, with no
+ *   substitution and no launcher changing directory — decided from the
+ *   parsed commands, since any other command may write the file first;
+ * - a shell's command line is found as bash finds it, past the options
+ *   after `-c` (`bash -c -e '…'`), behind any launcher (`strace sh -c`,
+ *   `runuser -- sh -c`, `su -c`, `script -qc`), and judged; `sh -c` with no
+ *   line, and a shell reading its commands from a pipe, a here-document, a
+ *   stream or `xargs` (`… | sh`, `bash <<EOF`, `tee >(sh)`), are denials;
+ * - a command NAME built at run time (`$SED …`, `$(…) …`, a backtick) is
+ *   denied (owner ruling 2026-12-18): the program it runs is unknown;
+ * - git is read for the command lines it runs: a `-c`/`--config-env`
+ *   override (or `GIT_CONFIG_*` entry, or `git config` write) of a key that
+ *   runs a command ({@see GIT_EXEC_KEYS}: `core.pager`, `alias.*`,
+ *   `*.textconv`, …) is denied, and `rebase -x`, `bisect run`,
+ *   `submodule foreach`, `difftool -x`, `filter-branch` filters and
+ *   `--upload-pack` lines are judged, as are `man -P` and a pager or editor
+ *   variable ({@see COMMAND_ENV}: `GIT_PAGER=cat` passes);
  * - a `key=/path` operand (`dd if=/etc/x of=y`) and a glued short value
  *   (`git -C/etc`, `grep -f/etc/x`) are judged when the value is
  *   path-shaped;
@@ -78,17 +95,22 @@ use SugarCraft\Code\Permissions\ShellWords;
  *
  * WHAT STILL EVADES IT, stated so nobody reads the list above as containment:
  * a variable it cannot know (`X=/etc; cat $X/passwd` — only a `..` beside an
- * unknown expansion is denied), a path named inside an interpreter's inline
- * code (`php -r 'readfile("/etc/x");'`, `perl -e`, `python -c`), a symlink inside the root pointing out, a
- * path built at run time (`printf`, `xargs`, an interpreter's script file),
- * a here-doc body fed to an interpreter, sed or awk under a name it does not
- * know (a copy, a link, `$SED`), a command a program runs from its own
- * configuration (`git -c core.pager=…`), and anything a program opens on its
- * own. Relative paths are judged against the root even after an in-command
+ * unknown expansion is denied), a variable word behind a program it does not
+ * know as a launcher (`frob $SED …`), an interpreter's inline code, whether
+ * an option or its stdin (`php -r 'readfile("/etc/x");'`, `perl -e`,
+ * `python -c`, `echo … | php`, a here-doc into `python3` — left allowed by
+ * owner ruling 2026-12-18), a symlink inside the root pointing out, a path
+ * built at run time (`printf`, `xargs`, an interpreter's script file), sed
+ * or awk under a name it does not know (a copy, a link), a command a
+ * program runs from configuration it reads from a FILE (`.git/config`
+ * written by an earlier call, `~/.gitconfig`), a background job an earlier
+ * call left running that rewrites a `-f` script between this read and
+ * sed's, and anything a program opens on its own. Relative paths are judged against the root even after an in-command
  * `cd sub`: resolving against the shallowest directory the
  * command can be in is the conservative choice, so `cd sub && cat../x` is
  * over-denied rather than `cd nope; cat../../x` under-denied.
  *
+ * @phpstan-type ScanContext array{sole: bool, stdin: bool, inputs: list<array{0: string, 1: string}>, replace: list<string>}
  * @phpstan-type ProgramSpec array{values: array<string, int>, text: list<string>, textFile: list<string>, positional: bool, stopAtOperand: bool, flags?: list<string>, shortFlags?: list<string>, glued?: list<string>, include?: list<string>, refuse?: array<string, string>, longVia?: string, judge?: string}
  */
 final readonly class BashEscapeDenyHook implements HookInterface
@@ -114,7 +136,7 @@ final readonly class BashEscapeDenyHook implements HookInterface
     private const TRUSTED_ENV = ['TMPDIR', 'HOME', 'PWD', 'OLDPWD'];
 
     /** Builtins that assign or unset the variable named by an operand. */
-    private const ASSIGNING_BUILTIN = '/^(?:export|declare|typeset|local|readonly|unset|read|mapfile|readarray|getopts|printf|for|select)$/';
+    private const ASSIGNING_BUILTIN = '/^(?:export|declare|typeset|local|readonly|unset|read|mapfile|readarray|getopts|printf|for|select|let)$/';
 
     /**
      * Programs that never run an argument as a command, so a `sed` or `awk`
@@ -122,12 +144,31 @@ final readonly class BashEscapeDenyHook implements HookInterface
      * `which sed`), not a launched program. The text tools of
      * {@see PROGRAM_TEXT} that are not interpreters count too.
      */
-    private const INERT = ['echo', 'printf', 'which', 'type', 'whereis', 'man', 'info', 'whatis', 'apropos',
+    private const INERT = ['echo', 'printf', 'which', 'type', 'command', 'whereis', 'man', 'info', 'whatis', 'apropos',
         'help', 'hash', 'ls', 'cat', 'head', 'tail', 'wc', 'file', 'stat', 'readlink', 'realpath', 'basename',
         'dirname', 'git', 'printenv', 'test', '[', 'true', 'false', 'diff', 'cmp', 'cut', 'tr', 'uniq', 'comm'];
 
-    /** A value that names a path: absolute, home-relative, `..`-relative or an expansion. */
-    private const PATH_SHAPED = '#^(?:/[^/]|~|\.\.(?:/|$)|\$)#';
+    /**
+     * Environment variables whose value git (or a pager-driven tool) runs as
+     * a command line; an assignment to one is judged as that line.
+     */
+    private const COMMAND_ENV = ['GIT_PAGER', 'GIT_EDITOR', 'GIT_SEQUENCE_EDITOR', 'GIT_SSH', 'GIT_SSH_COMMAND',
+        'GIT_ASKPASS', 'SSH_ASKPASS', 'GIT_EXTERNAL_DIFF', 'GIT_PROXY_COMMAND', 'PAGER', 'MANPAGER', 'EDITOR',
+        'VISUAL', 'BROWSER', 'LESSOPEN', 'LESSCLOSE'];
+
+    /**
+     * git configuration keys whose value is a command git runs (or a file or
+     * directory of them, or a helper it execs by name), matched case-blind as
+     * git compares them: a `-c`/`--config-env` override or a
+     * `GIT_CONFIG_KEY_n`/`GIT_CONFIG_PARAMETERS` entry setting one is a
+     * command line this hook would have to judge, so it is denied (owner
+     * ruling 2026-12-18), and so is a `git config` write of one.
+     */
+    private const GIT_EXEC_KEYS = '/^(?:core\.(?:pager|editor|sshcommand|fsmonitor|hookspath|askpass|gitproxy|alternaterefscommand)'
+        . '|sequence\.editor|diff\.external|interactive\.difffilter|uploadpack\.packobjectshook|init\.templatedir'
+        . '|web\.browser|include\.path|(?:alias|pager|credential|filter|difftool|mergetool|guitool|browser|man|sendemail|protocol|includeif)\..+'
+        . '|gpg\.(?:[^.]+\.)?program|diff\..+\.command|merge\..+\.driver|remote\..+\.(?:uploadpack|receivepack|vcs)'
+        . '|submodule\..+\.update|tar\..+\.command|.+\.textconv)$/i';
 
     /**
      * The awk libraries gawk installs beside itself, which `gawk -i NAME`
@@ -324,11 +365,15 @@ final readonly class BashEscapeDenyHook implements HookInterface
      *        may name, judged exactly like the root — a worktree agent's
      *        private scratch directory, where it writes notes and verdicts
      *        that must outlive its worktree.
+     * @param ?\Closure(): void $workCounter called once per word the judge
+     *        examines — the seam a test uses to bound the work on a long line
+     *        by count rather than by clock.
      */
     public function __construct(
         private string $root,
         private ?string $home = null,
         private array $extraRoots = [],
+        private ?\Closure $workCounter = null,
     ) {}
 
     public function name(): string
@@ -361,7 +406,7 @@ final readonly class BashEscapeDenyHook implements HookInterface
                 continue;
             }
 
-            $offender = $this->scanLine($command, 0, $command);
+            $offender = $this->scanLine($command, 0);
             if ($offender !== null) {
                 return HookResult::deny(
                     "This hook denies Bash paths outside the workspace root: $offender"
@@ -374,11 +419,16 @@ final readonly class BashEscapeDenyHook implements HookInterface
 
     /**
      * The first word of $line that names (or may name) a path outside the
-     * root, or null. $top is the whole command line the call runs, which a
-     * `-f` script judgment needs: a script named twice in it may be written
-     * before it is read.
+     * root, or null.
+     *
+     * Each command is judged with what the LINE around it says about it: a
+     * `-f` script is read only when its sed or awk is the line's one simple
+     * command with no substitution (anything else may write the file before
+     * it is read: `printf … > s.sed; sed -f s.sed f`), and a shell reading
+     * its commands from stdin is judged by where stdin comes from — a pipe,
+     * or the inside of a substitution, carries commands nobody can see.
      */
-    private function scanLine(string $line, int $depth, string $top): ?string
+    private function scanLine(string $line, int $depth): ?string
     {
         if ($depth > self::MAX_DEPTH) {
             // Nesting this deep is not something a coding agent writes; refusing
@@ -387,16 +437,29 @@ final readonly class BashEscapeDenyHook implements HookInterface
         }
 
         $parsed = ShellWords::parse($line);
+        $sole = $depth === 0 && count($parsed->commands) === 1 && !$parsed->hasSubstitution();
+        $piped = array_intersect(['|', '|&'], $parsed->operators) !== [];
 
         foreach ($parsed->commands as $index => $words) {
-            $offender = $this->scanCommand($words, $parsed->expandable[$index] ?? [], $depth, $top);
+            $inputs = [];
+            foreach ($parsed->redirections as $redirection) {
+                if ($redirection['command'] === $index && str_starts_with($redirection['op'], '<')) {
+                    $inputs[] = [$redirection['op'], $redirection['target'] ?? ''];
+                }
+            }
+            $offender = $this->scanCommand($words, $parsed->expandable[$index] ?? [], $depth, [
+                'sole' => $sole,
+                'stdin' => $depth > 0 || ($piped && $index > 0),
+                'inputs' => $inputs,
+                'replace' => [],
+            ]);
             if ($offender !== null) {
                 return $offender;
             }
         }
 
         foreach ($parsed->redirections as $redirection) {
-            $offender = $this->scanRedirection($redirection, $depth, $top);
+            $offender = $this->scanRedirection($redirection, $depth);
             if ($offender !== null) {
                 return $offender;
             }
@@ -421,17 +484,19 @@ final readonly class BashEscapeDenyHook implements HookInterface
     /**
      * @param list<string> $words
      * @param list<bool>   $expandable
+     * @param ScanContext  $context
      */
-    private function scanCommand(array $words, array $expandable, int $depth, string $top): ?string
+    private function scanCommand(array $words, array $expandable, int $depth, array $context): ?string
     {
         // Substitution bodies run whatever word they sit in — an assignment, a
         // flag, the command name — so they are judged before anything is skipped.
         foreach ($words as $i => $word) {
+            $this->tick();
             if (($expandable[$i] ?? false) === false) {
                 continue;
             }
             foreach ($this->substitutionBodies($word) as $body) {
-                $offender = $this->scanLine($body, $depth + 1, $top);
+                $offender = $this->scanLine($body, $depth + 1);
                 if ($offender !== null) {
                     return $offender;
                 }
@@ -440,14 +505,15 @@ final readonly class BashEscapeDenyHook implements HookInterface
 
         $launch = CommandLaunchers::resolve($words);
         foreach ($launch['lines'] as $line) {
-            $offender = $this->scanLine($line, $depth + 1, $top);
+            $offender = $this->scanLine($line, $depth + 1);
             if ($offender !== null) {
                 return $offender;
             }
         }
 
         $commandAt = $launch['at'];
-        $offender = $this->reassignsTrustedEnv($words, $commandAt);
+        $offender = $this->reassignsTrustedEnv($words, $commandAt, $launch['options'])
+            ?? $this->judgeAssignments($words, $commandAt, $launch['options'], $depth);
         if ($offender !== null) {
             return $offender;
         }
@@ -464,7 +530,16 @@ final readonly class BashEscapeDenyHook implements HookInterface
             return null;
         }
 
+        $offender = $this->builtAtRunTime($words[$commandAt], $expandable[$commandAt] ?? false);
+        if ($offender !== null) {
+            return $offender;
+        }
+
         $program = basename($words[$commandAt]);
+        $context['replace'] = [...$context['replace'], ...$launch['replace']];
+        // A launcher that moves the program elsewhere, or one this hook
+        // cannot read, leaves a `-f` script's name pointing at an unknown file.
+        $context['sole'] = $context['sole'] && !$launch['chdir'] && !$launch['opaque'];
 
         // `find … -exec CMD … ;`: each command `find` runs is judged as one of
         // its own, and its words are not judged again as `find`'s operands.
@@ -475,7 +550,7 @@ final readonly class BashEscapeDenyHook implements HookInterface
                     array_slice($words, $from, $to - $from),
                     array_slice($expandable, $from, $to - $from),
                     $depth + 1,
-                    $top,
+                    ['sole' => false, 'stdin' => true, 'inputs' => [], 'replace' => ['{}']],
                 );
                 if ($offender !== null) {
                     return $offender;
@@ -486,22 +561,34 @@ final readonly class BashEscapeDenyHook implements HookInterface
             }
         }
 
-        $innerScript = null;
-        $analysis = $this->programTexts($program, $words, $commandAt);
-        $programText = $analysis['texts'];
-        $offender = $this->judgeAnalysis($program, $analysis, $expandable, $top);
+        $offender = $this->judgeCommandLines($program, $words, $expandable, $commandAt, $depth, $skip);
         if ($offender !== null) {
             return $offender;
         }
 
+        $analysis = $this->programTexts($program, $words, $commandAt);
+        $programText = $analysis['texts'];
+        $offender = $this->judgeAnalysis($program, $analysis, $expandable, $context, $words);
+        if ($offender !== null) {
+            return $offender;
+        }
+
+        if (in_array($program, [...self::SHELLS, 'source', '.'], true)) {
+            $offender = $this->judgeShell($words, $commandAt, $depth, $context, $launch['feeds'], $skip);
+            if ($offender !== null) {
+                return $offender;
+            }
+        }
+
         if ($launch['opaque'] || !$this->isInert($program)) {
-            $offender = $this->judgeLaunchedPrograms($words, $expandable, $commandAt + 1, $skip + $programText, $depth, $top);
+            $offender = $this->judgeLaunchedPrograms($words, $expandable, $commandAt + 1, $skip + $programText, $depth, $context['replace']);
             if ($offender !== null) {
                 return $offender;
             }
         }
 
         foreach ($words as $i => $word) {
+            $this->tick();
             $isExpandable = $expandable[$i] ?? false;
             if ($i < $commandAt && $this->isAssignment($word)) {
                 continue; // an environment assignment names no file
@@ -526,9 +613,6 @@ final readonly class BashEscapeDenyHook implements HookInterface
             }
 
             if (str_starts_with($word, '-')) {
-                if (in_array($program, self::SHELLS, true) && $this->isDashC($word)) {
-                    $innerScript = $i + 1;
-                }
                 $eq = strpos($word, '=');
                 if ($eq !== false) {
                     $offender = $this->judgeArgument(substr($word, $eq + 1), $isExpandable);
@@ -536,10 +620,9 @@ final readonly class BashEscapeDenyHook implements HookInterface
                         return $offender;
                     }
                 }
-                // A glued short value (`-C/etc`, `-f/etc/x`, `-o/tmp/x`) opens
+                // A glued short value (`-C/etc`, `-f/etc/x`, `-o//tmp/x`) opens
                 // what it names exactly as the separate-word spelling does.
-                if (!str_starts_with($word, '--') && strlen($word) > 2
-                    && preg_match(self::PATH_SHAPED, substr($word, 2)) === 1) {
+                if (!str_starts_with($word, '--') && strlen($word) > 2 && $this->pathLike(substr($word, 2))) {
                     $offender = $this->judgeArgument(substr($word, 2), $isExpandable);
                     if ($offender !== null) {
                         return $offender;
@@ -548,13 +631,10 @@ final readonly class BashEscapeDenyHook implements HookInterface
                 continue;
             }
 
-            if ($i === $innerScript || $program === 'eval') {
-                $offender = $this->scanLine($word, $depth + 1, $top);
+            if ($program === 'eval') {
+                $offender = $this->scanLine($word, $depth + 1);
                 if ($offender !== null) {
                     return $offender;
-                }
-                if ($program !== 'eval') {
-                    continue; // the script text itself is not a path
                 }
             }
 
@@ -563,10 +643,10 @@ final readonly class BashEscapeDenyHook implements HookInterface
                 return $offender;
             }
 
-            // `dd if=/etc/x of=/tmp/y`, `php -d auto_prepend_file=/etc/x`: an
+            // `dd if=/etc/x of=//tmp/y`, `php -d auto_prepend_file=/etc/x`: an
             // operand spelled `key=value` opens its value.
             if ($i > $commandAt && preg_match('/^[A-Za-z_][A-Za-z0-9_.-]*=(.+)$/s', $word, $m) === 1
-                && preg_match(self::PATH_SHAPED, $m[1]) === 1) {
+                && $this->pathLike($m[1])) {
                 $offender = $this->judgeArgument($m[1], $isExpandable);
                 if ($offender !== null) {
                     return $offender;
@@ -578,33 +658,513 @@ final readonly class BashEscapeDenyHook implements HookInterface
     }
 
     /**
-     * The denial for a command that reassigns or unsets a {@see TRUSTED_ENV}
-     * variable, or null: an assignment before the program (`TMPDIR=/x cmd`,
-     * `env TMPDIR=/x cmd`, a bare `TMPDIR=/x`), an `env -u TMPDIR`, or an
-     * operand of a builtin that assigns or unsets the name it is given
-     * (`export`, `unset`, `read`, `for`, `printf -v`, …).
+     * Whether a glued or `key=` value may name a path worth judging: one
+     * carrying a `/` or starting with `~` or `$`. A value of slashes alone
+     * is a delimiter (`-F/`, `cut -d/`), never a file.
+     */
+    private function pathLike(string $value): bool
+    {
+        if ($value === '' || trim($value, '/') === '') {
+            return false;
+        }
+
+        return str_contains($value, '/') || $value[0] === '~' || $value[0] === '$';
+    }
+
+    /**
+     * The denial for a command NAME bash builds at run time (`$SED …`,
+     * `${X} …`, `$(…) …`, a backtick form), or null: the program it runs is
+     * unknown, so nothing about its arguments can be judged. Only `$HOME`,
+     * `$PWD` and `$TMPDIR`, which this hook resolves or trusts, may build one.
+     */
+    private function builtAtRunTime(string $word, bool $expandable): ?string
+    {
+        if (!$expandable) {
+            return null;
+        }
+        $rest = (string) preg_replace('/\$(?:\{(?:HOME|PWD|TMPDIR)\}|(?:HOME|PWD|TMPDIR)(?![A-Za-z0-9_]))/', '', $word);
+
+        return str_contains($rest, '$') || str_contains($rest, '`')
+            ? "{$word} (a command name built at run time, so the program it runs is unknown)"
+            : null;
+    }
+
+    /**
+     * Judge a shell (or `source`/`.`) at $at by where its commands come from:
+     * the `-c` operand, placed past the options bash reads after `-c`
+     * (`bash -c -e 'x'`, `bash -c -- 'x'`), is a command line; a script FILE
+     * must not be a stream; and a shell reading its commands from stdin is a
+     * denial when stdin is a pipe, a here-document, a descriptor or what
+     * `xargs` feeds it — a here-string is judged as the line it is.
      *
      * @param list<string> $words
+     * @param ScanContext $context
+     * @param array<int, mixed> $skip words judged here, marked so the caller does not judge them as paths
      */
-    private function reassignsTrustedEnv(array $words, ?int $commandAt): ?string
+    private function judgeShell(array $words, int $at, int $depth, array $context, bool $feeds, array &$skip): ?string
     {
-        $names = implode('|', self::TRUSTED_ENV);
-        $limit = $commandAt ?? count($words);
-        $builtin = $commandAt !== null && preg_match(self::ASSIGNING_BUILTIN, basename($words[$commandAt])) === 1;
-        foreach ($words as $i => $word) {
-            $denied = $i < $limit
-                ? preg_match('/^(?:' . $names . ')\+?=|^(?:-u|--unset=)(?:' . $names . ')$/', $word) === 1
-                    || (in_array($word, ['-u', '--unset'], true)
-                        && preg_match('/^(?:' . $names . ')$/', $words[$i + 1] ?? '') === 1)
-                : $builtin && $i > $commandAt && preg_match('/^(?:' . $names . ')(?:\+?=|$)/', $word) === 1;
-            if ($denied) {
-                $word .= in_array($word, ['-u', '--unset'], true) ? ' ' . $words[$i + 1] : '';
+        $program = basename($words[$at]);
+        $shell = $this->shellInvocation($words, $at);
+        if ($shell['dashC']) {
+            if ($shell['script'] === null) {
+                return "{$program} -c with no command line this hook can place";
+            }
+            $skip[$shell['script']] = true;
 
-                return $word . ' (reassigns a variable this hook trusts: $' . implode(', $', self::TRUSTED_ENV) . ')';
+            return $this->judgeReplaced($program, $words[$shell['script']], $context['replace'])
+                ?? $this->scanLine($words[$shell['script']], $depth + 1);
+        }
+
+        if ($shell['script'] !== null && !$shell['stdin']) {
+            $script = $words[$shell['script']];
+            if ($script === '-' || preg_match('#^/(?:dev|proc)/#', $script) === 1
+                || str_contains($script, '<(') || str_contains($script, '>(')) {
+                return "{$program} script read from stdin or a stream ({$script})";
+            }
+
+            return $this->judgeReplaced($program, $script, $context['replace']);
+        }
+
+        if ($feeds) {
+            return "{$program} reading the commands xargs feeds it, which this hook cannot see";
+        }
+        $redirected = false;
+        foreach ($context['inputs'] as [$op, $target]) {
+            if ($op === '<<<') {
+                $offender = $this->scanLine($target, $depth + 1);
+                if ($offender !== null) {
+                    return $offender;
+                }
+                $redirected = true;
+            } elseif ($op === '<') {
+                if (preg_match('#^/(?:dev|proc)/#', $target) === 1 && $target !== '/dev/null') {
+                    return "{$program} reading its commands from a stream ({$target})";
+                }
+                $redirected = true;
+            } else {
+                return "{$program} reading its commands from a here-document or descriptor this hook cannot see";
+            }
+        }
+        if (!$redirected && $context['stdin']) {
+            return "{$program} reading its commands from a pipe or substitution this hook cannot see";
+        }
+
+        return null;
+    }
+
+    /**
+     * How the shell at $at was invoked: whether `-c` (or `-s`) appears among
+     * its options, and the index of its first operand — the command line
+     * under `-c`, the script file otherwise. Options end at the first word
+     * that is not one, or after `--` or `-`; `-o`/`-O` (and `+o`/`+O`) take
+     * the next word, and so do `--rcfile` and `--init-file`.
+     *
+     * @param list<string> $words
+     * @return array{dashC: bool, stdin: bool, script: ?int}
+     */
+    private function shellInvocation(array $words, int $at, ?int $end = null): array
+    {
+        $dashC = false;
+        $stdin = false;
+        $count = min(count($words), $end ?? PHP_INT_MAX);
+        $i = $at + 1;
+        while ($i < $count) {
+            $word = $words[$i];
+            if ($word === '--' || $word === '-') {
+                $i++;
+
+                break;
+            }
+            if (str_starts_with($word, '--')) {
+                $i += in_array($word, ['--rcfile', '--init-file'], true) ? 2 : 1;
+
+                continue;
+            }
+            if (preg_match('/^[-+][A-Za-z]+$/', $word) !== 1) {
+                break;
+            }
+            $letters = substr($word, 1);
+            if ($word[0] === '-') {
+                $dashC = $dashC || str_contains($letters, 'c');
+                $stdin = $stdin || str_contains($letters, 's');
+            }
+            $i += 1 + substr_count($letters, 'o') + substr_count($letters, 'O');
+        }
+
+        return ['dashC' => $dashC, 'stdin' => $stdin, 'script' => $i < $count ? $i : null];
+    }
+
+    /**
+     * The denial for a program word that carries what `xargs -I` or
+     * `find -exec` substitutes into it ($replace), or null: the text the
+     * program then runs comes from stdin or the file system.
+     *
+     * @param list<string> $replace
+     */
+    private function judgeReplaced(string $program, string $text, array $replace): ?string
+    {
+        foreach ($replace as $token) {
+            if ($token !== '' && str_contains($text, $token)) {
+                return "{$program} program text filled in at run time from {$token}";
             }
         }
 
         return null;
+    }
+
+    /**
+     * The denial for a command that reassigns or unsets a {@see TRUSTED_ENV}
+     * variable, or null: an assignment before the program (`TMPDIR=/x cmd`,
+     * `env TMPDIR=/x cmd`, a bare `TMPDIR=/x`), a launcher option that unsets
+     * or sets one or clears the environment (`env -u TMPDIR`, `env --uns=…`,
+     * `env -iuTMPDIR`, `env -i`, `strace -E TMPDIR=…`), an operand of a
+     * builtin that assigns or unsets the name it is given (`export`, `unset`,
+     * `read`, `for`, `printf -v`, glued as `printf -vTMPDIR` too), and a name
+     * reference (`declare -n R=TMPDIR`), through which a later plain
+     * assignment writes the variable.
+     *
+     * @param list<string> $words
+     * @param list<array{0: string, 1: string, 2: ?string}> $options
+     */
+    private function reassignsTrustedEnv(array $words, ?int $commandAt, array $options): ?string
+    {
+        $names = '(?:' . implode('|', self::TRUSTED_ENV) . ')';
+        $why = ' (reassigns a variable this hook trusts: $' . implode(', $', self::TRUSTED_ENV) . ')';
+        foreach ($options as [$launcher, $option, $value]) {
+            if (in_array($option, ['-i', '--ignore-environment'], true) && $launcher === 'env') {
+                return "{$launcher} {$option} (clears the environment)" . $why;
+            }
+            if (in_array($option, ['-u', '--unset', '-E', '--env'], true)
+                && preg_match('/^' . $names . '(?:\+?=|$)/', (string) $value) === 1) {
+                return "{$launcher} {$option} {$value}" . $why;
+            }
+        }
+
+        $limit = $commandAt ?? count($words);
+        $builtin = $commandAt !== null ? basename($words[$commandAt]) : '';
+        $assigning = preg_match(self::ASSIGNING_BUILTIN, $builtin) === 1;
+        $reference = false;
+        foreach ($words as $i => $word) {
+            if ($i < $limit) {
+                if (preg_match('/^' . $names . '\+?=/', $word) === 1) {
+                    return $word . $why;
+                }
+
+                continue;
+            }
+            if (!$assigning || $i === $commandAt) {
+                continue;
+            }
+            if (in_array($builtin, ['declare', 'typeset', 'local'], true) && preg_match('/^-[A-Za-z]*n/', $word) === 1) {
+                $reference = true;
+            }
+            if (preg_match('/^' . $names . '(?:\+?=|$)/', $word) === 1
+                || preg_match('/^-[A-Za-z]+' . $names . '$/', $word) === 1
+                || ($reference && preg_match('/^[A-Za-z_][A-Za-z0-9_]*=' . $names . '$/', $word) === 1)) {
+                return $word . $why;
+            }
+        }
+        if ($reference) {
+            return "{$builtin} -n (a name reference this hook cannot follow)" . $why;
+        }
+
+        return null;
+    }
+
+    /**
+     * Judge the environment a command sets for the programs it runs: an
+     * assignment before the program, one `env` takes, one `export`-style
+     * builtins make, or a bare one. A variable git (or a pager-driven tool)
+     * runs as a COMMAND is judged as the command line it is
+     * ({@see COMMAND_ENV}: `GIT_PAGER=cat` passes, `GIT_PAGER='sed w /x'`
+     * does not); git configuration passed through the environment is denied
+     * when it sets a key that runs a command ({@see GIT_EXEC_KEYS}), and so
+     * is a config file or exec path git would load from it.
+     *
+     * @param list<string> $words
+     * @param list<array{0: string, 1: string, 2: ?string}> $options
+     */
+    private function judgeAssignments(array $words, ?int $commandAt, array $options, int $depth): ?string
+    {
+        $assignments = [];
+        foreach ($words as $i => $word) {
+            if (($commandAt === null || $i < $commandAt) && $this->isAssignment($word)) {
+                $assignments[] = $word;
+            }
+        }
+        if ($commandAt !== null && preg_match('/^(?:export|declare|typeset|local|readonly)$/', basename($words[$commandAt])) === 1) {
+            foreach (array_slice($words, $commandAt + 1) as $word) {
+                if ($this->isAssignment($word)) {
+                    $assignments[] = $word;
+                }
+            }
+        }
+        foreach ($options as [, $option, $value]) {
+            if (in_array($option, ['-E', '--env'], true) && $value !== null && $this->isAssignment($value)) {
+                $assignments[] = $value;
+            }
+        }
+
+        foreach ($assignments as $assignment) {
+            [$name, $value] = explode('=', $assignment, 2);
+            $name = rtrim($name, '+');
+            if (in_array($name, self::COMMAND_ENV, true)) {
+                $offender = $this->scanLine(ltrim($value, '|'), $depth + 1);
+                if ($offender !== null) {
+                    return $offender;
+                }
+
+                continue;
+            }
+            if (preg_match('/^GIT_CONFIG_KEY_\d+$/', $name) === 1 && $this->isGitExecKey($value)) {
+                return "{$assignment} (git configuration that runs a command)";
+            }
+            if ($name === 'GIT_CONFIG_PARAMETERS') {
+                preg_match_all("/'([^'=]+)'/", $value, $keys);
+                foreach ($keys[1] as $key) {
+                    if ($this->isGitExecKey($key)) {
+                        return "{$assignment} (git configuration that runs a command)";
+                    }
+                }
+            }
+            if (in_array($name, ['GIT_CONFIG', 'GIT_CONFIG_GLOBAL', 'GIT_CONFIG_SYSTEM', 'GIT_EXEC_PATH'], true)
+                && $value !== '/dev/null') {
+                return "{$assignment} (git loads configuration or programs from it, which this hook cannot read)";
+            }
+        }
+
+        return null;
+    }
+
+    /** Whether git configuration key $key names a command git runs ({@see GIT_EXEC_KEYS}). */
+    private function isGitExecKey(string $key): bool
+    {
+        return preg_match(self::GIT_EXEC_KEYS, trim($key)) === 1;
+    }
+
+    /**
+     * Judge the command lines a program runs from its own options: git's
+     * (`-c`/`--config-env` overrides of a key that runs a command,
+     * `rebase -x`, `bisect run`, `submodule foreach`, `difftool -x`,
+     * `filter-branch` filters, `--upload-pack`/`--receive-pack`/`--exec`,
+     * `grep -O`, a `config` write of such a key) and `man -P`/`--pager`/
+     * `--html`. Each is judged as a line of its own; the words judged are
+     * added to $skip so they are not judged again as paths.
+     *
+     * @param list<string> $words
+     * @param list<bool> $expandable
+     * @param array<int, mixed> $skip
+     */
+    private function judgeCommandLines(string $program, array $words, array $expandable, int $commandAt, int $depth, array &$skip): ?string
+    {
+        $lines = [];
+        if ($program === 'man') {
+            $lines = $this->optionValues($words, $commandAt + 1, count($words), ['-P', '-H'], ['--pager', '--html']);
+        } elseif ($program === 'git') {
+            $git = $this->gitCommandLines($words, $commandAt);
+            if (is_string($git)) {
+                return $git;
+            }
+            if ($git['run'] !== null) {
+                $offender = $this->scanCommand(
+                    array_slice($words, $git['run']),
+                    array_slice($expandable, $git['run']),
+                    $depth + 1,
+                    ['sole' => false, 'stdin' => true, 'inputs' => [], 'replace' => []],
+                );
+                if ($offender !== null) {
+                    return $offender;
+                }
+                for ($k = $git['run']; $k < count($words); $k++) {
+                    $skip[$k] = true;
+                }
+            }
+            $lines = $git['lines'];
+        }
+        foreach ($lines as $at => $line) {
+            $skip[$at] = true;
+            $offender = $this->scanLine($line, $depth + 1);
+            if ($offender !== null) {
+                return $offender;
+            }
+        }
+
+        return null;
+    }
+
+    /**
+     * The command lines a git invocation runs (keyed by the index of the word
+     * carrying each), and where a command it runs as separate words starts
+     * (`bisect run CMD …`); or the denial for a configuration override that
+     * runs a command.
+     *
+     * @param list<string> $words
+     * @return string|array{lines: array<int, string>, run: ?int}
+     */
+    private function gitCommandLines(array $words, int $commandAt): string|array
+    {
+        $count = count($words);
+        $i = $commandAt + 1;
+        // Global options, up to the subcommand.
+        while ($i < $count && str_starts_with($words[$i], '-')) {
+            $word = $words[$i];
+            if ($word === '-c' || $word === '--config-env' || str_starts_with($word, '--config-env=') || str_starts_with($word, '-c')) {
+                $setting = match (true) {
+                    $word === '-c', $word === '--config-env' => $words[$i + 1] ?? '',
+                    str_starts_with($word, '--config-env=') => substr($word, strlen('--config-env=')),
+                    default => substr($word, 2),
+                };
+                if ($this->isGitExecKey(explode('=', $setting, 2)[0])) {
+                    $spelled = $word === '-c' || $word === '--config-env' ? "{$word} {$setting}" : $word;
+
+                    return "git {$spelled} (a configuration override that runs a command)";
+                }
+                $i += ($word === '-c' || $word === '--config-env') ? 2 : 1;
+
+                continue;
+            }
+            $takesNext = in_array($word, ['-C', '--git-dir', '--work-tree', '--namespace', '--super-prefix', '--attr-source'], true);
+            $i += $takesNext ? 2 : 1;
+        }
+        $subcommand = $words[$i] ?? '';
+        $from = $i + 1;
+        $lines = [];
+        $run = null;
+        switch ($subcommand) {
+            case 'rebase':
+                $lines = $this->optionValues($words, $from, $count, ['-x'], ['--exec']);
+                break;
+            case 'difftool':
+                $lines = $this->optionValues($words, $from, $count, ['-x'], ['--extcmd']);
+                break;
+            case 'bisect':
+                if (($words[$from] ?? '') === 'run') {
+                    $run = $from + 1 < $count ? $from + 1 : null;
+                }
+                break;
+            case 'submodule':
+                $at = array_search('foreach', array_slice($words, $from, null, true), true);
+                if (is_int($at)) {
+                    $rest = array_slice($words, $at + 1);
+                    while ($rest !== [] && in_array($rest[0], ['--recursive', '--quiet', '-q'], true)) {
+                        array_shift($rest);
+                    }
+                    $lines[$at] = implode(' ', $rest);
+                }
+                break;
+            case 'filter-branch':
+                $lines = $this->optionValues($words, $from, $count, [], ['--env-filter', '--tree-filter', '--index-filter',
+                    '--parent-filter', '--msg-filter', '--commit-filter', '--tag-name-filter', '--setup']);
+                break;
+            case 'clone':
+                $lines = $this->optionValues($words, $from, $count, ['-u'], ['--upload-pack']);
+                break;
+            case 'grep':
+                $lines = $this->optionValues($words, $from, $count, [], ['--open-files-in-pager'], true);
+                foreach ($words as $at => $word) {
+                    if ($at >= $from && preg_match('/^-O(.+)$/s', $word, $m) === 1) {
+                        $lines[$at] = $m[1];
+                    }
+                }
+                break;
+            case 'instaweb':
+                $lines = $this->optionValues($words, $from, $count, ['-d', '-b'], ['--httpd', '--browser']);
+                break;
+            case 'send-email':
+                $lines = $this->optionValues($words, $from, $count, [], ['--sendmail-cmd', '--to-cmd', '--cc-cmd',
+                    '--header-cmd', '--smtp-server']);
+                break;
+            case 'daemon':
+                $lines = $this->optionValues($words, $from, $count, [], ['--access-hook']);
+                break;
+            case 'config':
+                $operands = [];
+                $reads = false;
+                for ($k = $from; $k < $count; $k++) {
+                    $word = $words[$k];
+                    if (in_array($word, ['-f', '--file', '--blob', '--type', '--default', '--comment', '--value'], true)) {
+                        $k++;
+
+                        continue;
+                    }
+                    if (str_starts_with($word, '-')) {
+                        $reads = $reads || preg_match('/^(?:--get|--get-all|--get-regexp|--get-urlmatch|-l|--list|--unset|--unset-all)$/', $word) === 1;
+
+                        continue;
+                    }
+                    $operands[] = $word;
+                }
+                $reads = $reads || in_array($operands[0] ?? '', ['get', 'list', 'unset'], true);
+                foreach ($operands as $operand) {
+                    if (!$reads && count($operands) >= 2 && $this->isGitExecKey($operand)) {
+                        return "git config {$operand} (writes a configuration key that runs a command)";
+                    }
+                }
+                break;
+            default:
+                // fetch, pull, push, ls-remote, archive and the pack plumbing
+                // run their remote side through these when the remote is local.
+                $lines = $this->optionValues($words, $from, $count, [], ['--upload-pack', '--receive-pack', '--exec']);
+        }
+
+        return ['lines' => $lines, 'run' => $run];
+    }
+
+    /**
+     * The values of the options $short (separate or glued: `-x CMD`,
+     * `-xCMD`, a cluster ending in it) and $long (`--exec CMD`,
+     * `--exec=CMD`, or any unique-looking abbreviation of at least four
+     * characters) among $words[$from..$to), keyed by the index of the word
+     * holding each value. With $gluedOnly a long option takes no following
+     * word (`--open-files-in-pager[=CMD]`).
+     *
+     * @param list<string> $words
+     * @param list<string> $short
+     * @param list<string> $long
+     * @return array<int, string>
+     */
+    private function optionValues(array $words, int $from, int $to, array $short, array $long, bool $gluedOnly = false): array
+    {
+        $values = [];
+        for ($i = $from; $i < $to; $i++) {
+            $word = $words[$i];
+            if ($word === '--') {
+                break;
+            }
+            if (str_starts_with($word, '--')) {
+                $eq = strpos($word, '=');
+                $name = $eq === false ? $word : substr($word, 0, $eq);
+                $matches = strlen($name) >= 4
+                    && array_filter($long, static fn (string $option): bool => str_starts_with($option, $name)) !== [];
+                if (!$matches) {
+                    continue;
+                }
+                if ($eq !== false) {
+                    $values[$i] = substr($word, $eq + 1);
+                } elseif (!$gluedOnly && $i + 1 < $to) {
+                    $values[$i + 1] = $words[$i + 1];
+                    $i++;
+                }
+
+                continue;
+            }
+            foreach ($short as $option) {
+                $letter = $option[1];
+                if (preg_match('/^-[A-Za-z]*' . $letter . '(.*)$/s', $word, $m) !== 1) {
+                    continue;
+                }
+                if ($m[1] !== '') {
+                    $values[$i] = $m[1];
+                } elseif ($i + 1 < $to) {
+                    $values[$i + 1] = $words[$i + 1];
+                    $i++;
+                }
+
+                break;
+            }
+        }
+
+        return $values;
     }
 
     /**
@@ -653,30 +1213,57 @@ final readonly class BashEscapeDenyHook implements HookInterface
      * arguments alone: every sed or awk word from $from on may be a program
      * that command launches (`strace sed …`, `ionice -c3 awk …`), so its
      * program text and script files are judged as that program's would be —
-     * without exempting the text from the path check. A word that is itself
-     * a command line naming sed or awk (`watch "sed …"`, `--to-command=…`)
-     * is judged as a line, and so are the words joined, the way a launcher
-     * that runs them through `sh -c` would see them.
+     * without exempting the text from the path check — and so is every
+     * shell's `-c` line (`runuser -u x -- sh -c '…'`), the value of a `-c`
+     * or `--command` option (`su -c '…'`, `script -qc '…'`), and every word
+     * that carries a shell operator or names sed, awk or a shell
+     * (`watch "sed …"`, `--to-command=…`). The words from the first sed or
+     * awk on are judged joined as well, the way a launcher that runs them
+     * through `sh -c` would see them.
+     *
+     * Each program's options are read only up to the next sed, awk or shell
+     * word, so the work stays linear in the words however many there are.
      *
      * @param list<string>     $words
      * @param list<bool>       $expandable
      * @param array<int, mixed> $skip word indexes judged elsewhere
+     * @param list<string>     $replace what the launcher substitutes into the words
      */
-    private function judgeLaunchedPrograms(array $words, array $expandable, int $from, array $skip, int $depth, string $top): ?string
+    private function judgeLaunchedPrograms(array $words, array $expandable, int $from, array $skip, int $depth, array $replace): ?string
     {
         $count = count($words);
-        $launches = false;
+        $starts = [];
         for ($j = $from; $j < $count; $j++) {
+            $name = basename($words[$j]);
+            if (isset($this->programSpec($name)['judge']) || in_array($name, self::SHELLS, true)) {
+                $starts[] = $j;
+            }
+        }
+        // A launcher that substitutes into its words (`parallel`, an `xargs`
+        // this hook could not read) may fill a `{}` in anywhere.
+        $context = ['sole' => false, 'stdin' => true, 'inputs' => [], 'replace' => [...$replace, '{}']];
+        $firstJudged = null;
+        $next = 0;
+        for ($j = $from; $j < $count; $j++) {
+            $this->tick();
             if (isset($skip[$j])) {
                 continue;
             }
-            $name = basename($words[$j]);
-            if (!isset($this->programSpec($name)['judge'])) {
-                $value = str_starts_with($words[$j], '-') && str_contains($words[$j], '=')
-                    ? substr($words[$j], (int) strpos($words[$j], '=') + 1)
-                    : $words[$j];
-                if (preg_match('/\s/', $value) === 1 && $this->namesAJudgedProgram($value)) {
-                    $offender = $this->scanLine($value, $depth + 1, $top);
+            while ($next < count($starts) && $starts[$next] <= $j) {
+                $next++;
+            }
+            $end = $starts[$next] ?? $count;
+            $word = $words[$j];
+            $name = basename($word);
+
+            if (in_array($name, self::SHELLS, true)) {
+                $shell = $this->shellInvocation($words, $j, $end);
+                if ($shell['dashC'] && $shell['script'] === null) {
+                    return "{$name} -c with no command line this hook can place";
+                }
+                if ($shell['dashC']) {
+                    $script = $words[$shell['script']];
+                    $offender = $this->judgeReplaced($name, $script, $context['replace']) ?? $this->scanLine($script, $depth + 1);
                     if ($offender !== null) {
                         return $offender;
                     }
@@ -684,16 +1271,40 @@ final readonly class BashEscapeDenyHook implements HookInterface
 
                 continue;
             }
-            $launches = true;
-            $offender = $this->judgeAnalysis($name, $this->programTexts($name, $words, $j), $expandable, $top);
-            if ($offender !== null) {
-                return $offender;
+
+            if (isset($this->programSpec($name)['judge'])) {
+                $firstJudged ??= $j;
+                $offender = $this->judgeAnalysis($name, $this->programTexts($name, $words, $j, $end), $expandable, $context, $words);
+                if ($offender !== null) {
+                    return $offender;
+                }
+
+                continue;
+            }
+
+            // `-c` alone or ending a short cluster (`su -c`, `script -qc`); a
+            // longer single-dash word is a find-style option (`-exec`).
+            if (preg_match('/^(?:-[A-Za-z]{0,2}c|--command|--session-command)$/', $word) === 1 && $j + 1 < $count
+                && !isset($skip[$j + 1])) {
+                $offender = $this->scanLine($words[$j + 1], $depth + 1);
+                if ($offender !== null) {
+                    return $offender;
+                }
+            }
+            $value = str_starts_with($word, '-') && str_contains($word, '=')
+                ? substr($word, (int) strpos($word, '=') + 1)
+                : $word;
+            if (preg_match('/[;&|<>`\n]|\$\(/', $value) === 1
+                || (preg_match('/\s/', $value) === 1 && $this->namesALaunchedProgram($value))) {
+                $offender = $this->scanLine($value, $depth + 1);
+                if ($offender !== null) {
+                    return $offender;
+                }
             }
         }
 
-        if ($launches) {
-            $joined = implode(' ', array_slice($words, $from));
-            $offender = $this->scanLine($joined, $depth + 1, $top);
+        if ($firstJudged !== null) {
+            $offender = $this->scanLine(implode(' ', array_slice($words, $firstJudged)), $depth + 1);
             if ($offender !== null) {
                 return $offender;
             }
@@ -702,12 +1313,13 @@ final readonly class BashEscapeDenyHook implements HookInterface
         return null;
     }
 
-    /** Whether the command line $text has a sed or awk word anywhere. */
-    private function namesAJudgedProgram(string $text): bool
+    /** Whether the command line $text has a sed, awk or shell word anywhere. */
+    private function namesALaunchedProgram(string $text): bool
     {
         foreach (ShellWords::parse($text)->commands as $words) {
             foreach ($words as $word) {
-                if (isset($this->programSpec(basename($word))['judge'])) {
+                $name = basename($word);
+                if (isset($this->programSpec($name)['judge']) || in_array($name, self::SHELLS, true)) {
                     return true;
                 }
             }
@@ -716,10 +1328,18 @@ final readonly class BashEscapeDenyHook implements HookInterface
         return false;
     }
 
+    /** One unit of judging work, counted for the test that bounds it. */
+    private function tick(): void
+    {
+        if ($this->workCounter !== null) {
+            ($this->workCounter)();
+        }
+    }
+
     /**
      * @param array{command: int, fd: ?string, op: string, target: ?string} $redirection
      */
-    private function scanRedirection(array $redirection, int $depth, string $top): ?string
+    private function scanRedirection(array $redirection, int $depth): ?string
     {
         $target = $redirection['target'] ?? '';
         if ($target === '') {
@@ -733,7 +1353,7 @@ final readonly class BashEscapeDenyHook implements HookInterface
             case '<<<':
                 // A here-string is data on stdin; only a substitution in it runs.
                 foreach ($this->substitutionBodies($target) as $body) {
-                    $offender = $this->scanLine($body, $depth + 1, $top);
+                    $offender = $this->scanLine($body, $depth + 1);
                     if ($offender !== null) {
                         return $offender;
                     }
@@ -749,7 +1369,7 @@ final readonly class BashEscapeDenyHook implements HookInterface
         }
 
         foreach ($this->substitutionBodies($target) as $body) {
-            $offender = $this->scanLine($body, $depth + 1, $top);
+            $offender = $this->scanLine($body, $depth + 1);
             if ($offender !== null) {
                 return $offender;
             }
@@ -894,10 +1514,17 @@ final readonly class BashEscapeDenyHook implements HookInterface
      * a refusal, and for the others no operand is taken as program text:
      * every operand is judged as a path.
      *
+     * sed and awk with NO program in their words (`xargs sed -n`, `xargs -0
+     * awk`), or with a program option missing its value (`xargs sed -n -e`,
+     * `xargs sed -f`), are refused too: the program would be whatever
+     * arrives after the last word, which is stdin under `xargs`.
+     *
+     * Words from $end on belong to another program and are not read.
+     *
      * @param list<string> $words
      * @return array{texts: array<int, string>, files: list<array{0: int, 1: string, 2: bool}>, refuse: ?string}
      */
-    private function programTexts(string $program, array $words, int $commandAt): array
+    private function programTexts(string $program, array $words, int $commandAt, int $end = PHP_INT_MAX): array
     {
         $result = ['texts' => [], 'files' => [], 'refuse' => null];
         $spec = $this->programSpec($program);
@@ -911,10 +1538,13 @@ final readonly class BashEscapeDenyHook implements HookInterface
         $programGiven = false;
         $unknownOption = false;
         $endOfOptions = false;
-        $count = count($words);
+        $informational = false;
+        $count = min(count($words), $end);
         $i = $commandAt + 1;
         while ($i < $count) {
+            $this->tick();
             $word = $words[$i];
+            $informational = $informational || in_array($word, ['--version', '--help'], true);
             if (!$endOfOptions && $word === '--') {
                 $endOfOptions = true;
                 $i++;
@@ -1026,6 +1656,9 @@ final readonly class BashEscapeDenyHook implements HookInterface
         if ($spec['positional'] && !$programGiven && !$unknownOption && $operands !== []) {
             $result['texts'][$operands[0]] = $words[$operands[0]];
         }
+        if ($judged && $result['refuse'] === null && !$programGiven && $operands === [] && !$informational) {
+            $result['refuse'] = "{$program} with no program among its words (it would come from stdin or xargs)";
+        }
 
         return $result;
     }
@@ -1073,6 +1706,12 @@ final readonly class BashEscapeDenyHook implements HookInterface
      */
     private function noteOption(array $spec, string $option, ?string $value, int $valueAt, array &$result, bool &$programGiven): void
     {
+        $carriesProgram = in_array($option, [...$spec['text'], ...$spec['textFile'], ...($spec['include'] ?? [])], true);
+        if ($value === null && $carriesProgram && isset($spec['judge'])) {
+            $result['refuse'] = ($spec['judge']) . " option {$option} with no value (its program would come from stdin or xargs)";
+
+            return;
+        }
         if (in_array($option, $spec['text'], true)) {
             $programGiven = true;
             if ($value !== null) {
@@ -1090,12 +1729,16 @@ final readonly class BashEscapeDenyHook implements HookInterface
 
     /**
      * Judge what {@see programTexts()} found for $program: the refusal, each
-     * program text, and — for sed and awk — each script file.
+     * program text, and — for sed and awk — each script file. Text or a file
+     * name carrying what `xargs -I` or `find -exec` substitutes is a denial:
+     * the program is then filled in at run time.
      *
      * @param array{texts: array<int, string>, files: list<array{0: int, 1: string, 2: bool}>, refuse: ?string} $analysis
      * @param list<bool> $expandable
+     * @param ScanContext $context
+     * @param list<string> $words the command's words
      */
-    private function judgeAnalysis(string $program, array $analysis, array $expandable, string $top): ?string
+    private function judgeAnalysis(string $program, array $analysis, array $expandable, array $context, array $words): ?string
     {
         if ($analysis['refuse'] !== null) {
             return $analysis['refuse'];
@@ -1103,6 +1746,12 @@ final readonly class BashEscapeDenyHook implements HookInterface
         $kind = $this->programSpec($program)['judge'] ?? null;
         if ($kind === null) {
             return null;
+        }
+        foreach ([...$analysis['texts'], ...array_column($analysis['files'], 1)] as $text) {
+            $offender = $this->judgeReplaced($program, $text, $context['replace']);
+            if ($offender !== null) {
+                return $offender;
+            }
         }
         foreach ($analysis['texts'] as $textAt => $text) {
             // The quoting of the word carrying the script decides whether bash
@@ -1114,7 +1763,7 @@ final readonly class BashEscapeDenyHook implements HookInterface
             }
         }
         foreach ($analysis['files'] as [$fileAt, $file, $include]) {
-            $offender = $this->judgeScriptFile($kind, $file, $include, $expandable[$fileAt] ?? false, $top);
+            $offender = $this->judgeScriptFile($kind, $file, $include, $expandable[$fileAt] ?? false, $context['sole'], $words);
             if ($offender !== null) {
                 return $offender;
             }
@@ -1126,17 +1775,26 @@ final readonly class BashEscapeDenyHook implements HookInterface
     /**
      * Judge a sed or awk script FILE by what it holds. Its text is the
      * program as surely as an inline one, so it is read when that is sound:
-     * a file inside the root that exists now and that nothing else in the
-     * command line names (a name given twice may be written before it is
-     * read: `printf 'w /x' > s.sed && sed -f s.sed f`). Stdin, a descriptor
-     * or a substitution (`-f -`, `-f /dev/stdin`, `-f <(…)`), a name built at
-     * run time, a line that changes directory first, a missing, unreadable or
-     * oversized file: all denials, since the program is then unknown. An
-     * awk `-i` library is looked up as gawk does, `NAME` then `NAME.awk`,
-     * and one that is not in the root may be a library gawk itself ships
-     * ({@see GAWK_LIBRARIES}: `gawk -i inplace`).
+     * a file inside the root that exists now, named by a sed or awk that is
+     * the WHOLE command line — one simple command, no substitution, no
+     * launcher that changes directory ($sole). Anything else may write the
+     * file or move the directory before sed reads it (`printf 'w /x' > s.sed;
+     * sed -f s.sed f`, `cd sub; sed -f s.sed f`, `bash -c 'cd sub && …'`,
+     * `env -C sub sed …`), and that is decided from the parsed commands,
+     * never from the raw text. Stdin, a descriptor or a substitution
+     * (`-f -`, `-f /dev/stdin`, `-f <(…)`), a name built at run time, a
+     * missing, unreadable or oversized file: all denials, since the program
+     * is then unknown. An awk `-i` library is looked up as gawk does, `NAME`
+     * then `NAME.awk`, and one that is not in the root may be a library gawk
+     * itself ships ({@see GAWK_LIBRARIES}: `gawk -i inplace`).
+     *
+     * What this cannot see is a writer outside the call: a background job an
+     * earlier Bash call left running can still rewrite the file between this
+     * read and sed's.
+     *
+     * @param list<string> $words the command's words
      */
-    private function judgeScriptFile(string $kind, string $file, bool $include, bool $expandable, string $top): ?string
+    private function judgeScriptFile(string $kind, string $file, bool $include, bool $expandable, bool $sole, array $words): ?string
     {
         if ($file === '' || $file === '-' || preg_match('#^/(?:dev|proc)/#', $file) === 1) {
             return "{$kind} program read from stdin or a stream ({$file})";
@@ -1149,16 +1807,14 @@ final readonly class BashEscapeDenyHook implements HookInterface
         if ($offender !== null) {
             return $offender;
         }
-        if (preg_match('/(?:^|[\s;&|(){}`])(?:cd|pushd|popd)(?:[\s;&|()`]|$)|-execdir|-okdir|--chdir|(?:^|\s)-C/', $top) === 1) {
-            return "{$kind} program file read after the command changes directory ({$file})";
+        if (!$sole) {
+            return "{$kind} program file read where another command, or a change of directory, may come first ({$file})";
         }
-        if ($kind === 'awk' && !str_contains($file, '/') && (getenv('AWKPATH') !== false || str_contains($top, 'AWKPATH'))) {
+        if ($kind === 'awk' && !str_contains($file, '/')
+            && (getenv('AWKPATH') !== false || preg_grep('/^AWKPATH\+?=/', $words) !== [])) {
             // gawk looks a bare name up along $AWKPATH, so the file in the
             // root may not be the one it runs.
             return "{$kind} program file looked up along \$AWKPATH ({$file})";
-        }
-        if (substr_count($top, basename($file)) > 1) {
-            return "{$kind} program file the same command line names again and may write first ({$file})";
         }
 
         $path = $file;
@@ -1234,12 +1890,6 @@ final readonly class BashEscapeDenyHook implements HookInterface
         }
 
         return null;
-    }
-
-    /** `-c`, or a cluster carrying it (`-lc`, `-ec`). */
-    private function isDashC(string $word): bool
-    {
-        return preg_match('/^-[A-Za-z]*c[A-Za-z]*$/', $word) === 1;
     }
 
     private function isExecutable(string $word): bool

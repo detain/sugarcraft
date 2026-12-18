@@ -30,7 +30,13 @@ final class ProgramTextTargets
     ];
 
     /** awk keywords after which a `/` starts a regex rather than a division. */
-    private const AWK_REGEX_AFTER = ['print', 'printf', 'return', 'in', 'case', 'do', 'else', 'getline'];
+    private const AWK_REGEX_AFTER = ['print', 'printf', 'return', 'in', 'case', 'do', 'else', 'getline', 'exit'];
+
+    /** awk keywords whose parenthesized header ends where a statement, so a regex, may start. */
+    private const AWK_HEADERS = ['if', 'while', 'for', 'switch'];
+
+    /** awk tokens after which a newline continues the statement instead of ending it. */
+    private const AWK_CONTINUES = [',', '&&', '||', '?', ':'];
 
     /**
      * The files a sed script reads or writes, or why it cannot be allowed.
@@ -137,6 +143,14 @@ final class ProgramTextTargets
         $previous = 'start';
         $depth = 0;
         $printDepth = null;
+        // Per open paren, whether it opened an `if`/`while`/`for` header: a
+        // `/` after that `)` starts the statement's regex (`if (x) /#/`),
+        // where after any other `)` it divides.
+        $headers = [];
+        $headerNext = false;
+        // The last significant token, so a newline after `,`, `&&`, `||`,
+        // `?` or `:` keeps a print statement (and its `>`) going.
+        $last = '';
         while ($pos < $length) {
             $char = $program[$pos];
             if ($char === ' ' || $char === "\t" || $char === "\r") {
@@ -154,6 +168,17 @@ final class ProgramTextTargets
 
                 continue;
             }
+            if ($char === "\n" && in_array($last, self::AWK_CONTINUES, true)) {
+                $pos++;
+
+                continue;
+            }
+            if ($char === "\n" && $printDepth !== null && $depth > $printDepth) {
+                // Inside a print's parentheses a newline is no statement end
+                // this reader can place; the redirect may follow it.
+                return self::escape('awk print statement spanning a line it cannot read');
+            }
+            $last = in_array($char, ["\n", ';', '{', '}'], true) ? '' : $last;
             if (str_contains("\n;{}", $char)) {
                 $printDepth = null;
                 $previous = 'start';
@@ -168,6 +193,7 @@ final class ProgramTextTargets
                 }
                 $pos = $end;
                 $previous = 'operand';
+                $last = '"';
 
                 continue;
             }
@@ -178,6 +204,7 @@ final class ProgramTextTargets
                 }
                 $pos = $end;
                 $previous = 'operand';
+                $last = '/';
 
                 continue;
             }
@@ -193,6 +220,7 @@ final class ProgramTextTargets
                 if (($program[$pos + 1] ?? '') === '|') {
                     $pos += 2;
                     $previous = 'start';
+                    $last = '||';
 
                     continue;
                 }
@@ -200,16 +228,20 @@ final class ProgramTextTargets
                 return self::escape('awk pipe runs a shell command');
             }
             if ($char === '(' || $char === '[') {
+                $headers[] = $char === '(' && $headerNext;
+                $headerNext = false;
                 $depth++;
                 $pos++;
                 $previous = 'start';
+                $last = $char;
 
                 continue;
             }
             if ($char === ')' || $char === ']') {
                 $depth--;
                 $pos++;
-                $previous = 'operand';
+                $previous = array_pop($headers) === true ? 'start' : 'operand';
+                $last = $char;
 
                 continue;
             }
@@ -221,12 +253,15 @@ final class ProgramTextTargets
                 }
                 $paths[] = $file;
                 $previous = 'operand';
+                $last = '"';
 
                 continue;
             }
             $name = self::identifierAt($program, $pos);
             if ($name !== '') {
                 $pos += strlen($name);
+                $headerNext = in_array($name, self::AWK_HEADERS, true);
+                $last = $name;
                 if (isset(self::AWK_ESCAPES[$name])) {
                     return self::escape(self::AWK_ESCAPES[$name]);
                 }
@@ -253,6 +288,7 @@ final class ProgramTextTargets
             if (ctype_digit($char) || $char === '.') {
                 $pos = self::skip($program, $pos, '0123456789.eExX');
                 $previous = 'operand';
+                $last = '0';
 
                 continue;
             }
@@ -260,16 +296,19 @@ final class ProgramTextTargets
                 // `i++ / 2` divides; `++i` is followed by its operand anyway.
                 $pos += 2;
                 $previous = $previous === 'operand' ? 'operand' : 'start';
+                $last = $char . $char;
 
                 continue;
             }
             if ($char === '$') {
                 $pos++;
                 $previous = 'start';
+                $last = '$';
 
                 continue;
             }
-            $pos++;
+            $last = $char === '&' && ($program[$pos + 1] ?? '') === '&' ? '&&' : $char;
+            $pos += strlen($last);
             $previous = 'start';
         }
 

@@ -370,7 +370,7 @@ final class BashEscapeDenyHookTest extends TestCase
             'unknown launcher awk print outside' => ['frob -q awk \'BEGIN{print > "/tmp/out"}\'', true],
             'unknown launcher escaped blank' => ['strace sed w\\ /tmp/out f', true],
             'a command line in an option value' => ["tar --to-command=\"sed 'w /tmp/out'\" -xf a.tar", true],
-            'unknown launcher sed program is a path too' => ["strace sed -n '/^x/p' f", true],
+            'unknown launcher sed program is a path too' => ["frob sed -n '/^x/p' f", true],
             'a launcher with no program still has its operands judged' => ['flock /etc/lock', true],
             'env -C with no program' => ['env -C /etc', true],
 
@@ -430,6 +430,120 @@ final class BashEscapeDenyHookTest extends TestCase
             'TMPDIR declared' => ['declare -x TMPDIR=/x', true],
             'PWD reassigned' => ['PWD=/etc; cat $PWD/passwd', true],
             'HOME reassigned' => ['HOME=/etc; cat ~/passwd', true],
+            'TMPDIR printf -v glued' => ['printf -vTMPDIR %s x', true],
+            'TMPDIR through a name reference' => ['declare -n R=TMPDIR; R=/etc', true],
+            'a name reference declared bare' => ['declare -n R; R=TMPDIR', true],
+            'TMPDIR unset by an abbreviated env option' => ['env --uns=TMPDIR sh x.sh', true],
+            'TMPDIR unset in an env cluster' => ['env -iuTMPDIR sh x.sh', true],
+            'env -i clears TMPDIR' => ['env -i PATH=/usr/bin php x.php', true],
+            'env - clears TMPDIR' => ['env - php x.php', true],
+            'TMPDIR by let' => ['let TMPDIR=1', true],
+            'TMPDIR set by strace -E' => ['strace -E TMPDIR=x php x.php', true],
+
+            // A command name built at run time (owner ruling 2026-12-18).
+            'variable command name' => ["\$SED 'w /tmp/out' f", true],
+            'braced variable command name' => ["\${SED} 'w /tmp/out' f", true],
+            'substitution command name' => ["\$(echo sed) 'w /tmp/out' f", true],
+            'backtick command name' => ["`which sed` 'w /tmp/out' f", true],
+            'variable command name behind a launcher' => ["echo f | xargs \$X 'w /tmp/out'", true],
+            'variable command name behind find' => ["find . -exec \$X 'w /tmp/out' {} \\;", true],
+
+            // git configuration that runs a command, and git's own command lines.
+            'git -c core.pager' => ["git -c core.pager='sed -n w\\ /tmp/out' log", true],
+            'git -c core.editor' => ['git -c core.editor=vim commit', true],
+            'git -c core.sshCommand' => ['git -c core.sshCommand=x fetch', true],
+            'git -c core.fsmonitor' => ['git -c core.fsmonitor=x status', true],
+            'git -c core.hooksPath' => ['git -c core.hooksPath=h commit', true],
+            'git -c alias with a bang' => ["git -c alias.x='!sed w /tmp/out' x", true],
+            'git -c textconv' => ['git -c diff.foo.textconv=x log -p', true],
+            'git -c diff.external' => ['git -c diff.external=x diff', true],
+            'git -c credential.helper' => ['git -c credential.helper=x fetch', true],
+            'git -c sequence.editor' => ['git -c sequence.editor=x rebase -i HEAD~2', true],
+            'git -c gpg.program' => ['git -c gpg.program=x commit -S', true],
+            'git -c pager per command' => ['git -c pager.log=x log', true],
+            'git -c filter driver' => ['git -c filter.x.smudge=y checkout .', true],
+            'git -c key in upper case' => ['git -c CORE.PAGER=x log', true],
+            'git --config-env glued' => ['git --config-env=core.pager=X log', true],
+            'git --config-env separate' => ['git --config-env core.editor=X commit', true],
+            'GIT_CONFIG_KEY env' => ['GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=core.pager GIT_CONFIG_VALUE_0=x git log', true],
+            'GIT_CONFIG_PARAMETERS env' => ["GIT_CONFIG_PARAMETERS=\"'core.pager'='x'\" git log", true],
+            'GIT_CONFIG_GLOBAL file' => ['GIT_CONFIG_GLOBAL=evil.cfg git log', true],
+            'GIT_PAGER runs sed' => ["GIT_PAGER=\"sed -n 'w /tmp/out'\" git log", true],
+            'GIT_EDITOR through env' => ["env GIT_EDITOR=\"sed -i 'w /tmp/out'\" git commit", true],
+            'exported PAGER' => ["export PAGER=\"sed -n 'w /tmp/out'\"; man ls", true],
+            'git config writes core.hooksPath' => ['git config core.hooksPath h', true],
+            'git config --global alias' => ["git config --global alias.y '!sh -c x'", true],
+            'git config set pager' => ['git config set core.pager x', true],
+            'git rebase -x' => ["git rebase -x \"sed -n 'w /tmp/out' f\" HEAD", true],
+            'git rebase --exec=' => ["git rebase --exec=\"sed -n 'w /tmp/out' f\" HEAD", true],
+            'git rebase -i -x cluster' => ["git rebase -ix \"sed -n 'w /tmp/out' f\" HEAD", true],
+            'git bisect run' => ["git bisect run sed -n 'w /tmp/out' f", true],
+            'git submodule foreach' => ["git submodule foreach \"sed -n 'w /tmp/out' f\"", true],
+            'git difftool -x' => ["git difftool -x \"sed -n 'w /tmp/out'\"", true],
+            'git filter-branch filter' => ["git filter-branch --tree-filter \"sed -n 'w /tmp/out' f\"", true],
+            'git fetch --upload-pack' => ["git fetch --upload-pack=\"sed -n 'w /tmp/out'\" .", true],
+            'git grep -O pager' => ["git grep -O\"sed -n 'w /tmp/out'\" x", true],
+            'man -P pager' => ["man -P \"sed -n 'w /tmp/out'\" ls", true],
+            'man --pager=' => ["man --pager=\"sed -n 'w /tmp/out'\" ls", true],
+
+            // A shell behind a launcher, and a shell's -c after other options.
+            'strace sh -c' => ["strace -o /dev/null sh -c 'echo x > /tmp/out'", true],
+            'unshare sh -c' => ["unshare -U sh -c 'echo x > /tmp/out'", true],
+            'script -qc' => ["script -qc 'echo x > /tmp/out' /dev/null", true],
+            'fakeroot sh -c' => ["fakeroot sh -c 'echo x > /tmp/out'", true],
+            'su -c' => ["su -c 'echo x > /tmp/out'", true],
+            'runuser -u x -- sh -c' => ["runuser -u x -- sh -c 'echo x > /tmp/out'", true],
+            'coproc sh -c' => ["coproc sh -c 'echo x > /tmp/out'", true],
+            'sudo -s line' => ["sudo -s 'echo x > /tmp/out'", true],
+            'opaque env then sh -c' => ["env -Z sh -c 'echo x > /tmp/out'", true],
+            'strace -o pipe' => ["strace -o '|tee /tmp/out' ls", true],
+            'bash -c -e' => ["bash -c -e 'echo x > /tmp/out'", true],
+            'bash -c --' => ["bash -c -- 'echo x > /tmp/out'", true],
+            'bash -c +e' => ["bash -c +e 'echo x > /tmp/out'", true],
+            'bash -c then -o value' => ["bash -c -o pipefail 'echo x > /tmp/out'", true],
+            'sh -c with no command' => ['sh -c', true],
+
+            // A shell fed its commands on stdin.
+            'pipe into sh' => ["echo 'sed \"w /tmp/out\" f' | sh", true],
+            'pipe into bash -s' => ['cat x | bash -s', true],
+            'subshell piped into sh' => ["(echo 'cat /etc/hostname') | sh", true],
+            'here-string into bash' => ["bash <<< \"sed 'w /tmp/out' f\"", true],
+            'here-document into bash' => ["bash <<'EOT'\nls\nEOT", true],
+            'process substitution sh' => ['tee >(sh) <<< x', true],
+            'sh from /dev/stdin' => ['sh < /dev/stdin', true],
+            'sh script from a substitution' => ["sh <(echo 'echo x > /tmp/out')", true],
+            'source a substitution' => ['. <(echo x)', true],
+
+            // A program fed through xargs, find -exec or an unknown launcher.
+            'xargs sed with no program' => ["printf 'w /tmp/out' | xargs -0 sed -n", true],
+            'xargs sed program is the placeholder' => ["echo 'w /tmp/out' | xargs -I{} sed -n {} f", true],
+            'xargs sed program carries the placeholder' => ["echo x | xargs -I{} sed 'w {}' f", true],
+            'xargs -I named placeholder' => ["echo x | xargs -I @ sed 'w @' f", true],
+            'xargs -i default placeholder' => ["echo x | xargs -i sed 'w {}' f", true],
+            'xargs sed -e with no value' => ["printf 'w /tmp/out' | xargs -0 sed -n -e", true],
+            'xargs sed -f with no value' => ['echo evil.sed | xargs sed -n -f', true],
+            'xargs awk with no program' => ["printf 'BEGIN{print 1 > \"/tmp/out\"}' | xargs -0 awk", true],
+            'xargs sh -c with no command' => ["printf 'echo x > /tmp/out' | xargs -0 sh -c", true],
+            'xargs sh with no script' => ["printf 'evil.sh' | xargs sh", true],
+            'xargs sh -c script carries the placeholder' => ["find src | xargs -I % sh -c 'echo %; sed -n 1p %'", true],
+            'find -exec sed program is the placeholder' => ['find . -exec sed -n {} \\;', true],
+            'unknown launcher placeholder' => ['parallel sed -n {} ::: a', true],
+
+            // Path values normalized, not prefix-matched.
+            'dd of= double slash' => ['dd if=f of=//tmp/out', true],
+            'dd of= dot then dot-dot' => ['dd if=f of=./../outside/t', true],
+            'sort -o double slash' => ['sort -o//tmp/out f', true],
+            'sort -o dot then dot-dot' => ['sort -o./../outside/t f', true],
+
+            // awk statements the reader used to lose.
+            'awk print continued after a comma' => ["awk 'BEGIN{print \"a\",\n\"b\" > \"/tmp/out\"}'", true],
+            'awk print continued after &&' => ["awk 'BEGIN{print 1 &&\n1 > \"/tmp/out\"}'", true],
+            'awk print continued after ||' => ["awk 'BEGIN{print 0 ||\n1 > \"/tmp/out\"}'", true],
+            'awk print continued after ?' => ["awk 'BEGIN{print 1 ?\n\"a\" : \"b\" > \"/tmp/out\"}'", true],
+            'awk regex after an if header' => ["awk 'BEGIN{if (1) /#/; print \"x\" > \"/tmp/out\"}'", true],
+            'awk regex after a while header' => ["awk 'BEGIN{while (0) /#/; print \"x\" > \"/tmp/out\"}'", true],
+            'awk regex after a for header' => ["awk 'BEGIN{for (k in a) /#/; print \"x\" > \"/tmp/out\"}'", true],
+            'awk regex after exit' => ["awk 'BEGIN{exit /#/} END{print \"x\" > \"/tmp/out\"}'", true],
 
             // In-root work that must stay allowed.
             'relative path' => ['cat src/App.php', false],
@@ -481,7 +595,7 @@ final class BashEscapeDenyHookTest extends TestCase
             'find -exec sed range' => ["find . -name '*.php' -exec sed -n '/^x/p' {} \\;"],
             'xargs grep' => ['git ls-files | xargs grep -n foo'],
             'xargs -0 sed -i' => ["find . -name '*.php' -print0 | xargs -0 sed -i 's/a/b/'"],
-            'xargs -I sh -c' => ["find src -name '*.php' | xargs -I % sh -c 'echo %; sed -n 1p %'"],
+            'xargs -I sh -c positional' => ["find src -name '*.php' | xargs -I % sh -c 'sed -n 1p \"\$1\"' _ %"],
             'xargs -P -n php -l' => ['git ls-files | xargs -P4 -n1 php -l'],
             'nice phpunit' => ['nice -n 19 vendor/bin/phpunit tests/X.php'],
             'nice old syntax' => ['nice -10 vendor/bin/phpunit'],
@@ -489,7 +603,7 @@ final class BashEscapeDenyHookTest extends TestCase
             'timeout sed range' => ["timeout 5 sed -n '/^x/p' f"],
             'timeout bash -c' => ["timeout 10 bash -c 'sed -n p f'"],
             'env -u a variable' => ['env -u XDEBUG_MODE php vendor/bin/phpunit'],
-            'env -i PATH' => ['env -i PATH=/usr/bin php x.php'],
+            'env -u PATH' => ['env -u PATH php x.php'],
             'loop with sed' => ["for f in src/*.php; do sed -n '/^x/p' \"\$f\"; done"],
             'if then sed' => ["if grep -q foo f; then sed -i 's/a/b/' f; fi"],
             'while read' => ['while read -r line; do echo "$line"; done < f'],
@@ -516,6 +630,30 @@ final class BashEscapeDenyHookTest extends TestCase
             'watch git status' => ['watch -n 5 git status'],
             'sudo -u ls' => ['sudo -u www ls'],
             'strace ls' => ['strace -f ls'],
+            'strace output file' => ['strace -f -o trace.txt php x.php'],
+            'git config read' => ['git config core.pager'],
+            'git config --get' => ['git config --get core.pager'],
+            'git config user' => ['git config user.email x@example.com'],
+            'git -c harmless key' => ['git -c color.ui=always log'],
+            'GIT_EDITOR true' => ['GIT_EDITOR=true git rebase --continue'],
+            'GIT_PAGER cat' => ['GIT_PAGER=cat git log'],
+            'git rebase -i' => ['git rebase -i HEAD~2'],
+            'git push' => ['git push origin HEAD'],
+            'git commit with operators in the message' => ['git commit -m "fix: a; b > c"'],
+            'bash -lc' => ["bash -lc 'ls src'"],
+            'sh script' => ['sh scripts/x.sh arg'],
+            'source a file' => ['. ./env.sh'],
+            'sed --version' => ['sed --version'],
+            'awk --version' => ['awk --version'],
+            'awk division after a paren' => ["awk '{print (\$1+\$2)/2}' f"],
+            'interpreter fed on stdin' => ["echo 'print(1)' | python3"],
+            'interpreter here-document' => ["python3 <<'EOT'\nprint(1)\nEOT"],
+            'PWD command name' => ['$PWD/vendor/bin/phpunit'],
+            'unshare as root' => ['unshare -r ls'],
+            'gcc -c' => ['gcc -c x.c -o x.o'],
+            'curl glued output' => ['curl -so out.html https://example.com/x'],
+            'sort -o inside' => ['sort -o out.txt f'],
+            'xargs echo placeholder' => ['echo x | xargs -I{} echo {}'],
         ];
     }
 
@@ -529,9 +667,10 @@ final class BashEscapeDenyHookTest extends TestCase
 
     public function testLaunchersAreReadWithTheirValueTakingOptions(): void
     {
-        $at = static fn (string $line): array => \SugarCraft\Code\Hooks\BuiltIn\CommandLaunchers::resolve(
+        $full = static fn (string $line): array => \SugarCraft\Code\Hooks\BuiltIn\CommandLaunchers::resolve(
             \SugarCraft\Code\Permissions\ShellWords::parse($line)->commands[0],
         );
+        $at = static fn (string $line): array => array_intersect_key($full($line), ['at' => 0, 'opaque' => 0, 'lines' => 0]);
 
         $this->assertSame(['at' => 3, 'opaque' => false, 'lines' => []], $at('exec -a sed /usr/bin/sed p f'), 'the -a value is argv0, not the program');
         $this->assertSame(3, $at('env -u HOME sed p f')['at']);
@@ -544,6 +683,20 @@ final class BashEscapeDenyHookTest extends TestCase
         $this->assertSame(['at' => 0, 'opaque' => true, 'lines' => ['sed p f']], $at("flock /tmp/l -c 'sed p f'"));
         $this->assertSame(['at' => 0, 'opaque' => true, 'lines' => ["sed p 'f'"]], $at("env -S 'sed p' f"));
         $this->assertSame(['at' => 0, 'opaque' => true, 'lines' => ['git status']], $at('watch -n 5 git status'));
+        $this->assertSame(['at' => 0, 'opaque' => true, 'lines' => ['echo x']], $at("sudo -s 'echo x'"), 'sudo -s runs the rest through a shell');
+        $this->assertSame(['at' => 0, 'opaque' => false, 'lines' => []], $at('command -v awk'), 'command -v only looks the name up');
+        $this->assertSame(['at' => 3, 'opaque' => false, 'lines' => ['sed p']], $at("strace -o '|sed p' ls"), 'strace -o | runs its output through a command');
+        $this->assertSame(1, $at('coproc sh -c x')['at']);
+        $this->assertSame([['env', '--unset', 'TMPDIR']], $full('env --uns=TMPDIR ls')['options'], 'an abbreviation is recorded by its full name');
+        $this->assertSame([['env', '-i', null], ['env', '-u', 'TMPDIR']], $full('env -iuTMPDIR ls')['options'], 'a cluster records each letter');
+        $this->assertTrue($full('env --ch=sub ls')['chdir']);
+        $this->assertTrue($full('sudo -Dsub ls')['chdir']);
+        $this->assertTrue($full('chroot /x ls')['chdir']);
+        $this->assertFalse($full('nice ls')['chdir']);
+        $this->assertTrue($full('xargs ls')['feeds']);
+        $this->assertSame(['@'], $full('xargs -I @ ls')['replace']);
+        $this->assertSame(['{}'], $full('xargs -i ls')['replace']);
+        $this->assertSame(['%%'], $full('xargs --replace=%% ls')['replace']);
 
         $this->assertTrue(\SugarCraft\Code\Hooks\BuiltIn\CommandLaunchers::isLauncher('/usr/bin/nice'));
         $this->assertFalse(\SugarCraft\Code\Hooks\BuiltIn\CommandLaunchers::isLauncher('sed'));
@@ -552,6 +705,29 @@ final class BashEscapeDenyHookTest extends TestCase
         $this->assertSame('--quiet', \SugarCraft\Code\Hooks\BuiltIn\CommandLaunchers::longName('--quiet', $longs));
         $this->assertNull(\SugarCraft\Code\Hooks\BuiltIn\CommandLaunchers::longName('--frob', $longs), 'an unknown option');
         $this->assertNull(\SugarCraft\Code\Hooks\BuiltIn\CommandLaunchers::longName('--s', [...$longs, '--source']), 'an ambiguous one');
+    }
+
+    /**
+     * Each sed or awk behind a launcher used to have its options read to the
+     * END of the line, so 3000 of them (33 KB) took seconds. The work is
+     * counted, not timed: a counter does not flake on a loaded runner.
+     */
+    public function testWorkOnALongLaunchedLineStaysLinear(): void
+    {
+        foreach (['strace', 'frob -q', 'nice'] as $launcher) {
+            foreach ([' sed -n p f', " sh -c 'sed -n p f'", " awk '{print}' f"] as $repeated) {
+                $line = $launcher . str_repeat($repeated, 3000);
+                $words = count(\SugarCraft\Code\Permissions\ShellWords::parse($line)->commands[0]);
+                $work = 0;
+                $hook = new BashEscapeDenyHook($this->root, '/home/escape-test-user', [], static function () use (&$work): void {
+                    $work++;
+                });
+                $hook->execute($this->context($line));
+
+                $this->assertGreaterThan(0, $work, 'the counter is wired');
+                $this->assertLessThan(20 * $words, $work, "{$launcher} with {$words} words: the work grows with the line, not its square");
+            }
+        }
     }
 
     public function testAScriptFileInsideTheRootIsReadAndJudged(): void
@@ -578,6 +754,18 @@ final class BashEscapeDenyHookTest extends TestCase
             $this->assertTrue($verdict('awk -i lib '), 'an -i library found as NAME.awk is read too');
             $this->assertTrue($verdict('cp bad.sed good.sed && sed -f good.sed f'), 'a script the same line may rewrite first');
             $this->assertTrue($verdict('cd sub && sed -f good.sed f'), 'a script read from a directory the line moves to');
+            $this->assertTrue($verdict('sed -f good.sed f | cat'), 'a script read beside another command, which may write it');
+            $this->assertTrue($verdict('sed -f good.sed $(true) f'), 'a substitution runs before the script is read');
+            $this->assertTrue($verdict('env -C sub sed -f good.sed f'), 'a launcher that changes directory first');
+            $this->assertTrue($verdict('frob sed -f good.sed f'), 'a script behind a launcher this hook cannot read');
+            $this->assertFalse($verdict('nice sed -f good.sed f'), 'a known launcher that stays put');
+            // Decided from the parsed commands, never from the raw text.
+            $this->assertTrue($verdict("'cd' sub; sed -n -f good.sed f"), 'a quoted cd');
+            $this->assertTrue($verdict("bash -c 'cd sub && sed -n -f good.sed f'"), 'a cd inside a shell line');
+            $this->assertTrue($verdict('env --ch=sub sed -n -f good.sed f'), 'an abbreviated env --chdir');
+            $this->assertTrue($verdict('sudo -Dsub sed -n -f good.sed f'), 'sudo -D');
+            $this->assertTrue($verdict('unshare -w sub sed -n -f good.sed f'), 'unshare -w');
+            $this->assertTrue($verdict("printf 'w /tmp/out\\n' > good.se\"\"d; sed -n -f good.sed f"), 'a name split by quotes, written first');
             $this->assertTrue($verdict('AWKPATH=/tmp awk -f good.awk f'), 'gawk looks a bare name up along AWKPATH');
             if (\DIRECTORY_SEPARATOR === '/' && @symlink('/dev/stdin', $this->root . '/link.sed')) {
                 $this->assertTrue($verdict('sed -f link.sed f'), 'a link in the root to a stream is not read');
@@ -635,6 +823,15 @@ final class BashEscapeDenyHookTest extends TestCase
         }
         $this->assertSame(['paths' => [], 'escape' => null], \SugarCraft\Code\Hooks\BuiltIn\ProgramTextTargets::sed(":a;N;\$!ba;s/\\n/ /g"));
         $this->assertNotNull(\SugarCraft\Code\Hooks\BuiltIn\ProgramTextTargets::awk('@include "lib.awk"')['escape'], 'an included program is not read, so it is refused');
+
+        // A newline after `,`, `&&`, `||`, `?` or `:` continues a print, and
+        // a `/` after an `if`/`while`/`for` header or `exit` starts a regex.
+        foreach (["{print \"a\",\n\"b\" > \"/a/out\"}", "{print 1 &&\n1 > \"/a/out\"}", "{if (1) /#/; print > \"/a/out\"}",
+            "{exit /#/} END{print > \"/a/out\"}", "{print 1 ? # why\n2 : 3 > \"/a/out\"}"] as $program) {
+            $this->assertSame(['paths' => ['/a/out'], 'escape' => null], \SugarCraft\Code\Hooks\BuiltIn\ProgramTextTargets::awk($program), $program);
+        }
+        $this->assertSame(['paths' => [], 'escape' => null], \SugarCraft\Code\Hooks\BuiltIn\ProgramTextTargets::awk('{print ($1+$2)/2 # half}'), 'a `/` after any other `)` divides');
+        $this->assertNotNull(\SugarCraft\Code\Hooks\BuiltIn\ProgramTextTargets::awk("{print (1\n) > \"/a/out\"}")['escape'], 'a newline inside a print\'s parentheses');
     }
 
     public function testAnExtraRootIsInsideLikeTheRoot(): void

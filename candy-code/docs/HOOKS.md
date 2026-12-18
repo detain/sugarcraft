@@ -1371,20 +1371,48 @@ of its own (sed `w`/`r`, awk `print >`/`getline <`):
 
 - The program is found through known launchers and their value-taking
   options: `nice`, `timeout 5`, `stdbuf -oL`, `env -u X`, `sudo -u u`,
-  `exec -a NAME`, `xargs`, `find -exec … ;`, `flock`, `ionice`, `setsid`
-  and others. Behind any other command, a sed or awk word is still judged as
-  a program, and its text is judged as a path as well.
+  `exec -a NAME`, `xargs`, `find -exec … ;`, `flock`, `ionice`, `setsid`,
+  `strace`, `unshare`, `fakeroot` and others. Behind any other command, a
+  sed or awk word is still judged as a program, and its text is judged as a
+  path as well.
 - Long options match their unique GNU abbreviation (`--exp` is
   `--expression`). An unknown or ambiguous option is a denial.
 - A program read from stdin, a descriptor or a substitution (`-f -`,
-  `-f /dev/stdin`, `-f <(…)`) is a denial.
-- A `-f` script file is read and judged when it sits inside the root. It is
-  a denial when it is missing, when the line changes directory, or when the
-  same line names it again and so may write it first.
-- `key=/path` operands (`dd if=… of=…`) and glued short values
-  (`git -C/etc`) are judged as paths.
+  `-f /dev/stdin`, `-f <(…)`) is a denial, and so is sed or awk with no
+  program in its words (`xargs sed -n`), a program option with no value
+  (`xargs sed -f`), or a program `xargs -I` or `find -exec` fills in (`{}`).
+- A `-f` script file is read and judged only when it sits inside the root
+  and its sed or awk is the line's one simple command, with no substitution
+  and no launcher that changes directory (`env -C`, `sudo -D`). Anything
+  else may write the file first, so it is a denial; this is decided from the
+  parsed commands, not the raw text. A background job an earlier call left
+  running can still rewrite the file in between.
+- `key=value` operands (`dd if=… of=…`) and glued short values
+  (`git -C/etc`, `sort -o//x`) are judged as paths whenever the value holds
+  a `/` or starts with `~` or `$`.
 - Reassigning or unsetting `$TMPDIR`, `$HOME`, `$PWD` or `$OLDPWD` in the
-  line is a denial.
+  line is a denial, including `env -i`, `printf -vTMPDIR` and a
+  `declare -n` name reference.
+
+Commands that run other command lines are judged the same way:
+
+- A shell's `-c` line is found past the options bash reads after `-c`
+  (`bash -c -e '…'`) and behind any launcher (`strace sh -c`, `su -c`,
+  `script -qc`). `sh -c` with no line, and a shell reading its commands from
+  a pipe, a here-document, a stream or `xargs` (`… | sh`, `bash <<EOF`), are
+  denials; a here-string (`bash <<< '…'`) is judged as the line it is.
+- A command name built at run time (`$SED …`, `$(…) …`) is a denial.
+- git configuration that runs a command — a `-c` or `--config-env`
+  override, a `GIT_CONFIG_*` variable or a `git config` write of
+  `core.pager`, `core.editor`, `core.sshCommand`, `core.fsmonitor`,
+  `core.hooksPath`, `alias.*`, `*.textconv`, `diff.external`,
+  `credential.helper`, `sequence.editor`, `gpg.program` and the like — is a
+  denial. The lines of `git rebase -x`, `bisect run`, `submodule foreach`,
+  `difftool -x`, `filter-branch` filters, `man -P` and pager or editor
+  variables (`GIT_PAGER`, `EDITOR`) are judged.
+- An interpreter's inline code stays allowed, whether it is an option
+  (`perl -e`, `python -c`) or its stdin (`echo … | php`): this hook does not
+  read it.
 
 Quoting is **not** among those evasions for `ConfirmRemoveHook` any more: each
 pattern runs against the raw command *and* its quote-removed words (the same
