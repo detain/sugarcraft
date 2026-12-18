@@ -2164,9 +2164,8 @@ final class Chat implements Model
             [$next, $released] = $next->releasePendingSettings();
             $cmd = $cmd === null ? $released : Cmd::batch($cmd, $released);
         }
-        // The turn's edge fires when the turn ends and whenever the generation moves, which is at each
-        // tool-results hop as well as at the turn's end; the close names the generation that just ended,
-        // so a hop reaps only that step's orphans and the next step's runs stay its own to close.
+        // The edge fires when the turn ends or the generation moves — at each tool-results hop as well as at the
+        // turn's end; the close names the generation that just ended, so a hop reaps only that step's own orphans.
         if ($next instanceof self && $this->inFlight && (!$next->inFlight || $next->generation !== $this->generation)) {
             Agents\Live\OrphanedRuns::of($this->agentLive())->close($this->agentLive(), $this->agentManager, $this->currentSessionId, $this->generation);
         }
