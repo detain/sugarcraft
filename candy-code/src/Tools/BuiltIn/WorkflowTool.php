@@ -90,6 +90,10 @@ use Symfony\Component\Yaml\Yaml;
  * EVERY STAGE IS CAPTURED (P0-4): after the run, each stage's full output is
  * written to its capture file (`<runId>.stages/<n>-<stage>.txt`, the engine's
  * own path rule) and its JSON row names it, so an elided byte is never lost.
+ * With a capture the inline `output` is a preview elided past
+ * {@see self::STAGE_CAPTURED_INLINE_MAX_BYTES}; a schema'd stage returns its
+ * decoded `data` only when no capture was written, since there the inline
+ * document is the only record of it.
  * This is a REPORT-side capture: unlike an explicit `capture: true`, it does
  * not change what later stages read — `{{stage.output}}` and `when:` still see
  * the full text — because a default that silently turned `equals: PASS` into
@@ -116,8 +120,15 @@ final readonly class WorkflowTool implements Tool, BuildsFromCatalog, DelegatesT
 {
     public const NAME = 'Workflow';
 
-    /** Bytes of one stage's output the report carries; the middle of a longer one is elided. */
+    /** Bytes of an uncaptured stage's output the report carries; the middle of a longer one is elided. */
     public const STAGE_OUTPUT_MAX_BYTES = 8192;
+
+    /**
+     * Bytes of a captured stage's output the report carries inline. The capture
+     * file holds every byte, so the row is a preview: a finished stage's full
+     * text would otherwise ride every later turn of the conversation.
+     */
+    public const STAGE_CAPTURED_INLINE_MAX_BYTES = 2048;
 
     /** How error messages name the plan, in the loader's "Workflow file <source>" shape. */
     private const PLAN_SOURCE = '(Workflow tool plan)';
@@ -199,8 +210,9 @@ final readonly class WorkflowTool implements Tool, BuildsFromCatalog, DelegatesT
             . '(a name in neither is a lint error); the included run sees only its `with:` values (strings, interpolated '
             . 'here), not this plan\'s context, and nothing flows back but its stage result. The result is a one-line headline plus a ```json block '
             . '`{status, runId, carried, budget, announcements, stages:[{name, status, error, attempts, tokens, cost, carried?, data?, output?, capture?, dispatch?}]}`: '
-            . '`data` is a schema\'d stage\'s decoded JSON, never clipped; `output` is prose, its middle elided '
-            . 'past ' . self::STAGE_OUTPUT_MAX_BYTES . ' bytes, and the elision marker names the `capture` file that holds every stage\'s full output. '
+            . '`output` is prose with its middle elided — past ' . self::STAGE_CAPTURED_INLINE_MAX_BYTES . ' bytes when a '
+            . '`capture` file holds the full output (the marker names it), past ' . self::STAGE_OUTPUT_MAX_BYTES . ' bytes otherwise; '
+            . 'a schema\'d stage decodes to `data` only when no capture was written, and there it is never clipped. '
             . '`budget: N` caps this call\'s token spend (the tighter of it and `config.maxTokens` wins; a dispatch past it pauses the run). '
             . 'Every run returns a `runId`; to iterate, edit the plan and call again with `resumeFrom: <runId>`: the longest unchanged '
             . 'prefix of stages is carried from the record at no cost, the first changed stage and everything after it run live '
@@ -806,10 +818,12 @@ final readonly class WorkflowTool implements Tool, BuildsFromCatalog, DelegatesT
 
     /**
      * One stage's JSON row. `data` appears when every task the stage declares
-     * carries an `outputSchema` and the output decodes — then it replaces
-     * `output` and is NEVER clipped (a clipped JSON document is a corrupt
-     * one). Everything else is prose under head/tail elision whose marker
-     * names how to get the elided bytes back.
+     * carries an `outputSchema` and the output decodes AND no capture exists —
+     * then it replaces `output` and is NEVER clipped (a clipped JSON document
+     * is a corrupt one, and inline it is the only copy). With a capture the
+     * file is the record and the row carries a preview `output`. Everything
+     * else is prose under head/tail elision whose marker names where the
+     * elided bytes live.
      *
      * @param ?array<string, mixed> $declared the stage as the Workflow DTO holds it
      * @param ?string              $capture  the file holding the stage's full output, when one was written
@@ -846,7 +860,9 @@ final readonly class WorkflowTool implements Tool, BuildsFromCatalog, DelegatesT
             return $row;
         }
 
-        if ($declared !== null && self::everyTaskIsSchemad($declared)) {
+        // A capture file is the document's record; the row previews it. Only
+        // without one is the decoded `data` the sole copy, and it stays whole.
+        if ($capture === null && $declared !== null && self::everyTaskIsSchemad($declared)) {
             $data = self::decodeJson($output);
             if ($data !== null) {
                 $row['data'] = $data;
@@ -914,17 +930,21 @@ final readonly class WorkflowTool implements Tool, BuildsFromCatalog, DelegatesT
     }
 
     /**
-     * $text with its middle elided past {@see STAGE_OUTPUT_MAX_BYTES}, cut on
-     * character boundaries. The marker says where the elided bytes live: the
-     * capture file when the stage was captured, otherwise how to get one.
+     * $text with its middle elided, cut on character boundaries. A captured
+     * row previews {@see STAGE_CAPTURED_INLINE_MAX_BYTES} bytes because the
+     * file holds every byte; an uncaptured row keeps the larger
+     * {@see STAGE_OUTPUT_MAX_BYTES} budget. The marker says where the elided
+     * bytes live: the capture file when the stage was captured, otherwise how
+     * to get one.
      */
     private static function clip(string $text, ?string $capture = null): string
     {
-        if (strlen($text) <= self::STAGE_OUTPUT_MAX_BYTES) {
+        $max = $capture !== null ? self::STAGE_CAPTURED_INLINE_MAX_BYTES : self::STAGE_OUTPUT_MAX_BYTES;
+        if (strlen($text) <= $max) {
             return $text;
         }
 
-        $half = intdiv(self::STAGE_OUTPUT_MAX_BYTES, 2);
+        $half = intdiv($max, 2);
         $head = mb_strcut($text, 0, $half, 'UTF-8');
         $tail = mb_strcut($text, strlen($text) - $half, null, 'UTF-8');
         $recover = $capture !== null

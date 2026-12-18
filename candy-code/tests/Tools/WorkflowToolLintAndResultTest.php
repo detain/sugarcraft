@@ -151,14 +151,14 @@ final class WorkflowToolLintAndResultTest extends TestCase
         $this->assertStringContainsString('"dryRun" must be true or false', $result->content());
     }
 
-    public function testASchemadStagesOutputIsDecodedDataAndNeverClipped(): void
+    public function testASchemadStageWithACaptureCarriesAPreviewNotTheWholeDocument(): void
     {
         $items = [];
         for ($i = 0; $i < 600; $i++) {
             $items[] = ['id' => "item-{$i}", 'note' => str_repeat('x', 20)];
         }
         $json = json_encode(['items' => $items], JSON_THROW_ON_ERROR);
-        $this->assertGreaterThan(WorkflowTool::STAGE_OUTPUT_MAX_BYTES, strlen($json));
+        $this->assertGreaterThan(WorkflowTool::STAGE_CAPTURED_INLINE_MAX_BYTES, strlen($json));
 
         $result = $this->tool(self::schemaCapable([new CompleteResponse(content: $json)]))->execute([
             'plan' => "stages:\n  - name: find\n    prompt: list them\n    outputSchema: {type: object}\n",
@@ -166,10 +166,16 @@ final class WorkflowToolLintAndResultTest extends TestCase
 
         $this->assertFalse($result->isError(), $result->content());
         $row = WorkflowToolTest::document($result->content())['stages'][0];
-        $this->assertArrayNotHasKey('output', $row, 'data replaces the prose copy');
-        $this->assertCount(600, $row['data']['items']);
-        $this->assertSame('item-599', $row['data']['items'][599]['id']);
-        $this->assertStringNotContainsString('elided', $result->content());
+        // Every tool-run stage is captured; the file is then the document's
+        // record, so the row previews it instead of re-sending the whole thing.
+        $this->assertArrayHasKey('capture', $row);
+        $this->assertFileExists($row['capture']);
+        $this->assertSame($json, rtrim((string) file_get_contents($row['capture'])));
+        $this->assertArrayNotHasKey('data', $row, 'a captured stage never gets an inline document');
+        $this->assertArrayHasKey('output', $row);
+        $this->assertLessThan(WorkflowTool::STAGE_CAPTURED_INLINE_MAX_BYTES + 200, strlen($row['output']));
+        $this->assertStringContainsString('bytes elided; the full output is in ' . $row['capture'], $row['output']);
+        @unlink($row['capture']);
     }
 
     public function testASchemadStageWhoseOutputDoesNotDecodeFallsBackToProse(): void
