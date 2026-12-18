@@ -99,8 +99,11 @@ final class PngMetadata
      * shape: not a PNG, oversized, truncated tail, CRC-mismatched chunk,
      * malformed text chunk, compressed iTXt that will not inflate (including
      * one that would inflate past {@see MAX_TEXT_BYTES}), a text payload over
-     * that ceiling, or simply absent keyword. Never throws (reader resilience
-     * law).
+     * that ceiling, or simply absent keyword. A chunk whose keyword violates
+     * the §4.2.3.1 shape — the same rule {@see writeText()} refuses to mint
+     * against — is SKIPPED, not treated as container damage, so a hostile
+     * malformed keyword can neither round-trip verbatim nor shadow a
+     * conforming stamp. Never throws (reader resilience law).
      */
     public static function readText(string $pngBytes, string $keyword = self::KEYWORD_PARAMETERS): ?string
     {
@@ -116,6 +119,9 @@ final class PngMetadata
             $entry = self::decodeTextChunk($chunk['type'], self::dataOf($pngBytes, $chunk));
             if ($entry === null) {
                 return null; // malformed text chunk = damaged container, fail closed
+            }
+            if (!self::isValidKeyword($entry['keyword'])) {
+                continue; // keyword outside the §4.2.3.1 shape: skipped, never honored (sugar-image-075)
             }
             if ($entry['keyword'] !== $keyword) {
                 continue;
@@ -402,7 +408,9 @@ final class PngMetadata
 
     /**
      * PNG spec §4.2.3.1/§4.2.3.3 keyword shape: 1-79 printable Latin-1 bytes,
-     * no NUL, no leading or trailing space.
+     * no NUL, no leading or trailing space. The single predicate both
+     * directions enforce: {@see writeText()} refuses to mint against it,
+     * {@see readText()} skips chunks that violate it (sugar-image-075).
      */
     private static function isValidKeyword(string $keyword): bool
     {

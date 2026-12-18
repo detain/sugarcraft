@@ -89,6 +89,40 @@ final class PngMetadataTest extends TestCase
         self::assertNull(PngMetadata::readText(''));
     }
 
+    public function testReaderSkipsHostileMalformedKeywordChunks(): void
+    {
+        // sugar-image-075: the writer refuses to mint keywords outside the
+        // §4.2.3.1 shape, but the reader used to hand them back verbatim.
+        // Now the same predicate gates reads — and skipping must not fail
+        // the whole read closed: the honest parameters chunk rides on.
+        $hostile = [' bad', str_repeat('k', 80), "bad\x01kw", 'tail ', "\x7Fdel", ''];
+        foreach ($hostile as $kw) {
+            $png = self::withTextChunks(self::bytes(), [self::chunkBytes('tEXt', $kw . "\x00payload")]);
+            self::assertNull(PngMetadata::readText($png, $kw), 'malformed keyword ' . json_encode($kw) . ' must not round-trip');
+            self::assertSame(self::FIXTURE_PARAMS, PngMetadata::readText($png), 'skip, not fail-closed');
+        }
+        // The iTXt arm shares the gate: a near-miss forged keyword is
+        // skipped and cannot shadow the conforming stamp.
+        $png = self::withTextChunks(self::bytes(), [
+            self::chunkBytes('iTXt', ' parameters' . "\x00" . chr(0) . chr(0) . "\x00\x00forged"),
+        ]);
+        self::assertNull(PngMetadata::readText($png, ' parameters'));
+        self::assertSame(self::FIXTURE_PARAMS, PngMetadata::readText($png));
+    }
+
+    public function testConformingKeywordShapeEdgesStillRoundTrip(): void
+    {
+        // The skip arm costs conforming keywords nothing: minted through
+        // the writer, the 1-byte and 79-byte shape edges and a latin-1
+        // tail byte all read back byte-identical.
+        $png = PngMetadata::writeText(self::bytes(), 'k', 'one-byte');
+        $png = PngMetadata::writeText($png, str_repeat('K', 79), 'seventy-nine');
+        $png = PngMetadata::writeText($png, "caf\xe9", 'latin-one-keyword');
+        self::assertSame('one-byte', PngMetadata::readText($png, 'k'));
+        self::assertSame('seventy-nine', PngMetadata::readText($png, str_repeat('K', 79)));
+        self::assertSame('latin-one-keyword', PngMetadata::readText($png, "caf\xe9"));
+    }
+
     public function testWriteTextReplacesTheParametersChunkInPlace(): void
     {
         $strategy = null;
