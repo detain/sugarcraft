@@ -1138,6 +1138,7 @@ candy-code/tests/Tui/MediaForm/ImageSectionMaskTest.php	0.099	13
 candy-code/tests/Channels/DiscordBundleWeldTest.php	0.099	3
 candy-code/tests/Context/RulebookPromptRenderTest.php	0.099	14
 candy-code/tests/Media/PerfBudgetTest.php	0.099	9
+candy-code/tests/Config/ChangelogCoverageDriftTest.php	0.099	3
 candy-code/tests/Config/LayeredSettingsTest.php	0.098	33
 candy-code/tests/Commands/GenerateCommandTest.php	0.098	23
 candy-code/tests/Host/Commands/AgentsNewAcceptTest.php	0.098	21

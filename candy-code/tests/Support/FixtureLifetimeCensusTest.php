@@ -86,6 +86,15 @@ final class FixtureLifetimeCensusTest extends TestCase
                 . 'adoption guard ({@see ForkedChildReaperAdoptionTest}) is what keeps those '
                 . 'callers holding a reaper.',
         ],
+        'Config/ChangelogCoverageDriftTest.php::DAY_SECONDS' => [
+            'value' => 86400.0,
+            'reason' =>
+                'Not a fixture lifetime at all: the per-second day length used '
+                . 'for calendar arithmetic in the CHANGELOG coverage window (an '
+                . 'integer division of a strtotime gap). The class launches no '
+                . 'children and never sleeps, so no child lifetime is bounded '
+                . 'here and none can overrun.',
+        ],
         'Cli/WorkflowSubcommandTest.php::MAX_DRAIN_SECONDS' => [
             'value' => 120.0,
             'reason' =>

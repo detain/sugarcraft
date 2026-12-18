@@ -123,7 +123,7 @@ final class RootSurfaceDriftTest extends TestCase
         );
     }
 
-    public function testTheRootReadmeCandyCodeRowSpellsTheLiveProviderAndToolCounts(): void
+    public function testTheRootReadmeCandyCodeRowCarriesTheLiveProviderAndToolCounts(): void
     {
         [$readme] = self::rootSurfaces();
         $figures = self::liveFigures();
@@ -135,23 +135,24 @@ final class RootSurfaceDriftTest extends TestCase
         );
         $line = $row[0];
 
-        // SD-S20 shortened the intro-table gist cell: the row now spells the
-        // engine and tool counts only ("nine provider engines, thirty-eight
-        // built-in tools"); the type-key count and the parenthesised engine
-        // roster live on MATCHUPS.md and the site page, pinned below.
+        // The docs style law renders every count in digits: the intro-table
+        // gist cell now carries the engine and tool counts as "9 provider
+        // engines, 38 built-in tools"; the type-key count and the
+        // parenthesised engine roster live on MATCHUPS.md and the site page,
+        // pinned below.
         self::assertSame(
             1,
-            preg_match('/([a-z-]+) provider engines/', $line, $m),
-            'the CandyCode row no longer spells its engine figure — re-pin this arm with the page'
+            preg_match('/(\d+) provider engines/', $line, $m),
+            'the CandyCode row no longer carries its engine figure as a digit — re-pin this arm with the page'
         );
-        self::spelledFigure($m[1], $figures['engines'], 'the engine count');
+        self::assertSame($figures['engines'], (int) $m[1], 'the root README CandyCode row miscounts the provider engines');
 
         self::assertSame(
             1,
-            preg_match('/([a-z-]+) built-in tools/', $line, $tools),
-            'the CandyCode row no longer spells its tool count — re-pin this arm with the page'
+            preg_match('/(\d+) built-in tools/', $line, $tools),
+            'the CandyCode row no longer carries its tool count as a digit — re-pin this arm with the page'
         );
-        self::spelledFigure($tools[1], $figures['tools'], 'the per-launch tool count');
+        self::assertSame($figures['tools'], (int) $tools[1], 'the root README CandyCode row miscounts the per-launch built-in tools');
     }
 
     public function testTheMatchupsRowCarriesTheSameFiguresWithDigits(): void
@@ -168,11 +169,11 @@ final class RootSurfaceDriftTest extends TestCase
 
         self::assertSame(
             1,
-            preg_match('/([a-z-]+) provider type keys over ([a-z-]+) engines, (\d+) built-in tools per launch/', $line, $m),
-            'the MATCHUPS CandyCode row no longer spells its keys/engines and digits its tool count — re-pin this arm with the page'
+            preg_match('/(\d+) provider type keys over (\d+) engines, (\d+) built-in tools per launch/', $line, $m),
+            'the MATCHUPS CandyCode row no longer carries its keys/engines/tool counts as digits — re-pin this arm with the page'
         );
-        self::spelledFigure($m[1], $figures['typeKeys'], 'the MATCHUPS provider type-key count');
-        self::spelledFigure($m[2], $figures['engines'], 'the MATCHUPS engine count');
+        self::assertSame($figures['typeKeys'], (int) $m[1], 'the MATCHUPS CandyCode row miscounts the provider type keys');
+        self::assertSame($figures['engines'], (int) $m[2], 'the MATCHUPS CandyCode row miscounts the engines');
         self::assertSame($figures['tools'], (int) $m[3], 'the MATCHUPS CandyCode row miscounts the per-launch tools');
     }
 
