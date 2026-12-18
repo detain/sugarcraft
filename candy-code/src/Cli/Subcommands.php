@@ -7479,10 +7479,25 @@ final class Subcommands
         }
         $asJson = $spelled === NonInteractive::FORMAT_JSON || $args->outputFormat === NonInteractive::FORMAT_JSON;
 
+        // Resolve the project root ONCE, here, the way workspace() and app()
+        // do for every other entry point: `--root` wins, else the working
+        // directory. Passing the raw null through instead left
+        // LaunchContext::configRoot answering null and the PROJECT tier
+        // (.candy-code/workflows) never constructed — a workflow checked in
+        // beside the user's own directory was invisible to the verb that
+        // should have found it. requireRoot() throws only when neither
+        // exists (a deleted cwd), and its message already carries the
+        // 'candy-code: ' prefix and its own translation.
+        try {
+            $root = Bootstrap::requireRoot($args->root);
+        } catch (\RuntimeException $e) {
+            return NonInteractive::failUsage($e->getMessage(), $args->outputFormat, self::workflowUsage());
+        }
+
         return match ($verb) {
-            'run' => self::workflowRun($args, $asJson),
-            'status' => self::workflowStatus($args, $asJson),
-            default => self::workflowResume($args, $asJson),
+            'run' => self::workflowRun($args, $asJson, $root),
+            'status' => self::workflowStatus($args, $asJson, $root),
+            default => self::workflowResume($args, $asJson, $root),
         };
     }
 
@@ -7537,7 +7552,7 @@ final class Subcommands
      * English through untranslated - the law {@see self::gc()} follows for
      * store errors too.
      */
-    private static function workflowRun(ParsedArgs $args, bool $asJson): int
+    private static function workflowRun(ParsedArgs $args, bool $asJson, string $root): int
     {
         $name = $args->subcommandArgs[1] ?? null;
         if ($name === null || $name === '') {
@@ -7555,18 +7570,18 @@ final class Subcommands
         }
 
         $gate = Bootstrap::permissionGate();
-        $backend = Bootstrap::backend($args->root, gate: $gate);
+        $backend = Bootstrap::backend($root, gate: $gate);
 
         // P0-4: lint before the first dispatch, as `/workflow run` and the
         // Workflow tool do. Errors refuse the run with nothing spent (exit
         // 1); warnings ride the report — `result.lint` in JSON, a
         // `lint warning:` line per finding under the text heading.
-        $lint = self::workflowPreRunLint($name, $context, $args->root, $backend);
+        $lint = self::workflowPreRunLint($name, $context, $root, $backend);
         if ($lint !== null && $lint->hasErrors()) {
             return self::workflowLintRefused($asJson, $name, $lint);
         }
 
-        $engine = self::workflowVerbEngine($args->root, $gate, $backend);
+        $engine = self::workflowVerbEngine($root, $gate, $backend);
         $engine->setSignalPauseHandler(
             static fn (\SugarCraft\Code\Workflows\WorkflowResult $partial, ?string $pausePath): int
                 => self::workflowSignalPause($asJson, 'run', $partial, $pausePath),
@@ -7692,14 +7707,14 @@ final class Subcommands
      * `workflow status <name>` - the engine's own lookup (live runs,
      * remembered results, then pause records). Never dials a model.
      */
-    private static function workflowStatus(ParsedArgs $args, bool $asJson): int
+    private static function workflowStatus(ParsedArgs $args, bool $asJson, string $root): int
     {
         $name = $args->subcommandArgs[1] ?? null;
         if ($name === null || $name === '') {
             return NonInteractive::failUsage('candy-code: ' . Lang::t('cli.workflow.need_name'), $args->outputFormat, self::workflowUsage());
         }
 
-        $engine = Bootstrap::workflowEngine($args->root, Bootstrap::permissionGate());
+        $engine = Bootstrap::workflowEngine($root, Bootstrap::permissionGate());
         try {
             $status = $engine->status($name);
         } catch (\Throwable $e) {
@@ -7726,14 +7741,14 @@ final class Subcommands
      * file; the engine refuses records that are live in another process and
      * this verb passes that refusal through as a failure (exit 1).
      */
-    private static function workflowResume(ParsedArgs $args, bool $asJson): int
+    private static function workflowResume(ParsedArgs $args, bool $asJson, string $root): int
     {
         $id = $args->subcommandArgs[1] ?? null;
         if ($id === null || $id === '') {
             return NonInteractive::failUsage('candy-code: ' . Lang::t('cli.workflow.need_id'), $args->outputFormat, self::workflowUsage());
         }
 
-        $engine = self::workflowVerbEngine($args->root);
+        $engine = self::workflowVerbEngine($root);
         $engine->setSignalPauseHandler(
             static fn (\SugarCraft\Code\Workflows\WorkflowResult $partial, ?string $pausePath): int
                 => self::workflowSignalPause($asJson, 'resume', $partial, $pausePath),
