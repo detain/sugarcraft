@@ -7,13 +7,15 @@ namespace SugarCraft\Code\Tests\Tools;
 use PHPUnit\Framework\TestCase;
 use SugarCraft\Code\Tools\ArgumentCheck;
 use SugarCraft\Code\Tools\BuiltIn\Edit;
+use SugarCraft\Code\Tools\BuiltIn\MemoryTool;
 use SugarCraft\Code\Tools\BuiltIn\Read;
 use SugarCraft\Code\Tools\Tool;
 use SugarCraft\Code\Tools\ToolResult;
 
 /**
- * {@see ArgumentCheck::problem()} on its own; the dispatch it guards is
- * driven end to end in RuntimeMalformedToolArgumentsTest.
+ * {@see ArgumentCheck::problem()} and {@see ArgumentCheck::coerce()} on their
+ * own; the dispatch they guard is driven end to end in
+ * RuntimeMalformedToolArgumentsTest.
  */
 final class ArgumentCheckTest extends TestCase
 {
@@ -52,5 +54,31 @@ final class ArgumentCheckTest extends TestCase
         };
 
         $this->assertNull(ArgumentCheck::problem($tool, []));
+    }
+
+    /**
+     * Free text for an `array` parameter is never cut into pieces: a sentence
+     * with commas, or a quoted string, arrives as one whole trimmed value with
+     * a single note, and only a value that decodes to a JSON array becomes a
+     * list. An empty string is left alone for the tool to refuse in its words.
+     */
+    public function testAFreeTextArrayParameterIsPassedWholeAndAJsonListIsStillDecoded(): void
+    {
+        $tool = new MemoryTool();
+
+        [$args, $notes] = ArgumentCheck::coerce($tool, ['action' => 'save', 'tags' => 'wait for the build, then run tests, quietly']);
+        $this->assertSame(['wait for the build, then run tests, quietly'], $args['tags']);
+        $this->assertSame(['`tags` arrived as one string and was passed as a single value'], $notes);
+
+        [$quoted] = ArgumentCheck::coerce($tool, ['action' => 'save', 'tags' => '"red, green"']);
+        $this->assertSame(['"red, green"'], $quoted['tags']);
+
+        [$decoded, $jsonNotes] = ArgumentCheck::coerce($tool, ['action' => 'save', 'tags' => '["red", "green"]']);
+        $this->assertSame(['red', 'green'], $decoded['tags']);
+        $this->assertSame(['`tags` arrived as a JSON string and was read as the array it spells'], $jsonNotes);
+
+        [$blank, $noNotes] = ArgumentCheck::coerce($tool, ['action' => 'save', 'tags' => '']);
+        $this->assertSame('', $blank['tags']);
+        $this->assertSame([], $noNotes);
     }
 }

@@ -321,16 +321,17 @@ final class RuntimeMalformedToolArgumentsTest extends TestCase
     }
 
     /**
-     * A list of words sent as one comma-separated string is split into the
-     * strings it names (Memory's `tags: "review-pipeline, lost-lane"`), and a
-     * non-built-in tool's arguments are never reshaped.
+     * A free-text string for a string-list parameter arrives as ONE whole
+     * value, never cut at its commas — Memory's `tags: "review-pipeline,
+     * lost-lane"` was silently becoming two tags the owner never wrote. A
+     * non-built-in tool's arguments are still never reshaped.
      */
-    public function testACommaStringForAStringListIsSplitAndOnlyBuiltInsAreReshaped(): void
+    public function testACommaStringForAStringListIsPassedWholeAndOnlyBuiltInsAreReshaped(): void
     {
         $memory = new \SugarCraft\Code\Tools\BuiltIn\MemoryTool();
         [$args, $notes] = \SugarCraft\Code\Tools\ArgumentCheck::coerce($memory, ['action' => 'save', 'tags' => 'review-pipeline, lost-lane,, x ']);
-        $this->assertSame(['review-pipeline', 'lost-lane', 'x'], $args['tags']);
-        $this->assertSame(['`tags` arrived as one comma-separated string and was split into 3 items'], $notes);
+        $this->assertSame(['review-pipeline, lost-lane,, x'], $args['tags']);
+        $this->assertSame(['`tags` arrived as one string and was passed as a single value'], $notes);
 
         [$same, $none] = \SugarCraft\Code\Tools\ArgumentCheck::coerce($memory, ['action' => 'save', 'tags' => ['a']]);
         $this->assertSame(['a'], $same['tags']);
