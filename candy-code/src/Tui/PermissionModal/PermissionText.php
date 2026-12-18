@@ -98,6 +98,26 @@ final class PermissionText
     }
 
     /**
+     * {@see wrap()} for text the user is TYPING (a refusal note, an answer, a
+     * scope): past $maxRows it keeps the END and counts the rows above it,
+     * since the newest characters are the ones being checked as they go in.
+     * A head-kept wrap hid exactly those, while Enter sent the whole text.
+     */
+    public static function wrapTail(string $text, int $cols, int $maxRows = self::PROMPT_MAX_ROWS): string
+    {
+        $rows = explode("\n", self::wrap($text, $cols, null));
+        if (\count($rows) <= $maxRows) {
+            return implode("\n", $rows);
+        }
+        $hidden = \count($rows) - $maxRows;
+
+        return implode("\n", [
+            self::clip(Lang::t('tui.tool.tail_more', ['count' => $hidden]), $cols),
+            ...\array_slice($rows, -$maxRows),
+        ]);
+    }
+
+    /**
      * The modal's "every byte is visible" transform for text that keeps its
      * line breaks: {@see Sanitize::visibleControls()} (UTF-8 repair, C0/DEL
      * as caret notation, C1 as `<U+00XX>`), TAB expanded to

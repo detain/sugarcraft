@@ -302,7 +302,8 @@ final class PermissionModalLayout
      * The rows the prompt's current stage adds above the answers: the scope
      * being edited and why Enter refused it, the note being typed (both in the
      * modal itself, since the draft box they are typed into sits under the
-     * overlay), or the notice that a disarmed prompt is not listening.
+     * overlay; a long draft keeps its end in view, where the typing is), or
+     * the notice that a disarmed prompt is not listening.
      *
      * @return list<string>
      */
@@ -313,7 +314,7 @@ final class PermissionModalLayout
         return match ($chat->permissionStage()) {
             PermissionPromptStage::EditingScope => [
                 '',
-                ...self::paint($lead, PermissionText::wrap(
+                ...self::paint($lead, PermissionText::wrapTail(
                     Lang::t('tui.permission.scope_lead', ['tool' => PermissionText::visibleOneLine((string) $chat->pendingPermission()?->toolCall->name)])
                         . ' ' . self::draft($chat, Lang::t('tui.permission.type_a_scope')),
                     $inner,
@@ -322,7 +323,7 @@ final class PermissionModalLayout
             ],
             PermissionPromptStage::WritingNote => [
                 '',
-                ...self::paint($lead, PermissionText::wrap(match ($question) {
+                ...self::paint($lead, PermissionText::wrapTail(match ($question) {
                     AskUserTool::NAME => Lang::t('tui.permission.lead_answer'),
                     PlanExitTool::NAME => Lang::t('tui.permission.lead_feedback'),
                     default => Lang::t('tui.permission.lead_refusal'),

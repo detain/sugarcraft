@@ -177,6 +177,20 @@ final class AskUserModalLayoutTest extends TestCase
         self::assertStringContainsString('send this answer', $text);
     }
 
+    public function testALongTypedAnswerKeepsItsNewestWordsInView(): void
+    {
+        [$writing] = $this->asking(self::QUESTION, self::OPTIONS, 100, 40)->update(new KeyMsg(KeyType::Char, 'r'));
+        // Typed in one paste-sized burst: 1,500 characters, the last word
+        // the one being checked.
+        [$writing] = $writing->update(new KeyMsg(KeyType::Char, str_repeat('word ', 299) . 'ENDMARKER'));
+        self::assertStringEndsWith('ENDMARKER', $writing->inputBuf, 'fixture: the whole answer is in the draft');
+
+        $text = self::unboxed($this->box($writing));
+        self::assertStringContainsString('ENDMARKER', $text, 'the end of the draft, where the typing is, stays on screen');
+        self::assertStringContainsString('earlier lines', $text, 'the rows above it are counted, not silently gone');
+        self::assertStringContainsString('send this answer', $text);
+    }
+
     public function testSixOptionsAndAYesNoQuestionBothFit(): void
     {
         $six = array_map(static fn (int $i): string => "Choice number {$i} with a fairly long explanation of what it would do to the project", range(1, 6));
