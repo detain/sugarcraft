@@ -577,6 +577,13 @@ final readonly class WorkflowTool implements Tool, BuildsFromCatalog, DelegatesT
                         'permissionMode' => $engine->permissionGate()?->mode()->value ?? '',
                         'scope' => $engine->sessionId() ?? '',
                     ], static fn (string $value): bool => $value !== ''),
+                    // Arm the daemon's ask relay with the same horizon the
+                    // foreground modal gives a question: a stage that asks is
+                    // put to the human here instead of being refused by the
+                    // headless approver, and a question nobody answers is a
+                    // decided refusal within the promised window — never a
+                    // daemon hanging on a relay nobody consumes.
+                    permissionAskTimeout: (float) \SugarCraft\Code\Backend\PendingAsk::EXPIRY_SECONDS,
                 );
                 Log::raw(sprintf('workflow run %s started (resume: candy-code workflow resume %s)', $runId, $runId));
 

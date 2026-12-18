@@ -173,6 +173,11 @@ final class BackgroundCommand implements HostCommand
                     workingDirectory: $worktree ?? $workingDirectory,
                     tags: $tags,
                     forkedSessionId: $forkedSessionId,
+                    // Arm the daemon's ask relay with the same horizon the
+                    // foreground modal gives a question: an unanswered ask
+                    // becomes a decided refusal inside the window, so the
+                    // run never hangs on a relay nobody consumed.
+                    permissionAskTimeout: (float) \SugarCraft\Code\Backend\PendingAsk::EXPIRY_SECONDS,
                 );
             } catch (\Throwable $e) {
                 self::releaseWorktree($worktrees, $worktreeId);

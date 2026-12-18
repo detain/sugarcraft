@@ -1456,6 +1456,11 @@ final readonly class TaskTool implements Tool, ParallelSafe, ExemptFromParallelD
             // default timeout. The daemon's Task stops itself cooperatively
             // at the same bound; this kill is the backstop.
             timeoutSeconds: $callTimeout ?? $agent->timeout ?? \SugarCraft\Code\Agents\AgentLimits::timeoutSeconds(),
+            // The delegated agent's permission questions reach the human
+            // through the relay instead of the headless auto-refusal, with
+            // the foreground ask-expiry horizon as the daemon's patience
+            // bound — an unanswered question settles as a refusal, not a hang.
+            permissionAskTimeout: (float) \SugarCraft\Code\Backend\PendingAsk::EXPIRY_SECONDS,
         );
     }
 
