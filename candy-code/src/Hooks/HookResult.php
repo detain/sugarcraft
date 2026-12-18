@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace SugarCraft\Code\Hooks;
 
 use SugarCraft\Core\Concerns\Mutable;
+use SugarCraft\Code\Permissions\PolicyAskScope;
 
 /**
  * One hook's decision about a pending tool call.
@@ -152,6 +153,29 @@ final readonly class HookResult
          * rebuilds, so no memo answers it and no modal offers to remember it.
          */
         public ?string $askEveryTime = null,
+        /**
+         * What a protect-files question is ABOUT, as canonical paths, or null
+         * on every other question.
+         *
+         * Computed by {@see BuiltIn\ProtectFilesHook} from the call's own
+         * arguments and stamped by {@see HookRegistry::executeHooks()} ONLY
+         * from a result that hook's real instance produced — the same
+         * instance check {@see self::$askedBy} exists for, so a script hook
+         * configured under the name `protect-files` cannot hand its question
+         * a remembered answer. Null when the question cannot be mapped to
+         * paths at all (a Bash word built from a substitution, an unparsable
+         * patch), which keeps the question as it was: asked, never
+         * rememberable.
+         *
+         * WHY IT EXISTS: the policy questions (settings, MCP servers, skills,
+         * commands, rules, agent presets, workflows) were the one ASK class
+         * with no answer that could ever be remembered, so every call that
+         * touched one interrupted the session again and again. The scope
+         * turns "allow this" into "allow this file / this protected
+         * directory, for this session" — a grant kept apart from the disk
+         * policy by design (see {@see \SugarCraft\Code\Permissions\PolicyPathGrants}).
+         */
+        public ?PolicyAskScope $policyScope = null,
     ) {}
 
     public static function allow(string $message = '', string $additionalContext = ''): self
@@ -433,6 +457,41 @@ final readonly class HookResult
     public function isRememberable(): bool
     {
         return $this->askedOnlyBy(BuiltIn\PermissionGateHook::NAME) && $this->askEveryTime === null;
+    }
+
+    /**
+     * A copy carrying $scope as {@see self::$policyScope}.
+     *
+     * Only {@see HookRegistry::executeHooks()} should call this, and only
+     * from a result the real {@see BuiltIn\ProtectFilesHook} instance
+     * produced; see the property's note.
+     */
+    public function withPolicyScope(?PolicyAskScope $scope): self
+    {
+        if ($scope === $this->policyScope) {
+            return $this;
+        }
+
+        return $this->mutate(['policyScope' => $scope]);
+    }
+
+    /**
+     * Whether a session policy grant may answer this ASK: a protect-files
+     * question the whole chain agrees is answerable ({@see self::$policyScope}
+     * present and the askers are only the policy hook and the gate) and no
+     * asker forces every time ({@see self::$askEveryTime}). THE test the
+     * policy-grant stores consult before answering or remembering — user
+     * hooks' questions and security-forced findings keep their always-ask
+     * status. {@see self::isRememberable()} stays gate-only on purpose: the
+     * disk-backed grants it governs are not a store policy answers may use.
+     */
+    public function isPolicyRememberable(): bool
+    {
+        return $this->isAsk()
+            && $this->askEveryTime === null
+            && $this->policyScope !== null
+            && \in_array(BuiltIn\ProtectFilesHook::NAME, $this->askedBy, true)
+            && array_diff($this->askedBy, [BuiltIn\ProtectFilesHook::NAME, BuiltIn\PermissionGateHook::NAME]) === [];
     }
 
     public function isDenied(): bool

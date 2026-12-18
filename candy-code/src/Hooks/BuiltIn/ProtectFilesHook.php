@@ -9,6 +9,8 @@ use SugarCraft\Code\Hooks\HookEvent;
 use SugarCraft\Code\Hooks\HookInterface;
 use SugarCraft\Code\Hooks\HookResult;
 use SugarCraft\Code\Permissions\PermissionMode;
+use SugarCraft\Code\Permissions\PolicyAskScope;
+use SugarCraft\Code\Permissions\PolicyPathGrants;
 use SugarCraft\Code\Permissions\ShellSubjectTools;
 use SugarCraft\Code\Permissions\ShellWords;
 use SugarCraft\Code\Tools\Catalog\ToolCatalog;
@@ -357,6 +359,14 @@ final readonly class ProtectFilesHook implements HookInterface
 
     /** Lazy read of the session's permission mode; see {@see __construct()}. */
     private ?\Closure $modeReader;
+    /**
+     * The session's policy grants — paths this session may answer
+     * protect-files questions for, kept apart from the disk policy by
+     * design. Null when this instance was built without any (fresh hook in
+     * a test, or a host that never carries grants): every question is then
+     * put as it was before this field existed.
+     */
+    private ?PolicyPathGrants $policyGrants;
 
     /**
      * @param list<string>|null $protectedPatterns Regex patterns to DENY;
@@ -378,12 +388,16 @@ final readonly class ProtectFilesHook implements HookInterface
      *        ask in every mode, EXCEPT the workflows entry: on the owner's
      *        2026-12-17 ruling bypass mode allows those without asking — see
      *        {@see self::BYPASS_WAIVED_ASK_PATTERNS}.
+     * @param PolicyPathGrants|null $policyGrants session grants a protect-files
+     *        question may be answered by without the user; null asks
+     *        everything, exactly as before the store existed.
      */
-    public function __construct(?array $protectedPatterns = null, ?array $askPatterns = null, ?\Closure $modeReader = null)
+    public function __construct(?array $protectedPatterns = null, ?array $askPatterns = null, ?\Closure $modeReader = null, ?PolicyPathGrants $policyGrants = null)
     {
         $this->protectedPatterns = array_values($protectedPatterns ?? self::DEFAULT_PROTECTED_PATTERNS);
         $this->askPatterns = array_values($askPatterns ?? self::POLICY_ASK_PATTERNS);
         $this->modeReader = $modeReader;
+        $this->policyGrants = $policyGrants;
     }
 
     /**
@@ -393,7 +407,7 @@ final readonly class ProtectFilesHook implements HookInterface
      */
     public function withProtectedPatterns(array $protectedPatterns): self
     {
-        return new self($protectedPatterns, $this->askPatterns, $this->modeReader);
+        return new self($protectedPatterns, $this->askPatterns, $this->modeReader, $this->policyGrants);
     }
 
     /**
@@ -403,7 +417,27 @@ final readonly class ProtectFilesHook implements HookInterface
      */
     public function withAskPatterns(array $askPatterns): self
     {
-        return new self($this->protectedPatterns, $askPatterns, $this->modeReader);
+        return new self($this->protectedPatterns, $askPatterns, $this->modeReader, $this->policyGrants);
+    }
+
+    /**
+     * Immutable setter: returns a copy answering policy questions from the
+     * given session grants. The store is rebuilt (never mutated) as answers
+     * arrive; each turn's backend carries the snapshot it started with, so a
+     * grant made mid-turn cannot retroactively answer a question already in
+     * flight — see {@see \SugarCraft\Code\Host\TurnRunner}.
+     */
+    public function withPolicyGrants(PolicyPathGrants $policyGrants): self
+    {
+        return new self($this->protectedPatterns, $this->askPatterns, $this->modeReader, $policyGrants);
+    }
+
+    /**
+     * The grants this instance consults, or null when it consults none.
+     */
+    public function policyGrants(): ?PolicyPathGrants
+    {
+        return $this->policyGrants;
     }
 
     /** @return list<string> */
@@ -568,16 +602,30 @@ final readonly class ProtectFilesHook implements HookInterface
             }
 
             foreach ($inputs as $input) {
-                if (\is_string($input) && preg_match($pattern, $input) === 1) {
-                    return HookResult::ask(sprintf(
-                        'This %s call may change a policy file (%s) — settings, MCP servers, or the skills, '
-                        . 'commands, rules, agent presets or workflows a later session runs as your own; agent '
-                        . 'presets carry their own permissionMode, tools and mcpServers. Allow it this once? (matched %s)',
-                        $context->toolName,
-                        self::clipped($input),
-                        $pattern,
-                    ));
+                if (!\is_string($input) || preg_match($pattern, $input) !== 1) {
+                    continue;
                 }
+
+                // What this question is ABOUT, as canonical paths — computed
+                // from the call's own arguments, never from the matched
+                // spelling, so the answer covers every policy path the call
+                // touches, not just the one that tripped the pattern. Null
+                // when the arguments cannot be mapped (a substitution word);
+                // that question stays ask-only forever.
+                $scope = PolicyAskScope::of($context->toolName, $context->toolArgs, $this->askPatterns, $context->projectRoot);
+
+                if ($scope !== null && $this->policyGrants !== null && $scope->coveredBy($this->policyGrants)) {
+                    return HookResult::allow();
+                }
+
+                return HookResult::ask(sprintf(
+                    'This %s call may change a policy file (%s) — settings, MCP servers, or the skills, '
+                    . 'commands, rules, agent presets or workflows a later session runs as your own; agent '
+                    . 'presets carry their own permissionMode, tools and mcpServers. Allow it this once? (matched %s)',
+                    $context->toolName,
+                    self::clipped($input),
+                    $pattern,
+                ))->withPolicyScope($scope);
             }
         }
 
