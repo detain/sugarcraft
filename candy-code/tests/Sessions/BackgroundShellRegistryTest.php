@@ -1225,10 +1225,24 @@ final class BackgroundShellRegistryTest extends TestCase
         $registry->teardown();
         self::assertTrue(\is_dir($deadDir), 'a launch that owns no directory here sweeps nothing at teardown');
 
+        // Inside the hour a dead launch's output is still kept: the retention
+        // is an hour, not zero.
+        $halfHourAgo = \time() - 1800;
+        $recentDir = $parent . '/launch-' . ($dead - 1);
+        self::assertFalse(@\posix_kill($dead - 1, 0), 'the test needs a second pid no process can hold');
+        self::assertTrue(\mkdir($recentDir, 0o700, true));
+        \file_put_contents($recentDir . '/sh-cafef00d.out', 'planted');
+        \touch($recentDir . '/sh-cafef00d.out', $halfHourAgo);
+        \touch($recentDir, $halfHourAgo);
+
         self::assertTrue(\mkdir($registry->directoryPath(), 0o700, true));
         \touch($deadDir, $twoHoursAgo);
         $registry->teardown();
         self::assertFalse(\is_dir($deadDir), 'a dead launch two hours quiet is reclaimed at the next teardown');
+        self::assertFileExists($recentDir . '/sh-cafef00d.out', 'a dead launch half an hour quiet is kept, output and all');
+
+        @\unlink($recentDir . '/sh-cafef00d.out');
+        @\rmdir($recentDir);
     }
 
     /**
