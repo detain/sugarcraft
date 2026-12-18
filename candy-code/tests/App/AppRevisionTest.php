@@ -297,12 +297,14 @@ final class AppRevisionTest extends TestCase
         });
         $app = App::new($this->createMock(ProviderInterface::class), 'test-model');
 
+        $caught = null;
         try {
             $app->view();
-            self::fail('the probe failure escapes the paint');
         } catch (\RuntimeException $e) {
-            self::assertSame('probe failed', $e->getMessage());
+            $caught = $e;
         }
+        self::assertNotNull($caught, 'the probe failure escapes the paint');
+        self::assertSame('probe failed', $caught->getMessage());
 
         self::assertNull((new \ReflectionProperty(App::class, 'paintFocusKeys'))->getValue(), 'the App is not kept past the failed paint');
     }

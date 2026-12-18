@@ -306,7 +306,6 @@ final class ImageRenderingTest extends TestCase
         );
     }
 
-    /** A real, decodable PNG — sugar-image rejects anything it cannot decode. */
     /**
      * A picture is sized by the terminal's height, which the transcript's
      * block cache and kept layouts are not keyed on. They need not be: a
@@ -342,6 +341,7 @@ final class ImageRenderingTest extends TestCase
         $this->assertGreaterThan(0, $stats['reused'], 'the rest of the layout is kept');
     }
 
+    /** A real, decodable PNG — sugar-image rejects anything it cannot decode. */
     private function pngBytes(int $width = 20, int $height = 10): string
     {
         $gd = imagecreatetruecolor($width, $height);
