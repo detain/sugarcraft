@@ -159,13 +159,6 @@ final class BackgroundSessionRunner
      */
     public const USAGE_RECORD = '[session:usage]';
 
-    /**
-     * How often a background `Task` run's running usage is written while it
-     * works ({@see provisionalUsage()}): often enough that a run cut off
-     * mid-step still reports about what it spent, rarely enough to keep the
-     * buffer small.
-     */
-    public const PROVISIONAL_USAGE_SECONDS = 15.0;
 
     /**
      * How often the daemon stamps a heartbeat record into the buffer file.
@@ -587,9 +580,13 @@ final class BackgroundSessionRunner
         if ($backend instanceof EngineBackend) {
             $backend = $backend
                 ->withSessionId($this->forkedSessionId !== '' ? $this->forkedSessionId : $this->sessionId)
-                ->withStepUsageObserver(static function (?Usage $usage) use (&$steps): void {
+                ->withStepUsageObserver(function (?Usage $usage) use (&$steps): void {
                     if ($usage !== null) {
                         $steps = $steps === null ? $usage : $steps->plus($usage);
+                        // Provisional, so a turn cut off mid-step still
+                        // reports what its finished steps cost; the closing
+                        // record below supersedes it.
+                        $this->log(sprintf('%s tokens=%d cost=%.6F%s', self::USAGE_RECORD, $steps->totalTokens, $steps->costUsd, $steps->unpricedModel !== null ? ' unpriced=1' : ''));
                     }
                 });
         }
@@ -833,28 +830,25 @@ final class BackgroundSessionRunner
 
     /**
      * A frame emitter that writes the run's running usage total as a
-     * provisional {@see USAGE_RECORD}, at most once per
-     * {@see PROVISIONAL_USAGE_SECONDS}. The run's final record replaces it;
-     * a run killed mid-step (a timeout, a stop) never writes one, and its
-     * announcement would otherwise say it cost nothing.
+     * provisional {@see USAGE_RECORD} each time it grows, which is once per
+     * billed step: the run's total moves only when a step's usage lands. The
+     * run's final record follows the last one; a run killed mid-step (a
+     * timeout, a stop) never writes that, and without these its
+     * announcement would say it cost nothing.
      *
      * @return \Closure(\SugarCraft\Code\Events\SubAgentActivity): void
      */
     private function provisionalUsage(): \Closure
     {
-        $logged = ['at' => 0.0, 'tokens' => 0];
+        $logged = 0;
 
         return function (\SugarCraft\Code\Events\SubAgentActivity $frame) use (&$logged): void {
             // Only the run's own frames: a nested run's total is its own,
             // not this session's.
-            if ($frame->parentAgentId !== null || $frame->tokensUsed <= $logged['tokens']) {
+            if ($frame->parentAgentId !== null || $frame->tokensUsed <= $logged) {
                 return;
             }
-            $now = microtime(true);
-            if ($now - $logged['at'] < self::PROVISIONAL_USAGE_SECONDS) {
-                return;
-            }
-            $logged = ['at' => $now, 'tokens' => $frame->tokensUsed];
+            $logged = $frame->tokensUsed;
             $this->log(sprintf('%s tokens=%d cost=%.6F', self::USAGE_RECORD, $frame->tokensUsed, $frame->costUsd));
         };
     }

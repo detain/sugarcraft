@@ -3248,6 +3248,19 @@ final readonly class SglangProvider implements ProviderInterface, ReportsServedM
                 continue;
             }
 
+            // Several whole objects back to back are several calls of the
+            // tool run together, each complete, so they pass the same
+            // decode-or-drop rule as one complete object would
+            // ({@see ToolCall::fromWire()}).
+            if (ToolCall::concatenatedObjects($rawString) !== null) {
+                array_push($calls, ...ToolCall::fromWire([
+                    'id' => $tc['id'] ?? '',
+                    'name' => $name,
+                    'rawArguments' => $rawString,
+                ]));
+                continue;
+            }
+
             $decoded = json_decode($rawString, true);
 
             if (json_last_error() !== JSON_ERROR_NONE) {
