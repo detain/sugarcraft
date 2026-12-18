@@ -501,6 +501,21 @@ final class ProgramRenderSchedulingTest extends TestCase
             $delay(2.0, 0.001),
             'a fast frame in between ends the sustained regime',
         );
+        // Frames slower than the interval but under the cap — ordinary
+        // typing frames on a long transcript — are not a slow run: the
+        // spike after one is still a lone spike.
+        foreach ([0.019, 0.035, Program::FRAME_BACKOFF_CAP_SECONDS] as $previous) {
+            self::assertLessThanOrEqual(
+                Program::FRAME_BACKOFF_CAP_SECONDS,
+                $delay(2.0, $previous),
+                sprintf('a spike after a %.3f s frame is capped', $previous),
+            );
+        }
+        self::assertGreaterThan(
+            4 * Program::FRAME_BACKOFF_CAP_SECONDS,
+            $delay(2.0, 0.3),
+            'a frame over the cap before the spike is a slow run',
+        );
     }
 
     public function testFrameTimingAccessorsStartAtZeroAndLoopLagCountsALateFrameTimer(): void

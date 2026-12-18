@@ -89,7 +89,7 @@ final class Program
      * resize refitting a long transcript) left the screen frozen for another
      * 1.7 s before the frame that showed the result of the input queued
      * behind it. Two slow frames in a row is not a spike: while frames keep
-     * outlasting the interval the backoff stays proportional — see
+     * outlasting the cap itself the backoff stays proportional — see
      * {@see sustainedSlowFrame()}.
      */
     public const FRAME_BACKOFF_CAP_SECONDS = 0.25;
@@ -959,7 +959,7 @@ final class Program
      *   slower than the interval is followed by loop time of its own. Without
      *   it a 3 s view painted back to back: each loop iteration handled one
      *   queued Msg and then repainted, and input and event backlogs grew
-     *   faster than they drained. While frames keep outlasting the interval
+     *   faster than they drained. While frames keep outlasting the cap
      *   ({@see sustainedSlowFrame()}) the cap releases and the backoff stays
      *   proportional — capping a slow run would only thin it to a trickle.
      */
@@ -967,7 +967,7 @@ final class Program
     {
         $interval = 1.0 / max(1.0, $this->options->framerate);
         $backoff = self::FRAME_BACKOFF_FACTOR * $this->lastFrameDuration;
-        if (!$this->sustainedSlowFrame($interval)) {
+        if (!$this->sustainedSlowFrame()) {
             $backoff = min($backoff, self::FRAME_BACKOFF_CAP_SECONDS);
         }
         $wait = max($interval - $this->lastFrameDuration, $backoff);
@@ -976,16 +976,23 @@ final class Program
     }
 
     /**
-     * True while two finished frames in a row each outlasted the frame
-     * interval — the view itself is slow, not just the one spike. A lone
-     * slow frame is what the cap ({@see FRAME_BACKOFF_CAP_SECONDS}) answers:
-     * waiting as long again only doubles that one freeze. When slowness
-     * sustains, the cap must let the backoff stay proportional or the loop
-     * never gets a fair share between paints.
+     * True while two finished frames in a row each outlasted the cap
+     * ({@see FRAME_BACKOFF_CAP_SECONDS}) — the view itself is slow, not just
+     * the one spike. A lone slow frame is what the cap answers: waiting as
+     * long again only doubles that one freeze. When slowness sustains, the
+     * cap must let the backoff stay proportional or the loop never gets a
+     * fair share between paints.
+     *
+     * The line is the cap, not the frame interval: a frame between the
+     * interval and the cap is already fully backed off, so it says nothing
+     * about the view being slow. Measured against the interval, an ordinary
+     * 20–40 ms typing frame counted as "slow" and the width-change spike
+     * right after a keystroke kept the full proportional freeze.
      */
-    private function sustainedSlowFrame(float $interval): bool
+    private function sustainedSlowFrame(): bool
     {
-        return $this->lastFrameDuration > $interval && $this->previousFrameDuration > $interval;
+        return $this->lastFrameDuration > self::FRAME_BACKOFF_CAP_SECONDS
+            && $this->previousFrameDuration > self::FRAME_BACKOFF_CAP_SECONDS;
     }
 
     /**

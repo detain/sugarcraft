@@ -1124,8 +1124,10 @@ least `Program::FRAME_BACKOFF_FACTOR` (1.0) times the slow frame's duration
 after it ends, capped at `Program::FRAME_BACKOFF_CAP_SECONDS` (0.25 s), so input,
 timers and queued messages get loop time between paints without a lone slow
 frame freezing the screen for as long again. The cap answers the spike, not a
-slow run: when two finished frames in a row each outlast the frame interval the
-backoff keeps its full proportional share. A 3 s view that only ever held 0.25 s
+slow run: when two finished frames in a row each outlast the cap itself the
+backoff keeps its full proportional share. A frame between the interval and the
+cap is already fully backed off, so a typing frame of a few tens of
+milliseconds just before a spike leaves that spike capped. A 3 s view that only ever held 0.25 s
 back would leave the loop about ninety-two percent busy while it updated every
 other frame, and the backlog would grow faster than it drains — the exact shape
 the backoff exists to prevent. Faster views keep the configured framerate.
