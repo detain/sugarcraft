@@ -21,7 +21,66 @@ tagged commit's author date (`git log -1 --format=%ad <tag>`).
 |---|---|---|---|
 | `candy-code/v0.1.0` | 2026-10-20 | Original build, Remediation pass, Second audit pass, Feature-parity pass, Review wave (2026-10-14) | everything below it in time |
 | `candy-code/v0.1.1` | 2026-10-20 | (same set as v0.1.0 — a same-day re-tag) | Security and one-shot hardening (2026-10-21) onward |
-| `candy-code/latest` | rolling (last moved 2026-12-12, `b49327cf9a`) | everything through the plugin split and campaign scrub (2026-12-10) | the Windows wave (2026-12-13), the background-agent round (2026-12-16) and the launch-warning fold (2026-12-17) |
+| `candy-code/latest` | rolling (last moved 2026-12-12, `b49327cf9a`) | everything through the plugin split and campaign scrub (2026-12-10) | the Windows wave (2026-12-13), the background-agent round (2026-12-16), the launch-warning fold (2026-12-17) and the round-4 sweep (2026-12-18) |
+
+## Fixed — issue sweep round 4 and its review fixes, 2026-12-18
+
+Grouped by subject. Every bullet cites a representative commit from the
+work it summarizes.
+
+- **Background workflows.**
+  - Workflow plans that cannot ask run in the background session daemon
+    (`8a580d0e4b`), and their narration is bound to the right tool-call id
+    (`2e387aa489`).
+  - A run has a single driver and a progress journal (`f5618504cd`). The
+    driver takes the lease before it touches anything (`b0996ed6bd`), and
+    no process signals a daemon whose identity it cannot prove
+    (`a23a0c8b86`).
+  - Each plan run keeps its stage transcripts for as long as its record
+    exists (`3bbaa7d060`).
+- **Workflow loops.**
+  - `type: review-fix` reviews and fixes until the result is clean
+    (`6f381c4c10`).
+  - The PlanQueue tool and the `from: {queue}` source drive a plan board
+    (`62ecd7c66f`, `76ca04215a`).
+- **Permissions.**
+  - A protect-files question is answered only by a policy grant over exactly
+    what its row named (`d94ac758bb`).
+  - A relayed background question stays bound to its own run and asking, in
+    the TUI and on the served wire (`87d7d71125`, `21d4995ee3`).
+  - Session policy grants can be listed and revoked (`885c3a1f4b`).
+- **The escape-deny hook fails closed.**
+  - It judges shells, git command lines that run commands, and programs fed
+    through xargs or stdin (`518b7aee14`).
+  - It reads sed and awk script files through the jail (`4e19353539`), and
+    its docblock names the evasions that remain (`362073b5fd`).
+- **Models.**
+  - Every picked model name goes through `modelAliases`, and an unmapped tier
+    name falls back to the session model (`abc3da2296`).
+  - An alias whose target is itself a tier name is refused (`313f6e3153`).
+  - A process worker runs a stage on its pinned model (`6fb0ecfb84`).
+  - Agents carry no hidden default timeout or step cap (`956f082d4e`).
+- **Tool arguments.** A comma string is split for id and tag lists, as
+  declared in the schema (`c9d79be423`). Free text arrives whole
+  (`800d6828d0`).
+- **Agent lists.**
+  - A timed-out session counts as ended everywhere (`b519b9320b`).
+  - An ended session lingers in every tab (`cc2c996a68`), and the prune never
+    evicts a row that is still lingering (`273d4e1ce7`).
+- **TUI.**
+  - The permission and question modal sizes itself to its content and lays an
+    AskUser question out as a form (`926f9970ab`).
+  - A collapsed approval diff keeps the changed lines on short panes
+    (`b5e045324b`).
+  - The pickers share one width ladder (`af60f84fa7`).
+  - A wheel notch over an open menu no longer scrolls the pane beneath it
+    (`8801bc686d`).
+- **Performance.**
+  - Each stacked pane is painted once (`3915690a18`).
+  - The first save after opening a session is incremental (`33f0c7fe67`).
+  - A slow run is measured against the backoff cap (`09b00a8771`).
+- **Review tooling.** Review-board bookings are gated on the final round's
+  two verdicts (`17f13f75cb`).
 
 ## Added — launch-warning fold and shared-tree scope, 2026-12-17
 
