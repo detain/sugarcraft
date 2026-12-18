@@ -224,6 +224,221 @@ final class ReviewBoardTest extends TestCase
         $this->assertSame('done', $board->judgeItem('a-STEP-01', $steps, 0, 20, '')['status'], 'approval backed by clean verdicts books');
     }
 
+    public function testRejectThenApproveChainBooksDoneOnTheFinalRoundsVerdictsAlone(): void
+    {
+        // Round 1 is dirty by definition when it rejects; only the round the final
+        // adjudication judged may gate the booking.
+        $board = $this->board();
+        $dirty = ['approve' => false, 'critical' => 1, 'major' => 0, 'minor' => 0, 'nit' => 0];
+        $clean = ['approve' => true, 'critical' => 0, 'major' => 0, 'minor' => 0, 'nit' => 0];
+        $steps = [
+            'impl' => ['status' => 'completed', 'data' => ['landed' => true, 'sha' => 'abc1234', 'notes' => '']],
+            'r1s' => ['status' => 'completed', 'data' => $dirty],
+            'r1e' => ['status' => 'completed', 'data' => $clean],
+            'adj1' => ['status' => 'completed', 'data' => ['approve' => false, 'cure_brief' => 'cure the critical']],
+            'fix1' => ['status' => 'completed', 'data' => ['landed' => true, 'sha' => 'def5678', 'notes' => '']],
+            'r2s' => ['status' => 'completed', 'data' => $clean],
+            'r2e' => ['status' => 'completed', 'data' => $clean],
+            'adj2' => ['status' => 'completed', 'data' => ['approve' => true, 'cure_brief' => '']],
+        ];
+        $outcome = $board->judgeItem('a-STEP-01', $steps, 0, 20, '');
+        $this->assertSame('done', $outcome['status'], $outcome['why']);
+        $this->assertSame(2, $outcome['round']);
+        $fixRound = [
+            'fix' => ['status' => 'completed', 'data' => ['landed' => true, 'sha' => 'abc1234', 'notes' => '']],
+            'rs' => ['status' => 'completed', 'data' => $clean],
+            're' => ['status' => 'completed', 'data' => $clean],
+            'adj' => ['status' => 'completed', 'data' => ['approve' => true, 'cure_brief' => '']],
+        ];
+        $this->assertSame('done', $board->judgeItem('a-STEP-01', $fixRound, 3, 20, '')['status'], 'the fix-round shape reads rs + re');
+        $fixRound['re']['data'] = $dirty;
+        $this->assertSame('review', $board->judgeItem('a-STEP-01', $fixRound, 3, 20, '')['status'], 'a dirty final half still gates');
+    }
+
+    public function testApprovalWithAMissingReviewerHalfStaysInReview(): void
+    {
+        $board = $this->board();
+        $clean = ['approve' => true, 'critical' => 0, 'major' => 0, 'minor' => 0, 'nit' => 0];
+        $steps = [
+            'impl' => ['status' => 'completed', 'data' => ['landed' => true, 'sha' => 'abc1234', 'notes' => '']],
+            'r1s' => ['status' => 'failed'],
+            'r1e' => ['status' => 'completed', 'data' => $clean],
+            'adj1' => ['status' => 'completed', 'data' => ['approve' => true, 'cure_brief' => '']],
+        ];
+        $outcome = $board->judgeItem('a-STEP-01', $steps, 0, 20, '');
+        $this->assertSame('review', $outcome['status'], 'one surviving half is not both halves');
+        $this->assertStringContainsString('r1s', $outcome['why']);
+    }
+
+    public function testRulingsReleaseASkippedPrereqOnlyByItsWholeId(): void
+    {
+        $this->seed([
+            $this->row('x-STEP-11', 'skipped'),
+            $this->row('x-STEP-02', 'pending', ['prereqs' => 'x-STEP-11']),
+        ]);
+        $header = implode("\t", ['step_id', 'decision_anchor', 'resolved', 'source', 'text']);
+        file_put_contents($this->reviews . '/RULINGS.tsv', $header . "\n" . implode("\t", ['x-STEP-02', '-', 'ok', 'owner-letter', 'skipping x-STEP-111 is fine']) . "\n");
+        $this->assertSame(0, $this->board()->ready(15, true, 'shortest', 'abc123')['census']['eligible'], 'a ruling on x-STEP-111 says nothing about x-STEP-11');
+        file_put_contents($this->reviews . '/RULINGS.tsv', $header . "\n" . implode("\t", ['x-STEP-02', '-', 'ok', 'owner-letter', 'skipping x-STEP-11, is fine']) . "\n");
+        $this->assertSame(1, $this->board()->ready(15, true, 'shortest', 'abc123')['census']['eligible']);
+    }
+
+    public function testPrereqRulingsReleaseASkippedEdgeTheyLeaveOut(): void
+    {
+        $this->seed([
+            $this->row('x-STEP-01', 'done'),
+            $this->row('x-STEP-11', 'skipped'),
+            $this->row('x-STEP-02', 'pending', ['prereqs' => 'x-STEP-01;x-STEP-11']),
+        ]);
+        $header = implode("\t", ['step_id', 'prereqs', 'soft_prereqs', 'reason']) . "\n";
+        file_put_contents($this->reviews . '/PREREQ-RULINGS.tsv', $header . implode("\t", ['x-STEP-02', 'x-STEP-01;x-STEP-11', '-', 'both edges stand']) . "\n");
+        $this->assertSame(0, $this->board()->ready(15, true, 'shortest', 'abc123')['census']['eligible'], 'a ruling that keeps the edge does not release it');
+        file_put_contents($this->reviews . '/PREREQ-RULINGS.tsv', $header . implode("\t", ['x-STEP-02', 'x-STEP-01', '-', 'x-STEP-11 is waived']) . "\n");
+        $board = $this->board();
+        $this->assertSame(1, $board->ready(15, true, 'shortest', 'abc123')['census']['eligible'], 'a ruled edge set that omits the skipped prereq releases it');
+        $this->assertStringNotContainsString('skipped without a ruling', implode("\n", $board->check()['warnings']));
+    }
+
+    public function testReleaseNeverSendsALandedRowBackToTheImplementer(): void
+    {
+        $this->seed([
+            $this->row('a-STEP-01', 'review', ['run_id' => 'abc123', 'owner' => 'lane']),
+            $this->row('b-STEP-01', 'review', ['run_id' => 'abc123', 'owner' => 'lane', 'target' => 'candy-vcr']),
+            $this->row('c-STEP-01', 'running', ['run_id' => 'abc123', 'owner' => 'lane', 'target' => 'candy-kv']),
+        ]);
+        $board = $this->board();
+        $board->ledger('a-STEP-01', ['event' => 'book', 'sha' => 'abc1234']);
+        $board->ledger('b-STEP-01', ['event' => 'book', 'sha' => 'abc1234', 'cure' => 'tighten the guard']);
+        $out = $board->release('abc123', 'run died');
+        $this->assertSame(['a-STEP-01'], $out['held']);
+        $this->assertSame(['b-STEP-01', 'c-STEP-01'], $out['released']);
+        $rows = $board->readBoard();
+        $this->assertSame(['review', 'abc123'], [$rows[0]['status'], $rows[0]['run_id']], 'a landed row with no cure waits for the orchestrator, still owned');
+        $this->assertSame(['fix', '-'], [$rows[1]['status'], $rows[1]['run_id']], 'a landed row with a cure goes to a fixer');
+        $this->assertSame(['pending', '-'], [$rows[2]['status'], $rows[2]['run_id']], 'a row with no landing re-dispatches');
+        $this->assertSame([], array_filter($board->check()['errors'], static fn (string $e): bool => str_contains($e, 'no run_id')));
+    }
+
+    public function testSetRefusesToMakeARunlessActiveRow(): void
+    {
+        $this->seed([$this->row('a-STEP-01', 'pending')]);
+        $board = $this->board();
+        foreach (['running', 'review'] as $status) {
+            try {
+                $board->set('a-STEP-01', $status, 'manual');
+                $this->fail("set to $status without a run must be refused");
+            } catch (RuntimeException $e) {
+                $this->assertStringContainsString('--run', $e->getMessage());
+            }
+        }
+        $this->assertSame('pending', $board->readBoard()[0]['status'], 'a refused set writes nothing');
+        $board->set('a-STEP-01', 'review', 'manual', null, '', '', 'abc123');
+        $this->assertSame([], $board->check()['errors']);
+        $this->assertSame('abc123', $board->readBoard()[0]['run_id']);
+    }
+
+    public function testCheckWarnsOnALockLessRowWhoseSeatNamesRepoFilesUntilALocksNoneRuling(): void
+    {
+        $this->seed([$this->row('a-STEP-01', 'pending'), $this->row('a-STEP-02', 'pending')]);
+        file_put_contents($this->reviews . '/seats/a-STEP-01.md', "### a-STEP-01\n\n- What: edit `candy-code/src/Thing.php` and its pin\n");
+        file_put_contents($this->reviews . '/seats/a-STEP-02.md', "### a-STEP-02\n\n- What: rule on a policy, no files\n");
+        $board = $this->board();
+        $warnings = implode("\n", $board->check()['warnings']);
+        $this->assertStringContainsString('a-STEP-01 has no locks but its seat names candy-code/src/Thing.php', $warnings);
+        $this->assertStringNotContainsString('a-STEP-02', $warnings, 'a seat that names no repo path needs no locks');
+        $board->ledger('a-STEP-01', ['event' => \ReviewBoard::LOCKS_NONE_EVENT, 'text' => 'read-only probe']);
+        $this->assertStringNotContainsString('a-STEP-01', implode("\n", $board->check()['warnings']));
+    }
+
+    public function testRelockDerivesLocksFromTheSeatBodyWhenTheAnnotationNamesNone(): void
+    {
+        mkdir($this->root . '/candy-code/bin', 0o777, true);
+        foreach (['src/Thing.php', 'src/Other.php', 'bin/tool'] as $file) {
+            file_put_contents($this->root . '/candy-code/' . $file, "x\n");
+        }
+        $this->seed([
+            $this->row('a-STEP-01', 'pending'),
+            $this->row('a-STEP-02', 'pending'),
+            $this->row('a-STEP-03', 'pending'),
+            $this->row('a-STEP-04', 'done', ['seat_file' => 'seats/a-STEP-04.md']),
+        ]);
+        $annotation = static fn (string $id, string $locks): string => "### $id\n- annotation id X | covers y | bucket MM | est 10 min | prereqs — | locks $locks\n\n";
+        file_put_contents($this->reviews . '/seats/a-STEP-01.md', $annotation('a-STEP-01', '—.') . "- Locks: `src/Thing.php` (shared with S2), gen:candy-code-api\n- File(s): src/Other.php\n");
+        file_put_contents($this->reviews . '/seats/a-STEP-02.md', $annotation('a-STEP-02', '—') . "- **File(s):** src/Other.php:12-30, src/ (new pin), src/Missing.php\n");
+        file_put_contents($this->reviews . '/seats/a-STEP-03.md', $annotation('a-STEP-03', 'candy-code/bin/tool:488-489; prose with Store::x() inside'));
+        file_put_contents($this->reviews . '/seats/a-STEP-04.md', $annotation('a-STEP-04', '—') . "- Locks: src/Thing.php\n");
+        $board = $this->board();
+        $out = $board->relock(false);
+        $rows = $board->readBoard();
+        $this->assertSame('@gen-docs:candy-code;candy-code/src/Thing.php', $rows[0]['locks'], 'the body Locks: line wins over File(s), tags included');
+        $this->assertSame('candy-code/src/Other.php', $rows[1]['locks'], 'File(s) lines lock existing files only, never a bare directory');
+        $this->assertSame('candy-code/bin/tool', $rows[2]['locks'], 'a line range on an extensionless file is a location, not a reason to drop the path');
+        $this->assertSame('-', $rows[3]['locks'], 'a finished row is not re-derived');
+        $sources = array_column($out['changed'], 'source', 'id');
+        $this->assertSame(['a-STEP-01' => 'seat-body-locks', 'a-STEP-02' => 'seat-body-files', 'a-STEP-03' => 'annotation'], $sources);
+        $version = (new \PlanParser($this->root))->normalizeLocks('10.0.8', 'candy-code');
+        $this->assertSame([[], ['10.0.8']], [$version['locks'], $version['dropped']], 'a version number is not a file to lock');
+    }
+
+    public function testCheckReadsTheTwinCopyOfTheProfilesBoardFile(): void
+    {
+        $twin = $this->root . '/twin';
+        mkdir($twin, 0o777, true);
+        mkdir($this->reviews . '/queue', 0o777, true);
+        $board = new \ReviewBoard($this->root, $this->reviews, $twin, false, ['board_file' => 'queue/v2.tsv']);
+        $board->writeBoard([$this->row('a-STEP-01', 'pending')], 'seed');
+        $this->assertFileExists($twin . '/queue/v2.tsv');
+        $this->assertSame([], $board->check()['errors'], 'the twin leg must compare the file the profile names');
+    }
+
+    public function testTheBuiltInTwinIsNeverArmedForAScratchBoard(): void
+    {
+        // Read-only on purpose: `check` only compares md5s, so even a regression
+        // cannot write a probe row into the real forensics twin from this test.
+        $this->seed([$this->row('zzscr-STEP-901', 'pending')]);
+        $cmd = sprintf(
+            'php %s check --root %s --reviews %s --no-git 2>&1',
+            escapeshellarg(__DIR__ . '/../../../prompt_kit/tools/review-board.php'),
+            escapeshellarg($this->root),
+            escapeshellarg($this->reviews),
+        );
+        $out = [];
+        $code = 0;
+        exec($cmd, $out, $code);
+        $text = implode("\n", $out);
+        $this->assertSame(0, $code, $text);
+        $this->assertStringContainsString('mirroring is off for this board', $text);
+        $this->assertStringNotContainsString('twin board', $text);
+    }
+
+    public function testInWorkflowSweepIgnoresItsOwnWorkflowButNotAStrangersRun(): void
+    {
+        $run = 'zzsw' . random_int(100000, 999999);
+        $script = __DIR__ . '/../../../prompt_kit/tools/review-board.php';
+        $sweep = sprintf('php %s sweep --run %s --root %s --reviews %s --no-twin --no-git', escapeshellarg($script), $run, escapeshellarg($this->root), escapeshellarg($this->reviews));
+        $this->seed([$this->row('a-STEP-01', 'pending')]);
+        // A stranger carrying the label: a live run this sweep must not touch.
+        $stranger = proc_open(['php', '-r', 'sleep(60);', 'workflow', 'run=' . $run], [], $pipes);
+        $this->assertIsResource($stranger);
+        try {
+            $deadline = 200;
+            while (!\ReviewBoard::runIsLive($run) && $deadline-- > 0) {
+                usleep(10000);
+            }
+            $this->assertTrue(\ReviewBoard::runIsLive($run, true), 'a non-ancestor carrying the label is live');
+            exec($sweep . ' 2>&1', $out, $code);
+            $this->assertSame(1, $code, 'the sweep refuses while a stranger carries the run');
+        } finally {
+            proc_terminate($stranger, 9);
+            proc_close($stranger);
+        }
+        // The in-workflow shape: the sweep is a descendant of the process carrying the
+        // label. The trailing `; exit` keeps bash from exec-ing php in its own place.
+        $out = [];
+        exec('bash -c ' . escapeshellarg($sweep . '; exit $?') . ' workflow run=' . $run . ' 2>&1', $out, $code);
+        $this->assertSame(0, $code, implode("\n", $out));
+    }
+
     public function testRejectionWithAnEmptyCureBooksReviewNotAFixerDispatch(): void
     {
         $board = $this->board();
@@ -392,7 +607,7 @@ final class ReviewBoardTest extends TestCase
         // regression net.
         $this->seed([$this->row('a-STEP-01', 'pending')]);
         $board = $this->board();
-        $first = $board->set('a-STEP-01', 'running', 'first lock-taking call');
+        $first = $board->set('a-STEP-01', 'running', 'first lock-taking call', null, '', '', 'abc123');
         $second = $board->set('a-STEP-01', 'blocked', 'second call on the same instance');
         $this->assertSame('running', $first['to']);
         $this->assertSame('blocked', $second['to']);
