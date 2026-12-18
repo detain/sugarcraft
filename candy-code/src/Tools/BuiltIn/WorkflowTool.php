@@ -16,6 +16,7 @@ use SugarCraft\Code\Tools\Catalog\ToolBuildContext;
 use SugarCraft\Code\Tools\Catalog\ToolPermissionClass;
 use SugarCraft\Code\Tools\DelegatesToEngine;
 use SugarCraft\Code\Tools\ExemptFromParallelDeadline;
+use SugarCraft\Code\Tools\TakesToolCallId;
 use SugarCraft\Code\Tools\Tool;
 use SugarCraft\Code\Tools\ToolResult;
 use SugarCraft\Code\Workflows\StageResult;
@@ -96,6 +97,8 @@ use SugarCraft\Code\Workflows\WorkflowTask;
  * `minSuccess` casualties, budget stops, the agent ceiling) stream as they are
  * made onto the live line under this call's row (a {@see SubAgentActivity}
  * on the delegation emitter) and come back in the JSON as `announcements`.
+ * The tool declares {@see TakesToolCallId}, so every beat carries this call's
+ * own id as its parent and the live line hangs under the row that started it.
  *
  * Not {@see \SugarCraft\Code\Tools\ParallelSafe}: a run is stateful,
  * long, and asks permission questions. {@see ExemptFromParallelDeadline} is
@@ -107,7 +110,7 @@ use SugarCraft\Code\Workflows\WorkflowTask;
  * its guard live in tests/Support/MutateDriftGuardTest.php.
  */
 #[BuiltInTool(name: self::NAME, permission: ToolPermissionClass::Write, position: 17, gloss: 'runs a model-authored YAML plan of staged sub-agents')]
-final readonly class WorkflowTool implements Tool, BuildsFromCatalog, DelegatesToEngine, ExemptFromParallelDeadline
+final readonly class WorkflowTool implements Tool, BuildsFromCatalog, DelegatesToEngine, ExemptFromParallelDeadline, TakesToolCallId
 {
     public const NAME = 'Workflow';
 

@@ -66,6 +66,8 @@ final class WorkflowToolTest extends TestCase
         ]);
 
         $result = $this->tool($provider, [$read, self::probe('Edit')])->execute([
+            // The engine injects `id` for a TakesToolCallId tool; a direct
+            // execute() call stands in for the args it would hand over.
             'id' => 'call_wf',
             'plan' => self::TWO_STAGES,
             'context' => ['symbol' => 'Foo::bar'],
@@ -84,6 +86,31 @@ final class WorkflowToolTest extends TestCase
         $this->assertSame('List the callers of Foo::bar.', self::lastUserTurn($provider->requests[0]), 'context interpolated');
         $this->assertSame('Update every caller: A.php and B.php call it', self::lastUserTurn($provider->requests[2]), 'stage output chained');
         $this->assertSame(['Read', 'Edit'], self::toolNames($provider->requests[2]), 'the stage got exactly its declared tools');
+    }
+
+    public function testTheToolTakesItsCallIdAndEveryNarrationBeatCarriesIt(): void
+    {
+        // Without the interface the Runtime never injects `id`, so the beats
+        // went out parentless and no live line hung under the Workflow row.
+        $this->assertInstanceOf(\SugarCraft\Code\Tools\TakesToolCallId::class, new WorkflowTool($this->root()));
+
+        $provider = new ScriptedProvider([new CompleteResponse(content: 'all clear')]);
+        $beats = [];
+        $tool = (new WorkflowTool($this->root()))->withEngine(
+            EngineBackend::new($provider, 'm'),
+            null,
+            static function (\SugarCraft\Code\Events\SubAgentActivity $beat) use (&$beats): void {
+                $beats[] = $beat;
+            },
+        );
+
+        $result = $tool->execute(['id' => 'call_bind', 'plan' => "stages:\n  - name: only\n    prompt: do it\n"]);
+        $this->assertFalse($result->isError(), $result->content());
+
+        $this->assertNotSame([], $beats, 'the run narrates beats');
+        foreach ($beats as $beat) {
+            $this->assertSame('call_bind', $beat->parentCallId, 'every beat carries the call that started it');
+        }
     }
 
     public function testAStageAgentNeverGetsTaskOrWorkflowEvenWhenItDeclaresNoTools(): void
