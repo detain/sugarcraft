@@ -1424,6 +1424,7 @@
 <tr><td><code>exists(): bool</code></td><td>Whether the file exists.</td></tr>
 <tr><td><code>load(?Config $base = null): LoadResult</code></td><td>Read the file over $base (defaults when null).</td></tr>
 <tr><td><code>write(Config $config): void</code></td><td>Atomically write $config in btop format.</td></tr>
+<tr><td><code>static pretendChmodForTesting(?\Closure $probe): void</code></td><td>Test seam: run every temp-inode chmod as $probe&#039;s verdict (null restores the real syscall). chmod(2) cannot be made to fail on a file the process just created without root, an immutable attribute or a VFS this suite does not ship, so without a seam the unsettable-mode refusal arm is unreachable in the suite.</td></tr>
 </tbody>
 </table>
 <h4 id="api-sugarcraft-top-config-configreader"><code>ConfigReader</code> <small>final class</small></h4>

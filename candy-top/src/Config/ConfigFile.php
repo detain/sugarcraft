@@ -145,7 +145,12 @@ final class ConfigFile
      * instead of being clobbered by a regular file. The temp inherits an
      * existing file's permission bits, so a chmod'ed config keeps its mode;
      * a FRESH config is forced 0600 (the private-state rule its 0700
-     * directory and the sibling TreeStateFile already keep). A read-only
+     * directory and the sibling TreeStateFile already keep). The mode is
+     * settled on the temp inode BEFORE the payload lands, and a mode that
+     * cannot be set refuses the save through the write_failed funnel
+     * instead of shipping a file whose promised bits silently differ —
+     * mirroring sugar-core AtomicJsonFile::applyPermissions (STEP-12).
+     * A read-only
      * existing file is a deliberate "do not touch" and is
      * refused rather than replaced behind the user's back (rename would
      * succeed, since only the directory's write bit matters to it).
@@ -194,7 +199,7 @@ final class ConfigFile
             if (is_file($target)) {
                 $mode = @fileperms($target);
                 if ($mode !== false) {
-                    @chmod($tmp, $mode & 0777);
+                    $this->setTempMode($tmp, $mode & 0777);
                 }
             } else {
                 // Finding 144: a fresh config used to carry the process umask
@@ -202,8 +207,9 @@ final class ConfigFile
                 // the sibling TreeStateFile publishes 0600 through
                 // AtomicJsonFile. Same private-state rule: chmod the temp
                 // inode before the rename so the published file never flashes
-                // world-readable (best-effort, like the inheritance arm).
-                @chmod($tmp, 0600);
+                // world-readable. STEP-12: neither arm is best-effort any
+                // more — setTempMode settles the mode or refuses the save.
+                $this->setTempMode($tmp, 0600);
             }
             $payload = ConfigWriter::render($config);
             if (@fwrite($handle, $payload) !== \strlen($payload) || !fflush($handle)) {
@@ -245,6 +251,42 @@ final class ConfigFile
         }
 
         $this->syncDirectory($dir);
+    }
+
+    /** chmod seam: non-null replaces the temp-inode chmod answer (test only). */
+    private static ?\Closure $chmodOverride = null;
+
+    /**
+     * Test seam: run every temp-inode chmod as $probe's verdict (null
+     * restores the real syscall). chmod(2) cannot be made to fail on a file
+     * the process just created without root, an immutable attribute or a
+     * VFS this suite does not ship, so without a seam the unsettable-mode
+     * refusal arm is unreachable in the suite.
+     */
+    public static function pretendChmodForTesting(?\Closure $probe): void
+    {
+        self::$chmodOverride = $probe;
+    }
+
+    /**
+     * Settle the permission bits on the temp inode — before a single
+     * payload byte is written, mirroring sugar-core
+     * AtomicJsonFile::applyPermissions.
+     *
+     * The mode is part of the publish promise (an existing file's bits are
+     * inherited, a fresh config is forced 0600), so an unchecked chmod made
+     * that promise a doc-lie whenever the syscall failed. A mode that
+     * cannot be set throws through the write_failed funnel BEFORE the
+     * payload write/rename: nothing lands, and write()'s catch removes the
+     * temp.
+     */
+    private function setTempMode(string $tmp, int $mode): void
+    {
+        $probe = self::$chmodOverride;
+        $ok = $probe !== null ? (bool) $probe($tmp, $mode) : @chmod($tmp, $mode);
+        if (!$ok) {
+            throw $this->writeFailed('cannot set mode ' . \sprintf('%04o', $mode) . ' on temp file');
+        }
     }
 
     /**

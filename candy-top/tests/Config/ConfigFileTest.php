@@ -280,6 +280,136 @@ final class ConfigFileTest extends TestCase
         $this->assertSame("update_ms = 500\n", file_get_contents($path));
     }
 
+    public function testWriteRefusesWhenFreshTempModeCannotBeSet(): void
+    {
+        // STEP-12: the fresh 0600 promise is enforced, not best-effort —
+        // an unsettable mode refuses before the payload lands, so no file
+        // ever ships with umask-loose bits behind the caller's back.
+        $path = $this->dir . '/config.conf';
+        ConfigFile::pretendChmodForTesting(static fn (string $tmp, int $mode): bool => false);
+        try {
+            ConfigFile::new($path)->write(Config::new());
+            $this->fail('expected RuntimeException');
+        } catch (\RuntimeException $e) {
+            $this->assertStringContainsString('Could not write config file ' . $path, $e->getMessage());
+            $this->assertStringContainsString('cannot set mode 0600 on temp file', $e->getMessage());
+        } finally {
+            ConfigFile::pretendChmodForTesting(null);
+        }
+
+        $this->assertFalse(is_file($path), 'no file landed');
+        $this->assertSame(
+            [],
+            array_values(array_diff(scandir($this->dir) ?: [], ['.', '..'])),
+            'the temp inode is cleaned before the refusal propagates',
+        );
+    }
+
+    public function testWriteRefusesWhenInheritedTempModeCannotBeSet(): void
+    {
+        // The inheritance leg is checked too: an existing 0640 config whose
+        // bits cannot be re-settled on the temp refuses the save, old bytes
+        // byte-intact.
+        $path = $this->dir . '/config.conf';
+        file_put_contents($path, "update_ms = 500\n");
+        chmod($path, 0640);
+
+        ConfigFile::pretendChmodForTesting(static fn (string $tmp, int $mode): bool => false);
+        try {
+            ConfigFile::new($path)->write(Config::new());
+            $this->fail('expected RuntimeException');
+        } catch (\RuntimeException $e) {
+            $this->assertStringContainsString('cannot set mode 0640 on temp file', $e->getMessage());
+        } finally {
+            ConfigFile::pretendChmodForTesting(null);
+        }
+
+        $this->assertSame("update_ms = 500\n", file_get_contents($path), 'old file intact');
+        $this->assertSame(
+            ['config.conf'],
+            array_values(array_diff(scandir($this->dir) ?: [], ['.', '..'])),
+            'no temp residue',
+        );
+    }
+
+    public function testTempModeSettlerRunsOnTheGreenPathWithTheRequestedModes(): void
+    {
+        // The seam standing in for chmod must not change the green path:
+        // delegating to the real syscall keeps both arms' on-disk bits and
+        // proves each leg routes its own mode through the settler.
+        $seen = [];
+        ConfigFile::pretendChmodForTesting(static function (string $tmp, int $mode) use (&$seen): bool {
+            $seen[] = $mode;
+            return chmod($tmp, $mode);
+        });
+        try {
+            $fresh = $this->dir . '/fresh.conf';
+            ConfigFile::new($fresh)->write(Config::new());
+
+            $wide = $this->dir . '/wide.conf';
+            file_put_contents($wide, "old\n");
+            chmod($wide, 0644);
+            ConfigFile::new($wide)->write(Config::new());
+        } finally {
+            ConfigFile::pretendChmodForTesting(null);
+        }
+
+        clearstatcache();
+        $this->assertSame([0600, 0644], $seen, 'fresh arm forces 0600, inheritance arm re-sets the existing mode');
+        $this->assertSame(0600, fileperms($fresh) & 0777);
+        $this->assertSame(0644, fileperms($wide) & 0777);
+    }
+
+    public function testTempModeIsSettledBeforeThePayloadAndNeverAfterTheRename(): void
+    {
+        // Same fail-closed order pin sugar-core ships for
+        // AtomicJsonFile::applyPermissions: the behavioral tests above pin
+        // the refusal, none of them can see the ORDER, and a refactor that
+        // moved the settle after the rename would keep them all green
+        // while re-opening the world-readable window.
+        $src = (string) file_get_contents(\dirname(__DIR__, 2) . '/src/Config/ConfigFile.php');
+
+        $write = self::methodBody($src, 'public function write');
+        $settler = self::methodBody($src, 'private function setTempMode');
+
+        $settle = strpos($write, '$this->setTempMode($tmp,');
+        $payload = strpos($write, '@fwrite($handle, $payload)');
+        $rename = strpos($write, '@rename($tmp, $target)');
+
+        $this->assertIsInt($settle, 'write() no longer settles the mode via $this->setTempMode($tmp, ...)');
+        $this->assertIsInt($payload);
+        $this->assertIsInt($rename);
+        $this->assertLessThan($payload, $settle, 'the mode must be settled before any payload byte is written');
+        $this->assertLessThan($rename, $payload, 'the rename publishes bytes written after the settle');
+
+        // The banned shapes: a raw chmod still loose inside write(), and a
+        // re-permissioning of the PUBLISHED path after the rename.
+        $this->assertStringNotContainsString('chmod($tmp', $write, 'write() must route every chmod through setTempMode');
+        $this->assertStringNotContainsString('chmod($target', $write);
+        $this->assertStringNotContainsString('chmod($this->path', $write);
+        $this->assertStringContainsString('@chmod($tmp, $mode)', $settler, 'the settler still drives the real syscall');
+    }
+
+    /**
+     * Extract a method's source from a file's text, from its signature to
+     * the first 4-space-indented closing brace (sugar-core
+     * AtomicJsonFileTest idiom, fail-closed).
+     */
+    private static function methodBody(string $src, string $signature): string
+    {
+        $start = strpos($src, $signature);
+        if ($start === false) {
+            self::fail("ConfigFile no longer declares {$signature}() — update this pin, do not delete it.");
+        }
+
+        $end = strpos($src, "\n    }\n", $start);
+        if ($end === false) {
+            self::fail("Could not find the end of {$signature}().");
+        }
+
+        return substr($src, $start, $end - $start);
+    }
+
     public function testWriteCreatesNewDirectoryPrivate(): void
     {
         $path = $this->dir . '/fresh/candy-top/config.conf';
