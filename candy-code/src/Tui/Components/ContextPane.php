@@ -302,7 +302,22 @@ final class ContextPane
      */
     public static function layout(App $a, int $width, int $rows): array
     {
-        return self::layoutModel(self::model($a), $a->theme(), $width, $rows);
+        return self::prepare($a, $width)($rows);
+    }
+
+    /**
+     * {@see model()}, read once, and a painter that lays it out at any size
+     * exactly as {@see layout()} would — a stacked side measures and then
+     * paints each pane, and both paints share the one read.
+     *
+     * @return \Closure(int): array{0: string, 1: list<?string>}
+     */
+    public static function prepare(App $a, int $width): \Closure
+    {
+        $model = self::model($a);
+        $theme = $a->theme();
+
+        return static fn (int $rows): array => self::layoutModel($model, $theme, $width, $rows);
     }
 
     /**

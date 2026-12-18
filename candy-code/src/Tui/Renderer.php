@@ -2864,8 +2864,10 @@ final class Renderer
      *
      * The total never exceeds the shares' total, so the side keeps the exact
      * height the dock gave it. A pane whose natural height fits is painted
-     * once (the measurement IS its paint); only a pane that grew or shrank
-     * from the measured height is painted again, at its final size.
+     * once (the measurement IS its paint); only a pane cut short of its
+     * measured height is painted again, at its final size. Each pane reads
+     * its data once for both paints ({@see panePainter()}): for the panes
+     * that walk the transcript or the runs, that read is the cost.
      *
      * @param list<Pane> $panes
      * @param list<int>  $shares
@@ -2875,10 +2877,12 @@ final class Renderer
     private static function fitStack(App $a, array $panes, int $width, array $shares): array
     {
         $budget = max(1, array_sum($shares));
+        $painters = [];
         $measured = [];
         $demand = [];
         foreach ($panes as $i => $pane) {
-            $measured[$i] = self::renderPane($a, $pane, $width, $budget);
+            $painters[$i] = self::panePainter($a, $pane, $width, $budget);
+            $measured[$i] = $painters[$i]($budget);
             $demand[$i] = min($budget, self::lineCount($measured[$i]));
         }
 
@@ -2922,7 +2926,7 @@ final class Renderer
         foreach ($panes as $i => $pane) {
             $blocks[] = $alloc[$i] >= $demand[$i]
                 ? $measured[$i]
-                : self::renderPane($a, $pane, $width, $alloc[$i]);
+                : $painters[$i]($alloc[$i]);
         }
 
         return $blocks;
@@ -3022,6 +3026,34 @@ final class Renderer
         self::$paneBlockRows[$pane->value] = self::lineCount($layout[0]);
 
         return $layout[0];
+    }
+
+    /**
+     * {@see renderPane()} at any height up to $maxRows, for a pane painted
+     * more than once in a frame: the panes whose data read is costly — the
+     * transcript walk of Tools, the runs of Agents, the measurement of
+     * Context — read it here once, and each paint only lays it out. The
+     * other panes read little and paint afresh.
+     *
+     * @return \Closure(int): string
+     */
+    private static function panePainter(App $a, Pane $pane, int $width, int $maxRows): \Closure
+    {
+        $layout = match ($pane) {
+            Pane::Tools => ToolsPane::prepare($a, $width, $maxRows),
+            Pane::Agents => AgentsPane::prepare($a, $width),
+            Pane::Context => ContextPane::prepare($a, $width),
+            default => null,
+        };
+        if ($layout === null) {
+            return static fn (int $rows): string => self::renderPane($a, $pane, $width, $rows);
+        }
+
+        return static function (int $rows) use ($pane, $layout): string {
+            unset(self::$paneRowKeys[$pane->value], self::$paneScrollMax[$pane->value], self::$paneBlockRows[$pane->value]);
+
+            return self::keyed($pane, $layout($rows));
+        };
     }
 
     /**

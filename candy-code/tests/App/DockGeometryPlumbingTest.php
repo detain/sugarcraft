@@ -9,6 +9,7 @@ use SugarCraft\Core\Util\Ansi;
 use SugarCraft\Code\App\App;
 use SugarCraft\Code\Chat;
 use SugarCraft\Code\Providers\ProviderInterface;
+use SugarCraft\Code\Tui\Components\ToolsPane;
 use SugarCraft\Code\Tui\Pane;
 use SugarCraft\Code\Tui\Renderer as TuiRenderer;
 use SugarCraft\Constraints\Dock\DockLayout;
@@ -180,6 +181,50 @@ final class DockGeometryPlumbingTest extends TestCase
         self::assertSame(48, count($lines), 'the side keeps exactly the height the dock gave it');
         self::assertSame(5, count($lines) - $agentsTop, 'the agents pane is as tall as its 3 runs need, plus its border');
         self::assertGreaterThan(24, $agentsTop, 'the tools pane took the rows the agents pane did not need');
+    }
+
+    /**
+     * The overflowing pane of a stack is measured at the stack's height and
+     * painted again at its share, and both paints read the one walk of the
+     * transcript — the walk is the pane's cost, and it ran twice a frame.
+     * That the two paints match a lone paint at each height is pinned by
+     * PaneDataWiringTest::testToolsPanePrepareMatchesLayoutAtEveryHeight().
+     */
+    public function testAStackedPaneCutShortWalksTheTranscriptOnce(): void
+    {
+        $manager = new \SugarCraft\Code\Agents\AgentManager($this->provider, new \SugarCraft\Code\Skills\SkillRegistry());
+        $manager->register(\SugarCraft\Code\Tests\Support\RosterAgent::named('reviewer')->withActive(false));
+        for ($i = 0; $i < 30; $i++) {
+            $manager->projectRemoteSubAgent(new \SugarCraft\Code\Events\SubAgentActivity('started', 'r' . $i, 'reviewer', 'Audit ' . $i, 1, ''));
+        }
+        $history = [];
+        for ($i = 0; $i < 60; $i++) {
+            $history[] = \SugarCraft\Code\Message::assistant('x')->withToolResults([\SugarCraft\Code\ToolResult::ok('Read', 'x', 'c' . $i)]);
+        }
+        $dock = DockLayout::new('chat')->withSlotAdded(Side::Right, 'tools')->withSlotAdded(Side::Right, 'agents');
+        $app = $this->app()->withDock($dock)->withPane(Pane::Chat)->withChat(new Chat($history, agentManager: $manager));
+
+        $walks = 0;
+        ToolsPane::observeWalksForTesting(function () use (&$walks): void {
+            $walks++;
+        });
+        try {
+            [$block] = self::invoke('renderSide', $app, Side::Right, 160, 48);
+        } finally {
+            ToolsPane::observeWalksForTesting(null);
+        }
+
+        $lines = explode("\n", $block);
+        $toolsRows = 0;
+        foreach ($lines as $n => $line) {
+            if (str_contains(Ansi::strip($line), ' agents ')) {
+                $toolsRows = $n - 1;
+                break;
+            }
+        }
+        self::assertGreaterThan(2, $toolsRows);
+        self::assertLessThan(47, $toolsRows, 'both panes overflow, so Tools is cut short of the stack');
+        self::assertSame(1, $walks, 'measured and painted from one walk');
     }
 
     private function app(): App

@@ -418,6 +418,46 @@ final class PaneDataWiringTest extends TestCase
     }
 
     /**
+     * A stacked side measures each pane at the whole stack's height and
+     * paints it again at its share. {@see ToolsPane::prepare()} walks once
+     * for both, so its paint at every height up to the measured one must be
+     * the pane {@see ToolsPane::layout()} paints at that height — across a
+     * scroll offset, a run's calls tied with and interleaved among the
+     * session's, out-of-order timestamps, pending and expanded rows.
+     *
+     * @testdox ToolsPane::prepare() paints every height exactly as layout() does
+     */
+    public function testToolsPanePrepareMatchesLayoutAtEveryHeight(): void
+    {
+        $history = [];
+        for ($i = 0; $i < 30; $i++) {
+            // Mostly rising, with a few calls stamped out of order.
+            $at = 1_000 + $i * 2 + ($i % 7 === 0 ? 9 : 0);
+            $history[] = Message::assistant('x', $at)->withToolResults([
+                ToolResult::ok('Read', "line one\nline two", 'c' . $i)->withDescription('Read(path: "f' . $i . '")'),
+            ]);
+        }
+        $history[] = Message::toolRunning(new ToolCall('Bash', ['command' => 'ls'], 'p1'), 1_070);
+        $manager = new \SugarCraft\Code\Agents\AgentManager($this->provider, new SkillRegistry());
+        $manager->register(\SugarCraft\Code\Tests\Support\RosterAgent::named('reviewer')->withActive(false));
+        $calls = [];
+        for ($j = 0; $j < 12; $j++) {
+            $calls[] = ['id' => 'd' . $j, 'label' => 'Grep(' . $j . ')', 'state' => 'ok', 'at' => 1_000 + $j * 5];
+        }
+        $manager->projectRemoteSubAgent(new \SugarCraft\Code\Events\SubAgentActivity('started', 'r1', 'reviewer', 'Audit', 1, '', calls: $calls));
+        $chat = (new Chat($history, agentManager: $manager))->toggleToolOutput('c27')->toggleToolOutput('c3');
+        $base = App::new($this->provider, 'test-model')->withPane(Pane::Tools)->withChat($chat);
+
+        foreach ([0, 3, 50] as $scroll) {
+            $app = $base->withPaneScroll(ToolsPane::SCROLL_ID, $scroll);
+            $paint = ToolsPane::prepare($app, 40, 30);
+            for ($rows = 1; $rows <= 34; $rows++) {
+                $this->assertSame(ToolsPane::layout($app, 40, $rows), $paint($rows), "scroll {$scroll}, {$rows} rows");
+            }
+        }
+    }
+
+    /**
      * A finished call's label and its expanded detail are flattened once per
      * result and width: the pane paints the same rows every frame, and a
      * hostile value costs {@see PaneLabel::head()} its whole bound each time.

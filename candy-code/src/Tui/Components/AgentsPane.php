@@ -59,8 +59,34 @@ final class AgentsPane
      */
     public static function layout(App $a, int $width, int $rows): array
     {
-        $theme = $a->theme();
+        return self::prepare($a, $width)($rows);
+    }
+
+    /**
+     * The pane's entries, read once, and a painter that lays them out at any
+     * size exactly as {@see layout()} would: a stacked side measures each
+     * pane at the whole stack's height and paints it again at its share, and
+     * reading the runs is the half worth sharing. The width is fixed per
+     * prepare; each paint picks its height.
+     *
+     * @return \Closure(int): array{0: string, 1: list<?string>, 2: int}
+     */
+    public static function prepare(App $a, int $width): \Closure
+    {
         $entries = AgentDashboardPane::entries($a);
+
+        return static fn (int $rows): array => self::paint($a, $entries, $width, $rows);
+    }
+
+    /**
+     * {@see layout()} over entries already read.
+     *
+     * @param list<\SugarCraft\Code\Tui\AgentOutputState> $entries
+     * @return array{0: string, 1: list<?string>, 2: int}
+     */
+    private static function paint(App $a, array $entries, int $width, int $rows): array
+    {
+        $theme = $a->theme();
         $muted = Style::new()->foreground($theme->shellMuted);
         $keys = [];
         $maxOffset = max(0, count($entries) - 1);

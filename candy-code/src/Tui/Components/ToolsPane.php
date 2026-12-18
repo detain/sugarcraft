@@ -80,6 +80,9 @@ final class ToolsPane
     /** Test seam — fired once per real output scan, never on a memo hit. */
     private static ?\Closure $scanObserver = null;
 
+    /** Test seam — fired once per walk of the transcript for the pane's rows ({@see prepare()}). */
+    private static ?\Closure $walkObserver = null;
+
     public static function render(App $a, int $width, int $rows): string
     {
         return self::layout($a, $width, $rows)[0];
@@ -99,23 +102,89 @@ final class ToolsPane
      */
     public static function layout(App $a, int $width, int $rows): array
     {
+        return self::prepare($a, $width, $rows)($rows);
+    }
+
+    /**
+     * The pane's walk for every height up to $maxRows, done once, and a
+     * painter that lays the pane out at any of those heights exactly as
+     * {@see layout()} would. A stacked side measures each pane at the whole
+     * stack's height and paints it again at its share
+     * ({@see \SugarCraft\Code\Tui\Renderer}'s `fitStack()`): the walk over
+     * the transcript is the costly half, so both paints share one.
+     *
+     * Exact because each list the walk builds is a prefix of the same list
+     * built for a taller pane — the session's calls stop at the budget,
+     * newest first, and a run's calls are sorted before they are cut — and
+     * the merge runs per paint, over the prefixes that height would have
+     * fetched. A paint taller than $maxRows walks afresh.
+     *
+     * @return \Closure(int): array{0: string, 1: list<?string>, 2: int}
+     */
+    public static function prepare(App $a, int $width, int $maxRows): \Closure
+    {
         $theme = $a->theme();
-        $budget = max(1, $rows - self::CHROME_ROWS);
         // Style::width() is the CONTENT width — the border and padding paint
         // outside it — so the whole request is text budget.
         $inner = max(1, $width);
-        $offset = $a->paneScroll(self::SCROLL_ID);
+        $wanted = $a->paneScroll(self::SCROLL_ID);
         // One entry past the window is fetched so the wheel knows there is
         // more below; the walk stays bounded by what is on screen.
-        $entries = self::recentCalls($a, $budget + $offset + 1, $theme, $inner);
-        $maxOffset = max(0, count($entries) - 1);
-        $offset = min($offset, $maxOffset);
-        $entries = array_slice($entries, $offset);
+        $fetch = max(1, $maxRows - self::CHROME_ROWS) + $wanted + 1;
+        if (self::$walkObserver !== null) {
+            (self::$walkObserver)();
+        }
+        $own = self::sessionCalls($a, $fetch, $theme, $inner);
+        $delegated = self::delegatedCalls($a, $fetch, $theme, $inner);
         $expanded = $a->chat?->expanded() ?? [];
-        $muted = Style::new()->foreground($theme->shellMuted);
         // The shell's settled row cursor (W7-B) — empty while none is settled.
         // Inside a paint the App answers this from the frame's own read.
         $focusKeys = $a->focusedToolRowKeys();
+
+        return static function (int $rows) use ($a, $width, $maxRows, $theme, $inner, $wanted, $own, $delegated, $expanded, $focusKeys): array {
+            if ($rows > $maxRows) {
+                return self::prepare($a, $width, $rows)($rows);
+            }
+            $budget = max(1, $rows - self::CHROME_ROWS);
+            $take = $budget + $wanted + 1;
+
+            return self::paint(
+                $a,
+                $width,
+                $theme,
+                $inner,
+                $budget,
+                $wanted,
+                self::mergeCalls(array_slice($own, 0, $take), array_slice($delegated, 0, $take), $take),
+                $expanded,
+                $focusKeys,
+            );
+        };
+    }
+
+    /**
+     * {@see layout()}'s paint, over the entries a walk for this height found.
+     *
+     * @param list<array{0: string, 1: \SugarCraft\Core\Util\Color, 2: ?string, 3: \Closure(int): list<string>}> $entries
+     * @param array<string, bool> $expanded
+     * @param list<string> $focusKeys
+     * @return array{0: string, 1: list<?string>, 2: int}
+     */
+    private static function paint(
+        App $a,
+        int $width,
+        Theme $theme,
+        int $inner,
+        int $budget,
+        int $offset,
+        array $entries,
+        array $expanded,
+        array $focusKeys,
+    ): array {
+        $maxOffset = max(0, count($entries) - 1);
+        $offset = min($offset, $maxOffset);
+        $entries = array_slice($entries, $offset);
+        $muted = Style::new()->foreground($theme->shellMuted);
 
         $lines = [];
         $keys = [];
@@ -315,8 +384,23 @@ final class ToolsPane
      */
     private static function recentCalls(App $a, int $budget, Theme $theme, int $cells): array
     {
-        $own = self::sessionCalls($a, $budget, $theme, $cells);
-        $delegated = self::delegatedCalls($a, $budget, $theme, $cells);
+        return self::mergeCalls(
+            self::sessionCalls($a, $budget, $theme, $cells),
+            self::delegatedCalls($a, $budget, $theme, $cells),
+            $budget,
+        );
+    }
+
+    /**
+     * The newest $budget of the session's calls and its runs' calls, as one
+     * list — see {@see recentCalls()}.
+     *
+     * @param list<array{0: string, 1: \SugarCraft\Core\Util\Color, 2: int, 3: int, 4: ?string, 5: \Closure(int): list<string>}> $own
+     * @param list<array{0: string, 1: \SugarCraft\Core\Util\Color, 2: int, 3: int, 4: ?string, 5: \Closure(int): list<string>}> $delegated
+     * @return list<array{0: string, 1: \SugarCraft\Core\Util\Color, 2: ?string, 3: \Closure(int): list<string>}>
+     */
+    private static function mergeCalls(array $own, array $delegated, int $budget): array
+    {
         if ($delegated === []) {
             return array_map(static fn (array $e): array => [$e[0], $e[1], $e[4], $e[5]], $own);
         }
@@ -353,6 +437,16 @@ final class ToolsPane
     public static function observeOutputScansForTesting(?\Closure $observer): void
     {
         self::$scanObserver = $observer;
+    }
+
+    /**
+     * Test seam: arm (or disarm with null) an observer fired once per walk
+     * {@see prepare()} makes for the pane's rows — a stacked pane measured
+     * and painted at its share walks once.
+     */
+    public static function observeWalksForTesting(?\Closure $observer): void
+    {
+        self::$walkObserver = $observer;
     }
 
     /**
