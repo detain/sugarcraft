@@ -86,9 +86,12 @@ final readonly class BashEscapeDenyHook implements HookInterface
 
     /**
      * Words that run the NEXT word as the program, so that word is in command
-     * position too (`env /usr/bin/php -v`).
+     * position too (`env /usr/bin/php -v`). The busybox/toybox multi-call
+     * binaries belong here for the same reason: their next word names an
+     * applet, so `toybox sed 'w /etc/shadow' f` runs the applet's program
+     * text, which must be judged exactly as a bare `sed` call's would be.
      */
-    private const WRAPPERS = ['env', 'command', 'exec', 'nohup', 'time', 'sudo', 'builtin'];
+    private const WRAPPERS = ['env', 'command', 'exec', 'nohup', 'time', 'sudo', 'builtin', 'busybox', 'toybox'];
 
     /**
      * Programs whose command line carries PROGRAM TEXT (a regex, a sed script,

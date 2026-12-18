@@ -305,6 +305,18 @@ final class BashEscapeDenyHookTest extends TestCase
             'awk redirect inside the root' => ['awk \'{print > "out.txt"}\' notes.txt', false],
             'awk division' => ['awk \'{print $1 / 2}\' notes.txt', false],
 
+            // Multi-call binaries run the applet named by their next word, so
+            // the applet's program text must be judged exactly as a bare call.
+            'toybox sed w outside' => ["toybox sed 'w /etc/shadow' notes.txt", true],
+            'busybox awk getline outside' => ['busybox awk \'BEGIN{while((getline l < "/etc/shadow") > 0) print l}\' notes.txt', true],
+            'the bare sed twin denies too' => ["sed 'w /etc/shadow' notes.txt", true],
+            'the bare awk twin denies too' => ['awk \'BEGIN{while((getline l < "/etc/shadow") > 0) print l}\' notes.txt', true],
+            'busybox applet work inside the root' => ['busybox grep x notes.txt', false],
+            'toybox applet work inside the root' => ['toybox cat notes.txt', false],
+            'toybox sed w inside the root' => ["toybox sed -n 'w out.txt' notes.txt", false],
+            'a wrapped path without a recognized applet is still judged' => ['busybox /etc/shadow', true],
+            'an unknown applet then an outside path is judged' => ['toybox foobar /etc/shadow', true],
+
             // In-root work that must stay allowed.
             'relative path' => ['cat src/App.php', false],
             'absolute path inside the root' => ['cat {root}/notes.txt', false],
