@@ -1611,10 +1611,16 @@ final class WorkflowEngine implements WorkflowEngineInterface
 
         $runId = $this->claimPlanRunId($planYaml, $context);
         WorkflowRunLease::acquire(\dirname($this->planFilePath($runId)), $runId);
-        $this->prunePlanRuns($runId);
-        $this->runStartedSink?->__invoke($runId);
+        // Released on every way out, a throw before the run included, so a
+        // failed start never leaves this process holding the run.
+        try {
+            $this->prunePlanRuns($runId);
+            $this->runStartedSink?->__invoke($runId);
 
-        return $this->underBudget($budgetTokens, fn (): WorkflowResult => $this->runPlanFrom($runId, $workflow, $context, 0, [], $cancellation));
+            return $this->underBudget($budgetTokens, fn (): WorkflowResult => $this->runPlanFrom($runId, $workflow, $context, 0, [], $cancellation));
+        } finally {
+            WorkflowRunLease::release(\dirname($this->planFilePath($runId)), $runId);
+        }
     }
 
     /**
@@ -1651,8 +1657,8 @@ final class WorkflowEngine implements WorkflowEngineInterface
         if ($budgetTokens !== null && $budgetTokens < 1) {
             throw new \InvalidArgumentException("a workflow token budget must be at least 1, got {$budgetTokens}");
         }
-        if (!str_starts_with($runId, self::PLAN_RUN_PREFIX) || str_contains($runId, '/') || str_contains($runId, '..') || str_contains($runId, "\0")) {
-            throw new WorkflowNotRunningException("'{$runId}' is not a Workflow-tool run ID (they read plan-<8 hex>-<n>); nothing was dispatched");
+        if (!WorkflowRunId::isValid($runId)) {
+            throw new WorkflowNotRunningException("'" . WorkflowRunId::printable($runId) . "' is not a Workflow-tool run ID (they read plan-<8 hex>-<n>); nothing was dispatched");
         }
 
         $planFile = $this->planFilePath($runId);
@@ -1676,30 +1682,39 @@ final class WorkflowEngine implements WorkflowEngineInterface
         // no record until its first stage settles, and the lease is what
         // refuses a second driver in that window.
         WorkflowRunLease::acquire(\dirname($planFile), $runId);
+        // Released on every way out: a plan that no longer parses or a
+        // reserved key must not leave this process holding the run.
+        try {
+            // This resume is the newest word on the run: an edit staged for a
+            // daemon that never took it must not run after it.
+            WorkflowResumeRequest::discard(\dirname($planFile), $runId);
 
-        if ($workflow === null) {
-            $planYaml = $stored['plan'];
-            $workflow = $this->registry->fromYamlString($planYaml, self::PLAN_SOURCE);
+            if ($workflow === null) {
+                $planYaml = $stored['plan'];
+                $workflow = $this->registry->fromYamlString($planYaml, self::PLAN_SOURCE);
+            }
+            $planYaml ??= $stored['plan'];
+            $storedContext = is_array($stored['context'] ?? null) ? $stored['context'] : [];
+            $context ??= $storedContext;
+            self::refuseReservedContextKeys($context);
+
+            $sameContext = self::canonicalJson($context) === self::canonicalJson($storedContext);
+            [$carry, $prior] = $data === null || !$sameContext ? [0, []] : $this->planPrefix($workflow, $data);
+            $runContext = $carry > 0 || isset($prior['loopRound']) || isset($prior['mapProgress'])
+                ? [...self::withSanitizedResults(is_array($data['context'] ?? null) ? $data['context'] : []), ...$context]
+                : $context;
+
+            $this->storePlan($runId, $planYaml, $context);
+            $this->planRuns[$runId] = true;
+            $this->runStartedSink?->__invoke($runId);
+
+            return $this->underBudget(
+                $budgetTokens,
+                fn (): WorkflowResult => $this->runPlanFrom($runId, $workflow, $runContext, $carry, $prior, $cancellation),
+            )->withStagesCarried($carry);
+        } finally {
+            WorkflowRunLease::release(\dirname($planFile), $runId);
         }
-        $planYaml ??= $stored['plan'];
-        $storedContext = is_array($stored['context'] ?? null) ? $stored['context'] : [];
-        $context ??= $storedContext;
-        self::refuseReservedContextKeys($context);
-
-        $sameContext = self::canonicalJson($context) === self::canonicalJson($storedContext);
-        [$carry, $prior] = $data === null || !$sameContext ? [0, []] : $this->planPrefix($workflow, $data);
-        $runContext = $carry > 0 || isset($prior['loopRound']) || isset($prior['mapProgress'])
-            ? [...self::withSanitizedResults(is_array($data['context'] ?? null) ? $data['context'] : []), ...$context]
-            : $context;
-
-        $this->storePlan($runId, $planYaml, $context);
-        $this->planRuns[$runId] = true;
-        $this->runStartedSink?->__invoke($runId);
-
-        return $this->underBudget(
-            $budgetTokens,
-            fn (): WorkflowResult => $this->runPlanFrom($runId, $workflow, $runContext, $carry, $prior, $cancellation),
-        )->withStagesCarried($carry);
     }
 
     /**

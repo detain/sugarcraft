@@ -13,8 +13,10 @@ use SugarCraft\Code\Agents\SubAgent;
 use SugarCraft\Code\Background\BackgroundSupervisor;
 use SugarCraft\Code\Providers\CompleteRequest;
 use SugarCraft\Code\Workflows\WorkflowEngine;
+use SugarCraft\Code\Workflows\WorkflowLoadException;
 use SugarCraft\Code\Workflows\WorkflowNotRunningException;
 use SugarCraft\Code\Workflows\WorkflowRegistry;
+use SugarCraft\Code\Workflows\WorkflowResumeRequest;
 use SugarCraft\Code\Workflows\WorkflowRunLease;
 
 /**
@@ -101,6 +103,72 @@ final class WorkflowRunLeaseTest extends TestCase
         self::assertTrue($result->isSuccess());
         self::assertSame((int) getmypid(), $this->leaseSeen[0]['pid'] ?? null, 'the running stage saw this process hold the lease');
         self::assertFileDoesNotExist(WorkflowRunLease::pathFor($this->runningDir(), $result->workflowId), 'released at the end');
+    }
+
+    /**
+     * A resume that throws after it took the lease — a stored plan that no
+     * longer parses, a reserved context key — gives the lease back, so this
+     * process does not hold the run for the rest of its life.
+     */
+    public function testAResumeThatThrowsGivesTheLeaseBack(): void
+    {
+        $engine = $this->engine();
+        $runId = $engine->claimPlanRun(self::LEASE_PLAN);
+        $lease = WorkflowRunLease::pathFor($this->runningDir(), $runId);
+
+        try {
+            $engine->resumePlan($runId, null, null, ['@bad' => 1]);
+            self::fail('a reserved key was accepted');
+        } catch (\InvalidArgumentException) {
+        }
+        self::assertFileDoesNotExist($lease, 'a refused context leaves no lease');
+
+        $planFile = $this->runningDir() . '/' . $runId . '.plan';
+        $stored = json_decode((string) file_get_contents($planFile), true);
+        $stored['plan'] = "name: lease\nstages: [[[ not yaml";
+        file_put_contents($planFile, (string) json_encode($stored));
+        try {
+            $engine->resumePlan($runId);
+            self::fail('an unparsable plan was resumed');
+        } catch (WorkflowLoadException) {
+        }
+        self::assertFileDoesNotExist($lease, 'an unparsable plan leaves no lease');
+        self::assertNull(WorkflowRunLease::liveHolder($this->runningDir(), $runId, true));
+        self::assertSame([], $this->prompts);
+    }
+
+    public function testARunThatThrowsBeforeItsFirstStageGivesTheLeaseBack(): void
+    {
+        $engine = $this->engine();
+        $engine->setRunStartedSink(static function (string $runId): void {
+            throw new \RuntimeException('sink failed for ' . $runId);
+        });
+
+        try {
+            $engine->runPlan($this->registry->fromYamlString(self::LEASE_PLAN), self::LEASE_PLAN);
+            self::fail('the sink did not throw');
+        } catch (\RuntimeException $e) {
+            $runId = substr($e->getMessage(), \strlen('sink failed for '));
+        }
+        self::assertFileDoesNotExist(WorkflowRunLease::pathFor($this->runningDir(), $runId));
+    }
+
+    /**
+     * An edit staged for a daemon that never took it (it failed to boot, or
+     * was stopped first) is discarded by a newer resume here, so it can never
+     * run later in place of what this resume ran.
+     */
+    public function testAResumeDiscardsAnEditStagedForADaemonThatNeverTookIt(): void
+    {
+        $engine = $this->engine();
+        $runId = $engine->claimPlanRun(self::LEASE_PLAN);
+        WorkflowResumeRequest::write($this->runningDir(), $runId, "name: lease\nstages:\n  - name: a\n    prompt: stale edit\n", null);
+
+        $result = $engine->resumePlan($runId);
+
+        self::assertTrue($result->isSuccess());
+        self::assertSame(['do a'], $this->prompts);
+        self::assertFileDoesNotExist(WorkflowResumeRequest::pathFor($this->runningDir(), $runId), 'the stale edit cannot run later');
     }
 
     private function foreignLease(string $runId, bool $live): void

@@ -16,6 +16,7 @@ use SugarCraft\Code\Tools\BuiltIn\WorkflowTool;
 use SugarCraft\Code\Workflows\WorkflowBackgroundLaunch;
 use SugarCraft\Code\Workflows\WorkflowEngine;
 use SugarCraft\Code\Workflows\WorkflowRegistry;
+use SugarCraft\Code\Workflows\WorkflowRunId;
 
 /**
  * `/workflow pause|resume <runId>` for runs the session daemon executes.
@@ -69,7 +70,7 @@ final class WorkflowDaemonControl
     {
         $supervisor = $context->backgroundSupervisor;
         $backend = $context->backend;
-        if ($supervisor === null || !$backend instanceof EngineBackend || !str_starts_with($runId, WorkflowEngine::PLAN_RUN_PREFIX)) {
+        if ($supervisor === null || !$backend instanceof EngineBackend || !WorkflowRunId::isValid($runId)) {
             return null;
         }
         $recordDirectory = $context->workflowEngine instanceof WorkflowEngine

@@ -565,15 +565,17 @@ final readonly class WorkflowTool implements Tool, BuildsFromCatalog, DelegatesT
             if ($why === null) {
                 $recordDirectory = $workflows->runRecordDirectory();
                 $launch = new WorkflowBackgroundLaunch($this->backgroundSupervisor, $this->backgroundDirectory, $this->backgroundSpawner);
+                $resumeToken = null;
                 if ($resumeFrom !== null) {
                     $refusal = $launch->resumeRefusal($recordDirectory, $resumeFrom);
                     if ($refusal !== null) {
                         return new ToolResult($toolCallId, 'Error: the plan was not resumed: ' . $refusal, true);
                     }
                     // The edit the caller sent is the edit that runs: the
-                    // daemon takes this request before it resumes.
+                    // daemon spawned with this token takes this request
+                    // before it resumes, and no other daemon ever does.
                     if (!$idOnlyResume || $contextGiven) {
-                        WorkflowResumeRequest::write($recordDirectory, $resumeFrom, $idOnlyResume ? null : (string) $plan, $contextGiven ? $context : null);
+                        $resumeToken = WorkflowResumeRequest::write($recordDirectory, $resumeFrom, $idOnlyResume ? null : (string) $plan, $contextGiven ? $context : null);
                     }
                 }
                 $runId = $resumeFrom ?? $workflows->claimPlanRun((string) $plan, $context);
@@ -585,10 +587,11 @@ final readonly class WorkflowTool implements Tool, BuildsFromCatalog, DelegatesT
                         $registry->workflowsPath(),
                         $recordDirectory,
                         $budget,
+                        $resumeToken,
                     );
                 } catch (\Throwable $e) {
                     if ($resumeFrom !== null) {
-                        WorkflowResumeRequest::take($recordDirectory, $resumeFrom);
+                        WorkflowResumeRequest::discard($recordDirectory, $resumeFrom);
                     }
 
                     return new ToolResult($toolCallId, sprintf(
@@ -645,6 +648,17 @@ final readonly class WorkflowTool implements Tool, BuildsFromCatalog, DelegatesT
                 Log::raw($line);
             });
             $narration->started();
+        }
+
+        // A daemon this session spawned for the run may not have taken the
+        // lease yet; refuse here rather than race it for the run.
+        $refusal = $resumeFrom === null || $this->backgroundSupervisor === null
+            ? null
+            : (new WorkflowBackgroundLaunch($this->backgroundSupervisor))->resumeRefusal($workflows->runRecordDirectory(), $resumeFrom);
+        if ($refusal !== null) {
+            $narration?->finished(SubAgentActivity::OUTCOME_FAILED, $refusal);
+
+            return new ToolResult($toolCallId, 'Error: the plan was not resumed: ' . $refusal, true);
         }
 
         try {

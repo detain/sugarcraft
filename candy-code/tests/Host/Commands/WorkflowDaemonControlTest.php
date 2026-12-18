@@ -16,6 +16,7 @@ use SugarCraft\Code\Host\Commands\CommandContext;
 use SugarCraft\Code\Host\Commands\CommandEffectKind;
 use SugarCraft\Code\Host\Commands\CommandResult;
 use SugarCraft\Code\Host\Commands\WorkflowCommand;
+use SugarCraft\Code\Host\Commands\WorkflowDaemonControl;
 use SugarCraft\Code\Lang;
 use SugarCraft\Code\Tests\Support\HomeSandboxTrait;
 use SugarCraft\Code\Tests\Support\ScriptedProvider;
@@ -131,6 +132,23 @@ final class WorkflowDaemonControlTest extends TestCase
         $result = (new WorkflowCommand())->run($this->context(new BackgroundSupervisor(tempRoot: $this->dir), [self::probe('Bash')]), '/workflow resume ' . $runId);
 
         self::assertSame(CommandEffectKind::OccupyTurn, $result->effects[0]->kind ?? null, 'it resumes here, where a question can be asked');
+    }
+
+    /**
+     * The control answers null — the command keeps its in-process path — for
+     * what is not a daemon's business: no run id to pause, or a resume id
+     * that is not a plan run's (one that climbs out of the record directory
+     * among them, which never reaches a daemon spawn).
+     */
+    public function testTheControlLeavesWhatIsNotADaemonRunToTheCommand(): void
+    {
+        $context = $this->context(new BackgroundSupervisor(tempRoot: $this->dir));
+        $registry = new WorkflowRegistry($this->workflows);
+
+        self::assertNull(WorkflowDaemonControl::pause($context, '/workflow pause', ''));
+        self::assertNull(WorkflowDaemonControl::resume($context, '/workflow resume x', 'plan-00000001-1/../../evil', $registry));
+        self::assertNull(WorkflowDaemonControl::resume($context, '/workflow resume x', 'deploy-1', $registry));
+        self::assertInstanceOf(CommandResult::class, WorkflowDaemonControl::resume($context, '/workflow resume x', $this->claim(), $registry));
     }
 
     private function claim(): string

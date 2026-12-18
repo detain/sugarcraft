@@ -4,13 +4,17 @@ declare(strict_types=1);
 
 namespace SugarCraft\Code\Workflows;
 
+use SugarCraft\Code\Agents\Live\SubAgentTranscriptLog;
+
 /**
  * The small files a plan run keeps beside its record and stored plan: its
  * driver lease ({@see WorkflowRunLease}), its progress journal and the one
  * rotated generation of it ({@see WorkflowProgressJournal}), a background
  * run's full report ({@see REPORT_SUFFIX}) and a staged resume
- * ({@see WorkflowResumeRequest}). One list, so the retention prune removes
- * exactly what the run wrote and nothing else.
+ * ({@see WorkflowResumeRequest}) — and its stage agents' transcripts, kept
+ * under the sub-agents root in a directory named for the run. One list, so
+ * the retention prune removes exactly what the run wrote and nothing else,
+ * and the transcripts last exactly as long as the record they explain.
  */
 final class WorkflowRunSidecars
 {
@@ -26,20 +30,54 @@ final class WorkflowRunSidecars
         return rtrim($recordDirectory, '/') . '/' . $runId . self::REPORT_SUFFIX;
     }
 
-    /** Remove every sidecar of $runId under $recordDirectory. */
-    public static function remove(string $recordDirectory, string $runId): void
+    /**
+     * Remove every sidecar of $runId under $recordDirectory, and its
+     * transcripts under $transcriptRoot (null is the default sub-agents root).
+     */
+    public static function remove(string $recordDirectory, string $runId, ?string $transcriptRoot = null): void
     {
-        $journal = WorkflowProgressJournal::pathFor($recordDirectory, $runId);
+        // Built here, not through each owner's pathFor(): the prune passes
+        // whatever `plan-*.plan` names it found, and must clear those too.
+        $journal = rtrim($recordDirectory, '/') . '/' . $runId . WorkflowProgressJournal::SUFFIX;
         foreach ([
             WorkflowRunLease::pathFor($recordDirectory, $runId),
             $journal,
             $journal . '.1',
+            $journal . WorkflowProgressJournal::LOCK_SUFFIX,
             self::reportPath($recordDirectory, $runId),
-            WorkflowResumeRequest::pathFor($recordDirectory, $runId),
+            rtrim($recordDirectory, '/') . '/' . $runId . WorkflowResumeRequest::SUFFIX,
         ] as $file) {
             if (is_file($file) || is_link($file)) {
                 @unlink($file);
             }
         }
+        self::removeTranscripts($runId, $transcriptRoot ?? SubAgentTranscriptLog::defaultRoot());
+    }
+
+    /**
+     * The run's transcript directory: one level of `<agentId>.jsonl` files.
+     * A link is unlinked, never followed.
+     */
+    private static function removeTranscripts(string $runId, ?string $root): void
+    {
+        if ($root === null || $root === '' || !WorkflowRunId::isValid($runId)) {
+            return;
+        }
+        $dir = rtrim($root, '/') . '/' . $runId;
+        if (is_link($dir)) {
+            @unlink($dir);
+
+            return;
+        }
+        if (!is_dir($dir)) {
+            return;
+        }
+        foreach (scandir($dir) ?: [] as $entry) {
+            $path = $dir . '/' . $entry;
+            if ($entry !== '.' && $entry !== '..' && (is_file($path) || is_link($path))) {
+                @unlink($path);
+            }
+        }
+        @rmdir($dir);
     }
 }

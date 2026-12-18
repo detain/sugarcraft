@@ -178,7 +178,46 @@ final class WorkflowToolBackgroundTest extends TestCase
         self::assertFalse($result->isError(), $result->content());
         self::assertCount(2, $spawned);
         self::assertSame($runId, $spawned[1]['delegation']['workflowRun'], 'the same run resumes');
-        self::assertSame(['plan' => $edited, 'context' => null], WorkflowResumeRequest::take($workflows . '/.running', $runId), 'the daemon will run the edit');
+        $token = $spawned[1]['delegation']['resumeToken'] ?? '';
+        self::assertMatchesRegularExpression('/^[0-9a-f]{32}$/', $token, 'the daemon is told which staged edit is its own');
+        self::assertSame(['plan' => $edited, 'context' => null], WorkflowResumeRequest::take($workflows . '/.running', $runId, $token), 'the daemon will run the edit');
+    }
+
+    /**
+     * A foreground resume of a run a daemon has been handed is refused too —
+     * even before the daemon took the lease — so the two never race for it.
+     */
+    public function testAForegroundResumeIsRefusedWhileTheDaemonHoldsTheRun(): void
+    {
+        $workflows = $this->root();
+        $spawned = [];
+        $supervisor = $this->supervisor();
+        $provider = new ScriptedProvider([new CompleteResponse(content: 'done')]);
+        $tool = $this->daemonTool($provider, $workflows, $spawned, $supervisor);
+        $tool->execute(['plan' => "name: bg\nstages:\n  - name: a\n    prompt: go\n"]);
+        $runId = $spawned[0]['delegation']['workflowRun'];
+        $supervisor->addSession(self::session($spawned[0], BackgroundSessionStatus::Running));
+
+        $result = $tool->execute(['plan' => "name: bg\nstages:\n  - name: a\n    prompt: go\n", 'resumeFrom' => $runId, 'background' => false]);
+
+        self::assertTrue($result->isError());
+        self::assertStringContainsString('the plan was not resumed', $result->content());
+        self::assertStringContainsString('is already running in the background as session sess_20261218120000_0badcafe', $result->content());
+        self::assertSame([], $provider->requests, 'nothing ran in the turn');
+    }
+
+    /** A run this very process is driving is refused up front with that reason, not handed to a daemon that would only be refused. */
+    public function testTheLaunchRefusesARunThisProcessIsDriving(): void
+    {
+        $records = $this->root();
+        file_put_contents($records . '/plan-00000002-1.plan', '{}');
+        WorkflowRunLease::acquire($records, 'plan-00000002-1');
+
+        $refusal = (string) (new WorkflowBackgroundLaunch($this->supervisor()))->resumeRefusal($records, 'plan-00000002-1');
+
+        self::assertStringContainsString("Workflow 'plan-00000002-1' is already running in this session", $refusal);
+        WorkflowRunLease::release($records, 'plan-00000002-1');
+        self::assertNull((new WorkflowBackgroundLaunch($this->supervisor()))->resumeRefusal($records, 'plan-00000002-1'));
     }
 
     public function testAResumeIsRefusedWhileTheDaemonStillRunsIt(): void

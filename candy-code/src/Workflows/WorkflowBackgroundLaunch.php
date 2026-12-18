@@ -56,8 +56,8 @@ final class WorkflowBackgroundLaunch
      */
     public function resumeRefusal(string $recordDirectory, string $runId): ?string
     {
-        if (!str_starts_with($runId, WorkflowEngine::PLAN_RUN_PREFIX) || str_contains($runId, '/') || str_contains($runId, '..') || str_contains($runId, "\0")) {
-            return sprintf("'%s' is not a Workflow-tool run ID (they read plan-<8 hex>-<n>); nothing was dispatched", $runId);
+        if (!WorkflowRunId::isValid($runId)) {
+            return sprintf("'%s' is not a Workflow-tool run ID (they read plan-<8 hex>-<n>); nothing was dispatched", WorkflowRunId::printable($runId));
         }
         if (!is_file(rtrim($recordDirectory, '/') . '/' . $runId . '.plan')) {
             return sprintf("no Workflow-tool run found with ID '%s' (no stored plan under %s); nothing was dispatched", $runId, $recordDirectory);
@@ -71,9 +71,13 @@ final class WorkflowBackgroundLaunch
                 $runId,
             );
         }
-        $holder = WorkflowRunLease::liveHolder($recordDirectory, $runId);
+        // This process counts too: a run it drives in the foreground has
+        // the lease, and a daemon handed the same run would only be refused.
+        $holder = WorkflowRunLease::liveHolder($recordDirectory, $runId, true);
         if ($holder !== null) {
-            return sprintf("Workflow '%s' is running in another process (pid %d); nothing was dispatched", $runId, $holder);
+            return $holder === (int) getmypid()
+                ? sprintf("Workflow '%s' is already running in this session; let it finish, or pause it, then resume", $runId)
+                : sprintf("Workflow '%s' is running in another process (pid %d); nothing was dispatched", $runId, $holder);
         }
 
         return null;
@@ -91,8 +95,9 @@ final class WorkflowBackgroundLaunch
         string $workflowsPath,
         string $recordDirectory,
         ?int $budget = null,
+        ?string $resumeToken = null,
     ): BackgroundSession {
-        $arguments = $this->arguments($runId, $label, $engine, $workflowsPath, $recordDirectory, $budget);
+        $arguments = $this->arguments($runId, $label, $engine, $workflowsPath, $recordDirectory, $budget, $resumeToken);
         $spawner = $this->spawner ?? fn (array $named): BackgroundSession => $this->supervisor->spawnSession(...$named);
 
         return $spawner($arguments);
@@ -101,6 +106,8 @@ final class WorkflowBackgroundLaunch
     /**
      * The named arguments of the spawn {@see launch()} makes — for a caller
      * on the event loop that starts it with `spawnSessionAsync()` instead.
+     * $resumeToken names the {@see WorkflowResumeRequest} this daemon, and
+     * only this daemon, takes.
      *
      * @return array<string, mixed>
      */
@@ -111,6 +118,7 @@ final class WorkflowBackgroundLaunch
         string $workflowsPath,
         string $recordDirectory,
         ?int $budget = null,
+        ?string $resumeToken = null,
     ): array {
         $task = 'Run the stored workflow plan identified by resume id ' . $runId . ' to completion and report its result.';
         $sessionId = $engine->sessionId();
@@ -140,6 +148,7 @@ final class WorkflowBackgroundLaunch
             'delegation' => array_filter([
                 'kind' => 'workflow',
                 'workflowRun' => $runId,
+                'resumeToken' => $resumeToken ?? '',
                 'workflowsPath' => $workflowsPath,
                 'budget' => $budget === null ? '' : (string) $budget,
                 'permissionMode' => $engine->permissionGate()?->mode()->value ?? '',

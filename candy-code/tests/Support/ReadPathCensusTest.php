@@ -1767,6 +1767,10 @@ final class ReadPathCensusTest extends TestCase
             'NAMES_ONLY — readPauseLedger(): lists the pause directory to match a ledger whose '
                 . 'workflowId equals the requested identifier; nothing is read through the listing',
         ],
+        'Workflows/WorkflowProgressJournal.php|fopen' => [
+            'SELF_LOCATED — lock(): opens (`c`) the journal\'s own `.lock` beside it to flock the '
+                . 'rotation; nothing is read through the handle',
+        ],
         'Workflows/WorkflowProgressTail.php|fopen' => [
             'SELF_LOCATED — poll(): a run\'s own `.running/<runId>.progress.jsonl` journal, named '
                 . 'by the session tag the launch wrote and shape-checked by '
@@ -1786,6 +1790,11 @@ final class ReadPathCensusTest extends TestCase
         'Workflows/WorkflowRunLease.php|fopen' => [
             'SELF_LOCATED — acquire(): opens (`c+`) the run\'s own lease to flock it; the bytes '
                 . 'written are this process\'s pid and start time',
+        ],
+        'Workflows/WorkflowRunSidecars.php|scandir' => [
+            'NAMES_ONLY — removeTranscripts(): a pruned plan run\'s own transcript directory, '
+                . 'named by a validated run id under the sub-agents root; its files are unlinked, '
+                . 'a link is never followed, and no bytes are read',
         ],
         'Workflows/WorkflowRegistry.php|file_get_contents' => [
             'CONTAINED — sourceDeclaresFileScopeSymbols(): the C16 edited-memo scan reads the very '

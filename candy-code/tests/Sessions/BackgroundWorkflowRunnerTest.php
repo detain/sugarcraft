@@ -21,7 +21,12 @@ use SugarCraft\Code\Tools\ToolResult;
 use SugarCraft\Code\Workflows\WorkflowProgressJournal;
 use SugarCraft\Code\Workflows\WorkflowRegistry;
 use SugarCraft\Code\Workflows\WorkflowResumeRequest;
+use SugarCraft\Code\Workflows\WorkflowRunId;
+use SugarCraft\Code\Workflows\WorkflowRunLease;
 use SugarCraft\Code\Workflows\WorkflowRunSidecars;
+use SugarCraft\Code\Background\BackgroundSupervisor;
+use SugarCraft\Code\Tests\Support\SleeperChild;
+use SugarCraft\Code\Tests\Support\SupervisorPump;
 
 /**
  * The daemon half of a background `Workflow` run, driven against a run the
@@ -90,10 +95,10 @@ final class BackgroundWorkflowRunnerTest extends TestCase
     public function testAResumeRunsTheEditedPlanTheCallerStagedNotTheStoredOne(): void
     {
         $runId = $this->claim("name: edit\nstages:\n  - name: a\n    prompt: alpha task\n");
-        WorkflowResumeRequest::write($this->recordDir(), $runId, "name: edit\nstages:\n  - name: a\n    prompt: beta task\n", null);
+        $token = WorkflowResumeRequest::write($this->recordDir(), $runId, "name: edit\nstages:\n  - name: a\n    prompt: beta task\n", null);
         $provider = new ScriptedProvider([new CompleteResponse(content: 'ok')]);
 
-        $exit = $this->runner(['kind' => 'workflow', 'workflowRun' => $runId, 'workflowsPath' => $this->workflows])
+        $exit = $this->runner(['kind' => 'workflow', 'workflowRun' => $runId, 'resumeToken' => $token, 'workflowsPath' => $this->workflows])
             ->executeTask($this->backend($provider));
 
         self::assertSame(0, $exit, $this->buffer());
@@ -101,6 +106,135 @@ final class BackgroundWorkflowRunnerTest extends TestCase
         self::assertStringContainsString('beta task', $sent, 'the edit is what ran');
         self::assertStringNotContainsString('alpha task', $sent);
         self::assertFileDoesNotExist(WorkflowResumeRequest::pathFor($this->recordDir(), $runId), 'the request is consumed');
+    }
+
+    /**
+     * A daemon whose run another live process is already driving is refused
+     * before it touches anything: the edit staged for it stays staged, and
+     * the live run's journal gets no line from it.
+     */
+    public function testARefusedSecondDriverLeavesTheStagedEditAndTheJournalAlone(): void
+    {
+        $runId = $this->claim("name: two\nstages:\n  - name: a\n    prompt: alpha\n");
+        $other = SleeperChild::start();
+        try {
+            $started = BackgroundSupervisor::procStartTime($other->pid);
+            if ($started === null) {
+                self::markTestSkipped('no /proc start time to prove the holder with');
+            }
+            file_put_contents(WorkflowRunLease::pathFor($this->recordDir(), $runId), (string) json_encode(['runId' => $runId, 'pid' => $other->pid, 'pidStartedAt' => $started]));
+            $journal = WorkflowProgressJournal::forRun($this->recordDir(), $runId);
+            $journal->runStarted($runId, 'two', ['a']);
+            $journal->agentStarted('a-1', 'coder');
+            $before = (string) file_get_contents($journal->path());
+            $token = WorkflowResumeRequest::write($this->recordDir(), $runId, "name: two\nstages:\n  - name: a\n    prompt: beta\n", null);
+            $provider = new ScriptedProvider([new CompleteResponse(content: 'ok')]);
+
+            $exit = $this->runner(['kind' => 'workflow', 'workflowRun' => $runId, 'resumeToken' => $token, 'workflowsPath' => $this->workflows])
+                ->executeTask($this->backend($provider));
+
+            self::assertSame(1, $exit);
+            self::assertStringContainsString('is running in another process (pid ' . $other->pid . ')', $this->buffer());
+            self::assertFileExists(WorkflowResumeRequest::pathFor($this->recordDir(), $runId), 'the loser did not eat the edit');
+            self::assertSame($before, (string) file_get_contents($journal->path()), 'the loser wrote nothing into the live run\'s journal');
+            self::assertSame([], $provider->requests);
+        } finally {
+            $other->stop();
+        }
+    }
+
+    /**
+     * An edit staged for an earlier daemon that never took it is not run by
+     * a later id-only resume: that daemon runs the stored plan, and the stale
+     * edit is gone.
+     */
+    public function testALaterDaemonNeverRunsAnEditStagedForAnother(): void
+    {
+        $runId = $this->claim("name: stale\nstages:\n  - name: a\n    prompt: stored plan\n");
+        WorkflowResumeRequest::write($this->recordDir(), $runId, "name: stale\nstages:\n  - name: a\n    prompt: STALE edit\n", null);
+        $provider = new ScriptedProvider([new CompleteResponse(content: 'ok')]);
+
+        $exit = $this->runner(['kind' => 'workflow', 'workflowRun' => $runId, 'workflowsPath' => $this->workflows])
+            ->executeTask($this->backend($provider));
+
+        self::assertSame(0, $exit, $this->buffer());
+        $sent = implode("\n", array_map(static fn ($message): string => (string) $message->content(), $provider->requests[0]->messages));
+        self::assertStringContainsString('stored plan', $sent);
+        self::assertStringNotContainsString('STALE edit', $sent);
+        self::assertFileDoesNotExist(WorkflowResumeRequest::pathFor($this->recordDir(), $runId));
+    }
+
+    /** A spawn whose run id climbs out of the record directory is refused before any path is built. */
+    public function testARunIdThatClimbsIsRefusedBeforeAnyFileIsWritten(): void
+    {
+        $exit = $this->runner(['kind' => 'workflow', 'workflowRun' => '../../outside/evil', 'workflowsPath' => $this->workflows])
+            ->executeTask($this->backend(new ScriptedProvider([])));
+
+        self::assertSame(1, $exit);
+        self::assertStringContainsString('[session:task:failed] background workflow: the spawn named no valid Workflow-tool run ID', $this->buffer());
+        self::assertDirectoryDoesNotExist($this->dir . '/outside');
+        self::assertDirectoryDoesNotExist($this->dir . '/workflows/outside');
+        self::assertFalse(WorkflowRunId::isValid('../../outside/evil'));
+    }
+
+    /**
+     * SIGTERM — how `/bg stop`, `Subagents cancel` and `/workflow pause`
+     * reach a daemon run — mid-stage writes a clean pause record, puts the
+     * resume line in the session buffer and exits with the stopped code,
+     * instead of killing the run with nothing recorded.
+     */
+    public function testSigtermMidStagePausesTheRunResumably(): void
+    {
+        if (!\function_exists('pcntl_signal') || !\function_exists('posix_kill') || !\function_exists('proc_open')) {
+            self::markTestSkipped('needs ext-pcntl, ext-posix and proc_open');
+        }
+        $runId = $this->claim("name: sig\nstages:\n  - name: a\n    prompt: grep it\n");
+        $script = $this->dir . '/daemon.php';
+        file_put_contents($script, self::sigtermChild());
+        $log = $this->dir . '/daemon.log';
+        $child = proc_open(
+            [PHP_BINARY, $script, \dirname(__DIR__, 2) . '/vendor/autoload.php', $this->dir, $runId],
+            [0 => ['pipe', 'r'], 1 => ['file', $log, 'a'], 2 => ['file', $log, 'a']],
+            $pipes,
+            null,
+            ['HOME' => $this->dir . '/home'] + getenv(),
+        );
+        self::assertIsResource($child);
+        fclose($pipes[0]);
+        $pid = (int) proc_get_status($child)['pid'];
+        $exit = null;
+        try {
+            for ($i = 0; $i < 2000 && !is_file($this->dir . '/in-stage'); $i++) {
+                if (!proc_get_status($child)['running']) {
+                    break;
+                }
+                SupervisorPump::pace(0.01);
+            }
+            self::assertFileExists($this->dir . '/in-stage', (string) @file_get_contents($log));
+
+            posix_kill($pid, SIGTERM);
+            for ($i = 0; $i < 2000; $i++) {
+                $status = proc_get_status($child);
+                if (!$status['running']) {
+                    $exit = $status['signaled'] ? -$status['termsig'] : $status['exitcode'];
+                    break;
+                }
+                SupervisorPump::pace(0.01);
+            }
+        } finally {
+            if (proc_get_status($child)['running']) {
+                posix_kill($pid, SIGKILL);
+            }
+            proc_close($child);
+        }
+
+        self::assertSame(3, $exit, 'the stopped exit, not a signal death: ' . (string) @file_get_contents($log));
+        $buffer = $this->buffer();
+        self::assertStringContainsString('[session:task:stopped] workflow run ' . $runId . ' was stopped by signal and stays resumable', $buffer);
+        self::assertStringContainsString('resumeFrom ' . $runId, $buffer);
+        $record = json_decode((string) @file_get_contents($this->recordDir() . '/' . $runId . '.json'), true);
+        self::assertIsArray($record, 'a pause record was written');
+        self::assertTrue($record['pausedCleanly'] ?? null);
     }
 
     public function testABudgetStopSettlesStoppedAndResumable(): void
@@ -318,6 +452,84 @@ final class BackgroundWorkflowRunnerTest extends TestCase
                 return new ToolResult(toolCallId: $id, content: 'wrote it');
             }
         };
+    }
+
+    /**
+     * The daemon side of the SIGTERM test, as its own process: it runs the
+     * claimed plan through the runner with a `Grep` that marks the stage as
+     * under way and then waits to be signalled. Its own alarm is a second
+     * leash, so a child the test lost can never outlive the run.
+     */
+    private static function sigtermChild(): string
+    {
+        return <<<'PHP'
+            <?php
+
+            declare(strict_types=1);
+
+            require $argv[1];
+
+            use SugarCraft\Code\Agents\Live\SubAgentTranscriptLog;
+            use SugarCraft\Code\Backend\EngineBackend;
+            use SugarCraft\Code\Background\BackgroundSessionRunner;
+            use SugarCraft\Code\Permissions\PermissionGate;
+            use SugarCraft\Code\Permissions\PermissionMode;
+            use SugarCraft\Code\Providers\CompleteResponse;
+            use SugarCraft\Code\Tests\Support\ScriptedProvider;
+            use SugarCraft\Code\Tests\Support\SupervisorPump;
+            use SugarCraft\Code\Tools\Tool;
+            use SugarCraft\Code\Tools\ToolCall;
+            use SugarCraft\Code\Tools\ToolResult;
+
+            [, , $dir, $runId] = $argv;
+            pcntl_alarm(60);
+            SubAgentTranscriptLog::pinDefaultRoot($dir . '/subagents');
+            $grep = new class ($dir) implements Tool {
+                public function __construct(private string $dir)
+                {
+                }
+
+                public function name(): string
+                {
+                    return 'Grep';
+                }
+
+                public function description(): string
+                {
+                    return 'waits';
+                }
+
+                public function inputSchema(): array
+                {
+                    return ['type' => 'object', 'properties' => []];
+                }
+
+                public function execute(array $args): ToolResult
+                {
+                    touch($this->dir . '/in-stage');
+                    for ($i = 0; $i < 6000; $i++) {
+                        SupervisorPump::pace(0.01);
+                    }
+
+                    return new ToolResult(toolCallId: (string) ($args['id'] ?? ''), content: 'never signalled');
+                }
+            };
+            $provider = new ScriptedProvider([
+                new CompleteResponse(content: '', toolCalls: [new ToolCall('c1', 'Grep', ['pattern' => 'x'])]),
+                new CompleteResponse(content: 'done'),
+            ]);
+            $backend = EngineBackend::new($provider, 'm')->withoutHooks()->withTools([$grep])->withRoot($dir)
+                ->withPermissionGate(new PermissionGate(PermissionMode::BypassPermissions));
+            $runner = new BackgroundSessionRunner(
+                sessionId: 'sess_20261218120000_abcdef01',
+                socketPath: $dir . '/s.sock',
+                bufferPath: $dir . '/session.buffer',
+                task: 'Run the stored workflow plan',
+                workingDirectory: $dir,
+                delegation: ['kind' => 'workflow', 'workflowRun' => $runId, 'workflowsPath' => $dir . '/workflows'],
+            );
+            exit($runner->executeTask($backend));
+            PHP;
     }
 
     private function removeTree(string $dir): void

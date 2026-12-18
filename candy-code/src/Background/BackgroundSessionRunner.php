@@ -12,6 +12,7 @@ use SugarCraft\Code\Cli\PermissionConfigException;
 use SugarCraft\Code\Hooks\HookEvent;
 use SugarCraft\Code\Host\TurnController;
 use SugarCraft\Code\Workflows\BackgroundWorkflowRun;
+use SugarCraft\Code\Workflows\WorkflowRunId;
 use SugarCraft\Code\Workflows\WorkflowResult;
 use SugarCraft\Code\Lang;
 use SugarCraft\Code\Message;
@@ -353,10 +354,19 @@ final class BackgroundSessionRunner
         }
 
         $clean = [];
-        foreach (['agent', 'description', 'model', 'resume', 'permissionMode', 'scope', 'affinity', 'kind', 'workflowRun'] as $key) {
+        foreach (['agent', 'description', 'model', 'resume', 'permissionMode', 'scope', 'affinity', 'kind'] as $key) {
             if (\is_string($delegation[$key] ?? null) && $delegation[$key] !== '') {
                 $clean[$key] = $delegation[$key];
             }
+        }
+        // A workflow run id names files beside the run record, so it must be
+        // a plan run id before any path is built from it; the token names
+        // the staged resume this daemon may take.
+        if (\is_string($delegation['workflowRun'] ?? null) && WorkflowRunId::isValid($delegation['workflowRun'])) {
+            $clean['workflowRun'] = $delegation['workflowRun'];
+        }
+        if (\is_string($delegation['resumeToken'] ?? null) && \preg_match('/^[0-9a-f]{32}$/D', $delegation['resumeToken']) === 1) {
+            $clean['resumeToken'] = $delegation['resumeToken'];
         }
         // The user workflows directory a workflow run's record was claimed
         // under: an absolute path, nothing that climbs.
@@ -876,6 +886,11 @@ final class BackgroundSessionRunner
     private function executeWorkflow(Backend $backend): int
     {
         $runId = $this->delegation['workflowRun'] ?? '';
+        if (!WorkflowRunId::isValid($runId)) {
+            $this->log('[session:task:failed] background workflow: the spawn named no valid Workflow-tool run ID; nothing was dispatched');
+
+            return 1;
+        }
         if (!$backend instanceof EngineBackend) {
             $this->log('[session:task:failed] background workflow ' . $this->oneLine($runId)
                 . ' needs the engine backend, and this provider has none');
@@ -890,7 +905,7 @@ final class BackgroundSessionRunner
         $workflowsPath = $this->delegation['workflowsPath'] ?? null;
 
         $run = (new BackgroundWorkflowRun($backend, $this->workingDirectory, $workflowsPath))
-            ->execute($runId, $budget, $this->workflowSignalPause($runId));
+            ->execute($runId, $budget, $this->workflowSignalPause($runId), $this->delegation['resumeToken'] ?? null);
 
         if ($run['summary'] !== '') {
             $this->append($run['summary'] . "\n");

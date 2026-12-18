@@ -54,38 +54,52 @@ final class BackgroundWorkflowRun
     /**
      * Run (resume) claimed plan run $runId.
      *
+     * THE LEASE COMES FIRST. A second daemon for a run that is already being
+     * driven (two quick resumes, a foreground resume that won the race) must
+     * touch nothing of it: it is refused before it takes the staged edit or
+     * writes a line into the live run's journal.
+     *
      * @param (\Closure(WorkflowResult, ?string): int)|null $signalPause the engine's signal-pause observer
+     * @param ?string $resumeToken the token of the {@see WorkflowResumeRequest} staged for this daemon, if any
      * @return array{outcome: string, summary: string, reason: string, result: ?WorkflowResult}
      */
-    public function execute(string $runId, ?int $budget = null, ?\Closure $signalPause = null): array
+    public function execute(string $runId, ?int $budget = null, ?\Closure $signalPause = null, ?string $resumeToken = null): array
     {
+        if (!WorkflowRunId::isValid($runId)) {
+            return self::failed($runId, 'not a Workflow-tool run ID (they read plan-<8 hex>-<n>); nothing was dispatched');
+        }
         $root = $this->workingDirectory !== '' ? $this->workingDirectory : null;
         $registry = $this->registry($root);
         [$workflows, $executor] = WorkflowTool::backgroundEngineWith($this->backend, $this->workingDirectory, $registry);
         $recordDirectory = $workflows->runRecordDirectory();
 
-        $journal = WorkflowProgressJournal::forRun($recordDirectory, $runId);
-        $executor->attachObserver(new WorkflowAgentObserver($journal, $runId, $this->transcriptRoot));
-        $workflows->setProgressSink($journal->sink());
-        if ($signalPause !== null) {
-            $workflows->setSignalPauseHandler($signalPause);
+        try {
+            WorkflowRunLease::acquire($recordDirectory, $runId);
+        } catch (\Throwable $e) {
+            return self::failed($runId, $e->getMessage());
         }
 
         try {
-            [$workflow, $planYaml, $context] = $this->planToRun($registry, $recordDirectory, $runId);
-            $journal->runStarted($runId, $workflow->name, self::stageNames($workflow));
-            $result = $workflows->resumePlan($runId, $workflow, $planYaml, $context, null, $budget);
-        } catch (\Throwable $e) {
-            $journal->runEnded(self::OUTCOME_FAILED, 0, 0.0);
+            $journal = WorkflowProgressJournal::forRun($recordDirectory, $runId);
+            $executor->attachObserver(new WorkflowAgentObserver($journal, $runId, $this->transcriptRoot));
+            $workflows->setProgressSink($journal->sink());
+            if ($signalPause !== null) {
+                $workflows->setSignalPauseHandler($signalPause);
+            }
 
-            return [
-                'outcome' => self::OUTCOME_FAILED,
-                'summary' => '',
-                'reason' => 'workflow run ' . $runId . ': ' . $e->getMessage(),
-                'result' => null,
-            ];
+            try {
+                [$workflow, $planYaml, $context] = $this->planToRun($registry, $recordDirectory, $runId, $resumeToken);
+                $journal->runStarted($runId, $workflow->name, self::stageNames($workflow));
+                $result = $workflows->resumePlan($runId, $workflow, $planYaml, $context, null, $budget);
+            } catch (\Throwable $e) {
+                $journal->runEnded(self::OUTCOME_FAILED, 0, 0.0);
+
+                return self::failed($runId, $e->getMessage());
+            }
+            $journal->runEnded($result->status->value, $result->totalTokens, $result->totalCost);
+        } finally {
+            WorkflowRunLease::release($recordDirectory, $runId);
         }
-        $journal->runEnded($result->status->value, $result->totalTokens, $result->totalCost);
 
         $reportPath = WorkflowRunSidecars::reportPath($recordDirectory, $runId);
         $written = self::writePrivate($reportPath, WorkflowTool::fullReport($workflow, $result, $recordDirectory, $budget) . "\n");
@@ -104,6 +118,17 @@ final class BackgroundWorkflowRun
                 : 'workflow run ' . $runId . ' ' . $result->status->value
                     . ($result->firstFailure()?->error === null ? '' : ': ' . $result->firstFailure()->error),
             'result' => $result,
+        ];
+    }
+
+    /** @return array{outcome: string, summary: string, reason: string, result: null} */
+    private static function failed(string $runId, string $why): array
+    {
+        return [
+            'outcome' => self::OUTCOME_FAILED,
+            'summary' => '',
+            'reason' => 'workflow run ' . WorkflowRunId::printable($runId) . ': ' . $why,
+            'result' => null,
         ];
     }
 
@@ -159,15 +184,16 @@ final class BackgroundWorkflowRun
     }
 
     /**
-     * The plan, its YAML and the context this resume runs with: a staged
-     * request's when one was left, else the stored plan with the stored
-     * context (null).
+     * The plan, its YAML and the context this resume runs with: the staged
+     * request's when one was left for this daemon, else the stored plan with
+     * the stored context (null). A request staged for another daemon is
+     * stale and is discarded by the take.
      *
      * @return array{0: Workflow, 1: string, 2: ?array<string, mixed>}
      */
-    private function planToRun(WorkflowRegistry $registry, string $recordDirectory, string $runId): array
+    private function planToRun(WorkflowRegistry $registry, string $recordDirectory, string $runId, ?string $resumeToken): array
     {
-        $staged = WorkflowResumeRequest::take($recordDirectory, $runId);
+        $staged = WorkflowResumeRequest::take($recordDirectory, $runId, $resumeToken);
         $planYaml = $staged['plan'] ?? null;
         if ($planYaml === null) {
             $stored = json_decode((string) @file_get_contents(rtrim($recordDirectory, '/') . '/' . $runId . '.plan'), true);

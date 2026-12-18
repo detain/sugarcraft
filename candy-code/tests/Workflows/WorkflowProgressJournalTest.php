@@ -14,6 +14,7 @@ use SugarCraft\Code\Workflows\WorkflowProgress;
 use SugarCraft\Code\Workflows\WorkflowProgressJournal;
 use SugarCraft\Code\Workflows\WorkflowProgressTail;
 use SugarCraft\Code\Workflows\WorkflowResumeRequest;
+use SugarCraft\Code\Workflows\WorkflowRunId;
 use SugarCraft\Code\Workflows\WorkflowRunLease;
 use SugarCraft\Code\Workflows\WorkflowRunSidecars;
 
@@ -142,24 +143,144 @@ final class WorkflowProgressJournalTest extends TestCase
 
     public function testAResumeRequestIsReadOnceAndIsPrivate(): void
     {
-        WorkflowResumeRequest::write($this->dir, 'plan-00000004-1', "stages: []\n", ['k' => 'v']);
+        $token = WorkflowResumeRequest::write($this->dir, 'plan-00000004-1', "stages: []\n", ['k' => 'v']);
         $path = WorkflowResumeRequest::pathFor($this->dir, 'plan-00000004-1');
         self::assertSame(0o600, fileperms($path) & 0o777);
 
-        self::assertSame(['plan' => "stages: []\n", 'context' => ['k' => 'v']], WorkflowResumeRequest::take($this->dir, 'plan-00000004-1'));
-        self::assertNull(WorkflowResumeRequest::take($this->dir, 'plan-00000004-1'), 'taken once');
+        self::assertSame(['plan' => "stages: []\n", 'context' => ['k' => 'v']], WorkflowResumeRequest::take($this->dir, 'plan-00000004-1', $token));
+        self::assertNull(WorkflowResumeRequest::take($this->dir, 'plan-00000004-1', $token), 'taken once');
     }
 
-    public function testPruningARunRemovesItsSidecars(): void
+    /**
+     * An edit staged for one daemon is never run by another: a daemon with
+     * another token, or with none (an id-only resume), finds it stale and
+     * removes it unrun.
+     */
+    public function testAResumeRequestIsTakenOnlyByTheDaemonItWasStagedFor(): void
+    {
+        $runId = 'plan-00000007-1';
+        foreach ([str_repeat('0', 32), null] as $other) {
+            WorkflowResumeRequest::write($this->dir, $runId, "stages: []\n", null);
+
+            self::assertNull(WorkflowResumeRequest::take($this->dir, $runId, $other));
+            self::assertFileDoesNotExist(WorkflowResumeRequest::pathFor($this->dir, $runId), 'the stale edit is gone, not left for later');
+        }
+    }
+
+    /**
+     * A run id from outside the process names no path: one that climbs is
+     * refused before the journal or the staged resume is built from it.
+     */
+    public function testARunIdThatClimbsNamesNoFile(): void
+    {
+        file_put_contents($this->dir . '/victim' . WorkflowResumeRequest::SUFFIX, '{"runId":"../victim"}');
+
+        self::assertNull(WorkflowResumeRequest::take($this->dir . '/records', '../victim', null));
+        self::assertFileExists($this->dir . '/victim' . WorkflowResumeRequest::SUFFIX, 'nothing outside the record directory is removed');
+        self::assertFalse(WorkflowRunId::isValid('plan-00000001-1/../../x'));
+        self::assertTrue(WorkflowRunId::isValid('plan-0a1b2c3d-12'));
+
+        $this->expectException(\InvalidArgumentException::class);
+        WorkflowProgressJournal::forRun($this->dir . '/records', '../../outside/evil');
+    }
+
+    /**
+     * A tail part-way through the journal when it rotates still folds the
+     * lines written to the old file after its last read: an agent's settle
+     * there is not lost, so the running count does not stay high.
+     */
+    public function testARotationMidReadLosesNoSettle(): void
+    {
+        $journal = WorkflowProgressJournal::forRun($this->dir, 'plan-00000008-1');
+        $journal->runStarted('plan-00000008-1', 'demo', ['a']);
+        $journal->stage('a', 'started');
+        $journal->agentStarted('a-1', 'coder');
+        $journal->agentStarted('a-2', 'coder');
+        $pad = json_encode(['e' => 'pad', 'x' => str_repeat('p', 1000)]) . "\n";
+        clearstatcache();
+        $room = WorkflowProgressJournal::MAX_BYTES - (int) filesize($journal->path()) - 10;
+        file_put_contents($journal->path(), str_repeat($pad, intdiv($room, \strlen($pad))), FILE_APPEND);
+        clearstatcache();
+        // Topped up to just under the bound, so the next line crosses it.
+        $short = WorkflowProgressJournal::MAX_BYTES - (int) filesize($journal->path()) - 20;
+        file_put_contents($journal->path(), json_encode(['e' => 'pad', 'x' => str_repeat('p', max(0, $short - 20))]) . "\n", FILE_APPEND);
+        $tail = WorkflowProgressTail::at($journal->path());
+        $tail->drain();
+        self::assertSame(2, $tail->snapshot()->running);
+
+        $journal->agentSettled('a-1', 'coder', 'completed', 10, 0.0);
+        $journal->agentSettled('a-2', 'coder', 'completed', 10, 0.0);
+        self::assertFileExists($journal->path() . '.1', 'the second settle rotated the journal');
+
+        $tail->drain();
+        self::assertSame(0, $tail->snapshot()->running, 'the settle left in the rotated file was read');
+        self::assertSame(2, $tail->snapshot()->ok);
+    }
+
+    /**
+     * The size check, the rotation and the append happen under the journal's
+     * lock, so a writer waits while another holds it — two writers can never
+     * both rotate, and no line lands in a file already renamed away.
+     */
+    public function testAWriterWaitsForTheJournalLock(): void
+    {
+        if (!\function_exists('proc_open')) {
+            self::markTestSkipped('needs proc_open');
+        }
+        $journal = WorkflowProgressJournal::forRun($this->dir, 'plan-00000009-1');
+        $journal->runStarted('plan-00000009-1', 'demo', []);
+        $lock = fopen($journal->path() . WorkflowProgressJournal::LOCK_SUFFIX, 'c');
+        self::assertIsResource($lock);
+        self::assertTrue(flock($lock, LOCK_EX));
+
+        $script = $this->dir . '/writer.php';
+        file_put_contents($script, '<?php require $argv[1]; touch($argv[2] . ".ready"); '
+            . '\\SugarCraft\\Code\\Workflows\\WorkflowProgressJournal::at($argv[2])->runEnded("completed", 1, 0.0);');
+        $log = $this->dir . '/writer.log';
+        $child = proc_open(
+            [PHP_BINARY, $script, \dirname(__DIR__, 2) . '/vendor/autoload.php', $journal->path()],
+            [0 => ['pipe', 'r'], 1 => ['file', $log, 'a'], 2 => ['file', $log, 'a']],
+            $pipes,
+        );
+        self::assertIsResource($child);
+        fclose($pipes[0]);
+        try {
+            for ($i = 0; $i < 1000 && !is_file($journal->path() . '.ready'); $i++) {
+                \SugarCraft\Code\Tests\Support\SupervisorPump::pace(0.01);
+            }
+            self::assertFileExists($journal->path() . '.ready', (string) @file_get_contents($log));
+            \SugarCraft\Code\Tests\Support\SupervisorPump::pace(0.3);
+            self::assertStringNotContainsString('"e":"end"', (string) file_get_contents($journal->path()), 'the writer waits for the lock');
+            self::assertTrue(proc_get_status($child)['running']);
+        } finally {
+            flock($lock, LOCK_UN);
+            fclose($lock);
+            for ($i = 0; $i < 1000 && proc_get_status($child)['running']; $i++) {
+                \SugarCraft\Code\Tests\Support\SupervisorPump::pace(0.01);
+            }
+            proc_close($child);
+        }
+        self::assertStringContainsString('"e":"end"', (string) file_get_contents($journal->path()), 'and writes once it has it');
+    }
+
+    public function testPruningARunRemovesItsSidecarsAndTranscripts(): void
     {
         $runId = 'plan-00000005-1';
         WorkflowProgressJournal::forRun($this->dir, $runId)->runStarted($runId, 'demo', []);
         WorkflowResumeRequest::write($this->dir, $runId, null, ['k' => 'v']);
         WorkflowRunLease::acquire($this->dir, $runId);
         file_put_contents(WorkflowRunSidecars::reportPath($this->dir, $runId), 'report');
+        $transcripts = $this->dir . '/subagents';
+        mkdir($transcripts . '/' . $runId, 0o700, true);
+        file_put_contents($transcripts . '/' . $runId . '/a-1.jsonl', '{}');
+        mkdir($transcripts . '/plan-00000005-2', 0o700);
 
-        WorkflowRunSidecars::remove($this->dir, $runId);
+        WorkflowRunSidecars::remove($this->dir, $runId, $transcripts);
 
         self::assertSame([], glob($this->dir . '/' . $runId . '*') ?: []);
+        self::assertDirectoryDoesNotExist($transcripts . '/' . $runId, 'the transcripts go with the record');
+        self::assertDirectoryExists($transcripts . '/plan-00000005-2', 'and only that run\'s');
+        rmdir($transcripts . '/plan-00000005-2');
+        rmdir($transcripts);
     }
 }

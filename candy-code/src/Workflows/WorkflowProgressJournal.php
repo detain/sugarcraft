@@ -26,13 +26,21 @@ use SugarCraft\Code\Support\LineAppends;
  * never interleave inside a line.
  *
  * BOUNDED. Past {@see MAX_BYTES} the file rotates to `.1` (one generation
- * kept) and a fresh one starts; the tail notices the shrink and reads on, so
- * a long run's feed stays a few megabytes at most. Best effort throughout: a
- * line that cannot be written is lost, never an error in the run.
+ * kept) and a fresh one starts, so a long run's feed stays a few megabytes at
+ * most. The size check, the rename and the append all happen under one
+ * `flock` on a `.lock` file beside the journal: two writers can never both
+ * rotate (which would throw a whole generation away), and no line lands in
+ * a file after it was renamed. A tail that was part-way through the old file
+ * finishes it from `.1` before it starts on the fresh one
+ * ({@see WorkflowProgressTail}). Best effort throughout: a line that cannot be
+ * written is lost, never an error in the run.
  */
 final class WorkflowProgressJournal
 {
     public const SUFFIX = '.progress.jsonl';
+
+    /** The rotation lock beside the journal. */
+    public const LOCK_SUFFIX = '.lock';
 
     /** The size past which the journal rotates. */
     public const MAX_BYTES = 2_097_152;
@@ -50,7 +58,11 @@ final class WorkflowProgressJournal
     ) {
     }
 
-    /** The journal of run $runId, kept in the run-record directory $recordDirectory. */
+    /**
+     * The journal of run $runId, kept in the run-record directory $recordDirectory.
+     *
+     * @throws \InvalidArgumentException when $runId is not a plan run id
+     */
     public static function forRun(string $recordDirectory, string $runId): self
     {
         return new self(self::pathFor($recordDirectory, $runId));
@@ -61,9 +73,10 @@ final class WorkflowProgressJournal
         return new self($path);
     }
 
+    /** @throws \InvalidArgumentException when $runId is not a plan run id */
     public static function pathFor(string $recordDirectory, string $runId): string
     {
-        return rtrim($recordDirectory, '/') . '/' . $runId . self::SUFFIX;
+        return rtrim($recordDirectory, '/') . '/' . WorkflowRunId::assertValid($runId) . self::SUFFIX;
     }
 
     public function path(): string
@@ -138,13 +151,52 @@ final class WorkflowProgressJournal
             return false;
         }
 
-        clearstatcache(true, $this->path);
-        $size = @filesize($this->path);
-        if ($size !== false && $size > self::MAX_BYTES && !is_link($this->path)) {
-            @rename($this->path, $this->path . '.1');
+        $lock = $this->lock();
+        try {
+            clearstatcache(true, $this->path);
+            $size = @filesize($this->path);
+            if ($lock !== null && $size !== false && $size > self::MAX_BYTES && !is_link($this->path)) {
+                @rename($this->path, $this->path . '.1');
+            }
+
+            return LineAppends::append($this->path, $line . "\n");
+        } finally {
+            if ($lock !== null) {
+                flock($lock, LOCK_UN);
+                fclose($lock);
+            }
+        }
+    }
+
+    /**
+     * The rotation lock, held; null when it cannot be had — the line is then
+     * still appended, but the journal is never rotated without it.
+     *
+     * @return resource|null
+     */
+    private function lock()
+    {
+        $path = $this->path . self::LOCK_SUFFIX;
+        $dir = \dirname($path);
+        if (is_link($path) || (!is_dir($dir) && !@mkdir($dir, 0o700, true) && !is_dir($dir))) {
+            return null;
+        }
+        $previous = umask(0o077);
+        try {
+            $handle = @fopen($path, 'c');
+        } finally {
+            umask($previous);
+        }
+        if ($handle === false) {
+            return null;
+        }
+        if (!flock($handle, LOCK_EX)) {
+            fclose($handle);
+
+            return null;
         }
 
-        return LineAppends::append($this->path, $line . "\n");
+        return $handle;
     }
 
     private static function clip(string $text): string

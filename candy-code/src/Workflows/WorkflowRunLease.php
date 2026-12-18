@@ -44,13 +44,20 @@ final class WorkflowRunLease
 
     /**
      * The pid of the live process OTHER than this one that holds $runId's
-     * lease, or null when nobody else does.
+     * lease, or null when nobody else does. With $countSelf, a lease this
+     * process holds answers its own pid: it is driving the run right now.
      */
-    public static function liveHolder(string $recordDirectory, string $runId): ?int
+    public static function liveHolder(string $recordDirectory, string $runId, bool $countSelf = false): ?int
     {
         $data = self::decode((string) @file_get_contents(self::pathFor($recordDirectory, $runId)));
+        if ($data === null) {
+            return null;
+        }
+        if ($countSelf && ($data['pid'] ?? null) === (int) getmypid()) {
+            return (int) getmypid();
+        }
 
-        return $data === null ? null : self::liveOther($data);
+        return self::liveOther($data);
     }
 
     /**
