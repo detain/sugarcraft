@@ -82,8 +82,10 @@ use SugarCraft\Code\Permissions\ShellWords;
  * code (`php -r 'readfile("/etc/x");'`, `perl -e`, `python -c`), a symlink inside the root pointing out, a
  * path built at run time (`printf`, `xargs`, an interpreter's script file),
  * a here-doc body fed to an interpreter, sed or awk under a name it does not
- * know (a copy, a link, `$SED`), and anything a program opens on its own. Relative paths are judged against the root even
- * after an in-command `cd sub`: resolving against the shallowest directory the
+ * know (a copy, a link, `$SED`), a command a program runs from its own
+ * configuration (`git -c core.pager=…`), and anything a program opens on its
+ * own. Relative paths are judged against the root even after an in-command
+ * `cd sub`: resolving against the shallowest directory the
  * command can be in is the conservative choice, so `cd sub && cat../x` is
  * over-denied rather than `cd nope; cat../../x` under-denied.
  *
