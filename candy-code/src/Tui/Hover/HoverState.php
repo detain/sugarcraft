@@ -13,11 +13,12 @@ namespace SugarCraft\Code\Tui\Hover;
  * rebuild — a new revision and a full render — for every cell the pointer
  * crosses.
  *
- * Two per-message verdicts ride here for `App::update()` to read once the
- * message is handled: the motion was INERT (nothing a frame shows moved, so
- * keep the revision), or the hover target CHANGED (the only thing that
- * moved is the highlight, so the next frame may repaint it over the cached
- * one instead of rendering again). {@see beginMessage()} clears both.
+ * Two (or rather two-and-a-half) per-message verdicts ride here for
+ * `App::update()` to read once the message is handled: the motion was INERT
+ * (nothing a frame shows moved, so keep the revision), or the highlight
+ * moved and nothing else did — the hover target CHANGED, or, with a menu
+ * open, its lit row (the next frame may then repaint the chrome over the
+ * cached one instead of rendering again). {@see beginMessage()} clears them.
  */
 final class HoverState
 {
@@ -29,6 +30,8 @@ final class HoverState
     private static bool $inert = false;
 
     private static bool $changed = false;
+
+    private static bool $rowChanged = false;
 
     private function __construct()
     {
@@ -57,6 +60,7 @@ final class HoverState
     {
         self::$inert = false;
         self::$changed = false;
+        self::$rowChanged = false;
     }
 
     /** This message moved nothing a frame shows. */
@@ -74,6 +78,23 @@ final class HoverState
     public static function wasHoverChange(): bool
     {
         return self::$changed;
+    }
+
+    /**
+     * The lit row of an open menu moved, and nothing else did. Same verdict
+     * as a hover change — the next frame needs only the chrome's row bytes,
+     * painted over the cached frame — but named apart because it is the
+     * cascade's highlight moving, not the hover target's.
+     */
+    public static function markRowChange(): void
+    {
+        self::$rowChanged = true;
+    }
+
+    /** The lit row of an open menu moved, and nothing else did. */
+    public static function wasRowChange(): bool
+    {
+        return self::$rowChanged;
     }
 
     /**
@@ -111,5 +132,6 @@ final class HoverState
         self::$pointer = null;
         self::$inert = false;
         self::$changed = false;
+        self::$rowChanged = false;
     }
 }

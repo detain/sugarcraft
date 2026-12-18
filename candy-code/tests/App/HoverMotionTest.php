@@ -297,6 +297,50 @@ final class HoverMotionTest extends TestCase
         UiSettings::forget();
     }
 
+    public function testSlidingTheLitRowInsideAnOpenMenuCostsNoFullRender(): void
+    {
+        $app = $this->app();
+        $this->view($app);
+        [$app] = $app->update(new KeyMsg(KeyType::F10));
+        $this->view($app);
+        self::assertSame(2, HoverFrame::fullRenders(), 'opening a menu is a real change: it renders');
+
+        // Sweep the pointer down EVERY row of the open menu and then back
+        // up a few, so the slide covers child previews appearing AND
+        // vanishing — the shapes a cached base with baked panel bytes
+        // would strand. After each chained slide, a forced full render of
+        // the same state must agree byte for byte.
+        $rowZones = [];
+        for ($k = 1; $k <= 12; ++$k) {
+            $zone = TuiRenderer::chromeScanner()->get('menuitem:' . $k);
+            if ($zone === null) {
+                break;
+            }
+            $rowZones[] = $zone;
+        }
+        self::assertGreaterThanOrEqual(3, count($rowZones), 'fixture: the opened menu offers a row sweep');
+
+        $full = 2;
+        $overlay = 0;
+        foreach ([...$rowZones, ...array_slice(array_reverse($rowZones), 0, 2)] as $n => $row) {
+            [$app] = $app->update($this->hoverAt($row->startCol + 2, $row->startRow));
+            if (!HoverState::wasRowChange()) {
+                continue; // the row was already lit: an inert crossing
+            }
+
+            $lit = $this->view($app);
+            $overlay++;
+            self::assertSame($full, HoverFrame::fullRenders(), "row slide {$n} cost no full render");
+            self::assertSame($overlay, HoverFrame::overlayRenders(), "row slide {$n} spliced over the cached base");
+
+            [$forced] = $app->update(new WindowSizeMsg(self::FRAME_COLS, self::FRAME_ROWS));
+            self::assertSame($lit['body'], $this->view($forced)['body'], "the splice agrees with a re-render at row {$n}");
+            $app = $forced;
+            $full++;
+        }
+        self::assertGreaterThan(3, $overlay, 'the sweep really chained several slides');
+    }
+
     private function app(): App
     {
         TuiRenderer::setSize(self::FRAME_COLS, self::FRAME_ROWS);

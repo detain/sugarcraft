@@ -581,6 +581,12 @@ final class Renderer
         ?int $panelTop,
         array $dockRows = [],
     ): void {
+        // Recorded so a chained highlight repaint can re-mark the panels
+        // with the SAME geometry the full render used
+        // ({@see replayPanels()}) — the dock rows do not move when only
+        // the menu's lit row moves.
+        self::$chromeScan = [$cols, $dropped, $frameRows, $panelTop, $dockRows];
+
         if ($dropped > 0 || !Chat::mouseClicksEnabled()) {
             self::chromeScanner()->clear();
 
@@ -643,6 +649,66 @@ final class Renderer
     private static function shellView(App $a, string $frame): View
     {
         return new View($frame, mouseMode: $a->frameMouseMode());
+    }
+
+    /**
+     * Whether the full render bakes the floating panels into the frame.
+     * App's render seam turns this OFF for the duration of
+     * {@see renderView()}: the cached HoverFrame base is then panel-free,
+     * and {@see replayPanels()} paints the current boxes on EVERY view —
+     * a full render's and a chained highlight repaint's alike. That is
+     * what lets sliding the highlight inside an open menu cost the panel
+     * rows only: a child preview that moved (or vanished) leaves no stale
+     * pixels behind, because the base never carried any.
+     */
+    private static bool $bakePanels = true;
+
+    /** @var ?array{0: int, 1: int} cols, panel top — the last paint order seen */
+    private static ?array $panelGeometry = null;
+
+    /** @var ?array{0: int, 1: int, 2: int, 3: ?int, 4: array<int, string>} scanChrome's last inputs, for the replay */
+    private static ?array $chromeScan = null;
+
+    public static function setPanelBake(bool $bake): void
+    {
+        self::$bakePanels = $bake;
+    }
+
+    /**
+     * The view seam's panel replay: splice the boxes currently open onto
+     * the panel-free cached frame and re-mark their click zones from the
+     * same geometry, so paint ⇔ mark holds for the frame about to be
+     * painted. The boxes read the bar's state and the App — cheap; the
+     * transcript does not — which is the whole point.
+     */
+    public static function replayPanels(App $a, View $base): View
+    {
+        if ((MenuBar::activeMenu() === 0 && $a->modeMenu === null) || self::$panelGeometry === null || self::$chromeScan === null) {
+            return $base;
+        }
+
+        [$cols, $top] = self::$panelGeometry;
+        $body = self::overlayMenu($a, $base->body, $cols, $top);
+
+        [$c, $dropped, $frameRows, $panelTop, $dockRows] = self::$chromeScan;
+        self::scanChrome($a, $c, '', $dropped, $frameRows, $panelTop, $dockRows);
+
+        if ($body === $base->body) {
+            return $base;
+        }
+
+        return new View(
+            $body,
+            cursor: $base->cursor,
+            windowTitle: $base->windowTitle,
+            progressBar: $base->progressBar,
+            foregroundColor: $base->foregroundColor,
+            backgroundColor: $base->backgroundColor,
+            mouseMode: $base->mouseMode,
+            reportFocus: $base->reportFocus,
+            bracketedPaste: $base->bracketedPaste,
+            images: $base->images,
+        );
     }
 
     /**
@@ -3157,6 +3223,15 @@ final class Renderer
     {
         $panels = self::floatingPanels($a, $cols, $top);
         if ($panels === []) {
+            return $frame;
+        }
+
+        self::$panelGeometry = [$cols, $top];
+
+        if (!self::$bakePanels) {
+            // App's full render: leave the base panel-free — the view
+            // seam's replay paints the boxes, from this same geometry,
+            // onto the base for every frame that reaches the screen.
             return $frame;
         }
 

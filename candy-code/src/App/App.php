@@ -3759,17 +3759,19 @@ final class App implements Model, RevisionCapable
         // Pointer motion that moved nothing on screen (the same hover target,
         // the same lit menu row) is inert too: under all-motion reporting
         // every crossed cell is a message, and none of them may cost a
-        // frame. Motion that only moved the hover highlight does repaint,
-        // but HoverFrame links its revision to the frame already on screen,
-        // so view() repaints the highlight over that frame instead of
-        // rendering again.
+        // frame. Motion that only moved the highlight — a hover target, or
+        // the lit row inside one open menu — repaints, but HoverFrame links
+        // its revision to the frame already on screen, so view() splices the
+        // highlight (and replays the floating panel, which is the menu's
+        // highlight) over that frame instead of rendering again.
         if ($next === $this
             && (!(self::isInert($msg) || HoverState::wasInert() || ($parkedPump && !AgentLiveRegistry::paintedIsStale()))
                 || LoopHealth::paintedIsStale())) {
             $from = $this->revision();
-            $hoverOnly = HoverState::wasHoverChange() && !LoopHealth::paintedIsStale();
+            $highlightOnly = (HoverState::wasHoverChange() || HoverState::wasRowChange())
+                && !LoopHealth::paintedIsStale();
             $this->bumpRevision();
-            if ($hoverOnly) {
+            if ($highlightOnly) {
                 HoverFrame::chain($from, $this->revision());
             }
         }
@@ -4214,8 +4216,16 @@ final class App implements Model, RevisionCapable
         }
 
         if ($msg instanceof MouseMotionMsg && MenuBar::activeMenu() > 0) {
+            $was = MenuBar::activeMenu();
             if (!MenuPointer::motion(TuiRenderer::chromeZoneAt($msg->x, $msg->y)?->id)) {
                 HoverState::markInert();
+            } elseif (MenuBar::activeMenu() === $was) {
+                // The lit row moved inside the same open menu and nothing
+                // else did: a highlight-only repaint, same class as a hover
+                // change (see the revision seam in update()). Sliding to
+                // ANOTHER title changes the bar's own bytes, so it stays
+                // outside the chain and renders in full.
+                HoverState::markRowChange();
             }
 
             return [$this, null];
@@ -6846,13 +6856,17 @@ final class App implements Model, RevisionCapable
     public function view(): string|View
     {
         // A frame whose only change since the last full render is the hover
-        // highlight repaints that highlight over the cached frame; anything
-        // else renders in full, then re-resolves the highlight against the
-        // fresh zone maps so it never sits on content that moved.
+        // highlight or the lit row of an open menu repaints over the cached
+        // frame; anything else renders in full, then re-resolves the
+        // highlight against the fresh zone maps so it never sits on content
+        // that moved. The cached base carries no menu panels
+        // (TuiRenderer::setPanelBake) — the overlay splices the CURRENT
+        // boxes first, so a moved highlight paints moved boxes, not the
+        // cached ones.
         return HoverFrame::view(
             $this->revision(),
             fn (): View => $this->renderFrame(),
-            fn (View $base): View => $this->hoverOverlay($base),
+            fn (View $base): View => $this->hoverOverlay(TuiRenderer::replayPanels($this, $base)),
             function (): void {
                 $pointer = HoverState::pointer();
                 HoverState::retarget($pointer !== null && $this->hoverShows() ? HoverTargets::at(...$pointer) : null);
@@ -6879,6 +6893,11 @@ final class App implements Model, RevisionCapable
         // the transcript paints its unit's rows in the theme's active style,
         // for this frame only.
         Renderer::setFocusedToolRowKeys($this->focusedToolRowKeys());
+        // The floating panels are NOT baked into this frame: the cached base
+        // stays panel-free so a chained highlight repaint can splice the
+        // CURRENT boxes (see the view seam and TuiRenderer::replayPanels());
+        // every frame that reaches the screen gets them via the replay.
+        TuiRenderer::setPanelBake(false);
         // Note the slow-UI warning's state this frame is rendered against, so
         // update() can tell when an inert message would leave it stale.
         LoopHealth::markPainted();
@@ -6895,6 +6914,7 @@ final class App implements Model, RevisionCapable
             Renderer::setAgentView(null);
             Renderer::setAgentsPaneDocked(false);
             Renderer::setFocusedToolRowKeys([]);
+            TuiRenderer::setPanelBake(true);
         }
     }
 
