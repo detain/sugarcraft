@@ -387,6 +387,7 @@ candy-code/tests/Agents/AgentWorkerPoolRetryTest.php	2.597	14
 candy-code/tests/Workflows/WorkflowLoopUntilTest.php	2.578	14
 candy-code/tests/LSP/LspLauncherTest.php	2.550	11
 candy-code/tests/Host/SessionHostTurnSettleWorkTest.php	2.538	3
+candy-code/tests/Tools/TaskToolBoundRunTest.php	2.527	5
 candy-code/tests/Cli/SwallowingCatchSrcCensusTest.php	2.522	3
 candy-code/tests/Commands/McpAuthCommandEnableDisableTest.php	2.520	7
 candy-code/tests/Integration/ParallelDeadlineExemptionTest.php	2.516	1
