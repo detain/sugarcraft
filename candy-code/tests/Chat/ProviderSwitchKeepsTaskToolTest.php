@@ -102,6 +102,32 @@ final class ProviderSwitchKeepsTaskToolTest extends TestCase
         $this->assertTrue($backend->rulesState()->isDisabled('terse'));
     }
 
+    /**
+     * The launch door remembers the configured provider NAME it was asked for,
+     * not only the provider it built: a workflow daemon spawned from this
+     * engine rebuilds its backend from that name, and the provider's type
+     * resolves a different entry (a `dev-sglang` session's daemon reached the
+     * built-in `sglang` default's localhost server and every stage 404'd).
+     */
+    public function testTheLaunchDoorStampsTheConfiguredProviderName(): void
+    {
+        $configPath = Bootstrap::userConfigPath();
+        @mkdir(\dirname($configPath), 0700, true);
+        file_put_contents($configPath, (string) json_encode(['providers' => ['my-gateway' => [
+            'type' => 'custom',
+            'name' => 'gateway',
+            'baseUrl' => 'http://127.0.0.1:9/v1',
+            'model' => 'm',
+            'apiKey' => '${CUSTOM_API_KEY}',
+        ]]]));
+
+        $backend = Bootstrap::backendFor('my-gateway', $this->tempDir . '/project');
+
+        $this->assertInstanceOf(EngineBackend::class, $backend);
+        $this->assertSame('my-gateway', $backend->providerName());
+        $this->assertNotSame('my-gateway', $backend->provider()->name(), 'the type is a different answer, which is the point');
+    }
+
     public function testTheSwitchSurvivesAKeystrokeBetweenLaunchAndSwitch(): void
     {
         // The factory is Chat state — on the workspace since O-2a: a mutate()

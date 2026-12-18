@@ -2360,7 +2360,12 @@ final class LaunchContext
             ->withMaxConcurrentDelegations(Bootstrap::agentPoolConfig()->maxConcurrent)
             // Roadmap 2.4-2: the model the in-turn step summary and the
             // cache-reusing compaction go to, resolved once here at launch.
-            ->withSummaryModel(self::summaryModel());
+            ->withSummaryModel(self::summaryModel())
+            // The NAME this door was asked for, not the provider's type: a
+            // workflow daemon or background session rebuilds its backend from
+            // it, and `sglang` for a `dev-sglang` launch reaches the built-in
+            // default's localhost server instead of the configured one.
+            ->withProviderName($providerName);
 
         // F2: the settings ceiling lands before the approver, after every
         // with*() that ships in this chain — and `toollessBackend()`s engines

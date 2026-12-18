@@ -457,6 +457,7 @@ final class MemoryPromptWiringTest extends TestCase
             'withMaxConcurrentDelegations' => fn(EngineBackend $b): EngineBackend => $b->withMaxConcurrentDelegations(2),
             'withSessionId' => fn(EngineBackend $b): EngineBackend => $b->withSessionId('memory-session'),
             'withAffinityKey' => fn(EngineBackend $b): EngineBackend => $b->withAffinityKey('memory-affinity'),
+            'withProviderName' => fn(EngineBackend $b): EngineBackend => $b->withProviderName('memory-provider-name'),
             'withSessionPromptMemo' => fn(EngineBackend $b): EngineBackend => $b->withSessionPromptMemo(SessionPromptMemo::new()),
             'withReasoningEffort' => fn(EngineBackend $b): EngineBackend => $b->withReasoningEffort('low'),
             'withSummaryModel' => fn(EngineBackend $b): EngineBackend => $b->withSummaryModel('memory-summary-model'),

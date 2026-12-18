@@ -18219,7 +18219,7 @@ final class Chat implements Model
     private function paletteModelLabels(string $provider): array
     {
         $current = $this->backend instanceof \SugarCraft\Code\Backend\EngineBackend
-            && $this->backend->provider()->name() === $provider
+            && $this->backend->providerName() === $provider
                 ? $this->backend->model()
                 : null;
 

@@ -273,6 +273,25 @@ final class WorkflowToolBackgroundTest extends TestCase
     }
 
     /**
+     * The daemon rebuilds its backend from the agent's provider, so the agent
+     * must carry the CONFIGURED name the session's engine was built from. The
+     * type alone (`sglang`) resolved the built-in default's localhost server
+     * for a `dev-sglang` session, and every stage 404'd.
+     */
+    public function testTheDaemonAgentCarriesTheConfiguredProviderNameNotTheType(): void
+    {
+        $launch = new WorkflowBackgroundLaunch($this->supervisor());
+        $records = $this->root();
+        $engine = EngineBackend::new(new ScriptedProvider([]), 'm');
+
+        $typed = $launch->arguments('plan-00000001-1', 'fix-round', $engine, $records, $records);
+        self::assertSame('scripted', $typed['agent']->provider, 'a bare engine still names its type');
+
+        $named = $launch->arguments('plan-00000001-1', 'fix-round', $engine->withProviderName('dev-sglang'), $records, $records);
+        self::assertSame('dev-sglang', $named['agent']->provider);
+    }
+
+    /**
      * A tool whose daemon spawns are recorded into $spawned instead of forked.
      *
      * @param list<array<string, mixed>> $spawned

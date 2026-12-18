@@ -921,6 +921,17 @@ final class EngineBackend implements Backend, ReportsContextWindow, ReportsPromp
          * @see withPolicyGrants()
          */
         private readonly ?PolicyPathGrants $policyGrants = null,
+        /**
+         * The configured provider NAME this engine was built from — the key
+         * under `providers` (`dev-sglang`), not the provider class's type
+         * (`sglang`). A process this session spawns re-resolves its backend
+         * from a name, and the type alone resolves a different entry: a
+         * same-type built-in default with its own `baseUrl`. Null when the
+         * engine was built from a bare provider; {@see providerName()} then
+         * answers the type, which is all such an engine knows.
+         * @see withProviderName()
+         */
+        private readonly ?string $providerName = null,
     ) {}
 
     public static function new(ProviderInterface $provider, string $model): self
@@ -1282,6 +1293,28 @@ final class EngineBackend implements Backend, ReportsContextWindow, ReportsPromp
     public function provider(): ProviderInterface
     {
         return $this->provider;
+    }
+
+    /**
+     * The name a spawned process must hand back to the launch's provider
+     * resolver to reach THIS provider: the configured name when the engine
+     * was built from one, the provider's type otherwise. Use this, never
+     * `provider()->name()`, wherever the answer leaves the process — a
+     * workflow daemon given `sglang` for an engine built from `dev-sglang`
+     * talks to the built-in sglang default instead of the session's server.
+     */
+    public function providerName(): string
+    {
+        return $this->providerName ?? $this->provider->name();
+    }
+
+    /**
+     * The same engine, remembering $name as the configured provider entry it
+     * was built from — see {@see $providerName}. Null or blank forgets it.
+     */
+    public function withProviderName(?string $name): self
+    {
+        return $this->mutate(['providerName' => $name === null || trim($name) === '' ? null : $name]);
     }
 
     /**

@@ -130,7 +130,9 @@ final class WorkflowBackgroundLaunch
                 description: 'Background workflow run ' . $runId,
                 prompt: $task,
                 model: $engine->model(),
-                provider: $engine->provider()->name(),
+                // The configured name, not the type: the daemon resolves its
+                // backend from this, and a type names a different entry.
+                provider: $engine->providerName(),
                 tools: [],
                 skillNames: [],
                 hooks: [],

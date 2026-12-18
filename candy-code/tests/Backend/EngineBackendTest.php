@@ -1324,4 +1324,26 @@ final class EngineBackendTest extends TestCase
             public function execute(array $args): ToolResult { return new ToolResult(toolCallId: '', content: $this->result); }
         };
     }
+
+    /**
+     * A process this engine spawns re-resolves its backend from a NAME, and the
+     * provider type names a different entry (`sglang` is the built-in default's
+     * localhost server, `dev-sglang` the configured one). The configured name
+     * must survive every later wither, and the type stays the answer for an
+     * engine built from a bare provider.
+     */
+    public function testTheConfiguredProviderNameOutlivesWithersAndFallsBackToTheType(): void
+    {
+        $bare = EngineBackend::new(new EchoProvider(), 'm');
+        self::assertSame((new EchoProvider())->name(), $bare->providerName());
+
+        $named = $bare->withProviderName('dev-sglang')
+            ->withModel('other')
+            ->withSessionId('sess-1')
+            ->withMaxSteps(5);
+        self::assertSame('dev-sglang', $named->providerName());
+        self::assertSame((new EchoProvider())->name(), $named->provider()->name(), 'the provider itself is untouched');
+
+        self::assertSame((new EchoProvider())->name(), $named->withProviderName('  ')->providerName(), 'blank forgets the name');
+    }
 }

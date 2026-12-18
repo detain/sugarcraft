@@ -491,7 +491,7 @@ final readonly class WorkflowTool implements Tool, BuildsFromCatalog, DelegatesT
             // ends with the turn, so a teardown must not arm its kills on it.
             new AgentWorkerPool(executor: $executor, probeLoop: false),
             model: $engine->model(),
-            provider: $engine->provider()->name(),
+            provider: $engine->providerName(),
             permissionGate: $engine->permissionGate(),
             environmentRoot: $this->root,
             toolRegistry: $engine->tools(),
@@ -506,7 +506,7 @@ final readonly class WorkflowTool implements Tool, BuildsFromCatalog, DelegatesT
         $root = $this->root;
         $workflows->setAgentRosterSource($this->agentRoster ?? static fn (): array => Bootstrap::agentRoster(
             $root ?? (getcwd() ?: '.'),
-            $engine->provider()->name(),
+            $engine->providerName(),
             $engine->model(),
         ));
 
@@ -882,7 +882,7 @@ final readonly class WorkflowTool implements Tool, BuildsFromCatalog, DelegatesT
             $registry,
             new AgentWorkerPool(executor: $executor, probeLoop: false),
             model: $engine->model(),
-            provider: $engine->provider()->name(),
+            provider: $engine->providerName(),
             permissionGate: $engine->permissionGate(),
             environmentRoot: $root,
             toolRegistry: $engine->tools(),
@@ -890,7 +890,7 @@ final readonly class WorkflowTool implements Tool, BuildsFromCatalog, DelegatesT
         );
         $workflows->setAgentRosterSource(static fn (): array => Bootstrap::agentRoster(
             $root ?? (getcwd() ?: '.'),
-            $engine->provider()->name(),
+            $engine->providerName(),
             $engine->model(),
         ));
 

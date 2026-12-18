@@ -166,6 +166,11 @@ final class EngineBackendWitherPreservesStateTest extends TestCase
                 static fn(EngineBackend $b): EngineBackend => $b->withAffinityKey('other-affinity'),
                 ['affinityKey'],
             ],
+            // The configured provider name a spawned daemon resolves from.
+            'withProviderName' => [
+                static fn(EngineBackend $b): EngineBackend => $b->withProviderName('other-provider-name'),
+                ['providerName'],
+            ],
             // ISS-021: the prompt memo a restricted background turn swaps out.
             'withSessionPromptMemo' => [
                 static fn(EngineBackend $b): EngineBackend => $b->withSessionPromptMemo(\SugarCraft\Code\Context\SessionPromptMemo::new()),
@@ -392,6 +397,7 @@ final class EngineBackendWitherPreservesStateTest extends TestCase
             chunkUsageObserver: static function (): void {},
             affinityKey: 'populated-affinity',
             policyGrants: PolicyPathGrants::new()->withFile('/baseline-policy-file'),
+            providerName: 'populated-provider-name',
         );
     }
 
