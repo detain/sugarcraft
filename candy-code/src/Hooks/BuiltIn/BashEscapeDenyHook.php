@@ -855,7 +855,7 @@ final readonly class BashEscapeDenyHook implements HookInterface
             if (!$assigning || $i === $commandAt) {
                 continue;
             }
-            if (in_array($builtin, ['declare', 'typeset', 'local'], true) && preg_match('/^-[A-Za-z]*n/', $word) === 1) {
+            if (preg_match('/^(?:declare|typeset|local)$/', $builtin) === 1 && preg_match('/^-[A-Za-z]*n/', $word) === 1) {
                 $reference = true;
             }
             if (preg_match('/^' . $names . '(?:\+?=|$)/', $word) === 1
