@@ -297,6 +297,24 @@ final class ReadOnlyCommands
     }
 
     /**
+     * Is $command strictly read-only for the protect-files question path? The
+     * same {@see autoAllows()} judgement MINUS its protected-path veto: every
+     * policy question names a protected path BY CONSTRUCTION, so consulting
+     * the veto here would refuse the very commands this exists to answer —
+     * circular. The risk classifier still refuses: a command SafetyClassifier
+     * stops is never called read-only, and `judge()` still refuses every
+     * write, chain, substitution and out-of-root spelling it always did.
+     */
+    public static function readsOnly(string $command, ?string $projectRoot): bool
+    {
+        if ($command === '' || (new SafetyClassifier())->classify(new ToolCall('Bash', ['command' => $command])) !== null) {
+            return false;
+        }
+
+        return self::judge($command, $projectRoot === '' ? null : $projectRoot, cdAnywhere: false);
+    }
+
+    /**
      * Whether the read-only auto-allow is on ({@see SETTING}, default on). The
      * user tier decides; a trusted project may switch it OFF and never back
      * on: the merged value (project included) AND the value without the

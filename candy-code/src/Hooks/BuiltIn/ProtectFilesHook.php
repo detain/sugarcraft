@@ -11,6 +11,7 @@ use SugarCraft\Code\Hooks\HookResult;
 use SugarCraft\Code\Permissions\PermissionMode;
 use SugarCraft\Code\Permissions\PolicyAskScope;
 use SugarCraft\Code\Permissions\PolicyPathGrants;
+use SugarCraft\Code\Permissions\ReadOnlyCommands;
 use SugarCraft\Code\Permissions\ShellSubjectTools;
 use SugarCraft\Code\Permissions\ShellWords;
 use SugarCraft\Code\Tools\Catalog\ToolCatalog;
@@ -605,6 +606,17 @@ final readonly class ProtectFilesHook implements HookInterface
         // The policy surface is write-side only, like WRITE_ONLY_PATTERNS, so
         // the tools that cannot write never reach it.
         if ($readOnly) {
+            return HookResult::allow();
+        }
+
+        // A strictly read-only shell command does not change anything, and the
+        // ask class exists to stop CHANGES to policy paths — the owner's
+        // 2026-12-17 ruling lets `cat` walk past while the write-shaped
+        // questions beside it keep asking. readsOnly() is autoAllows() without
+        // its protected-path veto, which every question here trips by design;
+        // the deny loop above ran and is NEVER skipped.
+        if (($toolName === 'Bash' || $toolName === 'PtyRun')
+            && ReadOnlyCommands::readsOnly((string) ($context->toolArgs['command'] ?? ''), $context->projectRoot)) {
             return HookResult::allow();
         }
 

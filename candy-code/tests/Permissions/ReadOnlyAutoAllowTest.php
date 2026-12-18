@@ -470,4 +470,30 @@ final class ReadOnlyAutoAllowTest extends TestCase
         self::assertFalse(ReadOnlyCommands::autoAllows("date '--file=/c/Users/someone\\.ssh\\id_rsa'", $this->root));
         self::assertTrue(ReadOnlyCommands::autoAllows("cut -d'\\' -f1 sub/notes.md", $this->root), 'a lone backslash is a delimiter');
     }
+
+    /**
+     * readsOnly() is the hook's own question — the strict grammar minus the
+     * protected-path veto it exists to answer. Writes, chains, substitutions
+     * and empty strings stay outside it exactly as they do outside autoAllows().
+     */
+    public function testThePolicyReadsOnlyClassifierSkipsOnlyTheProtectedPathVeto(): void
+    {
+        self::assertTrue(
+            ReadOnlyCommands::readsOnly('cat .candy-code/agents/x.md', $this->root),
+            'a cat of a policy path is read-only for the guard',
+        );
+        self::assertFalse(ReadOnlyCommands::readsOnly('', $this->root), 'an empty command reads nothing');
+        self::assertFalse(
+            ReadOnlyCommands::readsOnly('echo hi > .candy-code/agents/x.md', $this->root),
+            'a write-shaped line is never read-only',
+        );
+        self::assertFalse(
+            ReadOnlyCommands::readsOnly('cat $(echo .candy-code/skills/a.md)', $this->root),
+            'a substitution is not a readable path',
+        );
+        self::assertFalse(
+            ReadOnlyCommands::readsOnly('cat notes.md; rm -rf build', $this->root),
+            'a chain carries its second stage',
+        );
+    }
 }

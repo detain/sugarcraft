@@ -1350,9 +1350,13 @@ the prompt names the call, and a project skill or command can be edited by the
 agent with your yes. It is a policy question: `a` answers for that file alone
 and `d` (twice) for the whole protected directory, both for this session only
 and never saved — `/permissions` lists and revokes them. A run with nobody to
-answer (`-p` without a terminal) refuses it. `Bash` asks on any mention, read or write —
-`cat .mcp.json` and `ls .candy-code/skills` prompt — since one shell string
-does not say which way it touches the file; `Read`, `Grep` and `Glob` never ask.
+answer (`-p` without a terminal) refuses it. A **strictly read-only** shell
+command no longer puts this question at all — on the owner's ruling of
+2026-12-17, `cat .mcp.json` and `ls .candy-code/skills` walk past it, because
+reading a policy path is not changing one (the mode's own question is the
+gate's, unchanged) — while any write-shaped mention still asks, since one
+shell string does not say which way it touches the file. A read naming a
+deny-class file meets the floor first. `Read`, `Grep` and `Glob` never ask.
 `candy-code`'s launch reads `.claude/settings*.json` for the `hooks` block
 (see [`HOOKS.md`](HOOKS.md#where-hooks-come-from)), and `candy-code import claude`
 reads the same files **on demand** to translate permission rules and a model into

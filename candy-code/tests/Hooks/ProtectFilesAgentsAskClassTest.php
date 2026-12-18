@@ -22,7 +22,10 @@ use PHPUnit\Framework\TestCase;
  * included — a preset carries its own `permissionMode`, `tools` and
  * `mcpServers`, so the human's answer is what makes it live. The draft tier
  * (`.candy-code/agents-proposed/`) belongs to neither class: it is the
- * ordinary gated staging the `/agents accept` command moves from.
+ * ordinary gated staging the `/agents accept` command moves from. A strictly
+ * read-only shell command stopped putting THIS hook's question at all under
+ * the same ruling — reading a policy path is not changing one; whether the
+ * mode's own question still stands is the gate's business, pinned below.
  */
 final class ProtectFilesAgentsAskClassTest extends TestCase
 {
@@ -34,7 +37,6 @@ final class ProtectFilesAgentsAskClassTest extends TestCase
         foreach (['default', 'accept-edits', 'bypass-permissions'] as $mode) {
             $rows["Write a preset ({$mode})"] = ['Write', ['file_path' => '.candy-code/agents/x.md', 'content' => "---\n"], $mode];
             $rows["Edit a preset ({$mode})"] = ['Edit', ['file_path' => '.candy-code/agents/x.md', 'old_string' => 'a', 'new_string' => 'b'], $mode];
-            $rows["Bash names a preset ({$mode})"] = ['Bash', ['command' => 'cat .candy-code/agents/x.md'], $mode];
         }
 
         return $rows;
@@ -58,6 +60,33 @@ final class ProtectFilesAgentsAskClassTest extends TestCase
 
         self::assertStringContainsString('may change a policy file', (string) $verdict->message);
         self::assertStringContainsString('permissionMode', (string) $verdict->message, 'the preset clause names what a preset carries');
+    }
+
+    public function testAReadOnlyShellWalksPastThePolicyQuestion(): void
+    {
+        // Reading a preset informs without changing it: the hook's own
+        // question is gone in every mode (owner ruling 2026-12-17). What can
+        // still stand is the GATE's question — the mode declines to
+        // pre-answer a command that names a policy file — so the surviving
+        // ask, where there is one, belongs to the mode alone, never here.
+        foreach (PermissionMode::cases() as $mode) {
+            $verdict = self::chainVerdict('Bash', ['command' => 'cat .candy-code/agents/x.md'], $mode);
+
+            self::assertNotContains(ProtectFilesHook::NAME, $verdict->askedBy, $mode->value . ': the policy question no longer names a read');
+
+            if ($verdict->isDenied()) {
+                self::assertStringStartsWith("Permission mode '{$mode->value}'", (string) $verdict->message);
+            } elseif ($verdict->isAsk()) {
+                self::assertTrue($verdict->askedOnlyBy(PermissionGateHook::NAME), $mode->value . ': what stands is the mode question alone');
+            } else {
+                self::assertTrue($verdict->permitsExecution());
+            }
+        }
+
+        // The deny floor never blinks: a read-shaped command naming a trust
+        // file is still refused — the read-only pass runs AFTER the deny loop.
+        $floor = self::chainVerdict('Bash', ['command' => 'cat .candy-code/hooks.yaml'], PermissionMode::BypassPermissions);
+        self::assertTrue($floor->isDenied(), 'a cat of the hooks file still meets the floor first');
     }
 
     public function testTheDraftTierBelongsToNeitherClass(): void
