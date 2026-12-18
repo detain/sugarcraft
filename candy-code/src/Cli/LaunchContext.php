@@ -42,6 +42,7 @@ use SugarCraft\Code\Skills\SkillPathNudge;
 use SugarCraft\Code\Support\ProcessContainment;
 use SugarCraft\Code\Tools\BuiltIn\Bash;
 use SugarCraft\Code\Tools\BuiltIn\TaskTool;
+use SugarCraft\Code\Tools\BuiltIn\WorkflowTool;
 use SugarCraft\Code\Tools\Tool;
 
 /**
@@ -1657,8 +1658,20 @@ final class LaunchContext
         // parent that sweeps them agree on which exist.
         if ($taskManager !== null) {
             $taskRoot = $root ?? (getcwd() ?: '.');
+            $supervisor = new BackgroundSupervisor();
+            // A workflow launch hands its run to the same daemon Task uses:
+            // ONE supervisor per launch, because the session index is on disk
+            // under it and the host polls one instance's records. Headless -p
+            // builds its tools elsewhere and never gets this feed, which is
+            // the whole of the foreground guarantee for one-shot launches.
+            foreach ($tools as $slot => $candidate) {
+                if ($candidate instanceof WorkflowTool) {
+                    $tools[$slot] = $candidate->withBackgroundSupervisor($supervisor, $taskRoot);
+                }
+            }
+
             $tools[] = (new TaskTool($taskManager, $taskPool))
-                ->withBackgroundSupervisor(new BackgroundSupervisor(), $taskRoot)
+                ->withBackgroundSupervisor($supervisor, $taskRoot)
                 ->withWorktreeManager(\SugarCraft\Code\Agents\WorktreeManager::new($taskRoot));
         }
 
