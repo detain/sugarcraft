@@ -774,7 +774,7 @@ final class SessionHost
         }
         unset($this->pendingAsks[$askId]);
 
-        $remember = $reply === PermissionReply::Always && $ask->offers(PermissionReply::Always) && !$ask->isSettled() && !$ask->isPolicyAsk();
+        $remember = $reply === PermissionReply::Always && $ask->isGateAlone() && !$ask->isSettled();
         $policyScope = $ask->isPolicyAsk() ? ($scope ?? '') : '';
         if ($reply !== PermissionReply::Always) {
             $policyScope = '';
@@ -784,20 +784,14 @@ final class SessionHost
         }
         if ($ask->isPolicyAsk() && $reply === PermissionReply::Always) {
             // The policy answer: session grants over the question's own
-            // subjects. `dir` (or a question with no files left, where the
-            // directory is all there is to answer for) takes the matched
-            // protected roots; anything else takes the files. Never the
-            // memo, never the store — a served session's `always` on a
-            // policy question saves nothing.
-            if ($policyScope === 'dir' || ($ask->policyScope['files'] ?? []) === []) {
-                foreach ($ask->policyScope['dirs'] ?? [] as $root) {
-                    $this->policyGrants = $this->policyGrants->withDir($root);
-                }
-            } else {
-                foreach ($ask->policyScope['files'] ?? [] as $file) {
-                    $this->policyGrants = $this->policyGrants->withFile($file);
-                }
-            }
+            // subjects, recorded exactly as the TUI records them
+            // ({@see \SugarCraft\Code\Permissions\PolicyPathGrants::withSubjects()}). Only an explicit
+            // `dir` takes the matched protected roots; a plain `always`
+            // takes the files, and on a glob-only question (no files)
+            // records nothing — a directory grant is never the default.
+            // Never the memo, never the store — a served session's `always`
+            // on a policy question saves nothing.
+            $this->policyGrants = $this->policyGrants->withSubjects($ask->policyScope ?? [], $policyScope);
         }
         if ($remember) {
             $this->grants = $this->grants->withGrant($ask->tool, $ask->arguments, $this->root());
@@ -1792,8 +1786,7 @@ final class SessionHost
             // paths for a protect-files policy question. Other hooks'
             // questions are put every time.
             $ask = $event->ask;
-            if (!$ask->isSettled() && (($ask->offers(PermissionReply::Always)
-                && $this->grants->allows($ask->tool, $ask->arguments, $this->root()))
+            if (!$ask->isSettled() && (\SugarCraft\Code\Permissions\PolicyGrantDecision::patternAnswers($ask, $this->grants, $this->root())
                 || \SugarCraft\Code\Permissions\PolicyGrantDecision::coversAsk(
                     $this->policyGrants,
                     $this->grants->grants(),

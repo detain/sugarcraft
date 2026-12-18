@@ -559,6 +559,10 @@ final class HookRegistry
         $additional = '';
 
         while (true) {
+            // Where this pass's policy scopes start: the question that leaves
+            // the loop is about the arguments THIS pass judged, so only a
+            // scope ProtectFilesHook stamped on them may travel with it.
+            $passScopes = \count($scopes);
             [$blocking, $rewrite, $inertRewrite, $collected] = $this->scan(
                 $event,
                 $context,
@@ -653,10 +657,20 @@ final class HookRegistry
                 // record, overwriting anything the hook's result carried, so
                 // a memo downstream can tell the gate's policy question from
                 // a user hook's.
+                //
+                // The POLICY SCOPE is the settling pass's alone. Askers and
+                // forces accumulate across passes (a question asked about the
+                // proposal still stands), but the subjects an `a`/`d` answer
+                // records must be re-derived from the rewritten call: an
+                // earlier pass's scope names a path the call no longer
+                // touches. No scope on this pass — protect-files did not ask
+                // about what will run — leaves the question unrememberable.
+                $settledScopes = \array_slice($scopes, $passScopes);
+
                 return HookResult::ask($blocking->message, $modified?->modifiedInput, $additional)
                     ->withAskedBy($askers)
                     ->withAskEveryTime($forced === [] ? null : $forced[0])
-                    ->withPolicyScope($scopes === [] ? null : $scopes[0]);
+                    ->withPolicyScope($settledScopes === [] ? null : $settledScopes[0]);
             }
 
             // ALLOW, settled against the arguments in $context. A permitting

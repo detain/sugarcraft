@@ -66,7 +66,7 @@ final class PermissionPrompt
                 return null;
             }
 
-            return $ask->offers(PermissionReply::Always)
+            return $ask->isGateAlone()
                 ? SessionPermissionMemo::scopeOf($ask->tool, $ask->arguments, $this->projectRoot)
                 : null;
         }
@@ -120,27 +120,41 @@ final class PermissionPrompt
     }
 
     /**
-     * The file an `a` on the policy question up would allow — the first
-     * canonical subject the question mapped to ({@see PolicyAskScope::files()}).
-     * Null when no question is up, when it is not a policy question, or when
-     * the command only named globs — a glob-only question has no single file
-     * to promise, only directories.
+     * The files an `a` on the policy question up would allow — EVERY
+     * canonical file subject the question mapped to ({@see PolicyAskScope::files()}),
+     * named in full because `a` records all of them. Null when no question
+     * is up, when it is not a policy question, or when the command only
+     * named globs — a glob-only question has no file to promise, only
+     * directories.
      */
     public function policyFileScope(): ?string
     {
-        return ($this->policyScope()['files'] ?? [])[0] ?? null;
+        return self::policyLabel($this->policyScope()['files'] ?? []);
     }
 
     /**
-     * The directory a second `d` on the policy question up would allow — the
-     * first protected root the question matched inside ({@see
-     * PolicyAskScope::roots()}). Null when no question is up, when it is not a
-     * policy question, or when the match was a single-file pattern with no
-     * directory to grow into.
+     * The directories a second `d` on the policy question up would allow —
+     * EVERY protected root the question matched inside ({@see
+     * PolicyAskScope::roots()}), named in full because `d` records all of
+     * them. Null when no question is up, when it is not a policy question,
+     * or when the match was a single-file pattern with no directory to grow
+     * into.
      */
     public function policyDirScope(): ?string
     {
-        return ($this->policyScope()['dirs'] ?? [])[0] ?? null;
+        return self::policyLabel($this->policyScope()['dirs'] ?? []);
+    }
+
+    /**
+     * The one spelling every surface names a policy answer's subjects by:
+     * all of them, comma-separated, so a row or notice never names fewer
+     * paths than the answer records. Null for none.
+     *
+     * @param list<string> $paths
+     */
+    public static function policyLabel(array $paths): ?string
+    {
+        return $paths === [] ? null : \implode(', ', $paths);
     }
 
     /**
@@ -757,16 +771,15 @@ final class PermissionPrompt
      */
     public function rememberedLabel(PermissionRequestMsg $request, ?string $scope): ?string
     {
-        // A policy `always` remembers its SUBJECT, not a call pattern: the row
-        // names the file it just allowed (or the directory, when the question
-        // only mapped to globs). The wire's 'file'/'dir' scope words are
-        // answer-kind labels, never patterns — feeding them to scopeLabel()
-        // would render a nonsense rule.
+        // A policy `always` remembers its SUBJECTS, not a call pattern: the
+        // row names exactly what was recorded — every root for a `dir`
+        // answer, every file otherwise, and nothing when a file answer had
+        // no file to record ({@see PolicyPathGrants::withSubjects()}). The
+        // wire's 'file'/'dir' scope words are answer-kind labels, never
+        // patterns — feeding them to scopeLabel() would render a nonsense rule.
         $ask = $request->pendingAsk;
         if ($ask !== null && $ask->isPolicyAsk()) {
-            return ($ask->policyScope['files'] ?? [])[0]
-                ?? ($ask->policyScope['dirs'] ?? [])[0]
-                ?? null;
+            return self::policyLabel($ask->policyScope[$scope === 'dir' ? 'dirs' : 'files'] ?? []);
         }
 
         // The same question answered off the batch queue: the subjects live on
@@ -776,7 +789,7 @@ final class PermissionPrompt
                 if ($job[0] === $request->toolCall && $job[3]?->isPolicyRememberable() === true) {
                     $subjects = $job[3]->policyScope;
 
-                    return $subjects->files()[0] ?? $subjects->roots()[0] ?? null;
+                    return self::policyLabel($scope === 'dir' ? $subjects->roots() : $subjects->files());
                 }
             }
         }

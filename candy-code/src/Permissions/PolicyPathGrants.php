@@ -115,11 +115,13 @@ final readonly class PolicyPathGrants
     }
 
     /**
-     * Record the answer a policy question took. A `dir` scope — or a question
-     * that maps only to directories, like a glob under a protected root, where
-     * a file answer would be a lie — records the matched protected roots;
-     * otherwise the question's own files are recorded. Re-recording covered
-     * subjects stays an identity, entry by entry.
+     * Record the answer a policy question took. Only an explicit `dir` scope
+     * records the matched protected roots — the deliberate double-press, or
+     * a wire answer that said `dir`. Any other scope records the question's
+     * own files, and a question with no files (a glob-only one) records
+     * NOTHING: a file answer must never fall through to a directory grant
+     * the human was not asked for. Re-recording covered subjects stays an
+     * identity, entry by entry.
      *
      * @param array{files?: list<string>, dirs?: list<string>} $subjects
      */
@@ -127,7 +129,7 @@ final readonly class PolicyPathGrants
     {
         $policy = $this;
         $files = $subjects['files'] ?? [];
-        if ($scope === 'dir' || $files === []) {
+        if ($scope === 'dir') {
             foreach ($subjects['dirs'] ?? [] as $root) {
                 $policy = $policy->withDir($root);
             }

@@ -137,6 +137,27 @@ final readonly class PolicyAskScope
     }
 
     /**
+     * Canonical directories of the glob subjects (`.../agents/*.md` maps to
+     * `.../agents`): the subjects only a DIRECTORY grant whose root contains
+     * the whole directory may answer. Carried on the frame beside
+     * {@see files()} so a pump judges a mixed glob-and-file question the way
+     * {@see coveredBy()} does, never by its files alone.
+     *
+     * @return list<string>
+     */
+    public function globs(): array
+    {
+        $globs = [];
+        foreach ($this->subjects as $subject) {
+            if ($subject['glob']) {
+                $globs[$subject['path']] = true;
+            }
+        }
+
+        return array_keys($globs);
+    }
+
+    /**
      * Canonical protected roots the `d` (this directory) answer would
      * record; empty when no subject carries a directory root, which is how
      * the caller knows to offer no directory answer at all.
@@ -247,8 +268,11 @@ final readonly class PolicyAskScope
             if ($subject === null) {
                 // Not a policy word as written (the usual case); but a word
                 // that ONLY the raw spelling vouches for has canonicalised
-                // off the policy surface — an escape, never an answer.
-                if (self::matchPattern($probe, $askPatterns) !== null) {
+                // off the policy surface — an escape, never an answer. A glob
+                // the shell may expand ONTO the surface is the same escape:
+                // dropping it would let a grant over the other subjects
+                // answer for whatever it expands to.
+                if (self::matchPattern($probe, $askPatterns) !== null || self::globMayReachSurface($probe, $base, $command)) {
                     return null;
                 }
 
@@ -328,6 +352,48 @@ final readonly class PolicyAskScope
     }
 
     /**
+     * Could the shell expand this off-surface glob word into a policy path?
+     *
+     * Every policy pattern needs a dot-named component — `.candy-code/`,
+     * `.claude/`, `.opencode/`, `.mcp.json` — and bash never lets a wildcard
+     * match a leading dot unless `dotglob` is on. So a glob whose wildcard
+     * sits in its last component reaches the surface only when that component
+     * itself starts with a dot, or the directory before it (canonical, so a
+     * symlink cannot hide it) is dot-named, where one more name lands on a
+     * protected root. A wildcard in an earlier component, a directory that
+     * cannot be resolved, or a line that may turn on `dotglob`/`globstar`
+     * reaches anywhere: all of them answer yes, fail closed.
+     */
+    private static function globMayReachSurface(string $word, string $base, string $command): bool
+    {
+        $globs = self::globCharacters();
+        if (\strpbrk($word, $globs) === false) {
+            return false;
+        }
+
+        if (\preg_match('/dotglob|globstar|GLOBIGNORE|nocaseglob/', $command) === 1) {
+            return true;
+        }
+
+        $cut = \strrpos($word, '/');
+        $last = $cut === false ? $word : \substr($word, $cut + 1);
+        $prefix = $cut === false ? '.' : \substr($word, 0, $cut);
+        if ($last === '' || $last[0] === '.' || \strpbrk($prefix, $globs) !== false) {
+            return true;
+        }
+
+        $directory = self::canonical($prefix === '' ? '/' : $prefix, $base, true);
+        if ($directory === null) {
+            // No directory to judge yet — an earlier command on the line may
+            // create it (or link it onto the surface) before the glob
+            // expands, so a missing one is doubt, and doubt refuses.
+            return true;
+        }
+
+        return \str_starts_with(\basename($directory), '.');
+    }
+
+    /**
      * The wildcard characters bash expands in an unquoted word, assembled
      * rather than spelled so the glob-corpus scan this repo pins never sees
      * a glob-shaped literal here.
@@ -367,6 +433,23 @@ final readonly class PolicyAskScope
             // A directory word must name a REAL directory; we do not vouch
             // for one that does not exist yet.
             return null;
+        }
+
+        // A `..` must climb from the REAL directory it follows, not from its
+        // spelling: `agents/link/../x.md` with `link` pointing outside lands
+        // beside the link's target, so collapsing it lexically would name a
+        // protected file the write never touches. Everything up to the last
+        // `..` therefore has to exist and is resolved first; only the tail
+        // after it may be a future, unresolved name.
+        $segments = \explode('/', $path);
+        $lastUp = \array_search('..', \array_reverse($segments, true), true);
+        if ($lastUp !== false) {
+            $head = \realpath(\implode('/', \array_slice($segments, 0, $lastUp + 1)) ?: '/');
+            if ($head === false) {
+                return null;
+            }
+
+            $path = \rtrim($head, '/') . '/' . \implode('/', \array_slice($segments, $lastUp + 1));
         }
 
         // The file is missing — exactly what a Write does — so anchor on the

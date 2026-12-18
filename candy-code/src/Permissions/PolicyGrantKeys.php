@@ -42,6 +42,29 @@ final class PolicyGrantKeys
     }
 
     /**
+     * What one key press does on a policy question whose subjects are
+     * $policyScope: the scope word to answer with (`file` for `a`, `dir` for
+     * the committing second `d`), {@see ARMED} for a first `d`, or null when
+     * the key is not an answer here — so the arm rule disarms on it like any
+     * other stray key.
+     *
+     * `a` answers only when the question HAS files: on a glob-only question
+     * the modal shows no `a` row, and a live `a` there used to fall through
+     * to a directory grant in one keystroke — exactly what the deliberate
+     * double-press exists to prevent. `d` likewise needs a root to name.
+     *
+     * @param array{files?: list<string>, dirs?: list<string>} $policyScope
+     */
+    public static function press(string $rune, ?string $pending, array $policyScope): ?string
+    {
+        return match (true) {
+            $rune === 'a' => ($policyScope['files'] ?? []) === [] ? null : self::scopeFor(false),
+            $rune === 'd' && ($policyScope['dirs'] ?? []) !== [] => self::commits($pending) ? self::scopeFor(true) : self::ARMED,
+            default => null,
+        };
+    }
+
+    /**
      * The scope word `answerPermission` receives for a policy answer: `dir`
      * when the commit came from the second `d`, `file` otherwise. It is only
      * ever consulted for policy questions — an ordinary question's `always`

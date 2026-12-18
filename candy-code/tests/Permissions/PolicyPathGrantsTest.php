@@ -103,4 +103,17 @@ final class PolicyPathGrantsTest extends TestCase
         self::assertFalse($grants->coveredByDirectory(''));
         self::assertFalse($grants->coveredByDirectory('.candy-code/workflows'));
     }
+
+    public function testAFileAnswerWithNoFilesRecordsNothingAndNeverADirectory(): void
+    {
+        $globOnly = ['files' => [], 'dirs' => ['/p/.candy-code/agents']];
+
+        self::assertTrue(PolicyPathGrants::new()->withSubjects($globOnly, 'file')->isEmpty(), 'a file answer never falls through to the directory');
+        self::assertTrue(PolicyPathGrants::new()->withSubjects($globOnly, '')->isEmpty(), 'nor does an answer with no scope word');
+        self::assertTrue(PolicyPathGrants::new()->withSubjects($globOnly, 'dir')->covers('/p/.candy-code/agents/x.md'), 'only the explicit dir answer records the root');
+
+        $mixed = ['files' => ['/p/.candy-code/skills/a.md'], 'dirs' => ['/p/.candy-code/skills', '/p/.candy-code/agents']];
+        $file = PolicyPathGrants::new()->withSubjects($mixed, 'file');
+        self::assertSame([['kind' => 'file', 'path' => '/p/.candy-code/skills/a.md']], $file->entries());
+    }
 }

@@ -56,14 +56,20 @@ final class PolicyGrantDecision
      * Fail-closed on the frame shape: a glob-only question (every subject a
      * directory wildcard) carries no file list, and a directory grant is only
      * ever committed through the deliberate double-press, never by the frame
-     * side deciding a glob is covered.
+     * side deciding a glob is covered. A MIXED question is judged like
+     * {@see PolicyAskScope::coveredBy()} judges it hook-side: every file by
+     * a grant over it, and every glob only by a directory grant whose root
+     * contains the glob's whole directory — a file grant on the question's
+     * one named file never answers for the wildcard beside it.
      *
      * @param array<string, bool> $gateGrants
      */
     public static function coversAsk(PolicyPathGrants $policy, array $gateGrants, PendingAsk $ask, ?string $projectRoot): bool
     {
+        // A scope that does not say which of its subjects are globs cannot be
+        // judged: the wildcard beside a covered file would go unchecked.
         $scope = $ask->policyScope;
-        if ($scope === null || $scope['files'] === []) {
+        if ($scope === null || $scope['files'] === [] || !\array_key_exists('globs', $scope)) {
             return false;
         }
 
@@ -73,7 +79,13 @@ final class PolicyGrantDecision
             }
         }
 
-        if ($ask->source === 'gate' || \str_contains($ask->source, PermissionGateHook::NAME)) {
+        foreach ($scope['globs'] as $glob) {
+            if (!$policy->coveredByDirectory($glob)) {
+                return false;
+            }
+        }
+
+        if ($ask->source === PendingAsk::GATE_SOURCE || \str_contains($ask->source, PermissionGateHook::NAME)) {
             // The gate asked too. Its half is answered by an ordinary session
             // grant, or — the owner's ruling — by the same file/dir answer
             // when the tool's subject IS the path: a path-tool question and a
@@ -108,12 +120,22 @@ final class PolicyGrantDecision
      * The single seam both auto-answer halves flow through: a covered
      * pattern for a question the gate put alone, or covered paths for a
      * protect-files policy question. Other hooks questions are put every
-     * time, on every surface.
+     * time, on every surface. The pattern half is GATE-ALONE only
+     * ({@see PendingAsk::isGateAlone()}): a policy question offers `always`
+     * as well, and an ordinary grant must never answer one.
      */
     public static function autoAnswers(PendingAsk $ask, array $grants, ?PolicyPathGrants $policy, ?string $projectRoot): bool
     {
-        return ($ask->offers(PermissionReply::Always)
-                && SessionPermissionMemo::fromGrants($grants)->allows($ask->tool, $ask->arguments, $projectRoot))
+        return self::patternAnswers($ask, SessionPermissionMemo::fromGrants($grants), $projectRoot)
             || self::coversAsk($policy ?? PolicyPathGrants::new(), $grants, $ask, $projectRoot);
+    }
+
+    /**
+     * The ordinary-grant half on its own, for the surfaces that hold a memo
+     * rather than a grant list (the served pump, the respond cascade).
+     */
+    public static function patternAnswers(PendingAsk $ask, SessionPermissionMemo $memo, ?string $projectRoot): bool
+    {
+        return $ask->isGateAlone() && $memo->allows($ask->tool, $ask->arguments, $projectRoot);
     }
 }

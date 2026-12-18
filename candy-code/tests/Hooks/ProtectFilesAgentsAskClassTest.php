@@ -89,6 +89,23 @@ final class ProtectFilesAgentsAskClassTest extends TestCase
         self::assertTrue($floor->isDenied(), 'a cat of the hooks file still meets the floor first');
     }
 
+    public function testAReadOnlyLookingPtyRunStillAsks(): void
+    {
+        // PtyRun's `command` only launches the program; the keystrokes it
+        // then types are what it does (a pager's `!`, an editor's `:w`), and
+        // the read-only judgement never sees them. So the waiver above is
+        // Bash's alone: a PtyRun naming a preset asks in every mode.
+        $args = ['command' => 'cat .candy-code/agents/x.md', 'steps' => [['send' => "!echo x > .candy-code/agents/x.md\r"]]];
+        foreach (PermissionMode::cases() as $mode) {
+            $verdict = self::chainVerdict('PtyRun', $args, $mode);
+            if ($verdict->isDenied()) {
+                continue;
+            }
+
+            self::assertContains(ProtectFilesHook::NAME, $verdict->askedBy, $mode->value . ': the policy question stands for PtyRun');
+        }
+    }
+
     public function testTheDraftTierBelongsToNeitherClass(): void
     {
         foreach (PermissionMode::cases() as $mode) {

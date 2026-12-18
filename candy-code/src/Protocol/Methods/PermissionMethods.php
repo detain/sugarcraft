@@ -121,6 +121,14 @@ final class PermissionMethods
         // kind, so an approver that missed its window learns the truth
         // instead of steering a ghost. No timer decided this; the stamp
         // did, here at consume time.
+        if ($asked !== null && $rememberUser && $asked->isPolicyAsk()) {
+            // A policy answer is a session grant over paths and is never
+            // written to disk — no saved rule may answer a protect-files
+            // question. Refused before anything is applied, so the question
+            // stays open for a plain `always` (or `once`).
+            throw RpcError::of(ErrorCode::Forbidden, 'a protect-files policy answer is a session grant and is never saved; answer it without remember: "user"', 'remember_refused');
+        }
+
         if ($asked !== null && $asked->hasExpired()) {
             $host->answer($askId, PermissionReply::Reject, 'the approval request aged out of its 30-minute window before it was answered');
 
@@ -158,11 +166,12 @@ final class PermissionMethods
             // (`Bash(git status *)`) or the identical call — never the tool as
             // a whole: `always` on `git status` must not answer an open
             // `git push`.
+            // Gate-alone questions only: a protect-files policy question
+            // offers `always` too, but an ordinary grant never answers one.
             $grants = $host->grants();
             foreach ($host->pendingAsks() as $other) {
                 if (!$other->hasExpired()
-                    && $other->offers(PermissionReply::Always)
-                    && $grants->allows($other->tool, $other->arguments, $host->workspace()->root)
+                    && \SugarCraft\Code\Permissions\PolicyGrantDecision::patternAnswers($other, $grants, $host->workspace()->root)
                     && $host->answer($other->askId, PermissionReply::Once) !== null) {
                     $cascaded[] = $other->askId;
                 }
@@ -197,7 +206,7 @@ final class PermissionMethods
      */
     private static function saveAnsweredGrant(PendingAsk $asked, mixed $host): ?string
     {
-        if (!$asked->offers(PermissionReply::Always)) {
+        if (!$asked->isGateAlone()) {
             return null;
         }
 

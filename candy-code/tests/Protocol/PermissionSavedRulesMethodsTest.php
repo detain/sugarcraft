@@ -361,6 +361,51 @@ final class PermissionSavedRulesMethodsTest extends TestCase
      *
      * @return array{0: WireClient, 1: string}
      */
+    public function testRememberUserIsRefusedForAPolicyQuestionAndNothingIsApplied(): void
+    {
+        [$a, $sessionId] = $this->turnWithAClient();
+        $ask = $this->fixture->backend->policyAsk('c1', 'Edit', ['file_path' => '/p/.candy-code/agents/x.md'], [
+            'files' => ['/p/.candy-code/agents/x.md'],
+            'dirs' => ['/p/.candy-code/agents'],
+            'globs' => [],
+        ]);
+        $this->fixture->run(0.08);
+
+        $refused = $a->request('permission.respond', [
+            'sessionId' => $sessionId,
+            'askId' => $ask->askId,
+            'reply' => 'always',
+            'remember' => 'user',
+        ]);
+
+        self::assertSame(ErrorCode::Forbidden->value, $refused['error']['code']);
+        self::assertSame('remember_refused', $refused['error']['data']['kind']);
+        self::assertFalse($ask->isSettled(), 'the question stays open for a plain answer');
+        self::assertFalse(\is_file($this->fixture->dir . '/config.json'), 'a policy answer is never written to disk');
+    }
+
+    public function testAnOrdinaryGrantAnswersNoPolicyQuestionOnTheServedPumpOrInTheCascade(): void
+    {
+        [$a, $sessionId] = $this->turnWithAClient();
+        $scope = ['files' => ['/p/.candy-code/agents/a.md'], 'dirs' => ['/p/.candy-code/agents'], 'globs' => []];
+
+        // Open together: a policy question and a gate question the same
+        // `sed` grant covers.
+        $policy = $this->fixture->backend->policyAsk('c1', 'Bash', ['command' => 'sed -i s/a/b/ .candy-code/agents/a.md'], $scope);
+        $gate = $this->fixture->backend->ask('c2', 'Bash', ['command' => 'sed -i s/a/b/ src/a.php']);
+        $other = $this->fixture->backend->ask('c3', 'Bash', ['command' => 'sed -i s/c/d/ src/b.php']);
+        $this->fixture->run(0.08);
+
+        $answer = $a->call('permission.respond', ['sessionId' => $sessionId, 'askId' => $gate->askId, 'reply' => 'always']);
+        self::assertSame([$other->askId], $answer['cascaded'], 'the cascade answers the gate sibling, never the policy question');
+        self::assertFalse($policy->isSettled());
+
+        // A later policy question meets the grant on the served pump.
+        $later = $this->fixture->backend->policyAsk('c4', 'Bash', ['command' => 'sed -i s/x/y/ .candy-code/agents/a.md'], $scope);
+        $this->fixture->run(0.08);
+        self::assertFalse($later->isSettled(), 'the served pump leaves it for a human');
+    }
+
     private function turnWithAClient(): array
     {
         $a = $this->fixture->client('a');

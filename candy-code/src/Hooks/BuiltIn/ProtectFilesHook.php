@@ -624,12 +624,16 @@ final readonly class ProtectFilesHook implements HookInterface
         // 2026-12-17 ruling lets `cat` walk past while the write-shaped
         // questions beside it keep asking. readsOnly() is autoAllows() without
         // its protected-path veto, which every question here trips by design;
-        // the deny loop above ran and is NEVER skipped.
-        if (($toolName === 'Bash' || $toolName === 'PtyRun')
-            && ReadOnlyCommands::readsOnly((string) ($context->toolArgs['command'] ?? ''), $context->projectRoot)) {
-            return HookResult::allow();
-        }
-
+        // the deny loop above ran and is NEVER skipped. It parses and judges
+        // the whole line, so it runs only once a pattern has matched — the
+        // one place its answer matters, and at most once, since a match
+        // always settles the call — not on every shell call.
+        //
+        // Bash ONLY, and that must stay so. PtyRun is deliberately left out:
+        // its `command` merely LAUNCHES a program, and the scripted `send`
+        // keystrokes that follow are what it does — a pager's `!`, an
+        // editor's `:w` — which readsOnly() never sees. A read-only-looking
+        // PtyRun naming a policy path therefore always asks.
         foreach ($this->askPatterns as $pattern) {
             // The one waiver, per the owner's 2026-12-17 ruling: the workflows
             // directory is not asked about under bypass mode. Every other
@@ -641,6 +645,11 @@ final readonly class ProtectFilesHook implements HookInterface
             foreach ($inputs as $input) {
                 if (!\is_string($input) || preg_match($pattern, $input) !== 1) {
                     continue;
+                }
+
+                if ($toolName === 'Bash'
+                    && ReadOnlyCommands::readsOnly((string) ($context->toolArgs['command'] ?? ''), $context->projectRoot)) {
+                    return HookResult::allow();
                 }
 
                 // What this question is ABOUT, as canonical paths — computed

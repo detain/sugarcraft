@@ -40,6 +40,16 @@ final class PendingAsk
     /** How {@see source()} names a question the tool put itself. */
     public const TOOL_SOURCE_PREFIX = 'tool:';
 
+    /** How {@see source()} names a question the permission gate put alone. */
+    public const GATE_SOURCE = 'gate';
+
+    /**
+     * The most subjects one policy frame list may carry. A longer list is
+     * refused whole, never truncated: a cut list would be judged covered
+     * over the subjects it kept.
+     */
+    public const MAX_POLICY_SUBJECTS = 64;
+
     /** The tools whose call IS a question to the user (roadmap 5.7-2). */
     public const QUESTION_TOOLS = [AskUserTool::NAME, PlanExitTool::NAME];
 
@@ -119,14 +129,16 @@ final class PendingAsk
         public readonly ?int $askedAt = null,
         /**
          * The subjects a protect-files policy question is ABOUT, as canonical
-         * absolute paths: `['files' => list<string>, 'dirs' => list<string>]`.
+         * absolute paths: `['files' => list<string>, 'dirs' => list<string>,
+         * 'globs' => list<string>]` — `globs` holding the directory of each
+         * wildcard subject, which only a directory grant over it answers.
          * Present only for the policy class ({@see HookResult::isPolicyRememberable()}),
          * and only after {@see fromFrame()} has validated every entry as an
          * absolute path; `files` is empty when the question maps only to
          * globs, which no frame-side answer may auto-allow. The answers are
          * session-scoped grants over these paths — never written to disk.
          *
-         * @var ?array{files: list<string>, dirs: list<string>}
+         * @var ?array{files: list<string>, dirs: list<string>, globs?: list<string>}
          */
         public readonly ?array $policyScope = null,
     ) {
@@ -212,7 +224,7 @@ final class PendingAsk
             // it with a session grant over exactly those paths. Absent for
             // every other question.
             + ($policyScope === null ? [] : [
-                'policyScope' => ['files' => $policyScope->files(), 'dirs' => $policyScope->roots()],
+                'policyScope' => ['files' => $policyScope->files(), 'dirs' => $policyScope->roots(), 'globs' => $policyScope->globs()],
             ]);
     }
 
@@ -256,7 +268,7 @@ final class PendingAsk
     public static function source(ToolCall $call, HookResult $ask): string
     {
         if ($ask->askedOnlyBy(PermissionGateHook::NAME)) {
-            return 'gate';
+            return self::GATE_SOURCE;
         }
 
         return $ask->askedBy === []
@@ -373,29 +385,17 @@ final class PendingAsk
         }
 
         // A peer's policy subjects are trusted only as lists of clean
-        // absolute paths; anything else is dropped, and a frame with no
-        // surviving subject at all is treated as NOT a policy question
-        // (fail-closed: a forged relative or traversal spelling must never
-        // widen what an `always` answer covers).
-        $policyScope = null;
-        $rawScope = $frame['policyScope'] ?? null;
-        if (is_array($rawScope)) {
-            $lists = [];
-            foreach (['files', 'dirs'] as $list) {
-                $kept = [];
-                foreach ((array) ($rawScope[$list] ?? []) as $entry) {
-                    if (is_string($entry) && $entry !== '' && $entry[0] === '/' && !str_contains($entry, "\0")) {
-                        $kept[] = $entry;
-                    }
-                    if (count($kept) >= 64) {
-                        break;
-                    }
-                }
-                $lists[$list] = $kept;
-            }
-            if ($lists['files'] !== [] || $lists['dirs'] !== []) {
-                $policyScope = $lists;
-            }
+        // absolute paths, whole or not at all: one forged, relative or
+        // traversal spelling — or a list past the bound — makes the frame NOT
+        // a policy question. Dropping just the bad entry would be a widening,
+        // since coverage is judged over the subjects that are left.
+        $policyScope = self::policyScopeOf($frame['policyScope'] ?? null);
+
+        // `always` is on offer only for a question the gate put alone or a
+        // policy question with subjects: a frame claiming it for anything
+        // else (or whose subjects did not survive) settles as `once`.
+        if ($policyScope === null && $string($frame['source'] ?? null) !== self::GATE_SOURCE) {
+            $suggestions = array_values(array_diff($suggestions, [PermissionReply::Always->value]));
         }
 
         return new self(
@@ -418,11 +418,56 @@ final class PendingAsk
     }
 
     /**
+     * The validated policy subjects of a frame, or null when it carries none
+     * or any entry is out of shape.
+     *
+     * @return ?array{files: list<string>, dirs: list<string>, globs: list<string>}
+     */
+    private static function policyScopeOf(mixed $rawScope): ?array
+    {
+        if (!is_array($rawScope)) {
+            return null;
+        }
+
+        $lists = [];
+        foreach (['files', 'dirs', 'globs'] as $list) {
+            $entries = $rawScope[$list] ?? [];
+            if (!is_array($entries) || count($entries) > self::MAX_POLICY_SUBJECTS) {
+                return null;
+            }
+            $kept = [];
+            foreach ($entries as $entry) {
+                if (!is_string($entry) || $entry === '' || $entry[0] !== '/' || str_contains($entry, "\0")
+                    || preg_match('#(^|/)\.{1,2}(/|$)#', $entry) === 1) {
+                    return null;
+                }
+                $kept[] = $entry;
+            }
+            $lists[$list] = $kept;
+        }
+
+        return $lists['files'] !== [] || $lists['dirs'] !== [] || $lists['globs'] !== [] ? $lists : null;
+    }
+
+    /**
      * Whether $reply is one of the answers this question offers.
      */
     public function offers(PermissionReply $reply): bool
     {
         return in_array($reply->value, $this->suggestions, true);
+    }
+
+    /**
+     * Whether this is the permission gate's question alone, with `always` on
+     * offer — the one kind an ORDINARY session grant (a remembered pattern)
+     * may answer. A protect-files policy question offers `always` too, but
+     * only a policy grant over its subjects answers it; reading "offers
+     * always" as "the gate asked alone" would let `Bash(sed *)` answer
+     * `sed -i` on an agent preset.
+     */
+    public function isGateAlone(): bool
+    {
+        return $this->source === self::GATE_SOURCE && $this->offers(PermissionReply::Always) && !$this->isPolicyAsk();
     }
 
     /**

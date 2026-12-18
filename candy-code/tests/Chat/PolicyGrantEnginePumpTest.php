@@ -89,6 +89,35 @@ final class PolicyGrantEnginePumpTest extends TestCase
         );
     }
 
+    public function testTheTuiPumpNeverAnswersAPolicyQuestionWithAnOrdinaryGrant(): void
+    {
+        // An ordinary session grant that covers the call — the `a` the user
+        // gave an Edit elsewhere — must leave the policy question for a human.
+        $ask = $this->pumpFrameFor('a.md');
+        $this->assertTrue($ask->offers(\SugarCraft\Code\Permissions\PermissionReply::Always), 'fixture: the policy question offers always');
+        $grants = \SugarCraft\Code\Permissions\SessionPermissionMemo::new()
+            ->withPattern('Edit(**)', 'Edit', ['file_path' => $this->pumpPath('a.md')], $this->root . '/project')
+            ?->grants() ?? [];
+        $this->assertNotSame([], $grants, 'fixture: an Edit(**) session grant');
+
+        $inbox = new \ArrayObject();
+        $chat = (new \SugarCraft\Code\Chat(
+            history: [\SugarCraft\Code\Message::user('go')],
+            backend: new \SugarCraft\Code\Backend\EchoBackend(),
+            inFlight: true,
+            generation: 7,
+            liveToolEvents: $inbox,
+            projectRoot: $this->root . '/project',
+            permissionGrants: $grants,
+        ))->withSize(120, 40);
+        $inbox[] = [7, new \SugarCraft\Code\Events\PermissionAsked($ask)];
+
+        [$pumped] = $chat->update(new \SugarCraft\Code\App\ToolEventPumpMsg());
+
+        $this->assertFalse($ask->isSettled(), 'no prompt-less answer');
+        $this->assertSame($ask, $pumped->pendingPermission()?->pendingAsk, 'the question goes up to the human');
+    }
+
     private function pumpPath(string $name): string
     {
         return $this->root . '/project/.candy-code/skills/' . $name;

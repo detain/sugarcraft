@@ -115,9 +115,13 @@ final class PolicyGrantModalTest extends TestCase
         $prompt = $this->promptHolding($ask, 'Edit', ['file_path' => $this->root . '/project/.candy-code/skills/a.md']);
 
         // The wire's `dir`/`file` words name the ANSWER KIND; the transcript
-        // row must still name the SUBJECT. scopeLabel('dir', ...) would have
-        // treated them as patterns — the policy arm stands in front of it.
-        $this->assertSame($scope->files()[0], $prompt->rememberedLabel($this->requestHolding($ask, 'Edit', ['file_path' => $this->root . '/project/.candy-code/skills/a.md']), 'dir'));
+        // row must still name the SUBJECT — the one that answer RECORDED:
+        // the protected root for `dir`, the file for `file`. scopeLabel('dir',
+        // ...) would have treated them as patterns — the policy arm stands in
+        // front of it.
+        $request = $this->requestHolding($ask, 'Edit', ['file_path' => $this->root . '/project/.candy-code/skills/a.md']);
+        $this->assertSame($scope->roots()[0], $prompt->rememberedLabel($request, 'dir'));
+        $this->assertSame($scope->files()[0], $prompt->rememberedLabel($request, 'file'));
     }
 
     public function testAGateQuestionKeepsItsPatternScopeAndPersistRows(): void
@@ -262,6 +266,97 @@ final class PolicyGrantModalTest extends TestCase
         /** @var Chat $switched */
         $switched = $mutate->invoke($answered, ['currentSessionId' => 'some-other-session']);
         $this->assertNull($this->policyStoreOf($switched), 'the grants belong to the transcript they answered');
+    }
+
+    public function testAFreshFileAnswerReleasesTheSameFileLaterInTheBatch(): void
+    {
+        $file = $this->root . '/project/.candy-code/skills/a.md';
+        [$blocked] = $this->nativeChat()->update(new AssistantMsg(Message::assistant('running')->withToolCalls([
+            new ToolCall('Edit', ['file_path' => $file], 'call_b1'),
+            new ToolCall('Edit', ['file_path' => $file], 'call_b2'),
+        ])));
+        $this->assertSame('call_b1', $blocked->pendingPermission()?->toolCall->id, 'the first call asks');
+
+        // The grant `a` just recorded answers the queued sibling too: the
+        // batch is released against the NEW grants, not the ones held when
+        // the question went up.
+        [$answered] = $blocked->update(new KeyMsg(KeyType::Char, 'a'));
+        $this->assertNull($answered->pendingPermission(), 'the same file is not asked about again in the same batch');
+    }
+
+    public function testTheFileKeyOnAGlobOnlyQuestionGrantsNothing(): void
+    {
+        $command = 'rm -f ' . $this->root . '/project/.candy-code/skills/' . \chr(42) . '.md';
+        [$blocked] = $this->nativeChat()->update($this->modalCall('Bash', ['command' => $command], 'call_g1'));
+        $this->assertNotNull($blocked->pendingPermission(), 'the policy guard asks');
+        $this->assertSame([], $blocked->permissionPolicyScope()['files'] ?? null, 'fixture: a glob-only question');
+
+        [$pressed] = $blocked->update(new KeyMsg(KeyType::Char, 'a'));
+        $this->assertNotNull($pressed->pendingPermission(), '`a` is not an answer here; the question stays up');
+        $this->assertTrue($this->policyStoreOf($pressed)?->isEmpty() ?? true, 'one keystroke never grants the directory');
+    }
+
+    public function testEveryRowNamesEveryPathItsAnswerRecords(): void
+    {
+        \mkdir($this->root . '/project/.candy-code/agents', 0700);
+        try {
+            $skills = $this->root . '/project/.candy-code/skills';
+            $agents = $this->root . '/project/.candy-code/agents';
+            [$blocked] = $this->nativeChat()->update($this->modalCall('Bash', ['command' => 'cp ' . $skills . '/a.md ' . $agents . '/b.md'], 'call_r1'));
+            $subjects = $blocked->permissionPolicyScope();
+            $this->assertSame([$skills, $agents], $subjects['dirs'] ?? null, 'fixture: a question under two protected roots');
+
+            $rows = [];
+            foreach (\SugarCraft\Code\Tui\PermissionModal\PermissionAnswers::for(
+                \SugarCraft\Code\Permissions\PermissionPromptStage::Armed,
+                null,
+                [],
+                null,
+                false,
+                null,
+                $subjects,
+            ) as $answer) {
+                $rows[$answer->keys] = $answer->text();
+            }
+            foreach ([$skills . '/a.md', $agents . '/b.md'] as $file) {
+                $this->assertStringContainsString($file, $rows['a'] ?? '', 'the `a` row names every file it records');
+            }
+            foreach ([$skills, $agents] as $dir) {
+                $this->assertStringContainsString($dir, $rows['d'] ?? '', 'the `d` row names every root it records');
+            }
+
+            [$armed] = $blocked->update(new KeyMsg(KeyType::Char, 'd'));
+            [$committed] = $armed->update(new KeyMsg(KeyType::Char, 'd'));
+            $granted = $this->policyStoreOf($committed);
+            $this->assertNotNull($granted);
+            $this->assertSame([$skills, $agents], \array_column($granted->entries(), 'path'), 'and records exactly what it named');
+            $notice = '';
+            foreach ($committed->history as $message) {
+                if (\str_contains($message->content, $skills . ', ' . $agents)) {
+                    $notice = $message->content;
+                }
+            }
+            $this->assertNotSame('', $notice, 'the transcript row names every root the answer recorded');
+        } finally {
+            @\rmdir($this->root . '/project/.candy-code/agents');
+        }
+    }
+
+    private function nativeChat(): Chat
+    {
+        $hooks = new HookManager(new HookRegistry());
+        $hooks->register(new ProtectFilesHook());
+
+        return (new Chat(
+            history: [Message::user('write the skill')],
+            inputBuf: '',
+            backend: new EchoBackend(),
+            projectRoot: $this->root . '/project',
+        ))
+            ->withSize(100, 30)
+            ->registerTool('Edit', static fn (array $args): string => 'written')
+            ->registerTool('Bash', static fn (array $args): string => 'ran')
+            ->withHooks($hooks);
     }
 
     /**

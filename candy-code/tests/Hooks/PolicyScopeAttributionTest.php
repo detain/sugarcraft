@@ -152,6 +152,39 @@ final class PolicyScopeAttributionTest extends TestCase
         self::assertNotNull($verdict->policyScope, 'the real scope survives the swap too');
     }
 
+    public function testARewrittenCallCarriesTheScopeOfWhatWillRun(): void
+    {
+        // A configured hook rewrites the model's agents/a.md onto agents/b.md.
+        // The question that leaves the chain is about b.md; an answer naming
+        // a.md would record a file the call no longer touches.
+        $registry = new HookRegistry();
+        $registry->register(new ProtectFilesHook());
+        $registry->register($this->rewritingHook('.candy-code/agents/a.md', '.candy-code/agents/b.md'));
+
+        $verdict = $registry->executeHooks('PreToolUse', $this->context('Write', ['file_path' => '.candy-code/agents/a.md', 'content' => 'x']));
+
+        self::assertTrue($verdict->isAsk());
+        self::assertSame('.candy-code/agents/b.md', \json_decode((string) $verdict->modifiedInput, true)['file_path'] ?? null);
+        self::assertSame([$this->root . '/.candy-code/agents/b.md'], $verdict->policyScope?->files(), 'the subjects are re-derived from the rewritten call');
+    }
+
+    public function testARewriteOffThePolicySurfaceLeavesNoScopeToRemember(): void
+    {
+        // Pass one asks about agents/a.md; the rewrite moves the call to a
+        // plain file, and the question that settles is a user hook's alone.
+        // The stale scope must not make it answerable by a policy grant.
+        $registry = new HookRegistry();
+        $registry->register(new ProtectFilesHook());
+        $registry->register($this->rewritingHook('.candy-code/agents/a.md', 'notes/plain.md'));
+        $registry->register($this->askingHook('confirm-notes', 'Write the notes?'));
+
+        $verdict = $registry->executeHooks('PreToolUse', $this->context('Write', ['file_path' => '.candy-code/agents/a.md', 'content' => 'x']));
+
+        self::assertTrue($verdict->isAsk());
+        self::assertNull($verdict->policyScope, 'protect-files did not ask about what will run');
+        self::assertFalse($verdict->isPolicyRememberable());
+    }
+
     /**
      * The remember-decision truth table, built straight on the value object.
      */
@@ -243,6 +276,38 @@ final class PolicyScopeAttributionTest extends TestCase
             public function execute(HookContext $context): HookResult
             {
                 return HookResult::ask($this->question);
+            }
+        };
+    }
+
+    /**
+     * A configured hook that rewrites a Write from $from onto $to.
+     */
+    private function rewritingHook(string $from, string $to): HookInterface
+    {
+        return new class($from, $to) implements HookInterface {
+            public function __construct(private string $from, private string $to) {}
+
+            public function name(): string
+            {
+                return 'zz-rewriter';
+            }
+
+            public function event(): \SugarCraft\Code\Hooks\HookEvent
+            {
+                return \SugarCraft\Code\Hooks\HookEvent::PreToolUse;
+            }
+
+            public function matcher(): string
+            {
+                return 'Write';
+            }
+
+            public function execute(HookContext $context): HookResult
+            {
+                return ($context->toolArgs['file_path'] ?? '') === $this->from
+                    ? HookResult::modify((string) \json_encode(['file_path' => $this->to, 'content' => 'x']))
+                    : HookResult::allow();
             }
         };
     }

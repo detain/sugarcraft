@@ -216,6 +216,68 @@ final class PolicyAskScopeTest extends TestCase
         self::assertTrue($scope->coveredBy($dirGrant));
     }
 
+    public function testAGlobTheShellCouldExpandOntoTheSurfaceMakesTheQuestionUncoverable(): void
+    {
+        $star = \chr(42);
+        @\mkdir($this->root . '/src');
+        try {
+            foreach ([
+                'rm -rf .candy-code/agents/a.md .candy-code/' . $star,
+                'rm -rf .candy-code/agents/a.md .candy-code/age' . $star,
+                'rm -rf .candy-code/agents/a.md .c' . $star . '/agents',
+                'rm .candy-code/agents/a.md .' . $star,
+                'rm .candy-code/agents/a.md src/.' . $star,
+                'shopt -s dotglob; rm .candy-code/agents/a.md src/' . $star,
+                'rm .candy-code/agents/a.md nowhere/' . $star,
+            ] as $command) {
+                $scope = PolicyAskScope::of('Bash', ['command' => $command], $this->patterns, $this->root);
+                self::assertNull($scope, $command . ' must not drop the wildcard and answer for the file alone');
+            }
+        } finally {
+            @\rmdir($this->root . '/src');
+        }
+    }
+
+    public function testAGlobThatCannotReachTheSurfaceStaysOutOfTheScope(): void
+    {
+        @\mkdir($this->root . '/src');
+        try {
+            $scope = PolicyAskScope::of('Bash', ['command' => 'cp src/' . \chr(42) . '.md .candy-code/agents/x.md'], $this->patterns, $this->root);
+            self::assertNotNull($scope, 'an ordinary source wildcard keeps the question answerable');
+            self::assertSame([$this->root . '/.candy-code/agents/x.md'], $scope->files());
+            self::assertSame([], $scope->globs());
+        } finally {
+            @\rmdir($this->root . '/src');
+        }
+    }
+
+    public function testADotDotAfterASymlinkClimbsFromTheLinkTarget(): void
+    {
+        $outside = $this->root . '/outside';
+        @\mkdir($outside . '/sub', 0777, true);
+        @\mkdir($this->root . '/.candy-code/agents/real');
+        \symlink($outside . '/sub', $this->root . '/.candy-code/agents/link');
+        try {
+            // `link/..` is `outside/`, not `agents/`: the write lands on
+            // outside/x.md, so no grant over agents/x.md may be minted for it.
+            $escaped = PolicyAskScope::of('Bash', ['command' => 'echo hi > .candy-code/agents/link/../x.md'], $this->patterns, $this->root);
+            self::assertNull($escaped);
+
+            // A real directory's `..` stays where it is spelled.
+            $plain = PolicyAskScope::of('Bash', ['command' => 'echo hi > .candy-code/agents/real/../y.md'], $this->patterns, $this->root);
+            self::assertNotNull($plain);
+            self::assertSame([$this->root . '/.candy-code/agents/y.md'], $plain->files());
+
+            // A `..` after a directory that does not exist cannot be resolved.
+            self::assertNull(PolicyAskScope::of('Write', ['file_path' => '.candy-code/agents/missing/../z.md'], $this->patterns, $this->root));
+        } finally {
+            @\unlink($this->root . '/.candy-code/agents/link');
+            @\rmdir($this->root . '/.candy-code/agents/real');
+            @\rmdir($outside . '/sub');
+            @\rmdir($outside);
+        }
+    }
+
     public function testSubstitutionsAndHomeVariablesDiscardTheScope(): void
     {
         $w = $this->root . '/.candy-code/workflows/deploy.php';

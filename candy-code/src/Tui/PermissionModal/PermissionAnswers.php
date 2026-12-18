@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace SugarCraft\Code\Tui\PermissionModal;
 
+use SugarCraft\Code\Permissions\PermissionPrompt;
 use SugarCraft\Code\Permissions\PermissionPromptStage;
 use SugarCraft\Code\Tools\BuiltIn\AskUserTool;
 use SugarCraft\Code\Tools\BuiltIn\PlanExitTool;
@@ -106,9 +107,13 @@ final class PermissionAnswers
      * edit, so no `e`. The letters match the arms of
      * {@see \SugarCraft\Code\Chat::handlePermissionKey()}.
      *
+     * A relayed background question ($relayed) keeps its `x`, worded as
+     * stopping THAT background run: the foreground turn never asked it.
+     *
      * @param list<string> $choices
      * @param ?array{files: list<string>, dirs: list<string>} $policyScope
      * @param bool $dirArm Whether the first `d` has already been pressed
+     * @param bool $relayed Whether the question came from a background run
      *
      * @return list<PermissionAnswer>
      */
@@ -121,6 +126,7 @@ final class PermissionAnswers
         ?string $persistScope = null,
         ?array $policyScope = null,
         bool $dirArm = false,
+        bool $relayed = false,
     ): array {
         $rows = match ($stage) {
             PermissionPromptStage::EditingScope => self::SCOPE_OPTIONS,
@@ -156,15 +162,21 @@ final class PermissionAnswers
         };
 
         return array_values(array_map(
-            static fn (array $row): PermissionAnswer => new PermissionAnswer($row[0], $row[1], $row[2] ?? []),
+            static fn (array $row): PermissionAnswer => new PermissionAnswer(
+                $row[0],
+                $relayed && $row[1] === 'tui.permission.reject_and_stop' ? 'tui.permission.reject_and_stop_run' : $row[1],
+                $row[2] ?? [],
+            ),
             $rows,
         ));
     }
 
     /**
      * The policy-question rows: the same reject letters, with `a` naming the
-     * file and `d` naming the directory — the confirmation wording replacing
-     * the offer once the first press has armed it.
+     * files and `d` naming the directories — the confirmation wording
+     * replacing the offer once the first press has armed it. Each row names
+     * EVERY subject its answer records ({@see PermissionPrompt::policyLabel()}),
+     * never just the first: a grant may not reach a path the row hid.
      *
      * @param array{files: list<string>, dirs: list<string>} $policyScope
      *
@@ -172,8 +184,8 @@ final class PermissionAnswers
      */
     private static function policyOptions(array $policyScope, bool $dirArm): array
     {
-        $file = $policyScope['files'][0] ?? null;
-        $dir = $policyScope['dirs'][0] ?? null;
+        $file = PermissionPrompt::policyLabel($policyScope['files']);
+        $dir = PermissionPrompt::policyLabel($policyScope['dirs']);
 
         $rows = [['y', 'tui.permission.allow_once']];
 

@@ -126,6 +126,38 @@ final class ScriptedTurnBackend implements InteractiveTurn
         return $pending;
     }
 
+    /**
+     * Raise a protect-files POLICY question, framed the way describe() frames
+     * one: `always` on offer, answered only by a policy grant over
+     * $policyScope's canonical subjects.
+     *
+     * @param array<string, mixed>                                              $arguments
+     * @param array{files: list<string>, dirs: list<string>, globs: list<string>} $policyScope
+     */
+    public function policyAsk(string $toolCallId, string $tool, array $arguments, array $policyScope): PendingAsk
+    {
+        $pending = PendingAsk::fromFrame([
+            'askId' => PendingAsk::askId($toolCallId, $tool, $arguments),
+            'toolCallId' => $toolCallId,
+            'tool' => $tool,
+            'arguments' => $arguments,
+            'reason' => 'may change a policy file',
+            'source' => 'hook:protect-files',
+            'mode' => 'default',
+            'suggestions' => ['once', 'always', 'reject'],
+            'alwaysScope' => [],
+            'askedAt' => \time(),
+            'policyScope' => $policyScope,
+        ], function (PermissionResolved $resolution): void {
+            $this->settled[] = $resolution;
+            $this->emit($resolution);
+        });
+        \assert($pending instanceof PendingAsk && $pending->isPolicyAsk());
+        $this->emit(new PermissionAsked($pending));
+
+        return $pending;
+    }
+
     /** End the running turn with $reply. */
     public function settle(Message $reply): void
     {

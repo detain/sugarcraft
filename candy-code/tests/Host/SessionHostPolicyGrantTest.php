@@ -107,7 +107,7 @@ final class SessionHostPolicyGrantTest extends TestCase
         );
     }
 
-    public function testAGlobOnlyQuestionAnswersForItsDirectoryByDefault(): void
+    public function testAGlobOnlyQuestionRecordsNothingWithoutAnExplicitDirAnswer(): void
     {
         $host = $this->policyGrantHost();
         // The wildcard is assembled, not spelled, so the test file itself
@@ -117,12 +117,18 @@ final class SessionHostPolicyGrantTest extends TestCase
 
         self::assertSame([], $ask->policyScope['files'] ?? [], 'a bare glob leaves no file to answer for');
 
+        // A plain `always` (no scope: the wire's "file") has no file to
+        // record here, and must not fall through to the directory — that
+        // grant is only ever the explicit `dir` answer.
         $resolution = $host->answer($ask->askId, PermissionReply::Always);
 
         self::assertNotNull($resolution);
-        $grants = $this->grantsOf($host);
-        self::assertTrue($grants->covers($this->projectFile('skills/a.md')), 'the directory fell back in');
+        self::assertTrue($this->grantsOf($host)->isEmpty(), 'a file answer never becomes a directory grant');
         self::assertSame([], $host->grants()->grants());
+
+        $again = $this->seedPolicyAsk($host, 'Bash', ['command' => $command]);
+        self::assertNotNull($host->answer($again->askId, PermissionReply::Always, null, 'dir'));
+        self::assertTrue($this->grantsOf($host)->covers($this->projectFile('skills/a.md')), 'the explicit dir answer records the root');
     }
 
     public function testOnceAndRejectRecordNoPolicyGrants(): void
@@ -181,16 +187,20 @@ final class SessionHostPolicyGrantTest extends TestCase
         );
         self::assertSame($scope->files(), $frame['policyScope']['files']);
 
+        $clean = PendingAsk::fromFrame($frame, static function (): void {
+        });
+        self::assertNotNull($clean);
+        self::assertSame($scope->files(), $clean->policyScope['files'] ?? []);
+
+        // One forged spelling poisons the whole list: dropping just that
+        // entry would leave coverage judged over the subjects that are left.
         $frame['policyScope']['files'][] = '../escape.md';
         $frame['policyScope']['files'][] = 'relative.md';
         $ask = PendingAsk::fromFrame($frame, static function (): void {
         });
         self::assertNotNull($ask);
-        self::assertSame(
-            $scope->files(),
-            $ask->policyScope['files'] ?? [],
-            'forged spellings are dropped on the way in',
-        );
+        self::assertFalse($ask->isPolicyAsk(), 'a forged spelling makes the frame no policy question at all');
+        self::assertFalse($ask->offers(PermissionReply::Always), 'and takes its always off the table');
     }
 
     private function policyGrantHost(): SessionHost

@@ -208,7 +208,8 @@ final class PolicyGrantDecisionTest extends TestCase
         $pending = PendingAsk::fromFrame($frame, static function (): void {
         });
         self::assertNotNull($pending);
-        self::assertSame([$legit], $pending->policyScope['files'], 'only canonical absolute spellings survive');
+        self::assertFalse($pending->isPolicyAsk(), 'a list with one forged spelling is refused whole, never trimmed');
+        self::assertFalse(PolicyGrantDecision::coversAsk(PolicyPathGrants::new()->withFile($legit), [], $pending, $this->root));
 
         $frame['policyScope']['files'] = ['../evil.md'];
         $frame['policyScope']['dirs'] = ['oops'];
@@ -216,6 +217,74 @@ final class PolicyGrantDecisionTest extends TestCase
         });
         self::assertNotNull($tampered);
         self::assertFalse($tampered->isPolicyAsk(), 'a frame of nothing but forged lists is no policy question');
+    }
+
+    public function testAnOrdinaryPatternGrantNeverAnswersAPolicyQuestion(): void
+    {
+        // One `a` on `sed -i … src/a.php` remembers Bash(sed *); a later
+        // `sed -i` on an agent preset is a policy question, and that pattern
+        // must not answer it — only a policy grant over the preset may.
+        $grants = SessionPermissionMemo::new()->withGrant('Bash', ['command' => 'sed -i s/a/b/ src/a.php'], $this->root)->grants();
+        \mkdir($this->root . '/.candy-code/agents');
+        try {
+            $frame = $this->frameFor('Bash', ['command' => 'sed -i s/a/b/ .candy-code/agents/a.md'], [ProtectFilesHook::NAME]);
+            self::assertTrue($frame->offers(\SugarCraft\Code\Permissions\PermissionReply::Always), 'the policy question offers its own always');
+            self::assertFalse($frame->isGateAlone());
+            self::assertFalse(PolicyGrantDecision::autoAnswers($frame, $grants, PolicyPathGrants::new(), $this->root));
+            self::assertFalse(PolicyGrantDecision::patternAnswers($frame, SessionPermissionMemo::fromGrants($grants), $this->root));
+
+            $edit = $this->frameFor('Edit', ['file_path' => '.candy-code/agents/a.md', 'old_string' => 'a', 'new_string' => 'b'], [ProtectFilesHook::NAME]);
+            $everything = SessionPermissionMemo::new()->withPattern('Edit(**)', 'Edit', ['file_path' => 'x'], $this->root)?->grants() ?? [];
+            self::assertNotSame([], $everything, 'fixture: an Edit(**) grant');
+            self::assertFalse(PolicyGrantDecision::autoAnswers($edit, $everything, PolicyPathGrants::new(), $this->root));
+        } finally {
+            @\rmdir($this->root . '/.candy-code/agents');
+        }
+    }
+
+    public function testAMixedGlobAndFileFrameNeedsADirectoryGrantForItsGlob(): void
+    {
+        \mkdir($this->root . '/.candy-code/agents');
+        try {
+            // Assembled, not spelled: the glob corpus scan never sees it.
+            $command = 'rm -f .candy-code/agents/' . \chr(42) . '.md .candy-code/agents/a.md';
+            $frame = $this->frameFor('Bash', ['command' => $command], [ProtectFilesHook::NAME]);
+            $agents = (string) \realpath($this->root . '/.candy-code/agents');
+            self::assertSame([$agents], $frame->policyScope['globs'] ?? null, 'the frame names the wildcard subject');
+
+            $fileOnly = PolicyPathGrants::new()->withFile($agents . '/a.md');
+            self::assertFalse(PolicyGrantDecision::coversAsk($fileOnly, [], $frame, $this->root), 'a file grant never answers the wildcard beside it');
+            self::assertFalse(PolicyGrantDecision::autoAnswers($frame, [], $fileOnly, $this->root));
+
+            $other = PolicyPathGrants::new()->withFile($agents . '/a.md')->withDir((string) \realpath($this->root . '/.candy-code/skills'));
+            self::assertFalse(PolicyGrantDecision::coversAsk($other, [], $frame, $this->root), 'a directory grant elsewhere does not either');
+
+            $dir = PolicyPathGrants::new()->withDir($agents);
+            self::assertTrue(PolicyGrantDecision::coversAsk($dir, [], $frame, $this->root), 'the directory containing the wildcard does');
+        } finally {
+            @\rmdir($this->root . '/.candy-code/agents');
+        }
+    }
+
+    public function testAFrameThatDoesNotListItsGlobsIsNeverJudgedCovered(): void
+    {
+        $file = $this->root . '/.candy-code/skills/n.md';
+        $ask = new PendingAsk(
+            askId: 'abcdabcdabcdabcd',
+            toolCallId: 't1',
+            tool: 'Bash',
+            arguments: ['command' => 'true'],
+            reason: 'r',
+            source: 'hook:' . ProtectFilesHook::NAME,
+            mode: 'default',
+            suggestions: ['once', 'always', 'reject'],
+            alwaysScope: [],
+            settle: static function (): void {
+            },
+            policyScope: ['files' => [$file], 'dirs' => [$this->root . '/.candy-code/skills']],
+        );
+
+        self::assertFalse(PolicyGrantDecision::coversAsk(PolicyPathGrants::new()->withFile($file), [], $ask, $this->root));
     }
 
     /**
@@ -246,6 +315,30 @@ final class PolicyGrantDecisionTest extends TestCase
         return HookResult::ask('This ' . $tool . ' call may change a policy file (matched ' . PermissionRule::class . ')')
             ->withPolicyScope($scope)
             ->withAskedBy($askedBy);
+    }
+
+    /**
+     * The frame a pump receives for $tool/$arguments, stamped by the real
+     * scope mapping and round-tripped through describe()/fromFrame().
+     *
+     * @param array<string, mixed> $arguments
+     * @param list<string>         $askedBy
+     */
+    private function frameFor(string $tool, array $arguments, array $askedBy): PendingAsk
+    {
+        $scope = PolicyAskScope::of($tool, $arguments, ProtectFilesHook::POLICY_ASK_PATTERNS, $this->root);
+        self::assertNotNull($scope, 'the fixture must map to policy subjects');
+        $frame = PendingAsk::fromFrame(PendingAsk::describe(
+            new EngineToolCall('call_frame', $tool, $arguments),
+            HookResult::ask('may change a policy file (test)')->withPolicyScope($scope)->withAskedBy($askedBy),
+            PermissionMode::BypassPermissions->value,
+            $this->root,
+        ), static function (): void {
+        });
+        self::assertNotNull($frame);
+        self::assertTrue($frame->isPolicyAsk());
+
+        return $frame;
     }
 
     /**

@@ -3157,7 +3157,7 @@ final class Chat implements Model
         if ($request->pendingAsk !== null) {
             $ask = $request->pendingAsk;
             $remembers = $reply === PermissionReply::Always && $ask->offers(PermissionReply::Always) && !$ask->isSettled();
-            if ($remembers && ! $ask->isPolicyAsk()) {
+            if ($remembers && $ask->isGateAlone()) {
                 $cleared['permissionGrants'] = $this->permissionPrompt()->enginePathGrants($this->permissionGrants, $ask, $scope);
             } elseif ($remembers) {
                 $cleared['policySessionGrants'] = ($this->policySessionGrants ?? PolicyPathGrants::new())->withSubjects($ask->policyScope ?? [], $scope ?? '');
@@ -3237,7 +3237,7 @@ final class Chat implements Model
         // keeps its ASK, because consent for one call is not consent for
         // another.
         $root = $this->projectRoot();
-            $jobs = PermissionPrompt::releasedJobs($jobs, $request->toolCall, $grants, $root, $this->policySessionGrants);
+            $jobs = PermissionPrompt::releasedJobs($jobs, $request->toolCall, $grants, $root, $cleared['policySessionGrants'] ?? $this->policySessionGrants);
 
         foreach ($jobs as [$call, , , $ask]) {
             if ($ask !== null) {
@@ -3474,9 +3474,9 @@ final class Chat implements Model
 
         // Policy letters answer PATHS, not patterns: `a` the file, `d` twice the
         // directory — session grants beside the always-scope ({@see PolicyGrantKeys}).
-        if ($isChar && ($rune === 'a' || $rune === 'd') && $question === null && $this->permissionPolicyScope() !== null) {
-            return $rune === 'a' || PolicyGrantKeys::commits($this->flow->policyDirArmed)
-                ? $this->answerPermission(PermissionReply::Always, '', PolicyGrantKeys::scopeFor($rune === 'd'))
+        if ($isChar && $question === null && ($press = PolicyGrantKeys::press($rune, $this->flow->policyDirArmed, $this->permissionPolicyScope() ?? ['files' => [], 'dirs' => []])) !== null) {
+            return $press !== PolicyGrantKeys::ARMED
+                ? $this->answerPermission(PermissionReply::Always, '', $press)
                 : [$this->mutate(['permissionPolicyDirArmed' => PolicyGrantKeys::arm()]), null];
         }
 
