@@ -4,6 +4,9 @@ declare(strict_types=1);
 
 namespace SugarCraft\Code\Workflows;
 
+use SugarCraft\Code\Workflows\ReviewFix\ReviewFixSpec;
+use SugarCraft\Code\Workflows\ReviewFix\ReviewVerdictSchema;
+
 use SugarCraft\Code\Agents\Isolation;
 use SugarCraft\Code\Support\HomeDirectory;
 use SugarCraft\Code\Support\JsonSchemaArgument;
@@ -44,7 +47,10 @@ final class WorkflowRegistry
      * {@see self::YAML_TASK_KEYS}, because a single-task stage legitimately
      * carries its task keys at stage level.
      */
-    private const YAML_STAGE_KEYS = ['name', 'parallel', 'capture', 'cache', 'type', 'agents', 'tasks', 'task', 'verifier', 'stages', 'when', 'uses', 'with', 'from', 'loop', 'minSuccess', 'steps', 'announce', 'command'];
+    private const YAML_STAGE_KEYS = ['name', 'parallel', 'capture', 'cache', 'type', 'agents', 'tasks', 'task', 'verifier', 'stages', 'when', 'uses', 'with', 'from', 'loop', 'minSuccess', 'steps', 'announce', 'command', 'reviewers', 'judge', 'fixer', 'max', 'stall', 'blocking', 'onExhausted', 'budget'];
+
+    /** The keys only a `type: review-fix` stage or step reads. */
+    private const REVIEW_FIX_ONLY_KEYS = ['reviewers', 'judge', 'fixer', 'max', 'stall', 'blocking', 'onExhausted', 'budget'];
 
     /**
      * The keys a parallel stage's `from:` sub-map may carry (C8 + P0-3
@@ -1530,6 +1536,16 @@ final class WorkflowRegistry
                         "{$where} carries \"steps\", which only a \"type: map\" stage runs"
                     );
                 }
+                // The loop's own keys name nothing on any other shape.
+                if ($stageType !== 'review-fix') {
+                    foreach (self::REVIEW_FIX_ONLY_KEYS as $loopKey) {
+                        if (array_key_exists($loopKey, $stage)) {
+                            throw new WorkflowLoadException(
+                                "{$where} carries \"{$loopKey}\", which only a \"type: review-fix\" stage reads"
+                            );
+                        }
+                    }
+                }
                 // The `command:` argv list is the command stage's body; anywhere
                 // else it names nothing the stage would run.
                 if ($stageType !== 'command' && array_key_exists('command', $stage)) {
@@ -1610,6 +1626,13 @@ final class WorkflowRegistry
                         capture: $capture,
                         cache: $cache,
                     );
+                } elseif ($stageType === 'review-fix') {
+                    $args = $this->parseReviewFix($stage, $where);
+                    try {
+                        $builder = $builder->reviewFix($stageName, ...$args);
+                    } catch (\InvalidArgumentException $e) {
+                        throw new WorkflowLoadException("{$where} {$e->getMessage()}", 0, $e);
+                    }
                 } elseif ($stageType === 'pipeline') {
                     $builder = $builder->pipeline($stageName, $this->parsePipelineSteps($stage, $where), capture: $capture, cache: $cache);
                 } elseif ($stageType === 'command') {
@@ -2873,10 +2896,10 @@ final class WorkflowRegistry
                 throw new WorkflowLoadException("{$at} must be a map, got " . get_debug_type($step));
             }
             $type = $this->requireString($step, 'type', 'stage', $at);
-            if ($type !== 'stage' && $type !== 'verification' && $type !== 'command') {
+            if ($type !== 'stage' && $type !== 'verification' && $type !== 'command' && $type !== 'review-fix') {
                 throw new WorkflowLoadException(
-                    "{$at} declares type: {$type}; a map step is a task map, \"type: verification\" or "
-                    . "\"type: command\" (parallel, map, pipeline and uses steps are refused in v1)"
+                    "{$at} declares type: {$type}; a map step is a task map, \"type: verification\", "
+                    . "\"type: command\" or \"type: review-fix\" (parallel, map, pipeline and uses steps are refused in v1)"
                 );
             }
             foreach (['uses', 'parallel', 'agents', 'tasks', 'stages', 'from', 'steps', 'loop', 'minSuccess', 'capture', 'cache', 'with'] as $stageOnly) {
@@ -2897,6 +2920,20 @@ final class WorkflowRegistry
                     throw new WorkflowLoadException("{$at} \"when\" must be a condition map, got " . get_debug_type($step['when']));
                 }
                 $when = $step['when'];
+            }
+
+            if ($type === 'review-fix') {
+                if (array_key_exists('announce', $step)) {
+                    throw new WorkflowLoadException("{$at} carries \"announce\", which a map step cannot (it announces once per stage; each review round narrates on its own)");
+                }
+                $name = $this->requireString($step, 'name', '', $at);
+                try {
+                    $built[] = WorkflowBuilder::mapReviewFix($name, ...$this->parseReviewFix($step, $at), when: $when);
+                } catch (\InvalidArgumentException $e) {
+                    throw new WorkflowLoadException("{$at} {$e->getMessage()}", 0, $e);
+                }
+
+                continue;
             }
 
             if ($type === 'command') {
@@ -2935,6 +2972,78 @@ final class WorkflowRegistry
         } catch (\InvalidArgumentException $e) {
             throw new WorkflowLoadException("{$where} {$e->getMessage()}", 0, $e);
         }
+    }
+
+    /**
+     * A `type: review-fix` stage's or map step's loop, as named arguments for
+     * {@see WorkflowBuilder::reviewFix()} and {@see WorkflowBuilder::mapReviewFix()}.
+     * Its key roster is {@see ReviewFixSpec::KEYS}: a review-fix loop rounds
+     * on its own, so `loop`, `from`, `minSuccess` and the other shapes'
+     * bodies are refused by name.
+     *
+     * @param array<array-key, mixed> $map
+     * @return array{reviewers: list<TaskBuilder>, fixer: TaskBuilder, judge: ?TaskBuilder, max: ?int, stall: ?int, blocking: list<string>, onExhausted: string, budgetTokens: ?int}
+     */
+    private function parseReviewFix(array $map, string $at): array
+    {
+        if (array_key_exists('loop', $map)) {
+            throw new WorkflowLoadException("{$at} carries \"loop\", which a review-fix loop does not combine with: it rounds on its own until clean (bound it with \"max\", \"stall\" or \"budget\")");
+        }
+        foreach (['from', 'tasks', 'agents', 'task', 'verifier', 'minSuccess', 'steps', 'stages', 'command', 'uses', 'with', 'capture', 'cache'] as $other) {
+            if (array_key_exists($other, $map)) {
+                throw new WorkflowLoadException("{$at} carries \"{$other}\", which a type: review-fix loop cannot (its body is \"reviewers\", \"judge\" and \"fixer\")");
+            }
+        }
+        $this->requireNoUnknownTaskKeys($map, $at, ReviewFixSpec::KEYS);
+
+        $reviewers = $map['reviewers'] ?? null;
+        if (!is_array($reviewers) || !array_is_list($reviewers) || $reviewers === []) {
+            throw new WorkflowLoadException("{$at} is type: review-fix, so it needs a non-empty \"reviewers\" list of task maps");
+        }
+        $built = [];
+        foreach ($reviewers as $i => $reviewer) {
+            if (!is_array($reviewer)) {
+                throw new WorkflowLoadException("{$at} reviewer #" . self::ordinal($i) . ' must be a task map, got ' . get_debug_type($reviewer));
+            }
+            $built[] = $this->readTaskMap($reviewer, "{$at} reviewer #" . self::ordinal($i));
+        }
+        if (!is_array($map['fixer'] ?? null)) {
+            throw new WorkflowLoadException("{$at} is type: review-fix, so it needs a \"fixer\" task map");
+        }
+        $judge = null;
+        if (array_key_exists('judge', $map)) {
+            if (!is_array($map['judge'])) {
+                throw new WorkflowLoadException("{$at} \"judge\" must be a task map, got " . get_debug_type($map['judge']));
+            }
+            $judge = $this->readTaskMap($map['judge'], "{$at} \"judge\"");
+        }
+        $blocking = $map['blocking'] ?? ReviewFixSpec::DEFAULT_BLOCKING;
+        if (!is_array($blocking) || !array_is_list($blocking) || $blocking === []
+            || array_filter($blocking, static fn (mixed $s): bool => !in_array($s, ReviewVerdictSchema::SEVERITIES, true)) !== []) {
+            throw new WorkflowLoadException("{$at} \"blocking\" must be a non-empty list drawn from " . implode(', ', ReviewVerdictSchema::SEVERITIES));
+        }
+        $onExhausted = $map['onExhausted'] ?? 'fail';
+        if (!in_array($onExhausted, ReviewFixSpec::ON_EXHAUSTED, true)) {
+            throw new WorkflowLoadException("{$at} \"onExhausted\" must be fail or complete, got " . (is_string($onExhausted) ? "\"{$onExhausted}\"" : get_debug_type($onExhausted)));
+        }
+        $budget = null;
+        if (array_key_exists('budget', $map)) {
+            if (!is_array($map['budget']) || array_keys($map['budget']) !== ['tokens']) {
+                throw new WorkflowLoadException("{$at} \"budget\" must be {tokens: N}, this loop's own token ceiling");
+            }
+            $budget = $this->requireTaskPositiveInt($map['budget']['tokens'], 'budget.tokens', $at);
+        }
+
+        return [
+            'reviewers' => $built,
+            'fixer' => $this->readTaskMap($map['fixer'], "{$at} \"fixer\""),
+            'judge' => $judge,
+            'max' => array_key_exists('max', $map) ? $this->requireTaskPositiveInt($map['max'], 'max', $at) : null,
+            'stall' => array_key_exists('stall', $map) ? $this->requireTaskPositiveInt($map['stall'], 'stall', $at) : null,
+            'blocking' => $blocking,
+            'onExhausted' => $onExhausted,
+            'budgetTokens' => $budget,
+        ];
     }
 
     /**

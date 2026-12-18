@@ -9,7 +9,12 @@ use SugarCraft\Code\Agents\AgentStatus;
 use SugarCraft\Code\Agents\AgentWorkerPool;
 use SugarCraft\Code\Agents\ExecutorInterface;
 use SugarCraft\Code\Agents\SubAgent;
+use SugarCraft\Code\Permissions\PermissionGate;
+use SugarCraft\Code\Permissions\PermissionMode;
+use SugarCraft\Code\Workflows\Tasks;
 use SugarCraft\Code\Workflows\UnsupportedStageTypeException;
+use SugarCraft\Code\Workflows\WorkflowBuilder;
+use SugarCraft\Code\Workflows\WorkflowStatus;
 use SugarCraft\Code\Workflows\Workflow;
 use SugarCraft\Code\Workflows\WorkflowEngine;
 use SugarCraft\Code\Workflows\WorkflowLinter;
@@ -40,10 +45,10 @@ final class WorkflowStageTypeParityTest extends TestCase
         $this->removeParityDirectory($this->tempDir);
     }
 
-    public function testTheSharedListCarriesExactlyTheSixStageShapes(): void
+    public function testTheSharedListCarriesExactlyTheSevenStageShapes(): void
     {
         self::assertSame(
-            ['stage', 'parallel', 'pipeline', 'verification', 'map', 'command'],
+            ['stage', 'parallel', 'pipeline', 'verification', 'map', 'command', 'review-fix'],
             Workflow::STAGE_TYPES,
             'the order spells the engine refusal sentence; adding a shape means adding it here, nowhere else'
         );
@@ -83,7 +88,7 @@ final class WorkflowStageTypeParityTest extends TestCase
             self::fail('the walker must refuse an unsupported stage type');
         } catch (UnsupportedStageTypeException $error) {
             self::assertSame(
-                "Stage type 'wat' is not supported. Only 'stage', 'parallel', 'pipeline', 'verification', 'map', and 'command' are implemented.",
+                "Stage type 'wat' is not supported. Only 'stage', 'parallel', 'pipeline', 'verification', 'map', 'command', and 'review-fix' are implemented.",
                 $error->getMessage()
             );
         }
@@ -101,6 +106,54 @@ final class WorkflowStageTypeParityTest extends TestCase
         ));
         self::assertGreaterThanOrEqual(1, count($errorMessages), 'the lint must carry an error for the unsupported stage type');
         self::assertStringContainsString('wat', implode("\n", $errorMessages));
+    }
+
+    /**
+     * Every walker must see a review-fix loop's three slots: the tool
+     * preflight above all, which a missed slot would let put its tools on the
+     * wire unchecked. A refused tool on ANY slot, top-level or in a map step,
+     * refuses the run before the first stage dispatches anything.
+     */
+    public function testAReviewFixSlotsRefusedToolStopsTheRunBeforeAnythingDispatches(): void
+    {
+        $slots = [
+            'reviewer' => [[Tasks::agent('r')->name('r')->prompt('r')->tools(['Bash'])], Tasks::agent('f')->name('fix')->prompt('f')->tools(['Read']), null],
+            'judge' => [[Tasks::agent('r')->name('r')->prompt('r')->tools(['Read'])], Tasks::agent('f')->name('fix')->prompt('f')->tools(['Read']), Tasks::agent('j')->name('j')->prompt('j')->tools(['Bash'])],
+            'fixer' => [[Tasks::agent('r')->name('r')->prompt('r')->tools(['Read'])], Tasks::agent('f')->name('fix')->prompt('f')->tools(['Bash']), null],
+        ];
+        foreach ($slots as $slot => [$reviewers, $fixer, $judge]) {
+            foreach (['top' => false, 'step' => true] as $where => $inMap) {
+                $this->parityPrompts = [];
+                $registry = new WorkflowRegistry($this->tempDir . '/workflows');
+                $builder = (new WorkflowBuilder())->name("refused-{$slot}-{$where}")->stage('first', Tasks::agent('a')->prompt('harmless')->tools(['Read']));
+                $builder = $inMap
+                    ? $builder->map('drive', ['context' => 'xs'], [WorkflowBuilder::mapReviewFix('loop', $reviewers, $fixer, $judge)])
+                    : $builder->reviewFix('loop', $reviewers, $fixer, $judge);
+                $registry->register($builder->build());
+
+                $result = (new WorkflowEngine($registry, new AgentWorkerPool(1, $this->parityExecutor()), permissionGate: new PermissionGate(PermissionMode::DontAsk)))
+                    ->run("refused-{$slot}-{$where}", ['xs' => ['a']]);
+
+                self::assertSame(WorkflowStatus::Failed, $result->status, "{$slot} {$where}");
+                self::assertSame([], $this->parityPrompts, "a refused {$slot} ({$where}) must stop the run before the first stage");
+                self::assertStringContainsString('Bash', (string) $result->firstFailure()?->error);
+                self::assertStringContainsString($slot, (string) $result->firstFailure()?->error, 'the refusal names the slot');
+            }
+        }
+    }
+
+    public function testAVerdictPatternOrPanelOnAReviewFixSlotIsRefusedBeforeDispatch(): void
+    {
+        $registry = new WorkflowRegistry($this->tempDir . '/workflows');
+        $registry->register((new WorkflowBuilder())->name('misplaced')
+            ->stage('first', Tasks::agent('a')->prompt('harmless'))
+            ->reviewFix('loop', [Tasks::agent('r')->name('r')->prompt('r')], Tasks::agent('f')->prompt('f')->reject('/NO/'))
+            ->build());
+
+        $result = (new WorkflowEngine($registry, new AgentWorkerPool(1, $this->parityExecutor())))->run('misplaced');
+
+        self::assertSame(WorkflowStatus::Failed, $result->status);
+        self::assertSame([], $this->parityPrompts);
     }
 
     public function testTheVerifierVerdictTokensStayAtExactlyThreeRejectedInvalidEscalated(): void

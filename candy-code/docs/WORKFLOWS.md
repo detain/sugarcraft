@@ -459,6 +459,11 @@ list; give each conditional step its own stage.
 
 ### `loop:` re-runs a stage until a clause holds
 
+For review-and-fix work, use [`type: review-fix`](#type-review-fix-loops-review-and-fix-until-clean)
+instead: it judges each round from the findings' severities itself, runs the
+fixer only on an unclean round, and always reviews the last fix. `loop:` is
+for re-running ONE stage until a clause over its output holds.
+
 `loop:` on a stage — or `->loop(['max' => N, 'until' => $clause])` on the PHP
 builder — re-dispatches the stage until its `until:` clause holds, at most
 `max:` rounds. Every round sees `{{round}}`, a 1-based number the engine
@@ -608,7 +613,9 @@ map (written inline), a string of inline JSON starting with `{`, a path to a
 readable file containing one, or `{$ref: <name>}` naming a top-level
 [`schemas:`](#schemas-names-a-schema-once) entry. Anything else — a sequence,
 malformed JSON, an unreadable path — is refused at load or build time, never
-coerced.
+coerced. A review-fix reviewer or judge with no `outputSchema` answers the
+engine's own [verdict schema](#type-review-fix-loops-review-and-fix-until-clean);
+one with its own must extend it.
 
 **The answer is enforced through a tool call, not a request flag.** A
 schema'd agent's run gets one extra tool, `StructuredOutput`, whose input
@@ -1333,6 +1340,110 @@ Every write goes through a sidecar lock beside the file and is
 compare-and-swap. A row changed underneath since it was read is refused, never
 overwritten, so a human can edit the board while a run is driving it.
 
+### `type: review-fix` loops review and fix until clean
+
+```yaml
+schemas:
+  impl: {type: object, properties: {landed: {type: boolean}, sha: {type: string}}, required: [landed]}
+
+stages:
+  - name: drive
+    type: map
+    from: {queue: plan/board.tsv, take: 40, chunk: 15}
+    minSuccess: 80%
+    steps:
+      - {name: impl, preset: coder, outputSchema: {$ref: impl}, prompt: "Implement step {{item.id}}"}
+      - name: review
+        type: review-fix
+        when: {step: impl, pointer: /landed, equals: "true"}
+        max: 6                         # optional: at most 6 reviews, 5 fixes
+        stall: 2                       # optional: stop when the same blocking findings recur 2 rounds running
+        blocking: [critical, major]    # the default
+        onExhausted: fail              # the default; or complete
+        budget: {tokens: 400000}       # optional: this loop's own token ceiling
+        reviewers:
+          - {name: static, preset: reviewer, tools: [Read, Grep, Glob], prompt: "Round {{round}}. Review step {{item.id}} at {{impl.sha}}. Last fix: {{lastFix}}"}
+          - {name: exec, preset: tester, prompt: "Round {{round}}. Run and measure step {{item.id}}"}
+        judge: {name: adj, effort: low, tools: [], prompt: "Adjudicate these reviews: {{reviews}}"}
+        fixer: {name: fix, preset: coder, outputSchema: {$ref: impl}, prompt: "Fix ONLY these for step {{item.id}}: {{findings}}. Tried before: {{history}}"}
+```
+
+A `review-fix` loop is a top-level stage or a map step. **Each round** runs the
+reviewers in parallel, then the judge if one is declared, then the engine
+computes the round's verdict. A clean round ends the loop. Otherwise the fixer
+runs with the findings, and the next round reviews its fix. The loop exits
+between review and fix: a clean round never runs the fixer, the last fix is
+always reviewed, and `max` counts reviews (`max: 6` is at most 6 reviews and 5
+fixes).
+
+**The engine owns the verdict.** A reviewer or judge with no `outputSchema`
+answers this schema (enforced like any [`outputSchema`](#outputschema-gives-a-stage-a-structured-verdict)):
+
+```json
+{"findings": [{"id": "string?", "severity": "critical|major|minor|nit",
+               "file": "string?", "line": "integer?", "title": "string", "detail": "string"}],
+ "summary": "string"}
+```
+
+A reviewer may declare its own schema only if it extends this one: every field
+present with the same type, `findings` and `summary` still required, and a
+`severity` enum drawn from the four severities. Anything narrower is refused
+at load. A round is clean when no finding's severity is in `blocking`. A
+model-written `approve` flag is never read. Findings that two reviewers both
+raise (same `id`, else same severity, file and title) count once, at the worse
+severity. With a judge, the judge's verdict rules the round.
+
+**Tokens**, set only inside the loop and only for the slot that reads them:
+`{{round}}` (every slot), `{{history}}` (one compact row per earlier round:
+`{round, counts, findingIds, fixStatus}`), `{{lastFix}}` (the previous fixer's
+output, empty in round 1), `{{reviews}}` (the judge: reviewer name to
+verdict), `{{findings}}` (the fixer: this round's blocking findings). The
+fixer's typed row reads as `{{<fixer>.<pointer>}}` in later rounds, for example
+`{{fix.sha}}`. None of them leak out of the loop.
+
+**How it ends.** The result's `verdict` is one of:
+
+- `clean`: a round raised nothing blocking.
+- `exhausted`: `max` reviews ran.
+- `stalled`: the same set of blocking findings recurred `stall` rounds running.
+- `budget-item`: the loop's own `budget.tokens` was spent.
+- `failed`: a reviewer, the judge or the fixer failed, or answered no verdict.
+
+`exhausted`, `stalled` and `budget-item` follow `onExhausted`. `fail` (the
+default) fails the step: in a map the item becomes a casualty, is listed in
+`{{<stage>.failed}}`, and its queue row settles `blocked`. `complete` records
+the verdict and moves on. A run ceiling (`maxAgents`, `maxTokens`, `maxCost`)
+stops a loop like any dispatch, and a budget stop pauses the run. A loop with
+no `max`, `stall` or `budget` and no `config.maxTokens` is bounded only by
+`maxAgents`, and the linter warns about it. `loop:` does not combine with
+`review-fix` and is refused at load, as are `from`, `minSuccess` and the other
+shapes' bodies.
+
+**The result** is the step's `output` and `data` (the stage's typed row at top
+level), and is pointer-addressable:
+
+```json
+{"verdict": "clean", "clean": true, "rounds": 3,
+ "findings": [], "deferred": [],
+ "history": [{"round": 1, "counts": {"critical": 0, "major": 2, "minor": 1, "nit": 0},
+              "findings": [], "fix": {"status": "completed", "data": {}}, "tokens": 123456}],
+ "tokens": 380000}
+```
+
+`findings` are the blocking findings still open (empty when clean), and
+`deferred` are the last review's non-blocking ones. A later step reads
+`when: {step: review, pointer: /clean, equals: "true"}` or `{{review.rounds}}`,
+and a queue map can settle on it with `settle: {done: {when: {step: review,
+pointer: /clean, equals: "true"}}}`.
+
+**Narration and resume.** Every round announces one `review-round` line, for
+example `drive review round 2: 0 critical, 1 major, 0 minor, 0 nit → fixing`.
+Each settled round is written to the run record: a kill or a budget pause
+resumes at the next round with `{{history}}` and the last fix intact,
+top-level through the record's round slot and in a map through the item
+ledger. A changed declaration (a task, `max`, `blocking`, …) starts the loop
+over.
+
 ### `type: map` streams each item through its steps
 
 A `map` stage runs a short chain of steps **per item**, with no barrier
@@ -1370,8 +1481,10 @@ candy's own `pipeline` is the sequential one-item chain (see the
 - **Steps.** Each step needs a `name`, unique within the map. A step is a task
   map (task keys plus `when:`, optionally `type: stage`), `type:
   verification` with `task:`/`verifier:` sub-maps (whose verifier may be a
-  [panel](#verifier-panels-votes-lenses-and-quorum)) or `type: command` with a
-  `command:` argv list run per item without a shell or a model. Parallel, map,
+  [panel](#verifier-panels-votes-lenses-and-quorum)), `type: command` with a
+  `command:` argv list run per item without a shell or a model, or
+  [`type: review-fix`](#type-review-fix-loops-review-and-fix-until-clean), a
+  review and fix loop per item (each item converges at its own round). Parallel, map,
   pipeline and `uses:` steps are refused in v1, as are `parallel`, `agents`,
   `tasks`, `stages`, `from`, `steps`, `loop`, `minSuccess`, `capture`, `cache`
   and `with` on a step.
@@ -1697,10 +1810,13 @@ The engine also injects tokens of its own, each only where it means something:
 | `{{path}}` | a `from: {glob}` fan-out or map | the item's file path |
 | `{{item}}`, `{{item.<pointer>}}` | any `from:` fan-out or map | the item (string verbatim, else JSON), or one leaf of it |
 | `{{index}}` | any `from:` fan-out or map | the item's 0-based position |
-| `{{round}}` | a looped stage | the 1-based round |
+| `{{round}}` | a looped stage or a review-fix loop | the 1-based round |
 | `{{previous}}` | a looped stage, from the second round | the prior round's `<stage>.output` |
 | `{{seen}}`, `{{fresh}}` | a loop with `accumulate:` | every dedup key so far / the items the previous round added, as JSON lists |
 | `{{lens}}` | a verifier panel vote with `lenses:` | that vote's lens |
+| `{{history}}`, `{{lastFix}}` | every slot of a review-fix loop | one compact JSON row per earlier round (`{round, counts, findingIds, fixStatus}`) / the previous fixer's output (`""` in round 1) |
+| `{{reviews}}` | a review-fix judge | JSON map of reviewer name to its verdict this round |
+| `{{findings}}` | a review-fix fixer | JSON list of this round's blocking findings |
 | `{{budget.remaining}}` | any prompt or `announce:`, in a run with a token ceiling | the tokens left under it ([run budgets](#configmaxtokens-and-configmaxcost-are-hard-run-budgets)); verbatim without one |
 
 Names must match `[a-zA-Z_][a-zA-Z0-9_]*`. An **unresolved** reference is left
@@ -2735,11 +2851,11 @@ verdict consumes a retry by asking a fresh verifier about the same task result
 (the fixer is not re-run), and a verdict that still rejects stops the run for
 `/workflow resume` — which re-runs the whole stage, task included, after you
 act on the reason. Stage tokens and cost already fold every attempt into the
-run totals. To re-run the *fixer* until a reviewer approves inside one run, put
-both in a plain stage's `tasks:` list under
-[`loop:`](#loop-re-runs-a-stage-until-a-clause-holds) and gate the result with a
-verification stage after it — `examples/workflows/review-loop.yaml` is that
-shape.
+run totals. To re-run the *fixer* until the reviewers raise nothing blocking
+inside one run, use
+[`type: review-fix`](#type-review-fix-loops-review-and-fix-until-clean) and gate
+the result with a verification stage after it —
+`examples/workflows/review-loop.yaml` is that shape.
 
 ### `ESCALATE:` stops the run for a human — retries never burn
 

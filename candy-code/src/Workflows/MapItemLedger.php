@@ -195,4 +195,22 @@ final class MapItemLedger
 
         return $step;
     }
+
+    /**
+     * The recorded rounds of a review-fix step that was mid-loop when the
+     * item stopped: its ledger row is `running` with the loop state, and the
+     * step's declaration is unchanged. Null otherwise (the loop starts over).
+     *
+     * @param ?array<string, mixed> $priorSteps
+     * @return ?array<string, mixed>
+     */
+    public static function runningRounds(?array $priorSteps, string $name, string $hash): ?array
+    {
+        $row = $priorSteps[$name] ?? null;
+        if (!is_array($row) || ($row['status'] ?? null) !== 'running' || ($row['hash'] ?? null) !== $hash || !is_array($row['rounds'] ?? null)) {
+            return null;
+        }
+
+        return $row['rounds'];
+    }
 }

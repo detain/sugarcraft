@@ -112,7 +112,7 @@ final class WorkflowMapStageTest extends TestCase
         yield 'steps as a map' => [$head . $from . "    steps: {a: {prompt: p}}\n", '"steps" must be a list, got a map'];
         yield 'an unnamed step' => [$head . $from . "    steps:\n      - {prompt: p}\n", 'step #1 needs a "name"'];
         yield 'a duplicate step' => [$head . $from . "    steps:\n      - {name: a, prompt: p}\n      - {name: a, prompt: q}\n", "reuses the step name 'a'"];
-        yield 'a parallel step' => [$head . $from . "    steps:\n      - {name: a, type: parallel, prompt: p}\n", 'declares type: parallel; a map step is a task map, "type: verification" or "type: command"'];
+        yield 'a parallel step' => [$head . $from . "    steps:\n      - {name: a, type: parallel, prompt: p}\n", 'declares type: parallel; a map step is a task map, "type: verification", "type: command" or "type: review-fix"'];
         yield 'a map step' => [$head . $from . "    steps:\n      - {name: a, type: map, prompt: p}\n", 'declares type: map'];
         yield 'a uses step' => [$head . $from . "    steps:\n      - {name: a, uses: other}\n", 'carries "uses", which a map step cannot'];
         yield 'a guard on a later step' => [$head . $from . "    steps:\n      - {name: a, prompt: p, when: {step: b, equals: x}}\n      - {name: b, prompt: q}\n", "\"when\" reads step 'b', which has not run yet for the item"];

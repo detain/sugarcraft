@@ -6,6 +6,7 @@ namespace SugarCraft\Code\Tests\Workflows;
 
 use PHPUnit\Framework\TestCase;
 use ReflectionClass;
+use SugarCraft\Code\Workflows\ReviewFix\ReviewVerdictSchema;
 use SugarCraft\Code\Workflows\WorkflowLoadException;
 use SugarCraft\Code\Workflows\WorkflowRegistry;
 use SugarCraft\Code\Workflows\WorkflowTask;
@@ -477,7 +478,8 @@ final class WorkflowYamlKeyRosterTest extends TestCase
         self::assertSame(
             ['name', 'parallel', 'capture', 'cache', 'type', 'agents', 'tasks',
                 'task', 'verifier', 'stages', 'when', 'uses', 'with', 'from',
-                'loop', 'minSuccess', 'steps', 'announce', 'command'],
+                'loop', 'minSuccess', 'steps', 'announce', 'command',
+                'reviewers', 'judge', 'fixer', 'max', 'stall', 'blocking', 'onExhausted', 'budget'],
             $registry->getConstant('YAML_STAGE_KEYS'),
             'the stage-shape vocabulary is one pinned list'
         );
@@ -795,6 +797,75 @@ final class WorkflowYamlKeyRosterTest extends TestCase
             $this->fail('a pipeline stage does not loop');
         } catch (WorkflowLoadException $error) {
             $this->assertStringContainsString('"loop" cannot attach to a "pipeline" stage', $error->getMessage());
+        }
+    }
+
+    public function testAReviewFixStageLoadsWithTheEngineVerdictSchemaOnItsReviewers(): void
+    {
+        $workflow = $this->registry()->fromYamlString(
+            "name: r\nschemas:\n  impl: {type: object, properties: {sha: {type: string}}}\nstages:\n"
+            . "  - name: loop\n    type: review-fix\n    max: 4\n    stall: 2\n    blocking: [critical]\n    onExhausted: complete\n    budget: {tokens: 5000}\n"
+            . "    when: {stage: loop, empty: true}\n    announce: 'done {{loop.verdict}}'\n"
+            . "    reviewers:\n      - {name: a, prompt: 'r {{round}}', tools: [Read]}\n"
+            . "    judge: {name: adj, prompt: 'j {{reviews}}', tools: []}\n"
+            . "    fixer: {name: fix, prompt: 'f {{findings}}', outputSchema: {\$ref: impl}}\n",
+        );
+
+        $stage = $workflow->stages[0];
+        $this->assertSame('review-fix', $stage['type']);
+        $this->assertSame([4, 2, ['critical'], 'complete', ['tokens' => 5000]], [$stage['max'], $stage['stall'], $stage['blocking'], $stage['onExhausted'], $stage['budget']]);
+        $this->assertSame(ReviewVerdictSchema::schema(), $stage['reviewers'][0]->outputSchema, 'a reviewer without a schema answers the engine\'s verdict');
+        $this->assertSame(ReviewVerdictSchema::schema(), $stage['judge']->outputSchema);
+        $this->assertSame(['type' => 'object', 'properties' => ['sha' => ['type' => 'string']]], $stage['fixer']->outputSchema, 'the fixer keeps its own schema');
+        $this->assertSame('done {{loop.verdict}}', $stage['announce']);
+    }
+
+    /**
+     * @return iterable<string, array{0: string, 1: string}>
+     */
+    public static function refusedReviewFixShapes(): iterable
+    {
+        $body = "    reviewers:\n      - {name: a, prompt: r}\n    fixer: {prompt: f}\n";
+        yield 'a loop beside it' => ["    loop: {max: 2, until: {stage: x, empty: true}}\n{$body}", 'does not combine with'];
+        yield 'a fan-out' => ["    from: {context: xs}\n{$body}", 'only a parallel or map stage can fan out'];
+        yield 'minSuccess' => ["    minSuccess: 1\n{$body}", 'only a parallel or map stage can tolerate'];
+        yield 'a task body' => ["    tasks: [{prompt: p}]\n{$body}", 'cannot (its body is "reviewers", "judge" and "fixer")'];
+        yield 'a stage-level task key' => ["    prompt: p\n{$body}", 'unknown key "prompt"'];
+        yield 'no reviewers' => ["    reviewers: []\n    fixer: {prompt: f}\n", 'needs a non-empty "reviewers" list'];
+        yield 'no fixer' => ["    reviewers:\n      - {name: a, prompt: r}\n", 'needs a "fixer" task map'];
+        yield 'an unknown severity' => ["    blocking: [blocker]\n{$body}", '"blocking" must be a non-empty list drawn from critical, major, minor, nit'];
+        yield 'a zero max' => ["    max: 0\n{$body}", '"max" must be at least 1'];
+        yield 'a zero stall' => ["    stall: 0\n{$body}", '"stall" must be at least 1'];
+        yield 'a bad onExhausted' => ["    onExhausted: retry\n{$body}", '"onExhausted" must be fail or complete'];
+        yield 'a bad budget' => ["    budget: 9\n{$body}", '"budget" must be {tokens: N}'];
+        yield 'a non-superset reviewer schema' => ["    reviewers:\n      - {name: a, prompt: r, outputSchema: {type: object, properties: {ok: {type: boolean}}}}\n    fixer: {prompt: f}\n", 'must extend the review verdict schema'];
+        yield 'two reviewers with one name' => ["    reviewers:\n      - {name: a, prompt: r}\n      - {name: a, prompt: s}\n    fixer: {prompt: f}\n", "two reviewers named 'a'"];
+    }
+
+    #[\PHPUnit\Framework\Attributes\DataProvider('refusedReviewFixShapes')]
+    public function testARefusedReviewFixShapeDiesAtLoad(string $keys, string $needle): void
+    {
+        try {
+            $this->registry()->fromYamlString("name: r\nstages:\n  - name: loop\n    type: review-fix\n{$keys}");
+            $this->fail("loaded: {$needle}");
+        } catch (WorkflowLoadException $error) {
+            $this->assertStringContainsString($needle, $error->getMessage());
+        }
+    }
+
+    public function testReviewFixKeysOnAnotherShapeAndAnnounceOnAMapStepAreRefused(): void
+    {
+        foreach ([
+            "  - name: s\n    prompt: p\n    max: 3\n" => '"max", which only a "type: review-fix" stage reads',
+            "  - name: s\n    prompt: p\n    fixer: {prompt: f}\n" => '"fixer", which only a "type: review-fix" stage reads',
+            "  - name: m\n    type: map\n    from: {context: xs}\n    steps:\n      - name: rv\n        type: review-fix\n        announce: x\n        reviewers: [{name: a, prompt: r}]\n        fixer: {prompt: f}\n" => 'carries "announce", which a map step cannot',
+        ] as $stages => $needle) {
+            try {
+                $this->registry()->fromYamlString("name: r\nstages:\n{$stages}");
+                $this->fail("loaded: {$needle}");
+            } catch (WorkflowLoadException $error) {
+                $this->assertStringContainsString($needle, $error->getMessage());
+            }
         }
     }
 

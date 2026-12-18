@@ -1,7 +1,7 @@
-# review-loop — build from a spec file, then review and fix in an engine loop,
+# review-loop — build from a spec file, then review and fix in a review-fix loop,
 # then gate the run on a three-vote sign-off panel.
 #
-# Pattern: a verdict loop, then a quorum sign-off gate. See the
+# Pattern: a review-fix loop, then a quorum sign-off gate. See the
 # workflow-authoring skill, "Quality patterns".
 #
 # Parameters:
@@ -16,45 +16,41 @@
 #   Workflow tool: {"plan": "<this file's YAML>", "context": {"specfile": "docs/briefs/feature.md"}}
 #
 # Keys this file relies on (docs/WORKFLOWS.md is the source of truth):
-#   - {{round}} is the 1-based round number while a "loop:" stage runs;
-#     inside a "tasks:" list, {{prevResult}} is the previous task's output.
-#   - config.timeout is each stage's wall-clock budget in seconds; a looped
-#     stage's rounds and a verification stage's task + votes share it.
+#   - "type: review-fix" loops: each round the reviewers run in parallel and
+#     answer the engine's verdict schema (findings with a severity); the
+#     ENGINE calls the round clean when no finding is critical or major. A
+#     clean round ends the loop without a fix; otherwise the fixer gets
+#     {{findings}} (the blocking ones) and the next round reviews its fix.
+#   - "max: 4" is at most four reviews and three fixes. An exhausted loop
+#     fails the stage (onExhausted: fail), so an unreviewed fix never
+#     reaches the sign-off. {{round}}, {{history}} and {{lastFix}} reach
+#     every reviewer.
+#   - config.timeout is each stage's wall-clock budget in seconds; a review-fix
+#     loop's rounds and a verification stage's task + votes share it.
 #   - "retries" goes only on agents that are safe to run twice: the
 #     reviewers just read, so they carry one; "build" and "address" edit
 #     files, so they carry none.
 #
-# Shape (why three stages, and where the loop lives):
-#   - "fix" is a plain stage with a two-task list, re-dispatched by "loop:"
-#     until its "verdict" task's reply carries the line "VERDICT: APPROVE",
-#     at most 3 rounds. The until-clause names the TASK "verdict": no stage
-#     carries that name, so the condition reads the task's recorded result,
-#     which every round overwrites with the newest review.
-#   - Tasks of one "tasks:" list cannot be skipped one by one ("when:" is
-#     stage-level), so "address" runs in the approving round too; its prompt
-#     makes it a no-op there. The loop then ends on that round.
-#   - A loop that spends all its rounds still COMPLETES (loop: means "try up
-#     to N times", not "fail if it never happens") and the last round's
-#     fixes were never reviewed. "signoff" is the gate: a type: verification
-#     stage whose verifier is a PANEL of three independent votes, each
-#     through a different lens. A vote rejects when its reply has no line
+# Shape:
+#   - "fix" reviews through two lenses at once, and its fixer sees the
+#     earlier rounds' finding ids ({{history}}), so it does not re-litigate
+#     what it already fixed.
+#   - "signoff" is still worth keeping: a type: verification stage whose
+#     verifier is a PANEL of three independent votes, each through a
+#     different lens. A vote rejects when its reply has no line
 #     "VERDICT: APPROVE" (or when it fails or times out); quorum: 2 means two
 #     votes must approve. "retries: 1" re-runs the whole panel once against
-#     the same summary (the fixer is not re-run). A rejection the retry does
-#     not overturn fails the run; /workflow resume re-runs "signoff" only.
+#     the same summary. A rejection the retry does not overturn fails the
+#     run; /workflow resume re-runs "signoff" only.
 #   - A vote line starting "ESCALATE:" stops the run for a person without
 #     spending a retry — the spec is ambiguous, not the code wrong. It
 #     outranks a met quorum.
-#   - The reviewers answer in prose ending in a fixed VERDICT line: the
-#     reject pattern reads that line. (An outputSchema would work too: it is
-#     enforced through a final StructuredOutput call. Prose keeps the
-#     review's findings readable in the transcript.)
 
 name: review-loop
 description: >
-  Implement the spec at the given file, then loop review and fix until a
-  reviewer approves (at most three rounds), then fail the run unless an
-  independent sign-off verifier approves too.
+  Implement the spec at the given file, then loop review and fix until the
+  reviewers raise nothing blocking (at most four reviews), then fail the run
+  unless an independent sign-off verifier approves too.
 
 stages:
   - name: build
@@ -67,31 +63,35 @@ stages:
     tools: [Read, Edit, Grep, Glob, Bash]
 
   - name: fix
-    loop:
-      max: 3
-      until:
-        stage: verdict
-        matches: '/^VERDICT: APPROVE[ \t]*$/m'
-    tasks:
-      - name: verdict
+    type: review-fix
+    max: 4
+    reviewers:
+      - name: spec_review
         agent: reviewer
         prompt: >
           Review round {{round}}. Read the spec at {{specfile}}, then review
           the working tree's changes for it against the spec. Report every
-          finding — missing requirement, bug, convention violation — with
-          its file:line. End your reply with exactly one line, either
-          "VERDICT: APPROVE" (no findings at all) or "VERDICT: NEEDS-FIX".
+          finding (a missing requirement, a bug, a convention violation)
+          with its file and line, and a severity: critical or major for
+          anything that must change, minor or nit otherwise. Already fixed
+          in earlier rounds: {{history}}
         tools: [Read, Grep, Glob, Bash]
         retries: 1
-
-      - name: address
-        agent: coder
+      - name: regression_review
+        agent: reviewer
         prompt: >
-          The review below just ran. If its last line is "VERDICT: APPROVE",
-          change NOTHING and reply exactly "no-changes". Otherwise apply
-          every listed finding, then report what you changed:
-          {{prevResult}}
-        tools: [Read, Edit, Grep, Glob, Bash]
+          Review round {{round}}. Look for regressions the change for the
+          spec at {{specfile}} introduced in code it did not mean to touch.
+          Same finding format and severities. Last fix: {{lastFix}}
+        tools: [Read, Grep, Glob, Bash]
+        retries: 1
+    fixer:
+      name: address
+      agent: coder
+      prompt: >
+        Fix ONLY these blocking findings for the spec at {{specfile}}
+        (round {{round}}), then report what you changed: {{findings}}
+      tools: [Read, Edit, Grep, Glob, Bash]
 
   - name: signoff
     type: verification

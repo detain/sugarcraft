@@ -890,7 +890,7 @@ final class WorkflowAgentResultsTest extends TestCase
             ++$carried;
         }
 
-        self::assertSame(7, $joined, 'seven prompt paths resolve the join before interpolating (P1-4 adds the verifier-panel vote)');
+        self::assertSame(8, $joined, 'eight prompt paths resolve the join before interpolating (P1-4 adds the verifier-panel vote, the review-fix reviewer wave the eighth)');
         self::assertSame(1, $carried, 'exactly one surface is join-less by design');
         self::assertSame(1, $announced, 'the announce: template is the one non-prompt interpolation');
         self::assertSame(3, $derived, 'the resource-name, command-argv and queue-note derivations are the three label-only interpolations');

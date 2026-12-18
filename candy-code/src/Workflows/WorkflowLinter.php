@@ -4,6 +4,9 @@ declare(strict_types=1);
 
 namespace SugarCraft\Code\Workflows;
 
+use SugarCraft\Code\Workflows\ReviewFix\ReviewFixSpec;
+use SugarCraft\Code\Workflows\ReviewFix\ReviewVerdictSchema;
+
 use SugarCraft\Code\Agents\Isolation;
 use SugarCraft\Code\Permissions\PermissionRule;
 use SugarCraft\Code\Tools\Catalog\ToolCatalog;
@@ -136,6 +139,9 @@ final class WorkflowLinter
             $stageTokens = self::stageEngineTokens($stage);
             self::checkLoop($type, $stageName, $stage, $findings);
             self::checkDataFanOut($stageName, $stage, $ordinal, $outputs, $findings);
+            if ($type === 'review-fix') {
+                self::checkReviewFix($stageName, $stage, $workflow, $findings);
+            }
             if ($type === 'map') {
                 self::checkMapSteps($stageName, $stage, $ordinal, $producers, $outputs, $failedProducers, $seedContext + $stageTokens, $toolNames, $findings);
 
@@ -673,9 +679,15 @@ final class WorkflowLinter
         }
 
         if ($type === 'map') {
-            foreach (self::mapSteps($stage) as [$stepName, $pairs]) {
-                $planRows[] = self::planRowCells("{$stageName}/{$stepName}", 'map-step', array_column($pairs, 1), $workflowTimeout, $modelProbe);
+            foreach (self::mapSteps($stage) as [$stepName, $pairs, $raw]) {
+                $planRows[] = self::planRowCells("{$stageName}/{$stepName}", ($raw['type'] ?? '') === 'review-fix' ? self::reviewFixLabel($raw) : 'map-step', array_column($pairs, 1), $workflowTimeout, $modelProbe);
             }
+
+            return;
+        }
+
+        if ($type === 'review-fix') {
+            $planRows[] = self::planRowCells($stageName, self::reviewFixLabel($stage), array_column(ReviewFixSpec::stageTasks($stage), 1), $workflowTimeout, $modelProbe);
 
             return;
         }
@@ -804,8 +816,9 @@ final class WorkflowLinter
         }
 
         // A command stage records ONE result too — the stdout document it
-        // publishes — under the stage name; it has no tasks to note.
-        if ($type === 'command') {
+        // publishes — under the stage name; it has no tasks to note. So does
+        // a review-fix loop: its result document replaces its agents' rows.
+        if ($type === 'command' || $type === 'review-fix') {
             self::noteProducer($producers, $stageName, $ordinal, $stageName, $findings);
 
             return;
@@ -894,6 +907,10 @@ final class WorkflowLinter
             return $pairs;
         }
 
+        if ($type === 'review-fix') {
+            return ReviewFixSpec::stageTasks($stage);
+        }
+
         $pairs = [];
         foreach (self::taskList($stage) as $task) {
             $pairs[] = [(string) ($stage['name'] ?? 'unknown'), $task];
@@ -924,6 +941,10 @@ final class WorkflowLinter
                     if (($step[$slot] ?? null) instanceof WorkflowTask) {
                         $pairs[] = ["{$name}/{$slot}", $step[$slot]];
                     }
+                }
+            } elseif (($step['type'] ?? '') === 'review-fix') {
+                foreach (ReviewFixSpec::stageTasks($step) as [$slot, $task]) {
+                    $pairs[] = ["{$name}/{$slot}", $task];
                 }
             } else {
                 foreach (self::taskList($step) as $task) {
@@ -965,8 +986,16 @@ final class WorkflowLinter
                 self::add($findings, 'error', "{$stageName}/{$stepName}", "Duplicate map step name \"{$stepName}\"; the item row and {{{$stepName}.results}} can name only one of them.");
             }
             $type = $raw['type'] ?? '';
-            if ($type !== 'stage' && $type !== 'verification' && $type !== 'command') {
-                self::add($findings, 'error', "{$stageName}/{$stepName}", "A '" . (is_string($type) ? $type : get_debug_type($type)) . "' map step is refused; a step is a task, a verification sub-stage or a command step.");
+            if ($type !== 'stage' && $type !== 'verification' && $type !== 'command' && $type !== 'review-fix') {
+                self::add($findings, 'error', "{$stageName}/{$stepName}", "A '" . (is_string($type) ? $type : get_debug_type($type)) . "' map step is refused; a step is a task, a verification sub-stage, a command step or a review-fix loop.");
+            }
+            if ($type === 'review-fix') {
+                self::checkReviewFix("{$stageName}/{$stepName}", $raw, null, $findings);
+                // The fixer's row is read by the next round's reviewers.
+                $fixer = $raw['fixer'] ?? null;
+                if ($fixer instanceof WorkflowTask) {
+                    $producers[$fixer->name !== null && $fixer->name !== '' ? $fixer->name : $stepName . '_fix'] = $ordinal;
+                }
             }
             if (is_array($raw['when'] ?? null)) {
                 foreach (WorkflowBuilder::clauseStages($raw['when']) as $read) {
@@ -984,6 +1013,9 @@ final class WorkflowLinter
                 }
                 if (self::isVerifierSlot($slot) && $task->lenses !== null) {
                     $tokens['lens'] = true;
+                }
+                if ($type === 'review-fix') {
+                    $tokens += self::reviewFixTokens((string) substr($slot, strlen($stepName) + 1));
                 }
                 self::checkTask($stageName, $slot, $task, $ordinal, $producers, $outputs, $seedContext + $tokens, $toolNames, $findings);
                 self::checkFailedRefs($stageName, $task, $ordinal, $failedProducers, $producers, $findings);
@@ -1116,8 +1148,81 @@ final class WorkflowLinter
         if (self::isVerifierSlot($slot) && $task->lenses !== null) {
             $tokens['lens'] = true;
         }
+        if ($type === 'review-fix') {
+            $tokens += self::reviewFixTokens($slot);
+        }
 
         return $tokens;
+    }
+
+    /**
+     * The tokens a review-fix loop sets for one of its slots: every slot sees
+     * the round, the compact history and the last fix; the judge also the
+     * reviewers' verdicts; the fixer also the blocking findings.
+     *
+     * @return array<string, true>
+     */
+    private static function reviewFixTokens(string $slot): array
+    {
+        $tokens = ['round' => true, 'history' => true, 'lastFix' => true];
+        if ($slot === 'judge') {
+            $tokens['reviews'] = true;
+        }
+        if ($slot === 'fixer') {
+            $tokens['findings'] = true;
+        }
+
+        return $tokens;
+    }
+
+    /** The plan table's type cell for a review-fix loop: its shape and round cap. */
+    private static function reviewFixLabel(array $stage): string
+    {
+        return 'review-fix' . (is_int($stage['max'] ?? null) ? ' max ' . $stage['max'] : '');
+    }
+
+    /**
+     * The review-fix law for a hand-built stage or step neither door saw,
+     * plus the warnings no loader can give: a loop with no bound but the
+     * run's agent ceiling, a `stall` that `max` always beats, a reviewer or
+     * judge that can edit what it judges, a fixer that cannot write, and a
+     * fixer that would be re-run on a retry.
+     *
+     * @param array<array-key, mixed> $stage
+     * @param ?Workflow $workflow the plan, for its run ceilings (null: a map step, judged without them)
+     */
+    private static function checkReviewFix(string $label, array $stage, ?Workflow $workflow, array &$findings): void
+    {
+        try {
+            $spec = ReviewFixSpec::fromStage($stage);
+        } catch (\InvalidArgumentException $e) {
+            self::add($findings, 'error', $label, "{$e->getMessage()}; the engine fails this loop before its first round.");
+
+            return;
+        }
+        foreach (['reviewer' => $spec->reviewers, 'judge' => $spec->judge === null ? [] : [$spec->judge]] as $slot => $tasks) {
+            foreach ($tasks as $task) {
+                $refusal = $task->outputSchema === null ? 'it has none' : ReviewVerdictSchema::supersetRefusal($task->outputSchema);
+                if ($refusal !== null) {
+                    self::add($findings, 'error', $label, "{$slot} " . ($task->name ?? '?') . "'s outputSchema is not a review verdict ({$refusal}); the engine cannot rank its findings.");
+                }
+                if (self::canWrite($task)) {
+                    self::add($findings, 'warning', $label, "{$slot} " . ($task->name ?? '?') . ' can write the checkout; a reviewer that can edit what it reviews is not independent. Give it read-class tools.');
+                }
+            }
+        }
+        if (!self::canWrite($spec->fixer)) {
+            self::add($findings, 'warning', $label, 'the fixer cannot write the checkout (its tools are read-class or none), so no round can change what the next one reviews.');
+        }
+        if (($spec->fixer->retries ?? 0) > 0) {
+            self::add($findings, 'warning', $label, 'the fixer has retries; a fixer that edits files is not safe to run twice on a failure.');
+        }
+        if ($spec->max === null && $spec->stall === null && $spec->budgetTokens === null && ($workflow === null || $workflow->maxTokens === null)) {
+            self::add($findings, 'warning', $label, 'unbounded: no max, stall, budget or config.maxTokens, so only maxAgents (' . ($workflow === null ? Workflow::DEFAULT_MAX_AGENTS : $workflow->maxAgents) . ') stops this loop.');
+        }
+        if ($spec->stall !== null && $spec->max !== null && $spec->stall >= $spec->max) {
+            self::add($findings, 'warning', $label, "stall {$spec->stall} is not below max {$spec->max}, so max always ends the loop first.");
+        }
     }
 
     /**
@@ -1531,6 +1636,11 @@ final class WorkflowLinter
                 continue;
             }
             if (array_key_exists($name, $seedContext) || isset($producers[$name])) {
+                continue;
+            }
+            if (in_array($name, ['findings', 'reviews', 'history', 'lastFix'], true)) {
+                self::add($findings, 'error', $where, "{{{$name}}} is set only inside a type: review-fix loop (and only for the slot that reads it); here it stays verbatim in the prompt.");
+
                 continue;
             }
             self::add($findings, 'warning', $where, "{{{$name}}} matches no run-context seed and no producer name; it interpolates only if the run is handed {$name}=... — otherwise the token stays verbatim, silently.");

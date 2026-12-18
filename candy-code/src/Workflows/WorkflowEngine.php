@@ -5,6 +5,9 @@ declare(strict_types=1);
 namespace SugarCraft\Code\Workflows;
 
 use SugarCraft\Code\Workflows\Queue\PlanQueue;
+use SugarCraft\Code\Workflows\ReviewFix\ReviewFixLoop;
+use SugarCraft\Code\Workflows\ReviewFix\ReviewFixSpec;
+use SugarCraft\Code\Workflows\ReviewFix\ReviewFixState;
 
 use SugarCraft\Core\Util\AtomicJsonFile;
 use SugarCraft\Code\Background\BackgroundSupervisor;
@@ -3269,7 +3272,7 @@ final class WorkflowEngine implements WorkflowEngineInterface
                 $stageType = $stage['type'] ?? '';
                 if (!in_array($stageType, Workflow::STAGE_TYPES, true)) {
                     throw new UnsupportedStageTypeException(
-                        "Stage type '{$stageType}' is not supported. Only 'stage', 'parallel', 'pipeline', 'verification', 'map', and 'command' are implemented."
+                        "Stage type '{$stageType}' is not supported. Only 'stage', 'parallel', 'pipeline', 'verification', 'map', 'command', and 'review-fix' are implemented."
                     );
                 }
 
@@ -3432,8 +3435,10 @@ final class WorkflowEngine implements WorkflowEngineInterface
                             $stageResult = $this->executePipelineStage($stage, $context, $dispatched, $workflow->maxConcurrent, $workflow->timeout);
                         } elseif ($stageType === 'command') {
                             $stageResult = $this->executeCommandStage($stage, $context, $dispatched, $workflow->timeout, $stageStartedAt);
-                        } else {
+                        } elseif ($stageType === 'verification') {
                             $stageResult = $this->executeVerificationStage($stage, $context, $dispatched, $workflow->timeout, null, $votes);
+                        } else {
+                            $stageResult = $this->executeRecordedReviewFix($stage, $context, $dispatched, $workflow, $liveToken, $stageIndex, $stageIndex === $currentStageIndex ? ($prior['loopRound'] ?? null) : null, $interruptId, $snapshot, $loadPath);
                         }
                     } catch (\Throwable $e) {
                         $stageResult = new StageResult(
@@ -4240,6 +4245,8 @@ final class WorkflowEngine implements WorkflowEngineInterface
 
         if ($stageType === 'verification') {
             $candidates = [$stage['task'] ?? null, $stage['verifier'] ?? null];
+        } elseif ($stageType === 'review-fix') {
+            $candidates = array_column(ReviewFixSpec::stageTasks($stage), 1);
         } elseif ($stageType === 'map') {
             $candidates = array_column(self::mapStepTasks($stage), 1);
         } elseif ($stageType === 'pipeline') {
@@ -4606,6 +4613,13 @@ final class WorkflowEngine implements WorkflowEngineInterface
         if ($stageType === 'verification') {
             $push($stage['task'] ?? null);
             $push($stage['verifier'] ?? null);
+        } elseif ($stageType === 'review-fix') {
+            foreach (ReviewFixSpec::stageTasks($stage) as [, $task]) {
+                $push($task);
+            }
+            // The loop's own policy is identity too: a raised max or a new
+            // blocking list asks for a different loop.
+            $material['loop'] = array_intersect_key($stage, array_flip(['max', 'stall', 'blocking', 'onExhausted', 'budget']));
         } elseif ($stageType === 'map') {
             foreach (self::mapStepTasks($stage) as [, $task]) {
                 $push($task);
@@ -5551,7 +5565,7 @@ final class WorkflowEngine implements WorkflowEngineInterface
      * @param list<array{key: string, result: AgentResult, schema: bool}> $dispatched
      * @return list<array{0: string, 1: ?AgentResult}>
      */
-    private function dispatchWave(array $subAgents, array $resultKeys, CompleteRequest $defaultRequest, ?int $width, ?int $stageTimeout, int $stageClock, array &$dispatched): array
+    private function dispatchWave(array $subAgents, array $resultKeys, CompleteRequest $defaultRequest, ?int $width, ?int $stageTimeout, int $stageClock, array &$dispatched, ?\Closure $grantResolver = null, ?\Closure $systemPromptResolver = null): array
     {
         $pool = new AgentWorkerPool(
             maxConcurrent: $width,
@@ -5565,8 +5579,8 @@ final class WorkflowEngine implements WorkflowEngineInterface
         $this->reserveAgents(count($subAgents));
 
         $results = $this->agentManager !== null
-            ? $this->agentManager->executeAll($subAgents, $defaultRequest, $pool)
-            : $pool->executeAll($subAgents, $defaultRequest);
+            ? $this->agentManager->executeAll($subAgents, $defaultRequest, $pool, $grantResolver)
+            : $pool->executeAll($subAgents, $defaultRequest, $grantResolver, $systemPromptResolver);
 
         $agentResults = [];
         foreach ($results as $agentResult) {
@@ -6304,6 +6318,189 @@ final class WorkflowEngine implements WorkflowEngineInterface
     }
 
     /**
+     * Run a `type: review-fix` stage or map step: rounds of review (and fix)
+     * until clean, through {@see ReviewFixLoop}. Every reviewer, judge and
+     * fixer dispatch goes through the engine's own dispatch paths, so the
+     * run's agent, token and cost ceilings stop it like any dispatch, and
+     * each settled agent lands in $dispatched as it settles: a ceiling that
+     * throws mid-loop still bills what ran. On settle $dispatched is replaced
+     * by the loop's result document, the stage's typed row.
+     *
+     * @param array<array-key, mixed> $stage
+     * @param array<array-key, mixed> $context
+     * @param list<array{key: string, result: AgentResult, schema: bool}> $dispatched
+     * @param ?array<string, mixed> $resume a recorded {@see ReviewFixState}
+     * @param ?\Closure(ReviewFixState): void $onRound
+     */
+    private function executeReviewFixStage(array $stage, array $context, array &$dispatched, ?int $stageTimeout, ?int $stageClock = null, ?array $resume = null, ?\Closure $onRound = null): StageResult
+    {
+        $stageName = (string) ($stage['name'] ?? 'unknown');
+        $startedAt = new \DateTimeImmutable();
+        $stageClock ??= hrtime(true);
+        try {
+            $spec = ReviewFixSpec::fromStage($stage);
+        } catch (\InvalidArgumentException $e) {
+            return new StageResult(stageName: $stageName, status: WorkflowStatus::Failed, error: "Review-fix stage '{$stageName}': {$e->getMessage()}", startedAt: $startedAt, completedAt: new \DateTimeImmutable());
+        }
+        foreach (ReviewFixSpec::stageTasks($stage) as [$slot, $task]) {
+            $this->refuseDeniedTools($task, "Review-fix stage '{$stageName}' {$slot}");
+        }
+
+        $loop = new ReviewFixLoop(
+            reviewWave: function (array $tasks, array $roundContext) use ($stageName, $stageTimeout, $stageClock, &$dispatched): array {
+                return $this->dispatchTaskWave($stageName . '_review', $tasks, $roundContext, $stageTimeout, $stageClock, $dispatched);
+            },
+            dispatch: function (WorkflowTask $task, array $roundContext, string $fallback) use ($stageTimeout, $stageClock, &$dispatched): array {
+                $records = [];
+                $settled = $this->executeStage(['name' => $fallback, 'type' => 'stage', 'tasks' => [$task]], $roundContext, $records, $stageTimeout, $stageClock);
+                $dispatched = [...$dispatched, ...$records];
+                $record = $records[0] ?? null;
+                $result = $record['result'] ?? new AgentResult(agentId: $fallback, status: AgentStatus::Failed, error: new \RuntimeException((string) ($settled->error ?? 'the agent did not run')));
+
+                return [
+                    $result,
+                    self::withResults($roundContext, $records),
+                    $record === null ? null : ['key' => $record['key'], 'output' => (string) ($result->output ?? ''), 'schema' => $record['schema']],
+                ];
+            },
+            restoreFix: static fn (array $restored, array $row): array => self::withResults($restored, [[
+                'key' => $row['key'],
+                'result' => new AgentResult(agentId: $row['key'], status: AgentStatus::Completed, output: $row['output']),
+                'schema' => $row['schema'],
+            ]]),
+            onRound: $onRound,
+            announce: fn (string $line) => $this->announce($line, 'review-round', $stageName),
+            shouldStop: fn (): ?string => $this->runCancellation?->isCancelled() === true ? 'the run was cancelled' : null,
+        );
+        $outcome = $loop->run($stageName, $spec, $context, ReviewFixState::fromArray($resume));
+
+        // The loop's agents are billed here and the document replaces their
+        // rows, so the caller's per-record retry count must be paid now.
+        $agents = array_column($dispatched, 'result');
+        foreach ($agents as $agent) {
+            $this->agentsDispatched += max(0, $agent->attempts - 1);
+        }
+        $document = self::compactJson($outcome['document']);
+        $dispatched = [[
+            'key' => $stageName,
+            'result' => new AgentResult(agentId: $stageName . '-review-fix', status: AgentStatus::Completed, output: $document, startedAt: $startedAt, completedAt: new \DateTimeImmutable()),
+            'schema' => true,
+        ]];
+
+        return new StageResult(
+            stageName: $stageName,
+            status: $outcome['completed'] ? WorkflowStatus::Completed : WorkflowStatus::Failed,
+            output: $document,
+            error: $outcome['error'],
+            agents: $agents,
+            startedAt: $startedAt,
+            completedAt: new \DateTimeImmutable(),
+        );
+    }
+
+    /**
+     * A top-level review-fix stage with its rounds on the run record: each
+     * settled round rides the live `loopRound` slot and is written to the
+     * pause file at once, so a kill or a budget pause resumes at the next
+     * round with `{{history}}` intact instead of re-reviewing from round 1.
+     *
+     * @param array<array-key, mixed> $stage
+     * @param array<array-key, mixed> $context
+     * @param list<array{key: string, result: AgentResult, schema: bool}> $dispatched
+     */
+    private function executeRecordedReviewFix(array $stage, array $context, array &$dispatched, Workflow $workflow, int|string $liveToken, int $stageIndex, mixed $recorded, string $interruptId, \Closure $snapshot, ?string $loadPath): StageResult
+    {
+        $name = (string) ($stage['name'] ?? 'unknown');
+        $hash = self::stageInputHash($stage, 'review-fix');
+        $resume = is_array($recorded) && ($recorded['stageIndex'] ?? null) === $stageIndex && ($recorded['stage'] ?? null) === $name
+            && is_string($recorded['hash'] ?? null) && hash_equals($recorded['hash'], $hash) && is_array($recorded['reviewFix'] ?? null)
+            ? $recorded['reviewFix'] : null;
+        $onRound = function (ReviewFixState $state) use ($liveToken, $name, $stageIndex, $hash, $interruptId, $snapshot, $loadPath): void {
+            $this->liveRuns[$liveToken]['loopRound'] = ['stage' => $name, 'stageIndex' => $stageIndex, 'hash' => $hash, 'reviewFix' => $state->toArray()];
+            if ($loadPath !== null) {
+                try {
+                    $this->writePauseFile($interruptId, $snapshot(WorkflowStatus::Paused), $loadPath, false);
+                } catch (\Throwable) {
+                    // Best effort, as the accumulate loop's round write: the next round retries.
+                }
+            }
+        };
+        if ($resume !== null) {
+            $this->liveRuns[$liveToken]['loopRound'] = ['stage' => $name, 'stageIndex' => $stageIndex, 'hash' => $hash, 'reviewFix' => $resume];
+        }
+        $result = $this->executeReviewFixStage($stage, $context, $dispatched, $workflow->timeout, null, $resume, $onRound);
+        unset($this->liveRuns[$liveToken]['loopRound']);
+
+        return $result;
+    }
+
+    /**
+     * One concurrent wave of tasks, each on its OWN tool grant and system
+     * prompt (as a parallel stage's agents are), against $context. Returns
+     * each task's result name and result, in declaration order.
+     *
+     * @param list<WorkflowTask> $tasks
+     * @param array<array-key, mixed> $context
+     * @param list<array{key: string, result: AgentResult, schema: bool}> $dispatched
+     * @return list<array{0: string, 1: ?AgentResult}>
+     */
+    private function dispatchTaskWave(string $label, array $tasks, array $context, ?int $stageTimeout, int $stageClock, array &$dispatched): array
+    {
+        $subAgents = [];
+        $resultKeys = [];
+        $grants = [];
+        $prompts = [];
+        $anyPresetBody = false;
+        $defaultRequest = null;
+        foreach ($tasks as $i => $task) {
+            $prompt = $this->interpolateContext($task->prompt, self::resolveStageInput($context, $task->input));
+            $agent = $this->stageAgent($task, $prompt);
+            $grant = $this->resolveRequestTools($task->tools);
+            $defaultRequest ??= new CompleteRequest(
+                model: $agent->model,
+                messages: [['role' => 'user', 'content' => $prompt]],
+                tools: $grant,
+                systemPrompt: $this->stageSystemPrompt($agent),
+            );
+            $subAgent = new SubAgent(
+                id: $label . '-' . ($i + 1) . '-' . uniqid(getmypid() . '_', true),
+                agent: $agent,
+                task: $prompt,
+                timeout: $this->agentTimeout($task->timeout, $stageTimeout),
+                maxRetries: $task->retries ?? 0,
+                stallTimeout: $task->stallTimeout ?? 0,
+                stallRestarts: $task->restarts,
+                isolation: $task->isolation ?? \SugarCraft\Code\Agents\Isolation::None,
+                outputSchema: $task->outputSchema,
+                model: $this->stageModel($task, $agent),
+                permissionGate: $this->stageGate($task),
+                effort: $task->effort,
+                toolless: $task->declaresNoTools(),
+            );
+            $subAgents[] = $subAgent;
+            $grants[$subAgent->id] = $grant;
+            $prompts[$subAgent->id] = $this->stageSystemPrompt($agent);
+            $anyPresetBody = $anyPresetBody || $agent->prompt !== '';
+            $resultKeys[$subAgent->id] = ['key' => self::resultKey($task->name, $label . '_' . ($i + 1)), 'schema' => $task->outputSchema !== null];
+        }
+        if ($defaultRequest === null) {
+            return [];
+        }
+
+        return $this->dispatchWave(
+            $subAgents,
+            $resultKeys,
+            $defaultRequest,
+            null,
+            $stageTimeout,
+            $stageClock,
+            $dispatched,
+            self::grantResolver($grants),
+            $anyPresetBody ? static fn (SubAgent $a): ?string => $prompts[$a->id] ?? null : null,
+        );
+    }
+
+    /**
      * P1-2: every task a `type: map` stage's steps declare, as
      * [label, task, is-verifier] — the label the run's diagnostics use
      * (`step 'refute'`, `step 'check' task|verifier`).
@@ -6325,6 +6522,13 @@ final class WorkflowEngine implements WorkflowEngineInterface
                 }
                 if (($step['verifier'] ?? null) instanceof WorkflowTask) {
                     $tasks[] = ["{$label} verifier", $step['verifier'], true];
+                }
+
+                continue;
+            }
+            if (($step['type'] ?? '') === 'review-fix') {
+                foreach (ReviewFixSpec::stageTasks($step) as [$slot, $task]) {
+                    $tasks[] = ["{$label} {$slot}", $task, false];
                 }
 
                 continue;
@@ -6651,8 +6855,17 @@ final class WorkflowEngine implements WorkflowEngineInterface
                 if ($cmd === null || $cmd === [] || !array_is_list($cmd)) {
                     return $fail("{$label} needs a non-empty command list");
                 }
+            } elseif ($type === 'review-fix') {
+                try {
+                    ReviewFixSpec::fromStage($step);
+                } catch (\InvalidArgumentException $e) {
+                    return $fail("{$label}: {$e->getMessage()}");
+                }
+                foreach (ReviewFixSpec::stageTasks($step) as [$slot, $task]) {
+                    $this->refuseDeniedTools($task, "{$label} {$slot}");
+                }
             } else {
-                return $fail("{$label} is a '" . (is_string($type) ? $type : StageCondition::plainKind($type)) . "' step; a map step is a task, a type: verification sub-stage, or a type: command step");
+                return $fail("{$label} is a '" . (is_string($type) ? $type : StageCondition::plainKind($type)) . "' step; a map step is a task, a type: verification sub-stage, a type: command step or a type: review-fix loop");
             }
         }
 
@@ -7099,11 +7312,16 @@ final class WorkflowEngine implements WorkflowEngineInterface
             $votes = null;
             try {
                 $stepType = (string) ($step['type'] ?? '');
-                $result = $stepType === 'verification'
-                    ? $this->executeVerificationStage($step, $itemContext, $records, $stageTimeout, $stageClock, $votes)
-                    : ($stepType === 'command'
-                        ? $this->executeCommandStage($step, $itemContext, $records, $stageTimeout)
-                        : $this->executeStage($step, $itemContext, $records, $stageTimeout, $stageClock));
+                $result = match ($stepType) {
+                    'verification' => $this->executeVerificationStage($step, $itemContext, $records, $stageTimeout, $stageClock, $votes),
+                    'command' => $this->executeCommandStage($step, $itemContext, $records, $stageTimeout),
+                    // A loop mid-way through its rounds resumes from the ledger's
+                    // running row; each settled round is flushed to it as it lands.
+                    'review-fix' => $this->executeReviewFixStage($step, $itemContext, $records, $stageTimeout, $stageClock, MapItemLedger::runningRounds($priorSteps, $name, $stepHash), $onStep === null ? null : static function (ReviewFixState $state) use ($onStep, $ledgerSteps, $name, $stepHash): void {
+                        $onStep($ledgerSteps + [$name => ['status' => 'running', 'hash' => $stepHash, 'rounds' => $state->toArray()]]);
+                    }),
+                    default => $this->executeStage($step, $itemContext, $records, $stageTimeout, $stageClock),
+                };
             } catch (\Throwable $e) {
                 $result = new StageResult(
                     stageName: $name,
@@ -8259,6 +8477,12 @@ final class WorkflowEngine implements WorkflowEngineInterface
             } elseif ($stageType === 'verification') {
                 $checks[] = [$stage['task'] ?? null, "Verification stage '{$stageName}' task"];
                 $checks[] = [$stage['verifier'] ?? null, "Verification stage '{$stageName}' verifier"];
+            } elseif ($stageType === 'review-fix') {
+                // Reviewers, judge and fixer alike: a slot this walk skips
+                // would put its tools on the wire unchecked.
+                foreach (ReviewFixSpec::stageTasks($stage) as [$slot, $task]) {
+                    $checks[] = [$task, "Review-fix stage '{$stageName}' {$slot}"];
+                }
             } elseif ($stageType === 'map') {
                 foreach (self::mapStepTasks($stage) as [$label, $task]) {
                     $checks[] = [$task, "Map stage '{$stageName}' {$label}"];
@@ -8472,6 +8696,8 @@ final class WorkflowEngine implements WorkflowEngineInterface
             $declared = [];
             if ($stageType === 'stage' || $stageType === 'parallel') {
                 $declared = $stage['tasks'] ?? [];
+            } elseif ($stageType === 'review-fix') {
+                $declared = array_column(ReviewFixSpec::stageTasks($stage), 1);
             } elseif ($stageType === 'pipeline') {
                 foreach ($stage['stages'] ?? [] as $nested) {
                     foreach ($nested['tasks'] ?? [] as $nestedTask) {

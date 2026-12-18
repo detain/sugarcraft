@@ -154,6 +154,7 @@ stages:                       # a LIST; names unique, [a-zA-Z_][a-zA-Z0-9_]* to 
 | pipeline | `type: pipeline` + `stages: [...]` | sequential steps for **one** item (not the per-item kind; that is `map`) |
 | verification | `type: verification` + `task:` + `verifier:` | the task, then a verifier (or a vote panel) judges it |
 | command | `type: command` + `command: [bin, arg…]` | one argv list run directly — no shell, no model, no booking |
+| **review-fix** | `type: review-fix` + `reviewers: [...]` + `fixer: {...}` (+ `judge:`) | review, then fix only if unclean, until a round raises nothing blocking (§8) |
 | include | `uses: <workflow>` + `with: {k: "{{x.output}}"}` | another saved workflow as this stage's body (depth ≤ 3, no cycles) |
 
 - `uses:` loads `<project>/.candy-code/workflows/<name>.yaml`, then `~/.candy-code/workflows/<name>.yaml`
@@ -166,7 +167,8 @@ stages:                       # a LIST; names unique, [a-zA-Z_][a-zA-Z0-9_]* to 
   warning (the run goes ahead on the session's model; map the name under `modelAliases`).
 - In a parallel `agents:` entry the label is spelled `type:`; `agent:` there is refused.
 - A **map step** is a task map (task keys plus `when:`), `type: verification` with
-  `task:`/`verifier:`, or `type: command` with a `command:` list run per item. Parallel, map,
+  `task:`/`verifier:`, `type: command` with a `command:` list run per item, or `type: review-fix`
+  (one loop per item, each converging at its own round). Parallel, map,
   pipeline and `uses:` steps are refused, as are `loop`,
   `minSuccess`, `capture`, `from` and the like on a step. Every step needs a unique `name`.
 - The first failing step **drops that item**; the other items carry on. A skipped step
@@ -329,6 +331,33 @@ N times", so judge the result downstream. `{{previous}}` exists from round 2.
   (`config.maxTokens` or the tool's `budget`); otherwise the loop runs to `max`.
 - A looped fan-out replays round 1's item list; resume re-runs a loop from round 1.
 
+**Review and fix until clean** — `type: review-fix`, never `loop:` over a review/fix task list:
+
+```yaml
+- name: review
+  type: review-fix
+  max: 6                        # at most 6 reviews and 5 fixes
+  stall: 2                      # stop if the same blocking findings recur 2 rounds running
+  blocking: [critical, major]   # the default; minor and nit are deferred
+  onExhausted: fail             # the default; complete records the verdict and moves on
+  reviewers:
+    - {name: static, tools: [Read, Grep, Glob], prompt: "Round {{round}}. Review X. Already fixed: {{history}}"}
+    - {name: exec, tools: [Read, "Bash(vendor/bin/phpunit *)"], prompt: "Round {{round}}. Run the tests for X."}
+  fixer: {name: fix, tools: [Read, Edit], prompt: "Fix ONLY these: {{findings}}"}
+```
+
+- Each round runs the reviewers in parallel (then the optional `judge:`, which reads `{{reviews}}`
+  and whose verdict rules). The **engine** calls the round clean when no finding's severity is in
+  `blocking`. A clean round never runs the fixer, and the last fix is always reviewed.
+- Leave the reviewers' `outputSchema` off: they answer the engine's verdict schema
+  (`findings[{id?, severity, file?, line?, title, detail}]`, `summary`). Your own must extend it.
+- Tokens: `{{round}}`, `{{history}}`, `{{lastFix}}` everywhere in the loop; `{{reviews}}` in the
+  judge; `{{findings}}` (the blocking ones) in the fixer.
+- The result is `{verdict: clean|exhausted|stalled|budget-item|failed, clean, rounds, findings,
+  deferred, history, tokens}`; read it with `pointer: /clean`. An unclean end fails the step
+  under `onExhausted: fail`, so in a map the item becomes a casualty. `budget: {tokens: N}` caps
+  one loop. Resume continues at the next round with its history.
+
 ## 9. Interpolation and writing prompts
 
 | Form | Resolves to |
@@ -481,8 +510,15 @@ entry, and each item's row is settled `done` or `blocked` as it finishes.
 next run, so put the stage under `loop:` or run the workflow again. The `PlanQueue` tool reads and
 settles the same board from a session.
 
-These aren't the only shapes: tournaments, staged escalation (`effort: low` first, re-run only
-failures at `high` behind a `when:`) and self-repair loops compose from the same keys.
+**Implement, then review-fix.** For each unit of work: a map whose steps are an `impl` step (a
+schema'd `{landed, sha}` answer) and a `type: review-fix` step guarded by
+`when: {step: impl, pointer: /landed, equals: "true"}`. Read-only reviewers through different
+lenses, a fixer that edits, `max:` and `stall:` set. With a plan board, add
+`settle: {done: {when: {step: review, pointer: /clean, equals: "true"}}}` so only a clean item
+settles `done`.
+
+These aren't the only shapes: tournaments and staged escalation (`effort: low` first, re-run
+only failures at `high` behind a `when:`) compose from the same keys.
 
 ## 12. Before you call the tool — checklist
 
@@ -496,7 +532,9 @@ failures at `high` behind a `when:`) and self-repair loops compose from the same
 8. Are width, `max:`, `minSuccess`, `maxTokens`/`maxCost` set, and is every cap announced?
 9. Are names `snake_case` so `{{name.results}}` resolves? Do fan-outs read `/items` after an
    accumulate loop?
-10. For anything big, run `dryRun: true` first and read the lint warnings.
+10. Does every review-fix loop have `max:` or `stall:`, read-only reviewers and a fixer that can
+    write?
+11. For anything big, run `dryRun: true` first and read the lint warnings.
 
 ## 13. Resume and debugging
 
@@ -508,7 +546,8 @@ failures at `high` behind a `when:`) and self-repair loops compose from the same
   raised ceiling. Granularity is one whole stage, except that a map stage settles item by item:
   an interrupted parallel stage re-runs every item (from the recorded list), while an interrupted
   map carries its already-settled items and continues each unfinished item at its first step
-  whose declaration is unchanged; a looped stage restarts at round 1, a `when:` skip stays
+  whose declaration is unchanged; a review-fix loop continues at its next round with
+  `{{history}}` intact; a looped stage restarts at round 1, a `when:` skip stays
   skipped. `cache: true` additionally carries an unchanged stage's recorded result.
 - Capture files live under `<workflowsPath>/.running/<runId>.stages/<n>-<stage>.txt` and outlive
   the run. Before concluding a stage "returned nothing", **read its capture file**.

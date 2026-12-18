@@ -646,8 +646,9 @@ final class DocFigureProseDriftTest extends TestCase
         $engine = self::sourceOf('Workflows/WorkflowEngine.php');
         preg_match_all('/timeout: \$this->agentTimeout\(\$(?:task|verifier)->timeout, ([^)]+)\),/', $engine, $engineTimeouts);
         // P1-4 (verifier panels) added the sixth site: each panel vote is
-        // dispatched with the verifier's own timeout fallback.
-        self::assertCount(6, $engineTimeouts[1], 'the engine no longer has six SubAgent dispatch sites carrying the $task->timeout fallback the docs describe');
+        // dispatched with the verifier's own timeout fallback. The review-fix
+        // reviewer wave is the seventh.
+        self::assertCount(7, $engineTimeouts[1], 'the engine no longer has seven SubAgent dispatch sites carrying the $task->timeout fallback the docs describe');
         self::assertSame(
             ['$stageTimeout', '$workflow->timeout'],
             array_values(array_unique($engineTimeouts[1])),

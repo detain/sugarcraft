@@ -4,6 +4,9 @@ declare(strict_types=1);
 
 namespace SugarCraft\Code\Workflows;
 
+use SugarCraft\Code\Workflows\ReviewFix\ReviewFixSpec;
+use SugarCraft\Code\Workflows\ReviewFix\ReviewVerdictSchema;
+
 /**
  * Fluent builder for assembling a Workflow value object.
  *
@@ -157,6 +160,101 @@ final class WorkflowBuilder
         ];
 
         return $this;
+    }
+
+    /**
+     * Add a `type: review-fix` stage: each round runs the reviewers in
+     * parallel, then the judge if one is given, and the engine computes the
+     * verdict from the findings' severities. A clean round ends the loop;
+     * otherwise the fixer gets the blocking findings and the next round
+     * reviews its fix. `max` counts reviews and is optional; `stall` stops
+     * when the same blocking findings recur that many rounds running;
+     * `budgetTokens` caps this loop's own tokens. An exhausted, stalled or
+     * over-budget loop fails the stage unless `onExhausted` is `complete`.
+     *
+     * @param list<TaskBuilder> $reviewers
+     * @param list<string>      $blocking
+     */
+    public function reviewFix(string $name, array $reviewers, TaskBuilder $fixer, ?TaskBuilder $judge = null, ?int $max = null, ?int $stall = null, array $blocking = ReviewFixSpec::DEFAULT_BLOCKING, string $onExhausted = 'fail', ?int $budgetTokens = null): self
+    {
+        if (trim($name) === '') {
+            throw new \InvalidArgumentException('reviewFix() needs a non-empty stage name');
+        }
+        $this->stages[] = ['name' => $name, 'type' => 'review-fix']
+            + self::reviewFixFields("Review-fix stage '{$name}'", $reviewers, $fixer, $judge, $max, $stall, $blocking, $onExhausted, $budgetTokens);
+
+        return $this;
+    }
+
+    /**
+     * A review-fix step for {@see map()}: the same loop as {@see reviewFix()},
+     * run once per item, so items converge at their own pace.
+     *
+     * @param list<TaskBuilder>         $reviewers
+     * @param list<string>              $blocking
+     * @param array<string, mixed>|null $when
+     * @return array<string, mixed>
+     */
+    public static function mapReviewFix(string $name, array $reviewers, TaskBuilder $fixer, ?TaskBuilder $judge = null, ?int $max = null, ?int $stall = null, array $blocking = ReviewFixSpec::DEFAULT_BLOCKING, string $onExhausted = 'fail', ?int $budgetTokens = null, ?array $when = null): array
+    {
+        return ['type' => 'review-fix', 'name' => $name]
+            + self::reviewFixFields("Review-fix step '{$name}'", $reviewers, $fixer, $judge, $max, $stall, $blocking, $onExhausted, $budgetTokens)
+            + ($when !== null ? ['when' => $when] : []);
+    }
+
+    /**
+     * The stored fields of a review-fix loop, checked once through
+     * {@see ReviewFixSpec}. A reviewer or judge without its own schema answers
+     * in the engine's verdict schema; one with its own must extend it.
+     *
+     * @param list<TaskBuilder> $reviewers
+     * @param list<string>      $blocking
+     * @return array<string, mixed>
+     */
+    private static function reviewFixFields(string $at, array $reviewers, TaskBuilder $fixer, ?TaskBuilder $judge, ?int $max, ?int $stall, array $blocking, string $onExhausted, ?int $budgetTokens): array
+    {
+        $verdictTask = static function (mixed $builder, string $slot) use ($at): WorkflowTask {
+            if (!$builder instanceof TaskBuilder) {
+                throw new \InvalidArgumentException("{$at} {$slot} must be a TaskBuilder, got " . get_debug_type($builder));
+            }
+            $task = $builder->build();
+            if ($task->outputSchema === null) {
+                return $task->with(['outputSchema' => ReviewVerdictSchema::schema()]);
+            }
+            $refusal = ReviewVerdictSchema::supersetRefusal($task->outputSchema);
+            if ($refusal !== null) {
+                throw new \InvalidArgumentException("{$at} {$slot}'s outputSchema must extend the review verdict schema: {$refusal}");
+            }
+
+            return $task;
+        };
+        $built = [];
+        $names = [];
+        foreach (array_values($reviewers) as $i => $reviewer) {
+            $task = $verdictTask($reviewer, 'reviewer #' . ($i + 1));
+            $key = $task->name ?? '';
+            if ($key !== '' && isset($names[$key])) {
+                throw new \InvalidArgumentException("{$at} has two reviewers named '{$key}'; their verdicts are keyed by name in {{reviews}}");
+            }
+            $names[$key] = true;
+            $built[] = $task;
+        }
+        try {
+            $spec = new ReviewFixSpec(
+                reviewers: $built,
+                fixer: $fixer->build(),
+                judge: $judge === null ? null : $verdictTask($judge, 'judge'),
+                max: $max,
+                stall: $stall,
+                blocking: array_values($blocking),
+                onExhausted: $onExhausted,
+                budgetTokens: $budgetTokens,
+            );
+        } catch (\InvalidArgumentException $e) {
+            throw new \InvalidArgumentException("{$at}: {$e->getMessage()}", 0, $e);
+        }
+
+        return $spec->toStage();
     }
 
     /**
@@ -606,9 +704,12 @@ final class WorkflowBuilder
             } elseif ($step['type'] === 'command') {
                 $stepName = (string) ($step['name'] ?? '');
                 $node = ['name' => $stepName, 'type' => 'command', 'command' => $step['command']];
+            } elseif ($step['type'] === 'review-fix') {
+                $stepName = (string) ($step['name'] ?? '');
+                $node = array_diff_key($step, ['when' => true]);
             } else {
                 throw new \InvalidArgumentException(
-                    "{$at} is a '{$step['type']}' step; a map step is a task, a verification sub-stage, or a command step (parallel, map, pipeline and uses steps are refused in v1)"
+                    "{$at} is a '{$step['type']}' step; a map step is a task, a verification sub-stage, a command step or a review-fix loop (parallel, map, pipeline and uses steps are refused in v1)"
                 );
             }
             if (trim($stepName) === '') {
@@ -759,6 +860,7 @@ final class WorkflowBuilder
                 $step instanceof TaskBuilder => $step->build()->name,
                 is_array($step) && ($step['type'] ?? '') === 'verification' => $step['name'] ?? null,
                 is_array($step) && ($step['type'] ?? '') === 'command' => $step['name'] ?? null,
+                is_array($step) && ($step['type'] ?? '') === 'review-fix' => $step['name'] ?? null,
                 is_array($step) && ($step['task'] ?? null) instanceof TaskBuilder => $step['task']->build()->name,
                 default => null,
             };

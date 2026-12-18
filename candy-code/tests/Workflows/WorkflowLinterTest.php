@@ -439,6 +439,54 @@ final class WorkflowLinterTest extends TestCase
      *
      * @return array<string, mixed>
      */
+    public function testAReviewFixLoopLintsItsSlotsTokensAndBounds(): void
+    {
+        $schema = \SugarCraft\Code\Workflows\ReviewFix\ReviewVerdictSchema::schema();
+        $reviewer = new WorkflowTask('reviewer', 'review r{{round}} {{history}} {{lastFix}}', ['Read'], name: 'r', outputSchema: $schema);
+        $fixer = new WorkflowTask('coder', 'fix {{findings}}', ['Edit'], name: 'fix');
+        $clean = WorkflowLinter::lint(new Workflow('rf', 'd', [
+            ['name' => 'loop', 'type' => 'review-fix', 'reviewers' => [$reviewer], 'fixer' => $fixer, 'max' => 6, 'blocking' => ['critical', 'major'], 'onExhausted' => 'fail'],
+        ]), [], self::UNIVERSE);
+        self::assertFalse($clean->hasFindings(), $clean->renderFindings());
+        self::assertStringContainsString('review-fix max 6', $clean->renderPlanTable());
+        self::assertStringContainsString('reviewer:r, coder:fix', $clean->renderPlanTable());
+
+        $noisy = WorkflowLinter::lint(new Workflow('rf', 'd', [
+            ['name' => 'loop', 'type' => 'review-fix', 'reviewers' => [new WorkflowTask('reviewer', 'review', ['Edit'], name: 'r', outputSchema: $schema), new WorkflowTask('reviewer', 'other', ['Read'], name: 'own', outputSchema: ['type' => 'object'])],
+                'fixer' => new WorkflowTask('coder', 'fix', ['Read'], retries: 2, name: 'fix'), 'stall' => 3, 'max' => 3, 'blocking' => ['critical'], 'onExhausted' => 'fail'],
+            ['name' => 'loose', 'type' => 'review-fix', 'reviewers' => [$reviewer], 'fixer' => $fixer, 'blocking' => ['critical'], 'onExhausted' => 'fail'],
+            self::linterStage('outside', [new WorkflowTask('coder', 'act on {{findings}} and {{reviews}}', ['Read'])]),
+        ]), [], self::UNIVERSE)->renderFindings();
+        self::assertStringContainsString('reviewer r can write the checkout', $noisy);
+        self::assertStringContainsString("reviewer own's outputSchema is not a review verdict", $noisy);
+        self::assertStringContainsString('the fixer cannot write the checkout', $noisy);
+        self::assertStringContainsString('the fixer has retries', $noisy);
+        self::assertStringContainsString('stall 3 is not below max 3', $noisy);
+        self::assertStringContainsString('warning [loose] unbounded: no max, stall, budget or config.maxTokens, so only maxAgents (1000) stops this loop', $noisy);
+        self::assertStringContainsString('error [outside] {{findings}} is set only inside a type: review-fix loop', $noisy);
+        self::assertStringContainsString('{{reviews}} is set only inside a type: review-fix loop', $noisy);
+    }
+
+    public function testAReviewFixMapStepLintsLikeTheStage(): void
+    {
+        $schema = \SugarCraft\Code\Workflows\ReviewFix\ReviewVerdictSchema::schema();
+        $report = WorkflowLinter::lint(new Workflow('rfm', 'd', [
+            ['name' => 'drive', 'type' => 'map', 'from' => ['context' => 'xs'], 'steps' => [
+                ['name' => 'impl', 'type' => 'stage', 'tasks' => [new WorkflowTask('coder', 'do {{item}}', ['Edit'], name: 'impl')]],
+                ['name' => 'review', 'type' => 'review-fix',
+                    'reviewers' => [new WorkflowTask('reviewer', 'r{{round}} {{item}} {{fix.results}} {{impl.results}}', ['Read'], name: 'r', outputSchema: $schema)],
+                    'judge' => new WorkflowTask('judge', 'j {{reviews}}', [], name: 'adj', outputSchema: $schema, toolsSet: true),
+                    'fixer' => new WorkflowTask('coder', 'fix {{findings}}', ['Edit'], name: 'fix'), 'stall' => 2, 'blocking' => ['critical'], 'onExhausted' => 'fail'],
+                ['name' => 'report', 'type' => 'stage', 'tasks' => [new WorkflowTask('w', 'clean? {{review.output}}', ['Read'], name: 'report')]],
+            ]],
+        ]), ['xs' => ['a']], self::UNIVERSE);
+
+        self::assertFalse($report->hasErrors(), $report->renderFindings());
+        self::assertStringNotContainsString('{{findings}}', $report->renderFindings());
+        self::assertStringContainsString('drive/review', $report->renderPlanTable());
+        self::assertStringContainsString('reviewer:r, judge:adj, coder:fix', $report->renderPlanTable());
+    }
+
     private static function linterStage(string $name, array $tasks, array $extra = []): array
     {
         return ['name' => $name, 'type' => 'stage', 'tasks' => $tasks] + $extra;
