@@ -132,6 +132,22 @@ final class BackgroundSupervisorTest extends TestCase
         $this->assertArrayNotHasKey('timed', $supervisor->activeSessions());
     }
 
+    public function testTheRetentionCountsFromTheHandOverNotFromTheFirstTickThatSawTheEnd(): void
+    {
+        $supervisor = new BackgroundSupervisor();
+        $supervisor->addSession($this->makeSession('late', BackgroundSessionStatus::Completed));
+        $supervisor->tick(1000);
+        $supervisor->tick(7200);
+        $this->assertNotNull($supervisor->session('late'), 'a result nobody handed over yet is not aged out');
+
+        $supervisor->markAnnounced('late');
+        $supervisor->tick(7200);
+        $this->assertNotNull($supervisor->session('late'), 'the hand-over owns the full retention from the clock it was made on');
+
+        $supervisor->tick(7200 + BackgroundSupervisor::SETTLED_RETENTION_SECONDS);
+        $this->assertNull($supervisor->session('late'), 'it leaves a retention after the hand-over, not after the first tick that saw it settled');
+    }
+
     public function testTheOldestHandedOverSessionsGoPastTheCap(): void
     {
         $supervisor = new BackgroundSupervisor();

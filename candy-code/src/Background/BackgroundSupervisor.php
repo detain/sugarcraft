@@ -197,21 +197,25 @@ final class BackgroundSupervisor implements SessionNotificationInterface, Sessio
     private array $sessions = [];
 
     /**
-     * When each settled session was first seen settled (a {@see tick()}
-     * clock), for {@see pruneSettled()}.
+     * When each settled session's result was handed over ({@see
+     * markAnnounced()}), on the {@see tick()} clock. Its presence is what
+     * marks the session announced: only handed-over sessions are ever pruned,
+     * and a result still waiting, such as one held for `bg.inject`, keeps its
+     * session for as long as it waits. A hand-over made before the first tick
+     * records 0 and {@see pruneSettled()} ages it from the first time it sees
+     * it, so it can never be counted against a clock the supervisor has not
+     * run on.
      *
      * @var array<string, int>
      */
-    private array $settledAt = [];
+    private array $announcedAt = [];
 
     /**
-     * Settled sessions whose result was handed over ({@see markAnnounced()}).
-     * Only these are ever pruned: a result still waiting, such as one held
-     * for `bg.inject`, keeps its session for as long as it waits.
-     *
-     * @var array<string, true>
+     * The clock of the latest {@see tick()}, so a hand-over stamp lands on
+     * the supervisor's own timeline and retention counts from the hand-over
+     * rather than from the first tick that happened to see the session end.
      */
-    private array $announced = [];
+    private ?int $clockAt = null;
 
     /** @var SessionNotificationInterface|null Optional listener for session events */
     private ?SessionNotificationInterface $listener = null;
@@ -483,7 +487,7 @@ final class BackgroundSupervisor implements SessionNotificationInterface, Sessio
      */
     public function removeSession(string $sessionId): void
     {
-        unset($this->sessions[$sessionId], $this->settledAt[$sessionId], $this->announced[$sessionId]);
+        unset($this->sessions[$sessionId], $this->announcedAt[$sessionId]);
     }
 
     /**
@@ -1892,6 +1896,7 @@ exit(\SugarCraft\Code\Background\BackgroundSessionRunner::main(json_decode(%s, t
     public function tick(?int $now = null): void
     {
         $now = $now ?? time();
+        $this->clockAt = $now;
         $this->advanceSpawns();
         $this->advanceStops();
         $this->adoptHandedOff();
@@ -1937,32 +1942,38 @@ exit(\SugarCraft\Code\Background\BackgroundSessionRunner::main(json_decode(%s, t
 
     /**
      * Drop the settled sessions whose result was handed over once they are
-     * {@see SETTLED_RETENTION_SECONDS} past their end, and the oldest of them
-     * beyond {@see SETTLED_KEPT_MAX}, with what this supervisor still held for
-     * them. Without it every finished session stayed in memory, and a
-     * timed-out one counted as active, for the life of the process.
+     * {@see SETTLED_RETENTION_SECONDS} past that hand-over, and the oldest of
+     * them beyond {@see SETTLED_KEPT_MAX}, with what this supervisor still
+     * held for them. Aging from the hand-over, not from the first tick that
+     * saw the session end, is what keeps a late announcement from arriving
+     * already expired. Without the prune every finished session stayed in
+     * memory, and a timed-out one counted as active, for the life of the
+     * process.
      */
     private function pruneSettled(int $now): void
     {
         $kept = [];
         foreach ($this->sessions as $id => $session) {
             if (!$session->isSettled()) {
-                unset($this->settledAt[$id]);
+                unset($this->announcedAt[$id]);
                 continue;
             }
-            $this->settledAt[$id] ??= $now;
-            if (isset($this->announced[$id]) && !isset($this->pendingStops[$id]) && !isset($this->pendingSpawns[$id])) {
-                $kept[$id] = $this->settledAt[$id];
+            if (isset($this->announcedAt[$id]) && !isset($this->pendingStops[$id]) && !isset($this->pendingSpawns[$id])) {
+                $stamp = $this->announcedAt[$id];
+                if ($stamp <= 0) {
+                    $stamp = $this->announcedAt[$id] = $now;
+                }
+                $kept[$id] = $stamp;
             }
         }
 
         // Newest first, so the ones past the cap are the oldest.
         arsort($kept);
         $rank = 0;
-        foreach ($kept as $id => $settledAt) {
-            if (++$rank > self::SETTLED_KEPT_MAX || $now - $settledAt >= self::SETTLED_RETENTION_SECONDS) {
+        foreach ($kept as $id => $announcedAt) {
+            if (++$rank > self::SETTLED_KEPT_MAX || $now - $announcedAt >= self::SETTLED_RETENTION_SECONDS) {
                 $id = (string) $id;
-                unset($this->sessions[$id], $this->settledAt[$id], $this->announced[$id], $this->sessionIpc[$id], $this->bufferMtimes[$id]);
+                unset($this->sessions[$id], $this->announcedAt[$id], $this->sessionIpc[$id], $this->bufferMtimes[$id]);
                 $this->stallDetector->forget($id);
             }
         }
@@ -2834,14 +2845,16 @@ exit(\SugarCraft\Code\Background\BackgroundSessionRunner::main(json_decode(%s, t
      * index records that kept them ({@see SettledRecord}), so no later launch
      * announces them again. A host calls this right after the hand-off: the
      * running turn's inbox took the result, a turn carrying it started, or
-     * it was settled with nothing to announce.
+     * it was settled with nothing to announce. The hand-off is stamped on the
+     * tick clock, because retention counts from it, not from whenever a tick
+     * first noticed the session had ended.
      */
     public function markAnnounced(string ...$sessionIds): void
     {
         foreach ($sessionIds as $id) {
             if (($this->sessions[$id] ?? null)?->isSettled() === true) {
                 $this->dropIndexRecord($id);
-                $this->announced[$id] = true;
+                $this->announcedAt[$id] = $this->clockAt ?? 0;
             }
         }
     }
