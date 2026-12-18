@@ -61,6 +61,7 @@ final class PermissionFlow
         'pendingPermissionJobs' => 'jobs',
         'permissionScopeEdit' => 'scopeEdit',
         'permissionScroll' => 'scroll',
+        'permissionPolicyDirArmed' => 'policyDirArmed',
     ];
 
     /**
@@ -107,6 +108,12 @@ final class PermissionFlow
      *        ({@see \SugarCraft\Code\Tui\PermissionModal\PermissionModalFrame}).
      *        Every raise starts it at 0, and the renderer clamps it to the
      *        body it paints.
+     * @param ?string $policyDirArmed The marker a first `d` writes on a policy
+     *        question — the whole directory answer costs a second press, and
+     *        the modal row rewrites to name what is about to happen. Any other
+     *        key, and every stage change, clears it. The value is opaque
+     *        ({@see \SugarCraft\Code\Permissions\PolicyGrantKeys::ARMED}); only
+     *        that class decides armed from committed.
      */
     public function __construct(
         public readonly ?PermissionRequestMsg $pendingPermission = null,
@@ -115,6 +122,7 @@ final class PermissionFlow
         public readonly array $jobs = [],
         public readonly ?array $scopeEdit = null,
         public readonly int $scroll = 0,
+        public readonly ?string $policyDirArmed = null,
     ) {
     }
 

@@ -6,6 +6,7 @@ namespace SugarCraft\Code\Backend;
 
 use SugarCraft\Code\Events\PermissionResolved;
 use SugarCraft\Code\Hooks\BuiltIn\PermissionGateHook;
+use SugarCraft\Code\Hooks\BuiltIn\ProtectFilesHook;
 use SugarCraft\Code\Hooks\HookResult;
 use SugarCraft\Code\Permissions\PermissionReply;
 use SugarCraft\Code\Tools\BuiltIn\AskUserTool;
@@ -225,6 +226,17 @@ final class PendingAsk
         if ($ask->askEveryTime !== null) {
             return $ask->askEveryTime;
         }
+
+        // The policy hook asked, but the command names its paths in a shape
+        // no grant could stand behind — a substitution, a variable, a word we
+        // cannot canonicalise. Say what is unmappable instead of naming the
+        // hook, which has an answer for every question it CAN map.
+        if ($ask->policyScope === null
+            && \in_array(ProtectFilesHook::NAME, $ask->askedBy, true)
+            && \array_diff($ask->askedBy, [ProtectFilesHook::NAME, PermissionGateHook::NAME]) === []) {
+            return \SugarCraft\Code\Lang::t('chat.permission.always_asks.unmappable');
+        }
+
         $hooks = array_values(array_diff($ask->askedBy, [PermissionGateHook::NAME]));
         if ($hooks !== []) {
             return \SugarCraft\Code\Lang::t('chat.permission.always_asks.hook', ['hooks' => implode(', ', $hooks)]);

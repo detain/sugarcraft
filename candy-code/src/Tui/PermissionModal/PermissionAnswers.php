@@ -98,7 +98,17 @@ final class PermissionAnswers
      * scope first. A question that cannot be remembered (null) offers
      * neither: the modal says why above the keys.
      *
+     * A `protect-files` policy question ($policyScope) answers per file or per
+     * matched protected directory instead: `a` allows the named file for the
+     * session, and `d` - pressed twice, the first press arming and rewriting
+     * this row ($dirArm) - allows everything under the named directory.
+     * Neither is ever written to disk, so there is no `p`, and nothing to
+     * edit, so no `e`. The letters match the arms of
+     * {@see \SugarCraft\Code\Chat::handlePermissionKey()}.
+     *
      * @param list<string> $choices
+     * @param ?array{files: list<string>, dirs: list<string>} $policyScope
+     * @param bool $dirArm Whether the first `d` has already been pressed
      *
      * @return list<PermissionAnswer>
      */
@@ -109,6 +119,8 @@ final class PermissionAnswers
         ?string $alwaysScope = null,
         bool $editable = false,
         ?string $persistScope = null,
+        ?array $policyScope = null,
+        bool $dirArm = false,
     ): array {
         $rows = match ($stage) {
             PermissionPromptStage::EditingScope => self::SCOPE_OPTIONS,
@@ -138,6 +150,7 @@ final class PermissionAnswers
                     ['r', 'tui.permission.ask_own_words'],
                     ['x', 'tui.permission.ask_decline_stop'],
                 ],
+                $policyScope !== null => self::policyOptions($policyScope, $dirArm),
                 default => self::callOptions($alwaysScope, $editable, $persistScope),
             },
         };
@@ -146,6 +159,37 @@ final class PermissionAnswers
             static fn (array $row): PermissionAnswer => new PermissionAnswer($row[0], $row[1], $row[2] ?? []),
             $rows,
         ));
+    }
+
+    /**
+     * The policy-question rows: the same reject letters, with `a` naming the
+     * file and `d` naming the directory — the confirmation wording replacing
+     * the offer once the first press has armed it.
+     *
+     * @param array{files: list<string>, dirs: list<string>} $policyScope
+     *
+     * @return list<array{0: string, 1: string, 2?: array<string, string>}>
+     */
+    private static function policyOptions(array $policyScope, bool $dirArm): array
+    {
+        $file = $policyScope['files'][0] ?? null;
+        $dir = $policyScope['dirs'][0] ?? null;
+
+        $rows = [['y', 'tui.permission.allow_once']];
+
+        if (is_string($file)) {
+            $rows[] = ['a', 'tui.permission.always_file', ['path' => $file]];
+        }
+
+        if (is_string($dir)) {
+            $rows[] = ['d', $dirArm ? 'tui.permission.dir_confirm' : 'tui.permission.always_dir', ['dir' => $dir]];
+        }
+
+        $rows[] = ['n / Esc', 'tui.permission.reject'];
+        $rows[] = ['r', 'tui.permission.reject_with_note'];
+        $rows[] = ['x', 'tui.permission.reject_and_stop'];
+
+        return $rows;
     }
 
     /**

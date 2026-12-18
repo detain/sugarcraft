@@ -1788,8 +1788,9 @@ final class SessionHost
             // rule the TUI's pump applies (Chat::pumpLiveToolEvents()): the
             // running turn's gate was built before the grant, so a later
             // call of the SAME turn, and every exact-call grant, is settled
-            // here. Only a question the gate put alone; a hook's is put every
-            // time.
+            // here — by pattern for a question the gate put alone, by session
+            // paths for a protect-files policy question. Other hooks'
+            // questions are put every time.
             $ask = $event->ask;
             if (!$ask->isSettled() && (($ask->offers(PermissionReply::Always)
                 && $this->grants->allows($ask->tool, $ask->arguments, $this->root()))

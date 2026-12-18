@@ -1146,10 +1146,14 @@ situations, not two:
     a tab — and another session starts from its own (a `/branch` starts from
     none). `candy-code serve` keeps them the same way. Nothing is written to
     a settings file.
-  - Only the gate's own question offers "always". A question one of your
+  - A `protect-files` policy question offers its own answers: `a` allows that
+    one file again for the session, `d` — pressed twice — allows everything
+    under the matched protected directory. Both are session grants: neither is
+    ever saved, and a session switch starts from none. Only the gate's own
+    question offers the pattern-scoped "always". A question one of your
     hooks asks, or one `auto` asks because of a **security finding**, is put
     every time: the modal offers no `a` and says why (`This always asks
-    (asked by hook protect-files), so it cannot be remembered for the
+    (asked by hook audit), so it cannot be remembered for the
     session.`), and a grant never answers it.
   - A `Task` sub-agent running in a **parallel** batch asks like any other
     call. Its run lives in a grandchild below the turn, which cannot write the
@@ -1339,9 +1343,10 @@ human answers for it. The rest of the policy rows are **always asked** (the
 `.candy-code/workflows` entry alone is exempt under `bypass-permissions`, where
 workflow scripts are what the mode exists to run):
 the prompt names the call, and a project skill or command can be edited by the
-agent with your yes. It is a hook's question, so the modal offers no `a` (always)
-and the next write asks again; a run with nobody to answer (`-p` without a
-terminal) refuses it. `Bash` asks on any mention, read or write —
+agent with your yes. It is a policy question: `a` answers for that file alone
+and `d` (twice) for the whole protected directory, both for this session only
+and never saved — `/permissions` lists and revokes them. A run with nobody to
+answer (`-p` without a terminal) refuses it. `Bash` asks on any mention, read or write —
 `cat .mcp.json` and `ls .candy-code/skills` prompt — since one shell string
 does not say which way it touches the file; `Read`, `Grep` and `Glob` never ask.
 `candy-code`'s launch reads `.claude/settings*.json` for the `hooks` block

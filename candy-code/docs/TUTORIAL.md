@@ -100,7 +100,7 @@ In `default` mode a `Write` waits for your reply. The keys are bound in
 |---|---|---|
 | `y` | `Once` | Runs this one call. |
 | `a` | `Always` | Allows calls like this one for the rest of the session. |
-| `p` | persist | Saves the allowance as a rule in your user `permissionRules`, so the next launch answers it too. Offered only where a rule can reproduce the grant: a pipeline's per-part grant and an exact-call grant have no `p` (`src/Commands/KeyBindingRegistry.php:1326-1328`). |
+| `p` | persist | Saves the allowance as a rule in your user `permissionRules`, so the next launch answers it too. Offered only where a rule can reproduce the grant: a pipeline's per-part grant and an exact-call grant have no `p` (`src/Commands/KeyBindingRegistry.php:1330-1332`). |
 | `n` | `Reject` | Refuses this call, so it does not run (`src/Chat.php:3521`). |
 | `r` | `Reject` with a note | Refuses this call with words the model reads (`src/Chat.php:3491`, `src/Commands/KeyBindingRegistry.php:1336`). |
 | `x` | `Reject` with a fixed note | Refuses this call and stops the turn at the next step boundary. The note reads "The user refused this call and stopped the turn." (`src/Chat.php:3504`, `src/Commands/KeyBindingRegistry.php:1337`). |

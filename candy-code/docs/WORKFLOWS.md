@@ -2230,7 +2230,11 @@ and an optional `resumeFrom` run ID:
     `PreToolUse` script answering `ask`, or the built-in protect-files hook's
     question about a policy-file write. In a forked agent such a question
     **fails closed**: that one call is refused, the agent reads the refusal
-    and carries on. Nothing runs unasked.
+    and carries on. Nothing runs unasked. A protect-files question is the
+    softer half of that story: the session's path grants ride the same
+    before-the-turn snapshot, so a forked wave agent writes through a covered
+    policy path without asking, and a question relayed up from a member is
+    answered against the parent's live grants before anyone is prompted.
   - Liveness and teardown: inline agents beat the turn's heartbeat
     themselves; while forked ones run, the pool beats it from its idle poll,
     so a long plan is not mistaken for a hung turn. A cancelled turn's tree

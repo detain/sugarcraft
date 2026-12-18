@@ -748,6 +748,10 @@ final class TreeWideGuardRosterTest extends TestCase
         'Diagnostics/RuntimeNoticeSinkStderrTest.php' => ['glob($this->scratch.\'/*\')'],
         // tearDown() removes the sys_get_temp_dir() home setUp() made.
         'Diagnostics/TuiErrorLogTest.php' => ['scandir($path)'],
+        // r4/u1b: pruneScratch() empties the sys_get_temp_dir() policy-scratch
+        // tree the attribution test built (real .candy-code dirs) before its own
+        // rmdir — the walk never leaves the test's sandbox.
+        'Hooks/PolicyScopeAttributionTest.php' => ['scandir($dir)'],
         // W7-S4 (row retired, provenance): the auxiliary-engine model census now
         // also walks src/Chat/Handlers/*.php from the package root, so the
         // derivation promotes the file through channel B and settles membership

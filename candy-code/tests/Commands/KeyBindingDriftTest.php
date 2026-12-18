@@ -26,6 +26,7 @@ use SugarCraft\Code\Chat;
 use SugarCraft\Code\Host\SessionTabState;
 use SugarCraft\Code\Commands\KeyBindingRegistry;
 use SugarCraft\Code\Hooks\BuiltIn\PermissionGateHook;
+use SugarCraft\Code\Hooks\BuiltIn\ProtectFilesHook;
 use SugarCraft\Code\Hooks\HookManager;
 use SugarCraft\Code\Hooks\HookRegistry;
 use SugarCraft\Code\Message;
@@ -1831,6 +1832,39 @@ final class KeyBindingDriftTest extends TestCase
                     'the row must say what the key does',
                 );
             },
+            // `d` belongs ONLY to a protect-files policy question, and only
+            // the second press commits: the first arms a directory answer,
+            // the grant lands only if `d` follows `d`. Any other key in
+            // between disarms it (pinned next to the modal itself).
+            'permission.always_dir' => function (array $k): void {
+                $blocked = $this->blockedOnAPolicyQuestion();
+                $subjects = $blocked->permissionPolicyScope();
+                $this->assertNotNull($subjects, 'fixture: a policy question carries its subjects');
+
+                [$armed, $nothing] = $blocked->update($k[0]);
+                $this->assertNull($nothing, 'the first `d` answers nothing');
+                $this->assertNotNull($armed->pendingPermission(), 'the first `d` only arms the directory answer');
+                $this->assertTrue($armed->permissionPolicyDirArmed());
+
+                [$granted, $cmd] = $armed->update($k[0]);
+                $this->assertNull($granted->pendingPermission(), 'the second `d` commits it for the whole directory');
+                $this->assertFalse($granted->permissionPolicyDirArmed(), 'the marker clears with the prompt');
+                $this->reapReleasedBatch($cmd);
+
+                // The grant is a DIRECTORY answer: a sibling file under the
+                // same protected root dispatches without a prompt at all.
+                [$afterGrant, $sibling] = $granted->update(new AssistantMsg(Message::assistant('running')->withToolCalls([
+                    new ToolCall('Edit', ['file_path' => $subjects['dirs'][0] . '/b.md'], 'call_pd2'),
+                ])));
+                $this->assertNull($afterGrant->pendingPermission(), 'the directory grant must answer the sibling before it can ask');
+                $this->reapReleasedBatch($sibling);
+
+                $this->assertStringStartsWith(
+                    'Allow every change under',
+                    KeyBindingRegistry::byId('permission.always_dir')?->description ?? '',
+                    'the row must say what the key does',
+                );
+            },
             // `p` is `a` with a future: the same answer, the same session
             // grant, plus a write of the scope to the user's
             // `permissionRules`. This chat has no settings write door, so
@@ -3588,6 +3622,42 @@ final class KeyBindingDriftTest extends TestCase
             ])));
         $this->assertNotNull($blocked->pendingPermission(), 'fixture: the gate must ask');
         $this->assertSame(PermissionPromptStage::Armed, $blocked->permissionStage());
+
+        return $blocked;
+    }
+
+    /**
+     * A prompt the real {@see ProtectFilesHook} raised over a Write into a
+     * throwaway `.candy-code/skills` directory — a POLICY question: `always`
+     * here answers per subject, not per call shape.
+     */
+    private function blockedOnAPolicyQuestion(): Chat
+    {
+        $root = $this->sandbox . '/kbf-policy';
+        if (!\is_dir($root . '/.candy-code/skills')) {
+            \mkdir($root . '/.candy-code/skills', 0700, true);
+        }
+
+        $hooks = new HookManager(new HookRegistry());
+        $hooks->register(new ProtectFilesHook());
+
+        // projectRoot is a constructor input (there is no withRoot on Chat);
+        // the policy scope is only mappable when the question's path lives
+        // under the chat's own root.
+        [$blocked] = (new Chat(
+            history: [Message::user('write the skill')],
+            inputBuf: '',
+            backend: new EchoBackend(),
+            projectRoot: $root,
+        ))
+            ->withSize(100, 30)
+            ->registerTool('Edit', static fn(array $args): string => 'written')
+            ->withHooks($hooks)
+            ->update(new AssistantMsg(Message::assistant('running')->withToolCalls([
+                new ToolCall('Edit', ['file_path' => $root . '/.candy-code/skills/a.md'], 'call_pd1'),
+            ])));
+        $this->assertNotNull($blocked->pendingPermission(), 'fixture: the policy guard must ask');
+        $this->assertNull($blocked->permissionAlwaysScope(), 'fixture: a policy question is not answered by the call-shape row');
 
         return $blocked;
     }

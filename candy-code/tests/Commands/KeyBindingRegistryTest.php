@@ -409,12 +409,15 @@ final class KeyBindingRegistryTest extends TestCase
      * the turn's foreground sub-agents to the background. The permission
      * modal's scroll keys carry it on: 176 -> 177 live (177 all), 18 groups,
      * with `permission.scroll` — the `↑ / ↓` that scrolls a question taller
-     * than its box.
+     * than its box. The protect-files policy answer carries it on: 177 -> 178
+     * live (178 all), 18 groups, with `permission.always_dir` — the second
+     * press of the `d` that answers a policy question for its whole protected
+     * directory.
      */
     public function testTheDeclaredShapeIsWhatTheDocblocksSayItIs(): void
     {
-        $this->assertCount(177, KeyBindingRegistry::all(), 'update the docblocks that state this count');
-        $this->assertCount(177, KeyBindingRegistry::live(), 'update the docblocks that state this count');
+        $this->assertCount(178, KeyBindingRegistry::all(), 'update the docblocks that state this count');
+        $this->assertCount(178, KeyBindingRegistry::live(), 'update the docblocks that state this count');
         $this->assertCount(0, KeyBindingRegistry::dormant(), 'update the docblocks that state this count');
         $this->assertCount(18, KeyBindingRegistry::grouped(), 'update the docblocks that state this count');
     }

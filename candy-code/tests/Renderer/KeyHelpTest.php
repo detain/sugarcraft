@@ -1188,8 +1188,10 @@ final class KeyHelpTest extends TestCase
         // heading it already had: 211 lines, 185 -> 186 at 100x30, fitting at
         // 100x216. The permission modal's scroll keys declared
         // `permission.scroll`, one row under a heading it already had: 212
-        // lines, 186 -> 187 at 100x30, fitting at 100x217.
-        foreach ([[100, 30, 187], [100, 217, 0]] as [$cols, $rows, $expectedOverflow]) {
+        // lines, 186 -> 187 at 100x30, fitting at 100x217. The policy answer
+        // declared `permission.always_dir`: 213 lines, 187 -> 188 at 100x30,
+        // fitting at 100x218.
+        foreach ([[100, 30, 188], [100, 218, 0]] as [$cols, $rows, $expectedOverflow]) {
             [$open] = $this->chat('', $cols, $rows)->update(new KeyMsg(KeyType::Char, '?'));
 
             $this->assertStringContainsString(
@@ -1253,8 +1255,9 @@ final class KeyHelpTest extends TestCase
                 "the scrolling footer spends 63 of the {$limit} columns available at cols={$cols} — one "
                 . 'column of margin, and it is this test that keeps it real',
             );
-            // 217 rows, not 80: the list is 212 content lines now (177 live
-            // rows, 18 headers, 17 separators; 211 before `permission.scroll`,
+            // 218 rows, not 80: the list is 213 content lines now (178 live
+            // rows, 18 headers, 17 separators; 212 before `permission.always_dir`,
+            // 211 before `permission.scroll`,
             // 210 before `chat.detach-agents`,
             // 181 before the run's later
             // keybinding waves put 23 rows live under three new headings,
@@ -1268,7 +1271,7 @@ final class KeyHelpTest extends TestCase
             // arithmetic spelled out.
             $this->assertSame(
                 35,
-                Width::of($this->footer($this->chat('', $cols, 217))),
+                Width::of($this->footer($this->chat('', $cols, 218))),
                 'and the non-scrolling form, which is what a box tall enough for the whole list paints',
             );
         }
@@ -1409,7 +1412,7 @@ final class KeyHelpTest extends TestCase
         }
 
         $this->assertSame(
-            ['chat.agent-cycle', 'chat.session-cycle', 'chat.session-cycle-prev', 'mouse.side-row', 'mouse.context-meter'],
+            ['chat.agent-cycle', 'chat.session-cycle', 'chat.session-cycle-prev', 'permission.always_dir', 'mouse.side-row', 'mouse.context-meter'],
             $overflows,
             'exactly these live rows exceed the box\'s ' . $room . '-column description room and ride the '
             . 'ellipsis; a new one must be measured, shortened, or adjudicated into this roster',
@@ -3304,6 +3307,7 @@ final class KeyHelpTest extends TestCase
                 'Chat/InFlightInputQueueTest.php',
                 'Commands/KeyBindingDriftTest.php',
                 'MouseModalGuardTest.php',
+                'Permissions/PolicyGrantModalTest.php',
                 'Renderer/KeyHelpTest.php',
                 'RendererTest.php',
             ],

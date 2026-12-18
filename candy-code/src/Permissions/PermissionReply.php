@@ -15,6 +15,11 @@ namespace SugarCraft\Code\Permissions;
  * the permission gate was the sole hook that asked and not about a security
  * finding; any other ask is never grantable, so there `Always` acts as `Once`
  * (audit F-P9, {@see \SugarCraft\Code\Hooks\HookResult::isRememberable()}).
+ * A protect-files policy question answers differently: `Always` there records
+ * a session path grant for the file the question named, or — when the answer
+ * came as the directory kind — for the matched protected directory, never a
+ * memo rule and never saved
+ * ({@see \SugarCraft\Code\Hooks\HookResult::isPolicyRememberable()}).
  */
 enum PermissionReply: string
 {

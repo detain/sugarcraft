@@ -191,6 +191,7 @@ for another row's chord.
 |---|---|---|
 | `permission.once` | `y` | Allow this one call |
 | `permission.always` | `a` | Allow calls like this one for the session |
+| `permission.always_dir` | `d` | Allow everything under the protected directory — pressed twice; policy questions only |
 | `permission.persist` | `p` | Allow calls like this one, and save the rule |
 | `permission.edit` | `e` | Edit what `always` allows, then allow |
 | `permission.deny` | `n` | Refuse the call (or Esc) |

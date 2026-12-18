@@ -6728,11 +6728,9 @@ final class EngineBackend implements Backend, ReportsContextWindow, ReportsPromp
      */
     private function resolveHookManager(ToolCallLoopGuard $loopGuard): HookManager
     {
-        // ONE manager per turn (step 3.D-2): the turn's loop guard is made
-        // once per turn, so it keys the copy built for it. The step loop asks
-        // again for the chain the Runtime gates with — to read a hook's
-        // "continue": false off it and to run the Stop chain on it — and must
-        // get that same instance, not a fresh clone with an empty halt record.
+        // ONE manager per turn: the turn's loop guard keys the copy built for
+        // it, so the step loop reading a hook's "continue": false or running
+        // the Stop chain gets that same instance, never a fresh clone.
         static $perTurn = null;
         $perTurn ??= new \WeakMap();
         if (isset($perTurn[$loopGuard])) {
@@ -6748,15 +6746,11 @@ final class EngineBackend implements Backend, ReportsContextWindow, ReportsPromp
             }
         }
 
-        // The sub-agent's own grant (step 4.2), AHEAD of the session gate and
-        // outside the `hooksDisabled` guard like it: a preset's declaration
-        // is not something the hooks opt-out may widen. On a per-turn COPY of
-        // a shared manager, never on the shared one itself — it binds ONE
-        // delegated run, and left on the launch's manager it would hold the
-        // caller's next turn to that run's grant. Ahead of the gate so a call
-        // outside the grant is refused for that reason, never first put to
-        // the user as a question: the chain lets a deny outrank an ask in
-        // either order, but the reason the model reads is the first refusal.
+        // The sub-agent's own grant, AHEAD of the session gate and outside
+        // the `hooksDisabled` guard like it: on a per-turn COPY of a shared
+        // manager, never on the shared one itself. Ahead of the gate so a
+        // call outside the grant is refused for that reason, not first put
+        // to the user as a question.
         if ($this->subAgentGrant !== null) {
             if ($manager === $this->hookManager) {
                 $manager = clone $manager;
@@ -6769,15 +6763,9 @@ final class EngineBackend implements Backend, ReportsContextWindow, ReportsPromp
         }
 
         // The repeat-call loop guard's pair, on a per-turn COPY when the
-        // manager is the launch's shared one: the guard's ledger lives one
-        // turn, and registering it on the shared manager would leave the
-        // previous turn's ledger armed on every later caller of it (Chat's
-        // own hook lookups included) until the next turn overwrote it. A
-        // clone gets its own registry and shares the hook objects
-        // ({@see HookManager::__clone()}), so the chain is otherwise the
-        // same one. Registered LAST — after the gate — and on a
-        // `withoutHooks()` turn too: it is a brake on runaway loops, not a
-        // permission guard, so the opt-out does not drop it.
+        // manager is the launch's shared one: its ledger lives one turn.
+        // Registered LAST — after the gate — and on a `withoutHooks()` turn
+        // too: a brake on runaway loops, not a permission guard.
         if ($manager === $this->hookManager) {
             $manager = clone $manager;
         }

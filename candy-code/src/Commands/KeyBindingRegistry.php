@@ -1320,6 +1320,12 @@ final class KeyBindingRegistry
             // `Bash(git status *)`, a pipeline each segment, an edit that
             // path). It answers at once; the modal's `a` row names the scope.
             KeyBinding::new('permission.always', 'a', Lang::t('keys.permission.always'), $c),
+            // A protect-files policy question answers per SUBJECT instead:
+            // `a` allows that one file for the session, `d` — pressed twice —
+            // allows everything under the matched protected directory. Both
+            // are session grants, never written to disk
+            // ({@see \SugarCraft\Code\Permissions\PolicyGrantKeys}).
+            KeyBinding::new('permission.always_dir', 'd', Lang::t('keys.permission.always_dir'), $c),
             // `p` is `a` with a future: the same scope, also written to the
             // user's `permissionRules` so the next launch answers it too
             // ({@see \SugarCraft\Code\Chat::persistPermissionRules()}). It is

@@ -77,9 +77,9 @@ final class PermissionFsmExtractionParityTest extends TestCase
         }
         sort($properties);
         self::assertSame(
-            ['deferred', 'jobs', 'pendingPermission', 'scopeEdit', 'scroll', 'stage'],
+            ['deferred', 'jobs', 'pendingPermission', 'policyDirArmed', 'scopeEdit', 'scroll', 'stage'],
             $properties,
-            'PermissionFlow owns precisely the five transient prompt slots extracted from Chat and the modal scroll; a seventh is a redesign and a lost name strands a mutate() key.',
+            'PermissionFlow owns precisely the five transient prompt slots extracted from Chat, the modal scroll and the policy second-press marker; an eighth is a redesign and a lost name strands a mutate() key.',
         );
     }
 
@@ -89,11 +89,11 @@ final class PermissionFsmExtractionParityTest extends TestCase
         $values = array_values(self::flowSlots());
         sort($keys);
         sort($values);
-        self::assertCount(6, $values);
+        self::assertCount(7, $values);
         self::assertSame($values, array_unique($values), 'two mutate() keys may not fold onto one PropertyFlow slot — the later write would silently win.');
-        self::assertSame(['deferred', 'jobs', 'pendingPermission', 'scopeEdit', 'scroll', 'stage'], $values);
+        self::assertSame(['deferred', 'jobs', 'pendingPermission', 'policyDirArmed', 'scopeEdit', 'scroll', 'stage'], $values);
         self::assertSame(
-            ['pendingPermission', 'pendingPermissionJobs', 'permissionDeferred', 'permissionScopeEdit', 'permissionScroll', 'permissionStage'],
+            ['pendingPermission', 'pendingPermissionJobs', 'permissionDeferred', 'permissionPolicyDirArmed', 'permissionScopeEdit', 'permissionScroll', 'permissionStage'],
             $keys,
             'the Chat-era mutate() key spellings are a public vocabulary (Renderer/tests drive them); renaming one is a behaviour change, not a cleanup.',
         );

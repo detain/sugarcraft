@@ -87,6 +87,8 @@ final class PermissionModalLayout
             $chat->permissionAlwaysScope(),
             $chat->permissionEditableScope() !== null,
             $chat->permissionPersistScope(),
+            $chat->permissionPolicyScope(),
+            $chat->permissionPolicyDirArmed(),
         );
 
         $arguments = $call->arguments;
