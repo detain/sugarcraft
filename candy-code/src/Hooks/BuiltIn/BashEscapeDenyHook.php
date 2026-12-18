@@ -48,14 +48,21 @@ use SugarCraft\Code\Permissions\ShellWords;
  *   `node -e` ({@see PROGRAM_TEXT}). `sed -n '/^$/,$p'` and
  *   `awk '/function log(/{f=1}'` were denied as paths `/^$/,$p` and
  *   `/function`, which cost worktree agents most of their Bash calls. A
- *   script FILE (`awk -f prog.awk`, `perl script.pl`) is still judged;
+ *   script FILE (`awk -f prog.awk`, `perl script.pl`) is still judged, the
+ *   first operand is a file whenever an option anywhere supplies the program
+ *   (`grep /etc/x -e y`), and an unknown or abbreviated long option makes
+ *   every operand a file. sed and awk program text is READ for the files it
+ *   opens itself ({@see ProgramTextTargets}: `w`/`r`, `s///w`, `print >`,
+ *   `getline <`, `@include`), which are judged; a command it runs (sed `e`,
+ *   awk `system()` or a pipe), a file named at run time, or text it cannot
+ *   read is denied;
  * - the extra roots the hook is built with ({@see $extraRoots}: a worktree
  *   agent's private scratch directory) are inside, like the root itself.
  *
  * WHAT STILL EVADES IT, stated so nobody reads the list above as containment:
  * a variable it cannot know (`X=/etc; cat $X/passwd` — only a `..` beside an
- * unknown expansion is denied), a path named inside program text
- * (`awk '{system("cat /etc/x")}'`, `php -r 'readfile("/etc/x");'`), a symlink inside the root pointing out, a
+ * unknown expansion is denied), a path named inside an interpreter's inline
+ * code (`php -r 'readfile("/etc/x");'`, `perl -e`, `python -c`), a symlink inside the root pointing out, a
  * path built at run time (`printf`, `xargs`, a script file), a here-doc body
  * fed to an interpreter, glued short options (`-o/tmp/x`), and anything a
  * program opens on its own. Relative paths are judged against the root even
@@ -89,44 +96,69 @@ final readonly class BashEscapeDenyHook implements HookInterface
      * on the program's basename:
      *
      * - `values`: options that take following words (unless glued as
-     *   `-Fx`/`--opt=x`), and how many; any other dash word is a flag;
+     *   `-Fx`/`--opt=x`), and how many; any other SHORT letter is a flag;
+     * - `flags`: the long options that take no following word. A long option
+     *   in neither list — an abbreviation (`--fi` for `--file`) or one this
+     *   table does not know — has an unknown arity and may name the program,
+     *   so no operand of that command is taken as program text (fail closed);
      * - `text`: options whose value is program text, never judged as a path;
      * - `textFile`: options that name the program's FILE — present, there is
      *   no positional program text;
      * - `positional`: the first non-option operand is program text when no
-     *   `text`/`textFile` option was given (awk, sed, grep, rg, jq); for an
-     *   interpreter it is a script FILE and is judged;
+     *   `text`/`textFile` option appears ANYWHERE among the options — GNU
+     *   tools permute, so `grep /etc/x -e y` takes its pattern from `-e` and
+     *   `/etc/x` is a file (awk, sed, grep, rg, jq); for an interpreter the
+     *   first operand is a script FILE and is judged;
      * - `stopAtOperand`: options end at the first operand (an interpreter's
      *   script arguments are not its own options — `perl x.pl -e /etc/y`);
      * - `glued` (optional): flags whose optional argument is the rest of the
      *   cluster (`sed -i.ref`, `perl -pi.bak`), so no later letter of that
-     *   word is read as an option.
+     *   word is read as an option;
+     * - `judge` (optional): the program text is read for the files it opens
+     *   itself ({@see ProgramTextTargets}) — sed's `w`/`r` and awk's
+     *   redirections — and a command it runs is a denial.
      *
      * A value-taking option missing from `values` errs toward judging more
      * words as paths, never fewer.
      */
     private const PROGRAM_TEXT = [
         '/^[gmn]?awk$/' => [
-            'values' => ['-F' => 1, '-v' => 1, '-f' => 1, '-i' => 1, '-l' => 1, '-E' => 1,
-                '--field-separator' => 1, '--assign' => 1, '--file' => 1, '--include' => 1, '--load' => 1, '--exec' => 1],
-            'text' => [],
+            'values' => ['-F' => 1, '-v' => 1, '-f' => 1, '-i' => 1, '-l' => 1, '-E' => 1, '-e' => 1, '-W' => 1,
+                '--field-separator' => 1, '--assign' => 1, '--file' => 1, '--include' => 1, '--load' => 1, '--exec' => 1,
+                '--source' => 1],
+            'flags' => ['--posix', '--traditional', '--compat', '--re-interval', '--characters-as-bytes',
+                '--use-lc-numeric', '--non-decimal-data', '--sandbox', '--optimize', '--no-optimize',
+                '--version', '--help', '--usage', '--copyright'],
+            'text' => ['-e', '--source'],
             'textFile' => ['-f', '--file', '-E', '--exec'],
             'positional' => true,
             'stopAtOperand' => false,
+            'judge' => 'awk',
         ],
         '/^g?sed$/' => [
             'values' => ['-e' => 1, '-f' => 1, '-l' => 1, '--expression' => 1, '--file' => 1, '--line-length' => 1],
+            'flags' => ['--quiet', '--silent', '--in-place', '--regexp-extended', '--separate', '--unbuffered',
+                '--null-data', '--zero-terminated', '--posix', '--debug', '--sandbox', '--follow-symlinks',
+                '--binary', '--version', '--help'],
             'text' => ['-e', '--expression'],
             'textFile' => ['-f', '--file'],
             'positional' => true,
             'stopAtOperand' => false,
             'glued' => ['-i'],
+            'judge' => 'sed',
         ],
         '/^[ef]?grep$/' => [
             'values' => ['-e' => 1, '-f' => 1, '-m' => 1, '-A' => 1, '-B' => 1, '-C' => 1, '-d' => 1, '-D' => 1,
                 '--regexp' => 1, '--file' => 1, '--max-count' => 1, '--after-context' => 1, '--before-context' => 1,
                 '--context' => 1, '--directories' => 1, '--devices' => 1, '--label' => 1, '--binary-files' => 1,
-                '--include' => 1, '--exclude' => 1, '--exclude-dir' => 1, '--exclude-from' => 1, '--color' => 0],
+                '--include' => 1, '--exclude' => 1, '--exclude-dir' => 1, '--exclude-from' => 1, '--color' => 0,
+                '--colour' => 0],
+            'flags' => ['--extended-regexp', '--fixed-strings', '--basic-regexp', '--perl-regexp', '--ignore-case',
+                '--no-ignore-case', '--word-regexp', '--line-regexp', '--null-data', '--no-messages',
+                '--invert-match', '--version', '--help', '--byte-offset', '--line-number', '--line-buffered',
+                '--with-filename', '--no-filename', '--only-matching', '--quiet', '--silent', '--text',
+                '--recursive', '--dereference-recursive', '--files-without-match', '--files-with-matches',
+                '--count', '--initial-tab', '--null', '--binary', '--unix-byte-offsets'],
             'text' => ['-e', '--regexp'],
             'textFile' => ['-f', '--file'],
             'positional' => true,
@@ -138,7 +170,19 @@ final readonly class BashEscapeDenyHook implements HookInterface
                 '--glob' => 1, '--iglob' => 1, '--type' => 1, '--type-not' => 1, '--type-add' => 1,
                 '--max-count' => 1, '--max-depth' => 1, '--max-columns' => 1, '--threads' => 1, '--encoding' => 1,
                 '--replace' => 1, '--pre' => 1, '--sort' => 1, '--sortr' => 1, '--after-context' => 1,
-                '--before-context' => 1, '--context' => 1],
+                '--before-context' => 1, '--context' => 1, '--color' => 1, '--colors' => 1, '--max-filesize' => 1,
+                '--ignore-file' => 1, '--path-separator' => 1, '--context-separator' => 1, '--field-match-separator' => 1,
+                '--engine' => 1, '--type-clear' => 1, '--dfa-size-limit' => 1, '--regex-size-limit' => 1],
+            'flags' => ['--ignore-case', '--smart-case', '--case-sensitive', '--fixed-strings', '--word-regexp',
+                '--line-regexp', '--line-number', '--no-line-number', '--count', '--count-matches', '--files',
+                '--files-with-matches', '--files-without-match', '--hidden', '--no-ignore', '--no-ignore-vcs',
+                '--no-ignore-parent', '--no-ignore-dot', '--no-ignore-global', '--follow', '--json', '--vimgrep',
+                '--only-matching', '--invert-match', '--multiline', '--multiline-dotall', '--pcre2', '--no-heading',
+                '--heading', '--with-filename', '--no-filename', '--null', '--null-data', '--quiet', '--stats',
+                '--unrestricted', '--text', '--trim', '--column', '--no-column', '--pretty', '--byte-offset',
+                '--search-zip', '--no-messages', '--one-file-system', '--binary', '--crlf', '--passthru',
+                '--type-list', '--version', '--help', '--debug', '--trace', '--no-config', '--sort-files',
+                '--max-columns-preview', '--no-unicode', '--block-buffered', '--line-buffered', '--invert-match'],
             'text' => ['-e', '--regexp'],
             'textFile' => ['-f', '--file'],
             'positional' => true,
@@ -146,7 +190,11 @@ final readonly class BashEscapeDenyHook implements HookInterface
         ],
         '/^jq$/' => [
             'values' => ['-f' => 1, '-L' => 1, '--from-file' => 1, '--indent' => 1, '--arg' => 2, '--argjson' => 2,
-                '--slurpfile' => 2, '--rawfile' => 2],
+                '--slurpfile' => 2, '--rawfile' => 2, '--tab' => 0, '--args' => 0, '--jsonargs' => 0],
+            'flags' => ['--raw-output', '--raw-output0', '--compact-output', '--slurp', '--null-input', '--exit-status',
+                '--sort-keys', '--join-output', '--ascii-output', '--color-output', '--monochrome-output',
+                '--raw-input', '--seq', '--stream', '--stream-errors', '--unbuffered', '--version', '--help',
+                '--build-configuration'],
             'text' => [],
             'textFile' => ['-f', '--from-file'],
             'positional' => true,
@@ -324,7 +372,13 @@ final readonly class BashEscapeDenyHook implements HookInterface
 
         $program = basename($words[$commandAt]);
         $innerScript = null;
-        $programText = $this->programTextIndexes($program, $words, $commandAt);
+        $programText = $this->programTexts($program, $words, $commandAt);
+        foreach ($programText as $text) {
+            $offender = $this->judgeProgramText($program, $text);
+            if ($offender !== null) {
+                return $offender;
+            }
+        }
 
         foreach ($words as $i => $word) {
             $isExpandable = $expandable[$i] ?? false;
@@ -569,30 +623,33 @@ final readonly class BashEscapeDenyHook implements HookInterface
     }
 
     /**
-     * The indexes of the words in a command that are PROGRAM TEXT for the
-     * program it runs ({@see PROGRAM_TEXT}): option values like `sed -e X`,
-     * whole words carrying glued text (`-e'…'`, `--expression=…`), and the
-     * positional program of awk/sed/grep/rg/jq when no option supplied one.
+     * The words of a command that are PROGRAM TEXT for the program it runs
+     * ({@see PROGRAM_TEXT}), keyed by word index, with the text each carries:
+     * option values like `sed -e X`, words carrying glued text (`-e'…'`,
+     * `--expression=…`), and the positional program of awk/sed/grep/rg/jq.
+     *
+     * Two passes, on purpose. GNU tools permute their options, so whether
+     * the first operand is the program is only known once every option has
+     * been read: `grep /etc/x -e y` and `sed -n /etc/x -e p` take their
+     * program from `-e`, and `/etc/x` is a file. A long option the table
+     * does not know (an abbreviation, a new flag) leaves the arity — and
+     * whether it names the program — unknown, so no operand is taken as
+     * program text then: every operand is judged as a path.
      *
      * @param list<string> $words
-     * @return array<int, true>
+     * @return array<int, string>
      */
-    private function programTextIndexes(string $program, array $words, int $commandAt): array
+    private function programTexts(string $program, array $words, int $commandAt): array
     {
-        $spec = null;
-        foreach (self::PROGRAM_TEXT as $pattern => $candidate) {
-            if (preg_match($pattern, $program) === 1) {
-                $spec = $candidate;
-
-                break;
-            }
-        }
+        $spec = $this->programSpec($program);
         if ($spec === null) {
             return [];
         }
 
-        $skip = [];
+        $texts = [];
+        $operands = [];
         $programGiven = false;
+        $unknownOption = false;
         $endOfOptions = false;
         $count = count($words);
         $i = $commandAt + 1;
@@ -609,13 +666,19 @@ final readonly class BashEscapeDenyHook implements HookInterface
                 if (str_starts_with($word, '--')) {
                     $eq = strpos($word, '=');
                     $name = $eq === false ? $word : substr($word, 0, $eq);
+                    if (!isset($spec['values'][$name]) && !in_array($name, $spec['flags'] ?? [], true)) {
+                        $unknownOption = true;
+                        $i++;
+
+                        continue;
+                    }
                     $values = $spec['values'][$name] ?? 0;
                     if (in_array($name, $spec['text'], true)) {
                         $programGiven = true;
                         if ($eq !== false) {
-                            $skip[$i] = true;
-                        } elseif ($values > 0) {
-                            $skip[$i + 1] = true;
+                            $texts[$i] = substr($word, $eq + 1);
+                        } elseif ($values > 0 && $i + 1 < $count) {
+                            $texts[$i + 1] = $words[$i + 1];
                         }
                     }
                     if (in_array($name, $spec['textFile'], true)) {
@@ -643,9 +706,9 @@ final readonly class BashEscapeDenyHook implements HookInterface
                         if (in_array($option, $spec['text'], true)) {
                             $programGiven = true;
                             if ($glued) {
-                                $skip[$i] = true;
-                            } else {
-                                $skip[$i + 1] = true;
+                                $texts[$i] = substr($letters, $k + 1);
+                            } elseif ($i + 1 < $count) {
+                                $texts[$i + 1] = $words[$i + 1];
                             }
                         }
                         if (in_array($option, $spec['textFile'], true)) {
@@ -663,18 +726,60 @@ final readonly class BashEscapeDenyHook implements HookInterface
                 continue;
             }
 
-            // An operand.
-            if ($spec['positional'] && !$programGiven) {
-                $skip[$i] = true;
-                $programGiven = true;
-            }
+            $operands[] = $i;
             if ($spec['stopAtOperand']) {
                 break;
             }
             $i++;
         }
 
-        return $skip;
+        if ($spec['positional'] && !$programGiven && !$unknownOption && $operands !== []) {
+            $texts[$operands[0]] = $words[$operands[0]];
+        }
+
+        return $texts;
+    }
+
+    /**
+     * The {@see PROGRAM_TEXT} row for $program, or null.
+     *
+     * @return ?array{values: array<string, int>, text: list<string>, textFile: list<string>, positional: bool, stopAtOperand: bool, flags?: list<string>, glued?: list<string>, judge?: string}
+     */
+    private function programSpec(string $program): ?array
+    {
+        foreach (self::PROGRAM_TEXT as $pattern => $candidate) {
+            if (preg_match($pattern, $program) === 1) {
+                return $candidate;
+            }
+        }
+
+        return null;
+    }
+
+    /**
+     * Judge the files $text opens on its own when $program reads its program
+     * text for them (sed, awk): the first one outside the root, or the reason
+     * the text is refused outright.
+     */
+    private function judgeProgramText(string $program, string $text): ?string
+    {
+        $kind = $this->programSpec($program)['judge'] ?? null;
+        if ($kind === null) {
+            return null;
+        }
+        $verdict = $kind === 'sed' ? ProgramTextTargets::sed($text) : ProgramTextTargets::awk($text);
+        if ($verdict['escape'] !== null) {
+            return $verdict['escape'];
+        }
+        foreach ($verdict['paths'] as $path) {
+            // The tool opens the name verbatim: no shell expansion applies.
+            $offender = $this->judgeArgument($path, false);
+            if ($offender !== null) {
+                return $offender;
+            }
+        }
+
+        return null;
     }
 
     /** `-c`, or a cluster carrying it (`-lc`, `-ec`). */

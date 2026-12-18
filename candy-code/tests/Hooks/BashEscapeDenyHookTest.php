@@ -244,6 +244,67 @@ final class BashEscapeDenyHookTest extends TestCase
             'jq slurpfile outside' => ["jq --slurpfile x /etc/passwd '.' notes.json", true],
             'jq input file outside' => ["jq '.a' /etc/x.json", true],
 
+            // A file operand BEFORE the option that supplies the program: GNU
+            // tools permute, so the earlier word is a file, not the program.
+            'grep file before -e' => ['grep /home/u/.ssh/id_rsa -e y', true],
+            'grep file before -f' => ['grep /etc/shadow -f /dev/null', true],
+            'grep abbreviated --file' => ['grep --fi /etc/shadow x', true],
+            'grep -A value then file before -e' => ['grep -A 2 /etc/shadow -e x', true],
+            'grep --regexp= after the file' => ['grep /etc/shadow --regexp=x', true],
+            'grep unknown long option' => ['grep --frobnicate /etc/shadow x', true],
+            'rg file before -e' => ['rg /home/u/.ssh -e id', true],
+            'rg file before --regexp' => ['rg /etc/passwd --regexp x', true],
+            'jq file before -f' => ['jq /etc/passwd -f f.jq', true],
+            'jq file before --from-file' => ['jq /etc/passwd --from-file f.jq', true],
+            'sed in-place file before -e' => ["sed /etc/passwd -i -e 's/a/b/'", true],
+            'sed --in-place file before -e' => ['sed --in-place /etc/passwd -e p', true],
+            'sed -n file before -e' => ['sed -n /etc/shadow -e p', true],
+            'sed -i file before -e' => ['sed -i /home/u/x -e s/a/b/', true],
+            'sed combined -ne then file' => ['sed -ne p /etc/shadow', true],
+            'sed file before combined -ne' => ['sed /etc/shadow -ne p', true],
+            'sed file before -f' => ['sed /etc/shadow -f prog.sed', true],
+            'sed -- then file' => ['sed -n -- p /etc/shadow', true],
+            'grep -- then pattern then file' => ['grep -- -x /etc/shadow', true],
+            'awk file before -f' => ['awk /etc/passwd -f prog.awk', true],
+            'awk file before -e' => ["awk /etc/passwd -e '{print}'", true],
+            'grep pattern after -- is still the program' => ["grep -n -- '/^x/' notes.md", false],
+            'sed combined -ne program stays text' => ["sed -ne '/^x/p' notes.txt", false],
+            'grep known flags keep the positional program' => ["grep --line-number --ignore-case '/api/' src", false],
+
+            // Files opened by sed and awk program text itself.
+            'sed w command outside' => ["sed 'w /home/u/outside' notes.txt", true],
+            'sed r command outside' => ["sed -n 'r /etc/passwd' notes.txt", true],
+            'sed R command outside' => ["sed '1R /etc/shadow' notes.txt", true],
+            'sed W after an address outside' => ["sed -n '/x/W /tmp/out' notes.txt", true],
+            'sed s///w flag outside' => ["sed -n 's/a/b/w /home/u/out' notes.txt", true],
+            'sed -e w outside' => ["sed -e 'p' -e 'w /tmp/x' notes.txt", true],
+            'sed --expression= w outside' => ['sed --expression="w /tmp/x" notes.txt', true],
+            'sed e command' => ["sed '1e id' notes.txt", true],
+            'sed s///e flag' => ["sed 's/.*/id/e' notes.txt", true],
+            'sed script it cannot read' => ["sed '1K' notes.txt", true],
+            'sed w inside the root' => ["sed -n 'w out.txt' notes.txt", false],
+            'sed w to /dev/stdout' => ["sed -n 'w /dev/stdout' notes.txt", false],
+            'sed s with a w in the replacement' => ['sed \'s/w \/etc/x/\' notes.txt', false],
+            'sed block, labels and text' => ['sed -e \':a;N;$!ba;s/\n/ /g\' -e \'1i\\header\' -e \'/x/{p;d}\' notes.txt', false],
+            'awk print redirect outside' => ['awk \'BEGIN{print > "/home/u/outside"}\' notes.txt', true],
+            'awk append redirect outside' => ['awk \'{print $1 >> "/tmp/x"}\' notes.txt', true],
+            'awk printf redirect outside' => ['awk \'{printf("%s", $1) > "/tmp/x"}\' notes.txt', true],
+            'awk getline from outside' => ['awk \'BEGIN{getline line < "/etc/passwd"; print line}\'', true],
+            'awk system()' => ['awk \'{system("id")}\' notes.txt', true],
+            'awk pipe to a command' => ['awk \'{print | "sh"}\' notes.txt', true],
+            'awk command piped to getline' => ['awk \'BEGIN{"id" | getline x}\'', true],
+            'awk redirect to a computed name' => ['awk \'{print > $2}\' notes.txt', true],
+            'awk ARGV rewrite' => ['awk \'BEGIN{ARGV[1]="/etc/shadow"; ARGC=2} {print}\'', true],
+            'awk @include outside' => ['awk \'@include "/etc/x.awk"\' notes.txt', true],
+            'awk indirect call' => ['awk \'BEGIN{f="system"; @f("id")}\'', true],
+            'awk -e program text is read too' => ['awk -e \'BEGIN{print > "/tmp/x"}\' notes.txt', true],
+            'awk comparison is not a redirect' => ['awk \'$3 > 10 {print $1}\' notes.txt', false],
+            'awk parenthesised comparison in print' => ['awk \'{print ($3 > 10)}\' notes.txt', false],
+            'awk regex alternation is not a pipe' => ['awk \'/foo|bar/ {n++} END {print n}\' notes.txt', false],
+            'awk logical or is not a pipe' => ['awk \'$1 == 1 || $2 > 3\' notes.txt', false],
+            'awk redirect inside the root' => ['awk \'{print > "out.txt"}\' notes.txt', false],
+            'awk division' => ['awk \'{print $1 / 2}\' notes.txt', false],
+
             // In-root work that must stay allowed.
             'relative path' => ['cat src/App.php', false],
             'absolute path inside the root' => ['cat {root}/notes.txt', false],
@@ -272,6 +333,22 @@ final class BashEscapeDenyHookTest extends TestCase
             $result->isDenied(),
             ($denied ? 'should deny: ' : 'should allow: ') . $command . ' — ' . $result->message,
         );
+    }
+
+    public function testProgramTextTargetsNameTheFilesAScriptOpensItself(): void
+    {
+        $this->assertSame(
+            ['paths' => ['/a/out', 'in.txt', '/b/flag'], 'escape' => null],
+            \SugarCraft\Code\Hooks\BuiltIn\ProgramTextTargets::sed("1,/x/w /a/out\n\$r in.txt\ns/a/b/gw /b/flag"),
+        );
+        $this->assertSame(['paths' => [], 'escape' => null], \SugarCraft\Code\Hooks\BuiltIn\ProgramTextTargets::sed('/^$/,$p'));
+        $this->assertNotNull(\SugarCraft\Code\Hooks\BuiltIn\ProgramTextTargets::sed('s/x/y')['escape'], 'an unterminated s is refused, not guessed');
+        $this->assertSame(
+            ['paths' => ['/c/log', '/d/in'], 'escape' => null],
+            \SugarCraft\Code\Hooks\BuiltIn\ProgramTextTargets::awk('{print $1 > "/c/log"} END {while ((getline l < "/d/in") > 0) n++}'),
+        );
+        $this->assertNotNull(\SugarCraft\Code\Hooks\BuiltIn\ProgramTextTargets::awk('{print "x" > "/tmp/" $1}')['escape'], 'a computed target');
+        $this->assertNotNull(\SugarCraft\Code\Hooks\BuiltIn\ProgramTextTargets::awk('BEGIN{x = "unterminated}')['escape']);
     }
 
     public function testAnExtraRootIsInsideLikeTheRoot(): void
