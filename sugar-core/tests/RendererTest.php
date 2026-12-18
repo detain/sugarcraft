@@ -480,6 +480,66 @@ final class RendererTest extends TestCase
         $this->assertLessThanOrEqual($cap, \count($cacheProp->getValue($r)), 'token cache must stay bounded');
         fclose($out);
     }
+
+    /**
+     * Byte pin for sugar-core-033: resize-driven memo/diff invalidation.
+     *
+     * A resize reflows (or drops) the rows the line-diff baseline thinks it
+     * painted, so Program's WindowSizeMsg arm invalidates the renderer
+     * through {@see Renderer::reset()} before the next frame — that call is
+     * the seam pinned here. The post-resize frame must be written from
+     * scratch (`cursorTo(1,1)` + erase-to-end + every row), never diffed
+     * against the stale width-80 baseline: a diff would skip the header row
+     * the reflow left byte-identical, and on a shrink its erases for the
+     * vanished row content land on the clamped last row of the narrower
+     * screen. Neutralising either leg of reset() — the baseline or the
+     * token memo — reddens this pin (the acceptance mutation).
+     */
+    public function testResizeInvalidationRepaintsTheReflowedFrameFromScratch(): void
+    {
+        $out = fopen('php://memory', 'w+');
+        $this->assertNotFalse($out);
+        $r = new Renderer($out, inline: false, cellDiff: true);
+
+        $header = 'STATUS';
+        $wide = [$header, str_repeat('a', 80), str_repeat('b', 80)];
+        $r->render(implode("\n", $wide));
+
+        // One changed row routes the cell-diff through getTokens(), warming
+        // the token memo the resize invalidation must drop.
+        $r->render($header . "\n" . $wide[1] . "\n" . str_repeat('b', 79) . 'c');
+        $cacheProp = new \ReflectionProperty(Renderer::class, 'tokenCache');
+        $cacheProp->setAccessible(true);
+        $this->assertNotSame([], $cacheProp->getValue($r), 'cell-diff must have warmed the token memo');
+
+        // The resize arrives: the exact call the WindowSizeMsg arm makes on
+        // the renderer before the refit frame.
+        $r->reset();
+        $this->assertSame([], $cacheProp->getValue($r), 'reset must drop the token memo, not just the diff baseline');
+
+        // Post-resize view at width 60: the header reflows byte-identical,
+        // the body rows shrink.
+        $narrow = [$header, str_repeat('a', 60), str_repeat('b', 60)];
+        $beforeResize = ftell($out);
+        $r->render(implode("\n", $narrow));
+
+        fseek($out, $beforeResize);
+        $repaint = (string) stream_get_contents($out);
+
+        // Byte-exact full repaint: clear from the origin, then EVERY row
+        // including the unchanged header — the first-frame payload, not a
+        // diff (a diff carries per-row cursorTo moves and skips the header).
+        $this->assertSame(
+            Ansi::syncBegin()
+                . Ansi::cursorTo(1, 1)
+                . Ansi::eraseToEnd()
+                . implode("\r\n", $narrow)
+                . Ansi::syncEnd(),
+            $repaint,
+        );
+        $this->assertStringNotContainsString(Ansi::cursorTo(2, 1), $repaint);
+        fclose($out);
+    }
 }
 
 /**
