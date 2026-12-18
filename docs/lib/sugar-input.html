@@ -431,7 +431,6 @@ while (!$driver->isEof()) {
 <tr><td><code>static ctrlShift(): self</code></td><td>Ctrl+Shift modifiers.</td></tr>
 <tr><td><code>static altCtrl(): self</code></td><td>Alt+Ctrl modifiers.</td></tr>
 <tr><td><code>static shiftAltCtrl(): self</code></td><td>Shift+Alt+Ctrl — the bits the legacy CSI wire forms can express.</td></tr>
-<tr><td><code>static all(): self</code></td><td></td></tr>
 <tr><td><code>static fromMask(int $mask): self</code></td><td>Rebuild an instance from a stored mask value (the IPC/bridge seam for hosts that persisted <code>value()</code>). Refuses anything outside the defined bit union — a phantom bit fails fast at the boundary instead of travelling silently through the event stream.</td></tr>
 <tr><td><code>static fromKittyInt(int $raw): self</code></td><td>Build a modifier mask from a raw Kitty modifier bitmask (bits already de-based by the caller: the wire field is 1 + mask). Bit layout per the Kitty keyboard protocol: bit 0=Shift, bit 1=Alt, bit 2=Control, bit 3=Super, bit 4=Hyper, bit 5=Meta, bit 6=CapsLock, bit 7=NumLock.</td></tr>
 <tr><td><code>static fromSgrMouse(int $raw): self</code></td><td>Build a modifier mask from an SGR mouse modifier field. SGR uses: bit 0=Shift, bit 1=Alt, bit 2=Ctrl.</td></tr>

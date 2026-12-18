@@ -126,9 +126,9 @@ final class KeyModifierTest extends TestCase
         $this->assertFalse($modifier->includes(KeyModifier::SHIFT));
     }
 
-    public function testAllFactoryReturnsShiftAltCtrl(): void
+    public function testShiftAltCtrlFactoryReturnsCorrectMask(): void
     {
-        $modifier = KeyModifier::all();
+        $modifier = KeyModifier::shiftAltCtrl();
 
         $expected = KeyModifier::SHIFT | KeyModifier::ALT | KeyModifier::CTRL;
         $this->assertSame($expected, $modifier->value());
@@ -261,7 +261,7 @@ final class KeyModifierTest extends TestCase
         $this->assertSame(0, KeyModifier::fromXtermParam(0)->value());
     }
 
-    // --- shiftAltCtrl() rename + deprecated alias (SI-18) ---
+    // --- shiftAltCtrl() factory (SI-18 rename; the all() alias is retired) ---
 
     public function testShiftAltCtrlCarriesExactlyTheLegacyTrio(): void
     {
@@ -278,9 +278,11 @@ final class KeyModifierTest extends TestCase
         $this->assertFalse($modifier->includes(KeyModifier::HYPER));
     }
 
-    public function testAllAliasResolvesToTheSameInstanceAsShiftAltCtrl(): void
+    public function testShiftAltCtrlIsMemoizedAcrossFactories(): void
     {
-        $this->assertSame(KeyModifier::shiftAltCtrl(), KeyModifier::all());
+        // The memoization law the retired all() alias used to pin here:
+        // equal masks are identical objects, wire-side factory included.
+        $this->assertSame(KeyModifier::shiftAltCtrl(), KeyModifier::fromSgrMouse(7));
     }
 
     // --- fromMask() public IPC/bridge seam (SI-18) ---
