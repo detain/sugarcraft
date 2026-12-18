@@ -212,8 +212,11 @@ final class LoopHealth
      * not (an older sugar-core) by its figures, which a new frame or a new
      * timer moves — sampled at every call, an inert message after one slow
      * frame counted that frame again, and one frame read as a sustained
-     * stall. {@see markPainted()} and {@see paintedIsStale()} call this;
-     * nothing else needs to.
+     * stall. Figures cannot tell two frames apart that came out exactly the
+     * same, so on an older sugar-core such a pair is one sample and a run of
+     * them warns later than it would; that build only ever undercounts. {@see
+     * markPainted()} and {@see paintedIsStale()} call this; nothing else
+     * needs to.
      */
     public static function observe(?int $sessionRows = null): void
     {
