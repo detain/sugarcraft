@@ -952,6 +952,7 @@ candy-code/tests/Runtime/SpillToFileTest.php	0.256	4
 candy-code/tests/Context/RuleLoaderTest.php	0.254	48
 candy-code/tests/Hooks/HookEnvironmentDocumentationDriftTest.php	0.253	1
 candy-code/tests/Workspace/CheckpointDiffTest.php	0.252	3
+candy-code/tests/Chat/PolicyGrantEnginePumpTest.php	0.252	2
 candy-code/tests/Chat/MentionFilePopupTest.php	0.251	12
 candy-code/tests/Tui/HoverOverlayTest.php	0.250	8
 candy-code/tests/Chat/DirPickerMouseSelectTest.php	0.248	11
@@ -1179,7 +1180,7 @@ candy-code/tests/Tools/BuiltIn/PlanExitToolTest.php	0.087	17
 candy-code/tests/Tui/MediaForm/MediaFormFieldsTest.php	0.087	33
 candy-code/tests/Integration/SkillPathScopingWiringTest.php	0.087	6
 candy-code/tests/Chat/ChatConfigChangeDoorsDocumentationDriftTest.php	0.087	7
-candy-code/tests/Permissions/PolicyGrantModalTest.php	0.087	4
+candy-code/tests/Permissions/PolicyGrantModalTest.php	0.652	8
 candy-code/tests/Backend/InTurnCompressionTest.php	0.086	6
 candy-code/tests/Chat/CancelledToolPlaceholderTest.php	0.086	5
 candy-code/tests/Tui/MediaForm/VideoSectionTest.php	0.086	16

@@ -105,4 +105,16 @@ final class PolicyGrantDecision
 
         return PermissionRule::subjectArgumentName($tool) === 'file_path';
     }
+    /**
+     * The single seam both auto-answer halves flow through: a covered
+     * pattern for a question the gate put alone, or covered paths for a
+     * protect-files policy question. Other hooks questions are put every
+     * time, on every surface.
+     */
+    public static function autoAnswers(PendingAsk $ask, array $grants, ?PolicyPathGrants $policy, ?string $projectRoot): bool
+    {
+        return ($ask->offers(PermissionReply::Always)
+                && SessionPermissionMemo::fromGrants($grants)->allows($ask->tool, $ask->arguments, $projectRoot))
+            || self::coversAsk($policy ?? PolicyPathGrants::new(), $grants, $ask, $projectRoot);
+    }
 }

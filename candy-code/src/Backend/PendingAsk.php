@@ -445,7 +445,7 @@ final class PendingAsk
             $reply = PermissionReply::Once;
         }
 
-        if ($reply !== PermissionReply::Always) {
+        if ($reply !== PermissionReply::Always || ! $this->isPolicyAsk()) {
             $scope = '';
         }
 

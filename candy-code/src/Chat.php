@@ -67,7 +67,9 @@ use SugarCraft\Code\Events\ToolStarted;
 use SugarCraft\Code\Hooks\HookContext;
 use SugarCraft\Code\Hooks\HookManager;
 use SugarCraft\Code\Permissions\DenialKind;
+use SugarCraft\Code\Permissions\PolicyGrantDecision;
 use SugarCraft\Code\Permissions\PolicyGrantKeys;
+use SugarCraft\Code\Permissions\PolicyPathGrants;
 use SugarCraft\Code\Permissions\PermissionFlow;
 use SugarCraft\Code\Permissions\PermissionPrompt;
 use SugarCraft\Code\Permissions\PermissionGate;
@@ -1004,13 +1006,7 @@ final class Chat implements Model
          * @var array<string, bool>
          */
         private readonly array $permissionGrants = [],
-        /**
-         * The session's protect-files policy answers over named files —
-         * canonical absolute paths, never written to disk. Separate from the
-         * map above precisely because that one persists with the session and
-         * this one must not.
-         */
-        private readonly ?\SugarCraft\Code\Permissions\PolicyPathGrants $policySessionGrants = null,
+        private readonly ?PolicyPathGrants $policySessionGrants = null,
     /**
          * Tool-call ids whose output the user has toggled AWAY from the
          * default, keyed by id ({@see ToolResult::$id}): `true` for a call
@@ -3031,8 +3027,6 @@ final class Chat implements Model
             // silently make question two unanswerable.
             'permissionStage' => PermissionPromptStage::Armed,
             'permissionScroll' => 0,
-            // A new question never inherits the previous one's half-pressed
-            // directory answer; the same stage-hygiene argument as above.
             'permissionPolicyDirArmed' => null,
             'permissionDeferred' => $armed->deferred,
             'inFlight' => true,
@@ -3126,16 +3120,8 @@ final class Chat implements Model
         $persistPatterns = $persist && $reply === PermissionReply::Always
             ? $this->permissionPersistPatterns()
             : [];
-        // A policy answer says so in its own words: the grant covers the
-        // named path for this session and is never written to disk, which
-        // the ordinary remembered row does not promise.
-        $policyAnswer = $reply === PermissionReply::Always
-            && $this->flow->pendingPermission?->pendingAsk?->isPolicyAsk() === true;
-        $rememberedNotice = $remembered === null ? [] : [Message::notice(Lang::t($policyAnswer
-            ? 'chat.permission.remembered_path'
-            : 'chat.permission.remembered', [
-            'scope' => $remembered,
-        ]))];
+        $rememberedNotice = $remembered === null ? [] : [Message::notice(Lang::t($request->pendingAsk !== null && $reply === PermissionReply::Always
+            && $request->pendingAsk->isPolicyAsk() ? 'chat.permission.remembered_path' : 'chat.permission.remembered', ['scope' => $remembered]))];
 
         $jobs = $this->flow->jobs;
         $cleared = [
@@ -3165,54 +3151,21 @@ final class Chat implements Model
         // harmless: the modal comes down either way.
         //
         // "Always" is remembered as a PATTERN ({@see \SugarCraft\Code\Permissions\SessionPermissionMemo})
-        // — for a question the gate put alone, one of the two kinds it is
-        // offered on (the other is a protect-files policy question, answered
-        // per file or per directory through session grants) —
+        // — for a gate-alone question, or a protect-files policy question —
         // or as the scope the user wrote ($scope, the modal's `e`), kept in
         // the session's grant map and handed to every later turn's gate.
         if ($request->pendingAsk !== null) {
             $ask = $request->pendingAsk;
             $remembers = $reply === PermissionReply::Always && $ask->offers(PermissionReply::Always) && !$ask->isSettled();
-            // A policy question's `always` names which subjects it covered:
-            // 'file' (the default) or 'dir'. Empty for every other answer —
-            // the normalize mirrors {@see \SugarCraft\Code\Host\SessionHost::answer()}
-            // so both runtimes settle their rows with the same shape.
-            $policyScope = $ask->isPolicyAsk() ? ($scope ?? '') : '';
-            if ($reply !== PermissionReply::Always) {
-                $policyScope = '';
-            }
             if ($remembers && ! $ask->isPolicyAsk()) {
                 $cleared['permissionGrants'] = $this->permissionPrompt()->enginePathGrants($this->permissionGrants, $ask, $scope);
+            } elseif ($remembers) {
+                $cleared['policySessionGrants'] = ($this->policySessionGrants ?? PolicyPathGrants::new())->withSubjects($ask->policyScope ?? [], $scope ?? '');
             }
-            if ($remembers && $ask->isPolicyAsk()) {
-                // Never the memo, never the store — same rule as the served
-                // path: a `dir` answer (or a question that maps only to a
-                // directory) records the protected roots, otherwise the
-                // question's own files.
-                $policy = $this->policySessionGrants ?? \SugarCraft\Code\Permissions\PolicyPathGrants::new();
-                if ($policyScope === 'dir' || ($ask->policyScope['files'] ?? []) === []) {
-                    foreach ($ask->policyScope['dirs'] ?? [] as $rooted) {
-                        $policy = $policy->withDir($rooted);
-                    }
-                } else {
-                    foreach ($ask->policyScope['files'] as $file) {
-                        $policy = $policy->withFile($file);
-                    }
-                }
-                $cleared['policySessionGrants'] = $policy;
-            }
-            $ask->reply($reply, $note === '' ? null : $note, $policyScope);
+            $ask->reply($reply, $note === '' ? null : $note, $scope ?? '');
             if ($remembers) {
-                // A policy `always` is a session grant over paths, not a rule:
-                // its row says so ({@see chat.permission.remembered_path}),
-                // because the plain remembered row speaks of calls like this.
-                $notice = $ask->isPolicyAsk()
-                    ? ($remembered === null ? [] : [Message::notice(Lang::t('chat.permission.remembered_path', [
-                        'scope' => $remembered,
-                    ]))])
-                    : ($persist && $persistPatterns !== []
-                        ? [Message::notice($this->persistPermissionRules($persistPatterns))]
-                        : $rememberedNotice);
+                $notice = $persist && $persistPatterns !== [] ? [Message::notice($this->persistPermissionRules($persistPatterns))]
+                    : $rememberedNotice;
                 if ($notice !== []) {
                     $cleared['history'] = [...$this->history, ...$notice];
                 }
@@ -3269,33 +3222,10 @@ final class Chat implements Model
                 $cleared['permissionGrants'] = $grants;
 
                 if ($answeredAsk->isPolicyRememberable()) {
-                    // The policy half of the answer: `always` on a
-                    // protect-files question records session grants over
-                    // the question's own files — or, when the answer said
-                    // `dir` (or the question maps only to a directory),
-                    // the matched protected roots. Never the rule store,
-                    // never written to disk.
-                    $policy = $this->policySessionGrants ?? \SugarCraft\Code\Permissions\PolicyPathGrants::new();
-                    $subjects = $answeredAsk->policyScope;
-                    if ($scope === 'dir' || ($subjects?->files() ?? []) === []) {
-                        foreach ($subjects?->roots() ?? [] as $rooted) {
-                            $policy = $policy->withDir($rooted);
-                        }
-                    } else {
-                        foreach ($subjects->files() as $file) {
-                            $policy = $policy->withFile($file);
-                        }
-                    }
-
-                    $cleared['policySessionGrants'] = $policy;
+                    $cleared['policySessionGrants'] = ($this->policySessionGrants ?? PolicyPathGrants::new())->withScope($answeredAsk->policyScope, $scope ?? '');
                 }
-                $nativeNotice = $answeredAsk->isPolicyRememberable()
-                    ? ($remembered === null ? [] : [Message::notice(Lang::t('chat.permission.remembered_path', [
-                        'scope' => $remembered,
-                    ]))])
-                    : ($persist && $persistPatterns !== []
-                        ? [Message::notice($this->persistPermissionRules($persistPatterns))]
-                        : $rememberedNotice);
+                $nativeNotice = $answeredAsk->isPolicyRememberable() ? PolicyGrantKeys::policyNotice($remembered)
+                    : ($persist && $persistPatterns !== [] ? [Message::notice($this->persistPermissionRules($persistPatterns))] : $rememberedNotice);
                 if (($answeredAsk->isRememberable() || $answeredAsk->isPolicyRememberable()) && $nativeNotice !== []) {
                     $cleared['history'] = [...$this->history, ...$nativeNotice];
                 }
@@ -3542,23 +3472,12 @@ final class Chat implements Model
             return $this->answerPermission(PermissionReply::Always);
         }
 
-        // On a protect-files policy question the letters name PATHS, not call
-        // patterns: `a` allows the file the row names, and `d` — pressed
-        // twice, the first arming the confirmation — allows everything under
-        // the protected directory. Both are session grants: nothing here
-        // writes to the rule store. The policy scopes are the always-scope's
-        // substitute ({@see \SugarCraft\Code\Permissions\PermissionPrompt::alwaysScope()}),
-        // so these arms stand beside it, never inside it.
-        if ($isChar && $rune === 'a' && $question === null && $this->permissionPolicyScope() !== null) {
-            return $this->answerPermission(PermissionReply::Always, '', PolicyGrantKeys::scopeFor(false));
-        }
-
-        if ($isChar && $rune === 'd' && $question === null && $this->permissionPolicyScope() !== null) {
-            if (PolicyGrantKeys::commits($this->flow->policyDirArmed)) {
-                return $this->answerPermission(PermissionReply::Always, '', PolicyGrantKeys::scopeFor(true));
-            }
-
-            return [$this->mutate(['permissionPolicyDirArmed' => PolicyGrantKeys::arm()]), null];
+        // Policy letters answer PATHS, not patterns: `a` the file, `d` twice the
+        // directory — session grants beside the always-scope ({@see PolicyGrantKeys}).
+        if ($isChar && ($rune === 'a' || $rune === 'd') && $question === null && $this->permissionPolicyScope() !== null) {
+            return $rune === 'a' || PolicyGrantKeys::commits($this->flow->policyDirArmed)
+                ? $this->answerPermission(PermissionReply::Always, '', PolicyGrantKeys::scopeFor($rune === 'd'))
+                : [$this->mutate(['permissionPolicyDirArmed' => PolicyGrantKeys::arm()]), null];
         }
 
         // `p` is `a` with a future: the same scope, written to the user's
@@ -3826,13 +3745,7 @@ final class Chat implements Model
         return $this->permissionPrompt()->alwaysScope();
     }
 
-    /**
-     * The canonical subjects of the policy question that is up, or null for
-     * any other prompt. Drives the modal's file/directory rows and the key
-     * arms that answer them; the answers are session grants, never saved.
-     *
-     * @return ?array{files: list<string>, dirs: list<string>}
-     */
+    /** @return ?array{files: list<string>, dirs: list<string>} Policy subjects or null. */
     public function permissionPolicyScope(): ?array
     {
         return $this->permissionPrompt()->policyScope();
@@ -4516,20 +4429,8 @@ final class Chat implements Model
 
                 return [$this, $more];
             }
-            // "Always" given earlier this session answers it without a
-            // prompt — by a covered pattern for a question the permission gate
-            // put alone ({@see Backend\PendingAsk::offers()}), or by covered
-            // paths for a protect-files policy question. Other hooks' questions
-            // are put every time, exactly as on the Chat-native path.
-            if (($ask->offers(PermissionReply::Always)
-                && \SugarCraft\Code\Permissions\SessionPermissionMemo::fromGrants($this->permissionGrants)
-                    ->allows($ask->tool, $ask->arguments, $this->projectRoot()))
-                || \SugarCraft\Code\Permissions\PolicyGrantDecision::coversAsk(
-                    $this->policySessionGrants ?? \SugarCraft\Code\Permissions\PolicyPathGrants::new(),
-                    $this->permissionGrants,
-                    $ask,
-                    $this->projectRoot(),
-                )) {
+            // "Always" answers without a prompt: by pattern (gate-alone) or covered paths (policy).
+            if (PolicyGrantDecision::autoAnswers($ask, $this->permissionGrants, $this->policySessionGrants, $this->projectRoot())) {
                 $this->turnRunner()->recordEvent($this->liveTurn($generation), $event);
                 $ask->reply(PermissionReply::Once);
 
@@ -8650,11 +8551,6 @@ final class Chat implements Model
             'titleBackend' => $this->titleBackend,
             'flow' => $this->flow,
             'permissionGrants' => $this->permissionGrants,
-            // The policy answers belong to the Chat too: without the carry
-            // row the first mutate that does not name them (the dispatched
-            // call's own progress, the turn tail) would rebuild the object
-            // with the constructor's null default and silently forget the
-            // directory the user just allowed.
             'policySessionGrants' => $this->policySessionGrants,
             'expanded' => $this->expanded,
             'paletteMru' => $this->paletteMru,
@@ -8828,17 +8724,9 @@ final class Chat implements Model
                     ? $this->transcripts()->loadPermissionGrants($changes['currentSessionId'])
                     : []
             );
-            // Policy answers belong to the session that gave them, and a
-            // resumed session starts with none: unlike the grants above,
-            // nothing here is ever loaded or saved — only a mutate naming
-            // them directly (the same turn answering its own question)
-            // carries them; any route that changes the session id clears
-            // them first.
-            $constructorProps['policySessionGrants'] = $changes['policySessionGrants'] ?? (
-                \is_string($changes['currentSessionId']) && $changes['currentSessionId'] !== $this->currentSessionId
-                    ? null
-                    : $this->policySessionGrants
-            );
+            // Never loaded, never saved: a session switch clears the policy answers.
+            $constructorProps['policySessionGrants'] = $changes['policySessionGrants'] ?? (\is_string($changes['currentSessionId'])
+                && $changes['currentSessionId'] !== $this->currentSessionId ? null : $this->policySessionGrants);
             // C-AGT-4.b: a picked primary agent belongs to the session that
             // picked it — carrying the record into the next tab would leave
             // its narrowed tools, model and permission floor running where
@@ -11592,9 +11480,6 @@ final class Chat implements Model
                     break;
 
                 case \SugarCraft\Code\Host\Commands\CommandEffectKind::SetPolicyGrants:
-                    // `/permissions revoke-path`: the object replaces the
-                    // field whole. Session-only — nothing here ever reaches
-                    // the store, and a revoke must not look like one.
                     $changes['policySessionGrants'] = $effect->policyGrants();
                     break;
 
