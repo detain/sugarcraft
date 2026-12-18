@@ -29,6 +29,9 @@ final class LaneTailTest extends TestCase
     /** @var list<string> */
     private array $buffers = [];
 
+    /** @var list<string> transcript directories a test made beside its own */
+    private array $extraDirs = [];
+
     protected function setUp(): void
     {
         $root = SubAgentTranscriptLog::defaultRoot();
@@ -39,10 +42,12 @@ final class LaneTailTest extends TestCase
 
     protected function tearDown(): void
     {
-        foreach (glob($this->logRoot . '/' . $this->id . '/*') ?: [] as $file) {
-            @unlink($file);
+        foreach ([$this->id, ...$this->extraDirs] as $dir) {
+            foreach (glob($this->logRoot . '/' . $dir . '/*') ?: [] as $file) {
+                @unlink($file);
+            }
+            @rmdir($this->logRoot . '/' . $dir);
         }
-        @rmdir($this->logRoot . '/' . $this->id);
         foreach ($this->buffers as $buffer) {
             @unlink($buffer);
         }
@@ -69,6 +74,22 @@ final class LaneTailTest extends TestCase
         self::assertStringContainsString('Resumable: no.', $tail);
     }
 
+    /** A `/fork` session's runs log under the fork's id, and the fork is the conversation that resumes. */
+    public function testAForkSessionsTailIsReadUnderTheForkAndNamesItsResume(): void
+    {
+        $fork = 'sess_fork_' . bin2hex(random_bytes(4));
+        $this->extraDirs[] = $fork;
+        @mkdir($this->logRoot . '/' . $fork, 0o700, true);
+        SubAgentTranscriptLog::forRun($fork, 'run_1', $this->logRoot)->assistant('Forked and halfway through.');
+
+        $tail = LaneTail::of($this->session(null, ['session:' . $fork]));
+
+        self::assertNotNull($tail, 'found under the fork id, not the background session id');
+        self::assertStringContainsString('Forked and halfway through.', $tail);
+        self::assertStringContainsString('`candy-code --resume ' . $fork . '`', $tail);
+        self::assertStringNotContainsString('Resumable: no', $tail);
+    }
+
     public function testARunWithNoTranscriptHasNoTail(): void
     {
         self::assertNull(LaneTail::of($this->session()));
@@ -77,6 +98,9 @@ final class LaneTailTest extends TestCase
     public function testATimedOutRunIsAnnouncedWithItsTailAndTheUsageItReportedWhileWorking(): void
     {
         $this->transcript()->assistant('Still working on the lexer.');
+        // What a killed run really leaves: the provisional usage record the
+        // daemon writes as each step is billed (pinned by
+        // BackgroundAgentRunnerTest), then the timeout, and no closing record.
         $supervisor = $this->reaped("[session:task:start]\n[session:usage] tokens=48211 cost=0.120000\n[session:task:timeout]\n");
 
         $settled = $supervisor->session($this->id);

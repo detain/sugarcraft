@@ -48,7 +48,9 @@ final class LaneTail
      */
     public static function of(BackgroundSession $session, ?string $logRoot = null): ?string
     {
-        $path = self::logOf($session->id, $logRoot);
+        // A `/fork` session's turn runs as the fork it continues, so the
+        // transcripts its runs write are filed under the fork's id.
+        $path = self::logOf($session->forkedSessionId() ?? $session->id, $logRoot);
         if ($path === null) {
             return null;
         }
@@ -174,6 +176,16 @@ final class LaneTail
      */
     private static function resumability(BackgroundSession $session, string $runId): string
     {
+        $fork = $session->forkedSessionId();
+        if ($fork !== null) {
+            // The conversation it forked is stored and continues; only the
+            // step that was cut off is lost with the turn.
+            return sprintf(
+                'Resumable: yes, as a conversation: `candy-code --resume %s` continues the session it forked, though'
+                    . ' this turn\'s unfinished step was not saved; ask there for what is left.',
+                $fork,
+            );
+        }
         $line = 'Resumable: no. The run was cut off mid-step and saved no resume point; start a new Task with what is left to do.';
         if ($session->workingDirectory === '' || !is_dir($session->workingDirectory)) {
             return $line;

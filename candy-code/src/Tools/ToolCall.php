@@ -232,6 +232,9 @@ final readonly class ToolCall
         // that decodes: a proper prefix of an object never decodes, so that
         // run is exactly the first whole object, braces inside strings and
         // all, with the JSON parser doing the bracket and string bookkeeping.
+        // Only a brace that the end or another object's opening brace
+        // follows can close a piece, so every other one — the nested and
+        // quoted braces of a large payload — is passed over without a decode.
         $pieces = [];
         $offset = 0;
         $length = strlen($raw);
@@ -239,6 +242,11 @@ final readonly class ToolCall
             $piece = null;
             $end = $offset;
             while (($end = strpos($raw, '}', $end)) !== false) {
+                $next = $end + 1 + strspn($raw, " \t\r\n", $end + 1);
+                if ($next < $length && strspn($raw, '{', $next, 1) === 0) {
+                    $end++;
+                    continue;
+                }
                 $decoded = json_decode(substr($raw, $offset, $end - $offset + 1), true);
                 if (is_array($decoded)) {
                     $piece = $decoded;

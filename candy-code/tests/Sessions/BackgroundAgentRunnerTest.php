@@ -8,6 +8,7 @@ use PHPUnit\Framework\TestCase;
 use SugarCraft\Code\Agents\Agent;
 use SugarCraft\Code\Agents\AgentManager;
 use SugarCraft\Code\Agents\Isolation;
+use SugarCraft\Code\Agents\Live\SubAgentActivityBuffer;
 use SugarCraft\Code\Agents\WorktreeManager;
 use SugarCraft\Code\Backend\EchoBackend;
 use SugarCraft\Code\Backend\EngineBackend;
@@ -70,6 +71,35 @@ final class BackgroundAgentRunnerTest extends TestCase
         $this->assertMatchesRegularExpression('/^\[session:usage\] tokens=[1-9]\d* cost=0\.0\d+$/m', $buffer, 'what the run cost reaches the stats line');
         $this->assertStringEndsWith("[session:task:complete]\n", $buffer);
         $this->assertStringContainsString('You are reviewer.', serialize($provider->requests[0]->messages), 'the preset\'s own prompt');
+    }
+
+    /**
+     * A run killed mid-step writes no closing usage record, so what its
+     * finished steps cost must already be in the buffer while it works. The
+     * figure rides the run's activity frames, which leave at most four times
+     * a second: the first tool outlasts that interval, so by the time the
+     * second step's tool runs the first step's spend has been written.
+     */
+    public function testWhatTheFinishedStepsCostIsBufferedWhileTheRunStillWorks(): void
+    {
+        $probe = self::probe('Grep', 'two matches');
+        $seen = [];
+        $probe->during = function () use (&$seen): void {
+            $seen[] = $this->buffer();
+            usleep((int) (SubAgentActivityBuffer::FLUSH_INTERVAL_SECONDS * 1_000_000) + 50_000);
+        };
+        $provider = new ScriptedProvider([
+            new CompleteResponse(content: '', toolCalls: [new ToolCall('c1', 'Grep', ['pattern' => 'TODO'])], tokensUsed: 300, costUsd: 0.01),
+            new CompleteResponse(content: '', toolCalls: [new ToolCall('c2', 'Grep', ['pattern' => 'FIXME'])], tokensUsed: 200, costUsd: 0.005),
+            new CompleteResponse(content: 'found two TODOs', tokensUsed: 100, costUsd: 0.001),
+        ]);
+
+        $this->runner(['agent' => 'reviewer', 'description' => 'Find TODOs'])
+            ->executeTask(EngineBackend::new($provider, 'm')->withoutHooks()->withTools([$probe]), null, $this->manager($probe, ['Grep']));
+
+        $this->assertCount(2, $seen, 'both tools ran');
+        $this->assertMatchesRegularExpression('/^\[session:usage\] tokens=[1-9]\d* cost=0\.0\d+$/m', $seen[1], 'the finished step\'s spend, before the run ends');
+        $this->assertStringNotContainsString('[session:task:complete]', $seen[1]);
     }
 
     public function testARefusedDelegationSettlesFailedWithItsReason(): void
@@ -274,13 +304,16 @@ final class BackgroundAgentRunnerTest extends TestCase
     }
 
     /**
-     * @return Tool&object{calls: list<array<string, mixed>>}
+     * @return Tool&object{calls: list<array<string, mixed>>, during: ?\Closure}
      */
     private static function probe(string $name, string $output): Tool
     {
         return new class ($name, $output) implements Tool {
             /** @var list<array<string, mixed>> */
             public array $calls = [];
+
+            /** Run while the call executes, to look at the run from inside a step. */
+            public ?\Closure $during = null;
 
             public function __construct(private string $name, private string $output)
             {
@@ -306,6 +339,9 @@ final class BackgroundAgentRunnerTest extends TestCase
                 $id = (string) ($args['id'] ?? '');
                 unset($args['id']);
                 $this->calls[] = $args;
+                if ($this->during !== null) {
+                    ($this->during)();
+                }
 
                 return new ToolResult(toolCallId: $id, content: $this->output);
             }

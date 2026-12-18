@@ -115,9 +115,19 @@ final class MalformedToolArgumentsTest extends TestCase
             'function' => ['name' => 'Memory', 'arguments' => $raw],
         ]]]) . self::frame([], 'tool_calls') . "data: [DONE]\n\n";
 
+        // A stream that ends `stop` without declaring its calls complete
+        // reaches the flush path, which splits the same way.
+        $stoppedBody = self::frame(['tool_calls' => [[
+            'index' => 0,
+            'id' => 'c1',
+            'type' => 'function',
+            'function' => ['name' => 'Memory', 'arguments' => $raw],
+        ]]]) . self::frame([], 'stop') . "data: [DONE]\n\n";
+
         foreach ([
             'batch' => [$this->provider('sglang', self::batchBody($raw, 'Memory'))->complete(self::request())],
             'streamed' => $this->streamed($this->provider('sglang', $streamedBody)),
+            'streamed, stop end' => $this->streamed($this->provider('sglang', $stoppedBody)),
         ] as $path => $responses) {
             $calls = [];
             foreach ($responses as $response) {
@@ -136,6 +146,13 @@ final class MalformedToolArgumentsTest extends TestCase
         $this->assertNull(ToolCall::concatenatedObjects('{"a":1} junk {"b":2}'), 'text between objects is not a split');
         $this->assertNull(ToolCall::concatenatedObjects('{"a":"}{"'), 'braces inside a string do not split');
         $this->assertSame([['a' => '}{'], ['b' => 2]], ToolCall::concatenatedObjects('{"a":"}{"} {"b":2}'));
+        $this->assertSame(
+            [['a' => ['x' => '"}']], ['b' => 1]],
+            ToolCall::concatenatedObjects('{"a":{"x":"\\"}"}}{"b":1}'),
+            'a nested object and an escaped quote before a brace stay inside the first call',
+        );
+        $this->assertNull(ToolCall::concatenatedObjects('{"a":1}{"b":'), 'a cut second object is no split');
+        $this->assertNull(ToolCall::concatenatedObjects('{"a":1}[1]'), 'every piece must be an object');
     }
 
     /** A name carrying tool-call markup is flagged, so a reply of only such calls is re-asked. */
