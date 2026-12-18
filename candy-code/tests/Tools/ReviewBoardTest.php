@@ -468,6 +468,16 @@ final class ReviewBoardTest extends TestCase
         $this->board()->set('a-STEP-01', 'done', 'hand wave');
     }
 
+    public function testASeatAmendmentRowClosesWithoutASha(): void
+    {
+        // The runbook closes seat:<id> rows with `set --status done`: the amendment is an
+        // edit to the gitignored seat file, so there is no commit for --sha to name.
+        $this->seed([$this->row('seat:a-STEP-01', 'pending', ['seat_file' => 'seats/a-STEP-01.md'])]);
+        file_put_contents($this->reviews . '/seats/a-STEP-01.md', "### a-STEP-01\n");
+        $out = $this->board()->set('seat:a-STEP-01', 'done', 'seat amended');
+        $this->assertSame('done', $out['to']);
+    }
+
     public function testUnknownFlagsAreRefusedWithAUsageExit(): void
     {
         $cmd = sprintf(

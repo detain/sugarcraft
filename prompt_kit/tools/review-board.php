@@ -1531,8 +1531,11 @@ final class ReviewBoard
         if (trim($reason) === '') {
             throw new RuntimeException('set: --reason is required; the ledger is the only record of why');
         }
-        if ($status === 'done' && $sha === '') {
-            // Shape before I/O: a done row asserts a landing and must name the sha.
+        $seatAmendment = str_starts_with($id, 'seat:');
+        if ($status === 'done' && $sha === '' && !$seatAmendment) {
+            // Shape before I/O: a done row asserts a landing and must name the sha. A
+            // seat:<id> amendment row is the exception: its work is an edit to the
+            // gitignored seat file, so there is no commit to name.
             throw new RuntimeException('set: a done row needs --sha (the landing it asserts); nothing was set');
         }
         if ($run !== null) {
@@ -1552,7 +1555,7 @@ final class ReviewBoard
             throw new RuntimeException("set: a fix row needs --cure (the fixer's whole order); $id has none in its ledger");
         }
         $landingNote = '';
-        if ($status === 'done') {
+        if ($status === 'done' && $sha !== '') {
             // Same proof bar as book: the sha is mandatory (refused above) and must survive disk-verify.
             if ($this->verifyGit) {
                 $this->git(['fetch', '--quiet', 'origin', 'master']);
