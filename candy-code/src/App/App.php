@@ -6880,7 +6880,7 @@ final class App implements Model, RevisionCapable
             TuiRenderer::setPanelBake(false);
             // Note the slow-UI warning's state this frame is rendered against, so
             // update() can tell when an inert message would leave it stale.
-            LoopHealth::markPainted(\count($this->chat?->history ?? []));
+            LoopHealth::markPainted(\count($this->chat->history ?? []));
             // Note what this frame reads from the live-agent registries, so a
             // parked tab's pump tick can tell whether it moved any of it. A turn
             // in progress draws its spinner and elapsed figures off that clock

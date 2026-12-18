@@ -191,17 +191,20 @@ final class TranscriptStore
             // the store's own failure reads as "nothing to resume": a row
             // that cannot be revived still escapes, as it always did, never
             // an empty history the next save would write over the transcript.
-            $reviveFailure = null;
+            /** @var \ArrayObject<int, \Throwable> $reviveFailures */
+            $reviveFailures = new \ArrayObject();
             try {
-                return $store->loadTranscriptMessages($sessionId, static function (array $row) use (&$reviveFailure): Message {
+                return $store->loadTranscriptMessages($sessionId, static function (array $row) use ($reviveFailures): Message {
                     try {
                         return self::reviveRow($row);
                     } catch (\Throwable $e) {
-                        throw $reviveFailure = $e;
+                        $reviveFailures->append($e);
+
+                        throw $e;
                     }
                 });
             } catch (\Throwable $e) {
-                if ($e === $reviveFailure) {
+                if (\in_array($e, $reviveFailures->getArrayCopy(), true)) {
                     throw $e;
                 }
 
