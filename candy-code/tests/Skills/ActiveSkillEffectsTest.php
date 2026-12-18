@@ -376,6 +376,44 @@ final class ActiveSkillEffectsTest extends TestCase
         $this->assertSame(['Grep', 'Read'], array_map(static fn ($r) => $r->pattern, $effects->allowRules));
     }
 
+    /**
+     * A skill's `model:` is a spoken name like any other door's: a mapped
+     * name dials its target, and an unmapped tier name or `inherit` leaves
+     * the request on the session's model (null), even when an older skill
+     * declared a model of its own.
+     */
+    public function testASkillsModelIsDialedThroughTheAliasMap(): void
+    {
+        $older = new Skill(
+            name: 'older', description: 'd', userInvocable: true, disableModelInvocation: false,
+            allowedTools: null, disallowedTools: null, model: 'older-model', effort: null,
+            context: 'thread', paths: [], content: 'b', sourcePath: '/nowhere/SKILL.md',
+        );
+        $derive = static function (string $model) use ($older): ?string {
+            $late = new Skill(
+                name: 'late', description: 'd', userInvocable: true, disableModelInvocation: false,
+                allowedTools: null, disallowedTools: null, model: $model, effort: null,
+                context: 'thread', paths: [], content: 'b', sourcePath: '/nowhere/SKILL.md',
+            );
+
+            return ActiveSkillEffects::derive(
+                self::invocation([['name' => 'older'], ['name' => 'late']]),
+                self::registry($older, $late),
+                projectTierTrusted: true,
+            )->model;
+        };
+
+        \SugarCraft\Code\Config\Settings\SessionSettings::apply(['modelAliases' => ['sonnet' => 'served/sonnet', 'quiet' => 'inherit']]);
+        try {
+            $this->assertSame('served/sonnet', $derive('Sonnet'));
+            $this->assertNull($derive('opus'), 'an unmapped tier name runs on the session model');
+            $this->assertNull($derive('quiet'));
+            $this->assertSame('typed/id', $derive('typed/id'));
+        } finally {
+            \SugarCraft\Code\Config\Settings\SessionSettings::reset();
+        }
+    }
+
     public function testDeriveWithoutARegistryDerivesNothing(): void
     {
         // Defensive: the App seam always carries a registry, but a null one

@@ -104,7 +104,9 @@ final readonly class ActiveSkillEffects
     /**
      * @param list<PermissionRule> $allowRules `Allow`s from `allowed-tools`, as written
      * @param list<PermissionRule> $denyRules  `Deny`s from `disallowed-tools`, as written
-     * @param string|null $model  the latest-invoked skill that declares one
+     * @param string|null $model  the latest-invoked skill that declares one,
+     *        dialed through modelAliases: null when that skill named an
+     *        unmapped tier name or `inherit`, so the session's model runs
      * @param string|null $effort the latest-invoked skill that declares one —
      *        null means NOTHING declared it, which is not the same as the old
      *        parsed default of `medium` (that trap is why `Skill::$effort` is
@@ -159,6 +161,7 @@ final readonly class ActiveSkillEffects
         $allow = [];
         $deny = [];
         $model = null;
+        $modelDeclared = false;
         $effort = null;
         foreach ($invoked as $entry) {
             $skill = self::resolve($registry, (string) $entry['name']);
@@ -175,7 +178,14 @@ final readonly class ActiveSkillEffects
             foreach (self::rulesFrom($skill->disallowedTools, PermissionAction::Deny) as $rule) {
                 $deny[] = $rule;
             }
-            $model ??= $skill->model;
+            // The declared name is dialed through modelAliases like every other
+            // door; an unmapped tier name or `inherit` comes back null, and the
+            // request then runs on the session's model (the latest declaring
+            // skill still decides, so an older skill's model does not leak in).
+            if (!$modelDeclared && $skill->model !== null && trim($skill->model) !== '') {
+                $modelDeclared = true;
+                $model = \SugarCraft\Code\Agents\ModelAliases::current()->dialed($skill->model);
+            }
             $effort ??= $skill->effort;
         }
 
