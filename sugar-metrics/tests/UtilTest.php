@@ -201,4 +201,64 @@ final class UtilTest extends TestCase
         $this->assertSame($forged, Util::tagKey(['x' => 'a|y=b']));
         $this->assertSame($genuine, Util::tagKey(['x' => 'a', 'y' => 'b']));
     }
+
+    public function testDecimalPointReportsTheProcessLocaleSeparator(): void
+    {
+        // sugar-metrics-040: the hoist must hand back exactly what the
+        // per-call localeconv() it replaces used to hand back.
+        $this->assertSame((string) (localeconv()['decimal_point'] ?? ''), Util::decimalPoint());
+    }
+
+    public function testDecimalPointSnapshotsTheSeparatorAtFirstRead(): void
+    {
+        $hoisted = Util::decimalPoint();
+        $saved = setlocale(LC_NUMERIC, 0);
+        $switched = @setlocale(LC_NUMERIC, ['de_DE.UTF-8', 'de_DE@euro', 'de_DE', 'deu', 'German', 'C']);
+        try {
+            $this->assertSame(
+                $hoisted,
+                Util::decimalPoint(),
+                'the hoisted separator is read once per process — a mid-run LC_NUMERIC switch must not re-read it',
+            );
+        } finally {
+            setlocale(LC_NUMERIC, (string) $saved);
+        }
+        if ($switched === false) {
+            $this->markTestSkipped('no locale on this host is settable — the read-once pin above is vacuous here');
+        }
+    }
+
+    /**
+     * The structural half of sugar-metrics-040: the render path may touch
+     * localeconv() from exactly one place, and that place is the hoist. A
+     * backend that re-inlines its own call reddens this before it reddens a
+     * benchmark nobody reads.
+     */
+    public function testLocaleconvIsCalledFromExactlyOneSourceFile(): void
+    {
+        $srcDir = \dirname(__DIR__) . '/src';
+        if (is_dir($srcDir) === false) {
+            $this->markTestSkipped('sugar-metrics source is not present in this checkout');
+        }
+        $callSites = [];
+        $files = new \RecursiveIteratorIterator(new \RecursiveDirectoryIterator($srcDir, \FilesystemIterator::SKIP_DOTS));
+        foreach ($files as $file) {
+            if ($file->isFile() === false || $file->getExtension() !== 'php') {
+                continue;
+            }
+            $tokens = token_get_all((string) file_get_contents($file->getPathname()));
+            foreach ($tokens as $token) {
+                // PHP 8 lexes \localeconv() as one T_NAME_FULLY_QUALIFIED and
+                // an unqualified localeconv() as T_STRING; the docblock
+                // mentions that must NOT count are T_DOC_COMMENT.
+                if (is_array($token)
+                    && ($token[0] === T_STRING || $token[0] === T_NAME_FULLY_QUALIFIED)
+                    && strcasecmp(ltrim($token[1], '\\'), 'localeconv') === 0
+                ) {
+                    $callSites[] = $file->getFilename();
+                }
+            }
+        }
+        $this->assertSame(['Util.php'], $callSites, 'one localeconv() call site serves the whole library (sugar-metrics-040)');
+    }
 }

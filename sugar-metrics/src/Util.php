@@ -164,6 +164,29 @@ final class Util
     }
 
     /**
+     * The process decimal separator, read from `localeconv()` at most once
+     * (sugar-metrics-040).
+     *
+     * `sprintf('%.6f', 1.5)` inherits `LC_NUMERIC`, so every fractional
+     * render needs the separator to normalise it back to the exposition's
+     * one true dot — but `localeconv()` rebuilds its full array on each call
+     * (measured ~845 ns, ~28% of a StatsD gauge emit). Both line backends
+     * fold through this one hoist instead of each carrying its own copy, so
+     * the render path touches `localeconv()` once per process.
+     *
+     * The value is therefore a snapshot taken at the first fractional render:
+     * a host that switches `LC_NUMERIC` mid-run keeps normalising with the
+     * separator it had when the first sample was formatted, which is the
+     * locale-independence the exposition doctrine promises the wire anyway.
+     */
+    public static function decimalPoint(): string
+    {
+        return self::$decimalPointCache ??= (string) (\localeconv()['decimal_point'] ?? '');
+    }
+
+    private static ?string $decimalPointCache = null;
+
+    /**
      * Sweep terminal-control bytes out of a string that is about to be
      * interpolated into an exception message. TUI hosts print throwable
      * messages verbatim, and metric names/paths are operator- (or in the

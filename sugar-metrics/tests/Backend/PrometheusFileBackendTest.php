@@ -6,6 +6,7 @@ namespace SugarCraft\Metrics\Tests\Backend;
 
 use SugarCraft\Metrics\Backend\PrometheusFileBackend;
 use SugarCraft\Metrics\Descriptor;
+use SugarCraft\Metrics\Util;
 use PHPUnit\Framework\TestCase;
 
 final class PrometheusFileBackendTest extends TestCase
@@ -1249,6 +1250,11 @@ final class PrometheusFileBackendTest extends TestCase
         }
         try {
             self::assertSame('1,500000', sprintf('%.6f', 1.5), 'premise: raw sprintf renders with the comma under this locale');
+            // sugar-metrics-040 hoists the separator to a read-once process
+            // static, so this arm must re-arm the hoist to see the locale it
+            // just set — otherwise it would normalise with the dot an earlier
+            // test cached and prove nothing.
+            self::resetDecimalPointHoist();
             $b = new PrometheusFileBackend($this->tempPromPath());
             $b->gauge('x', 1.5);
             $b->flush();
@@ -1257,7 +1263,19 @@ final class PrometheusFileBackendTest extends TestCase
             self::assertStringNotContainsString(',', $body, 'no comma may ride any value line');
         } finally {
             setlocale(LC_NUMERIC, (string) $saved);
+            self::resetDecimalPointHoist();
         }
+    }
+
+    /**
+     * Drop Util's read-once decimal-point snapshot (sugar-metrics-040) so the
+     * next fractional render re-reads the locale now in effect.
+     */
+    private static function resetDecimalPointHoist(): void
+    {
+        $prop = new \ReflectionProperty(Util::class, 'decimalPointCache');
+        $prop->setAccessible(true);
+        $prop->setValue(null, null);
     }
 
     /** Structural: both fmt() value branches must ride the locale-free seam. */

@@ -1404,7 +1404,7 @@ final class PrometheusFileBackend implements Backend
     {
         return self::normalizeDecimalPoint(
             sprintf($format, $v),
-            (string) (localeconv()['decimal_point'] ?? '')
+            Util::decimalPoint()
         );
     }
 
