@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace SugarCraft\Code\Agents;
 
+use SugarCraft\Code\Backend\BackgroundResultInbox;
 use SugarCraft\Code\Commands\ShareCommand;
 use SugarCraft\Code\Lang;
 use SugarCraft\Code\Context\MemoryBlock;
@@ -2411,6 +2412,12 @@ final class AgentManager
      * session $sessionExists no longer finds. Run at launch, so the files
      * follow their session out — whether retention pruned it or the user
      * deleted it from the session picker — instead of outliving it forever.
+     * The same walk reaches `~/.candy-code/background-results/<session>/`
+     * (undelivered rows of {@see BackgroundResultInbox}): the inbox unlinks a
+     * result only as a live session drains it, so a row addressed to a session
+     * that never returns is residue by the very definition — it follows its
+     * session out here, and anything younger than the grace is spared like
+     * any other file, because a reconnecting session may still drain it.
      *
      * A directory is spared while anything in it is younger than
      * $graceSeconds: a session's row can trail its first sub-agent's files
@@ -2435,7 +2442,8 @@ final class AgentManager
      * @param \Closure(string $sessionId): bool $sessionExists
      * @param string|null $home the `.candy-code` directory; null is where the
      *        writers put them ({@see Live\SubAgentTranscriptLog::defaultRoot()},
-     *        {@see Live\AgentInbox::defaultRoot()})
+     *        {@see Live\AgentInbox::defaultRoot()},
+     *        {@see BackgroundResultInbox::defaultRoot()})
      *
      * @return int artifact directories and export files removed
      */
@@ -2444,8 +2452,16 @@ final class AgentManager
         $now ??= time();
         $days = \SugarCraft\Code\Cli\Bootstrap::sessionRetentionDays();
         $roots = $home === null
-            ? [Live\SubAgentTranscriptLog::defaultRoot(), Live\AgentInbox::defaultRoot()]
-            : [rtrim($home, '/') . '/' . Live\SubAgentTranscriptLog::DIR_NAME, rtrim($home, '/') . '/' . Live\AgentInbox::DIR_NAME];
+            ? [
+                Live\SubAgentTranscriptLog::defaultRoot(),
+                Live\AgentInbox::defaultRoot(),
+                BackgroundResultInbox::defaultRoot(),
+            ]
+            : [
+                rtrim($home, '/') . '/' . Live\SubAgentTranscriptLog::DIR_NAME,
+                rtrim($home, '/') . '/' . Live\AgentInbox::DIR_NAME,
+                rtrim($home, '/') . '/' . BackgroundResultInbox::DIR_NAME,
+            ];
 
         $removed = 0;
         foreach ($roots as $root) {

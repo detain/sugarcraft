@@ -97,6 +97,30 @@ final class SessionArtifactRetentionTest extends TestCase
     }
 
     /**
+     * Undelivered background results are residue by definition once their
+     * session is gone — the inbox unlinks a row only as the session drains
+     * it — so the same sweep takes them: a gone session's aged tree goes, a
+     * live one's stays, and anything younger than the grace survives both.
+     */
+    public function testUndeliveredBackgroundResultRowsFollowTheirSessionOut(): void
+    {
+        $old = time() - 7200;
+        $this->file('background-results/gone/res-1.json', $old);
+        $this->file('background-results/live/res-2.json', $old);
+        $this->file('background-results/gone-fresh/res-3.json', time());
+
+        $removed = AgentManager::pruneSessionArtifacts(
+            static fn (string $id): bool => $id === 'live',
+            $this->home,
+        );
+
+        $this->assertSame(1, $removed, 'only the aged result tree of the gone session goes');
+        $this->assertDirectoryDoesNotExist($this->home . '/background-results/gone');
+        $this->assertFileExists($this->home . '/background-results/live/res-2.json');
+        $this->assertFileExists($this->home . '/background-results/gone-fresh/res-3.json');
+    }
+
+    /**
      * rv-devops-4: with retention opted in, aged artifacts go even when their
      * session still exists — sub-agent dirs by the same newest-mtime basis,
      * media session dirs by their directory mtime (the last publish bumps it),
