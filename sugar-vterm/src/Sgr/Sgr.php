@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace SugarCraft\Vterm\Sgr;
 
+use SugarCraft\Core\Concerns\Mutable;
 use SugarCraft\Vterm\Color\Color;
 use SugarCraft\Vterm\Color\Palette;
 
@@ -14,6 +15,8 @@ use SugarCraft\Vterm\Color\Palette;
  */
 final readonly class Sgr
 {
+    use Mutable;
+
     public function __construct(
         public bool $bold = false,
         public bool $italic = false,
@@ -39,216 +42,67 @@ final readonly class Sgr
 
     public static function empty(): self
     {
-        return new self();
+        return new Sgr();
     }
 
     public function withBold(bool $v): self
     {
-        return new self(
-            bold: $v,
-            italic: $this->italic,
-            underline: $this->underline,
-            underlineStyle: $this->underlineStyle,
-            strikethrough: $this->strikethrough,
-            blink: $this->blink,
-            reverse: $this->reverse,
-            dim: $this->dim,
-            hidden: $this->hidden,
-            invisible: $this->invisible,
-            foreground: $this->foreground,
-            background: $this->background,
-            underlineColor: $this->underlineColor,
-        );
+        return $this->mutate(['bold' => $v]);
     }
 
     public function withItalic(bool $v): self
     {
-        return new self(
-            bold: $this->bold,
-            italic: $v,
-            underline: $this->underline,
-            underlineStyle: $this->underlineStyle,
-            strikethrough: $this->strikethrough,
-            blink: $this->blink,
-            reverse: $this->reverse,
-            dim: $this->dim,
-            hidden: $this->hidden,
-            invisible: $this->invisible,
-            foreground: $this->foreground,
-            background: $this->background,
-            underlineColor: $this->underlineColor,
-        );
+        return $this->mutate(['italic' => $v]);
     }
 
     public function withUnderline(bool $v): self
     {
-        return new self(
-            bold: $this->bold,
-            italic: $this->italic,
-            underline: $v,
-            underlineStyle: $this->underlineStyle,
-            strikethrough: $this->strikethrough,
-            blink: $this->blink,
-            reverse: $this->reverse,
-            dim: $this->dim,
-            hidden: $this->hidden,
-            invisible: $this->invisible,
-            foreground: $this->foreground,
-            background: $this->background,
-            underlineColor: $this->underlineColor,
-        );
+        return $this->mutate(['underline' => $v]);
     }
 
     public function withUnderlineStyle(UnderlineStyle $style): self
     {
-        return new self(
-            bold: $this->bold,
-            italic: $this->italic,
-            underline: $style !== UnderlineStyle::None,
-            underlineStyle: $style,
-            strikethrough: $this->strikethrough,
-            blink: $this->blink,
-            reverse: $this->reverse,
-            dim: $this->dim,
-            hidden: $this->hidden,
-            invisible: $this->invisible,
-            foreground: $this->foreground,
-            background: $this->background,
-            underlineColor: $this->underlineColor,
-        );
+        // A non-None style implies the underline attribute; None clears it,
+        // exactly as the hand-carried form did.
+        return $this->mutate([
+            'underlineStyle' => $style,
+            'underline' => $style !== UnderlineStyle::None,
+        ]);
     }
 
     public function withStrikethrough(bool $v): self
     {
-        return new self(
-            bold: $this->bold,
-            italic: $this->italic,
-            underline: $this->underline,
-            underlineStyle: $this->underlineStyle,
-            strikethrough: $v,
-            blink: $this->blink,
-            reverse: $this->reverse,
-            dim: $this->dim,
-            hidden: $this->hidden,
-            invisible: $this->invisible,
-            foreground: $this->foreground,
-            background: $this->background,
-            underlineColor: $this->underlineColor,
-        );
+        return $this->mutate(['strikethrough' => $v]);
     }
 
     public function withBlink(bool $v): self
     {
-        return new self(
-            bold: $this->bold,
-            italic: $this->italic,
-            underline: $this->underline,
-            underlineStyle: $this->underlineStyle,
-            strikethrough: $this->strikethrough,
-            blink: $v,
-            reverse: $this->reverse,
-            dim: $this->dim,
-            hidden: $this->hidden,
-            invisible: $this->invisible,
-            foreground: $this->foreground,
-            background: $this->background,
-            underlineColor: $this->underlineColor,
-        );
+        return $this->mutate(['blink' => $v]);
     }
 
     public function withReverse(bool $v): self
     {
-        return new self(
-            bold: $this->bold,
-            italic: $this->italic,
-            underline: $this->underline,
-            underlineStyle: $this->underlineStyle,
-            strikethrough: $this->strikethrough,
-            blink: $this->blink,
-            reverse: $v,
-            dim: $this->dim,
-            hidden: $this->hidden,
-            invisible: $this->invisible,
-            foreground: $this->foreground,
-            background: $this->background,
-            underlineColor: $this->underlineColor,
-        );
+        return $this->mutate(['reverse' => $v]);
     }
 
     public function withDim(bool $v): self
     {
-        return new self(
-            bold: $this->bold,
-            italic: $this->italic,
-            underline: $this->underline,
-            underlineStyle: $this->underlineStyle,
-            strikethrough: $this->strikethrough,
-            blink: $this->blink,
-            reverse: $this->reverse,
-            dim: $v,
-            hidden: $this->hidden,
-            invisible: $this->invisible,
-            foreground: $this->foreground,
-            background: $this->background,
-            underlineColor: $this->underlineColor,
-        );
+        return $this->mutate(['dim' => $v]);
     }
 
     public function withHidden(bool $v): self
     {
-        return new self(
-            bold: $this->bold,
-            italic: $this->italic,
-            underline: $this->underline,
-            underlineStyle: $this->underlineStyle,
-            strikethrough: $this->strikethrough,
-            blink: $this->blink,
-            reverse: $this->reverse,
-            dim: $this->dim,
-            hidden: $v,
-            invisible: $this->invisible,
-            foreground: $this->foreground,
-            background: $this->background,
-            underlineColor: $this->underlineColor,
-        );
+        return $this->mutate(['hidden' => $v]);
     }
 
     public function withForeground(?Color $c): self
     {
-        return new self(
-            bold: $this->bold,
-            italic: $this->italic,
-            underline: $this->underline,
-            underlineStyle: $this->underlineStyle,
-            strikethrough: $this->strikethrough,
-            blink: $this->blink,
-            reverse: $this->reverse,
-            dim: $this->dim,
-            hidden: $this->hidden,
-            invisible: $this->invisible,
-            foreground: $c,
-            background: $this->background,
-            underlineColor: $this->underlineColor,
-        );
+        return $this->mutate(['foreground' => $c]);
     }
 
     public function withBackground(?Color $c): self
     {
-        return new self(
-            bold: $this->bold,
-            italic: $this->italic,
-            underline: $this->underline,
-            underlineStyle: $this->underlineStyle,
-            strikethrough: $this->strikethrough,
-            blink: $this->blink,
-            reverse: $this->reverse,
-            dim: $this->dim,
-            hidden: $this->hidden,
-            invisible: $this->invisible,
-            foreground: $this->foreground,
-            background: $c,
-            underlineColor: $this->underlineColor,
-        );
+        return $this->mutate(['background' => $c]);
     }
 
     /**
@@ -260,21 +114,7 @@ final readonly class Sgr
      */
     public function withUnderlineColor(?Color $c): self
     {
-        return new self(
-            bold: $this->bold,
-            italic: $this->italic,
-            underline: $this->underline,
-            underlineStyle: $this->underlineStyle,
-            strikethrough: $this->strikethrough,
-            blink: $this->blink,
-            reverse: $this->reverse,
-            dim: $this->dim,
-            hidden: $this->hidden,
-            invisible: $this->invisible,
-            foreground: $this->foreground,
-            background: $this->background,
-            underlineColor: $c,
-        );
+        return $this->mutate(['underlineColor' => $c]);
     }
 
     public function equals(self $other): bool
