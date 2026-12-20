@@ -320,6 +320,7 @@ final class QuickPick
         // indexes a corpus that no longer exists. Force the next pass full.
         $clone->narrowFrom   = null;
         $clone->narrowOrders = [];
+        $clone->anchorDropped = 0; // -011: the census pairs with the seed — no active bias may still report drops
         // Early exit when no filter active — avoid applyFilter() overhead for the common empty-text case.
         $clone->filteredItems = $clone->filterText === ''
             ? $clone->allItems
@@ -798,7 +799,7 @@ final class QuickPick
     }
 
     // -------------------------------------------------------------------------
-    // State mutations (all return new instance)
+    // State mutations (new instance, or $this where state is unchanged)
     // -------------------------------------------------------------------------
 
     public function show(): self
@@ -811,6 +812,7 @@ final class QuickPick
         // P2-10: direct state assignment bypasses applyFilter — drop the stale seed.
         $clone->narrowFrom   = null;
         $clone->narrowOrders = [];
+        $clone->anchorDropped = 0; // -011: the census pairs with the seed — no active bias may still report drops
         $clone->filteredItems = $clone->allItems;
         return $clone;
     }
@@ -894,13 +896,17 @@ final class QuickPick
      * Cursor behaviour is deliberately asymmetric with type(): backspace
      * CLAMPS the cursor to the new list end (narrowing preserves your
      * place), while type() RESETS it to 0 (widening starts from the top).
+     *
+     * Identity: an empty filter has nothing to drop, so backspace() on it
+     * returns $this — the one rule of this block is new instance, or $this
+     * where state is unchanged (mirrors type() at the cap).
      */
     public function backspace(): self
     {
-        $clone = clone $this;
-        if ($clone->filterText === '') {
-            return $clone;
+        if ($this->filterText === '') {
+            return $this; // -014: nothing to drop — the no-op answers $this
         }
+        $clone = clone $this;
         $clone->widthMemo->invalidate();
         $clone->filterText = \mb_substr($clone->filterText, 0, -1, 'UTF-8');
         $clone->filteredItems = $clone->applyFilter($clone->filterText);
@@ -916,6 +922,7 @@ final class QuickPick
         // P2-10: direct state assignment bypasses applyFilter — drop the stale seed.
         $clone->narrowFrom   = null;
         $clone->narrowOrders = [];
+        $clone->anchorDropped = 0; // -011: the census pairs with the seed — no active bias may still report drops
         $clone->filteredItems = $clone->allItems;
         $clone->cursor = 0;
         return $clone;
@@ -1954,9 +1961,15 @@ final class QuickPick
             $results = $ranker->matchAll($text, $candidates);
             $this->batchSupport ??= new \WeakMap();
             $this->batchSupport[$ranker] = true;
-        } catch (\Throwable) {
-            // Batch half unsupported on this ranker: fall back per-item now,
-            // and skip the batch probe for its identity forever after.
+        } catch (\BadMethodCallException | \LogicException | \Error) {
+            // -012: only STRUCTURAL answers demote — the batch half is
+            // missing (undefined method → Error) or the ranker refuses it
+            // by contract (BadMethodCallException/LogicException). Fall
+            // back per-item now and skip the batch probe for its identity
+            // forever after. Anything else is a real failure inside the
+            // ranker: let it propagate — one transient hiccup must not
+            // be mistaken for a missing half and demote the identity in
+            // silence.
             $this->batchSupport ??= new \WeakMap();
             $this->batchSupport[$ranker] = false;
             return $this->applyRankedFilterPerItem($ranker, $text, $fn);

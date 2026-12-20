@@ -1453,4 +1453,142 @@ final class QuickPickTest extends TestCase
         $this->assertSame(0, $pick->windowTop());
         $this->assertStringContainsString('5 hidden — window too short', $pick->view(''));
     }
+
+    public function testAnchorDroppedCensusResetsOnDirectFilterResets(): void
+    {
+        // -011: the anchor-drop census survived a direct filter reset. The
+        // bias hid 'cherry' and 'elderberry' under 'ry' (both hits past the
+        // halfway line), but after clear() the whole corpus is on screen and
+        // nothing is hidden — yet the frame still carried the stale
+        // 'hidden by anchor bias' disclosure row.
+        $h = $this->makeQuickPick()->show()->type('ry');
+        $this->assertSame([], $h->items(), 'the bias dropped every ry-only hit');
+        $this->assertStringContainsString('hidden by anchor bias', $h->view(''));
+
+        $cleared = $h->clear();
+        $this->assertCount(5, $cleared->items());
+        $this->assertStringNotContainsString('hidden by anchor bias', $cleared->view(''));
+
+        // show() takes the same direct-assignment path.
+        $reshown = $h->show();
+        $this->assertStringNotContainsString('hidden by anchor bias', $reshown->view(''));
+    }
+
+    public function testTransientBatchThrowIsNotPermanentDemotion(): void
+    {
+        // -012: the batch-support probe caught Throwable, so ONE transient
+        // failure inside the ranker's batch half demoted that identity to
+        // the per-item fallback forever — and silently. An unexpected
+        // Throwable must propagate to the host and leave the identity
+        // un-demoted, so the next pass re-probes the batch half.
+        $ranker = new class implements \SugarCraft\Fuzzy\FuzzyMatcher {
+            public int $matchAllCalls = 0;
+
+            public function match(string $query, string $candidate): ?\SugarCraft\Fuzzy\MatchResult
+            {
+                return \str_contains($candidate, $query)
+                    ? new \SugarCraft\Fuzzy\MatchResult($query, $candidate, 5, [0])
+                    : null;
+            }
+
+            public function score(string $query, string $candidate): int
+            {
+                return \str_contains($candidate, $query) ? 5 : 0;
+            }
+
+            public function matchAll(string $query, iterable $candidates, ?int $limit = null, int $minScore = 1): array
+            {
+                $this->matchAllCalls++;
+                if ($this->matchAllCalls === 1) {
+                    throw new \RuntimeException('transient hiccup in the batch half');
+                }
+                $out = [];
+                foreach ($candidates as $candidate) {
+                    $m = $this->match($query, (string) $candidate);
+                    if ($m !== null) {
+                        $out[] = $m;
+                    }
+                }
+                return $out;
+            }
+
+            public function matchAllGenerator(string $query, iterable $candidates, ?int $limit = null, int $minScore = 1): \Generator
+            {
+                yield from $this->matchAll($query, $candidates, $limit, $minScore);
+            }
+        };
+
+        $h = $this->makeQuickPick()->withRanker($ranker)->show();
+        $surfaced = false;
+        try {
+            $h->type('an');
+        } catch (\RuntimeException $e) {
+            $surfaced = $e->getMessage() === 'transient hiccup in the batch half';
+        }
+        $this->assertTrue($surfaced, 'a transient batch failure must surface to the host, not be swallowed');
+        $this->assertSame(1, $ranker->matchAllCalls, 'the throw propagated out of the probe');
+
+        $second = $h->type('an');
+        $this->assertSame(2, $ranker->matchAllCalls, 'a transient throw must not permanently demote');
+        $this->assertSame(['banana'], \array_map(static fn($i) => $i->value(), $second->items()));
+    }
+
+    public function testMissingBatchHalfStillDemotesQuietly(): void
+    {
+        // -012 mirror: a ranker whose batch half genuinely does not exist —
+        // calling it raises the structural Error PHP throws for an undefined
+        // method — still falls back per-item without surfacing anything, and
+        // the demotion sticks for its identity.
+        $ranker = new class implements \SugarCraft\Fuzzy\FuzzyMatcher {
+            public int $matchAllCalls = 0;
+
+            public function match(string $query, string $candidate): ?\SugarCraft\Fuzzy\MatchResult
+            {
+                return \str_contains($candidate, $query)
+                    ? new \SugarCraft\Fuzzy\MatchResult($query, $candidate, 5, [0])
+                    : null;
+            }
+
+            public function score(string $query, string $candidate): int
+            {
+                return \str_contains($candidate, $query) ? 5 : 0;
+            }
+
+            public function matchAll(string $query, iterable $candidates, ?int $limit = null, int $minScore = 1): array
+            {
+                $this->matchAllCalls++;
+                // Structural: the batch helper this ranker never shipped.
+                return $this->batchRank($query, $candidates); // @phpstan-ignore-line intentional undefined method
+            }
+
+            public function matchAllGenerator(string $query, iterable $candidates, ?int $limit = null, int $minScore = 1): \Generator
+            {
+                yield from $this->matchAll($query, $candidates, $limit, $minScore);
+            }
+        };
+
+        $h = $this->makeQuickPick()->withRanker($ranker)->show()->type('an');
+        $this->assertSame(['banana'], \array_map(static fn($i) => $i->value(), $h->items()), 'per-item half carried the filtering');
+        $this->assertSame(1, $ranker->matchAllCalls, 'batch half probed once');
+
+        $second = $h->type('ana');
+        $this->assertSame(['banana'], \array_map(static fn($i) => $i->value(), $second->items()));
+        $this->assertSame(1, $ranker->matchAllCalls, 'demoted identity is not re-probed');
+    }
+
+    public function testNoopStateMutationsReturnTheSameInstance(): void
+    {
+        // -014: ONE identity rule for the state-mutation block — a mutation
+        // that changes state returns a new instance, one that changes
+        // nothing returns $this. The two no-op edges: backspace on an empty
+        // filter (there was nothing to drop) and type at the cap (there was
+        // no budget left to append into — the cap clamp already answered
+        // $this there; backspace used to hand out a fresh clone instead).
+        $h = $this->makeQuickPick()->show();
+        $this->assertSame($h, $h->backspace(), 'backspace on an empty filter is a no-op');
+
+        $atCap = $h->type(\str_repeat('a', QuickPick::MAX_FILTER_LENGTH));
+        $this->assertNotSame($h, $atCap, 'a real mutation still clones');
+        $this->assertSame($atCap, $atCap->type('b'), 'typing at the cap is a no-op');
+    }
 }
