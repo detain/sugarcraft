@@ -39,6 +39,25 @@ final class KittyRenderer implements Renderer, IncrementalRenderer
     use \SugarCraft\Image\Concerns\ResolvesRawPixelsTrait;
 
     /**
+     * Successful `ensurePng()` deflates, keyed by (bytes|declared dims),
+     * insertion-ordered and capped at {@see self::PNG_MEMO_MAX} so a
+     * long-lived TUI pays a bounded handful of PNG payloads for the repaint
+     * fast path — the memo shape {@see ChafaRenderer} keeps for its ANSI
+     * (finding 103), one level below the shared decode in
+     * {@see \SugarCraft\Image\DecodedImageCache}. Cleared by
+     * {@see self::reset()}.
+     *
+     * @var array<string,string>
+     */
+    private static array $pngCache = [];
+
+    /** Bound of the encode memo — eight PNG payloads, then FIFO. */
+    private const PNG_MEMO_MAX = 8;
+
+    /** Successful deflates performed since the last {@see self::reset()}. */
+    private static int $pngEncodes = 0;
+
+    /**
      * Render an image as a Kitty graphics protocol sequence.
      *
      * @param ImageSource $image  Source image (PNG/JPEG/GIF)
@@ -508,6 +527,21 @@ final class KittyRenderer implements Renderer, IncrementalRenderer
             throw new \RuntimeException(Lang::t('renderer.gd_unavailable'));
         }
 
+        // Repaint fast path: the deflate below is a pure function of the
+        // source bytes, so a pane that hands the same image back every frame
+        // is encoded once. The key rides the declared dims to match
+        // DecodedImageCache::keyOf()'s shape one level down; the payload
+        // never depends on them, so a mislabelled source can only cost a
+        // slot, never return a stale encode. The GD refusal stays AHEAD of
+        // this lookup: a host without GD answers exactly as it answered
+        // before the memo existed, and can never read back a payload it was
+        // never able to make.
+        $memoKey = self::pngMemoKey($image);
+        $cached  = self::$pngCache[$memoKey] ?? null;
+        if ($cached !== null) {
+            return $cached;
+        }
+
         // The shared decode lives in DecodedImageCache: one GD inflate per
         // distinct byte string, truecolour conversion applied at the store.
         // The handle is shared, so it is only ever read here — imagepng()
@@ -535,7 +569,65 @@ final class KittyRenderer implements Renderer, IncrementalRenderer
             throw new \RuntimeException(Lang::t('renderer.gd_encode_failed'));
         }
 
+        self::rememberPng($memoKey, $bytes);
+
         return $bytes;
+    }
+
+    /**
+     * Key of the encode memo: the source bytes joined to its declared dims,
+     * one xxh3 over the pair — the same shape as
+     * {@see \SugarCraft\Image\DecodedImageCache::keyOf()} underneath it.
+     */
+    private static function pngMemoKey(ImageSource $image): string
+    {
+        return hash('xxh3', $image->bytes . '|' . $image->width . 'x' . $image->height);
+    }
+
+    /**
+     * Store one successful deflate, evicting oldest-first at the cap.
+     *
+     * Mirrors {@see ChafaRenderer::rememberRender()}: PHP arrays keep
+     * insertion order and a live hit never re-inserts, so "oldest inserted"
+     * is a cheap FIFO — good enough for eight payloads, and it bounds the
+     * memo at a constant few frames of RAM. Only a finished PNG reaches
+     * here; an encode that throws has nothing to hand the next attempt.
+     */
+    private static function rememberPng(string $key, string $bytes): void
+    {
+        self::$pngCache[$key] = $bytes;
+        self::$pngEncodes++;
+
+        if (count(self::$pngCache) > self::PNG_MEMO_MAX) {
+            unset(self::$pngCache[array_key_first(self::$pngCache)]);
+        }
+    }
+
+    /**
+     * Drop the encode memo and zero {@see self::encodes()}.
+     *
+     * Mirrors {@see ChafaRenderer::reset()}: the memo is process state, so a
+     * long-lived host that swaps the GD build (and with it the deflate a
+     * payload was made with) out from under itself calls this to start
+     * clean — as does a test that must count its own encodes.
+     */
+    public static function reset(): void
+    {
+        self::$pngCache   = [];
+        self::$pngEncodes = 0;
+    }
+
+    /**
+     * Successful deflates performed since the last {@see self::reset()}; a
+     * memo hit adds nothing. The pin that the repaint path actually
+     * short-circuits, in the shape of
+     * {@see \SugarCraft\Image\DecodedImageCache::misses()} below it.
+     *
+     * @internal Test/diagnostic seam.
+     */
+    public static function encodes(): int
+    {
+        return self::$pngEncodes;
     }
 
     /**

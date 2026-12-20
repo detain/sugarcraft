@@ -15,6 +15,10 @@ final class Iterm2RendererTest extends TestCase
 
     protected function setUp(): void
     {
+        // The bytes->payload encode memo is process state, and a hit skips
+        // the GD decode this file's repaint pin counts: a slot left warm by
+        // an earlier test would report zero decodes for a first render.
+        Iterm2Renderer::reset();
         $this->renderer = new Iterm2Renderer();
     }
 

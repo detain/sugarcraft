@@ -1101,6 +1101,7 @@ $ansi = $mosaic->render($image, 60);      // explicit width wins; height from as
 <thead><tr><th>Method</th><th>Summary</th></tr></thead>
 <tbody>
 <tr><td><code>render(ImageSource $image, int $width, ?int $height = null): string</code></td><td></td></tr>
+<tr><td><code>static reset(): void</code></td><td>Drop the encode memo and zero self::encodes().</td></tr>
 <tr><td><code>name(): string</code></td><td></td></tr>
 <tr><td><code>renderRgb(string $rgba, int $pixelWidth, int $pixelHeight, int $width, ?int $height = null): string</code></td><td>Raw RGBA straight to an uncompressed TIFF, with no PNG container.</td></tr>
 <tr><td><code>renderTiff(ImageSource $image, int $width, ?int $height = null, ?string $rgba = null): string</code></td><td>Transmit as an uncompressed TIFF (<code>type=tiff</code>) — the GD-free wire format.</td></tr>
@@ -1129,6 +1130,7 @@ $ansi = $mosaic->render($image, 60);      // explicit width wins; height from as
 <tr><td><code>renderRgbFrame(string $rgba, int $pixelWidth, int $pixelHeight, int $width, ?int $height, int $imageId): string</code></td><td>Transmit a raw RGBA8 buffer under a caller-owned image id.</td></tr>
 <tr><td><code>present(ImageSource $image, int $width, ?int $height, string $imageId, ?string $prevId): string</code></td><td>Draw <code>$imageId</code>, then retire <code>$prevId</code> once the new frame is on screen.</td></tr>
 <tr><td><code>supportsIdDelete(): bool</code></td><td></td></tr>
+<tr><td><code>static reset(): void</code></td><td>Drop the encode memo and zero self::encodes().</td></tr>
 </tbody>
 </table>
 <h4 id="api-sugarcraft-image-renderer-orderedtexture"><code>OrderedTexture</code> <small>final class</small></h4>

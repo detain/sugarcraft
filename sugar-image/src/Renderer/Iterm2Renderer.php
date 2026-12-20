@@ -35,50 +35,29 @@ final class Iterm2Renderer implements Renderer
     use \SugarCraft\Image\Concerns\ResolvesRawPixelsTrait;
     use \SugarCraft\Image\Concerns\ImageSourceRgbFallback;
 
+    /**
+     * Successful `ensurePng()` deflates, keyed by (bytes|declared dims),
+     * insertion-ordered and capped at {@see self::PNG_MEMO_MAX} — the memo
+     * shape {@see ChafaRenderer} keeps for its ANSI (finding 103), one level
+     * below the shared decode in {@see \SugarCraft\Image\DecodedImageCache},
+     * and the twin of the one in {@see KittyRenderer}. Cleared by
+     * {@see self::reset()}.
+     *
+     * @var array<string,string>
+     */
+    private static array $pngCache = [];
+
+    /** Bound of the encode memo — eight PNG payloads, then FIFO. */
+    private const PNG_MEMO_MAX = 8;
+
+    /** Successful deflates performed since the last {@see self::reset()}. */
+    private static int $pngEncodes = 0;
+
     public function render(ImageSource $image, int $width, ?int $height = null): string
     {
         $effectiveHeight = $this->prepareRender($image, $width, $height);
 
-        // Use the stored bytes directly if they really are PNG (checked by
-        // signature, not by the format label), otherwise re-encode.
-        if ($image->isPng()) {
-            $pngBytes = $image->bytes;
-        } else {
-            // Without GD the re-encode is impossible — refuse cleanly
-            // (and see renderTiff() for the raw-buffer way around it).
-            if (!GdAvailability::available()) {
-                throw new \RuntimeException(Lang::t('renderer.gd_unavailable'));
-            }
-            // The shared decode lives in DecodedImageCache: one GD inflate per
-            // distinct byte string, truecolour applied at the store. The
-            // handle is shared — imagepng() encodes out of it, nothing paints
-            // into it, and this consumer must NOT destroy it (rank 71/76).
-            $img = DecodedImageCache::gd($image);
-            $ok = false;
-            $pngBytes = '';
-            // imagepng() with no path writes to STDOUT and returns bool —
-            // capture the bytes via an output buffer instead (otherwise the
-            // raw PNG is dumped to the terminal and the image is empty).
-            // The buffer discard belongs in a finally, not in the straight
-            // line: an encode that THROWS mid-capture (a memory exhaustion
-            // inside the deflate, say) would otherwise leave the buffer open
-            // on the stack, where PHP flushes its half-PNG fragment into the
-            // caller's stream at shutdown — a corrupt frame as an output
-            // side effect of an error. Discard always; hand the exception
-            // back unchanged. (A shared-handle reap used to ride an outer
-            // finally here; the cache owns the handle now, so no outer
-            // frame remains.)
-            ob_start();
-            try {
-                $ok = imagepng($img);
-                $pngBytes = (string) ob_get_contents();
-            } finally {
-                ob_end_clean();
-            }
-            if ($ok === false || $pngBytes === '') {
-                throw new \RuntimeException(Lang::t('renderer.gd_encode_failed'));
-            }
-        }
+        $pngBytes = $this->ensurePng($image);
 
         $base64 = base64_encode($pngBytes);
 
@@ -87,6 +66,126 @@ final class Iterm2Renderer implements Renderer
             'height'              => $effectiveHeight,
             'preserveAspectRatio' => true,
         ]);
+    }
+
+    /**
+     * Ensure PNG bytes, re-encoding if the source is not already PNG.
+     *
+     * Use the stored bytes directly if they really are PNG (checked by
+     * signature, not by the format label), otherwise re-encode.
+     *
+     * @internal
+     */
+    private function ensurePng(ImageSource $image): string
+    {
+        if ($image->isPng()) {
+            return $image->bytes;
+        }
+
+        // Without GD the re-encode is impossible — refuse cleanly
+        // (and see renderTiff() for the raw-buffer way around it).
+        if (!GdAvailability::available()) {
+            throw new \RuntimeException(Lang::t('renderer.gd_unavailable'));
+        }
+
+        // Repaint fast path: the deflate below is a pure function of the
+        // source bytes, so a pane that hands the same image back every frame
+        // is encoded once. The key rides the declared dims to match
+        // DecodedImageCache::keyOf()'s shape one level down; the payload
+        // never depends on them, so a mislabelled source can only cost a
+        // slot, never return a stale encode. The GD refusal stays AHEAD of
+        // this lookup, as it does in KittyRenderer::ensurePng().
+        $memoKey = self::pngMemoKey($image);
+        $cached  = self::$pngCache[$memoKey] ?? null;
+        if ($cached !== null) {
+            return $cached;
+        }
+
+        // The shared decode lives in DecodedImageCache: one GD inflate per
+        // distinct byte string, truecolour applied at the store. The
+        // handle is shared — imagepng() encodes out of it, nothing paints
+        // into it, and this consumer must NOT destroy it (rank 71/76).
+        $img = DecodedImageCache::gd($image);
+        $ok = false;
+        $pngBytes = '';
+        // imagepng() with no path writes to STDOUT and returns bool —
+        // capture the bytes via an output buffer instead (otherwise the
+        // raw PNG is dumped to the terminal and the image is empty).
+        // The buffer discard belongs in a finally, not in the straight
+        // line: an encode that THROWS mid-capture (a memory exhaustion
+        // inside the deflate, say) would otherwise leave the buffer open
+        // on the stack, where PHP flushes its half-PNG fragment into the
+        // caller's stream at shutdown — a corrupt frame as an output
+        // side effect of an error. Discard always; hand the exception
+        // back unchanged. (A shared-handle reap used to ride an outer
+        // finally here; the cache owns the handle now, so no outer
+        // frame remains.)
+        ob_start();
+        try {
+            $ok = imagepng($img);
+            $pngBytes = (string) ob_get_contents();
+        } finally {
+            ob_end_clean();
+        }
+        if ($ok === false || $pngBytes === '') {
+            throw new \RuntimeException(Lang::t('renderer.gd_encode_failed'));
+        }
+
+        self::rememberPng($memoKey, $pngBytes);
+
+        return $pngBytes;
+    }
+
+    /**
+     * Key of the encode memo: the source bytes joined to its declared dims,
+     * one xxh3 over the pair — the same shape as
+     * {@see \SugarCraft\Image\DecodedImageCache::keyOf()} underneath it.
+     */
+    private static function pngMemoKey(ImageSource $image): string
+    {
+        return hash('xxh3', $image->bytes . '|' . $image->width . 'x' . $image->height);
+    }
+
+    /**
+     * Store one successful deflate, evicting oldest-first at the cap.
+     *
+     * Mirrors {@see ChafaRenderer::rememberRender()}: PHP arrays keep
+     * insertion order and a live hit never re-inserts, so "oldest inserted"
+     * is a cheap FIFO. Only a finished PNG reaches here; an encode that
+     * throws has nothing to hand the next attempt.
+     */
+    private static function rememberPng(string $key, string $bytes): void
+    {
+        self::$pngCache[$key] = $bytes;
+        self::$pngEncodes++;
+
+        if (count(self::$pngCache) > self::PNG_MEMO_MAX) {
+            unset(self::$pngCache[array_key_first(self::$pngCache)]);
+        }
+    }
+
+    /**
+     * Drop the encode memo and zero {@see self::encodes()}.
+     *
+     * Mirrors {@see ChafaRenderer::reset()}: the memo is process state, so a
+     * long-lived host that swaps the GD build out from under itself calls
+     * this to start clean — as does a test that must count its own encodes.
+     */
+    public static function reset(): void
+    {
+        self::$pngCache   = [];
+        self::$pngEncodes = 0;
+    }
+
+    /**
+     * Successful deflates performed since the last {@see self::reset()}; a
+     * memo hit adds nothing.
+     *
+     * @internal Test/diagnostic seam.
+     */
+    public static function encodes(): int
+    {
+        return self::$pngEncodes;
     }
 
     public function name(): string
