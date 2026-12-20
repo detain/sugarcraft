@@ -77,9 +77,14 @@ own. sugar-toast keeps no timers — a timed alert leaves the screen at the next
 rendered frame after its instant (rendering draws only live alerts; the queue
 itself is pruned on writes and by the public `pruneExpired()` door), so a live
 program needs a repaint tick. The [Loop Integration](#loop-integration)
-section wires exactly that, and the bundled demos (`examples/basic.php`,
-`examples/types.php`, `examples/accessibility.php`) show the whole surface
-running.
+section wires exactly that. The bundled demos — `examples/basic.php`,
+`examples/types.php`, `examples/accessibility.php` and `examples/actions.php`
+— show the core surface running: positions, types, symbol sets, durations and
+`ttl`, the accessibility knobs, progress update-in-place, action buttons with
+their hit-test rects, the `[+N more]` action fold and a custom type registry.
+They are not the whole door count: `compositeInto(Buffer)`, `frame()` with its
+`placeAt()`, and the history log are documented below and pinned by the suite,
+but no runnable demo exercises them.
 
 ## Alert Types
 
@@ -100,7 +105,10 @@ surface. The upstream spelling is one registry entry away: an
 Each type also provides a localised label via `ToastType::label()` (e.g.
 `ToastType::Success->label()` → `"Success"` in English).
 
-`alert()` accepts either a `ToastType` enum case or a case-insensitive string
+`ToastType` is string-backed: all four cases are backed by their lower-case
+names (`Error` → `'error'`, and likewise `warning`, `info`, `success`), so
+`->value` is safe to persist or to match against a wire string. `alert()`
+accepts either a `ToastType` enum case or a case-insensitive string
 (`"error"`/`"ERROR"`, `"warning"`, `"info"`, `"success"`). Passing an unknown
 string throws `InvalidArgumentException` unless a registry resolves it.
 
@@ -165,7 +173,7 @@ behaviour. `Enqueue`'s surplus is NOT transient: persistent (non-expiring)
 alerts accumulate in the queue and stay there until the host clears or
 replaces them, so under `Enqueue` the queue length only ever grows.
 
-Per-alert SIZE is bounded too: `Toast::MAX_MESSAGE_CELLS` (fixed at 8192)
+Per-alert SIZE is bounded too: `Toast::MAX_MESSAGE_CELLS` (fixed at 8 192)
 truncates an over-long message with a visible `" …[truncated]"` marker, and
 `Toast::MAX_ACTIONS_PER_ALERT` (fixed at 64) paints only the first 64 buttons
 — the rest fold into a pressable `"[+N more]"` row that is a rect in `actionRects()` (flagged by a non-zero `fold`) and expands through `expandAt()` / `withActionsExpanded()` up to `Toast::MAX_EXPANDED_ACTIONS` (512); past that ceiling it is dim bracketless prose again. The caps bind the RENDER
@@ -176,46 +184,53 @@ host that reads the data instead of the pixels.
 ## Stacking & The Frame
 
 The frame is `max(background rows, viewportHeight)` rows tall and a stack
-never outgrows it: when the boxes cannot be painted inside that canvas
-WITHOUT overlapping, `view()` keeps whole boxes while they fit and folds the
-rest into one dim `+N hidden` row at the far end of the stack (locale-aware,
-the `hidden` lang key). Which alerts survive follows the overflow policy —
-`DropNewest` keeps the oldest, every other policy keeps the newest — and at
-least one box always paints (an alert taller than the canvas is the host's
-to size). The keep-rule is queue order and nothing else — no severity or
-priority term enters the choice — so under the default `DropOldest` policy
-an `Error` pushed first CAN be the thing behind `+N hidden` while two later
-`Info`s paint. The visible hierarchy inverts severity with no hint on
-screen; nothing is lost (hidden alerts read back through `activeAlerts()`),
-but hosts that cannot tolerate the inversion cap `withMaxConcurrent()` so
-the stack always fits the canvas, or dismiss-and-resurface: `dismiss()` the
-stack, `clear()` to resume queueing, then re-`alert()` the critical message
-so it paints again. Hidden alerts are not
-dismissed: they stay in `activeAlerts()` and
-return when the stack shrinks, and `actionRects()` `alertIndex` values stay in
-`activeAlerts()` space across a fold. A stack that fits paints byte-for-byte
-as it always did; the fold row carries no button and never lands in
-`actionRects()`. The middle anchors pile UP from the centre, so a middle stack
-stops fitting well before its height reaches the canvas (that is where the
-old pile-up occlusion lived) and folds earlier than the top/bottom families.
-Expiry reflow still MOVES surviving boxes (no stable anchors), so hosts with
-accessibility-critical stacks should cap `maxConcurrent` or use `Enqueue`
-deliberately — its surplus drains only as timed alerts expire: with
-persistent alerts the queue never drains on its own.
+never outgrows it. The fold-to-fit legs of these laws are pinned by
+`ToastStackingRecoveryTest`.
 
-Two placement laws ride the same geometry. `view()` bounds the canvas before
-allocating it: each dimension must lie in `1..Toast::MAX_VIEWPORT_DIMENSION`
-(4 096 cells) and the product must fit `Toast::MAX_VIEWPORT_CELLS`
-(1 000 000 cells), or an `InvalidArgumentException` is thrown before any
-allocation — the frame is a real `width × height` cell grid, so bogus
-winsizes fail loud instead of exhausting memory. Boxes that cannot fit
-ellipsize with `…`: on very narrow frames the drop clears the whole styled
-prefix — icon and the accessible severity word (`withAccessibleText()`) go
-together, with the line indent — and message/action content degrades instead
-of vanishing. And `Position::xOffset()` is honest about oversize: its
-right/centre arms go **negative** when a box is wider than the viewport;
-`view()` clamps with `max(0)`, and hosts calling the accessor directly must
-clamp the same way.
+- **Whole boxes while they fit.** When the boxes cannot be painted inside that
+  canvas WITHOUT overlapping, `view()` keeps whole boxes and folds the rest
+  into one dim `+N hidden` row at the far end of the stack (locale-aware, the
+  `hidden` lang key).
+- **The overflow policy picks the survivors.** `DropNewest` keeps the oldest,
+  every other policy keeps the newest — and at least one box always paints (an
+  alert taller than the canvas is the host's to size).
+- **The keep-rule is queue order and nothing else.** No severity or priority
+  term enters the choice, so under the default `DropOldest` policy an `Error`
+  pushed first CAN be the thing behind `+N hidden` while two later `Info`s
+  paint: the visible hierarchy inverts severity with no hint on screen.
+- **Hidden is not dismissed.** Hidden alerts stay in `activeAlerts()` and
+  return when the stack shrinks, and `actionRects()` `alertIndex` values stay
+  in `activeAlerts()` space across a fold — nothing is lost to a host that
+  reads the data instead of the pixels.
+- **Tolerate the inversion by capping or resurfacing.** Hosts that cannot
+  tolerate it cap `withMaxConcurrent()` so the stack always fits the canvas, or
+  dismiss-and-resurface: `dismiss()` the stack, `clear()` to resume queueing,
+  then re-`alert()` the critical message so it paints again.
+- **A stack that fits is unchanged.** It paints byte-for-byte as it always did,
+  and the fold row carries no button and never lands in `actionRects()`.
+- **Middle anchors pile UP from the centre**, so a middle stack stops fitting
+  well before its height reaches the canvas (that is where the old pile-up
+  occlusion lived) and folds earlier than the top/bottom families.
+- **Expiry reflow still MOVES surviving boxes** (no stable anchors), so hosts
+  with accessibility-critical stacks should cap `maxConcurrent` or use
+  `Enqueue` deliberately — its surplus drains only as timed alerts expire: with
+  persistent alerts the queue never drains on its own.
+
+Three placement laws ride the same geometry:
+
+- **`view()` bounds the canvas before allocating it.** Each dimension must lie
+  in `1..Toast::MAX_VIEWPORT_DIMENSION` (4 096 cells) and the product must fit
+  `Toast::MAX_VIEWPORT_CELLS` (1 000 000 cells), or an
+  `InvalidArgumentException` is thrown before any allocation — the frame is a
+  real `width × height` cell grid, so bogus winsizes fail loud instead of
+  exhausting memory.
+- **Boxes that cannot fit ellipsize with `…`.** On very narrow frames the drop
+  clears the whole styled prefix — icon and the accessible severity word
+  (`withAccessibleText()`) go together, with the line indent — and
+  message/action content degrades instead of vanishing.
+- **`Position::xOffset()` is honest about oversize.** Its right/centre arms go
+  **negative** when a box is wider than the viewport; `view()` clamps with
+  `max(0)`, and hosts calling the accessor directly must clamp the same way.
 
 ## Persistent Alerts
 
@@ -365,6 +380,18 @@ same boxes on the same cells `view()` paints for that canvas, with no
 background string to re-parse; the buffer keeps its size, so a box taller
 than it is clipped.
 
+```php
+use SugarCraft\CellBuffer\Buffer;
+use SugarCraft\Toast\{Position, Toast, ToastType};
+
+$host    = Buffer::new(80, 24);             // the host's live cell grid
+$painted = Toast::new(50)                   // compositeInto returns a NEW Buffer;
+    ->withPosition(Position::TopRight)      // $host is never mutated
+    ->alert(ToastType::Error, 'Connection lost')
+    ->compositeInto($host);
+echo $painted->toAnsi();                    // the cells view() would have painted
+```
+
 ## Internationalization
 
 Every user-facing string the renderer emits — type labels, the `+N more` action
@@ -482,7 +509,7 @@ $toast = $toast->alert(ToastType::Error, 'Connection lost', actions: [$action]);
 The library renders the `[Label]` buttons; dispatching them is the host's
 job — and sugar-toast ships the geometry to do it with. `Action` is a value object
 with `readonly string $label` (normalised at construction: only inline SGR
-survives, see "Security & Trust Boundary") and `readonly \Closure(): void
+survives, see Security & Trust Boundary) and `readonly \Closure(): void
 $callback`. `actionRects()` returns a hit-test rectangle for every rendered
 button — `{action, alert, alertIndex, actionIndex, row, col, width, fold}` in the
 same absolute frame coordinates `view()` composites in — and `actionAt()`
@@ -550,11 +577,20 @@ about exactly the bytes on screen (the layout memo lives until any state
 changes, so it can never go stale). Passing frame arguments is still
 allowed — but arguments that DIFFER from the last render throw
 `\LogicException` instead of quietly describing a screen nobody is
-looking at. `frame()` hands the whole thing over as a value: composed
-`rows`, the top box's `x`/`y`, `actionRects()`, `actionAt($col, $row)`,
-`boxRows()` — the frame as lines — and `placeAt($col, $row)`, which hands
-back just the boxes' bounding rectangle re-anchored at a host-chosen cell,
-so parsing rendered ANSI to locate (or inset) the box is no longer required.
+looking at.
+
+`frame()` hands the whole render over as one `ToastFrame` value:
+
+- `rows` — the composed frame, byte-identical to what `view()` returned;
+- `x` / `y` — the top-most (newest, paint-order last) box's top-left cell;
+- `actionRects()` — every painted button's hit rect, in queue order;
+- `actionAt($col, $row)` — which `Action` covers a frame cell;
+- `boxRows()` / `boxLines()` — the frame as lines: the full padded viewport,
+  and the box rectangle alone cropped cell-exact out of it;
+- `placeAt($col, $row)` — just the boxes' bounding rectangle, re-anchored at a
+  host-chosen cell.
+
+So parsing rendered ANSI to locate (or inset) the box is no longer required.
 
 ## Styled Alerts
 
@@ -795,6 +831,26 @@ already over the new cap survive until the next push evicts them.
 - **[sugar-testing](https://github.com/sugarcraft/sugar-testing)** (require-dev —
   test infrastructure) — golden-file snapshot tests via `assertGoldenAnsi()`
   pin canonical queue layouts.
+
+## Naming in a host app
+
+`Alert` and `Toast` are the shipped names — plain nouns that a host's own
+domain vocabulary has usually claimed first. The names stay (renaming shipped
+classes breaks every consumer to buy a spelling), so the idiom when they
+collide is the import alias:
+
+```php
+use SugarCraft\Toast\Toast as ToastEngine;  // the host keeps its own Toast
+use SugarCraft\Toast\{Alert as ToastAlert, ToastType};
+```
+
+Both hosts in this monorepo survive exactly this way: sugar-dashboard's own
+component class IS `Toast`, so it imports the engine as `ToastEngine`
+(`sugar-dashboard/src/Components/Toast/Toast.php`), and candy-sql keeps its own
+`Admin\Alerts\Alert` DTO and maps its severity into `ToastType` rather than
+importing the lib's `Alert` beside it (`candy-sql/src/Admin/Alerts/`). Nothing
+in the library depends on the local spelling — alias whichever name your host
+already owns.
 
 ## Security & Trust Boundary
 
