@@ -9,12 +9,12 @@ description: >
   loop replaces a per-item engine loop until candy-code grows one. Launch:
   candy-code workflow run fix-round --param run=<run> --param steps:=<next-round --out JSON>
 config:
-  # Width = MAX_WAVE (20): the stage budget counts queue time, so no item may wait.
-  # Worst chain: fix 3300 + rs 2x2400 + re 2x2400 + adj 2x600 = 14,100 s.
-  maxConcurrent: 20
+  # Owner ruling 2026-12-18: 15 agents in flight. No stage budget, for the
+  # reason drive-wave.yaml gives: a Workflow-tool run has no wall-clock bound,
+  # and every step carries its own timeout.
+  maxConcurrent: 15
   maxAgents: 300
   maxTokens: 300000000
-  timeout: 19800
   stopOnFirstFailure: false
 schemas:
   impl:
@@ -50,7 +50,7 @@ stages:
     type: map
     capture: true
     minSuccess: 1
-    from: {context: steps, key: /id, chunk: 20}
+    from: {context: steps, key: /id, chunk: 15}
     steps:
       - name: fix
         preset: rp-fixer

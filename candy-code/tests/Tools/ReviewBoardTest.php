@@ -132,6 +132,29 @@ final class ReviewBoardTest extends TestCase
         $board->claim(['a-STEP-02'], 'abc123', 'orchestrator');
     }
 
+    /**
+     * A row's own locks may overlap each other (a directory beside a file inside
+     * it). ready() always accepted such a row, but claim() appended each lock to
+     * the batch before checking the next, so the row collided with itself and the
+     * whole 50-row claim of wave w1218a (2026-12-18) was refused.
+     */
+    public function testClaimAcceptsARowWhoseOwnLocksOverlapButNotTwoRowsThatDo(): void
+    {
+        $this->seed([
+            $this->row('a-STEP-01', 'pending', ['locks' => 'candy-code/src/;candy-code/src/Deep.php;candy-code/tests/*;candy-code/tests/DeepTest.php']),
+            $this->row('b-STEP-01', 'pending', ['locks' => 'candy-vcr/src/', 'target' => 'candy-vcr']),
+            $this->row('c-STEP-01', 'pending', ['locks' => 'candy-vcr/src/Tape.php', 'target' => 'candy-git']),
+        ]);
+        $board = $this->board();
+        $ids = array_column($board->ready(15, true, 'shortest', 'abc123')['items'], 'id');
+        $this->assertContains('a-STEP-01', $ids, 'ready picks the self-overlapping row');
+        $this->assertSame(['a-STEP-01', 'b-STEP-01'], $board->claim(['a-STEP-01', 'b-STEP-01'], 'abc123', 'orchestrator'), 'claim agrees with ready');
+
+        $this->expectException(RuntimeException::class);
+        $this->expectExceptionMessage('c-STEP-01 locks candy-vcr/src/Tape.php, which collides with active or same-call lock candy-vcr/src/');
+        $board->claim(['c-STEP-01'], 'def456', 'orchestrator');
+    }
+
     public function testClaimKeepsOneRowPerTargetUnlessTheCallerOptsOut(): void
     {
         $this->seed([
@@ -559,16 +582,19 @@ final class ReviewBoardTest extends TestCase
     }
 
     /**
-     * The stage budget is shared by every item chain and counts queue time, and the
-     * whole run must fit the background shell's 21,600 s ceiling. So: every item
-     * starts at once (width >= the board's largest wave), and the worst chain —
-     * each step's timeout times its attempts, steps in order — fits the budget.
+     * The pipeline launches through the Workflow tool in the background, which puts
+     * no wall-clock bound on a run (the 21,600 s ceiling is Bash background shells
+     * only). Waves are wider than the owner's 15 lanes (ruling 2026-12-18), so items
+     * queue for a slot, and a stage budget, being shared by every item chain with
+     * queue time counted, would cut late items off and stop the run before `book`.
+     * So: no stage budget, the map's rolling window is the run's width, and every
+     * step and every tail stage is bounded by its own timeout instead.
      * drive-wave carries round 1 only; every later round is a fix-round launch.
      *
      * @param list<string> $steps
      */
     #[DataProvider('pipelineWorkflows')]
-    public function testPipelineWorkflowLintsCleanAndEveryChainFitsItsStageBudget(string $name, string $stage, array $steps): void
+    public function testPipelineWorkflowLintsCleanAndBoundsEveryStepByItsOwnTimeout(string $name, string $stage, array $steps): void
     {
         $path = __DIR__ . '/../../../.candy-code/workflows/' . $name . '.yaml';
         $yaml = (string) file_get_contents($path);
@@ -585,19 +611,18 @@ final class ReviewBoardTest extends TestCase
         $doc = Yaml::parse($yaml);
         $map = array_values(array_filter($doc['stages'], static fn (array $s): bool => $s['name'] === $stage))[0];
         $this->assertSame($steps, array_column($map['steps'], 'name'));
-        $this->assertGreaterThanOrEqual(\ReviewBoard::MAX_WAVE, $doc['config']['maxConcurrent']);
-        $this->assertGreaterThanOrEqual(\ReviewBoard::MAX_WAVE, $map['from']['chunk']);
-        $chain = 0;
+        $this->assertArrayNotHasKey('timeout', $doc['config'], "$name: a shared stage budget counts queue time and would cut off items waiting for a lane");
+        $this->assertSame(15, $doc['config']['maxConcurrent'], "$name: the owner's ruling is 15 lanes in flight");
+        $this->assertSame($doc['config']['maxConcurrent'], $map['from']['chunk'], "$name: the rolling window is the run's width");
         foreach ($map['steps'] as $step) {
-            // verify runs only on the phantom path, which skips the reviewers; the
-            // reviewer path is the longer of the two, so it alone is the worst case.
-            if ($step['name'] !== 'verify') {
-                $chain += $step['timeout'] * (1 + ($step['retries'] ?? 0));
+            $this->assertIsInt($step['timeout'] ?? null, "$name: step {$step['name']} must carry its own timeout");
+            $this->assertGreaterThan(0, $step['timeout']);
+        }
+        foreach ($doc['stages'] as $other) {
+            if ($other['name'] !== $stage) {
+                $this->assertIsInt($other['timeout'] ?? null, "$name: stage {$other['name']} must carry its own timeout");
             }
         }
-        $this->assertLessThanOrEqual($doc['config']['timeout'], $chain, "$name: the worst item chain outlasts the shared stage budget");
-        $tail = array_sum(array_map(static fn (array $s): int => $s['name'] === $stage ? 0 : (int) $s['timeout'], $doc['stages']));
-        $this->assertLessThanOrEqual(21600, $doc['config']['timeout'] + $tail, "$name: drive + book + sweep must fit the background shell");
     }
 
     public function testARoundOneRejectionIsHandedToTheNextFixRound(): void

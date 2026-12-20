@@ -6,6 +6,7 @@ namespace SugarCraft\Code\Memory;
 
 use SugarCraft\Code\Agents\MemoryScope;
 use SugarCraft\Code\Context\ProjectMemoryWriter;
+use SugarCraft\Core\Util\Width;
 
 /**
  * The one place memory notes are routed to a store (roadmap 5.1-2), shared by
@@ -34,6 +35,9 @@ final class MemoryWriter
 {
     /** The note types {@see MemoryEntry} carries and the prompt instructions name. */
     public const TYPES = ['pattern', 'convention', 'decision', 'preference', 'intent'];
+
+    /** Most bytes of a note's text a missed str_replace hands back. */
+    private const MISS_HINT_BYTES = 2048;
 
     /** @var \Closure(): ?MemoryStore */
     private \Closure $homeResolver;
@@ -220,7 +224,7 @@ final class MemoryWriter
         if ($count !== 1) {
             throw new \InvalidArgumentException(
                 $count === 0
-                    ? "old_str does not occur in note '{$id}'"
+                    ? "old_str does not occur in note '{$id}'. " . self::currentTextHint($entry->content())
                     : "old_str occurs {$count} times in note '{$id}'; include more context so it is unique",
             );
         }
@@ -234,6 +238,25 @@ final class MemoryWriter
         $store->update($id, $updated);
 
         return $updated;
+    }
+
+    /**
+     * The note's actual text, for a str_replace whose old_str missed.
+     *
+     * The prompt's memory index carries only a note's opening words, and a
+     * model that edits from that preview completes the rest from imagination
+     * (session a1f73f53, 2026-12-18: an old_str that shared the preview's first
+     * 80 bytes and none after). Handing back the real text lets the retry be
+     * exact without a separate `view` round-trip. Bounded so a huge
+     * hand-edited note cannot flood the tool result.
+     */
+    private static function currentTextHint(string $content): string
+    {
+        $text = strlen($content) > self::MISS_HINT_BYTES
+            ? rtrim(Width::clipBytes($content, self::MISS_HINT_BYTES, '')) . ' […truncated; view the note for the rest]'
+            : $content;
+
+        return "Its current text is:\n" . $text;
     }
 
     /** Delete a note; false when no store holds the id. */

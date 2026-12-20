@@ -48,7 +48,10 @@ final class ReviewBoard
 
     public const SEVERITIES = ['CRITICAL', 'HIGH', 'MEDIUM', 'LOW', 'UNKNOWN'];
 
-    /** Waves stay at or under this size so a run fits the background shell's 6 h ceiling. */
+    /**
+     * Default wave cap when board.json names no max_wave. A policy knob, not a
+     * runtime limit: a Workflow-tool background run has no wall-clock bound.
+     */
     public const MAX_WAVE = 20;
 
     public const DEFAULT_WAVE = 15;
@@ -776,7 +779,7 @@ final class ReviewBoard
     public function ready(int $n, bool $onePerTarget, string $order, string $lanePrefix): array
     {
         if ($n < 1 || $n > $this->maxWave) {
-            throw new RuntimeException(sprintf('--n must be 1..%d: a wave runs in one background shell, which candy-code caps at 6 h', $this->maxWave));
+            throw new RuntimeException(sprintf('--n must be 1..%d (the board profile\'s max_wave)', $this->maxWave));
         }
         $rows = $this->readBoard();
         $index = self::index($rows);
@@ -948,15 +951,18 @@ final class ReviewBoard
             if ($onePerTarget && (isset($activeTargets[$row['target']]) || isset($batchTargets[$row['target']]))) {
                 $reasons[] = "$id targets {$row['target']}, which an active or same-call row already holds";
             }
-            foreach (self::listCell($row['locks']) as $lock) {
+            // A row's own locks may overlap each other (a dir beside a file inside it);
+            // they join the batch only after the whole row is checked, as in ready().
+            $rowLocks = self::listCell($row['locks']);
+            foreach ($rowLocks as $lock) {
                 foreach (array_merge($activeLocks, $batchLocks) as $held) {
                     if (self::locksConflict($lock, $held)) {
                         $reasons[] = "$id locks $lock, which collides with active or same-call lock $held";
                         continue 2;
                     }
                 }
-                $batchLocks[] = $lock;
             }
+            array_push($batchLocks, ...$rowLocks);
             $batchTargets[$row['target']] = true;
         }
         if ($reasons !== []) {

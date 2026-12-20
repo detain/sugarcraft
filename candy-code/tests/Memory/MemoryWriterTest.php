@@ -151,10 +151,31 @@ final class MemoryWriterTest extends TestCase
             self::fail('a missing old_str was applied');
         } catch (\InvalidArgumentException $e) {
             self::assertStringContainsString('does not occur', $e->getMessage());
+            // The index shows only a preview, so a miss hands back the real text
+            // for an exact retry instead of leaving the model to guess again.
+            self::assertStringEndsWith(
+                "Its current text is:\nrun tests from the lib root; the lib root holds phpunit.xml",
+                $e->getMessage(),
+            );
         }
 
         $writer->replace($id, 'holds phpunit.xml', 'holds phpunit.xml.dist');
         self::assertSame('run tests from the lib root; the lib root holds phpunit.xml.dist', $this->store->get($id)?->content());
+    }
+
+    public function testAMissedReplaceOnALongNoteHandsBackABoundedText(): void
+    {
+        $writer = MemoryWriter::new($this->store, '');
+        $id = $writer->save(str_repeat('é', 3000), 'user')->id;
+
+        try {
+            $writer->replace($id, 'nowhere', 'x');
+            self::fail('a missing old_str was applied');
+        } catch (\InvalidArgumentException $e) {
+            self::assertStringEndsWith('[…truncated; view the note for the rest]', $e->getMessage());
+            self::assertLessThan(2300, strlen($e->getMessage()));
+            self::assertTrue(mb_check_encoding($e->getMessage(), 'UTF-8'), 'the cut lands on a character boundary');
+        }
     }
 
     public function testDeleteAndRecall(): void

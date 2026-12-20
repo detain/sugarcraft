@@ -1,6 +1,7 @@
 name: drive-wave
 description: >
-  Drive one review-pipeline wave of at most 20 board steps, already claimed by
+  Drive one review-pipeline wave of up to the board's max_wave (waves of 50
+  by owner ruling 2026-12-18), already claimed by
   review-board.php under the run label `run`. Per step: an implementer, then
   one adjudicated review round (a static and an execution reviewer, then an
   adjudicator), or an independent verify when the implementer answers phantom.
@@ -10,18 +11,18 @@ description: >
   background shell (see reviews/prompt_review.md):
   candy-code workflow run drive-wave --param run=<run> --param steps:=<ready --out JSON>
 config:
-  # The width covers the largest wave review-board.php hands out (MAX_WAVE 20):
-  # the stage budget below counts queue time, so an item waiting for a slot
-  # would start late and could be cut off by it.
-  maxConcurrent: 20
+  # Owner ruling 2026-12-18: exactly 15 lanes in flight; the map's `chunk`
+  # is a rolling window, so the next row starts the moment a lane frees.
+  maxConcurrent: 15
   maxAgents: 600
   maxTokens: 600000000
-  # Per stage, shared by every item chain. Steps run in order within a chain,
-  # so the worst chain is impl 3300 + r1s 2x2400 + r1e 2x2400 + adj1 2x600 =
-  # 14,100 s, inside this budget; drive + book + sweep stay under the 21,600 s
-  # ceiling candy-code puts on a background shell. That ceiling is why the
-  # later rounds run as separate fix-round launches instead of in this chain.
-  timeout: 19800
+  # No stage budget (`timeout`), on purpose. A Workflow-tool background run has
+  # no wall-clock bound (WorkflowBackgroundLaunch); the 21,600 s ceiling is
+  # only for Bash background shells, which this pipeline never launches from.
+  # A stage budget is shared by every item chain, queue time included, and
+  # failing it stops the run before `book`, so on a 50-row wave it could only
+  # cut off late rows. Every step carries its own timeout instead (impl 3300,
+  # reviewers 2400, adjudicator 600, book 600, sweep 300).
   stopOnFirstFailure: false
 schemas:
   impl:
@@ -59,7 +60,7 @@ stages:
     # Any surviving item lets the booking pass run; a dropped item is booked as
     # `review` (or released) instead of failing the whole wave.
     minSuccess: 1
-    from: {context: steps, key: /id, chunk: 20}
+    from: {context: steps, key: /id, chunk: 15}
     steps:
       - name: impl
         preset: rp-implementer
