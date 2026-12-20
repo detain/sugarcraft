@@ -83,7 +83,11 @@ final class PopoverTest extends TestCase
         $popover = Popover::new('Title', 'Content');
         $rendered = $popover->render();
 
-        $this->assertStringContainsString('▼', $rendered);
+        // Finding sugar-dashboard-255: the default placement is "bottom"
+        // (popover below its anchor), so the arrow points UP at the anchor
+        // from the box's top edge — never the old fixed '▼' aimed into the box.
+        $this->assertStringContainsString('▲', $rendered);
+        $this->assertStringNotContainsString('▼', $rendered);
     }
 
     public function testArrowCanBeHidden(): void
@@ -92,6 +96,38 @@ final class PopoverTest extends TestCase
         $rendered = $popover->render();
 
         $this->assertStringNotContainsString('▼', $rendered);
+        $this->assertStringNotContainsString('▲', $rendered);
+    }
+
+    public function testArrowGlyphPerPlacement(): void
+    {
+        // Acceptance pin (sugar-dashboard-255): exactly one arrow glyph per
+        // placement — the arrow points AWAY from its box, at the anchor.
+        $below = Popover::new('T', 'C')->withPlacement('bottom')->render();
+        $above = Popover::new('T', 'C')->withPlacement('top')->render();
+
+        $this->assertStringContainsString('▲', $below);
+        $this->assertStringNotContainsString('▼', $below);
+        $this->assertStringContainsString('▼', $above);
+        $this->assertStringNotContainsString('▲', $above);
+    }
+
+    public function testArrowSitsOnTheAnchorFacingEdge(): void
+    {
+        $below = explode("\n", Popover::new('T', 'C')->setSize(24, 6)->withPlacement('bottom')->render());
+        $this->assertStringContainsString('▲', $below[0]);
+        $this->assertStringContainsString('┌', $below[1]);
+
+        $above = explode("\n", Popover::new('T', 'C')->setSize(24, 6)->withPlacement('top')->render());
+        $last = end($above);
+        $this->assertStringContainsString('▼', $last);
+        $this->assertStringContainsString('└', $above[count($above) - 2]);
+    }
+
+    public function testInvalidPlacementThrows(): void
+    {
+        $this->expectException(\InvalidArgumentException::class);
+        Popover::new('T', 'C')->withPlacement('left');
     }
 
     // ═══════════════════════════════════════════════════════════════
@@ -229,6 +265,61 @@ final class PopoverTest extends TestCase
         $updated = $original->withShowArrow(false);
 
         $this->assertNotSame($original, $updated);
+    }
+
+    public function testWithPlacementReturnsNewInstanceAndLeavesOriginal(): void
+    {
+        $original = Popover::new('Title', 'Content');
+        $updated = $original->withPlacement('top');
+
+        $this->assertNotSame($original, $updated);
+        $this->assertStringContainsString('▲', $original->render());
+        $this->assertStringContainsString('▼', $updated->render());
+    }
+
+    public function testConstructorRejectsUnknownPlacement(): void
+    {
+        $this->expectException(\InvalidArgumentException::class);
+        new Popover('T', 'C', null, null, null, true, 'middle');
+    }
+
+    public function testWithersAndSetSizePreservePlacement(): void
+    {
+        // A wither must only change its own knob (sugar-dashboard-072 rule),
+        // placement included — the arrow stays on the bottom edge through a
+        // full chain.
+        $chained = Popover::new('T', 'C')
+            ->withPlacement('top')
+            ->withTitle('T2')
+            ->withContent('C2')
+            ->withBorderColor(Color::ansi(9))
+            ->withBackgroundColor(Color::ansi(8))
+            ->withTitleColor(Color::ansi(12))
+            ->withShowArrow(true)
+            ->setSize(30, 8);
+
+        $lines = explode("\n", $chained->render());
+        $this->assertStringContainsString('▼', end($lines));
+        $this->assertStringNotContainsString('▲', $chained->render());
+    }
+
+    public function testInnerSizeIsPlacementAgnostic(): void
+    {
+        // The arrow costs one row whichever edge it sits on.
+        $below = Popover::new('T', 'C')->withPlacement('bottom')->innerSize();
+        $above = Popover::new('T', 'C')->withPlacement('top')->innerSize();
+
+        $this->assertSame($below, $above);
+    }
+
+    public function testHiddenArrowDropsTheRowForBothPlacements(): void
+    {
+        $plain = Popover::new('T', 'C')->setSize(24, 6)->withShowArrow(false)->render();
+        $below = Popover::new('T', 'C')->setSize(24, 6)->withShowArrow(false)->withPlacement('bottom')->render();
+        $above = Popover::new('T', 'C')->setSize(24, 6)->withShowArrow(false)->withPlacement('top')->render();
+
+        $this->assertSame(explode("\n", $plain), explode("\n", $below));
+        $this->assertSame(explode("\n", $plain), explode("\n", $above));
     }
 
     public function testOriginalUnchangedAfterWithTitle(): void

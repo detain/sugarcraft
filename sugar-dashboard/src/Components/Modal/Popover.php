@@ -15,6 +15,11 @@ use SugarCraft\Charts\Plot\Foundation\ColorMode;
  * Popovers are typically triggered on hover and contain supplementary
  * information, tooltips with more detail, or contextual actions.
  *
+ * The arrow points at the anchor, away from the box: `placement` is where
+ * the popover sits relative to the anchor — "bottom" (below it) puts an
+ * up-arrow on the box's top edge, "top" (above it) a down-arrow on its
+ * bottom edge.
+ *
  * Mirrors the popover concept adapted to PHP with wither-style immutable setters.
  */
 final class Popover implements \SugarCraft\Charts\Plot\Foundation\SizedItem
@@ -29,7 +34,18 @@ final class Popover implements \SugarCraft\Charts\Plot\Foundation\SizedItem
         private readonly ?Color $backgroundColor = null,
         private readonly ?Color $titleColor = null,
         private readonly bool $showArrow = true,
-    ) {}
+        private readonly string $placement = 'bottom',
+    ) {
+        // Finding sugar-dashboard-255: the arrow was a fixed '▼' above the
+        // box, so a popover below its anchor pointed INTO its own box, away
+        // from the anchor. Validating here (not in the wither) keeps every
+        // construction path — factories, withers, direct new — honest.
+        if ($placement !== 'top' && $placement !== 'bottom') {
+            throw new \InvalidArgumentException(
+                'Popover placement must be "top" or "bottom", got: ' . $placement
+            );
+        }
+    }
 
     /**
      * Create a new popover with default styling.
@@ -112,11 +128,11 @@ final class Popover implements \SugarCraft\Charts\Plot\Foundation\SizedItem
 
         $result = '';
 
-        // Arrow (pointing down by default)
-        if ($this->showArrow) {
-            $arrowPadding = (int) floor($useWidth / 2) - 1;
-            $result .= str_repeat(' ', max(0, $arrowPadding));
-            $result .= "▼\n";
+        // Arrow on the anchor-facing edge: '▲' above the box when the
+        // popover sits below its anchor ('top' takes the bottom-edge arm
+        // at the end of this method).
+        if ($this->showArrow && $this->placement === 'bottom') {
+            $result .= $this->arrowLine($useWidth) . "\n";
         }
 
         // Top border
@@ -155,7 +171,23 @@ final class Popover implements \SugarCraft\Charts\Plot\Foundation\SizedItem
 
         $result .= Ansi::reset();
 
+        if ($this->showArrow && $this->placement === 'top') {
+            $result .= "\n" . $this->arrowLine($useWidth);
+        }
+
         return $result;
+    }
+
+    /**
+     * The arrow row: the anchor-facing glyph, centered the same way the old
+     * fixed arrow was.
+     */
+    private function arrowLine(int $useWidth): string
+    {
+        $arrowPadding = (int) floor($useWidth / 2) - 1;
+
+        return str_repeat(' ', max(0, $arrowPadding))
+            . ($this->placement === 'top' ? '▼' : '▲');
     }
 
     /**
@@ -278,6 +310,7 @@ final class Popover implements \SugarCraft\Charts\Plot\Foundation\SizedItem
             backgroundColor: $this->backgroundColor,
             titleColor: $this->titleColor,
             showArrow: $this->showArrow,
+            placement: $this->placement,
         );
         // Finding sugar-dashboard-072 exposed that these rebuilds used to drop
         // the width/height allocation: a wither must only change its own knob.
@@ -298,6 +331,7 @@ final class Popover implements \SugarCraft\Charts\Plot\Foundation\SizedItem
             backgroundColor: $this->backgroundColor,
             titleColor: $this->titleColor,
             showArrow: $this->showArrow,
+            placement: $this->placement,
         );
         $next->width = $this->width;
         $next->height = $this->height;
@@ -316,6 +350,7 @@ final class Popover implements \SugarCraft\Charts\Plot\Foundation\SizedItem
             backgroundColor: $this->backgroundColor,
             titleColor: $this->titleColor,
             showArrow: $this->showArrow,
+            placement: $this->placement,
         );
         $next->width = $this->width;
         $next->height = $this->height;
@@ -334,6 +369,7 @@ final class Popover implements \SugarCraft\Charts\Plot\Foundation\SizedItem
             backgroundColor: $color,
             titleColor: $this->titleColor,
             showArrow: $this->showArrow,
+            placement: $this->placement,
         );
         $next->width = $this->width;
         $next->height = $this->height;
@@ -352,6 +388,7 @@ final class Popover implements \SugarCraft\Charts\Plot\Foundation\SizedItem
             backgroundColor: $this->backgroundColor,
             titleColor: $color,
             showArrow: $this->showArrow,
+            placement: $this->placement,
         );
         $next->width = $this->width;
         $next->height = $this->height;
@@ -370,6 +407,28 @@ final class Popover implements \SugarCraft\Charts\Plot\Foundation\SizedItem
             backgroundColor: $this->backgroundColor,
             titleColor: $this->titleColor,
             showArrow: $show,
+            placement: $this->placement,
+        );
+        $next->width = $this->width;
+        $next->height = $this->height;
+        return $next;
+    }
+
+    /**
+     * Place the popover relative to its anchor: "bottom" renders it below
+     * the anchor (arrow on the box's top edge, pointing up at it), "top"
+     * renders it above (arrow on the bottom edge, pointing down).
+     */
+    public function withPlacement(string $placement): self
+    {
+        $next = new self(
+            title: $this->title,
+            content: $this->content,
+            borderColor: $this->borderColor,
+            backgroundColor: $this->backgroundColor,
+            titleColor: $this->titleColor,
+            showArrow: $this->showArrow,
+            placement: $placement,
         );
         $next->width = $this->width;
         $next->height = $this->height;

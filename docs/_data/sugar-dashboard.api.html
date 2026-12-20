@@ -1979,7 +1979,7 @@
 <table class="api-table">
 <thead><tr><th>Method</th><th>Summary</th></tr></thead>
 <tbody>
-<tr><td><code>__construct(private readonly string $title = &#039;&#039;, private readonly string $content = &#039;&#039;, private readonly ?Color $borderColor = null, private readonly ?Color $backgroundColor = null, private readonly ?Color $titleColor = null, private readonly bool $showArrow = true)</code></td><td></td></tr>
+<tr><td><code>__construct(private readonly string $title = &#039;&#039;, private readonly string $content = &#039;&#039;, private readonly ?Color $borderColor = null, private readonly ?Color $backgroundColor = null, private readonly ?Color $titleColor = null, private readonly bool $showArrow = true, private readonly string $placement = &#039;bottom&#039;)</code></td><td></td></tr>
 <tr><td><code>static new(string $title = &#039;&#039;, string $content = &#039;&#039;): self</code></td><td>Create a new popover with default styling.</td></tr>
 <tr><td><code>static info(string $title, string $content): self</code></td><td>Create an informational popover.</td></tr>
 <tr><td><code>static warning(string $title, string $content): self</code></td><td>Create a warning popover.</td></tr>
@@ -1993,6 +1993,7 @@
 <tr><td><code>withBackgroundColor(?Color $color): self</code></td><td>Set the background color.</td></tr>
 <tr><td><code>withTitleColor(?Color $color): self</code></td><td>Set the title color.</td></tr>
 <tr><td><code>withShowArrow(bool $show): self</code></td><td>Show or hide the arrow.</td></tr>
+<tr><td><code>withPlacement(string $placement): self</code></td><td>Place the popover relative to its anchor: &quot;bottom&quot; renders it below the anchor (arrow on the box&#039;s top edge, pointing up at it), &quot;top&quot; renders it above (arrow on the bottom edge, pointing down).</td></tr>
 </tbody>
 </table>
 <h4 id="api-sugarcraft-dashboard-components-modal-progressmodal"><code>ProgressModal</code> <small>final class</small></h4>
