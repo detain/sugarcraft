@@ -264,7 +264,7 @@ while (!$driver->isEof()) {
     </div>
 
     <h3 id="keymodifier" style="margin-top: 32px;">KeyModifier</h3>
-    <p>Modifiers arrive on events and are read with <code>includes()</code> / <code>value()</code>. The constants <code>SHIFT</code>, <code>ALT</code>, <code>CTRL</code>, <code>META</code>, <code>SUPER</code>, <code>HYPER</code>, <code>CAPS_LOCK</code>, <code>NUM_LOCK</code> document the wire bit layout the decoder maps from — Kitty lock-state bits arrive on the explicit-event-type form — and the constructor is private, so masks are not built by hand.</p>
+    <p>Modifiers arrive on events and are read with <code>includes()</code> / <code>value()</code>. The constants <code>SHIFT</code>, <code>ALT</code>, <code>CTRL</code>, <code>META</code>, <code>SUPER</code>, <code>HYPER</code>, <code>CAPS_LOCK</code>, <code>NUM_LOCK</code> document the wire bit layout the decoder maps from — Kitty lock-state bits arrive on the explicit-event-type form — and the constructor is private, so masks are not built by hand. A persisted <code>value()</code> comes back through <code>fromMask()</code>, which refuses any bit outside the defined union.</p>
 
     <h3 id="configuration-and-options" style="margin-top: 32px;">Configuration and options</h3>
     <table class="api-table">
@@ -369,8 +369,9 @@ while (!$driver->isEof()) {
 <tr><td>TerminalReplyEvent</td><td>params / paramsDropped / raw / body / truncated</td><td>Parsed reply parameters (first <code>MAX_PARAMS</code> = 32 ride the event; the count the wire carried beyond the cap rides <code>paramsDropped</code>) and the bytes that carried them</td></tr>
 <tr><td>TerminalReplyEvent</td><td>is(string $family): bool</td><td>Family check</td></tr>
 <tr><td>ResizeEvent</td><td>cols, rows: int</td><td>New terminal dimensions</td></tr>
-<tr><td>KeyModifier</td><td>none() / shift() / alt() / ctrl() / altShift() / ctrlShift() / altCtrl() / all()</td><td>Named factories (memoized)</td></tr>
+<tr><td>KeyModifier</td><td>none() / shift() / alt() / ctrl() / altShift() / ctrlShift() / altCtrl() / shiftAltCtrl()</td><td>Named factories (memoized)</td></tr>
 <tr><td>KeyModifier</td><td>fromKittyInt() / fromSgrMouse() / fromXtermParam()</td><td>Wire decoders for each protocol's modifier encoding</td></tr>
+<tr><td>KeyModifier</td><td>fromMask(int $mask): self</td><td>Rebuild from a stored <code>value()</code> mask (the IPC/bridge seam); refuses bits outside the defined union</td></tr>
 <tr><td>KeyModifier</td><td>includes(int $flag): bool</td><td>Check if flag (e.g. <code>KeyModifier::SHIFT</code>) is set</td></tr>
 <tr><td>KeyModifier</td><td>equals(KeyModifier $other): bool</td><td>Bitmask equality</td></tr>
 <tr><td>KeyModifier</td><td>value(): int</td><td>Raw bitmask value</td></tr>
