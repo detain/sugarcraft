@@ -22,7 +22,9 @@ use SugarCraft\AnsiParser\Parser\SosPmApcKind;
  *
  * Also pins the OSC 8 additions: the xterm HVP backtick spelling, and the
  * fail-safe CLOSE for a malformed `8;…` payload (a swallowed close used to
- * bleed following text into a stale link).
+ * bleed following text into a stale link), and — at the bottom — the
+ * finding sugar-ansi-parser-032 notice: the first drop on an adapter built
+ * without a fallback announces the cure once per instance.
  */
 final class HandlerAdapterFallbackTest extends TestCase
 {
@@ -191,17 +193,24 @@ final class HandlerAdapterFallbackTest extends TestCase
         $this->adapter->oscDispatch("8;id=a;https://example.com`");
     }
 
-    public function testWithoutFallbackTheSieveDropsSilently(): void
+    public function testWithoutFallbackTheSieveStillDropsButAnnouncesOnce(): void
     {
-        // Null fallback = exactly the pre-existing behaviour: unmapped final
-        // and unhandled control byte fire nothing.
+        // Null fallback = the same drops as ever: unmapped final and
+        // unhandled control byte fire nothing on the handler sides. What
+        // changed (finding sugar-ansi-parser-032) is only that the drop is
+        // no longer invisible to the USER — the notice is captured here so
+        // this test records no stray deprecation; its own pins follow.
         $bare = new HandlerAdapter($this->csi, $this->osc);
 
         $this->csi->expects($this->never())->method('cup');
         $this->fallback->expects($this->never())->method('execute');
 
-        $bare->execute(0x07);
-        $bare->csiDispatch(ord('G'), [5], 0, 0);
+        $raised = self::captureNotices(static function () use ($bare): void {
+            $bare->execute(0x07);
+            $bare->csiDispatch(ord('G'), [5], 0, 0);
+        });
+
+        $this->assertCount(1, $raised, 'the drop announces itself exactly once');
     }
 
     public function testWiredNamedConstructorObservesEveryFamilyBareNewDrops(): void
@@ -279,5 +288,141 @@ final class HandlerAdapterFallbackTest extends TestCase
         (new Parser($original))->feed("\x1bM"); // original still on the old one
 
         $this->assertSame(['new:esc77', 'csi:cuu3', 'old:esc77'], $trace);
+    }
+
+    // -------------------------------------------------------------------------
+    // Finding sugar-ansi-parser-032: the silent-drop default announces itself.
+    // The acceptance intent — "expectDeprecation() on an unmapped final once
+    // per adapter; wired() user: no deprecation" — is the capture pattern
+    // below, because PHPUnit 10.5 has no expectDeprecation() (added in 11.5);
+    // canonical sugar-vterm FactoryErgonomicsTest::captureCreateNotices.
+    // -------------------------------------------------------------------------
+
+    public function testBareAdapterAnnouncesTheFirstDropAndNamesTheCure(): void
+    {
+        $bare = new HandlerAdapter($this->createStub(CsiHandler::class), $this->createStub(OscHandler::class));
+
+        $raised = self::captureNotices(static function () use ($bare): void {
+            $bare->csiDispatch(ord('G'), [5], 0, 0); // unmapped final — arms the notice
+            $bare->csiDispatch(ord('d'), [5], 0, 0); // second drop, same adapter — latched
+            $bare->escDispatch(ord('M'), 0);         // third family, same adapter — latched
+        });
+
+        $this->assertCount(1, $raised, 'one notice per adapter, not one per drop');
+        $this->assertStringContainsString('CSI G', $raised[0], 'the notice names the first dropped event');
+        $this->assertStringContainsString('HandlerAdapter::wired()', $raised[0], 'the notice names the cure');
+        $this->assertStringContainsString('withFallback()', $raised[0]);
+    }
+
+    public function testEveryDroppedFamilyArmsTheNoticeOnAFreshAdapter(): void
+    {
+        $cases = [
+            'unmapped CSI final' => static function (HandlerAdapter $a): void {
+                $a->csiDispatch(ord('G'), [5], 0, 0);
+            },
+            'marked CSI final' => static function (HandlerAdapter $a): void {
+                $a->csiDispatch(ord('r'), [], 0x3F, 0);
+            },
+            'ESC family' => static function (HandlerAdapter $a): void {
+                $a->escDispatch(ord('M'), 0);
+            },
+            'DCS' => static function (HandlerAdapter $a): void {
+                $a->dcsDispatch(ord('q'), [], 0, 0, 'x');
+            },
+            'SOS/PM/APC' => static function (HandlerAdapter $a): void {
+                $a->sosPmApcDispatch(SosPmApcKind::Sos, 'x');
+            },
+        ];
+
+        foreach ($cases as $label => $drop) {
+            $adapter = new HandlerAdapter($this->createStub(CsiHandler::class), $this->createStub(OscHandler::class));
+
+            $raised = self::captureNotices(static function () use ($adapter, $drop): void {
+                $drop($adapter);
+            });
+
+            $this->assertCount(1, $raised, "the {$label} drop must arm the notice");
+        }
+    }
+
+    public function testWiredAndWithFallbackAdaptersNeverAnnounce(): void
+    {
+        $csi = $this->createStub(CsiHandler::class);
+        $osc = $this->createStub(OscHandler::class);
+
+        $wired = HandlerAdapter::wired($csi, $osc, $this->createMock(Handler::class));
+        // Constructed bare, THEN threaded: the derived adapter is wired and
+        // must stay silent too — that is the opt-out withFallback() promises.
+        $derived = (new HandlerAdapter($csi, $osc))->withFallback($this->createMock(Handler::class));
+
+        $stream = "\x07\x1bM\x1b[5G\x1bP1m\x1b\\\x98x\x9c\x1b[?r";
+
+        $raised = self::captureNotices(static function () use ($wired, $derived, $stream): void {
+            (new Parser($wired))->feed($stream);
+            (new Parser($derived))->feed($stream);
+        });
+
+        $this->assertSame([], $raised, 'wired()/withFallback() users never see the notice');
+    }
+
+    public function testTheNoticeLatchesPerAdapterNotPerProcess(): void
+    {
+        $csi = $this->createStub(CsiHandler::class);
+        $osc = $this->createStub(OscHandler::class);
+
+        $raised = self::captureNotices(static function () use ($csi, $osc): void {
+            (new HandlerAdapter($csi, $osc))->escDispatch(ord('M'), 0);
+            (new HandlerAdapter($csi, $osc))->escDispatch(ord('M'), 0);
+        });
+
+        $this->assertCount(2, $raised, 'each unwired adapter announces once');
+    }
+
+    public function testRoutedExecutesOscDropsAndTheScoGateStayUnannounced(): void
+    {
+        // The notice covers the four named families only: un-routed
+        // executes and unknown OSC commands keep dropping silently (they
+        // are ordinary stream surface, not the lost families), and the
+        // SCO-gated s/u discard is consumed, not dropped.
+        $bare = new HandlerAdapter($this->createStub(CsiHandler::class), $this->createStub(OscHandler::class));
+
+        $raised = self::captureNotices(static function () use ($bare): void {
+            $bare->execute(0x07);
+            $bare->oscDispatch('99;payload');
+            $bare->csiDispatch(ord('u'), [], 0x3F, 0);
+            $bare->csiDispatch(ord('s'), [], 0x3F, 0);
+            $bare->execute(0x09);
+        });
+
+        $this->assertSame([], $raised);
+    }
+
+    /**
+     * Run $fn with every E_USER_DEPRECATED it raises captured, so the
+     * pins hold regardless of test ordering or the run's deprecation
+     * display settings.
+     *
+     * @return list<string>
+     */
+    private static function captureNotices(callable $fn): array
+    {
+        $raised = [];
+        set_error_handler(static function (int $severity, string $message) use (&$raised): bool {
+            if ($severity === E_USER_DEPRECATED) {
+                $raised[] = $message;
+
+                return true;
+            }
+
+            return false;
+        });
+
+        try {
+            $fn();
+        } finally {
+            restore_error_handler();
+        }
+
+        return $raised;
     }
 }

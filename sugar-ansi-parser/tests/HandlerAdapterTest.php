@@ -24,7 +24,11 @@ final class HandlerAdapterTest extends TestCase
     {
         $this->csi = $this->createMock(CsiHandler::class);
         $this->osc = $this->createMock(OscHandler::class);
-        $this->adapter = new HandlerAdapter($this->csi, $this->osc);
+        // NullHandler fallback keeps this file's streams off the
+        // sugar-ansi-parser-032 drop notice: every never() pin here is
+        // about the typed sides, and the bare-drop shape — notice
+        // included — owns its own pins in HandlerAdapterFallbackTest.
+        $this->adapter = new HandlerAdapter($this->csi, $this->osc, new NullHandler());
         $this->parser = new Parser($this->adapter);
     }
 
@@ -598,7 +602,9 @@ final class HandlerAdapterTest extends TestCase
     public function testUnknownCsiFinalReachesNoTypedMethodAndOnlyTheWiredFallbackOnce(): void
     {
         $recorder = new RecordingCsiHandler();
-        $parser = new Parser(new HandlerAdapter($recorder, new RecordingOscHandler()));
+        // NullHandler absorbs the -032 drop notice; the pin is the
+        // typed-side silence, unchanged by it.
+        $parser = new Parser(new HandlerAdapter($recorder, new RecordingOscHandler(), new NullHandler()));
 
         $parser->feed("\x1b[1;2q");
 

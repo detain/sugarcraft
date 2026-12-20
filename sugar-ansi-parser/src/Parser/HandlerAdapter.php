@@ -20,6 +20,12 @@ namespace SugarCraft\AnsiParser\Parser;
  * stop here by design — `sugar-vterm` implements the wider set on its own
  * handler instead of through this adapter.
  *
+ * The drops themselves — and every routed leg — are unchanged; what
+ * finding sugar-ansi-parser-032 retired is the invisibility: the FIRST
+ * drop on an adapter built without any fallback announces the cure once
+ * with an E_USER_DEPRECATED. wired() and withFallback() users never
+ * see it.
+ *
  * Consumers that need the rest pass an optional `$fallback` handler:
  * escDispatch/dcsDispatch/sosPmApcDispatch are ALWAYS forwarded to it, and
  * execute/csiDispatch/oscDispatch forward the events the sieve did not
@@ -36,10 +42,18 @@ final class HandlerAdapter implements BulkPrintHandler
     /**
      * Construction-site note for finding sugar-ansi-parser-007: the three-
      * argument shape is the safe one, but the `$fallback` stays optional for
-     * BC — built WITHOUT it the sieve's drops are silent, which is exactly
-     * the trap renderer bridges keep falling into.
+     * BC. Built WITHOUT it, the sieve ends the whole ESC family, every DCS
+     * and SOS/PM/APC payload, and each CSI final outside the mapped set
+     * (HPA `G`, VPA `d`, ECH `X`, DSR `n`, DECSCUSR `q`, DA `c`, marked
+     * `r`, …) right here — the trap renderer bridges keep falling into.
+     * The first such drop now emits one E_USER_DEPRECATED per adapter
+     * naming the cures below (finding sugar-ansi-parser-032); un-routed
+     * executes and unknown OSC commands stay outside that notice by
+     * design — they are the sieve's ordinary working surface, not the
+     * lost families.
      *
-     * @see self::wired() for the shape that makes the fallback mandatory.
+     * @see self::wired()        the shape that makes the fallback mandatory.
+     * @see self::withFallback() wiring a fallback after construction.
      */
     public function __construct(
         private readonly CsiHandler $csi,
@@ -47,6 +61,16 @@ final class HandlerAdapter implements BulkPrintHandler
         private readonly ?Handler $fallback = null,
     ) {
     }
+
+    /**
+     * Latch for the finding sugar-ansi-parser-032 notice: the first
+     * sieve-unconsumed ESC-family / DCS / SOS-PM/APC / unmapped-final
+     * event arriving while no fallback is wired announces itself once per
+     * adapter instance. It is invisible to callers — no handler-side
+     * behavior rides on it — and mutate() starts a fresh latch with the
+     * new instance.
+     */
+    private bool $dropNoticeEmitted = false;
 
     /**
      * Named constructor with a MANDATORY fallback — the compile-time refusal
@@ -77,8 +101,10 @@ final class HandlerAdapter implements BulkPrintHandler
     /**
      * A NEW adapter whose sieve-unconsumed events route to $fallback, sharing
      * this one's csi/osc sides (finding sugar-ansi-parser-007, arm b). The
-     * swap constructs rather than mutates — the adapter is stateless — so
-     * $this keeps its existing fallback (or silence) untouched.
+     * swap constructs rather than mutates — the adapter carries no
+     * handler-visible state (the -032 notice latch is invisible to
+     * callers) — so $this keeps its existing fallback (or silence)
+     * untouched.
      */
     public function withFallback(Handler $fallback): self
     {
@@ -170,7 +196,7 @@ final class HandlerAdapter implements BulkPrintHandler
                     $p0 === -1 ? 1 : $p0,
                     $p1 === -1 ? $this->csi->gridRows() : $p1,
                 )
-                : $this->fallback?->csiDispatch($final, $params, $prefix, $intermediate),
+                : $this->unconsumedCsi($final, $params, $prefix, $intermediate),
             'h' => $this->dispatchModes($params, $prefix, set: true),
             'l' => $this->dispatchModes($params, $prefix, set: false),
             'g' => $this->csi->tbc($p0 === -1 ? 0 : $p0),
@@ -185,7 +211,7 @@ final class HandlerAdapter implements BulkPrintHandler
             'b' => $this->csi->rep($count),
             's' => $this->csi->scosc(),
             'u' => $this->csi->scorc(),
-            default => $this->fallback?->csiDispatch($final, $params, $prefix, $intermediate),
+            default => $this->unconsumedCsi($final, $params, $prefix, $intermediate),
         };
     }
 
@@ -214,10 +240,33 @@ final class HandlerAdapter implements BulkPrintHandler
         }
     }
 
+    /**
+     * The csiDispatch leg the sieve did not consume — an unmapped final or
+     * a marker-routed one (marked `r`, finding sugar-ansi-parser-005):
+     * announce the drop on a bare adapter, then forward to the fallback
+     * when one is wired.
+     *
+     * @param list<int> $params
+     */
+    private function unconsumedCsi(int $final, array $params, int $prefix, int $intermediate): void
+    {
+        $this->announceDrop(
+            'CSI '
+            . ($prefix !== 0 ? chr($prefix) : '')
+            . ($intermediate !== 0 ? chr($intermediate) : '')
+            . chr($final)
+            . ' (sieve-unconsumed final)'
+        );
+        $this->fallback?->csiDispatch($final, $params, $prefix, $intermediate);
+    }
+
     public function escDispatch(int $final, int $intermediate): void
     {
         // The adapter models no ESC sequences itself; a wired fallback sees
-        // the whole family unfiltered.
+        // the whole family unfiltered, a bare one announces the first drop.
+        $this->announceDrop(
+            'ESC ' . ($intermediate !== 0 ? chr($intermediate) . ' ' : '') . chr($final) . ' (ESC family)'
+        );
         $this->fallback?->escDispatch($final, $intermediate);
     }
 
@@ -294,12 +343,38 @@ final class HandlerAdapter implements BulkPrintHandler
     public function dcsDispatch(int $final, array $params, int $prefix, int $intermediate, string $data): void
     {
         // DCS payloads belong to the fallback: the renderer-facing handler set
-        // (CsiHandler/OscHandler) has no DCS surface.
+        // (CsiHandler/OscHandler) has no DCS surface. Without one the drop
+        // announces itself (finding sugar-ansi-parser-032).
+        $this->announceDrop('DCS ' . chr($final) . ' (DCS payload)');
         $this->fallback?->dcsDispatch($final, $params, $prefix, $intermediate, $data);
     }
 
     public function sosPmApcDispatch(string|SosPmApcKind $kind, string $data): void
     {
+        $this->announceDrop('SOS/PM/APC ' . SosPmApcKind::wire($kind) . ' string');
         $this->fallback?->sosPmApcDispatch($kind, $data);
+    }
+
+    /**
+     * The one-time notice of finding sugar-ansi-parser-032: an adapter
+     * built without a fallback still drops the sieve-unconsumed families —
+     * what it no longer does is that silently, once. The message names the
+     * cure (wired()/withFallback()) and the first dropped event; later
+     * drops on the same instance stay latched. Wired adapters (a fallback
+     * of any kind) never arm it, and execute/OSC drops are out of its
+     * scope by design — see the constructor docblock.
+     */
+    private function announceDrop(string $event): void
+    {
+        if ($this->fallback !== null || $this->dropNoticeEmitted) {
+            return;
+        }
+        $this->dropNoticeEmitted = true;
+        trigger_error(
+            'HandlerAdapter: dropped ' . $event . '. Built without a fallback Handler, this adapter ends every '
+            . 'ESC-family, DCS, SOS/PM/APC and sieve-unconsumed CSI event there. Construct with '
+            . 'HandlerAdapter::wired() or call withFallback() to receive them (one-time notice per adapter).',
+            E_USER_DEPRECATED,
+        );
     }
 }

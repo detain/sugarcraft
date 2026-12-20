@@ -7,6 +7,7 @@ namespace SugarCraft\AnsiParser\Tests;
 use SugarCraft\AnsiParser\Parser\CsiHandler;
 use SugarCraft\AnsiParser\Parser\DebugHandler;
 use SugarCraft\AnsiParser\Parser\HandlerAdapter;
+use SugarCraft\AnsiParser\Parser\NullHandler;
 use SugarCraft\AnsiParser\Parser\OscHandler;
 use SugarCraft\AnsiParser\Parser\RecordingOscHandler;
 use SugarCraft\AnsiParser\Parser\Parser;
@@ -234,7 +235,10 @@ final class HyperlinkParsingTest extends TestCase
         // carrying terminator ('ESC]8;id=x;ST'); both accessors must be
         // empty afterwards, matching the class doc.
         $oscImpl = new RecordingOscHandler();
-        $adapter = new HandlerAdapter($this->createStub(CsiHandler::class), $oscImpl);
+        // NullHandler fallback: an ESC-backslash ST lands its backslash as
+        // an ESC dispatch (the sap-07 contract), which a bare adapter would
+        // now announce once via the sugar-ansi-parser-032 notice.
+        $adapter = new HandlerAdapter($this->createStub(CsiHandler::class), $oscImpl, new NullHandler());
         $parser  = new Parser($adapter);
 
         $parser->feed("\x1b]8;id=x;https://example.com\x1b\\");

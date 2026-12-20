@@ -15,8 +15,10 @@ declare(strict_types=1);
  *      backtick-terminated form) out of the raw oscDispatch payload and
  *      hands OscHandler an open/close pair.
  *   3. The sieve and its $fallback escape hatch — BEL and the ESC family
- *      stop dead at the adapter; pass a fallback Handler as the third
- *      constructor argument and they surface again.
+ *      stop dead at the adapter, and the first such drop on a fallback-less
+ *      adapter announces itself once with a deprecation notice naming the
+ *      cure; pass a fallback Handler as the third constructor argument and
+ *      they surface again, silently.
  *
  * Run: php examples/adapter.php
  */
@@ -226,12 +228,32 @@ function run(CallSink $sink, string $label, callable $wire): void
     $sink->reset();
 
     echo "== {$label}\n";
-    $wire();
-    if ($sink->calls === []) {
+    // The first sieve drop on a fallback-less adapter emits one
+    // E_USER_DEPRECATED. Captured here so the walkthrough shows the notice
+    // as a row of its own instead of bleeding it onto stderr.
+    $notices = [];
+    set_error_handler(static function (int $severity, string $message) use (&$notices): bool {
+        if ($severity === E_USER_DEPRECATED) {
+            $notices[] = $message;
+
+            return true;
+        }
+
+        return false;
+    });
+    try {
+        $wire();
+    } finally {
+        restore_error_handler();
+    }
+    if ($sink->calls === [] && $notices === []) {
         echo "   -> (nothing — the sieve dropped it)\n";
     }
     foreach ($sink->calls as $call) {
         echo "   -> {$call}\n";
+    }
+    foreach ($notices as $notice) {
+        echo "   -> notice: {$notice}\n";
     }
     echo "\n";
 }
@@ -248,8 +270,10 @@ run($sink, 'OSC 8 open/close pair', static function () use ($adapter): void {
     );
 });
 
-run($sink, 'The sieve: BEL + ESC family, no fallback', static function () use ($adapter): void {
-    (new Parser($adapter))->parseComplete("hi\x07\x1bM");
+run($sink, 'The sieve: BEL + ESC family, no fallback', static function () use ($csi, $osc): void {
+    // A fresh fallback-less adapter: the notice latches once per instance,
+    // so this demo shows its own.
+    (new Parser(new HandlerAdapter($csi, $osc)))->parseComplete("hi\x07\x1bM");
 });
 
 $fallbackDebug = new DebugHandler();
