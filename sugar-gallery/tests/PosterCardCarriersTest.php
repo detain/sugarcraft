@@ -26,7 +26,7 @@ final class PosterCardCarriersTest extends TestCase
 {
     private function fullCard(): PosterCard
     {
-        return new PosterCard('7', 'Title', 'https://x/y', 0.5, 'inline-art', "\e[1mStyled", 'sixel-bytes', 42);
+        return PosterCard::new('7', 'Title', 'https://x/y', 0.5, 'inline-art', "\e[1mStyled", 'sixel-bytes', 42);
     }
 
     /** A type-appropriate sentinel value for the named constructor field. */
@@ -134,7 +134,7 @@ final class PosterCardCarriersTest extends TestCase
 
     public function testTheConstructorIsHandSpelledExactlyTwiceInTheSource(): void
     {
-        // new() mirrors the public constructor (it receives every field as a
+        // new() mirrors the private constructor (it receives every field as a
         // parameter — nothing can be dropped), and carrying() is the one
         // internal rebuild. A third CODE-site `new self(` is a re-introduced
         // hand-rolled carrier: consolidate it instead. Comment lines are

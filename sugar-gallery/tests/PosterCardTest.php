@@ -33,7 +33,7 @@ final class PosterCardTest extends TestCase
 
     public function testPlaceholderRowsWhenNoPosterLoaded(): void
     {
-        $card = new PosterCard('1', 'Title');
+        $card = PosterCard::new('1', 'Title');
         $out = $card->render(false, 10, 3);
         $lines = explode("\n", $out);
 
@@ -45,7 +45,7 @@ final class PosterCardTest extends TestCase
 
     public function testFocusMarkerOnlyWhenFocused(): void
     {
-        $card = new PosterCard('1', 'Movie');
+        $card = PosterCard::new('1', 'Movie');
 
         self::assertStringContainsString('▸', $card->render(true, 12, 2));
         self::assertStringNotContainsString('▸', $card->render(false, 12, 2));
@@ -53,7 +53,7 @@ final class PosterCardTest extends TestCase
 
     public function testLoadedPosterReplacesPlaceholder(): void
     {
-        $card = (new PosterCard('1', 'X'))->withPoster("AAA\nBBB");
+        $card = (PosterCard::new('1', 'X'))->withPoster("AAA\nBBB");
 
         self::assertTrue($card->hasPoster());
         $out = $card->render(false, 8, 2);
@@ -64,7 +64,7 @@ final class PosterCardTest extends TestCase
 
     public function testProgressRowAppendedWhenSet(): void
     {
-        $noProgress = new PosterCard('1', 'X');
+        $noProgress = PosterCard::new('1', 'X');
         $withProgress = $noProgress->withProgress(0.5);
 
         self::assertCount(3, explode("\n", $noProgress->render(false, 10, 2)));
@@ -73,8 +73,8 @@ final class PosterCardTest extends TestCase
 
     public function testProgressBarClampsAndFills(): void
     {
-        $full = (new PosterCard('1', 'X', null, 1.5))->render(false, 10, 1);
-        $empty = (new PosterCard('1', 'X', null, -0.5))->render(false, 10, 1);
+        $full = (PosterCard::new('1', 'X', null, 1.5))->render(false, 10, 1);
+        $empty = (PosterCard::new('1', 'X', null, -0.5))->render(false, 10, 1);
 
         // M5 (gallery review, 2026-11): the clamped ends now spell themselves
         // out — the label rides inside the row, so the saturated run shrinks
@@ -87,7 +87,7 @@ final class PosterCardTest extends TestCase
 
     public function testTitleTruncatedToWidth(): void
     {
-        $card = new PosterCard('1', 'An Extremely Long Movie Title');
+        $card = PosterCard::new('1', 'An Extremely Long Movie Title');
         $titleLine = explode("\n", $card->render(false, 10, 1))[1];
 
         self::assertSame(10, Layout::width($titleLine), 'title row is exactly width cells');
@@ -96,7 +96,7 @@ final class PosterCardTest extends TestCase
 
     public function testEveryRowIsExactlyWidthCells(): void
     {
-        $card = new PosterCard('1', 'Hi', null, 0.3);
+        $card = PosterCard::new('1', 'Hi', null, 0.3);
         foreach (explode("\n", $card->render(true, 9, 2)) as $line) {
             self::assertSame(9, Layout::width($line));
         }
@@ -104,7 +104,7 @@ final class PosterCardTest extends TestCase
 
     public function testWidthAndHeightAreClampedToMinimums(): void
     {
-        $out = (new PosterCard('1', 'X'))->render(false, 1, 0);
+        $out = (PosterCard::new('1', 'X'))->render(false, 1, 0);
         $lines = explode("\n", $out);
 
         self::assertGreaterThanOrEqual(4, Layout::width($lines[0]), 'width floored at 4');
@@ -116,7 +116,7 @@ final class PosterCardTest extends TestCase
         // 日本語 = 3 CJK chars = 6 visible cells; fits in width-2 → no ellipsis,
         // and the row is exactly `width` visible cells (the old mb_strlen path
         // would have mis-measured the wide glyphs).
-        $titleLine = explode("\n", (new PosterCard('1', '日本語'))->render(false, 10, 1))[1];
+        $titleLine = explode("\n", (PosterCard::new('1', '日本語'))->render(false, 10, 1))[1];
 
         self::assertSame(10, Width::of($titleLine), 'wide title row is exactly width cells');
         self::assertStringContainsString('日本語', $titleLine);
@@ -126,7 +126,7 @@ final class PosterCardTest extends TestCase
     public function testStyledTitleRendersAtTheCorrectVisibleWidth(): void
     {
         // Visible title is "Highlight" (9 cells) but carries inline ANSI.
-        $card = (new PosterCard('1', 'Highlight'))->withStyledTitle("\e[1mHi\e[0mghlight");
+        $card = (PosterCard::new('1', 'Highlight'))->withStyledTitle("\e[1mHi\e[0mghlight");
         $titleLine = explode("\n", $card->render(false, 14, 1))[1];
 
         // The row is exactly `width` VISIBLE cells despite the escape bytes …
@@ -138,7 +138,7 @@ final class PosterCardTest extends TestCase
     public function testStyledTitleTruncatesAnsiAwareKeepingEscapes(): void
     {
         // 26 visible cells, with a styled run at the front; width-2 = 8 cells fit.
-        $card = (new PosterCard('1', 'ABCDEFGHIJKLMNOPQRSTUVWXYZ'))
+        $card = (PosterCard::new('1', 'ABCDEFGHIJKLMNOPQRSTUVWXYZ'))
             ->withStyledTitle("\e[1mABCDE\e[0mFGHIJKLMNOPQRSTUVWXYZ");
         $titleLine = explode("\n", $card->render(false, 10, 1))[1];
 
@@ -151,9 +151,9 @@ final class PosterCardTest extends TestCase
         // sugar-gallery-032 (gate G-6 leg (c)): the plain path flags clipped
         // text with '…'; the styled path used to drop cells silently — the
         // asymmetry made a cut styled title read as a complete one.
-        $styled = (new PosterCard('1', 'ABCDEFGHIJKLMNOPQRSTUVWXYZ'))
+        $styled = (PosterCard::new('1', 'ABCDEFGHIJKLMNOPQRSTUVWXYZ'))
             ->withStyledTitle("\e[1mABCDE\e[0mFGHIJKLMNOPQRSTUVWXYZ");
-        $plain = new PosterCard('1', 'ABCDEFGHIJKLMNOPQRSTUVWXYZ');
+        $plain = PosterCard::new('1', 'ABCDEFGHIJKLMNOPQRSTUVWXYZ');
         $styledLine = explode("\n", $styled->render(false, 10, 1))[1];
         $plainLine = explode("\n", $plain->render(false, 10, 1))[1];
 
@@ -166,7 +166,7 @@ final class PosterCardTest extends TestCase
             'both branches clip with exactly one ellipsis'
         );
 
-        $fitted = (new PosterCard('1', 'Short'))->withStyledTitle("\e[1mShort\e[0m");
+        $fitted = (PosterCard::new('1', 'Short'))->withStyledTitle("\e[1mShort\e[0m");
         self::assertStringNotContainsString(
             '…',
             explode("\n", $fitted->render(false, 10, 1))[1],
@@ -176,7 +176,7 @@ final class PosterCardTest extends TestCase
 
     public function testWithStyledTitleKeepsThePlainTitleForIdentity(): void
     {
-        $card = (new PosterCard('id-1', 'Plain'))->withStyledTitle("\e[1mP\e[0mlain");
+        $card = (PosterCard::new('id-1', 'Plain'))->withStyledTitle("\e[1mP\e[0mlain");
 
         self::assertSame('Plain', $card->title, 'plain title retained for identity/sort');
         self::assertSame("\e[1mP\e[0mlain", $card->styledTitle);
@@ -184,7 +184,7 @@ final class PosterCardTest extends TestCase
 
     public function testStyledTitleSurvivesWithPosterAndWithProgress(): void
     {
-        $card = (new PosterCard('1', 'X'))
+        $card = (PosterCard::new('1', 'X'))
             ->withStyledTitle("\e[1mX\e[0m")
             ->withPoster("AAA")
             ->withProgress(0.5);
@@ -195,7 +195,7 @@ final class PosterCardTest extends TestCase
 
     public function testImageModeRendersAMarkerBlockReservingThePosterArea(): void
     {
-        $card = (new PosterCard('1', 'Movie'))->withImage('SIXELBYTES', 7);
+        $card = (PosterCard::new('1', 'Movie'))->withImage('SIXELBYTES', 7);
         $lines = explode("\n", $card->render(false, 14, 9));
 
         // 9 reserved poster rows + 1 title row.
@@ -213,7 +213,7 @@ final class PosterCardTest extends TestCase
 
     public function testImageModeMarkerResolvesToAPaintInstruction(): void
     {
-        $card = (new PosterCard('1', 'Movie'))->withImage('BYTES', 3);
+        $card = (PosterCard::new('1', 'Movie'))->withImage('BYTES', 3);
         $images = [3 => new \SugarCraft\Core\ImagePlacement('BYTES', 14, 9)];
         [$body, $paints] = \SugarCraft\Core\ImageOverlay::resolve($card->render(false, 14, 9), $images);
 
@@ -224,7 +224,7 @@ final class PosterCardTest extends TestCase
 
     public function testWithImageThreadsThroughTitleAndProgress(): void
     {
-        $card = (new PosterCard('1', 'X'))
+        $card = (PosterCard::new('1', 'X'))
             ->withImage('B', 1)
             ->withProgress(0.5)
             ->withStyledTitle("\e[1mX\e[0m");
@@ -240,7 +240,7 @@ final class PosterCardTest extends TestCase
         // A poster encoded with CRLF (e.g. a stale cache entry from before an
         // upstream renderer fix) must not leak a "\r" into the stitched output —
         // an embedded carriage return collapses the whole rail to one line.
-        $card = (new PosterCard('1', 'X'))->withPoster("AAA\r\nBBB\r\nCCC");
+        $card = (PosterCard::new('1', 'X'))->withPoster("AAA\r\nBBB\r\nCCC");
         $out = $card->render(false, 8, 3);
 
         self::assertStringNotContainsString("\r", $out, 'no stray carriage return survives');
@@ -252,7 +252,7 @@ final class PosterCardTest extends TestCase
 
     public function testLoneCrJoinedPosterIsSplitIntoRows(): void
     {
-        $card = (new PosterCard('1', 'X'))->withPoster("AAA\rBBB");
+        $card = (PosterCard::new('1', 'X'))->withPoster("AAA\rBBB");
         $lines = explode("\n", $card->render(false, 8, 2));
 
         self::assertStringContainsString('AAA', $lines[0]);
@@ -263,7 +263,7 @@ final class PosterCardTest extends TestCase
     {
         // A poster shorter than the reserved height is padded with blank rows so
         // the tile still occupies posterHeight rows and cards stay aligned.
-        $lines = explode("\n", (new PosterCard('1', 'X'))->withPoster('ONLY')->render(false, 9, 4));
+        $lines = explode("\n", (PosterCard::new('1', 'X'))->withPoster('ONLY')->render(false, 9, 4));
 
         self::assertCount(5, $lines, '4 poster rows (1 real + 3 padded) + 1 title');
         self::assertStringContainsString('ONLY', $lines[0]);
@@ -273,7 +273,7 @@ final class PosterCardTest extends TestCase
     public function testPosterTallerThanReservedHeightIsCropped(): void
     {
         $poster = implode("\n", ['R0', 'R1', 'R2', 'R3', 'R4']);
-        $lines = explode("\n", (new PosterCard('1', 'X'))->withPoster($poster)->render(false, 9, 3));
+        $lines = explode("\n", (PosterCard::new('1', 'X'))->withPoster($poster)->render(false, 9, 3));
 
         self::assertCount(4, $lines, '3 poster rows + 1 title');
         self::assertStringContainsString('R2', $lines[2]);
@@ -284,7 +284,7 @@ final class PosterCardTest extends TestCase
     {
         // A poster with one over-wide row (16 cells) and one under-wide row (2
         // cells) must be normalised to exactly width=8 cells each.
-        $card = (new PosterCard('1', 'Hi'))->withPoster("WWWWWWWWWWWWWWWW\nWW");
+        $card = (PosterCard::new('1', 'Hi'))->withPoster("WWWWWWWWWWWWWWWW\nWW");
         $lines = explode("\n", $card->render(false, 8, 3));
 
         // 3 poster rows + 1 title = 4 total.
@@ -297,7 +297,7 @@ final class PosterCardTest extends TestCase
     public function testOverWidePosterRowIsTruncatedNotWidened(): void
     {
         // An over-wide row must be CLAMPED to width, not extended.
-        $card = (new PosterCard('1', 'X'))->withPoster("TTTTTTTTTTTTTTTT"); // 16 T's at width 8
+        $card = (PosterCard::new('1', 'X'))->withPoster("TTTTTTTTTTTTTTTT"); // 16 T's at width 8
         $line = explode("\n", $card->render(false, 8, 1))[0];
 
         self::assertLessThanOrEqual(8, Layout::width($line), 'over-wide row is clamped to width');
@@ -307,7 +307,7 @@ final class PosterCardTest extends TestCase
     {
         // Plain DB-sourced titles must not leak C0 controls into the terminal.
         // ESC, Bell, and clear-screen sequences must all be stripped.
-        $titleLine = explode("\n", (new PosterCard('1', "Movie\e[2J\x07"))->render(false, 10, 1))[1];
+        $titleLine = explode("\n", (PosterCard::new('1', "Movie\e[2J\x07"))->render(false, 10, 1))[1];
 
         self::assertStringContainsString('Movie', $titleLine);
         self::assertStringNotContainsString("\e", $titleLine, 'ANSI escapes stripped from plain title');
@@ -317,17 +317,21 @@ final class PosterCardTest extends TestCase
     public function testNewFactoryMatchesConstructor(): void
     {
         $byNew = PosterCard::new('id1', 'Title');
-        $byNew2 = new PosterCard('id1', 'Title');
+        // sugar-gallery-019 made the constructor private — the factory's
+        // mirror is checked against an instance reflection drives by hand.
+        $ctor = (new ReflectionClass(PosterCard::class))->getConstructor();
+        $byCtor = (new ReflectionClass(PosterCard::class))->newInstanceWithoutConstructor();
+        $ctor->invokeArgs($byCtor, ['id1', 'Title']);
 
-        self::assertSame($byNew->id, $byNew2->id);
-        self::assertSame($byNew->title, $byNew2->title);
-        self::assertSame($byNew->poster, $byNew2->poster);
-        self::assertSame($byNew->progress, $byNew2->progress);
+        self::assertSame($byNew->id, $byCtor->id);
+        self::assertSame($byNew->title, $byCtor->title);
+        self::assertSame($byNew->poster, $byCtor->poster);
+        self::assertSame($byNew->progress, $byCtor->progress);
     }
 
     public function testFitCacheRenderIsByteIdenticalAcrossClears(): void
     {
-        $card = (new PosterCard('1', 'Movie', null, 0.5))->withPoster("AAA\nBBB");
+        $card = (PosterCard::new('1', 'Movie', null, 0.5))->withPoster("AAA\nBBB");
 
         $cached = $card->render(true, 10, 2);
         PosterCard::clearFitCache();          // force the next render to re-fit cold
@@ -339,7 +343,7 @@ final class PosterCardTest extends TestCase
     public function testFitCacheFitsTheBodyOncePerGeometryAcrossRenders(): void
     {
         PosterCard::clearFitCache();
-        $card = (new PosterCard('1', 'X'))->withPoster("AAA\nBBB\nCCC");
+        $card = (PosterCard::new('1', 'X'))->withPoster("AAA\nBBB\nCCC");
 
         // Two renders differing only in $focused reuse the same fitted body — the
         // poster rows do not depend on the cursor marker, so nothing re-fits.
@@ -353,7 +357,7 @@ final class PosterCardTest extends TestCase
     public function testFitCacheKeepsDistinctGeometriesApart(): void
     {
         PosterCard::clearFitCache();
-        $card = (new PosterCard('1', 'X'))->withPoster("AAA\nBBB");
+        $card = (PosterCard::new('1', 'X'))->withPoster("AAA\nBBB");
 
         $card->render(false, 8, 2);
         $card->render(false, 10, 2); // a different width is a distinct fitted body
@@ -365,7 +369,7 @@ final class PosterCardTest extends TestCase
     {
         // Progress at exactly 0.0 should produce an empty bar
         // posterHeight=1 gives 1 poster row + 1 title row + 1 progress row = 3 lines total
-        $zero = (new PosterCard('1', 'X', null, 0.0))->render(false, 10, 1);
+        $zero = (PosterCard::new('1', 'X', null, 0.0))->render(false, 10, 1);
         $zeroLines = explode("\n", $zero);
         self::assertCount(3, $zeroLines, '3 lines: poster + title + progress');
         $zeroProgressLine = $zeroLines[2]; // progress is the 3rd line
@@ -373,14 +377,14 @@ final class PosterCardTest extends TestCase
         self::assertSame('░░░░░ (0%)', $zeroProgressLine, 'progress 0.0 produces full empty bar with its label');
 
         // Progress at exactly 1.0 should produce a full bar
-        $full = (new PosterCard('1', 'X', null, 1.0))->render(false, 10, 1);
+        $full = (PosterCard::new('1', 'X', null, 1.0))->render(false, 10, 1);
         $fullLines = explode("\n", $full);
         $fullProgressLine = $fullLines[2];
         // ' (100%)' is seven cells, so the saturated run shrinks to 3.
         self::assertSame('▓▓▓ (100%)', $fullProgressLine, 'progress 1.0 produces full filled bar with its label');
 
         // Progress in the middle
-        $mid = (new PosterCard('1', 'X', null, 0.5))->render(false, 10, 1);
+        $mid = (PosterCard::new('1', 'X', null, 0.5))->render(false, 10, 1);
         $midLines = explode("\n", $mid);
         $midProgressLine = $midLines[2];
         self::assertSame('▓▓░░ (50%)', $midProgressLine, 'the mid bar splits the reserved run evenly');
@@ -391,7 +395,7 @@ final class PosterCardTest extends TestCase
     {
         // Floor width: ' (50%)' would leave no bar at all, so the label bows
         // out and the full-width glyph run (the pre-M5 shape) renders.
-        $lines = explode("\n", (new PosterCard('1', 'X', null, 0.5))->render(false, 4, 1));
+        $lines = explode("\n", (PosterCard::new('1', 'X', null, 0.5))->render(false, 4, 1));
 
         self::assertSame('▓▓░░', $lines[2], 'narrow rows keep the whole width for the bar');
     }
@@ -402,7 +406,7 @@ final class PosterCardTest extends TestCase
         // beyond just ESC (\x1B) and Bell (\x07) which are tested elsewhere
         $titleWithC0 = "Movie\x00\x01\x02\x03\x04\x05\x06\x08\x0B\x0C\x0E\x0F"
             . "\x10\x11\x12\x13\x14\x15\x16\x17\x18\x19\x1A\x1C\x1D\x1E\x1F\x7F";
-        $card = new PosterCard('1', $titleWithC0);
+        $card = PosterCard::new('1', $titleWithC0);
         $out = $card->render(false, 20, 1);
         $titleLine = explode("\n", $out)[1];
 
@@ -415,20 +419,20 @@ final class PosterCardTest extends TestCase
 
     public function testHasPosterWhenBothPosterAndPosterImageAreNull(): void
     {
-        $card = new PosterCard('1', 'Title');
+        $card = PosterCard::new('1', 'Title');
         self::assertFalse($card->hasPoster(), 'hasPoster is false when both poster and posterImage are null');
     }
 
     public function testHasPosterWhenOnlyPosterImageIsSet(): void
     {
-        $card = (new PosterCard('1', 'Title'))->withImage('bytes', 1);
+        $card = (PosterCard::new('1', 'Title'))->withImage('bytes', 1);
         self::assertTrue($card->hasPoster(), 'hasPoster is true when only posterImage is set');
     }
 
     public function testProgressBarWidthNormalization(): void
     {
         // At width 10, progress 0.3 should give 3 filled cells
-        $card = (new PosterCard('1', 'X', null, 0.3))->withPoster("poster");
+        $card = (PosterCard::new('1', 'X', null, 0.3))->withPoster("poster");
         $lines = explode("\n", $card->render(false, 10, 3));
 
         // Count filled and empty cells in the progress bar (last line)
@@ -452,7 +456,7 @@ final class PosterCardTest extends TestCase
         // passes raw bytes gets exactly what it always got — the payload is stored
         // and echoed, NOT sanitised. This is the documented trust boundary.
         $hostile = "\e[1mHi\e[0m there\e[2J";
-        $card = (new PosterCard('1', 'Hi there'))->withStyledTitle($hostile);
+        $card = (PosterCard::new('1', 'Hi there'))->withStyledTitle($hostile);
 
         self::assertSame($hostile, $card->styledTitle, 'default path stores the bytes untouched');
         self::assertStringContainsString("\e[2J", $card->render(false, 20, 1), 'and renders them untouched');
@@ -461,7 +465,7 @@ final class PosterCardTest extends TestCase
     public function testAssertSafeOptionAcceptsStylingProducedByTheCaller(): void
     {
         $styled = "\e[1mHi\e[0mghlight";
-        $card = (new PosterCard('1', 'Highlight'))->withStyledTitle($styled, assertSafe: true);
+        $card = (PosterCard::new('1', 'Highlight'))->withStyledTitle($styled, assertSafe: true);
 
         self::assertSame($styled, $card->styledTitle);
         $line = explode("\n", $card->render(false, 14, 1))[1];
@@ -491,7 +495,7 @@ final class PosterCardTest extends TestCase
 
     public function testAssertSafeOptionRejectsAnythingThatIsNotStyling(): void
     {
-        $card = new PosterCard('1', 'Highlight');
+        $card = PosterCard::new('1', 'Highlight');
 
         // A cursor move, an erase, an OSC hyperlink … all throw instead of being
         // written into a cell the runtime will echo verbatim.
@@ -510,7 +514,7 @@ final class PosterCardTest extends TestCase
 
     public function testWithSafeStyledTitleKeepsStyleAndDropsPayload(): void
     {
-        $card = (new PosterCard('1', 'Blade Runner'))
+        $card = (PosterCard::new('1', 'Blade Runner'))
             ->withSafeStyledTitle("\e[1mBlade" . "\e[2J" . "\e[0m Runner");
 
         self::assertSame("\e[1mBlade\e[0m Runner", $card->styledTitle, 'coerced, not refused: the styling survives');
@@ -520,7 +524,7 @@ final class PosterCardTest extends TestCase
 
     public function testWithSafeStyledTitleFallsBackToThePlainTitleWhenNothingSurvives(): void
     {
-        $card = new PosterCard('1', 'Plain Title');
+        $card = PosterCard::new('1', 'Plain Title');
 
         // Sanitising to empty would render a blank row and lose the title, so the
         // builder declines the change (identity) and the plain — sanitised — path wins.
@@ -531,7 +535,7 @@ final class PosterCardTest extends TestCase
 
     public function testWithSafeStyledTitleFallsBackWhenOnlyInvisibleStylingSurvives(): void
     {
-        $card = new PosterCard('1', 'Plain Title');
+        $card = PosterCard::new('1', 'Plain Title');
 
         // A payload-only input sanitises to a lone colour sequence: not the empty
         // string, yet a terminal shows nothing for it. Accepting it would blank the
@@ -558,7 +562,7 @@ final class PosterCardTest extends TestCase
 
     public function testWithSafeStyledTitleTreatsANonBreakingSpaceAsTextNotEmpty(): void
     {
-        $card = new PosterCard('1', 'Plain Title');
+        $card = PosterCard::new('1', 'Plain Title');
 
         // The blankness rule is trim(), and trim() does not know U+00A0. A
         // non-breaking space is TEXT to AnsiGuard — it survives the guard and the
@@ -599,7 +603,7 @@ final class PosterCardTest extends TestCase
 
     public function testGuardedStyledTitleThreadsThroughTheOtherBuilders(): void
     {
-        $card = (new PosterCard('1', 'X', 'https://cdn/y.png'))
+        $card = (PosterCard::new('1', 'X', 'https://cdn/y.png'))
             ->withStyledTitle("\e[1mX\e[0m", assertSafe: true)
             ->withPoster('poster')
             ->withProgress(0.5);
@@ -614,7 +618,7 @@ final class PosterCardTest extends TestCase
         // The plain path is the documented safe fallback, so it must not fail open:
         // the old /u-based strip turned into a no-op the moment any byte was not
         // valid UTF-8, and the escape reached the frame with the rest of the title.
-        $frame = (new PosterCard('1', "\xff\x1b[2J\x07Blade"))->render(false, 40, 3);
+        $frame = (PosterCard::new('1', "\xff\x1b[2J\x07Blade"))->render(false, 40, 3);
 
         self::assertStringNotContainsString("\x1b[2J", $frame, 'erase sequence must not survive an opaque byte');
         self::assertStringNotContainsString("\x07", $frame);
@@ -626,7 +630,7 @@ final class PosterCardTest extends TestCase
         // 8-bit C1 needs no ESC to act on a terminal, and a UTF-8 re-encoding
         // (U+009B) decodes to the same control — neither may reach the frame.
         foreach (["\x9b2J", "\xc2\x9b2J", "\xc2\x9d8;;https://evil\xc2\x9c"] as $i => $hostile) {
-            $frame = (new PosterCard('1', 'Blade' . $hostile . ' Runner'))->render(false, 40, 3);
+            $frame = (PosterCard::new('1', 'Blade' . $hostile . ' Runner'))->render(false, 40, 3);
 
             self::assertStringNotContainsString("\x9b", $frame, 'case ' . $i . ' raw C1 byte');
             self::assertStringNotContainsString("\xc2\x9b", $frame, 'case ' . $i . ' encoded C1');
@@ -641,7 +645,7 @@ final class PosterCardTest extends TestCase
         // Stripping the C1 band must not cost the world its non-Latin titles: the
         // bytes in 0x80–0x9F are ordinary continuation bytes inside a real
         // sequence, which the scanner consumes whole.
-        $frame = (new PosterCard('1', "\e[1m因果の物語 🎬 Süß"))->render(false, 40, 3);
+        $frame = (PosterCard::new('1', "\e[1m因果の物語 🎬 Süß"))->render(false, 40, 3);
 
         self::assertStringContainsString('因果の物語', $frame);
         self::assertStringContainsString('Süß', $frame);
@@ -655,7 +659,7 @@ final class PosterCardTest extends TestCase
         // Art carried ALONGSIDE the failure must not count as filled — this
         // is the only combination where the hasPoster() failed short-circuit
         // is observable (an art-less failed card reads unfilled anyway).
-        $card = (new PosterCard('1', 'Blade', 'https://cdn/1.png'))
+        $card = (PosterCard::new('1', 'Blade', 'https://cdn/1.png'))
             ->withPoster("AAA\nBBB")
             ->withFailed();
 
@@ -678,7 +682,7 @@ final class PosterCardTest extends TestCase
         // A late async resolution that forgot the fetch had failed must not
         // repaint over the failure — withFailed(false) is the deliberate
         // retry-resolved transition.
-        $card = (new PosterCard('1', 'X', 'https://cdn/1.png'))
+        $card = (PosterCard::new('1', 'X', 'https://cdn/1.png'))
             ->withFailed()
             ->withPoster("AAA\nBBB");
         self::assertStringContainsString('?', $card->render(false, 8, 2), 'failure wins while set');
@@ -693,7 +697,7 @@ final class PosterCardTest extends TestCase
 
     public function testWithFailedCarriesEveryOtherFieldAndTheNoticeIsNotMemoized(): void
     {
-        $card = (new PosterCard('1', 'X', 'https://cdn/1.png', 0.25, 'art', "\e[1mS", 'sixel', 5))
+        $card = (PosterCard::new('1', 'X', 'https://cdn/1.png', 0.25, 'art', "\e[1mS", 'sixel', 5))
             ->withFailed();
         self::assertSame(
             ['1', 'X', 'https://cdn/1.png', 0.25, 'art', "\e[1mS", 'sixel', 5],
@@ -723,7 +727,7 @@ final class PosterCardTest extends TestCase
         // sugar-gallery-010: withTitle was the one missing carrier — every
         // other field had a with* and a rename meant hand-spelling the
         // nine-argument constructor.
-        $card = new PosterCard('1', 'X', 'https://cdn/1.png', 0.25, 'art', "\e[1mS", 'sixel', 5);
+        $card = PosterCard::new('1', 'X', 'https://cdn/1.png', 0.25, 'art', "\e[1mS", 'sixel', 5);
         $renamed = $card->withTitle('Dune');
 
         self::assertSame('Dune', $renamed->title);
@@ -744,10 +748,10 @@ final class PosterCardTest extends TestCase
         // path-stable across that key change.
         $ref = new \ReflectionMethod(PosterCard::class, 'fitCacheRef');
 
-        $skel = new PosterCard('sk', 'S');
-        $artA = (new PosterCard('ar', 'A'))->withPoster('ZZZZ');
-        $artB = (new PosterCard('ar', 'A'))->withPoster('AAAA');
-        $img = (new PosterCard('im', 'I'))->withImage('bytes', 3);
+        $skel = PosterCard::new('sk', 'S');
+        $artA = (PosterCard::new('ar', 'A'))->withPoster('ZZZZ');
+        $artB = (PosterCard::new('ar', 'A'))->withPoster('AAAA');
+        $img = (PosterCard::new('im', 'I'))->withImage('bytes', 3);
 
         $skel->render(false, 8, 2);
         $artA->render(false, 8, 2);
@@ -761,12 +765,12 @@ final class PosterCardTest extends TestCase
         self::assertContains('s|8|2', $keys, 'skeleton branch is dimension-only');
         self::assertContains('i|3|8|2', $keys, 'overlay branch keys the id, not the payload');
 
-        // Same bytes through the plain constructor must hit the SAME memo
+        // Same bytes through the plain factory must hit the SAME memo
         // entry the carrier produced — the hash is path-stable, so ingress
         // never forks the cache.
         $countBefore = count($ref->invoke(null));
-        (new PosterCard('zz', 'Z', poster: 'ZZZZ'))->render(false, 8, 2);
-        self::assertCount($countBefore, $ref->invoke(null), 'ctor-built same-content card rides the p| key');
+        (PosterCard::new('zz', 'Z', poster: 'ZZZZ'))->render(false, 8, 2);
+        self::assertCount($countBefore, $ref->invoke(null), 'factory-built same-content card rides the p| key');
 
         $prop = new \ReflectionProperty(PosterCard::class, 'posterHash');
         self::assertSame(md5('ZZZZ'), $prop->getValue($artA), 'withPoster() recomputed the stored hash once');
@@ -778,7 +782,7 @@ final class PosterCardTest extends TestCase
         // sugar-gallery-035: ±INF silently read as "100 %" downstream and NAN
         // even round()-ed into a full bar — a poisoned remote ratio must name
         // itself at admission instead of decorating the card.
-        $card = new PosterCard('1', 'X');
+        $card = PosterCard::new('1', 'X');
 
         foreach ([['NAN', NAN], ['+INF', INF], ['-INF', -INF]] as [$label, $value]) {
             try {
@@ -792,7 +796,7 @@ final class PosterCardTest extends TestCase
 
     public function testWithProgressNullStaysTheDocumentedUnset(): void
     {
-        $card = (new PosterCard('1', 'X', progress: 0.5))->withProgress(null);
+        $card = (PosterCard::new('1', 'X', progress: 0.5))->withProgress(null);
 
         self::assertNull($card->progress);
         self::assertStringNotContainsString('%', $card->render(false, 20, 1), 'no progress row without a ratio');
@@ -829,7 +833,7 @@ final class PosterCardTest extends TestCase
         // without the suite paying for 2,100 full-width renders.
         $early = [];
         for ($id = 1; $id <= 2100; $id++) {
-            $frame = (new PosterCard('ev', 'Eviction driver'))->withImage('x', $id)->render(false, 4, 1);
+            $frame = (PosterCard::new('ev', 'Eviction driver'))->withImage('x', $id)->render(false, 4, 1);
             if ($id === 20 || $id === 2100) {
                 $early[$id] = $frame;
             }
@@ -841,7 +845,7 @@ final class PosterCardTest extends TestCase
         self::assertArrayHasKey('i|2100|4|1', $cache, 'a survivor stays addressable by its own key');
         self::assertArrayNotHasKey('i|20|4|1', $cache, 'the oldest half really left the building');
 
-        $again = static fn (int $id): string => (new PosterCard('ev', 'Eviction driver'))->withImage('x', $id)->render(false, 4, 1);
+        $again = static fn (int $id): string => (PosterCard::new('ev', 'Eviction driver'))->withImage('x', $id)->render(false, 4, 1);
         self::assertSame($early[2100], $again(2100), 'a surviving geometry re-renders byte-identical from the memo');
         self::assertSame($early[20], $again(20), 'an evicted geometry recomputes byte-identical');
     }
@@ -853,8 +857,8 @@ final class PosterCardTest extends TestCase
         // key (and a byte-identical render); any of those differing ⇒ a
         // different key; a failed cell ⇒ null (its notice is locale-resolved
         // at draw time and must never be frozen into a content-keyed memo).
-        $card = (new PosterCard('1', 'Title'))->withPoster('AAAA')->withProgress(0.5);
-        $sameBytes = (new PosterCard('7', 'Title'))->withPoster('AAAA')->withProgress(0.5);
+        $card = (PosterCard::new('1', 'Title'))->withPoster('AAAA')->withProgress(0.5);
+        $sameBytes = (PosterCard::new('7', 'Title'))->withPoster('AAAA')->withProgress(0.5);
         self::assertSame(
             $card->renderMemoKey(false, 12, 2),
             $sameBytes->renderMemoKey(false, 12, 2),
@@ -865,7 +869,7 @@ final class PosterCardTest extends TestCase
         $sameLenDifferentArt = $card->withPoster('AAAB');
         self::assertNotSame($card->renderMemoKey(false, 12, 2), $sameLenDifferentArt->renderMemoKey(false, 12, 2), 'art sensitivity is not length-only');
 
-        $styled = (new PosterCard('1', 'ignored'))->withStyledTitle('Title');
+        $styled = (PosterCard::new('1', 'ignored'))->withStyledTitle('Title');
         self::assertNotSame($card->renderMemoKey(false, 12, 2), $styled->renderMemoKey(false, 12, 2), 'the title-field discriminator keeps plain and styled bytes apart');
 
         self::assertNotSame($card->renderMemoKey(false, 12, 2), $card->renderMemoKey(true, 12, 2), 'focus rides the key');
@@ -876,5 +880,29 @@ final class PosterCardTest extends TestCase
         self::assertNull($card->withFailed()->renderMemoKey(false, 12, 2), 'a failed cell refuses to be content-keyed');
 
         self::assertSame($card->renderMemoKey(false, 2, 0), $card->renderMemoKey(false, 4, 1), 'the seam clamps exactly like render() does');
+    }
+
+    public function testConstructorIsPrivateAndTheFactoryIsTheSoleEntry(): void
+    {
+        // sugar-gallery-019: the tenth constructor input is the stored
+        // memo-key hash of sugar-gallery-014 — while the constructor was
+        // public, a caller could forge a $posterHash whose body did not
+        // match, mis-keying the process-wide fitted-body memo. The private
+        // constructor plus the nine-parameter factory close that ingress;
+        // mutate() remains the only path that can name the hash.
+        $reflection = new ReflectionClass(PosterCard::new('1', 'X'));
+
+        self::assertFalse(
+            $reflection->getConstructor()->isPublic(),
+            'PosterCard::__construct() must not be public — factories are the sole entry',
+        );
+        self::assertNotContains(
+            'posterHash',
+            array_map(
+                static fn (\ReflectionParameter $p): string => $p->getName(),
+                $reflection->getMethod('new')->getParameters(),
+            ),
+            'new() must not expose the stored hash',
+        );
     }
 }

@@ -43,7 +43,7 @@ final class PosterGridTest extends TestCase
     {
         $items = [];
         foreach ($indices as $i) {
-            $items[$i] = new PosterCard((string) $i, 'Item ' . $i);
+            $items[$i] = PosterCard::new((string) $i, 'Item ' . $i);
         }
 
         return $items;
@@ -340,9 +340,9 @@ final class PosterGridTest extends TestCase
 
     public function testWithItemAndCursorCard(): void
     {
-        $g = $this->grid(50)->withItem(0, new PosterCard('0', 'First'));
+        $g = $this->grid(50)->withItem(0, PosterCard::new('0', 'First'));
         self::assertSame('First', $g->cursorCard()?->title);
-        self::assertSame($g, $g->withItem(-1, new PosterCard('x', 'bad')), 'negative index ignored');
+        self::assertSame($g, $g->withItem(-1, PosterCard::new('x', 'bad')), 'negative index ignored');
     }
 
     public function testWithTotalClampsCursor(): void
@@ -403,7 +403,7 @@ final class PosterGridTest extends TestCase
         $g = $this->grid(50);
         self::assertFalse($g->isEmpty());
         self::assertNull($g->cursorCard(), 'no page loaded yet');
-        self::assertNotNull($g->withItem(0, new PosterCard('0', 'First'))->cursorCard());
+        self::assertNotNull($g->withItem(0, PosterCard::new('0', 'First'))->cursorCard());
     }
 
     public function testCursorRowTracksTheCursor(): void
@@ -415,7 +415,7 @@ final class PosterGridTest extends TestCase
 
     public function testWithItemsSkipsNegativeKeys(): void
     {
-        $g = $this->grid(50)->withItems([-1 => new PosterCard('x', 'bad'), 2 => new PosterCard('2', 'ok')]);
+        $g = $this->grid(50)->withItems([-1 => PosterCard::new('x', 'bad'), 2 => PosterCard::new('2', 'ok')]);
 
         self::assertSame(1, $g->loadedCount());
         self::assertNotNull($g->item(2));
@@ -425,7 +425,7 @@ final class PosterGridTest extends TestCase
     {
         // A poster line far wider than the 10-cell card must not inflate its
         // column: box() clips every line to cardWidth so all rows match width.
-        $wide = (new PosterCard('0', 'Wide'))->withPoster(str_repeat('X', 40));
+        $wide = (PosterCard::new('0', 'Wide'))->withPoster(str_repeat('X', 40));
         $rendered = $this->grid(4)->withItems([0 => $wide])->render(true);
 
         $widths = array_map(static fn (string $l): int => Layout::width($l), explode("\n", $rendered));
@@ -506,7 +506,7 @@ final class PosterGridTest extends TestCase
     public function testBoxCacheClearsAndRendersByteIdentical(): void
     {
         // An oversized poster forces box() to do real per-line width work.
-        $wide = (new PosterCard('0', 'Wide'))->withPoster(str_repeat('X', 40));
+        $wide = (PosterCard::new('0', 'Wide'))->withPoster(str_repeat('X', 40));
         $g = $this->grid(4)->withItems([0 => $wide]);
 
         PosterGrid::clearBoxCache();
@@ -538,7 +538,7 @@ final class PosterGridTest extends TestCase
         // cards at zero spacing fill the 20-cell viewport, nothing wider.
         $painted = $g
             ->withViewport(20, 8)
-            ->withItems([0 => new PosterCard('a', 'A')])
+            ->withItems([0 => PosterCard::new('a', 'A')])
             ->withTotal(1)
             ->render(false);
         $widths = array_map(static fn (string $l): int => Width::string($l), explode("\n", $painted));
@@ -556,11 +556,11 @@ final class PosterGridTest extends TestCase
 
     public function testWithItemsReplacesExistingCardAtSameIndex(): void
     {
-        $g = $this->grid(10)->withItem(5, new PosterCard('5', 'Original'));
+        $g = $this->grid(10)->withItem(5, PosterCard::new('5', 'Original'));
         self::assertSame('Original', $g->item(5)?->title);
 
         // Replacing at the same index
-        $g = $g->withItem(5, new PosterCard('5', 'Replacement'));
+        $g = $g->withItem(5, PosterCard::new('5', 'Replacement'));
         self::assertSame('Replacement', $g->item(5)?->title);
         self::assertSame(1, $g->loadedCount(), 'count unchanged since we replaced');
     }
@@ -580,10 +580,10 @@ final class PosterGridTest extends TestCase
     {
         // 4 cols × 3 visible rows → the window is [0, 11]; nothing outside it.
         $g = $this->grid(50)->withItems([
-            0 => new PosterCard('0', 'Zero'),
+            0 => PosterCard::new('0', 'Zero'),
             3 => PosterCard::new('3', 'Three')->withPoster('ansi'),
-            11 => new PosterCard('11', 'Eleven'),
-            12 => new PosterCard('12', 'Twelve — just past the window'),
+            11 => PosterCard::new('11', 'Eleven'),
+            12 => PosterCard::new('12', 'Twelve — just past the window'),
         ]);
 
         self::assertSame([0, 3, 11], array_keys($g->visibleCards()), 'ascending, and only what the window covers');
@@ -593,7 +593,7 @@ final class PosterGridTest extends TestCase
     public function testIndicesNeedingPosterSkipsSkeletonsAndFilledCells(): void
     {
         $g = $this->grid(50)->withItems([
-            0 => new PosterCard('0', 'No url'),
+            0 => PosterCard::new('0', 'No url'),
             // A card that names an empty url is not fetchable either — the default
             // predicate's other branch.
             9 => PosterCard::new('9', 'Blank url', ''),
@@ -640,7 +640,7 @@ final class PosterGridTest extends TestCase
         self::assertSame(0, $evicted->loadedCount());
         self::assertSame([], $evicted->indicesNeedingPoster());
 
-        $refetched = $evicted->withItems([0 => new PosterCard('0', 'Zero', 'https://cdn/0.png')]);
+        $refetched = $evicted->withItems([0 => PosterCard::new('0', 'Zero', 'https://cdn/0.png')]);
         self::assertSame([0], $refetched->indicesNeedingPoster(), 'the poster was evicted with the card, so it is pending again');
     }
 
@@ -691,8 +691,8 @@ final class PosterGridTest extends TestCase
         // wearing cell zero's art. Both posters fit the same 10×1 area; only
         // the marker letter differs.
         $blockArt = static fn (string $mark): string => $mark . str_repeat("\e[48;2;10;20;30m█\e[0m", 30);
-        $a = (new PosterCard('0', 'one'))->withPoster($blockArt('Q'));
-        $b = (new PosterCard('1', 'two'))->withPoster($blockArt('Z'));
+        $a = (PosterCard::new('0', 'one'))->withPoster($blockArt('Q'));
+        $b = (PosterCard::new('1', 'two'))->withPoster($blockArt('Z'));
         $g = PosterGrid::new(10, 1, 2, 0)->withViewport(30, 10)->withReset(2)->withItems([0 => $a, 1 => $b]);
 
         PosterGrid::clearBoxCache();
@@ -708,7 +708,7 @@ final class PosterGridTest extends TestCase
         // path — the cached frame is the swept-and-fitted boundary. A sweep
         // dropped anywhere on this route leaves U+E000 in a frame; storing the
         // raw block before sweeping shows up on the second render.
-        $card = (new PosterCard('0', "Forg\u{E000}ed"))->withPoster(str_repeat('█', 6));
+        $card = (PosterCard::new('0', "Forg\u{E000}ed"))->withPoster(str_repeat('█', 6));
         $g = $this->grid(1)->withItems([0 => $card]);
         PosterGrid::clearBoxCache();
 
@@ -730,7 +730,7 @@ final class PosterGridTest extends TestCase
         // cardWidth 24: both notices must survive the title-row budget whole
         // (the default helper's 10-cell grid would truncate them before the
         // sweep question ever arises).
-        $g = PosterGrid::new(24, 1, 0, 0)->withViewport(40, 10)->withReset(1)->withItems([0 => (new PosterCard('0', 'X'))->withFailed()]);
+        $g = PosterGrid::new(24, 1, 0, 0)->withViewport(40, 10)->withReset(1)->withItems([0 => (PosterCard::new('0', 'X'))->withFailed()]);
         PosterGrid::clearBoxCache();
         $english = $g->render(true);
         self::assertStringContainsString('(unavailable)', $english);
@@ -762,7 +762,7 @@ final class PosterGridTest extends TestCase
         $cacheRef = new \ReflectionClass(PosterGrid::class);
 
         $early = [];
-        $draw = static fn (int $id): string => PosterGrid::new(10, 1, 0, 0)->withViewport(10, 3)->withReset(1)->withItems([0 => (new PosterCard('1', 'Item 1'))->withImage('x', $id)])->render(false);
+        $draw = static fn (int $id): string => PosterGrid::new(10, 1, 0, 0)->withViewport(10, 3)->withReset(1)->withItems([0 => (PosterCard::new('1', 'Item 1'))->withImage('x', $id)])->render(false);
         for ($id = 1; $id <= 2100; $id++) {
             $frame = $draw($id);
             if ($id === 20 || $id === 2100) {
@@ -826,7 +826,7 @@ final class PosterGridTest extends TestCase
         // only route that repopulates PosterCard's fitted-body memo, so after
         // clearing it between frames, an EMPTY memo at frame two proves the
         // warm frame never reached render().
-        $card = (new PosterCard('0', 'Item 0'))->withPoster(str_repeat('x', 10));
+        $card = (PosterCard::new('0', 'Item 0'))->withPoster(str_repeat('x', 10));
         $g = PosterGrid::new(10, 3, 2, 1)->withViewport(10, 18)->withReset(1)->withItems([0 => $card]);
         PosterGrid::clearBoxCache();
         PosterCard::clearFitCache();
@@ -889,8 +889,8 @@ final class PosterGridTest extends TestCase
         // one entry, a warm frame re-keys nothing, and distinct titles never
         // collide (the literal 'f|w|h|locale' sketch from the finding WOULD
         // collide them — the failed card still draws its title row).
-        $a = new PosterCard('0', 'Same Title');
-        $b = new PosterCard('1', 'Same Title');
+        $a = PosterCard::new('0', 'Same Title');
+        $b = PosterCard::new('1', 'Same Title');
         $g = PosterGrid::new(10, 3, 2, 1)->withViewport(48, 18)->withReset(2)
             ->withItems([0 => $a->withFailed(), 1 => $b->withFailed()]);
         PosterGrid::clearBoxCache();
@@ -915,7 +915,7 @@ final class PosterGridTest extends TestCase
         // same geometry, same focus, a DIFFERENT title — two keys, two boxes.
         PosterGrid::clearBoxCache();
         $g2 = PosterGrid::new(10, 3, 2, 1)->withViewport(48, 18)->withReset(2)
-            ->withItems([0 => $a->withFailed(), 1 => (new PosterCard('1', 'Other Title'))->withFailed()]);
+            ->withItems([0 => $a->withFailed(), 1 => (PosterCard::new('1', 'Other Title'))->withFailed()]);
         $g2->render(false);
         self::assertSame(2, count(array_filter($memoKeys(), static fn (string $k): bool => str_starts_with($k, 'f|'))), 'distinct titles never share the failed-cell key');
     }

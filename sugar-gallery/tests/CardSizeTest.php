@@ -78,7 +78,7 @@ final class CardSizeTest extends TestCase
     {
         $cards = [];
         for ($i = 0; $i < 6; $i++) {
-            $cards[] = new PosterCard((string) $i, 'Card ' . $i);
+            $cards[] = PosterCard::new((string) $i, 'Card ' . $i);
         }
         $rail = Rail::new('R', $cards);
         $size = CardSize::new(12, 3, 2);
@@ -91,7 +91,7 @@ final class CardSizeTest extends TestCase
 
     public function testCardVoPathIsByteIdenticalToIntPath(): void
     {
-        $card = new PosterCard('1', 'A title');
+        $card = PosterCard::new('1', 'A title');
         $size = CardSize::new(14, 4);
         self::assertSame($card->render(true, 14, 4), $card->render(true, $size));
         self::assertSame($card->renderMemoKey(true, 14, 4), $card->renderMemoKey(true, $size));
@@ -100,6 +100,6 @@ final class CardSizeTest extends TestCase
     public function testIntWidthWithoutHeightFailsLoudly(): void
     {
         $this->expectException(\ArgumentCountError::class);
-        (new PosterCard('1', 'A'))->render(true, 14);
+        (PosterCard::new('1', 'A'))->render(true, 14);
     }
 }

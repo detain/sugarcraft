@@ -19,7 +19,7 @@ final class PosterCardPosterSweepTest extends TestCase
 {
     private function card(): PosterCard
     {
-        return new PosterCard('1', 'T');
+        return PosterCard::new('1', 'T');
     }
 
     public function testCleanMosaicArtSurvivesByteIdentical(): void
@@ -73,7 +73,7 @@ final class PosterCardPosterSweepTest extends TestCase
 
     public function testTheSweepCarriesEveryOtherField(): void
     {
-        $card = new PosterCard('9', 'Keep', 'https://u', 0.5, 'old', "\e[1mS", 'img', 3);
+        $card = PosterCard::new('9', 'Keep', 'https://u', 0.5, 'old', "\e[1mS", 'img', 3);
         $swept = $card->withSafePoster("\x1b[0mnew");
 
         self::assertSame(['9', 'Keep', 'https://u', 0.5, "\e[1mS", 'img', 3],

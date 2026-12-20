@@ -41,7 +41,7 @@ final class RailGuardTest extends TestCase
     {
         $cards = [];
         for ($i = 0; $i < $n; $i++) {
-            $cards[] = new PosterCard((string) $i, 'Card ' . $i);
+            $cards[] = PosterCard::new((string) $i, 'Card ' . $i);
         }
 
         return $cards;
@@ -167,12 +167,12 @@ final class RailGuardTest extends TestCase
         // failed-card notice and the empty-grid message must switch with the
         // locale too, or the shipped translations are dead weight.
         T::setLocale('de');
-        $failed = explode("\n", (new PosterCard('1', 'X'))->withFailed()->render(false, 30, 1));
+        $failed = explode("\n", (PosterCard::new('1', 'X'))->withFailed()->render(false, 30, 1));
         self::assertSame('(nicht verfügbar)', rtrim($failed[0]));
         self::assertSame('(keine Poster)', PosterGrid::emptyMessage());
 
         T::setLocale('ja');
-        self::assertSame('(利用不可)', rtrim(explode("\n", (new PosterCard('1', 'X'))->withFailed()->render(false, 30, 1))[0]));
+        self::assertSame('(利用不可)', rtrim(explode("\n", (PosterCard::new('1', 'X'))->withFailed()->render(false, 30, 1))[0]));
         self::assertSame('(ポスターなし)', PosterGrid::emptyMessage());
     }
 }

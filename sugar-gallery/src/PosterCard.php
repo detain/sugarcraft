@@ -30,6 +30,10 @@ use SugarCraft\Core\Util\Width;
  * prescribes when the generic splat cannot express a coupling; here it is the
  * poster↔posterHash recompute of sugar-gallery-014. Every `with*()` flows through
  * that one path; {@see carrying()} remains as its reflection-pinned alias.
+ *
+ * Construction is private too (sugar-gallery-019): {@see new()} is the sole
+ * public entry and it never carries the hash, so the memo-key surface of
+ * sugar-gallery-014 cannot be forged from outside the class.
  */
 final readonly class PosterCard
 {
@@ -78,9 +82,12 @@ final readonly class PosterCard
      *                                   re-queue policy for a retry.
      * @param string      $posterHash    Internal: md5 of $poster, computed by
      *                                   the constructor when a carrier does not
-     *                                   supply it — hosts never need to pass it.
+     *                                   supply it. The constructor is private
+     *                                   (sugar-gallery-019) and {@see new()} never
+     *                                   names this parameter, so no caller outside
+     *                                   the class can forge a memo key.
      */
-    public function __construct(
+    private function __construct(
         public string $id,
         public string $title,
         public ?string $posterUrl = null,
@@ -95,7 +102,7 @@ final readonly class PosterCard
         $this->posterHash = $posterHash !== '' ? $posterHash : md5($poster ?? '');
     }
 
-    /** Canonical factory — mirrors the public constructor. */
+    /** Canonical factory — the sole public entry; mirrors the private constructor. */
     public static function new(
         string $id,
         string $title,

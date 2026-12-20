@@ -38,7 +38,7 @@ final class GridIngressAndAffordanceTest extends TestCase
 
     private function card(string $id): PosterCard
     {
-        return new PosterCard($id, 'Card ' . $id);
+        return PosterCard::new($id, 'Card ' . $id);
     }
 
     public function testAFailedCardIsReQueuedByTheFillPolicy(): void

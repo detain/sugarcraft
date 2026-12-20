@@ -56,7 +56,7 @@ final class PosterGridCacheInjectionTest extends TestCase
     {
         $cards = [];
         for ($i = 0; $i < 4; $i++) {
-            $cards[$i] = new PosterCard((string) $i, 'Item ' . $i);
+            $cards[$i] = PosterCard::new((string) $i, 'Item ' . $i);
         }
         $grid = PosterGrid::new(10, 3, 2, 1)
             ->withViewport(48, 18)

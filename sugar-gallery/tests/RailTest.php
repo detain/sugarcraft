@@ -33,7 +33,7 @@ final class RailTest extends TestCase
     {
         $cards = [];
         for ($i = 0; $i < $n; $i++) {
-            $cards[] = new PosterCard((string) $i, 'Card ' . $i);
+            $cards[] = PosterCard::new((string) $i, 'Card ' . $i);
         }
 
         return $cards;
@@ -84,7 +84,7 @@ final class RailTest extends TestCase
         $this->expectException(InvalidArgumentException::class);
         $this->expectExceptionMessage('Rail::__construct() expects int keys');
 
-        new Rail('R', ['a' => new PosterCard('x', 'X')]);
+        new Rail('R', ['a' => PosterCard::new('x', 'X')]);
     }
 
     public function testWithCardsRefusesNonCardValuesAtTheIngress(): void
@@ -94,7 +94,7 @@ final class RailTest extends TestCase
         $this->expectException(InvalidArgumentException::class);
         $this->expectExceptionMessage('Rail::withCards() expects int keys and');
 
-        Rail::new('R')->withCards(['a' => new PosterCard('x', 'X')]);
+        Rail::new('R')->withCards(['a' => PosterCard::new('x', 'X')]);
     }
 
     public function testWithCardsRefusesAWrongTypedValue(): void
@@ -120,7 +120,7 @@ final class RailTest extends TestCase
     public function testWithCardReplacesById(): void
     {
         $rail = new Rail('R', $this->cards(3));
-        $loaded = (new PosterCard('1', 'Card 1'))->withPoster('IMG');
+        $loaded = (PosterCard::new('1', 'Card 1'))->withPoster('IMG');
         $rail = $rail->withCard($loaded);
 
         self::assertTrue($rail->cards[1]->hasPoster());
@@ -161,7 +161,7 @@ final class RailTest extends TestCase
     public function testWithCardForUnknownIdLeavesCardsUnchanged(): void
     {
         $rail = new Rail('R', $this->cards(2));
-        $same = $rail->withCard((new PosterCard('99', 'Ghost'))->withPoster('IMG'));
+        $same = $rail->withCard((PosterCard::new('99', 'Ghost'))->withPoster('IMG'));
 
         self::assertSame($rail, $same, 'identity no-op on unknown id (sugar-gallery-022)');
         self::assertCount(2, $same->cards);
@@ -175,8 +175,8 @@ final class RailTest extends TestCase
         // rows that are uniformly 8 cells wide — the bug was that Rail::render()
         // fed un-normalised rows straight into joinHorizontalWithSpacing.
         $rail = new Rail('R', [
-            (new PosterCard('0', 'A'))->withPoster("WWWWWWWWWWWWWWWW\nW"),
-            new PosterCard('1', 'B'),
+            (PosterCard::new('0', 'A'))->withPoster("WWWWWWWWWWWWWWWW\nW"),
+            PosterCard::new('1', 'B'),
         ]);
 
         $out = $rail->render(50, false, 8, 3);
@@ -381,7 +381,7 @@ final class RailTest extends TestCase
     public function testWithCardsWithSingleCard(): void
     {
         $rail = new Rail('R', $this->cards(1));
-        $single = $rail->withCards([new PosterCard('0', 'Only')]);
+        $single = $rail->withCards([PosterCard::new('0', 'Only')]);
 
         self::assertSame(1, count($single->cards));
         self::assertSame('Only', $single->cards[0]->title);
@@ -391,7 +391,7 @@ final class RailTest extends TestCase
     public function testWithCardNotFoundLeavesRailUnchanged(): void
     {
         $rail = new Rail('R', $this->cards(2));
-        $unchanged = $rail->withCard(new PosterCard('99', 'Ghost'));
+        $unchanged = $rail->withCard(PosterCard::new('99', 'Ghost'));
 
         self::assertSame($rail, $unchanged, 'the receiver comes back byte-for-byte, same object');
         self::assertCount(2, $unchanged->cards);
@@ -541,7 +541,7 @@ final class RailTest extends TestCase
         // sugar-gallery-026 (G-4 default-leg): a diff-paint host sizes its
         // damage rect BEFORE the first render. The accessor is the declared
         // height; the pin compares it to the measured frame line by line.
-        $bare = [new PosterCard('0', 'Card 0'), new PosterCard('1', 'Card 1')];
+        $bare = [PosterCard::new('0', 'Card 0'), PosterCard::new('1', 'Card 1')];
         $rail = new Rail('Browse', $bare);
 
         self::assertSame(4, $rail->frameHeight(2));
