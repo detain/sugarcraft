@@ -45,9 +45,17 @@ final class Cmd
     }
 
     /**
-     * Combine several Cmds into one. The runtime executes them concurrently;
-     * each returned Msg is dispatched independently. `null` entries are
-     * silently dropped so callers can write `Cmd::batch($maybeCmd, $other)`.
+     * Combine several Cmds into one. The runtime explodes the batch into
+     * independent dispatches: every member is queued up front and runs
+     * synchronously, in the order given, one per loop tick — no parallel
+     * execution. No member waits for another's follow-up work either;
+     * when ordering matters use {@see sequence()} instead.
+     * `null` entries are silently dropped so callers can write
+     * `Cmd::batch($maybeCmd, $other)`.
+     *
+     * sugar-core-036: the BatchMsg arm of
+     * {@see \SugarCraft\Core\Program::dispatch()} foreaches the members
+     * through scheduleCmd(); the old prose claimed they ran in parallel.
      */
     public static function batch(?\Closure ...$cmds): \Closure
     {
@@ -66,9 +74,16 @@ final class Cmd
      * Run Cmds strictly in order, one per loop tick: each returned Msg
      * is dispatched (and processed by the model's `update()`) before the
      * next Cmd starts, but the sequence does NOT complete inside this
-     * call — later steps land on later ticks.
+     * call — later steps land on later ticks. The ordering promise is
+     * SYNC-ONLY: a Cmd that resolves asynchronously ({@see promise()})
+     * hands back an {@see AsyncCmd} sentinel, and the sequence holds for
+     * the sentinel's dispatch — which only arms the promise — not for
+     * the Msg it eventually resolves to.
      * Use this when ordering matters — a `setForegroundColor()` should
      * land before the colour-dependent render that follows it.
+     *
+     * sugar-core-041: a pending promise's resolved Msg can land after
+     * later sequence elements have already run.
      *
      * Mirrors charmbracelet/bubbletea.Sequence.
      */
@@ -485,12 +500,21 @@ final class Cmd
         return static fn (): Msg => new RawMsg(Ansi::focusReportingOff());
     }
 
-    /** Enable bracketed paste mode (`CSI ?2004h`). */
+    /**
+     * Turn bracketed paste mode on (`CSI ?2004h`) from the model — a
+     * one-shot side-channel write. Canonical routes:
+     * {@see \SugarCraft\Core\ProgramOptions::$bracketedPaste} for the
+     * program's lifetime, {@see \SugarCraft\Core\View::$bracketedPaste}
+     * for per-frame state.
+     *
+     * sugar-core-051: pointer for the third reachable route.
+     */
     public static function enableBracketedPaste(): \Closure
     {
         return static fn (): Msg => new RawMsg(Ansi::bracketedPasteOn());
     }
 
+    /** Mirror of {@see enableBracketedPaste()} (`CSI ?2004l`); same canonical-route pointer. */
     public static function disableBracketedPaste(): \Closure
     {
         return static fn (): Msg => new RawMsg(Ansi::bracketedPasteOff());

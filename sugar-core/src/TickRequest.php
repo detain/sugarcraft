@@ -7,7 +7,10 @@ namespace SugarCraft\Core;
 /**
  * Internal sentinel returned by {@see Cmd::tick()}. The Program intercepts
  * it, schedules the loop timer, and dispatches the produced Msg when the
- * delay elapses. Not part of the user-facing Msg surface.
+ * delay elapses. Not part of the user-facing Msg surface. The produce
+ * closure takes no arguments — the periodic sibling `Cmd::every` passes
+ * its producer a `DateTimeImmutable` fire-time instead (sugar-core-052
+ * producer-signature split, documented not unified).
  *
  * @internal
  */

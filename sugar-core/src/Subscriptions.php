@@ -14,6 +14,25 @@ namespace SugarCraft\Core;
  * ones untouched — stable means the kind+params+producer signature matches,
  * so re-registering an id with a new producer or interval retunes the live
  * arm (stop-old, arm-new) instead of no-oping.
+ *
+ * Wither parameter order is not uniform (sugar-core-052: tabled, not
+ * fixed — the signatures are the shipped contract):
+ *
+ * | wither       | parameter order                       |
+ * |--------------|-------------------------------------|
+ * | `withTick`   | id, seconds, produce                |
+ * | `withKey`    | id, produce, interval (default 0.1) |
+ * | `withSignal` | id, signo, produce                  |
+ * | `withCustom` | id, params, produce                 |
+ *
+ * `withKey` is the odd arm: its producer precedes the interval, where
+ * the others put the kind-payload second. The same split exists
+ * producer-side on `Cmd`: `Cmd::every` producers receive a
+ * `DateTimeImmutable`, `Cmd::tick` producers receive nothing
+ * ({@see TickRequest}). Rows handed to the constructor by hand skip the
+ * withers entirely — a missing or misnamed params key (`seconds` /
+ * `interval` / `signo`) is reported at arm time by the Program's
+ * subscription pump, not at construction.
  */
 final class Subscriptions
 {

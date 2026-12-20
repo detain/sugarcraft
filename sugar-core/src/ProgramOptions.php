@@ -26,6 +26,16 @@ final class ProgramOptions
         public readonly float $framerate = 60.0,
         public readonly MouseMode $mouseMode = MouseMode::Off,
         public readonly bool $reportFocus = false,
+        /**
+         * Start with bracketed paste mode on. The canonical lifetime
+         * route: written at terminal attach, off at teardown, re-applied
+         * across suspend/resume. For a model-side mid-run toggle use
+         * {@see Cmd::enableBracketedPaste()}; for per-frame state the
+         * View side channel ({@see View::$bracketedPaste}) is preferred;
+         * {@see Program::enableBracketedPaste()} is the host-direct seam.
+         *
+         * sugar-core-051: one pointer for the three reachable routes.
+         */
         public readonly bool $bracketedPaste = false,
         /** Enable DEC mode 2027 (grapheme cluster mode) — Bubble Tea v2 default. */
         public readonly bool $unicodeMode = true,

@@ -1156,9 +1156,14 @@ final class Program
     }
 
     /**
-     * Block until the loop has stopped. Mirrors charmbracelet/bubbletea.Program.Wait. In PHP {@see run()} is itself a blocking call
-     * so this is mainly useful as a status query — it returns true if
+     * Report whether the loop has stopped. The body never blocks — in
+     * PHP {@see run()} is itself the blocking call, so there is nothing
+     * left to wait on: this is a pure status query returning true once
      * the program is no longer running.
+     * Mirrors charmbracelet/bubbletea.Program.Wait (status arm).
+     *
+     * sugar-core-023: the opening line used to claim it parked the
+     * caller until the loop stopped; the body never did.
      */
     public function wait(): bool
     {
@@ -1256,7 +1261,12 @@ final class Program
      * Enable bracketed paste mode at runtime.
      *
      * Writes Ansi::bracketedPasteOn() to the output and sets
-     * $activeBracketedPaste to true.
+     * $activeBracketedPaste to true. This is the host-direct seam; the
+     * canonical routes are {@see ProgramOptions::$bracketedPaste} for
+     * the program's lifetime and the View side channel for per-frame
+     * state, and model code reaches the mode through
+     * {@see Cmd::enableBracketedPaste()} so the write stays ordered
+     * behind the message queue (sugar-core-051 pointer).
      *
      * sc-35 (sugar-core-037/DX-12): the old bool return was vestigial —
      * the write path has no failure limb to report, so it returned hard
@@ -1735,7 +1745,13 @@ final class Program
     /**
      * Run the supplied Cmds one at a time — wait for each Cmd's Msg
      * to be dispatched (and processed by update()) before starting
-     * the next.
+     * the next. The wait is sync-only: an async-resolving Cmd returns
+     * an {@see AsyncCmd} whose dispatch merely arms the promise, so the
+     * next element starts on the following tick while the promise is
+     * still pending.
+     *
+     * sugar-core-041: the promise's eventually-resolved Msg can land
+     * out of sequence.
      *
      * @param list<\Closure> $cmds
      */
