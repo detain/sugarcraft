@@ -554,6 +554,47 @@ final class Table
         return $this->mutate(['visibleFrom' => $from, 'visibleTo' => $to]);
     }
 
+    /**
+     * Set the cursor and, if the paint window would hide it, slide the
+     * window so the selection is visible again (sugar-flexbox-051) —
+     * the clamp-with-follow cure the finding names, in door form for
+     * keyboard handlers that walk rows with withCursor().
+     *
+     * The cursor door stays strict: withCursor()'s range law applies
+     * unchanged and an out-of-range index throws there. The window
+     * only ever MOVES, never shrinks: a closed window keeps its height
+     * and the followed row lands on the edge it crossed (top walking
+     * up, bottom walking down); an open-ended window lowers its floor
+     * to the cursor. A cursor already inside the window paints
+     * untouched, so a handler may call this on every move without
+     * polling cursorPainted() first. The slid bounds always contain a
+     * valid view index, so the follow is clamped by construction.
+     */
+    public function withCursorFollowing(int $rowIndex): self
+    {
+        $moved = $this->withCursor($rowIndex);
+        if ($moved->cursorPainted()) {
+            return $moved;
+        }
+        $from = $moved->visibleFrom;
+        $to   = $moved->visibleTo;
+        if ($to === null) {
+            // Open-ended: only a cursor below the floor can go unpainted.
+            return $moved->mutate(['visibleFrom' => $rowIndex]);
+        }
+        $height = $to - $from;
+        if ($rowIndex < $from) {
+            return $moved->mutate([
+                'visibleFrom' => $rowIndex,
+                'visibleTo'   => $rowIndex + $height,
+            ]);
+        }
+        return $moved->mutate([
+            'visibleFrom' => $rowIndex + 1 - $height,
+            'visibleTo'   => $rowIndex + 1,
+        ]);
+    }
+
     // -------------------------------------------------------------------------
     // Queries
     // -------------------------------------------------------------------------
@@ -610,6 +651,31 @@ final class Table
         return ($this->cursorRow >= 0 && $this->cursorRow < \count($this->rows))
             ? $this->cursorRow
             : null;
+    }
+
+    /**
+     * Does the cursor row survive the paint window? True exactly when
+     * render() marks a selection: the index addresses a row of the
+     * settled view AND that row sits inside [$visibleFrom, $visibleTo)
+     * — an open-ended window paints everything at or below its floor.
+     * The answer settles a pending sort/filter first, the same law as
+     * every other cursor query (sugar-flexbox-051).
+     *
+     * This is the sensor a key handler polls when it wants to decide
+     * for itself; withCursorFollowing() is the door that acts on it.
+     * A false here is the once-silent state the finding names: the
+     * cursor addresses a real row that no frame will ever paint.
+     */
+    public function cursorPainted(): bool
+    {
+        $this->ensureView();
+        if ($this->cursorRow < 0 || $this->cursorRow >= \count($this->rows)) {
+            return false;
+        }
+        if ($this->cursorRow < $this->visibleFrom) {
+            return false;
+        }
+        return $this->visibleTo === null || $this->cursorRow < $this->visibleTo;
     }
 
     /**

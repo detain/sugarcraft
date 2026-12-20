@@ -313,6 +313,12 @@ whose row a filter drops lands back at row 0. `cursor()` answers the raw index
 (`null` only while the view holds no rows); `rawCurrentRow()` and
 `rawCurrentCell()` answer that row's stored values or `null`.
 
+A paint window can hide the selection: `cursorPainted()` answers whether the
+cursor row lies inside `withVisibleRange()` at all — the sensor for a frame
+with no visible focus — and `withCursorFollowing()` sets the cursor under the
+same strict range law, sliding the window (never shrinking it) only when the
+move would otherwise paint nothing.
+
 The rest of the query surface, named once so it is findable:
 `rowCount()` is the settled view's size, `totalRowCount()` counts every
 stored row filter aside, `colCount()` the columns, `filterText()`

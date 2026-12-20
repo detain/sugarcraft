@@ -1349,6 +1349,85 @@ final class TableTest extends TestCase
         );
     }
 
+    // ---- FBX-S33: cursor-in-window visibility (sugar-flexbox-051) ----
+
+    public function testCursorPaintedAnswersTrueInsideAndFalseOutsideWindow(): void
+    {
+        $t = $this->memoTable();
+        $this->assertTrue($t->withCursor(3)->withVisibleRange(2, 6)->cursorPainted());
+        $this->assertFalse($t->withCursor(9)->withVisibleRange(2, 6)->cursorPainted());
+        $this->assertFalse($t->withCursor(1)->withVisibleRange(2, 6)->cursorPainted());
+        // Walking past the window is now NOTICEABLE: the frame still
+        // paints no marker (pinned above), but the query says so.
+        $walked = $t->withCursor(3)->withVisibleRange(2, 6)->withCursor(9);
+        $this->assertFalse($walked->cursorPainted());
+        $this->assertStringNotContainsString("\x1b[7m", implode("\n", $walked->buildLines()));
+        // Default window paints everything, so any addressed cursor paints.
+        $this->assertTrue($t->withCursor(11)->cursorPainted());
+        // Open-ended floor: at/above the floor paints, below it does not.
+        $this->assertTrue($t->withCursor(3)->withVisibleRange(3)->cursorPainted());
+        $this->assertFalse($t->withCursor(2)->withVisibleRange(3)->cursorPainted());
+    }
+
+    public function testCursorPaintedFalseWhenViewHoldsNoRows(): void
+    {
+        // The one legal null-cursor state: an empty view holding index 0.
+        $t = Table::new()->withColumn(Column::new('Name', 8));
+        $this->assertFalse($t->cursorPainted());
+        // A filter that ate every row leaves the cursor off the view too.
+        $gone = $this->memoTable()->withCursor(4)->withFilter('zzz-no-match');
+        $this->assertFalse($gone->cursorPainted());
+    }
+
+    public function testCursorFollowingSlidesClosedWindowDownKeepingHeight(): void
+    {
+        $t = $this->memoTable();
+        $followed = $t->withCursor(3)->withVisibleRange(2, 6)->withCursorFollowing(9);
+        $this->assertTrue($followed->cursorPainted());
+        $lines = $followed->buildLines();
+        // Header + ruler + 4 data rows: the window slid to [6,10), the
+        // followed row lands on the bottom edge, the height is untouched.
+        $this->assertCount(6, $lines);
+        $this->assertStringStartsWith("\x1b[7m> ", $lines[5]);
+        // And the slid window is the very slice of the full frame.
+        $full = $t->withCursor(9)->buildLines();
+        $this->assertSame(array_merge([$full[0], $full[1]], array_slice($full, 8, 4)), $lines);
+    }
+
+    public function testCursorFollowingSlidesClosedWindowUpToTopEdge(): void
+    {
+        $t = $this->memoTable();
+        $followed = $t->withVisibleRange(5, 9)->withCursorFollowing(0);
+        $this->assertTrue($followed->cursorPainted());
+        $lines = $followed->buildLines();
+        $this->assertCount(6, $lines);
+        $this->assertStringStartsWith("\x1b[7m> ", $lines[2]);
+    }
+
+    public function testCursorFollowingLeavesPaintedCursorAndWindowAlone(): void
+    {
+        $t = $this->memoTable();
+        $this->assertSame(
+            $t->withCursor(3)->withVisibleRange(2, 6)->buildLines(),
+            $t->withCursor(3)->withVisibleRange(2, 6)->withCursorFollowing(3)->buildLines(),
+            'A cursor already inside the window must not move it.'
+        );
+    }
+
+    public function testCursorFollowingLowersOpenEndedWindowFloor(): void
+    {
+        $t = $this->memoTable();
+        $followed = $t->withVisibleRange(5)->withCursorFollowing(2);
+        $this->assertTrue($followed->cursorPainted());
+        // Floor 5→2, still open-ended: rows 2..11 all paint.
+        $this->assertCount(12, $followed->buildLines());
+    }
+
+    public function testCursorFollowingRefusesOutOfRangeCursor(): void
+    {
+        $this->expectException(\InvalidArgumentException::class);
+        $this->memoTable()->withVisibleRange(2, 6)->withCursorFollowing(12);
+    }
     // ---- FBX-S02: settle/append caches (sugar-flexbox-003, -008, -037) ----
     //
     // The caches are invisible: every pin here either reads internal
