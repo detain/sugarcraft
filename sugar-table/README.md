@@ -57,21 +57,38 @@ composer require sugarcraft/sugar-table
 
 ## Quick Start
 
+Plain key-map arrays are coerced to rows — write `Row::new(RowData::from(…))`
+only when you need row-level styling or per-cell `StyledCell`s (see Rows).
+
 ```php
-use SugarCraft\Table\{Column, Row, RowData, Table};
+use SugarCraft\Table\{Column, Table};
 
 $t = Table::fromColumns([
     Column::new('id',   'ID',     5),
     Column::new('name', 'Name',  20),
     Column::new('city', 'City',  15),
 ])->withRows([
-    Row::new(RowData::from(['id' => '1', 'name' => 'Alice',   'city' => 'NYC'])),
-    Row::new(RowData::from(['id' => '2', 'name' => 'Bob',     'city' => 'LA'])),
-    Row::new(RowData::from(['id' => '3', 'name' => 'Carol',   'city' => 'CHI'])),
+    ['id' => '1', 'name' => 'Alice', 'city' => 'NYC'],
+    ['id' => '2', 'name' => 'Bob',   'city' => 'LA'],
+    ['id' => '3', 'name' => 'Carol', 'city' => 'CHI'],
 ]);
 
 echo $t->view();
 ```
+
+`addRow()` and `addRows()` take the same plain-array form. Runnable
+references: `php examples/basic.php`, `php examples/features.php`.
+
+## Where this fits
+
+sugar-table renders through sugar-cellbuffer and leans on sugar-core (TEA
+runtime types), sugar-input (key decoding behind `TableKeyMap`), sugar-mouse
+(zone markers) and sugar-style (`Border` family). Its fleet consumer today
+is candy-sql (`src/ResultTable.php` and the admin report pages). For static,
+non-interactive table output — a one-shot report string rather than a live
+component — reach for `SugarCraft\Style\Table\Table` (sugar-style's static
+renderer) instead; sugar-table earns its keep when a user pages, sorts,
+filters, selects or scrolls the rows.
 
 ## Columns
 
@@ -1003,6 +1020,13 @@ What the renderer does for you:
   it with `$table->withZebra(true)`.
 - **The empty-state message is translatable** (`no_data`, see
   Internationalization) instead of a silent blank box.
+- **Motion and markers**: the style vocabulary accepts `5` (blink), but
+  blinking text is a WCAG 2.2.2 hazard — prefer the static reverse-video
+  selection band above for state, and let `RowSelectedMsg` carry the
+  cursor-move announcement. Expanded rows carry no marker glyph of their
+  own: an expanded row reads as its full-width joined line, so
+  `toggleExpanded()` is the state-changing path and `isExpanded()` the
+  query a host can voice instead of parsing the grid.
 
 Known limits — there is no color-blind or a11y mode:
 

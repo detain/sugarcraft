@@ -46,7 +46,7 @@ $table = Table::fromColumns([
 
 echo $table->view() . "\n\n";
 
-echo "Navigate: use NextPage() / PreviousPage() in code.\n";
+echo "Navigate: use nextPage() / previousPage() in code.\n";
 echo "Total pages: " . $table->totalPages() . "\n";
 echo "Current page: " . ($table->currentPage() + 1) . " (zero-indexed underneath)\n";
 

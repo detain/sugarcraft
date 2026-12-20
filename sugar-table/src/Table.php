@@ -379,8 +379,8 @@ final class Table implements Model
     /**
      * Normalize an incoming row list (audit ST-09): Row instances pass
      * through, plain associative arrays are coerced through
-     * Row::new(RowData::from(...)) — the array shape README quickstarts and
-     * candy-sql call sites already use becomes honored, not a deep TypeError —
+     * Row::new(RowData::from(...)) — the terse map shape the README Quick
+     * Start and examples/basic.php use is honored, not a deep TypeError —
      * and anything else is rejected by name and index at the boundary.
      *
      * @param array<array-key, Row|array<array-key, mixed>> $rows
