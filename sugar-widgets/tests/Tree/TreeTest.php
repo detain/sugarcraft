@@ -9,6 +9,7 @@ use SugarCraft\Widgets\Tree\Node;
 use SugarCraft\Widgets\Tree\Tree;
 use SugarCraft\Core\KeyType;
 use SugarCraft\Core\Msg\KeyMsg;
+use SugarCraft\Style\Style;
 
 final class TreeTest extends TestCase
 {
@@ -371,5 +372,62 @@ final class TreeTest extends TestCase
         $this->assertSame($t, $same);
         $this->assertSame(0, $same->cursor, 'update() gates on focus first');
         $this->assertNull($cmd);
+    }
+
+    // ─── SW-W13: withUnfocusedSelection pins ───────────────────────
+
+    public function testWithUnfocusedSelectionNullCoercesToDefaultDim(): void
+    {
+        // Coercion edge: the setter's `?? Style::new()->dim()` fallback
+        // makes null RESTORE the default — copy() alone would read a null
+        // argument as "keep the current style".
+        $tree = Tree::new(Node::leaf('one'))->withSize(20, 0);
+        $custom = $tree->withUnfocusedSelection(Style::new()->bold()->italic());
+        $this->assertSame("\x1b[1;3m\x1b[0m", $custom->unfocusedSelection->render(''));
+
+        $restored = $custom->withUnfocusedSelection(null);
+        $this->assertSame(
+            "\x1b[2m\x1b[0m",
+            $restored->unfocusedSelection->render(''),
+            'null restores the default dim, never keeps the overridden style'
+        );
+        $this->assertSame(
+            "\x1b[1;3m\x1b[0m",
+            $custom->unfocusedSelection->render(''),
+            'with* returns a new instance; the receiver is untouched'
+        );
+    }
+
+    public function testUnfocusedSelectionRendersCursorRowByteExact(): void
+    {
+        // Render path: while blurred, only the cursor row is wrapped in the
+        // unfocused style, and the wrap happens AFTER truncation so the
+        // zero-width style bytes never eat the cell budget.
+        $style = Style::new()->bold()->italic();
+        $tree = Tree::new(Node::leaf('one'), Node::leaf('two'))
+            ->withSize(20, 0)
+            ->withUnfocusedSelection($style)
+            ->blur();
+        $this->assertSame("\x1b[1;3m    one\x1b[0m\n    two", $tree->view());
+        $this->assertSame(
+            "    one\n\x1b[1;3m    two\x1b[0m",
+            $tree->cursorDown()->view(),
+            'the muted wrap follows the cursor'
+        );
+        $this->assertSame(
+            ">   one\n    two",
+            $tree->focus()->view(),
+            'focused rows carry the loud prefix, never the unfocused style'
+        );
+
+        $truncated = Tree::new(Node::leaf('abcdefghij'))
+            ->withSize(9, 0)
+            ->withUnfocusedSelection($style)
+            ->blur();
+        $this->assertSame(
+            "\x1b[1;3m    abcde\x1b[0m",
+            $truncated->view(),
+            'the style wraps the truncated line, not the other way round'
+        );
     }
 }
