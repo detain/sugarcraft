@@ -13,8 +13,8 @@ use SugarCraft\Sql\QueryParams;
  * misreads either ships a hand-interpolated literal or refuses a runnable
  * statement. The legs cover every region a `?` or `:name` may legitimately
  * NOT appear in: quoted strings (doubling and backslash escapes), quoted
- * identifiers, line and block comments, the PostgreSQL ::cast, and time
- * literals like ':30'.
+ * identifiers, line and block comments, PostgreSQL dollar-quoted bodies,
+ * the PostgreSQL ::cast, and time literals like ':30'.
  */
 final class QueryParamsTest extends TestCase
 {
@@ -87,5 +87,54 @@ final class QueryParamsTest extends TestCase
     public function testPlainStatementHasNoPlaceholders(): void
     {
         $this->assertSame([], QueryParams::detect('SELECT 1'));
+    }
+
+    public function testDollarQuotedTaggedBodyIsOpaque(): void
+    {
+        // candy-sql-007: a PG dollar-quoted body hides its `?`, its `:name`
+        // and its embedded semicolons; the scan resumes after the close
+        // tag, so the trailing ? is the only real binding.
+        $this->assertSame(
+            [null],
+            QueryParams::detect('SELECT $body$ why?; still here :nope $body$ FROM t WHERE x = ?')
+        );
+    }
+
+    public function testUntaggedDollarQuoteBodyIsOpaque(): void
+    {
+        $this->assertSame([], QueryParams::detect('$$ x; y $$; SELECT 1'));
+        $this->assertSame([null], QueryParams::detect('$$ x; y $$; SELECT ?'));
+    }
+
+    public function testCloseTagMustMatchTheOpeningTag(): void
+    {
+        // The inner $other$ does not close $enc$ — the ? inside it stays data.
+        $this->assertSame([null], QueryParams::detect('$enc$ $other$ ? $enc$ SELECT ?'));
+    }
+
+    public function testUnbalancedDollarQuoteConsumesTheRemainder(): void
+    {
+        // Defined behavior for an opener with no close tag: the rest of the
+        // text is one opaque body — no crash, no phantom binding for the
+        // `?` riding in the never-closed body.
+        $this->assertSame([], QueryParams::detect('SELECT $$ never closed ? :nope'));
+        $this->assertSame([], QueryParams::detect('CREATE FUNCTION $fn$ BEGIN SELECT ?; END $fn'));
+    }
+
+    public function testBareDollarIsNotADollarQuoteOpener(): void
+    {
+        // A lone `$`, a digit-led tag and a `$`-flanked non-tag run are
+        // noise, not openers: the placeholder after each is still detected.
+        $this->assertSame([null], QueryParams::detect('SELECT cost$ FROM t WHERE x = ?'));
+        $this->assertSame([null], QueryParams::detect('SELECT $5 + 1 FROM t WHERE x = ?'));
+        $this->assertSame([null], QueryParams::detect('SELECT a$b FROM t WHERE x = ?'));
+    }
+
+    public function testDollarSignInsideQuotedRegionsStaysOpaque(): void
+    {
+        // The quote and comment legs run first: a `$$` opener hidden inside
+        // a string or a line comment never arms the dollar-quote skip.
+        $this->assertSame([null], QueryParams::detect("SELECT '$$ ?' FROM t WHERE x = ?"));
+        $this->assertSame([null], QueryParams::detect("-- $$ ?\nSELECT ?"));
     }
 }

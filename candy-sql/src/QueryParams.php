@@ -19,8 +19,13 @@ namespace SugarCraft\Sql;
  * String-literal rules follow the MySQL shape the drivers run in: doubled
  * quotes escape inside '...' and "...", backslash escapes both, backtick
  * identifiers are opaque, `--`/`#` start line comments and `/* *\/` a block.
- * PostgreSQL's dollar-quoted bodies are not recognised (a rare embedder
- * shape) — detection skips nothing a normal statement contains.
+ * PostgreSQL dollar-quoted bodies are opaque too: an opening `$tag$` (or
+ * untagged `$$`) outside those regions hides everything up to the matching
+ * close tag, so a `?`, a `:name` or the semicolons of a function body are
+ * data, not structure. A dollar-quote whose close never arrives consumes
+ * the remainder of the text as one opaque body — the defined unbalanced
+ * behavior; the server rejects that statement anyway, so no live path
+ * executes a half-hidden body.
  */
 final class QueryParams
 {
@@ -55,6 +60,10 @@ final class QueryParams
             if ($ch === '/' && ($sql[$i + 1] ?? '') === '*') {
                 $end = strpos($sql, '*/', $i + 2);
                 $i = $end === false ? $len : $end + 2;
+                continue;
+            }
+            if ($ch === '$') {
+                $i = self::skipDollarQuote($sql, $i);
                 continue;
             }
             if ($ch === '?') {
@@ -135,6 +144,40 @@ final class QueryParams
         }
 
         return $len;
+    }
+
+    /**
+     * Skip a PostgreSQL dollar-quoted body from the `$` at $i.
+     *
+     * The opening delimiter is `$` + tag + `$`; the tag is ASCII letters,
+     * digits and underscores and may not start with a digit (PG's rule),
+     * the empty tag being the untagged `$$` form. Everything up to the next
+     * occurrence of the same delimiter is opaque. A `$` that opens no
+     * well-formed delimiter is stepped over as noise; an opener whose close
+     * never arrives swallows the remainder of the text (see class docblock).
+     */
+    private static function skipDollarQuote(string $sql, int $i): int
+    {
+        $len = strlen($sql);
+        $tag = '';
+        $j = $i + 1;
+        while ($j < $len && $sql[$j] !== '$') {
+            $ch = $sql[$j];
+            if (!(ctype_alpha($ch) || $ch === '_' || ctype_digit($ch))
+                || ($tag === '' && ctype_digit($ch))) {
+                return $i + 1;
+            }
+            $tag .= $ch;
+            $j++;
+        }
+        if ($j >= $len) {
+            // Ran off the end with no closing `$`: not an opening delimiter.
+            return $i + 1;
+        }
+        $delim = '$' . $tag . '$';
+        $end = strpos($sql, $delim, $j + 1);
+
+        return $end === false ? $len : $end + strlen($delim);
     }
 
     private static function skipLine(string $sql, int $i): int
