@@ -48,6 +48,7 @@ return array (
   'textarea.notice_max_lines' => 'لا يمكن إضافة سطر: الحد الأقصى {max}',
   'text.invalid_input' => 'إدخال غير صالح',
   'text.notice_no_history' => 'السجل فارغ',
+  'text.notice_undo_frame_failed' => 'لا يمكن تسجيل حالة التراجع',
   'text.search_line_forward' => '{label}(i-بحث)`{query}\': ',
   'text.search_line_forward_failed' => '{label}(فشل i-بحث)`{query}\': ',
   'text.search_line_reverse' => '{label}(بحث-i-عكسي)`{query}\': ',

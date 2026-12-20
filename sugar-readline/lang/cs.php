@@ -48,6 +48,7 @@ return array (
   'textarea.notice_max_lines' => 'nelze přidat řádek: nejvýše {max} dosaženo',
   'text.invalid_input' => 'Neplatný vstup',
   'text.notice_no_history' => 'historie je prázdná',
+  'text.notice_undo_frame_failed' => 'nelze zaznamenat stav vrácení',
   'text.search_line_forward' => '{label}(i-hledání)`{query}\': ',
   'text.search_line_forward_failed' => '{label}(neúspěšné i-hledání)`{query}\': ',
   'text.search_line_reverse' => '{label}(zpětné-i-hledání)`{query}\': ',

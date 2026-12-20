@@ -48,6 +48,7 @@ return array (
   'textarea.notice_max_lines' => '줄을 추가할 수 없음: 최대 {max} 도달',
   'text.invalid_input' => '잘못된 입력',
   'text.notice_no_history' => '기록이 비어 있음',
+  'text.notice_undo_frame_failed' => '실행 취소 상태를 기록할 수 없음',
   'text.search_line_forward' => '{label}(i-검색)`{query}\': ',
   'text.search_line_forward_failed' => '{label}(실패 i-검색)`{query}\': ',
   'text.search_line_reverse' => '{label}(역방향-i-검색)`{query}\': ',

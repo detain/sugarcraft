@@ -48,6 +48,7 @@ return array (
   'textarea.notice_max_lines' => 'kan geen regel toevoegen: maximum {max} bereikt',
   'text.invalid_input' => 'Ongeldige invoer',
   'text.notice_no_history' => 'de geschiedenis is leeg',
+  'text.notice_undo_frame_failed' => 'kan ongedaanmaakstatus niet vastleggen',
   'text.search_line_forward' => '{label}(i-zoeken)`{query}\': ',
   'text.search_line_forward_failed' => '{label}(mislukt i-zoeken)`{query}\': ',
   'text.search_line_reverse' => '{label}(achterwaarts-i-zoeken)`{query}\': ',

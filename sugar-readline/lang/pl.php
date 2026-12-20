@@ -48,6 +48,7 @@ return array (
   'textarea.notice_max_lines' => 'nie można dodać wiersza: limit {max} osiągnięty',
   'text.invalid_input' => 'Nieprawidłowe dane wejściowe',
   'text.notice_no_history' => 'historia jest pusta',
+  'text.notice_undo_frame_failed' => 'nie można zapisać stanu cofnięcia',
   'text.search_line_forward' => '{label}(i-wyszukiwanie)`{query}\': ',
   'text.search_line_forward_failed' => '{label}(nieudane i-wyszukiwanie)`{query}\': ',
   'text.search_line_reverse' => '{label}(wyszukiwanie-i-wsteczne)`{query}\': ',

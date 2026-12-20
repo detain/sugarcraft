@@ -48,6 +48,7 @@ return array (
   'textarea.notice_max_lines' => '无法添加行：已达上限 {max}',
   'text.invalid_input' => '无效输入',
   'text.notice_no_history' => '历史记录为空',
+  'text.notice_undo_frame_failed' => '无法记录撤销状态',
   'text.search_line_forward' => '{label}(i-搜索)`{query}\': ',
   'text.search_line_forward_failed' => '{label}(失败 i-搜索)`{query}\': ',
   'text.search_line_reverse' => '{label}(反向-i-搜索)`{query}\': ',

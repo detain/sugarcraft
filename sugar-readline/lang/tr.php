@@ -48,6 +48,7 @@ return array (
   'textarea.notice_max_lines' => 'satır eklenemiyor: en fazla {max} sınırı aşıldı',
   'text.invalid_input' => 'Geçersiz giriş',
   'text.notice_no_history' => 'geçmiş boş',
+  'text.notice_undo_frame_failed' => 'geri alma durumu kaydedilemiyor',
   'text.search_line_forward' => '{label}(i-arama)`{query}\': ',
   'text.search_line_forward_failed' => '{label}(başarısız i-arama)`{query}\': ',
   'text.search_line_reverse' => '{label}(geri-i-arama)`{query}\': ',

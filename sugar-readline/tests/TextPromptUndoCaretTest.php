@@ -91,6 +91,104 @@ final class TextPromptUndoCaretTest extends TestCase
         $this->assertSame(9, self::cursorOf($undone));
     }
 
+    /**
+     * Finding 015 capture: a lone 0xFF byte survives handleChar's byte
+     * gates, and a frame snapshotting that buffer used to encode to false
+     * cast to '' — the next Ctrl+Z restored the silent blank and wiped the
+     * line. JSON_INVALID_UTF8_SUBSTITUTE now encodes the invalid byte as
+     * U+FFFD: undo restores the line with a replacement glyph, caret kept.
+     */
+    public function testInvalidUtf8BufferUndoesToSubstitutedFrameNotABlankLine(): void
+    {
+        $typed = TextPrompt::new('> ')
+            ->withUndoManager(new UndoManager())
+            ->handleChar('a')
+            ->handleChar("\xFF")
+            ->handleKey(Key::Left);
+        $edited = $typed->handleChar('b');
+
+        $undone = $edited->handleKey(Key::CtrlZ);
+        $this->assertSame("a\u{FFFD}", $undone->value(), 'undo restores the 0xFF buffer as U+FFFD, never a wipe');
+        $this->assertSame(1, self::cursorOf($undone));
+
+        // The redo leg round-trips the frame recorded when Ctrl+Z was
+        // pressed: that buffer had already lost the invalid byte to the
+        // mbstring '?' inside LineBuffer::insert's splice.
+        $redone = $undone->handleKey(Key::CtrlY);
+        $this->assertSame('ab?', $redone->value());
+        $this->assertSame(2, self::cursorOf($redone));
+    }
+
+    /**
+     * The stronger law behind the fix: a frame that cannot be encoded is
+     * skipped with a notice, so the stack itself never carries the silent
+     * '' snapshot a later Ctrl+Z would restore as a wiped line.
+     */
+    public function testUndoStackNeverCarriesASilentEmptyFrame(): void
+    {
+        $edited = TextPrompt::new('> ')
+            ->withUndoManager(new UndoManager())
+            ->handleChar('a')
+            ->handleChar("\xFF")
+            ->handleKey(Key::Left)
+            ->handleChar('b');
+
+        $manager = self::managerOf($edited);
+        $this->assertNotNull($manager);
+        $top = (new \ReflectionProperty(UndoManager::class, 'undoTop'))->getValue($manager);
+        $this->assertNotNull($top, 'the caret-jump run must have snapshotted a frame');
+        do {
+            $this->assertNotSame('', $top->state, 'no frame on the stack may be the silent empty encode');
+            $this->assertIsArray(
+                json_decode($top->state, true),
+                'every pushed frame is an encoded [text, caret] pair'
+            );
+            $top = $top->older;
+        } while ($top !== null);
+    }
+
+    /**
+     * Finding 042: the completion replacement pushed no frame, so one
+     * Ctrl+Z after Tab walked past the Tab AND past the typed prefix,
+     * emptying the line in a single bound. A replacement now snapshots
+     * once, making Tab exactly one undo step.
+     */
+    public function testCompletionReplacementIsOneUndoStepBackToTheTypedPrefix(): void
+    {
+        $completed = TextPrompt::new('> ')
+            ->withUndoManager(new UndoManager())
+            ->withCompletions(['apple', 'application'])
+            ->handleChar('a')->handleChar('p')->handleChar('p')
+            ->handleKey(Key::Tab);
+        $this->assertSame('appl', $completed->value(), 'Tab completed to the common prefix');
+
+        $undone = $completed->handleKey(Key::CtrlZ);
+        $this->assertSame('app', $undone->value(), 'single Ctrl+Z restores the pre-Tab input');
+        $this->assertSame(3, self::cursorOf($undone));
+
+        $redone = $undone->handleKey(Key::CtrlY);
+        $this->assertSame('appl', $redone->value(), 'redo walks back into the completion');
+    }
+
+    /**
+     * Each ring cycle replaces the buffer, so each costs its own undo
+     * step: Tab Tab walks 'app' -> 'appl' -> 'apple', and Ctrl+Z lands on
+     * 'appl', not back on the typed prefix.
+     */
+    public function testCompletionCycleReplacementsEachCostOneUndoStep(): void
+    {
+        $cycled = TextPrompt::new('> ')
+            ->withUndoManager(new UndoManager())
+            ->withCompletions(['apple', 'application'])
+            ->handleChar('a')->handleChar('p')->handleChar('p')
+            ->handleKey(Key::Tab)
+            ->handleKey(Key::Tab);
+        $this->assertSame('apple', $cycled->value());
+
+        $undone = $cycled->handleKey(Key::CtrlZ);
+        $this->assertSame('appl', $undone->value(), 'one cycle back is one undo');
+    }
+
     public function testHiddenPromptsStillTakeNoFrames(): void
     {
         $p = TextPrompt::new('PIN: ')

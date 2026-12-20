@@ -48,6 +48,7 @@ return array (
   'textarea.notice_max_lines' => 'нельзя добавить строку: достигнут максимум {max}',
   'text.invalid_input' => 'Некорректный ввод',
   'text.notice_no_history' => 'история пуста',
+  'text.notice_undo_frame_failed' => 'не удаётся записать состояние отмены',
   'text.search_line_forward' => '{label}(i-поиск)`{query}\': ',
   'text.search_line_forward_failed' => '{label}(сбой i-поиск)`{query}\': ',
   'text.search_line_reverse' => '{label}(обратный-i-поиск)`{query}\': ',

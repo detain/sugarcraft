@@ -48,6 +48,7 @@ return array (
   'textarea.notice_max_lines' => 'não é possível adicionar linha: máximo {max} atingido',
   'text.invalid_input' => 'Entrada inválida',
   'text.notice_no_history' => 'o histórico está vazio',
+  'text.notice_undo_frame_failed' => 'não é possível registar o estado de anulação',
   'text.search_line_forward' => '{label}(i-pesquisa)`{query}\': ',
   'text.search_line_forward_failed' => '{label}(falhado i-pesquisa)`{query}\': ',
   'text.search_line_reverse' => '{label}(pesquisa-i-reversa)`{query}\': ',

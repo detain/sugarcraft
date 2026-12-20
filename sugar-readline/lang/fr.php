@@ -48,6 +48,7 @@ return array (
   'textarea.notice_max_lines' => 'ligne impossible : {max} lignes au maximum',
   'text.invalid_input' => 'Saisie invalide',
   'text.notice_no_history' => 'l\'historique est vide',
+  'text.notice_undo_frame_failed' => 'impossible d\'enregistrer l\'état pour l\'annulation',
   'text.search_line_forward' => '{label}(i-recherche)`{query}\': ',
   'text.search_line_forward_failed' => '{label}(échec i-recherche)`{query}\': ',
   'text.search_line_reverse' => '{label}(recherche-i-inverse)`{query}\': ',

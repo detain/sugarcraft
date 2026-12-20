@@ -75,6 +75,7 @@ return [
     // TextPrompt chrome.
     'text.invalid_input' => 'Invalid input',
     'text.notice_no_history' => 'History is empty',
+    'text.notice_undo_frame_failed' => 'Cannot record undo state',
 
     // Incremental-search echo line — the whole line is the unit so the
     // failure wording and direction verb stay wherever the language needs

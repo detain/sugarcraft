@@ -723,7 +723,13 @@ final class TextPrompt implements PromptInterface, SizingInterface
         if ($this->undoManager === null || !$this->undoManager->canUndo()) {
             return $this;
         }
-        [$newManager, $frame, $ok] = $this->undoManager->undo(self::undoFrame($this->line->text(), $this->line->caret()));
+        $current = self::undoFrame($this->line->text(), $this->line->caret());
+        if ($current === null) {
+            // Unencodable current buffer: refuse rather than hand the redo
+            // stack a silent '' frame (finding 015).
+            return $this->withNotice(Lang::t('text.notice_undo_frame_failed'));
+        }
+        [$newManager, $frame, $ok] = $this->undoManager->undo($current);
         if (!$ok) {
             return $this;
         }
@@ -741,7 +747,13 @@ final class TextPrompt implements PromptInterface, SizingInterface
         if ($this->undoManager === null || !$this->undoManager->canRedo()) {
             return $this;
         }
-        [$newManager, $frame, $ok] = $this->undoManager->redo(self::undoFrame($this->line->text(), $this->line->caret()));
+        $current = self::undoFrame($this->line->text(), $this->line->caret());
+        if ($current === null) {
+            // Symmetric with undo(): no encodable current frame, no redo
+            // step — announce instead of corrupting the stack (finding 015).
+            return $this->withNotice(Lang::t('text.notice_undo_frame_failed'));
+        }
+        [$newManager, $frame, $ok] = $this->undoManager->redo($current);
         if (!$ok) {
             return $this;
         }
@@ -1252,7 +1264,15 @@ final class TextPrompt implements PromptInterface, SizingInterface
         if ($insertRun && $this->undoRunEnd === $clone->line->caret()) {
             return; // run already snapshotted at its start
         }
-        $clone->undoManager = $clone->undoManager->push(self::undoFrame($clone->line->text(), $clone->line->caret()));
+        $frame = self::undoFrame($clone->line->text(), $clone->line->caret());
+        if ($frame === null) {
+            // Skip the snapshot and announce (finding 015): the edit
+            // stands, only its undo is forfeit — a silent '' frame on the
+            // stack would wipe the line on the next Ctrl+Z instead.
+            $clone->notice = Lang::t('text.notice_undo_frame_failed');
+            return;
+        }
+        $clone->undoManager = $clone->undoManager->push($frame);
         $clone->undoRunEnd = -1;
     }
 
@@ -1260,10 +1280,21 @@ final class TextPrompt implements PromptInterface, SizingInterface
      * Encode an undo frame: the buffer plus the caret position at the
      * moment of the snapshot (finding 086). Undoing restores both, so an
      * edit run does not leave the cursor stranded at end-of-text.
+     *
+     * Invalid UTF-8 in the buffer (a lone 0xFF survives handleChar's byte
+     * gates) rides JSON_INVALID_UTF8_SUBSTITUTE and lands as U+FFFD
+     * instead of failing the encode (finding 015): the old `(string)` cast
+     * turned a false result into a silent '' frame, and the next Ctrl+Z
+     * dutifully restored that blank — wiping the line. An encode that
+     * still fails returns null; callers skip the frame and announce.
      */
-    private static function undoFrame(string $buffer, int $cursor): string
+    private static function undoFrame(string $buffer, int $cursor): ?string
     {
-        return (string) \json_encode([$buffer, $cursor], \JSON_UNESCAPED_UNICODE);
+        $frame = \json_encode(
+            [$buffer, $cursor],
+            \JSON_UNESCAPED_UNICODE | \JSON_INVALID_UTF8_SUBSTITUTE
+        );
+        return $frame === false ? null : $frame;
     }
 
     /**
@@ -1500,6 +1531,7 @@ final class TextPrompt implements PromptInterface, SizingInterface
             && $this->line->text() === ($this->completionRing[$this->completionRingIndex] ?? null)
         ) {
             $clone = clone $this;
+            $this->pushUndoOn($clone); // finding 042: reverse cycle is also a replacement
             $count = count($this->completionRing);
             $prev = ($this->completionRingIndex - 1 + $count) % $count;
             $clone->line = LineBuffer::of($this->completionRing[$prev]);
@@ -1522,6 +1554,7 @@ final class TextPrompt implements PromptInterface, SizingInterface
             && $this->line->text() === ($this->completionRing[$this->completionRingIndex] ?? null)
         ) {
             $clone = clone $this;
+            $this->pushUndoOn($clone); // finding 042: one Tab is one undo step
             $next = ($this->completionRingIndex + 1) % count($this->completionRing);
             $clone->line = LineBuffer::of($this->completionRing[$next]);
             $clone->completionRingIndex = $next;
@@ -1550,6 +1583,7 @@ final class TextPrompt implements PromptInterface, SizingInterface
         if ($common !== $prefix) {
             // Ambiguous: complete to the longest common prefix; the next Tab
             // will move from the prefix into the first full candidate.
+            $this->pushUndoOn($clone); // finding 042
             $clone->line = LineBuffer::of($common);
             $clone->completionRingIndex = -1;
         } else {
@@ -1561,6 +1595,7 @@ final class TextPrompt implements PromptInterface, SizingInterface
                 // A hidden prompt cannot paint the preview, so it keeps the
                 // plain commit rather than swallowing a key invisibly.
                 if (!$this->hidden && $this->completionHint !== null) {
+                    $this->pushUndoOn($clone); // finding 042
                     $clone->line = LineBuffer::of($candidates[0]);
                     $clone->completionRingIndex = 0;
                     $clone->completionHint = null;
@@ -1575,6 +1610,7 @@ final class TextPrompt implements PromptInterface, SizingInterface
                     return $clone;
                 }
             }
+            $this->pushUndoOn($clone); // finding 042
             $clone->line = LineBuffer::of($candidates[0]);
             $clone->completionRingIndex = 0;
         }

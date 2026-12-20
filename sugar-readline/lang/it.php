@@ -48,6 +48,7 @@ return array (
   'textarea.notice_max_lines' => 'impossibile aggiungere una riga: massimo {max} raggiunto',
   'text.invalid_input' => 'Input non valido',
   'text.notice_no_history' => 'la cronologia è vuota',
+  'text.notice_undo_frame_failed' => 'impossibile registrare lo stato di annullamento',
   'text.search_line_forward' => '{label}(i-ricerca)`{query}\': ',
   'text.search_line_forward_failed' => '{label}(fallita i-ricerca)`{query}\': ',
   'text.search_line_reverse' => '{label}(ricerca-i-invertita)`{query}\': ',

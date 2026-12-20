@@ -48,6 +48,7 @@ return array (
   'textarea.notice_max_lines' => '行を追加できません: 最大 {max} 行',
   'text.invalid_input' => '無効な入力',
   'text.notice_no_history' => '履歴が空です',
+  'text.notice_undo_frame_failed' => '元に戻す状態を記録できません',
   'text.search_line_forward' => '{label}(i-検索)`{query}\': ',
   'text.search_line_forward_failed' => '{label}(失敗 i-検索)`{query}\': ',
   'text.search_line_reverse' => '{label}(逆方向-i-検索)`{query}\': ',

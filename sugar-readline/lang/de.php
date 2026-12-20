@@ -48,6 +48,7 @@ return array (
   'textarea.notice_max_lines' => 'Keine Zeile möglich: Maximum {max} erreicht',
   'text.invalid_input' => 'Ungültige Eingabe',
   'text.notice_no_history' => 'Der Verlauf ist leer',
+  'text.notice_undo_frame_failed' => 'Der Rückgängig-Zustand konnte nicht aufgezeichnet werden',
   'text.search_line_forward' => '{label}(i-Suche)`{query}\': ',
   'text.search_line_forward_failed' => '{label}(fehlgeschlagen i-Suche)`{query}\': ',
   'text.search_line_reverse' => '{label}(rückwärts-i-Suche)`{query}\': ',

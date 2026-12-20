@@ -48,6 +48,7 @@ return array (
   'textarea.notice_max_lines' => 'no se puede añadir una línea: máximo {max} alcanzado',
   'text.invalid_input' => 'Entrada no válida',
   'text.notice_no_history' => 'el historial está vacío',
+  'text.notice_undo_frame_failed' => 'no se puede registrar el estado de deshacer',
   'text.search_line_forward' => '{label}(i-búsqueda)`{query}\': ',
   'text.search_line_forward_failed' => '{label}(fallido i-búsqueda)`{query}\': ',
   'text.search_line_reverse' => '{label}(búsqueda-i-inversa)`{query}\': ',
