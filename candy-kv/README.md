@@ -233,7 +233,7 @@ greeting	Hello, World!
 $ candy-kv get colar
 Key not found; did you mean 'color'?            # stderr; exit 1
 $ candy-kv delete 'user-*' --dry-run
-Nothing deleted: no entries match "user-*".    # stderr; exit 1 (no user-* keys exist)
+Nothing would be deleted: no entries match "user-*".    # stderr; exit 1 (no user-* keys exist)
 $ candy-kv list -v
 blue
 Hello, World!
