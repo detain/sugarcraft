@@ -24,7 +24,7 @@ use SugarCraft\Overlay\Animation\Slide;
  * Terminal overlay compositor.
  *
  * Composites a foreground string over a background string at a given
- * position with optional cell offsets (columns / rows). Supports backdrop dimming
+ * position with optional cell offsets (column/row). Supports backdrop dimming
  * and animated transitions via sugar-spring CubicBezier easing.
  *
  * Mirrors the compositor semantics of rmhubbert/bubbletea-overlay.

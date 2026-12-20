@@ -95,8 +95,8 @@ The canvas the anchors project against is the backdrop's measured
 bounding box — widest line × line count — not your terminal's canvas. A
 ragged backdrop centers against its longest row; if a modal must center
 the SCREEN, pad or square the canvas to its true dimensions before
-handing it over (the workaround every consumer discovered the hard way
-was exactly this).
+handing it over (consumers have converged on exactly this: pad the
+canvas first).
 
 Offsets are applied verbatim — they are never clamped, and can push part
 of the block (or all of it) off the canvas. Fully off-canvas yields just
@@ -137,7 +137,7 @@ echo Veil::new()->composite($fg, $bg, Position::TOP, Position::RIGHT) . "\n";
 echo Veil::new()->composite($fg, $bg, Position::CENTER, Position::CENTER, 1, -1) . "\n";
 ```
 
-## Corner positions
+## Corner Positions
 
 ```php
 <?php
@@ -217,9 +217,9 @@ wanted to sit, not which of its edges survives.
 
 `animate()` steps a transition: progress `0.0` is the start state, `1.0`
 the settled overlay. Values outside `0.0–1.0` saturate (they are clamped,
-never extrapolated). Two units ride one ramp, and the docs keep them
-straight: progress is the float `0.0–1.0`, pen opacity is the integer
-percent `0–100` it produces. Pick a kind with `withAnimation()`; each kind
+never extrapolated). Two different units are in play: progress (float
+`0.0–1.0`) and the pen opacity it produces (integer percent `0–100`).
+Pick a kind with `withAnimation()`; each kind
 applies its default easing. At `0.0`, `FADE` and `SCALE` render no
 foreground at all and the scrim is fully transparent; `SLIDE` parks the
 block's full extent outside the anchored edge — a whole foreground-width of
@@ -282,7 +282,7 @@ echo $veil->animate("[dialog box]", $bg, Position::TOP, Position::LEFT, 0.3) . "
 // with the flag set, any progress paints the settled frame in one shot.
 ```
 
-### Custom easing
+### Custom Easing
 
 `withAnimation()` takes an `AnimationKind` preset (the table's default
 curve) or a constructed instance — `Slide`, `Fade` and `Scale` all take
@@ -404,7 +404,7 @@ reaches the stack survives into the composited frame and mints a phantom
 hit-test zone with the attacker's chosen id (see
 [Security](#security--untrusted-content)).
 
-### Per-veil placement: withPosition()
+### Per-Veil Placement: withPosition()
 
 `withPosition()` stores an anchor + offsets **on the veil**:
 `withPosition(?Position $vertical, ?Position $horizontal, int $x = 0, int $y = 0): self`
@@ -431,7 +431,7 @@ $stack = VeilStack::new()
 echo $stack->compositeAll($background) . "\n";
 ```
 
-### One placement value: Placement and place()
+### One Placement Value: Placement and place()
 
 Every door above spells the same thing — a vertical anchor, a horizontal
 anchor and a cell offset — and they all route through one placement path.
@@ -498,7 +498,7 @@ $stack = $stack->handleKey(new KeyMsg(KeyType::Escape))->stack;   // Escape clos
 echo count($stack) . " modals\n";
 ```
 
-## Auto-Size (deprecated)
+## Auto-Size (Deprecated)
 
 There is no fixed-width/height mode in sugar-overlay: an overlay has
 always been measured from its own content (border chrome included).
@@ -608,7 +608,7 @@ remembered output and emitted as a **diff** — a frame-open home anchor
 (`\e[1;1H`) plus cursor-move sequences touching only changed cells. An
 unchanged re-composite emits only that anchor: the sugar-cellbuffer
 `DiffEncoder` frames every encoded output with the same unconditional
-home-CUP open, so “nothing changed” is anchor-only, never zero bytes.
+home-CUP open, so "nothing changed" is anchor-only, never zero bytes.
 
 Direct session drivers get one extra cold-start rule: the first
 `RenderSession::diff()` call returns the empty string — the frame is
@@ -650,7 +650,7 @@ from. (These three figures are pinned live by `tests/ReadmeByteFigureTest.php`
 > returned. Scanning a delta finds zero zones, so every click reads as
 > "outside" and a dismissal-enabled modal self-closes from frame two.
 
-### Implementation notes
+### Implementation Notes
 
 Extended color operands saturate before any arithmetic runs: a `38;5;n`
 palette index is clamped to 0–255 and `38;2;r;g;b` components to 0–255
@@ -666,9 +666,9 @@ the one place render state LIVES. The rule is short: **the session rides
 in the model, not in the view.** Hold exactly one `Veil` in program
 state and return its `composite()` from `view()`/redraw each tick. The
 fresh-`Veil::new()`-per-frame habit that keeps demo snippets honest is a
-bandwidth trade in a redraw loop — every frame primes full, correct but
-paying the whole undimmed frame cost each tick. The live consumers
-show both sides: candy-code composites overlays through three files —
+bandwidth trade in a redraw loop — every frame primes a full emit:
+correct, but it pays the whole undimmed frame's cost each tick. The live
+consumers show both sides: candy-code composites overlays through three files —
 `src/Renderer.php` and `src/Tui/Renderer.php` paint modal frames, and
 `src/Tui/Components/AgentDashboardPane.php` renders through `Veil`;
 `src/Chat.php` names the same `Veil` slot the palette uses only as a
@@ -770,11 +770,11 @@ not host-owned is just as attacker-reachable as the payload — forged
 sentinels in the background mint real zones too — so sweep backdrop
 text through the same doors.
 
-## Zone markers and presentation
+## Zone Markers and Presentation
 
 `mark()` wraps content in `U+E000 id U+E001 … U+E000 /id U+E001`
 envelopes. These cost ZERO columns everywhere in the
-compositor — measurement, clipping, and anchoring all account them like
+compositor — measurement, clipping, and anchoring all treat them like
 escape sequences — but they are not invisible: the id characters are
 printable bytes, and a host that forwards a marked frame straight to a
 dumb pipe (or to a logger) sees the zone id as plain text between two
@@ -883,7 +883,7 @@ instance; the instance also carries a private render session (see
 | `withoutZoneMarkers(): self` | disable zone marker injection; `mark()`/`scan()` then degrade compatibly (no new zones emitted) |
 | `withReducedMotion(bool $reduced = true): self` | accessibility flag: `animate()` treats every progress as the settled end |
 | `composite(string $foreground, string $background, Position $vertical, Position $horizontal, int $xOffset = 0, int $yOffset = 0): string` | paint the overlay over the background (first call emits a full frame, later calls the cell diff) |
-| `animate(string $foreground, string $background, Position $vertical, Position $horizontal, float $progress, int $xOffset = 0, int $yOffset = 0): string` | paint one transition step — progress clamped to 0..1; `NAN` and `+INF` settle to the finished frame, `-INF` to the start |
+| `animate(string $foreground, string $background, Position $vertical, Position $horizontal, float $progress, int $xOffset = 0, int $yOffset = 0): string` | paint one transition step — progress clamped to 0.0–1.0; `NAN` and `+INF` settle to the finished frame, `-INF` to the start |
 | `coveredCells(string $foreground, string $background, Position $vertical, Position $horizontal, int $xOffset = 0, int $yOffset = 0): ?array` | the clipped rect the next `composite()` will paint, as `array{x, y, w, h}` with **0-based** `x`/`y` (add one per axis to meet the 1-based `hit()` space) — `null` when nothing lands on the canvas |
 | `overflowFor(string $foreground, string $background, Position $vertical, Position $horizontal, int $xOffset = 0, int $yOffset = 0): ?array` | the overhang the canvas will clip away, as `array{clippedLeft, clippedRight, clippedTop, clippedBottom}` — measure before rendering (empty background = `null`, no clipping) |
 | `applyBorderChrome(string $content): string` | wrap content in the border (unchanged when no border is set) |
@@ -1016,14 +1016,14 @@ Scale out).
 | `Slide::applyFrame(string $foreground, float $progress, Position $vertical, Position $horizontal): AnimationFrame` | the typed travel door: text plus the vertical/horizontal cell offsets for one step |
 | `Fade::opacity(float $progress): int` | the scrim percentage (0–100) at one step |
 
-## Shared foundations
+## Shared Foundations
 
 Built on the monorepo's cell model: sugar-cellbuffer `Buffer` powers the
 diff, sugar-mouse `Scanner`/`Mark` the hit-testing, sugar-spring
 `CubicBezier` the easing, sugar-style `Border`/`Style` the chrome, and
 sugar-core `Width` the terminal-column measurement.
 
-### Related packages
+### Related Packages
 
 For neighbouring jobs, the better tool often lives next door:
 `sugar-toast` owns transient self-expiring notices (a toast ends itself;
@@ -1072,6 +1072,6 @@ MIT — see [LICENSE](LICENSE).
 ## Credits
 
 Design antecedent: rmhubbert/bubbletea-overlay (Go). sugar-overlay's
-compositor semantics mirror that package's; it is its own codebase, and the
-two unmirrored branches are listed under
+compositor semantics mirror that package's semantics, but sugar-overlay is
+its own codebase, and the two unmirrored branches are listed under
 [Divergences from Upstream](#divergences-from-upstream).
