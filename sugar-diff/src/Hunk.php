@@ -20,6 +20,13 @@ namespace SugarCraft\Diff;
  *    after the closing `@@`, which {@see \SugarCraft\Diff\Reader\UnifiedScan}
  *    does).
  *
+ * Ctor honesty (sugar-diff-035): the declared counts must agree with the
+ * rows carried — `oldLines` with the Equal+Delete rows, `newLines` with the
+ * Equal+Insert rows — so {@see header()} can never print lying counts over
+ * whatever rows a hand-built hunk was handed; a contradiction is refused at
+ * construction. The change-row totals ({@see removedCount()}/
+ * {@see addedCount()}) always derive from the rows, never from the anchors.
+ *
  * This replaced the ported candy-code shape (zero sides anchored at 0, counts
  * always printed) from `BuildsUnifiedDiff::buildHunks()`; the group-window walk
  * itself still mirrors it.
@@ -31,22 +38,49 @@ final class Hunk
 
     public readonly int $addedTotal;
 
-    /** @param list<Line> $lines */
+    /**
+     * @param list<Line> $lines rows the hunk carries
+     *
+     * @throws \InvalidArgumentException when the declared anchor counts
+     *         contradict the rows — a header that would lie about its body.
+     */
     public function __construct(
         public readonly int $oldStart,
         public readonly int $oldLines,
         public readonly int $newStart,
         public readonly int $newLines,
+        /**
+         * @internal Dual row surface of {@see self::lines()} — the method is
+         * canonical. The property stays public only because retiring it is a
+         * BC break, and it retires solely by the OG-3/SD-20 owner ruling the
+         * README references (sugar-diff-035, marked 2026-12-20); new callers
+         * take lines().
+         *
+         * @var list<Line>
+         */
         public readonly array $lines,
     ) {
         $removed = 0;
         $added = 0;
+        $oldSide = 0;
+        $newSide = 0;
         foreach ($lines as $line) {
-            if ($line->kind === LineKind::Delete) {
+            if ($line->kind === LineKind::Equal) {
+                $oldSide++;
+                $newSide++;
+            } elseif ($line->kind === LineKind::Delete) {
                 $removed++;
+                $oldSide++;
             } elseif ($line->kind === LineKind::Insert) {
                 $added++;
+                $newSide++;
             }
+        }
+        if ($oldSide !== $oldLines || $newSide !== $newLines) {
+            throw new \InvalidArgumentException(
+                "Hunk anchors contradict its rows: declared oldLines={$oldLines} and newLines={$newLines}, "
+                . "but the rows carry {$oldSide} old-side (Equal+Delete) and {$newSide} new-side (Equal+Insert) rows"
+            );
         }
         $this->removedTotal = $removed;
         $this->addedTotal = $added;
