@@ -562,7 +562,9 @@ final class Logger
      * Child logger carrying $prefix on every line.
      *
      * The only spelling for this option: the in-place setPrefix() twin was
-     * removed (SL-API-1, 2026-12-10, owner answer I). Where the setter
+     * removed (SL-API-1, 2026-12-10, owner answer I — the ruling retired
+     * five setters, not every in-place twin: setStyles() and setRotation()
+     * survived it). Where the setter
      * accepted null to clear, this wither takes the prefix string; the no-
      * prefix state is the constructor's (`prefix:` named arg), and to drop a
      * prefix mid-flight you install a prefixless child built from the same
@@ -607,7 +609,9 @@ final class Logger
      * Child logger rendering its text line in $partsOrder.
      *
      * The only spelling for this option: the in-place setPartsOrder() twin
-     * was removed (SL-API-1, 2026-12-10, owner answer I). A live
+     * was removed (SL-API-1, 2026-12-10, owner answer I — the ruling
+     * retired five setters, not every in-place twin: setStyles() and
+     * setRotation() survived it). A live
      * TextFormatter is rewired through its immutable wither, exactly as the
      * retired setter did; other formatter types carry no parts order.
      */
@@ -681,8 +685,10 @@ final class Logger
      *
      * The only spelling for this option: the in-place setTimeFormat() twin
      * was removed (SL-API-1, 2026-12-10, owner answer I — one spelling per
-     * option). null reverts to the active formatter's default. A live
-     * TextFormatter is re-seeded through its immutable wither, so its class
+     * option for the five knobs that ruling retired; setStyles() and
+     * setRotation() survived it). null reverts to the active formatter's
+     * default. A live TextFormatter is re-seeded through its immutable
+     * wither, so its class
      * and every other formatter option survive; Json/Logfmt resolve their
      * format at construction and keep it. The Logger-side value is retained
      * either way and flows into any TextFormatter adopted later through the
@@ -703,7 +709,9 @@ final class Logger
      * stream, if any, is kept).
      *
      * The only spelling for this option: the in-place setOutput() twin was
-     * removed (SL-API-1, 2026-12-10, owner answer I).
+     * removed (SL-API-1, 2026-12-10, owner answer I — the ruling retired
+     * five setters, not every in-place twin: setStyles() and setRotation()
+     * survived it).
      *
      * @param resource|string $stream A stream resource or a file path (opened append-mode).
      * @throws \InvalidArgumentException If $stream is not a resource.
@@ -718,7 +726,9 @@ final class Logger
      * Create a child logger routing severe records to a second stream.
      *
      * The only spelling for this option: the in-place setErrorStream() twin
-     * was removed (SL-API-1, 2026-12-10, owner answer I).
+     * was removed (SL-API-1, 2026-12-10, owner answer I — the ruling
+     * retired five setters, not every in-place twin: setStyles() and
+     * setRotation() survived it).
      *
      * Records whose level is at or above $errorStreamAt go to this stream
      * instead of the main one; pass null to disable routing again.
@@ -859,7 +869,19 @@ final class Logger
         return $child;
     }
 
-    /** Install a rotation policy in-place. {@see withRotation()} for the semantics. */
+    /**
+     * Install a rotation policy in place. {@see withRotation()} is the clone
+     * form and carries the semantics.
+     *
+     * Dated exemption [sugar-log-007, 2026-12-20]: this in-place twin survives
+     * the SL-API-1 ruling (2026-12-10, owner answer I). That ruling retired the
+     * five clone-pairable setters — setPrefix, setPartsOrder, setTimeFormat,
+     * setOutput, setErrorStream — and never touched rotation; the library docs
+     * have listed setRotation() among the surviving process knobs since it
+     * landed. The in-place form is how a policy is installed on a logger
+     * already shared by reference — the same use that keeps
+     * {@see setStyles()} alive.
+     */
     public function setRotation(Rotator $rotation): void
     {
         $this->rotation = $rotation;

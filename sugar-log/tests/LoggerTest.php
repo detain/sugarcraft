@@ -892,6 +892,18 @@ final class LoggerTest extends TestCase
         }
     }
 
+    /**
+     * [sugar-log-007] The dated exemption keeps setRotation() alive beside its
+     * withRotation() twin: SL-API-1 retired five setters and rotation was
+     * never among them. Both spellings stay on the shipped surface — the
+     * README table and the Logger docblocks promise them.
+     */
+    public function testRotationKeepsBothSpellingsUnderItsDatedExemption(): void
+    {
+        $this->assertTrue(\method_exists(Logger::class, 'withRotation'));
+        $this->assertTrue(\method_exists(Logger::class, 'setRotation'));
+    }
+
     // -------------------------------------------------------------------------
     // printf - bypasses level filter
     // -------------------------------------------------------------------------

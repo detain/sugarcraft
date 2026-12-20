@@ -198,13 +198,16 @@ validation.
 | Timestamps | — | `setReportTimestamp(bool)` |
 | Caller info | — | `setReportCaller(bool)` |
 | Styles | — | `setStyles(Styles)` |
+| Rotation | `withRotation(Rotator)` | `setRotation(Rotator)` |
 
 Most knobs have one spelling each, the clone form: there is no
 `setFormatter()` or `setMinLevel()`, and as of SL-API-1 (2026-12-10) the
 in-place `setPrefix()`, `setPartsOrder()`, `setOutput()`, `setErrorStream()`
 and `setTimeFormat()` twins are removed too. The remaining in-place setters —
 `setReportTimestamp()`, `setReportCaller()`, `setStyles()` and `setRotation()`
-— cover process-level reporting knobs that do not need a clone. To change a
+— cover process-level reporting knobs. Rotation is the one knob that keeps
+both spellings: `withRotation()` is its clone form, and `setRotation()`
+installs a policy on a logger already shared by reference. To change a
 clone-only option on a logger that is already shared, install the child — for
 the facade, `Log::setLogger(Log::logger()->withMinLevel(Level::Debug))`.
 
@@ -474,6 +477,10 @@ $log = Logger::new(
     rotation: Rotator::new(1024 * 1024, keep: 3),
 );
 ```
+
+The policy can also be installed after construction: `withRotation($rotator)`
+returns a child carrying it, and `setRotation($rotator)` installs it in place —
+the spelling to use on a logger already shared by reference.
 
 The bound is checked before each record is written: a file at or past
 `maxBytes` is rotated first, so the finished generation may overshoot the

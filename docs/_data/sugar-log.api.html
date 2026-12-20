@@ -241,7 +241,7 @@
 <tr><td><code>output(): mixed</code></td><td>Main output stream (mixed: resource or sink accepted by the ctor). Errors at/above the withErrorStream() threshold go to that secondary stream instead; this accessor returns the primary one.</td></tr>
 <tr><td><code>rotation(): ?Rotator</code></td><td>The rotation policy in force, or null when this logger never rotates.</td></tr>
 <tr><td><code>withRotation(Rotator $rotation): self</code></td><td>Create a child logger carrying a rotation policy (SL-ROT-1).</td></tr>
-<tr><td><code>setRotation(Rotator $rotation): void</code></td><td>Install a rotation policy in-place. withRotation() for the semantics.</td></tr>
+<tr><td><code>setRotation(Rotator $rotation): void</code></td><td>Install a rotation policy in place. withRotation() is the clone form and carries the semantics.</td></tr>
 <tr><td><code>setStyles(Styles $styles): void</code></td><td>Restyle this logger in place. The process-knob spelling: it repaints a logger already handed out by reference, and is how the shared singleton (Styles::shared()) is ridden — see styles() for the snapshot contract. withStyles() is the clone form.</td></tr>
 </tbody>
 </table>
