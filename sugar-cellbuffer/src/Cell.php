@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace SugarCraft\CellBuffer;
 
 use SugarCraft\CellBuffer\Support\SerializedPayload;
+use SugarCraft\Core\Util\Ansi;
 use SugarCraft\Core\Util\Width;
 
 /**
@@ -46,6 +47,12 @@ use SugarCraft\Core\Util\Width;
  * bytes riding a measuring base (e.g. "\x1b[0mA" at width 1) still pass
  * through verbatim, while a rune that measures zero columns (a lone C0
  * or DEL byte) can no longer satisfy any legal width.
+ *
+ * The duty now has an executable in-library form: {@see self::swept()}
+ * and its intent-named twin {@see self::fromUntrusted()} apply the C0/DEL
+ * (+ optional C1) sweep and hand back a constructed Cell. The constructor
+ * stays verbatim pass-through by design; the seam is the opt-in door for
+ * untrusted text (sugar-cellbuffer-007).
  *
  * Cell is a readonly value object: derive copies through the withers —
  * {@see self::withRune()}, {@see self::withStyle()}, {@see self::withLink()}
@@ -225,6 +232,84 @@ final class Cell implements \JsonSerializable
     public static function blank(): self
     {
         return self::$blank ??= new self(' ', null, null, 1);
+    }
+
+    /**
+     * Boundary factory: a Cell whose rune has been swept of the control
+     * bytes the CONTROL-BYTE CONTRACT above puts on the caller
+     * (sugar-cellbuffer-007 — the executable form of that duty).
+     *
+     * The sweep has three legs:
+     *  1. {@see Ansi::strip()} — drops WHOLE escape sequences in both the
+     *     7-bit (ESC-introduced CSI/OSC/DCS/APC) and the 8-bit (raw C1
+     *     introducer) spellings, so bytes that "belong to the parser"
+     *     leave no inert residue behind;
+     *  2. the documented C0/DEL set (\x00-\x1f, \x7f) — every control byte
+     *     that remains, INCLUDING TAB/LF/CR. This is the cell-boundary
+     *     precedent {@see Buffer::fromStyledText()} already applies (it
+     *     skips every stray C0/DEL byte), and a Cell is one grid
+     *     position: TAB/LF/CR there are cursor motion, not text. The leg
+     *     is therefore stricter than {@see \SugarCraft\Core\Util\Sanitize::untrusted()},
+     *     which keeps those three for whole-stream payloads; on every
+     *     other C0-class byte the two agree byte-for-byte;
+     *  3. the well-formed UTF-8 spelling of C1 (\xC2\x80-\xC2\x9F) —
+     *     optional, ON by default. A terminal decodes it to U+0080-U+009F
+     *     and executes it (U+009B is CSI), so untrusted text bound for the
+     *     wire keeps the leg on; a caller whose sink is not a terminal may
+     *     pass `sweepC1: false`. The lone raw 8-bit spelling needs no
+     *     opt: leg 1 already treats it as a live introducer.
+     *
+     * Width is measured from the SWEPT rune unless the caller declares
+     * one; a declared width re-fires the total rune-vs-width contract
+     * against the swept bytes exactly as `new` would. A rune that sweeps
+     * away entirely yields a width-0 continuation cell — the honest
+     * "nothing to display" identity — while a rune that sweeps to
+     * zero-measuring non-empty residue (a bare combining mark) is refused
+     * by that contract: the seam mints no illegal pairing.
+     *
+     * The constructor's verbatim pass-through is deliberately untouched
+     * (span-fill border runes and chart label compositors rely on it);
+     * this is an opt-in door, not a new default.
+     */
+    public static function swept(
+        string $rune,
+        ?Style $style = null,
+        ?Hyperlink $link = null,
+        ?int $width = null,
+        bool $sweepC1 = true,
+    ): self {
+        $swept = Ansi::strip($rune);
+        // Byte-oriented on purpose (no /u flag), like Sanitize::untrusted():
+        // a /u pattern FAILS on invalid UTF-8 and the fallback would let
+        // every control byte through — fail-closed beats fallback-to-hostile.
+        $swept = preg_replace('/[\x00-\x1F\x7F]/', '', $swept) ?? '';
+        if ($sweepC1) {
+            $swept = preg_replace('/\xC2[\x80-\x9F]/', '', $swept) ?? '';
+        }
+
+        // Ride new() so the swept-to-blank shape coalesces onto the shared
+        // instance like every other factory path (CB-35 allocation law).
+        return self::new(
+            rune: $swept,
+            style: $style,
+            link: $link,
+            width: $width ?? Width::of($swept),
+        );
+    }
+
+    /**
+     * Intent-named twin of {@see self::swept()} — "this rune came from
+     * outside the trust boundary" (model output, file contents, remote
+     * input). Same sweep, same signature, one behaviour.
+     */
+    public static function fromUntrusted(
+        string $rune,
+        ?Style $style = null,
+        ?Hyperlink $link = null,
+        ?int $width = null,
+        bool $sweepC1 = true,
+    ): self {
+        return self::swept($rune, $style, $link, $width, $sweepC1);
     }
 
     /**
