@@ -41,6 +41,23 @@ final class Renderer
     private const ENVIRONMENT_MEMO_CAP = 32;
 
     /**
+     * The environment variables the detection ladder actually reads —
+     * sugar-core's `ColorProfile::defaultEnv()` roster; the
+     * sugar-colorprofile chain consults a subset of these names.
+     *
+     * Dated guard (2026-12-20, st-S11): this roster only gates the fast
+     * path below, never the memo key — a value outside it cannot change
+     * the detect() answer. If core widens its roster, widen this one in
+     * lockstep.
+     */
+    private const DETECTED_ENV_VARS = [
+        'NO_COLOR', 'CLICOLOR', 'CLICOLOR_FORCE', 'FORCE_COLOR',
+        'TERM', 'COLORTERM', 'TERM_PROGRAM',
+        'WT_SESSION', 'TMUX', 'STY', 'GOOGLE_CLOUD_SHELL',
+        'CI', 'GITHUB_ACTIONS', 'GITLAB_CI', 'BUILDKITE',
+    ];
+
+    /**
      * Per-process memo of {@see fromEnvironment()} detections keyed by the
      * ambient environment fingerprint (finding 063: every construction re-ran
      * the detection ladder — twelve getenv() reads plus the chain walk — for
@@ -60,6 +77,30 @@ final class Renderer
      * @var array<string, self>
      */
     private static array $environmentMemo = [];
+
+    /**
+     * Single-slot fast path ahead of the full fingerprint (finding 007,
+     * st-S11: the memo saved the detection ladder but not the
+     * `md5(serialize(ksort($_ENV + getenv())))` walk itself, which every
+     * call paid before the lookup). When the env KEY-SET md5 is
+     * byte-identical to the last call AND the values of
+     * {@see self::DETECTED_ENV_VARS} are unchanged, the previous full
+     * fingerprint is reused and the memo lookup proceeds on it — zero
+     * serialize/ksort on the hit path. A change confined to unrostered
+     * values cannot flip the detect() answer, so reusing the fingerprint
+     * for it is the same answer the recompute would have produced; the
+     * full hash stays the memo key and is still recomputed on every miss,
+     * keeping the superset-key anti-staleness guarantee above.
+     *
+     * Cleared with the memo by {@see resetEnvironmentMemoForTesting()}.
+     */
+    private static ?string $fastKeySetHash = null;
+
+    /** @var array<string, string|false>|null touched values behind {@see self::$fastKeySetHash} */
+    private static ?array $fastTouchedValues = null;
+
+    /** @var string|null full fingerprint computed when the fast slot was last filled */
+    private static ?string $fastFingerprint = null;
 
     private function __construct(
         public readonly ColorProfile $colorProfile,
@@ -108,6 +149,9 @@ final class Renderer
     public static function resetEnvironmentMemoForTesting(): void
     {
         self::$environmentMemo = [];
+        self::$fastKeySetHash = null;
+        self::$fastTouchedValues = null;
+        self::$fastFingerprint = null;
     }
 
     /**
@@ -115,14 +159,52 @@ final class Renderer
      * would read it: the merged `$_ENV` + `getenv()` map that sugar-core's
      * roster gate and sugar-colorprofile's chain both resolve against,
      * key-sorted so the memo never splits on map ordering.
+     *
+     * The single-slot fast path ({@see self::$fastKeySetHash}) answers from
+     * the previous call when the key-set md5 and the touched values both
+     * match; only a miss pays the sorted full-map serialize below.
      */
     private static function environmentFingerprint(): string
     {
         /** @var array<string, string> $env */
         $env = array_merge($_ENV, getenv() ?: []);
-        ksort($env);
+        $keyNames = array_keys($env);
+        sort($keyNames);
+        $keySetHash = md5(implode("\0", $keyNames));
+        $touched = self::touchedValues();
 
-        return md5(serialize($env));
+        if (
+            self::$fastFingerprint !== null
+            && $keySetHash === self::$fastKeySetHash
+            && $touched === self::$fastTouchedValues
+        ) {
+            return self::$fastFingerprint;
+        }
+
+        ksort($env);
+        $fingerprint = md5(serialize($env));
+        self::$fastKeySetHash = $keySetHash;
+        self::$fastTouchedValues = $touched;
+        self::$fastFingerprint = $fingerprint;
+
+        return $fingerprint;
+    }
+
+    /**
+     * Current values of the variables the detection ladder reads, for the
+     * fast path's cheap touched check. `getenv()` mirrors core's
+     * `defaultEnv()` read exactly (string value or false when unset).
+     *
+     * @return array<string, string|false>
+     */
+    private static function touchedValues(): array
+    {
+        $touched = [];
+        foreach (self::DETECTED_ENV_VARS as $name) {
+            $touched[$name] = getenv($name);
+        }
+
+        return $touched;
     }
 
     /** Override the color profile (downsamples colours when rendering). */

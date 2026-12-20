@@ -122,6 +122,55 @@ final class RendererTest extends TestCase
     }
 
     /**
+     * st-S11 shape pin for the single-slot fast path ahead of the full-env
+     * fingerprint. An untouched-value change — a variable off the
+     * ColorProfile::defaultEnv() roster whose KEY survives both calls —
+     * leaves the key-set md5 and the touched values byte-identical, so the
+     * previous fingerprint+memo result is reused with zero serialize/ksort.
+     * Before the fast path the same change minted a fresh fingerprint and a
+     * second memo slot, i.e. a different instance; that is why the
+     * assertSame below pins the shape and not a microsecond budget.
+     */
+    public function testFromEnvironmentFastPathReusesFingerprintAcrossUntouchedChange(): void
+    {
+        $name = 'ZZ_SUGAR_STYLE_FASTPATH';
+        $original = getenv($name);
+        $term = getenv('TERM');
+        Renderer::resetEnvironmentMemoForTesting();
+        putenv("{$name}=one");
+
+        try {
+            $a = Renderer::fromEnvironment();
+            // Unmutated env: consecutive returns are the identical object.
+            $this->assertSame($a, Renderer::fromEnvironment());
+
+            // Key set unchanged, touched values unchanged → fast-path hit:
+            // still the identical memoised Renderer.
+            putenv("{$name}=two");
+            $this->assertSame($a, Renderer::fromEnvironment());
+
+            // A touched-variable flip still re-detects into its own slot
+            // (the anti-staleness law is unchanged by the fast path).
+            putenv('TERM=zz-nostalgic-terminal');
+            $b = Renderer::fromEnvironment();
+            $this->assertNotSame($a, $b);
+            $this->assertSame(ColorProfile::detect(), $b->colorProfile);
+        } finally {
+            if ($term === false) {
+                putenv('TERM');
+            } else {
+                putenv("TERM={$term}");
+            }
+            if ($original === false) {
+                putenv($name);
+            } else {
+                putenv("{$name}={$original}");
+            }
+            Renderer::resetEnvironmentMemoForTesting();
+        }
+    }
+
+    /**
      * Regression. fromEnvironment() used ColorProfile::detect(), which answers
      * TERM=dumb as Ascii on a terminal, so bold and the other attributes reached
      * a dumb terminal as raw SGR. It must take the dumb-terminal veto and answer
