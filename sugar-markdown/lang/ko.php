@@ -28,6 +28,7 @@ return [
     'blockstack.pop_empty' => '블록 스택이 비어 있습니다',
     'theme.mapper_not_style' => 'Theme::mapStyles()는 매퍼가 Style을 반환해야 합니다. 받은 타입: {type}',
     'theme.with_slot_not_style' => 'Theme::with(): "{slot}"은(는) Style 슬롯이 아닙니다. 유효한 슬롯: {slots}',
+    'theme.marker_format_invalid' => 'Theme::orderedListMarkerFormat "{format}"은(는) 정수 하나에 쓸 수 있는 sprintf 형식이 아닙니다: {error}',
     'fold.marker' => '▸ 접힘',
     'glamour.value_too_large' => 'theme {key}이(가) 최대값 {limit}을(를) 초과합니다',
 ];

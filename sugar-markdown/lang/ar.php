@@ -28,6 +28,7 @@ return [
     'blockstack.pop_empty' => 'مكدّس الكتل فارغ',
     'theme.mapper_not_style' => 'يتوقع Theme::mapStyles() أن تُرجع الدالة كائن Style، بل أرجعت {type}',
     'theme.with_slot_not_style' => 'Theme::with(): «{slot}» ليست خانة Style؛ الخانات الصالحة: {slots}',
+    'theme.marker_format_invalid' => 'Theme::orderedListMarkerFormat «{format}» ليست صيغة sprintf صالحة لعدد صحيح واحد: {error}',
     'fold.marker' => '▸ مطوي',
     'glamour.value_too_large' => 'تتجاوز السمة {key} الحد الأقصى {limit}',
 ];

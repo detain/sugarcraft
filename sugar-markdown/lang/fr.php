@@ -28,6 +28,7 @@ return [
     'blockstack.pop_empty' => 'la pile de blocs est vide',
     'theme.mapper_not_style' => 'Theme::mapStyles() attend que le mapper retourne un Style, reçu : {type}',
     'theme.with_slot_not_style' => 'Theme::with(): « {slot} » n\'est pas un emplacement Style ; emplacements valides : {slots}',
+    'theme.marker_format_invalid' => 'Theme::orderedListMarkerFormat « {format} » n\'est pas un format sprintf utilisable pour un entier : {error}',
     'fold.marker' => '▸ replié',
     'glamour.value_too_large' => 'le thème {key} dépasse le maximum de {limit}',
 ];

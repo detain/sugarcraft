@@ -28,6 +28,7 @@ return [
     'blockstack.pop_empty' => '块栈为空',
     'theme.mapper_not_style' => 'Theme::mapStyles() 期望映射器返回 Style，实际收到 {type}',
     'theme.with_slot_not_style' => 'Theme::with(): "{slot}" 不是 Style 槽位；有效槽位: {slots}',
+    'theme.marker_format_invalid' => 'Theme::orderedListMarkerFormat "{format}" 不是可用于单个整数的 sprintf 格式：{error}',
     'fold.marker' => '▸ 已折叠',
     'glamour.value_too_large' => '主题 {key} 超出上限 {limit}',
 ];

@@ -28,6 +28,7 @@ return [
     'blockstack.pop_empty' => 'zásobník bloků je prázdný',
     'theme.mapper_not_style' => 'Theme::mapStyles() očekává, že mapper vrátí Style, obdrželi jsme {type}',
     'theme.with_slot_not_style' => 'Theme::with(): „{slot}“ není pole Style; platná pole: {slots}',
+    'theme.marker_format_invalid' => 'Theme::orderedListMarkerFormat „{format}“ není použitelný formát sprintf pro jedno celé číslo: {error}',
     'fold.marker' => '▸ sbaleno',
     'glamour.value_too_large' => 'theme {key} překračuje maximum {limit}',
 ];

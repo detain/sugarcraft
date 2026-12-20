@@ -42,6 +42,29 @@ final class Theme
     }
 
     /**
+     * Fail-fast on an ordered-list marker format whose sprintf would throw
+     * mid-render. The renderer draws every ordered marker with exactly one
+     * argument — `sprintf($format, $n)` — so a format asking for a second
+     * one (`'%d.%d'`), a positional (`'%2$s'`) or an unknown specifier
+     * (`'%q'`) is a broken theme the caller only meets at the first list,
+     * after half the document has already been emitted. Probing it once
+     * here moves the refusal to the door that built the theme. A
+     * `'%s'`-only format is deliberately legal: it stringifies the number,
+     * which is what an ASCII-fied marker wants, and the probe passes it.
+     */
+    private static function requireUsableMarkerFormat(string $format): void
+    {
+        try {
+            \sprintf($format, 1);
+        } catch (\Throwable $e) {
+            throw new \InvalidArgumentException(Lang::t('theme.marker_format_invalid', [
+                'format' => $format,
+                'error'  => $e->getMessage(),
+            ]));
+        }
+    }
+
+    /**
      * Whether $theme is one of the memoised stock instances (identity, not
      * value equality — a custom theme that happens to match a stock theme's
      * bytes deliberately stays outside the render-bundle cache).
@@ -84,6 +107,23 @@ final class Theme
      * Saturating-bounded at {@see self::MAX_DOCUMENT_DECORATION}.
      */
     public readonly int $documentIndent;
+
+    /**
+     * Indentation cells per list nesting level. Mirrors charmbracelet/glamour's
+     * per-list `LevelIndent`. Default 0 means "use bullet width
+     * + 1" (the prior behaviour); set explicitly to a positive
+     * value to override (glamour stock dark / light themes use 4).
+     * Saturating-bounded at {@see self::MAX_DOCUMENT_DECORATION}.
+     */
+    public readonly int $listLevelIndent;
+
+    /**
+     * Cells the thematic-break glyph repeats across. Default 40.
+     * Saturating-bounded at {@see self::MAX_DOCUMENT_DECORATION}: the rule
+     * is one `str_repeat` of the glyph, so an unbounded ask is exactly the
+     * memory death this ceiling exists to prevent.
+     */
+    public readonly int $horizontalRuleLength;
 
     public function __construct(
         ?Style $heading1 = null,
@@ -128,13 +168,7 @@ final class Theme
         // the decoration ceiling — see MAX_DOCUMENT_DECORATION) ----
         int $documentMargin = 0,
         int $documentIndent = 0,
-        /**
-         * Indentation cells per list nesting level. Mirrors charmbracelet/glamour's
-         * per-list `LevelIndent`. Default 0 means "use bullet width
-         * + 1" (the prior behaviour); set explicitly to a positive
-         * value to override (glamour stock dark / light themes use 4).
-         */
-        public readonly int $listLevelIndent = 0,
+        int $listLevelIndent = 0,
         /** Glyph rendered for a checked task list item (`[x]`). Drawn
          *  even by `plain()`/`notty()`; settable for pure-ASCII output
          *  (see README ## Accessibility). */
@@ -143,8 +177,7 @@ final class Theme
         public readonly string $taskUntickedGlyph = '☐',
         /** Glyph repeated to draw a thematic break / horizontal rule. Plain()-surviving like the task glyphs. */
         public readonly string $horizontalRuleGlyph = '─',
-        /** Cells the thematic-break glyph repeats across. Default 40. */
-        public readonly int $horizontalRuleLength = 40,
+        int $horizontalRuleLength = 40,
 
         // ---- table substyles ----
         /**
@@ -213,6 +246,9 @@ final class Theme
          * `printf` format used for ordered-list markers. Receives the
          * 1-based item number. Default `'%d.'`. Mirrors charmbracelet/glamour's
          * upstream `Format` field (only the integer-format slice).
+         * Validated at construction: a format the renderer's
+         * `sprintf($format, $n)` would throw on is refused there
+         * ({@see self::requireUsableMarkerFormat()}).
          */
         public readonly string $orderedListMarkerFormat = '%d.',
 
@@ -267,6 +303,9 @@ final class Theme
         $this->rule       = $rule       ?? $noop;
         $this->documentMargin = self::boundedDecoration($documentMargin);
         $this->documentIndent = self::boundedDecoration($documentIndent);
+        $this->listLevelIndent = self::boundedDecoration($listLevelIndent);
+        $this->horizontalRuleLength = self::boundedDecoration($horizontalRuleLength);
+        self::requireUsableMarkerFormat($this->orderedListMarkerFormat);
     }
 
     /** Default ANSI theme: bright accents on each heading, coloured code, etc.

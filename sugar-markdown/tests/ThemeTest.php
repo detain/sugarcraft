@@ -526,6 +526,86 @@ final class ThemeTest extends TestCase
         $moved = (new Theme(documentIndent: 999_999))->with('bold', Style::new()->bold());
         self::assertSame(Theme::MAX_DOCUMENT_DECORATION, $moved->documentIndent);
     }
+
+    public function testRuleAndListDecorationSaturateLikeTheMargins(): void
+    {
+        // The same belt covers the two decoration integers the renderer
+        // feeds straight into str_repeat — the thematic-break glyph run and
+        // the list continuation indent — not only the document margins.
+        $theme = new Theme(horizontalRuleLength: PHP_INT_MAX, listLevelIndent: -5);
+        self::assertSame(Theme::MAX_DOCUMENT_DECORATION, $theme->horizontalRuleLength);
+        self::assertSame(0, $theme->listLevelIndent);
+
+        // At the cap the value is untouched, and an ordinary ask rides
+        // through verbatim: the belt saturates, it never trims a real theme
+        // (glamour stock themes sit at 4, the default rule at 40).
+        $edge = new Theme(
+            horizontalRuleLength: Theme::MAX_DOCUMENT_DECORATION,
+            listLevelIndent: 4,
+        );
+        self::assertSame(Theme::MAX_DOCUMENT_DECORATION, $edge->horizontalRuleLength);
+        self::assertSame(4, $edge->listLevelIndent);
+
+        // with() reconstructs through the constructor, so both legs of the
+        // widened belt survive every slot edit path.
+        $moved = (new Theme(listLevelIndent: 999_999))->with('bold', Style::new()->bold());
+        self::assertSame(Theme::MAX_DOCUMENT_DECORATION, $moved->listLevelIndent);
+        $movedRule = (new Theme(horizontalRuleLength: -5))->with('bold', Style::new()->bold());
+        self::assertSame(0, $movedRule->horizontalRuleLength);
+    }
+
+    public function testSaturatedDecorationBoundsTheRenderStrRepeatAsk(): void
+    {
+        // Byte-level proof the ceiling reaches the two str_repeat sites: the
+        // rule draws exactly the cap's worth of glyphs (three bytes each, so
+        // 768 bytes of output where the unbounded ask was 2^63), and a
+        // nested list indents by at most the cap.
+        $rule = (new Renderer(new Theme(horizontalRuleLength: PHP_INT_MAX)))->render('---');
+        self::assertSame(
+            Theme::MAX_DOCUMENT_DECORATION,
+            substr_count($rule, Theme::plain()->horizontalRuleGlyph),
+        );
+
+        $nested = (new Renderer(new Theme(listLevelIndent: PHP_INT_MAX)))->render("- a\n  - b\n");
+        $longest = 0;
+        foreach (explode("\n", $nested) as $line) {
+            $longest = max($longest, \strlen($line) - \strlen(ltrim($line, ' ')));
+        }
+        self::assertSame(Theme::MAX_DOCUMENT_DECORATION, $longest);
+    }
+
+    public function testMarkerFormatRefusedAtConstruction(): void
+    {
+        // The renderer draws every ordered marker with sprintf($format, $n)
+        // — ONE argument — so a format asking for a second one, naming a
+        // positional argument that is never passed, or using a specifier PHP
+        // does not know threw mid-render, after half the document had
+        // already been emitted. The constructor meets it instead.
+        foreach (['%d.%d', '%s%s', '%2$s', '%5$d', '%q'] as $format) {
+            try {
+                new Theme(orderedListMarkerFormat: $format);
+                self::fail(sprintf('ctor accepted %s, whose sprintf(…, 1) throws', $format));
+            } catch (\InvalidArgumentException $e) {
+                self::assertStringContainsString($format, $e->getMessage());
+            }
+        }
+    }
+
+    public function testMarkerFormatAcceptsEverySingleArgumentFormat(): void
+    {
+        // The probe must not over-reach. A '%s'-only format stringifies the
+        // number and is legal — that is the whole point of the pin — as are
+        // the plain '%d.', a bare '%d', a literal with no specifier at all
+        // and the empty format. The stock default keeps constructing, and
+        // the '%s' theme renders the numbers it was given.
+        foreach (['%d.', '%d', '%s', '%-d', 'item', ''] as $format) {
+            self::assertSame($format, (new Theme(orderedListMarkerFormat: $format))->orderedListMarkerFormat);
+        }
+
+        $out = (new Renderer(new Theme(orderedListMarkerFormat: '%s')))->render("1. x\n2. y\n");
+        self::assertStringContainsString('1 x', $out);
+        self::assertStringContainsString('2 y', $out);
+    }
 }
 
 /**

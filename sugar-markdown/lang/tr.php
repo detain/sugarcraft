@@ -28,6 +28,7 @@ return [
     'blockstack.pop_empty' => 'blok yığını boş',
     'theme.mapper_not_style' => 'Theme::mapStyles(), eşleyicinin bir Style döndürmesini bekliyor, alınan: {type}',
     'theme.with_slot_not_style' => 'Theme::with(): "{slot}" bir Style yuvası değil; geçerli yuvalar: {slots}',
+    'theme.marker_format_invalid' => 'Theme::orderedListMarkerFormat "{format}" tek bir tam sayı için kullanılabilir bir sprintf biçimi değil: {error}',
     'fold.marker' => '▸ daraltıldı',
     'glamour.value_too_large' => 'tema {key} en fazla {limit} değerini aşıyor',
 ];
