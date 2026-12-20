@@ -503,6 +503,14 @@ final class PrometheusFileBackend implements Backend
         $this->dirtyAsyncGauges[$key] = true;
     }
 
+    /**
+     * Declare TYPE/HELP for a family. Same-name re-describe follows the
+     * Registry::register() conflict rule — the backend holds the TYPE/HELP
+     * state, so the rule must be enforced here too (sugar-metrics-007):
+     * identical (type, help, labelKeys) is an idempotent no-op, anything
+     * else throws instead of silently re-pinning the first declaration for
+     * every Registry sharing this backend.
+     */
     public function describe(Descriptor $descriptor): void
     {
         $raw       = $descriptor->name;
@@ -537,6 +545,25 @@ final class PrometheusFileBackend implements Backend
                 'first'  => Util::displaySafe(self::describeRaw($emitted[0], $emitted[1])),
                 'second' => Util::displaySafe(self::describeRaw($raw, [])),
                 'folded' => Util::displaySafe($sanitized),
+            ]));
+        }
+        // sugar-metrics-007: the Registry conflict ledger is per-instance,
+        // so two sibling `new Registry($sameBackend)` each pass their own
+        // gate and land here in turn — without this mirror the second
+        // describe() silently re-pinned the first's TYPE/HELP for the whole
+        // family. An identical declaration stores equal bytes, so return
+        // before touching the ledger or the dirty flag (the Registry
+        // no-op's twin).
+        $declared = $this->descriptors[$sanitized] ?? null;
+        if ($declared !== null) {
+            if ($declared->type === $descriptor->type && $declared->help === $descriptor->help
+                && $declared->labelKeys === $descriptor->labelKeys) {
+                return;
+            }
+            throw new \RuntimeException(Lang::t('registry.register_conflict', [
+                'name'     => Util::displaySafe($descriptor->name),
+                'existing' => Util::displaySafe($declared->type . ': ' . $declared->help),
+                'incoming' => Util::displaySafe($descriptor->type . ': ' . $descriptor->help),
             ]));
         }
         $this->rawDescriptors[$sanitized] = $raw;

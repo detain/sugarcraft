@@ -6,6 +6,7 @@ namespace SugarCraft\Metrics\Tests\Backend;
 
 use SugarCraft\Metrics\Backend\PrometheusFileBackend;
 use SugarCraft\Metrics\Descriptor;
+use SugarCraft\Metrics\Registry;
 use SugarCraft\Metrics\Util;
 use PHPUnit\Framework\TestCase;
 
@@ -572,6 +573,75 @@ final class PrometheusFileBackendTest extends TestCase
         $this->assertStringContainsString('# HELP defined_but_unused Not yet observed', $content);
         $this->assertStringContainsString('# TYPE defined_but_unused gauge', $content);
         $this->assertStringNotContainsString('defined_but_unused 0', $content);
+    }
+
+    public function testSiblingRegistryReDescribeWithDifferentTypeThrowsNotOverwrites(): void
+    {
+        // sugar-metrics-007: Registry's conflict ledger is per-instance, so
+        // two `new Registry($sameBackend)` siblings each pass their own
+        // register() gate and the second describe() fell through to an
+        // unconditional overwrite — Registry B silently re-pinned Registry
+        // A's TYPE/HELP for the whole family. The rule now lives where the
+        // shared state lives.
+        $backend = new PrometheusFileBackend($this->path);
+        $a = new Registry($backend);
+        $b = new Registry($backend);
+        $a->register(new Descriptor('sibling_metric', 'owned by A', 'counter'));
+        $conflict = null;
+        try {
+            $b->register(new Descriptor('sibling_metric', 'owned by B', 'gauge'));
+        } catch (\RuntimeException $e) {
+            $conflict = $e;
+        }
+        self::assertNotNull($conflict, 'a sibling Registry must not silently overwrite TYPE/HELP');
+        self::assertStringContainsString('"sibling_metric" is already registered as counter: owned by A', $conflict->getMessage());
+        // A's declaration survived the refused write — the exposition still
+        // carries Registry A's bytes, not B's.
+        $this->assertStringContainsString("# HELP sibling_metric owned by A\n# TYPE sibling_metric counter\n", $backend->exposition());
+    }
+
+    public function testSiblingRegistryReDescribeWithDifferentHelpThrows(): void
+    {
+        // The other axis of the mirror: same type, different help is a
+        // different declaration and must refuse too.
+        $backend = new PrometheusFileBackend($this->path);
+        (new Registry($backend))->register(new Descriptor('helpy_total', 'first help', 'counter'));
+        $conflict = null;
+        try {
+            (new Registry($backend))->register(new Descriptor('helpy_total', 'second help', 'counter'));
+        } catch (\RuntimeException $e) {
+            $conflict = $e;
+        }
+        self::assertNotNull($conflict, 'different help across sibling Registries must refuse, not overwrite');
+        self::assertStringContainsString('cannot re-register as counter: second help', $conflict->getMessage());
+    }
+
+    public function testSiblingRegistryReDescribeWithDifferentLabelKeysThrows(): void
+    {
+        // The mirror is the FULL Registry rule (sugar-metrics-002 rode
+        // labelKeys too): same type and help, a changed label set is still
+        // a different declaration.
+        $backend = new PrometheusFileBackend($this->path);
+        (new Registry($backend))->register(new Descriptor('twinned', 'shared help', 'counter', ['route']));
+        $conflict = null;
+        try {
+            (new Registry($backend))->register(new Descriptor('twinned', 'shared help', 'counter', ['method']));
+        } catch (\RuntimeException $e) {
+            $conflict = $e;
+        }
+        self::assertNotNull($conflict, 'different labelKeys across sibling Registries must refuse, not overwrite');
+        self::assertStringContainsString('"twinned" is already registered', $conflict->getMessage());
+    }
+
+    public function testIdenticalReDescribeAcrossSiblingRegistriesIsAnIdempotentNoOp(): void
+    {
+        // The other polarity the acceptance pins: the identical declaration
+        // through a different Registry instance passes — no throw, and the
+        // exposition bytes are exactly what the first Registry declared.
+        $backend = new PrometheusFileBackend($this->path);
+        (new Registry($backend))->register(new Descriptor('twinned', 'shared help', 'counter', ['route']));
+        (new Registry($backend))->register(new Descriptor('twinned', 'shared help', 'counter', ['route']));
+        $this->assertStringContainsString("# HELP twinned shared help\n# TYPE twinned counter\n", $backend->exposition());
     }
 
     public function testDescriptorTypeContradictingCounterDataRefusedAtFlush(): void
