@@ -301,7 +301,7 @@ $cell = $board->cell(0, 0);                    // Cell|null, read-only</code></p
 <tr><td>Board</td><td>reveal(x, y, rand)</td><td>Reveals a cell and flood-fills zeros. Places mines on the first reveal.</td></tr>
 <tr><td>Board</td><td>cycleMarker(x, y) / chord(x, y)</td><td>Cycles a flag and question mark, or chords a satisfied number.</td></tr>
 <tr><td>Board</td><td>cell(x, y) / rows() / isWon() / flagCount()</td><td>Reads one cell, all rows, the win state and the flag count.</td></tr>
-<tr><td>Board</td><td>serialize() / unserialize(data)</td><td>Writes and reads the versioned save payload. The reader re-checks every field.</td></tr>
+<tr><td>Board</td><td>layoutString() / fromLayoutString(data)</td><td>Writes and reads the versioned save payload. The reader re-checks every field.</td></tr>
 <tr><td>Cell</td><td>withMine() / withAdjacent() / reveal() / cycleMarker()</td><td>Immutable transitions on one cell.</td></tr>
 <tr><td>Difficulty</td><td>width() / height() / mines() / fromDimensions(w, h, m)</td><td>The four presets, and the preset that matches a shape.</td></tr>
 <tr><td>CustomDifficulty</td><td>new() / fromInput(rows, cols, mines) / label() / labelShape()</td><td>Validated custom-board input with named errors.</td></tr>
@@ -322,7 +322,7 @@ $cell = $board->cell(0, 0);                    // Cell|null, read-only</code></p
 <table class="api-table">
 <thead><tr><th>Method</th><th>Summary</th></tr></thead>
 <tbody>
-<tr><td><code>static fromRows(int $width, int $height, int $mineCount, array $rows, bool $minesPlaced = false, bool $exploded = false, int $revealedCount = 0, int $flaggedCount = 0): self</code></td><td>Public direct-construction boundary: the grid census for callers that hand us a full $rows map. Fail fast on a misshapen grid: a 5×5-claim over 2×2 data would silently produce an un-winnable board (win threshold unreachable, reveals outside the real data no-op). unserialize() runs its own stricter wire pass and constructs directly; both honor the same promise.</td></tr>
+<tr><td><code>static fromRows(int $width, int $height, int $mineCount, array $rows, bool $minesPlaced = false, bool $exploded = false, int $revealedCount = 0, int $flaggedCount = 0): self</code></td><td>Public direct-construction boundary: the grid census for callers that hand us a full $rows map. Fail fast on a misshapen grid: a 5×5-claim over 2×2 data would silently produce an un-winnable board (win threshold unreachable, reveals outside the real data no-op). fromLayoutString() runs its own stricter wire pass and constructs directly; both honor the same promise.</td></tr>
 <tr><td><code>static blank(int $width, int $height, int $mineCount): self</code></td><td>Empty board — all cells unrevealed, no mines. The first reveal triggers mine placement, avoiding the clicked cell + its eight neighbors whenever the mine count leaves room (so the player gets a non-trivial flood-fill on click 1). A board dense enough that the exclusion would starve the placement falls back to keeping only the clicked cell mine-free — see placeMines(). That regime is unreachable through the CLI: the launcher caps mines at cells − 9.</td></tr>
 <tr><td><code>cell(int $x, int $y): ?Cell</code></td><td></td></tr>
 <tr><td><code>rows(): array</code></td><td></td></tr>
@@ -330,8 +330,8 @@ $cell = $board->cell(0, 0);                    // Cell|null, read-only</code></p
 <tr><td><code>cycleMarker(int $x, int $y): self</code></td><td></td></tr>
 <tr><td><code>isWon(): bool</code></td><td>True exactly when every non-mine cell has been revealed. O(1) via revealedCount.</td></tr>
 <tr><td><code>flagCount(): int</code></td><td>Number of flagged cells. O(1) via the incrementally-tracked counter.</td></tr>
-<tr><td><code>serialize(): string</code></td><td>Serialize the board to a string for save/load mid-game.</td></tr>
-<tr><td><code>static unserialize(string $data): self</code></td><td>Reconstruct a Board from a string produced by serialize().</td></tr>
+<tr><td><code>layoutString(): string</code></td><td>Produce the board&#039;s layout string for save/load mid-game.</td></tr>
+<tr><td><code>static fromLayoutString(string $data): self</code></td><td>Reconstruct a Board from a string produced by layoutString().</td></tr>
 <tr><td><code>chord(int $x, int $y): self</code></td><td>Chord click — reveal all unflagged neighbors of a &quot;satisfied&quot; number.</td></tr>
 </tbody>
 </table>

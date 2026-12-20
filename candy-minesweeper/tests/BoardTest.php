@@ -207,7 +207,7 @@ final class BoardTest extends TestCase
     public function testFlagCountSurvivesSerializeRoundTrip(): void
     {
         $b = Board::blank(5, 5, 3)->cycleMarker(0, 0)->cycleMarker(4, 4);
-        $restored = Board::unserialize($b->serialize());
+        $restored = Board::fromLayoutString($b->layoutString());
         $this->assertSame(2, $restored->flagCount());
         $this->assertSame(2, $restored->flaggedCount);
     }
@@ -414,21 +414,21 @@ final class BoardTest extends TestCase
 
     // ─── Board serialization ─────────────────────────────────────────────────────
 
-    public function testSerializeProducesString(): void
+    public function testLayoutStringProducesString(): void
     {
         $b = Board::blank(5, 5, 3);
-        $s = $b->serialize();
+        $s = $b->layoutString();
         $this->assertIsString($s);
         $this->assertNotEmpty($s);
     }
 
-    public function testUnserializeRoundTrips(): void
+    public function testFromLayoutStringRoundTrips(): void
     {
         $rand = static fn(int $max): int => 0;
         $original = Board::blank(5, 5, 3)->reveal(2, 2, $rand);
 
-        $serialized = $original->serialize();
-        $restored = Board::unserialize($serialized);
+        $serialized = $original->layoutString();
+        $restored = Board::fromLayoutString($serialized);
 
         $this->assertSame($original->width, $restored->width);
         $this->assertSame($original->height, $restored->height);
@@ -450,23 +450,23 @@ final class BoardTest extends TestCase
         }
     }
 
-    public function testUnserializeInvalidPayloadThrows(): void
+    public function testFromLayoutStringInvalidPayloadThrows(): void
     {
         $this->expectException(\InvalidArgumentException::class);
-        Board::unserialize('not valid json');
+        Board::fromLayoutString('not valid json');
     }
 
-    public function testUnserializePartialPayloadThrows(): void
+    public function testFromLayoutStringPartialPayloadThrows(): void
     {
         $this->expectException(\InvalidArgumentException::class);
-        Board::unserialize('{"w":5}');
+        Board::fromLayoutString('{"w":5}');
     }
 
-    public function testSerializeAfterFlagUnaffected(): void
+    public function testLayoutStringAfterFlagUnaffected(): void
     {
         $b = Board::blank(5, 5, 3)->cycleMarker(1, 1)->cycleMarker(2, 2);
-        $s = $b->serialize();
-        $r = Board::unserialize($s);
+        $s = $b->layoutString();
+        $r = Board::fromLayoutString($s);
         $this->assertTrue($r->cell(1, 1)->flagged);
         $this->assertTrue($r->cell(2, 2)->flagged);
     }
@@ -521,7 +521,7 @@ final class BoardTest extends TestCase
 
     // ─── Serialization hardening (Step 7) ─────────────────────────────────
 
-    public function testUnserializeRejectsShortRow(): void
+    public function testFromLayoutStringRejectsShortRow(): void
     {
         // Row 0 has only 2 cells instead of the declared width 3. The cells
         // ride the WIRE shape (positional [mine, revealed, flagged, adjacent]):
@@ -536,10 +536,10 @@ final class BoardTest extends TestCase
             ],
         ]);
         $this->expectException(\InvalidArgumentException::class);
-        Board::unserialize($payload);
+        Board::fromLayoutString($payload);
     }
 
-    public function testUnserializeRejectsWrongRowCount(): void
+    public function testFromLayoutStringRejectsWrongRowCount(): void
     {
         // Declares h=3 but only provides 2 rows — wire-shape cells, same
         // reason as the short-row refusal above.
@@ -552,23 +552,23 @@ final class BoardTest extends TestCase
             ],
         ]);
         $this->expectException(\InvalidArgumentException::class);
-        Board::unserialize($payload);
+        Board::fromLayoutString($payload);
     }
 
-    public function testUnserializeRecomputesRevealedCount(): void
+    public function testFromLayoutStringRecomputesRevealedCount(): void
     {
         // Serialize a board, then tamper the 'r' field to a wrong value.
         $rand = static fn(int $max): int => 0;
         $original = Board::blank(5, 5, 3)->reveal(2, 2, $rand);
         $this->assertFalse($original->isWon());  // baseline: not won
 
-        $serialized = $original->serialize();
+        $serialized = $original->layoutString();
         $decoded = json_decode($serialized, true);
         // Inflate revealedCount to try to force a false win.
         $decoded['r'] = 999;
         $tampered = json_encode($decoded);
 
-        $restored = Board::unserialize($tampered);
+        $restored = Board::fromLayoutString($tampered);
 
         // The tampered value must be ignored; revealedCount reflects actual cell state.
         $this->assertSame($original->revealedCount, $restored->revealedCount);
@@ -624,30 +624,30 @@ final class BoardTest extends TestCase
         $this->assertSame(3, $b->height);
     }
 
-    // ─── LOW: serialize version tag enforced on read ────────────────────────
+    // ─── LOW: layout-string version tag enforced on read ────────────────────────
 
-    public function testUnserializeRejectsForeignVersionTag(): void
+    public function testFromLayoutStringRejectsForeignVersionTag(): void
     {
-        $payload = json_decode(Board::blank(5, 5, 3)->serialize(), true);
+        $payload = json_decode(Board::blank(5, 5, 3)->layoutString(), true);
         $payload['v'] = 2;
         $this->expectException(\InvalidArgumentException::class);
         $this->expectExceptionMessage('Unsupported board serialization version');
-        Board::unserialize(json_encode($payload));
+        Board::fromLayoutString(json_encode($payload));
     }
 
-    public function testUnserializeRejectsMissingVersionTag(): void
+    public function testFromLayoutStringRejectsMissingVersionTag(): void
     {
-        $payload = json_decode(Board::blank(5, 5, 3)->serialize(), true);
+        $payload = json_decode(Board::blank(5, 5, 3)->layoutString(), true);
         unset($payload['v']);
         $this->expectException(\InvalidArgumentException::class);
         $this->expectExceptionMessage('Invalid board serialization');
-        Board::unserialize(json_encode($payload));
+        Board::fromLayoutString(json_encode($payload));
     }
 
-    public function testUnserializeStillAcceptsCurrentVersion(): void
+    public function testFromLayoutStringStillAcceptsCurrentVersion(): void
     {
         $b = Board::blank(5, 5, 3);
-        $r = Board::unserialize($b->serialize());
+        $r = Board::fromLayoutString($b->layoutString());
         $this->assertSame(5, $r->width);
         $this->assertSame(5, $r->height);
     }
@@ -686,7 +686,7 @@ final class BoardTest extends TestCase
         $this->assertGreaterThan(Board::MAX_SERIALIZED_BYTES, strlen($huge), 'sanity: the fixture is over budget');
         $this->expectException(\InvalidArgumentException::class);
         $this->expectExceptionMessage('exceeds the byte budget');
-        Board::unserialize($huge);
+        Board::fromLayoutString($huge);
     }
 
     public function testDensestHonestSaveRoundTripsInsideTheBudget(): void
@@ -695,9 +695,9 @@ final class BoardTest extends TestCase
         // this is the marker-free transcript's ceiling (msw-34's original
         // shape — every mine the ladder allows planted and hidden).
         $board = Board::blank(50, 50, 2499)->reveal(0, 0, static fn(int $max): int => 0);
-        $wire = $board->serialize();
+        $wire = $board->layoutString();
         $this->assertLessThanOrEqual(Board::MAX_SERIALIZED_BYTES, strlen($wire), 'the honest worst case must fit the budget');
-        $this->assertSame($wire, Board::unserialize($wire)->serialize());
+        $this->assertSame($wire, Board::fromLayoutString($wire)->layoutString());
     }
 
     public function testQuestionMarkRoundTripsOnAConditionalFifthSlot(): void
@@ -707,14 +707,14 @@ final class BoardTest extends TestCase
         // transcript and the dense flood board keeps its 22% headroom.
         $b = Board::blank(3, 3, 1)->cycleMarker(1, 1)->cycleMarker(1, 1);
         $this->assertTrue($b->cell(1, 1)->questioned);
-        $wire = $b->serialize();
+        $wire = $b->layoutString();
         $decoded = json_decode($wire, true);
         $this->assertCount(5, $decoded['c'][1][1], 'the memo cell pays a 5-tuple');
         $this->assertCount(4, $decoded['c'][0][0], 'plain cells stay 4-tuples');
-        $back = Board::unserialize($wire);
+        $back = Board::fromLayoutString($wire);
         $this->assertTrue($back->cell(1, 1)->questioned);
         $this->assertFalse($back->cell(1, 1)->flagged);
-        $this->assertSame($wire, $back->serialize(), 'the wire is a fixed point');
+        $this->assertSame($wire, $back->layoutString(), 'the wire is a fixed point');
     }
 
     public function testDensestAllQuestionedBoardFitsTheReDerivedDoor(): void
@@ -740,8 +740,8 @@ final class BoardTest extends TestCase
             $rows[] = $row;
         }
         $board = Board::fromRows(50, 50, 1, $rows, minesPlaced: true, flaggedCount: 1);
-        $wire = $board->serialize();
+        $wire = $board->layoutString();
         $this->assertLessThanOrEqual(Board::MAX_SERIALIZED_BYTES, strlen($wire), 'every questioned board the game can produce must fit the door');
-        $this->assertSame($wire, Board::unserialize($wire)->serialize(), 'and round-trip through it');
+        $this->assertSame($wire, Board::fromLayoutString($wire)->layoutString(), 'and round-trip through it');
     }
 }

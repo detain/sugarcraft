@@ -53,7 +53,7 @@ final class Game implements Model
 
     /**
      * Version tag of the savegame envelope (the inner board payload carries
-     * its own {@see Board::serialize()} version — both must match on read
+     * its own {@see Board::layoutString()} version — both must match on read
      * or the file is refused, never half-parsed).
      */
     private const SAVE_VERSION = 1;
@@ -705,7 +705,7 @@ final class Game implements Model
      * contains the FULL live mine layout (serialization is the whole grid
      * state), so treat the file as private data — reading it is a solitaire
      * wall-hack the loader cannot and does not try to prevent. What the
-     * loader DOES enforce is semantic coherence ({@see Board::unserialize}):
+     * loader DOES enforce is semantic coherence ({@see Board::fromLayoutString}):
      * hand-edited payloads that describe impossible boards (lying mine
      * counts, adjacency, first-click detonations, fake wins) are refused.
      * The clock rides as elapsed SECONDS at save time, so 'L' in a fresh
@@ -724,7 +724,7 @@ final class Game implements Model
                 ->withPermissions(0600)
                 ->write([
                     'v'       => self::SAVE_VERSION,
-                    'board'   => $this->board->serialize(),
+                    'board'   => $this->board->layoutString(),
                     'cursorX' => $this->cursorX,
                     'cursorY' => $this->cursorY,
                     'elapsed' => $this->elapsed(),
@@ -761,7 +761,7 @@ final class Game implements Model
      * not a memory wipe — and not a fresh game either. Every refusal is announced, never silent: no usable slot
      * (missing file or no config path) toasts {@see Lang} key ui.no_save;
      * a present-but-untrustworthy file (unreadable, unversioned, a junk
-     * envelope, or a board whose wire fails {@see Board::unserialize()}'s
+     * envelope, or a board whose wire fails {@see Board::fromLayoutString()}'s
      * coherence census — strict types, mine-count, adjacency recompute,
      * impossible-state refusal) toasts ui.load_refused. Either way the
      * current game continues untouched: loadSaved() never dies and never
@@ -811,7 +811,7 @@ final class Game implements Model
             return $this->withNotice(Lang::t('ui.load_refused'));
         }
         try {
-            $board = Board::unserialize($payload['board']);
+            $board = Board::fromLayoutString($payload['board']);
         } catch (\InvalidArgumentException) {
             return $this->withNotice(Lang::t('ui.load_refused'));
         }

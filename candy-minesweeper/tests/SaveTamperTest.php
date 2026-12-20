@@ -17,7 +17,7 @@ use SugarCraft\Minesweeper\Stats\DifficultyStats;
  * lib-reviews-1103 M01-M03 (+m01, m06): the savegame trust boundary.
  *
  * The single-slot save under $HOME is user-editable by definition, so the
- * loaders are the enforcement point: Board::unserialize() refuses wire
+ * loaders are the enforcement point: Board::fromLayoutString() refuses wire
  * payloads that describe impossible boards (type casts, mine-count census
  * mismatches, poisoned adjacency, exploded-without-mines, revealed-cell
  * fake wins, out-of-ladder dimensions), and Game's 'L' envelope handling
@@ -70,7 +70,7 @@ final class SaveTamperTest extends TestCase
         }
     }
 
-    // ---- Board::unserialize wire-shape refusals -------------------------
+    // ---- Board::fromLayoutString wire-shape refusals -------------------------
 
     /** @param list<list<array{0:bool,1:bool,2:bool,3:int}>> $cells */
     private static function payload(int $w, int $h, int $m, bool $p, bool $e, array $cells): string
@@ -98,7 +98,7 @@ final class SaveTamperTest extends TestCase
     private function expectRefusal(string $json, string $why): void
     {
         try {
-            Board::unserialize($json);
+            Board::fromLayoutString($json);
         } catch (\InvalidArgumentException) {
             $this->addToAssertionCount(1);
             return;
@@ -114,8 +114,8 @@ final class SaveTamperTest extends TestCase
     {
         $g = Game::start(3, 3, 2, static fn(int $max): int => 0);
         [$g, ] = $g->update(new KeyMsg(KeyType::Space));
-        $board = Board::unserialize($g->board->serialize());
-        $this->assertSame($g->board->serialize(), $board->serialize());
+        $board = Board::fromLayoutString($g->board->layoutString());
+        $this->assertSame($g->board->layoutString(), $board->layoutString());
     }
 
     public function testPlacedMineCensusMismatchIsRefused(): void
@@ -266,7 +266,7 @@ final class SaveTamperTest extends TestCase
         $cells[1][0][3] = 1;
         $cells[0][1][3] = 1;
         $cells[1][1] = [false, false, false, 1, true];
-        $board = Board::unserialize(self::payload(3, 3, 1, true, false, $cells));
+        $board = Board::fromLayoutString(self::payload(3, 3, 1, true, false, $cells));
         $this->assertTrue($board->cell(1, 1)->questioned);
         $this->assertFalse($board->cell(1, 1)->flagged);
         $this->assertTrue($board->cell(0, 0)->flagged);
@@ -326,7 +326,7 @@ final class SaveTamperTest extends TestCase
         // envelope ever loads, the cursor visibly differs from 1.
         $this->writeSlot([
             'v'       => 1,
-            'board'   => $g->board->serialize(),
+            'board'   => $g->board->layoutString(),
             'cursorX' => [1],   // array — an (int) cast would TypeError inside new self()
             'cursorY' => 0,
             'elapsed' => null,
@@ -335,7 +335,7 @@ final class SaveTamperTest extends TestCase
 
         $this->writeSlot([
             'v'       => 1,
-            'board'   => $g->board->serialize(),
+            'board'   => $g->board->layoutString(),
             'cursorX' => '0',   // numeric string — the pre-fix (int) cast accepted it
             'cursorY' => 0,
             'elapsed' => null,
@@ -345,7 +345,7 @@ final class SaveTamperTest extends TestCase
         // Positive control: the honest integer form DOES load and moves the cursor.
         $this->writeSlot([
             'v'       => 1,
-            'board'   => $g->board->serialize(),
+            'board'   => $g->board->layoutString(),
             'cursorX' => 0,
             'cursorY' => 0,
             'elapsed' => null,
@@ -381,7 +381,7 @@ final class SaveTamperTest extends TestCase
         [$g, ] = $g->update(new KeyMsg(KeyType::Space));
         [$g, ] = $g->update(new KeyMsg(KeyType::Char, 'l')); // cursorX → 1
         $honest = json_encode([
-            'v' => 1, 'board' => $g->board->serialize(),
+            'v' => 1, 'board' => $g->board->layoutString(),
             'cursorX' => 0, 'cursorY' => 0, 'elapsed' => null,
         ], JSON_THROW_ON_ERROR);
         self::assertStringContainsString('"elapsed":null', $honest, 'sanity: the null anchor is present to rewrite');
@@ -419,7 +419,7 @@ final class SaveTamperTest extends TestCase
         $this->assertFalse($seed->board->isWon(), 'sanity: opener leaves the board live');
         $this->writeSlot([
             'v'       => 1,
-            'board'   => $seed->board->serialize(),
+            'board'   => $seed->board->layoutString(),
             'cursorX' => 0, 'cursorY' => 0,
             'elapsed' => 5,
         ]);
@@ -482,19 +482,19 @@ final class SaveTamperTest extends TestCase
 
         // -100 rendered as a garbage '-1:-40' clock before the guard.
         $this->writeSlot([
-            'v' => 1, 'board' => $g->board->serialize(),
+            'v' => 1, 'board' => $g->board->layoutString(),
             'cursorX' => 0, 'cursorY' => 0, 'elapsed' => -100,
         ]);
         $this->assertSame(1, self::loadArm($g)->cursorX, 'negative elapsed must refuse the envelope');
 
         $this->writeSlot([
-            'v' => 1, 'board' => $g->board->serialize(),
+            'v' => 1, 'board' => $g->board->layoutString(),
             'cursorX' => 0, 'cursorY' => 0, 'elapsed' => '12',
         ]);
         $this->assertSame(1, self::loadArm($g)->cursorX, 'string elapsed must refuse the envelope');
 
         $this->writeSlot([
-            'v' => 1, 'board' => $g->board->serialize(),
+            'v' => 1, 'board' => $g->board->layoutString(),
             'cursorX' => 0, 'cursorY' => 0, 'elapsed' => 12.0,
         ]);
         $loaded = self::loadArm($g);

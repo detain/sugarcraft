@@ -70,7 +70,7 @@ final class Board
      * hand us a full $rows map. Fail fast on a misshapen grid: a 5×5-claim
      * over 2×2 data would silently produce an un-winnable board (win
      * threshold unreachable, reveals outside the real data no-op).
-     * unserialize() runs its own stricter wire pass and constructs directly;
+     * fromLayoutString() runs its own stricter wire pass and constructs directly;
      * both honor the same promise.
      *
      * @param list<list<Cell>> $rows
@@ -342,9 +342,9 @@ final class Board
     }
 
     /**
-     * Serialize the board to a string for save/load mid-game.
+     * Produce the board's layout string for save/load mid-game.
      *
-     * Format: JSON with a version tag (`v`) that {@see unserialize()}
+     * Format: JSON with a version tag (`v`) that {@see fromLayoutString()}
      * enforces — payloads tagged with any other version are rejected with a
      * clear error rather than half-parsed. Each cell is stored as
      * [mine, revealed, flagged, adjacent], plus a fifth slot carrying the
@@ -355,7 +355,7 @@ final class Board
      * re-derived door carries both, so this is economy and transcript
      * stability, not survival).
      */
-    public function serialize(): string
+    public function layoutString(): string
     {
         $cells = [];
         for ($y = 0; $y < $this->height; $y++) {
@@ -384,7 +384,7 @@ final class Board
     }
 
     /**
-     * Reconstruct a Board from a string produced by {@see serialize()}.
+     * Reconstruct a Board from a string produced by {@see layoutString()}.
      *
      * The savegame is user-editable data (it lives on disk at 0600), so the
      * loader treats it as hostile input and enforces that the payload
@@ -417,7 +417,7 @@ final class Board
      * @throws \InvalidArgumentException if the payload is malformed or
      *                                  describes an unreachable state
      */
-    public static function unserialize(string $data): self
+    public static function fromLayoutString(string $data): self
     {
         // The cheap door runs FIRST (finding -067): the 2..50 ladder below
         // only fires after json_decode has already eaten the whole payload,

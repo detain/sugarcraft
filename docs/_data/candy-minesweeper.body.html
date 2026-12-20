@@ -109,7 +109,7 @@ $cell = $board->cell(0, 0);                    // Cell|null, read-only</code></p
 <tr><td>Board</td><td>reveal(x, y, rand)</td><td>Reveals a cell and flood-fills zeros. Places mines on the first reveal.</td></tr>
 <tr><td>Board</td><td>cycleMarker(x, y) / chord(x, y)</td><td>Cycles a flag and question mark, or chords a satisfied number.</td></tr>
 <tr><td>Board</td><td>cell(x, y) / rows() / isWon() / flagCount()</td><td>Reads one cell, all rows, the win state and the flag count.</td></tr>
-<tr><td>Board</td><td>serialize() / unserialize(data)</td><td>Writes and reads the versioned save payload. The reader re-checks every field.</td></tr>
+<tr><td>Board</td><td>layoutString() / fromLayoutString(data)</td><td>Writes and reads the versioned save payload. The reader re-checks every field.</td></tr>
 <tr><td>Cell</td><td>withMine() / withAdjacent() / reveal() / cycleMarker()</td><td>Immutable transitions on one cell.</td></tr>
 <tr><td>Difficulty</td><td>width() / height() / mines() / fromDimensions(w, h, m)</td><td>The four presets, and the preset that matches a shape.</td></tr>
 <tr><td>CustomDifficulty</td><td>new() / fromInput(rows, cols, mines) / label() / labelShape()</td><td>Validated custom-board input with named errors.</td></tr>

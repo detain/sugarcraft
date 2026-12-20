@@ -15,7 +15,7 @@ use SugarCraft\Minesweeper\Game;
 
 /**
  * E3 (docs-fix-1023) MAJOR-1: the S/L savegame bindings — the wiring that
- * makes Board::serialize()/unserialize() reachable from production, plus the
+ * makes Board::layoutString()/fromLayoutString() reachable from production, plus the
  * 0600 AtomicJsonFile slot under $HOME/.config/candy-minesweeper/.
  *
  * HOME *and* XDG_CONFIG_HOME are sandboxed per test (both snapshotted BEFORE
@@ -166,7 +166,7 @@ final class SaveLoadTest extends TestCase
     {
         $g = self::liveGame();
         [$g, ] = $g->update(self::press(KeyType::Char, 'S'));
-        $savedBoard   = $g->board->serialize();
+        $savedBoard   = $g->board->layoutString();
         $savedCursorX = $g->cursorX;
         $savedCursorY = $g->cursorY;
         $savedElapsed = $g->elapsed();
@@ -176,7 +176,7 @@ final class SaveLoadTest extends TestCase
         $h = Game::withDifficulty(Difficulty::Easy);
         [$h, ] = $h->update(self::press(KeyType::Char, 'L'));
 
-        $this->assertSame($savedBoard, $h->board->serialize(), 'board restores byte-identical');
+        $this->assertSame($savedBoard, $h->board->layoutString(), 'board restores byte-identical');
         $this->assertSame($savedCursorX, $h->cursorX);
         $this->assertSame($savedCursorY, $h->cursorY);
         $this->assertNotNull($h->startedAt);
@@ -187,7 +187,7 @@ final class SaveLoadTest extends TestCase
     {
         $g = self::liveGame();
         [$g, ] = $g->update(self::press(KeyType::Char, 'S'));
-        $savedBoard = $g->board->serialize();
+        $savedBoard = $g->board->layoutString();
 
         // Hand-build an exploded board and load over it — 'L' sits above the
         // over-gate precisely so a lost game can step back to the save.
@@ -203,7 +203,7 @@ final class SaveLoadTest extends TestCase
         $this->assertTrue($dead->board->exploded, 'sanity: dead board fixture');
 
         [$loaded, ] = $dead->update(self::press(KeyType::Char, 'L'));
-        $this->assertSame($savedBoard, $loaded->board->serialize());
+        $this->assertSame($savedBoard, $loaded->board->layoutString());
     }
 
     public function testSaveIsBlockedAfterGameOver(): void
@@ -253,7 +253,7 @@ final class SaveLoadTest extends TestCase
 
         foreach ([
             'garbage inner board' => '{"v":1,"board":"<<not json>>","cursorX":0,"cursorY":0,"elapsed":1.0}',
-            'future envelope'     => '{"v":2,"board":' . json_encode($g->board->serialize()) . ',"cursorX":0,"cursorY":0}',
+            'future envelope'     => '{"v":2,"board":' . json_encode($g->board->layoutString()) . ',"cursorX":0,"cursorY":0}',
         ] as $label => $raw) {
             file_put_contents($path, $raw);
             [$refused, ] = $g->update(self::press(KeyType::Char, 'L'));
@@ -292,13 +292,13 @@ final class SaveLoadTest extends TestCase
     {
         $g = self::liveGame();
         [$g, ] = $g->update(self::press(KeyType::Char, 'S'));
-        $parentHash = hash('sha256', $g->board->serialize());
+        $parentHash = hash('sha256', $g->board->layoutString());
 
         $autoload = realpath(__DIR__ . '/../vendor/autoload.php');
         $this->assertIsString($autoload, 'sanity: linked vendor/autoload.php exists');
         $code = 'require $argv[1];'
             . '$p = json_decode(file_get_contents($argv[2]), true);'
-            . 'echo hash("sha256", \SugarCraft\Minesweeper\Board::unserialize($p["board"])->serialize());';
+            . 'echo hash("sha256", \SugarCraft\Minesweeper\Board::fromLayoutString($p["board"])->layoutString());';
 
         $proc = proc_open(
             [PHP_BINARY, '-r', $code, $autoload, Game::savePath() ?? ''],
@@ -366,7 +366,7 @@ final class SaveLoadTest extends TestCase
             $this->assertFileDoesNotExist($this->homeDir . '/.config/candy-minesweeper/savegame.json', 'the HOME fallback is not written when XDG wins');
 
             [$h, ] = self::liveGame()->update(self::press(KeyType::Char, 'L'));
-            $this->assertSame($g->board->serialize(), $h->board->serialize(), 'the XDG slot round-trips');
+            $this->assertSame($g->board->layoutString(), $h->board->layoutString(), 'the XDG slot round-trips');
         } finally {
             if ($savedXdg === false) {
                 putenv('XDG_CONFIG_HOME');
