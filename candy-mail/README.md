@@ -402,7 +402,7 @@ export CANDY_MAIL_SMTP_TIMEOUT=30             # connect + per-response seconds b
 export CANDY_MAIL_FROM=me@example.com         # Sender default — REQUIRED unless --from passed (never fabricated)
 export CANDY_MAIL_SIGNATURE="Sent with CandyMail"  # Appended to the plain-text body (HTML-only mail drops it)
 # Pre-rename POP_* exports are imported onto CANDY_MAIL_* equivalents whole-prefix
-# (an already-set CANDY_MAIL_* wins); the 11 names this program reads also emit a
+# (an already-set CANDY_MAIL_* wins); every name this program reads also emits a
 # one-time deprecation warning — off-roster POP_* vars map to names nothing consumes,
 # staying inert and silent. The exception is POP_SMTP_TLS: it predates the
 # REQUIRE/IMPLICIT split, so its value carries to CANDY_MAIL_SMTP_REQUIRE_TLS

@@ -950,6 +950,26 @@ final class BinDispatchTest extends TestCase
         $this->assertStringNotContainsString('KERNEL_PANIC', $result['err']);
     }
 
+    public function testLegacyPopMailgunNamesAnnounceThemselves(): void
+    {
+        // CM-14: the roster left the Mailgun trio out even though
+        // buildTransport() reads CANDY_MAIL_MAILGUN_API_KEY/_DOMAIN/_REGION,
+        // so a POP_MAILGUN_API_KEY export imported onto a name that IS read
+        // and silently moved the send to Mailgun. An inert off-roster var
+        // earns silence; one that changes which transport dials does not.
+        foreach (['MAILGUN_API_KEY', 'MAILGUN_DOMAIN', 'MAILGUN_REGION'] as $suffix) {
+            $result = $this->runCli(['--version'], extraEnv: ['POP_' . $suffix => 'x']);
+
+            $this->assertSame(0, $result['status']);
+            $this->assertStringContainsString(
+                'POP_' . $suffix . ' is deprecated',
+                $result['err'],
+                'an imported name buildTransport() reads must warn'
+            );
+            $this->assertStringContainsString('CANDY_MAIL_' . $suffix, $result['err']);
+        }
+    }
+
     public function testLegacyPopSmtpTlsAnnouncesItsRealSuccessor(): void
     {
         // CM-35: POP_SMTP_TLS is off-roster by suffix, but unlike POP_KERNEL_

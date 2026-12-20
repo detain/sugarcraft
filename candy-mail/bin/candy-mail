@@ -126,6 +126,12 @@ function main(array $argv): int
         'FROM', 'SIGNATURE', 'SMTP_HOST', 'SMTP_PORT', 'SMTP_USERNAME',
         'SMTP_PASSWORD', 'SMTP_REQUIRE_TLS', 'SMTP_IMPLICIT_TLS',
         'SMTP_HELO', 'SMTP_CA_FILE', 'SMTP_TIMEOUT',
+        // CM-14: the Mailgun trio belongs here too. buildTransport() reads
+        // all three through envString(), and the whole-prefix import hands a
+        // POP_MAILGUN_API_KEY straight to that read — a legacy export that
+        // picks which server gets dialed is the case the roster filter exists
+        // to announce, never one it may swallow.
+        'MAILGUN_API_KEY', 'MAILGUN_DOMAIN', 'MAILGUN_REGION',
     ];
     foreach (\SugarCraft\Core\Util\LegacyEnv::import([
         'POP_' => 'CANDY_MAIL_', // @rename-keep
