@@ -14,6 +14,7 @@ use CandyCode\Bundles\MsTeams\Support\RateLimiter;
 use CandyCode\Bundles\MsTeams\Support\TextSafety;
 use GuzzleHttp\Psr7\ServerRequest;
 use GuzzleHttp\Psr7\Utils;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 use React\EventLoop\Loop;
 use React\EventLoop\LoopInterface;
@@ -238,6 +239,99 @@ final class MsTeamsChannelTest extends TestCase
                 \substr_count(\implode("\n", $lines), 'approvals_open_roster'),
                 'arm ' . $arm . ': roster named or door closed, nothing to warn',
             );
+        }
+    }
+
+    /**
+     * The four spellings the dmPolicy ladder compares, plus the shapes that
+     * are not one of them. `permission` is the archetype of the bug
+     * (candy-msteams-030): a word that READS like a policy, is not one, and
+     * used to fall silently into the ladder's `!== 'pairing'` arm and be
+     * honoured as `allowlist` — the operator's intent lost without a word.
+     *
+     * @return array<string, array{0: string, 1: string, 2: int}>
+     */
+    public static function dmPolicySpellings(): array
+    {
+        return [
+            'pairing' => ['pairing', 'pairing', 0],
+            'allowlist' => ['allowlist', 'allowlist', 0],
+            'open' => ['open', 'open', 0],
+            'disabled' => ['disabled', 'disabled', 0],
+            'padded open' => [' open ', 'open', 0],
+            'a typo' => ['permision', 'pairing', 1],
+            'a word from another ladder' => ['permission', 'pairing', 1],
+            'empty' => ['', 'pairing', 1],
+        ];
+    }
+
+    #[DataProvider('dmPolicySpellings')]
+    public function testTheDmPolicyIsCastOnceAtBootAndAnUnknownSpellingLouds(string $configured, string $effective, int $notes): void
+    {
+        $this->writeUserConfig(['channels.msteams' => ['enabled' => true, 'access' => ['dmPolicy' => $configured]]]);
+        $store = new CredentialStore($this->channelsPath(), new FileCredentialWriter($this->channelsPath()));
+        $store->writeMsteamsPairing('default', [], [], [
+            'appId' => 'app-dmp-' . \substr(\md5($configured), 0, 8), 'appPassword' => 'dmp-secret',
+            'tenantId' => '0a1b2c3d-4e5f-4a6b-8c7d-9e0f1a2b3c4d',
+        ]);
+
+        $lines = [];
+        $channel = new MsTeamsChannel();
+        $channel->start($this->context(static function (string $line) use (&$lines): void {
+            $lines[] = $line;
+        }));
+        try {
+            self::assertSame(['default'], $channel->faceNames(), 'the sanity leg: the face booted');
+            $faces = (new \ReflectionObject($channel))->getProperty('faces')->getValue($channel);
+            $cfg = (new \ReflectionObject($faces[0]))->getProperty('cfg')->getValue($faces[0]);
+            $joined = \implode("\n", $lines);
+
+            self::assertSame(
+                $effective,
+                $cfg['dmPolicy'],
+                \sprintf('"%s" must reach the ladder as "%s" — the comparison sites read the folded value', $configured, $effective),
+            );
+            self::assertSame(
+                $notes,
+                \substr_count($joined, 'channels.msteams.dm_policy_unknown'),
+                \sprintf('"%s": an unreadable spelling says so exactly once, a good one says nothing', $configured),
+            );
+            self::assertStringNotContainsString('dmp-secret', $joined, 'the note is content-free but for the operator\'s own word');
+        } finally {
+            $channel->dispose();
+        }
+    }
+
+    public function testAnAccountRowCannotSmuggleAnUnreadableDmPolicyPastTheFold(): void
+    {
+        // accounts.<id> rows override EVERYTHING the top-level access block
+        // set, so a fold that ran before the override would leave this door
+        // open: a good top-level `open` replaced by a word that is not a
+        // policy at all.
+        $this->writeUserConfig(['channels.msteams' => [
+            'enabled' => true,
+            'access' => ['dmPolicy' => 'open'],
+            'accounts' => ['default' => ['dmPolicy' => 'everyone']],
+        ]]);
+        $store = new CredentialStore($this->channelsPath(), new FileCredentialWriter($this->channelsPath()));
+        $store->writeMsteamsPairing('default', [], [], [
+            'appId' => 'app-dmp-row', 'appPassword' => 'row-secret',
+            'tenantId' => '0a1b2c3d-4e5f-4a6b-8c7d-9e0f1a2b3c4d',
+        ]);
+
+        $lines = [];
+        $channel = new MsTeamsChannel();
+        $channel->start($this->context(static function (string $line) use (&$lines): void {
+            $lines[] = $line;
+        }));
+        try {
+            $faces = (new \ReflectionObject($channel))->getProperty('faces')->getValue($channel);
+            $cfg = (new \ReflectionObject($faces[0]))->getProperty('cfg')->getValue($faces[0]);
+
+            self::assertSame('pairing', $cfg['dmPolicy'], 'the row value is folded too');
+            self::assertSame(1, \substr_count(\implode("\n", $lines), 'channels.msteams.dm_policy_unknown'), 'and the fold says so once');
+        } finally {
+            $channel->dispose();
         }
     }
 

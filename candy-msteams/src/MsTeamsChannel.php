@@ -110,6 +110,15 @@ final class MsTeamsChannel implements ChannelInterface, AcceptsHttpRequests, Wri
      */
     private array $openRosterWarned = [];
 
+    /**
+     * Accounts whose unknown-dmPolicy note already fired this process — the
+     * same boot-announcement-not-litany law as the roster warning above,
+     * because faceConfig may run more than once per account across rebuilds.
+     *
+     * @var array<string, true>
+     */
+    private array $dmPolicyWarned = [];
+
     private string $mountPath = '/channels/msteams/api/messages';
 
     private ?TimerInterface $pruneTimer = null;
@@ -139,6 +148,17 @@ final class MsTeamsChannel implements ChannelInterface, AcceptsHttpRequests, Wri
      * built with a pathologically slow refill from advertising an absurd hour.
      */
     private const RETRY_AFTER_CAP_SECONDS = 60;
+
+    /**
+     * The spellings `access.dmPolicy` accepts: the ladder the face's branch
+     * match compares (docs/SPEC.md §7.3, README's settings row). Anything else
+     * is a typo, and a typo used to fall silently into the ladder's
+     * `!== 'pairing'` arm and read as `allowlist` (candy-msteams-030).
+     */
+    private const DM_POLICIES = ['pairing', 'allowlist', 'open', 'disabled'];
+
+    /** What an unreadable spelling is folded to: the shipped default. */
+    private const DM_POLICY_DEFAULT = 'pairing';
 
     private int $dialAttempts = 0;
 
@@ -641,7 +661,7 @@ final class MsTeamsChannel implements ChannelInterface, AcceptsHttpRequests, Wri
         $approvals = (array) ($cfg['approvals'] ?? []);
 
         $face = [
-            'dmPolicy' => (string) ($access['dmPolicy'] ?? 'pairing'),
+            'dmPolicy' => (string) ($access['dmPolicy'] ?? self::DM_POLICY_DEFAULT),
             'dmScope' => (string) ($access['dmScope'] ?? Keys::DM_PER_PEER),
             'allowFrom' => (array) ($access['allowFrom'] ?? []),
             'groupPolicy' => (string) ($groups['groupPolicy'] ?? 'allowlist'),
@@ -671,6 +691,12 @@ final class MsTeamsChannel implements ChannelInterface, AcceptsHttpRequests, Wri
             $face[$key] = $value;
         }
 
+        // One trusted value for every dmPolicy comparison site downstream.
+        // The fold runs AFTER the row override, since an accounts.<id> row is
+        // exactly how an unreadable spelling can reach a face that otherwise
+        // booted on a good top-level one (candy-msteams-030).
+        $face['dmPolicy'] = $this->normaliseDmPolicy($face['dmPolicy'] ?? null, $account);
+
         // Footgun warning, boot-time, once per account: approvals ENABLED
         // with an EMPTY roster means any paired user in the ask's target
         // conversation may answer it (always/deny gating aside, the roster
@@ -685,6 +711,28 @@ final class MsTeamsChannel implements ChannelInterface, AcceptsHttpRequests, Wri
         }
 
         return $face;
+    }
+
+    /**
+     * Cast the configured dmPolicy once, in the boot that builds the face. A
+     * recognised spelling passes through untouched; anything else takes the
+     * shipped default and announces itself once per account. The note is a log
+     * literal carrying the account label and the operator's own unreadable
+     * word — chat copy it is not, so it needs no lang key.
+     */
+    private function normaliseDmPolicy(mixed $value, string $account): string
+    {
+        $policy = \is_scalar($value) ? \trim((string) $value) : '';
+        if (\in_array($policy, self::DM_POLICIES, true)) {
+            return $policy;
+        }
+
+        if (!isset($this->dmPolicyWarned[$account])) {
+            $this->dmPolicyWarned[$account] = true;
+            $this->log->warn('channels.msteams.dm_policy_unknown', ['account' => $account, 'policy' => $policy]);
+        }
+
+        return self::DM_POLICY_DEFAULT;
     }
 
     private function faceForAccount(string $account): ?MsTeamsAccount
