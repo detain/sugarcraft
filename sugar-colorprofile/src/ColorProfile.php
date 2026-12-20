@@ -163,9 +163,15 @@ enum ColorProfile: string
     /**
      * Short description for display.
      *
-     * CALIBER EXEMPTION (2026-11-13, CP-25): English display identifiers, not
-     * prose — same door as {@see self::label()}; the translated sentence
-     * frame lives in {@see Palette::describe()}.
+     * CALIBER EXEMPTION (2026-11-13, CP-25; narrowed 2026-12-20,
+     * sugar-colorprofile-048): these are NOT display identifiers — unlike
+     * {@see self::label()} every arm is a sentence, and it rides the
+     * translated {@see Palette::describe()} frame untranslated, so a
+     * non-English locale reads a mixed-language line. English-only BY POLICY,
+     * disclosed rather than hidden: the alternative — minting
+     * `profile.desc.*` keys across all 16 catalogs — is an open Phase-5
+     * COPY-persona decision row. The README's assistive-tech rung-words gloss
+     * mirrors these strings and carries the matching parenthetical.
      */
     public function description(): string
     {
@@ -177,7 +183,7 @@ enum ColorProfile: string
             self::Ansi8     => '8-color basic ANSI',
             self::Fgbg      => 'two-color foreground/background',
             self::Ascii     => 'no color codes (decoration kept)',
-            self::NoTTY     => 'colors disabled',
+            self::NoTTY     => 'no ANSI at all (color and decoration stripped)',
         };
     }
 

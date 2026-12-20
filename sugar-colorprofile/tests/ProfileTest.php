@@ -98,7 +98,10 @@ final class ProfileTest extends TestCase
         $this->assertSame('256-color palette', Profile::ANSI256->description());
         $this->assertSame('16-color standard', Profile::ANSI->description());
         $this->assertSame('no color codes (decoration kept)', Profile::Ascii->description());
-        $this->assertSame('colors disabled', Profile::NoTTY->description());
+        $this->assertSame('no ANSI at all (color and decoration stripped)', Profile::NoTTY->description());
+        // The two colorless rungs must stay distinguishable to a screen reader
+        // reading Palette::describe() aloud (sugar-colorprofile-010).
+        $this->assertNotSame(Profile::Ascii->description(), Profile::NoTTY->description());
     }
 
     public function testMaxColorsAllCases(): void

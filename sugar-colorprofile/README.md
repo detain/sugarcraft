@@ -117,11 +117,16 @@ collapses toward the nearest color the profile can actually render.
 - **TTY vs pipe** — `stream_isatty()` tells an interactive terminal from
   redirected output; the same environment answers differently on each.
 - **Rung words for assistive tech** — the `Ascii` rung means *no color codes
-  (decoration kept)*; the name is a depth label, not a character-set claim.
+  (decoration kept)* and the `NoTTY` rung means *no ANSI at all (color and
+  decoration stripped)*; both colorless names are depth labels, not
+  character-set claims, and their words differ because their behavior does.
   `Fgbg` means *two-color foreground/background* (the terminal's own colors,
   brightness-selected); `Ansi240` means *240-color fixed palette* (slots
   16-255, the themeable system 16 excluded). These glosses mirror
-  `ColorProfile::description()`.
+  `ColorProfile::description()`, which is English-only by policy (CP-25 as
+  narrowed 2026-12-20 for sugar-colorprofile-048): the rung words ride the
+  translated `Palette::describe()` frame untranslated, so a non-English
+  locale reads a mixed-language sentence.
 
 ## Profiles
 
@@ -388,8 +393,8 @@ already answer: `(new Palette())->withProfile(ColorProfile::Ascii)`.
 
 ## Accessibility
 
-Four settled texts, linked rather than copied (single-source discipline — this
-section adds no facts):
+Five settled texts, linked rather than copied (single-source discipline — the
+first four add no facts):
 
 - **Force variables outrank suppression by design.** `CLICOLOR_FORCE` and
   `FORCE_COLOR` silently re-enable color over `NO_COLOR` — the accessibility
@@ -407,6 +412,14 @@ section adds no facts):
 - **Reduced motion.** `REDUCE_MOTION` / `PREFERS_REDUCED_MOTION` drive
   `Probe::reducedMotion()` with a deliberate one-way bias — see the
   [env-var precedence](#env-var-precedence) row.
+- **High contrast / background awareness (dated 2026-12-20,
+  sugar-colorprofile-049).** Out of scope for the depth ladder by design: this
+  library never reads `COLORFGBG` and issues no background query, and the fleet
+  seam that answers dark-versus-light is `sugar-style`'s
+  `SugarCraft\Style\Theme::adaptive()` — an environment read of the
+  terminal-declared background, the same door the no-queries policy leaves
+  open here: `Probe\TerminalProbe` states its upgrade phase issues no query
+  protocol and no round-trips at all.
 
 ## Perceptual color distance (opt-in)
 
