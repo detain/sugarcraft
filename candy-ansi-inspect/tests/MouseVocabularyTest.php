@@ -22,10 +22,36 @@ final class MouseVocabularyTest extends TestCase
         // "delete lines …" / "SGR reset, SGR …".
         $this->assertSame('mouse SGR press btn0 @10,10', Inspector::describeCsi('<0;10;10', 'M'));
         $this->assertSame('mouse SGR release btn0 @10,10', Inspector::describeCsi('<0;10;10', 'm'));
-        $this->assertSame('mouse SGR motion wheel-up @12,9', Inspector::describeCsi('<35;12;9', 'M'));
-        $this->assertSame('mouse SGR release wheel-up @12,9', Inspector::describeCsi('<35;12;9', 'm'));
+        // 35 is motion + the X10 release code: mode 1003's "pointer moved
+        // with no button held". Code 3 alone is the release edge, and stays a
+        // release under `M`. Neither of them is a wheel tick.
+        $this->assertSame('mouse SGR motion no-button @12,9', Inspector::describeCsi('<35;12;9', 'M'));
+        $this->assertSame('mouse SGR release no-button @12,9', Inspector::describeCsi('<35;12;9', 'm'));
+        $this->assertSame('mouse SGR release no-button @12,9', Inspector::describeCsi('<3;12;9', 'M'));
+        $this->assertSame('mouse SGR release no-button @12,9', Inspector::describeCsi('<3;12;9', 'm'));
         $this->assertSame('mouse SGR press btn0 @5,5 +ctrl', Inspector::describeCsi('<16;5;5', 'M'));
         $this->assertSame('mouse SGR motion btn1 @7,8 +shift +meta', Inspector::describeCsi('<45;7;8', 'M'));
+    }
+
+    public function testSgrMouseWheelBandIsDecodedAndNotRejected(): void
+    {
+        // Bit 6 is the wheel band — 64/65 up/down, 66/67 the horizontal pair,
+        // 96/97 the same ticks under motion. Every one of these is a named
+        // event, never the generic "mouse SGR event".
+        $this->assertSame('mouse SGR press wheel-up @12,9', Inspector::describeCsi('<64;12;9', 'M'));
+        $this->assertSame('mouse SGR press wheel-down @12,9', Inspector::describeCsi('<65;12;9', 'M'));
+        $this->assertSame('mouse SGR press wheel-left @12,9', Inspector::describeCsi('<66;12;9', 'M'));
+        $this->assertSame('mouse SGR press wheel-right @12,9', Inspector::describeCsi('<67;12;9', 'M'));
+        $this->assertSame('mouse SGR release wheel-up @12,9', Inspector::describeCsi('<64;12;9', 'm'));
+        $this->assertSame('mouse SGR motion wheel-up @12,9', Inspector::describeCsi('<96;12;9', 'M'));
+        $this->assertSame('mouse SGR motion wheel-down @12,9 +ctrl', Inspector::describeCsi('<113;12;9', 'M'));
+        // Wire shape survives the handler, not just the describer.
+        $segments = Inspector::parse("\x1b[<64;12;9M");
+        $this->assertStringContainsString('mouse SGR press wheel-up @12,9', $segments[0]->describe());
+
+        // Out of band: bit 7 and above (xterm's 128/129 wheel fold) is echoed
+        // rather than guessed at.
+        $this->assertSame('mouse SGR event 128;12;9 M', Inspector::describeCsi('<128;12;9', 'M'));
     }
 
     public function testUrxvtMouseEchoesTheRawButtonCodeHonestly(): void

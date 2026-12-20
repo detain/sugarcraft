@@ -517,9 +517,12 @@ final class Inspector
 
     /**
      * SGR (1006) mouse event decode. Wire semantics:
-     * `CSI < code ; x ; y M/m`, where code = button (0-2 left/mid/right,
-     * 3/4 wheel-up/down, 5 none) + 4 shift + 8 meta + 16 ctrl + 32 motion,
-     * and the final byte is the press/release edge. urxvt (1015) reports a
+     * `CSI < code ; x ; y M/m`, where the low two bits are the button (0-2
+     * left/mid/right, 3 = the X10 release code, i.e. no button held), 4/8/16
+     * add shift/meta/ctrl, 32 marks motion and bit 6 selects the wheel band
+     * (64-67 up/down/left/right, 96-99 the same ticks read as motion); the
+     * final byte is the press/release edge. Codes at or above 128 — xterm's
+     * bit-7 wheel fold — are echoed, not folded. urxvt (1015) reports a
      * raw X10-style button number with no agreed modifier algebra, so its
      * code is echoed rather than invented.
      */
@@ -534,7 +537,7 @@ final class Inspector
             return 'mouse ' . $encoding . ' ' . ($final === 'm' ? 'release' : 'press')
                 . ' code' . $button . ' @' . (int) $codes[1] . ',' . (int) $codes[2];
         }
-        if (($button & ~63) !== 0) {
+        if (($button & ~127) !== 0) {
             return 'mouse SGR event ' . self::sanitizeLabelBytes($params) . ' ' . $final;
         }
         $motion = ($button & 32) !== 0;
@@ -548,13 +551,28 @@ final class Inspector
         if (($button & 16) !== 0) {
             $modifiers .= ' +ctrl';
         }
-        $number = $button & ~60;
-        $name = match ($number) {
-            3 => 'wheel-up',
-            4 => 'wheel-down',
-            default => 'btn' . $number,
-        };
+        // Mask the modifier and motion bits BEFORE reading the code: a wheel
+        // tick carries the same low bits as a button, so the plain-button
+        // path would name 65 "btn1" and 96 a motion of btn0.
+        $code = $button & ~60;
         $state = $final === 'm' ? 'release' : ($motion ? 'motion' : 'press');
+        if (($code & 64) !== 0) {
+            $name = match ($code & 3) {
+                1 => 'wheel-down',
+                2 => 'wheel-left',
+                3 => 'wheel-right',
+                default => 'wheel-up',
+            };
+        } elseif ($code === 3) {
+            // The release code is the release edge itself, exactly as in the
+            // X10 byte: an `M` frame here is a release, not a press, while
+            // motion + 3 is the bare pointer-move mode 1003 reports (and its
+            // trailing `m` closes that motion).
+            $state = ($motion && $final !== 'm') ? 'motion' : 'release';
+            $name = 'no-button';
+        } else {
+            $name = 'btn' . $code;
+        }
         return 'mouse ' . $encoding . ' ' . $state . ' ' . $name . ' @' . (int) $codes[1] . ',' . (int) $codes[2] . $modifiers;
     }
 
