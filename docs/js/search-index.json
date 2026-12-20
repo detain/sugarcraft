@@ -73,5 +73,7 @@
   {"name":"SugarCraft glossary","slug":"glossary","category":"docs","description":"The vocabulary of the SugarCraft terminal UI ecosystem: runtimes, frames, zones, and protocols.","url":"GLOSSARY.html"},
   {"name":"SugarCraft keymaps","slug":"keymaps","category":"docs","description":"Default key bindings for every candy-* terminal app, with cross-references to each README.","url":"KEYMAPS.html"},
   {"name":"Trust boundary — the fleet security contract","slug":"trust-boundary","category":"docs","description":"What the SugarCraft terminal sanitizers defend, where the boundary sits, and what remains your duty.","url":"TRUST-BOUNDARY.html"},
-  {"name":"SugarCraft composability cookbook","slug":"cookbook","category":"docs","description":"Runnable recipes for embedding SugarCraft widgets — spinners, sparklines, programs within programs.","url":"cookbook/index.html"}
+  {"name":"SugarCraft composability cookbook","slug":"cookbook","category":"docs","description":"Runnable recipes for embedding SugarCraft widgets — spinners, sparklines, programs within programs.","url":"cookbook/index.html"},
+  {"name":"🖥️ SugarPty — Operations","slug":"sugar-pty","category":"docs","description":"SugarPty operations: signals, configuration, failure modes.","url":"admin/sugar-pty.html"},
+  {"name":"🖥️ SugarPty — Developer Guide","slug":"sugar-pty","category":"docs","description":"SugarPty extension points: PtySystem interface, backend conventions, testing.","url":"dev/sugar-pty.html"}
 ]

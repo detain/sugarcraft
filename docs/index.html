@@ -145,6 +145,8 @@
                     <a href="/GLOSSARY.html">Glossary</a>
                     <a href="/KEYMAPS.html">Keymaps</a>
                     <a href="/cookbook/index.html">Cookbook</a>
+                    <a href="/#admin">Admin &amp; deployment</a>
+                    <a href="/#deep-dives">Deep dives</a>
                     <a href="/lib/candy-code.html">candy-code</a>
                 </div>
             </li>
@@ -506,6 +508,44 @@
             <li><a href="https://github.com/detain/sugarcraft/blob/master/candy-discord/README.md">candy-discord</a> — Discord bot conversations become served sessions.</li>
             <li><a href="https://github.com/detain/sugarcraft/blob/master/candy-msteams/README.md">candy-msteams</a> — Teams chats and channels do the same.</li>
             <li><a href="https://github.com/detain/sugarcraft/blob/master/sugar-plugin-installer/README.md">sugar-plugin-installer</a> — stages <code>sugar-plugin</code> packages through Composer.</li>
+        </ul>
+    </div>
+</section>
+
+<section class="section" id="admin">
+    <div class="container">
+        <h2>Admin &amp; deployment.</h2>
+        <p class="lede">
+            The operator half of the fleet: runbooks for the pieces that keep
+            serving after you install them. The sugar-pty page is served here;
+            the markdown guides live in <code>docs/admin/</code> with their
+            repo files as the authority:
+        </p>
+        <ul>
+            <li><a href="/admin/sugar-pty.html">sugar-pty — operations</a> — signals, configuration, child-exit detection, and failure modes for embedded PTY usage.</li>
+            <li><a href="https://github.com/detain/sugarcraft/blob/master/docs/admin/candy-vcr.md">candy-vcr — hub admin</a> — running the cassette-recording hub for session replays.</li>
+            <li><a href="https://github.com/detain/sugarcraft/blob/master/docs/admin/icon-generation.md">icon generation — operator guide</a> — the GPU pipeline behind every package sticker icon.</li>
+            <li><a href="https://github.com/detain/sugarcraft/blob/master/docs/admin/sugar-metrics.md">sugar-metrics — hub admin</a> — deploying the telemetry backend that receives the fleet's counters.</li>
+            <li><a href="https://github.com/detain/sugarcraft/blob/master/docs/admin/sugar-ssh-server.md">sugar-ssh-server — hub admin</a> — running the SSH middleware under <code>ForceCommand</code>, key-forgeability and fail-open caveats included.</li>
+        </ul>
+    </div>
+</section>
+
+<section class="section" id="deep-dives">
+    <div class="container">
+        <h2>Deep dives.</h2>
+        <p class="lede">
+            Internals for the packages whose extension points the catalog page
+            only names. The sugar-pty page is served here; the markdown guides
+            live in <code>docs/dev/</code> with their repo files as the
+            authority:
+        </p>
+        <ul>
+            <li><a href="/dev/sugar-pty.html">sugar-pty — developer</a> — the <code>PtySystem</code> contract, backend conventions, and how the FFI and shim paths are tested.</li>
+            <li><a href="https://github.com/detain/sugarcraft/blob/master/docs/dev/candy-vcr.md">candy-vcr — developer guide</a> — custom recording, sanitization, and serialization extension points.</li>
+            <li><a href="https://github.com/detain/sugarcraft/blob/master/docs/dev/sugar-dashboard.md">sugar-dashboard — developer guide</a> — dashboard modules, the plugin system, and the module registry.</li>
+            <li><a href="https://github.com/detain/sugarcraft/blob/master/docs/dev/sugar-image.md">sugar-image — developer guide</a> — extension points for customizing and embedding the image-to-cell renderer.</li>
+            <li><a href="https://github.com/detain/sugarcraft/blob/master/docs/dev/sugar-ssh-server.md">sugar-ssh-server — developer guide</a> — custom middleware, transports, and session factories.</li>
         </ul>
     </div>
 </section>
@@ -955,6 +995,7 @@
             <a href="https://github.com/sugarcraft">GitHub</a> ·
             <a href="https://www.interserver.net/">InterServer</a> ·
             <a href="https://github.com/detain/sugarcraft/blob/master/CONTRIBUTING.md">Contributing</a> ·
+            <a href="https://github.com/detain/sugarcraft/blob/master/SECURITY.md">Security</a> ·
             <a href="https://github.com/sugarcraft/sugar-core/issues">Issues</a>
         </div>
     </div>

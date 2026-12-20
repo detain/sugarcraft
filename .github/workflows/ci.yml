@@ -224,7 +224,7 @@ jobs:
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
         with:
-          # DepthScoreDriftTest regenerates docs/DEPTH-SCORES.md from the commit its
+          # DepthScoreDriftTest regenerates docs/plans/DEPTH-SCORES.md from the commit its
           # header names, which can predate a depth-1 checkout. The full history
           # keeps that commit resolvable instead of letting the guard fail on a shallow clone.
           fetch-depth: 0
@@ -261,7 +261,7 @@ jobs:
       # tree, not the commit.
       #
       # DEPTHSCOREDRIFTTEST IS THE ONE GUARD IN THIS RUN THAT READS A NAMED
-      # COMMIT INSTEAD OF THE CHECKOUT: it regenerates docs/DEPTH-SCORES.md
+      # COMMIT INSTEAD OF THE CHECKOUT: it regenerates docs/plans/DEPTH-SCORES.md
       # from the commit that file's header names — `git ls-tree` of that
       # commit's docs/_data, never the checkout's — so a body file edited or
       # a lib added in the worktree is invisible to it, exactly as its own

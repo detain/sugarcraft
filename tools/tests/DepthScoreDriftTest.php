@@ -3,7 +3,7 @@
 declare(strict_types=1);
 
 /**
- * Guard for docs/DEPTH-SCORES.md (PD-P5-A).
+ * Guard for docs/plans/DEPTH-SCORES.md (PD-P5-A).
  *
  * THE TABLE MUST REPRODUCE FROM ITS OWN HEADER. The header records the run date
  * and the tree the scores came from, so this guard reads both values from the
@@ -61,8 +61,8 @@ final class DepthScoreDriftTest extends TestCase
 
     private static function committed(): string
     {
-        $path = self::root() . '/docs/DEPTH-SCORES.md';
-        self::assertFileExists($path, 'docs/DEPTH-SCORES.md is missing');
+        $path = self::root() . '/docs/plans/DEPTH-SCORES.md';
+        self::assertFileExists($path, 'docs/plans/DEPTH-SCORES.md is missing');
 
         return (string) file_get_contents($path);
     }
@@ -107,7 +107,7 @@ final class DepthScoreDriftTest extends TestCase
         self::assertSame(
             [],
             \DepthScore::staleRows($committed, $generated),
-            'docs/DEPTH-SCORES.md is stale. Regenerate with: php tools/depth-score.php '
+            'docs/plans/DEPTH-SCORES.md is stale. Regenerate with: php tools/depth-score.php '
             . '--run-date=<the header run date> --tree=<the header tree>',
         );
         self::assertSame($generated, $committed);

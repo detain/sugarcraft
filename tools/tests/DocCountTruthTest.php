@@ -31,7 +31,7 @@ use PHPUnit\Framework\TestCase;
  *    total)' site, the 'N + M matrix' site, the '... rows total' site, and
  *    the per-section row census (row counts must equal the published totals).
  *  - AGENTS.md 'N TUI libraries and M terminal apps'.
- *  - docs/DEPTH-SCORES.md 'Slugs: N (L libraries, A apps' — the graded
+ *  - docs/plans/DEPTH-SCORES.md 'Slugs: N (L libraries, A apps' — the graded
  *    universe is the catalog less the one slug graded in its own package
  *    (candy-code), asserted numerically plus its 'less `candy-code`' clause.
  *  - docs/libraries.html / docs/apps.html: the rendered lib-card-title href
@@ -149,7 +149,7 @@ final class DocCountTruthTest extends TestCase
     {
         [$sugar, $apps] = $this->derivedUniverse();
         $total = $sugar + $apps;
-        $depth = (string) file_get_contents($this->realRoot() . '/docs/DEPTH-SCORES.md');
+        $depth = (string) file_get_contents($this->realRoot() . '/docs/plans/DEPTH-SCORES.md');
 
         self::assertSame(
             1,

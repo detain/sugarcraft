@@ -5,7 +5,7 @@ declare(strict_types=1);
 /**
  * depth-score.php — the upstream library and app depth scorer.
  *
- * WHY IT READS GIT AND NOT THE WORKING TREE. docs/DEPTH-SCORES.md records the
+ * WHY IT READS GIT AND NOT THE WORKING TREE. docs/plans/DEPTH-SCORES.md records the
  * run date and the tree it was scored on in its header. DepthScoreDriftTest
  * regenerates the table from exactly those two values, so the score has to be a
  * pure function of a named commit. Reading `git ls-tree` and `git cat-file` at
@@ -20,10 +20,10 @@ declare(strict_types=1);
  * see "\r\n" and "\r" as "\n", exactly as Python's text mode does.
  *
  * Usage:
- *   php tools/depth-score.php                                # HEAD, today, writes docs/DEPTH-SCORES.md unless it is pinned to another tree
+ *   php tools/depth-score.php                                # HEAD, today, writes docs/plans/DEPTH-SCORES.md unless it is pinned to another tree
  *   php tools/depth-score.php --run-date=2026-11-20 --tree=origin/master
  *   php tools/depth-score.php --stdout                       # print the table instead of writing it
- *   php tools/depth-score.php --check                        # exit 1 when docs/DEPTH-SCORES.md is stale
+ *   php tools/depth-score.php --check                        # exit 1 when docs/plans/DEPTH-SCORES.md is stale
  *   php tools/depth-score.php --help
  *
  * --check with no --run-date or --tree reads both from the committed header, the
@@ -285,7 +285,7 @@ final class DepthScore
         $lines[] = '# Upstream library and app depth scores';
         $lines[] = '';
         // The header names docs-STEP-02's derived universe (the MATCHUPS catalog less candy-code);
-        // the scorer line and the committed docs/DEPTH-SCORES.md must carry identical bytes.
+        // the scorer line and the committed docs/plans/DEPTH-SCORES.md must carry identical bytes.
         $lines[] = "Run date: $runDate. Tree: `$tree`. Slugs: $total ($libs libraries, $apps apps — the 70-package catalog of `docs/MATCHUPS.md` less `candy-code`); `candy-code` is excluded because its docs are graded in `candy-code/docs/` and the public `docs/lib/candy-code.html` page. A slug with no `docs/_data/<slug>.body.html` (such as `candy-discord`) is not graded.";
         $lines[] = '';
         $lines[] = 'Score is the 0 to 100 depth heuristic: 40 for the 12 standard sections present, 20 for top-10 class-name coverage, 15 for code blocks, 10 for h2 and h3 count, 10 for body size (capped at 12000 bytes), and 5 for examples and VHS references. Grades: A at 85 or more, B at 70, C at 55, D at 40, F below 40.';
@@ -555,7 +555,7 @@ final class DepthScore
           --run-date=DATE  run date written to the header (default: today; --check: the header's)
           --tree=COMMIT    commit whose tree is scored (default: HEAD; --check: the header's).
                            A bare write exits 2 when --out is pinned to another tree; name it.
-          --out=PATH       file to write (default: docs/DEPTH-SCORES.md)
+          --out=PATH       file to write (default: docs/plans/DEPTH-SCORES.md)
           --stdout         print the table instead of writing it
           --check          exit 1 when the file at --out is not what the scorer produces
 
@@ -568,7 +568,7 @@ final class DepthScore
         $root = \dirname(__DIR__);
         $runDate = date('Y-m-d');
         $tree = 'HEAD';
-        $out = $root . '/docs/DEPTH-SCORES.md';
+        $out = $root . '/docs/plans/DEPTH-SCORES.md';
         $stdout = false;
         $check = false;
         $runDateSet = false;

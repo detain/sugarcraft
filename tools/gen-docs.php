@@ -111,16 +111,21 @@ const SEARCH_TRIGGER_BUTTON =
  * cannot discover; documented-but-unread is a knob they set with no effect.
  * The row shape is load-bearing: two spaces, the NAME, then the description.
  */
-/* The five narrative pages tools/gen-doc-pages.php renders, in the order they
-   appear in the search index (packages first, then these). Paths are relative
-   to docs/. Declared up here because the top-level main flow below runs the
-   moment the file is invoked. */
+/* The narrative pages indexed after the packages, in the order they appear in
+   the search index (packages first, then these). Paths are relative to docs/.
+   The first five are rendered by tools/gen-doc-pages.php; the last two are the
+   hand-authored sugar-pty deep-dive pair (docs-007: their caveats must be
+   findable via site search, so the pages carry the <h1> and og:description
+   this index parses back out of the committed bytes). Declared up here because
+   the top-level main flow below runs the moment the file is invoked. */
 const DOC_SEARCH_PAGES = [
     'GETTING-STARTED.html',
     'GLOSSARY.html',
     'KEYMAPS.html',
     'TRUST-BOUNDARY.html',
     'cookbook/index.html',
+    'admin/sugar-pty.html',
+    'dev/sugar-pty.html',
 ];
 
 // The API reference fragment (docs/_data/<slug>.api.html) is built by
