@@ -52,6 +52,24 @@ final class DefaultChannelHandlerTest extends TestCase
         $this->assertSame(40, $handler->rows());
     }
 
+    /**
+     * A pty-req is peer-supplied, so the 4096 amplification guard that
+     * `Session::declaredSize()` runs on the env-derived winsize must hold
+     * here too: an over-cap declaration clamps, the cap itself survives.
+     */
+    public function testAPtyReqOverTheDeclaredCapIsClamped(): void
+    {
+        $handler = new DefaultChannelHandler();
+
+        $handler->handlePtyReq(new PtyReqMsg(wantPty: true, cols: 4096, rows: 4096), $this->fakeSession());
+        $this->assertSame(Session::MAX_DECLARED_COLS, $handler->cols(), 'the cap itself is in range');
+
+        $handler->handlePtyReq(new PtyReqMsg(wantPty: true, cols: 100000, rows: 100000), $this->fakeSession());
+
+        $this->assertSame(Session::MAX_DECLARED_COLS, $handler->cols());
+        $this->assertSame(Session::MAX_DECLARED_ROWS, $handler->rows());
+    }
+
     public function testHandlePtyReqFalseClearsPtyAllocated(): void
     {
         $handler = new DefaultChannelHandler();
@@ -111,6 +129,24 @@ final class DefaultChannelHandlerTest extends TestCase
 
         $this->assertSame(160, $handler->cols());
         $this->assertSame(50, $handler->rows());
+    }
+
+    /**
+     * The window-change leg carries the same peer-declared geometry as
+     * pty-req, so it carries the same cap (audit ssh-S29): an over-cap
+     * size clamps to MAX_DECLARED_* instead of flowing through raw.
+     */
+    public function testAWindowChangeOverTheDeclaredCapIsClamped(): void
+    {
+        $handler = new DefaultChannelHandler();
+
+        $handler->handleWindowChange(new WindowChangeMsg(cols: 4096, rows: 4096), $this->fakeSession());
+        $this->assertSame(Session::MAX_DECLARED_COLS, $handler->cols(), 'the cap itself is in range');
+
+        $handler->handleWindowChange(new WindowChangeMsg(cols: 100000, rows: 100000), $this->fakeSession());
+
+        $this->assertSame(Session::MAX_DECLARED_COLS, $handler->cols());
+        $this->assertSame(Session::MAX_DECLARED_ROWS, $handler->rows());
     }
 
     /**

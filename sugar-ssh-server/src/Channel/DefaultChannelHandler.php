@@ -68,9 +68,9 @@ final class DefaultChannelHandler implements ChannelHandler
 {
     private ?bool $ptyAllocated = null;
 
-    private int $cols = 80;
+    private int $cols = Session::DEFAULT_COLS;
 
-    private int $rows = 24;
+    private int $rows = Session::DEFAULT_ROWS;
 
     /** @var array<string,string> */
     private array $envVars = [];
@@ -217,12 +217,24 @@ final class DefaultChannelHandler implements ChannelHandler
         }
     }
 
+    /**
+     * Record the peer's pty-req geometry. A declared size is capped at
+     * {@see Session::MAX_DECLARED_COLS}/ROWS, mirroring
+     * {@see Session::declaredSize()} on the env-derived path: the pty-req
+     * payload is peer-supplied, so the 4096 amplification guard belongs
+     * here too. A zero (or negative) leg falls back to the session size,
+     * then to the default.
+     */
     public function handlePtyReq(PtyReqMsg $msg, Session $session): void
     {
         $this->ptyAllocated = $msg->wantPty;
         if ($msg->wantPty) {
-            $this->cols = $msg->cols > 0 ? $msg->cols : ($session->cols > 0 ? $session->cols : 80);
-            $this->rows = $msg->rows > 0 ? $msg->rows : ($session->rows > 0 ? $session->rows : 24);
+            $this->cols = $msg->cols > 0
+                ? \min($msg->cols, Session::MAX_DECLARED_COLS)
+                : ($session->cols > 0 ? $session->cols : Session::DEFAULT_COLS);
+            $this->rows = $msg->rows > 0
+                ? \min($msg->rows, Session::MAX_DECLARED_ROWS)
+                : ($session->rows > 0 ? $session->rows : Session::DEFAULT_ROWS);
         }
     }
 
@@ -231,15 +243,18 @@ final class DefaultChannelHandler implements ChannelHandler
      * sender declared nothing for it, and the current size is KEPT — the
      * pty-req leg already resolved the session/default fallback once, and
      * a mid-session non-declaration must not demote a known terminal to
-     * the 80×24 floor.
+     * the 80×24 floor. A declared size is capped at
+     * {@see Session::MAX_DECLARED_COLS}/ROWS: the 4096 amplification guard
+     * {@see Session::declaredSize()} runs on the env-derived winsize now
+     * also holds on the peer-supplied path.
      */
     public function handleWindowChange(WindowChangeMsg $msg, Session $session): void
     {
         if ($msg->cols > 0) {
-            $this->cols = $msg->cols;
+            $this->cols = \min($msg->cols, Session::MAX_DECLARED_COLS);
         }
         if ($msg->rows > 0) {
-            $this->rows = $msg->rows;
+            $this->rows = \min($msg->rows, Session::MAX_DECLARED_ROWS);
         }
     }
 
@@ -500,8 +515,8 @@ final class DefaultChannelHandler implements ChannelHandler
             return;
         }
         $env = $this->buildEnv($session);
-        $fallbackCols = $this->cols > 0 ? $this->cols : 80;
-        $fallbackRows = $this->rows > 0 ? $this->rows : 24;
+        $fallbackCols = $this->cols > 0 ? $this->cols : Session::DEFAULT_COLS;
+        $fallbackRows = $this->rows > 0 ? $this->rows : Session::DEFAULT_ROWS;
         $effectiveCols = $session->cols > 0 ? $session->cols : $fallbackCols;
         $effectiveRows = $session->rows > 0 ? $session->rows : $fallbackRows;
         // Carry protocol metadata (sessionId/authMethod/versions) that

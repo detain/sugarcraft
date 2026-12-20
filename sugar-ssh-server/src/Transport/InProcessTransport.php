@@ -538,8 +538,8 @@ final class InProcessTransport implements Transport, ChildSpawner, KeepaliveArmi
 
         // Consult the channel handler for dimensions — it may have
         // received a window-change message before this call.
-        $cols = $handler->cols() > 0 ? $handler->cols() : ($session->cols > 0 ? $session->cols : 80);
-        $rows = $handler->rows() > 0 ? $handler->rows() : ($session->rows > 0 ? $session->rows : 24);
+        $cols = $handler->cols() > 0 ? $handler->cols() : ($session->cols > 0 ? $session->cols : Session::DEFAULT_COLS);
+        $rows = $handler->rows() > 0 ? $handler->rows() : ($session->rows > 0 ? $session->rows : Session::DEFAULT_ROWS);
 
         $pair = $this->system->open($cols, $rows);
         $master = $pair->master();

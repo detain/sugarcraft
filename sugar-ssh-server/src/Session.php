@@ -40,7 +40,9 @@ final class Session
 
     /**
      * Upper bound on peer-declared geometry. AcceptEnv can carry any digit
-     * string, so the spawn-time winsize is capped — see declaredSize().
+     * string, so the spawn-time winsize is capped — see declaredSize() —
+     * and the channel handler applies the same cap to the pty-req and
+     * window-change sizes before they reach the live session state.
      */
     public const MAX_DECLARED_COLS = 4096;
     public const MAX_DECLARED_ROWS = 4096;

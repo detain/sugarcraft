@@ -125,8 +125,8 @@
 <thead><tr><th>Method</th><th>Summary</th></tr></thead>
 <tbody>
 <tr><td><code>__construct(private readonly ?ChildSpawner $spawner = null, ?Session $session = null, private readonly array $acceptEnv = [], private readonly ?string $shell = null, private readonly array $allowedExec = [], ?callable $execGate = null, $stderr = null)</code></td><td></td></tr>
-<tr><td><code>handlePtyReq(PtyReqMsg $msg, Session $session): void</code></td><td></td></tr>
-<tr><td><code>handleWindowChange(WindowChangeMsg $msg, Session $session): void</code></td><td>Apply a peer&#039;s window change. A zero in either dimension means the sender declared nothing for it, and the current size is KEPT — the pty-req leg already resolved the session/default fallback once, and a mid-session non-declaration must not demote a known terminal to the 80×24 floor.</td></tr>
+<tr><td><code>handlePtyReq(PtyReqMsg $msg, Session $session): void</code></td><td>Record the peer&#039;s pty-req geometry. A declared size is capped at Session::MAX_DECLARED_COLS/ROWS, mirroring Session::declaredSize() on the env-derived path: the pty-req payload is peer-supplied, so the 4096 amplification guard belongs here too. A zero (or negative) leg falls back to the session size, then to the default.</td></tr>
+<tr><td><code>handleWindowChange(WindowChangeMsg $msg, Session $session): void</code></td><td>Apply a peer&#039;s window change. A zero in either dimension means the sender declared nothing for it, and the current size is KEPT — the pty-req leg already resolved the session/default fallback once, and a mid-session non-declaration must not demote a known terminal to the 80×24 floor. A declared size is capped at Session::MAX_DECLARED_COLS/ROWS: the 4096 amplification guard Session::declaredSize() runs on the env-derived winsize now also holds on the peer-supplied path.</td></tr>
 <tr><td><code>handleShell(ShellMsg $msg, Session $session): void</code></td><td></td></tr>
 <tr><td><code>handleExec(ExecMsg $msg, Session $session): void</code></td><td></td></tr>
 <tr><td><code>execAllowed(Session $session, array $argv): bool</code></td><td>May this decoded request be spawned?</td></tr>
@@ -190,7 +190,7 @@
 <table class="api-table">
 <thead><tr><th>Method</th><th>Summary</th></tr></thead>
 <tbody>
-<tr><td><code>__construct(public readonly bool $wantPty, public readonly string $term = &#039;&#039;, public readonly int $cols = 80, public readonly int $rows = 24, public readonly int $widthPx = 0, public readonly int $heightPx = 0)</code></td><td></td></tr>
+<tr><td><code>__construct(public readonly bool $wantPty, public readonly string $term = &#039;&#039;, public readonly int $cols = Session::DEFAULT_COLS, public readonly int $rows = Session::DEFAULT_ROWS, public readonly int $widthPx = 0, public readonly int $heightPx = 0)</code></td><td></td></tr>
 </tbody>
 </table>
 <h4 id="api-sugarcraft-sshserver-channel-msg-shellmsg"><code>ShellMsg</code> <small>final class</small></h4>
