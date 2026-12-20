@@ -202,6 +202,38 @@ final class OptionsMenuTest extends OverlayTestCase
         $this->assertInstanceOf(MsgBox::class, self::on('proc_box_width_percent', $zero)->update(self::key('left'), $zero)->overlay?->warning, 'below 0 is still btop\'s negative warning');
     }
 
+    public function testWarningWrapsKeepingTheTailOfTheRepairText(): void
+    {
+        // STEP-07 (candy-top-007): warned() cut the text at 74 cells, lopping
+        // the tail where the repair notice names the range it rejected — the
+        // gpu_box_columns law's message runs 78 cells. It now wraps to box
+        // width like Menus::warning: rows grow, words survive complete.
+        $c = self::context(gpu: true);
+        $menu = self::step(self::on('gpu_box_columns', $c), 'enter', $c);
+        foreach (['9', '9', '9'] as $k) {
+            $menu = self::step($menu, $k, $c);
+        }
+        $r = $menu->update(self::key('enter'), $c);
+        $this->assertInstanceOf(OptionsMenu::class, $r->overlay);
+        $box = $r->overlay->warning;
+        $this->assertInstanceOf(MsgBox::class, $box);
+        $reason = Lang::t('config.warn.invalid_gpu_box_columns');
+        $text = (string) preg_replace('/\x1b\[[0-9;:]*m/', '', implode("\n", $box->lines(Ink::new(ThemeConfig::new()))));
+        $lines = explode("\n", $text);
+        $this->assertGreaterThan(1, count($lines), 'a 78-cell repair text wraps, it is not cut');
+        $this->assertSame($reason, str_replace("\n", ' ', $text), 'every word of the repair text survives, in order, tail intact');
+        foreach ($lines as $line) {
+            $this->assertLessThanOrEqual(74, Width::string($line), 'no line overflows the box');
+        }
+
+        // A short repair text still renders as one line (no gratuitous wrapping).
+        $low = self::context(['update_ms' => 100]);
+        $short = self::on('update_ms', $low)->update(self::key('left'), $low);
+        $this->assertInstanceOf(OptionsMenu::class, $short->overlay);
+        $shortText = (string) preg_replace('/\x1b\[[0-9;:]*m/', '', implode("\n", $short->overlay->warning->lines(Ink::new(ThemeConfig::new()))));
+        $this->assertSame(Lang::t('config.warn.int_too_low', ['name' => 'update_ms', 'min' => Schema::MIN_UPDATE_MS]), $shortText);
+    }
+
     public function testListsCycleThroughTheirValues(): void
     {
         $c = self::context();

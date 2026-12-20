@@ -13,6 +13,7 @@ use SugarCraft\Core\KeyType;
 use SugarCraft\Core\Msg;
 use SugarCraft\Core\Msg\KeyMsg;
 use SugarCraft\Core\Msg\MouseMsg;
+use SugarCraft\Core\Util\Width;
 use SugarCraft\Style\Style;
 use SugarCraft\Top\Config\Config;
 use SugarCraft\Top\Config\InvalidOptionValue;
@@ -504,13 +505,19 @@ final class OptionsMenu implements Overlay
         return new OverlayResult($this, null, null, [$option => $value]);
     }
 
-    /** btop's warning msgBox: `min(78, ulen + 10)` wide, the text cut to 74. */
+    /** btop's warning msgBox: `min(78, ulen + 10)` wide, the text wrapped to 74. */
     private function warned(string $text): self
     {
+        // finding-136 law, the Menus::warning shape: cutting at 74 lopped
+        // the tail of the repair text — exactly where an invalid-value
+        // notice names the range or value it rejected. Wrap to the box
+        // width; the msgBox grows one row per wrapped line.
+        $lines = explode("\n", Width::wrap($text, 74));
+
         $box = MsgBox::ok(
             min(78, mb_strlen($text) + 10),
             Lang::t('overlay.title.warning'),
-            static fn (Ink $ink): array => [MenuDraw::cut($text, 74)],
+            static fn (Ink $ink): array => $lines,
         );
 
         return $this->mutate(warning: $box, warningSet: true);
