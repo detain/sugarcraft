@@ -146,6 +146,49 @@ final class GreedySolverMinShareTest extends TestCase
         $this->assertTrue($s->truncateOverflow);
     }
 
+    public function testWithMinShareZeroDisableCarriesCallerFlagsUnchanged(): void
+    {
+        // sc-S06: the disable path must not rewrite the compat knobs. A compat()
+        // instance that never engages the floor keeps roundSplit=true — pre-fix
+        // the $cells === 0 branch fell through to the engage reset and silently
+        // lost roundSplit=true (and would have raised a default instance's
+        // remainderToLast), leaving an instance claiming a policy no path runs.
+        $s = GreedySolver::compat()->withMinShare(0, 3, 4);
+        $this->assertSame(0, $s->minShare);
+        $this->assertSame(3, $s->reserveGap);
+        $this->assertSame(4, $s->reserveLead);
+        $this->assertTrue($s->roundSplit, 'withMinShare(0) must not clobber roundSplit=true');
+        $this->assertTrue($s->remainderToLast);
+        $this->assertFalse($s->truncateOverflow);
+    }
+
+    public function testWithMinShareZeroFromDefaultCarriesRemainderToLastFalse(): void
+    {
+        // The same clobber seen from the other side: a default instance
+        // disabled without ever engaging must not come back claiming
+        // remainderToLast=true just because the engage reset sets it.
+        $s = GreedySolver::new()->withMinShare(0);
+        $this->assertSame(0, $s->minShare);
+        $this->assertFalse($s->roundSplit);
+        $this->assertFalse($s->remainderToLast, 'withMinShare(0) must not clobber remainderToLast=false');
+        $this->assertTrue($s->truncateOverflow);
+    }
+
+    public function testEngageThenDisableKeepsEngageResetTruth(): void
+    {
+        // Characterization of compat()->withMinShare(2)->withMinShare(0): the
+        // roundSplit=true loss on this walk is written by the ENGAGE step —
+        // SC-04's reset to the floor's mode truth, pinned byte-green in
+        // testWithMinShareResetsCompatFlagsToModeTruth — and the disable step
+        // carries that state forward unchanged. It does not (and without an
+        // engagement history cannot) restore compat().
+        $s = GreedySolver::compat()->withMinShare(2)->withMinShare(0);
+        $this->assertSame(0, $s->minShare);
+        $this->assertFalse($s->roundSplit);
+        $this->assertTrue($s->remainderToLast);
+        $this->assertFalse($s->truncateOverflow);
+    }
+
     public function testMinShareFloorFactoryArrivesAtModeTruth(): void
     {
         $s = GreedySolver::minShareFloor(2, 3, 4);

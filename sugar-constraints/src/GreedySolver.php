@@ -201,19 +201,39 @@ final class GreedySolver implements LayoutSolver
      * inter-child spacing per placed child ($reserveGap). With both 0 the floor
      * reserves purely in the content frame.
      *
-     * `$cells = 0` disables the floor (restores the default solver path).
+     * `$cells = 0` disables the floor and leaves the compat knobs exactly as the
+     * receiver holds them — a compat() instance that never engaged returns to
+     * full compat behavior. The flag reset below is the ENGAGE path's own
+     * policy, and disable does not undo it: a floor engaged and then disabled
+     * from compat() keeps the mode-truth flags the engage step wrote.
      */
     public function withMinShare(int $cells = 1, int $reserveGap = 0, int $reserveLead = 0): self
     {
-        // The floor path IS a round split (solveMinShare rounds each share)
+        if ($cells === 0) {
+            // Disable path: with the floor off, solve() consults roundSplit and
+            // remainderToLast again, so whatever the receiver currently holds IS
+            // the policy its next solve acts on — carry those flags unchanged.
+            // Pre-sc-S06 this branch fell through to the engage reset below and
+            // rewrote them to the engaged mode's truth, leaving a disabled
+            // instance CLAIMING a policy no path runs: compat() silently lost
+            // roundSplit=true, a default instance silently gained
+            // remainderToLast=true.
+            return $this->mutate([
+                'minShare' => 0,
+                'reserveGap' => $reserveGap,
+                'reserveLead' => $reserveLead,
+            ]);
+        }
+
+        // Engage path: the floor IS a round split (solveMinShare rounds each share)
         // with the last region absorbing the remainder —
         // it never consults roundSplit or remainderToLast. Carrying those
         // flags forward would leave the instance CLAIMING a policy the
         // engaged path ignores, so the read-back always reports the mode's
         // truth. truncateOverflow stays: the min-share path itself never
-        // truncates, so its only effect is on a later withMinShare(0)
-        // return-to-default walk — a compat()/non-truncating instance keeps
-        // the knob it was built with.
+        // truncates, so its only effect is on a later withMinShare(0) walk —
+        // which now carries the receiver's flags unchanged, so a
+        // compat()/non-truncating instance keeps the knob it was built with.
         return $this->mutate([
             'minShare' => $cells,
             'reserveGap' => $reserveGap,

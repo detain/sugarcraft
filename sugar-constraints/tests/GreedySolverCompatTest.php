@@ -108,6 +108,16 @@ final class GreedySolverCompatTest extends TestCase
         $this->assertTrue($reEnabled->truncateOverflow);
     }
 
+    public function testCompatWithMinShareZeroIsIdentity(): void
+    {
+        // sc-S06 cross-pin: disabling the floor on a compat() instance that
+        // never engaged it is a no-op — every compat flag survives the walk
+        // unchanged. Pre-fix, withMinShare(0) fell through to the engage-path
+        // reset and rewrote roundSplit/remainderToLast to the floor's mode
+        // truth, so this equality could not hold.
+        $this->assertEquals(GreedySolver::compat(), GreedySolver::compat()->withMinShare(0));
+    }
+
     // ── Single flex ─────────────────────────────────────────────────────────
 
     public function testCompatSingleFlexFillsRemainingSpan(): void
