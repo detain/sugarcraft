@@ -318,7 +318,7 @@ final class SugarPanels
 
         // A zero-area frame has no cell grid to diff against: sugar-cellbuffer
         // refuses a zero-dimension buffer, so storing this shape as retained
-        // state made the NEXT same-size render crash inside Buffer::fromGrid().
+        // state made the NEXT same-size render crash in the cellbuffer's fromGrid guard.
         // Zero area therefore never enters the diff state — it paints empty and
         // leaves the renderer as if it had not been called.
         if ($width === 0 || $height === 0) {
@@ -366,7 +366,7 @@ final class SugarPanels
         // $previousFrame): fresh-instance callers never build one.
         if ($this->previousFrame === null || $this->previousCellList === null) {
             $this->previousCellList = $this->cellList($this->previousCells, $width, $height);
-            $this->previousFrame = Buffer::fromGrid($width, $height, $this->previousCellList);
+            $this->previousFrame = $this->bufferFromGrid($this->previousCells, $width, $height);
         }
         $prev = $this->previousFrame;
 
@@ -374,8 +374,9 @@ final class SugarPanels
             && ($this->previousSafe ??= $this->dirtySafe($this->previousOps, $width, $height))) {
             // Same geometry, same frames, same dividers: start from the cells
             // on screen and repaint only the leaves whose inputs changed. The
-            // buffer is patched at exactly the changed cells instead of being
-            // rebuilt from the whole grid.
+            // buffer is rebuilt through the same grid->Buffer seam as every
+            // other frame; the retained list is patched at exactly the changed
+            // cells, which is all the NEXT frame needs from it.
             $cells = $this->previousCells;
             $dividers = $this->previousDividers;
             $changed = $this->paintDirty($this->previousOps, $ops, $cells, $dividers);
@@ -383,12 +384,12 @@ final class SugarPanels
             foreach ($changed as [$cx, $cy]) {
                 $list[$cy * $width + $cx] = $this->cellFor($cells[$cy][$cx]);
             }
-            $current = $changed === [] ? $prev : Buffer::fromGrid($width, $height, $list);
+            $current = $changed === [] ? $prev : $this->bufferFromGrid($cells, $width, $height);
         } else {
             $cells = $blank;
             $dividers = $this->paintAll($ops, $cells);
             $list = $this->cellList($cells, $width, $height);
-            $current = Buffer::fromGrid($width, $height, $list);
+            $current = $this->bufferFromGrid($cells, $width, $height);
         }
 
         $diffOps = $current->diff($prev);
