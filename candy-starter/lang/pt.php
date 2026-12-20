@@ -10,5 +10,5 @@ declare(strict_types=1);
 
 return [
     'frame.count' => 'contagem: {n}',
-    'frame.hint'  => '↑ ↓ para alterar · q / Esc / Ctrl+C sair',
+    'frame.hint'  => '↑ ↓ para alterar a contagem · q / Esc / Ctrl+C sair',
 ];

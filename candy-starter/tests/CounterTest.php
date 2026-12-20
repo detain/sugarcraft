@@ -17,18 +17,18 @@ final class CounterTest extends TestCase
     /**
      * Byte-exact golden frame for new Counter(0)->view() — captured once
      * from the shipped Style::new()->border(Border::rounded())->padding(1, 2)
-     * render (456 bytes, no trailing newline), then pinned. Any change to
+     * render (516 bytes, no trailing newline), then pinned. Any change to
      * border glyphs, padding, hint text, or spacing must redden
      * testTheFrameIsThePinnedGoldenBytes (candy-starter-034: this is the
      * refutable snapshot the twice-call "stability" check could not be).
      */
     private const GOLDEN_FRAME =
-        '╭─────────────────────────────────────────╮' . "\n" .
-        '│                                         │' . "\n" .
-        '│  count: 0                               │' . "\n" .
-        '│  ↑ ↓ to change · q / Esc / Ctrl+C quit  │' . "\n" .
-        '│                                         │' . "\n" .
-        '╰─────────────────────────────────────────╯';
+        '╭───────────────────────────────────────────────╮' . "\n" .
+        '│                                               │' . "\n" .
+        '│  count: 0                                     │' . "\n" .
+        '│  ↑ ↓ to change count · q / Esc / Ctrl+C quit  │' . "\n" .
+        '│                                               │' . "\n" .
+        '╰───────────────────────────────────────────────╯';
 
     // -------------------------------------------------------------------------
     // Core state tests

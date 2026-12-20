@@ -11,12 +11,12 @@
 cd my-app
 ./bin/start</code></pre>
     <p>The app opens in your terminal and shows the counter. Press <kbd>↑</kbd> to raise it, <kbd>↓</kbd> to lower it, and <kbd>q</kbd>, <kbd>Esc</kbd> or <kbd>Ctrl+C</kbd> to quit. The frame it draws for a count of 3 is this, captured from <code>(new Counter(3))-&gt;view()</code>:</p>
-    <pre class="code"><code class="language-text">╭─────────────────────────────────────────╮
-│                                         │
-│  count: 3                               │
-│  ↑ ↓ to change · q / Esc / Ctrl+C quit  │
-│                                         │
-╰─────────────────────────────────────────╯</code></pre>
+    <pre class="code"><code class="language-text">╭───────────────────────────────────────────────╮
+│                                               │
+│  count: 3                                     │
+│  ↑ ↓ to change count · q / Esc / Ctrl+C quit  │
+│                                               │
+╰───────────────────────────────────────────────╯</code></pre>
     <p>Every line of that frame comes from the Model. The rounded border and padding come from one shared <code>Style</code>, and the two text lines come from <code>lang/en.php</code>. The Program harness draws the frame, owns the terminal and runs the loop.</p>
 
     <h3 style="margin-top: 32px;">What ships in the template</h3>
@@ -94,7 +94,7 @@ $program-&gt;run();</code></pre>
     <pre class="code"><code class="language-php">// lang/en.php
 return [
     'frame.count' => 'count: {n}',
-    'frame.hint'  => '↑ ↓ to change · q / Esc / Ctrl+C quit',
+    'frame.hint'  => '↑ ↓ to change count · q / Esc / Ctrl+C quit',
     // add a key such as 'frame.title' => 'counter' here, then mirror it
     // in lang/de.php, lang/fr.php and every other locale file
 ];</code></pre>

@@ -24,7 +24,7 @@ final class LangTest extends TestCase
     public function testHintKeepsTheThreeExitMechanisms(): void
     {
         T::setLocale('en');
-        $this->assertSame('↑ ↓ to change · q / Esc / Ctrl+C quit', Lang::t('frame.hint'));
+        $this->assertSame('↑ ↓ to change count · q / Esc / Ctrl+C quit', Lang::t('frame.hint'));
     }
 
     public function testAnotherLocaleSwitchesTheFrameText(): void

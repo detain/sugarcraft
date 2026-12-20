@@ -10,5 +10,5 @@ declare(strict_types=1);
 
 return [
     'frame.count' => 'teller: {n}',
-    'frame.hint'  => '↑ ↓ om te wijzigen · q / Esc / Ctrl+C afsluiten',
+    'frame.hint'  => '↑ ↓ om de teller te wijzigen · q / Esc / Ctrl+C afsluiten',
 ];

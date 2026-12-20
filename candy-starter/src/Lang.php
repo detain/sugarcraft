@@ -10,9 +10,10 @@ use SugarCraft\Core\I18n\Lang as BaseLang;
  * Per-app translation facade for candy-starter.
  *
  * Wraps the shared {@see \SugarCraft\Core\I18n\T} registry with the
- * `'starter'` namespace baked in. Translated strings live in
- * {@see ../lang/en.php}; copy this class when you fork the template and
- * change NAMESPACE to your app's name.
+ * `'starter'` namespace baked in. Translated strings live in the
+ * `lang/` catalogs (catalog: `lang/en.php` is the source of truth); copy
+ * this class when you fork the template and change NAMESPACE to your
+ * app's name.
  */
 final class Lang extends BaseLang
 {
