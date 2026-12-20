@@ -8,6 +8,7 @@ use PHPUnit\Framework\TestCase;
 use SugarCraft\Mouse\ClickResult;
 use SugarCraft\Mouse\Mark;
 use SugarCraft\Mouse\MouseEvent;
+use SugarCraft\Mouse\PrimitiveAction;
 use SugarCraft\Mouse\Scanner;
 use SugarCraft\Mouse\Zone;
 use SugarCraft\Mouse\ZoneClickTracker;
@@ -117,6 +118,57 @@ final class ZoneClickTrackerTest extends TestCase
         $this->tracker->track(MouseEvent::press(1, 1, 0));
         $result = $this->tracker->track(MouseEvent::scroll(1, 1, 0));
         self::assertNull($result);
+    }
+
+    // ─── Wheel belt guard (sugar-mouse-014) ──────────────────────────────
+
+    /**
+     * A hand-built wheel-button press must not arm pending state.  The
+     * QA probe counted armed buttons 3→4 through this shape: with the
+     * tracker gated on the Scroll ACTION only, a plain Press action
+     * carrying BUTTON_WHEEL_UP slipped into the press branch like any
+     * real button.  The button gate keeps the count at 3.
+     */
+    public function testHandBuiltWheelUpPressDoesNotAdvancePendingState(): void
+    {
+        $zone = $this->buildZone('btn', 'WHEEL');
+
+        foreach ([PrimitiveAction::BUTTON_LEFT, PrimitiveAction::BUTTON_MIDDLE, PrimitiveAction::BUTTON_RIGHT] as $b) {
+            $this->tracker->track(MouseEvent::press(1, 1, $b), $zone);
+        }
+        $armed = function () use ($zone): int {
+            $n = 0;
+            foreach ([0, 1, 2, PrimitiveAction::BUTTON_WHEEL_UP] as $b) {
+                if ($this->tracker->observeRelease(MouseEvent::release(1, 1, $b), $zone)) {
+                    $n++;
+                }
+            }
+            return $n;
+        };
+        self::assertSame(3, $armed(), 'precondition: one pending press per real button');
+
+        self::assertNull($this->tracker->track(MouseEvent::press(1, 1, PrimitiveAction::BUTTON_WHEEL_UP), $zone));
+        self::assertSame(3, $armed(), 'a hand-built WheelUp press must not advance the pending state (3→4 probe)');
+    }
+
+    /**
+     * The paired release of a hand-built wheel press completes no click
+     * either: the press left nothing pending, so the release is inert on
+     * both the consuming and the read-only path.
+     */
+    public function testHandBuiltWheelDownPressReleaseCompletesNoClick(): void
+    {
+        $zone = $this->buildZone('btn', 'WHEEL');
+
+        self::assertNull($this->tracker->track(MouseEvent::press(1, 1, PrimitiveAction::BUTTON_WHEEL_DOWN), $zone));
+        self::assertFalse(
+            $this->tracker->observeRelease(MouseEvent::release(1, 1, PrimitiveAction::BUTTON_WHEEL_DOWN), $zone),
+            'no wheel press may sit pending after an inert wheel press'
+        );
+        self::assertNull(
+            $this->tracker->track(MouseEvent::release(1, 1, PrimitiveAction::BUTTON_WHEEL_DOWN), $zone),
+            'a wheel button must not complete a click'
+        );
     }
 
     // ─── Multi-button ────────────────────────────────────────────────────

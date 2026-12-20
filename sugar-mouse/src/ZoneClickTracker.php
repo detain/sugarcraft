@@ -20,6 +20,8 @@ namespace SugarCraft\Mouse;
  *   any state  → Drag   → ignored
  *   any state  → Scroll → ignored (no click; nothing is passed on —
  *                a scroll must never complete a press it did not start)
+ *   any state  → wheel button 64/65 → ignored whatever the action —
+ *                a BUTTON gate, not an action gate (see track())
  *
  * There are two ways to supply the press zone:
  *   1. Preferred (one-call):  track($event, $scanner->hit($event->x, $event->y))
@@ -85,6 +87,19 @@ final class ZoneClickTracker
     public function track(MouseEvent $event, ?Zone $hitZone = null): ?ClickResult
     {
         $btn = $event->button;
+
+        // Wheel pseudo-buttons are never a click, whatever action they
+        // arrive stamped with.  The wire decoder mints every real wheel
+        // report as MouseWheelMsg (sugar-core InputReader), so a 64/65
+        // button carrying a plain Press/Release/Drag action can only be a
+        // hand-built event — and BUTTON_WHEEL_UP/DOWN are spelled on the
+        // primitive enum precisely so hand-built events read naturally,
+        // which invites exactly that shape.  Gate on the BUTTON, not the
+        // action: a wheel press must neither arm pending state nor
+        // complete one (sugar-mouse-014).
+        if ($btn === PrimitiveAction::BUTTON_WHEEL_UP || $btn === PrimitiveAction::BUTTON_WHEEL_DOWN) {
+            return null;
+        }
 
         // Scroll is never a click — pass through as null.
         if ($event->action === PrimitiveAction::Scroll) {

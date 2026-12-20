@@ -451,9 +451,12 @@ button numbers, and fold xterm's wheel pair
 (`MouseAction::BUTTON_WHEEL_UP` / `BUTTON_WHEEL_DOWN`) into one wheel
 event.
 Consequence: the hover tracker reacts to press and motion reports —
-enter/exit fire on a plain `1000` press — but wheel reports are inert for
-all three `Zones` trackers — hover, drag and `MultiClickTracker` alike (a scroll
-is not a press; see `MouseWheelMsg` gates). Press-free hover needs motion
+enter/exit fire on a plain `1000` press — but wheel *wire* reports (the
+`MouseWheelMsg` type) are inert for all three `Zones` trackers — hover,
+drag and `MultiClickTracker` alike (a scroll is not a press; those trackers
+gate on the message type, while the primitive `ZoneClickTracker` refuses
+the wheel buttons `64`/`65` outright, whatever action a hand-built event
+stamps them with). Press-free hover needs motion
 reporting (`1003`); the drag tracker's cross-boundary moves need at least
 `1002`; click trackers work on plain `1000` reporting alone.
 
