@@ -173,6 +173,30 @@ final class SseReaderTest extends TestCase
         self::assertSame(0, $reader->takeOversized());
     }
 
+    public function testNoArgConstructionCapsAtTheDefault(): void
+    {
+        $reader = new SseReader();
+
+        self::assertSame([], $reader->feed(str_repeat('a', SseReader::DEFAULT_MAX_LINE_BYTES)));
+        self::assertSame(0, $reader->takeOversized()); // exactly at the cap is still kept
+        self::assertSame([], $reader->feed('b')); // one byte over: dropped, skip armed
+        self::assertSame(1, $reader->takeOversized());
+        self::assertSame(0, $reader->pendingBytes());
+
+        self::assertSame([['event' => '', 'data' => 'x']], $reader->feed("tail\ndata: x\n\n"));
+        self::assertSame(0, $reader->takeOversized()); // the skip ends at the terminator, not re-counted
+    }
+
+    public function testExplicitNullOptsIntoUnboundedRetention(): void
+    {
+        $reader = new SseReader(null);
+
+        $over = str_repeat('a', SseReader::DEFAULT_MAX_LINE_BYTES + 1);
+        self::assertSame([], $reader->feed($over));
+        self::assertSame(0, $reader->takeOversized());
+        self::assertSame(SseReader::DEFAULT_MAX_LINE_BYTES + 1, $reader->pendingBytes());
+    }
+
     public function testMultiChunkByteAssemblyDispatchesOnce(): void
     {
         $reader = new SseReader();

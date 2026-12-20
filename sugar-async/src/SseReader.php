@@ -46,10 +46,22 @@ namespace SugarCraft\Async;
  * (through its terminating line break, even across later chunks — half a
  * line never parses) and counted via {@see takeOversized()}; the event it
  * belonged to then either completes on the surviving lines or not at all.
+ *
+ * WHY THE CAP DEFAULTS ON. These readers sit on network-fed streams, and an
+ * uncapped retained tail grows with a chatty or hostile upstream's uptime —
+ * the fail-safe posture of an unbounded default is inverted. No-arg
+ * construction therefore caps at {@see DEFAULT_MAX_LINE_BYTES}; unbounded
+ * retention is the explicit opt-in (pass null) for a caller that bounds the
+ * stream its own way. BEHAVIOR CHANGE (2026-12-20, sa-S05): no-arg
+ * construction used to be unbounded; over-cap framing lines now drop and
+ * count in takeOversized() unless the caller opts into null.
  */
 final class SseReader
 {
     private const TERMINATOR = '/\r\n|\n|\r/';
+
+    /** Generous per-line ceiling for no-arg construction (finding sugar-async-007). */
+    public const DEFAULT_MAX_LINE_BYTES = 4 * 1024 * 1024;
 
     /** Content of the line currently accumulating (never re-searched). */
     private string $buffer = '';
@@ -69,8 +81,8 @@ final class SseReader
     /** @var list<string> */
     private array $dataLines = [];
 
-    /** @param int|null $maxLineBytes longest framing line (without its terminator) kept; null = unbounded */
-    public function __construct(private readonly ?int $maxLineBytes = null)
+    /** @param int|null $maxLineBytes longest framing line (without its terminator) kept; null = unbounded, an explicit opt-in */
+    public function __construct(private readonly ?int $maxLineBytes = self::DEFAULT_MAX_LINE_BYTES)
     {
         if ($maxLineBytes !== null && $maxLineBytes < 1) {
             throw new \InvalidArgumentException('maxLineBytes must be at least 1 or null');

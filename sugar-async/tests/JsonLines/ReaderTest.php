@@ -92,6 +92,27 @@ final class ReaderTest extends TestCase
         self::assertSame(['z'], $r->feed("z\n"));
     }
 
+    public function testNoArgConstructionCapsAtTheDefault(): void
+    {
+        $r = new Reader();
+        self::assertSame([], $r->feed(str_repeat('a', Reader::DEFAULT_MAX_LINE_BYTES)));
+        self::assertSame(0, $r->takeOversized()); // exactly at the cap is still kept
+        self::assertSame([], $r->feed('b')); // one byte over: dropped, skip armed
+        self::assertSame(1, $r->takeOversized());
+        self::assertSame('', $r->partial());
+        self::assertSame(['ok'], $r->feed("tail\nok\n"));
+        self::assertSame(0, $r->takeOversized()); // the skip ends at the newline, not re-counted
+    }
+
+    public function testExplicitNullOptsIntoUnboundedRetention(): void
+    {
+        $r = new Reader(null);
+        $over = str_repeat('a', Reader::DEFAULT_MAX_LINE_BYTES + 1);
+        self::assertSame([], $r->feed($over));
+        self::assertSame(0, $r->takeOversized());
+        self::assertSame(Reader::DEFAULT_MAX_LINE_BYTES + 1, $r->pendingBytes());
+    }
+
     public function testCapMustBePositive(): void
     {
         $this->expectException(\InvalidArgumentException::class);

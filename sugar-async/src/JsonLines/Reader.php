@@ -30,9 +30,21 @@ namespace SugarCraft\Async\JsonLines;
  * terminating newline, even across later chunks — half a frame never parses)
  * and counted; a caller whose policy is "refuse" reads {@see takeOversized()}
  * after each feed and throws, a caller whose policy is "drop" ignores it.
+ *
+ * WHY THE CAP DEFAULTS ON. This reader sits on network-fed streams, and an
+ * uncapped retained tail grows with a chatty or hostile upstream's uptime —
+ * the fail-safe posture of an unbounded default is inverted. No-arg
+ * construction therefore caps at {@see DEFAULT_MAX_LINE_BYTES}; unbounded
+ * retention is the explicit opt-in (pass null) for a caller that bounds the
+ * stream its own way. BEHAVIOR CHANGE (2026-12-20, sa-S05): no-arg
+ * construction used to be unbounded; over-cap lines now drop and count in
+ * takeOversized() unless the caller opts into null.
  */
 final class Reader
 {
+    /** Generous per-line ceiling for no-arg construction (finding sugar-async-007). */
+    public const DEFAULT_MAX_LINE_BYTES = 4 * 1024 * 1024;
+
     private string $buffer = '';
 
     /** True while discarding the rest of an over-cap line. */
@@ -40,8 +52,8 @@ final class Reader
 
     private int $oversized = 0;
 
-    /** @param int|null $maxLineBytes longest line (without its newline) kept; null = unbounded */
-    public function __construct(private readonly ?int $maxLineBytes = null)
+    /** @param int|null $maxLineBytes longest line (without its newline) kept; null = unbounded, an explicit opt-in */
+    public function __construct(private readonly ?int $maxLineBytes = self::DEFAULT_MAX_LINE_BYTES)
     {
         if ($maxLineBytes !== null && $maxLineBytes < 1) {
             throw new \InvalidArgumentException('maxLineBytes must be at least 1 or null');
