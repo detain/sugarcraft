@@ -265,12 +265,48 @@ final class PtySystemFactoryTest extends TestCase
 
     public function testPinnedPosixFfiResolvesEveryPosixPlatformAndRefusesUnknown(): void
     {
-        foreach (['Linux', 'Darwin', 'BSD', 'Solaris'] as $platform) {
+        foreach (['Linux', 'Darwin', 'BSD'] as $platform) {
             $this->assertInstanceOf(PosixPtySystem::class, PtySystemFactory::resolveFor('posix-ffi', $platform));
+        }
+
+        // sugar-pty-006: Solaris left the POSIX set — a pin naming POSIX
+        // gets the Solaris refusal, never a PosixPtySystem that would only
+        // discover the missing bindings at first libc use.
+        try {
+            PtySystemFactory::resolveFor('posix-ffi', 'Solaris');
+            $this->fail('posix-ffi pinned on Solaris must refuse, not defer to the libc bind');
+        } catch (UnsupportedPlatformException $e) {
+            $this->assertStringContainsString('first libc', $e->getMessage(), 'the pin must get the named Solaris refusal, not the generic boilerplate');
         }
 
         $this->expectException(UnsupportedPlatformException::class);
         PtySystemFactory::resolveFor('posix-ffi', 'Unknown');
+    }
+
+    /**
+     * sugar-pty-006: the Solaris refusal binds at CONSTRUCTION, not at
+     * first libc use. PHP_OS_FAMILY is a compile-time constant that no
+     * in-process simulation can rewrite, so the pin drives the
+     * explicit-platform seam — the exact value `new()` forwards on a real
+     * Solaris host — and covers both the auto route and the class-string
+     * route through it.
+     */
+    public function testSolarisRefusesAtConstructionNotFirstLibcUse(): void
+    {
+        try {
+            PtySystemFactory::forPlatform('Solaris');
+            $this->fail('Solaris must throw at the factory entry, not return a PosixPtySystem');
+        } catch (UnsupportedPlatformException $e) {
+            $msg = $e->getMessage();
+            $this->assertStringContainsString('Solaris', $msg, 'the refusal must name the platform');
+            $this->assertStringContainsString('first libc', $msg, 'the refusal must say what it is beating: the deep bind-time explosion');
+            $this->assertStringContainsString('github.com', $msg, 'the Solaris bindings do not exist yet, so the tracker pointer belongs here');
+        }
+
+        // The auto route lands on the same arm — nothing about the pin
+        // changes the platform's missing backend.
+        $this->expectException(UnsupportedPlatformException::class);
+        PtySystemFactory::resolveFor('auto', 'Solaris');
     }
 
     /**

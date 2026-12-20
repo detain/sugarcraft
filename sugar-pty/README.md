@@ -15,8 +15,10 @@ canonical: sugar-vterm's `Sgr::applyParams`.
 
 **Status**: Linux + macOS, and Windows ConPTY through `Windows\ConPtySystem`
 (FFI — Windows 10 1809 or newer, PHP 8.4 or newer; see Backend selection).
-BSD and Solaris are accepted by `PtySystemFactory::forPlatform()` and route to
-the same `PosixPtySystem` path. As of PTY-27 the FFI primitives carry
+BSD is accepted by `PtySystemFactory::forPlatform()` and routes to the same
+`PosixPtySystem` path; Solaris is refused there by name (sugar-pty-006) — the
+per-family maps carry no Solaris bindings, so construction says so instead of
+leaving the first libc use to find out. As of PTY-27 the FFI primitives carry
 per-family maps — Linux and macOS measured on runners, FreeBSD
 value-correct from public headers (`ttydefaults.h`/`fcntl.h`) but never
 exercised by CI — and every unmapped family (Solaris included) throws
@@ -805,11 +807,11 @@ $opts = (new PumpOptions())
 ## Internationalization
 
 User-facing exception strings route through `Lang::t()` (`src/Lang.php`,
-catalog `lang/en.php`, EIGHTEEN key namespaces — `child.*`,
+catalog `lang/en.php`, NINETEEN key namespaces — `child.*`,
 `close.*`, `ctty.*`, `expect.*`, `libc.*`, `master.*`, `multi.*`,
-`open.*`, `process.*`, `pump.*`, `read.*`, `resize.*`, `size.*`,
+`open.*`, `platform.*`, `process.*`, `pump.*`, `read.*`, `resize.*`, `size.*`,
 `spawn.*`, `stream.*`, `termination.*`, `windows.*`, `write.*`,
-92 keys total). The catalog is currently
+96 keys total). The catalog is currently
 English-only — `lang/` ships `en.php` and nothing else. Lookup is
 exact key → base language → `en` → the raw key, so an untranslated
 string still renders English rather than throwing. Contributing a

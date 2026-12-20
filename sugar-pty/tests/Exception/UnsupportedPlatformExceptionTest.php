@@ -55,6 +55,56 @@ final class UnsupportedPlatformExceptionTest extends TestCase
         $this->assertStringContainsString('Darwin', $e->getMessage());
     }
 
+    /**
+     * sugar-pty-006: Solaris got its own named refusal instead of riding
+     * the generic POSIX arm into a first-libc-use explosion.
+     */
+    public function testForSolarisUnavailableNamesThePlatformAndTheEarlyRefusal(): void
+    {
+        $msg = UnsupportedPlatformException::forSolarisUnavailable()->getMessage();
+        $this->assertStringContainsString('Solaris', $msg);
+        $this->assertStringContainsString('first libc', $msg, 'the message must state that it refuses before the deep bind');
+        $this->assertStringContainsString('github.com', $msg, 'the bindings genuinely do not exist, so the tracker pointer belongs here');
+        $this->assertInstanceOf(PtyException::class, UnsupportedPlatformException::forSolarisUnavailable());
+    }
+
+    /**
+     * Docblock-and-message lockstep: once Solaris is refused by name, the
+     * generic sentences must stop selling it as a POSIX platform.
+     */
+    public function testTheGenericMessagesNoLongerClaimSolarisIsPosix(): void
+    {
+        $this->assertStringNotContainsString(
+            'Solaris',
+            UnsupportedPlatformException::forPosixOnly('Haiku')->getMessage(),
+            'the generic refusal must not list Solaris among the POSIX platforms',
+        );
+        $this->assertStringNotContainsString(
+            'Solaris',
+            UnsupportedPlatformException::forPosixFfiUnavailable('Windows')->getMessage(),
+            'the posix-ffi pin refusal must not list Solaris among the platforms it exists on',
+        );
+    }
+
+    /**
+     * i18n every-or-none (sugar-pty-006): the whole refusal family speaks
+     * through cataloged platform.* keys — a fresh `new self(` that does not
+     * interpolate a Lang::t call goes red here before it ships an
+     * untranslated operator sentence (PTY-25: these are operator-visible).
+     */
+    public function testEveryRefusalMessageSpeaksThroughLang(): void
+    {
+        $src = \file_get_contents(\dirname(__DIR__, 2) . '/src/Exception/UnsupportedPlatformException.php');
+        $this->assertNotFalse($src);
+        $sites = \substr_count($src, 'new self(');
+        $this->assertGreaterThan(0, $sites, 'the census found no message sites at all');
+        $this->assertSame(
+            $sites,
+            \substr_count($src, 'Lang::t('),
+            'every UnsupportedPlatformException message must be built from a Lang::t platform.* key (i18n every-or-none)',
+        );
+    }
+
     public function testTheDeferredBackendFactoryIsRemoved(): void
     {
         // P1-8e: the sidecar and pecl backends were declared and never

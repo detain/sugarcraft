@@ -319,13 +319,14 @@
 </tbody>
 </table>
 <h4 id="api-sugarcraft-pty-exception-unsupportedplatformexception"><code>UnsupportedPlatformException</code> <small>final class</small></h4>
-<p>Raised when \SugarCraft\Pty\PtySystemFactory::new() can not return a PTY system for the current host — today that means a platform outside both backends (neither of the POSIX families nor Windows), or a Windows host the ConPTY probe refuses.</p>
+<p>Raised when \SugarCraft\Pty\PtySystemFactory::new() can not return a PTY system for the current host — today that means a platform outside both backends (neither of the POSIX families nor Windows), a Solaris host (refused by name since sugar-pty-006, not ridden into a first-libc-use explosion), or a Windows host the ConPTY probe refuses.</p>
 <table class="api-table">
 <thead><tr><th>Method</th><th>Summary</th></tr></thead>
 <tbody>
 <tr><td><code>static forPosixOnly(string $detectedPlatform): self</code></td><td></td></tr>
 <tr><td><code>static forPosixFfiUnavailable(string $detectedPlatform): self</code></td><td>Raised when the POSIX pty backend is hard-pinned on a host it cannot bind. Mirrors forConPtyUnavailable(): the forgiving mode is <code>auto</code>, and a pin that says POSIX must never be quietly answered with ConPTY (no <code>fd()</code>/<code>stream()</code>, <code>kill(2)</code> collapse) just because the host happens to be Windows — operators believing FFI semantics held was the exact failure this symmetric refusal removes (PTY-15).</td></tr>
 <tr><td><code>static forConPtyUnavailable(string $reason): self</code></td><td></td></tr>
+<tr><td><code>static forSolarisUnavailable(): self</code></td><td>Raised when the factory is asked for a PTY system on a Solaris host (sugar-pty-006). Solaris used to ride the generic POSIX arm: the construction succeeded silently and the failure only surfaced at the first libc use, where PTY-27&#039;s per-family maps refuse the unmapped soname, winsize and TIOCSCTTY request numbers and O_NOCTTY flag. Naming the platform at factory entry turns that deep explosion into an honest early refusal; the issue-tracker pointer stays, because unlike the ConPTY refusals the Solaris bindings genuinely do not exist yet.</td></tr>
 </tbody>
 </table>
 <h3>SugarCraft\Pty\Input</h3>

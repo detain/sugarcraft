@@ -4,17 +4,25 @@ declare(strict_types=1);
 
 namespace SugarCraft\Pty\Exception;
 
+use SugarCraft\Pty\Lang;
 use SugarCraft\Pty\PtyException;
 
 /**
  * Raised when {@see \SugarCraft\Pty\PtySystemFactory::new()} can
  * not return a PTY system for the current host — today that means a
  * platform outside both backends (neither of the POSIX families nor
- * Windows), or a Windows host the ConPTY probe refuses.
+ * Windows), a Solaris host (refused by name since sugar-pty-006, not
+ * ridden into a first-libc-use explosion), or a Windows host the
+ * ConPTY probe refuses.
  *
  * The two POSIX/ConPTY families are covered; the message keeps a
  * pointer at the issue tracker so users on any remaining platform can
  * upvote / request the work without needing to read the source.
+ *
+ * Every message in this family speaks through a cataloged `platform.*`
+ * key (sugar-pty-006, i18n every-or-none): the refusals are exactly the
+ * operator-actionable throw class PTY-25 says gets keys, so none of them
+ * stays raw English while another is translated.
  *
  * Extends {@see PtyException} so callers that already catch the
  * generic sugar-pty error type don't miss it.
@@ -23,13 +31,9 @@ final class UnsupportedPlatformException extends PtyException
 {
     public static function forPosixOnly(string $detectedPlatform): self
     {
-        return new self(\sprintf(
-            'sugar-pty has no PTY backend for the platform "%s". '
-            . 'Linux, Darwin, BSD and Solaris use the POSIX pty interface, and '
-            . 'Windows uses ConPTY through the ffi extension; '
-            . 'track / request progress for other platforms at https://github.com/detain/sugarcraft/issues',
-            $detectedPlatform,
-        ));
+        return new self(Lang::t('platform.no_backend', [
+            'platform' => $detectedPlatform,
+        ]));
     }
 
     /**
@@ -62,22 +66,31 @@ final class UnsupportedPlatformException extends PtyException
      */
     public static function forPosixFfiUnavailable(string $detectedPlatform): self
     {
-        return new self(\sprintf(
-            'the POSIX pty backend is not available on the platform "%s": it binds libc '
-            . 'posix_openpt/grantpt through FFI and only exists on Linux, Darwin, BSD and Solaris. '
-            . 'SUGARCRAFT_PTY_BACKEND=auto (or unset) answers the host-appropriate backend; '
-            . 'SUGARCRAFT_PTY_BACKEND=conpty pins the Windows ConPTY backend explicitly.',
-            $detectedPlatform,
-        ));
+        return new self(Lang::t('platform.posix_ffi_unavailable', [
+            'platform' => $detectedPlatform,
+        ]));
     }
 
     public static function forConPtyUnavailable(string $reason): self
     {
-        return new self(\sprintf(
-            'the Windows ConPTY backend is not available on this host: %s. '
-            . 'ConPTY needs Windows 10 1809 or newer, PHP 8.4 or newer with the ffi '
-            . 'extension, and SUGARCRAFT_PTY_BACKEND=conpty selects it once those conditions hold.',
-            $reason,
-        ));
+        return new self(Lang::t('platform.conpty_unavailable', [
+            'reason' => $reason,
+        ]));
+    }
+
+    /**
+     * Raised when the factory is asked for a PTY system on a Solaris host
+     * (sugar-pty-006). Solaris used to ride the generic POSIX arm: the
+     * construction succeeded silently and the failure only surfaced at the
+     * first libc use, where PTY-27's per-family maps refuse the unmapped
+     * soname, winsize and TIOCSCTTY request numbers and O_NOCTTY flag.
+     * Naming the platform at factory entry turns that deep explosion into
+     * an honest early refusal; the issue-tracker pointer stays, because
+     * unlike the ConPTY refusals the Solaris bindings genuinely do not
+     * exist yet.
+     */
+    public static function forSolarisUnavailable(): self
+    {
+        return new self(Lang::t('platform.solaris_unavailable'));
     }
 }

@@ -15,7 +15,12 @@ use SugarCraft\Pty\Windows\Kernel32ConPty;
  * application code stay DI-friendly without hard-coding the backend
  * at the call site.
  *
- * Linux / macOS / BSD / Solaris → {@see PosixPtySystem}.
+ * Linux / macOS / BSD → {@see PosixPtySystem}. Solaris is refused at
+ * factory entry with {@see UnsupportedPlatformException::forSolarisUnavailable()}
+ * (sugar-pty-006): PTY-27's per-family maps carry no Solaris soname,
+ * winsize/TIOCSCTTY request numbers or O_NOCTTY flag, so the old shared
+ * POSIX arm only deferred that truth to the first libc bind — an
+ * unmapped host now hears it at construction instead.
  * Windows → {@see ConPtySystem} (needs Windows 10 1809+ and PHP 8.4+
  * with the ffi extension; the availability refusal arrives at
  * `$system->open()`, not here).
@@ -50,7 +55,8 @@ final class PtySystemFactory
      * when set, otherwise falls back to platform-appropriate behaviour.
      *
      * @throws UnsupportedPlatformException when a pinned backend
-     *     (`posix-ffi`, `conpty`) contradicts the host platform.
+     *     (`posix-ffi`, `conpty`) contradicts the host platform, or the
+     *     host itself is Solaris (named refusal, sugar-pty-006).
      * @throws \InvalidArgumentException    on an unrecognised value.
      */
     public static function new(): PtySystem
@@ -70,7 +76,8 @@ final class PtySystemFactory
      * values) without touching the environment or the host OS family.
      *
      * @throws UnsupportedPlatformException when the pin and the platform
-     *     contradict each other in either direction.
+     *     contradict each other in either direction, or the platform has
+     *     no backend at all ('Solaris' is refused by name, sugar-pty-006).
      * @throws \InvalidArgumentException    on an unrecognised value.
      */
     public static function resolveFor(string $backend, string $platform): PtySystem
@@ -113,11 +120,15 @@ final class PtySystemFactory
      * the factory would pick for the given `$platform` string (matches
      * PHP's `PHP_OS_FAMILY` values: 'Linux', 'Darwin', 'BSD', 'Solaris',
      * 'Windows', 'Unknown').
+     *
+     * @throws UnsupportedPlatformException for 'Solaris' by name
+     *     (sugar-pty-006) and for any family outside both backends.
      */
     public static function forPlatform(string $platform): PtySystem
     {
         return match ($platform) {
-            'Linux', 'Darwin', 'BSD', 'Solaris' => new PosixPtySystem(),
+            'Linux', 'Darwin', 'BSD' => new PosixPtySystem(),
+            'Solaris' => throw UnsupportedPlatformException::forSolarisUnavailable(),
             'Windows' => new ConPtySystem(),
             default => throw UnsupportedPlatformException::forPosixOnly($platform),
         };
