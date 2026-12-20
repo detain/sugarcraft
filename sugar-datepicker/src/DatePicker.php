@@ -43,7 +43,6 @@ final class DatePicker
     /** Total grid cells: 6 week rows × 7 days. */
     private const GRID_CELLS = 42;
 
-    /** Largest buffer width View() accepts before clamping. */
     /**
      * Upper clamp for the TOTAL rendered width (calendar area + optional
      * week column). Public with MIN_TOTAL_WIDTH so hosts can predict the
@@ -298,12 +297,12 @@ final class DatePicker
     {
         $pos = $year * 12 + ($month - 1) + $deltaMonths;
         if ($this->minDate !== null) {
-            $pos = max($pos, self::monthPos($this->minDate));
+            $pos = \max($pos, self::monthPos($this->minDate));
         }
         if ($this->maxDate !== null) {
-            $pos = min($pos, self::monthPos($this->maxDate));
+            $pos = \min($pos, self::monthPos($this->maxDate));
         }
-        $pos = min(self::VIEW_CEILING_POS, max(self::VIEW_FLOOR_POS, $pos));
+        $pos = \min(self::VIEW_CEILING_POS, \max(self::VIEW_FLOOR_POS, $pos));
 
         return [intdiv($pos, 12), ($pos % 12) + 1];
     }
@@ -318,7 +317,7 @@ final class DatePicker
     private static function flooredView(int $year, int $month): array
     {
         $pos = $year * 12 + ($month - 1);
-        $pos = min(self::VIEW_CEILING_POS, max(self::VIEW_FLOOR_POS, $pos));
+        $pos = \min(self::VIEW_CEILING_POS, \max(self::VIEW_FLOOR_POS, $pos));
 
         return [intdiv($pos, 12), ($pos % 12) + 1];
     }
@@ -1044,24 +1043,6 @@ final class DatePicker
     // -------------------------------------------------------------------------
 
     /**
-     * Render the date-picker view as an ANSI string using a Buffer.
-     *
-     * @param ?int $width    Requested calendar-area width in characters.
-     *                      Null (default) falls back to the withWidth() state
-     *                      intent, so the argless Core\Model contract renders
-     *                      the configured grid. The TOTAL buffer width
-     *                      (calendar area + the optional 4-cell week column)
-     *                      is clamped into [natural, 63]: the floor
-     *                      guarantees all seven day columns stay visible
-     *                      (21 without a week column, 25 with one); the
-     *                      ceiling is 63. Widths outside that band are
-     *                      silently clamped, never rejected.
-     * @param ?bool $showWeekNumbers Show ISO week number column on the left.
-     *                      Null (default) falls back to the
-     *                      withShowWeekNumbers() state intent.
-     * @see renderWidth() for the exact total this clamp produces.
-     */
-    /**
      * Exact total width the renderer will produce for the given intent,
      * following the SAME clamp path view() takes — the predictable oracle
      * behind the silent-clamp contract (dp-23, sugar-datepicker-026).
@@ -1079,6 +1060,24 @@ final class DatePicker
         return \max($minTotal, \min(self::MAX_TOTAL_WIDTH, $width + $weekColWidth));
     }
 
+    /**
+     * Render the date-picker view as an ANSI string using a Buffer.
+     *
+     * @param ?int $width    Requested calendar-area width in characters.
+     *                      Null (default) falls back to the withWidth() state
+     *                      intent, so the argless Core\Model contract renders
+     *                      the configured grid. The TOTAL buffer width
+     *                      (calendar area + the optional 4-cell week column)
+     *                      is clamped into [natural, 63]: the floor
+     *                      guarantees all seven day columns stay visible
+     *                      (21 without a week column, 25 with one); the
+     *                      ceiling is 63. Widths outside that band are
+     *                      silently clamped, never rejected.
+     * @param ?bool $showWeekNumbers Show ISO week number column on the left.
+     *                      Null (default) falls back to the
+     *                      withShowWeekNumbers() state intent.
+     * @see renderWidth() for the exact total this clamp produces.
+     */
     public function view(?int $width = null, ?bool $showWeekNumbers = null): string
     {
         $width ??= $this->renderWidth;
@@ -1393,7 +1392,7 @@ final class DatePicker
 
                 continue;
             }
-            $buf->setCellAt($colCursor, $row, new Cell($cluster, $style, null, $gw));
+            $buf->setCellAt($colCursor, $row, Cell::new($cluster, $style, null, $gw));
             if ($gw === 2) {
                 $buf->setCellAt($colCursor + 1, $row, Cell::continuation());
             }
