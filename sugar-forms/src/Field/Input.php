@@ -377,6 +377,16 @@ final class Input implements \SugarCraft\Forms\Field, \SugarCraft\Forms\AsyncVal
      * passing a pool has NO effect, and fetchers that block will block the
      * loop.
      *
+     * TRUST BOUNDARY: $fetcher runs in-loop (from the debounce timer's
+     * callback, through {@see AsyncFetcher::runAndSettle()}), so it MUST
+     * return a promise backed by loop-friendly I/O — an async client
+     * resolving off socket/stream handles. A synchronous call (file I/O,
+     * curl, a blocking DB query) blocks the whole loop for its duration,
+     * and $fetchTimeoutSeconds cannot save it:
+     * {@see AsyncOps::withTimeout()} races the RETURNED promise only, and
+     * a blocking fetcher never gets as far as returning one. WORKER POOL
+     * STATUS above is why there is no offload to fall back on yet.
+     *
      * ASYNC DESIGN (F2/6.1-6.2-6.4): the fetcher promise is
      * single-resolve by contract — suggestions arrive whole via
      * FormSuggestionsReadyMsg and only the newest keystroke's settlement is
@@ -399,7 +409,7 @@ final class Input implements \SugarCraft\Forms\Field, \SugarCraft\Forms\AsyncVal
      * init() — pre-seed suggestions via the focus()/init Cmd chain when a
      * cold list is wanted.
      *
-     * @param callable(string):PromiseInterface<list<string>> $fetcher Receives current input value, returns promise of suggestions
+     * @param callable(string):PromiseInterface<list<string>> $fetcher Receives current input value, returns promise of suggestions; MUST be backed by loop-friendly I/O — see TRUST BOUNDARY above
      * @param int $debounceMs Milliseconds to wait after last keystroke before fetching (default 150)
      * @param WorkerPool|null $workerPool RESERVED — stored, never consulted; see WORKER POOL STATUS above
      * @param float|null $fetchTimeoutSeconds (F2/6.5): when set, each in-flight
@@ -407,7 +417,9 @@ final class Input implements \SugarCraft\Forms\Field, \SugarCraft\Forms\AsyncVal
      * {@see AsyncOps::withTimeout()}; a breach rejects with
      * {@see TimeoutException} (surfaced as the fetcher failing). Default null
      * awaits the fetcher promise with NO added timeout — identical to the
-     * pre-ceiling (untimed) behavior.
+     * pre-ceiling (untimed) behavior. The ceiling races the returned
+     * promise only — it cannot interrupt a fetcher that blocks before
+     * returning one (TRUST BOUNDARY above).
      */
     public function withAsyncSuggestions(callable $fetcher, int $debounceMs = 150, ?WorkerPool $workerPool = null, ?float $fetchTimeoutSeconds = null): self
     {

@@ -38,7 +38,18 @@ final class AsyncFetcher
      * a non-positive/non-finite ceiling — a value that could reach this
      * path only through a host that bypassed the setter validation.
      *
-     * @param callable(mixed):mixed $fetcher host fetcher
+     * TRUST BOUNDARY: $fetcher is invoked right here, on the caller's
+     * loop path, so it MUST return a promise backed by loop-friendly
+     * I/O. A synchronous call (file I/O, curl, a blocking DB query)
+     * blocks the loop for its whole duration and $timeoutSeconds cannot
+     * save it: AsyncOps::withTimeout() races the RETURNED promise only,
+     * and a blocking fetcher never reaches the point of returning one.
+     * The WorkerPool offload that would move such a fetch off-loop is
+     * not wired — see the WORKER POOL STATUS note on
+     * {@see \SugarCraft\Forms\Field\Input::withAsyncSuggestions()}.
+     *
+     * @param callable(mixed):mixed $fetcher host fetcher — MUST return a
+     * promise backed by loop-friendly I/O (see TRUST BOUNDARY above)
      * @param mixed $input value/filter text to fetch for
      * @param string $fieldKey owning field key (error naming)
      * @param float|null $timeoutSeconds per-fetch ceiling, null = raw await

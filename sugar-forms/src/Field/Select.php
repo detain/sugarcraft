@@ -175,14 +175,26 @@ final class Select implements \SugarCraft\Forms\Field, \SugarCraft\Forms\Hydrata
      * until then passing a pool has NO effect, and fetchers that block will
      * block the loop.
      *
-     * @param callable(string):PromiseInterface<list<string>> $fetcher Receives filter text, returns promise of suggestions
+     * TRUST BOUNDARY: $fetcher runs in-loop (from the debounce timer's
+     * callback, through {@see AsyncFetcher::runAndSettle()}), so it MUST
+     * return a promise backed by loop-friendly I/O — an async client
+     * resolving off socket/stream handles. A synchronous call (file I/O,
+     * curl, a blocking DB query) blocks the whole loop for its duration,
+     * and $fetchTimeoutSeconds cannot save it:
+     * {@see AsyncOps::withTimeout()} races the RETURNED promise only, and
+     * a blocking fetcher never gets as far as returning one. WORKER POOL
+     * STATUS above is why there is no offload to fall back on yet.
+     *
+     * @param callable(string):PromiseInterface<list<string>> $fetcher Receives filter text, returns promise of suggestions; MUST be backed by loop-friendly I/O — see TRUST BOUNDARY above
      * @param int $debounceMs Milliseconds to wait after last keystroke before fetching (default 150)
      * @param WorkerPool|null $workerPool RESERVED — accepted, never consulted; see WORKER POOL STATUS above
      * @param float|null $fetchTimeoutSeconds (F2/6.5): when set, each in-flight
      * fetch is raced against this wall-clock ceiling (seconds) via
      * {@see AsyncOps::withTimeout()}; a breach rejects with
      * {@see TimeoutException}. Default null awaits with NO added timeout —
-     * identical to the pre-ceiling (untimed) behavior.
+     * identical to the pre-ceiling (untimed) behavior. The ceiling races
+     * the returned promise only — it cannot interrupt a fetcher that
+     * blocks before returning one (TRUST BOUNDARY above).
      * ASYNC DESIGN: see Input::withAsyncSuggestions() for the
      * notes (single-resolve fetch, quiet supersession via null-resolution
      * 6.6, opt-in $fetchTimeoutSeconds 6.5, acceptable debounce timers 6.4).

@@ -461,6 +461,17 @@ contract — leave them null unless you know why you are touching them:
   offload is not wired). The knob exists so a future offload can arrive
   without a signature break; passing a pool today changes nothing.
 
+Trust boundary: the fetcher MUST return a promise backed by loop-friendly
+I/O. A synchronous call — file I/O, curl, a blocking DB query — runs on the
+event loop inside the debounce timer and blocks every other widget for its
+whole duration, and `$fetchTimeoutSeconds` cannot save it:
+`AsyncOps::withTimeout()` races the *returned* promise only, and a blocking
+fetcher never gets as far as returning one. `$workerPool` is the planned
+door for offloading exactly such a fetch, but it is reserved and never
+consulted today — see the WORKER POOL STATUS note in the
+`Field\Input::withAsyncSuggestions()` docblock — so there is no safe way to
+run a blocking fetcher: make the fetcher async.
+
 The precise shapes live in the `Field\Input::withAsyncSuggestions()` and
 `Field\Select::withAsyncSuggestions()` docblocks.
 
