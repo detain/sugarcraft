@@ -345,6 +345,7 @@
 <tbody>
 <tr><td><code>static render(App $a): string</code></td><td></td></tr>
 <tr><td><code>static hitTest(App $a, int $x, int $y): ?array</code></td><td>Maps a pointer press to the pane (and row) under it (P4-6a, the row&#039;s mouse D23 click-to-select seat). The geometry is recomputed from the SAME budgets and windowing the paint path uses — statusBodyRows(), branchesBodyRows(), logBodyRows() and rowWindow() — so the hit test agrees with what the user actually sees. It runs once per click, never during painting.</td></tr>
+<tr><td><code>static chromeRows(InteractiveRebase $ir): int</code></td><td>Rows of fixed chrome the interactive-rebase card ships around its windowed todo list — the number the row reserve must bill so the box closes inside the overlay region instead of over-shipping one row and letting the hard ceiling eat the tail (candy-git-010).</td></tr>
 </tbody>
 </table>
 <h4 id="api-sugarcraft-git-stashentry"><code>StashEntry</code> <small>final readonly class</small></h4>

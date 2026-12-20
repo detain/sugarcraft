@@ -15,6 +15,7 @@ use SugarCraft\Git\InteractiveRebase;
 use SugarCraft\Git\Pane;
 use SugarCraft\Git\RebaseAction;
 use SugarCraft\Git\RebaseCommit;
+use SugarCraft\Git\Renderer;
 use SugarCraft\Git\StashEntry;
 use SugarCraft\Git\StashManager;
 use SugarCraft\Git\WorktreeEntry;
@@ -565,5 +566,84 @@ final class HeightBudgetTest extends TestCase
             $out['h=' . $h] = [$h];
         }
         return $out;
+    }
+
+    // ---------------------------------------------------------------- interactive-rebase card chrome
+
+    /**
+     * candy-git-STEP-10 (candy-git-010): the interactive-rebase todo list is
+     * windowed against `overlayBodyRows() - chromeRows($ir)`, where
+     * chromeRows counts the lines that always ship around the list (the two
+     * border rows plus the card's static title/preview/footer block) instead
+     * of the old single hand-tuned `-10`. The derivation comes to 11 for the
+     * todo mode — one more than the magic, and equal to the stash (13) and
+     * worktree (9) cards' own static-plus-two-borders total — so the card now
+     * closes inside its region exactly like its siblings. The windowed count
+     * moves by that one row wherever the max(1,·) floor does not already
+     * clamp it: h=24 is the clamped end (reserve would leave 0 rows, floored
+     * to the single cursor row, byte-identical to before); h=40 is the moved
+     * end (11 picks + '+19 below' under the magic, 10 picks + '+20 below'
+     * under the derivation).
+     */
+    #[DataProvider('rebaseWindowingHeights')]
+    public function testTheRebaseTodoWindowBillsItsDerivedChrome(int $height, int $expectedPicks): void
+    {
+        $app  = $this->irApp($height, 30);
+        $view = $app->view();
+        // Count only the card's own list rows: the cursor modeline repeats the
+        // subject, so a bare 'IRSUBJECT' match would over-count by one.
+        $picks = 0;
+        foreach (explode("\n", $view) as $line) {
+            if (str_contains($line, 'IRSUBJECT') && str_contains($line, '│')) {
+                $picks++;
+            }
+        }
+        self::assertSame($expectedPicks, $picks, "todo window at h={$height}");
+        self::assertLessThanOrEqual($height, self::frameRows($view));
+        // The derivation's payoff: the card closes with its own border, not a
+        // row the ceiling ate — the over-ship the single magic left behind.
+        $lines = explode("\n", rtrim($view, "\n"));
+        self::assertStringContainsString('╰', (string) end($lines), "h={$height}: the rebase card closes inside the frame");
+    }
+
+    /** @return array<string, array{int, int}> */
+    public static function rebaseWindowingHeights(): array
+    {
+        return [
+            'h=24 clamped to one row' => [24, 1],
+            'h=40 derived reserve'    => [40, 10],
+        ];
+    }
+
+    /**
+     * chromeRows() is the SSOT for the reserve. The count-equality arm pins
+     * the two bodies are DIFFERENT heights — the reason one remembered magic
+     * could not have served both — and the todo figure is exactly the value
+     * the windowing test above depends on. Reviewer mutation: bump the todo
+     * arm in Renderer::chromeRows() by +1 and the h=40 pick count drops to 9,
+     * reddening testTheRebaseTodoWindowBillsItsDerivedChrome.
+     */
+    public function testChromeRowsCountsEachModesStaticCardChrome(): void
+    {
+        $todo  = new InteractiveRebase([new RebaseCommit('abc1234', 's', RebaseAction::Pick)], selectingN: false);
+        $count = new InteractiveRebase([], selectingN: true);
+        // todo: 2 borders + title, blank, preview_only, todo_list, blank,
+        //       space/l, d, j/k, esc = 9 static lines.
+        self::assertSame(11, Renderer::chromeRows($todo), 'todo-mode chrome');
+        // count-input: 2 borders + title, blank, select_count, count, blank,
+        //              enter, esc = 7 static lines.
+        self::assertSame(9, Renderer::chromeRows($count), 'count-input-mode chrome');
+    }
+
+    private function irApp(int $height, int $commitCount): App
+    {
+        $commits = [];
+        for ($i = 0; $i < $commitCount; $i++) {
+            $commits[] = new RebaseCommit(sprintf('abc%04d', $i), sprintf('IRSUBJECT%02d', $i), RebaseAction::Pick);
+        }
+        $git = new FixtureGit(self::statusRows(20), self::branchRows(15), self::logRows(15));
+        return new App($git, status: self::statusRows(20), branches: self::branchRows(15),
+            log: self::logRows(15), width: 80, height: $height,
+            interactiveRebase: new InteractiveRebase($commits, cursor: 0, selectingN: false));
     }
 }

@@ -1146,6 +1146,12 @@ final class Renderer
         // (13 = title, blanks, and the fixed action footer: s/u/p/a/d//j-k/esc;
         // candy-git-029 added the '/' row)
         // and clip lines to the box width.
+        // candy-git-STEP-10 (2026-12-20): this 13 is the same chrome the
+        // rebase card now derives in Renderer::chromeRows() — 11 static
+        // lines that always ship around the windowed list plus the 2 border
+        // rows. It re-verify-equals that derivation today, so the magic is
+        // left standing (no behavior change); chromeRows is the reference
+        // for what the number means.
         $boxW = self::overlayWidth($a, 64);
         $inner = max(10, $boxW - 5);
         if ($sm->stashes === []) {
@@ -1234,6 +1240,12 @@ final class Renderer
             if ($wt->worktrees === []) {
                 $lines[] = Style::new()->foreground(Color::hex('#7d6e98'))->render(Lang::t('worktree.empty'));
             } else {
+                // candy-git-STEP-10 (2026-12-20): the 9 here is 7 static
+                // lines around the windowed list (title, blank, blank, a, d,
+                // j/k, esc) plus the 2 border rows — the same chrome
+                // Renderer::chromeRows() derives for the rebase card. It
+                // re-verify-equals that derivation today; left as the magic
+                // (comment-only, no behavior change).
                 [$start, $shown, $above, $below] = self::rowWindow(
                     count($wt->worktrees), $wt->cursor, max(1, $a->overlayBodyRows() - 9)
                 );
@@ -1289,6 +1301,37 @@ final class Renderer
         return "\n" . $box . "\n";
     }
 
+    /**
+     * Rows of fixed chrome the interactive-rebase card ships around its
+     * windowed todo list — the number the row reserve must bill so the box
+     * closes inside the overlay region instead of over-shipping one row and
+     * letting the hard ceiling eat the tail (candy-git-010).
+     *
+     * The sibling overlays carry the same total as a hand-tuned magic — the
+     * stash card bills 13 (its 11 static lines + 2 borders), the worktree
+     * card 9 (7 + 2). This derives the rebase card's number from the lines
+     * that always paint, mode-aware, so a footer row added later moves the
+     * budget instead of silently drifting it. The two border rows are the
+     * charge helpOverlay names verbatim at "the box's own two border rows";
+     * the rest are the static $lines the caller appends on every frame of
+     * the mode. The conditional error block is NOT counted — it does not
+     * always ship, so it is not chrome the window has to reserve for.
+     */
+    public static function chromeRows(InteractiveRebase $ir): int
+    {
+        $border = 2; // top + bottom border rows, the helpOverlay 2-row charge
+        if ($ir->selectingN === true) {
+            // count-input mode: title, blank, select_count, the typed count,
+            // blank, enter-confirm, esc. It never windows a list, so this arm
+            // exists to show the two bodies are NOT the same height — exactly
+            // why one remembered magic could not have served both.
+            return $border + 7;
+        }
+        // todo mode: title, blank, preview_only, todo_list, blank, space/l,
+        // d, j/k, esc.
+        return $border + 9;
+    }
+
     private static function interactiveRebaseOverlay(App $a): string
     {
         $ir = $a->interactiveRebase;
@@ -1317,7 +1360,7 @@ final class Renderer
             } else {
                 $lines[] = Style::new()->foreground(Color::hex('#c5b6dd'))->render(Lang::t('rebase_i.todo_list'));
                 [$start, $shown, $above, $below] = self::rowWindow(
-                    count($ir->commits), $ir->cursor, max(1, $a->overlayBodyRows() - 10)
+                    count($ir->commits), $ir->cursor, max(1, $a->overlayBodyRows() - self::chromeRows($ir))
                 );
                 if ($above > 0) {
                     $lines[] = self::scrollHint(Lang::t('viewport.above', ['n' => $above]));
