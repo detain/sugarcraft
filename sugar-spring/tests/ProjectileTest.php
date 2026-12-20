@@ -145,6 +145,31 @@ final class ProjectileTest extends TestCase
         $this->assertSame(3.0, $twice->velocity()->x);
     }
 
+    /**
+     * Freeze-identity pin (finding 055): at the accepted dt = 0 freeze,
+     * update() short-circuits to the receiver — a game loop freezing one
+     * of 80 projectiles must not re-pay ~5 object allocations every frame
+     * for zero state change. The value contract the freeze test above
+     * pins still holds and is re-asserted here; same-instance is the
+     * cheap truth the fast path delivers.
+     */
+    public function testFrozenUpdateShortCircuitsToTheSameInstance(): void
+    {
+        $p = Projectile::new(0.0, new Point(1.0, 2.0, 0.0), new Vector(3.0, 4.0, 0.0), Projectile::gravity());
+
+        $after = $p->update();
+        $this->assertSame($p, $after, 'dt=0 update must return the receiver, not a rebuild');
+
+        $twice = $after->update();
+        $this->assertSame($p, $twice, 'the short-circuit is stable across frames');
+        $this->assertSame(1.0, $twice->position()->x, 'identical values still hold at the freeze');
+        $this->assertSame(2.0, $twice->position()->y);
+        $this->assertSame(3.0, $twice->velocity()->x);
+        $this->assertSame(4.0, $twice->velocity()->y);
+        $this->assertSame($p->acceleration(), $twice->acceleration());
+        $this->assertSame(0.0, $twice->deltaTime);
+    }
+
     public function testGravityConstants(): void
     {
         $this->assertEqualsWithDelta(9.81, Projectile::GRAVITY,          1e-9);

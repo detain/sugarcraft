@@ -14,6 +14,13 @@ namespace SugarCraft\Spring;
  * `$deltaTime` is the simulation step bake-in matching {@see Spring}'s
  * convention — pass the same value for every update().
  *
+ * **State surface.** The promoted public readonly properties
+ * (`$deltaTime`, `$position`, `$velocity`, `$acceleration`) are the
+ * primary read surface; {@see position()}, {@see velocity()} and
+ * {@see acceleration()} are documented aliases kept for symmetry with
+ * {@see Spring}'s accessor grammar (finding 042). Both routes stay
+ * pinned, so neither can quietly die while the other is tested.
+ *
  * **Axis convention.** `gravity()` / `terminalGravity()` return **Y-up**
  * vectors (`{0, -9.81, 0}` / `{0, -53, 0}`) — the same values the upstream
  * Charmbracelet harmonica API ships, so an example copied from the harmonica
@@ -64,20 +71,28 @@ final class Projectile
     ) {
         // Fail-fast, by mechanism: with explicit Euler an INF dt is an INF
         // displacement, a NaN dt poisons every frame after the first, and a
-        // negative dt integrates time backwards; a non-finite STATE
-        // component never returns to the finite domain. Refuse the poison at
+        // negative dt integrates time backwards. Refuse the poison at
         // construction rather than propagate it.
         //
         // dt = 0 is deliberately ACCEPTED (finding 049): every Euler term
         // multiplies by it, so the step degenerates to a freeze — a useful
-        // pause idiom. The opposite ruling in Spring (dt <= 0 refused) is
-        // deliberate too — see Spring::__construct's dt guard.
+        // pause idiom, and update() short-circuits on it (finding 055).
+        // The opposite ruling in Spring (dt <= 0 refused) is deliberate
+        // too — see Spring::__construct's dt guard.
         if (!is_finite($deltaTime)) {
             throw new \InvalidArgumentException(Lang::t('projectile.dt_finite', ['deltaTime' => $deltaTime]));
         }
         if ($deltaTime < 0.0) {
             throw new \InvalidArgumentException(Lang::t('projectile.negative_dt', ['deltaTime' => $deltaTime]));
         }
+        // Belt: unreachable by construction (finding 024). Vector and
+        // Point refuse non-finite components at their own constructors and
+        // every state property here is readonly, so the parse-at-the-
+        // boundary door is those value classes, not this loop — no
+        // reachable instance carries a non-finite component. Kept as an
+        // honest second lock the way Spring labels its coefficient belt:
+        // a handful of is_finite calls per construction, and it catches a
+        // future relaxation of the value-class guards at this door.
         foreach (['position' => $position, 'velocity' => $velocity, 'acceleration' => $acceleration] as $name => $vector) {
             if (!is_finite($vector->x) || !is_finite($vector->y) || !is_finite($vector->z)) {
                 throw new \InvalidArgumentException(Lang::t('projectile.components_finite', ['name' => $name]));
@@ -108,10 +123,14 @@ final class Projectile
      * and the returned Projectile): noise for a bouncing ball, worth
      * counting before driving a 500-particle swarm at frame cadence (the
      * examples/particle.php shape). A deltaTime of 0 is accepted
-     * and freezes the integrator: every Euler term is multiplied by it,
-     * so the step hands back an identical state (the constructor refuses
-     * only non-finite and negative frame times; Spring's opposite dt = 0
-     * ruling is documented at its guard).
+     * and freezes the integrator: update() short-circuits to the receiver
+     * itself — every Euler term is multiplied by 0, so the rebuild could
+     * only produce an identical state and the ~5 allocations were pure
+     * churn (finding 055). The freeze contract is the unchanged VALUES;
+     * same-instance is the fast path that delivers them, pinned so it
+     * cannot silently regress (the constructor refuses only non-finite
+     * and negative frame times; Spring's opposite dt = 0 ruling is
+     * documented at its guard).
      *
      * **Mutability note.** Upstream `Projectile.Update()` returns a
      * `Point` (the new position only) and mutates the projectile in
@@ -125,6 +144,9 @@ final class Projectile
      */
     public function update(): self
     {
+        if ($this->deltaTime === 0.0) {
+            return $this;
+        }
         $newPos = $this->position->add($this->velocity->scale($this->deltaTime));
         $newVel = $this->velocity->add($this->acceleration->scale($this->deltaTime));
         return $this->mutate(position: $newPos, velocity: $newVel);
