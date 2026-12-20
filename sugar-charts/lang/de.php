@@ -85,4 +85,5 @@ return [
     // Canvas/Graph.php axis-label overdraw policy (CH-32a/b)
     'graph.xlabel_skipped' => 'X-Beschriftung "{label}" übersprungen: überlappt "{kept}"',
     'graph.ylabel_clipped' => 'Y-Beschriftung "{label}" auf "{shown}" gekürzt, damit die Achsenspalte frei bleibt',
+    'timeseries.line_style' => 'TimeSeries-Linienstile müssen ein Graph::LINE_*-Runenset mit Rune-Namen als Schlüsseln sein, {given} angegeben',
 ];

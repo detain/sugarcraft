@@ -68,4 +68,5 @@ return [
     // Canvas/Graph.php axis-label overdraw policy (CH-32a/b)
     'graph.xlabel_skipped' => 'X etiketi "{label}" atlandı: "{kept}" ile çakışıyor',
     'graph.ylabel_clipped' => 'Y etiketi "{label}", eksen sütununu boş bırakmak için "{shown}" olarak kısaltıldı',
+    'timeseries.line_style' => 'TimeSeries çizgi stilleri, run adı ile indekslenmiş bir Graph::LINE_* run kümesi olmalı, {given} verildi',
 ];

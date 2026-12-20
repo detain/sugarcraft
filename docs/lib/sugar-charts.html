@@ -921,7 +921,7 @@ Full guidance: <a href="https://github.com/sugarcraft/sugar-charts#accessibility
 <tr><td><code>withLegendPosition(Position $position): self</code></td><td></td></tr>
 <tr><td><code>withLegendItems(array $items): self</code></td><td></td></tr>
 <tr><td><code>withTheme(?Theme $theme = null): self</code></td><td></td></tr>
-<tr><td><code>withLineStyle(?array $runes): self</code></td><td></td></tr>
+<tr><td><code>withLineStyle(?array $runes): self</code></td><td>Axis runeset override forwarded to the wrapped chart: a <code>Graph::LINE_*</code> preset, or any partial rune-name-keyed map, which this door completes from Graph::LINE_THIN. The positional <code>list&lt;string&gt;</code> shape this method once documented dies as an undefined-key TypeError deep inside <code>Graph::drawXYAxis()</code> at render time — it is refused here instead (sugar-charts-113). Null restores the LINE_THIN default.</td></tr>
 <tr><td><code>withSeriesColorFn(?\Closure $fn): self</code></td><td></td></tr>
 <tr><td><code>withYLabels(array $labels): self</code></td><td></td></tr>
 <tr><td><code>withMin(?float $m): self</code></td><td></td></tr>

@@ -68,4 +68,5 @@ return [
     // Canvas/Graph.php axis-label overdraw policy (CH-32a/b)
     'graph.xlabel_skipped' => 'popisek X "{label}" přeskočen: překrývá "{kept}"',
     'graph.ylabel_clipped' => 'popisek Y "{label}" zkrácen na "{shown}", aby sloupec osy zůstal volný',
+    'timeseries.line_style' => 'Styly čar TimeSeries musí být sada rune Graph::LINE_* indexovaná názvy rune, zadáno {given}',
 ];

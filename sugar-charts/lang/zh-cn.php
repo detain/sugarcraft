@@ -68,4 +68,5 @@ return [
     // Canvas/Graph.php axis-label overdraw policy (CH-32a/b)
     'graph.xlabel_skipped' => '已跳过 X 轴标签 "{label}"：与 "{kept}" 重叠',
     'graph.ylabel_clipped' => 'Y 轴标签 "{label}" 已截断为 "{shown}"，以保持轴列空闲',
+    'timeseries.line_style' => 'TimeSeries 线样式必须是以符名键控的 Graph::LINE_* 符文集，给定 {given}',
 ];

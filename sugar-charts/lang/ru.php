@@ -68,4 +68,5 @@ return [
     // Canvas/Graph.php axis-label overdraw policy (CH-32a/b)
     'graph.xlabel_skipped' => 'подпись X "{label}" пропущена: перекрывает "{kept}"',
     'graph.ylabel_clipped' => 'подпись Y "{label}" обрезана до "{shown}", чтобы не задевать столбец оси',
+    'timeseries.line_style' => 'Стили линий TimeSeries должны быть набором рун Graph::LINE_* с ключами-именами рун, передано {given}',
 ];

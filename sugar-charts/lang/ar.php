@@ -68,4 +68,5 @@ return [
     // Canvas/Graph.php axis-label overdraw policy (CH-32a/b)
     'graph.xlabel_skipped' => 'تم تخطي تسمية المحور X "{label}": تتداخل مع "{kept}"',
     'graph.ylabel_clipped' => 'تم قص تسمية المحور Y "{label}" إلى "{shown}" لإبقاء عمود المحور خالياً',
+    'timeseries.line_style' => 'يجب أن تكون أنماط خطوط TimeSeries مجموعة رموز Graph::LINE_* مفهرسة بأسماء الرموز، تم تقديم {given}',
 ];

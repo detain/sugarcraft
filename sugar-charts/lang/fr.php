@@ -85,4 +85,5 @@ return [
     // Canvas/Graph.php axis-label overdraw policy (CH-32a/b)
     'graph.xlabel_skipped' => 'étiquette X "{label}" ignorée : elle chevauche "{kept}"',
     'graph.ylabel_clipped' => 'étiquette Y "{label}" tronquée en "{shown}" pour garder la colonne de l\'axe libre',
+    'timeseries.line_style' => 'Les styles de ligne TimeSeries doivent être un jeu de runes Graph::LINE_* indexé par nom de rune, {given} fourni',
 ];

@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace SugarCraft\Charts\Tests\LineChart;
 
+use SugarCraft\Charts\Canvas\Graph;
 use SugarCraft\Charts\LineChart\TimeSeries;
 use PHPUnit\Framework\TestCase;
 
@@ -82,5 +83,135 @@ final class TimeSeriesTest extends TestCase
         // never appear.
         $this->assertStringNotContainsString('09:00', $out);
         $this->assertStringNotContainsString('18:00', $out);
+    }
+
+    // ─── sugar-charts-113 (SC-MM06a): withLineStyle door ───────────────────
+
+    public function testLineStyleDoorRejectsListShape(): void
+    {
+        // The `list<string>` shape the method once documented died as an
+        // undefined-key TypeError inside Graph::drawXYAxis() at render;
+        // the door must refuse it at ingestion instead.
+        $this->expectException(\InvalidArgumentException::class);
+        $this->expectExceptionMessageMatches('/Graph::LINE_\* runeset/');
+        TimeSeries::new($this->samplePoints(), 30, 6)
+            ->withLineStyle(['─', '│', '┌', '┐', '└', '┘']);
+    }
+
+    public function testLineStyleAcceptsGraphRoundedPreset(): void
+    {
+        $out = TimeSeries::new($this->samplePoints(), 30, 6)
+            ->withLineStyle(Graph::LINE_ROUNDED)
+            ->view();
+        // drawXYAxis anchors the frame with the 'bl' corner glyph.
+        $this->assertStringContainsString('╰', $out);
+        $this->assertStringNotContainsString('└', $out);
+    }
+
+    public function testLineStylePartialPresetIsMergedAtTheDoor(): void
+    {
+        // A partial rune map would leave Graph::drawXYAxis() indexing a
+        // missing key; merging against LINE_THIN keeps the corners thin.
+        $out = TimeSeries::new($this->samplePoints(), 30, 6)
+            ->withLineStyle(['h' => '·'])
+            ->view();
+        $this->assertStringContainsString('└', $out);
+        $this->assertStringContainsString('·', $out);
+    }
+
+    public function testLineStyleNullRestoresThinDefault(): void
+    {
+        $points = $this->samplePoints();
+        $this->assertSame(
+            TimeSeries::new($points, 30, 6)->view(),
+            TimeSeries::new($points, 30, 6)->withLineStyle(Graph::LINE_THICK)->withLineStyle(null)->view(),
+        );
+    }
+
+    public function testLineStyleAliasSharesTheDoor(): void
+    {
+        $this->expectException(\InvalidArgumentException::class);
+        TimeSeries::new($this->samplePoints(), 30, 6)->lineStyle(['─', '│']);
+    }
+
+    // ─── sugar-charts-113 (SC-MM06b): sampleAt carried cursor ───────────────
+
+    public function testSampleAtCursorMatchesNaiveLinearScan(): void
+    {
+        $points = [
+            [$a = new \DateTimeImmutable('2026-01-01 00:00:00'), 1],
+            [$a->modify('+30 seconds'), 2.5],
+            [$a->modify('+30 seconds'), 3],
+            [$a->modify('+120 seconds'), -4],
+            [$a->modify('+600 seconds'), 7.25],
+            [$a->modify('+601 seconds'), 7],
+            [$a->modify('+1800 seconds'), 0],
+        ];
+        $method = new \ReflectionMethod(TimeSeries::class, 'sampleAt');
+        $cursor = 1;
+        // Monotone column stamps, including instants outside the extent.
+        for ($t = $a->getTimestamp() - 10; $t <= $a->getTimestamp() + 1810; $t += 7) {
+            $args = [$points, $t, &$cursor];
+            $this->assertSame(
+                self::naiveSampleAt($points, $t),
+                $method->invokeArgs(null, $args),
+                "sampleAt diverged from the linear scan at t={$t}",
+            );
+        }
+    }
+
+    public function testUnsortedArrivalRendersLikeItsSortedCopy(): void
+    {
+        // The O(n) sortedness fast-path must not change output: shuffled
+        // arrival renders byte-identically to the sorted list.
+        $points = $this->samplePoints();
+        $shuffled = [$points[3], $points[0], $points[5], $points[1], $points[6], $points[4], $points[2]];
+        $this->assertSame(
+            TimeSeries::new($points, 40, 8)->view(),
+            TimeSeries::new($shuffled, 40, 8)->view(),
+        );
+    }
+
+    /**
+     * Reference copy of the pre-cursor linear scan (tip of sugar-charts
+     * 112 and earlier) for the byte-identity sweep above.
+     *
+     * @param list<array{0:\DateTimeImmutable,1:int|float}> $points
+     */
+    private static function naiveSampleAt(array $points, int $t): float
+    {
+        $first = $points[0];
+        if ($t <= $first[0]->getTimestamp()) {
+            return (float) $first[1];
+        }
+        $last = $points[count($points) - 1];
+        if ($t >= $last[0]->getTimestamp()) {
+            return (float) $last[1];
+        }
+        $prev = $first;
+        for ($i = 1, $n = count($points); $i < $n; $i++) {
+            $curTs = $points[$i][0]->getTimestamp();
+            if ($curTs >= $t) {
+                $prevTs = $prev[0]->getTimestamp();
+                if ($curTs === $prevTs) {
+                    return (float) $points[$i][1];
+                }
+                $frac = ($t - $prevTs) / ($curTs - $prevTs);
+                return (float) $prev[1] + $frac * ((float) $points[$i][1] - (float) $prev[1]);
+            }
+            $prev = $points[$i];
+        }
+        return (float) $last[1];
+    }
+
+    /** @return list<array{0:\DateTimeImmutable,1:float}> */
+    private function samplePoints(): array
+    {
+        $base = new \DateTimeImmutable('2026-01-01 12:00:00');
+        $points = [];
+        for ($i = 0; $i < 7; $i++) {
+            $points[] = [$base->modify("+$i hours"), (float) ($i * $i % 5)];
+        }
+        return $points;
     }
 }

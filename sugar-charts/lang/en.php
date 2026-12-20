@@ -91,4 +91,5 @@ return [
     // Canvas/Graph.php axis-label overdraw policy (CH-32a/b)
     'graph.xlabel_skipped' => 'x label "{label}" skipped: it overlaps "{kept}"',
     'graph.ylabel_clipped' => 'y label "{label}" clipped to "{shown}" to keep the axis column clear',
+    'timeseries.line_style' => 'TimeSeries line styles must be a Graph::LINE_* runeset keyed by rune name, {given} given',
 ];

@@ -68,4 +68,5 @@ return [
     // Canvas/Graph.php axis-label overdraw policy (CH-32a/b)
     'graph.xlabel_skipped' => 'X ラベル "{label}" を省略しました: "{kept}" と重なります',
     'graph.ylabel_clipped' => 'Y ラベル "{label}" を軸の列を空けるため "{shown}" に切り詰めました',
+    'timeseries.line_style' => 'TimeSeries の線スタイルはルーン名をキーにした Graph::LINE_* ルーンセットである必要があります（指定: {given}）',
 ];

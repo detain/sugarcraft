@@ -6,6 +6,7 @@ namespace SugarCraft\Charts\LineChart;
 
 use SugarCraft\Charts\Support\ColorLadder;
 use SugarCraft\Charts\Support\MemoizesRender;
+use SugarCraft\Charts\Canvas\Graph;
 use SugarCraft\Charts\Chart\Position;
 use SugarCraft\Charts\Lang;
 use SugarCraft\Charts\Support\FrameSize;
@@ -252,10 +253,45 @@ final class TimeSeries
         return $this->withInner($this->inner->withTheme($theme));
     }
 
-    /** @param ?list<string> $runes */
+    /**
+     * Axis runeset override forwarded to the wrapped chart: a
+     * `Graph::LINE_*` preset, or any partial rune-name-keyed map, which
+     * this door completes from {@see Graph::LINE_THIN}. The positional
+     * `list<string>` shape this method once documented dies as an
+     * undefined-key TypeError deep inside `Graph::drawXYAxis()` at render
+     * time — it is refused here instead (sugar-charts-113). Null restores
+     * the LINE_THIN default.
+     *
+     * @param ?array<string,string> $runes
+     */
     public function withLineStyle(?array $runes): self
     {
+        if ($runes !== null) {
+            $runes = self::assertLineStyle($runes);
+        }
         return $this->withInner($this->inner->withLineStyle($runes));
+    }
+
+    /**
+     * Door probe (sugar-charts-113): `Graph::drawXYAxis()` indexes the
+     * runeset by name (`'h'`, `'v'`, `'bl'`, …), so a positional list or
+     * a partial preset would surface as a render-time TypeError. Refuse
+     * the wrong shape at ingestion and complete partial presets from
+     * LINE_THIN.
+     *
+     * @param  array<array-key,mixed> $runes
+     * @return array<string,string>
+     */
+    private static function assertLineStyle(array $runes): array
+    {
+        foreach ($runes as $key => $rune) {
+            if (!is_string($key) || !is_string($rune)) {
+                throw new \InvalidArgumentException(Lang::t('timeseries.line_style', [
+                    'given' => get_debug_type(is_string($key) ? $rune : $key),
+                ]));
+            }
+        }
+        return array_merge(Graph::LINE_THIN, $runes);
     }
 
     public function withSeriesColorFn(?\Closure $fn): self
@@ -322,7 +358,7 @@ final class TimeSeries
     /** @param array<array<string,mixed>> $items */
     public function legendItems(array $items): self               { return $this->withLegendItems($items); }
     public function theme(Theme $theme): self                     { return $this->withTheme($theme); }
-    /** @param ?list<string> $runes */
+    /** @param ?array<string,string> $runes  a Graph::LINE_* preset */
     public function lineStyle(?array $runes): self                { return $this->withLineStyle($runes); }
     public function seriesColorFn(?\Closure $fn): self            { return $this->withSeriesColorFn($fn); }
     /** @param list<string> $labels */
@@ -371,10 +407,23 @@ final class TimeSeries
             }
         }
 
-        usort($points, static fn(array $a, array $b): int => $a[0] <=> $b[0]);
+        // sugar-charts-113 (SC-MM06b): time-series data arrives sorted in
+        // the common case, so check monotonicity in O(n) and skip a sort
+        // that would be a no-op. PHP 8 sorts are stable, so the skip is
+        // byte-identical; genuinely unsorted input still pays the sort.
+        $count   = count($points);
+        $sorted  = true;
+        for ($i = 1; $i < $count; $i++) {
+            if ($points[$i][0] < $points[$i - 1][0]) {
+                $sorted = false;
+                break;
+            }
+        }
+        if (!$sorted) {
+            usort($points, static fn(array $a, array $b): int => $a[0] <=> $b[0]);
+        }
         $stamps = array_map(static fn(array $p): \DateTimeImmutable => $p[0], $points);
         $values = array_map(static fn(array $p): float => (float) $p[1], $points);
-        $count  = count($stamps);
 
         $tz      = ($this->rangeStart ?? $stamps[0])->getTimezone();
         $startTs = ($this->rangeStart ?? $stamps[0])->getTimestamp();
@@ -392,10 +441,11 @@ final class TimeSeries
             $plot   = $values;
             $labels = [date($fmt, $startTs)];
         } else {
-            $plot = [];
+            $plot   = [];
+            $cursor = 1; // monotone walk cursor for sampleAt (sugar-charts-113)
             for ($k = 0; $k < $cols; $k++) {
-                $t     = $startTs + (int) round($k * $span / ($cols - 1));
-                $plot[] = self::sampleAt($points, $t);
+                $t      = $startTs + (int) round($k * $span / ($cols - 1));
+                $plot[] = self::sampleAt($points, $t, $cursor);
             }
             $samples = min($this->xLabelCount, $cols);
             $labels  = [];
@@ -429,22 +479,35 @@ final class TimeSeries
      * Linear interpolation of the sorted points at instant $t; the series
      * extends flat outside the sample extent.
      *
+     * sugar-charts-113 (SC-MM06b): the render loop walks columns left to
+     * right, so $t advances monotonically and the bracketing sample
+     * window never moves backwards. The caller carries $cursor — the
+     * index of the first sample at or after the previous instant — across
+     * calls, turning the plot pass from O(cols·n) into O(n + cols) with
+     * byte-identical output: the resumed scan lands on the same bracket
+     * the head scan would have found.
+     *
      * @param list<array{0:\DateTimeImmutable,1:int|float}> $points
      */
-    private static function sampleAt(array $points, int $t): float
+    private static function sampleAt(array $points, int $t, int &$cursor): float
     {
+        $n     = count($points);
         $first = $points[0];
         if ($t <= $first[0]->getTimestamp()) {
             return (float) $first[1];
         }
-        $last = $points[count($points) - 1];
+        $last = $points[$n - 1];
         if ($t >= $last[0]->getTimestamp()) {
+            $cursor = $n - 1;
             return (float) $last[1];
         }
-        $prev = $first;
-        for ($i = 1, $n = count($points); $i < $n; $i++) {
+        // The cursor only ever moves forward: samples before it carry
+        // timestamps strictly below $t once the flat-extension guards pass.
+        $prev = $points[$cursor - 1];
+        for ($i = $cursor; $i < $n; $i++) {
             $curTs = $points[$i][0]->getTimestamp();
             if ($curTs >= $t) {
+                $cursor = $i;
                 $prevTs = $prev[0]->getTimestamp();
                 if ($curTs === $prevTs) {
                     return (float) $points[$i][1];

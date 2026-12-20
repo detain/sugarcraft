@@ -68,4 +68,5 @@ return [
     // Canvas/Graph.php axis-label overdraw policy (CH-32a/b)
     'graph.xlabel_skipped' => 'X 레이블 "{label}" 생략됨: "{kept}"와 겹칩니다',
     'graph.ylabel_clipped' => '축 열을 비워 두기 위해 Y 레이블 "{label}"을(를) "{shown}"(으)로 잘랐습니다',
+    'timeseries.line_style' => 'TimeSeries 선 스타일은 룬 이름을 키로 하는 Graph::LINE_* 룬 세트여야 하며 {given}이(가) 제공되었습니다',
 ];

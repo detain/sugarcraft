@@ -85,4 +85,5 @@ return [
     // Canvas/Graph.php axis-label overdraw policy (CH-32a/b)
     'graph.xlabel_skipped' => 'etiqueta X "{label}" omitida: se solapa con "{kept}"',
     'graph.ylabel_clipped' => 'etiqueta Y "{label}" recortada a "{shown}" para dejar libre la columna del eje',
+    'timeseries.line_style' => 'Los estilos de línea de TimeSeries deben ser un conjunto de glifos Graph::LINE_* indexado por nombre de glifo, se recibió {given}',
 ];
