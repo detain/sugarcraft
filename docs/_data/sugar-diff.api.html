@@ -121,6 +121,7 @@
 <thead><tr><th>Method</th><th>Summary</th></tr></thead>
 <tbody>
 <tr><td><code>static new(): self</code></td><td></td></tr>
+<tr><td><code>static withStages(array $stages): self</code></td><td>A matcher running a caller-supplied chain, in the order the list gives.</td></tr>
 <tr><td><code>stages(): array</code></td><td>The stage names in the order they run.</td></tr>
 <tr><td><code>match(string $content, string $old, string $new): ?EditMatch</code></td><td></td></tr>
 <tr><td><code>static isDisproportionateMatch(string $old, string $matched): bool</code></td><td>Whether a fuzzy match is too far from <code>old_string</code> to apply.</td></tr>

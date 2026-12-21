@@ -28,7 +28,9 @@ namespace SugarCraft\Diff\Edit;
  * here because every uniform shift is also a line-trimmed match, and the
  * stricter stage must get first refusal or its stronger promise — relative
  * indentation intact, `new_string` moved by the proven delta — is never the
- * one reported.
+ * one reported. That argument is about the shipped chain:
+ * {@see self::withStages()} hands the order to its caller, and the matcher runs
+ * a supplied chain exactly as given.
  *
  * EVERY STAGE AFTER `exact` IS UNIQUE-ONLY, even under `replace_all`: a
  * forgiving stage that picked one of several candidates would edit a place the
@@ -36,7 +38,10 @@ namespace SugarCraft\Diff\Edit;
  * a later stage can be stricter along a different axis — but if nothing after
  * it is unique, the FIRST ambiguity is what the model is told, with the line of
  * every candidate. A unique fuzzy match that is out of all proportion to
- * `old_string` is refused ({@see isDisproportionateMatch()}).
+ * `old_string` is refused ({@see isDisproportionateMatch()}). The rule lives in
+ * the chain, not in a stage, so it holds for a stage this library never
+ * shipped: {@see self::withStages()} composes foreign stages under the same
+ * re-checks.
  *
  * Null means no stage matched; the consumer's failure hints (candy-code's
  * EditFailureHints::notFound()) explain why in terms of the file.
@@ -79,6 +84,51 @@ final class EditMatcher
             new BlockAnchorMatcher(),
             new UnicodeNormalisedMatcher(),
         ]);
+    }
+
+    /**
+     * A matcher running a caller-supplied chain, in the order the list gives.
+     *
+     * The door is additive: {@see self::new()}'s six-stage default stays the
+     * shipped chain, and this is how a host wires a stage of its own — a
+     * project-specific normalisation, a comment-tolerant pass — without forking
+     * the matcher. Nothing of the chain's discipline is relaxed for a foreign
+     * stage: its candidates go through the same duplicate-span collapse, the
+     * same unique-only rule (more than one is the ambiguity refusal, never a
+     * pick), and the same proportionality test, so a stage that returns several
+     * places is refused exactly as {@see IndentFlexibleMatcher} would be. What
+     * the caller DOES own is the order: a chain that puts a forgiving stage
+     * first reports that stage's match.
+     *
+     * Both name-keyed rules travel with the name, so a foreign stage called
+     * `exact` takes the counting path and one called `uniform-indent` the
+     * proportionality exemption — borrowing a shipped name means borrowing its
+     * rules, which is why a host stage should ship a name of its own.
+     *
+     * @param list<MatchStage> $stages
+     *
+     * @throws \InvalidArgumentException if the list is empty or holds anything
+     *         that is not a {@see MatchStage}. Fail-fast at the wiring site: a
+     *         matcher with no stages can only answer `null`, and that reads to
+     *         its caller as "the file has no such text", not as "nobody wired a
+     *         stage".
+     */
+    public static function withStages(array $stages): self
+    {
+        if ($stages === []) {
+            throw new \InvalidArgumentException('EditMatcher::withStages() needs at least one stage; an empty chain matches nothing.');
+        }
+
+        foreach ($stages as $stage) {
+            if (!$stage instanceof MatchStage) {
+                throw new \InvalidArgumentException(sprintf(
+                    'EditMatcher::withStages() takes MatchStage implementations, %s given.',
+                    get_debug_type($stage),
+                ));
+            }
+        }
+
+        return new self(array_values($stages));
     }
 
     /**
