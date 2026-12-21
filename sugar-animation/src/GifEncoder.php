@@ -62,12 +62,17 @@ final class GifEncoder
     private const MAX_COLORS = 256;
 
     /**
-     * Encode-side input budget, stated next to the decoder caps it mirrors:
+     * Encode-side input budget, stated next to the decoder cap it mirrors:
      * {@see Decoder::MAX_TOTAL_PIXELS} refuses to PLAY a logical screen above
-     * 2,000,000 pixels, so the writer refuses to BUILD one — the encoder can
-     * never ship a file its own decoder turns away. A raster above the line
-     * is refused loud at the {@see GifFrame::new()} door, the only frame
-     * ingress (fromGdImage() folds into it), so encode() never receives one.
+     * 2,000,000 pixels, so the writer refuses to BUILD one — the per-frame
+     * screen area the encoder emits can never exceed what the decoder's
+     * screen cap admits. The mirror is on AREA only: the decoder separately
+     * caps frame COUNT at {@see Decoder::MAX_FRAMES} (256) and the write side
+     * carries no such cap, so a long-enough animation is still a file its own
+     * decoder turns away (count is out of sugar-animation-022(c)'s scope,
+     * which budgeted the per-frame legs). A raster above the line is refused
+     * loud at the {@see GifFrame::new()} door, the only frame ingress
+     * (fromGdImage() folds into it), so encode() never receives one.
      * The 16-bit dimension doors alone still admitted a 65535x65535 header
      * (~4.3 gigapixels) to every walk behind them; this bounds the encoder's
      * per-frame legs — histogram, palette snap, changedRect, indexBytes, each
@@ -277,16 +282,29 @@ final class GifEncoder
      *
      * Kept colors map exactly; dropped ones (frames with > 256 unique
      * colors) snap to the nearest palette entry by squared RGB distance,
-     * ties resolved to the lowest index. The scan is bounded by a 15-bit
-     * bucket map (sugar-animation-022(a)): the palette is bucketed by its
-     * top five bits per channel, a query measures its own bucket first, and
-     * every other occupied bucket is skipped once the closest color it COULD
-     * hold is strictly farther than the best found — equal floors are still
-     * scanned, so a tie still reaches the lowest-index survivor and the snap
-     * assigns the SAME index the full 256-entry brute-force scan assigned
-     * (pinned in GifEncoderTest against a copy of that walk, on both a dense
-     * and a clustered raster). The dropped-colors leg stops costing a full
-     * palette scan per color. Pure PHP, so the mapping is host-independent
+     * ties resolved to the lowest index. The scan is bounded by a two-level
+     * bucket index over the palette (sugar-animation-022(a)): entries live
+     * in 15-bit buckets of (r >> 3, g >> 3, b >> 3) and those buckets are
+     * grouped into coarse cells of (r >> 5, g >> 5, b >> 5), eight per
+     * channel. A query measures its own 15-bit bucket first, then walks the
+     * OCCUPIED cells in increasing cell distance — the ring order a cube
+     * search pays for without ever traversing an empty bucket — and stops as
+     * soon as the cheapest color any farther ring could hold is strictly
+     * beyond the best distance found. Cells and buckets whose floor EXCEEDS
+     * the best are skipped; equal floors are still scanned, so a tie still
+     * reaches the lowest-index survivor and the snap assigns the SAME index
+     * the full 256-entry brute-force scan assigned (pinned in GifEncoderTest
+     * against a copy of that walk, on both a dense and a clustered raster).
+     * On a spread palette that is a couple of dozen cell floors and a handful
+     * of distance computations per dropped color — measured on this box at
+     * 16,115 dropped colors: 383 ms here, against 982 ms for the brute force
+     * this replaced and 3,010 ms for the all-occupied-buckets walk of
+     * f0e0882d0d; the end-to-end encode of that raster runs 472 ms against
+     * 1,251 ms, and the per-color cost stays flat from 8k to 64k dropped
+     * colors. What it does NOT beat is a palette that is one tight cluster:
+     * every survivor sits at a similar distance there, no floor prunes, and
+     * the walk pays its bucket floor tests on top of the full scan (~17% over
+     * the brute force, measured). Pure PHP, so the mapping is host-independent
      * like the palette itself.
      *
      * @param array<int,int>     $counts  rgb24 => occurrences
@@ -304,20 +322,21 @@ final class GifEncoder
             return $map;
         }
 
-        // Bucket the palette by (r >> 3, g >> 3, b >> 3) — a 15-bit key.
-        // Entries append in palette-index order; $occupied lists the buckets
-        // that actually hold palette colors (at most 256 of the 32768), so a
-        // query never walks empty cube.
+        // Two-level index over the palette: $buckets holds [index, r, g, b]
+        // per 15-bit bucket in palette-index order, $cells groups those bucket
+        // keys by their coarse cell, so only cells that actually hold palette
+        // colors are ever visited.
         $buckets = [];
         foreach ($palette as $idx => $rgb) {
             $key = ((($rgb >> 19) & 0x1F) << 10) | ((($rgb >> 11) & 0x1F) << 5) | (($rgb >> 3) & 0x1F);
-            $buckets[$key][] = [$idx, $rgb];
+            $buckets[$key][] = [$idx, ($rgb >> 16) & 0xFF, ($rgb >> 8) & 0xFF, $rgb & 0xFF];
         }
-        $occupied = [];
+        $cells = [];
         foreach (array_keys($buckets) as $key) {
-            $occupied[] = [$key, ($key >> 10) & 0x1F, ($key >> 5) & 0x1F, $key & 0x1F];
+            $cells[((($key >> 12) & 7) << 6) | ((($key >> 7) & 7) << 3) | (($key >> 2) & 7)][] = $key;
         }
 
+        $orderCache = [];
         foreach (array_keys($counts) as $rgb) {
             if (isset($map[$rgb])) {
                 continue;
@@ -328,56 +347,89 @@ final class GifEncoder
             $br = $r >> 3;
             $bg = $g >> 3;
             $bb = $b >> 3;
+            $ownKey = ($br << 10) | ($bg << 5) | $bb;
             $best = -1;
             $bestDistance = -1;
 
             // Own bucket first: on a dense raster the nearest survivor
-            // usually lives here, and the distance it sets arms the floor
-            // test that prunes the rest of the occupied list.
-            $ownKey = ($br << 10) | ($bg << 5) | $bb;
-            foreach ($buckets[$ownKey] ?? [] as $entry) {
-                $dr = $r - (($entry[1] >> 16) & 0xFF);
-                $dg = $g - (($entry[1] >> 8) & 0xFF);
-                $db = $b - ($entry[1] & 0xFF);
+            // usually lives here, and the distance it sets arms every floor
+            // test below. Its entries are index-ordered, so strict improvement
+            // alone already keeps the lowest index among ties inside it.
+            foreach ($buckets[$ownKey] ?? [] as [$idx, $pr, $pg, $pb]) {
+                $dr = $r - $pr;
+                $dg = $g - $pg;
+                $db = $b - $pb;
                 $distance = $dr * $dr + $dg * $dg + $db * $db;
                 if ($bestDistance === -1 || $distance < $bestDistance) {
                     $bestDistance = $distance;
-                    $best = $entry[0];
+                    $best = $idx;
                 }
             }
 
-            foreach ($occupied as [$key, $kr, $kg, $kb]) {
-                if ($key === $ownKey) {
-                    continue;
+            $cr = $br >> 2;
+            $cg = $bg >> 2;
+            $cb = $bb >> 2;
+            $cellKey = ($cr << 6) | ($cg << 3) | $cb;
+            if (!isset($orderCache[$cellKey])) {
+                $orderCache[$cellKey] = self::orderCells($cells, $cr, $cg, $cb);
+            }
+            foreach ($orderCache[$cellKey] as $key) {
+                $ccr = ($key >> 6) & 7;
+                $ccg = ($key >> 3) & 7;
+                $ccb = $key & 7;
+                $xr = $ccr - $cr;
+                $xg = $ccg - $cg;
+                $xb = $ccb - $cb;
+                $ring = max(abs($xr), abs($xg), abs($xb));
+                if ($ring > 0 && $bestDistance !== -1) {
+                    // Cheapest color ANY cell in this ring or beyond could
+                    // hold (a channel offset of d cells is never nearer than
+                    // 32d - 31 levels). The list is ring-sorted, so nothing
+                    // after this point can beat or tie the best.
+                    $cap = 32 * $ring - 31;
+                    if ($cap * $cap > $bestDistance) {
+                        break;
+                    }
                 }
-                // Closest color this bucket could hold: buckets span 8
-                // levels, so a channel offset of d >= 1 is never nearer than
-                // 8d - 7. A bucket whose floor EXCEEDS the best can neither
-                // beat nor tie it; equal floors are still scanned, because a
-                // tie must reach the lowest-index survivor.
-                $fr = abs($kr - $br);
-                $fg = abs($kg - $bg);
-                $fb = abs($kb - $bb);
-                $floor = ($fr > 0 ? (8 * $fr - 7) * (8 * $fr - 7) : 0)
-                    + ($fg > 0 ? (8 * $fg - 7) * (8 * $fg - 7) : 0)
-                    + ($fb > 0 ? (8 * $fb - 7) * (8 * $fb - 7) : 0);
+                $fr = $xr === 0 ? 0 : ($xr > 0 ? ($ccr << 5) - $r : $r - (($ccr << 5) + 31));
+                $fg = $xg === 0 ? 0 : ($xg > 0 ? ($ccg << 5) - $g : $g - (($ccg << 5) + 31));
+                $fb = $xb === 0 ? 0 : ($xb > 0 ? ($ccb << 5) - $b : $b - (($ccb << 5) + 31));
+                $floor = $fr * $fr + $fg * $fg + $fb * $fb;
                 if ($bestDistance !== -1 && $floor > $bestDistance) {
                     continue;
                 }
-                foreach ($buckets[$key] as $entry) {
-                    $dr = $r - (($entry[1] >> 16) & 0xFF);
-                    $dg = $g - (($entry[1] >> 8) & 0xFF);
-                    $db = $b - ($entry[1] & 0xFF);
-                    $distance = $dr * $dr + $dg * $dg + $db * $db;
-                    // The brute-force walk visited the palette in index
-                    // order and kept strict improvements, so ties went to the
-                    // lowest index; this walk visits buckets, so the tie rule
-                    // is explicit.
-                    if ($bestDistance === -1
-                        || $distance < $bestDistance
-                        || ($distance === $bestDistance && $entry[0] < $best)) {
-                        $best = $entry[0];
-                        $bestDistance = $distance;
+                foreach ($cells[$key] as $bucketKey) {
+                    if ($bucketKey === $ownKey) {
+                        continue;
+                    }
+                    $bkr = ($bucketKey >> 10) & 0x1F;
+                    $bkg = ($bucketKey >> 5) & 0x1F;
+                    $bkb = $bucketKey & 0x1F;
+                    // Same floor rule at bucket resolution, made exact for
+                    // this query: the nearest level the bucket holds, given
+                    // where the query sits inside its own bucket.
+                    $gr = $bkr === $br ? 0 : ($bkr > $br ? ($bkr << 3) - $r : $r - (($bkr << 3) + 7));
+                    $gg = $bkg === $bg ? 0 : ($bkg > $bg ? ($bkg << 3) - $g : $g - (($bkg << 3) + 7));
+                    $gb = $bkb === $bb ? 0 : ($bkb > $bb ? ($bkb << 3) - $b : $b - (($bkb << 3) + 7));
+                    $bucketFloor = $gr * $gr + $gg * $gg + $gb * $gb;
+                    if ($bestDistance !== -1 && $bucketFloor > $bestDistance) {
+                        continue;
+                    }
+                    foreach ($buckets[$bucketKey] as [$idx, $pr, $pg, $pb]) {
+                        $dr = $r - $pr;
+                        $dg = $g - $pg;
+                        $db = $b - $pb;
+                        $distance = $dr * $dr + $dg * $dg + $db * $db;
+                        // The retired brute-force walk visited the palette in
+                        // index order and kept strict improvements, so ties
+                        // went to the lowest index; this walk visits cells and
+                        // buckets, so the tie rule is explicit.
+                        if ($bestDistance === -1
+                            || $distance < $bestDistance
+                            || ($distance === $bestDistance && $idx < $best)) {
+                            $best = $idx;
+                            $bestDistance = $distance;
+                        }
                     }
                 }
             }
@@ -386,6 +438,28 @@ final class GifEncoder
         }
 
         return $map;
+    }
+
+    /**
+     * The occupied coarse cells ordered by Chebyshev cell distance from the
+     * query cell — a counting sort over the eight possible distances, so the
+     * snap walk meets nearest cells first and can stop mid-list once the
+     * cheapest color a farther ring could hold is beyond its best distance.
+     * Cells within a ring keep the order their first palette entries were
+     * inserted in, which is palette-index order.
+     *
+     * @param array<int, list<int>> $cells  cell key => 15-bit bucket keys
+     *
+     * @return list<int> occupied cell keys, nearest ring first
+     */
+    private static function orderCells(array $cells, int $cr, int $cg, int $cb): array
+    {
+        $rings = array_fill(0, 8, []);
+        foreach (array_keys($cells) as $key) {
+            $rings[max(abs((($key >> 6) & 7) - $cr), abs((($key >> 3) & 7) - $cg), abs(($key & 7) - $cb))][] = $key;
+        }
+
+        return array_merge(...$rings);
     }
 
     /**

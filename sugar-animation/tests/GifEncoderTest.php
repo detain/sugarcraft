@@ -445,22 +445,28 @@ final class GifEncoderTest extends TestCase
     }
 
     /**
-     * sugar-animation-022(a): the bucket walk visits colors in bucket order,
+     * sugar-animation-022(a): the bucket walk visits colors in ring order,
      * not palette-index order, so the tie rule ("nearest, ties to the lowest
-     * index") needs its own pin. The dropped 0x404040 (count 1) sits EXACTLY
-     * as far from survivor 0x004040 as from survivor 0x804040 — 64 levels on
-     * the red channel each, and 0x404040's own bucket ring reaches both only
-     * at ring 8 — while every other survivor is strictly farther. The
-     * lower-index survivor must win, as the old in-order scan had it.
+     * index") needs its own pin — and it needs to be a pin the code cannot
+     * satisfy by accident. The dropped 0x7F7F7F (count 1) sits EXACTLY as far
+     * from survivor 0x5E7F7F as from survivor 0xA07F7F — 33 levels on the red
+     * channel each — but the two live in different coarse cells: 0x5E7F7F is
+     * in the ring right around 0x7F7F7F's own cell and is therefore scanned
+     * FIRST, while 0xA07F7F is one ring out and only reaches the walk because
+     * the pruning bound is strict (`33^2 > 1089` is false, so ring 2 is still
+     * scanned). 0xA07F7F is the lower palette index (its count 30 outranks
+     * the count-10 field), so the explicit tie arm — not the accident of
+     * visiting order — is what hands it the snap. Strike that arm and this
+     * test reddens; the count-DESC palette order is what keeps the winner out
+     * of the first-scanned cell.
      */
     public function testASnappedTieGoesToTheLowestPaletteIndex(): void
     {
-        $counts = [0x404040 => 1];
+        $counts = [0x7F7F7F => 1, 0xA07F7F => 30];
         foreach (range(1, 254) as $i) {
             $counts[$i << 16] = 10;
         }
-        $counts[0x004040] = 10;
-        $counts[0x804040] = 10;
+        $counts[0x5E7F7F] = 10;
 
         $build = new \ReflectionMethod(GifEncoder::class, 'buildPalette');
         $snap = new \ReflectionMethod(GifEncoder::class, 'mapToPalette');
@@ -468,11 +474,17 @@ final class GifEncoderTest extends TestCase
         $map = $snap->invoke(null, $counts, $palette);
 
         $this->assertCount(256, $palette);
-        $this->assertArrayNotHasKey(0x404040, array_flip($palette), 'the count-1 color must be the dropped one');
-        $indexLow = array_search(0x004040, $palette, true);
-        $indexHigh = array_search(0x804040, $palette, true);
-        $this->assertLessThan($indexHigh, $indexLow, '0x004040 sorts before 0x804040 (count tie, RGB ASC)');
-        $this->assertSame($indexLow, $map[0x404040], 'an equidistant snap must take the lowest index');
+        $this->assertArrayNotHasKey(0x7F7F7F, array_flip($palette), 'the count-1 color must be the dropped one');
+        $indexFarRing = array_search(0xA07F7F, $palette, true);
+        $indexNearRing = array_search(0x5E7F7F, $palette, true);
+        $this->assertSame(0, $indexFarRing, 'the higher count sorts first, so the lowest index is the far-ring survivor');
+        $this->assertLessThan($indexNearRing, $indexFarRing, 'the winner must NOT be in the first-scanned cell');
+        $this->assertSame($indexFarRing, $map[0x7F7F7F], 'an equidistant snap must take the lowest index');
+        $this->assertSame(
+            self::bruteForceMap($counts, $palette),
+            $map,
+            'the tie snap must agree with the retired in-order scan',
+        );
     }
 
     /**

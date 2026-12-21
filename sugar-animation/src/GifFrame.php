@@ -72,13 +72,13 @@ final class GifFrame
         if ($delayMs < 0) {
             throw new \InvalidArgumentException("sugar-animation: GifFrame requires a non-negative delayMs, got {$delayMs}.");
         }
-        if (count($pixels) !== $width * $height) {
+        if (count($pixels) !== $area) {
             throw new \InvalidArgumentException(sprintf(
                 'sugar-animation: GifFrame got %d pixels for a %dx%d raster (%d expected).',
                 count($pixels),
                 $width,
                 $height,
-                $width * $height,
+                $area,
             ));
         }
         foreach ($pixels as $offset => $rgb) {
