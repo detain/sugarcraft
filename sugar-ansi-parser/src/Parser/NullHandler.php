@@ -7,27 +7,34 @@ namespace SugarCraft\AnsiParser\Parser;
 /**
  * A {@see Handler} that consumes everything and does nothing — the named
  * destination for streams whose bytes must be parsed but not acted on
- * (finding sugar-ansi-parser-005). Hand-rolled equivalents lurk in at least
- * four consumer trees; shipping one honest copy replaces them.
+ * (finding sugar-ansi-parser-005) — and the partial-implementation base:
+ * extend it and override the legs you handle (finding sugar-ansi-parser-011).
+ * Hand-rolled equivalents lurk in at least four consumer trees; shipping one
+ * honest, extensible copy replaces them. Every leg's body is pure counting
+ * on private state, so an override cannot break the parent and owes no
+ * parent call; the legs you leave alone keep consuming silently and stay
+ * observable through the inherited counters.
  *
  * Deliberately does NOT implement {@see BulkPrintHandler}: a null sink is
  * the one consumer that always wants the byte-level per-char truth (a run
  * would have to be un-looped to count characters anyway), and staying
  * classic keeps the counter semantics exact — `printCount()` counts RUNES,
- * one per printChar(), never runs.
+ * one per printChar(), never runs. Subclasses inherit the same choice.
  *
- * Interface-growth caveat, stated honestly (this is why no `abstract
- * BaseHandler` arm was taken — the house convention is `final`): when the
- * `Handler` interface gains a method, this class stops compiling like every
- * correct `implements Handler`. That is the feature: the silent stub-drift
- * the finding documents lives in consumers that hand-roll a class and forget
- * to learn the new event, while NullHandler's growth failure is loud and
- * points straight at the missing no-op.
+ * Interface-growth caveat, stated honestly (this is why no separate
+ * `abstract BaseHandler` was ever shipped — finding sugar-ansi-parser-011
+ * made this class the base instead): when the `Handler` interface gains a
+ * method, this class stops compiling like every correct
+ * `implements Handler`. That is the feature: the silent stub-drift the
+ * finding documents lives in consumers that hand-roll a class and forget to
+ * learn the new event, while NullHandler's growth failure is loud, points
+ * straight at the missing no-op, and is repaired once here rather than in
+ * every subclass.
  *
  * Lib-original — charmbracelet ships no null handler; upstream tests pass
  * nil-ish sinks per case.
  */
-final class NullHandler implements Handler
+class NullHandler implements Handler
 {
     private int $print = 0;
     private int $execute = 0;

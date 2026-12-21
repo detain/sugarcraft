@@ -570,8 +570,8 @@ if ($file !== null &amp;&amp; $file-&gt;isFile()) {
 <tr><td><code>sosPmApcDispatch(string|SosPmApcKind $kind, string $data): void</code></td><td></td></tr>
 </tbody>
 </table>
-<h4 id="api-sugarcraft-ansiparser-parser-nullhandler"><code>NullHandler</code> <small>final class</small></h4>
-<p>A Handler that consumes everything and does nothing — the named destination for streams whose bytes must be parsed but not acted on (finding sugar-ansi-parser-005). Hand-rolled equivalents lurk in at least four consumer trees; shipping one honest copy replaces them.</p>
+<h4 id="api-sugarcraft-ansiparser-parser-nullhandler"><code>NullHandler</code> <small>class</small></h4>
+<p>A Handler that consumes everything and does nothing — the named destination for streams whose bytes must be parsed but not acted on (finding sugar-ansi-parser-005) — and the partial-implementation base: extend it and override the legs you handle (finding sugar-ansi-parser-011). Hand-rolled equivalents lurk in at least four consumer trees; shipping one honest, extensible copy replaces them. Every leg&#039;s body is pure counting on private state, so an override cannot break the parent and owes no parent call; the legs you leave alone keep consuming silently and stay observable through the inherited counters.</p>
 <table class="api-table">
 <thead><tr><th>Method</th><th>Summary</th></tr></thead>
 <tbody>

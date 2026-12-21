@@ -4,9 +4,8 @@ declare(strict_types=1);
 
 namespace SugarCraft\Vcr\Input;
 
-use SugarCraft\AnsiParser\Parser\Handler;
+use SugarCraft\AnsiParser\Parser\NullHandler;
 use SugarCraft\AnsiParser\Parser\Parser;
-use SugarCraft\AnsiParser\Parser\SosPmApcKind;
 
 /**
  * Observes recorded program OUTPUT and tracks which DEC private mouse
@@ -23,8 +22,8 @@ use SugarCraft\AnsiParser\Parser\SosPmApcKind;
  *
  * Multi-mode sequences (`CSI ? 1000 ; 1006 h`) are recorded per mode because
  * the sugar-ansi-parser {@see \SugarCraft\AnsiParser\Parser\HandlerAdapter} dispatches
- * every parameter — this class implements the top-level {@see Handler}
- * directly and does the same in its own `csiDispatch`.
+ * every parameter — this class extends the shipped {@see NullHandler} sink
+ * and does the same in its own `csiDispatch`, the one leg it overrides.
  *
  * Canonical DECSET/DECRST bytes are scanned by a byte pattern without the
  * parser (VCR-S28); whatever could be state-dependent — raw C1 introducers,
@@ -34,7 +33,7 @@ use SugarCraft\AnsiParser\Parser\SosPmApcKind;
  *
  * Modes default to off, matching xterm's startup state.
  */
-final class MouseModeTracker implements Handler
+final class MouseModeTracker extends NullHandler
 {
     /** X11 (X10-compatible) button-event tracking, 3-byte raw coordinates. */
     public const X10_TRACKING = 1000;
@@ -230,14 +229,6 @@ final class MouseModeTracker implements Handler
             || $this->enabled(self::ANY_MOTION);
     }
 
-    public function printChar(string $rune): void
-    {
-    }
-
-    public function execute(int $byte): void
-    {
-    }
-
     public function csiDispatch(int $final, array $params, int $prefix, int $intermediate): void
     {
         if ($prefix !== 0x3F) { // DEC private '`?`' only — ANSI modes don't report mouse bytes
@@ -267,21 +258,5 @@ final class MouseModeTracker implements Handler
                 $this->modes[$number] = $on;
             }
         }
-    }
-
-    public function escDispatch(int $final, int $intermediate): void
-    {
-    }
-
-    public function oscDispatch(string $data): void
-    {
-    }
-
-    public function dcsDispatch(int $final, array $params, int $prefix, int $intermediate, string $data): void
-    {
-    }
-
-    public function sosPmApcDispatch(string|SosPmApcKind $kind, string $data): void
-    {
     }
 }
