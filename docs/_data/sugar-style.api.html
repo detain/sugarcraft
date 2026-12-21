@@ -463,6 +463,7 @@
 <tr><td><code>static adaptive(bool $fallbackDark = true): self</code></td><td>Auto-detect theme from the <code>COLORFGBG</code> environment variable. Falls back to dark when the variable is absent or unparseable.</td></tr>
 <tr><td><code>static catalog(): array</code></td><td>Enumerate the names of all built-in theme factories.</td></tr>
 <tr><td><code>style(string $role): ?Style</code></td><td>The Style bound to a semantic role, or null when the theme defines no binding for it. Fleet addition over the registry — lipgloss has no Theme, so there is no upstream role lookup to mirror here.</td></tr>
+<tr><td><code>hasStyle(string $role): bool</code></td><td>Whether the registry carries a binding for $role. The existence door beside style()&#039;s value door: it answers the question <code>style($role) !== null</code> without naming the bound Style, and it never refuses — an off-roster name simply has no binding, since the write door cannot have stored one.</td></tr>
 <tr><td><code>withStyle(string $role, ?Style $style): self</code></td><td>Returns a new Theme with one role binding replaced — or removed when $style is null. The registry rides the private copy door, so no wither can drop it: the lesson of finding 037 applied to the 14th field itself (finding 003).</td></tr>
 <tr><td><code>withForeground(Color $foreground): self</code></td><td>Returns a new Theme with the foreground color replaced.</td></tr>
 <tr><td><code>withBackground(Color $background): self</code></td><td>Returns a new Theme with the background color replaced.</td></tr>

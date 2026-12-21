@@ -597,30 +597,160 @@ final class ThemeTest extends TestCase
 
     public function testWithStyleBindsAndIsolates(): void
     {
+        // Roles ride the 13-slot vocabulary (st-S06): 'primary' is the
+        // same semantic name the typed door withPrimary() paints.
         $base = Theme::dark();
-        $title = Style::new()->bold(true);
-        $bound = $base->withStyle('title', $title);
+        $hero = Style::new()->bold(true);
+        $bound = $base->withStyle('primary', $hero);
 
-        $this->assertNull($base->style('title'), 'the source theme must not see the binding');
-        $this->assertSame($title, $bound->style('title'));
+        $this->assertNull($base->style('primary'), 'the source theme must not see the binding');
+        $this->assertSame($hero, $bound->style('primary'));
         $this->assertSame($base->foreground->toHex(), $bound->foreground->toHex());
     }
 
     public function testWithStyleNullRemovesTheRole(): void
     {
-        $bound = Theme::dark()->withStyle('title', Style::new());
-        $removed = $bound->withStyle('title', null);
-        $this->assertNull($removed->style('title'));
-        $this->assertNotNull($bound->style('title'), 'removal is copy-on-write');
+        $bound = Theme::dark()->withStyle('border', Style::new());
+        $removed = $bound->withStyle('border', null);
+        $this->assertNull($removed->style('border'));
+        $this->assertFalse($removed->hasStyle('border'));
+        $this->assertTrue($bound->hasStyle('border'), 'removal is copy-on-write');
     }
 
     public function testRegistrySurvivesTheColourWithers(): void
     {
         // The registry is the 14th field — the copy door keeps it alive
         // through every wither (finding 037's trap applied to itself).
-        $theme = Theme::dark()->withStyle('title', Style::new()->bold(true));
+        $theme = Theme::dark()->withStyle('primary', Style::new()->bold(true));
         $retouched = $theme->withPrimary(Color::hex('#ff0000'))->withBorder(Color::hex('#00ff00'));
-        $this->assertNotNull($retouched->style('title'));
+        $this->assertTrue($retouched->hasStyle('primary'));
+    }
+
+    public function testValidRoleStoresAndReadsBack(): void
+    {
+        // Polarity one of the st-S06 pin: an on-roster role is accepted,
+        // stored, and answers both read doors.
+        $hero = Style::new()->bold(true);
+        $theme = Theme::dark()->withStyle('primary', $hero);
+        $this->assertSame($hero, $theme->style('primary'));
+        $this->assertTrue($theme->hasStyle('primary'));
+    }
+
+    public function testUnknownRoleRefusesAtTheWrite(): void
+    {
+        // Polarity two: the finding's live probe — withStyle('primery')
+        // used to store an orphan beside a live withPrimary(); the write
+        // itself now refuses, naming the bad role and its closest slot.
+        try {
+            Theme::dark()->withStyle('primery', Style::new()->bold(true));
+            $this->fail('expected refusal of the off-roster role');
+        } catch (\InvalidArgumentException $e) {
+            $this->assertSame(
+                "Theme role 'primery' is not one of the 13 slot names; closest is 'primary'.",
+                $e->getMessage(),
+            );
+        }
+    }
+
+    /**
+     * The `did you mean` leg is data-derived — levenshtein over the
+     * roster, not an alias table. Each row is a one-edit typo.
+     *
+     * @return array<string, array{0: string, 1: string}>
+     */
+    public static function typoRoleProvider(): array
+    {
+        return [
+            'border' => ['boder', 'border'],
+            'info' => ['inf', 'info'],
+            'separator' => ['separatr', 'separator'],
+            'cursor' => ['cursos', 'cursor'],
+        ];
+    }
+
+    /**
+     * @dataProvider typoRoleProvider
+     */
+    public function testRefusalNamesTheClosestSlot(string $role, string $closest): void
+    {
+        try {
+            Theme::dark()->withStyle($role, Style::new());
+            $this->fail('expected refusal of the off-roster role ' . $role);
+        } catch (\InvalidArgumentException $e) {
+            $this->assertSame(
+                "Theme role '{$role}' is not one of the 13 slot names; closest is '{$closest}'.",
+                $e->getMessage(),
+            );
+        }
+    }
+
+    public function testDirectConstructionRefusesOffRosterRole(): void
+    {
+        // The check rides the constructor choke, so the raw `new Theme`
+        // door cannot bypass it either — no constructed instance ever
+        // holds an off-roster name.
+        $d = Theme::dark();
+        try {
+            new Theme(
+                $d->foreground, $d->background, $d->primary, $d->secondary,
+                $d->accent, $d->muted, $d->error, $d->warning,
+                $d->success, $d->info, $d->border, $d->separator,
+                $d->cursor,
+                ['boder' => Style::new()],
+            );
+            $this->fail('expected refusal of the off-roster role');
+        } catch (\InvalidArgumentException $e) {
+            $this->assertStringContainsString("Theme role 'boder'", $e->getMessage());
+            $this->assertStringContainsString("closest is 'border'", $e->getMessage());
+        }
+    }
+
+    public function testHasStyleAnswersExistenceNotLegality(): void
+    {
+        $theme = Theme::dark()->withStyle('border', Style::new());
+        $this->assertTrue($theme->hasStyle('border'));
+        $this->assertFalse($theme->hasStyle('cursor'), 'a legal slot name may simply be unbound');
+        $this->assertFalse($theme->hasStyle('primery'), 'the read door never refuses');
+    }
+
+    public function testStyleReadStaysLenientForUnknownRole(): void
+    {
+        // BC adjudication (st-S06): consumers probe arbitrary names;
+        // style() answers null instead of throwing — strictness lives
+        // at the write door, existence at hasStyle().
+        $this->assertNull(Theme::dark()->style('nope'));
+        $this->assertNull(Theme::dark()->style('primery'));
+    }
+
+    public function testRemovingAnUnknownRoleIsANoOp(): void
+    {
+        // A typo can never be bound, so removing one has nothing to
+        // refuse — the copy keeps the (valid) registry intact.
+        $theme = Theme::dark()->withStyle('info', Style::new());
+        $stripped = $theme->withStyle('inf', null);
+        $this->assertTrue($stripped->hasStyle('info'));
+    }
+
+    public function testSlotRosterMatchesTheTypedDoors(): void
+    {
+        // One vocabulary, structurally pinned: SLOT_NAMES must equal the
+        // 13 Color-typed constructor slots in declaration order. Rename
+        // a slot and this guard forces the roster — and with it the
+        // refusals — to follow.
+        $constructor = (new \ReflectionClass(Theme::class))->getConstructor();
+        $this->assertNotNull($constructor);
+        $typed = [];
+        foreach ($constructor->getParameters() as $param) {
+            if ((string) $param->getType() === Color::class) {
+                $typed[] = $param->getName();
+            }
+        }
+        $this->assertCount(13, $typed, 'the typed doors are the population');
+        $this->assertSame(
+            $typed,
+            (new \ReflectionClass(Theme::class))->getConstant('SLOT_NAMES'),
+            'the role roster drifted from the typed slot names',
+        );
     }
 
     public function testForSelectsTheMatchingPolarityMember(): void

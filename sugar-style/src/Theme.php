@@ -16,6 +16,18 @@ use SugarCraft\Core\Util\Palettes;
  * ("Theme system | lipgloss v2: ✗") and proposed this class off Rich's
  * Theme (docs/research/libraries/sugar-style-research.md §5); the named
  * factories below are fleet additions, not upstream ports.
+ *
+ * ONE VOCABULARY FOR BOTH DOORS. The 13 typed colour slots
+ * (`withPrimary(Color)` … `withCursor(Color)`) and the semantic role
+ * registry speak the same 13 names ({@see SLOT_NAMES}): a role is a slot
+ * name, and `withStyle('primary', $style)` binds full SGR intent to the
+ * same semantic point the typed door paints with a color. The registry
+ * accepts no other spelling — an unknown role refuses at the write
+ * naming the closest slot ({@see requireKnownRoles()}), so a typo like
+ * `'primery'` stores no orphan beside a live `withPrimary()`. The
+ * typed-vs-stringly pair is therefore one vocabulary with two value
+ * shapes, not two namespaces; the read doors stay split on purpose
+ * ({@see style()} lenient, {@see hasStyle()} the existence check).
  */
 final class Theme
 {
@@ -61,6 +73,32 @@ final class Theme
     }
 
     /**
+     * The role vocabulary: the 13 colour-slot names, exactly as the
+     * constructor threads them through the private {@see with()} choke.
+     * The Style registry speaks only these ({@see style()},
+     * {@see withStyle()}) — typed and stringly doors share one roster —
+     * and the closest-match refusals scan this data, so a renamed slot
+     * renames its suggestion for free.
+     *
+     * @var list<string>
+     */
+    private const SLOT_NAMES = [
+        'foreground',
+        'background',
+        'primary',
+        'secondary',
+        'accent',
+        'muted',
+        'error',
+        'warning',
+        'success',
+        'info',
+        'border',
+        'separator',
+        'cursor',
+    ];
+
+    /**
      * @param Color $foreground  Primary text color
      * @param Color $background  Canvas color
      * @param Color $primary     Main interactive / brand color
@@ -74,9 +112,10 @@ final class Theme
      * @param Color $border     Border / divider color
      * @param Color $separator  Row / column separator (lighter than border)
      * @param Color $cursor     Caret / pointer color
-     * @param array<string,Style> $styles Role name → Style bindings (the
-     *                                    semantic-role family {@see
-     *                                    style()}; default empty)
+     * @param array<string,Style> $styles Role name → Style bindings, keys
+     *                                    limited to {@see SLOT_NAMES}
+     *                                    (the semantic-role family
+     *                                    {@see style()}; default empty)
      * @return self
      */
     public function __construct(
@@ -94,7 +133,9 @@ final class Theme
         public readonly Color $separator,
         public readonly Color $cursor,
         public readonly array $styles = [],
-    ) {}
+    ) {
+        self::requireKnownRoles($this->styles);
+    }
 
     // ─── Named constructors ─────────────────────────────────────────────
 
@@ -430,6 +471,13 @@ final class Theme
      * The Style bound to a semantic role, or null when the theme defines
      * no binding for it. Fleet addition over the registry — lipgloss
      * has no Theme, so there is no upstream role lookup to mirror here.
+     *
+     * The read door stays lenient by adjudication (finding 010): an
+     * unknown name answers null exactly like an unbound role, so
+     * consumers probing outside {@see SLOT_NAMES} keep their
+     * `?? $fallback` idiom. {@see hasStyle()} is the existence door;
+     * the name itself is policed at the write door ({@see withStyle()}),
+     * never here.
      */
     public function style(string $role): ?Style
     {
@@ -437,10 +485,32 @@ final class Theme
     }
 
     /**
+     * Whether the registry carries a binding for $role. The existence
+     * door beside {@see style()}'s value door: it answers the question
+     * `style($role) !== null` without naming the bound Style, and it
+     * never refuses — an off-roster name simply has no binding, since
+     * the write door cannot have stored one.
+     */
+    public function hasStyle(string $role): bool
+    {
+        return isset($this->styles[$role]);
+    }
+
+    /**
      * Returns a new Theme with one role binding replaced — or removed when
      * $style is null. The registry rides the private copy door, so no
      * wither can drop it: the lesson of finding 037 applied to the 14th
      * field itself (finding 003).
+     *
+     * $role must be one of the 13 slot names ({@see SLOT_NAMES}) — the
+     * same vocabulary the typed colour doors speak. An unknown role
+     * refuses at the write through {@see requireKnownRoles()} on the
+     * fresh copy, naming the closest slot, so `'primery'` cannot store
+     * an orphan beside a live `withPrimary()`. Removal of an absent role
+     * is the no-op its name promises: only legal names can ever be
+     * bound, so the check rides every write uniformly.
+     *
+     * @throws \InvalidArgumentException when $role is off the roster
      */
     public function withStyle(string $role, ?Style $style): self
     {
@@ -449,6 +519,52 @@ final class Theme
             : array_merge($this->styles, [$role => $style]);
 
         return $this->with(['styles' => $styles]);
+    }
+
+    /**
+     * Write-door check for the role registry: every key must be a slot
+     * name. It rides the constructor, so it guards direct `new Theme(...)`
+     * and every copy through the {@see with()} choke as one — an
+     * off-roster name can never live on a constructed instance.
+     *
+     * @param array<string,Style> $styles
+     */
+    private static function requireKnownRoles(array $styles): void
+    {
+        foreach (array_keys($styles) as $role) {
+            $name = (string) $role;
+            if (in_array($name, self::SLOT_NAMES, true)) {
+                continue;
+            }
+            // raw by dated exemption — see CALIBER ([exception:raw-throw-i18n])
+            throw new \InvalidArgumentException(sprintf(
+                "Theme role '%s' is not one of the %d slot names; closest is '%s'.",
+                $name,
+                count(self::SLOT_NAMES),
+                self::closestSlot($name),
+            ));
+        }
+    }
+
+    /**
+     * The roster entry nearest to $role by levenshtein distance, scanned
+     * over {@see SLOT_NAMES} — the refusal's `did you mean` is derived
+     * from the data, not an alias table. Ties resolve to the first
+     * roster hit (declaration order).
+     */
+    private static function closestSlot(string $role): string
+    {
+        $best = self::SLOT_NAMES[0];
+        $bestDistance = PHP_INT_MAX;
+        foreach (self::SLOT_NAMES as $slot) {
+            $distance = levenshtein($role, $slot);
+            if ($distance < $bestDistance) {
+                $best = $slot;
+                $bestDistance = $distance;
+            }
+        }
+
+        return $best;
     }
 
     // ─── Fluent withers ──────────────────────────────────────────────────

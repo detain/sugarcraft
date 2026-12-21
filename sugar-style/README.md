@@ -308,8 +308,11 @@ echo Tree::new()
   - A known polarity picks its palette through `Theme::for(bool $isDark)`
     without reading the environment; `adaptive()`'s optional `fallbackDark`
     knob chooses the no-signal fallback.
-  - A semantic role is bound with `withStyle($role, $style)` and read back
-    through `style($role)` (null when unbound).
+  - A semantic role — one of the 13 slot names above, the same vocabulary
+    the typed doors speak — is bound with `withStyle($role, $style)` (an
+    off-roster name refuses at the write, naming the closest slot) and
+    read back through `style($role)` (null when unbound; `hasStyle($role)`
+    answers existence).
   - See [Theme — canonical color palette](#theme--canonical-color-palette)
     below for the full `accent`/`muted` slot semantics.
 - **`Style`** — the immutable value object. Style is the fleet's legacy
