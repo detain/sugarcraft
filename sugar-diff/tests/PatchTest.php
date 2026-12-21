@@ -8,6 +8,7 @@ use OutOfRangeException;
 use PHPUnit\Framework\TestCase;
 use SugarCraft\Diff\Diff;
 use SugarCraft\Diff\Patch;
+use SugarCraft\Diff\Reader\UnifiedScan;
 
 /**
  * Patch selection and reconstruction: header/hunk scanning, per-hunk
@@ -15,6 +16,8 @@ use SugarCraft\Diff\Patch;
  */
 final class PatchTest extends TestCase
 {
+    private const SRC_DIR = __DIR__ . '/../src';
+
     public function testSingleHunkRoundTripsByteForByte(): void
     {
         $raw = "--- a/x\n+++ b/x\n@@ -1,3 +1,3 @@\n a\n-b\n+B\n c\n";
@@ -236,5 +239,80 @@ final class PatchTest extends TestCase
 
         self::assertFalse($patch->truncated());
         self::assertSame("@@ -1 +1 @@\n-a\n+A\n", $patch->toPatch());
+    }
+
+    /**
+     * sugar-diff-020: Patch::fromRaw gates rows through
+     * UnifiedScan::isHunkHeader(), so the two readers cannot disagree
+     * about where a hunk starts. A corpus row is treated as a header by
+     * Patch exactly when it opens a one-hunk parse whose body starts with
+     * that row — and by UnifiedScan exactly when the published predicate
+     * says true. Re-spelling a digit class in any grammar copy reddens
+     * this pin on one side or the other.
+     */
+    public function testPatchAndUnifiedScanRecogniseTheSameHunkHeaderRows(): void
+    {
+        $corpus = [
+            '@@ -1 +1 @@',
+            '@@ -1,3 +1,2 @@ ctx',
+            '@@ -0,0 +1 @@',
+            '@@ -99999999999 +1 @@',
+            '@@ -1 +0,0 @@',
+            '@@ -1,2 +1,2 @@',
+            '@@ -0,0 +0,0 @@',
+            '',
+            '@ -1 +1 @@',
+            '@@ -1 +1 @',
+            '@@ - 1 +1 @@',
+            '@@--1+1@@',
+            'x @@ -1 +1 @@',
+            '@@@ -1,2 -1,4 +1,3 @@@',
+            '--- a/f',
+            '+++ b/f',
+            '\\ No newline at end of file',
+        ];
+
+        foreach ($corpus as $row) {
+            $patch = Patch::fromRaw([$row, '-x', '+y']);
+            $treatsAsHeader = $patch->hunks() === 1
+                && str_starts_with($patch->toPatch(), $row . "\n");
+
+            self::assertSame(
+                UnifiedScan::isHunkHeader($row),
+                $treatsAsHeader,
+                'the two readers split on ' . var_export($row, true),
+            );
+        }
+    }
+
+    /**
+     * sugar-diff-020: the byte-duplicate of the grammar that Patch used to
+     * carry as HEADER_PATTERN is gone, and the single-source claim in the
+     * UnifiedScan docblock is now grep-checkable — exactly one file under
+     * src/ defines the hunk-header regex. A re-inlined copy fails here
+     * before it can drift.
+     */
+    public function testThePackageCarriesExactlyOneHunkHeaderGrammarDefinition(): void
+    {
+        $needle = "'/^@@ -";
+        $hits = [];
+
+        $walk = new \RecursiveIteratorIterator(
+            new \RecursiveDirectoryIterator(self::SRC_DIR, \FilesystemIterator::SKIP_DOTS),
+        );
+        foreach ($walk as $file) {
+            if (!$file->isFile() || !str_ends_with($file->getFilename(), '.php')) {
+                continue;
+            }
+            if (str_contains((string) file_get_contents($file->getPathname()), $needle)) {
+                $hits[] = $file->getFilename();
+            }
+        }
+
+        self::assertSame(
+            ['UnifiedScan.php'],
+            $hits,
+            'the hunk-header grammar has one owner; Patch\'s HEADER_PATTERN copy must not come back',
+        );
     }
 }

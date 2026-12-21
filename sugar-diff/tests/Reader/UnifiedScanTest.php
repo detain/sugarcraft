@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace SugarCraft\Diff\Tests\Reader;
 
 use PHPUnit\Framework\TestCase;
+use ReflectionClass;
 use SugarCraft\Diff\Diff;
 use SugarCraft\Diff\Reader\ScanRowKind;
 use SugarCraft\Diff\Reader\ScannedLine;
@@ -401,5 +402,106 @@ final class UnifiedScanTest extends TestCase
             $rows,
         );
         $this->assertSame([false, false, false, false], UnifiedScan::fileHeaders([$combined, ' -x', '+-y', '++z']));
+    }
+
+    /**
+     * sugar-diff-021: the `@@` pre-gate is an answer-preserving fast path,
+     * pinned exhaustively — every positive, negative and near-miss shape
+     * goes through the gated predicate and the raw ungated regex (the one
+     * pattern, read off the class by reflection so this pin cannot itself
+     * become a second grammar copy) and must answer identically.
+     */
+    public function testTheTwoCharPreGateAnswersIdenticallyToTheUngatedRegex(): void
+    {
+        $pattern = (new ReflectionClass(UnifiedScan::class))->getConstant('HUNK_HEADER_PATTERN');
+        self::assertIsString($pattern, 'the walk must keep owning the one pattern this pin compares against');
+
+        $corpus = [
+            '@@ -1 +1 @@',
+            '@@ -1,3 +1,2 @@ ctx',
+            '@@ -0,0 +1 @@',
+            '@@ -99999999999 +1 @@',
+            '@@ -1 +1 @@ trailing annotation text',
+            '@@ -1 +0,0 @@',
+            '',
+            '@',
+            '@@',
+            '@ -1 +1 @@',
+            '@@ -1 +1 @',
+            '@@ - 1 +1 @@',
+            '@@--1+1@@',
+            '@@ -a +b @@',
+            '@@ -1 +1',
+            'x @@ -1 +1 @@',
+            ' @@ -1 +1 @@',
+            '@@@ -1,2 -1,4 +1,3 @@@',
+            '--- a/f',
+            '+++ b/f',
+            '\\ No newline at end of file',
+            ' ctx',
+            '-del',
+            '+ins',
+        ];
+
+        foreach ($corpus as $row) {
+            self::assertSame(
+                preg_match($pattern, $row) === 1,
+                UnifiedScan::isHunkHeader($row),
+                'pre-gate diverged on ' . var_export($row, true),
+            );
+        }
+    }
+
+    /**
+     * sugar-diff-016: numbersRows() is the walk's numbering decision, not
+     * a re-derived guess — pinned by set-equality against the full state
+     * machine for every hunk header the GNU parity fixture carries, using
+     * the same synthetic `+ probe` / `- probe` trick candy-code's
+     * DiffGutter currently plays. A header is only recognised, never
+     * numbered, past MAX_LINE_NUMBER_DIGITS, so oversized and
+     * leading-zero synthetic shapes join the corpus to keep both verdicts
+     * exercised (an all-true pin would pass a constant-true predicate).
+     */
+    public function testNumbersRowsAgreesWithTheFullWalkOnEveryParityFixtureHeader(): void
+    {
+        /** @var array<string, array{old: string, new: string, context: int, hunks: string}> $cases */
+        $cases = require __DIR__ . '/../fixtures/gnu-hunk-headers.php';
+
+        $headers = [];
+        foreach ($cases as $case) {
+            foreach (UnifiedScan::rowsOf($case['hunks']) as $row) {
+                if (UnifiedScan::isHunkHeader($row)) {
+                    $headers[] = $row;
+                }
+            }
+        }
+        $headers[] = '@@ -99999999999,1 +1 @@';
+        $headers[] = '@@ -1,2 +99999999999,3 @@';
+        $headers[] = '@@ -000000000001 +000000000001 @@';
+
+        self::assertGreaterThanOrEqual(17, count($headers), 'the fixture half must still carry its 14 shapes');
+
+        $machine = [];
+        $published = [];
+        foreach ($headers as $header) {
+            $numbered = false;
+            foreach (['+', '-'] as $marker) {
+                $sample = UnifiedScan::lines([$header, $marker . ' probe'])[1] ?? null;
+                if ($sample !== null && ($sample->old !== null || $sample->new !== null)) {
+                    $numbered = true;
+                    break;
+                }
+            }
+            $machine[] = $numbered;
+            $published[] = UnifiedScan::numbersRows($header);
+        }
+
+        self::assertSame($machine, $published, 'numbersRows() diverged from what the walk actually numbers');
+        self::assertContains(true, $published, 'the pin must exercise numberable headers');
+        self::assertContains(false, $published, 'the pin must exercise declined headers');
+
+        self::assertTrue(UnifiedScan::numbersRows('@@ -1,3 +1,2 @@ ctx'), 'trailing annotation text stays numberable');
+        self::assertFalse(UnifiedScan::numbersRows('--- a/f'), 'a non-header numbers nothing');
+        self::assertFalse(UnifiedScan::numbersRows(''), 'the empty row numbers nothing');
     }
 }

@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace SugarCraft\Diff;
 
 use OutOfRangeException;
+use SugarCraft\Diff\Reader\UnifiedScan;
 
 /**
  * A parsed unified diff, selectable per hunk.
@@ -28,12 +29,6 @@ use OutOfRangeException;
  */
 final class Patch
 {
-    /**
-     * Same grammar as Reader\UnifiedScan::HUNK_HEADER_PATTERN; declared
-     * counts default to 1 when the ",N" part is elided.
-     */
-    private const HEADER_PATTERN = '/^@@ -(\d+)(?:,(\d+))? \+(\d+)(?:,(\d+))? @@/';
-
     /**
      * @param list<list<string>> $sections file-header sections (preamble first)
      * @param list<array{section: int, body: list<string>, incomplete: bool}> $hunks
@@ -76,9 +71,14 @@ final class Patch
         $current = null;
         $oldLeft = 0;
         $newLeft = 0;
+        /** @var array<int, string>|null $headerGroups capture set of the current header row */
+        $headerGroups = null;
 
         foreach ($rows as $row) {
-            if (\preg_match(self::HEADER_PATTERN, $row) === 1) {
+            // The 8.9 ms/14k-rows mostly-not-header win of the `@@` pre-gate
+            // now covers this scanner too (sugar-diff-020): one grammar,
+            // one gate, and each header row matches at most once per parse.
+            if (UnifiedScan::isHunkHeader($row, $headerGroups)) {
                 if ($current !== null) {
                     self::closeHunk($hunks, $current, $oldLeft, $newLeft);
                 }
@@ -87,8 +87,8 @@ final class Patch
                     $pending = [];
                 }
                 $current = ['section' => \count($sections) - 1, 'body' => [$row]];
-                $oldLeft = self::declared($row, 2, 1);
-                $newLeft = self::declared($row, 4, 1);
+                $oldLeft = self::declared($headerGroups, 2, 1);
+                $newLeft = self::declared($headerGroups, 4, 1);
 
                 continue;
             }
@@ -238,15 +238,17 @@ final class Patch
     }
 
     /**
-     * Declared count from a header row: elided ",N" means one line.
+     * Declared count from a header row's capture set: elided ",N" means
+     * one line. The groups ride in from the single
+     * {@see UnifiedScan::isHunkHeader()} gate match (sugar-diff-020) — a
+     * trailing non-participating group is absent, not empty, hence the
+     * `?? ''`.
+     *
+     * @param array<int, string>|null $groups
      */
-    private static function declared(string $header, int $group, int $fallback): int
+    private static function declared(?array $groups, int $group, int $fallback): int
     {
-        if (\preg_match(self::HEADER_PATTERN, $header, $matches) !== 1) {
-            return $fallback;
-        }
-
-        return ($matches[$group] ?? '') === '' ? $fallback : (int) $matches[$group];
+        return ($groups[$group] ?? '') === '' ? $fallback : (int) $groups[$group];
     }
 
     /**

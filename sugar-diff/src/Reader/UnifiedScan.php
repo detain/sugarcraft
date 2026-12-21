@@ -83,7 +83,10 @@ final class UnifiedScan
      * The one `@@ -a,b +c,d @@` hunk-header pattern the walk matches — and
      * the single source behind {@see self::isHunkHeader()}, so a consumer
      * can recognise the boundary the walk recognises without owning a
-     * second, drift-prone copy of the regex.
+     * second, drift-prone copy of the regex. Since sugar-diff-020 the
+     * claim is total inside this package: `Patch`'s byte-duplicate copy
+     * was deleted and its parse loop gates through
+     * {@see self::isHunkHeader()}.
      */
     private const HUNK_HEADER_PATTERN = '/^@@ -(\d+)(?:,(\d+))? \+(\d+)(?:,(\d+))? @@/';
 
@@ -309,10 +312,62 @@ final class UnifiedScan
      * predicate cannot drift from what `lines()` reports. candy-code's
      * `Tui\DiffGutter` delegates here — the D1a consumer leg is
      * landed; the gutter's own pattern copy was deleted at the fold.
+     *
+     * The `@@` prefix is a pre-gate (sugar-diff-021): the pattern is
+     * anchored on it, so skipping the regex for every other leading
+     * byte answers exactly the same verdict while real patches —
+     * overwhelmingly content rows — never pay the preg cost.
+     *
+     * @param array<int, string>|null $groups out-param carrying the
+     *                                      first-match capture set on a
+     *                                      true verdict, null otherwise
+     *                                      (sugar-diff-020: `Patch` rides
+     *                                      this gate and reads its declared
+     *                                      counts from these groups, so a
+     *                                      header row matches at most once
+     *                                      per parse instead of twice)
      */
-    public static function isHunkHeader(string $row): bool
+    public static function isHunkHeader(string $row, ?array &$groups = null): bool
     {
-        return preg_match(self::HUNK_HEADER_PATTERN, $row) === 1;
+        $groups = null;
+
+        if (!str_starts_with($row, '@@')) {
+            return false;
+        }
+
+        if (preg_match(self::HUNK_HEADER_PATTERN, $row, $matches) !== 1) {
+            return false;
+        }
+
+        $groups = $matches;
+
+        return true;
+    }
+
+    /**
+     * Whether the rows under a `@@` header get line numbers at all — the
+     * walk's numbering decision (9-digit start gate + numberability, the
+     * same {@see self::numberable()} test `classify()` applies), published
+     * so a consumer never re-invents it (sugar-diff-016). candy-code's
+     * `Tui\DiffGutter::isNumberableHunk()` currently derives this answer
+     * by probing the walk with a synthetic `+ probe` row; that copy's
+     * collapse onto this method is the candy-code-side reviewer seat;
+     * UnifiedScanTest pins the two answers equal on every header the GNU
+     * parity fixture carries.
+     *
+     * Recognition is NOT numbering: an oversized header is still a header
+     * ({@see self::isHunkHeader()} says true) yet numbers nothing — the
+     * walk leaves its rows unnumbered and stops counting rather than
+     * saturating a counter it cannot format. A row that is no header at
+     * all numbers nothing either.
+     */
+    public static function numbersRows(string $hunkHeader): bool
+    {
+        if (!self::isHunkHeader($hunkHeader, $groups)) {
+            return false;
+        }
+
+        return self::numberable($groups[1]) && self::numberable($groups[3]);
     }
 
     /**

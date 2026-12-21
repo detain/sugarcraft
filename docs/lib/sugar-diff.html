@@ -550,7 +550,8 @@ foreach (SideBySideFormat::rows($diff) as $row) {
 <tr><td><code>static lines(string|array $diff): array</code></td><td></td></tr>
 <tr><td><code>static fileHeaders(string|array $diff): array</code></td><td>Which rows are file headers rather than diff content, under exactly the rule isFileHeader() documents — and exactly the rule self::lines() walks. One pass over the rows, no <code>ScannedLine</code> allocated (sugar-diff-025 leg B: this used to re-invocate the whole scan and map it).</td></tr>
 <tr><td><code>static rowsOf(string $text): array</code></td><td>Count lines the way the writer&#039;s parser does — a trailing newline terminates, it does not add an empty final row — so a raw diff string scans row-for-row with what was written. Public so renderers pairing rows against self::lines() output split text exactly once.</td></tr>
-<tr><td><code>static isHunkHeader(string $row): bool</code></td><td>Whether a row is a <code>@@ ... @@</code> hunk header — recognition, not numbering.</td></tr>
+<tr><td><code>static isHunkHeader(string $row, ?array &amp;$groups = null): bool</code></td><td>Whether a row is a <code>@@ ... @@</code> hunk header — recognition, not numbering.</td></tr>
+<tr><td><code>static numbersRows(string $hunkHeader): bool</code></td><td>Whether the rows under a <code>@@</code> header get line numbers at all — the walk&#039;s numbering decision (9-digit start gate + numberability, the same self::numberable() test <code>classify()</code> applies), published so a consumer never re-invents it (sugar-diff-016). candy-code&#039;s <code>Tui\DiffGutter::isNumberableHunk()</code> currently derives this answer by probing the walk with a synthetic <code>+ probe</code> row; that copy&#039;s collapse onto this method is the candy-code-side reviewer seat; UnifiedScanTest pins the two answers equal on every header the GNU parity fixture carries.</td></tr>
 </tbody>
 </table>
 <h3 id="sugarcraft-diff-writer">SugarCraft\Diff\Writer</h3>
