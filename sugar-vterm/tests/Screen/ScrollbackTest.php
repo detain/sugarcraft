@@ -173,11 +173,11 @@ final class ScrollbackTest extends TestCase
 
     /**
      * Truth pin for the {@see Terminal::withScrollbackSize()} docblock: the
-     * swap installs a FRESH ring, so history already scrolled out is DROPPED
-     * (carry-over across the swap is an unshipped feature, not a silent
-     * omission). The original terminal keeps its own ring untouched.
+     * swap installs a FRESH ring of the requested capacity, but the rows
+     * already scrolled out are carried over into it (a grow keeps
+     * everything). The original terminal keeps its own ring untouched.
      */
-    public function testWithScrollbackSizeReplacesRing(): void
+    public function testWithScrollbackSizeCarriesRecentHistory(): void
     {
         $term = Terminal::create(cols: 10, rows: 4);
         for ($n = 1; $n <= 6; $n++) {
@@ -189,8 +189,61 @@ final class ScrollbackTest extends TestCase
         $grown = $term->withScrollbackSize(500);
 
         $this->assertSame(500, $grown->screen()->scrollback()?->maxSize() ?? -1);
-        $this->assertSame(0, $grown->screen()->scrollback()->count(), 'the swapped ring starts empty — history is not carried over');
+        $ring = $grown->screen()->scrollback();
+        $this->assertSame(3, $ring->count(), 'the swapped ring carries the scrolled-off rows');
+        $this->assertSame(str_pad('L01', 10), $this->rowToString($ring->at(0)), 'carry-over preserves oldest→newest order');
+        $this->assertSame(str_pad('L03', 10), $this->rowToString($ring->at(2)));
+        $this->assertNull($ring->at(3));
         $this->assertSame(3, $term->screen()->scrollback()->count(), 'the original terminal keeps its ring');
+    }
+
+    /**
+     * The named acceptance pin: fill a 2000-row ring, shrink to 500 ⇒ the
+     * 500 most-recent rows survive, and they are exactly the tail of the
+     * old ring (the OLDEST rows are what the shrink drops).
+     */
+    public function testWithScrollbackSizeShrinkKeepsMostRecentRows(): void
+    {
+        $term = Terminal::new(cols: 10, rows: 4, scrollbackSize: 2000);
+        for ($n = 1; $n <= 2100; $n++) {
+            $term->feed(sprintf('L%04d', $n) . "\r\n");
+        }
+        $old = $term->screen()->scrollback();
+        $this->assertSame(2000, $old->count(), 'ring is full before the shrink');
+
+        $shrunk = $term->withScrollbackSize(500);
+        $ring = $shrunk->screen()->scrollback();
+
+        $this->assertSame(500, $ring->maxSize());
+        $this->assertSame(500, $ring->count(), 'shrink keeps the most recent min(old, new) rows');
+        // Surviving window = old ring's last 500 entries, order intact.
+        for ($i = 0; $i < 500; $i++) {
+            $this->assertSame(
+                $this->rowToString($old->at(1500 + $i)),
+                $this->rowToString($ring->at($i)),
+                "survived row $i must equal old-ring row " . (1500 + $i),
+            );
+        }
+        $this->assertSame(2000, $term->screen()->scrollback()->count(), 'the original terminal keeps its full ring');
+    }
+
+    /**
+     * Shrink edge: capacity 1 collapses the carry-over to the single
+     * newest row — the same "keep only the newest" law a full ring of
+     * capacity 1 enforces at push time.
+     */
+    public function testWithScrollbackSizeShrinkToOneKeepsNewestRow(): void
+    {
+        $term = Terminal::create(cols: 10, rows: 4);
+        for ($n = 1; $n <= 6; $n++) {
+            $term->feed(sprintf('L%02d', $n) . "\r\n");
+        }
+
+        $shrunk = $term->withScrollbackSize(1);
+        $ring = $shrunk->screen()->scrollback();
+
+        $this->assertSame(1, $ring->count());
+        $this->assertSame(str_pad('L03', 10), $this->rowToString($ring->at(0)), 'only the newest scrolled-off row survives');
     }
 
     public function testTerminalWithScrollbackSizeThrowsOnZero(): void

@@ -755,14 +755,14 @@ final class Terminal
     /**
      * Return a new Terminal with a different scrollback buffer size.
      *
-     * The size applies to future scrolling; the ring itself is swapped for a
-     * FRESH {@see Scrollback} of the requested capacity, so history
-     * accumulated before the call is DROPPED (identity is not stable across
-     * the swap either). Carrying the old rows over into the new-capacity
-     * ring is unimplemented — see the pinned swap in
-     * {@see \SugarCraft\Vterm\Tests\Screen\ScrollbackTest::testWithScrollbackSizeReplacesRing()} —
-     * and callers wanting retained history must read it off the old screen
-     * before swapping.
+     * The ring is always swapped for a fresh {@see Scrollback} of the
+     * requested capacity (identity is not stable across the swap), but the
+     * last min(count, size) rows are carried over into it, oldest-first: a
+     * SHRINK trims to the most recent `size` rows, a GROW keeps everything
+     * held. The original terminal keeps its own ring untouched —
+     * {@see self::__clone()} deep-copies it before the swap. Pinned by
+     * {@see \SugarCraft\Vterm\Tests\Screen\ScrollbackTest::testWithScrollbackSizeCarriesRecentHistory()}
+     * and its shrink siblings.
      */
     public function withScrollbackSize(int $size): self
     {
@@ -774,7 +774,22 @@ final class Terminal
         }
         $clone = clone $this;
         $clone->scrollbackSize = $size;
-        $clone->handler->scrollback = new Scrollback($size);
+        $old = $clone->handler->scrollback;
+        $ring = new Scrollback($size);
+        // Carry the most recent min(count, size) rows across the swap.
+        // at() is O(1) per row and walks oldest→newest, which is exactly
+        // push order, so the rebuilt ring keeps the same ordering law the
+        // old one had; a shrink drops the oldest front rows, never the
+        // tail. The null arm mirrors all()'s loud-safe sparse-slot guard.
+        $skip = max(0, $old->count() - $size);
+        $total = $old->count();
+        for ($i = $skip; $i < $total; $i++) {
+            $row = $old->at($i);
+            if ($row !== null) {
+                $ring->push($row);
+            }
+        }
+        $clone->handler->scrollback = $ring;
         return $clone;
     }
 

@@ -780,8 +780,9 @@ use SugarCraft\Vterm\Terminal\Terminal;
 // Set at construction.
 $vt = Terminal::new(cols: 80, rows: 24, scrollbackSize: 5000);
 
-// Retrospective change — the ring is replaced with a fresh one:
-// All accumulated history is dropped, on grow and on shrink alike.
+// Retrospective change — the ring is replaced with a fresh one of the
+// new capacity, carrying over the most recent rows: a shrink to a
+// smaller size trims to the newest rows, a grow keeps everything.
 $vt = $vt->withScrollbackSize(5000);
 ```
 
@@ -1144,10 +1145,11 @@ window titles and OSC 8 URIs riding on grid cells — are called out below):
   full). The first marks retained are always kept; a bare-mark flood cannot
   grow any cell.
 - **Scrollback** — bounded ring (default 1000 rows); `withScrollbackSize()`
-  swaps in a *fresh* ring on any size change, growing or shrinking — history
-  accumulated before the call is dropped, not trimmed (pinned by
-  `ScrollbackTest::testWithScrollbackSizeReplacesRing`). The renderer path
-  keeps no scrollback.
+  swaps in a *fresh* ring on any size change, growing or shrinking, and
+  carries the last min(old, new) rows across the swap: a shrink trims to
+  the most recent rows, it never drops everything (pinned by
+  `ScrollbackTest::testWithScrollbackSizeShrinkKeepsMostRecentRows`). The
+  renderer path keeps no scrollback.
 - **Stored strings are attacker text** — window titles, OSC 8 hyperlinks and
   OSC 52 payloads are kept VERBATIM (each bounded by the 64 KiB
   `MAX_STRING_BUFFER` cap above); consumers must sanitize before display or
