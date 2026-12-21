@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace SugarCraft\Animation\Tests;
 
 use PHPUnit\Framework\TestCase;
+use SugarCraft\Animation\AnimationSchedule;
 use SugarCraft\Animation\Frame;
 use SugarCraft\Animation\Player;
 use SugarCraft\Animation\TickMsg;
@@ -411,6 +412,63 @@ final class PlayerScheduleTest extends TestCase
         $this->assertSame($before + 2, Player::scheduleTableBuildCount(), 'a cadence swap is a new identity and builds its own table once');
         $this->assertSame([0.0, 0.1, 0.2, 0.30000000000000004, 0.4], $read($sped), 'four uniform 0.1 s periods');
         $this->assertSame($before + 2, Player::scheduleTableBuildCount(), 'reads on the new identity rebuild nothing');
+    }
+
+    /**
+     * sa-S09 (sugar-animation-018) acceptance probe — the arrival parity
+     * table: the public AnimationSchedule VO is pinned against today's
+     * Player table outputs. Player's `cumulative()` now reads the VO; for
+     * every roster — including the zero-delay and negative-delay shapes
+     * the delay-0 floor exists for — the VO minted directly from the same
+     * frames must hand back the identical prefix-sum list, float for float.
+     */
+    public function testTheScheduleVoTableMatchesPlayersCumulativeForEveryDelayRoster(): void
+    {
+        $read = static function (Player $p): array {
+            $m = new \ReflectionMethod(Player::class, 'cumulative');
+
+            return $m->invoke($p);
+        };
+
+        foreach ([[25, 50, 25, 100], [0, 30, 0], [1], [-5, 20], [250, 250, 0, 1], [25, 50, 25, 100]] as $i => $delaysCs) {
+            $player = $this->scheduledPlayer($delaysCs);
+            $frames = [];
+            foreach ($delaysCs as $delay) {
+                $frames[] = Frame::new([[0, 0, 0]], $delay);
+            }
+            $vo = AnimationSchedule::fromFrames($frames);
+
+            $this->assertSame($read($player), $vo->cumulative(), "roster #$i: the VO table IS Player's table");
+            $this->assertSame($vo->cycleSeconds(), $read($player)[count($delaysCs)], "roster #$i: cycleSeconds is the table's final sum");
+        }
+    }
+
+    /**
+     * sa-S09: on a clean exact-deadline stream the epoch is the kickoff
+     * origin (anchor 0), so each arrival instant is a raw schedule
+     * position — the VO's public frameAt() must answer with exactly the
+     * frame index Player's private tick plays, lap crossings included.
+     */
+    public function testTheVoFrameAtAgreesWithPlayerArrivalsOnACleanStream(): void
+    {
+        $delays = [25, 50, 25, 100];
+        $ticks = [0.25, 0.75, 1.0, 2.0, 2.25, 4.0];
+
+        $frames = [];
+        foreach ($delays as $delay) {
+            $frames[] = Frame::new([[0, 0, 0]], $delay);
+        }
+        $schedule = AnimationSchedule::fromFrames($frames);
+
+        $player = $this->scheduledPlayer($delays);
+        $walked = $this->walkSchedule($delays, $ticks);
+        foreach ($ticks as $step => $t) {
+            $this->fakeNow = $t;
+            [$player, ] = $player->update(new TickMsg());
+
+            $this->assertSame($walked[$step][0], $player->index, "tick #$step plays the walked frame");
+            $this->assertSame($player->index, $schedule->frameAt($t), "tick #$step: the public VO answers what the private tick played");
+        }
     }
 
     /**

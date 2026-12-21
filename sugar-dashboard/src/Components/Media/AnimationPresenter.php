@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace SugarCraft\Dashboard\Components\Media;
 
 use InvalidArgumentException;
+use SugarCraft\Animation\AnimationSchedule;
 use SugarCraft\Animation\Decoder;
 use SugarCraft\Animation\Frame;
 use SugarCraft\Animation\GifFrame;
@@ -14,29 +15,28 @@ use SugarCraft\Animation\GifEncoder;
  * Time-addressable playback for an animated GIF payload.
  *
  * Decoding happens once, up front; every later question ("which frame is
- * on screen at t?") is pure arithmetic over the stored frame list. Nothing
- * here arms a timer — a clock-driven caller ticks, reads frameAt(), and
- * repaints when the answer changes. The GIF is the video format this
- * presenter speaks: mp4 would need sugar-video, which sits outside this
- * library's dependency closure on purpose.
+ * on screen at t?") is a read of the sugar-animation
+ * {@see AnimationSchedule} VO built from the frame list — sa-S09
+ * (sugar-animation-018) retired this class's parallel delay engine (its
+ * own DEFAULT_DELAY_CS = 10 fallback and its own accrual walk) so the
+ * lib's ONE delay-0 policy and prefix-sum table are the single truth here
+ * too. Nothing arms a timer — a clock-driven caller ticks, reads
+ * frameAt(), and repaints when the answer changes. The GIF is the video
+ * format this presenter speaks: mp4 would need sugar-video, which sits
+ * outside this library's dependency closure on purpose.
  */
 final class AnimationPresenter
 {
-    /** Delay a frame carries when its Graphic Control Extension says none. */
-    private const DEFAULT_DELAY_CS = 10;
-
     /** @var list<Frame> */
     private readonly array $frames;
 
     /**
-     * When each frame stops being the one on screen, in seconds. The list is
-     * the same left-to-right accrual frameAt() always performed, summed once
-     * at decode time instead of re-walking and re-dividing every delay on
-     * every lookup (finding sugar-dashboard-263).
-     *
-     * @var list<float>
+     * The lib's schedule table: prefix sums of the frame periods, delay-0
+     * semantics included (sa-S09, sugar-animation-018). Finding
+     * sugar-dashboard-263's "sum once, not per lookup" law rides it — the
+     * VO builds its table once at the mint.
      */
-    private readonly array $frameEnds;
+    private readonly AnimationSchedule $schedule;
 
     /**
      * Re-encoded single-frame GIFs by frame index. Post-decode frames are
@@ -53,30 +53,13 @@ final class AnimationPresenter
      */
     private static int $frameEncodes = 0;
 
-    private readonly float $cycleSeconds;
-
     /**
      * @param list<Frame> $frames
      */
     private function __construct(array $frames, private readonly ?int $loopPlays)
     {
         $this->frames = $frames;
-
-        $centis = 0;
-        $ends = [];
-        $accrued = 0.0;
-        foreach ($frames as $frame) {
-            $delay = $frame->delay > 0 ? $frame->delay : self::DEFAULT_DELAY_CS;
-            $centis += $delay;
-            $accrued += $delay / 100;
-            $ends[] = $accrued;
-        }
-        // cycleSeconds stays the exact-centisecond sum; the prefix list stays
-        // the float accrual. They already disagreed in the last ulp for some
-        // delay rosters and both readings are load-bearing, so neither is
-        // derived from the other.
-        $this->cycleSeconds = $centis / 100;
-        $this->frameEnds = $ends;
+        $this->schedule = AnimationSchedule::fromFrames($frames);
     }
 
     /**
@@ -124,7 +107,7 @@ final class AnimationPresenter
 
     public function cycleSeconds(): float
     {
-        return $this->cycleSeconds;
+        return $this->schedule->cycleSeconds();
     }
 
     /**
@@ -154,23 +137,16 @@ final class AnimationPresenter
             throw new InvalidArgumentException('Playback time cannot be negative.');
         }
 
+        $cycle = $this->schedule->cycleSeconds();
         if (
             $this->loopPlays !== null
-            && $this->cycleSeconds > 0.0
-            && $elapsedSeconds >= $this->cycleSeconds * $this->loopPlays
+            && $cycle > 0.0
+            && $elapsedSeconds >= $cycle * $this->loopPlays
         ) {
             return null;
         }
 
-        $position = $this->cycleSeconds > 0.0 ? fmod($elapsedSeconds, $this->cycleSeconds) : 0.0;
-
-        foreach ($this->frameEnds as $index => $end) {
-            if ($position < $end) {
-                return $index;
-            }
-        }
-
-        return count($this->frames) - 1;
+        return $this->schedule->frameAt($elapsedSeconds);
     }
 
     /**

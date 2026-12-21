@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace SugarCraft\Dashboard\Tests\Components\Media;
 
+use SugarCraft\Animation\AnimationSchedule;
 use SugarCraft\Animation\GifEncoder;
 use SugarCraft\Animation\GifFrame;
 use InvalidArgumentException;
@@ -186,15 +187,17 @@ final class AnimationPresenterTest extends TestCase
         // The per-lookup walk the sweep removed, spelled out here so the
         // prefix-sum list is pinned against the algorithm it replaced rather
         // than against hand-computed floats. Frame::delay is in centiseconds;
-        // 10 is the presenter's own no-delay default.
+        // since sa-S09 (sugar-animation-018) the delay-0 fallback is the
+        // lib's ONE policy — AnimationSchedule::DEFAULT_DELAY_CS — not a
+        // presenter-local number.
         $accrued = 0.0;
         $bounds = [];
         foreach ($frames as $frame) {
-            $accrued += ($frame->delay > 0 ? $frame->delay : 10) / 100;
+            $accrued += max($frame->delay, AnimationSchedule::DEFAULT_DELAY_CS) / 100.0;
             $bounds[] = $accrued;
         }
         $cycle = array_sum(array_map(
-            static fn (Frame $f): float => ($f->delay > 0 ? $f->delay : 10) / 100,
+            static fn (Frame $f): float => max($f->delay, AnimationSchedule::DEFAULT_DELAY_CS) / 100.0,
             $frames,
         ));
 

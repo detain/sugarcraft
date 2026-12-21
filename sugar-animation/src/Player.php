@@ -92,9 +92,13 @@ final class Player implements Model
      * table (`framePeriod()`, so zero-delay frames still get a real slot)
      * and when clamping a re-arm whose deadline already passed (so catch-up
      * skips forward at most one frame per MIN_TICK_CS slice rather than
-     * spinning). Rejected alternative: chafa's chicle loader rewrites every
-     * GIF zero to a fixed 50 ms (tools/chafa/chicle-gif-loader.c:228-231) —
-     * that would fight the Decoder's spec-honest inherit-previous policy.
+     * spinning). sa-S09 (sugar-animation-018) moved the table leg into
+     * {@see AnimationSchedule::DEFAULT_DELAY_CS} — the lib's ONE delay-0
+     * policy, shared with sugar-dashboard's presenter — and this const now
+     * holds the arm clamp alone, at the same value. Rejected alternative:
+     * chafa's chicle loader rewrites every GIF zero to a fixed 50 ms
+     * (tools/chafa/chicle-gif-loader.c:228-231) — that would fight the
+     * Decoder's spec-honest inherit-previous policy.
      */
     private const MIN_TICK_CS = 1;
 
@@ -191,11 +195,12 @@ final class Player implements Model
      * that attaches a probe. The step tick-gate (`tickGate`, sa-S03 /
      * sugar-animation-011) is derived state in the same spirit: it rides
      * mutate() and is set only by a playing step's re-arm. The
-     * prefix-sum schedule table (`scheduleTable`, sa-S19 /
-     * sugar-animation-069) is derived state in the same spirit: a pure
-     * function of (frames, fixedFps) built once at the door, carried
-     * through mutate() so an arrival never rebuilds it, and dropped by
-     * the two setters that move those inputs.
+     * playback schedule (`schedule`, an {@see AnimationSchedule}, sa-S19 /
+     * sugar-animation-069, minted public by sa-S09 / sugar-animation-018)
+     * is derived state in the same spirit: a pure function of (frames,
+     * fixedFps) built once at the door, carried through mutate() so an
+     * arrival never rebuilds it, and dropped by the two setters that move
+     * those inputs.
      *
      * @param list<Frame> $frames
      * @param Preset|string $preset sugar-animation-001: the paint preset,
@@ -303,8 +308,9 @@ final class Player implements Model
             elapsedCarried: $elapsedCarried,
             epochBasePos: $epochBasePos,
             // sa-S19 (sugar-animation-069): the table rides the base's
-            // (frames, fixedFps) — same identity, same memo.
-            scheduleTable: $base->scheduleTable,
+            // (frames, fixedFps) — same identity, same memo. sa-S09
+            // (sugar-animation-018): the memo is the public VO.
+            schedule: $base->schedule,
             // sugar-animation-026: the watch seam is fully specified by
             // the `watch` argument, and its failure history with it — a
             // restored probe starts on a fresh budget.
@@ -346,8 +352,9 @@ final class Player implements Model
         private readonly ?float $tickGate = null,
         // sa-S19 (sugar-animation-069): the prefix-sum schedule table,
         // derived from (frames, fixedFps) alone. Unpromoted: the body
-        // initializes it from the carried value or builds it once.
-        ?array $scheduleTable = null,
+        // initializes it from the carried value or mints it once. sa-S09
+        // (sugar-animation-018): the table IS the public AnimationSchedule VO.
+        ?AnimationSchedule $schedule = null,
         // sugar-animation-026: consecutive probe throws at the last poll.
         // Public because a parked watchdog is worth nothing to a host that
         // cannot see WHY the polling stopped; the probe itself stays the
@@ -377,8 +384,8 @@ final class Player implements Model
         // sa-S19 (sugar-animation-069): the table is a pure function of
         // (frames, fixedFps) — carried by mutate() it survives every
         // arrival; a null is a fresh identity or a door that moved the
-        // inputs, so it is built here, once.
-        $this->scheduleTable = $scheduleTable ?? $this->buildScheduleTable();
+        // inputs, so it is minted here, once.
+        $this->schedule = $schedule ?? AnimationSchedule::fromFrames($this->frames, $this->fixedFps);
     }
 
     public function init(): ?\Closure
@@ -604,7 +611,7 @@ final class Player implements Model
             $fps = self::MAX_FPS;
         }
         // sa-S19: the cadence is a schedule input — drop the carried table.
-        $next = $this->mutate(['fixedFps' => $fps, 'fixedFpsClampedFrom' => $clampedFrom, 'scheduleTable' => null]);
+        $next = $this->mutate(['fixedFps' => $fps, 'fixedFpsClampedFrom' => $clampedFrom, 'schedule' => null]);
         if ($next->anchor === null) {
             return $next;
         }
@@ -847,7 +854,7 @@ final class Player implements Model
             'elapsedCarried' => $carried,
             'epochBasePos' => null,
             // sa-S19: the frame stream is a schedule input — rebuild.
-            'scheduleTable' => null,
+            'schedule' => null,
         ]);
     }
 
@@ -970,17 +977,15 @@ final class Player implements Model
     }
 
     /**
-     * Period (seconds) the frame at $i is scheduled to hold: uniform 1/fps
-     * under E-09's fixed cadence, otherwise the GIF centisecond delay
-     * floored at MIN_TICK_CS (zero-delay frames keep a real slot).
+     * Period (seconds) the frame at $i is scheduled to hold — a read of the
+     * {@see AnimationSchedule} VO (sa-S09, sugar-animation-018): uniform
+     * 1/fps under E-09's fixed cadence, otherwise the GIF centisecond delay
+     * floored at the VO's ONE delay-0 default. Same expression, same value
+     * as the day this method owned the maths.
      */
     private function framePeriod(int $i): float
     {
-        if ($this->fixedFps !== null) {
-            return 1.0 / $this->fixedFps;
-        }
-
-        return max($this->frames[$i]->delay, self::MIN_TICK_CS) / 100.0;
+        return $this->schedule->periodAt($i);
     }
 
     /**
@@ -995,54 +1000,36 @@ final class Player implements Model
      * The table still dies with its Player chain — the value object owns
      * it and the two doors that move (frames, fixedFps) drop it — so
      * nothing pins a superseded schedule past its lifetime, the -059
-     * law the WeakMap was chosen to honour.
-     *
-     * @var list<float>
+     * law the WeakMap was chosen to honour. sa-S09 (sugar-animation-018)
+     * moved the table itself into the public {@see AnimationSchedule} VO;
+     * this property is that VO.
      */
-    private readonly array $scheduleTable;
+    private readonly AnimationSchedule $schedule;
 
     /**
      * sa-S19 (sugar-animation-069) test seam: total prefix-sum table
      * builds since process start. The rebuild law is per (frames,
      * fixedFps) identity, so a caller measures the DELTA across the
-     * sequence it pins.
+     * sequence it pins. sa-S09: the counter rides the schedule VO that
+     * now owns the table; this is its Player-side reading.
      *
      * @internal
      */
     public static function scheduleTableBuildCount(): int
     {
-        return self::$scheduleTableBuilds;
+        return AnimationSchedule::buildCount();
     }
-
-    private static int $scheduleTableBuilds = 0;
 
     /**
      * Prefix sums C[0..n] of the frame periods; C[n] is one full cycle.
+     * A read of the {@see AnimationSchedule} VO (sa-S09,
+     * sugar-animation-018) — the same list every schedule pin walks.
      *
      * @return list<float>
      */
     private function cumulative(): array
     {
-        return $this->scheduleTable;
-    }
-
-    /**
-     * The one O(n) pass over the frame periods; the only builder of
-     * $scheduleTable, so the sa-S19 rebuild counter moves here alone.
-     *
-     * @return list<float>
-     */
-    private function buildScheduleTable(): array
-    {
-        self::$scheduleTableBuilds++;
-
-        $c = [0.0];
-        $n = count($this->frames);
-        for ($i = 0; $i < $n; $i++) {
-            $c[] = $c[$i] + $this->framePeriod($i);
-        }
-
-        return $c;
+        return $this->schedule->cumulative();
     }
 
     /**
@@ -1086,7 +1073,7 @@ final class Player implements Model
         }
 
         // SA-P6 (audit 059): binary search for the landing frame — the table
-        // is strictly increasing (every period >= MIN_TICK_CS), so the
+        // is strictly increasing (every period >= the VO's delay-0 floor), so the
         // largest k with C[k] <= within resolves in log2(n) probes; the
         // result is identical to the old linear reverse scan, frame for
         // frame (the catch-up corpus re-proved it unmoved at landing).
