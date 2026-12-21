@@ -11,6 +11,7 @@ use React\Http\Message\Response;
 use React\Promise\PromiseInterface;
 use React\Socket\SocketServer;
 use SugarCraft\Image\ImageSource;
+use SugarCraft\Image\Lang;
 use SugarCraft\Image\Tests\Support\AwaitsPromise;
 
 /**
@@ -77,29 +78,35 @@ final class ImageSourceAsyncSsrfTest extends TestCase
             static fn (string $h): array => $h === 'rebind.invalid' ? ['169.254.169.254'] : [],
         );
 
-        $this->expectException(\InvalidArgumentException::class);
-        $this->expectExceptionMessageMatches('#blocked private/reserved address#');
-
-        $this->awaitPromise(ImageSource::fromUrlAsync('http://rebind.invalid/latest/meta-data/'));
+        try {
+            $this->awaitPromise(ImageSource::fromUrlAsync('http://rebind.invalid/latest/meta-data/'));
+            $this->fail('a rebinding host must be refused before the fetch');
+        } catch (\InvalidArgumentException $failure) {
+            $this->assertSame(Lang::t('image_source.url_host_blocked', ['host' => 'rebind.invalid', 'ip' => '169.254.169.254']), $failure->getMessage());
+        }
     }
 
     public function testAsyncBlocksInitialUrlToRfc1918(): void
     {
         // A literal private IP as the initial async URL rejects before connect.
-        $this->expectException(\InvalidArgumentException::class);
-        $this->expectExceptionMessageMatches('#blocked private/reserved address#');
-
-        $this->awaitPromise(ImageSource::fromUrlAsync('http://10.0.0.5/x'));
+        try {
+            $this->awaitPromise(ImageSource::fromUrlAsync('http://10.0.0.5/x'));
+            $this->fail('a literal RFC-1918 host must be refused before connect');
+        } catch (\InvalidArgumentException $failure) {
+            $this->assertSame(Lang::t('image_source.url_host_blocked', ['host' => '10.0.0.5', 'ip' => '10.0.0.5']), $failure->getMessage());
+        }
     }
 
     public function testAsyncBlocksInitialUrlToLoopbackWithoutAllowList(): void
     {
         // Without the opt-in allow-list, even loopback is blocked on the async
         // path — proving the initial URL is guarded, not just redirects.
-        $this->expectException(\InvalidArgumentException::class);
-        $this->expectExceptionMessageMatches('#blocked private/reserved address#');
-
-        $this->awaitPromise(ImageSource::fromUrlAsync('http://127.0.0.1:9/x'));
+        try {
+            $this->awaitPromise(ImageSource::fromUrlAsync('http://127.0.0.1:9/x'));
+            $this->fail('loopback must be refused without the allow-list');
+        } catch (\InvalidArgumentException $failure) {
+            $this->assertSame(Lang::t('image_source.url_host_blocked', ['host' => '127.0.0.1', 'ip' => '127.0.0.1']), $failure->getMessage());
+        }
     }
 
     public function testAsyncSchemeGateAcceptsAnUpperCaseSchemeBeforeTheHostGuard(): void
@@ -108,10 +115,12 @@ final class ImageSourceAsyncSsrfTest extends TestCase
         // private-address guard is what refuses this literal RFC-1918 host. On
         // master the strict in_array refused the scheme first, with "not in the
         // allowed list", so this assertion fails there.
-        $this->expectException(\InvalidArgumentException::class);
-        $this->expectExceptionMessageMatches('#blocked private/reserved address#');
-
-        $this->awaitPromise(ImageSource::fromUrlAsync('HTTPS://10.0.0.5/x'));
+        try {
+            $this->awaitPromise(ImageSource::fromUrlAsync('HTTPS://10.0.0.5/x'));
+            $this->fail('an upper-case scheme must still hit the private-address guard');
+        } catch (\InvalidArgumentException $failure) {
+            $this->assertSame(Lang::t('image_source.url_host_blocked', ['host' => '10.0.0.5', 'ip' => '10.0.0.5']), $failure->getMessage());
+        }
     }
 
     public function testAsyncInitialUrlWithAnUpperCaseSchemeIsFetched(): void
@@ -161,15 +170,17 @@ final class ImageSourceAsyncSsrfTest extends TestCase
         // the Browser chases the metadata IP with no "blocked" message → fails.
         $this->startServer();
 
-        $this->expectException(\InvalidArgumentException::class);
-        $this->expectExceptionMessageMatches('#blocked private/reserved address#');
-
-        $this->awaitPromise(ImageSource::fromUrlAsync(
-            "http://127.0.0.1:{$this->port}/redirect-metadata",
-            null,
-            null,
-            allowedHosts: ['127.0.0.1'],
-        ));
+        try {
+            $this->awaitPromise(ImageSource::fromUrlAsync(
+                "http://127.0.0.1:{$this->port}/redirect-metadata",
+                null,
+                null,
+                allowedHosts: ['127.0.0.1'],
+            ));
+            $this->fail('a redirect hop to the metadata IP must be refused');
+        } catch (\InvalidArgumentException $failure) {
+            $this->assertSame(Lang::t('image_source.url_host_blocked', ['host' => '169.254.169.254', 'ip' => '169.254.169.254']), $failure->getMessage());
+        }
     }
 
     // ---- message redaction (finding sugar-image-002) --------------------

@@ -6,6 +6,7 @@ namespace SugarCraft\Image\Tests;
 
 use PHPUnit\Framework\TestCase;
 use SugarCraft\Image\ImageSource;
+use SugarCraft\Image\Lang;
 use SugarCraft\Image\Tests\Support\LoopbackHttpServer;
 
 /**
@@ -93,24 +94,28 @@ final class ImageSourceSsrfTest extends TestCase
     {
         // A 302 into file:///etc/passwd must be rejected on scheme re-validation,
         // not followed into a local-file read.
-        $this->expectException(\InvalidArgumentException::class);
-        $this->expectExceptionMessageMatches('/scheme file is not in the allowed list/');
-
-        ImageSource::fromUrl(
-            "http://127.0.0.1:{$this->port}/redirect-file",
-            allowedHosts: ['127.0.0.1'],
-        );
+        try {
+            ImageSource::fromUrl(
+                "http://127.0.0.1:{$this->port}/redirect-file",
+                allowedHosts: ['127.0.0.1'],
+            );
+            $this->fail('a redirect into file:// must be refused on scheme re-validation');
+        } catch (\InvalidArgumentException $failure) {
+            $this->assertSame(Lang::t('image_source.url_invalid_scheme', ['scheme' => 'file', 'allowed' => 'http, https']), $failure->getMessage());
+        }
     }
 
     public function testBlocksRedirectToDisallowedGopherScheme(): void
     {
-        $this->expectException(\InvalidArgumentException::class);
-        $this->expectExceptionMessageMatches('/scheme gopher is not in the allowed list/');
-
-        ImageSource::fromUrl(
-            "http://127.0.0.1:{$this->port}/redirect-gopher",
-            allowedHosts: ['127.0.0.1'],
-        );
+        try {
+            ImageSource::fromUrl(
+                "http://127.0.0.1:{$this->port}/redirect-gopher",
+                allowedHosts: ['127.0.0.1'],
+            );
+            $this->fail('a redirect into gopher:// must be refused on scheme re-validation');
+        } catch (\InvalidArgumentException $failure) {
+            $this->assertSame(Lang::t('image_source.url_invalid_scheme', ['scheme' => 'gopher', 'allowed' => 'http, https']), $failure->getMessage());
+        }
     }
 
     public function testBlocksRedirectToMetadataIp(): void
@@ -119,13 +124,15 @@ final class ImageSourceSsrfTest extends TestCase
         // the cloud-metadata IP still reached it. The host/IP deny-list must
         // reject the redirect target BEFORE fetching it, even though the first
         // hop (loopback) is allow-listed.
-        $this->expectException(\InvalidArgumentException::class);
-        $this->expectExceptionMessageMatches('#blocked private/reserved address#');
-
-        ImageSource::fromUrl(
-            "http://127.0.0.1:{$this->port}/redirect-metadata",
-            allowedHosts: ['127.0.0.1'],
-        );
+        try {
+            ImageSource::fromUrl(
+                "http://127.0.0.1:{$this->port}/redirect-metadata",
+                allowedHosts: ['127.0.0.1'],
+            );
+            $this->fail('a same-scheme redirect into the metadata IP must be refused');
+        } catch (\InvalidArgumentException $failure) {
+            $this->assertSame(Lang::t('image_source.url_host_blocked', ['host' => '169.254.169.254', 'ip' => '169.254.169.254']), $failure->getMessage());
+        }
     }
 
     /**

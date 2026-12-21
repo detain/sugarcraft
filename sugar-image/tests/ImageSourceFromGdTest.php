@@ -6,6 +6,7 @@ namespace SugarCraft\Image\Tests;
 
 use PHPUnit\Framework\TestCase;
 use SugarCraft\Image\ImageSource;
+use SugarCraft\Image\Lang;
 
 /**
  * @covers \SugarCraft\Image\ImageSource::fromGd
@@ -79,10 +80,12 @@ final class ImageSourceFromGdTest extends TestCase
         }
 
         // 4x2 = 8 pixels, ceiling of 4 should fail
-        $this->expectException(\InvalidArgumentException::class);
-        $this->expectExceptionMessageMatches('/exceed the maximum/i');
-
-        ImageSource::fromGd($gdImage, 'image/png', 4);
+        try {
+            ImageSource::fromGd($gdImage, 'image/png', 4);
+            $this->fail('a GD image past the declared ceiling must be refused');
+        } catch (\InvalidArgumentException $failure) {
+            $this->assertSame(Lang::t('image_source.too_large', ['width' => 4, 'height' => 2, 'max' => 4]), $failure->getMessage());
+        }
 
         imagedestroy($gdImage);
     }
@@ -116,10 +119,12 @@ final class ImageSourceFromGdTest extends TestCase
     {
         $gdImage = imagecreatetruecolor(4, 2);
 
-        $this->expectException(\InvalidArgumentException::class);
-        $this->expectExceptionMessageMatches('/unsupported/i');
-
-        ImageSource::fromGd($gdImage, 'image/bmp');
+        try {
+            ImageSource::fromGd($gdImage, 'image/bmp');
+            $this->fail('an unsupported MIME must be refused at the door');
+        } catch (\InvalidArgumentException $failure) {
+            $this->assertSame(Lang::t('image_source.unsupported_mime', ['mime' => 'image/bmp']), $failure->getMessage());
+        }
 
         imagedestroy($gdImage);
     }

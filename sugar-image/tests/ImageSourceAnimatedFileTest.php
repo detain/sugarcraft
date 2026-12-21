@@ -6,6 +6,7 @@ namespace SugarCraft\Image\Tests;
 
 use PHPUnit\Framework\TestCase;
 use SugarCraft\Image\ImageSource;
+use SugarCraft\Image\Lang;
 use SugarCraft\Image\Tests\Support\AnimatedImageFixtures as F;
 
 /**
@@ -115,18 +116,24 @@ final class ImageSourceAnimatedFileTest extends TestCase
 
     public function testMissingFileThrows(): void
     {
-        $this->expectException(\InvalidArgumentException::class);
-        $this->expectExceptionMessageMatches('/File not found/i');
-        ImageSource::fromAnimatedFile('/no/such/path-anim.gif');
+        try {
+            ImageSource::fromAnimatedFile('/no/such/path-anim.gif');
+            $this->fail('a missing animated file must be refused by name');
+        } catch (\InvalidArgumentException $failure) {
+            $this->assertSame(Lang::t('image_source.file_not_found', ['path' => '/no/such/path-anim.gif']), $failure->getMessage());
+        }
     }
 
     public function testUnsupportedFormatThrows(): void
     {
         $path = $this->write('bogus.bin', 'this is not an image at all');
 
-        $this->expectException(\InvalidArgumentException::class);
-        $this->expectExceptionMessageMatches('/GIF and APNG/i');
-        ImageSource::fromAnimatedFile($path);
+        try {
+            ImageSource::fromAnimatedFile($path);
+            $this->fail('a non-animated format must name the supported containers');
+        } catch (\InvalidArgumentException $failure) {
+            $this->assertSame(Lang::t('animation.unsupported_format', ['format' => 'application/octet-stream']), $failure->getMessage());
+        }
     }
 
     public function testGifPerFramePixelCeiling(): void
@@ -135,9 +142,12 @@ final class ImageSourceAnimatedFileTest extends TestCase
             ['pixels' => [1, 1, 1, 1], 'delay' => 5],
         ]);
 
-        $this->expectException(\InvalidArgumentException::class);
-        $this->expectExceptionMessageMatches('/exceed/i');
-        ImageSource::fromAnimatedFile($this->write('ceil.gif', $gif), 3);
+        try {
+            ImageSource::fromAnimatedFile($this->write('ceil.gif', $gif), 3);
+            $this->fail('a frame past the per-frame ceiling must be refused');
+        } catch (\InvalidArgumentException $failure) {
+            $this->assertSame(Lang::t('image_source.too_large', ['width' => 2, 'height' => 2, 'max' => 3]), $failure->getMessage());
+        }
     }
 
     public function testApngAggregatePixelCeiling(): void
@@ -150,9 +160,12 @@ final class ImageSourceAnimatedFileTest extends TestCase
         $apng = F::apng(2, 2, [$frame, $frame, $frame]);
 
         // per-frame 4 ≤ 6 passes; aggregate 4 × 3 = 12 > 6 trips.
-        $this->expectException(\InvalidArgumentException::class);
-        $this->expectExceptionMessageMatches('/exceeding/i');
-        ImageSource::fromAnimatedFile($this->write('agg.png', $apng), 6);
+        try {
+            ImageSource::fromAnimatedFile($this->write('agg.png', $apng), 6);
+            $this->fail('an aggregate past the ceiling must be refused');
+        } catch (\InvalidArgumentException $failure) {
+            $this->assertSame(Lang::t('animation.too_many_pixels', ['frames' => 3, 'width' => 2, 'height' => 2, 'total' => 12, 'max' => 6]), $failure->getMessage());
+        }
     }
 
     /**
@@ -198,9 +211,12 @@ final class ImageSourceAnimatedFileTest extends TestCase
 
         // maxPixels = 9: per-frame guard 9 > 9 is false (passes); aggregate 9 × 2 = 18
         // > 9 trips — and it must trip on the DECLARED frame count, before any decode.
-        $this->expectException(\InvalidArgumentException::class);
-        $this->expectExceptionMessageMatches('/declares 2 frames .*exceeding the maximum of 9/');
-        ImageSource::fromAnimatedFile($this->write('gifagg.gif', $gif), 9);
+        try {
+            ImageSource::fromAnimatedFile($this->write('gifagg.gif', $gif), 9);
+            $this->fail('the aggregate must trip on the declared frame count, pre-decode');
+        } catch (\InvalidArgumentException $failure) {
+            $this->assertSame(Lang::t('animation.too_many_pixels', ['frames' => 2, 'width' => 3, 'height' => 3, 'total' => 18, 'max' => 9]), $failure->getMessage());
+        }
     }
 
     /**
@@ -242,8 +258,11 @@ final class ImageSourceAnimatedFileTest extends TestCase
             ['pixels' => array_fill(0, 11 * 9091, 1), 'delay' => 10],
         ]);
 
-        $this->expectException(\InvalidArgumentException::class);
-        $this->expectExceptionMessageMatches('/Animated GIF 11×9091 exceeds the 100000-pixel frame-grid limit/');
-        ImageSource::fromAnimatedFile($this->write('flip-cap-plus1.gif', $gif));
+        try {
+            ImageSource::fromAnimatedFile($this->write('flip-cap-plus1.gif', $gif));
+            $this->fail('one cell over the flip cap must be refused before any allocation');
+        } catch (\InvalidArgumentException $failure) {
+            $this->assertSame(Lang::t('animation.gif_too_large_for_flip', ['width' => 11, 'height' => 9091, 'max' => 100_000]), $failure->getMessage());
+        }
     }
 }

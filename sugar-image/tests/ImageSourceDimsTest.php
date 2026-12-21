@@ -6,6 +6,7 @@ namespace SugarCraft\Image\Tests;
 
 use PHPUnit\Framework\TestCase;
 use SugarCraft\Image\ImageSource;
+use SugarCraft\Image\Lang;
 
 /**
  * SI-32 (finding 040): intake reads dimensions from the header instead of
@@ -183,9 +184,12 @@ final class ImageSourceDimsTest extends TestCase
         $source = ImageSource::fromString($liar, maxPixels: 2);
         self::assertSame([2, 1], [$source->width, $source->height]);
 
-        $this->expectException(\InvalidArgumentException::class);
-        $this->expectExceptionMessageMatches('/exceed the maximum of 1 pixels/');
-        ImageSource::fromString($liar, maxPixels: 1);
+        try {
+            ImageSource::fromString($liar, maxPixels: 1);
+            $this->fail('the declared guard must refuse one pixel over');
+        } catch (\InvalidArgumentException $failure) {
+            $this->assertSame(Lang::t('image_source.too_large', ['width' => 2, 'height' => 1, 'max' => 1]), $failure->getMessage());
+        }
     }
 
     public function testNamedButUnsizedBytesAreRefusedBeforeConstruction(): void
@@ -197,10 +201,12 @@ final class ImageSourceDimsTest extends TestCase
         // longer pretends a load was attempted.)
         $bytes = "GIF89a\x0a\x00\x0a\x00";
 
-        $this->expectException(\InvalidArgumentException::class);
-        $this->expectExceptionMessageMatches('/Unsupported image format/');
-
-        ImageSource::fromString($bytes);
+        try {
+            ImageSource::fromString($bytes);
+            $this->fail('named-but-unsized bytes must be refused before construction');
+        } catch (\InvalidArgumentException $failure) {
+            $this->assertSame(Lang::t('image_source.unsupported_format', ['path' => '[memory-bytes]']), $failure->getMessage());
+        }
     }
 
     public function testAZeroSideHeaderLieIsRefusedByTheConstructorDoorAtIntake(): void
@@ -219,7 +225,7 @@ final class ImageSourceDimsTest extends TestCase
         file_put_contents($path, $liar);
         try {
             $this->expectException(\InvalidArgumentException::class);
-            $this->expectExceptionMessageMatches('/must be positive/');
+            $this->expectExceptionMessageMatches('/^image source dimensions 0x2 must be positive$/');
             ImageSource::fromFile($path);
         } finally {
             @unlink($path);

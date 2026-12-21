@@ -6,6 +6,7 @@ namespace SugarCraft\Image\Tests;
 
 use PHPUnit\Framework\TestCase;
 use SugarCraft\Image\ImageSource;
+use SugarCraft\Image\Lang;
 
 /**
  * @covers \SugarCraft\Image\ImageSource
@@ -17,7 +18,7 @@ final class ImageSourceTest extends TestCase
         $image = ImageSource::fromFile(__DIR__ . '/fixtures/4x2.png');
         // 4x2 image: x [0,3], y [0,1].  x+w=50+10=60 > width=4 → OOB.
         $this->expectException(\InvalidArgumentException::class);
-        $this->expectExceptionMessageMatches('/Crop region .* is outside image bounds/');
+        $this->expectExceptionMessageMatches('/^Crop region \[50,0 10×2\] is outside image bounds 4×2$/');
         $image->crop(50, 0, 10, 2);
     }
 
@@ -25,7 +26,7 @@ final class ImageSourceTest extends TestCase
     {
         $image = ImageSource::fromFile(__DIR__ . '/fixtures/4x2.png');
         $this->expectException(\InvalidArgumentException::class);
-        $this->expectExceptionMessageMatches('/Resize dimensions must be positive/');
+        $this->expectExceptionMessageMatches('/^Resize dimensions must be positive, got 0×10$/');
         $image->resize(0, 10);
     }
 
@@ -33,7 +34,7 @@ final class ImageSourceTest extends TestCase
     {
         $image = ImageSource::fromFile(__DIR__ . '/fixtures/4x2.png');
         $this->expectException(\InvalidArgumentException::class);
-        $this->expectExceptionMessageMatches('/Resize dimensions must be positive/');
+        $this->expectExceptionMessageMatches('/^Resize dimensions must be positive, got 10×-1$/');
         $image->resize(10, -1);
     }
 
@@ -41,7 +42,7 @@ final class ImageSourceTest extends TestCase
     {
         $image = ImageSource::fromFile(__DIR__ . '/fixtures/4x2.png');
         $this->expectException(\InvalidArgumentException::class);
-        $this->expectExceptionMessageMatches('/Resize dimensions must be positive/');
+        $this->expectExceptionMessageMatches('/^Resize dimensions must be positive, got 0×0$/');
         $image->resize(0, 0);
     }
 
@@ -51,14 +52,14 @@ final class ImageSourceTest extends TestCase
     public function testConstructorRefusesZeroWidth(): void
     {
         $this->expectException(\InvalidArgumentException::class);
-        $this->expectExceptionMessageMatches('/dimensions 0x8 must be positive/');
+        $this->expectExceptionMessageMatches('/^image source dimensions 0x8 must be positive$/');
         new ImageSource('bytes', 'image/png', 0, 8);
     }
 
     public function testConstructorRefusesNegativeHeight(): void
     {
         $this->expectException(\InvalidArgumentException::class);
-        $this->expectExceptionMessageMatches('/dimensions 8x-1 must be positive/');
+        $this->expectExceptionMessageMatches('/^image source dimensions 8x-1 must be positive$/');
         new ImageSource('bytes', 'image/png', 8, -1);
     }
 
@@ -102,10 +103,12 @@ final class ImageSourceTest extends TestCase
     public function testFromFileRejectsImageAboveMaxPixels(): void
     {
         // 4x2.png = 8 pixels; a ceiling of 4 must reject it BEFORE GD decodes.
-        $this->expectException(\InvalidArgumentException::class);
-        $this->expectExceptionMessageMatches('/exceed the maximum of 4 pixels/');
-
-        ImageSource::fromFile(__DIR__ . '/fixtures/4x2.png', maxPixels: 4);
+        try {
+            ImageSource::fromFile(__DIR__ . '/fixtures/4x2.png', maxPixels: 4);
+            $this->fail('an over-ceiling image must be refused');
+        } catch (\InvalidArgumentException $failure) {
+            $this->assertSame(Lang::t('image_source.too_large', ['width' => 4, 'height' => 2, 'max' => 4]), $failure->getMessage());
+        }
     }
 
     public function testFromFileAllowsImageAtMaxPixels(): void
@@ -121,10 +124,12 @@ final class ImageSourceTest extends TestCase
     {
         $bytes = (string) file_get_contents(__DIR__ . '/fixtures/4x2.png');
 
-        $this->expectException(\InvalidArgumentException::class);
-        $this->expectExceptionMessageMatches('/exceed the maximum/');
-
-        ImageSource::fromString($bytes, maxPixels: 4);
+        try {
+            ImageSource::fromString($bytes, maxPixels: 4);
+            $this->fail('an over-ceiling buffer must be refused');
+        } catch (\InvalidArgumentException $failure) {
+            $this->assertSame(Lang::t('image_source.too_large', ['width' => 4, 'height' => 2, 'max' => 4]), $failure->getMessage());
+        }
     }
 
     public function testDefaultMaxPixelsCeilingIsApplied(): void
@@ -138,10 +143,12 @@ final class ImageSourceTest extends TestCase
     {
         $img = ImageSource::fromFile(__DIR__ . '/fixtures/4x2.png');
 
-        $this->expectException(\InvalidArgumentException::class);
-        $this->expectExceptionMessageMatches('/exceed the maximum/');
-
-        $img->withMaxPixels(4);
+        try {
+            $img->withMaxPixels(4);
+            $this->fail('lowering the ceiling below the current size must throw at once');
+        } catch (\InvalidArgumentException $failure) {
+            $this->assertSame(Lang::t('image_source.too_large', ['width' => 4, 'height' => 2, 'max' => 4]), $failure->getMessage());
+        }
     }
 
     public function testWithMaxPixelsReturnsNewInstanceWhenWithinCap(): void
@@ -160,10 +167,13 @@ final class ImageSourceTest extends TestCase
         // target before GD allocates the enlarged buffer.
         $img = ImageSource::fromFile(__DIR__ . '/fixtures/4x2.png', maxPixels: 8);
 
-        $this->expectException(\InvalidArgumentException::class);
-        $this->expectExceptionMessageMatches('/exceed the maximum/');
-
-        $img->resize(10, 10);  // 100 pixels > ceiling of 8
+        // 100 pixels > ceiling of 8
+        try {
+            $img->resize(10, 10);
+            $this->fail('an over-ceiling resize target must be refused');
+        } catch (\InvalidArgumentException $failure) {
+            $this->assertSame(Lang::t('image_source.too_large', ['width' => 10, 'height' => 10, 'max' => 8]), $failure->getMessage());
+        }
     }
 
     /**
@@ -186,10 +196,10 @@ final class ImageSourceTest extends TestCase
         fclose($handle);
 
         try {
-            $this->expectException(\InvalidArgumentException::class);
-            $this->expectExceptionMessageMatches('/exceeding the maximum of 67108864 bytes/');
-
             ImageSource::fromFile($path);
+            $this->fail('a file past the byte ceiling must be refused before it is slurped');
+        } catch (\InvalidArgumentException $failure) {
+            $this->assertSame(Lang::t('image_source.file_too_large', ['size' => ImageSource::MAX_BYTES + 1, 'max' => ImageSource::MAX_BYTES]), $failure->getMessage());
         } finally {
             unlink($path);
         }
@@ -262,9 +272,12 @@ final class ImageSourceTest extends TestCase
         $atCap = str_repeat('x', ImageSource::MAX_BYTES);
         $this->assertSame($atCap, $guard->invoke(null, $atCap, 'https://example.test/at-cap'), 'at the cap the body is accepted');
 
-        $this->expectException(\InvalidArgumentException::class);
-        $this->expectExceptionMessageMatches('/exceeds the maximum of 67108864 bytes/');
-        $guard->invoke(null, $atCap . 'x', 'https://example.test/over-cap');
+        try {
+            $guard->invoke(null, $atCap . 'x', 'https://example.test/over-cap');
+            $this->fail('a body one byte over the cap must be refused');
+        } catch (\InvalidArgumentException $failure) {
+            $this->assertSame(Lang::t('image_source.url_too_large', ['url' => 'https://example.test/over-cap', 'max' => ImageSource::MAX_BYTES]), $failure->getMessage());
+        }
     }
 
     public function testAHeaderlessDecompressionBombIsRefusedBeforeGDMaterialisesIt(): void
@@ -352,10 +365,12 @@ final class ImageSourceTest extends TestCase
     {
         $over = str_repeat('x', ImageSource::MAX_BYTES + 1);
 
-        $this->expectException(\InvalidArgumentException::class);
-        $this->expectExceptionMessageMatches('/exceeding the maximum of 67108864 bytes/');
-
-        ImageSource::fromString($over);
+        try {
+            ImageSource::fromString($over);
+            $this->fail('a buffer past the byte ceiling must be refused by name');
+        } catch (\InvalidArgumentException $failure) {
+            $this->assertSame(Lang::t('image_source.string_too_large', ['size' => ImageSource::MAX_BYTES + 1, 'max' => ImageSource::MAX_BYTES]), $failure->getMessage());
+        }
     }
 
     /**

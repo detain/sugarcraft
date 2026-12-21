@@ -6,6 +6,7 @@ namespace SugarCraft\Image\Tests;
 
 use PHPUnit\Framework\TestCase;
 use SugarCraft\Image\ImageSource;
+use SugarCraft\Image\Lang;
 use SugarCraft\Image\Tests\Support\AnimatedImageFixtures as F;
 
 /**
@@ -66,10 +67,12 @@ final class ImageSourceGifRound4SecurityTest extends TestCase
      */
     public function testResyncBombIsRefusedByRecalibratedCellBudget(): void
     {
-        $this->expectException(\InvalidArgumentException::class);
-        $this->expectExceptionMessageMatches('/of 60 .*frames exceeds the 400000-cell budget/');
-
-        ImageSource::fromAnimatedFile($this->fixture('resync60.gif'));
+        try {
+            ImageSource::fromAnimatedFile($this->fixture('resync60.gif'));
+            $this->fail('the 60-frame resync bomb must die at the recalibrated cell budget');
+        } catch (\InvalidArgumentException $failure) {
+            $this->assertSame(Lang::t('animation.gif_too_many_cells', ['frames' => 60, 'width' => 316, 'height' => 316, 'max' => 400_000]), $failure->getMessage());
+        }
     }
 
     /**
@@ -110,10 +113,12 @@ final class ImageSourceGifRound4SecurityTest extends TestCase
         self::assertSame([33, 68, 91], $honest);
         self::assertSame([33, 56, 68, 91], $flip, 'flip lands on the phantom descriptor at 56');
 
-        $this->expectException(\InvalidArgumentException::class);
-        $this->expectExceptionMessageMatches('/disagrees with the container on 3 frame positions/');
-
-        ImageSource::fromAnimatedFile($this->fixture('phantom.gif'));
+        try {
+            ImageSource::fromAnimatedFile($this->fixture('phantom.gif'));
+            $this->fail('the phantom descriptor must be caught by the offset reconcile');
+        } catch (\InvalidArgumentException $failure) {
+            $this->assertSame(Lang::t('animation.gif_frame_layout_mismatch', ['expected' => 3]), $failure->getMessage());
+        }
     }
 
     /**
@@ -123,10 +128,12 @@ final class ImageSourceGifRound4SecurityTest extends TestCase
      */
     public function testDelayForgeGifIsRefusedByLayoutReconcile(): void
     {
-        $this->expectException(\InvalidArgumentException::class);
-        $this->expectExceptionMessageMatches('/disagrees with the container on 3 frame positions/');
-
-        ImageSource::fromAnimatedFile($this->fixture('delayforge.gif'));
+        try {
+            ImageSource::fromAnimatedFile($this->fixture('delayforge.gif'));
+            $this->fail('the forged delay/disposal frame must be caught by the offset reconcile');
+        } catch (\InvalidArgumentException $failure) {
+            $this->assertSame(Lang::t('animation.gif_frame_layout_mismatch', ['expected' => 3]), $failure->getMessage());
+        }
     }
 
     /**
@@ -202,10 +209,12 @@ final class ImageSourceGifRound4SecurityTest extends TestCase
         $path = $this->writeTemp('GIF89a' . "\x0a\x00\x0a\x00");
         self::assertSame(10, strlen((string) file_get_contents($path)));
 
-        $this->expectException(\InvalidArgumentException::class);
-        $this->expectExceptionMessageMatches('/Unsupported image format|supports GIF and APNG/i');
-
-        ImageSource::fromAnimatedFile($path);
+        try {
+            ImageSource::fromAnimatedFile($path);
+            $this->fail('a GIF shorter than its logical screen must refuse cleanly');
+        } catch (\InvalidArgumentException $failure) {
+            $this->assertSame(Lang::t('image_source.unsupported_format', ['path' => $path]), $failure->getMessage());
+        }
     }
 
     /**

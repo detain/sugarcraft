@@ -6,6 +6,7 @@ namespace SugarCraft\Image\Tests;
 
 use PHPUnit\Framework\TestCase;
 use SugarCraft\Image\ImageSource;
+use SugarCraft\Image\Lang;
 use SugarCraft\Image\Mosaic;
 use SugarCraft\Image\Renderer\SixelRenderer;
 use SugarCraft\Image\Scale;
@@ -37,9 +38,12 @@ final class RenderAllocationGuardTest extends TestCase
     {
         // 100 000 × 100 000 = 10 G pixels: GD would attempt (and warn on) the
         // allocation; the ceiling must refuse it first with the typed budget error.
-        $this->expectException(\InvalidArgumentException::class);
-        $this->expectExceptionMessageMatches('/100000×100000 exceed the maximum of/');
-        $this->png(4, 4)->resize(100_000, 100_000);
+        try {
+            $this->png(4, 4)->resize(100_000, 100_000);
+            $this->fail('a 10-gigapixel resize target must be refused before GD allocates');
+        } catch (\InvalidArgumentException $failure) {
+            $this->assertSame(Lang::t('image_source.too_large', ['width' => 100_000, 'height' => 100_000, 'max' => ImageSource::MAX_PIXELS]), $failure->getMessage());
+        }
     }
 
     public function testResizeHonoursALoweredCeiling(): void
@@ -76,9 +80,12 @@ final class RenderAllocationGuardTest extends TestCase
         // 1000 × 2000 px canvas (10×20 px cells) — far past that ceiling.
         $source = $this->png(4, 4)->withMaxPixels(10_000);
 
-        $this->expectException(\InvalidArgumentException::class);
-        $this->expectExceptionMessageMatches('/Sixel canvas 1000×2000 px .* exceeds the 10000-pixel ceiling/');
-        (new SixelRenderer())->render($source, 100, 100);
+        try {
+            (new SixelRenderer())->render($source, 100, 100);
+            $this->fail('a canvas past the source pixel ceiling must be refused');
+        } catch (\InvalidArgumentException $failure) {
+            $this->assertSame(Lang::t('sixel.canvas_too_large', ['width' => 1000, 'height' => 2000, 'cols' => 100, 'rows' => 100, 'max' => 10_000]), $failure->getMessage());
+        }
     }
 
     public function testSixelCanvasCeilingDisabledWithBudget(): void

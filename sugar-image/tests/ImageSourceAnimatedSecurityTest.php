@@ -8,6 +8,7 @@ use PHPUnit\Framework\TestCase;
 use SugarCraft\Animation\Decoder as AnimationDecoder;
 use SugarCraft\Image\ApngDecoder;
 use SugarCraft\Image\ImageSource;
+use SugarCraft\Image\Lang;
 use SugarCraft\Image\Tests\Support\AnimatedImageFixtures as F;
 
 /**
@@ -124,9 +125,12 @@ final class ImageSourceAnimatedSecurityTest extends TestCase
         self::assertSame(count($honest), count($flip), 'the attack must preserve the frame COUNT');
         self::assertNotEquals($honest, $flip, '...while shifting a frame POSITION');
 
-        $this->expectException(\InvalidArgumentException::class);
-        $this->expectExceptionMessageMatches('/disagrees with the container on 2 frame positions/');
-        ImageSource::fromAnimatedFile($this->write('phantom.gif', $b));
+        try {
+            ImageSource::fromAnimatedFile($this->write('phantom.gif', $b));
+            $this->fail('the forged GCE skip must be caught by the layout reconcile');
+        } catch (\InvalidArgumentException $failure) {
+            $this->assertSame(Lang::t('animation.gif_frame_layout_mismatch', ['expected' => 2]), $failure->getMessage());
+        }
     }
 
     /**
@@ -142,9 +146,12 @@ final class ImageSourceAnimatedSecurityTest extends TestCase
             $this->markTestSkipped('/dev/null unavailable on this platform');
         }
 
-        $this->expectException(\InvalidArgumentException::class);
-        $this->expectExceptionMessageMatches('/Cannot read file/');
-        ImageSource::fromAnimatedFile('/dev/null');
+        try {
+            ImageSource::fromAnimatedFile('/dev/null');
+            $this->fail('a character device must be refused, not hung on');
+        } catch (\InvalidArgumentException $failure) {
+            $this->assertSame(Lang::t('image_source.cannot_read', ['path' => '/dev/null']), $failure->getMessage());
+        }
     }
 
     /**
@@ -170,9 +177,10 @@ final class ImageSourceAnimatedSecurityTest extends TestCase
         }
 
         try {
-            $this->expectException(\InvalidArgumentException::class);
-            $this->expectExceptionMessageMatches('/Cannot read file/');
             ImageSource::fromAnimatedFile($fifo);
+            $this->fail('an unheld FIFO must be refused without ever being opened');
+        } catch (\InvalidArgumentException $failure) {
+            $this->assertSame(Lang::t('image_source.cannot_read', ['path' => $fifo]), $failure->getMessage());
         } finally {
             @unlink($fifo);
         }
@@ -191,9 +199,12 @@ final class ImageSourceAnimatedSecurityTest extends TestCase
             ['type' => 'IEND', 'data' => ''],
         ]);
 
-        $this->expectException(\InvalidArgumentException::class);
-        $this->expectExceptionMessageMatches('/outside the supported 1\.\.16384 range/');
-        ApngDecoder::decode($png, 0);
+        try {
+            ApngDecoder::decode($png, 0);
+            $this->fail('absurd geometry must die at the typed format ceiling');
+        } catch (\InvalidArgumentException $failure) {
+            $this->assertSame(Lang::t('apng.unsupported_dimensions', ['width' => 20000, 'height' => 20000, 'max' => 16384]), $failure->getMessage());
+        }
     }
 
     /**
@@ -226,8 +237,11 @@ final class ImageSourceAnimatedSecurityTest extends TestCase
      */
     public function testNonPngStreamRefusedBySignature(): void
     {
-        $this->expectException(\InvalidArgumentException::class);
-        $this->expectExceptionMessageMatches('/signature/i');
-        ApngDecoder::decode('GIF89a not-a-png-at-all', 1000);
+        try {
+            ApngDecoder::decode('GIF89a not-a-png-at-all', 1000);
+            $this->fail('a non-PNG stream must be refused by its signature');
+        } catch (\InvalidArgumentException $failure) {
+            $this->assertSame(Lang::t('apng.no_signature'), $failure->getMessage());
+        }
     }
 }

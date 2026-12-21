@@ -8,6 +8,7 @@ use PHPUnit\Framework\TestCase;
 use SugarCraft\Image\Detect;
 use SugarCraft\Image\Dither;
 use SugarCraft\Image\ImageSource;
+use SugarCraft\Image\Lang;
 use SugarCraft\Image\Mosaic;
 use SugarCraft\Image\MosaicBuilder;
 use SugarCraft\Image\Renderer\HalfBlockRenderer;
@@ -248,9 +249,12 @@ final class MosaicBuilderTest extends TestCase
 
     public function testRenderWithoutWidthOrDefaultBoxThrows(): void
     {
-        $this->expectException(\InvalidArgumentException::class);
-        $this->expectExceptionMessageMatches('/withResize/');
-        Mosaic::halfBlock()->render(ImageSource::fromFile(__DIR__ . '/fixtures/8x4_red.png'));
+        try {
+            Mosaic::halfBlock()->render(ImageSource::fromFile(__DIR__ . '/fixtures/8x4_red.png'));
+            $this->fail('render() without a width or default box must be refused');
+        } catch (\InvalidArgumentException $failure) {
+            $this->assertSame(Lang::t('mosaic.no_render_width'), $failure->getMessage());
+        }
     }
 
     public function testWithScaleReturnsNewBuilderInstance(): void

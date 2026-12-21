@@ -6,6 +6,7 @@ namespace SugarCraft\Image\Tests;
 
 use PHPUnit\Framework\TestCase;
 use SugarCraft\Image\ImageSource;
+use SugarCraft\Image\Lang;
 
 /**
  * Host/IP SSRF deny-list coverage for ImageSource::fromUrl().
@@ -31,43 +32,53 @@ final class ImageSourceSsrfIpTest extends TestCase
 
     public function testBlocksDirectRequestToMetadataIp(): void
     {
-        $this->expectException(\InvalidArgumentException::class);
-        $this->expectExceptionMessageMatches('#blocked private/reserved address#');
-
+        try {
         ImageSource::fromUrl('http://169.254.169.254/latest/meta-data/');
+            $this->fail('the metadata IP must be refused');
+        } catch (\InvalidArgumentException $failure) {
+            $this->assertSame(Lang::t('image_source.url_host_blocked', ['host' => '169.254.169.254', 'ip' => '169.254.169.254']), $failure->getMessage());
+        }
     }
 
     public function testBlocksDirectRequestToLoopback(): void
     {
-        $this->expectException(\InvalidArgumentException::class);
-        $this->expectExceptionMessageMatches('#blocked private/reserved address#');
-
+        try {
         ImageSource::fromUrl('http://127.0.0.1:9/x');
+            $this->fail('loopback must be refused');
+        } catch (\InvalidArgumentException $failure) {
+            $this->assertSame(Lang::t('image_source.url_host_blocked', ['host' => '127.0.0.1', 'ip' => '127.0.0.1']), $failure->getMessage());
+        }
     }
 
     public function testBlocksDirectRequestToRfc1918(): void
     {
-        $this->expectException(\InvalidArgumentException::class);
-        $this->expectExceptionMessageMatches('#blocked private/reserved address#');
-
+        try {
         ImageSource::fromUrl('http://10.0.0.5/x');
+            $this->fail('RFC-1918 must be refused');
+        } catch (\InvalidArgumentException $failure) {
+            $this->assertSame(Lang::t('image_source.url_host_blocked', ['host' => '10.0.0.5', 'ip' => '10.0.0.5']), $failure->getMessage());
+        }
     }
 
     public function testBlocksDirectRequestToLinkLocalRange(): void
     {
-        $this->expectException(\InvalidArgumentException::class);
-        $this->expectExceptionMessageMatches('#blocked private/reserved address#');
-
         // Any 169.254/16 address, not just the metadata IP.
-        ImageSource::fromUrl('http://169.254.10.20/x');
+        try {
+            ImageSource::fromUrl('http://169.254.10.20/x');
+            $this->fail('the whole link-local range must be refused');
+        } catch (\InvalidArgumentException $failure) {
+            $this->assertSame(Lang::t('image_source.url_host_blocked', ['host' => '169.254.10.20', 'ip' => '169.254.10.20']), $failure->getMessage());
+        }
     }
 
     public function testBlocksIpv6Loopback(): void
     {
-        $this->expectException(\InvalidArgumentException::class);
-        $this->expectExceptionMessageMatches('#blocked private/reserved address#');
-
+        try {
         ImageSource::fromUrl('http://[::1]:9/x');
+            $this->fail('IPv6 loopback must be refused');
+        } catch (\InvalidArgumentException $failure) {
+            $this->assertSame(Lang::t('image_source.url_host_blocked', ['host' => '::1', 'ip' => '::1']), $failure->getMessage());
+        }
     }
 
     // ---- embedded-address translators (finding 102) -----------------------
@@ -274,10 +285,12 @@ final class ImageSourceSsrfIpTest extends TestCase
             static fn (string $h): array => $h === 'rebind.invalid' ? ['169.254.169.254'] : [],
         );
 
-        $this->expectException(\InvalidArgumentException::class);
-        $this->expectExceptionMessageMatches('#blocked private/reserved address#');
-
+        try {
         ImageSource::fromUrl('http://rebind.invalid/latest/meta-data/');
+            $this->fail('a rebinding host must be refused before any fetch');
+        } catch (\InvalidArgumentException $failure) {
+            $this->assertSame(Lang::t('image_source.url_host_blocked', ['host' => 'rebind.invalid', 'ip' => '169.254.169.254']), $failure->getMessage());
+        }
     }
 
     public function testBlocksWhenAnyResolvedAddressIsPrivate(): void
@@ -288,10 +301,12 @@ final class ImageSourceSsrfIpTest extends TestCase
             static fn (string $h): array => $h === 'mixed.invalid' ? ['93.184.216.34', '10.0.0.1'] : [],
         );
 
-        $this->expectException(\InvalidArgumentException::class);
-        $this->expectExceptionMessageMatches('#blocked private/reserved address#');
-
+        try {
         ImageSource::fromUrl('http://mixed.invalid/x');
+            $this->fail('one private answer among public ones must be refused');
+        } catch (\InvalidArgumentException $failure) {
+            $this->assertSame(Lang::t('image_source.url_host_blocked', ['host' => 'mixed.invalid', 'ip' => '10.0.0.1']), $failure->getMessage());
+        }
     }
 
     public function testBlocksIpv4MappedIpv6MetadataAddress(): void
@@ -301,10 +316,12 @@ final class ImageSourceSsrfIpTest extends TestCase
             static fn (string $h): array => ['::ffff:169.254.169.254'],
         );
 
-        $this->expectException(\InvalidArgumentException::class);
-        $this->expectExceptionMessageMatches('#blocked private/reserved address#');
-
+        try {
         ImageSource::fromUrl('http://mapped.invalid/x');
+            $this->fail('the mapped v6 metadata address must be unwrapped and refused');
+        } catch (\InvalidArgumentException $failure) {
+            $this->assertSame(Lang::t('image_source.url_host_blocked', ['host' => 'mapped.invalid', 'ip' => '::ffff:169.254.169.254']), $failure->getMessage());
+        }
     }
 
     public function testUnresolvableHostFailsClosed(): void
@@ -313,10 +330,12 @@ final class ImageSourceSsrfIpTest extends TestCase
         // could rebind to an internal address between check and fetch.
         ImageSource::overrideHostResolver(static fn (string $h): array => []);
 
-        $this->expectException(\InvalidArgumentException::class);
-        $this->expectExceptionMessageMatches('#could not be resolved#');
-
-        ImageSource::fromUrl('http://nowhere.invalid/x');
+        try {
+            ImageSource::fromUrl('http://nowhere.invalid/x');
+            $this->fail('an unresolvable host must fail closed, never fetch');
+        } catch (\InvalidArgumentException $failure) {
+            $this->assertSame(Lang::t('image_source.url_host_unresolved', ['host' => 'nowhere.invalid']), $failure->getMessage());
+        }
     }
 
     public function testAllowListWinsOverPrivateResolution(): void
