@@ -12,8 +12,11 @@ use Ratchet\RFC6455\Messaging\MessageInterface;
 use React\EventLoop\Loop;
 use React\Promise\Deferred;
 use React\Stream\ThroughStream;
+use SugarCraft\Code\Backend\QueueMode;
 use SugarCraft\Code\Events\ToolFinished;
 use SugarCraft\Code\Events\ToolStarted;
+use SugarCraft\Code\Host\SubmitOptions;
+use SugarCraft\Code\Host\TurnTicket;
 use SugarCraft\Code\Message;
 use SugarCraft\Code\Permissions\PermissionMode;
 use SugarCraft\Code\Protocol\Dispatcher;
@@ -264,6 +267,82 @@ final class ConformanceTest extends TestCase
             [$deployA['queueId'], $testsB['queueId']],
             \array_column($client->call('session.queue', ['sessionId' => $sessionId])['items'], 'queueId'),
         );
+    }
+
+    /**
+     * ccweb-parity-008: `session.cancel` with `clearQueue` empties the queue
+     * wholesale, and the announce has to be truthful — one `turn.dequeued`
+     * with reason `removed` for every feed-known entry the clear took out,
+     * and nothing at all when the clear took nothing. The response's
+     * `cleared` count and the frames are one truth, not two registers.
+     */
+    public function testCancellingWithClearQueueAnnouncesEveryClearedEntryRemoved(): void
+    {
+        $client = $this->fixture->client();
+        $sessionId = $this->fixture->session($client);
+        $client->call('session.subscribe', ['sessionId' => $sessionId]);
+        $this->fixture->run();
+        $client->call('session.send', ['sessionId' => $sessionId, 'text' => 'the turn in flight']);
+        $second = $client->call('session.send', ['sessionId' => $sessionId, 'text' => 'second']);
+        $third = $client->call('session.send', ['sessionId' => $sessionId, 'text' => 'third']);
+
+        $plain = $client->call('session.cancel', ['sessionId' => $sessionId, 'mode' => 'soft']);
+        self::assertSame(0, $plain['cleared'], 'a cancel that clears nothing says so');
+        self::assertSame([], $client->events('turn.dequeued'), 'and announces nothing');
+
+        $cleared = $client->call('session.cancel', ['sessionId' => $sessionId, 'clearQueue' => true]);
+        self::assertTrue($cleared['cancelled']);
+        self::assertSame(2, $cleared['cleared'], 'the register counts what the wire then names');
+
+        $gone = $client->events('turn.dequeued');
+        self::assertCount(2, $gone, 'one frame per cleared entry, no ghosts');
+        self::assertSame(
+            [$second['queueId'], $third['queueId']],
+            \array_column(\array_column($gone, 'data'), 'queueId'),
+            'each entry retires under its own id, in queue order',
+        );
+        self::assertSame(['second', 'third'], \array_column(\array_column($gone, 'data'), 'text'));
+        self::assertSame(['removed', 'removed'], \array_column(\array_column($gone, 'data'), 'reason'));
+        self::assertSame([], $client->call('session.queue', ['sessionId' => $sessionId])['items'], 'the queue is empty on the wire too');
+    }
+
+    /**
+     * ccweb-parity-002 on the clear door: two identically-worded prompts —
+     * one admitted at the keyboard, one through `session.send` — are two
+     * entries, and clearing the queue names both by id, keyboard-first.
+     * Base-red before STEP-02 landed: the feed never knew the TUI-admitted
+     * entry (its clear produced NO frame at all), and text-pairing could
+     * only ever say "some prompt with these bytes is still live", which
+     * mis-attributes which twin left.
+     */
+    public function testClearingTheQueueNamesTwoIdenticalTextsByIdInOrder(): void
+    {
+        $client = $this->fixture->client();
+        $sessionId = $this->fixture->session($client);
+        $client->call('session.subscribe', ['sessionId' => $sessionId]);
+        $this->fixture->run();
+        $client->call('session.send', ['sessionId' => $sessionId, 'text' => 'the turn in flight']);
+
+        $host = $this->fixture->hub->get($sessionId);
+        self::assertNotNull($host);
+        $keyboard = $host->submit('deploy it', SubmitOptions::new()->withDelivery(QueueMode::Followup));
+        self::assertSame(TurnTicket::QUEUED, $keyboard->admitted, 'the keyboard prompt waits behind the turn');
+        $wire = $client->call('session.send', ['sessionId' => $sessionId, 'text' => 'deploy it']);
+        self::assertSame('queued', $wire['admitted']);
+        self::assertNotSame($keyboard->queueId, $wire['queueId'], 'the same words are a different entry');
+
+        $cleared = $client->call('session.cancel', ['sessionId' => $sessionId, 'clearQueue' => true]);
+        self::assertSame(2, $cleared['cleared']);
+
+        $gone = $client->events('turn.dequeued');
+        self::assertCount(2, $gone, 'the cleared pair leaves as two frames, not one');
+        self::assertSame(
+            [(string) $keyboard->queueId, $wire['queueId']],
+            \array_column(\array_column($gone, 'data'), 'queueId'),
+            'each twin retires under its own id, keyboard-first',
+        );
+        self::assertSame(['deploy it', 'deploy it'], \array_column(\array_column($gone, 'data'), 'text'));
+        self::assertSame(['removed', 'removed'], \array_column(\array_column($gone, 'data'), 'reason'));
     }
 
     public function testAnIdempotencyKeyReturnsTheOriginalAnswer(): void
