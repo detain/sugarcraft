@@ -497,7 +497,11 @@ precedence order:
 ### Language
 
 `candy-scriptui` reads `LC_ALL`, then `LC_MESSAGES`, then `LANG` at startup
-and renders its UI and hint strings in that language. The **help surface**
+and renders its UI and hint strings in that language. There is **no `--lang`
+flag**: the locale is environment-only, and `--lang` on any command is refused
+as an unknown option (Symfony's boxed error on STDERR, exit `1`) —
+`format -l/--language` is a different knob, the source language of the code it
+renders, and selects no catalog. The **help surface**
 is localized too: command descriptions, every option and argument text,
 `#[Example]` captions and the Aliases / Examples / Help labels come from the
 catalogs (`help.*` rows, derived from the command classes by
@@ -541,9 +545,19 @@ a fallback of `zh-cn` — the naming rulebook lists the pair as divergent.
 - `124` — a `--timeout` deadline elapsed before the interaction finished
   (gum-compatible, matches GNU `timeout(1)`). A malformed `--timeout` value
   is refused up front (exit `1` on STDERR) — it is never coerced to "no
-  deadline". For `spin`, the captured child output is still flushed when
-  `--show-output` / `--show-error` are set, so a timed-out build or test run
-  shows what it managed to print.
+  deadline". The code is the whole verdict: on a timeout leg candy-scriptui
+  writes no "timed out" notice of its own. What each leg does write:
+
+  | Leg | Exit | STDOUT | STDERR |
+  |-----|------|--------|--------|
+  | Prompt deadline — the timer elapses while a frame is open (`choose`, `confirm`, `file`, `filter`, `input`, `pager`, `write`) | `124` | nothing — the `--show-output` answer line and the selection trailer are **not** printed | nothing |
+  | Intake deadline — piped stdin has not reached EOF by the deadline (`filter`, `pager`, `table`, `join`, `log`, `style`, `format`) | `124` | nothing — no partial payload | nothing — a stalled pipe is silent, never reported as empty input |
+  | `spin` child deadline — the timer elapses while the child runs | `124` | the child's own captured bytes when `--show-output` is set, so a timed-out build or test run shows what it managed to print | the child's own captured bytes when `--show-error` is set |
+  | Malformed value — `--timeout` fails `TimeoutGuard::tryParseSeconds()` | `1` | nothing | the `Invalid --timeout value '…'` refusal, before any UI starts |
+
+  The first two legs end indistinguishably from a normal run except by the
+  exit code; only `spin` puts bytes on the streams, and those are the child's,
+  not the tool's.
 - `130` — cancelled with Ctrl+C, whether typed (raw mode reports it as a
   key, and the models record it separately from Esc) or delivered as SIGINT
   (128 + 2). `spin` likewise exits `130` when its child is interrupted with
