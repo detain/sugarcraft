@@ -134,6 +134,35 @@ final class DateRangeTest extends TestCase
         $this->assertTrue($same->contains(new \DateTimeImmutable('2026-05-10')));
     }
 
+    public function testDurationInDaysMixedZoneEndpointsCountWallDays(): void
+    {
+        // sugar-datepicker-011 (the PHP-01 measured case): the endpoints show
+        // one calendar day apart, but as instants they run BACKWARDS —
+        // Etc/GMT+12 midnight is 2026-01-01T12:00Z while Etc/GMT-14 midnight
+        // is 2026-01-01T10:00Z — so the old diff-based math read the range as
+        // empty (0). durationInDays() is wall-day math: one day.
+        $start = new \DateTimeImmutable('2026-01-01 00:00', new \DateTimeZone('Etc/GMT+12'));
+        $end = new \DateTimeImmutable('2026-01-02 00:00', new \DateTimeZone('Etc/GMT-14'));
+
+        $this->assertSame(1, DateRange::new($start, $end)->durationInDays());
+        // Signed by construction: the swapped pair reads the mirror -1.
+        $this->assertSame(-1, DateRange::new($end, $start)->durationInDays());
+    }
+
+    public function testDurationInDaysLondonDstSpanIsUnaffected(): void
+    {
+        // Same-zone DST: 2026-03-29 is London's spring-forward, so the
+        // absolute span is 47 hours, not 48. The wall-day count never sees the
+        // clock change — the signed magnitude stays 2, exactly as the old
+        // instant-diff code reported it.
+        $london = new \DateTimeZone('Europe/London');
+        $start = new \DateTimeImmutable('2026-03-28 00:00', $london);
+        $end = new \DateTimeImmutable('2026-03-30 00:00', $london);
+
+        $this->assertSame(2, DateRange::new($start, $end)->durationInDays());
+        $this->assertSame(-2, DateRange::new($end, $start)->durationInDays());
+    }
+
     public function testIsComplete(): void
     {
         $empty = new DateRange();

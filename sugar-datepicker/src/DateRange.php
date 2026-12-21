@@ -7,9 +7,10 @@ namespace SugarCraft\DatePicker;
 /**
  * Represents a date range with start and end dates.
  *
- * Membership is decided on the calendar day (Y-m-d), never the absolute
- * instant: a start, end, or probe carrying a different time zone compares
- * equal when it shows the same wall date, matching how the picker renders
+ * Membership and duration are decided on the calendar day (Y-m-d), never the
+ * absolute instant: a start, end, or probe carrying a different time zone
+ * compares equal when it shows the same wall date, and durationInDays()
+ * counts wall days between the endpoints, matching how the picker renders
  * whole days.
  */
 final readonly class DateRange
@@ -58,17 +59,20 @@ final readonly class DateRange
     }
 
     /**
-     * Whole elapsed days between start and end — 2026-01-01 to 2026-01-03
-     * returns 2, although the calendar span covers three days. The count is
-     * SIGNED: an inverted range (end before start) reports the negative
-     * elapsed figure — 2026-01-05 to 2026-01-01 returns -4, never a mirror
-     * +4 — so a consumer can tell "backwards" from "same instant".
-     * Membership deliberately disagrees: contains() treats an inverted
-     * range as empty (false everywhere); the sign is direction information,
-     * not an invitation to probe inside. With an open-ended range, $now
-     * supplies the closing date; it defaults to real wall-clock now so the
-     * pure-integer math stays testable without a clock injection when the
-     * caller wants the live figure.
+     * Whole calendar days between the endpoints' wall dates — 2026-01-01 to
+     * 2026-01-03 returns 2, although the calendar span covers three days. The
+     * count is SIGNED: an inverted range (end before start) reports the
+     * negative elapsed figure — 2026-01-05 to 2026-01-01 returns -4, never a
+     * mirror +4 — so a consumer can tell "backwards" from "same instant".
+     * The arithmetic is days-from-civil over each endpoint's (Y, n, j), never
+     * the absolute instants: 2026-01-01 00:00 in Etc/GMT+12 to 2026-01-02
+     * 00:00 in Etc/GMT-14 is one wall day, even though those instants run
+     * backwards. Membership deliberately disagrees: contains() treats an
+     * inverted range as empty (false everywhere); the sign is direction
+     * information, not an invitation to probe inside. With an open-ended
+     * range, $now supplies the closing date; it defaults to real wall-clock
+     * now so the pure-integer math stays testable without a clock injection
+     * when the caller wants the live figure.
      */
     public function durationInDays(?\DateTimeImmutable $now = null): ?int
     {
@@ -76,11 +80,8 @@ final readonly class DateRange
             return null;
         }
         $end = $this->end ?? $now ?? new \DateTimeImmutable();
-        // Midnight-normalised operands keep the diff an integer day count;
-        // DateInterval::days is unsigned, so the direction is applied here.
-        $days = $end->setTime(0, 0, 0)->diff($this->start->setTime(0, 0, 0))->days;
 
-        return self::dayKey($end) < self::dayKey($this->start) ? -$days : $days;
+        return self::daysFromCivil($end) - self::daysFromCivil($this->start);
     }
 
     public function isComplete(): bool
@@ -91,5 +92,27 @@ final readonly class DateRange
     private static function dayKey(\DateTimeImmutable $date): int
     {
         return (int) $date->format('Ymd');
+    }
+
+    /**
+     * Days since 1970-01-01 for the date's wall calendar day (Howard
+     * Hinnant's days_from_civil). Pure integer math on (Y, n, j): the time
+     * zone offset and the time of day are ignored, so mixed-zone endpoints
+     * count wall days, not instants — the same law contains() applies
+     * through dayKey().
+     */
+    private static function daysFromCivil(\DateTimeImmutable $date): int
+    {
+        $y = (int) $date->format('Y');
+        $m = (int) $date->format('n');
+        $d = (int) $date->format('j');
+
+        $y -= $m <= 2 ? 1 : 0;
+        $era = intdiv($y >= 0 ? $y : $y - 399, 400);
+        $yoe = $y - $era * 400;
+        $doy = intdiv(153 * ($m + ($m > 2 ? -3 : 9)) + 2, 5) + $d - 1;
+        $doe = $yoe * 365 + intdiv($yoe, 4) - intdiv($yoe, 100) + $doy;
+
+        return $era * 146097 + $doe - 719468;
     }
 }
