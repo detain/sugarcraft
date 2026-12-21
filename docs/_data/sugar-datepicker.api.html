@@ -64,6 +64,8 @@
 <tr><td><code>withWeekNumberStyle(string $s): self</code></td><td>Style for the ISO week-number gutter. The default <code>&#039;90&#039;</code> reproduces the literal the renderer hardcoded before this slot existed, so a picker that never calls this setter renders byte-identically.</td></tr>
 <tr><td><code>withWidth(int $width): self</code></td><td>Configure the render width used by view() and Model::view() whenever no explicit width argument is passed. The intent is stored as given — the renderer clamps into the visible band at draw time (a host sizing from a live terminal may set anything; it will never be rejected).</td></tr>
 <tr><td><code>withShowWeekNumbers(bool $show): self</code></td><td>Configure whether the ISO week-number column renders by default. As with withWidth(), this is the state-side default; an explicit view($width, $showWeekNumbers) argument still wins per call.</td></tr>
+<tr><td><code>withFirstDayOfWeek(int $day): self</code></td><td>Configure which weekday the grid&#039;s leftmost column shows — the week start. 0=Sun … 6=Sat, default 0 (Sunday).</td></tr>
+<tr><td><code>firstDayOfWeek(): int</code></td><td>The configured week start: 0=Sun … 6=Sat, the clamped setter value.</td></tr>
 </tbody>
 </table>
 <h4 id="api-sugarcraft-datepicker-daterange"><code>DateRange</code> <small>final readonly class</small></h4>
@@ -127,7 +129,8 @@
 <table class="api-table">
 <thead><tr><th>Method</th><th>Summary</th></tr></thead>
 <tbody>
-<tr><td><code>static gridIndexToDate(int $gridIndex, int $month, int $year): ?\DateTimeImmutable</code></td><td>Convert grid index to \DateTimeImmutable for given month/year.</td></tr>
+<tr><td><code>static leadInCells(int $firstDow, int $firstDayOfWeek = 0): int</code></td><td>Blank lead-in cells that precede the 1st of the month.</td></tr>
+<tr><td><code>static gridIndexToDate(int $gridIndex, int $month, int $year, int $firstDayOfWeek = 0): ?\DateTimeImmutable</code></td><td>Convert grid index to \DateTimeImmutable for given month/year.</td></tr>
 </tbody>
 </table>
 <h4 id="api-sugarcraft-datepicker-pickerevent"><code>PickerEvent</code> <small>final class</small></h4>

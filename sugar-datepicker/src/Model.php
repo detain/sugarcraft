@@ -178,7 +178,9 @@ final class Model implements \SugarCraft\Core\Model
      * the model subtracts one on both axes. A host whose widget is not
      * painted at terminal origin (1,1) must subtract its zone origin
      * before forwarding (the contract sugar-forms `Slider::handleZoneMouse()`
-     * documents for layout owners).
+     * documents for layout owners). The seam resolves the picker's configured
+     * week start on its own (withFirstDayOfWeek()), so a rotated grid needs no
+     * matching change here: the model forwards cells, hitTest answers days.
      *
      * Left button only; press-only in v1 (no drag state). A hit aims the
      * cursor at the cell under it via moveToDate EVEN WHEN that day is

@@ -34,6 +34,10 @@ sugar-datepicker — an interactive date picker component for terminal UIs, for 
   into an optional `EventStore`
 - **Today highlight** — show the reference "today" distinctly; `withoutToday()`
   hides the marker outright, `withClockToday()` resumes wall-clock following
+- **Configurable week start** — `withFirstDayOfWeek()` rotates the day-name row
+  and the day columns so any weekday can open the week (default Sunday); the
+  locale catalogs stay positional, so no week start can attach a name to a
+  column that does not belong to it
 - **Selected date and range styling** — nine SGR style setters, validated
 - **Pure renderer** — outputs ANSI strings, no external TUI framework needed
 
@@ -251,6 +255,35 @@ The band's endpoints are published too: `DatePicker::MIN_TOTAL_WIDTH` (21,
 plus the 4-cell week column when enabled) and `DatePicker::MAX_TOTAL_WIDTH`
 (63).
 
+### Week start
+
+The leftmost day column shows Sunday by default. `withFirstDayOfWeek(int)`
+chooses a different weekday for it (`0=Sun … 6=Sat`), and the rotation carries
+the whole grid with it: the day-name row, the day cells, `dateAtCursor()` and
+`hitTest()` all follow the same law, so a coordinate keeps answering the day
+that is painted at it.
+
+```php
+$picker = $picker->withFirstDayOfWeek(1);  // Mo Tu We Th Fr Sa Su
+$picker->firstDayOfWeek();                 // 1 — the effective week start
+```
+
+- **Invalid values clamp, never wrap, never throw** — the same coercion law as
+  the width band: `-3` becomes `0`, `9` becomes `6`. The setter stores the
+  clamped value, so `firstDayOfWeek()` reports what the grid renders.
+- **The cursor keeps its date.** Rotating the layout moves columns under the
+  focus, so the cursor is re-aimed at the same day it was pointing at; a
+  cursor that sat on a blank lead-in cell has no date to keep and is pulled
+  into the new day-cell window instead. Navigation itself is unchanged: Left
+  and Right are still one day, Up and Down still one week.
+- **The ISO gutter is untouched.** A row's week number is read off its
+  Thursday — the weekday ISO 8601 uses to identify a week, and the one that
+  always falls in the majority week of a row cut on any weekday — so rotating
+  the start never renumbers a day.
+- **This is layout, not locale data.** The `day.0`–`day.6` keys keep their
+  positional identity (index 0 is each locale's Sunday name) and the rotation
+  moves whole columns; see Internationalization below.
+
 ### Sizing for hosts
 
 Every render is exactly nine rows:
@@ -258,7 +291,7 @@ Every render is exactly nine rows:
 | Row | Content |
 |-----|---------|
 | 0   | header (`May 2026`, locale template) |
-| 1   | day-name abbreviations |
+| 1   | day-name abbreviations (order follows `withFirstDayOfWeek()`) |
 | 2   | `─` separator |
 | 3–8 | six week rows |
 
@@ -295,7 +328,8 @@ and out-of-band padding all answer `null` and never throw. It mirrors the
 picker's week-column state (third argument overrides it), so a host with a
 mouse-aware framework converts its click cells and hits this seam instead of
 re-deriving the grid math; which coordinates are even clickable (chrome vs
-content zone-marking) stays host-side.
+content zone-marking) stays host-side. The seam also reads the picker's
+configured week start, so a Monday-first grid hits Monday's column first.
 
 **Precondition: paint from the same state you route clicks through.** The
 `Model` click leg maps coordinates through `hitTest()` using the picker's
@@ -583,11 +617,15 @@ Beyond `DatePicker` itself, the shipped public classes are:
   deterministic-time seam for tests. It keeps a bounded ring of `MAX_EVENTS`
   (1000) and evicts the oldest records beyond that, so a host that never drains
   cannot grow memory without limit.
-- **`Navigation::gridIndexToDate($index, $month, $year)`** — maps a raw grid
-  index to a date, or returns `null` when the index is a lead-in/trailing cell
-  outside the month's day range (the same semantics as `dateAtCursor()`); it
-  throws when `month` is outside 1–12 or `year` is below 1,
+- **`Navigation::gridIndexToDate($index, $month, $year, $firstDayOfWeek = 0)`** —
+  maps a raw grid index to a date, or returns `null` when the index is a
+  lead-in/trailing cell outside the month's day range (the same semantics as
+  `dateAtCursor()`); it throws when `month` is outside 1–12 or `year` is below 1,
   which the picker's view floor prevents from ever reaching it in normal use.
+  The optional fourth argument is the week start the index belongs to (an
+  out-of-range value clamps), and `Navigation::leadInCells($firstDow,
+  $firstDayOfWeek)` is the single rotation law both it and the picker read: the
+  number of blank cells before the 1st.
 - **`Lang`** — the lib-internal i18n façade (extends the sugar-core base): it
   exists so `Lang::t()` resolves through this package's namespace and is not a
   host-facing API — consume translations by editing `lang/<code>.php`, never by
@@ -618,8 +656,8 @@ Beyond `DatePicker` itself, the shipped public classes are:
   aimed at the 2nd, the same state `new()` reaches for `2026-02-30`, and
   `at(2026, 3, 0)` walks back to February 28th.
 - **`DatePicker` accessors** — `minDate()`, `maxDate()`, `isRangeMode()`,
-  `cursorIndex()`, `viewMonth()`, `viewYear()`, `dateAtCursor()`,
-  `today()` (the resolved today anchor; see Today anchor),
+  `cursorIndex()`, `viewMonth()`, `viewYear()`, `firstDayOfWeek()`,
+  `dateAtCursor()`, `today()` (the resolved today anchor; see Today anchor),
   `todayHidden()`, `hitTest()` (see Mouse seam), and
   `moveToDate()` (aim the cursor at an existing value — it never navigates: a
   date outside the viewed month re-aims the cursor at that month's first
@@ -696,13 +734,23 @@ overwriting the next column), `month.*` fit the 16-column header budget (the
 natural 21-wide floor minus the year slot), and the `day.0`–`day.6` positional
 Sunday-first order is pinned.
 
-The keys are POSITIONAL, and there is no week-start knob: `day.0` labels the
-leftmost column, `day.6` the rightmost, Sunday-first — translating the file
-changes the labels, never the layout. A locale that really starts its week on
-Monday must translate positionally (day.0 = that locale's Sunday name, e.g.
-`So` in German), and a consumer who instead writes `day.0` = Monday ships
-silently mislabeled columns. The grid geometry itself — and therefore what a
-`hitTest()` coordinate means — is Sunday-first for every locale.
+The keys are POSITIONAL: `day.0` is the locale's Sunday name and `day.6` its
+Saturday name, because the index is PHP's `date('w')` weekday number. That
+identity is what `LangCoverageTest` pins, and it is independent of where the
+week is cut — `withFirstDayOfWeek(int)` rotates which weekday the LEFTMOST
+column shows (default `0`, Sunday), and the rotation moves whole columns, so a
+Monday-first culture ships its positional catalog unchanged (`de` keeps
+`day.0 = 'So'`) and simply opens its week on `Mo`. Translating a file changes
+the labels, never the layout; writing `day.0` = Monday is still a corrupted
+catalog and the roster arm still goes red.
+
+The knob is an extension, not a parity restoration: the design antecedent is
+Sunday-only, and `lang/en.php` had named a week-start setter as a ship
+precondition while all seventeen locales shipped. That precondition is now met
+(dated flip, 2026-12-21), and it closes the class of bug the precondition was
+written for: a Monday-first host no longer has to re-seat positional values to
+get its own calendar, because re-seating them is precisely the corrupted
+catalog the value-side roster pins exist to catch.
 
 ## Shared foundations
 

@@ -4,9 +4,11 @@
  * Korean translations for sugar-datepicker.
  *
  * Contract: the day.0–day.6 keys are POSITIONAL, SUNDAY-FIRST (index equals
- * PHP date('w')), so index 0 is Sunday; the grid always begins on Sunday and
- * never remaps columns for local week conventions. day.* fit 3 display columns,
- * month.* fit 16; the header keeps both {month} and {year} tokens intact.
+ * PHP date('w')), so index 0 is Sunday. DatePicker::withFirstDayOfWeek() may
+ * rotate which weekday the leftmost column shows, but it moves whole columns
+ * and never remaps these keys, so index 0 stays the Sunday name of this
+ * locale. day.* fit 3 display columns, month.* fit 16; the header keeps both
+ * {month} and {year} tokens intact.
  *
  * @return array<string, string>
  */

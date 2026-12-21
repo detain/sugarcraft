@@ -15,8 +15,8 @@ use SugarCraft\Core\Util\Width;
  * Interactive date picker component.
  *
  * Manages: current view month/year, cursor position (row/col grid),
- * selected date, today marker, optional min/max selection bounds, and
- * navigation.
+ * selected date, today marker, optional min/max selection bounds, the week
+ * start column, and navigation.
  *
  * Navigation and selection methods are immutable: a state change returns a
  * new instance and never mutates the receiver; a no-op or refused operation
@@ -162,6 +162,17 @@ final class DatePicker
 
     /** Configured week-number column intent, as stored by withShowWeekNumbers(). */
     private bool $showWeekNumbers = false;
+
+    /**
+     * Weekday shown in the grid's LEFTMOST column, as stored by
+     * withFirstDayOfWeek(): 0=Sun … 6=Sat, default 0.
+     *
+     * This is layout, not locale data. The `day.0`–`day.6` keys keep their
+     * positional identity (index = PHP `date('w')`, so index 0 is always that
+     * locale's Sunday name) and the rotation moves whole columns, so no
+     * catalog can ever label a column with the wrong weekday.
+     */
+    private int $firstDayOfWeek = 0;
 
     /**
      * Sink for the unknown-key diagnostic (sdp-S03, sugar-datepicker-013).
@@ -657,6 +668,11 @@ final class DatePicker
     // through the Model — while Home and
     // End always land on a SELECTABLE day (dp-11: min/max consulted).
     // This is an architectural difference from upstream.
+    //
+    // A withFirstDayOfWeek() rotation leaves this law untouched: it moves the
+    // DATES under the indices, not the indices, so Left/Right are still one day
+    // and Up/Down one week for every week start. The setter re-aims the cursor
+    // so it keeps pointing at the same date after the rotation.
     // -------------------------------------------------------------------------
 
     public function moveCursorLeft(): self
@@ -1025,13 +1041,20 @@ final class DatePicker
      * sits on an empty cell (before the 1st of the month or past the last
      * day in the 6×7 grid).
      *
-     * Delegates to Navigation::gridIndexToDate(). The constructor and
-     * SetTime floor the view year to >= 1 and clamp the month to 1-12, so the
-     * delegated call never receives out-of-range input and cannot throw.
+     * Delegates to Navigation::gridIndexToDate() with this picker's week start,
+     * so the index is read as a cell of the ROTATED grid the host sees. The
+     * constructor and SetTime floor the view year to >= 1 and clamp the month
+     * to 1-12, so the delegated call never receives out-of-range input and
+     * cannot throw.
      */
     public function dateAtCursor(): ?\DateTimeImmutable
     {
-        return Navigation::gridIndexToDate($this->cursorIndex, $this->viewMonth, $this->viewYear);
+        return Navigation::gridIndexToDate(
+            $this->cursorIndex,
+            $this->viewMonth,
+            $this->viewYear,
+            $this->firstDayOfWeek,
+        );
     }
 
     /**
@@ -1043,10 +1066,11 @@ final class DatePicker
      * or out-of-grid padding. NEVER throws.
      *
      * Columns are counted on a view of $this (same week-column geometry the
-     * week flag state or argument selects); the total width only stretches
-     * header/padding rows, never the seven-cell band, so it cannot change a
-     * hit outcome. Zone-marking (which cells are clickable chrome vs content)
-     * stays host-side — this helper only answers "what day is at (col,row)".
+     * week flag state or argument selects, same first-day-of-week rotation
+     * withFirstDayOfWeek() set); the total width only stretches header/padding
+     * rows, never the seven-cell band, so it cannot change a hit outcome.
+     * Zone-marking (which cells are clickable chrome vs content) stays
+     * host-side — this helper only answers "what day is at (col,row)".
      */
     public function hitTest(int $col, int $row, ?bool $showWeekNumbers = null): ?\DateTimeImmutable
     {
@@ -1065,8 +1089,14 @@ final class DatePicker
 
         // Shared grid law (Navigation::gridIndexToDate): blanks are null, and
         // the view is floored to a representable month, so this cannot throw.
-        return Navigation::gridIndexToDate(($row - 3) * self::DAYS_IN_WEEK + $gridCol,
-            $this->viewMonth, $this->viewYear);
+        // The column is read under the picker's week start — the same rotation
+        // view() painted — so a coordinate always answers the day drawn there.
+        return Navigation::gridIndexToDate(
+            ($row - 3) * self::DAYS_IN_WEEK + $gridCol,
+            $this->viewMonth,
+            $this->viewYear,
+            $this->firstDayOfWeek,
+        );
     }
 
     private function firstOfViewMonth(): ?\DateTimeImmutable
@@ -1077,6 +1107,22 @@ final class DatePicker
             '!Y-m-d', \sprintf('%04d-%02d-01', $this->viewYear, $this->viewMonth)
         );
         return $d === false ? null : $d;
+    }
+
+    /**
+     * Blank lead-in cells before the 1st of the viewed month, under THIS
+     * picker's week start. Every grid-index arm (buildCells, gridIndexOf,
+     * edgeIndex, clampedCursor, isoWeekNumber) reads its offset here, and the
+     * law itself is single-sourced in {@see Navigation::leadInCells()}: the
+     * picker never keeps a second copy that could drift from the one
+     * dateAtCursor()/hitTest() delegate to.
+     */
+    private function leadInCells(\DateTimeImmutable $firstOfMonth): int
+    {
+        return Navigation::leadInCells(
+            (int) $firstOfMonth->format('w'),
+            $this->firstDayOfWeek,
+        );
     }
 
     /**
@@ -1095,9 +1141,9 @@ final class DatePicker
         if ($firstOfMonth === null) {
             return null;
         }
-        $firstDow = (int) $firstOfMonth->format('w');
-
-        return $this->clampedCursor($firstDow + (int) $date->format('j') - 1);
+        return $this->clampedCursor(
+            $this->leadInCells($firstOfMonth) + (int) $date->format('j') - 1,
+        );
     }
 
     /** Cursor index for a seed date: its cell if in-month, else the first selectable day. */
@@ -1139,7 +1185,7 @@ final class DatePicker
             // aiming it at a cell this helper knows nothing about.
             return $this->cursorIndex;
         }
-        $firstDow    = (int) $firstOfMonth->format('w');
+        $lead        = $this->leadInCells($firstOfMonth);
         $daysInMonth = (int) $firstOfMonth->format('t');
 
         for ($i = 0; $i < $daysInMonth; $i++) {
@@ -1148,7 +1194,7 @@ final class DatePicker
                 '!Y-m-d', \sprintf('%04d-%02d-%02d', $this->viewYear, $this->viewMonth, $day)
             );
             if ($date !== false && $this->inBounds($date)) {
-                return $this->clampedCursor($firstDow + $day - 1);
+                return $this->clampedCursor($lead + $day - 1);
             }
         }
 
@@ -1221,9 +1267,13 @@ final class DatePicker
         // Row 1: day-name row. Each name is clamped to its own 3-column
         // slot (the locale budget, see lang/*.php contract): an oversized
         // translation degrades cosmetically (a clip) instead of
-        // sequentially overwriting the NEXT header column.
-        for ($dow = 0; $dow < self::DAYS_IN_WEEK; $dow++) {
-            $col = $weekColWidth + $dow * self::CELL_CHARS; // 3-char cells
+        // sequentially overwriting the NEXT header column. Slot $slot shows
+        // the weekday the rotated grid puts in that column, so the labels
+        // always travel with the day cells beneath them; at the default week
+        // start this is day.0 … day.6 left to right, exactly the pre-knob row.
+        for ($slot = 0; $slot < self::DAYS_IN_WEEK; $slot++) {
+            $col = $weekColWidth + $slot * self::CELL_CHARS; // 3-char cells
+            $dow = ($this->firstDayOfWeek + $slot) % self::DAYS_IN_WEEK;
             $dayName = Width::truncate(self::dayName($dow), self::CELL_CHARS);
             $this->placeStringAt($buffer, $col, 1, $dayName, $this->sgrToBufferStyle($this->dayNameStyle));
         }
@@ -1280,11 +1330,19 @@ final class DatePicker
     /**
      * Compute the ISO week number for a given grid row (0-5).
      *
-     * A displayed row is a Sunday-start week, but ISO weeks run Monday to
-     * Sunday: the row's Sunday belongs to the PRECEDING ISO week, so reading
-     * the week number off the Sunday under-labels Sunday-start rows by one.
-     * Every day of a Monday-Sunday week shares one ISO number, so the row's
-     * Wednesday is used as the unambiguous representative.
+     * A displayed row is a week that can start on any weekday (the
+     * withFirstDayOfWeek() knob; default Sunday), but ISO weeks run Monday to
+     * Sunday, so a row can straddle two of them: under a Sunday start the
+     * row's Sunday belongs to the PRECEDING ISO week, and reading the number
+     * off that first cell under-labels the row by one. The row is therefore
+     * labelled by its THURSDAY — ISO 8601's own week identifier (the week
+     * containing a year's first Thursday is week 1), and the one weekday that
+     * always lands in the ISO week the majority of a 7-day row shares, for
+     * every legal start. The pre-knob code read the Wednesday instead: the two
+     * are the same ISO week for all starts but one, so the Sunday default (and
+     * the goldens) are byte-identical either way, while a Thursday-start row
+     * would otherwise be labelled by its 3-day Monday tail instead of its
+     * 4-day Thursday head.
      *
      * @param int $weekRow 0-based week row index (0 = first week displayed)
      */
@@ -1295,16 +1353,23 @@ final class DatePicker
         if ($firstOfMonth === null) {
             return '   ';
         }
-        $firstDow = (int) $firstOfMonth->format('w'); // 0=Sun
+        $lead = $this->leadInCells($firstOfMonth);
         // %+d forces an explicit sign: for week row 0 the offset is negative
-        // (step back to the row's Sunday). String-concatenating "+" with a
-        // negative int yields the malformed "+-4 days", which PHP mis-parses
-        // as +4, shifting every week number a full week forward.
-        $sundayOfWeekRow = $firstOfMonth->modify(
-            \sprintf('%+d days', -$firstDow + $weekRow * self::DAYS_IN_WEEK)
+        // (step back to the row's first cell, before the 1st). String-
+        // concatenating "+" with a negative int yields the malformed
+        // "+-4 days", which PHP mis-parses as +4, shifting every week number a
+        // full week forward.
+        $startOfWeekRow = $firstOfMonth->modify(
+            \sprintf('%+d days', -$lead + $weekRow * self::DAYS_IN_WEEK)
         );
-        // ISO week representative: the Wednesday of this displayed row.
-        $midWeek = $sundayOfWeekRow->modify('+3 days');
+        // ISO week representative: the Thursday of this displayed row, which
+        // sits at cell (4 - start) mod 7 of it. At the Sunday default that
+        // offset is 4 — one day later than the pre-knob Wednesday anchor, and
+        // in the same ISO week, so the printed number is unchanged.
+        $midWeek = $startOfWeekRow->modify(\sprintf(
+            '+%d days',
+            (4 - $this->firstDayOfWeek + self::DAYS_IN_WEEK) % self::DAYS_IN_WEEK,
+        ));
 
         $isoWeek = (int) $midWeek->format('W');
         return \sprintf('%2d ', $isoWeek);
@@ -1435,6 +1500,48 @@ final class DatePicker
         $clone->showWeekNumbers = $show;
 
         return $clone;
+    }
+
+    /**
+     * Configure which weekday the grid's leftmost column shows — the week
+     * start. 0=Sun … 6=Sat, default 0 (Sunday).
+     *
+     * An extension, not a parity restoration: the design antecedent is
+     * Sunday-only, so there is no upstream arm to mirror. What it closes is
+     * this lib's own ship precondition (lang/en.php named the knob before any
+     * Monday-first locale shipped) — a German or French host can now open its
+     * week on Monday while its catalog keeps the positional Sunday-first key
+     * domain intact.
+     *
+     * Coercion: out-of-range values CLAMP to the nearest legal weekday
+     * (`-3` → 0, `9` → 6), never wrap and never throw — the same law
+     * withWidth() follows for its band. The stored value is the clamped one,
+     * so firstDayOfWeek() reports what the grid will actually render rather
+     * than a number no layout can show.
+     *
+     * The cursor follows the rotation: it keeps its DATE (a cell move under a
+     * changed layout must not teleport the day the host is pointing at, which
+     * is the up-to-six-cells surprise dp-26 retired for Enter). A cursor that
+     * sat on a blank lead-in/trailing cell has no date to keep, so it is
+     * re-clamped into the new month layout's day-cell window instead.
+     */
+    public function withFirstDayOfWeek(int $day): self
+    {
+        $keep = $this->dateAtCursor();
+
+        $clone = clone $this;
+        $clone->firstDayOfWeek = \max(0, \min(self::DAYS_IN_WEEK - 1, $day));
+        $clone->cursorIndex = $keep !== null
+            ? $clone->cursorForDate($keep)
+            : $clone->clampedCursor($clone->cursorIndex);
+
+        return $clone;
+    }
+
+    /** The configured week start: 0=Sun … 6=Sat, the clamped setter value. */
+    public function firstDayOfWeek(): int
+    {
+        return $this->firstDayOfWeek;
     }
 
     // -------------------------------------------------------------------------
@@ -1639,7 +1746,9 @@ final class DatePicker
         }
 
         $daysInMonth = (int) $firstOfMonth->format('t');
-        $firstDow    = (int) $firstOfMonth->format('w'); // 0=Sun
+        // Blank cells before the 1st under THIS picker's week start; the
+        // Sunday default reproduces the old raw firstDow seating byte for byte.
+        $lead        = $this->leadInCells($firstOfMonth);
 
         $todayKey = $this->todayHidden ? 0 : self::dayKey($this->today());
         $selectedKey = $this->selectedDate !== null
@@ -1650,7 +1759,7 @@ final class DatePicker
         $cells = [];
 
         for ($i = 0; $i < self::GRID_CELLS; $i++) {
-            $dayNum = $i - $firstDow + 1;
+            $dayNum = $i - $lead + 1;
 
             $cellDate = ($dayNum >= 1 && $dayNum <= $daysInMonth)
                 ? $firstOfMonth->modify('+' . ($dayNum - 1) . ' days')
@@ -1791,10 +1900,10 @@ final class DatePicker
             return \min(self::DAY_INDEX_MAX, \max(0, $idx));
         }
 
-        $firstDow     = (int) $firstOfMonth->format('w');
+        $lead         = $this->leadInCells($firstOfMonth);
         $daysInMonth  = (int) $firstOfMonth->format('t');
-        $firstIndex   = $firstDow;
-        $lastIndex    = $firstDow + $daysInMonth - 1;
+        $firstIndex   = $lead;
+        $lastIndex    = $lead + $daysInMonth - 1;
 
         return \min(\max($idx, $firstIndex), $lastIndex);
     }
