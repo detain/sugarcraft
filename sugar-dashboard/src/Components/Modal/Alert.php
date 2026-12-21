@@ -15,7 +15,7 @@ use SugarCraft\Charts\Plot\Foundation\ColorMode;
  * Displays a message with optional:
  * - Title/header text
  * - Different severity styles (info, warning, error, success)
- * - Left border accent
+ * - Border accent columns on both sides
  * - Icon prefix
  *
  * Mirrors the alert concept from bubble-tea/lipgloss but adapted
@@ -135,47 +135,60 @@ final class Alert implements \SugarCraft\Charts\Plot\Foundation\SizedItem
     public function render(): string
     {
         $useWidth = $this->width ?? 40;
-        $contentWidth = $useWidth - 2; // -2 for border chars
+        $textWidth = max(0, $useWidth - 4); // walls + one pad cell per side
 
+        // Colors open and reset INSIDE every painted row (sibling Modal.php,
+        // finding sugar-dashboard-061): the border paints the walls, the
+        // background spans the interior cells, and the foreground finally
+        // reaches the text it was set for — every factory shipped a
+        // foregroundColor that render() never read (finding
+        // sugar-dashboard-032). Null colors collapse both parts to '' so an
+        // uncolored alert emits plain bytes.
+        $profile = ColorMode::profile();
+        $borderSgr = $this->borderColor !== null ? $this->borderColor->toFg($profile) : '';
+        $bgSgr = $this->backgroundColor !== null ? $this->backgroundColor->toBg($profile) : '';
+        $fgSgr = $this->foregroundColor !== null ? $this->foregroundColor->toFg($profile) : '';
+        $interiorEnd = ($bgSgr !== '' || $fgSgr !== '') ? Ansi::reset() : '';
+        $rowEnd = $borderSgr !== '' ? Ansi::reset() : '';
+
+        $rows = [];
+        foreach ($this->contentLines($textWidth) as $line) {
+            // Family law (sibling Popover::renderContent): a single
+            // over-long word cannot wrap; clip it so the frame invariant
+            // (every painted row is exactly useWidth cells) holds.
+            $line = Width::truncateAnsi($line, $textWidth);
+            $pad = str_repeat(' ', max(0, $textWidth - Width::string($line)));
+            $interior = ' ' . $line . $pad . ' ';
+            $rows[] = $borderSgr . $this->borderChar
+                . $bgSgr . $fgSgr . $interior . $interiorEnd
+                . $borderSgr . $this->borderChar . $rowEnd;
+        }
+
+        return implode("\n", $rows) . Ansi::reset();
+    }
+
+    /**
+     * The wrapped content lines — the single source both render() and
+     * innerSize() read, so the measured height can never drift from the
+     * painted row count (finding sugar-dashboard-032: render() wrapped
+     * message+icon while innerSize() wrapped the bare message, so the
+     * icon's cells undercounted the height whenever they tipped a word
+     * onto a new line).
+     *
+     * @return list<string>
+     */
+    private function contentLines(int $textWidth): array
+    {
         $lines = [];
 
-        // Build the content lines
         if ($this->title !== null) {
-            $titleLines = $this->wrapText($this->title, $contentWidth - 2);
-            $lines = array_merge($lines, $titleLines);
+            $lines = array_merge($lines, $this->wrapText($this->title, $textWidth));
         }
 
-        // Prepend icon to message if present
         $messageWithIcon = $this->icon !== '' ? $this->icon . ' ' . $this->message : $this->message;
-        $messageLines = $this->wrapText($messageWithIcon, $contentWidth - 2);
-        $lines = array_merge($lines, $messageLines);
+        $lines = array_merge($lines, $this->wrapText($messageWithIcon, $textWidth));
 
-        if ($lines === []) {
-            $lines = [''];
-        }
-
-        // Build the output
-        $result = '';
-
-        // Apply colors
-        if ($this->borderColor !== null) {
-            $result .= $this->borderColor->toFg(ColorMode::profile());
-        }
-        if ($this->backgroundColor !== null) {
-            $result .= $this->backgroundColor->toBg(ColorMode::profile());
-        }
-
-        // Render each line with border
-        foreach ($lines as $line) {
-            $paddedLine = ' ' . $line . str_repeat(' ', max(0, $contentWidth - 2 - Width::string($line)));
-            $result .= $this->borderChar . $paddedLine . $this->borderChar . "\n";
-        }
-
-        // Reset colors at end
-        $result .= Ansi::reset();
-
-        // Remove trailing newline
-        return rtrim($result, "\n");
+        return $lines === [] ? [''] : $lines;
     }
 
     /**
@@ -225,23 +238,19 @@ final class Alert implements \SugarCraft\Charts\Plot\Foundation\SizedItem
     /**
      * Calculate the natural dimensions of this alert.
      *
+     * The height is the count of the very lines render() will paint —
+     * title and message+icon through one shared wrap — so an allocating
+     * host can never clip the surface it measured (finding
+     * sugar-dashboard-032).
+     *
      * @return array{0:int,1:int} [width, height]
      */
     public function innerSize(): array
     {
         $useWidth = $this->width ?? 40;
-        $contentWidth = $useWidth - 2;
+        $textWidth = max(0, $useWidth - 4);
 
-        $lineCount = 0;
-
-        if ($this->title !== null) {
-            $lineCount += count($this->wrapText($this->title, $contentWidth - 2));
-        }
-
-        $messageLines = $this->wrapText($this->message, $contentWidth - 2);
-        $lineCount += count($messageLines);
-
-        return [$useWidth, max(1, $lineCount)];
+        return [$useWidth, max(1, count($this->contentLines($textWidth)))];
     }
 
     // ─── Withers ──────────────────────────────────────────────────
