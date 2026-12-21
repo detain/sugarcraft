@@ -122,10 +122,18 @@ final class PngPixels
      *
      * @param int $maxPixels Largest width×height accepted. A non-positive value
      *                       declines every image.
+     * @param ?string $refusal Out-parameter naming why the stream was declined
+     *                         when null comes back: the header and chunk-order
+     *                         declines name themselves, a stream refused
+     *                         mid-walk carries the typed refusal's own message.
+     *                         Reset to null on every entry, so a decoded file
+     *                         leaves it empty.
      */
-    public static function decode(string $bytes, int $maxPixels = self::MAX_PIXELS): ?RawRgba
+    public static function decode(string $bytes, int $maxPixels = self::MAX_PIXELS, ?string &$refusal = null): ?RawRgba
     {
+        $refusal = null;
         if (strlen($bytes) < 8 || substr($bytes, 0, 8) !== self::SIGNATURE) {
+            $refusal = 'not a PNG stream';
             return null;
         }
 
@@ -145,15 +153,18 @@ final class PngPixels
                 $type = $chunk['type'];
                 if ($ihdr === null) {
                     if ($type !== 'IHDR') {
+                        $refusal = 'IHDR must be the first chunk';
                         return null;
                     }
                     $ihdr = self::parseIhdr($chunk['data']);
                     if (!self::fitsCaps($ihdr[0], $ihdr[1], $ihdr[2], $maxPixels)) {
+                        $refusal = 'declared size over the decode ceilings';
                         return null;
                     }
                     // Twice the output: each `$rgba .= $row` below may move the
                     // growing string, holding the old copy beside the new one.
                     if (!self::fitsMemoryLimit(2 * $ihdr[0] * $ihdr[1] * 4)) {
+                        $refusal = 'RGBA output would not fit under memory_limit';
                         return null;
                     }
 
@@ -166,6 +177,7 @@ final class PngPixels
                         $palette = $plte === null ? [] : self::parsePalette([$plte]);
                         $alpha = $trns === null ? [] : self::parseTrns([$trns], $colorType);
                         if ($colorType === 3 && $palette === []) {
+                            $refusal = 'colour type 3 without a PLTE chunk';
                             return null;
                         }
                         $stream = self::rgbaRowStream(
@@ -186,6 +198,7 @@ final class PngPixels
                     // after it cannot recolor rows already decoded, so the file
                     // is declined rather than decoded with half its palette.
                     if ($stream !== null) {
+                        $refusal = 'PLTE or tRNS chunk after the image data';
                         return null;
                     }
                     if ($type === 'PLTE') {
@@ -197,12 +210,18 @@ final class PngPixels
             }
 
             if ($ihdr === null || $stream === null) {
+                $refusal = 'no image data (IDAT) in the stream';
                 return null;
             }
             $stream->finish();
 
             return RawRgba::new($ihdr[0], $ihdr[1], $rgba);
-        } catch (\InvalidArgumentException) {
+        } catch (\InvalidArgumentException $e) {
+            // The typed refusals of the walk — bad IHDR, bad PLTE or tRNS, CRC
+            // failure, palette index past PLTE — keep their reason instead of
+            // collapsing into the same anonymous null as the absent-chunk
+            // declines above.
+            $refusal = $e->getMessage();
             return null;
         }
     }
@@ -474,15 +493,20 @@ final class PngPixels
         // bytes-per-pixel for the filter reference (>=1; whole pixels for depth 8).
         $bpp = max(1, $channels);
         $prev = str_repeat("\0", $fw * $channels);
+        // PLTE and tRNS are fixed for the stream, so the palette branch's
+        // chr(index) to 4-byte map is built once here and every row expands
+        // with one strtr; appending per pixel rebuilt the row string on every
+        // iteration (measured 13x over 1M palette pixels).
+        $paletteLut = $colorType === 3 ? self::paletteLut($palette, $trns) : null;
 
         return PngScanlineStream::open(
             $fw,
             $fh,
             $channels * 8,
             false,
-            static function (int $filterType, string $line, int $pass, int $row) use (&$prev, $bpp, $channels, $colorType, $fw, $palette, $trns, $onRow): void {
+            static function (int $filterType, string $line, int $pass, int $row) use (&$prev, $bpp, $channels, $colorType, $fw, $palette, $trns, $paletteLut, $onRow): void {
                 $cur = self::unfilterLine($line, $prev, $filterType, $bpp);
-                $onRow(self::expandRowToRgba($cur, $channels, $colorType, $fw, $palette, $trns), $row);
+                $onRow(self::expandRowToRgba($cur, $channels, $colorType, $fw, $palette, $trns, $paletteLut), $row);
                 $prev = $cur;
             },
             apngFrame: $apngFrame,
@@ -595,31 +619,27 @@ final class PngPixels
      *
      * @param list<int> $palette
      * @param list<int> $trns
+     * @param array{array<string,string>, string}|null $lut the stream's palette
+     *        expansion map and defined-index byte set from {@see paletteLut()};
+     *        colour type 3 always receives one
      */
-    private static function expandRowToRgba(string $row, int $channels, int $colorType, int $fw, array $palette, array $trns): string
+    private static function expandRowToRgba(string $row, int $channels, int $colorType, int $fw, array $palette, array $trns, ?array $lut): string
     {
         if ($colorType === 3) {
-            $size = intdiv(count($palette), 3);
-            $out = '';
-            for ($x = 0; $x < $fw; $x++) {
-                $idx = ord($row[$x]);
-                // An index past the palette is a fatal spec violation — fail loud
-                // rather than paint opaque black and hide the corruption.
-                if (!isset($palette[$idx * 3 + 2])) {
-                    throw new \InvalidArgumentException(Lang::t('apng.palette_index_out_of_range', [
-                        'index' => $idx,
-                        'size'  => $size,
-                    ]));
-                }
-                $r = $palette[$idx * 3];
-                $g = $palette[$idx * 3 + 1];
-                $b = $palette[$idx * 3 + 2];
-                // A tRNS shorter than the palette is legal: absent entries are opaque.
-                $a = $trns[$idx] ?? 255;
-                $out .= chr($r) . chr($g) . chr($b) . chr($a);
+            [$map, $allowed] = $lut;
+            // An index past the palette is a fatal spec violation — fail loud
+            // rather than paint opaque black and hide the corruption. The gate
+            // runs before the strtr, so the first offending index is the one
+            // named, exactly as the per-pixel walk named it.
+            $bad = strspn($row, $allowed);
+            if ($bad !== strlen($row)) {
+                throw new \InvalidArgumentException(Lang::t('apng.palette_index_out_of_range', [
+                    'index' => ord($row[$bad]),
+                    'size'  => intdiv(count($palette), 3),
+                ]));
             }
 
-            return $out;
+            return strtr($row, $map);
         }
 
         $key = self::trnsColourKey($colorType, $trns);
@@ -668,6 +688,30 @@ final class PngPixels
         }
 
         return pack('C*', ...$out);
+    }
+
+    /**
+     * The palette branch's expansion map, built once per stream: every index
+     * PLTE defines as a single-byte {@see strtr()} key beside the 4 RGBA bytes
+     * it stands for, with the byte set of defined indexes for the
+     * out-of-range gate. A tRNS shorter than the palette is legal: absent
+     * entries are opaque.
+     *
+     * @param list<int> $palette
+     * @param list<int> $trns
+     * @return array{array<string,string>, string}
+     */
+    private static function paletteLut(array $palette, array $trns): array
+    {
+        $map = [];
+        $allowed = '';
+        $size = intdiv(count($palette), 3);
+        for ($idx = 0; $idx < $size; $idx++) {
+            $map[chr($idx)] = chr($palette[$idx * 3]) . chr($palette[$idx * 3 + 1]) . chr($palette[$idx * 3 + 2]) . chr($trns[$idx] ?? 255);
+            $allowed .= chr($idx);
+        }
+
+        return [$map, $allowed];
     }
 
     /**

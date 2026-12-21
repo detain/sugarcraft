@@ -220,6 +220,70 @@ final class PngPixelsTest extends TestCase
         self::assertNull(PngPixels::decode(self::png(1, 1, 3, pack('C', 2), [0], $plte)));
     }
 
+    /**
+     * The two failure shapes that used to collapse into one anonymous null name
+     * themselves through the $refusal out-parameter: an absent-chunk decline by
+     * its own reason, a present-but-refused stream by the typed refusal's
+     * message (sugar-image-033).
+     */
+    public function testDecodeRefusalDistinguishesAbsentChunksFromATypedRefusal(): void
+    {
+        $absent = null;
+        self::assertNull(PngPixels::decode(self::SIG . self::ihdr(1, 1, 6) . self::chunk('IEND', ''), PngPixels::MAX_PIXELS, $absent));
+        self::assertStringContainsString('IDAT', $absent);
+
+        $plte = self::chunk('PLTE', pack('C*', 1, 2, 3));
+        $refused = null;
+        self::assertNull(PngPixels::decode(self::png(1, 1, 3, pack('C', 2), [0], $plte), PngPixels::MAX_PIXELS, $refused));
+        self::assertStringContainsString('palette index 2', $refused);
+
+        self::assertNotSame($absent, $refused, 'the two decline shapes are indistinguishable');
+    }
+
+    public function testDecodeSuccessResetsTheRefusalToNull(): void
+    {
+        $refusal = 'stale reason';
+        $decoded = PngPixels::decode(self::png(1, 1, 6, "\x01\x02\x03\x04"), PngPixels::MAX_PIXELS, $refusal);
+
+        self::assertNotNull($decoded);
+        self::assertNull($refusal);
+    }
+
+    /**
+     * The per-stream palette LUT must return exactly the bytes the per-pixel
+     * append produced: multi-row, partial tRNS, indexes reused across rows, and
+     * rows that went through non-trivial filters before expansion.
+     */
+    public function testPaletteRowsExpandThroughTheLutByteIdentically(): void
+    {
+        $plte = self::chunk('PLTE', pack('C*', 10, 20, 30, 40, 50, 60, 70, 80, 90));
+        // Index 2 is absent from tRNS and stays opaque.
+        $trns = self::chunk('tRNS', pack('C*', 254, 0));
+
+        $decoded = PngPixels::decode(self::png(3, 2, 3, pack('C*', 0, 1, 2, 2, 1, 0), [2, 3], $plte . $trns));
+
+        self::assertNotNull($decoded);
+        self::assertSame(
+            pack('C*', 10, 20, 30, 254, 40, 50, 60, 0, 70, 80, 90, 255, 70, 80, 90, 255, 40, 50, 60, 0, 10, 20, 30, 254),
+            $decoded->rgba,
+        );
+    }
+
+    /**
+     * The strspn gate runs before the strtr, so the first offending index is
+     * the one named — the apng.palette_index_out_of_range semantics the APNG
+     * frame path pins hold on the shared stream.
+     */
+    public function testPaletteStreamRefusesTheFirstIndexPastPlte(): void
+    {
+        $stream = PngPixels::rgbaRowStream(2, 1, 1, 3, [1, 2, 3, 4, 5, 6], [], static function (string $row, int $y): void {});
+
+        $this->expectException(\InvalidArgumentException::class);
+        $this->expectExceptionMessage('palette index 7');
+        $stream->feed((string) gzcompress("\x00\x01\x07"));
+        $stream->finish();
+    }
+
     public function testPaletteWithoutPlteDeclines(): void
     {
         self::assertNull(PngPixels::decode(self::png(1, 1, 3, pack('C', 0))));
