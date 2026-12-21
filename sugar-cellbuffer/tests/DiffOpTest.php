@@ -198,4 +198,71 @@ final class DiffOpTest extends TestCase
 
         $this->assertSame(1, $op->count());
     }
+
+    // ── HH07 / sugar-cellbuffer-009: accessor-vs-property equality pins ──
+    //
+    // The accessors are the canonical read surface; the published readonly
+    // props stay byte-frozen for hand-built op streams. These pins hold the
+    // two surfaces equal so the deprecation can never become a divergence.
+
+    public function testMoveCursorOpAccessorPropertyEquality(): void
+    {
+        $op = new MoveCursorOp(5, 3);
+
+        $this->assertSame($op->col, $op->col());
+        $this->assertSame($op->row, $op->row());
+    }
+
+    public function testSetCellOpAccessorPropertyEquality(): void
+    {
+        $op = new SetCellOp([Cell::new('A'), Cell::new('B')]);
+
+        $this->assertSame($op->cells, $op->cells());
+        // The derived-count leg of the collision resolution: count() equals
+        // the size of the stored list, and cells() returns that same list.
+        $this->assertSame(count($op->cells), $op->count());
+    }
+
+    public function testSetStyleOpAccessorPropertyEquality(): void
+    {
+        $op = new SetStyleOp(Style::bold());
+
+        $this->assertSame($op->style, $op->style());
+
+        $reset = new SetStyleOp(null);
+        $this->assertSame($reset->style, $reset->style());
+        $this->assertNull($reset->style());
+    }
+
+    public function testSetHyperlinkOpAccessorPropertyEquality(): void
+    {
+        $op = new SetHyperlinkOp(Hyperlink::new('https://example.com', 'id123'));
+
+        $this->assertSame($op->hyperlink, $op->hyperlink());
+
+        $close = new SetHyperlinkOp(null);
+        $this->assertSame($close->hyperlink, $close->hyperlink());
+        $this->assertNull($close->hyperlink());
+    }
+
+    public function testRepeatRunOpAccessorPropertyEquality(): void
+    {
+        $op = new RepeatRunOp('X', 5, 2);
+
+        $this->assertSame($op->rune, $op->rune());
+        $this->assertSame($op->count, $op->count());
+        $this->assertSame($op->width, $op->width());
+
+        // The documented width=0 edge rides the accessor unchanged.
+        $zero = new RepeatRunOp('Y', 2, 0);
+        $this->assertSame($zero->width, $zero->width());
+        $this->assertSame(0, $zero->width());
+    }
+
+    public function testEraseRunOpAccessorPropertyEquality(): void
+    {
+        $op = new EraseRunOp(7);
+
+        $this->assertSame($op->count, $op->count());
+    }
 }

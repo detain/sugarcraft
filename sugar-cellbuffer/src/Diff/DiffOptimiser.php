@@ -103,11 +103,11 @@ final class DiffOptimiser
                 // First (or mergeable) span op: seed/extend the buffer. The
                 // old shape pushed non-null-style first ops straight through
                 // without seeding, so styled spans never began merging at all.
-                foreach ($op->cells as $cell) {
+                foreach ($op->cells() as $cell) {
                     $buffer[] = $cell;
                 }
-                if ($op->cells !== []) {
-                    $lastCell = $op->cells[count($op->cells) - 1];
+                if ($op->count() > 0) {
+                    $lastCell = $op->cells()[$op->count() - 1];
                     $bufferStyle = $lastCell->style();
                     $bufferLink = $lastCell->link();
                 }
@@ -123,9 +123,9 @@ final class DiffOptimiser
 
             if ($op instanceof SetCellOp) {
                 // Tail state refused the merge: this op starts the next span.
-                $buffer = $op->cells;
-                if ($op->cells !== []) {
-                    $lastCell = $op->cells[count($op->cells) - 1];
+                $buffer = $op->cells();
+                if ($op->count() > 0) {
+                    $lastCell = $op->cells()[$op->count() - 1];
                     $bufferStyle = $lastCell->style();
                     $bufferLink = $lastCell->link();
                 }
@@ -150,11 +150,11 @@ final class DiffOptimiser
      */
     private function canMergeWithBuffer(SetCellOp $op, ?Style $bufferStyle, ?Hyperlink $bufferLink): bool
     {
-        if (empty($op->cells)) {
+        if ($op->count() === 0) {
             return true;
         }
-        if (count($op->cells) === 1) {
-            $first = $op->cells[0];
+        if ($op->count() === 1) {
+            $first = $op->cells()[0];
             return Style::valuesEqual($first->style(), $bufferStyle)
                 && Hyperlink::valuesEqual($first->link(), $bufferLink);
         }

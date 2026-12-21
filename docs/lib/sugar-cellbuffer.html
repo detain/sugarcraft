@@ -524,6 +524,7 @@ $cell = Cell::new('d', null, $link);</code></pre>
 <thead><tr><th>Method</th><th>Summary</th></tr></thead>
 <tbody>
 <tr><td><code>__construct(public readonly int $count)</code></td><td></td></tr>
+<tr><td><code>count(): int</code></td><td>Number of characters to erase (&gt;= 1).</td></tr>
 </tbody>
 </table>
 <h4 id="api-sugarcraft-cellbuffer-diff-movecursorop"><code>MoveCursorOp</code> <small>final class</small></h4>
@@ -543,6 +544,9 @@ $cell = Cell::new('d', null, $link);</code></pre>
 <thead><tr><th>Method</th><th>Summary</th></tr></thead>
 <tbody>
 <tr><td><code>__construct(public readonly string $rune, public readonly int $count, public readonly int $width = 1)</code></td><td></td></tr>
+<tr><td><code>rune(): string</code></td><td>Rune to repeat.</td></tr>
+<tr><td><code>count(): int</code></td><td>Number of repetitions (&gt;= 1).</td></tr>
+<tr><td><code>width(): int</code></td><td>Declared span width (0 is treated as 1 downstream).</td></tr>
 </tbody>
 </table>
 <h4 id="api-sugarcraft-cellbuffer-diff-setcellop"><code>SetCellOp</code> <small>final class</small></h4>
@@ -551,6 +555,7 @@ $cell = Cell::new('d', null, $link);</code></pre>
 <thead><tr><th>Method</th><th>Summary</th></tr></thead>
 <tbody>
 <tr><td><code>__construct(public readonly array $cells)</code></td><td></td></tr>
+<tr><td><code>cells(): array</code></td><td>Cells to write, left-to-right.</td></tr>
 <tr><td><code>count(): int</code></td><td>Number of cells in this op.</td></tr>
 </tbody>
 </table>
@@ -560,6 +565,7 @@ $cell = Cell::new('d', null, $link);</code></pre>
 <thead><tr><th>Method</th><th>Summary</th></tr></thead>
 <tbody>
 <tr><td><code>__construct(public readonly ?Hyperlink $hyperlink)</code></td><td></td></tr>
+<tr><td><code>hyperlink(): ?Hyperlink</code></td><td>Link to open (null = OSC 8 close).</td></tr>
 </tbody>
 </table>
 <h4 id="api-sugarcraft-cellbuffer-diff-setstyleop"><code>SetStyleOp</code> <small>final class</small></h4>
@@ -568,6 +574,7 @@ $cell = Cell::new('d', null, $link);</code></pre>
 <thead><tr><th>Method</th><th>Summary</th></tr></thead>
 <tbody>
 <tr><td><code>__construct(public readonly ?Style $style)</code></td><td></td></tr>
+<tr><td><code>style(): ?Style</code></td><td>Pen style to transition to (null = SGR reset).</td></tr>
 </tbody>
 </table>
 <h3 id="sugarcraft-cellbuffer-support">SugarCraft\CellBuffer\Support</h3>

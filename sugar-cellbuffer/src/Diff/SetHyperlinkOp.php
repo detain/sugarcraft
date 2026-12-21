@@ -19,6 +19,14 @@ use SugarCraft\CellBuffer\Hyperlink;
 final class SetHyperlinkOp extends DiffOp
 {
     public function __construct(
+        /**
+         * @deprecated the accessors are the canonical read surface (AGENTS.md
+         * bare-accessor house law); these stay published readonly for
+         * byte-compat with hand-built op streams. Use {@see self::hyperlink()}.
+         */
         public readonly ?Hyperlink $hyperlink,
     ) {}
+
+    /** Link to open (null = OSC 8 close). */
+    public function hyperlink(): ?Hyperlink { return $this->hyperlink; }
 }

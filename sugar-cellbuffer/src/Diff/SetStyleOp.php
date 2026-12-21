@@ -20,6 +20,14 @@ use SugarCraft\CellBuffer\Style;
 final class SetStyleOp extends DiffOp
 {
     public function __construct(
+        /**
+         * @deprecated the accessors are the canonical read surface (AGENTS.md
+         * bare-accessor house law); these stay published readonly for
+         * byte-compat with hand-built op streams. Use {@see self::style()}.
+         */
         public readonly ?Style $style,
     ) {}
+
+    /** Pen style to transition to (null = SGR reset). */
+    public function style(): ?Style { return $this->style; }
 }

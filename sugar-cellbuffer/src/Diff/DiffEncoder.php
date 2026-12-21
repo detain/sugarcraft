@@ -200,7 +200,7 @@ final class DiffEncoder
     {
         $out = '';
 
-        foreach ($op->cells as $cell) {
+        foreach ($op->cells() as $cell) {
             // Emit hyperlink open/close if the link VALUE (url+id) changed.
             $cellLink = $cell->link();
             if (!Hyperlink::valuesEqual($cellLink, $this->currentLink)) {
@@ -250,46 +250,46 @@ final class DiffEncoder
      */
     private function encodeEraseRun(EraseRunOp $op): string
     {
-        if ($op->count <= 0) {
+        if ($op->count() <= 0) {
             return '';
         }
 
         // ECH erases characters in-place; the logical cursor does NOT
         // advance (the cursor stays at the start of the erased region).
-        return "\x1b[{$op->count}X";
+        return "\x1b[{$op->count()}X";
     }
 
     private function encodeRepeatRun(RepeatRunOp $op): string
     {
-        if ($op->count <= 0) {
+        if ($op->count() <= 0) {
             return '';
         }
 
         // REP repeats whatever glyph actually sits under the cursor. The
         // diff algorithm guarantees a SetCellOp is emitted before any
         // RepeatRunOp in the same diff, so $this->lastRune already matches
-        // $op->rune when REP is encountered. If a hand-built op stream
+        // $op->rune() when REP is encountered. If a hand-built op stream
         // violates that invariant, this fallback only RELABELS lastRune for
-        // downstream cursor bookkeeping — it does NOT write $op->rune, so
+        // downstream cursor bookkeeping — it does NOT write $op->rune(), so
         // the terminal would still repeat the preceding glyph. Defensive
         // only; correct diff output never reaches this branch.
-        if ($op->rune !== $this->lastRune) {
-            $this->lastRune = $op->rune;
+        if ($op->rune() !== $this->lastRune) {
+            $this->lastRune = $op->rune();
         }
 
-        $this->cursorCol += $op->count * ($op->width > 0 ? $op->width : 1);
+        $this->cursorCol += $op->count() * ($op->width() > 0 ? $op->width() : 1);
 
         // Chafa gates REP on byte arithmetic too, and never
         // emits it unconditionally. Below the break-even the run is written
         // as literal repeats — same cells, same cursor advance, no escape.
-        // The literal arm also happens to paint $op->rune rather than the
+        // The literal arm also happens to paint $op->rune() rather than the
         // stale preceding glyph, so on the (defensive, never-reached-by-real-
         // diffs) rune-mismatch shape it is strictly MORE faithful than REP.
-        if (!RepeatGate::worth($op->count, strlen($op->rune))) {
-            return str_repeat($op->rune, $op->count);
+        if (!RepeatGate::worth($op->count(), strlen($op->rune()))) {
+            return str_repeat($op->rune(), $op->count());
         }
 
-        return "\x1b[{$op->count}b";
+        return "\x1b[{$op->count()}b";
     }
 
     private function encodeSetStyle(SetStyleOp $op): string
@@ -299,19 +299,19 @@ final class DiffEncoder
         // are the documented consumer shape) must not ship duplicate SGR
         // bytes. The SetStyleOp docblock always promised this skip; here it
         // is actually true.
-        if (Style::valuesEqual($this->currentStyle, $op->style)) {
+        if (Style::valuesEqual($this->currentStyle, $op->style())) {
             return '';
         }
 
-        $sgr = $this->emitSgr($op->style);
-        $this->currentStyle = $op->style;
+        $sgr = $this->emitSgr($op->style());
+        $this->currentStyle = $op->style();
 
         return $sgr;
     }
 
     private function encodeSetHyperlink(SetHyperlinkOp $op): string
     {
-        if ($op->hyperlink === null) {
+        if ($op->hyperlink() === null) {
             if ($this->currentLink !== null) {
                 $this->currentLink = null;
                 return Hyperlink::CLOSE;
@@ -325,7 +325,7 @@ final class DiffEncoder
         // emits nothing. Real Buffer::diff() never produces this shape — it
         // tracks pendingLink under the same valuesEqual law — only
         // hand-built op streams (the README-documented consumer path) do.
-        if (Hyperlink::valuesEqual($this->currentLink, $op->hyperlink)) {
+        if (Hyperlink::valuesEqual($this->currentLink, $op->hyperlink())) {
             return '';
         }
 
@@ -338,9 +338,9 @@ final class DiffEncoder
             $out .= Hyperlink::CLOSE;
         }
 
-        $this->currentLink = $op->hyperlink;
+        $this->currentLink = $op->hyperlink();
 
-        return $out . $this->openHyperlink($op->hyperlink);
+        return $out . $this->openHyperlink($op->hyperlink());
     }
 
     /**

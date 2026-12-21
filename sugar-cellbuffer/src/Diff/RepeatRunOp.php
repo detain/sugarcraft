@@ -29,10 +29,20 @@ final class RepeatRunOp extends DiffOp
      *         no-op the wire has no lawful shape for).
      */
     public function __construct(
+        /**
+         * @deprecated the accessors are the canonical read surface (AGENTS.md
+         * bare-accessor house law); these stay published readonly for
+         * byte-compat with hand-built op streams. Use {@see self::rune()}.
+         */
         public readonly string $rune,
+        /** @deprecated use {@see self::count()} — canonical read surface. */
         public readonly int $count,
-        /** Declared span width to repeat at (0 treated as 1; any width>=2
-         *  masks its partner columns on replay, same span law as SetCellOp). */
+        /**
+         * Declared span width to repeat at (0 treated as 1; any width>=2
+         * masks its partner columns on replay, same span law as SetCellOp).
+         *
+         * @deprecated use {@see self::width()} — canonical read surface.
+         */
         public readonly int $width = 1,
     ) {
         if ($count < 1) {
@@ -41,4 +51,13 @@ final class RepeatRunOp extends DiffOp
             );
         }
     }
+
+    /** Rune to repeat. */
+    public function rune(): string { return $this->rune; }
+
+    /** Number of repetitions (>= 1). */
+    public function count(): int { return $this->count; }
+
+    /** Declared span width (0 is treated as 1 downstream). */
+    public function width(): int { return $this->width; }
 }

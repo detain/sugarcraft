@@ -17,7 +17,7 @@ use SugarCraft\CellBuffer\Cell;
  *
  * The constructor enforces the documented list<Cell> shape: a non-empty
  * list whose every element is a Cell. That makes an empty SetCellOp
- * unrepresentable, so the `$op->cells !== []` defensive checks in
+ * unrepresentable, so the `$op->count() > 0` defensive checks in
  * DiffOptimiser and the zero-iteration write loop in
  * Buffer::applyDiff() are unreachable-by-construction. They stay as
  * defensive only.
@@ -33,6 +33,11 @@ final class SetCellOp extends DiffOp
      *         list, or holds a non-Cell element.
      */
     public function __construct(
+        /**
+         * @deprecated the accessors are the canonical read surface (AGENTS.md
+         * bare-accessor house law); these stay published readonly for
+         * byte-compat with hand-built op streams. Use {@see self::cells()}.
+         */
         public readonly array $cells,
     ) {
         if ($cells === []) {
@@ -55,7 +60,17 @@ final class SetCellOp extends DiffOp
         }
     }
 
-    /** Number of cells in this op. */
+    /** Cells to write, left-to-right. */
+    public function cells(): array { return $this->cells; }
+
+    /**
+     * Number of cells in this op.
+     *
+     * The one `count()` in the family that is DERIVED, not a property
+     * mirror: SetCellOp stores only the cell list, so this method IS its
+     * size. Deliberate resolution of the count property-vs-method
+     * collision (see {@see DiffOp}'s read-surface contract).
+     */
     public function count(): int
     {
         return count($this->cells);

@@ -1221,12 +1221,12 @@ final class Buffer implements \JsonSerializable
                 $cursorCol = $opCol;
                 $cursorRow = $opRow;
             } elseif ($op instanceof Diff\SetStyleOp) {
-                $pendingStyle = $op->style;
+                $pendingStyle = $op->style();
             } elseif ($op instanceof Diff\SetHyperlinkOp) {
                 // Terminal-state framing: cells carry their own links, so the
                 // open/close ops need no separate accumulation here.
             } elseif ($op instanceof Diff\SetCellOp) {
-                foreach ($op->cells as $cell) {
+                foreach ($op->cells() as $cell) {
                     if ($cursorCol >= $this->width || $cursorRow >= $this->height) {
                         continue;
                     }
@@ -1282,7 +1282,7 @@ final class Buffer implements \JsonSerializable
                     continue;
                 }
                 $touchedRows[$cursorRow] = true;
-                for ($i = 0; $i < $op->count; $i++) {
+                for ($i = 0; $i < $op->count(); $i++) {
                     $c = $cursorCol + $i;
                     if ($c >= $this->width) {
                         break;
@@ -1291,12 +1291,12 @@ final class Buffer implements \JsonSerializable
                 }
             } elseif ($op instanceof Diff\RepeatRunOp) {
                 // REP: repeat the rune $count times at current cursor.
-                if ($op->count > 0 && $cursorRow < $this->height) {
+                if ($op->count() > 0 && $cursorRow < $this->height) {
                     $touchedRows[$cursorRow] = true;
-                    $rune = $op->rune;
+                    $rune = $op->rune();
                     // Width=0 treated as 1.
-                    $width = $op->width > 0 ? $op->width : 1;
-                    for ($i = 0; $i < $op->count; $i++) {
+                    $width = $op->width() > 0 ? $op->width() : 1;
+                    for ($i = 0; $i < $op->count(); $i++) {
                         $c = $cursorCol + $i * $width;
                         if ($c >= $this->width) {
                             break;
@@ -1310,7 +1310,7 @@ final class Buffer implements \JsonSerializable
                             }
                         }
                     }
-                    $cursorCol += $op->count * $width;
+                    $cursorCol += $op->count() * $width;
                 }
             } else {
                 // sugar-cellbuffer-005: an op type this chain predates must
@@ -1372,7 +1372,7 @@ final class Buffer implements \JsonSerializable
                 $cell = $this->grid[$row * $this->width + $col];
 
                 // Continuation cells (wide-char padding) are skipped.
-                if ($cell->width === 0) {
+                if ($cell->width() === 0) {
                     continue;
                 }
 

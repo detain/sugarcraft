@@ -25,6 +25,11 @@ final class EraseRunOp extends DiffOp
      *         no-op the wire has no lawful shape for).
      */
     public function __construct(
+        /**
+         * @deprecated the accessors are the canonical read surface (AGENTS.md
+         * bare-accessor house law); these stay published readonly for
+         * byte-compat with hand-built op streams. Use {@see self::count()}.
+         */
         public readonly int $count,
     ) {
         if ($count < 1) {
@@ -33,4 +38,7 @@ final class EraseRunOp extends DiffOp
             );
         }
     }
+
+    /** Number of characters to erase (>= 1). */
+    public function count(): int { return $this->count; }
 }
