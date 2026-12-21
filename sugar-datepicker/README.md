@@ -279,6 +279,17 @@ mouse-aware framework converts its click cells and hits this seam instead of
 re-deriving the grid math; which coordinates are even clickable (chrome vs
 content zone-marking) stays host-side.
 
+**Precondition: paint from the same state you route clicks through.** The
+`Model` click leg maps coordinates through `hitTest()` using the picker's
+STORED geometry, while `Model::view()` forwards its explicit
+`($width, $showWeekNumbers)` arguments straight to `DatePicker::view()`. A host
+that paints `view(25, true)` over a picker stored with the week gutter OFF
+renders a grid whose column geometry differs from what `hitTest()` assumes —
+clicks land one to four columns off, with no warning. The ordinary
+`withWidth()`/`withShowWeekNumbers()` path is safe (stored and rendered state
+agree); only the explicit-arg `view()` can desync them, so pass the same
+arguments to both, or set the state once and call `view()` argless.
+
 P2-11: `Model::update` now consumes left `MouseClickMsg` directly: terminal
 1-based SGR coordinates minus one are translated into the same 0-based view
 space `hitTest` answers (layout hosts subtract the zone origin before
@@ -355,6 +366,13 @@ belongs to the host, and the seams are:
   own ANSI stripper (sugar-core's `Ansi::strip` is the same seam the golden
   tests use), and run the optional `ColorProfile` ladder in the host framework
   — this widget prints digits and leaves the decision to the consumer.
+  Stripped output is **layout-only**: every state signal (cursor, today,
+  selected, range fill, range-edge underline, disabled faint) is an SGR
+  attribute, so once the escapes are gone a pinned-today grid is byte-identical
+  to plain text and carries zero state. A screen-reader or text-safe host must
+  announce state from the `Model` → `EventStore` `PickerEvent` stream and the
+  polling accessors (`selectedDate()`, `isSelecting()`, …), never from the
+  stripped `view()`.
 - **Monochrome at the source.** Because empty style strings are refused (see
   Styling), a colourless build re-points every setter at attribute-only
   codes, e.g.
@@ -365,13 +383,19 @@ belongs to the host, and the seams are:
   distinguishable without any colour channel.
 - **Marginal contrast.** The shipped `90` bright-black day-name and week
   styles are the lowest-contrast defaults; `37` or `97` are the suggested
-  alternates on dark themes.
-- **Which cues survive a colourless display.** The cursor's reverse block and
-  the faint attribute on disabled days do (faint composes onto the state
-  colour rather than masking it, so a dimmed today keeps BOTH cues);
-  green/cyan/yellow state colours alone do not. Where even that is not
-  enough, `withoutToday()` (see Today anchor) removes the marker outright
-  rather than faking suppression.
+  alternates on dark themes. On a light-background terminal the mirror holds:
+  the shipped bold-white `1;37` header default — and `37`/`97` state colours
+  generally — vanishes against a pale background, so prefer `30`/`1;30` for
+  the header and day names and avoid `37`/`97` for state cells there.
+- **Which cues survive a colourless display.** Three built-in attribute cues
+  survive: the cursor's reverse block, the faint attribute on disabled days
+  (faint composes onto the state colour rather than masking it, so a dimmed
+  today keeps BOTH cues), and the range-edge underline — range start/end cells
+  always receive an OR-ed underline so the endpoints stay distinguishable from
+  the magenta fill. None of these three is setter-controlled, so all three
+  survive a colourless build; green/cyan/yellow state colours alone do not.
+  Where even that is not enough, `withoutToday()` (see Today anchor) removes
+  the marker outright rather than faking suppression.
 - **Blink.** Codes `5`/`6` decode but are discouraged (see Styling); hosts
   with a reduced-motion lint should avoid them.
 
@@ -411,7 +435,7 @@ and leave the receiver unchanged (loud at integration time, state-safe at
 runtime — no throw). A TEA application never needs to call `handleKey()`: the
 `Model` maps every `KeyType` arm itself.
 
-Honest limitations — three upstream features are deliberate divergences, not
+Honest limitations — four upstream features are deliberate divergences, not
 omissions: (1) upstream's `Focus` enum, tab-cycling and per-focus arrows are
 DROPPED here (single-cursor design, so no key vocabulary exists for them);
 (2) upstream's replaceable-every-binding `key.Binding` seam is NOT ported —
@@ -422,7 +446,11 @@ input reducer and call the public picker methods (`moveCursorLeft()`,
 equivalents — every action the fixed table can take is also a public method;
 (3) there is no month-wrap on arrow keys and no typeahead year entry (arrows
 clamp at the grid edge and can rest on empty lead-in/trailing cells, where
-Enter is refused in every mode — dp-26).
+Enter is refused in every mode — dp-26); (4) upstream's `KeyMap` carried a
+`Quit` binding, dropped here because quitting is the host's duty, not the
+widget's — `Model::update()` returns a permanently-null command, and the
+"Embedding hazard" section above spells out why a widget that emitted its own
+quit would force-quit on a garbage paste.
 Home and End land on the first/last
 **selectable** day of the viewed month: the jump scans past dimmed
 min/max-violating days, and a whole month outside the window leaves the cursor
