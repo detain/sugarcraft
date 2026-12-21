@@ -53,6 +53,10 @@ final class AnsiWalk
      * that long: a styled row is a few hundred bytes even at 500 cells, so 8
      * KiB keeps two orders of magnitude of headroom while fixing the ceiling at
      * 4096 x (8 KiB key + answer). Oversized input re-splits per call.
+ *
+ * Callers are part of the bound: the highlighters ask for whole formatted rows
+ * only (-072), so a keystroke mints one key per visible row rather than one per
+ * occurrence prefix of it — see {@see self::displayShifts()}.
      */
     private const PIECE_CACHE_MAX_KEY_BYTES = 8192;
 
@@ -131,6 +135,97 @@ final class AnsiWalk
     public static function plain(string $text): string
     {
         return \implode('', self::chars($text));
+    }
+
+    /**
+     * Display-codepoint lengths of ascending formatted-codepoint prefixes.
+     *
+     * The highlighters locate their occurrences in the FORMATTED row but index
+     * matches in the display-codepoint space {@see paint()} walks, so every
+     * occurrence needs the plain-text length of the row in front of it. Asking
+     * for that as `mb_strlen(self::plain(mb_substr($text, 0, $cut)))` re-splits
+     * the prefix from byte zero and writes it through the memo under a key of
+     * its own (-072): the full row is already a memo key by the time paint()
+     * runs, so the per-prefix shape retained every overlapping slice of a line
+     * it held whole — one guaranteed-miss key per occurrence per keystroke, at
+     * the measured ~5.8KB/entry of a styled row. One walk of the full string
+     * answers every cut instead, so the memo pays one key per row.
+     *
+     * The answers are cut-for-cut identical to that per-prefix walk, including
+     * the two positions a caller cannot rule out: a cut inside an escape
+     * sequence (the truncated sequence is still sequence bytes and adds
+     * nothing) and a cut inside a multi-codepoint cluster (only the codepoints
+     * before the cut count — a codepoint prefix can never cut mid-codepoint).
+     *
+     * One exception is proved rather than assumed: on a row that is NOT valid
+     * UTF-8, `mb_substr()` repairs the offending bytes to `?` instead of
+     * cutting them, so the prefix that formula walked was never a substring of
+     * $text and the two index spaces stop agreeing (a repaired `?` even lands
+     * as the final byte of an escape sequence). Such a row only arrives from a
+     * host formatter that injected raw bytes — render ingress guards every item
+     * value — and there byte-for-byte agreement with the previous answer
+     * outranks the memo saving, so the per-cut walk is kept for it.
+     *
+     * @param string    $text The full string the cuts prefix
+     * @param list<int> $cuts Formatted-codepoint prefix lengths, ASCENDING —
+     *                        the shape mb_strpos's forward scan yields. An
+     *                        out-of-order cut restarts the walk rather than
+     *                        answering from a cursor already past it.
+     * @return list<int>      Display-codepoint lengths, one per cut, in order
+     */
+    public static function displayShifts(string $text, array $cuts): array
+    {
+        if ($cuts === []) {
+            return [];
+        }
+
+        if (!\mb_check_encoding($text, 'UTF-8')) {
+            $repaired = [];
+            foreach ($cuts as $cut) {
+                $repaired[] = \mb_strlen(
+                    self::plain(\mb_substr($text, 0, $cut, 'UTF-8')),
+                    'UTF-8'
+                );
+            }
+
+            return $repaired;
+        }
+
+        $pieces = self::pieces($text);
+        $total  = \count($pieces);
+        $at     = 0;
+        $walked = 0;   // formatted codepoints consumed before $pieces[$at]
+        $shown  = 0;   // display codepoints among them
+
+        $shifts = [];
+        foreach ($cuts as $cut) {
+            if ($cut < $walked) {
+                $at     = 0;
+                $walked = 0;
+                $shown  = 0;
+            }
+            while ($at < $total) {
+                $bytes = $pieces[$at]['text'];
+                // Single-byte pieces are one codepoint by construction; only
+                // multi-byte pieces pay the mb_strlen.
+                $cps = \strlen($bytes) === 1 ? 1 : \mb_strlen($bytes, 'UTF-8');
+                if ($walked + $cps > $cut) {
+                    break;
+                }
+                $walked += $cps;
+                if ($pieces[$at]['escape'] === false) {
+                    $shown += $cps;
+                }
+                $at++;
+            }
+            // The walk stopped inside $pieces[$at]: a truncated escape adds
+            // nothing, a truncated cluster adds the codepoints before the cut.
+            $shifts[] = $at < $total && $pieces[$at]['escape'] === false
+                ? $shown + ($cut - $walked)
+                : $shown;
+        }
+
+        return $shifts;
     }
 
     /**

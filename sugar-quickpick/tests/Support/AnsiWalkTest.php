@@ -5,7 +5,10 @@ declare(strict_types=1);
 namespace SugarCraft\QuickPick\Tests\Support;
 
 use PHPUnit\Framework\TestCase;
+use SugarCraft\QuickPick\FilteredItem;
+use SugarCraft\QuickPick\QuickPick;
 use SugarCraft\QuickPick\Support\AnsiWalk;
+use SugarCraft\QuickPick\Support\UntrustedText;
 
 /**
  * Pins for the escape-aware walker that backs the highlighters.
@@ -256,5 +259,184 @@ final class AnsiWalkTest extends TestCase
         $body = \substr($painted, 5, -4);
         self::assertSame($family, $body, 'the cluster body must be untouched bytes');
         self::assertStringNotContainsString("\x1b", $body, 'no escape byte may sit inside a cluster');
+    }
+
+    private static function displayNumber(QuickPick $h, FilteredItem $item): int
+    {
+        $method = new \ReflectionMethod(QuickPick::class, 'displayNumber');
+        $method->setAccessible(true);
+
+        return $method->invoke($h, $item);
+    }
+
+    /**
+     * The per-prefix walk the highlighters used to run: plain-text length of a
+     * formatted-codepoint prefix, re-split from byte zero every time. Kept here
+     * as the ORACLE displayShifts() must agree with cut for cut (-072).
+     */
+    private static function prefixShift(string $text, int $cut): int
+    {
+        return \mb_strlen(AnsiWalk::plain(\mb_substr($text, 0, $cut, 'UTF-8')), 'UTF-8');
+    }
+
+    public function testDisplayShiftsAgreesWithThePerPrefixWalkCutForCut(): void
+    {
+        // Rows a host formatter can actually produce: SGR runs, an OSC-8
+        // hyperlink whose URI must never count as display text, combining
+        // marks, a ZWJ family, a flag pair, and wide codepoints.
+        $rows = [
+            'banana',
+            "\x1b[1m" . 'banana' . "\x1b[0m",
+            "\x1b[38;5;214mab\x1b[32mcd\x1b[0mef",
+            "\x1b]8;;https://example.invalid\x07label\x1b]8;;\x07",
+            "e\u{0301}clair",
+            "\u{1F468}\u{200D}\u{1F469}\u{200D}\u{1F467}x",
+            "\u{1F1FA}\u{1F1F8}日\x1b[1my",
+            'a' . "\x1b" . 'b',
+            'plain ' . "\x1b[10C" . 'cursor',
+            '',
+        ];
+
+        foreach ($rows as $row) {
+            $cuts = [];
+            for ($i = 0, $n = \mb_strlen($row, 'UTF-8'); $i <= $n; $i++) {
+                $cuts[] = $i;
+            }
+
+            self::assertSame(
+                \array_map(fn (int $cut): int => self::prefixShift($row, $cut), $cuts),
+                AnsiWalk::displayShifts($row, $cuts),
+                'every prefix of ' . \substr(bin2hex($row), 0, 32) . ' must answer the same shift as the per-prefix walk',
+            );
+        }
+    }
+
+    public function testDisplayShiftsAnswersCutsInsideEscapesAndClusters(): void
+    {
+        // Pieces: ESC[1m (4 formatted codepoints), 'a', 'b', ESC[33m (5), 'c',
+        // ESC[0m (4) — 16 formatted codepoints carrying 3 display ones. The
+        // shift may only ever advance on a, b and c.
+        $row = "\x1b[1mab\x1b[33mc\x1b[0m";
+        $all = \range(0, 16);
+
+        self::assertSame(
+            \array_map(fn (int $cut): int => self::prefixShift($row, $cut), $all),
+            AnsiWalk::displayShifts($row, $all),
+            'a cut inside an escape sequence adds nothing to the shift',
+        );
+        // The same facts read off the shape, not off the oracle: nothing before
+        // the first display piece, one per display codepoint after it, and
+        // every cut inside ESC[33m (formatted codepoints 6..11) answers 2.
+        self::assertSame([0, 0, 0, 0, 0], AnsiWalk::displayShifts($row, [0, 1, 2, 3, 4]), 'nothing is displayed before the first display piece');
+        self::assertSame([1, 2], AnsiWalk::displayShifts($row, [5, 6]), 'each display codepoint advances the shift once');
+        self::assertSame([2, 2, 2, 2, 2, 2], AnsiWalk::displayShifts($row, [6, 7, 8, 9, 10, 11]), 'every cut inside ESC[33m answers 2');
+        self::assertSame([2, 3, 3, 3, 3, 3], AnsiWalk::displayShifts($row, [11, 12, 13, 14, 15, 16]), 'a cut mid-cluster-less ESC[0m tail adds nothing');
+
+        // "e" + combining acute is ONE cluster of two codepoints: a cut after
+        // the base counts the base alone, a cut after the mark counts both.
+        $comb = "e\u{0301}x";
+        self::assertSame([0, 1, 2, 3], AnsiWalk::displayShifts($comb, [0, 1, 2, 3]));
+
+        // A single cut must answer exactly as it does inside a batch.
+        self::assertSame([1, 3], [AnsiWalk::displayShifts($row, [5])[0], AnsiWalk::displayShifts($row, [13])[0]]);
+        self::assertSame(AnsiWalk::displayShifts($row, [5, 13]), [1, 3]);
+
+        // Ascending cuts share one walk; an out-of-order cut restarts it
+        // instead of answering from a cursor already past it.
+        self::assertSame([1, 0, 0], AnsiWalk::displayShifts($row, [5, 0, 3]), 'a rewind must not leak the later cursor');
+
+        // No cuts, no walk — and no memo key minted for it.
+        self::assertSame([], AnsiWalk::displayShifts($row, []));
+    }
+
+    public function testDisplayShiftsKeepsThePerCutWalkForInvalidUtf8(): void
+    {
+        // mb_substr() REPAIRS an invalid byte to `?` rather than cutting it, so
+        // the prefix the old formula walked was never a substring of $text and
+        // the two index spaces disagree. The walker answers the old formula
+        // byte for byte on such a row instead of guessing.
+        $rows = [
+            "\x1b[1m\xC3\xA9\x1b[0mab",
+            "a\xA9b\xC3c",
+            "\xE2\x80\x1b[1mx",
+            'flag' . "\u{1F1FA}" . 'tail',   // a lone regional indicator is valid; keep one invalid tail
+            "bad\xC3",
+        ];
+
+        foreach ($rows as $row) {
+            if (\mb_check_encoding($row, 'UTF-8')) {
+                continue;   // the pin is about the invalid arm only
+            }
+            $cuts = [];
+            for ($i = 0, $n = \mb_strlen($row, 'UTF-8'); $i <= $n; $i++) {
+                $cuts[] = $i;
+            }
+
+            self::assertSame(
+                \array_map(fn (int $cut): int => self::prefixShift($row, $cut), $cuts),
+                AnsiWalk::displayShifts($row, $cuts),
+                'an invalid row must keep the per-cut answer: ' . \substr(bin2hex($row), 0, 32),
+            );
+        }
+    }
+
+    public function testStyledFrameMintsOnePieceKeyPerVisibleRow(): void
+    {
+        // -072 reflection pin: the highlighters locate occurrences in the
+        // formatted row, so the per-occurrence prefix walk used to write one
+        // guaranteed-miss memo key per occurrence of every visible row per
+        // keystroke — overlapping slices of a line the same frame already
+        // holds whole. One walk per row now: the memo grows by exactly the
+        // visible band, and every key it gained is a FULL formatted row.
+        $salt = \bin2hex(\random_bytes(8));
+        $items = [];
+        for ($i = 0; $i < 40; $i++) {
+            $items[] = new FilteredItem($i, "banana-{$salt}-clone-{$i}");
+        }
+        // Two value embeddings per row: the old shape minted 2 prefix keys on
+        // top of the row key, so the count is the mutation pin.
+        $formatter = static fn (string $v, bool $sel, ?int $n): string =>
+            "\x1b[1m" . $v . "\x1b[32m" . $v . "\x1b[0m" . ($sel ? '>' : ' ');
+
+        $h = QuickPick::new($items)
+            ->withItemFormatter($formatter)
+            ->withMatchStyle("\x1b[33m")
+            ->withWindowWidth(100)
+            ->show();
+        foreach (['b', 'a', 'n'] as $cp) {
+            $h = $h->type($cp);
+        }
+
+        $visible = $h->visibleRows();
+        self::assertGreaterThan(0, $visible, 'the pin needs a painted band');
+
+        $before = self::pieceCache();
+        $h->view(\implode("\n", \array_fill(0, 40, \str_repeat(' ', 100))));
+        $after = self::pieceCache();
+
+        $gained = \array_diff_key($after, $before);
+        self::assertCount(
+            $visible,
+            $gained,
+            'a styled keystroke frame grows the memo by one entry per visible row',
+        );
+
+        $top = $h->windowTop();
+        $rows = [];
+        for ($i = $top; $i < $top + $visible; $i++) {
+            $item = $items[$i];
+            $guarded = UntrustedText::guard($item->value());
+            // The painter's own row string, rebuilt with the private ordinal
+            // accessor so the key set below is the frame's, not an approximation.
+            $rows[$formatter($guarded, $i === $h->cursor(), self::displayNumber($h, $item))] = true;
+        }
+        foreach ($gained as $key => $pieces) {
+            self::assertArrayHasKey(
+                $key,
+                $rows,
+                'every memo key a frame mints is a full formatted row, never an occurrence prefix',
+            );
+            self::assertSame(AnsiWalk::pieces($key), $pieces);
+        }
     }
 }

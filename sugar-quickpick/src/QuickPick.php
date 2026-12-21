@@ -2376,14 +2376,46 @@ final class QuickPick
         $foldedFilter = \mb_strtolower($filter, 'UTF-8');
         $needleLen    = \mb_strlen($foldedFilter, 'UTF-8');
         $valueLen     = \mb_strlen($value, 'UTF-8');
-        $matched      = [];
 
-        $search = 0;
-        while (($occurrence = \mb_strpos($formatted, $value, $search, 'UTF-8')) !== false) {
-            $shift = \mb_strlen(
-                AnsiWalk::plain(\mb_substr($formatted, 0, $occurrence, 'UTF-8')),
-                'UTF-8'
-            );
+        // An empty value carries no cell to emphasise — and a zero-length
+        // needle is not a scan `mb_strpos()` can be walked with: it answers
+        // its own offset, even AT the end of the haystack, so the occurrence
+        // list below would grow without bound. The ranked path refuses the
+        // same shape with its `raw === ''` guard; the substring path inherits
+        // it here. (The pre-fix code spun on this input too — it never
+        // reached an answer to emit.)
+        if ($value === '') {
+            return $formatted;
+        }
+
+        // -072: collect the occurrences first, then take every one of their
+        // display shifts from a single walk of the full row. The per-occurrence
+        // `plain(mb_substr($formatted, 0, $occurrence))` this replaces was a
+        // guaranteed memo miss by construction — a distinct prefix key for each
+        // occurrence of a line that paint() keys whole in the same frame.
+        $occurrences = [];
+        $search      = 0;
+        $rowLen      = \mb_strlen($formatted, 'UTF-8');
+        while ($search < $rowLen
+            && ($occurrence = \mb_strpos($formatted, $value, $search, 'UTF-8')) !== false) {
+            $occurrences[] = $occurrence;
+            // Monotonic advance: on a valid-UTF-8 row `occurrence >= search`
+            // and $valueLen >= 1, so this is `occurrence + $valueLen` — the
+            // previous step, byte for byte — and it never passes $rowLen,
+            // which is where mb_strpos() would start throwing. The `max()`
+            // only bites where the row is NOT valid UTF-8: there mb_strpos()
+            // answers a position behind the offset it was given and the plain
+            // sum stops moving. Collecting occurrences before walking them
+            // would turn that pre-existing stall into unbounded growth.
+            $search = \max($occurrence + $valueLen, $search + 1);
+        }
+
+        if ($occurrences === []) {
+            return $formatted;
+        }
+
+        $matched = [];
+        foreach (AnsiWalk::displayShifts($formatted, $occurrences) as $shift) {
             for ($pos = \mb_strpos($foldedValue, $foldedFilter, 0, 'UTF-8');
                  $pos !== false;
                  $pos = \mb_strpos($foldedValue, $foldedFilter, $pos + $needleLen, 'UTF-8')) {
@@ -2393,7 +2425,6 @@ final class QuickPick
                     $matched[$shift + $pos + $j] = true;
                 }
             }
-            $search = $occurrence + $valueLen;
         }
 
         return $matched === [] ? $formatted : AnsiWalk::paint($formatted, $matched, $this->matchStyle);
@@ -2425,21 +2456,32 @@ final class QuickPick
 
         $indices = $this->rankedHits[$item];
         $rawLen  = \mb_strlen($raw, 'UTF-8');
-        $matched = [];
 
         // Non-overlapping forward scan over the occurrences of the raw
         // value, exactly the substring path's walk (008); the empty-value
         // guard above keeps mb_strpos's zero-length-needle 0 from spinning.
-        $search = 0;
-        while (($occurrence = \mb_strpos($formatted, $raw, $search, 'UTF-8')) !== false) {
-            $shift = \mb_strlen(
-                AnsiWalk::plain(\mb_substr($formatted, 0, $occurrence, 'UTF-8')),
-                'UTF-8'
-            );
+        // -072: same one-walk shape as the substring path — the occurrences
+        // are collected, then their shifts come from a single pass over the
+        // row instead of one re-split prefix per occurrence.
+        $occurrences = [];
+        $search      = 0;
+        $rowLen      = \mb_strlen($formatted, 'UTF-8');
+        while ($search < $rowLen
+            && ($occurrence = \mb_strpos($formatted, $raw, $search, 'UTF-8')) !== false) {
+            $occurrences[] = $occurrence;
+            // Same monotonic advance as the substring path (-072).
+            $search = \max($occurrence + $rawLen, $search + 1);
+        }
+
+        if ($occurrences === []) {
+            return $formatted;
+        }
+
+        $matched = [];
+        foreach (AnsiWalk::displayShifts($formatted, $occurrences) as $shift) {
             foreach ($indices as $index) {
                 $matched[$shift + $index] = true;
             }
-            $search = $occurrence + $rawLen;
         }
 
         return $matched === [] ? $formatted : AnsiWalk::paint($formatted, $matched, $this->matchStyle);
