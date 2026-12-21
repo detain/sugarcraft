@@ -70,7 +70,11 @@ use SugarCraft\Mouse\Zones\MsgZoneInBounds;
  * available space and scroll marks (`…` by default, see
  * {@see withScrollMarks()}) are shown on the overflow side(s) to indicate
  * hidden tabs; each mark is joined with a divider unless
- * {@see withScrollMarks()} turns that separator off. `width 0` means NO
+ * {@see withScrollMarks()} turns that separator off. When the bar is too
+ * narrow to draw its first window tab whole, it draws the scroll marks
+ * alone — no clipped tab, no tab spans — by default;
+ * {@see withWidthPolicy()} (or {@see withClipActiveAtNarrowWidth()}) opts
+ * back into the clipped-tab frame. `width 0` means NO
  * clip — the whole bar renders (W-35 dimension law; `::new()` defaults to
  * 0 like {@see Table}, whose default is 0 = auto). {@see withScrollWindow()}
  * picks how the window follows the active tab.
@@ -143,6 +147,7 @@ final class Tabs implements Model
         public readonly bool $separatorAfterLeft = true,
         public readonly ScrollWindow $scrollWindow = ScrollWindow::Offset,
         public readonly bool $separatorBeforeRight = true,
+        public readonly TabWidthPolicy $widthPolicy = TabWidthPolicy::MarksWhenClipped,
     ) {
         $labelCount = count($labels);
         if ($active < 0 || ($labelCount > 0 && $active >= $labelCount)) {
@@ -204,6 +209,41 @@ final class Tabs implements Model
     {
         $bar = self::new($labels, $width);
         return $zones instanceof Manager ? $bar->withZoneManager($zones) : $bar->withMark($zones);
+    }
+
+    /**
+     * The shell-strip preset (sugar-widgets-008): the frame the candy-code
+     * session, settings and media-form strips each configured by hand — a
+     * bare `│` divider, ` label ` cells, `‹`/`›` scroll marks joined to the
+     * tabs, and the first window that keeps the active tab. Pair it with
+     * {@see TabSpan::hitSpans()} for a host that records the painted tabs
+     * as column zones. Byte-identical to the hand-written chain it
+     * replaces; the default {@see TabWidthPolicy::MarksWhenClipped} is this
+     * preset's own narrow-width rule, so no consumer guard is needed.
+     *
+     * The bar starts blurred and key-inert like every bar: the host owns
+     * the keys.
+     *
+     * @param list<string> $labels Tab labels in display order.
+     */
+    public static function strip(
+        array $labels,
+        int $width,
+        int $active,
+        Style $dividerStyle,
+        Style $activeStyle,
+        Style $inactiveStyle,
+        ?Style $markStyle = null,
+    ): self {
+        return self::new($labels, $width)
+            ->withDivider('│')
+            ->withDividerStyle($dividerStyle)
+            ->withActiveStyle($activeStyle)
+            ->withInactiveStyle($inactiveStyle)
+            ->withLabelPadding(1, 1)
+            ->withScrollMarks('‹', '›', $markStyle, separatorAfterLeft: false, separatorBeforeRight: false)
+            ->withScrollWindow(ScrollWindow::FirstKeepingActive)
+            ->withActive($active);
     }
 
     /**
@@ -293,7 +333,7 @@ final class Tabs implements Model
             return $this->viewPlaceholder();
         }
 
-        $parts = $this->windowParts();
+        $parts = $this->narrowParts();
 
         if (!$this->marksZones()) {
             $line = $this->joinParts(
@@ -333,7 +373,10 @@ final class Tabs implements Model
      *
      * Columns are relative to the bar's first cell. Tabs scrolled out of
      * the window are absent; a tab the width clips reports only its
-     * visible cells. An empty bar has no spans.
+     * visible cells. Under the default
+     * {@see TabWidthPolicy::MarksWhenClipped} policy a bar too narrow for
+     * its first window tab draws the marks alone and reports no spans. An
+     * empty bar has no spans.
      *
      * @return list<TabSpan>
      */
@@ -343,7 +386,7 @@ final class Tabs implements Model
             return [];
         }
 
-        $parts = $this->windowParts();
+        $parts = $this->narrowParts();
         $dividerWidth = Width::string($this->divider);
         $bound = $this->width > 0 && $this->plainWidth($parts) > $this->width
             ? $this->clipBudget()
@@ -491,6 +534,65 @@ final class Tabs implements Model
             $parts[] = [$this->tabPieces($i), $i];
         }
         if ($rightEllipsis) {
+            $parts[] = [[[$this->rightMark, $this->markStyle, false]], null];
+        }
+        return $parts;
+    }
+
+    /**
+     * The parts view() draws and {@see spans()} prices: the scroll window,
+     * replaced by the marks-alone frame when the default
+     * {@see TabWidthPolicy::MarksWhenClipped} meets a first tab too wide
+     * for the bar (sugar-widgets-009). An empty marks frame — a lone
+     * oversized tab with nothing scrolled away — stays clipped: an empty
+     * bar is worse than a clipped one. The draw and the hit-test ask here,
+     * so a marks-alone frame never leaves a clipped tab claiming cells.
+     *
+     * @return list<array{0:list<array{0:string, 1:?Style, 2:bool}>, 1:?int}>
+     */
+    private function narrowParts(): array
+    {
+        $parts = $this->windowParts();
+        if ($this->widthPolicy === TabWidthPolicy::MarksWhenClipped && $this->firstTabOverflows()) {
+            return $this->marksOnlyParts() ?: $parts;
+        }
+        return $parts;
+    }
+
+    /**
+     * Whether the first tab of the current window cannot be drawn whole in
+     * the bar: the cells it has are the bar minus the left mark's lead
+     * (the divider it joins with), minus the right mark the clip reserves
+     * when tabs hide to the right — the same bound
+     * {@see computeScrollEnd()} prices, so the window and this rule can
+     * never disagree about what "whole" means.
+     */
+    private function firstTabOverflows(): bool
+    {
+        if ($this->width <= 0 || $this->labels === []) {
+            return false;
+        }
+        $count = count($this->labels);
+        $start = min($this->scrollOffset, $count - 1);
+        $bound = ($start < $count - 1 ? $this->clipBudget() : $this->width)
+            - ($this->rendersLeftEllipsis() ? $this->leftLeadWidth() : 0);
+        return $this->tabWidth($start) > $bound;
+    }
+
+    /**
+     * The parts of the marks-alone frame: each scroll mark whose side has
+     * hidden tabs, joined by the bar's own separator rules. Empty when the
+     * overflow has nowhere to scroll.
+     *
+     * @return list<array{0:list<array{0:string, 1:?Style, 2:bool}>, 1:?int}>
+     */
+    private function marksOnlyParts(): array
+    {
+        $parts = [];
+        if ($this->rendersLeftEllipsis()) {
+            $parts[] = [[[$this->leftMark, $this->markStyle, false]], null];
+        }
+        if ($this->scrollEnd < count($this->labels) - 1) {
             $parts[] = [[[$this->rightMark, $this->markStyle, false]], null];
         }
         return $parts;
@@ -1098,6 +1200,29 @@ final class Tabs implements Model
     }
 
     /**
+     * Choose how a width-bounded bar answers a width too narrow to draw
+     * its first window tab whole. The default
+     * {@see TabWidthPolicy::MarksWhenClipped} draws the scroll marks alone
+     * (the rule every observed consumer pre-computed by hand,
+     * sugar-widgets-009); {@see TabWidthPolicy::ClipActive} restores the
+     * historical frame that clips the tab to the bar.
+     */
+    public function withWidthPolicy(TabWidthPolicy $policy): self
+    {
+        return $this->mutate(widthPolicy: $policy);
+    }
+
+    /**
+     * Opt back into the historical narrow-width frame (the active tab
+     * drawn clipped) instead of the default marks-alone frame — the door
+     * for a host that wants the pre-009 bytes.
+     */
+    public function withClipActiveAtNarrowWidth(bool $clip = true): self
+    {
+        return $this->withWidthPolicy($clip ? TabWidthPolicy::ClipActive : TabWidthPolicy::MarksWhenClipped);
+    }
+
+    /**
      * Manually set the scroll offset (first visible tab index), clamped to
      * the tab list. Auto-scroll that keeps the active tab visible is driven
      * internally by {@see update()} — this setter pins an explicit offset.
@@ -1443,6 +1568,7 @@ final class Tabs implements Model
         ?bool $separatorAfterLeft = null,
         ?ScrollWindow $scrollWindow = null,
         ?bool $separatorBeforeRight = null,
+        ?TabWidthPolicy $widthPolicy = null,
     ): self {
         return new self(
             active: $active ?? $this->active,
@@ -1475,6 +1601,7 @@ final class Tabs implements Model
             separatorAfterLeft: $separatorAfterLeft ?? $this->separatorAfterLeft,
             scrollWindow: $scrollWindow ?? $this->scrollWindow,
             separatorBeforeRight: $separatorBeforeRight ?? $this->separatorBeforeRight,
+            widthPolicy: $widthPolicy ?? $this->widthPolicy,
         );
     }
 

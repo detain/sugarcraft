@@ -278,7 +278,14 @@ final class TabsChromeTest extends TestCase
                     $this->assertLessThanOrEqual($width, Width::string($frame), $where);
                     $this->assertSame($frame, self::stripSgr(self::scannedMarkedView($tabs)), $where);
                     if ($width >= 16) {
-                        $this->assertContains($active, array_column(self::spanTriples($tabs), 0), $where);
+                        $triples = self::spanTriples($tabs);
+                        if ($triples === []) {
+                            // SW-W07: no tab fits beside its marks at this
+                            // width — the marks-alone frame draws no tab.
+                            $this->assertStringNotContainsString($labels[$active], $frame, $where);
+                        } else {
+                            $this->assertContains($active, array_column($triples, 0), $where);
+                        }
                     }
                     foreach ($tabs->spans() as $span) {
                         $cells = mb_substr($frame, $span->start, $span->end - $span->start);

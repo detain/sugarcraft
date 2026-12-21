@@ -19,7 +19,10 @@ use SugarCraft\Widgets\Tabs\Tabs;
  * divider cannot move a frame that does not ask for it; with the option
  * off the draw, spans(), the marked clip and the scroll window all leave
  * that divider out, and a clipped line keeps no empty SGR pairs before
- * the mark.
+ * the mark. SW-W07 moved the whole-line clip behind the
+ * {@see \SugarCraft\Widgets\Tabs\TabWidthPolicy::ClipActive} opt-out:
+ * the clip-path pins here now carry that setter, and the default narrow
+ * frames (marks alone) are pinned next to them.
  */
 final class TabsRightSeparatorTest extends TestCase
 {
@@ -29,9 +32,12 @@ final class TabsRightSeparatorTest extends TestCase
 
     /**
      * sha256 of {@see sweep()} over {@see defaultConfigs()}, recorded on the
-     * frames before the right-mark separator option existed.
+     * frames before the right-mark separator option existed and
+     * re-recorded for the SW-W07 marks-alone narrow default: the separator
+     * option is still byte-unchanged on every frame that fits, and the
+     * narrow frames now draw the scroll marks alone.
      */
-    private const DEFAULT_SWEEP_SHA256 = '7a83d9050a39d0dd2ce4aaebc9501c096e3e6a2a2867991059a4ad099835f01f';
+    private const DEFAULT_SWEEP_SHA256 = '928d616c4eb635d6d9a4bc9da459e3b4e3824aaeb365053bffc3509bad50d9c6';
 
     /** The frame a Manager-marked copy of `$tabs` draws, its zone markup scanned away. */
     private static function scannedMarkedView(Tabs $tabs): string
@@ -128,10 +134,33 @@ final class TabsRightSeparatorTest extends TestCase
             ->withInactiveStyle(Style::new()->italic())
             ->withScrollMarks('‹', '›', Style::new()->bold());
 
+        // Frames whose first window tab fits are untouched by SW-W07.
         $this->assertSame("… │ \e[1m Profile \e[0m…", Tabs::new(self::LABELS, 14)->withActive(1)->view());
         $this->assertSame("\e[1m Home \e[0m │…", Tabs::new(self::LABELS, 9)->view());
-        $this->assertSame("\e[1m Hom\e[0m…", Tabs::new(self::LABELS, 5)->view());
-        // The default clip keeps the cut parts' empty SGR pairs.
+        // SW-W07 default: a bar too narrow for its first window tab draws
+        // the marks alone — no clipped tab, no spans.
+        $this->assertSame('…', Tabs::new(self::LABELS, 5)->view());
+        $this->assertSame([], Tabs::new(self::LABELS, 5)->spans());
+        $this->assertSame("\e[1m›\e[0m", $styled(5)->view());
+        $this->assertSame(
+            "\e[1m‹\e[0m\e[3m │ \e[0m\e[1m›\e[0m",
+            $styled(7)->withActive(1)->view(),
+        );
+    }
+
+    public function testClipActiveOptOutRestoresTheOldClippedFrames(): void
+    {
+        $styled = static fn(int $width): Tabs => Tabs::new(self::LABELS, $width)
+            ->withInactiveStyle(Style::new()->italic())
+            ->withScrollMarks('‹', '›', Style::new()->bold())
+            ->withClipActiveAtNarrowWidth();
+
+        // The pre-SW-W07 bytes, verbatim: the opt-out is a door back, not a
+        // re-interpretation.
+        $this->assertSame(
+            "\e[1m Hom\e[0m…",
+            Tabs::new(self::LABELS, 5)->withClipActiveAtNarrowWidth()->view(),
+        );
         $this->assertSame(
             "\e[1m Hom\e[0m\e[3m\e[0m\e[1m\e[0m\e[1m›\e[0m",
             $styled(5)->view(),
@@ -140,6 +169,7 @@ final class TabsRightSeparatorTest extends TestCase
             "\e[1m‹\e[0m\e[3m │ \e[0m\e[1m P\e[0m\e[3m\e[0m\e[1m\e[0m\e[1m›\e[0m",
             $styled(7)->withActive(1)->view(),
         );
+        $this->assertSame([[0, 0, 4]], self::spanTriples(Tabs::new(self::LABELS, 5)->withClipActiveAtNarrowWidth()));
     }
 
     public function testDefaultSweepIsPinned(): void
@@ -267,9 +297,11 @@ final class TabsRightSeparatorTest extends TestCase
 
     public function testClippedJoinedLineDropsTheEmptySgrPairs(): void
     {
+        // The clip path SW-W07 moved behind the ClipActive opt-out.
         $styled = static fn(int $width): Tabs => Tabs::new(self::LABELS, $width)
             ->withInactiveStyle(Style::new()->italic())
-            ->withScrollMarks('‹', '›', Style::new()->bold(), true, false);
+            ->withScrollMarks('‹', '›', Style::new()->bold(), true, false)
+            ->withClipActiveAtNarrowWidth();
 
         $this->assertSame("\e[1m Hom\e[0m\e[1m›\e[0m", $styled(5)->view());
         $this->assertSame(
@@ -278,8 +310,22 @@ final class TabsRightSeparatorTest extends TestCase
         );
         $this->assertSame(
             "\e[1m Hom\e[0m…",
-            Tabs::new(self::LABELS, 5)->withScrollMarks('…', '…', null, true, false)->view(),
+            Tabs::new(self::LABELS, 5)
+                ->withScrollMarks('…', '…', null, true, false)
+                ->withClipActiveAtNarrowWidth()
+                ->view(),
         );
+    }
+
+    public function testJoinedNarrowDefaultDrawsMarksAlone(): void
+    {
+        $styled = static fn(int $width): Tabs => Tabs::new(self::LABELS, $width)
+            ->withInactiveStyle(Style::new()->italic())
+            ->withScrollMarks('‹', '›', Style::new()->bold(), true, false);
+
+        $this->assertSame("\e[1m›\e[0m", $styled(5)->view());
+        $this->assertSame("\e[1m‹\e[0m\e[1m›\e[0m", $styled(7)->withActive(1)->view());
+        $this->assertSame([], $styled(7)->withActive(1)->spans());
     }
 
     public function testClippedJoinedLineDropsAClippedBadgePair(): void
@@ -288,7 +334,8 @@ final class TabsRightSeparatorTest extends TestCase
             ->withBadge(0, '3')
             ->withBadgeStyle(Style::new()->underline())
             ->withClosable()
-            ->withScrollMarks('‹', '›', Style::new()->bold(), true, false);
+            ->withScrollMarks('‹', '›', Style::new()->bold(), true, false)
+            ->withClipActiveAtNarrowWidth();
 
         $this->assertSame("\e[1m Hom\e[0m\e[1m›\e[0m", $tabs->view());
         $this->assertSame($tabs->view(), self::scannedMarkedView($tabs));
@@ -310,13 +357,23 @@ final class TabsRightSeparatorTest extends TestCase
         }
     }
 
-    public function testTheDefaultClipStillKeepsItsEmptySgrPairs(): void
+    public function testTheClipActiveOptOutStillKeepsItsEmptySgrPairs(): void
+    {
+        $tabs = Tabs::new(self::LABELS, 5)
+            ->withInactiveStyle(Style::new()->italic())
+            ->withScrollMarks('‹', '›', Style::new()->bold(), true, true)
+            ->withClipActiveAtNarrowWidth();
+
+        $this->assertTrue(self::hasEmptySgrPair($tabs->view()));
+    }
+
+    public function testTheNarrowDefaultFrameHasNoEmptySgrPairs(): void
     {
         $tabs = Tabs::new(self::LABELS, 5)
             ->withInactiveStyle(Style::new()->italic())
             ->withScrollMarks('‹', '›', Style::new()->bold(), true, true);
 
-        $this->assertTrue(self::hasEmptySgrPair($tabs->view()));
+        $this->assertFalse(self::hasEmptySgrPair($tabs->view()));
     }
 
     // ── (d) guards, immutability and behavior ────────────────────────────────

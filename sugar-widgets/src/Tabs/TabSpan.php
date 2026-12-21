@@ -44,4 +44,18 @@ final class TabSpan
     {
         return $this->closeStart !== null && $col >= $this->closeStart && $col < $this->end;
     }
+
+    /**
+     * The column hit-test triples `[$start, $end, $index]` a host records
+     * as zones (sugar-widgets-008): the `array_map` the candy-code strips
+     * each repeated by hand, kept once in-lib. Order is the host's zone
+     * geometry (start, end-exclusive), not this class's field order.
+     *
+     * @param list<TabSpan> $spans
+     * @return list<array{0: int, 1: int, 2: int}>
+     */
+    public static function hitSpans(array $spans): array
+    {
+        return array_map(static fn(self $span): array => [$span->start, $span->end, $span->index], $spans);
+    }
 }

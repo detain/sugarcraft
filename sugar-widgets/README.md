@@ -378,6 +378,17 @@ wrap/clamp modes, scrollable overflow.
   - `withScrollWindow(ScrollWindow::FirstKeepingActive)` scans from the first
     tab and shows the first run of tabs that keeps the active tab in view,
     instead of the default `ScrollWindow::Offset` sliding window.
+  - `withWidthPolicy(TabWidthPolicy::ClipActive)` opts back into the historical
+    narrow-width frame. By default (`TabWidthPolicy::MarksWhenClipped`) a bar too
+    narrow to draw its first window tab whole draws the scroll marks alone — no
+    clipped tab, and `spans()` reports none; `withClipActiveAtNarrowWidth()` is
+    the one-bool spelling of the same door.
+- `Tabs::strip($labels, $width, $active, $dividerStyle, $activeStyle,
+  $inactiveStyle, $markStyle = null)` is the shell-strip preset: bare `│`
+  divider, ` label ` cells, `‹`/`›` marks joined to the tabs, and
+  `ScrollWindow::FirstKeepingActive` — the eight-setter chain candy-code's
+  session, settings and media-form strips each copied. `TabSpan::hitSpans($spans)`
+  returns the `[$start, $end, $index]` triples those hosts mapped by hand.
 
 #### `Window\Window`
 
