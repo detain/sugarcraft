@@ -18,10 +18,14 @@ use SugarCraft\Style\Style;
  * tree of {@see Node}s with expand / collapse and a viewport-aware
  * scroll window.
  *
- * Mirrors the long-requested upstream charmbracelet/bubbles `Tree`
- * (issue 233 (https://github.com/charmbracelet/bubbles/issues/233)). The static (non-interactive) tree renderer stays at
- * `\SugarCraft\Style\Tree\Tree`; this component is the
- * Bubble-Tea-shaped Model wrapper.
+ * Mirrors charmbracelet/bubbles `tree.Model` — the upstream tree package
+ * that landed in the v2 line (absent at v0.21.1 and v1.0.1) and answers the
+ * long-open ask for a tree model, issue 233
+ * (https://github.com/charmbracelet/bubbles/issues/233). Ours takes a list
+ * of roots where upstream wraps one root with an embedded `viewport` and
+ * `help`. The static (non-interactive) tree renderer stays at
+ * `\SugarCraft\Style\Tree\Tree`; this component is the Bubble-Tea-shaped
+ * Model wrapper.
  *
  * Usage
  * -----
@@ -55,15 +59,17 @@ use SugarCraft\Style\Style;
  * - `PageUp` / `PageDown` : stride the visible window height
  *   (the whole list at height 0)
  *
- * Scroll position is silent by design, as in
- the canonical data-table port}: the viewport is an offset/height
- * slice of the flattened visible rows with NO built-in indicator. The
- * intended pairing is the CANONICAL `SugarCraft\Forms\Scrollbar\Scrollbar`
- * (`::vertical()` fed a `ScrollbarState(total: visibleCount(), position:
- * offset, viewport: height)`, rendered via `view($state, $height)`);
- * this lib's `Scrollbar` row is the deprecated alias family pointing at
- * that same canonical class. A first-party `withScrollIndicator()`
- * convenience is the GATED half of this row — recorded, not shipped.
+ * Scroll position is silent by design, as in the canonical data-table port:
+ * the viewport is an offset/height slice of the flattened visible rows with
+ * NO built-in indicator. The intended pairing is the CANONICAL
+ * `SugarCraft\Forms\Scrollbar\Scrollbar` (`::vertical()` fed a
+ * `ScrollbarState(total: visibleCount(), position: offset, viewport:
+ * height)`, rendered via `view($state, $height)`). That class lives in
+ * sugar-forms, which this package does not depend on: sugar-widgets deleted
+ * its own `Scrollbar` alias row on 2026-12-09 (P2-6), so a host that wants
+ * the bar requires `sugarcraft/sugar-forms` directly. A first-party
+ * `withScrollIndicator()` convenience is the GATED half of this row —
+ * recorded, not shipped.
  *
  * Models that wrap Tree can extend this surface by intercepting Msg
  * before delegating to {@see update()}.

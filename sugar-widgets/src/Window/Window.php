@@ -10,10 +10,13 @@ namespace SugarCraft\Widgets\Window;
  * call {@see around()} on every render instead of keeping their own scroll
  * offset in step with the cursor.
  *
- * Original SugarCraft work: charmbracelet/bubbles has no windowing helper,
- * so there is no upstream Mirrors citation. The centering follows btop's
- * process-list follow mode (see candy-top `ProcPanel`), which puts the
- * selection at `intdiv(size - 1, 2)` within the window.
+ * Mirrors charmbracelet/bubbles' `viewport` concern — keeping a selected row
+ * inside a scrolled window — and not its shape: `viewport.Model` is a
+ * stateful scroll component (sugar-forms `Viewport` is that port), whereas
+ * this is the pure row-slice math a caller drives, so no upstream symbol
+ * maps onto it. The centering follows btop's process-list follow mode (see
+ * candy-top `ProcPanel`), which puts the selection at `intdiv(size - 1, 2)`
+ * within the window.
  */
 final class Window
 {

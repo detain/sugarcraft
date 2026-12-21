@@ -26,8 +26,10 @@ use SugarCraft\Style\Style;
  * `scan()` the frame, and route `MsgZoneInBounds` to `update()`. A
  * disabled button is not marked, so it never registers a zone.
  *
- * Antecedent: tview `Button` / `Form.AddButton`. A SugarCraft original —
- * upstream charmbracelet/bubbles has no Button component.
+ * Mirrors charmbracelet/bubbles' `Model`/`Update`/`View` contract and no
+ * upstream symbol: the package ships no Button component at any tag checked
+ * (v0.21.1, v1.0.1, v2.2.2 and the current tip), so this stays a SugarCraft
+ * original. Antecedent: tview `Button` / `Form.AddButton`.
  */
 final class Button implements Model
 {

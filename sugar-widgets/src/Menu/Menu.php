@@ -68,8 +68,11 @@ use SugarCraft\Core\Util\Width;
  * column, and neither a separator nor a disabled row is ever opened or
  * chosen. A tree built only with {@see MenuItem::new()} has neither.
  *
- * Original SugarCraft work: charmbracelet/bubbles has no menu component,
- * so there is no upstream Mirrors citation.
+ * Mirrors charmbracelet/bubbles' `list` family in role only — a cursor-driven
+ * selectable list that is a `Model` — and not in shape: upstream `list.Model`
+ * is a flat filterable list, and the package ships no menu component at any
+ * tag checked (v0.21.1, v1.0.1, v2.2.2 and the current tip), so the cascade
+ * stays a SugarCraft original.
  */
 final class Menu implements Model
 {

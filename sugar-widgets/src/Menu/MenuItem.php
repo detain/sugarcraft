@@ -30,8 +30,11 @@ use SugarCraft\Core\Util\Sanitize;
  * Immutable: every `with*()` returns a new instance through `mutate()` from
  * sugar-core `Concerns\Mutable`.
  *
- * Original SugarCraft work: charmbracelet/bubbles has no menu component,
- * so there is no upstream Mirrors citation.
+ * Mirrors charmbracelet/bubbles `list.Item` in role only: upstream's item
+ * contract is the single `FilterValue()` string that feeds a flat filterable
+ * list, while a row here carries a label, an optional id, children and a
+ * kind. The package ships no menu component at any tag checked, so this
+ * stays a SugarCraft original.
  */
 final class MenuItem
 {

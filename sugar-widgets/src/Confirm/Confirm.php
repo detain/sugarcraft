@@ -73,10 +73,11 @@ use SugarCraft\Widgets\Lang;
  * only; with a typed word set, keys type into the buffer as before. The hint
  * belongs to the single-key view only. Silent resolution covers both modes.
  *
- * Original SugarCraft work: charmbracelet/bubbles has no confirm component,
- * so there is no upstream Mirrors citation (huh's Confirm field is ported
- * separately as sugar-forms `Field\Confirm`, a form toggle with no typed
- * word).
+ * Mirrors charmbracelet/bubbles' `Model`/`Update`/`View` contract and no
+ * upstream symbol: the package ships no confirm and no cancel component at
+ * any tag checked (v0.21.1, v1.0.1, v2.2.2 and the current tip), so this is
+ * a SugarCraft original (huh's Confirm field is ported separately as
+ * sugar-forms `Field\Confirm`, a form toggle with no typed word).
  */
 final class Confirm implements Model
 {
