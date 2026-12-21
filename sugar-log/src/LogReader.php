@@ -212,10 +212,12 @@ final readonly class LogReader
      * another file. A missing file answers no records and an uncut window.
      *
      * The path is checked with lstat, as candy-code's audit log reader and
-     * {@see LogTailWindow} check it: a symlink at the path is refused, even
-     * one to a regular file, so the read never follows a link out of the
-     * directory that holds the log. {@see tail()} and {@see follow()} still
-     * follow links.
+     * {@see LogTailWindow} check it: whenever the mode type bits are known
+     * a symlink at the path is refused, even one to a regular file, so the
+     * read never follows a link out of the directory that holds the log;
+     * where they read zero the open is attempted, so a symlink can be
+     * followed (the post-fopen fstat check is the backstop). {@see tail()}
+     * and {@see follow()} still follow links.
      *
      * With {@see LineMode::Raw} and the default {@see ByteWindow::new()},
      * the lines are the ones candy-code's audit log reader takes from one
@@ -230,7 +232,7 @@ final readonly class LogReader
      * records, not unreadable, in both.
      *
      * @throws \InvalidArgumentException When $n is negative.
-     * @throws \RuntimeException         When something other than a readable regular file is at the path, a symlink included.
+     * @throws \RuntimeException         When something other than a readable regular file is at the path, a symlink included whenever the mode type bits are known.
      */
     public function tailWindow(int $n, ByteWindow $window): WindowTail
     {
