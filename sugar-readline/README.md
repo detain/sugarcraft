@@ -1083,6 +1083,7 @@ goes red.
 | `FileHistory::droppedOversizedLines()` | rows the last load() pass dropped for exceeding `READ_CHUNK_BYTES` — surfaced, never silent |
 | `FileHistory::armWriteSeamForTests()` | test seam replacing the append fast-path `fwrite`; returns the byte count to report, `null` restores the real write (mirrors the rename seam) |
 | `READ_CHUNK_BYTES` | the bounded read window `load()` uses; a row that fills the window without a newline is drained whole, dropped, and counted |
+| `LOCK_RETRY_DELAY_MICROSECONDS` | the beat the swap ladder waits between its rename attempt and its retry — named, so the ladder test reads one value instead of grepping a spelled digit |
 | `FileHistory::push()` | persist-then-swap append |
 | `FileHistory::setMaxHistory()` | live cap; shrinking commits a bounded rewrite before memory follows and mirrors the resident dedup set, so an evicted line can be re-run and re-appended |
 | `FileHistory::flush()` | drains the deferred queue; throws loudly on refusal |
@@ -1092,6 +1093,7 @@ goes red.
 | `FileHistory::FORMAT_HEADER` | the optional `#sugar-readline-history/v2` first line |
 | `FileHistory::DEFAULT_MAX_HISTORY` | the shell-history norm (1000) the constructor caps with when the caller names none — `0` remains the explicit unlimited opt-in |
 | `FileHistory::armRenameSeamForTests()` | `@internal` swap-ladder test seam |
+| `FileHistory::armCopySeamForTests()` | `@internal` test seam for the ladder's copy rung; returns the byte count to report as moved, so a size-capped copy — what a full disk produces mid-copy — can be armed |
 | `SearchDirection::Reverse` / `SearchDirection::Forward` | the two walk directions (`cases()`/`from()`/`tryFrom()` are the standard enum API) |
 | `SearchHit::new()` | the search result pair |
 | `SearchHit::index` / `::entry` | position and text of the hit |

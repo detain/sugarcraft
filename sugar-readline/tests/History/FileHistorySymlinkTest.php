@@ -28,6 +28,7 @@ final class FileHistorySymlinkTest extends TestCase
 
     protected function tearDown(): void
     {
+        FileHistory::armRenameSeamForTests(null);
         foreach (glob($this->tmpDir . '/*') ?: [] as $file) {
             @unlink($file);
         }
@@ -120,11 +121,69 @@ final class FileHistorySymlinkTest extends TestCase
      * runs under a 0077 umask. Raw path re-opens remain only on the two
      * lock-free reader arms, which refuse visibly (test above).
      */
+    /**
+     * Finding 004, behavioural arm of the same law: the destination hold that
+     * refuses the rename is exactly the window a directory-writer exploits —
+     * it swaps the path for a link onto a victim, and the copy rung used to
+     * `fopen(..., 'wb')` straight through it, truncating the victim to the
+     * history's bytes. The rung now refuses the link and the victim stands.
+     */
+    public function testSwapCopyRungRefusesASymlinkedTargetAndSparesTheVictim(): void
+    {
+        $victim = $this->tmpDir . '/victim';
+        file_put_contents($victim, 'DO-NOT-TOUCH');
+        // An unterminated crash fragment forces the rewrite, whose swap runs
+        // the ladder past both rename rungs into the copy.
+        file_put_contents($this->historyFile, 'crash-fragment');
+
+        FileHistory::armRenameSeamForTests(static function (string $from, string $to) use ($victim): bool {
+            @unlink($to);
+            if (!@symlink($victim, $to)) {
+                return false;
+            }
+            clearstatcache();
+
+            return false;
+        });
+
+        $h = new FileHistory($this->historyFile, 0, $this->tmpDir);
+
+        try {
+            $h->push('gamma');
+            $this->fail('the copy rung must refuse to write through a symlink planted at the target');
+        } catch (\RuntimeException $e) {
+            $this->assertStringContainsString('cannot replace history file', $e->getMessage());
+        }
+
+        clearstatcache();
+        $this->assertFileExists($victim);
+        $this->assertSame('DO-NOT-TOUCH', file_get_contents($victim), 'the victim was never opened for writing');
+        $this->assertTrue(is_link($this->historyFile), 'the rung refused the link; it did not write through and replace it');
+        $litter = \array_values(\array_filter(
+            glob($this->tmpDir . '/*') ?: [],
+            fn (string $file): bool => $file !== $this->historyFile && $file !== $victim && $file !== $this->historyFile . '.lock',
+        ));
+        $this->assertSame([], $litter, 'a refused rung hands the temp to the caller cleanup');
+    }
+
     public function testWriteArmsRouteThroughVerifiedOpen(): void
     {
         $src = (string) file_get_contents(__DIR__ . '/../../src/History/FileHistory.php');
 
         $this->assertSame(4, substr_count($src, 'openVerified('), 'definition + append + rewrite-read + merge-read arms');
+        // The swap ladder's copy rung opens the target itself, so it obeys
+        // the same law through the primitives that law is built on
+        // (finding 004): the symlink question before the truncating open,
+        // the handle-vs-path proof after it.
+        $rungStart = strpos($src, 'private function swapIntoPlace');
+        $rung = substr($src, $rungStart, strpos($src, 'private static function syncHandle') - $rungStart);
+        $this->assertSame(1, substr_count($rung, 'self::isSymlinkAt($this->filePath)'), 'the copy rung must refuse a symlinked target');
+        $this->assertSame(1, substr_count($rung, '$this->handleProofFailure($dst)'), 'the copy rung must prove the handle it opened');
+        $this->assertLessThan(
+            strpos($rung, "fopen(\$this->filePath, 'wb')"),
+            strpos($rung, 'self::isSymlinkAt($this->filePath)'),
+            'the refusal must precede the truncating open'
+        );
         $this->assertSame(2, substr_count($src, "fopen(\$this->filePath, 'r')"), 'only load() and peekLastOnDisk() may re-open the path raw');
         $this->assertSame(0, substr_count($src, 'file_get_contents($this->filePath)'), 'no locked read may re-follow the path');
         $this->assertStringContainsString('\\umask(0077)', $src, 'lock sidecar must be born owner-only (no fchmod on this build)');

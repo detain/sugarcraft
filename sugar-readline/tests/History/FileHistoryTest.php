@@ -326,6 +326,57 @@ final class FileHistoryTest extends TestCase
         }
     }
 
+    /**
+     * Finding 055: the constructor used to `touch()` the file, and touch
+     * obeys the process umask — under the common 022 the history file was
+     * born 0644 and only tightened afterwards. The mode is now 0600 at the
+     * moment of creation, so the class's own "chmod 0600 BEFORE content"
+     * law holds for the birth path too, not just for the temp files.
+     */
+    public function testHistoryFileIsBorn0600UnderTheCommonUmask(): void
+    {
+        $oldUmask = umask(0022);
+        try {
+            $path = $this->tmpDir . '/born';
+            new FileHistory($path, 0, $this->tmpDir);
+
+            clearstatcache();
+            $this->assertSame(0600, fileperms($path) & 0777, 'owner-only at birth, not tightened after the fact');
+        } finally {
+            umask($oldUmask);
+        }
+    }
+
+    /**
+     * The mechanism behind the mode pin: the create arm is the sidecar's own
+     * tooling — an exclusive create inside a 0077 umask with the mask
+     * restored around it, then the lstat identity proof on that handle, and
+     * no followable `touch()` left anywhere in the birth.
+     */
+    public function testBirthArmIsAnExclusiveCreateUnderA0077Umask(): void
+    {
+        $src = (string) file_get_contents(__DIR__ . '/../../src/History/FileHistory.php');
+        $this->assertSame(0, substr_count($src, 'touch($this->filePath'), 'touch() obeys the umask, so the birth must not use it');
+
+        $start = strpos($src, 'private function createBirthFile');
+        $end = strpos($src, 'Graceful-degradation entry point');
+        $this->assertIsInt($start);
+        $this->assertIsInt($end);
+        $body = substr($src, $start, $end - $start);
+
+        $this->assertMatchesRegularExpression(
+            '/umask\(0077\).*fopen\(\$this->filePath, .x.\).*umask\(\$umask\)/s',
+            $body,
+            'owner-only exclusive create with the caller mask restored around it'
+        );
+
+        $open = strpos($body, "'x'");
+        $proof = strpos($body, 'handleProofFailure');
+        $this->assertIsInt($open);
+        $this->assertIsInt($proof);
+        $this->assertLessThan($proof, $open, 'the identity proof runs on the handle the create returned');
+    }
+
     // =========================================================================
     // Append fast-path — byte parity with the rewrite fallback
     // =========================================================================

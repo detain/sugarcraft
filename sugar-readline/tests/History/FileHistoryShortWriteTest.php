@@ -58,6 +58,81 @@ final class FileHistoryShortWriteTest extends TestCase
         self::assertSame(['a'], $history->entries());
     }
 
+    /**
+     * Finding 004, rewrite arm: the short-write law the append fast path has
+     * run since P2-10 now covers rewriteLocked()'s temp legs too. A leg that
+     * cannot be written whole never reaches the swap, so the target keeps the
+     * bytes it had and the discarded temp leaves no litter behind.
+     */
+    public function testShortWriteInRewriteNeverReachesTheSwap(): void
+    {
+        file_put_contents($this->path, 'crash-fragment');    // refuses the append fast path
+        FileHistory::armWriteSeamForTests(
+            static fn ($fp, string $payload): int => (int) fwrite($fp, substr($payload, 0, -1)),
+        );
+
+        $history = new FileHistory($this->path, 0, $this->dir);
+
+        try {
+            $history->push('gamma');
+            self::fail('a truncated rewrite leg must fail loud, not rename a half-written file into place');
+        } catch (\RuntimeException $e) {
+            self::assertStringContainsString('cannot replace history file', $e->getMessage());
+        }
+
+        self::assertSame('crash-fragment', file_get_contents($this->path), 'the swap never ran: the target keeps its bytes');
+        self::assertSame([], $this->litter(), 'the refused temp is cleaned up');
+        self::assertSame([], $history->entries(), 'persist-then-swap: memory never advanced');
+    }
+
+    /**
+     * The bounded merge rewrite is the same promise: its format stamp is a
+     * temp write like any other, and a short leg discards the temp before
+     * anything can be renamed. setMaxHistory() rolls the cap back with the
+     * failed commit, so the refused shrink leaves nothing adopted.
+     */
+    public function testShortWriteInBoundedRewriteKeepsCapAndFile(): void
+    {
+        $history = new FileHistory($this->path, 4, $this->dir);
+        $history->push('x');
+
+        FileHistory::armWriteSeamForTests(
+            static fn ($fp, string $payload): int => (int) fwrite($fp, substr($payload, 0, -1)),
+        );
+
+        try {
+            $history->setMaxHistory(1);
+            self::fail('a truncated bounded rewrite must fail loud');
+        } catch (\RuntimeException $e) {
+            self::assertStringContainsString('cannot replace history file', $e->getMessage());
+        }
+
+        FileHistory::armWriteSeamForTests(null);
+
+        self::assertSame("a\nx\n", file_get_contents($this->path), 'the file keeps every byte it had');
+
+        $history->push('y');
+        $history->push('z');
+        self::assertCount(4, $history->entries(), 'the refused shrink never moved the live cap');
+        self::assertSame("a\nx\ny\nz\n", file_get_contents($this->path), 'the store still writes through afterwards');
+        self::assertSame([], $this->litter(), 'the refused temp is cleaned up');
+    }
+
+    /**
+     * Everything in the scratch dir that is neither the history file nor its
+     * lock sidecar — i.e. leftover temp files. The store's own name starts
+     * with the temp prefix, so a bare `hist*` glob cannot tell them apart.
+     *
+     * @return list<string>
+     */
+    private function litter(): array
+    {
+        return \array_values(\array_filter(
+            \glob($this->dir . '/*') ?: [],
+            fn (string $file): bool => $file !== $this->path && $file !== $this->path . '.lock',
+        ));
+    }
+
     public function testUnarmedControlWritesThrough(): void
     {
         $history = new FileHistory($this->path);

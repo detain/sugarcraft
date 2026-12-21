@@ -95,7 +95,14 @@ use SugarCraft\Readline\Lang;
  * the content onto the target under the still-held sidecar lock: other
  * writers cannot interleave, but the copy is not rename-atomic, so a
  * reader landing mid-copy can see a mixed old/new file — a rare,
- * disclosed degradation chosen over losing the write (finding 022).
+ * disclosed degradation chosen over losing the write (finding 022). That
+ * degradation is now bounded by construction (finding 004): the copy rung
+ * refuses unless it moved the source's whole fstat size, and a refused
+ * copy KEEPS the temp file — the only complete copy of the new bytes left
+ * once the target was truncated — and throws, so no rung half-completes
+ * silently. Every temp write in the rewrite paths asserts its byte count
+ * before the swap is ever attempted, and the copy rung's opening of the
+ * target path obeys the symlink law the rest of the class runs on.
  *
  * A failed LOCK_SH on the read paths (finding 068) means the filesystem
  * cannot do advisory locks at all - an active writer makes the blocking
@@ -155,6 +162,16 @@ final class FileHistory extends InMemoryHistory
      * terminating newline is longer than the window and is dropped whole.
      */
     private const READ_CHUNK_BYTES = 65536;
+
+    /**
+     * The beat the swap ladder waits between its first rename attempt and
+     * its retry (finding 076). A refused rename is a transient destination
+     * hold — a Windows AV/indexer lock, a reader mid-open — and one short
+     * beat clears it; the rung after the retry is the content copy. Named
+     * so the ladder test reads one value instead of grepping a spelled
+     * digit out of the source text.
+     */
+    private const LOCK_RETRY_DELAY_MICROSECONDS = 50_000;
 
     /** @var int Rows the last load() pass dropped for exceeding READ_CHUNK_BYTES. */
     private int $droppedOversized = 0;
@@ -217,11 +234,10 @@ final class FileHistory extends InMemoryHistory
         // history can contain secrets, so a pre-existing file left loose by an
         // older tool or a permissive umask is tightened here, or the foreign
         // ownership is refused loudly (chmod() returns false without a
-        // warning; touch() can warn, hence @).
-        if (!file_exists($this->filePath)) {
-            if (@touch($this->filePath) === false) {
-                throw new \RuntimeException('sugar-readline: ' . Lang::t('history.create_failed', ['path' => $this->filePath]));
-            }
+        // warning). A file BORN here is born owner-only rather than tightened
+        // after the fact: see createBirthFile() (finding 055).
+        if (!\file_exists($this->filePath)) {
+            $this->createBirthFile();
         }
         if (!self::protectContent($this->filePath)) {
             throw new \RuntimeException('sugar-readline: ' . Lang::t('history.chmod_failed', ['path' => $this->filePath]));
@@ -239,6 +255,40 @@ final class FileHistory extends InMemoryHistory
             throw new \InvalidArgumentException('sugar-readline: ' . Lang::t('history.tempdir_invalid', ['dir' => $this->tempDir]));
         }
         $this->load();
+    }
+
+    /**
+     * Create the history file at birth, owner-only (finding 055).
+     *
+     * `touch()` obeys the process umask, so under the common 022 the file was
+     * born 0644 and only tightened by the path chmod afterwards — a
+     * group/world-readable window on a path the class promises is secret, and
+     * one ctor spot whose chmod could be replayed through a swap the hot
+     * paths already refuse. The birth now uses the sidecar's own tools:
+     * umask(0077) around an exclusive create (mode 'x' is O_CREAT|O_EXCL, so
+     * it neither follows nor truncates an existing path, symlink included),
+     * then the lstat identity proof BEFORE any path-based chmod runs. Losing
+     * the create to a concurrent writer is not an error — the caller's
+     * tighten arm still has to land 0600 either way.
+     */
+    private function createBirthFile(): void
+    {
+        $umask = \umask(0077);
+        $fp = @\fopen($this->filePath, 'x');
+        \umask($umask);
+        if ($fp === false) {
+            if (\file_exists($this->filePath)) {
+                return;
+            }
+            throw new \RuntimeException('sugar-readline: ' . Lang::t('history.create_failed', ['path' => $this->filePath]));
+        }
+        try {
+            if ($this->handleProofFailure($fp) !== null) {
+                throw new \RuntimeException('sugar-readline: ' . Lang::t('history.changed_under_us', ['path' => $this->filePath]));
+            }
+        } finally {
+            \fclose($fp);
+        }
     }
 
     /**
@@ -370,10 +420,24 @@ final class FileHistory extends InMemoryHistory
      */
     private function refuseSymlinkAt(string $path, string $what): void
     {
-        \clearstatcache(true, $path);
-        if (\is_link($path)) {
+        if (self::isSymlinkAt($path)) {
             throw new \RuntimeException('sugar-readline: ' . Lang::t('history.symlink_refused', ['what' => $what, 'path' => $path]));
         }
+    }
+
+    /**
+     * The symlink predicate every refusal in this class is built on: the
+     * stat cache for $path is dropped first, so a link planted after an
+     * earlier look at the same path is still seen. Factored out (finding
+     * 004) because an arm that answers a refusal with a bool rather than a
+     * throw — the swap ladder's copy rung — has to ask the same question
+     * the same way.
+     */
+    private static function isSymlinkAt(string $path): bool
+    {
+        \clearstatcache(true, $path);
+
+        return \is_link($path);
     }
 
     /**
@@ -398,20 +462,43 @@ final class FileHistory extends InMemoryHistory
         if ($fp === false) {
             throw new \RuntimeException('sugar-readline: ' . Lang::t('history.open_failed', ['path' => $this->filePath]));
         }
-        $stat = \fstat($fp);
-        // (mode & S_IFMT) === S_IFREG via octal literals: this PHP build
-        // ships no S_IF* constants (checked at lane time).
-        if ($stat === false || (((int) $stat['mode']) & 0170000) !== 0100000) {
+        $proof = $this->handleProofFailure($fp);
+        if ($proof === 'regular') {
             \fclose($fp);
             throw new \RuntimeException('sugar-readline: ' . Lang::t('history.not_regular', ['path' => $this->filePath]));
         }
-        \clearstatcache(true, $this->filePath);
-        $link = \lstat($this->filePath);
-        if ($link === false || (int) $link['ino'] !== (int) $stat['ino']) {
+        if ($proof === 'inode') {
             \fclose($fp);
             throw new \RuntimeException('sugar-readline: ' . Lang::t('history.changed_under_us', ['path' => $this->filePath]));
         }
         return $fp;
+    }
+
+    /**
+     * Which handle-vs-path proof failed for an open history handle:
+     * 'regular' when the fd is not a regular file, 'inode' when the path's
+     * own lstat no longer names that inode, null when both hold. Extracted
+     * from openVerified so the arms that must answer with a bool instead
+     * of a throw — the swap ladder's copy rung — honour the same identity
+     * law (finding 004).
+     *
+     * @param resource $fp
+     */
+    private function handleProofFailure($fp): ?string
+    {
+        $stat = \fstat($fp);
+        // (mode & S_IFMT) === S_IFREG via octal literals: this PHP build
+        // ships no S_IF* constants (checked at lane time).
+        if ($stat === false || (((int) $stat['mode']) & 0170000) !== 0100000) {
+            return 'regular';
+        }
+        \clearstatcache(true, $this->filePath);
+        $link = \lstat($this->filePath);
+        if ($link === false || (int) $link['ino'] !== (int) $stat['ino']) {
+            return 'inode';
+        }
+
+        return null;
     }
 
     public function __destruct()
@@ -835,11 +922,11 @@ final class FileHistory extends InMemoryHistory
                     @unlink($tempFile);
                     return;
                 }
-                fwrite($fp, $existing);
+                $this->writeTempVerified($fp, $existing, $tempFile);
             }
         }
         foreach ($lines as $line) {
-            fwrite($fp, self::escapeLine($line) . "\n");
+            $this->writeTempVerified($fp, self::escapeLine($line) . "\n", $tempFile);
         }
         fflush($fp);
         self::syncHandle($fp); // durability before the rename swap (finding 064)
@@ -1020,9 +1107,9 @@ final class FileHistory extends InMemoryHistory
         }
         // Format stamp (finding 069): a full rewrite declares the format it
         // wrote. Append paths never add this line - adoption is a trajectory.
-        fwrite($fp, self::FORMAT_HEADER . "\n");
+        $this->writeTempVerified($fp, self::FORMAT_HEADER . "\n", $tempFile);
         foreach ($entries as $entry) {
-            fwrite($fp, self::escapeLine($entry) . "\n");
+            $this->writeTempVerified($fp, self::escapeLine($entry) . "\n", $tempFile);
         }
         fflush($fp);
         self::syncHandle($fp); // durability before the rename swap (finding 064)
@@ -1036,6 +1123,29 @@ final class FileHistory extends InMemoryHistory
         // send the chmod to its target; refuse rather than follow.
         if (!is_link($this->filePath)) {
             self::protectContent($this->filePath);
+        }
+    }
+
+    /**
+     * Write the whole payload onto a locked temp handle, or discard the temp
+     * and fail loud (finding 004). The rewrite paths used to trust fwrite's
+     * return: a short write rode into the swap and renamed a half-written
+     * history into place, breaking the "never half-completes" promise one
+     * rung earlier than the copy arm this law matches. Nothing has been
+     * swapped yet, so the target keeps its previous bytes and the throw
+     * rides the same replace_failed taxonomy the exhausted ladder throws.
+     *
+     * @param resource $fp
+     */
+    private function writeTempVerified($fp, string $payload, string $tempFile): void
+    {
+        $write = self::$writeSeam;
+        $wrote = $write === null ? \fwrite($fp, $payload) : (int) $write($fp, $payload);
+        if ($wrote !== \strlen($payload)) {
+            \flock($fp, LOCK_UN);
+            \fclose($fp);
+            @\unlink($tempFile);
+            throw new \RuntimeException('sugar-readline: ' . Lang::t('history.replace_failed', ['path' => $this->filePath]));
         }
     }
 
@@ -1106,11 +1216,14 @@ final class FileHistory extends InMemoryHistory
     }
 
     /**
-     * Test seam (P2-10): a callable replacing the primitive fwrite() on the
-     * append fast path inside appendLinesAtomically(). Pass null to restore
-     * the real fwrite(). The callable returns the byte count to report as
-     * written, so a test can deterministically inject the short write the
-     * rollback law refuses. Mirrors the $renameSeam precedent (finding 022).
+     * Test seam (P2-10): a callable replacing the primitive fwrite() at every
+     * content write in this class — the append fast path inside
+     * appendLinesAtomically() and the verified temp legs of rewriteLocked()
+     * and writeAllLocked(). Pass null to restore the real fwrite(). The
+     * callable returns the byte count to report as written, so a test can
+     * deterministically inject the short write each arm refuses: the append
+     * rolls its bytes back, the rewrites discard the temp (finding 004).
+     * Mirrors the $renameSeam precedent (finding 022).
      */
     private static $writeSeam = null;
 
@@ -1121,6 +1234,22 @@ final class FileHistory extends InMemoryHistory
     }
 
     /**
+     * Test seam (finding 004): a callable replacing the primitive that moves
+     * the temp file's bytes onto the target inside the swap ladder's copy
+     * rung. Pass null to restore the real stream copy. It receives the two
+     * open handles and returns the byte count to report as moved, so a test
+     * can arm the size-capped copy a full disk produces mid-copy. Mirrors
+     * the $renameSeam and $writeSeam precedents (findings 022, P2-10).
+     */
+    private static $copySeam = null;
+
+    /** @internal Test seam for the swap copy rung — see $copySeam docs. */
+    public static function armCopySeamForTests(?callable $seam): void
+    {
+        self::$copySeam = $seam;
+    }
+
+    /**
      * Swap a finished temp file onto the history path (finding 022). The
      * caller holds the sidecar write lock, so this ladder is writer-serialized:
      * rename (the atomic inode swap); on refusal, one retry after a short beat
@@ -1128,7 +1257,11 @@ final class FileHistory extends InMemoryHistory
      * target (which also covers EXDEV when tempDir sits on another filesystem).
      * The copy is not rename-atomic — a reader landing mid-copy can see a
      * mixed old/new file, a rare disclosed degradation chosen over losing the
-     * write. True on success; false only when every rung failed.
+     * write. True on success; false only when every rung failed. The one
+     * arm that throws instead of returning false is a SHORT COPY: the
+     * target has already been truncated by the copy's own opening, so the
+     * temp file is the only complete copy of the new bytes left, and the
+     * rung refuses to hand it to the caller's cleanup (finding 004).
      */
     private function swapIntoPlace(string $tempFile): bool
     {
@@ -1139,7 +1272,7 @@ final class FileHistory extends InMemoryHistory
         if (@$rename($tempFile, $this->filePath)) {
             return true;
         }
-        \usleep(50_000); // 50 ms: enough for a transient destination hold
+        \usleep(self::LOCK_RETRY_DELAY_MICROSECONDS);
         if (@$rename($tempFile, $this->filePath)) {
             return true;
         }
@@ -1147,18 +1280,44 @@ final class FileHistory extends InMemoryHistory
         if ($src === false) {
             return false;
         }
+        // The copy rung writes THROUGH THE TARGET PATH, so it obeys the same
+        // law every other mutation here does: refuse a visible symlink before
+        // the truncating open, then prove the handle is the path that was
+        // checked. A refusal is a refused rung — bool out, no exception — so
+        // the caller's cleanup and its replace_failed taxonomy stay intact
+        // (the openVerified parity finding 004 asks for).
+        if (self::isSymlinkAt($this->filePath)) {
+            fclose($src);
+            return false;
+        }
         $dst = @fopen($this->filePath, 'wb');
         if ($dst === false) {
             fclose($src);
             return false;
         }
-        $copied = @stream_copy_to_stream($src, $dst);
+        if ($this->handleProofFailure($dst) !== null) {
+            fclose($dst);
+            fclose($src);
+            return false;
+        }
+        $stat = fstat($src);
+        $size = $stat === false ? -1 : (int) $stat['size'];
+        $copy = self::$copySeam;
+        $copied = $copy === null
+            ? (int) @stream_copy_to_stream($src, $dst)
+            : (int) $copy($src, $dst);
         \fflush($dst);
         self::syncHandle($dst);
         fclose($src);
         fclose($dst);
-        if ($copied === false) {
-            return false;
+        if ($copied !== $size) {
+            // Short copy (ENOSPC mid-copy): the target is already truncated,
+            // so this temp file is the only complete copy of the new bytes
+            // that exists. The old rung deleted it and reported success —
+            // trading a refused write for data loss. Keep it and throw: the
+            // caller never sees a false to clean up after, which is exactly
+            // the point.
+            throw new \RuntimeException('sugar-readline: ' . Lang::t('history.replace_failed', ['path' => $this->filePath]));
         }
         @unlink($tempFile);
         return true;

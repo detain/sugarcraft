@@ -28,6 +28,7 @@ final class FileHistorySwapArmsTest extends TestCase
     protected function tearDown(): void
     {
         FileHistory::armRenameSeamForTests(null);
+        FileHistory::armCopySeamForTests(null);
         foreach (\glob($this->dir . '/*') ?: [] as $f) {
             @chmod($f, 0600);
             @unlink($f);
@@ -106,13 +107,105 @@ final class FileHistorySwapArmsTest extends TestCase
         self::assertSame(0, \substr_count($src, '@rename($tempFile'), 'call sites must route through swapIntoPlace()');
         self::assertSame(2, \substr_count($src, '@$rename($tempFile, $this->filePath)'), 'two rename rungs: first try and retry');
         self::assertSame(1, \substr_count($src, 'stream_copy_to_stream'), 'the copy rung exists once');
-        self::assertSame(1, \substr_count($src, 'usleep(50_000)'), 'one beat between rungs');
+        // The beat between the rename rungs is pinned by VALUE plus a
+        // call-site walk in testLockRetryDelayIsNamedAndCalledOnce(): a
+        // respelled digit or a helper extraction is behaviour-neutral and
+        // must not redden this file, a second call site must (finding 076).
         // Every content-bearing chmod routes through the honest wrapper; the
         // only bare chmods left are the wrapper body and the sidecar hygiene.
         self::assertSame(0, \substr_count($src, 'chmod($tempFile'), 'temp chmods must route through protectContent()');
         self::assertSame(0, \substr_count($src, 'chmod($this->filePath'), 'target chmods must route through protectContent()');
         self::assertSame(2, \substr_count($src, '\\chmod('), 'wrapper body + sidecar hygiene only');
         self::assertSame(1, \substr_count($src, 'if (!self::protectContent($this->filePath))'), 'constructor still throws on a refused tighten');
+    }
+
+    /**
+     * Finding 004: the copy rung truncates the target BEFORE it copies, so a
+     * short copy — ENOSPC or EFBIG landing mid-stream — used to be silently
+     * accepted (only `false` was refused) and the temp file, the only
+     * complete copy of the new bytes left, was deleted with the ladder
+     * reported successful. It now refuses, keeps the temp, and throws.
+     */
+    public function testShortCopyRefusesTheSwapAndKeepsTheSoleCompleteCopy(): void
+    {
+        FileHistory::armRenameSeamForTests(static fn (string $from, string $to): bool => false);
+        FileHistory::armCopySeamForTests(
+            static fn ($src, $dst): int => (int) \stream_copy_to_stream($src, $dst, 1),
+        );
+        $h = $this->seededStore();
+
+        try {
+            $h->push('gamma');
+            self::fail('a truncated copy must not be reported as a completed swap');
+        } catch (\RuntimeException $e) {
+            self::assertStringContainsString('cannot replace history file', $e->getMessage());
+        }
+
+        $temps = \glob($this->dir . '/hist*') ?: [];
+        self::assertCount(1, $temps, 'the refused rung keeps its temp: it is the only complete copy left');
+        self::assertSame("gamma\n", (string) \file_get_contents($temps[0]), 'the kept temp carries the whole new content');
+        self::assertSame('g', (string) \file_get_contents($this->dir . '/h'), 'the target is the truncated partial the copy left behind');
+        self::assertSame([], $h->entries(), 'persist-then-swap: memory never advanced past the refused write');
+    }
+
+    /**
+     * Finding 076: the ladder's beat is a named constant, read here by value
+     * and by a token walk of its call sites. Respelling the digit as 50000,
+     * or moving the call behind a helper, is behaviour-neutral and stays
+     * green; a SECOND usleep call site anywhere in the file reddens it —
+     * which is the drift the retired `substr_count($src, 'usleep(50_000)')`
+     * digit pin claimed to catch while failing to tolerate either spelling.
+     */
+    public function testLockRetryDelayIsNamedAndCalledOnce(): void
+    {
+        $reflection = new \ReflectionClass(FileHistory::class);
+        $constants = $reflection->getConstants();
+        self::assertArrayHasKey('LOCK_RETRY_DELAY_MICROSECONDS', $constants, 'the beat must be named, not spelled into the ladder');
+        self::assertSame(50_000, $constants['LOCK_RETRY_DELAY_MICROSECONDS'], 'one 50 ms beat: enough for a transient destination hold');
+
+        $sites = self::usleepCallSites((string) \file_get_contents((string) $reflection->getFileName()));
+        self::assertSame(
+            ['self::LOCK_RETRY_DELAY_MICROSECONDS'],
+            $sites,
+            'exactly one beat call site, and it names the constant',
+        );
+    }
+
+    /**
+     * @return list<string> the argument text of every usleep(...) call in $src.
+     *                      Comments and whitespace are dropped first, so prose
+     *                      cannot fake a call site and a helper extraction
+     *                      cannot hide one.
+     */
+    private static function usleepCallSites(string $src): array
+    {
+        $sig = [];
+        foreach (\token_get_all($src) as $token) {
+            if (\is_string($token)) {
+                $sig[] = $token;
+                continue;
+            }
+            if (\in_array($token[0], [\T_WHITESPACE, \T_COMMENT, \T_DOC_COMMENT], true)) {
+                continue;
+            }
+            // PHP 8 folds a leading backslash into the name token: `\usleep(`
+            // is one T_NAME_FULLY_QUALIFIED, not a separator plus a name.
+            $sig[] = $token[0] === \T_NAME_FULLY_QUALIFIED ? \ltrim($token[1], '\\') : $token[1];
+        }
+
+        $sites = [];
+        for ($i = 0, $n = \count($sig); $i + 1 < $n; $i++) {
+            if ($sig[$i] !== 'usleep' || $sig[$i + 1] !== '(') {
+                continue;
+            }
+            $arg = '';
+            for ($j = $i + 2; $j < $n && $sig[$j] !== ')'; $j++) {
+                $arg .= $sig[$j];
+            }
+            $sites[] = $arg;
+        }
+
+        return $sites;
     }
 
     public function testWindowsPermissionArmIsGuardedAndLoudOnDecline(): void
