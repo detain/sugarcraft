@@ -561,4 +561,54 @@ final class LineChartTest extends TestCase
         // blue/orange (deutan-safe).
         self::assertSame(['blue', 'orange'], array_column($items, 'color'));
     }
+
+    // ─── sugar-charts-020 (SC-MM07): withLineStyle door ─────────────────────
+
+    public function testLineStyleDoorRejectsPartialPresetAtTheSetter(): void
+    {
+        // A partial runeset used to surface mid-paint as an undefined-key
+        // warning + TypeError inside Graph::drawXYAxis(). The door must
+        // refuse it at ingestion instead: the fail() below only runs if
+        // withLineStyle() returns, i.e. if a crash path to render remained.
+        $chart = LineChart::new([1, 5, 3, 7, 4], 20, 8)->withAxes();
+        try {
+            $chart->withLineStyle(['h' => '—']);
+            $this->fail('a partial lineStyle preset must be refused at the setter, not mid-render');
+        } catch (\InvalidArgumentException $e) {
+            $this->assertStringContainsString('Graph::LINE_*', $e->getMessage());
+            $this->assertStringContainsString('11', $e->getMessage());
+        }
+        // The rejected instance is untouched: the original still renders.
+        $this->assertNull($chart->lineStyle);
+        $this->assertStringContainsString('└', $chart->view());
+    }
+
+    public function testLineStyleDoorRejectsListShapeAndForeignKeys(): void
+    {
+        // The positional list shape the method once documented.
+        try {
+            LineChart::new([1, 2], 5, 3)->withLineStyle(['─', '│', '┌', '┐', '└', '┘']);
+            $this->fail('a positional lineStyle list must be refused at the setter');
+        } catch (\InvalidArgumentException $e) {
+            $this->assertStringContainsString('keyed by rune name', $e->getMessage());
+        }
+        // Extra keys are as broken as missing ones: the preset shape is 11.
+        $this->expectException(\InvalidArgumentException::class);
+        LineChart::new([1, 2], 5, 3)->withLineStyle(array_merge(Graph::LINE_THIN, ['zz' => 'x']));
+    }
+
+    public function testLineStyleDoorGuardsEveryRuneThroughRuneCell(): void
+    {
+        // Full shape, but one rune occupies two display cells — refused by
+        // the same Rune::cell door every other glyph ingress uses.
+        $this->expectException(\InvalidArgumentException::class);
+        $this->expectExceptionMessageMatches('/exactly one cell/');
+        LineChart::new([1, 2], 5, 3)->withLineStyle(array_merge(Graph::LINE_THIN, ['h' => 'ab']));
+    }
+
+    public function testLineStyleAliasSharesTheDoor(): void
+    {
+        $this->expectException(\InvalidArgumentException::class);
+        LineChart::new([1, 2], 5, 3)->lineStyle(['h' => '—']);
+    }
 }

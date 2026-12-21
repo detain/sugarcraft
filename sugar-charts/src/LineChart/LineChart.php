@@ -99,7 +99,7 @@ final class LineChart extends Chart
      * @param array<string,string>       $datasetPoints  per-series rune override
      * @param list<string>               $xLabels
      * @param list<string>               $yLabels
-     * @param ?array<string,string>      $lineStyle  axis runeset override (a Graph::LINE_* preset); null = LINE_THIN
+     * @param ?array<string,string>      $lineStyle  axis runeset override (a complete Graph::LINE_* preset, guarded by withLineStyle()); null = LINE_THIN
      * @param list<MarkLine>             $markLines  horizontal reference-line annotations; [] (default) draws nothing
      * @param bool                       $unicodeConnectors  draw connectors with `│ ─ ╱ ╲` instead of ASCII `| - / \`
      * @param ?\Closure                  $seriesColorFn  per-point color resolver, see {@see withSeriesColorFn()}; null = per-series colors only
@@ -358,11 +358,53 @@ final class LineChart extends Chart
      * setter; this closes the org-wide rounded-box gap sugar-dashboard
      * already defaults to.
      *
-     * @param ?array<string,string> $runes  a Graph::LINE_* preset
+     * The runeset is validated at this door: it must carry exactly the
+     * 11 keys of a `Graph::LINE_*` preset (build a custom one with
+     * `array_merge(Graph::LINE_THIN, $overrides)`), and every rune goes
+     * through {@see Rune::cell} — a partial or misshapen map is refused
+     * here, never mid-paint inside `Graph::drawXYAxis()` (sugar-charts-020).
+     *
+     * @param ?array<string,string> $runes  a complete Graph::LINE_* preset
+     * @throws \InvalidArgumentException if the runeset shape or a rune is invalid
      */
     public function withLineStyle(?array $runes): self
     {
+        if ($runes !== null) {
+            $runes = self::assertLineStyle($runes);
+        }
         return $this->lineChartCopy(lineStyle: $runes, lineStyleSet: true);
+    }
+
+    /**
+     * Door probe (sugar-charts-020): `Graph::drawXYAxis()` indexes the
+     * runeset by name (`'h'`, `'v'`, `'bl'`, …), so a positional list
+     * or a partial preset surfaces as an undefined-key TypeError deep
+     * inside the render. Refuse the wrong shape at ingestion and guard
+     * every rune so only single-cell values reach the readonly property.
+     *
+     * @param  array<array-key,mixed> $runes
+     * @return array<string,string>   the guarded runeset, caller key order kept
+     */
+    private static function assertLineStyle(array $runes): array
+    {
+        $guarded = [];
+        foreach ($runes as $key => $rune) {
+            if (!is_string($key) || !is_string($rune)) {
+                throw new \InvalidArgumentException(sprintf(
+                    'lineStyle must be a Graph::LINE_* runeset keyed by rune name, %s given',
+                    get_debug_type(is_string($key) ? $rune : $key),
+                ));
+            }
+            $guarded[$key] = Rune::cell($rune, 'lineStyle rune');
+        }
+        if (array_diff_key(Graph::LINE_THIN, $guarded) !== [] || array_diff_key($guarded, Graph::LINE_THIN) !== []) {
+            throw new \InvalidArgumentException(sprintf(
+                'lineStyle must carry exactly the %d Graph::LINE_* rune keys, %d given',
+                count(Graph::LINE_THIN),
+                count($guarded),
+            ));
+        }
+        return $guarded;
     }
 
     /**
@@ -1246,7 +1288,7 @@ final class LineChart extends Chart
      * plot is wider than the label plus a 2-cell breathing margin (mb-safe:
      * cells are codepoints, not bytes).
      */
-    private function drawMarkLines(Canvas $canvas, float $min, float $max, int $gutterLeft, int $plotW, int $plotH): void
+    private function drawMarkLines(CellGrid $canvas, float $min, float $max, int $gutterLeft, int $plotW, int $plotH): void
     {
         foreach ($this->markLines as $mark) {
             if ($mark->value < $min || $mark->value > $max) {

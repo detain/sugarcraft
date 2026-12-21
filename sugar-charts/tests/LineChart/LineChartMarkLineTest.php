@@ -7,7 +7,10 @@ namespace SugarCraft\Charts\Tests\LineChart;
 use PHPUnit\Framework\TestCase;
 use SugarCraft\Charts\LineChart\LineChart;
 use SugarCraft\Charts\LineStyle;
+use SugarCraft\Charts\Canvas\Canvas;
 use SugarCraft\Charts\MarkLine;
+use SugarCraft\Charts\Support\CellGrid;
+use SugarCraft\Style\Style;
 
 /**
  * MarkLine overlay rendering (B2) — horizontal reference annotations wired
@@ -158,5 +161,60 @@ final class LineChartMarkLineTest extends TestCase
         // otherwise defeat the divide-by-zero range guards downstream.
         $this->expectException(\InvalidArgumentException::class);
         MarkLine::at(NAN);
+    }
+
+    public function testCustomCellGridDoubleRendersMarkLinesWithoutTypeError(): void
+    {
+        // sugar-charts-019: drawMarkLines() demanded the concrete Canvas, so
+        // a host-supplied CellGrid (the withCanvas() contract of
+        // sugar-charts-007) crashed with a TypeError the moment a mark
+        // existed. The pass only ever calls setCell()/setString() — the
+        // CellGrid surface — so the widened seam must render byte-identical
+        // to the internal-canvas pins above.
+        $recorder = new class implements CellGrid {
+            /** @var list<string> */
+            public array $glyphs = [];
+
+            private Canvas $inner;
+
+            public function __construct()
+            {
+                $this->inner = new Canvas(5, 3);
+            }
+
+            public function setCell(int $x, int $y, string $rune, ?Style $style = null): void
+            {
+                $this->glyphs[] = $rune;
+                $this->inner->setCell($x, $y, $rune, $style);
+            }
+
+            public function setString(int $x, int $y, string $text, ?Style $style = null): void
+            {
+                $this->inner->setString($x, $y, $text, $style);
+            }
+
+            public function width(): int
+            {
+                return $this->inner->width();
+            }
+
+            public function height(): int
+            {
+                return $this->inner->height();
+            }
+
+            public function view(): string
+            {
+                return $this->inner->view();
+            }
+        };
+
+        $out = self::base()
+            ->withCanvas($recorder)
+            ->withMarkLines([MarkLine::at(5.0, '', LineStyle::Solid)])
+            ->view();
+
+        $this->assertSame("    *\n─────\n*/", $out, 'foreign-grid render must match the internal-canvas pin');
+        $this->assertContains('─', $recorder->glyphs, 'the mark run must be painted into the CALLER grid');
     }
 }
