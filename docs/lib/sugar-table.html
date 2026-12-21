@@ -306,10 +306,10 @@ echo $table-&gt;scrollY(), PHP_EOL;          // 26</code></pre>
 <tr><td>Table::withCheckMarks()</td><td>withCheckMarks(string $unchecked = '[ ]', string $checked = '[x]'): self</td><td>Show a checkbox gutter with these marks.</td></tr>
 <tr><td>Table::toggleExpanded()</td><td>toggleExpanded(int $rowIndex): self</td><td>Show or hide the detail lines of a row.</td></tr>
 <tr><td>Table::isExpanded()</td><td>isExpanded(int $rowIndex): bool</td><td>Whether a row is expanded.</td></tr>
-<tr><td>Table::withBaseStyle()</td><td>withBaseStyle(string $ansiStyle): self</td><td>SGR style for every cell.</td></tr>
-<tr><td>Table::withHeaderStyle()</td><td>withHeaderStyle(string $s): self</td><td>SGR style for the header row.</td></tr>
+<tr><td>Table::withBaseStyle()</td><td>withBaseStyle(string|Style|TextStyle $ansiStyle): self</td><td>SGR style for every cell.</td></tr>
+<tr><td>Table::withHeaderStyle()</td><td>withHeaderStyle(string|Style|TextStyle $s): self</td><td>SGR style for the header row.</td></tr>
 <tr><td>Table::withBorder()</td><td>withBorder(Border $border): self</td><td>Set the border family.</td></tr>
-<tr><td>Table::withBorderStyle()</td><td>withBorderStyle(string $ansiStyle): self</td><td>SGR style for the border.</td></tr>
+<tr><td>Table::withBorderStyle()</td><td>withBorderStyle(string|Style|TextStyle $ansiStyle): self</td><td>SGR style for the border.</td></tr>
 <tr><td>Table::withBorderless()</td><td>withBorderless(bool $v = true): self</td><td>Draw no border. Use this inside another box.</td></tr>
 <tr><td>Table::withWidth()</td><td>withWidth(int $cols): self</td><td>Fix the table width in cells.</td></tr>
 <tr><td>Table::withStyleFunc()</td><td>withStyleFunc(?callable $fn): self</td><td>Per-cell style callback, which receives the row, column and value.</td></tr>
@@ -643,7 +643,7 @@ echo $table-&gt;scrollY(), PHP_EOL;          // 26</code></pre>
 <tr><td><code>Table::withZebra()</code></td><td>bool</td><td><code>false</code></td><td>Alternate the row stripe. Suppressed under the cursor row.</td></tr>
 <tr><td><code>Table::withZebraStyleEven()</code></td><td>SGR string</td><td><code>'30;47'</code></td><td>Stripe for even rows.</td></tr>
 <tr><td><code>Table::withZebraStyleOdd()</code></td><td>SGR string</td><td><code>''</code></td><td>Stripe for odd rows.</td></tr>
-<tr><td><code>Table::withHeaderStyle()</code></td><td>SGR string</td><td><code>'1;37'</code></td><td>Header row style. Pass <code>''</code> for a plain header.</td></tr>
+<tr><td><code>Table::withHeaderStyle()</code></td><td>SGR string or Style</td><td><code>'1;37'</code></td><td>Header row style. Pass <code>''</code> for a plain header.</td></tr>
 <tr><td><code>Table::withMissingIndicator()</code></td><td>string</td><td><code>'--'</code></td><td>Shown for a cell whose row has no entry for its column.</td></tr>
 <tr><td><code>Table::withStrictPercent()</code></td><td>bool</td><td><code>false</code></td><td>Throw instead of normalizing percent column sets that total more than 100.</td></tr>
 <tr><td><code>Table::withRowSeparator()</code></td><td>bool</td><td><code>false</code></td><td>Draw a rule between rows.</td></tr>

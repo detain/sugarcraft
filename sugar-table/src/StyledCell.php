@@ -35,7 +35,7 @@ final class StyledCell
      */
     private static function assertStyleBytes(string $style): void
     {
-        if ($style === '' || \preg_match('/^[0-9;:]+$/', $style)) {
+        if ($style === '' || \preg_match('/^[0-9;:]+\z/', $style)) {
             return;
         }
 

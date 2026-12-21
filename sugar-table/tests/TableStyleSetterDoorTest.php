@@ -141,6 +141,15 @@ final class TableStyleSetterDoorTest extends TestCase
         StyledCell::new('payload', "1;31\x07");
     }
 
+    public function testStyledCellRejectsTrailingNewlineNamingTheByte(): void
+    {
+        // PCRE `$` forgives a final newline, so "1;31\n" would otherwise
+        // slip a raw 0x0A into the __toString() splice at the exact site
+        // finding 064 guards; the door anchors at true end-of-subject.
+        $this->expectException(\InvalidArgumentException::class);
+        $this->expectExceptionMessage('byte 0x0A at offset 4');
+        StyledCell::new('payload', "1;31\n");
+    }
     public function testStyledCellAcceptsColonSubParameters(): void
     {
         // The class boundary is [0-9;:]: the T.416 sub-parameter spelling
