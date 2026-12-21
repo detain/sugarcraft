@@ -257,8 +257,8 @@ echo implode(',', $grid->dirtyRegion()); // minRow, maxRow, minCol, maxCol
 // On a never-dirtied grid those four are the sentinels (minRow/minCol =
 // PHP_INT_MAX, maxRow/maxCol = -1 — Buffer.php), so test emptiness with
 // maxRow < minRow, not by arithmetic on the corners.
-$grid = $grid->clear();                // NEW empty grid, same size; dirty box resets
-$grid = $grid->resize(100, 40);        // NEW grid; content within bounds kept,
+$grid = $grid->withCleared();          // NEW empty grid, same size; dirty box resets
+$grid = $grid->withSize(100, 40);      // NEW grid; content within bounds kept,
                                        // cuts discarded, edge wide-base erased,
                                        // whole viewport marked dirty for repaint
 
@@ -1081,7 +1081,7 @@ Each subdirectory of `src/` owns a small piece of VT state:
 
 | Namespace | Purpose | Public surface |
 |-----------|---------|----------------|
-| `Buffer\Buffer` | Cell grid storage (`rows × cols` array of `Cell`). | `cell($row, $col)` (either coordinate out of bounds → `Cell::empty()`), `put($row, $col, $cell)` (out-of-grid writes silently ignored), `insertRows($count, $from, ?$top, ?$bottom)`, `deleteRows($count, $from, ?$top, ?$bottom)`, `dirtyRegion()`, `each(): Generator`, `copy(): array`, `clear(): self` (a NEW blank grid of the same size — the receiver is untouched and its dirty box resets; contrast `resize($cols, $rows): self`, which keeps in-bounds content), `equals(self $other): bool` (grid-for-grid comparison), `resize($cols, $rows): self` (refuses dims < 1, repairs wide pairs at the cut, marks the whole viewport dirty); the write-intent split and the silent out-of-bounds rule are spelled out below the table. |
+| `Buffer\Buffer` | Cell grid storage (`rows × cols` array of `Cell`). | `cell($row, $col)` (either coordinate out of bounds → `Cell::empty()`), `put($row, $col, $cell)` (off-grid coordinates throw `InvalidArgumentException`), `insertRows($count, $from, ?$top, ?$bottom)`, `deleteRows($count, $from, ?$top, ?$bottom)`, `dirtyRegion()`, `each(): Generator`, `copy(): array`, `withCleared(): self` (a NEW blank grid of the same size — the receiver is untouched and its dirty box resets; contrast `withSize($cols, $rows): self`, which keeps in-bounds content), `equals(self $other): bool` (grid-for-grid comparison), `withSize($cols, $rows): self` (refuses dims < 1, repairs wide pairs at the cut, marks the whole viewport dirty); the write-intent split and the bounds-by-direction rule are spelled out below the table. |
 | `Screen\Screen` | Immutable snapshot of Buffer + Scrollback — `fromBuffer()` copies the grid AND clones the ring, so captured screens keep the history they were born with; cell-level diff API. | `fromBuffer($buf, ?$scrollback)`, `lines()` (Generator: full-width rows, combining marks re-appended), `linesWithHistory()` (Generator: scrolled-off rows oldest-first, then visible), `cell($row, $col)` (out-of-bounds in EITHER coordinate returns `Cell::empty()`), `scrollback()` (`?Scrollback` — null when built via `fromBuffer($buf)` without a ring; the full `Terminal\Terminal::screen()` path always wires one), `diff($other)`. |
 | `Screen\Scrollback` | Ring buffer (default 1000 rows) for rows scrolled off the top. | `push($row)` (record a scrolled-off line, evicting the oldest at capacity), `count()`, `maxSize()`, `at($n)`, `all()`, `clear()` (drop every saved row — what `ED 3` calls). |
 | `Cell\Cell` | `class_alias` shim over the canonical root `SugarCraft\Vterm\Cell` — the one cell class for both engines (char + grapheme aliases, palette `fg`/`bg`, `attrs` bitfield, optional `Sgr`/truecolour/hyperlink/`Rendition`/combining payload). | Static `empty()`, `continuation($prev)`; `withFg($i)`, `withBg($i)`, `withAttrs($flags)`, `withFgTruecolor(?int)`, `withBgTruecolor(?int)`, `withRendition(Rendition)`, `withCombining($s)`; `sgr()`, `foreground()`/`background()` (`?Color`), `fgRgb()`/`bgRgb()` (`?array`), `colorSgr()`, `equals($other)`. |
@@ -1098,13 +1098,15 @@ Each subdirectory of `src/` owns a small piece of VT state:
 | `CursorShape` (root enum) | `BlinkingBlock` (0/1) / `SteadyBlock` (2) / `BlinkingUnderline` (3) / `SteadyUnderline` (4) / `BlinkingBar` (5) / `SteadyBar` (6). | `fromInt()`, `toInt()`. |
 
 Two `Buffer` rules sit behind that surface. Writes are split by intent: `put()`
-and the range operations mutate the receiver, while `resize()` and `clear()`
-return new grids. And the silent out-of-bounds behavior (`cell()` →
-`Cell::empty()`, out-of-grid `put()` ignored) is load-bearing, not an
-oversight: the emulator's scroll-region arithmetic reads and clips through
-these bounds-checked accesses and relies on them never throwing (the cross-lib
-throw-vs-silent note in `docs/MATCHUPS.md` resolves on the vterm side as
-documented behavior).
+and the range operations mutate the receiver, while `withSize()` and
+`withCleared()` return new grids — the `with*` prefix is the clone-mint signal,
+so a stale reference can never keep drawing into a discarded grid. And bounds
+behavior is split by direction: reads stay forgiving (`cell()` →
+`Cell::empty()` on either coordinate, `fillRect()` clips to the grid) because
+the emulator's scroll-region arithmetic reads and clips through those accesses
+and relies on them never throwing, while an off-grid `put()` throws
+`InvalidArgumentException` — a silently dropped write hides a handler
+off-by-one, so every in-library writer clips its own span before calling.
 
 ## Trust boundary and hostile input
 

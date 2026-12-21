@@ -1969,7 +1969,7 @@ final class ScreenHandler implements SubparamsAwareHandler
         // DECSTBM (the plain-shell-in-a-resized-window case).
         $wasFullScreenRegion = $this->scrollRegionTop === 0
             && $this->scrollRegionBottom === $oldRows - 1;
-        $this->buffer = $this->buffer->resize($cols, $rows);
+        $this->buffer = $this->buffer->withSize($cols, $rows);
         // Tab stops follow the constructor's TabHandler::defaults($cols)
         // law — no stop lives outside the grid. A SHRINK re-trims stops
         // that fell past the new width so a dropped stop can never revive
@@ -1984,7 +1984,7 @@ final class ScreenHandler implements SubparamsAwareHandler
         // leaving DEC 1049/1047 later would restore a stale-size grid into
         // an already-resized terminal (real terminals resize both screens).
         if ($this->savedBuffer !== null) {
-            $this->savedBuffer = $this->savedBuffer->resize($cols, $rows);
+            $this->savedBuffer = $this->savedBuffer->withSize($cols, $rows);
         }
         // Deferred-wrap + bounds maintenance on the new geometry, mirroring
         // charmbracelet/x/vt Emulator.Resize (emulator.go L218-221): a

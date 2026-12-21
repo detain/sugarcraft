@@ -28,25 +28,25 @@ final class BufferTest extends TestCase
         }
     }
 
-    public function testResizePreservesExistingCells(): void
+    public function testWithSizePreservesExistingCells(): void
     {
         $buf = new Buffer(3, 2);
         $buf->put(0, 0, new Cell(grapheme: 'A'));
         $buf->put(1, 2, new Cell(grapheme: 'B'));
 
-        $resized = $buf->resize(5, 4);
+        $resized = $buf->withSize(5, 4);
         $this->assertSame(5, $resized->cols);
         $this->assertSame(4, $resized->rows);
         $this->assertSame('A', $resized->cell(0, 0)->grapheme);
         $this->assertSame('B', $resized->cell(1, 2)->grapheme);
     }
 
-    public function testResizeShrinksAndTruncates(): void
+    public function testWithSizeShrinksAndTruncates(): void
     {
         $buf = new Buffer(3, 2);
         $buf->put(1, 2, new Cell(grapheme: 'X'));
 
-        $resized = $buf->resize(2, 1);
+        $resized = $buf->withSize(2, 1);
         $this->assertSame(2, $resized->cols);
         $this->assertSame(1, $resized->rows);
         // cell (1,2) is outside new bounds and should be dropped
@@ -55,10 +55,10 @@ final class BufferTest extends TestCase
         $this->assertSame(' ', $resized->cell(1, 0)->grapheme);
     }
 
-    public function testResizePadsWithEmptyCells(): void
+    public function testWithSizePadsWithEmptyCells(): void
     {
         $buf = new Buffer(2, 2);
-        $resized = $buf->resize(4, 3);
+        $resized = $buf->withSize(4, 3);
         $this->assertSame(' ', $resized->cell(2, 3)->grapheme);
     }
 
@@ -73,14 +73,22 @@ final class BufferTest extends TestCase
         $this->assertTrue($retrieved->sgr()->bold);
     }
 
-    public function testPutOutOfBoundsClampedSilently(): void
+    public function testPutOutOfBoundsThrows(): void
     {
+        // The strict write verb (finding 051): a silently dropped off-grid
+        // write hides handler off-by-ones, so every OOB arm refuses loudly.
         $buf = new Buffer(2, 2);
-        $buf->put(-1, 0, new Cell(grapheme: 'X'));
-        $buf->put(0, 99, new Cell(grapheme: 'Y'));
-        $buf->put(99, 0, new Cell(grapheme: 'Z'));
 
-        // No exception; in-bounds cells should be unchanged
+        foreach ([[-1, 0], [0, 99], [99, 0], [0, -1], [2, 2]] as [$r, $c]) {
+            try {
+                $buf->put($r, $c, new Cell(grapheme: 'X'));
+                $this->fail("put($r, $c) must throw on a 2x2 grid");
+            } catch (\InvalidArgumentException $e) {
+                $this->assertStringContainsString("({$r}, {$c})", $e->getMessage());
+            }
+        }
+
+        // The refused writes never touched the grid.
         $this->assertSame(' ', $buf->cell(0, 0)->grapheme);
     }
 
@@ -184,25 +192,30 @@ final class BufferTest extends TestCase
         $this->assertSame(4, $region['maxRow']);
     }
 
-    public function testPutOutOfBoundsDoesNotTouchDirtyRegion(): void
+    public function testPutOutOfBoundsThrowsAndLeavesDirtyRegionUntouched(): void
     {
         $buf = new Buffer(5, 5);
-        $buf->put(-1, 0, new Cell(grapheme: 'X'));
-        $buf->put(9, 9, new Cell(grapheme: 'Y'));
+        foreach ([[-1, 0], [9, 9]] as [$r, $c]) {
+            try {
+                $buf->put($r, $c, new Cell(grapheme: 'X'));
+                $this->fail("put($r, $c) must throw on a 5x5 grid");
+            } catch (\InvalidArgumentException) {
+            }
+        }
 
         $region = $buf->dirtyRegion();
         $this->assertSame(PHP_INT_MAX, $region['minRow'], 'a rejected put must not claim dirty bounds');
         $this->assertSame(-1, $region['maxRow']);
     }
 
-    // ─── clear() — fresh instance, same dimensions (absorbed from CellGrid) ───
+    // ─── withCleared() — fresh instance, same dimensions (absorbed from CellGrid) ───
 
-    public function testClearReturnsNewInstanceWithSameDimensions(): void
+    public function testWithClearedReturnsNewInstanceWithSameDimensions(): void
     {
         $buf = new Buffer(15, 20);
         $buf->put(5, 5, new Cell(grapheme: 'X'));
 
-        $cleared = $buf->clear();
+        $cleared = $buf->withCleared();
 
         $this->assertSame(15, $cleared->cols);
         $this->assertSame(20, $cleared->rows);
@@ -210,22 +223,22 @@ final class BufferTest extends TestCase
         $this->assertSame(PHP_INT_MAX, $cleared->dirtyRegion()['minRow'], 'a cleared grid starts undirtied');
     }
 
-    public function testClearDoesNotMutateOriginal(): void
+    public function testWithClearedDoesNotMutateOriginal(): void
     {
         $buf = new Buffer(10, 10);
         $buf->put(1, 1, new Cell(grapheme: 'X'));
 
-        $buf->clear();
+        $buf->withCleared();
 
         $this->assertSame('X', $buf->cell(1, 1)->grapheme);
     }
 
-    public function testResizeMintsAFullDirtyBoxAndLeavesOriginalUntouched(): void
+    public function testWithSizeMintsAFullDirtyBoxAndLeavesOriginalUntouched(): void
     {
         $buf = new Buffer(10, 10);
         $buf->put(1, 1, new Cell(grapheme: 'X'));
 
-        $resized = $buf->resize(5, 5);
+        $resized = $buf->withSize(5, 5);
 
         $this->assertNotSame($buf, $resized);
         $this->assertSame('X', $buf->cell(1, 1)->grapheme, 'original grid cell preserved');
@@ -240,9 +253,9 @@ final class BufferTest extends TestCase
         $this->assertSame(4, $region['maxCol']);
     }
 
-    // ─── resize() wide-cell boundary repair + geometry guards ───
+    // ─── withSize() wide-cell boundary repair + geometry guards ───
 
-    public function testResizeWidthShrinkNeverStrandsAWideBaseAtTheEdge(): void
+    public function testWithSizeWidthShrinkNeverStrandsAWideBaseAtTheEdge(): void
     {
         // 'ab漢cd' on a 10-wide row: 漢 occupies columns 2-3 (base + tail).
         $buf = new Buffer(10, 1);
@@ -254,7 +267,7 @@ final class BufferTest extends TestCase
         $buf->put(0, 4, new Cell(grapheme: 'c'));
         $buf->put(0, 5, new Cell(grapheme: 'd'));
 
-        $narrow = $buf->resize(3, 1);
+        $narrow = $buf->withSize(3, 1);
 
         // Column 2 was the wide base whose tail fell past the cut — erased,
         // not orphaned. The rendered line is 2 cells wide, not 3.
@@ -266,7 +279,7 @@ final class BufferTest extends TestCase
         // Sweep every possible width: no row may end on a head whose tail
         // was cut, and a continuation may never appear without its base.
         for ($w = 1; $w <= 10; $w++) {
-            $sweep = $buf->resize($w, 1);
+            $sweep = $buf->withSize($w, 1);
             for ($r = 0; $r < $sweep->rows; $r++) {
                 for ($c = 0; $c < $sweep->cols; $c++) {
                     if ($sweep->cell($r, $c)->continuation) {
@@ -295,7 +308,7 @@ final class BufferTest extends TestCase
         $buf->put(0, 2, $han);
         $buf->put(0, 3, Cell::continuation($han));
 
-        $kept = $buf->resize(4, 1);
+        $kept = $buf->withSize(4, 1);
 
         $this->assertSame('漢', $kept->cell(0, 2)->grapheme);
         $this->assertTrue($kept->cell(0, 3)->continuation, 'intact pair at the boundary stays paired');
@@ -316,7 +329,7 @@ final class BufferTest extends TestCase
     public function testResizeToZeroGeometryFailsFast(): void
     {
         $this->expectException(\InvalidArgumentException::class);
-        (new Buffer(10, 10))->resize(0, 10);
+        (new Buffer(10, 10))->withSize(0, 10);
     }
 
     // ─── equals() (absorbed from CellGrid) ───
@@ -475,9 +488,9 @@ final class BufferTest extends TestCase
         $this->assertSame(4, $dirty['maxCol']);
     }
 
-    public function testFillRectClampsToTheGridLikePut(): void
+    public function testFillRectClampsToTheGrid(): void
     {
-        // put() ignores out-of-bounds coordinates silently; the rect arm
+        // put() throws on an off-grid coordinate; the rect arm instead
         // writes — and dirties — exactly its intersection with the grid.
         $buf = new Buffer(4, 3);
         $buf->put(0, 0, new Cell(grapheme: 'z'));

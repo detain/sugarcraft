@@ -225,7 +225,7 @@ final class FrameStreamTimingTest extends TestCase
         // The resized grid must be EXACTLY what Buffer::resize computes from the
         // pre-resize grid (copy of the intersecting region + wide-cell repair):
         // content survives the boundary; the old path blanked it wholesale.
-        $expected = $pre->grid->resize(20, 4);
+        $expected = $pre->grid->withSize(20, 4);
         $diff = 0;
         for ($row = 0; $row < 4; $row++) {
             for ($col = 0; $col < 20; $col++) {

@@ -152,7 +152,7 @@ final class EraseHandler
         }
         // vterm-13 pair-atomic ICH: a cursor on a continuation inserts before
         // the WHOLE pair, and a pair cut by the right edge leaves no orphaned
-        // base behind (Buffer::resize boundary rule, applied to the shift).
+        // base behind (Buffer::withSize boundary rule, applied to the shift).
         $start = $cur->col;
         if ($start > 0 && $buf->cell($cur->row, $start)->continuation) {
             $start--;

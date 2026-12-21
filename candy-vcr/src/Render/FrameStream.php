@@ -435,7 +435,7 @@ final class FrameStream implements \IteratorAggregate
      */
     private static function resizePreserving(Terminal $terminal, int $cols, int $rows): Terminal
     {
-        $grid = $terminal->grid()->resize($cols, $rows);
+        $grid = $terminal->grid()->withSize($cols, $rows);
         $cursor = $terminal->cursor();
         $cursor = $cursor->at(min($cursor->row, $rows - 1), min($cursor->col, $cols - 1));
 

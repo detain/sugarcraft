@@ -13,8 +13,8 @@ use SugarCraft\Vterm\Hyperlink\Hyperlink;
  * and the vcr renderer path ({@see \SugarCraft\Vterm\Terminal}).
  *
  * Rows are stored as vec-optimized arrays. Buffer is MUTABLE: `put()` and
- * {@see self::fillRect()} write in place; `resize()` and `clear()` return
- * fresh instances and leave this
+ * {@see self::fillRect()} write in place; `withSize()` and `withCleared()`
+ * return fresh instances and leave this
  * one untouched. The immutable frame view is Snapshot / copy-on-write, not
  * this class.
  *
@@ -24,9 +24,9 @@ use SugarCraft\Vterm\Hyperlink\Hyperlink;
  *
  * Tracks a minimal bounding box of cells written since the instance was
  * built ({@see dirtyRegion()}). The box distinguishes the two mints:
- * `resize()` carries content over and marks the WHOLE new grid dirty (a
+ * `withSize()` carries content over and marks the WHOLE new grid dirty (a
  * delta renderer must repaint rather than trust stale coordinates);
- * `clear()` mints a pristine grid whose box starts empty.
+ * `withCleared()` mints a pristine grid whose box starts empty.
  */
 final class Buffer
 {
@@ -121,7 +121,7 @@ final class Buffer
      * {@see \SugarCraft\Core\Util\Width::of} on a rendered line never
      * exceeds the new width.
      */
-    public function resize(int $cols, int $rows): self
+    public function withSize(int $cols, int $rows): self
     {
         if ($cols < 1 || $rows < 1) {
             throw new \InvalidArgumentException(
@@ -211,10 +211,12 @@ final class Buffer
      * cost rows*cols bounds checks plus four dirty-box min/max each); a
      * DirtyWriteLedger census pins that the extension stays one per rect.
      *
-     * Bounds policy mirrors {@see self::put()}: coordinates outside the grid
-     * are ignored silently, so a span running off the edge writes — and
-     * dirties — exactly its intersection with the grid. An empty intersection
-     * (inverted or fully out-of-bounds) is a no-op that leaves the box alone.
+     * Bounds policy differs from {@see self::put()}: a rect is CLIPPED to
+     * the grid, so a span running off the edge writes — and dirties —
+     * exactly its intersection with the grid. An empty intersection
+     * (inverted or fully out-of-bounds) is a no-op that leaves the box
+     * alone. `put()` is the strict verb: an off-grid coordinate throws
+     * rather than being dropped, so every caller clips before writing.
      *
      * The fill is uniform by contract: every erased blank in this lib is one
      * shared immutable Cell (the {@see Cell::empty()} singleton, or one
@@ -250,7 +252,7 @@ final class Buffer
     }
 
     /** A fresh empty grid of the same dimensions; this instance is untouched. */
-    public function clear(): self
+    public function withCleared(): self
     {
         return new self($this->cols, $this->rows);
     }
@@ -265,12 +267,20 @@ final class Buffer
 
     /**
      * Write a cell at the given position and extend the dirty bounding box.
-     * Out-of-bounds coordinates are ignored silently.
+     *
+     * The strict write verb: an off-grid coordinate throws
+     * {@see \InvalidArgumentException} instead of being dropped silently —
+     * a silent no-op hides off-by-one bugs in the callers, and every
+     * in-library writer clips its own span before reaching here. Reads stay
+     * forgiving: {@see self::cell()} answers OOB with `Cell::empty()` and
+     * {@see self::fillRect()} clips to the intersection.
      */
     public function put(int $row, int $col, Cell $cell): void
     {
         if ($row < 0 || $row >= $this->rows || $col < 0 || $col >= $this->cols) {
-            return;
+            throw new \InvalidArgumentException(
+                "put() coordinates out of bounds: ({$row}, {$col}) on a {$this->cols}x{$this->rows} grid"
+            );
         }
         $this->grid[$row][$col] = $cell;
         DirtyWriteLedger::$count++;

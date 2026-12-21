@@ -111,7 +111,7 @@ final class AllocationTest extends TestCase
         // re-created every call, so a widening grid or an appended stray row
         // would show up here even if the heap numbers stayed flat.
         for ($i = 0; $i < 120; $i++) {
-            $buffer = $buffer->resize($i % 2 === 0 ? 321 : 320, 120);
+            $buffer = $buffer->withSize($i % 2 === 0 ? 321 : 320, 120);
             $copy = $buffer->copy();
             $this->assertCount(120, $copy);
             $this->assertCount($i % 2 === 0 ? 321 : 320, $copy[0]);
@@ -270,7 +270,7 @@ final class AllocationTest extends TestCase
     public function testRendererEraseModesExtendTheDirtyBoxOncePerSpan(): void
     {
         // ED(0/1) = widened cursor-row span + full-width block = 2 spans;
-        // EL(0/1/2) = one row span = 1; ED 2 = the Buffer::clear() mint —
+        // EL(0/1/2) = one row span = 1; ED 2 = the Buffer::withCleared() mint —
         // zero extensions on the swapped-in pristine grid (pre-existing arm).
         $expected = [
             "\x1b[K" => 1,
@@ -394,8 +394,8 @@ final class AllocationTest extends TestCase
         $this->assertSameGridSize($grid);
 
         for ($i = 0; $i < 80; $i++) {
-            $grid = $grid->resize(161, 51)->resize(160, 50);
-            $grid = $grid->clear();
+            $grid = $grid->withSize(161, 51)->withSize(160, 50);
+            $grid = $grid->withCleared();
             $this->assertSameGridSize($grid, "cycle {$i}");
         }
     }
@@ -516,13 +516,13 @@ final class AllocationTest extends TestCase
         // recycled chunks, so the cold-start cost is excluded from the
         // measurement and what remains is only *retained* memory.
         for ($i = 0; $i < 40; $i++) {
-            $buffer = $buffer->resize(321, 121)->resize(320, 120);
+            $buffer = $buffer->withSize(321, 121)->withSize(320, 120);
         }
         $settledWarm = $this->settledUsage();
         $peakWarm = $this->capturePeakBaseline();
 
         for ($i = 0; $i < 150; $i++) {
-            $buffer = $buffer->resize(321, 121)->resize(320, 120);
+            $buffer = $buffer->withSize(321, 121)->withSize(320, 120);
         }
 
         $this->assertSame(320, $buffer->cols);

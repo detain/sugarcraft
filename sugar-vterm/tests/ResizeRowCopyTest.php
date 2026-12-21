@@ -12,7 +12,7 @@ use SugarCraft\Vterm\Buffer\Buffer;
 use SugarCraft\Vterm\Cell;
 
 /**
- * Pins for finding 042: `Buffer::resize()` copies the retained region
+ * Pins for finding 042: `Buffer::withSize()` copies the retained region
  * whole-row — one `array_slice` per retained row plus a single `array_fill`
  * tail merge (the blankRow pattern) — instead of assigning every slot of
  * min(rows) x min(cols) in a nested walk.
@@ -63,7 +63,7 @@ final class ResizeRowCopyTest extends TestCase
     {
         $src = self::lettered(self::SRC_COLS, self::SRC_ROWS);
 
-        $shipped = $src->resize($cols, $rows);
+        $shipped = $src->withSize($cols, $rows);
         $reference = self::perCellWalk($src, $cols, $rows);
 
         self::assertTrue(
@@ -86,7 +86,7 @@ final class ResizeRowCopyTest extends TestCase
         $src = self::wideFixture();
 
         for ($w = 1; $w <= self::SRC_COLS + 3; $w++) {
-            $shipped = $src->resize($w, self::SRC_ROWS);
+            $shipped = $src->withSize($w, self::SRC_ROWS);
             self::assertTrue(
                 $shipped->equals(self::perCellWalk($src, $w, self::SRC_ROWS)),
                 "width {$w}: the whole-row copy diverges from the per-cell walk"
@@ -95,7 +95,7 @@ final class ResizeRowCopyTest extends TestCase
         }
 
         for ($h = 1; $h <= self::SRC_ROWS + 2; $h++) {
-            $shipped = $src->resize(self::SRC_COLS, $h);
+            $shipped = $src->withSize(self::SRC_COLS, $h);
             self::assertTrue(
                 $shipped->equals(self::perCellWalk($src, self::SRC_COLS, $h)),
                 "height {$h}: the whole-row copy diverges from the per-cell walk"
@@ -118,7 +118,7 @@ final class ResizeRowCopyTest extends TestCase
         $src->put(0, 3, Cell::continuation($han));
         $src->put(0, 4, new Cell(grapheme: 'c'));
 
-        $narrow = $src->resize(3, 1);
+        $narrow = $src->withSize(3, 1);
 
         self::assertSame('a', $narrow->cell(0, 0)->grapheme);
         self::assertSame('b', $narrow->cell(0, 1)->grapheme);
@@ -130,7 +130,7 @@ final class ResizeRowCopyTest extends TestCase
     public function testWholeRowCopyKeepsTheTwoGridsIndependent(): void
     {
         $src = self::lettered(self::SRC_COLS, self::SRC_ROWS);
-        $copy = $src->resize(self::SRC_COLS + 2, self::SRC_ROWS);
+        $copy = $src->withSize(self::SRC_COLS + 2, self::SRC_ROWS);
 
         // Clone-side write must not reach the source row it was sliced from.
         $copy->put(1, 1, new Cell(grapheme: '!'));
@@ -144,7 +144,7 @@ final class ResizeRowCopyTest extends TestCase
 
     public function testResizeStillMarksTheWholeNewGridDirty(): void
     {
-        $region = self::lettered(self::SRC_COLS, self::SRC_ROWS)->resize(4, 3)->dirtyRegion();
+        $region = self::lettered(self::SRC_COLS, self::SRC_ROWS)->withSize(4, 3)->dirtyRegion();
 
         self::assertSame(['minRow' => 0, 'maxRow' => 2, 'minCol' => 0, 'maxCol' => 3], $region);
     }
@@ -301,7 +301,7 @@ final class ResizeRowCopyTest extends TestCase
 
     private static function resizeBody(): string
     {
-        $method = new ReflectionMethod(Buffer::class, 'resize');
+        $method = new ReflectionMethod(Buffer::class, 'withSize');
         $lines = file((string) $method->getFileName());
         self::assertIsArray($lines, 'Buffer.php must be readable for the census');
 

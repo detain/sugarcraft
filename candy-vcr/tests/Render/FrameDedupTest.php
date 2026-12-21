@@ -164,7 +164,7 @@ final class FrameDedupTest extends TestCase
     {
         $frames = [
             $this->makeSnapshotWithCharAndRevision(0, 0, 'P', 7),
-            $this->makeSnapshotWithCharAndRevision(40, 3, 'Q', 7),
+            $this->makeSnapshotWithCharAndRevision(10, 3, 'Q', 7),
         ];
         $stream = new ArrayFrameStream($frames);
         $deduped = iterator_to_array(FrameDedup::dedup($stream));
@@ -181,7 +181,7 @@ final class FrameDedupTest extends TestCase
     {
         $frames = [
             $this->makeSnapshotWithCharAndRevision(0, 0, 'P', 0),
-            $this->makeSnapshotWithCharAndRevision(40, 3, 'Q', 0),
+            $this->makeSnapshotWithCharAndRevision(10, 3, 'Q', 0),
         ];
         $stream = new ArrayFrameStream($frames);
         $deduped = iterator_to_array(FrameDedup::dedup($stream));

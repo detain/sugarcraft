@@ -836,7 +836,7 @@ final class CsiHandlerImpl implements GridAwareCsiHandler
             $this->grid->fillRect(0, $row - 1, 0, $this->grid->cols - 1, Cell::empty());
             $this->grid->fillRect($row, $row, 0, $e1, Cell::empty());
         } elseif ($mode === 2) {
-            $this->grid = $this->grid->clear();
+            $this->grid = $this->grid->withCleared();
         }
     }
 
@@ -1334,7 +1334,7 @@ final class CsiHandlerImpl implements GridAwareCsiHandler
      */
     public function escResetToInitialState(): void
     {
-        $this->grid = $this->grid->clear();
+        $this->grid = $this->grid->withCleared();
         $this->cursor = new Cursor();
         $this->tabStops = TabHandler::defaults($this->grid->cols);
         $this->wrapPending = false;
