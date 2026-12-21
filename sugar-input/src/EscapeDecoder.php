@@ -961,7 +961,7 @@ final class EscapeDecoder
         $btnRaw = explode(':', $btnRaw)[0];
         $x = explode(':', $x)[0];
         $y = explode(':', $y)[0];
-        $event = $this->mouseFromButtonCode((int) $btnRaw, (int) $x, (int) $y, $isReleaseChar);
+        $event = $this->mouseFromButtonCode((int) $btnRaw, (int) $x, (int) $y, $isReleaseChar, false);
 
         return ['events' => [$event], 'remaining' => $remaining];
     }
@@ -976,29 +976,37 @@ final class EscapeDecoder
     private function handleX10Mouse(string $afterM): array
     {
         // Payload bytes must sit in the printable 7-bit range 0x20..0x7E.
-        // A control byte means the report was truncated — resync on it rather
-        // than swallowing a fresh ESC sequence. A byte >= 0x80 is the UTF-8
-        // mode 1005 coordinate extension: it is **not** modelled here, and the
-        // old permissive range let those bytes through to ord-32, surfacing
-        // forged high-button clicks (a 0xA0 lead is "button 128"). Refuse
-        // both shapes with one counted drop.
-        $refuse = static fn(int $ord): bool => $ord < 0x20 || $ord > 0x7F;
-
-        if (strlen($afterM) < 3) {
-            for ($j = 0; $j < strlen($afterM); $j++) {
-                if ($refuse(ord($afterM[$j]))) {
-                    $this->droppedUnknownCount++;
-                    return ['events' => [], 'remaining' => substr($afterM, $j)];
-                }
-            }
+        // A control byte — DEL (0x7F) included, it is a control character,
+        // not a printable coordinate — means the report was truncated or
+        // forged. A byte >= 0x80 is the UTF-8 mode 1005 coordinate
+        // extension: it is **not** modelled here, and the old permissive
+        // range let those bytes through to ord-32, surfacing forged
+        // high-button clicks (a 0xA0 lead is "button 128"). Refuse every
+        // such shape with one counted drop.
+        //
+        // Consume-then-resync: once a payload byte is refused, what follows
+        // it is still the frame's payload by protocol, not keystrokes. All
+        // three fields — one byte each, or one whole UTF-8 codepoint per
+        // field under the mode-1005 one-codepoint-per-coordinate law — are
+        // consumed before the decoder resyncs on the genuine suffix, so a
+        // broken report never leaks its tail bytes as phantom keys (the old
+        // leg resynced **at** the refused byte and leaked them). A frame
+        // whose last field has not fully arrived is buffered incomplete,
+        // refusal included: deciding mid-frame is the leak this leg forbids.
+        $frameLen = $this->x10FrameLength($afterM);
+        if ($frameLen === null) {
             // Incomplete — wait for the rest of the payload.
             return ['events' => [], 'remaining' => "\x1b[M" . $afterM];
         }
 
-        for ($j = 0; $j < 3; $j++) {
-            if ($refuse(ord($afterM[$j]))) {
+        $frame = substr($afterM, 0, $frameLen);
+        $rest = substr($afterM, $frameLen);
+
+        $refuse = static fn(int $ord): bool => $ord < 0x20 || $ord > 0x7E;
+        for ($j = 0; $j < $frameLen; $j++) {
+            if ($refuse(ord($frame[$j]))) {
                 $this->droppedUnknownCount++;
-                return ['events' => [], 'remaining' => substr($afterM, $j)];
+                return ['events' => [], 'remaining' => $rest];
             }
         }
 
@@ -1009,24 +1017,67 @@ final class EscapeDecoder
             // counter), so droppedUnknownCount() stays an honest total.
             $this->droppedUnknownCount++;
 
-            return ['events' => [], 'remaining' => substr($afterM, 3)];
+            return ['events' => [], 'remaining' => $rest];
         }
 
-        $buttonCode = ord($afterM[0]) - 32;
-        $x = ord($afterM[1]) - 32;
-        $y = ord($afterM[2]) - 32;
+        // A frame that passed the refusal walk is three single bytes.
+        $buttonCode = ord($frame[0]) - 32;
+        $x = ord($frame[1]) - 32;
+        $y = ord($frame[2]) - 32;
 
         // X10 encodes release as button code & 3 === 3 (no separate final byte).
-        $event = $this->mouseFromButtonCode($buttonCode, $x, $y, false);
+        $event = $this->mouseFromButtonCode($buttonCode, $x, $y, false, true);
 
-        return ['events' => [$event], 'remaining' => substr($afterM, 3)];
+        return ['events' => [$event], 'remaining' => $rest];
+    }
+
+    /**
+     * Byte length of the complete X10 payload frame at the head of
+     * $payload, or null while the frame is still arriving.
+     *
+     * The mode-1005 one-codepoint-per-coordinate law: each of the three
+     * fields is one byte, or a UTF-8 codepoint — a lead 0xC0..0xF7 followed
+     * by its continuation bytes (0x80..0xBF) as far as they are actually
+     * present. A buffer that ends mid-codepoint leaves the frame incomplete
+     * (the coordinate is in flight); a lead followed by a non-continuation
+     * byte is a lone invalid byte — still exactly one field — so a forged
+     * or truncated frame cannot stretch the consumption past three fields.
+     */
+    private function x10FrameLength(string $payload): ?int
+    {
+        $len = strlen($payload);
+        $pos = 0;
+        for ($field = 0; $field < 3; $field++) {
+            if ($pos >= $len) {
+                return null;
+            }
+            $lead = ord($payload[$pos]);
+            $pending = match (true) {
+                $lead >= 0xC0 && $lead <= 0xDF => 1,
+                $lead >= 0xE0 && $lead <= 0xEF => 2,
+                $lead >= 0xF0 && $lead <= 0xF7 => 3,
+                default => 0,
+            };
+            $pos++;
+            while ($pending > 0 && $pos < $len && (ord($payload[$pos]) & 0xC0) === 0x80) {
+                $pos++;
+                $pending--;
+            }
+            if ($pending > 0 && $pos >= $len) {
+                // Buffer ended mid-codepoint — wait for the rest of it.
+                return null;
+            }
+        }
+
+        return $pos;
     }
 
     /**
      * Map an SGR/X10 button code to a MouseEvent.
      *
      * Bit layout per xterm SGR 1006 (the same codes appear X10-biased in mode 1000):
-     *  - bits 0-1: button number (3 = release in X10)
+     *  - bits 0-1: button number (3 = release in X10/urxvt-1015 only;
+     *    SGR signals release with the final 'm' and keeps the real button)
      *  - bit 2/3/4 (values 4/8/16): Shift / Alt / Ctrl
      *  - bit 5 (value 32): motion (drag)
      *  - bit 6 (value 64): wheel — 64+0 = wheel-up, +1 = wheel-down,
@@ -1041,8 +1092,12 @@ final class EscapeDecoder
      * right-click for every plain wheel event.
      *
      * @see https://invisible-island.net/xterm/ctlseqs/ctlseqs.html — SGR mouse.
+     * @param bool $isReleaseChar  SGR final byte was 'm' (release)
+     * @param bool $x10ButtonSpace  the frame carries X10 button-space codes
+     *                              (mode 1000 raw, or urxvt 1015 numeric) —
+     *                              only these fold bits 0-1 == 3 into release
      */
-    private function mouseFromButtonCode(int $code, int $x, int $y, bool $isReleaseChar): MouseEvent
+    private function mouseFromButtonCode(int $code, int $x, int $y, bool $isReleaseChar, bool $x10ButtonSpace): MouseEvent
     {
         $modifiers = KeyModifier::fromSgrMouse(($code >> 2) & 0x07);
 
@@ -1067,7 +1122,13 @@ final class EscapeDecoder
         }
 
         $button = $code & 3;
-        $isRelease = $isReleaseChar || $button === 3;
+        // Release law, pinned per reporting mode: X10 (mode 1000) and its
+        // numeric twin urxvt 1015 have no final-byte distinction, so button
+        // bits 0-1 == 3 **is** the release. SGR 1006/1016 signals release in
+        // the final 'm' alone and keeps the real button number — behind 'M'
+        // a bits-3 code (e.g. 35 = 32|3) is a button-less motion frame, mode
+        // 1003 hover, reported as motion, never a phantom release.
+        $isRelease = $isReleaseChar || ($x10ButtonSpace && $button === 3);
         $isMotion = ($code & 32) !== 0;
         $action = $isRelease
             ? MouseEvent::ACTION_RELEASE
@@ -1509,7 +1570,8 @@ final class EscapeDecoder
         }
 
         return [
-            'events' => [$this->mouseFromButtonCode($code, (int) $parts[1], (int) $parts[2], false)],
+            // 1015 carries the X10 button space (release is bits 3), not SGR.
+            'events' => [$this->mouseFromButtonCode($code, (int) $parts[1], (int) $parts[2], false, true)],
             'remaining' => $rest,
         ];
     }

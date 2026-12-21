@@ -18,13 +18,16 @@ final readonly class MouseEvent implements Event
 {
     /**
      * Mouse button identifiers. Buttons 0/1/2 are the press buttons; 3 is the
-     * X10 (1000) "no button / release" code — SGR instead signals release with
-     * the final 'm' byte while keeping the real button number.
+     * "no button / release" code of the X10 button space — mode 1000 and its
+     * numeric twin urxvt 1015, which carry no final-byte distinction. SGR
+     * 1006/1016 instead signals release with the final 'm' byte while keeping
+     * the real button number, so an SGR 'M' frame whose button bits read 3
+     * (35 = 32|3) is a button-less motion frame — a drag, never a release.
      */
     const BUTTON_LEFT   = 0;
     const BUTTON_MIDDLE = 1;
     const BUTTON_RIGHT  = 2;
-    const BUTTON_RELEASE = 3;  // X10 release code only (SGR uses final 'm')
+    const BUTTON_RELEASE = 3;  // X10/1015 release code only (SGR uses final 'm')
 
     /**
      * Normalized wheel codes. The scroll factories store these in `$button`

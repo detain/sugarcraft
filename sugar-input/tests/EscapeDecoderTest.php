@@ -3233,33 +3233,80 @@ final class EscapeDecoderTest extends TestCase
 
     public function testX10MouseRefusesPayloadBytesAtOrAbove0x80(): void
     {
-        // SI-07 (default arm): X10 payload slots are printable 7-bit bytes.
-        // High bytes are the UTF-8 mode-1005 coordinate extension — refused
-        // as one counted drop, never decoded through ord-32 into forged
-        // high-button clicks.
+        // SI-07 refusal + SI-06 consume-then-resync: X10 payload slots are
+        // printable 7-bit bytes. High bytes are the UTF-8 mode-1005
+        // coordinate extension — refused as one counted drop, never decoded
+        // through ord-32 into forged high-button clicks, and never resynced
+        // **mid-frame**: the whole three-field payload is consumed first, so
+        // no frame byte leaks as a phantom key.
         $before = $this->decoder->droppedUnknownCount();
 
         $events = $this->decoder->decode("\x1b[M" . chr(0xA0) . chr(32) . chr(32));
-        foreach ($events as $event) {
-            $this->assertNotInstanceOf(MouseEvent::class, $event, 'a refused high-byte payload must not surface a click');
-        }
+        $this->assertSame([], $events, 'a refused high-byte payload must leak neither a click nor its tail bytes as keys');
         $this->assertSame($before + 1, $this->decoder->droppedUnknownCount());
 
-        // 1005-style UTF-8 coordinate lead mid-payload: same refusal.
-        $this->decoder->decode("\x1b[M" . chr(32) . chr(0xC0) . chr(0xA8));
+        // 1005-style UTF-8 coordinate mid-payload: the codepoint is one
+        // field, so the frame spans four bytes; all of it is consumed, and
+        // the genuine suffix after the frame resyncs as ordinary input.
+        $events = $this->decoder->decode("\x1b[M" . chr(32) . chr(0xE2) . chr(0x82) . chr(0xAC) . chr(41) . 'Z');
+        $this->assertCount(1, $events);
+        $this->assertSame('Z', $events[0]->key, 'only the post-frame byte may surface, never a frame byte');
         $this->assertSame($before + 2, $this->decoder->droppedUnknownCount());
 
-        // Incomplete high-byte payload is refused as it arrives, not buffered
-        // against a fantasy third byte that would forge a click.
-        $this->decoder->decode("\x1b[M" . chr(32) . chr(0xE2));
+        // A frame whose last field has not fully arrived is buffered
+        // incomplete, refusal included — deciding mid-frame is the leak this
+        // leg forbids, and the deferred drop still lands exactly once when
+        // the frame completes.
+        $this->assertSame([], $this->decoder->decode("\x1b[M" . chr(32) . chr(0xE2)));
+        $this->assertSame($before + 2, $this->decoder->droppedUnknownCount());
+        $events = $this->decoder->decode(chr(0x82) . chr(0xAC) . chr(41) . 'Y');
+        $this->assertCount(1, $events);
+        $this->assertSame('Y', $events[0]->key);
         $this->assertSame($before + 3, $this->decoder->droppedUnknownCount());
 
-        // Re-sync: a legit 1000-mode report still decodes afterwards. The
-        // dropped 0xE2 above may buffer as an incomplete UTF-8 lead — reset
-        // to a clean epoch first so the pin is about the mouse leg alone.
-        $this->decoder->reset();
+        // Re-sync: a legit 1000-mode report still decodes afterwards.
         $events = $this->decoder->decode("\x1b[M" . chr(32) . chr(35) . chr(37));
         $this->assertCount(1, $events);
         $this->assertInstanceOf(MouseEvent::class, $events[0]);
+    }
+
+    public function testX10MouseRefusesDelPayloadBytes(): void
+    {
+        // SI-06: the payload law is the printable 7-bit range 0x20..0x7E, so
+        // DEL (0x7F) is refused like any other control byte — the old guard
+        // (refuse only > 0x7F) let it through ord-32 and forged a scroll or
+        // a wrong-coordinate click instead of dropping the frame.
+        $before = $this->decoder->droppedUnknownCount();
+
+        $this->assertSame([], $this->decoder->decode("\x1b[M" . chr(0x7F) . chr(32) . chr(32)));
+        $this->assertSame([], $this->decoder->decode("\x1b[M" . chr(32) . chr(0x7F) . chr(32)));
+
+        // DEL as the last field: frame consumed whole, suffix resyncs.
+        $events = $this->decoder->decode("\x1b[M" . chr(32) . chr(32) . chr(0x7F) . 'Z');
+        $this->assertCount(1, $events);
+        $this->assertSame('Z', $events[0]->key);
+
+        $this->assertSame($before + 3, $this->decoder->droppedUnknownCount());
+    }
+
+    public function testSgrButtonlessMotionFrameIsNotARelease(): void
+    {
+        // SI-06: the button-bits-3 release fold belongs to the X10 button
+        // space (mode 1000, urxvt 1015) only. SGR carries release in the
+        // final byte, so `CSI <35;10;10M` — 32|3, motion with no button held
+        // (mode 1003 hover) — is a motion frame, not a phantom release.
+        $events = $this->decoder->decode("\x1b[<35;10;10M");
+        $this->assertCount(1, $events);
+        $this->assertSame(MouseEvent::ACTION_DRAG, $events[0]->action);
+
+        // Same law for the bare press-shape: bits 3 behind 'M' never fold.
+        $events = $this->decoder->decode("\x1b[<3;10;10M");
+        $this->assertCount(1, $events);
+        $this->assertSame(MouseEvent::ACTION_PRESS, $events[0]->action);
+
+        // The real SGR release path is untouched: final 'm' still releases.
+        $events = $this->decoder->decode("\x1b[<0;10;10m");
+        $this->assertCount(1, $events);
+        $this->assertSame(MouseEvent::ACTION_RELEASE, $events[0]->action);
     }
 }
