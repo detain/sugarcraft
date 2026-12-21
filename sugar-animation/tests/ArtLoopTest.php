@@ -186,6 +186,23 @@ final class ArtLoopTest extends TestCase
         ArtLoop::new(2)->withPause(-1.0);
     }
 
+    /**
+     * The dated exemption in the class docblock claims withPause() re-passes
+     * the FULL construction door — including the guard that can only fire on
+     * the COMPOSED cycle. Discriminating: the stored frameSeconds and the new
+     * pauseSeconds are each finite, and 2 x frameSeconds is finite, but the
+     * sum is not.
+     */
+    public function testWithPauseRePassesTheComposedCycleGuard(): void
+    {
+        $loop = ArtLoop::new(2, PHP_FLOAT_MAX / 2);
+        self::assertTrue(is_finite($loop->cycleSeconds()), 'the base cycle is legal');
+
+        $this->expectException(InvalidArgumentException::class);
+        $this->expectExceptionMessage('cycle overflows to a non-finite duration');
+        $loop->withPause(PHP_FLOAT_MAX / 2);
+    }
+
     public function testWithPauseMayRemoveTheHoldEntirely(): void
     {
         $loop = ArtLoop::new(2, 0.5, 3.0)->withPause(0.0);

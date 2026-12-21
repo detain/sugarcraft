@@ -17,12 +17,13 @@ use InvalidArgumentException;
  * function of wall-clock offset, which makes it directly testable and lets
  * hosts drive it from whatever tick source they already own.
  *
- * Deliberate exception to the fleet `Concerns\Mutable` law: `withPause()`
- * re-mints through {@see self::new()} instead of a blind copy, so every
- * variant re-passes the full construction door (negative durations, the
- * never-advancing cycle, the product-overflow guard). For a total value
- * object like this one, re-validation on every derivative is the cheaper
- * contract to keep than a second set of guards inside the mutate path.
+ * Dated exception (sugar-animation-004, 2026-12-21) to the fleet
+ * `Concerns\Mutable` law: `withPause()` re-mints through {@see self::new()}
+ * instead of a blind copy, so every variant re-passes the full construction
+ * door (negative durations, the never-advancing cycle, the product-overflow
+ * guard). For a total value object like this one, re-validation on every
+ * derivative is the cheaper contract to keep than a second set of guards
+ * inside the mutate path.
  */
 final class ArtLoop
 {

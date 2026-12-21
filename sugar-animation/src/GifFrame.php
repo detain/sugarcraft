@@ -26,6 +26,14 @@ final class GifFrame
     public const DEFAULT_DELAY_MS = 33;
 
     /**
+     * GIF spec ceiling for the logical screen and image descriptor size
+     * fields: {@see GifEncoder} writes both with `pack('v', …)`, so a
+     * dimension above one unsigned 16-bit value wraps (65536 becomes 0) and
+     * the encoder ships a corrupt file. Refused at this door instead.
+     */
+    private const MAX_DIMENSION = 65535;
+
+    /**
      * @param list<int> $pixels row-major 0xRRGGBB, count() = width*height
      */
     private function __construct(
@@ -42,6 +50,9 @@ final class GifFrame
     {
         if ($width < 1 || $height < 1) {
             throw new \InvalidArgumentException("sugar-animation: GifFrame requires positive dimensions, got {$width}x{$height}.");
+        }
+        if ($width > self::MAX_DIMENSION || $height > self::MAX_DIMENSION) {
+            throw new \InvalidArgumentException('sugar-animation: GifFrame requires dimensions no greater than ' . self::MAX_DIMENSION . " (the GIF size fields are 16-bit), got {$width}x{$height}.");
         }
         if ($delayMs < 0) {
             throw new \InvalidArgumentException("sugar-animation: GifFrame requires a non-negative delayMs, got {$delayMs}.");

@@ -47,7 +47,13 @@ final class GifEncoder
     /** LZW minimum code size for 256-entry tables. */
     private const MIN_CODE_SIZE = 8;
 
-    /** GIF spec ceiling for the Graphic Control delay field. */
+    /**
+     * GIF spec ceiling for the encoder's 16-bit output fields. The Graphic
+     * Control delay and the NETSCAPE loop count are both written
+     * `pack('v', …)`, so every door that feeds one refuses above an unsigned
+     * 16-bit value: a wider int would wrap (65536 becomes 0) and emit a
+     * corrupt-but-shipped file instead of failing loud.
+     */
     private const MAX_TICKS = 65535;
 
     /** LZW dictionary ceiling: the 12-bit code space. */
@@ -70,16 +76,21 @@ final class GifEncoder
      * Loop count for the NETSCAPE extension: 0 = infinite (default),
      * 1 = play once (the block is omitted entirely — the most compatible
      * spelling), n >= 2 = n plays.
+     *
+     * Refused above {@see self::MAX_TICKS}: the count ships in a 16-bit
+     * field, so 65536 used to wrap to 0 — the INFINITE spelling, silently
+     * inverting a request for a finite number of plays (65537 wrapped to 1).
      */
     public function withLoops(int $loops): self
     {
         if ($loops < 0) {
             throw new \InvalidArgumentException("sugar-animation: GifEncoder::withLoops() requires a non-negative loop count (0 = infinite), got {$loops}.");
         }
-        $clone = clone $this;
-        $clone->loops = $loops;
+        if ($loops > self::MAX_TICKS) {
+            throw new \InvalidArgumentException('sugar-animation: GifEncoder::withLoops() requires a loop count no greater than ' . self::MAX_TICKS . " (the NETSCAPE field is 16-bit; 0 = infinite), got {$loops}.");
+        }
 
-        return $clone;
+        return $this->mutate($loops, $this->differencing);
     }
 
     /**
@@ -89,8 +100,19 @@ final class GifEncoder
      */
     public function withDifferencing(bool $enabled): self
     {
+        return $this->mutate($this->loops, $enabled);
+    }
+
+    /**
+     * The single fold point behind every `with*()` (S-X06): clone and write
+     * the pair here, so no setter hand-rolls its own copy and a future field
+     * cannot be dropped by one either.
+     */
+    private function mutate(int $loops, bool $differencing): self
+    {
         $clone = clone $this;
-        $clone->differencing = $enabled;
+        $clone->loops = $loops;
+        $clone->differencing = $differencing;
 
         return $clone;
     }

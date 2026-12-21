@@ -209,6 +209,49 @@ final class GifEncoderTest extends TestCase
         GifEncoder::new()->withLoops(-1);
     }
 
+    /**
+     * sugar-animation-007 base-red pin: the NETSCAPE loop count is a 16-bit
+     * field, so before the ceiling existed withLoops(65536) was accepted and
+     * encode() wrote pack('v', 65536) = 0 — the INFINITE spelling, silently
+     * inverting a finite request. Revert the door and this test goes red on
+     * the accept.
+     */
+    public function testLoopCountAboveTheSixteenBitFieldRefuses(): void
+    {
+        $this->expectException(\InvalidArgumentException::class);
+        $this->expectExceptionMessage('loop count no greater than 65535');
+        GifEncoder::new()->withLoops(65536);
+    }
+
+    public function testEveryWiderLoopCountRefusesInTheSameVoice(): void
+    {
+        foreach ([65537, 100000, PHP_INT_MAX] as $loops) {
+            try {
+                GifEncoder::new()->withLoops($loops);
+                $this->fail("withLoops({$loops}) must refuse");
+            } catch (\InvalidArgumentException $e) {
+                $this->assertStringContainsString('loop count no greater than 65535', $e->getMessage());
+                $this->assertStringContainsString("got {$loops}", $e->getMessage());
+            }
+        }
+    }
+
+    public function testTheLoopCountCeilingIsLegalAndTransmittedWithoutWrapping(): void
+    {
+        // Boundary accept: the largest legal count must reach the field as
+        // itself, never as the wrapped 0 the old shape produced.
+        $gif = GifEncoder::new()->withLoops(65535)->encode([GifFrame::new(2, 2, self::flat(0x000000))]);
+        $at = strpos($gif, 'NETSCAPE2.0');
+        $this->assertNotFalse($at);
+        $this->assertSame(65535, unpack('v', substr($gif, $at + 13, 2))[1]);
+
+        // 0 stays the deliberate infinite spelling — the byte the wrap forged.
+        $forever = GifEncoder::new()->withLoops(0)->encode([GifFrame::new(2, 2, self::flat(0x000000))]);
+        $atForever = strpos($forever, 'NETSCAPE2.0');
+        $this->assertNotFalse($atForever);
+        $this->assertSame(0, unpack('v', substr($forever, $atForever + 13, 2))[1]);
+    }
+
     public function testGifFrameDoorsRefuseBadRasters(): void
     {
         $this->expectException(\InvalidArgumentException::class);
@@ -236,6 +279,35 @@ final class GifEncoderTest extends TestCase
         GifFrame::new(2, 2, self::flat(0x000000), -1);
     }
 
+    /**
+     * sugar-animation-007: GifFrame::new() accepted any positive int, and the
+     * encoder's pack('v', $width) wrapped 65536 to 0 — a corrupt logical
+     * screen that still shipped. The door runs BEFORE the pixel-count check,
+     * so the refusal names the dimension instead of a raster no caller could
+     * have handed over.
+     */
+    public function testGifFrameRefusesWidthAboveTheSixteenBitField(): void
+    {
+        $this->expectException(\InvalidArgumentException::class);
+        $this->expectExceptionMessage('GIF size fields are 16-bit');
+        GifFrame::new(65536, 1, []);
+    }
+
+    public function testGifFrameRefusesHeightAboveTheSixteenBitField(): void
+    {
+        $this->expectException(\InvalidArgumentException::class);
+        $this->expectExceptionMessage('got 1x65536');
+        GifFrame::new(1, 65536, []);
+    }
+
+    public function testGifFrameAcceptsTheSixteenBitDimensionCeiling(): void
+    {
+        $frame = GifFrame::new(65535, 1, array_fill(0, 65535, 0x0A141E));
+        $this->assertSame(65535, $frame->width);
+        $this->assertSame(1, $frame->height);
+        $this->assertCount(65535, $frame->pixels);
+    }
+
     public function testTheBuilderAndFluentSettersLeaveTheReceiverUntouched(): void
     {
         $encoder = GifEncoder::new();
@@ -246,5 +318,34 @@ final class GifEncoderTest extends TestCase
         $this->assertNotSame($looped, $plain);
         // The original still emits the default infinite loop + differencing.
         $this->assertStringContainsString('NETSCAPE2.0', $encoder->encode([GifFrame::new(2, 2, self::flat(0))]));
+    }
+
+    /**
+     * sugar-animation-004: withLoops()/withDifferencing() now fold through one
+     * named private mutate(). The discriminating pin is that a wither carries
+     * the OTHER field across the fold — a mutate() that dropped differencing
+     * would emit dirty-rect bytes for the chained encoder here while every
+     * single-frame fluent test stayed green.
+     */
+    public function testEachWitherCarriesTheOtherFieldThroughTheFold(): void
+    {
+        $base = array_fill(0, 12, 0x0A141E);
+        $moved = $base;
+        $moved[9] = 0x40E840;
+        $frames = [
+            GifFrame::new(4, 3, $base, 100),
+            GifFrame::new(4, 3, $moved, 100),
+        ];
+
+        $chained = GifEncoder::new()->withDifferencing(false)->withLoops(7)->encode($frames);
+        $reference = GifEncoder::new()->withLoops(7)->withDifferencing(false)->encode($frames);
+        $this->assertSame($reference, $chained, 'the fold must carry differencing across withLoops()');
+
+        // The compare above is only discriminating because the two modes
+        // really do differ on this input: local motion shrinks the
+        // differenced stream.
+        $differenced = GifEncoder::new()->withLoops(7)->encode($frames);
+        $this->assertNotSame($differenced, $chained);
+        $this->assertLessThan(\strlen($chained), \strlen($differenced));
     }
 }
