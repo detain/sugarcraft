@@ -18,6 +18,13 @@ use SugarCraft\Style\Bar\StatusBar as BarStatusBar;
  * bracketed segments and the message become one left-anchored group joined
  * by a space. This class keeps QuickPick's map-based segment API (unique names,
  * update-in-place) as a thin wrapper over that primitive.
+ *
+ * Hand-carried withers (dated exemption, S-X06 ruling 2026-11-13, stamped
+ * 2026-12-21): the `with*()`/`without*()` family and the {@see Visible}
+ * show()/hide() clone-and-assign — the deliberate lib-wide shape
+ * adjudicated by qp-S19 (sugar-quickpick-049) and recorded in full on
+ * {@see QuickPick}'s class docblock. Behavioral immutability holds; the
+ * receiver is never mutated.
  */
 final class StatusBar
 {

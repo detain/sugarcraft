@@ -9,6 +9,7 @@
         "finder",
         "overlay",
         "quickfix",
+        "theHermit",
         "sugarcraft"
     ],
     "homepage": "https://github.com/sugarcraft/sugar-quickpick",

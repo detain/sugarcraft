@@ -35,6 +35,22 @@ use SugarCraft\Pty\SignalForwarder;
  * (SugarCraft\Readline\History\FileHistory); hosts inject history values
  * into the filter list themselves.
  *
+ * Hand-carried withers (dated exemption, S-X06 ruling 2026-11-13, stamped
+ * 2026-12-21): this carrier exceeds the seven-input threshold at which the
+ * ruling routes `with*()` through one `mutate()`, and it deliberately keeps
+ * the clone-and-assign shape — the exemption adjudicated by the qp-S19
+ * API-shape sweep (sugar-quickpick-049). Behavioral immutability holds:
+ * every setter clones and the receiver is never mutated (the README's
+ * identity sentence states the binding rule). The shape is deliberate
+ * because most bodies must post-clone recompute anyway — width-memo
+ * invalidation, corpus-memo rebuild, zone-epoch bump, re-filter, cursor
+ * reset — so a named `mutate()` would carry the untouched fields and still
+ * leave every body hand-written after it. A full `Concerns\Mutable`
+ * adoption across this 20+-field carrier is the recorded owner alternative.
+ * MutateDriftGuardTest walks only candy-code/src, so no guard polices this
+ * shape in siblings; the enforcement gap is the fleet note in this lib's
+ * CALIBER_LEARNINGS.md.
+ *
  * @see https://github.com/Genekkion/theHermit
  */
 final class QuickPick
@@ -378,11 +394,16 @@ final class QuickPick
      * Arm group labelling: $resolver receives an item's raw value and answers
      * ?string. Pair with withGroupHeaders() to actually paint them; setting a
      * resolver alone changes nothing on screen (headers stay opt-ON).
+     *
+     * Takes a `\Closure`, not a bare `callable`, to match the rest of the
+     * fluent-builder family (sugar-quickpick-064): the store was already
+     * `?\Closure` and every in-repo call site passes a closure, so the
+     * `fromCallable` hop had no consumer left.
      */
-    public function withGroupLabel(callable $resolver): self
+    public function withGroupLabel(\Closure $resolver): self
     {
         $clone = clone $this;
-        $clone->groupLabelFor = \Closure::fromCallable($resolver);
+        $clone->groupLabelFor = $resolver;
         return $clone;
     }
 
@@ -1192,6 +1213,22 @@ final class QuickPick
     // Queries
     // -------------------------------------------------------------------------
 
+    /**
+     * Whether the overlay is currently shown. Canonical visibility query —
+     * one name across the package with the
+     * {@see \SugarCraft\QuickPick\Concerns\Visible} trait and the bars
+     * (sugar-quickpick-065).
+     */
+    public function isVisible(): bool
+    {
+        return $this->isShown;
+    }
+
+    /**
+     * Alias of {@see self::isVisible()} — the original name, kept for hosts
+     * that adopted it (dated 2026-12-21, sugar-quickpick-065); new code
+     * should call `isVisible()`.
+     */
     public function isShown(): bool
     {
         return $this->isShown;

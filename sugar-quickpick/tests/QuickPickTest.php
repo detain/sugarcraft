@@ -51,6 +51,22 @@ final class QuickPickTest extends TestCase
         $this->assertFalse($h->isShown());
     }
 
+    public function testIsVisibleIsTheCanonicalQueryAndIsShownItsAlias(): void
+    {
+        // sugar-quickpick-065: the package's two visibility names unify —
+        // isVisible() is canonical on QuickPick, isShown() stays as alias.
+        $h = $this->makeQuickPick();
+        $this->assertFalse($h->isVisible());
+
+        $shown = $h->show();
+        $this->assertTrue($shown->isVisible());
+        $this->assertSame($shown->isVisible(), $shown->isShown());
+
+        $hidden = $shown->hide();
+        $this->assertFalse($hidden->isVisible());
+        $this->assertSame($hidden->isVisible(), $hidden->isShown());
+    }
+
     public function testShowPreservedReopenKeepsFilterAndCursor(): void
     {
         $h = $this->makeQuickPick()->show()->type('a'); // apple, banana, date

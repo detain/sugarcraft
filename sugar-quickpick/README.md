@@ -485,7 +485,8 @@ public function cursorBottom(): self
 ## API — QuickPick queries
 
 ```php
-public function isShown(): bool       // Whether overlay is visible
+public function isVisible(): bool     // Whether overlay is visible (canonical)
+public function isShown(): bool       // Alias of isVisible() — original name kept
 public function cursor(): int        // Current 0-based cursor index
 public function filterText(): string // Current filter string
 public function numbered(): bool     // Whether rows carry printed ordinals (see withNumbered())
