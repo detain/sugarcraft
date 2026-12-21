@@ -57,7 +57,7 @@ composer require sugarcraft/sugar-quickpick
   re-render attach. Without it (or without sugar-pty) `attachSigwinch()`
   returns `false` and everything else keeps working. On a resized terminal
   the auto width then re-probes only when some width-affecting mutation
-  (`withPrompt`, `withItems`, `type()`, …) drops the memoized computed
+  (`withPrompt()`, `withItems()`, `type()`, …) drops the memoized computed
   width — or call `invalidateAutoWidth()` yourself once per resize (one
   call invalidates the whole clone family; the width holder is shared).
 - **A UTF-8 capable terminal** — the built-in chrome draws U+2195 `↕`
@@ -65,7 +65,11 @@ composer require sugarcraft/sugar-quickpick
   U+22EF `⋯` (filter-cap overflow) and U+2502 `│` (the HelpBar entry
   separator, which ships with the shared sugar-style bar primitive, not a
   locale key); a legacy non-UTF-8 terminal shows them as mojibake.
-  Host-substitutable vs fixed: the cursor bullet (`● `) and
+  The `● ` cursor dot is a visual cue only — assistive tech voices it as
+  "black circle" or drops it, never "selected" — so screen-reader-serving
+  hosts should emit a word-form indicator through `withItemFormatter()`
+  (which replaces dot and ordinals wholesale). Host-substitutable vs fixed:
+  the cursor bullet (`● `) and
   the ordinal prefix are your `withItemFormatter`'s bytes — pick any ASCII
   if you must — while the chrome rows live in the lang
   catalogue — `showing_range`, `no_matches`, `no_items`, `anchor_hidden`,
@@ -76,9 +80,9 @@ composer require sugarcraft/sugar-quickpick
   catalogued: it is a hardcoded `str_repeat('─', …)` in `src/QuickPick.php`,
   and a bordered frame repeats the host Border's own glyph instead —
   minting a `header_separator` lang key to make it locale-swappable is an
-  owner call, not taken here. The catalogue ships for the seventeen-file
+  owner call, not taken here. The catalogue ships for the 17-file
   family (`ar cs de en es fr it ja ko nl pl pt-br pt ru tr zh-cn zh-tw` —
-  the sixteen-locale core family plus `zh-tw`, the set sugar-toast,
+  the 16-locale core family plus `zh-tw`, the set sugar-toast,
   sugar-datepicker, sugar-readline and sugar-treelist also ship);
   `\SugarCraft\Core\I18n\T::setLocale()`/`T::detect()` — the registry this
   package's `SugarCraft\QuickPick\Lang` facade reads through — choose the
@@ -116,11 +120,15 @@ $h = $h->cursorDown();
 $h = $h->cursorUp();
 
 // Select
-$selected = $h->selected();  // ?Item — null when nothing is selected; string inputs are coerced to FilteredItem, each taking its INPUT POSITION as ordinal (rows counted whole: a mixed [Item, 'a'] list numbers 'a' 2, not 1)
+$selected = $h->selected();  // ?Item — null when nothing is selected
 
 // Hide
 $h = $h->hide();
 ```
+
+`new()`/`withItems()` coerce string inputs to `FilteredItem`, each taking its
+**input position** as ordinal — rows are counted whole: in a mixed `[Item, 'a']`
+list `'a'` is number 2, not 1.
 
 ## Quick Start — numbered items
 
@@ -143,7 +151,7 @@ $h = QuickPick::new($items)
     ->withPrompt('> ');
 
 if ($choice = $h->selected()) {   // selected() is ?Item — null when nothing is selected
-    // Selection history is host-side since P2-10: persist the value with
+    // Selection history is host-side: persist the value with
     // sugar-readline's SugarCraft\Readline\History\FileHistory and replay
     // stored values as items on the next launch.
     $chosen = $choice->value();
@@ -166,7 +174,7 @@ exactly at the halfway point is already rejected), and `e` does not match
 `apple` (its first hit is past halfway).
 When the bias hides matches that plain substring would have kept, the frame
 says so: a `N hidden by anchor bias` row counts what the rule dropped.
-These are deliberate — deep matches are usually noise — and `withRanker()` is
+Both misses are deliberate — deep matches are usually noise — and `withRanker()` is
 one escape hatch: plug in a
 [sugar-fuzzy](https://github.com/sugarcraft/sugar-fuzzy) ranker to switch to **true subsequence matching**,
 ordering the list by descending fuzzy score and highlighting the scored runes.
@@ -223,21 +231,21 @@ adoption is cross-target and is not done here.
 | **Overlay compositing** | Background view renders underneath; overlay chars replace background at specified positions |
 | **Background continues updating** | The QuickPick doesn't block the underlying view |
 | **Fully styleable** | Custom filter prompt, item format, matching highlight, window dimensions |
-| **String renderer** | `view()` returns strings you manage — it never writes to a stream or moves a cursor. The only terminal I/O lives in the width path and is all read-only or opt-in: an STDIN geometry probe on a width-cache miss, the screen-clamp probe every render applies (see `withWindowWidth` — a width that fits the screen renders identically everywhere), and the `attachSigwinch()` resize attach (`ioctl` + `pcntl`), which you never have to call |
+| **String renderer** | `view()` returns strings you manage — it never writes to a stream or moves a cursor, and a width that fits the screen renders identically everywhere. The only terminal I/O lives in the width path and is all read-only or opt-in — see *Requirements* and *SIGWINCH resize* |
 | **Item interface** | Work with structured `Item` objects instead of raw strings |
-| **Persistent history** | host-side since P2-10: sugar-readline's `FileHistory` stores selections (confine jail, bounded rows, short-write rollback) |
+| **Persistent history** | host-side since December 2026: sugar-readline's `FileHistory` stores selections (confine jail, bounded rows, short-write rollback) |
 | **Custom filter predicates** | `withFilterFn()` lets you filter items by arbitrary criteria |
 | **Border & Style composition** | `withBorder()` and `withStyle()` compose `sugar-style` `Border` and `Style` for window decoration |
 | **HelpBar / StatusBar** | `withHelpBar()` and `withStatusBar()` attach keyboard-shortcut and status-line renders below the overlay |
-| **SIGWINCH resize** | `withOnResize()` + `attachSigwinch()` forwards terminal resize events via `SignalForwarder::attachSigwinchToFd` |
-| **Colorless by design** | The frame itself emits no color: selection rides the `●` cursor dot and position rides plain ordinals — two cues that need no color at all (`withItemFormatter()` replaces both wholesale). The `●` is a visual cue only — assistive tech voices it as "black circle" or drops it, never "selected" — so screen-reader-serving hosts should emit a word-form indicator through `withItemFormatter()`. SGR appears only where the host opts in (`withMatchStyle()`, the item formatter, `withStyle()`) — and once opted in, those escapes go out unconditionally: honoring `NO_COLOR`/`CLICOLOR` is the host's job (skip the opt-ins on dumb terminals) |
+| **SIGWINCH resize** | `withOnResize()` + `attachSigwinch()` forward terminal resize events via `SignalForwarder::attachSigwinchToFd` |
+| **Colorless by design** | The frame itself emits no color: selection rides the `●` cursor dot, position rides plain ordinals. SGR appears only where the host opts in (`withMatchStyle()`, the item formatter, `withStyle()`) — and once opted in it goes out unconditionally, so honoring `NO_COLOR`/`CLICOLOR` is the host's job (skip the opt-ins on dumb terminals) |
 
 ## Architecture
 
 ```
 SugarCraft\QuickPick
 ├── QuickPick           — Fuzzy finder overlay (main class)
-├── Lang                — chrome text catalogue (lang/*.php — the 17-locale catalogue: the core family sixteen plus zh-tw, via the core i18n registry)
+├── Lang                — chrome text catalogue (lang/*.php — 17 locales: the 16-locale core family plus zh-tw, via the core i18n registry)
 ├── Item                — Interface for filterable items
 ├── FilteredItem        — Numbered item implementation of Item
 ├── HelpBar             — Keyboard shortcut summary line
@@ -256,7 +264,7 @@ SugarCraft\QuickPick
 **Static memos.** `Support\AnsiWalk::pieces()` and `Support\UntrustedText::guard()`
 each cache per string in a process-static table, and a long-lived host (PHP-FPM
 worker, ReactPHP daemon) carries that residency for its whole lifetime. Both
-tables are bounded on two axes (-021): at most 4096 entries, oldest dropped, AND
+tables are bounded on two axes: at most 4096 entries, oldest dropped, AND
 no key longer than 8 KiB is written through at all — past the gate the transform
 re-runs per call. The entry cap bounds the COUNT of retained rows only; a memo
 value grows with its key, so the byte gate is what puts a ceiling under retained
@@ -303,7 +311,7 @@ public function withMatchStyle(string $ansiStyle): self
 // anchor bias` on its own otherwise —, `  no matches` when a non-empty
 // filter matches nothing, `  no items` when the filter is empty and the
 // list is too, and `  N hidden — window too short` when the
-// budget cannot afford a single item row while items exist (-002/-004).
+// budget cannot afford a single item row while items exist.
 // All are pad-only — never intentionally truncated — so on a frame
 // narrower than the text they keep their full length: over an empty
 // background they spill past where the right border would sit, and over a
@@ -315,29 +323,29 @@ public function withMatchStyle(string $ansiStyle): self
 // region shrinks to `min(h, rows − reserved chrome)` (border and visible
 // help/status rows come off the screen first; a two-row minimum frame is
 // the floor), so a tall frozen window never spills past a short terminal
-// (-029, shrink-only: growing back recovers up to h, never past it). The
+// (shrink-only: growing back recovers up to h, never past it). The
 // reservation collapses before the floor is reached: when it would starve
 // the list of its only item row while items exist, the help row goes
-// first, then the status row (-002). The floor is a floor, not a promise:
+// first, then the status row. The floor is a floor, not a promise:
 // on a screen too short to spare header + separator + reserved chrome,
 // the frame can still overrun by the rows the terminal could not spare —
 // a slightly overflowing minimal frame was judged better than rendering
-// nothing honest (-009, disclosed posture; the stricter bars-hide
+// nothing honest (disclosed posture; the stricter bars-hide
 // alternative is an owner call and not taken).
 public function withWindowHeight(int $h): self
 
 // Set overlay width. 0 (default) = auto: the computed prompt+items width is
 // clamped to min(computed, cols), and when a border is attached the frame
 // is re-clamped so the runes fit inside cols too — an auto frame never
-// exceeds the live terminal, bordered or not (-001: the border used to
-// spend two runes ON TOP of a cols-wide memo, composing cols+2-cell rows;
-// -059: the old max(20, cols) ceiling wrapped real sub-20-column screens;
+// exceeds the live terminal, bordered or not (the border used to spend
+// two runes ON TOP of a cols-wide memo, composing cols+2-cell rows, and
+// the old max(20, cols) ceiling wrapped real sub-20-column screens;
 // a degenerate zero-width probe is absorbed by the 80-column leg of the
 // throw-net instead). view() PROBES the terminal ONCE per frame through
 // sugar-core's Tty ladder — ioctl(TIOCSWINSZ) on STDIN, then the
 // COLUMNS/LINES environment, then /dev/tty, then a stty shell-out — and
 // threads that single answer into the auto-width clamp, the row budget and
-// the composite placement (-007: each leg used to run its own probe, so a
+// the composite placement (each leg used to run its own probe, so a
 // mid-frame resize could make them disagree). The ladder's LAST answer is
 // Backend::LAST_RESORT_SIZE, 200×60. A piped run therefore renders at
 // whatever that ladder reports (commonly the 200×60 last resort on a
@@ -347,9 +355,9 @@ public function withWindowHeight(int $h): self
 // invalidates on every mutation that can change it (filter edits,
 // item/prompt swaps); a memo hit is honestly RE-CLAMPED against the live
 // cols at render time, so a narrowing no SIGWINCH handler invalidated
-// still cannot overflow (-005). A positive value is the OUTER width,
+// still cannot overflow. A positive value is the OUTER width,
 // negative inputs clamp to 0/auto, and it is clamped down to the live
-// columns at render time (-027: an over-cols width used to compose
+// columns at render time (an over-cols width used to compose
 // wrapping rows); a border consumes two of those cells with a
 // border-consumed minimum of 3 so the runes are never sliced.
 public function withWindowWidth(int $w): self
@@ -357,7 +365,7 @@ public function withWindowWidth(int $w): self
 // Position the overlay at (x, y). Pure placement: visibility is unchanged
 // (use show()/hide()), negative coordinates clamp to 0, and the column is
 // clamped at compose time so the overlay never starts past the terminal's
-// right edge (-063: withOffset(1000, 0) used to emit 1023-cell rows).
+// right edge (withOffset(1000, 0) used to emit 1023-cell rows).
 public function withOffset(int $x, int $y): self
 
 // Custom item formatter:
@@ -371,7 +379,7 @@ public function withOffset(int $x, int $y): self
 // stripped before you see them); SGR you add survives highlighting.
 public function withItemFormatter(\Closure $fn): self
 
-// Printed ordinals on/off (-073). Off means the formatter is handed number
+// Printed ordinals on/off. Off means the formatter is handed number
 // 0 for every row — the built-in default then renders the cursor dot alone,
 // so opting out of numbering no longer requires replacing the formatter
 // (and re-deriving the dot yourself). A custom formatter that honors the
@@ -396,7 +404,7 @@ public function withRanker(?\SugarCraft\Fuzzy\FuzzyMatcher $matcher): self
 // Turn the anchor rule off (false) or back on (true, the default). Off
 // downgrades the substring pass to plain case-folded containment: every hit
 // is kept, in corpus order, and the `N hidden by anchor bias` census drops
-// to zero with the rule (-062). Only the default path is affected — a ranker
+// to zero with the rule. Only the default path is affected — a ranker
 // from withRanker() replaces the substring pass either way.
 public function withAnchorBias(bool $on = true): self
 
@@ -410,7 +418,7 @@ public function withStyle(?\SugarCraft\Style\Style $style): self
 // rendered line is hard-clipped to the overlay width (no ellipsis), so a
 // wide legend under-reports its own keys at narrow widths — size the
 // overlay to fit the legend or keep the legend short. Auto width never
-// measures the legend (-010): help/status lines are chrome below the
+// measures the legend: help/status lines are chrome below the
 // window, not content the frame is sized for, so a wide legend widens
 // nothing — pass an explicit withWindowWidth() that fits it.
 public function withHelpBar(?HelpBar $helpBar): self
@@ -437,7 +445,7 @@ public function withTtySizeProvider(?\Closure $provider): self
 > visibly a no-op). The historical `set*()` names (`setPrompt`,
 > `setMatchStyle`, `setWindowHeight`, `setWindowWidth`, `setOffset`,
 > `setItemFormatter`, `setFilterFn`, `setRanker`) were removed outright by
-> the repo-wide setter-campaign ruling (P2-10, 2026-12-09). There is no
+> the repo-wide setter campaign (2026-12-09). There is no
 > backward-compat shim: hosts must call the `with*()` builders and assign
 > the returned instance.
 
@@ -447,7 +455,7 @@ public function withTtySizeProvider(?\Closure $provider): self
 // Show the overlay. The default is the destructive reopen: it resets the
 // cursor and clobbers the filter text, restoring the full list — hosts
 // relied on that reset, so it stays the default. Pass $preserve = true
-// (-015) to reopen keeping the in-flight filter text, cursor and list.
+// to reopen keeping the in-flight filter text, cursor and list.
 public function show(bool $preserve = false): self
 
 // Hide the overlay
@@ -457,27 +465,28 @@ public function hide(): self
 // the cursor to 0. Input is END-ONLY by design — the drawn caret `▏` sits
 // at the end of the filter and there is no motion through it; a mid-filter
 // typo means backspace/clear and retype. The MAX_FILTER_LENGTH (256
-// codepoint) budget is enforced by CLAMPING the appended run: a paste at
-// 255 lands exactly 256, never past it, and at the cap the header edge
-// shows a `⋯` overflow indicator (compare filterAtCap()).
+// codepoint) budget accepts input up to the cap: a paste at 255 is
+// truncated so the filter lands exactly 256, never past it, and at the
+// cap nothing is appended — the call is a no-op and the header edge
+// shows a `⋯` overflow indicator (see filterAtCap()).
 public function type(string $chars): self
 
 // True once the filter holds MAX_FILTER_LENGTH codepoints: type() then
-// refuses input and the header shows the overflow indicator.
+// appends nothing and the header edge shows the `⋯` overflow indicator.
 public function filterAtCap(): bool
 
 // Remove the last codepoint from the filter text — grapheme clusters such
 // as '👍🏽' span several codepoints, so clearing one may take several
-// backspaces. Unlike type(), the
-// cursor CLAMPS to the new list end instead of resetting — deliberate
-// asymmetry: narrowing preserves your place, widening does not.
+// backspaces. Unlike type(), the cursor CLAMPS to the new list
+// end instead of resetting — deliberate asymmetry: narrowing preserves
+// your place, widening does not.
 public function backspace(): self
 
 // Clear filter text and show all items
 public function clear(): self
 
 // Move cursor up (default 1). A step below 1 throws InvalidArgumentException
-// (-025: negative steps silently reversed direction and parked the cursor
+// (negative steps silently reversed direction and parked the cursor
 // out of range).
 public function cursorUp(int $n = 1): self
 
@@ -506,7 +515,7 @@ public function itemCount(): int      // Number of visible (filtered) items
 public function allCount(): int      // Total number of items
 public function visibleRows(): int // ITEM rows the painted band currently affords (0 when starved)
 public function windowTop(): int   // 0-based index into items() of the first painted row
-public function matchIndices(Item $item): ?array  // Ranked match indices (codepoints into value()) from the last ranked pass; null on the substring path / empty filter / unscored item (-063)
+public function matchIndices(Item $item): ?array  // Ranked match indices (codepoints into value()) from the last ranked pass; null on the substring path / empty filter / unscored item
 public function border(): ?\SugarCraft\Style\Border
 public function style(): ?\SugarCraft\Style\Style
 public function helpBar(): ?HelpBar
@@ -528,7 +537,7 @@ migrate: PHP resolves method names case-insensitively, so an existing
 
 ## API — mouse rows
 
-The pointer contract, published since P2-10: the picker owns the
+The pointer contract, published since December 2026: the picker owns the
 **zone-id vocabulary** for its filter-result rows; the host marks the
 rows it paints and routes hits back. `view()` itself never emits zone
 markup — see the sentinel note below.
@@ -576,14 +585,15 @@ zones at COMPOSITION time (`sugar-overlay` `Veil.php::renderVeilFrame`)
 — the host wraps its own painted rows the same way, and the picker's
 bytes stay sentinel-free.
 
-**Generation epoch (-018).** The `<epoch>` leg is the filtered list's
+**Generation epoch.** The `<epoch>` leg is the filtered list's
 generation. It bumps on every mutation that re-derives that list
-(`withItems`, `withFilterFn`, `withRanker`, `withAnchorBias`, `show()`
-without `preserve`, `type`, `backspace`, `clear`), so a captured id
+(`withItems()`, `withFilterFn()`, `withRanker()`, `withAnchorBias()`,
+`show()` without `preserve`, `type()`, `backspace()`, `clear()`), so a
+captured id
 resolves only against the very list it was painted from — after a
 same-length list SWAP, a same-ordinal hit answers `null` instead of
 handing back the different item now sitting at that ordinal. Mutations
-that leave the filtered list alone (cursor moves, `withPrompt`,
+that leave the filtered list alone (cursor moves, `withPrompt()`,
 visibility, `show(preserve: true)`) never bump it, so ids stay live
 across ordinary repaints.
 
@@ -625,9 +635,9 @@ $pick = $pick
 Headers are display-only furniture: they label contiguous runs (a run that
 resumes after another label gets a fresh header), they never enter the
 cursor index or the `quickpick:row:<epoch>:<index>` mouse-zone
-vocabulary (*API — mouse rows* above), and — the
--003 guarantee — every header is COUNTED IN the row budget: the window
-walk pays for each header it emits, shrinks the item count so all emitted
+vocabulary (*API — mouse rows* above), and every header is COUNTED
+IN the row budget: the window walk pays for each header it emits,
+shrinks the item count so all emitted
 lines fit the budget, keeps the selected row painted (the window slides to
 it), and the overflow marker survives headers instead of being sliced off.
 Label text goes through the same untrusted sweep as item values, so a
@@ -656,7 +666,7 @@ final readonly class FilteredItem implements Item {
 
 ## History persistence
 
-This lib stopped shipping its own history store in P2-10 (December 2026). The one
+This lib stopped shipping its own history store in December 2026. The one
 surviving `FileHistory` lives in **sugar-readline**
 (`SugarCraft\Readline\History\FileHistory`) and absorbed this package's three
 laws there: an eager `baseDir` confine jail on the constructor, bounded 64 KiB
@@ -770,7 +780,7 @@ Same split as the keyboard table above: QuickPick decodes no pointer
 events. Your loop hit-tests the frame you painted and forwards the
 result through the mouse row API (*API — mouse rows* above).
 
-> **The index-space trap (-019).** Zone ids key by **filtered row
+> **The index-space trap.** Zone ids key by **filtered row
 > index** — the position in `items()` after the current filter pass —
 > while `number()` (and the `$number` argument `withItemFormatter()`
 > receives) is the **item ordinal**, a 1-based display seed from the
@@ -900,7 +910,7 @@ Implement `QuickPickHost` to use QuickPick inside a larger Model–Update–View
 application. `update()` answers a TWO-element array — `[host, picker]` —
 because every keystroke on a QuickPick is a fresh fluent clone: the tuple
 carries the updated picker back, so the host needs no mutable state
-whatsoever (`-006`; the single-value `: Model` shape used to force it).
+whatsoever (the single-value `: Model` shape used to force it).
 
 ```php
 use SugarCraft\QuickPick\QuickPick;
@@ -924,7 +934,7 @@ final class MyModel implements QuickPickHost {
 ```
 
 > **Naming.** The contract shipped as `Model` — the bare word collided with
-> sugar-core's house `SugarCraft\Core\Model`, a different shape (-044). The
+> sugar-core's house `SugarCraft\Core\Model`, a different shape. The
 > old name remains as an empty `@deprecated` alias (`interface Model extends
 > QuickPickHost`), so `instanceof` checks and type-hints keep resolving;
 > IMPLEMENTORS of the old single-return shape must adopt the tuple — the
@@ -957,7 +967,7 @@ zones; the engine owns items, filter and cursor.** Two internals the engine
 once kept private are now published queries. The per-item match indices for
 highlighting — which ssh-launcher's `matchesFromModel()` used to re-derive by
 re-running `matchAll()` over the whole filtered set every frame — are now a
-pure read off the carried WeakMap via `matchIndices()` (-063), so a highlight
+pure read off the carried WeakMap via `matchIndices()`, so a highlight
 host drops from O(corpus)/frame to O(visible rows); the adoption leg belongs to
 the `candy-ssh-launcher` Picker seat that consumes it. The visible-row budget
 for paging closed the same way: `visibleRows()` and `windowTop()` answer the
@@ -994,7 +1004,7 @@ MIT
 
 ## Credits & inspiration
 
-Originally inspired by [Genekkion/theHermit](https://github.com/Genekkion/theHermit) — fuzzy finder / quick-fix overlay for terminal UIs; SugarCraft is developed as a native PHP project.
+Originally inspired by [Genekkion/theHermit](https://github.com/Genekkion/theHermit) — the antecedent's own tagline, "a fuzzy finder / quick-fix overlay for terminal UIs"; SugarCraft is developed as a native PHP project.
 
 ### Divergences from the antecedent
 
@@ -1019,7 +1029,7 @@ stance, not a gap (dated 2026-11, reviewed against the whole surface):
 ### Where it fits
 
 QuickPick is a TRANSIENT SELECTION overlay: a fuzzy-filtered choice on top of
-a view string you already render — command palette, file picker, quick-fix.
+a view string you already render — command palette, file picker, quick-pick.
 It is not a form control: if the choice is one field inside a larger
 input flow, `sugar-forms`/`sugar-widgets` own that lifecycle (focus, submit,
 validation); if you need a persistent interactive table, that is
