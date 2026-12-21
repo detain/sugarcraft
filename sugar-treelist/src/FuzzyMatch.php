@@ -116,10 +116,7 @@ final class FuzzyMatch
      */
     public function withProfile(ScoringProfile $profile): self
     {
-        $clone = clone $this;
-        $clone->profile = $profile;
-        $clone->buildMatcher();
-        return $clone;
+        return $this->mutate(['profile' => $profile]);
     }
 
     /**
@@ -132,10 +129,7 @@ final class FuzzyMatch
         if ($characters < 1) {
             throw new \InvalidArgumentException('Candidate cap must be >= 1.');
         }
-        $clone = clone $this;
-        $clone->maxCandidateLength = $characters;
-        $clone->buildMatcher();
-        return $clone;
+        return $this->mutate(['maxCandidateLength' => $characters]);
     }
 
     /**
@@ -147,8 +141,25 @@ final class FuzzyMatch
      */
     public function withStrictMode(bool $strict = true): self
     {
+        return $this->mutate(['strictMode' => $strict]);
+    }
+
+    /**
+     * Clone-and-carry door for the with*() family (sugar-treelist-008): one
+     * place produces the configured clone, so a future setter cannot
+     * silently mutate $this. The tail re-runs buildMatcher() on the clone —
+     * the S02 construction shape (fields first, matcher rebuilt after)
+     * holds at every wither too, keeping the derived SSOT matcher in step
+     * with the carried knobs.
+     *
+     * @param array<string, mixed> $changes field name => new value
+     */
+    private function mutate(array $changes): self
+    {
         $clone = clone $this;
-        $clone->strictMode = $strict;
+        foreach ($changes as $name => $value) {
+            $clone->$name = $value;
+        }
         $clone->buildMatcher();
         return $clone;
     }

@@ -146,28 +146,47 @@ $model = $model->withItem(new MyItem());
 
 `DefaultPrefixer` renders the box-drawing gutter and has knobs. The safe door
 is the fluent `with*()` setter family — each returns a configured **clone**
-to attach: `withFirstSep()` (top corner, default `╭`), `withSeparator()`
-(middle join, default `├`), `withLastSep()` (bottom corner, default `╰`),
-`withSeparatorWrap()` (continuation rows of a wrapped item, default `│`),
-`withCurrentMarker()` (`>`), `withEmptyMarker()` (a single space on non-cursor
-rows), `withNumber()` (toggle the number column — its field width is derived
-from the largest number the pass renders, so columns stay aligned past nine
-items), `withNumberRelative()` (number as each item's unsigned distance from
-the cursor: 2 1 0 1 2), `withNumberZeroBased()` (opt back into the legacy
-0-based absolute index — by default the column prints 1-based ordinals: the
-first row is `1`), and `withPrefixWrap()` (continuation rows use
-`separatorWrap` instead of the join glyph). Glyph strings are validated —
-control bytes and malformed UTF-8 are refused at the setter door and again
-at init. The equivalent public fields (`$firstSep`, `$number`, …) stay
-writable for upstream Go exported-struct parity, but beware: the prefixer
-instance is **shared** by every model fork attached to it, so a field write
-silently changes all of those models at once (cross-clone coupling). Prefer
-the setters. The join glyph follows
+to attach:
+
+| Knob (the safe door) | Deprecated field | Default | What it controls |
+| --- | --- | --- | --- |
+| `withFirstSep()` | `$firstSep` | `╭` | top corner (first item) |
+| `withSeparator()` | `$separator` | `├` | middle join (items between the ends) |
+| `withLastSep()` | `$lastSep` | `╰` | bottom corner (last item) |
+| `withSeparatorWrap()` | `$separatorWrap` | `│` | continuation rows of a wrapped item |
+| `withCurrentMarker()` | `$currentMarker` | `>` | marks the current item |
+| `withEmptyMarker()` | `$emptyMarker` | ` ` (one space) | non-cursor rows |
+| `withNumber()` | `$number` | on | toggle the number column — its field width is derived from the largest number the pass renders, so columns stay aligned past nine items |
+| `withNumberRelative()` | `$numberRelative` | off | number as each item's unsigned distance from the cursor: 2 1 0 1 2 |
+| `withNumberZeroBased()` | `$numberZeroBased` | off | opt back into the legacy 0-based absolute index — by default the column prints 1-based ordinals: the first row is `1` |
+| `withPrefixWrap()` | `$prefixWrap` | on | continuation rows use `separatorWrap` instead of the join glyph |
+
+Glyph strings are validated — control bytes and malformed UTF-8 are refused
+at the setter door and again at init. The listed fields stay public and
+writable for upstream Go exported-struct parity, but every one of them is
+**`@deprecated`** in the source, and for good reason — the field write is
+the hazard counter-example, the cross-fork mutation story: the prefixer
+instance is **shared** by every model fork attached to it, so writing a
+field mutates all of those models at once (cross-clone coupling), silently
+breaking the immutable fork-tree the Model upholds:
+
+```php
+$prefixer = DefaultPrefixer::new();
+$m1 = $m1->withPrefixer($prefixer);
+$m2 = $m2->withPrefixer($prefixer); // same instance attached to both forks
+
+$prefixer->firstSep = 'X';           // HAZARD: mutates BOTH forks at once
+$m1 = $m1->withPrefixer($prefixer->withFirstSep('X')); // SAFE: a configured clone
+```
+
+Prefer the `with*()` door; the field path is a dated parity exemption
+(sugar-treelist-007) that turns readonly at 2.0.0. The join glyph follows
 the item's **position in the list**, so the gutter reads as a tree — the list
 itself stays flat: tree structure is yours to encode as leading whitespace in
 the item text, which survives the whitespace-faithful wrapper verbatim.
 `DefaultSuffixer::withCurrentMarker()` (default `<`; its `$currentMarker`
-field stays writable with the same shared-clone caveat) marks the cursor row.
+field is the same deprecated parity door with the same cross-fork hazard)
+marks the cursor row.
 
 The composed row anatomy, stock knobs (numbers print 1-based ordinals;
 `╭`/`├`/`╰` follow each item's position in the rendered list; a wrapped item

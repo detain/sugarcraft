@@ -36,21 +36,127 @@ use SugarCraft\TreeList\Support\AssertGlyph;
  * fork attached to this instance at once (cross-clone coupling, documented
  * in the README knob table). The with*() setters are the safe door — they
  * return a configured clone for you to attach.
+ *
+ * Dated S-X06 exemption (sugar-treelist-007, 2026-12-20): the ten public
+ * fields below stay writable for upstream Go exported-struct parity — the
+ * Go NewPrefixer() product exposes them as exported struct fields and the
+ * port keeps that door discoverable. Each field now carries an
+ * `@deprecated` pointer at its with*() twin (the IDE/PHPStan squiggle is
+ * the only enforcement), the with*() family routes through one private
+ * mutate(), and at 2.0.0 the fields convert to readonly — that conversion
+ * is a FUTURE-RELEASE leg of this same dated note, not a change today.
  */
 final class DefaultPrefixer implements Prefixer
 {
-    public bool $number = true;          // show line numbers
-    public bool $numberRelative = false; // show each item's unsigned distance from the cursor
-    public bool $numberZeroBased = false; // legacy 0-based absolute index (default prints 1-based ordinals)
-    public bool $prefixWrap = true;      // wrap with │ continuation
+    /**
+     * Show line numbers.
+     *
+     * @deprecated Write through {@see self::withNumber()} instead — a field
+     *             write mutates the shared instance for EVERY attached model
+     *             fork at once. Writable only for upstream Go
+     *             exported-struct parity; readonly at 2.0.0
+     *             (sugar-treelist-007).
+     */
+    public bool $number = true;
 
-    public string $firstSep      = '╭';   // top-left corner (first item)
-    public string $separator     = '├';   // mid join (items between the ends)
-    public string $lastSep       = '╰';   // bottom-left corner (last item)
-    public string $separatorWrap = '│';   // continuation
+    /**
+     * Show each item's unsigned distance from the cursor.
+     *
+     * @deprecated Write through {@see self::withNumberRelative()} instead —
+     *             a field write mutates the shared instance for EVERY
+     *             attached model fork at once. Writable only for upstream Go
+     *             exported-struct parity; readonly at 2.0.0
+     *             (sugar-treelist-007).
+     */
+    public bool $numberRelative = false;
 
-    public string $currentMarker = '>';   // marks current item
-    public string $emptyMarker   = ' ';   // non-current items
+    /**
+     * Legacy 0-based absolute index (default prints 1-based ordinals).
+     *
+     * @deprecated Write through {@see self::withNumberZeroBased()} instead —
+     *             a field write mutates the shared instance for EVERY
+     *             attached model fork at once. Writable only for upstream Go
+     *             exported-struct parity; readonly at 2.0.0
+     *             (sugar-treelist-007).
+     */
+    public bool $numberZeroBased = false;
+
+    /**
+     * Wrap with │ continuation.
+     *
+     * @deprecated Write through {@see self::withPrefixWrap()} instead — a
+     *             field write mutates the shared instance for EVERY attached
+     *             model fork at once. Writable only for upstream Go
+     *             exported-struct parity; readonly at 2.0.0
+     *             (sugar-treelist-007).
+     */
+    public bool $prefixWrap = true;
+
+    /**
+     * Top-left corner (first item).
+     *
+     * @deprecated Write through {@see self::withFirstSep()} instead — a field
+     *             write mutates the shared instance for EVERY attached model
+     *             fork at once. Writable only for upstream Go
+     *             exported-struct parity; readonly at 2.0.0
+     *             (sugar-treelist-007).
+     */
+    public string $firstSep = '╭';
+
+    /**
+     * Mid join (items between the ends).
+     *
+     * @deprecated Write through {@see self::withSeparator()} instead — a
+     *             field write mutates the shared instance for EVERY attached
+     *             model fork at once. Writable only for upstream Go
+     *             exported-struct parity; readonly at 2.0.0
+     *             (sugar-treelist-007).
+     */
+    public string $separator = '├';
+
+    /**
+     * Bottom-left corner (last item).
+     *
+     * @deprecated Write through {@see self::withLastSep()} instead — a field
+     *             write mutates the shared instance for EVERY attached model
+     *             fork at once. Writable only for upstream Go
+     *             exported-struct parity; readonly at 2.0.0
+     *             (sugar-treelist-007).
+     */
+    public string $lastSep = '╰';
+
+    /**
+     * Wrap continuation glyph.
+     *
+     * @deprecated Write through {@see self::withSeparatorWrap()} instead — a
+     *             field write mutates the shared instance for EVERY attached
+     *             model fork at once. Writable only for upstream Go
+     *             exported-struct parity; readonly at 2.0.0
+     *             (sugar-treelist-007).
+     */
+    public string $separatorWrap = '│';
+
+    /**
+     * Marks the current item.
+     *
+     * @deprecated Write through {@see self::withCurrentMarker()} instead — a
+     *             field write mutates the shared instance for EVERY attached
+     *             model fork at once. Writable only for upstream Go
+     *             exported-struct parity; readonly at 2.0.0
+     *             (sugar-treelist-007).
+     */
+    public string $currentMarker = '>';
+
+    /**
+     * Non-current items.
+     *
+     * @deprecated Write through {@see self::withEmptyMarker()} instead — a
+     *             field write mutates the shared instance for EVERY attached
+     *             model fork at once. Writable only for upstream Go
+     *             exported-struct parity; readonly at 2.0.0
+     *             (sugar-treelist-007).
+     */
+    public string $emptyMarker = ' ';
 
     private int $currentIndex  = 0;  // index of the item being rendered
     private int $cursorIndex   = 0;  // index of the real cursor position
@@ -210,86 +316,85 @@ final class DefaultPrefixer implements Prefixer
 
     // ------------------------------------------------------------------
     // Fluent knob setters (S-X06 / house with* vocabulary). Each returns a
-    // configured CLONE: attach the returned instance to take effect. The
-    // public $fields stay writable for upstream Go NewPrefixer parity, but
-    // a field write mutates the shared instance for every attached model
-    // fork at once — these setters are the coupling-safe door.
+    // configured CLONE through mutate(): attach the returned instance to
+    // take effect. The public $fields stay writable for upstream Go
+    // NewPrefixer parity, but a field write mutates the shared instance for
+    // every attached model fork at once — these setters are the
+    // coupling-safe door.
     // ------------------------------------------------------------------
+
+    /**
+     * Clone-and-carry door for the with*() family (sugar-treelist-008): one
+     * place produces the configured clone, so a future setter cannot
+     * silently mutate $this. The validated-glyph tuple memo rides the clone
+     * unchanged — initPrefixer() re-pays the gate whenever the values
+     * differ.
+     *
+     * @param array<string, mixed> $changes field name => new value
+     */
+    private function mutate(array $changes): self
+    {
+        $clone = clone $this;
+        foreach ($changes as $name => $value) {
+            $clone->$name = $value;
+        }
+        return $clone;
+    }
 
     public function withNumber(bool $show): self
     {
-        $clone = clone $this;
-        $clone->number = $show;
-        return $clone;
+        return $this->mutate(['number' => $show]);
     }
 
     public function withNumberRelative(bool $relative): self
     {
-        $clone = clone $this;
-        $clone->numberRelative = $relative;
-        return $clone;
+        return $this->mutate(['numberRelative' => $relative]);
     }
 
     /** Opt back into the legacy 0-based absolute number column. */
     public function withNumberZeroBased(bool $zeroBased): self
     {
-        $clone = clone $this;
-        $clone->numberZeroBased = $zeroBased;
-        return $clone;
+        return $this->mutate(['numberZeroBased' => $zeroBased]);
     }
 
     public function withPrefixWrap(bool $wrap): self
     {
-        $clone = clone $this;
-        $clone->prefixWrap = $wrap;
-        return $clone;
+        return $this->mutate(['prefixWrap' => $wrap]);
     }
 
     public function withFirstSep(string $glyph): self
     {
         AssertGlyph::field(self::class, 'firstSep', $glyph);
-        $clone = clone $this;
-        $clone->firstSep = $glyph;
-        return $clone;
+        return $this->mutate(['firstSep' => $glyph]);
     }
 
     public function withSeparator(string $glyph): self
     {
         AssertGlyph::field(self::class, 'separator', $glyph);
-        $clone = clone $this;
-        $clone->separator = $glyph;
-        return $clone;
+        return $this->mutate(['separator' => $glyph]);
     }
 
     public function withLastSep(string $glyph): self
     {
         AssertGlyph::field(self::class, 'lastSep', $glyph);
-        $clone = clone $this;
-        $clone->lastSep = $glyph;
-        return $clone;
+        return $this->mutate(['lastSep' => $glyph]);
     }
 
     public function withSeparatorWrap(string $glyph): self
     {
         AssertGlyph::field(self::class, 'separatorWrap', $glyph);
-        $clone = clone $this;
-        $clone->separatorWrap = $glyph;
-        return $clone;
+        return $this->mutate(['separatorWrap' => $glyph]);
     }
 
     public function withCurrentMarker(string $glyph): self
     {
         AssertGlyph::field(self::class, 'currentMarker', $glyph);
-        $clone = clone $this;
-        $clone->currentMarker = $glyph;
-        return $clone;
+        return $this->mutate(['currentMarker' => $glyph]);
     }
 
     public function withEmptyMarker(string $glyph): self
     {
         AssertGlyph::field(self::class, 'emptyMarker', $glyph);
-        $clone = clone $this;
-        $clone->emptyMarker = $glyph;
-        return $clone;
+        return $this->mutate(['emptyMarker' => $glyph]);
     }
 }

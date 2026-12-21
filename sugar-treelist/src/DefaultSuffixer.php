@@ -23,9 +23,27 @@ use SugarCraft\TreeList\Support\AssertGlyph;
  * a public $currentMarker write mutates all of them at once (cross-clone
  * coupling). withCurrentMarker() returns a configured clone instead and
  * validates the glyph at the door, not just at init.
+ *
+ * Dated S-X06 exemption (sugar-treelist-007, 2026-12-20): the public
+ * $currentMarker stays writable for upstream Go exported-struct parity —
+ * the Go NewSuffixer() product exposes it as an exported struct field and
+ * the port keeps that door discoverable. It now carries an `@deprecated`
+ * pointer at its with*() twin (the IDE/PHPStan squiggle is the only
+ * enforcement), the wither routes through one private mutate(), and at
+ * 2.0.0 the field converts to readonly — that conversion is a
+ * FUTURE-RELEASE leg of this same dated note, not a change today.
  */
 final class DefaultSuffixer implements Suffixer
 {
+    /**
+     * The cursor-row marker glyph.
+     *
+     * @deprecated Write through {@see self::withCurrentMarker()} instead — a
+     *             field write mutates the shared instance for EVERY attached
+     *             model fork at once. Writable only for upstream Go
+     *             exported-struct parity; readonly at 2.0.0
+     *             (sugar-treelist-007).
+     */
     public string $currentMarker = '<';
 
     private int $itemIndex   = 0;
@@ -98,8 +116,23 @@ final class DefaultSuffixer implements Suffixer
     public function withCurrentMarker(string $marker): self
     {
         AssertGlyph::field(self::class, 'currentMarker', $marker);
+        return $this->mutate(['currentMarker' => $marker]);
+    }
+
+    /**
+     * Clone-and-carry door for the with*() family (sugar-treelist-008): one
+     * place produces the configured clone, so a future setter cannot
+     * silently mutate $this. The validated-marker memo rides the clone
+     * unchanged — initSuffixer() re-pays the gate on a changed value.
+     *
+     * @param array<string, mixed> $changes field name => new value
+     */
+    private function mutate(array $changes): self
+    {
         $clone = clone $this;
-        $clone->currentMarker = $marker;
+        foreach ($changes as $name => $value) {
+            $clone->$name = $value;
+        }
         return $clone;
     }
 }
