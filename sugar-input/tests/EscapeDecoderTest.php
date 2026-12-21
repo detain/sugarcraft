@@ -3057,11 +3057,24 @@ final class EscapeDecoderTest extends TestCase
         $this->assertSame('PageUp', $pgup->key);
         $this->assertTrue($pgup->modifiers->includes(KeyModifier::ALT));
 
-        // House-named members of the block: Insert (0xFF63). Delete is NOT
-        // mapped even though keysymdef.h says 0xFFFF — the lib's long-pinned
-        // "unknown keysym drains" witness frame is exactly that keysym.
+        // House-named members of the block: Insert (0xFF63), and since S09
+        // also Delete (0xFFFF) and Pause (0xFF13) — the map docblock's old
+        // "no house name" claim was self-contradictory: `3~`/Kitty 57349
+        // already emit Delete and Kitty 57362 already emits Pause.
         $insert = $this->decoder->decode("\x1b[27;2;65379~")[0];
         $this->assertSame('Insert', $insert->key);
+
+        $delete = $this->decoder->decode("\x1b[27;5;65535~")[0]; // 0xFFFF
+        $this->assertSame('Delete', $delete->key);
+        $this->assertTrue($delete->modifiers->includes(KeyModifier::CTRL));
+
+        $deleteAlt = $this->decoder->decode("\x1b[27;3;65535~")[0];
+        $this->assertSame('Delete', $deleteAlt->key);
+        $this->assertTrue($deleteAlt->modifiers->includes(KeyModifier::ALT));
+
+        $pause = $this->decoder->decode("\x1b[27;5;65299~")[0]; // 0xFF13
+        $this->assertSame('Pause', $pause->key);
+        $this->assertTrue($pause->modifiers->includes(KeyModifier::CTRL));
 
         // Keypad block lands in the house KP* vocabulary.
         $kp5 = $this->decoder->decode("\x1b[27;5;65461~")[0]; // 0xFFB5 KP_5
@@ -3080,6 +3093,19 @@ final class EscapeDecoderTest extends TestCase
         $before = $this->decoder->droppedUnknownCount();
         $this->assertSame([], $this->decoder->decode("\x1b[27;2;65500~")); // 0xFFDC
         $this->assertSame([], $this->decoder->decode("\x1b[27;2;65376~")); // 0xFF60 Select
+        $this->assertSame($before + 2, $this->decoder->droppedUnknownCount());
+    }
+
+    public function testModifyOtherKeysKittyPrivateUseKeysymIsCountedDrop(): void
+    {
+        // S09: keysyms at or above 0xE000 are Kitty's private-use functional
+        // codes, not X11 keysyms. The old kittyKeyCodeToName() fallthrough
+        // borrowed those names into the modifyOtherKeys leg — `27;5;57344~`
+        // came back as "Escape" and `27;5;57345~` as "Enter" — wire claims
+        // no X11 terminal ever makes. They are counted drops now.
+        $before = $this->decoder->droppedUnknownCount();
+        $this->assertSame([], $this->decoder->decode("\x1b[27;5;57344~"));
+        $this->assertSame([], $this->decoder->decode("\x1b[27;5;57345~"));
         $this->assertSame($before + 2, $this->decoder->droppedUnknownCount());
     }
 
@@ -3166,9 +3192,13 @@ final class EscapeDecoderTest extends TestCase
 
     public function testModifyOtherKeysUnknownKeysymConsumed(): void
     {
-        // A 27;-framed keysym we neither name nor print (e.g. 0xFFFF) is drained,
-        // never leaked, and the following key still decodes.
-        $events = $this->decoder->decode("\x1b[27;1;65535~k");
+        // A 27;-framed keysym we neither name nor print is drained, never
+        // leaked, and the following key still decodes. The witness moved to
+        // 0x00FFFFFF — genuinely unassigned in the X11 keysym space (the
+        // Unicode-composite block only starts at 0x01000000); the old
+        // witness 0xFFFF is XK_Delete, a real keysym with a house name,
+        // and decodes as an event since S09.
+        $events = $this->decoder->decode("\x1b[27;1;16777215~k");
         $this->assertCount(1, $events);
         $this->assertSame('k', $events[0]->key);
     }

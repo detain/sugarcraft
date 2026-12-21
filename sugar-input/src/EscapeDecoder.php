@@ -2372,19 +2372,25 @@ final class EscapeDecoder
      * X11 function-keysym block (0xFF00-0xFFFF) names for modifyOtherKeys
      * `CSI 27 ; <mods> ; <keysym> ~` frames. Only keysyms this lib already
      * has a house name for appear: function keys F1-F24 (0xFFBE-0xFFD5),
-     * navigation (Home/End/Prior/Next/arrows/Insert), the specials
-     * Tab/Enter/Backspace/Escape, and the keypad block (0xFF8D-0xFFBD) onto
-     * the KP* vocabulary. Unassigned or unhoused keysyms (Select 0xFF60,
-     * Pause 0xFF13, KP_Space, …) fall through to the honest counted drop —
-     * mapping them would invent wire names the rest of the lib never emits.
-     * One keysymdef.h member is deliberately **excluded**: Delete (0xFFFF) is
-     * the lib's long-pinned "unknown keysym drains" witness frame
-     * (testModifyOtherKeysUnknownKeysymConsumed), so it keeps dropping.
+     * navigation (Home/End/Prior/Next/arrows/Insert/Delete), the specials
+     * Tab/Enter/Backspace/Escape/Pause, and the keypad block
+     * (0xFF8D-0xFFBD) onto the KP* vocabulary. Delete (0xFFFF) and Pause
+     * (0xFF13) joined because both names already ride other wire paths of
+     * this lib — `3~` and Kitty 57349 emit Delete, Kitty 57362 emits
+     * Pause — so an X11 terminal reporting them must not be the one path
+     * that drops them. Unassigned or unhoused keysyms (Select 0xFF60,
+     * KP_Space, 0xFFDC, …) fall through to the honest counted drop —
+     * mapping them would invent wire names the rest of the lib never
+     * emits. The "unknown keysym drains" witness
+     * (testModifyOtherKeysUnknownKeysymConsumed) moved to 0x00FFFFFF, a
+     * genuinely unassigned keysym (Unicode-composite keysyms only start
+     * at 0x01000000), so no real keysym hides behind it.
      */
     private const X11_KEYSYM_MAP = [
         0xFF08 => 'Backspace',
         0xFF09 => 'Tab',
         0xFF0D => 'Enter',
+        0xFF13 => 'Pause',
         0xFF1B => 'Escape',
         0xFF50 => 'Home',
         0xFF51 => 'ArrowLeft',
@@ -2423,6 +2429,7 @@ final class EscapeDecoder
         0xFFB4 => 'KP4', 0xFFB5 => 'KP5', 0xFFB6 => 'KP6', 0xFFB7 => 'KP7',
         0xFFB8 => 'KP8', 0xFFB9 => 'KP9',
         0xFFBD => 'KPEqual',
+        0xFFFF => 'Delete',
     ];
 
     /**
@@ -2434,9 +2441,12 @@ final class EscapeDecoder
      * leg would name control-adjacent keysyms wrong. Printable ASCII (32..126) is
      * reported as the literal character so typing '!', '"' or the space
      * character (U+0020) under modifyOtherKeys=2 still reaches the app; the
-     * shared control keysyms keep their symbolic names; only the modern Kitty
-     * functional range (>= 0xE000, arrows etc.) falls back to the shared
-     * table. Anything else is unnamed -> null.
+     * shared control keysyms keep their symbolic names and the X11 function
+     * block (0xFF00-0xFFFF) resolves through X11_KEYSYM_MAP. Keysyms at or
+     * above 0xE000 do NOT borrow the Kitty functional table: the field is
+     * an X11 keysym and the X11 space carries no function keysyms there
+     * (the Unicode-composite block starts at 0x01000000). Anything else is
+     * unnamed -> null, counted as a drop by the caller.
      *
      * @see xterm ctlseqs — "modifyOtherKeys".
      * @see X11 keysym definitions (<X11/keysymdef.h>: XK_exclam = 0x21 = 33).
@@ -2448,15 +2458,21 @@ final class EscapeDecoder
         }
 
         if ($keysym >= 0xFF00 && $keysym <= 0xFFFF) {
-            // X11 function-keysym block — consulted **before** the Kitty-leg
-            // fallthrough (0xFF00 numerically outranks 0xE000) and before the
-            // unknown-drop, so Shift+Home (`27;2;65360~`) is a named event.
+            // X11 function-keysym block — the only named keysym block on this
+            // leg; members the map does not carry fall to the unknown-drop
+            // below, so Shift+Home (`27;2;65360~`) is a named event while an
+            // unassigned member like 0xFFDC stays a counted drop.
             return self::X11_KEYSYM_MAP[$keysym] ?? null;
         }
 
-        if ($keysym >= 0xe000) {
-            return $this->kittyKeyCodeToName($keysym);
-        }
+        // WHY no >= 0xE000 leg: a `27;` frame carries an X11 keysym, and the
+        // X11 keysym space has no function keys at or above 0xE000 — that
+        // range is Kitty's private-use functional codes (Unicode-composite
+        // keysyms live at 0x01000000+). The former fallthrough to
+        // kittyKeyCodeToName() borrowed those names into X11 space: it made
+        // `27;5;57344~` fabricate "Escape" and `27;5;57345~` fabricate
+        // "Enter" from codes no X11 terminal ever sends. They are counted
+        // drops now — the caller turns this null into one.
 
         return match ($keysym) {
             9   => 'Tab',
