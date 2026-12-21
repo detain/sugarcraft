@@ -1,11 +1,11 @@
 {
     "title": "SugarCraft — SugarMCPClient",
-    "description": "SugarMCPClient: MCP client core — JSON-RPC 2.0 codec, stdio transport with bounded child lifecycle, initialize/tools handshake, deny-before-allow server narrowing (tool rosters follow servers). Extracted from candy-code; first-party.",
+    "description": "SugarMCPClient: MCP client core — JSON-RPC 2.0 codec, stdio/HTTP/SSE transports with bounded lifecycle, initialize/tools handshake, the OAuth cluster (PKCE, loopback, dynamic client registration), deny-before-allow server narrowing (tool rosters follow servers). Extracted from candy-code; first-party.",
     "ogTitle": "SugarCraft — SugarMCPClient",
-    "ogDescription": "One faithful Model Context Protocol client core for the whole ecosystem: a JSON-RPC 2.0 envelope codec, a newline-framed stdio transport with a bounded child lifecycle, the initialize/tools handshake, and deny-before-allow server narrowing — tool rosters follow servers.",
+    "ogDescription": "One faithful Model Context Protocol client core for the whole ecosystem: a JSON-RPC 2.0 envelope codec, stdio, streamable-HTTP and SSE transports, the initialize/tools handshake, the OAuth login cluster, and deny-before-allow server narrowing — tool rosters follow servers.",
     "emoji": "",
     "displayName": "SugarMCPClient",
-    "tagline": "MCP client core — JSON-RPC codec, stdio transport, server narrowing",
+    "tagline": "MCP client core — JSON-RPC codec, stdio/HTTP/SSE transports, OAuth, server narrowing",
     "phpVersion": "8.3+",
     "detailMeta": "          <span class=\"tag-chip accent\">component-package</span>\n          <span class=\"tag-chip\">mcp</span>\n          <span class=\"tag-chip\">json-rpc</span>"
 }

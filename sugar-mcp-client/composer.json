@@ -1,6 +1,6 @@
 {
     "name": "sugarcraft/sugar-mcp-client",
-    "description": "MCP client core — JSON-RPC 2.0 codec, newline-delimited stdio transport and initialize/tools protocol layer. Extracted from candy-code.",
+    "description": "MCP client core — JSON-RPC 2.0 codec, stdio/HTTP/SSE transports, initialize/tools protocol layer and the OAuth cluster (PKCE, loopback, dynamic client registration). Extracted from candy-code.",
     "type": "library",
     "license": "MIT",
     "keywords": [

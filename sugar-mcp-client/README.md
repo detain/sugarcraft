@@ -5,8 +5,8 @@
 
 MCP (Model Context Protocol) client core for PHP: a JSON-RPC 2.0 envelope
 codec, a newline-delimited JSON (NDJSON) stdio transport with a fully bounded
-lifecycle, the initialize/tools protocol layer, and policy-free allow/deny
-routing.
+lifecycle, streamable-HTTP and SSE transports, the OAuth login cluster, the
+initialize/tools protocol layer, and policy-free allow/deny routing.
 
 Here "client" means the tool-CALLING side: this library is what an AI coding
 agent or editor embeds to spawn and talk to an MCP SERVER process. You run it
@@ -623,16 +623,8 @@ stderr is not locked — it is diagnostics only.
   (setsid wrapping, PATH pre-checks, curated environments) — inject
   containment through the `spawnPlanner` seam (see *Trust boundary*); the
   transport never wraps `proc_open` policy itself.
-- **Deferred (not planned in this package):** HTTP/SSE transport, server-side
-  implementation, and OAuth (PKCE, loopback, dynamic client registration).
-  `resources/*` and `prompts/*` traffic rides the shipped convenience quartet
-  (`listResources()` / `readResource()` / `listPrompts()` / `getPrompt()`)
-  over `StdioMcpServer::request()` — the same array-or-error shape as
-  `callTool()` (the product's provider pages rode exactly that before the
-  quartet gave the walk a name), and the server's own request/notification
-  traffic is answered inline
-  — see *Server requests* above. What is deliberately NOT answered for you is
-  `sampling/createMessage`: model policy stays downstream.
+- **Deferred (not planned in this package):** server-side implementation —
+  this library is the tool-calling half of MCP and never hosts a server.
 - Deprecated surfaces (`ExchangeLock::create()`) keep working and announce
   their replacement in the docblock; removal is a major-version change,
   announced in the release notes well before it lands.

@@ -11,9 +11,9 @@ namespace SugarCraft\McpClient;
  * this interface can reach protocol traffic beyond the tool surface
  * without growing a second type per transport family.
  *
- * Extracted from the candy-code MCP stack (src/MCP/McpServer.php). One
- * implementation ships today (StdioMcpServer); HTTP/SSE transports remain
- * downstream.
+ * Extracted from the candy-code MCP stack (src/MCP/McpServer.php). Three
+ * implementations ship: `StdioMcpServer` (child process over NDJSON pipes),
+ * `HttpMcpServer` (streamable HTTP) and `SseMcpServer` (Server-Sent Events).
  *
  * Calling a server directly is the expected shape for a single-server embed.
  * `McpRouter` exists for the OTHER case — narrowing WHICH servers or tools a

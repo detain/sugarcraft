@@ -73,7 +73,15 @@
   constant (pinned != MAX_STDERR_BYTES to catch a collapse edit).
 - pumpStderr() is a caller-pumped seam, never loop-mounted (pipe reads
   are destructive — two readers on one pipe steal each other's bytes).
-- HTTP transport, server side, and the OAuth stack stay downstream, not planned in this package.
+- Only server-side implementation stays downstream; the HTTP/SSE transports
+  and the OAuth cluster ship (corrected 2026-12-20, finding 002 — this line
+  and the README's exclusions bullet claimed them "not planned" long after
+  they landed). Migration history: the product's provider pages rode the raw
+  `StdioMcpServer::request()` leg before the convenience quartet
+  (`listResources()` / `readResource()` / `listPrompts()` / `getPrompt()`)
+  gave the walk a name, and P3-7 S5 moved the HTTP-family transports into
+  this package, where they compose the shared `DispatchesProviderRequests`
+  legs.
 
 ## Failure-path rules (the 2026-10-03 library-audit pass)
 

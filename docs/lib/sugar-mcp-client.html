@@ -4,9 +4,9 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>SugarCraft — SugarMCPClient</title>
-<meta name="description" content="SugarMCPClient: MCP client core — JSON-RPC 2.0 codec, stdio transport with bounded child lifecycle, initialize/tools handshake, deny-before-allow server narrowing (tool rosters follow servers). Extracted from candy-code; first-party.">
+<meta name="description" content="SugarMCPClient: MCP client core — JSON-RPC 2.0 codec, stdio/HTTP/SSE transports with bounded lifecycle, initialize/tools handshake, the OAuth cluster (PKCE, loopback, dynamic client registration), deny-before-allow server narrowing (tool rosters follow servers). Extracted from candy-code; first-party.">
 <meta property="og:title" content="SugarCraft — SugarMCPClient">
-<meta property="og:description" content="One faithful Model Context Protocol client core for the whole ecosystem: a JSON-RPC 2.0 envelope codec, a newline-framed stdio transport with a bounded child lifecycle, the initialize/tools handshake, and deny-before-allow server narrowing — tool rosters follow servers.">
+<meta property="og:description" content="One faithful Model Context Protocol client core for the whole ecosystem: a JSON-RPC 2.0 envelope codec, stdio, streamable-HTTP and SSE transports, the initialize/tools handshake, the OAuth login cluster, and deny-before-allow server narrowing — tool rosters follow servers.">
 <meta property="og:image" content="https://sugarcraft.github.io/img/icons/sugar-mcp-client.png">
 <link rel="canonical" href="https://sugarcraft.github.io/lib/sugar-mcp-client.html">
 <meta property="og:type" content="website">
@@ -146,7 +146,7 @@
       <img class="detail-icon" src="../img/icons/sugar-mcp-client.png" alt="" aria-hidden="true">
       <div>
         <h2>SugarMCPClient</h2>
-        <p class="detail-sub">MCP client core — JSON-RPC codec, stdio transport, server narrowing</p>
+        <p class="detail-sub">MCP client core — JSON-RPC codec, stdio/HTTP/SSE transports, OAuth, server narrowing</p>
         <div class="detail-meta">
           <span class="tag-chip accent">component-package</span>
           <span class="tag-chip">mcp</span>
@@ -187,7 +187,7 @@
     </nav>
 
     <div class="docs-body">
-<p class="lede" style="margin-top: 28px;">A Model Context Protocol client core the whole ecosystem can share: <strong>JSON-RPC 2.0 envelopes, a newline-framed stdio transport with a bounded child lifecycle, the initialize/tools handshake, and deny-before-allow server narrowing — tool rosters follow servers</strong>. Here "client" means the tool-CALLING side: this library spawns and drives an MCP server child process; it does not host one. It was extracted from candy-code's MCP stack, so every surface that talks to an MCP server over stdio shares the same framing and the same handshake-and-deadline rules. First-party: MCP is a specification, not a Go port.</p>
+<p class="lede" style="margin-top: 28px;">A Model Context Protocol client core the whole ecosystem can share: <strong>JSON-RPC 2.0 envelopes, newline-framed stdio, streamable-HTTP and SSE transports, the initialize/tools handshake, the OAuth login cluster, and deny-before-allow server narrowing — tool rosters follow servers</strong>. Here "client" means the tool-CALLING side: this library spawns and drives an MCP server child process, or reaches one over HTTP/SSE; it does not host one. It was extracted from candy-code's MCP stack, so every surface that talks to an MCP server shares the same framing and the same handshake-and-deadline rules. First-party: MCP is a specification, not a Go port.</p>
 
     <h2 id="install" style="margin-top: 40px;">Install</h2>
     <pre class="code"><code class="language-shell">composer require sugarcraft/sugar-mcp-client</code></pre>
