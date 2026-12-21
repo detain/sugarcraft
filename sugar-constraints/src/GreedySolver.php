@@ -332,14 +332,20 @@ final class GreedySolver implements LayoutSolver
      * appetite. Which pane lost what stays a per-frame question one integer
      * cannot split — see the README Degradation section, which still
      * recommends {@see withoutOverflowTruncation()} when collapse must be
-     * visible per region. Same boundary refusals as {@see solve()}; the walk
-     * is pure integer arithmetic (carve-out 4 applies to its products too).
+     * visible per region. Same boundary refusals as {@see solve()}: the list
+     * guard, and — when the min-share floor is on (minShare > 0) — the
+     * floor's Fill-only capability gate, so demandOf never reports an
+     * appetite for a set solve() refuses to place. The walk is pure integer
+     * arithmetic (carve-out 4 applies to its products too).
      *
      * @param list<Constraint> $constraints
      */
     public function demandOf(Region $area, Direction $dir, array $constraints): int
     {
         self::guardConstraintList($constraints);
+        if ($this->minShare > 0) {
+            self::guardMinShareMembers($constraints);
+        }
         $span = $dir === Direction::Horizontal ? $area->width : $area->height;
 
         $demand = 0;
@@ -375,6 +381,26 @@ final class GreedySolver implements LayoutSolver
             throw new \InvalidArgumentException(
                 'Constraints must be a list (sequential array of Constraint); got a keyed or sparse array'
             );
+        }
+    }
+
+    /**
+     * Capability gate for the min-share floor: the floor path is a purely
+     * proportional split over Fill members, so any other member is
+     * unsupported there and is refused loudly rather than silently
+     * mis-sized. Shared by solve() (via solveMinShare) and demandOf() so the
+     * two entries freeze the same refusal message (sc-S08).
+     *
+     * @param list<Constraint> $constraints
+     */
+    private static function guardMinShareMembers(array $constraints): void
+    {
+        foreach ($constraints as $c) {
+            if ($c instanceof Fill === false) {
+                throw new \InvalidArgumentException(
+                    'Min-share floor supports only Fill constraints (proportional split); got ' . $c::class
+                );
+            }
         }
     }
 
@@ -677,13 +703,10 @@ final class GreedySolver implements LayoutSolver
         $span = $area->width;
         $n = count($constraints);
 
+        self::guardMinShareMembers($constraints);
+
         $weights = [];
         foreach ($constraints as $c) {
-            if ($c instanceof Fill === false) {
-                throw new \InvalidArgumentException(
-                    'Min-share floor supports only Fill constraints (proportional split); got ' . $c::class
-                );
-            }
             $weights[] = $c->weight;
         }
 
