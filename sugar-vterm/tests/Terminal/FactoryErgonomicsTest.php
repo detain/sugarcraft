@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace SugarCraft\Vterm\Tests\Terminal;
 
 use PHPUnit\Framework\TestCase;
+use SugarCraft\Vterm\Buffer\Buffer;
 use SugarCraft\Vterm\Mode\Mode;
 use SugarCraft\Vterm\Terminal\Terminal;
 
@@ -12,7 +13,8 @@ use SugarCraft\Vterm\Terminal\Terminal;
  * vterm-03: the emulator façade factory mirrors the constructor's optional
  * params directly (no positional fillers for focus wiring or a pre-set DEC
  * mode) and the façade grows live cols()/rows() reads that skip the O(rows ×
- * cols) screen() rebuild.
+ * cols) screen() rebuild. vterm-010 adds the pins that hold the constructor's
+ * positional order equal to the factory's.
  */
 final class FactoryErgonomicsTest extends TestCase
 {
@@ -51,6 +53,64 @@ final class FactoryErgonomicsTest extends TestCase
         // Live dimensions, not the constructor echo: resize(7,3) is visible
         // through both accessors without any screen() rebuild.
         $this->assertSame([7, 3], [$t->cols(), $t->rows()]);
+    }
+
+    // ─── constructor/factory order alignment — sugar-vterm-010 ─────────────
+
+    public function testDirectConstructorThirdPositionIsScrollbackSize(): void
+    {
+        // The trap: `new()` took scrollbackSize third while __construct took
+        // ?Buffer there, so the same call spelled against the class blew up
+        // on a TypeError instead of sizing the ring.
+        $t = new Terminal(80, 24, 5000);
+
+        $this->assertSame([80, 24], [$t->cols(), $t->rows()]);
+        $this->assertSame(5000, $t->screen()->scrollback()->maxSize());
+        $this->assertSame(
+            Terminal::new(80, 24, 5000)->screen()->scrollback()->maxSize(),
+            $t->screen()->scrollback()->maxSize(),
+            'the factory and the direct constructor agree on the same positional call',
+        );
+    }
+
+    public function testConstructorOrderMatchesFactoryOrder(): void
+    {
+        // Name-and-position equality is the whole fix: the factory may never
+        // forward through a different positional shape than the constructor
+        // it wraps, or the two spellings diverge again.
+        $names = static fn (\ReflectionFunctionAbstract $m): array => array_map(
+            static fn (\ReflectionParameter $p): string => $p->getName(),
+            $m->getParameters(),
+        );
+
+        $ctor = $names(new \ReflectionMethod(Terminal::class, '__construct'));
+
+        $this->assertSame($names(new \ReflectionMethod(Terminal::class, 'new')), $ctor);
+        $this->assertSame('scrollbackSize', $ctor[2]);
+    }
+
+    public function testConstructorKeepsTheScrollbackCeilingOnTheReorderedSlot(): void
+    {
+        // Moving scrollbackSize up front must not leave its intake guard
+        // behind: the third positional slot is still bounded by MAX_SCROLLBACK.
+        $this->expectException(\InvalidArgumentException::class);
+        $this->expectExceptionMessage('scrollbackSize must be <= MAX_SCROLLBACK');
+        new Terminal(80, 24, Terminal::MAX_SCROLLBACK + 1);
+    }
+
+    public function testConstructorStillAcceptsInjectedCollaboratorsByName(): void
+    {
+        // Named-argument callers are the shape the README documents; the
+        // reorder must leave them untouched.
+        $t = new Terminal(
+            cols: 12,
+            rows: 4,
+            buffer: new Buffer(12, 4),
+            mode: (new Mode())->withAutoWrap(false),
+        );
+
+        $this->assertSame([12, 4], [$t->cols(), $t->rows()]);
+        $this->assertFalse($t->mode()->autoWrap);
     }
 
     // ─── deprecated create() migration aid — sugar-vterm-009 ───────────────

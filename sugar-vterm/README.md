@@ -210,10 +210,12 @@ per-frame snapshots.
 Constructor-shape detail (the factories above wrap real constructors
 whose positional signatures differ from the named-arg idiom):
 
-- The emulator factory forwards to `__construct(cols, rows, ?Buffer, ?Cursor,
-  ?Mode, scrollbackSize = 1000, ?onFocusEvent)`, so a direct
-  `new Terminal(80, 24, 5000)` TypeErrors on `?Buffer`, not on `?int` —
-  positional fillers after `rows` must name their types, or use the factory.
+- The emulator factory and the `__construct` it forwards to take the same
+  positional order — `__construct(cols, rows, scrollbackSize = 1000,
+  ?Buffer, ?Cursor, ?Mode, ?onFocusEvent)` — so a direct
+  `new Terminal(80, 24, 5000)` sizes the scrollback ring instead of
+  TypeErrors on `?Buffer`; collaborators after `rows` must name their
+  types, or use the factory.
 - The root facade forwards to `__construct(cols, rows, Buffer, Cursor, Parser,
   CsiHandlerImpl, OscHandlerImpl, ?Theme)` — five required injected
   collaborators — so the full-path idiom `new(80, 24, 5000)` TypeErrors on

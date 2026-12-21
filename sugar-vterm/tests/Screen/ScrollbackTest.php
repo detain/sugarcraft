@@ -246,7 +246,7 @@ final class ScrollbackTest extends TestCase
     public function testTerminalConstructorRejectsZeroScrollbackSize(): void
     {
         $this->expectException(\InvalidArgumentException::class);
-        new Terminal(8, 3, null, null, null, 0);
+        new Terminal(8, 3, 0);
     }
 
     /**

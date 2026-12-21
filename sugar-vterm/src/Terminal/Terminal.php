@@ -64,13 +64,22 @@ final class Terminal
     private ScreenHandler $handler;
     private int $scrollbackSize;
 
+    /**
+     * The positional order is the {@see self::new()} order (sugar-vterm-010):
+     * `scrollbackSize` sits third so the factory is a plain forwarder and
+     * `new Terminal(80, 24, 5000)` means the same call as
+     * `Terminal::new(80, 24, 5000)`. The two lists are pinned against each
+     * other by name and position in
+     * `FactoryErgonomicsTest::testConstructorOrderMatchesFactoryOrder`;
+     * reordering either one alone re-opens the TypeError trap.
+     */
     public function __construct(
         int $cols,
         int $rows,
+        int $scrollbackSize = 1000,
         ?Buffer $buffer = null,
         ?Cursor $cursor = null,
         ?Mode $mode = null,
-        int $scrollbackSize = 1000,
         ?\Closure $onFocusEvent = null,
     ) {
         if ($cols > self::MAX_COLS || $rows > self::MAX_ROWS) {
@@ -100,9 +109,10 @@ final class Terminal
     }
 
     /**
-     * Canonical factory — mirrors the constructor params directly, all
-     * optional and defaulted: focus-event wiring and a pre-set DEC mode
-     * (or injected buffer/cursor) never require positional fillers.
+     * Canonical factory — mirrors the constructor params directly (same
+     * names, same order, all optional and defaulted): focus-event wiring and
+     * a pre-set DEC mode (or injected buffer/cursor) never require positional
+     * fillers.
      */
     public static function new(
         int $cols = 80,
@@ -116,10 +126,10 @@ final class Terminal
         return new self(
             $cols,
             $rows,
+            $scrollbackSize ?? 1000,
             $buffer,
             $cursor,
             $mode,
-            $scrollbackSize ?? 1000,
             $onFocusEvent,
         );
     }
