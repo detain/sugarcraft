@@ -12,11 +12,20 @@ use SugarCraft\Async\CancellationSource;
 use SugarCraft\Async\CancellationToken;
 use SugarCraft\Async\OperationCancelledException;
 use SugarCraft\Async\Retry;
+use SugarCraft\Async\Tests\Support\SharedLoopClean;
 use function React\Promise\reject;
 use function React\Promise\resolve;
 
 final class RetryTest extends TestCase
 {
+    use SharedLoopClean;
+
+    protected function tearDown(): void
+    {
+        $this->assertSharedLoopClean();
+        parent::tearDown();
+    }
+
     /** @return array{0: callable(): float, 1: callable(int): void, 2: \ArrayObject<int,int>} */
     private function fakeTime(): array
     {
@@ -41,6 +50,26 @@ final class RetryTest extends TestCase
             $loop->addTimer(0.05, static fn () => $loop->stop());
             $loop->run();
         }
+    }
+
+    /**
+     * Timers still armed on a private loop — the release proof
+     * AsyncOpsAbandonmentTest:37-48 reads in place of a wall-clock drain
+     * bound. react/event-loop 1.x keeps them in a private queue; an empty
+     * loop is the proof the cancelled cycle armed nothing.
+     */
+    private static function armedTimers(\React\EventLoop\LoopInterface $loop): int
+    {
+        $property = new \ReflectionProperty(\React\EventLoop\StreamSelectLoop::class, 'timers');
+        $property->setAccessible(true);
+        $timers = $property->getValue($loop);
+        if (is_object($timers) && method_exists($timers, 'isEmpty')) {
+            // react/event-loop 1.x Timers exposes isEmpty(); "armed" is the
+            // load-bearing state — the ===0 release assertion stays exact.
+            return $timers->isEmpty() ? 0 : 1;
+        }
+
+        return is_countable($timers) ? count($timers) : 0;
     }
 
     public function testBoundedReturnsFirstFinalResultWithoutSleeping(): void
@@ -294,8 +323,12 @@ final class RetryTest extends TestCase
 
     public function testReconnectCancelFromRetryHookLeavesNoLiveTimer(): void
     {
-        // Private loop: run() returns as soon as nothing is armed, so the drain
-        // time is exactly the life of any timer the cancelled cycle left behind.
+        // Private loop, read directly: the hook cancels during the backoff
+        // window, so the cancel settles the cycle before any redial timer is
+        // armed. The release proof is the loop's own armed-timer census — the
+        // AsyncOpsAbandonmentTest:37-48 idiom — not a wall-clock drain bound,
+        // which a >1s scheduling stall under coverage instrumentation could
+        // fail with no product defect (sugar-async-032).
         $loop = new \React\EventLoop\StreamSelectLoop();
         $source = CancellationSource::new();
         $n = 0;
@@ -311,19 +344,21 @@ final class RetryTest extends TestCase
             $err = $e;
         });
 
-        $start = microtime(true);
-        $loop->run();
-        $drain = microtime(true) - $start;
-
         $this->assertInstanceOf(OperationCancelledException::class, $err);
         $this->assertSame(1, $n, 'no second dial after cancel from the hook');
-        $this->assertLessThan(1.0, $drain, 'redial timer armed after the hook cancelled the cycle kept the loop alive');
+        $this->assertSame(
+            0,
+            self::armedTimers($loop),
+            'redial timer armed after the hook cancelled the cycle kept the loop alive',
+        );
     }
 
     public function testRetryCancelFromProgressHookLeavesNoLiveTimer(): void
     {
         // Same shape as the reconnect case: the hook cancels during the backoff
         // window, so the cancel listener fires before the backoff timer is armed.
+        // Proved by the armed-timer census below, not a wall-clock drain bound
+        // (sugar-async-032).
         $loop = new \React\EventLoop\StreamSelectLoop();
         $source = CancellationSource::new();
         $n = 0;
@@ -339,13 +374,13 @@ final class RetryTest extends TestCase
             $err = $e;
         });
 
-        $start = microtime(true);
-        $loop->run();
-        $drain = microtime(true) - $start;
-
         $this->assertInstanceOf(OperationCancelledException::class, $err);
         $this->assertSame(1, $n, 'no second attempt after cancel from the hook');
-        $this->assertLessThan(1.0, $drain, 'backoff timer armed after the hook cancelled the cycle kept the loop alive');
+        $this->assertSame(
+            0,
+            self::armedTimers($loop),
+            'backoff timer armed after the hook cancelled the cycle kept the loop alive',
+        );
     }
 
     public function testReconnectAlreadyCancelledTokenNeverDials(): void
