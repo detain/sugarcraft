@@ -278,7 +278,10 @@ SignalForwarder::attachSigwinchToFd(
 
 Both methods default to `pcntl_async_signals(true)` so handlers
 fire between PHP opcodes; pass `async: false` if your event loop
-already polls `pcntl_signal_dispatch()` itself.
+polls signals itself — then call `SignalForwarder::dispatch()` on
+a tick, which runs `pcntl_signal_dispatch()` and the resize drain.
+Dispatching `pcntl_signal_dispatch()` alone only raises the flag;
+`SignalForwarder::drainResizes()` is what applies the work.
 
 ### Where the resize runs (sugar-pty-009)
 

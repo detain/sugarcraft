@@ -59,13 +59,15 @@ try {
     );
 
     // Halfway through the child's loop, switch to 132×40 and deliver
-    // SIGWINCH. The handler picks up the new sizeProvider() values
-    // and ioctls TIOCSWINSZ on the master fd.
+    // SIGWINCH. The handler only flags a resize pending; the drain
+    // below consults sizeProvider() and ioctls TIOCSWINSZ on the
+    // master fd.
     usleep(750_000);
     [$cols, $rows] = [132, 40];
     if (\function_exists('posix_kill')) { // ext-posix: the lib's own kill() is FFI-backed, this one raises OUR signal
         \posix_kill(\posix_getpid(), \SIGWINCH);
     }
+    SignalForwarder::drainResizes();
     echo "  → resized to {$cols}×{$rows} at t≈0.75s\n";
 
     $child->wait();

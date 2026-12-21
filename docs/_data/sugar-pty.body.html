@@ -35,7 +35,8 @@ SignalForwarder::attachSigwinch(
     $master,
     fn () =&gt; $tty-&gt;size(),               // ['cols' =&gt; N, 'rows' =&gt; N]
 );
-// Now every host SIGWINCH triggers $master-&gt;resize($cols, $rows).
+// Every host SIGWINCH now flags a resize; SignalForwarder::drainResizes()
+// applies $master-&gt;resize($cols, $rows) (the pumps drain every tick).
 
 // For raw /dev/tty fds (no MasterPty object):
 $ttyFd = \SugarCraft\Pty\Libc::lib()-&gt;open('/dev/tty', \SugarCraft\Pty\Support\OpenFlags::O_RDWR);

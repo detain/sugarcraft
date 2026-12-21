@@ -174,16 +174,23 @@ SignalForwarder::attachSigwinch(
 );
 ```
 
-It installs a `pcntl_signal(SIGWINCH, ...)` handler that calls the
-size provider, reads the new dims, and pipes them to
-`$master->resize($cols, $rows)`. The handler is wrapped in a
-try-catch — **signal handlers must not throw** (it corrupts the
-call stack at the next opcode). Same rule for the size provider:
-if it errors, the SIGWINCH is silently dropped, not propagated.
+It installs a `pcntl_signal(SIGWINCH, ...)` handler that only
+raises a dirty flag. `SignalForwarder::drainResizes()` then calls
+the size provider, reads the new dims, and pipes them to
+`$master->resize($cols, $rows)` — at most one resize work unit per
+call, however many signals arrived since the last one. The work
+unit is wrapped in a try-catch — **signal handlers must not throw**
+(it corrupts the call stack at the next opcode). A failing leg is
+never silently dropped: it is recorded under its own name in
+`SignalForwarder::resizeFailures()` (counted, warned once) and the
+drain moves on.
 
-By default `pcntl_async_signals(true)` so handlers fire between
-opcodes without manual polling. Pass `async: false` if your event
-loop already calls `pcntl_signal_dispatch()` on a tick.
+By default `pcntl_async_signals(true)` so the flag is raised
+between opcodes without manual polling — but the resize still
+needs its drain. Pass `async: false` if your event loop polls
+signals itself, and call `SignalForwarder::dispatch()` on a tick
+(`pcntl_signal_dispatch()` plus the drain); the pump-family loops
+already drain at the head of every tick.
 
 ## Byte pump (`PosixPump`)
 
