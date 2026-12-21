@@ -34,9 +34,10 @@ sugar-panels — a box-drawing layout engine that composes terminal content into
 ## Where it fits
 
 Nothing in this monorepo requires sugar-panels today — the in-repo consumer
-count is zero, and the only sibling references are comments (a sugar-image
-block-rendering regression test, the sugar-flexbox test parity roster, and a
-sugar-table docblock using a panels content box as its example). It ships for
+count is zero, and the sibling references are comments, among them a
+sugar-image block-rendering regression test, the sugar-flexbox test parity
+roster, and a sugar-table docblock using a panels content box as its example.
+It ships for
 *your* application, as the pane-composing layout layer of the ecosystem.
 
 When an adjacent library does a similar-looking job:
@@ -91,6 +92,11 @@ The `Node` statics (`Node::leaf()`, `Node::horizontal()`,
 `Node::vertical()`) are the canonical constructors; the `$panels->leaf()`
 helpers used above are a convenience wrapper over them, so tree-building is
 never renderer-dependent.
+
+> **Construction doors.** Three public ways build the same tree: the `Node::`
+> statics (canonical), the `$panels->` helpers (thin wrappers over them), and
+> the `SugarPanels` constructor (which makes a renderer, not a node). Reach for
+> the statics in reusable code, the wrappers where a renderer is already in hand.
 
 That prints (protocol and styling stripped — see *Frame protocol*):
 
@@ -290,7 +296,11 @@ echo $panels->render(Node::horizontal($log, $cells), 40, 8);
 
 Focus never moves a cell: it changes which glyphs and pen the frame uses, so
 toggling it repaints the frame alone. A node whose frame is hidden has no
-focus frame to show.
+focus frame to show. The example pairs `withFocused(true)` with a
+`withFocusStyle()` accent on purpose: the out-of-the-box cue is `Border::thick()`
+line-weight alone, and many fonts draw that box set at near-identical weight —
+with `NO_COLOR` or a low-vision reader it can vanish silently, so a pen on the
+frame is the honest signal, not a decoration.
 
 ## Splitter and divider drag
 
@@ -346,7 +356,7 @@ and the panes stay recoverable through the divider on their other side.
 | `$panels->noBorder(Node)` | Flatten a subtree: no frames, no dividers (contrast `withBorder(false)`, which hides one box's frame only) |
 | `$panels->render(Node, int $width, int $height)` | Paint one frame; throws `InvalidArgumentException` on a viewport outside the documented ranges |
 | `$panels->resetPreviousFrame()` | Drop the frame cache — next `render()` repaints in full, without erasing |
-| `$panels->paintedLeaves()` | Leaves the last `render()` painted: all of them on a full frame or a layout change, only the changed ones on a same-layout frame |
+| `$panels->paintedLeaves(): int` | How many leaves the last `render()` painted — all of them on a full frame or a layout change, only the changed ones on a same-layout delta |
 | `SugarPanels::MAX_VIEWPORT_DIMENSION` | 4096 cells — largest viewport side accepted |
 | `SugarPanels::MAX_VIEWPORT_CELLS` | 1,000,000 cells — largest viewport area accepted (the exception message prints it bare: `1000000`) |
 
@@ -378,6 +388,25 @@ and the panes stay recoverable through the divider on their other side.
 | `->withFocused(bool)` | Paint this node's frame as the focus frame |
 | `->withFocusBorderStyle(?Border)` | Border set of the focus frame (null = `Border::thick()`) |
 | `->withFocusStyle(?Style)` | Pen for the focus frame glyphs (null = unstyled) |
+
+### Reading a node
+
+The tables above are the write surface; a host debugging a layout reads state
+off the node directly. These are the public reading members — every entry is a
+declared `readonly` property or an accessor over one:
+
+| Read | Returns |
+|------|---------|
+| `$node->kind` | `Node::LEAF` / `Node::HORIZONTAL` / `Node::VERTICAL` / `Node::NOBORDER` — the wire form of the shape |
+| `$node->isLeaf()` / `isHorizontal()` / `isVertical()` / `isNoBorder()` | Shape predicates over `kind`, spelled so a call site cannot hand-typo a constant |
+| `$node->children` | `Node[]` — the child list (empty on a leaf) |
+| `$node->content` | The leaf's sanitized text (inert on a container) |
+| `$node->minWidth` / `maxWidth` / `minHeight` / `maxHeight` / `flex` / `padding` / `spacing` / `margin` | The dimension hints as set (`margin` is `[top, right, bottom, left]`) |
+| `$node->border` / `borderStyle` / `style` / `title` / `alignH` / `alignV` / `cells` / `scrollOffset` / `focused` / `focusBorderStyle` / `focusStyle` | The style and focus facets as set |
+| `$node->marginWidth()` / `marginHeight()` | The node's own left+right / top+bottom margin — the amount a `max*` cap rides *outside*, so `totalWidth()` reaches `maxWidth + marginWidth()` |
+| `$node->totalWidth()` / `totalHeight()` | The footprint the node claims (see *Small viewports*) |
+| `$splitter->sizes` / `$splitter->panes` / `$splitter->axis` | A splitter's current pane sizes, its pane list, and its axis |
+| `$splitter->dividerPositions()` / `minHonored()` | The columns/rows the dividers sit on, and whether every pane still clears `minPaneSize` |
 
 ### `Splitter`
 
@@ -462,7 +491,11 @@ changed (text, cells, style, frame, scroll offset, focus) are repainted, the
 dividers beside them are re-decided, and the buffer is patched at just the
 changed cells. The result is the grid a full repaint would produce, cell for
 cell; a changed layout (or a flex overflow that lands one box on another)
-repaints every leaf. `paintedLeaves()` reports which path the last frame took.
+repaints every leaf. `paintedLeaves()` is a leaf **count**, not a route label: it
+says how many leaves the last frame painted (the whole set on a full repaint,
+only the changed ones on a same-size delta), but the repaint *path* itself is
+read off the frame's prologue — the `ESC [ 2J` erase that opens a full frame
+after a resize (see *Frame protocol*) — or forced with `resetPreviousFrame()`.
 
 ### Frame protocol
 
