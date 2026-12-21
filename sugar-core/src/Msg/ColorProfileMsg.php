@@ -8,9 +8,11 @@ use SugarCraft\Core\Msg;
 use SugarCraft\Core\Util\ColorProfile;
 
 /**
- * Emitted once at startup with the auto-detected colour profile of
- * the active terminal (and again whenever the active profile changes,
- * if a future query reports a downgrade). Models can react by picking
+ * Emitted once at startup with the auto-detected colour profile of the
+ * active terminal (or the {@see \SugarCraft\Core\ProgramOptions::$colorProfile}
+ * override when set). Re-emission on a later profile change is NOT
+ * implemented — the startup dispatch is the only emitter — so do not
+ * build handlers that wait for one. Models can react by picking
  * different palettes per tier.
  */
 final class ColorProfileMsg implements Msg

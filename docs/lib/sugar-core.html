@@ -579,7 +579,7 @@ echo var_export($cmd !== null, true), "\n";</code></pre>
 <tbody>
 <tr><td><code>static quit(): \Closure</code></td><td>Quit the program when executed.</td></tr>
 <tr><td><code>static suspend(): \Closure</code></td><td>Suspend the program (Ctrl-Z / SIGTSTP semantics). Tears down the terminal, re-raises SIGTSTP on the process group, and on SIGCONT restores the terminal and dispatches a <code>ResumeMsg</code>. Mirrors charmbracelet/bubbletea.Suspend.</td></tr>
-<tr><td><code>static interrupt(): \Closure</code></td><td>Quit cleanly with SIGINT-style &quot;interrupt&quot; semantics — same teardown path as Ctrl-C but distinguishable from a graceful <code>quit()</code> for downstream tooling. Mirrors <code>tea.Interrupt</code>.</td></tr>
+<tr><td><code>static interrupt(): \Closure</code></td><td>Stop the loop with the same teardown path Ctrl-C triggers. The exit channel does not distinguish this from a graceful <code>quit()</code> — <code>Program::stopSignal()</code> answers only OS signals, so a cooperative stop still exits 0; the delivered difference is the cassette quit-marker QuitMsg writes and this path does not. Mirrors <code>tea.Interrupt</code>.</td></tr>
 <tr><td><code>static batch(?\Closure ...$cmds): \Closure</code></td><td>Combine several Cmds into one. The runtime explodes the batch into independent dispatches: every member is queued up front and runs synchronously, in the order given, back-to-back on the next tick — no parallel execution. Ordering is already guaranteed (the future-tick queue is FIFO); what sequence() adds is a yield between steps — it spreads one member per loop tick so each Cmd&#039;s Msg reaches <code>update()</code> before the next Cmd starts, where a batch fires all members inside the same tick. <code>null</code> entries are silently dropped so callers can write <code>Cmd::batch($maybeCmd, $other)</code>.</td></tr>
 <tr><td><code>static sequence(?\Closure ...$cmds): \Closure</code></td><td>Run Cmds strictly in order, one per loop tick: each returned Msg is dispatched (and processed by the model&#039;s <code>update()</code>) before the next Cmd starts, but the sequence does NOT complete inside this call — later steps land on later ticks. The ordering promise is SYNC-ONLY: a Cmd that resolves asynchronously (promise()) hands back an AsyncCmd sentinel, and the sequence holds for the sentinel&#039;s dispatch — which only arms the promise — not for the Msg it eventually resolves to. Use this when ordering matters — a <code>setForegroundColor()</code> should land before the colour-dependent render that follows it.</td></tr>
 <tr><td><code>static every(float $seconds, \Closure $produce): \Closure</code></td><td>Wall-clock-aligned periodic tick — shared per interval. Every <code>every($d, ...)</code> consumer with the same period rides ONE periodic timer chain aligned to wall-clock multiples of <code>$d</code> seconds, fanned out to each registered producer; re-registering the same produce closure keeps its existing seat (no stacking). A producer that returns <code>null</code> steps down — its deliveries stop and the timer tears itself down when the last consumer leaves. This synchronised cadence is the shipped contract.</td></tr>
@@ -1247,7 +1247,7 @@ echo var_export($cmd !== null, true), "\n";</code></pre>
 </tbody>
 </table>
 <h4 id="api-sugarcraft-core-msg-colorprofilemsg"><code>ColorProfileMsg</code> <small>final class</small></h4>
-<p>Emitted once at startup with the auto-detected colour profile of the active terminal (and again whenever the active profile changes, if a future query reports a downgrade). Models can react by picking different palettes per tier.</p>
+<p>Emitted once at startup with the auto-detected colour profile of the active terminal (or the \SugarCraft\Core\ProgramOptions::$colorProfile override when set). Re-emission on a later profile change is NOT implemented — the startup dispatch is the only emitter — so do not build handlers that wait for one. Models can react by picking different palettes per tier.</p>
 <table class="api-table">
 <thead><tr><th>Method</th><th>Summary</th></tr></thead>
 <tbody>
@@ -1281,7 +1281,7 @@ echo var_export($cmd !== null, true), "\n";</code></pre>
 </tbody>
 </table>
 <h4 id="api-sugarcraft-core-msg-exceptionmsg"><code>ExceptionMsg</code> <small>final readonly class</small></h4>
-<p>Dispatched when an async command fails with an exception.</p>
+<p>Dispatched when the runtime faults. One producer is the async-command reject path (\SugarCraft\Core\AsyncCmd, whose <code>$onFailure</code> closure replaces this channel); most producers are synchronous refusals — input-decode overflow, a screen-stack message reaching a root that owns no stack, suspend without the pcntl set, and output-backlog overflow. Models must not read it as &quot;the last async job failed, retry&quot;.</p>
 <table class="api-table">
 <thead><tr><th>Method</th><th>Summary</th></tr></thead>
 <tbody>
@@ -1312,7 +1312,7 @@ echo var_export($cmd !== null, true), "\n";</code></pre>
 </tbody>
 </table>
 <h4 id="api-sugarcraft-core-msg-interruptmsg"><code>InterruptMsg</code> <small>final class</small></h4>
-<p>Sentinel that asks the runtime to quit cleanly with a SIGINT-style exit. Programs can dispatch this to abort with the same teardown path that Ctrl-C triggers, distinguishing &quot;user-requested abort&quot; from a graceful QuitMsg for downstream tooling.</p>
+<p>Sentinel that asks the runtime to stop the loop. The teardown path is the one Ctrl-C triggers, but the exit channel does NOT distinguish the two: <code>Program::stopSignal()</code> is set only by the OS-signal path (SIGINT/SIGTERM/SIGHUP), so a dispatched InterruptMsg leaves it null and a well-behaved bin still exits 0 — the same as a graceful QuitMsg. The only delivered difference is the cassette marker: QuitMsg records one, InterruptMsg does not.</p>
 <h4 id="api-sugarcraft-core-msg-keymsg"><code>KeyMsg</code> <small>class</small></h4>
 <p>A single keypress. For named keys (arrows, function keys, etc.) the $type field is sufficient; for printable text $type is KeyType::Char and $rune carries the character.</p>
 <table class="api-table">
@@ -1457,8 +1457,6 @@ echo var_export($cmd !== null, true), "\n";</code></pre>
 <p>Signals the \SugarCraft\Core\Program to tear down and exit. Returned from a Cmd or sent via \SugarCraft\Core\Program::quit().</p>
 <h4 id="api-sugarcraft-core-msg-resumemsg"><code>ResumeMsg</code> <small>final class</small></h4>
 <p>Dispatched by the runtime after a SuspendMsg cycle resumes (the user hit <code>fg</code> or the foreground job was restored). Models can use this to re-emit any output that was clobbered by an external editor / pager run mid-program.</p>
-<h4 id="api-sugarcraft-core-msg-screenstackpoppedmsg"><code>ScreenStackPoppedMsg</code> <small>final class</small></h4>
-<p>Carried from \SugarCraft\Core\Cmd\PopScreenCmd back into the Program&#039;s dispatch loop so the model can record the new stack state.</p>
 <h4 id="api-sugarcraft-core-msg-screenstackpushedmsg"><code>ScreenStackPushedMsg</code> <small>final class</small></h4>
 <p>Carried from \SugarCraft\Core\Cmd\PushScreenCmd back into the Program&#039;s dispatch loop so the model can record the new stack state.</p>
 <table class="api-table">

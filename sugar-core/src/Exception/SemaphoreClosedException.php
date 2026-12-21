@@ -19,10 +19,17 @@ namespace SugarCraft\Core\Exception;
  * comes from `Lang::t()` and changes with the user's locale.
  *
  * Extends `\RuntimeException` rather than the neighbouring
- * {@see RuntimeException} on purpose: that one descends from `\Exception`, so
- * promoting it would silently drop shutdown rejections out of every caller's
- * existing `catch (\RuntimeException)` — the same BC argument that makes
- * `sugar-async`'s `OperationCancelledException` extend `\RuntimeException`.
+ * {@see RuntimeException} on purpose. The reason first written here — that
+ * promoting would drop shutdown rejections out of callers'
+ * `catch (\RuntimeException)` because the domain class sat outside the SPL
+ * tree — went false to disk when sc-22 re-parented {@see RuntimeException}
+ * onto SPL itself (dated truth-flip, sugar-core-063): that idiom now catches
+ * both, so no BC argument separates them any more. The split stands anyway on
+ * the discrimination law above — this is the named "pool went away" type,
+ * while {@see RuntimeException} is the generic i18n-built runtime fault —
+ * and the same SPL-parentage law that makes `sugar-async`'s
+ * `OperationCancelledException` extend `\RuntimeException` decides this
+ * class's parent too.
  *
  * A caller who asks an *already* closed pool for a permit gets
  * `\LogicException` instead: that call is a programming error at the call site,

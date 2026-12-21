@@ -34,6 +34,10 @@ interface Modifiable
      * True when the given modifier bit ({@see Modifiers::SHIFT},
      * {@see Modifiers::ALT} or {@see Modifiers::CTRL}) is set on this
      * event. Unknown bits throw rather than reading as "not held".
+     *
+     * @throws \InvalidArgumentException when $modifier is not one of the
+     *         three named bits (thrown by the shared
+     *         {@see \SugarCraft\Core\Modifiers::has()} predicate).
      */
     public function has(int $modifier): bool;
 }

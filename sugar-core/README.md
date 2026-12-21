@@ -870,7 +870,7 @@ the discovery index so capability checks do not need a grep of
 **Lifecycle / control**
 - `quit()` — end the program.
 - `suspend()` — release the terminal, re-raise SIGTSTP on the process group; SIGCONT restores and dispatches a `ResumeMsg`.
-- `interrupt()` — SIGINT-style stop, same teardown as Ctrl-C but distinguishable from a graceful `quit()`.
+- `interrupt()` — cooperative stop with the same teardown as Ctrl-C; the exit code does NOT distinguish it from `quit()` (only an OS signal sets `stopSignal()`), the difference is the missing cassette quit-marker.
 
 **Composition / scheduling**
 - `batch(...$cmds)` — run in order, back-to-back on the next tick, each returned Msg dispatched independently; `null` entries dropped.

@@ -15,6 +15,10 @@ use SugarCraft\Core\Msg;
  * `$selection` is the single-byte selection key — `c` for the system
  * clipboard, `p` for X11/Wayland primary, `s` for secondary, `0`–`7`
  * for cut buffers.
+ *
+ * `$content` is untrusted: it crosses the OSC 52 reply verbatim with no
+ * control-byte sweep (unlike {@see PasteMsg}, sanitized by default), so
+ * consumers must treat it as hostile text.
  */
 final class ClipboardMsg implements Msg
 {

@@ -35,9 +35,12 @@ final class Cmd
     }
 
     /**
-     * Quit cleanly with SIGINT-style "interrupt" semantics — same
-     * teardown path as Ctrl-C but distinguishable from a graceful
-     * `quit()` for downstream tooling. Mirrors `tea.Interrupt`.
+     * Stop the loop with the same teardown path Ctrl-C triggers. The
+     * exit channel does not distinguish this from a graceful `quit()` —
+     * `Program::stopSignal()` answers only OS signals, so a cooperative
+     * stop still exits 0; the delivered difference is the cassette
+     * quit-marker QuitMsg writes and this path does not.
+     * Mirrors `tea.Interrupt`.
      */
     public static function interrupt(): \Closure
     {
