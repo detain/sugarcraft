@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace SugarCraft\Diff\Tests\Reader;
 
+use InvalidArgumentException;
 use PHPUnit\Framework\TestCase;
 use ReflectionClass;
 use SugarCraft\Diff\Diff;
@@ -503,5 +504,72 @@ final class UnifiedScanTest extends TestCase
         self::assertTrue(UnifiedScan::numbersRows('@@ -1,3 +1,2 @@ ctx'), 'trailing annotation text stays numberable');
         self::assertFalse(UnifiedScan::numbersRows('--- a/f'), 'a non-header numbers nothing');
         self::assertFalse(UnifiedScan::numbersRows(''), 'the empty row numbers nothing');
+    }
+
+    /**
+     * sugar-diff-033: `kind` is the one encoding of "file header" — the
+     * flag is DERIVED in the ctor, and a hand-built pair whose flag
+     * contradicts its kind is unconstructible (throws, stated on the
+     * class) instead of carrying two answers to one question. Consistent
+     * hand-built rows keep their exact old shape (BC for fixtures).
+     */
+    public function testFileHeaderFlagIsDerivedFromKindAndDesyncedPairsThrow(): void
+    {
+        $plain = new ScannedLine(3, null, false);
+        $this->assertFalse($plain->fileHeader, 'a default-kind row stays non-header');
+
+        $header = new ScannedLine(null, null, true, ScanRowKind::FileHeader);
+        $this->assertTrue($header->fileHeader, 'a consistent header row keeps working');
+
+        try {
+            new ScannedLine(3, null, true);
+            $this->fail('fileHeader: true with the default OutsideHunk kind must throw');
+        } catch (InvalidArgumentException $e) {
+            $this->assertStringContainsString('OutsideHunk', $e->getMessage());
+        }
+
+        try {
+            new ScannedLine(null, null, false, ScanRowKind::FileHeader);
+            $this->fail('fileHeader: false with kind FileHeader (the mirror) must throw');
+        } catch (InvalidArgumentException $e) {
+            $this->assertStringContainsString('FileHeader', $e->getMessage());
+        }
+    }
+
+    /**
+     * sugar-diff-033: every scanner-emitted row satisfies
+     * `fileHeader === (kind === FileHeader)` over the GNU fixture corpus,
+     * with both arms of the invariant exercised — the scanner's own
+     * construction sites cannot desync either (the ctor would have thrown
+     * mid-walk).
+     */
+    public function testScannerRowsKeepFileHeaderAndKindInLockstepOverTheGnuCorpus(): void
+    {
+        /** @var array<string, array{old: string, new: string, context: int, hunks: string}> $cases */
+        $cases = require __DIR__ . '/../fixtures/gnu-hunk-headers.php';
+
+        $rows = [];
+        foreach ($cases as $case) {
+            // The fixture strips the `--- `/`+++ ` pair; re-arm it around
+            // each hunk set so the corpus exercises the header arm too.
+            $rows[] = '--- a/f';
+            $rows[] = '+++ b/f';
+            foreach (UnifiedScan::rowsOf($case['hunks']) as $row) {
+                $rows[] = $row;
+            }
+        }
+
+        $flags = [];
+        $mismatched = [];
+        foreach (UnifiedScan::lines($rows) as $index => $line) {
+            $flags[] = $line->fileHeader;
+            if ($line->fileHeader !== ($line->kind === ScanRowKind::FileHeader)) {
+                $mismatched[] = $index;
+            }
+        }
+
+        $this->assertSame([], $mismatched, 'scanner rows must keep fileHeader and kind in lockstep');
+        $this->assertContains(true, $flags, 'the corpus must still emit header rows');
+        $this->assertContains(false, $flags, 'the corpus must still emit non-header rows');
     }
 }
