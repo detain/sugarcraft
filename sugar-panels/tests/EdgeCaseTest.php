@@ -548,6 +548,23 @@ final class EdgeCaseTest extends TestCase
         $this->assertStringContainsString('a    b', $result);
     }
 
+    public function testWordWrapSpacingAgreesAcrossFitBoundary(): void
+    {
+        // Pair pin (sugar-panels-051): 'foo  bar baz' is 12 columns wide, so
+        // width 11 re-wraps it and width 12 preserves it verbatim. The wrap
+        // path re-joins on the whitespace runs PREG_SPLIT_DELIM_CAPTURE
+        // re-emits, so the interior double space survives at BOTH widths —
+        // a line that fits and a line re-joined keep the same spacing,
+        // none collapsed. Dropping the re-emission reddens this pin.
+        $layout = Node::leaf('foo  bar baz')->withBorder(false);
+
+        $wrapped = self::rowsOf($this->panels->render($layout, 11, 2), rtrim: true);
+        $this->assertSame(['foo  bar', 'baz'], $wrapped);
+
+        $fitted = self::rowsOf($this->panels->render($layout, 12, 2), rtrim: true);
+        $this->assertSame(['foo  bar baz', ''], $fitted);
+    }
+
     public function testWordWrapMultipleParagraphs(): void
     {
         $text = "para1 line\n\npara2 line";

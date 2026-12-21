@@ -1587,20 +1587,39 @@ final class SugarPanels
         $result = [];
         foreach (\explode("\n", $text) as $paragraphLine) {
             // A non-empty line that already fits needs no wrapping — preserve it
-            // verbatim. Word-wrapping re-joins on single spaces, which collapses
-            // intentional runs of whitespace (column alignment in a table, padded
-            // key bindings in a hint), so only ever rewrap lines that overflow.
+            // verbatim. The wrap path below re-joins on the ORIGINAL whitespace
+            // runs, so both paths keep interior spacing identical (the join used
+            // to collapse runs to single spaces exactly at the fit/overflow
+            // boundary — sugar-panels-051); this fast path stays because
+            // verbatim is the exact answer for a line that needs no wrapping.
             if ($paragraphLine !== '' && $this->strWidth($paragraphLine) <= $width) {
                 $result[] = $paragraphLine;
                 continue;
             }
             // One preg_split call for the split (an earlier form ran it twice).
-            $split = \preg_split('/\s+/', $paragraphLine);
-            $words = $split !== false ? $split : [];
+            // PREG_SPLIT_DELIM_CAPTURE re-emits only CAPTURING groups, so the run
+            // is grouped: it lands at the odd offsets and a re-wrapped line
+            // rejoins with the SAME interior spacing a fitting line keeps
+            // verbatim — column alignment in a table, padded key bindings in
+            // a hint (sugar-panels-051).
+            $split = \preg_split('/(\s+)/', $paragraphLine, -1, \PREG_SPLIT_DELIM_CAPTURE);
+            $tokens = $split !== false ? $split : [];
             $current = '';
+            $sep = '';
 
-            foreach ($words as $word) {
-                $test = $current === '' ? $word : $current . ' ' . $word;
+            foreach ($tokens as $i => $token) {
+                if (($i & 1) === 1) {
+                    $sep = $token; // the run joining this word to the next one
+                    continue;
+                }
+                if ($token === '') {
+                    // Empty edge piece: a leading-whitespace line splits to ''
+                    // first (its run stays pending in $sep) and a trailing run
+                    // ends on ''. Neither is a word to place.
+                    continue;
+                }
+                $word = $token;
+                $test = $current === '' ? $word : $current . $sep . $word;
                 if ($this->strWidth($test) <= $width) {
                     $current = $test;
                 } else {
