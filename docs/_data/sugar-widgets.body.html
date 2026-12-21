@@ -1,4 +1,4 @@
-<p class="lede" style="margin-top: 28px;">Tabs, Tree, Progress, Paginator, Help, Key, Timer, Stopwatch, Button and Rule — first-party components — plus the btop render helpers <code>Input\TextEdit</code> and <code>Menu\OptionRow</code>. The text-input, list and viewport primitives live in canonical <code>sugarcraft/sugar-forms</code>. Everything you'd hand-roll on day one of a TUI project, ready to drop into your Model.</p>
+<p class="lede" style="margin-top: 28px;">Tabs, Tree, Progress, Paginator, Help, Key, Timer, Stopwatch, Button, Rule, Disclosure, CollapsibleList, Confirm and Menu — the 14 first-party components — plus the btop render helpers <code>Input\TextEdit</code> and <code>Menu\OptionRow</code> and the pure <code>Window::around</code> scroll-window helper. The form primitives — text input, textarea, list, viewport, file picker, scrollbar, spinner and cursor — live in canonical <code>sugarcraft/sugar-forms</code>. Everything you'd hand-roll on day one of a TUI project, ready to drop into your Model.</p>
 
     <h3 style="margin-top: 32px;">Install</h3>
     <pre class="code"><code class="language-shell">composer require sugarcraft/sugar-widgets</code></pre>
@@ -38,15 +38,22 @@ final class Search implements Model {
 
     <h3 style="margin-top: 32px;">What's in the box</h3>
     <div class="feature-grid">
-      <div class="feature"><strong>Spinner</strong><span>12 styles — line, dot, miniDot, points, pulse, globe, meter, jump, moon, monkey, hamburger, ellipsis.</span></div>
-      <div class="feature"><strong>Progress</strong><span>Static <code>Progress</code> + spring-physics <code>AnimatedProgress</code> driven by SugarSpring.</span></div>
-      <div class="feature"><strong>TextInput / TextArea</strong><span>Single + multi-line. Autocomplete, validators, <code>ValidateOn</code> timing control, keystroke <code>restrict</code> pattern filter, line numbers, soft-wrap, dynamic-height growth.</span></div>
-      <div class="feature"><strong>ItemList</strong><span>Selectable, scrollable, filterable — status messages and cursor tracking included.</span></div>
+      <div class="feature"><strong>Tabs</strong><span>Tabbed panel — keyboard (<code>Tab</code> / <code>Shift+Tab</code> / <code>1-9</code>) + opt-in mouse zones, badges, closable tabs, scroll marks and scroll windows.</span></div>
       <div class="feature"><strong>Tree</strong><span>Interactive tree view — cursor nav, expand / collapse, viewport scroll, <code>g</code> / <code>G</code> jump.</span></div>
-      <div class="feature"><strong>Viewport</strong><span>Scrollable text region. Mouse wheel, scrollbar, keyboard nav.</span></div>
-      <div class="feature"><strong>FilePicker</strong><span>Directory browser with icons, size, sort modes.</span></div>
-      <div class="feature"><strong>TextEdit + OptionRow</strong><span>btop-derived helpers: <code>Input\TextEdit</code> is an immutable inline editor with an underline caret (no hardware cursor), grapheme-cluster editing, cell-budget windowing and a digits-only mode; <code>Menu\OptionRow::renderRow()</code> draws btop's one-line options row (the two-line <code>render()</code> is deprecated). <code>Progress::withColorFunc</code> closures also receive the bar width for position-colored ramps.</span></div>
-      <div class="feature"><strong>Paginator + Help + Key</strong><span>Dot / arabic page indicator, key-help footer, KeyMap binding DSL.</span></div>
+      <div class="feature"><strong>Progress</strong><span>Static <code>Progress</code> + spring-physics <code>AnimatedProgress</code> driven by SugarSpring.</span></div>
+      <div class="feature"><strong>Paginator</strong><span>Dot / arabic page indicator; navigation gated on focus.</span></div>
+      <div class="feature"><strong>Help</strong><span>Short / full key-help footer from a <code>KeyMap</code> or binding registry, plus the scrollable <code>HelpOverlay</code>.</span></div>
+      <div class="feature"><strong>Key</strong><span><code>Key\Binding</code> / <code>KeyMap</code> binding DSL — keys, labels, help rows and <code>Binding::any()</code> dispatch.</span></div>
+      <div class="feature"><strong>Timer</strong><span>Countdown with epoch-guarded ticks; a dim state tag keeps <code>paused</code> / <code>timeout</code> visible in the frame.</span></div>
+      <div class="feature"><strong>Stopwatch</strong><span>Count-up; <code>elapsed()</code> measures wall-clock seconds — ticks are repaint drivers only.</span></div>
+      <div class="feature"><strong>Button</strong><span>One-line <code>[ Label ]</code> push button — Enter, Space or a sugar-mouse zone click yields <code>ButtonPressedMsg</code>.</span></div>
+      <div class="feature"><strong>Rule</strong><span>Horizontal / vertical divider — optional title, single-cell rune, auto length.</span></div>
+      <div class="feature"><strong>Confirm</strong><span>Yes/no prompt with an optional typed confirmation word; <code>isConfirmed()</code> / <code>isRejected()</code>.</span></div>
+      <div class="feature"><strong>Menu</strong><span>Keyboard menu over a tree of <code>MenuItem</code>s — cascades, dropdown bar, separators, toggle checks.</span></div>
+      <div class="feature"><strong>Disclosure</strong><span>Titled section that shows or hides its body; untrusted bodies are sanitized before render.</span></div>
+      <div class="feature"><strong>CollapsibleList</strong><span>Vertical stack of <code>Disclosure</code> items under one cursor.</span></div>
+      <div class="feature"><strong>TextEdit + OptionRow + Window</strong><span>The helpers: <code>Input\TextEdit</code> is an immutable inline editor with an underline caret (no hardware cursor), grapheme-cluster editing, cell-budget windowing and a digits-only mode; <code>Menu\OptionRow::renderRow()</code> draws btop's one-line options row (the two-line <code>render()</code> is deprecated); <code>Window::around()</code> is pure scroll-window math returning the row slice that keeps a selection visible.</span></div>
+      <div class="feature"><strong>Form primitives live in sugar-forms</strong><span>Text input, textarea, list, viewport, file picker, scrollbar, spinner and cursor are canonical in <a href="https://github.com/sugarcraft/sugar-forms">sugarcraft/sugar-forms</a> — depend on that package for them.</span></div>
     </div>
 
     <h3 style="margin-top: 32px;">TextEdit + OptionRow</h3>
@@ -75,7 +82,7 @@ echo OptionRow::renderRow('Update ms', TextEdit::new('2000', numeric: true),
     <h3 style="margin-top: 32px;">API reference</h3>
 <table class="api-table">
 <tr><th>Class</th><th>Method</th><th>Description</th></tr>
-<tr><td>Paginator</td><td>totalPages(): int</td><td>Return total page count (via the table's paginator)</td></tr>
+<tr><td>Paginator</td><td>totalPages(): int</td><td>Return total page count, derived from the total item count and the per-page size (0 until both are set)</td></tr>
 <tr><td>Tree</td><td>new(Node ...$roots)</td><td>Create tree view from root nodes via the <code>Tree::new()</code> factory — immutable-fluent; the constructor itself is private</td></tr>
 <tr><td>Tree</td><td>withStyle(...)</td><td>Immutable override of the chrome knobs — cursorPrefix / unselectedPrefix / expandedGlyph / collapsedGlyph / leafGlyph (sanitized to single-line)</td></tr>
 <tr><td>Progress</td><td>new(ratio)</td><td>Create progress bar from a 0.0–1.0 ratio (clamped; NaN renders 0%)</td></tr>
@@ -84,7 +91,7 @@ echo OptionRow::renderRow('Update ms', TextEdit::new('2000', numeric: true),
 <tr><td>Progress</td><td>withRenderMode(ProgressRenderMode)</td><td>Switch the glyph set — Block / Line / Slim render modes</td></tr>
 <tr><td>Progress</td><td>withPercentFormat(string $fmt)</td><td>Custom % suffix printf format receiving the 0–100 integer (default <code>'%3d%%'</code>)</td></tr>
 <tr><td>Timer</td><td>new(float $duration, float $interval = 1.0)</td><td>Countdown; duration is required. <code>start()</code> returns the next [model, Cmd] pair and <code>subscriptions()</code> arms the tick loop; the <code>epoch</code> on each TickMsg refuses counts from stopped generations</td></tr>
-<tr><td>Stopwatch</td><td>new(float $interval = 1.0)</td><td>Count-up; elapsed is a tick-count accumulator (ticks × interval), not wall-clock</td></tr>
+<tr><td>Stopwatch</td><td>new(float $interval = 1.0)</td><td>Count-up; <code>elapsed()</code> measures wall-clock seconds — a running stopwatch accrues real time, ticks are repaint drivers only; stop/reset freeze the reading</td></tr>
 <tr><td>Button</td><td>new(string $label)</td><td>One-line <code>[ Label ]</code> push button — a SugarCraft original; <code>withFocused()</code> / <code>withDisabled()</code> / <code>withStyles()</code> / <code>withZoneManager()</code>; Enter, Space or a click on its sugar-mouse zone makes <code>update()</code> return a Cmd yielding a <code>ButtonPressedMsg</code>; a disabled button is inert</td></tr>
 <tr><td>Rule</td><td>new(int $length = 0)</td><td>Horizontal or vertical divider (<code>vertical()</code>), optional <code>withTitle()</code>, <code>withRune()</code> (one cell), <code>withStyle()</code> — a SugarCraft original; length 0 = auto (40 cells), unstyled output has no SGR</td></tr>
 <tr><td>Help</td><td>new(separator, keyDescGap, columnGap, showAll, maxWidth, ellipsis, fullSeparator, styles)</td><td>Keybinding help overlay — all params optional; <code>withKeyDescGap()</code> / <code>withColumnGap()</code> / <code>withWidth()</code> return new instances</td></tr>
@@ -127,9 +134,8 @@ echo OptionRow::renderRow('Update ms', TextEdit::new('2000', numeric: true),
     <p>Components are styled through <code>sugar-style</code> values. <code>Help\Styles::uniform(Style $s)</code> gives every part of the help line the same style.</p>
 
     <h3 style="margin-top: 32px;">Examples</h3>
-    <p><code>examples/</code> holds 9 files, one per component, plus a timer that runs on a real event loop. Each runs with <code>php examples/&lt;name&gt;.php</code>.</p>
+    <p><code>examples/</code> holds 8 files — tree, progress, help, paginator, stopwatch, timer, tabs and a timer that runs on a real event loop. Each runs with <code>php examples/&lt;name&gt;.php</code>.</p>
     <ul>
-      <li><code>table.php</code>: A styled table with headers, rows and custom styling.</li>
       <li><code>tree.php</code>: The tree component.</li>
       <li><code>progress.php</code>: An animated bar from 0% to 100%, then a static showcase.</li>
       <li><code>help.php</code>: The short and full help views built from a sample set of bindings.</li>
@@ -150,8 +156,8 @@ vendor/bin/phpunit</code></pre>
 
     <h2 style="margin-top: 40px;">Troubleshooting</h2>
 
-    <h3 style="margin-top: 24px;">A spinner freezes on its first frame</h3>
-    <p>The spinner animates only while a tick loop runs, and the loop starts with the <code>Cmd</code> that <code>tick()</code> returns. Return <code>$spinner-&gt;tick()</code> from <code>init()</code>, and forward every message to the spinner's <code>update()</code>, returning the Cmd it gives back. Each tick carries the id of the spinner that scheduled it, and <code>update()</code> ignores any tick with a different id. So keep one spinner in the Model rather than rebuilding it inside <code>update()</code>, which strands the tick already in flight.</p>
+    <h3 style="margin-top: 24px;">A spinner freezes on its first frame (sugar-forms component)</h3>
+    <p>Cross-library note: the spinner is not part of this package — <code>Spinner</code> is canonical in <code>sugarcraft/sugar-forms</code>. The spinner animates only while a tick loop runs, and the loop starts with the <code>Cmd</code> that <code>tick()</code> returns. Return <code>$spinner-&gt;tick()</code> from <code>init()</code>, and forward every message to the spinner's <code>update()</code>, returning the Cmd it gives back. Each tick carries the id of the spinner that scheduled it, and <code>update()</code> ignores any tick with a different id. So keep one spinner in the Model rather than rebuilding it inside <code>update()</code>, which strands the tick already in flight.</p>
     <pre class="code"><code class="language-php">use SugarCraft\Core\{Model, Msg, Subscriptions};
 use SugarCraft\Forms\Spinner\Spinner;
 
@@ -176,9 +182,6 @@ final class Loading implements Model {
 $template = Tabs::new();
 $top    = $template-&gt;withLabels(['Logs', 'Stats'])-&gt;withZoneKey('top');
 $bottom = $template-&gt;withLabels(['Logs', 'Stats'])-&gt;withZoneKey('bottom');</code></pre>
-
-    <h3 style="margin-top: 24px;">A table filter finds nothing for a value you can see</h3>
-    <p>Filtering has to be switched on. Without <code>withFilterable(true)</code>, <code>withFilter()</code> hides no rows at all. With it on, the default match is a case-insensitive substring search over the raw cell strings you passed to <code>row()</code>, in every column. The header row is not searched, and a <code>styleFunc</code> cannot change what is searched, because it returns a <code>Style</code> and not text. Escape codes inside a cell string are part of the searched text, so a search term that spans one does not match. To match a different form of the value, pass a predicate with <code>withFilterPredicate()</code>, which receives each row as a list of strings.</p>
 
     <h3 style="margin-top: 24px;">An options row wraps onto two lines</h3>
     <p><code>Menu\OptionRow::render()</code> draws the two-line legacy layout, and it is deprecated. Call <code>OptionRow::renderRow()</code> for the one-line btop row, whose column widths are exact. The one-line form also takes the <code>selected</code>, <code>editing</code> and <code>hasArrows</code> flags shown in the TextEdit example above.</p>
@@ -234,6 +237,11 @@ $bottom = $template-&gt;withLabels(['Logs', 'Stats'])-&gt;withZoneKey('bottom');
                 <img loading="lazy" src="https://raw.githubusercontent.com/detain/sugarcraft/master/sugar-widgets/.vhs/timer.gif" alt="Timer">
                 <h3>Timer</h3>
                 <span class="demo-caption">Countdown timer.</span>
+            </div>
+            <div class="demo-card">
+                <img loading="lazy" src="https://raw.githubusercontent.com/detain/sugarcraft/master/sugar-widgets/.vhs/tabs.gif" alt="Tabs">
+                <h3>Tabs</h3>
+                <span class="demo-caption">Interactive tabbed panel that switches with <code>Tab</code> and <code>Shift+Tab</code>.</span>
             </div>
         </div>
     </div>

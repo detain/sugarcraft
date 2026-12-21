@@ -1,6 +1,6 @@
 {
     "name": "sugarcraft/sugar-widgets",
-    "description": "Pre-built terminal UI components for SugarCraft — text input, dynamic-height textarea, list, table with per-cell styleFunc, tree, viewport, file picker, progress, spinner (originally inspired by charmbracelet/bubbles).",
+    "description": "First-party terminal widgets for SugarCraft — Tabs, Menu, Tree, Progress, Paginator, Help, Key bindings, Timer, Stopwatch, Button, Rule, Confirm, CollapsibleList, plus TextEdit/OptionRow/Window helpers.",
     "type": "library",
     "license": "MIT",
     "keywords": [
@@ -9,14 +9,7 @@
         "cli",
         "components",
         "widgets",
-        "text-input",
-        "textarea",
-        "list",
-        "table",
-        "viewport",
-        "file-picker",
         "progress-bar",
-        "spinner",
         "bubbles",
         "sugarcraft"
     ],
