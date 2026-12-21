@@ -3563,7 +3563,149 @@ final class ModelTest extends TestCase
         $this->assertStringContainsString('The list could not', $broken->view(), 'a failed frame re-paints, it never trusts its own memo');
     }
 
+    // -------------------------------------------------------------------------
+    // withLogger() — the fluent sink door (sugar-treelist-043)
+    // -------------------------------------------------------------------------
+
+    /**
+     * The 043 cure: the sink is a knob like every other, installed once with
+     * withLogger() instead of threaded through each paint call. A bare view()
+     * must report a degraded frame to the carried logger — and so must
+     * renderFrame(), which has no parameter to pass in the first place.
+     */
+    public function testWithLoggerCarriesTheSinkToBothRenderDoors(): void
+    {
+        $logger = $this->recordingLogger();
+        $model = $this->model
+            ->withViewport(20, 4)
+            ->withItem(new StringItem('anything'))
+            ->withSuffixer($this->runtimeSuffixer())
+            ->withLogger($logger);
+
+        $frame = $model->view();
+        $this->assertCount(1, $logger->records, 'a bare view() reports through the carried logger');
+        $this->assertSame('warning', $logger->records[0]['level']);
+        $this->assertSame(['message' => 'boom-mid-render'], $logger->records[0]['context'],
+            'the raw exception text reaches the log channel un-swept, exactly as through the parameter arm');
+        $this->assertStringContainsString('The list could not', $frame,
+            'the pane still gets the neutral localized sentence, not the host text');
+
+        $logger->records = [];
+        $model->renderFrame();
+        $this->assertCount(1, $logger->records,
+            'renderFrame() takes no logger, so the carried one is its only sink');
+
+        // The slot is opt-in, exactly as the parameter was: a healthy frame
+        // never touches the logger.
+        $logger->records = [];
+        $this->model->withViewport(20, 4)->withItem(new StringItem('fine'))->withLogger($logger)->view();
+        $this->assertSame([], $logger->records, 'a successful frame never writes to the carried logger');
+    }
+
+    /**
+     * The precedence pin: a logger passed at the call overrides the carried
+     * one, and the override is a substitution, never a fan-out — the model's
+     * own logger records nothing for that frame.
+     */
+    public function testTheLoggerAtTheCallOverridesTheCarriedLogger(): void
+    {
+        $carried = $this->recordingLogger();
+        $passed  = $this->recordingLogger();
+
+        $model = $this->model
+            ->withViewport(20, 4)
+            ->withItem(new StringItem('anything'))
+            ->withSuffixer($this->runtimeSuffixer())
+            ->withLogger($carried);
+
+        $model->view($passed);
+
+        $this->assertCount(1, $passed->records, 'the logger at the call receives the report');
+        $this->assertSame([], $carried->records,
+            'the carried logger is the fallback, never a second sink for one failure');
+    }
+
+    /**
+     * The deprecated parameter still works on its own — withLogger() is
+     * additive, and sugar-treelist-043 removes the parameter at 2.0.0, not the
+     * arm it serves.
+     */
+    public function testTheDeprecatedParameterArmStillLogsWhenTheModelCarriesNothing(): void
+    {
+        $passed = $this->recordingLogger();
+
+        $model = $this->model
+            ->withViewport(20, 4)
+            ->withItem(new StringItem('anything'))
+            ->withSuffixer($this->runtimeSuffixer());
+
+        $this->assertNull($model->logger(), 'a plain model carries no sink');
+        $model->view($passed);
+        $this->assertCount(1, $passed->records, 'the parameter arm survives the fluent door beside it');
+    }
+
+    /**
+     * Door shape: withLogger() is a fluent with*() (new instance, receiver
+     * untouched) and null is the slot's own meaning — "log nowhere" — so no
+     * sentinel is needed to tell unset from cleared.
+     */
+    public function testWithLoggerIsFluentAndClearable(): void
+    {
+        $base   = Model::new();
+        $logger = $this->recordingLogger();
+
+        $with = $base->withLogger($logger);
+
+        $this->assertNotSame($base, $with, 'withLogger() must return a NEW Model (S-X06)');
+        $this->assertNull($base->logger(), 'the receiver is never touched');
+        $this->assertSame($logger, $with->logger(), 'logger() reads the slot back');
+        $this->assertNull($with->withLogger(null)->logger(), 'null clears the slot');
+    }
+
     // ---- helpers for the sink pins above -------------------------------------
+
+    /** A Suffixer that fails the way a broken host gutter does: a caught \RuntimeException. */
+    private function runtimeSuffixer(): Suffixer
+    {
+        return new class implements Suffixer {
+            public function initSuffixer(
+                \Stringable $value,
+                int $currentIndex,
+                int $cursorIndex,
+                int $lineOffset,
+                int $width,
+                int $height,
+            ): int {
+                return 0;
+            }
+
+            public function suffix(int $currentLine, int $totalLines): string
+            {
+                throw new \RuntimeException('boom-mid-render');
+            }
+        };
+    }
+
+    /**
+     * A PSR-3 double that keeps every record: the 043 pins are about WHICH
+     * sink a failure lands in, so each test needs its own identifiable bucket.
+     *
+     * @return \Psr\Log\AbstractLogger&object{records: list<array{level: string, message: string, context: array<mixed>}>}
+     */
+    private function recordingLogger(): object
+    {
+        return new class extends \Psr\Log\AbstractLogger {
+            /** @var list<array{level: string, message: string, context: array<mixed>}> */
+            public array $records = [];
+
+            public function log($level, \Stringable|string $message, array $context = []): void
+            {
+                $this->records[] = ['level' => (string) $level, 'message' => (string) $message, 'context' => $context];
+            }
+        };
+    }
+
+    // ---- original sink helpers -----------------------------------------------
 
     /** A Suffixer that fails the way a broken host gutter does: a plain \TypeError. */
     private function typeErrorSuffixer(): Suffixer

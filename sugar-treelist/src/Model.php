@@ -50,6 +50,8 @@ use SugarCraft\Fuzzy\ScoringProfile;
  * bookkeeping: `view()` updates, and `resetPreviousFrame()` drops, the
  * row-delta memo in place — frames travel down one instance lineage, and
  * that memo is state about the SCREEN, not about item or configuration data.
+ * Where a caller wants a frame without that state, `renderFrame()` is the
+ * pure door: the full frame every call, memo neither read nor written.
  * The older `set*()`/`add*()`/`cursor*()` names and the verb trio
  * `removeItem()`/`clear()`/`sort()` survive as `@deprecated` one-way aliases
  * delegating to the `with*()` surface (removed in 2.0.0).
@@ -178,6 +180,13 @@ final class Model
     private ?\Closure $filterFn = null;
 
     private ?FilterState $filterState = null;
+
+    /**
+     * Logger carried by the model for the render doors (sugar-treelist-043).
+     * Installed via {@see self::withLogger()}; null means "log nowhere", and
+     * null IS the meaning here, so no paired $XSet sentinel rides it.
+     */
+    private ?LoggerInterface $logger = null;
 
     // -------------------------------------------------------------------------
     // Internal state
@@ -403,6 +412,8 @@ final class Model
 
     public function filterState(): ?FilterState { return $this->filterState; }
 
+    public function logger(): ?LoggerInterface { return $this->logger; }
+
     /**
      * Install the comparison used by {@see withSorted()}.
      *
@@ -560,6 +571,27 @@ final class Model
      *             REMOVED-IN: 2.0.0
      */
     public function setCurrentStyle(string $ansiStyle): self { return $this->withCurrentStyle($ansiStyle); }
+
+    /**
+     * Install the logger the render doors report a degraded frame to
+     * (sugar-treelist-043).
+     *
+     * The fluent cure for {@see self::view()}'s bespoke parameter: a host that
+     * embeds the model in a sugar-core app configures the sink once, like
+     * every other knob, instead of threading a {@see LoggerInterface} through
+     * each paint call. null (the default) logs nowhere — a failed frame still
+     * degrades to prose either way, the report is simply dropped.
+     *
+     * Precedence: a logger passed to view() AT THE CALL overrides this one;
+     * the carried logger is the fallback, never the override. Passing null to
+     * view() therefore does not mute a logger installed here — the parameter
+     * has no third state. {@see self::renderFrame()} takes no parameter at
+     * all, so it always reports through the carried logger.
+     */
+    public function withLogger(?LoggerInterface $logger): self
+    {
+        return $this->mutate(fn($m) => $m->logger = $logger);
+    }
 
     /**
      * Context-line offset handed to the prefixer/suffixer on every init call
@@ -1776,10 +1808,27 @@ final class Model
      * library raised itself (tagged {@see PROSE_REFUSAL_CODE}): its message is
      * this lib's own localized frame copy.
      *
+     * Every one of these properties is also what {@see self::renderFrame()}
+     * returns on a cold model, unconditionally and without touching the memo:
+     * that door is the pure twin of this one, for snapshot tests, string
+     * buffers and docs snippets (sugar-treelist-012).
+     *
      * @param LoggerInterface|null $logger If provided, errors are logged at WARNING level
+     *
+     * @deprecated The PARAMETER, not the method. sugar-treelist-043 records
+     *             it as the one bespoke argument shape on a surface otherwise
+     *             made of no-arg accessors and `with*()` doors: carry the sink
+     *             with {@see self::withLogger()} and call `view()` bare.
+     *             REMOVED-IN: 2.0.0 — until then a logger at the call
+     *             overrides the carried one, the single precedence rule both
+     *             spellings share.
      */
     public function view(?LoggerInterface $logger = null): string
     {
+        // sugar-treelist-043 precedence: the parameter wins at the call, the
+        // logger carried by the model is the fallback.
+        $logger ??= $this->logger;
+
         // An empty list is a NORMAL filter-as-you-type state, not an
         // exception to throw, catch and sweep on every render
         // (sugar-treelist-060): the identical height-filled prose frame is
@@ -1825,19 +1874,96 @@ final class Model
             // last-resort log exists so the failure is recorded even for a
             // host that injected no logger; the original then walks out of
             // view() with its trace intact.
-            \error_log(\sprintf('sugar-treelist: view() aborted: %s: %s', $e::class, $e->getMessage()));
+            self::logAbortedRender('view()', $e);
 
             throw $e;
         } catch (\Throwable $e) {
             $logger?->warning('View rendering failed: {message}', ['message' => $e->getMessage()]);
 
-            return $this->proseFrame(
-                $e instanceof \RuntimeException && $e->getCode() === self::PROSE_REFUSAL_CODE
-                    ? $e->getMessage()
-                    : Lang::t('list.render_failed'),
-                failed: true,
-            );
+            return $this->proseFrame(self::failureFrameMessage($e), failed: true);
         }
+    }
+
+    /**
+     * The PURE full-frame door: what a cold {@see self::view()} paints, every
+     * call, with zero delta-memo writes (sugar-treelist-012).
+     *
+     * view() is a hidden state machine — it memos the rows it emitted, so the
+     * first call returns the full frame, a second unchanged call returns only
+     * the rows that moved, and a third returns nothing at all. That is what
+     * keeps SSH traffic small, and it is exactly what a snapshot test, a
+     * string-buffer composition or a docs snippet must not be written
+     * against: the same expression on the same model yields different bytes
+     * depending on what was rendered before it. renderFrame() has no such
+     * dependence. It never READS the memo, so no earlier paint can change its
+     * answer, and it never WRITES the memo, so it cannot corrupt the delta a
+     * later view() diffs against. Two calls are byte-identical and
+     * previousRows/prevWidth/prevHeight are untouched (both pinned by
+     * reflection in RowDeltaTest).
+     *
+     * Byte-for-byte this is view()'s cold arm for every state: the
+     * newline-joined rows for a list, the absolute CUP+EL stream for a prose
+     * frame, the swept message alone where there is no row to address. It is
+     * the frame the delta path assumes the screen already shows — the right
+     * door for composing a snapshot, the wrong one for a live loop, where it
+     * re-transmits the whole viewport on every tick.
+     *
+     * The sink law is view()'s unchanged: an \Error (so a \TypeError too)
+     * escaping the frame build is a programmer error, logged as a last resort
+     * and re-thrown with its trace intact; any other Throwable degrades to a
+     * prose frame carrying {@see self::failureFrameMessage()}. The report goes
+     * to the logger carried by the model ({@see self::withLogger()}) — this
+     * door takes no parameter, which is the whole point of sugar-treelist-043.
+     */
+    public function renderFrame(): string
+    {
+        if ($this->isEmpty()) {
+            return $this->renderProseFrame(Lang::t('list.no_items'));
+        }
+
+        if ($this->width <= 0 || $this->height <= 0) {
+            return $this->renderProseFrame(Lang::t('list.zero_viewport'));
+        }
+
+        try {
+            // lines() is memo-free already, and the cold content arm of view()
+            // is exactly this join — no addressing, no bookkeeping.
+            return \implode("\n", $this->lines());
+        } catch (\Error $e) {
+            self::logAbortedRender('renderFrame()', $e);
+
+            throw $e;
+        } catch (\Throwable $e) {
+            // The message string is view()'s on purpose: one sink, one
+            // grep-able sentence, whichever door caught the throwable.
+            $this->logger?->warning('View rendering failed: {message}', ['message' => $e->getMessage()]);
+
+            return $this->renderProseFrame(self::failureFrameMessage($e));
+        }
+    }
+
+    /**
+     * Last-resort log line for an \Error escaping a render door
+     * (sugar-treelist-001). Shared by view() and renderFrame() so the two can
+     * never drift on what an aborted render says; the original still walks out
+     * with its trace.
+     */
+    private static function logAbortedRender(string $door, \Error $e): void
+    {
+        \error_log(\sprintf('sugar-treelist: %s aborted: %s: %s', $door, $e::class, $e->getMessage()));
+    }
+
+    /**
+     * The prose a failed frame paints (sugar-treelist-001 sink law): a refusal
+     * this library tagged with PROSE_REFUSAL_CODE is its own frame copy and is
+     * verbatim, anything else — a host callable's developer-facing text above
+     * all — is the neutral localized sentence. One source for both doors.
+     */
+    private static function failureFrameMessage(\Throwable $e): string
+    {
+        return $e instanceof \RuntimeException && $e->getCode() === self::PROSE_REFUSAL_CODE
+            ? $e->getMessage()
+            : Lang::t('list.render_failed');
     }
 
     /**
@@ -1884,31 +2010,23 @@ final class Model
      * delta against rows an exception invented. An unaddressed (no-height)
      * frame clears the memo too — there is nothing for a later delta to
      * compare against.
+     *
+     * The layout half lives in {@see self::proseRows()} so
+     * {@see self::renderFrame()} can frame the very same rows without any of
+     * this bookkeeping (sugar-treelist-012).
      */
     private function proseFrame(string $message, bool $failed = false): string
     {
         $swept = self::sweepForFrame($message);
+        $rows  = $this->proseRows($swept);
 
-        if ($this->height < 1) {
+        if ($rows === null) {
             $this->previousRows = null;
             $this->prevWidth    = null;
             $this->prevHeight   = null;
 
             return \implode("\n", \explode("\n", $swept));
         }
-
-        $rowCap = \min($this->height, self::MAX_PROSE_ROWS);
-        $rows   = $this->width > 0
-            // The item path's own wrap choke at the viewport column budget;
-            // the row cap rides down with it, so a pathological message costs
-            // O(cap), not O(message).
-            ? $this->hardWrap($swept, $this->width, $rowCap)
-            // Zero columns is no column budget at all — nothing can be laid
-            // out inside a pane that is not there — so the swept lines stand.
-            : \explode("\n", $swept);
-        // Count clamp, then pad to the frame height: every row the frame owns
-        // is addressed, or a row of the frame it replaces ghosts through.
-        $rows = \array_pad(\array_slice($rows, 0, $rowCap), $rowCap, '');
 
         $previous = $this->previousRows;
         $cold     = $failed
@@ -1920,6 +2038,57 @@ final class Model
         $this->prevHeight   = $failed ? null : $this->height;
 
         return $cold ? $this->addressedFrame($rows) : $this->deltaRows($previous, $rows);
+    }
+
+    /**
+     * The prose frame's ROWS — the layout half of {@see self::proseFrame()},
+     * and pure: sweep, wrap to the viewport column budget, clamp by the row
+     * cap, pad to the frame height. The memo is neither read nor written, so
+     * the two framing doors share one copy of the bounds law
+     * (sugar-treelist-014/015) and differ only about bookkeeping.
+     *
+     * null answers "there is no row to address": with no usable height the
+     * swept message stands on its own, which is the caller's cue to emit it
+     * unaddressed.
+     *
+     * @param string $swept already swept by {@see self::sweepForFrame()}
+     * @return list<string>|null
+     */
+    private function proseRows(string $swept): ?array
+    {
+        if ($this->height < 1) {
+            return null;
+        }
+
+        $rowCap = \min($this->height, self::MAX_PROSE_ROWS);
+        $rows   = $this->width > 0
+            // The item path's own wrap choke at the viewport column budget;
+            // the row cap rides down with it, so a pathological message costs
+            // O(cap), not O(message).
+            ? $this->hardWrap($swept, $this->width, $rowCap)
+            // Zero columns is no column budget at all — nothing can be laid
+            // out inside a pane that is not there — so the swept lines stand.
+            : \explode("\n", $swept);
+
+        // Count clamp, then pad to the frame height: every row the frame owns
+        // is addressed, or a row of the frame it replaces ghosts through.
+        return \array_pad(\array_slice($rows, 0, $rowCap), $rowCap, '');
+    }
+
+    /**
+     * The prose frame's cold bytes with no memo read and no memo write —
+     * {@see self::proseFrame()} minus the bookkeeping, which is what keeps
+     * {@see self::renderFrame()} pure for the empty-list, zero-viewport and
+     * failed arms as well as the content path (sugar-treelist-012).
+     */
+    private function renderProseFrame(string $message): string
+    {
+        $swept = self::sweepForFrame($message);
+        $rows  = $this->proseRows($swept);
+
+        return $rows === null
+            ? \implode("\n", \explode("\n", $swept))
+            : $this->addressedFrame($rows);
     }
 
     /**

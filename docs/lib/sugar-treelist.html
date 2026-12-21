@@ -412,6 +412,7 @@ if (!$model->isEmpty()) {
 <tr><td><code>currentStyle(): string</code></td><td></td></tr>
 <tr><td><code>filterFn(): ?\Closure</code></td><td></td></tr>
 <tr><td><code>filterState(): ?FilterState</code></td><td></td></tr>
+<tr><td><code>logger(): ?LoggerInterface</code></td><td></td></tr>
 <tr><td><code>withLessFunc(?\Closure $fn): self</code></td><td>Install the comparison used by withSorted().</td></tr>
 <tr><td><code>setLessFunc(?\Closure $fn): self</code></td><td></td></tr>
 <tr><td><code>withEqualsFunc(?\Closure $fn): self</code></td><td>Install the comparison used by find().</td></tr>
@@ -429,6 +430,7 @@ if (!$model->isEmpty()) {
 <tr><td><code>setLineStyle(string $ansiStyle): self</code></td><td></td></tr>
 <tr><td><code>withCurrentStyle(string $ansiStyle): self</code></td><td></td></tr>
 <tr><td><code>setCurrentStyle(string $ansiStyle): self</code></td><td></td></tr>
+<tr><td><code>withLogger(?LoggerInterface $logger): self</code></td><td>Install the logger the render doors report a degraded frame to (sugar-treelist-043).</td></tr>
 <tr><td><code>withLineOffset(int $n): self</code></td><td>Context-line offset handed to the prefixer/suffixer on every init call (relative positioning input for gutter hooks — not a viewport knob).</td></tr>
 <tr><td><code>setLineOffset(int $n): self</code></td><td></td></tr>
 <tr><td><code>withFilterFn(\Closure $fn): self</code></td><td>Set a filter function and return a new Model with filtering active.</td></tr>
@@ -477,6 +479,7 @@ if (!$model->isEmpty()) {
 <tr><td><code>eachLine(): \Generator</code></td><td>Renders the list and yields the laid-out rows one at a time.</td></tr>
 <tr><td><code>linesStream(): \Generator</code></td><td></td></tr>
 <tr><td><code>view(?LoggerInterface $logger = null): string</code></td><td>Render the list and return the frame as a single string.</td></tr>
+<tr><td><code>renderFrame(): string</code></td><td>The PURE full-frame door: what a cold self::view() paints, every call, with zero delta-memo writes (sugar-treelist-012).</td></tr>
 <tr><td><code>resetPreviousFrame(): void</code></td><td>Reset the previous-frame row memo, forcing the next view() to emit a full frame (used on window resize or cursor-position-lost events).</td></tr>
 </tbody>
 </table>

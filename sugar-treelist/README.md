@@ -27,7 +27,7 @@ sugar-treelist — a PHP port of the `charmbracelet/bubbles/list` rendering surf
 - **`LessFunc` / `EqualsFunc`** — plug-in sorting and equality comparison
 - **Fuzzy matching** — `FuzzyMatch` scores candidates by delegating to sugar-fuzzy's `SmithWatermanMatcher` (SSOT — see [Deprecation & delegation](#deprecation--delegation))
 - **Filter state machine** — `withFilterFn()` / `withoutFilter()` with `FilterState` enum tracking (unfiltered / filtering; `filterState()` returns `null` until one of them is called for the first time); a filter is a live view, mutations project through it. `withFuzzyFilter()` / `withoutFuzzyFilter()` are the fuzzy search door over the same machinery
-- **Delta rendering** — `view()` emits a full frame first, then repaints only the rows that changed; `resetPreviousFrame()` forces a repaint (see [Delta rendering](#delta-rendering))
+- **Delta rendering** — `view()` emits a full frame first, then repaints only the rows that changed; `resetPreviousFrame()` forces a repaint and `renderFrame()` skips the bookkeeping entirely (see [Delta rendering](#delta-rendering))
 
 ## What this lib does NOT port
 
@@ -107,6 +107,15 @@ receiver unchanged, exactly like the canonicals. The verb trio `removeItem()`
 `withCleared()` / `withSorted()` (sugar-treelist-042) — the same one-way
 deprecation, the same delegation. The aliases are removed in
 2.0.0 — write new code against `with*()`.
+
+One **parameter** is on that deprecation path without an alias beside it:
+`view(?LoggerInterface)` is the one bespoke argument shape on a surface of
+no-arg accessors and `with*()` doors (sugar-treelist-043). Its canonical is
+`withLogger()` — install the sink on the model, call `view()` bare. The
+parameter still works and, at the call, still **overrides** the carried logger
+(the carried one is the fallback, never a second sink); the parameter is removed
+in 2.0.0, `view()` itself is not. `renderFrame()` takes no parameter at all, so
+it always reports through the carried logger.
 
 ## Item Types
 
@@ -616,6 +625,18 @@ Unchanged rows cost nothing; a changed row costs its own content plus a fixed
 addressing overhead. A resize, a filter transition, `resetPreviousFrame()`, or a failed
 frame clears the memo and forces the next `view()` to emit a full repaint.
 
+**Counter-example — the memo is state, so `view()` is not a snapshot:** a second
+identical `view()` returns only deltas (an unchanged second frame is the empty
+string), so asserting on `view()` twice, or concatenating several `view()` calls
+into one string, tests the renderer's memory instead of the frame. Use
+`renderFrame()` for snapshot composition: it returns the full frame on every
+call — byte-identical to what a cold `view()` paints — and it neither reads nor
+writes `previousRows` / `prevWidth` / `prevHeight`, so no earlier paint can
+change its answer and it cannot corrupt the delta a later `view()` diffs
+against. That is the right door for a test, a string buffer or a docs snippet;
+it is the wrong door for a live loop, where it re-transmits the whole viewport
+on every tick.
+
 **Placement constraint:** a delta row opens with `CSI <row>;1 H`, so the delta
 addresses the **screen from its top-left origin** — frame row 1 is terminal row
 1, not the first row of the pane the host parked the list in. A host that paints
@@ -665,10 +686,12 @@ see no stable reading order in it; only a host that interprets CUP/EL renders
 it whole. To serve an assistive surface (or to capture frames for later
 reading), take the two style-clear steps — `withLineStyle('')`, then
 `withCurrentStyle('')` — and render with `lines()`, whose rows then carry no
-delta bookkeeping and no styling at all; the alternative is to call
-`resetPreviousFrame()` before every paint so each frame is a full rewrite.
-There is deliberately no configuration-level "always full frame" mode; those
-two routes are the supported ones. When reading via `lines()`, guard with
+delta bookkeeping and no styling at all; the alternatives are to call
+`resetPreviousFrame()` before every paint so each frame is a full rewrite, or to
+take `renderFrame()`, which paints the full frame on every call with no memo
+bookkeeping at all. There is still deliberately no configuration-level "always
+full frame" *mode* — no knob that changes how `view()` frames its output; those
+three doors are the supported routes. When reading via `lines()`, guard with
 `isEmpty()` or catch the `RuntimeException`: `lines()` is the throwing door,
 and an empty list must not crash the reader — catch it and paint your own
 empty state. Developer-facing refusals such as `itemAt()`'s out-of-bounds
@@ -688,7 +711,8 @@ port leaves outside):
 - `cursorIndex()` — the cursor's **item** index (not a row position: with multi-line items, rows and items differ). `cursorItem()` — the cursor item's `\Stringable`; throws `RuntimeException` on an empty list. `tryCursorItem()` returns `null` instead, matching the `tryItemAt()`/`itemAt()` pair.
 - `length()`, `isEmpty()`, `itemAt(int)`, `tryItemAt(int)`, `find(string|\Stringable)`, `tryFind(string|\Stringable)`, `itemIds()` — read-only item access (indices address the **visible** projection, so they follow the active filter). `find()` returns the `-1` sentinel for absence; `tryFind()` returns `null`, matching the `itemAt()`/`tryItemAt()` pair. `itemIds()` values are **lineage-local**: cloned models inherit the item-ID counter, so two Model forks can mint colliding IDs — treat them as in-model identity only, never as cross-session or persistence keys (sugar-treelist-027).
 - `lines()` — the laid-out frame rows without any delta bookkeeping, styled exactly per configuration (clear `withLineStyle('')` + `withCurrentStyle('')` first for plain text); throws `RuntimeException` on an empty list, a zero viewport, or gutters whose reservation consumes every viewport column (`list.no_content_width` — narrow panes refuse loudly instead of painting silent blanks). Only that last refusal is localized: the empty-list and zero-viewport refusals are raw English, because `lines()` is a door into a log or a stack trace, not onto the screen. `eachLine()` is a generator-shaped wrapper over the same eager computation — it interleaves nothing; the old name `linesStream()` promised a stream and is a deprecated one-way alias (removal in 2.0.0).
-- `view()` — full frame or row delta as described above. Together with `resetPreviousFrame()` it is one of only two members that mutate in place: `view()` updates the render memo, `resetPreviousFrame()` (void) drops it, which is why the immutability contract is scoped to item/configuration data. Unlike `lines()`, `view()` raises no refusal of its own — an empty list and a zero viewport each resolve to their own localized prose frame before `lines()` is reached — but it is not throw-free: an `\Error` (so a `\TypeError` too) escaping the frame build is a programmer error, logged as a last resort and **re-thrown** with its trace intact. Any other `Throwable` drops the memo and degrades to a prose frame, and what that frame says turns on one shipped discriminator, the private `Model::PROSE_REFUSAL_CODE` exception code: a refusal this library tagged with it (`list.no_content_width` is the only one today) is this lib's own frame copy and is painted verbatim, while anything else — a host callable's developer-facing text above all — is replaced by the neutral `list.render_failed` sentence and its real message goes to the logger, never to the screen. Either way the prose runs `Model::sweepForFrame` (the marked-frames sanitize plus the CR→LF fold), so a failure surfaces as readable text, never as a live escape channel; line breaks the message itself carries stay breaks. Pass a `LoggerInterface` as `view()`'s optional parameter to receive a degraded failure at `warning` level. `lines()` keeps the opposite polarity and throws.
+- `view()` — full frame or row delta as described above. Together with `resetPreviousFrame()` it is one of only two members that mutate in place: `view()` updates the render memo, `resetPreviousFrame()` (void) drops it, which is why the immutability contract is scoped to item/configuration data. Unlike `lines()`, `view()` raises no refusal of its own — an empty list and a zero viewport each resolve to their own localized prose frame before `lines()` is reached — but it is not throw-free: an `\Error` (so a `\TypeError` too) escaping the frame build is a programmer error, logged as a last resort and **re-thrown** with its trace intact. Any other `Throwable` drops the memo and degrades to a prose frame, and what that frame says turns on one shipped discriminator, the private `Model::PROSE_REFUSAL_CODE` exception code: a refusal this library tagged with it (`list.no_content_width` is the only one today) is this lib's own frame copy and is painted verbatim, while anything else — a host callable's developer-facing text above all — is replaced by the neutral `list.render_failed` sentence and its real message goes to the logger, never to the screen. Either way the prose runs `Model::sweepForFrame` (the marked-frames sanitize plus the CR→LF fold), so a failure surfaces as readable text, never as a live escape channel; line breaks the message itself carries stay breaks. Install a `LoggerInterface` with `withLogger()` to receive a degraded failure at `warning` level; the deprecated `view(?LoggerInterface)` parameter still works and still overrides the carried logger at the call (sugar-treelist-043 — the parameter goes away in 2.0.0, `view()` does not). `lines()` keeps the opposite polarity and throws.
+- `renderFrame()` — the PURE full-frame door: `view()` minus the delta memo (sugar-treelist-012). Every call returns the bytes a cold `view()` paints (the newline-joined rows for a list, the absolute CUP+EL stream for a prose frame, the swept message alone where there is no row to address), and none of `previousRows`/`prevWidth`/`prevHeight` is read or written — so the answer never depends on what was rendered before it, and the call never primes the delta path for the `view()` that follows. Same sink law as `view()`: an `\Error` escaping the frame build is logged and re-thrown with its trace, any other `Throwable` degrades to a prose frame. It takes no logger parameter, so the failure reports through the one `withLogger()` carried.
 
 ## Localisation
 

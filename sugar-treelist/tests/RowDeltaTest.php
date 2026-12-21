@@ -294,6 +294,96 @@ final class RowDeltaTest extends TestCase
     }
 
     // -------------------------------------------------------------------------
+    // renderFrame() — the pure full-frame door (sugar-treelist-012)
+    // -------------------------------------------------------------------------
+
+    /**
+     * The 012 pin, both halves at once. Two consecutive renderFrame() calls
+     * are BYTE-IDENTICAL (there is no state between them to advance), and the
+     * delta memo is untouched — read straight off the three private fields,
+     * because "the next view() still paints full" is only the behavioural
+     * shadow of the law; the fields themselves are what a future refactor can
+     * quietly start writing.
+     */
+    public function testRenderFrameIsIdempotentAndWritesNoDeltaMemo(): void
+    {
+        $m = Model::new()
+            ->withViewport(10, 3)
+            ->withCurrentStyle('1')
+            ->withItemsFromArray(['a', 'b', 'c']);
+
+        $this->assertSame([null, null, null], $this->memoState($m), 'a fresh model carries no memo');
+
+        $first = $m->renderFrame();
+        $this->assertSame("\x1b[1ma\x1b[0m\nb\nc", $first,
+            'the pure door is the newline-joined frame, styled rows and all — the exact bytes a cold view() paints');
+        $this->assertSame([null, null, null], $this->memoState($m),
+            'renderFrame() must not write previousRows/prevWidth/prevHeight');
+
+        $second = $m->renderFrame();
+        $this->assertSame($first, $second,
+            'renderFrame() must answer identically on every call — no delta state to advance');
+        $this->assertSame([null, null, null], $this->memoState($m),
+            'and still nothing written after the second call');
+    }
+
+    /**
+     * Purity in both directions: renderFrame() neither READS the memo (so an
+     * earlier paint cannot downgrade it to a fragment) nor PRIMES it (so the
+     * view() that follows still pays for its own first full frame). The old
+     * footgun was the first half — a snapshot assertion written against a
+     * warm model read '' and looked like an empty render.
+     */
+    public function testRenderFrameNeitherReadsNorPrimesTheMemo(): void
+    {
+        $m = Model::new()
+            ->withViewport(10, 3)
+            ->withItemsFromArray(['a', 'b', 'c']);
+
+        $full = $m->view();
+        $this->assertSame("a\nb\nc", $full);
+        $this->assertSame('', $m->view(), 'view() on the unchanged state is the empty delta (the 012 footgun)');
+        $this->assertNotSame([null, null, null], $this->memoState($m), 'view() did write the memo');
+
+        $this->assertSame($full, $m->renderFrame(),
+            'renderFrame() on a WARM model still returns the full frame, not the delta');
+        // The memo renderFrame() left alone is exactly what it was before the
+        // call, so the next view() diffs against the frame it expects.
+        $memoBefore = $this->memoState($m);
+        $m->renderFrame();
+        $this->assertSame($memoBefore, $this->memoState($m), 'renderFrame() left the warm memo byte-for-byte as it found it');
+        $this->assertSame('', $m->view(), 'and the delta path still works off that untouched memo');
+    }
+
+    /**
+     * The prose arms are pure too — the empty list, the zero-width viewport
+     * and the zero-height viewport (whose frame is the one unaddressed case).
+     * All three route through renderProseFrame(), which shares
+     * proseFrame()'s layout but none of its bookkeeping, so each must return
+     * the cold view() bytes with the memo still null.
+     */
+    public function testRenderFrameStaysPureOnEveryProseArm(): void
+    {
+        $cases = [
+            'empty list'    => Model::new()->withViewport(10, 3),
+            'zero width'    => Model::new()->withViewport(0, 3)->withItemsFromArray(['a']),
+            'zero height'   => Model::new()->withViewport(10, 0)->withItemsFromArray(['a']),
+        ];
+
+        foreach ($cases as $label => $model) {
+            $frame = $model->renderFrame();
+            $this->assertSame($frame, $model->renderFrame(), "{$label}: the pure door is idempotent");
+            $this->assertSame([null, null, null], $this->memoState($model),
+                "{$label}: the prose arm writes no memo either");
+            $this->assertSame(
+                $model->view(),
+                $frame,
+                "{$label}: the pure door answers with the cold full frame, addressed or not",
+            );
+        }
+    }
+
+    // -------------------------------------------------------------------------
 
     /** @return list<string>|null */
     private function memo(Model $m): ?array
@@ -301,5 +391,23 @@ final class RowDeltaTest extends TestCase
         $property = new \ReflectionProperty(Model::class, 'previousRows');
         $property->setAccessible(true);
         return $property->getValue($m);
+    }
+
+    /**
+     * The whole delta memo as one comparable triple — the reflection probe
+     * sugar-treelist-012 asks for: a door is pure only if NONE of the three
+     * fields moved.
+     *
+     * @return array{0: list<string>|null, 1: int|null, 2: int|null}
+     */
+    private function memoState(Model $m): array
+    {
+        $read = [];
+        foreach (['previousRows', 'prevWidth', 'prevHeight'] as $name) {
+            $property = new \ReflectionProperty(Model::class, $name);
+            $property->setAccessible(true);
+            $read[] = $property->getValue($m);
+        }
+        return $read;
     }
 }
