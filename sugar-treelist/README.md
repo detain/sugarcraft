@@ -54,8 +54,8 @@ UI machinery this renderer deliberately leaves to the host:
   states: pass your own `LessFunc`, or reverse the array before
   `withItemsFromArray()`.
 - **`InsertItem` / `CopyItem`** — PHP lists round-trip arrays; rebuild the
-  sequence and hand it to the intake doors (`removeItem()` did port, as a
-  fluent clone-returning leg).
+  sequence and hand it to the intake doors (`withRemovedItem()` did port, as
+  a fluent clone-returning leg).
 
 The gaps are correct-by-thesis: `bubbles/list` is a full `tea.Model` with
 input handling baked in, while sugar-treelist is the rendering half — key
@@ -82,7 +82,7 @@ use SugarCraft\TreeList\Model;
 // immutable as far as data goes — but view()/resetPreviousFrame() mutate
 // the delta-render row memo in place (see Delta rendering), and two no-op
 // doors skip even the clone: withoutFilter() with no filter installed, and
-// sort() with no lessFunc installed, return $this itself (identity, not a
+// withSorted() with no lessFunc installed, return $this itself (identity, not a
 // fresh copy — see Filter state machine).
 $model = Model::tree()
     ->withWidth(80)
@@ -102,7 +102,10 @@ older `set*()`/`add*()`/`cursor*()` spellings survive as **one-way deprecated
 aliases** delegating to their `with*()` canonicals (`setWidth()` →
 `withWidth()`, `addItem()` → `withItem()`, `cursorUp()` → `withCursorUp()`,
 and so on for the full surface); they return a new Model and leave the
-receiver unchanged, exactly like the canonicals. The aliases are removed in
+receiver unchanged, exactly like the canonicals. The verb trio `removeItem()`
+/ `clear()` / `sort()` joined that roster behind `withRemovedItem()` /
+`withCleared()` / `withSorted()` (sugar-treelist-042) — the same one-way
+deprecation, the same delegation. The aliases are removed in
 2.0.0 — write new code against `with*()`.
 
 ## Item Types
@@ -371,7 +374,7 @@ Filter state transitions (the `unfiltered` from-state is the state once `without
 
 Both halves of that law carry one exception to the rebind rule:
 `withoutFilter()` on a model that has **no filter installed** is an identity
-no-op — it returns `$this` itself, minting no clone — and `sort()` with **no
+no-op — it returns `$this` itself, minting no clone — and `withSorted()` with **no
 `lessFunc` installed** likewise hands back `$this` (a silent no-ordering
 pass, not an error). Rebinding stays correct in every case; identity-aware
 callers just see the same object on those two no-op paths.
@@ -388,11 +391,11 @@ behavior. `withoutFilter()` therefore restores the complete pristine list —
 including any items appended, removed, or re-sorted while filtering.
 
 A filter is a **live view**, not a one-time snapshot: while filtering,
-`withItem()`/`withItems()`/`withItemsFromArray()`/`removeItem()`/`withItemsRemoved()`/`clear()`/`sort()`
+`withItem()`/`withItems()`/`withItemsFromArray()`/`withRemovedItem()`/`withItemsRemoved()`/`withCleared()`/`withSorted()`
 all act on the authoritative list and the projection is re-derived immediately
 — added items appear when (and only when) the predicate accepts them, removals
 stick, and lifting the filter with `withoutFilter()` reveals exactly the
-mutations that happened underneath. `removeItem()` re-anchors the cursor by
+mutations that happened underneath. `withRemovedItem()` re-anchors the cursor by
 item **identity**: it stays on the same logical item it was on (clamping only
 when that item was itself removed), and an out-of-range index throws
 `OutOfBoundsException` with the same message bytes as `itemAt()` —
@@ -406,7 +409,7 @@ item itself is filtered out. Appending into a live filter with one `withItem()`
 call per item re-derives the whole projection every time (quadratic for a
 streaming result set) — batch with `withItemsFromArray()`/`withItems()`, which
 re-apply once per call. Removals carry the identical COST NOTE
-(sugar-treelist-033): each `removeItem()` under an active filter pays an id
+(sugar-treelist-033): each `withRemovedItem()` under an active filter pays an id
 scan of the pristine list plus a full projection re-derivation, so removing k
 rows one at a time is Θ(k·n). The shape that needs the batch door is a subtree
 reconciliation — the tree redrew under a filtered view and 200 of the 5000

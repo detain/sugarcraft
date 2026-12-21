@@ -50,8 +50,9 @@ use SugarCraft\Fuzzy\ScoringProfile;
  * bookkeeping: `view()` updates, and `resetPreviousFrame()` drops, the
  * row-delta memo in place — frames travel down one instance lineage, and
  * that memo is state about the SCREEN, not about item or configuration data.
- * The older `set*()`/`add*()`/`cursor*()` names survive as `@deprecated`
- * one-way aliases delegating to the `with*()` surface (removed in 2.0.0).
+ * The older `set*()`/`add*()`/`cursor*()` names and the verb trio
+ * `removeItem()`/`clear()`/`sort()` survive as `@deprecated` one-way aliases
+ * delegating to the `with*()` surface (removed in 2.0.0).
  *
  * ## Upstream chain
  *
@@ -376,11 +377,11 @@ final class Model
     public function filterState(): ?FilterState { return $this->filterState; }
 
     /**
-     * Install the comparison used by {@see sort()}.
+     * Install the comparison used by {@see withSorted()}.
      *
      * One stated policy for callback slots (sugar-treelist-011/025): the
      * slot is optional, but an installed comparison must return int — a
-     * null verdict is a misconfiguration and sort() refuses it loudly with
+     * null verdict is a misconfiguration and withSorted() refuses it loudly with
      * a LogicException naming lessFunc, never a silent TypeError from usort.
      *
      * @param \Closure(\Stringable, \Stringable): int|null $fn  (null return refused at call time)
@@ -560,7 +561,7 @@ final class Model
      *
      * The filterFn receives a \Stringable and returns bool (true = keep item);
      * a null verdict is refused with a LogicException (same stated policy as
-     * sort()/find() — it no longer silently drops the item).
+     * withSorted()/find() — it no longer silently drops the item).
      * Setting a filter transitions filterState to filtering; the items list
      * is immediately filtered. While a filter is active the model keeps the
      * pristine list authoritative — see {@see reapplyFilter()} — so the
@@ -721,7 +722,7 @@ final class Model
         $cursorId = $this->items[$this->cursorIndex]->id ?? null;
         $this->items = array_values(array_filter(
             $this->originalItems,
-            // Same stated policy as sort()/find() (sugar-treelist-011/025):
+            // Same stated policy as withSorted()/find() (sugar-treelist-011/025):
             // a null verdict is a misconfigured predicate; refusing it beats
             // the old silent drop where (bool) null quietly excluded items.
             static function (Item $item) use ($fn): bool {
@@ -962,7 +963,7 @@ final class Model
      *
      * @throws \OutOfBoundsException if $index is out of range
      */
-    public function removeItem(int $index): self
+    public function withRemovedItem(int $index): self
     {
         if ($index < 0 || $index >= \count($this->items)) {
             // Identical refusal to itemAt() — one message shape for the whole
@@ -991,28 +992,35 @@ final class Model
     }
 
     /**
+     * @deprecated Renamed to {@see self::withRemovedItem()} for the fluent
+     *             house vocabulary; returns a new Model, receiver unchanged.
+     *             REMOVED-IN: 2.0.0
+     */
+    public function removeItem(int $index): self { return $this->withRemovedItem($index); }
+
+    /**
      * Remove an item by its VISIBLE index, or return null when the index is
      * out of range.
      *
-     * The non-throwing sibling of {@see removeItem()} — mirrors tryItemAt()'s
+     * The non-throwing sibling of {@see withRemovedItem()} — mirrors tryItemAt()'s
      * relationship to itemAt() (sugar-treelist-009): a legitimate miss (the
      * row the host meant to delete is already gone) reads as null, while the
      * throwing door stays the right default for programmer errors. Hit and
-     * miss share the exact range test with removeItem()/itemAt(), so
-     * `tryRemoveItem($i) === null` iff `removeItem($i)` throws.
+     * miss share the exact range test with withRemovedItem()/itemAt(), so
+     * `tryRemoveItem($i) === null` iff `withRemovedItem($i)` throws.
      */
     public function tryRemoveItem(int $index): ?self
     {
         if ($index < 0 || $index >= \count($this->items)) {
             return null;
         }
-        return $this->removeItem($index);
+        return $this->withRemovedItem($index);
     }
 
     /**
      * Remove several items by their VISIBLE indices in one call (sugar-treelist-033).
      *
-     * The batch cure for the {@see removeItem()} COST NOTE: one pass collects
+     * The batch cure for the {@see withRemovedItem()} COST NOTE: one pass collects
      * the target ids, one pass filters the authoritative list, and while a
      * filter is active the projection is re-derived exactly ONCE — at most
      * four full walks regardless of how many rows go. Removing k rows one at
@@ -1023,13 +1031,13 @@ final class Model
      * Duplicates are idempotent (ids are collected into a set); an empty
      * array removes nothing and returns a fresh clone, the same shape as
      * withItemsFromArray([]). The cursor re-anchors by identity exactly as
-     * {@see removeItem()} does: it stays on the item it was on when that
+     * {@see withRemovedItem()} does: it stays on the item it was on when that
      * item survives the batch, and clamps by position when it does not.
      *
      * @param array<array-key, int> $indices
      * @throws \InvalidArgumentException if an element is not an int
      * @throws \OutOfBoundsException if an index is out of range — the same
-     *         refusal as {@see removeItem()}/itemAt(), so a bad batch aborts
+     *         refusal as {@see withRemovedItem()}/itemAt(), so a bad batch aborts
      *         loudly before anything is removed
      */
     public function withItemsRemoved(array $indices): self
@@ -1081,7 +1089,7 @@ final class Model
      * While a filter is active the pristine list is cleared too — otherwise
      * lifting the filter would resurrect everything this call just deleted.
      */
-    public function clear(): self
+    public function withCleared(): self
     {
         return $this->mutate(function ($m) {
             $m->items = [];
@@ -1089,6 +1097,13 @@ final class Model
             $m->cursorIndex = 0;
         });
     }
+
+    /**
+     * @deprecated Renamed to {@see self::withCleared()} for the fluent house
+     *             vocabulary; returns a new Model, receiver unchanged.
+     *             REMOVED-IN: 2.0.0
+     */
+    public function clear(): self { return $this->withCleared(); }
 
     /**
      * Sort items using the configured LessFunc.
@@ -1104,7 +1119,7 @@ final class Model
      * @throws \LogicException if the installed lessFunc returns null for a
      *         comparison (the slot being unset is fine — see withLessFunc()).
      */
-    public function sort(): self
+    public function withSorted(): self
     {
         if ($this->lessFunc === null) {
             return $this;
@@ -1120,7 +1135,7 @@ final class Model
             \usort($list, function (Item $a, Item $b): int {
                 $order = ($this->lessFunc)($a->value, $b->value);
                 if ($order === null) {
-                    throw new \LogicException('Model::sort(): the lessFunc comparison returned null; it must return an int (negative, zero, or positive).');
+                    throw new \LogicException('Model::withSorted(): the lessFunc comparison returned null; it must return an int (negative, zero, or positive).');
                 }
                 return $order;
             });
@@ -1133,6 +1148,13 @@ final class Model
             $m->cursorIndex = self::relocateCursor($m->items, $cursorId, $preferred);
         });
     }
+
+    /**
+     * @deprecated Renamed to {@see self::withSorted()} for the fluent house
+     *             vocabulary; returns a new Model, receiver unchanged.
+     *             REMOVED-IN: 2.0.0
+     */
+    public function sort(): self { return $this->withSorted(); }
 
     // -------------------------------------------------------------------------
     // Cursor
@@ -1765,7 +1787,7 @@ final class Model
      *
      * The frame is as tall as the viewport it replaces: a one-line return
      * left rows 2..height of the previous frame untouched, so a list that
-     * shrinks to empty (clear(), or a filter matching nothing) painted its
+     * shrinks to empty (withCleared(), or a filter matching nothing) painted its
      * message over a ghost of the old rows. Each row reuses the delta
      * path's addressing — CUP homes the row, swept prose (or nothing)
      * writes it, CSI K erases the stale tail. With no usable height (a zero

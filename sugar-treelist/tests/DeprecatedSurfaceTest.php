@@ -12,7 +12,8 @@ use SugarCraft\TreeList\StringItem;
 
 /**
  * Pins the treelist-001 rename surface: every deprecated `set*()`/`add*()`/
- * `cursor*()` alias must (a) still exist, (b) delegate to its `with*()`
+ * `cursor*()` alias — and, since tl-S08, the demoted verb trio
+ * `removeItem()`/`clear()`/`sort()` — must (a) still exist, (b) delegate to its `with*()`
  * canonical with identical observable result, and (c) leave the receiver
  * untouched. Removing or mis-wiring any alias reddens a case here — the
  * deprecation path is pinned, not just documented.
@@ -47,6 +48,9 @@ final class DeprecatedSurfaceTest extends TestCase
             'cursorPageDown'      => ['cursorPageDown', 'withCursorPageDown'],
             'cursorToStart'       => ['cursorToStart', 'withCursorToStart'],
             'cursorToEnd'         => ['cursorToEnd', 'withCursorToEnd'],
+            'removeItem'          => ['removeItem', 'withRemovedItem'],
+            'clear'               => ['clear', 'withCleared'],
+            'sort'                => ['sort', 'withSorted'],
         ];
     }
 
@@ -121,6 +125,35 @@ final class DeprecatedSurfaceTest extends TestCase
             $base->addItemsFromArray(['x', 'y'])->length()
         );
         self::assertSame(0, $base->length(), 'receiver must be untouched after alias call');
+    }
+
+    public function testMutationVerbAliasesDelegate(): void
+    {
+        // tl-S08: the verb trio demoted behind the with*() canonicals must
+        // mint byte-identical state, and the no-lessFunc sort identity leg
+        // pins that the alias routes to the canonical rather than copying
+        // its behaviour.
+        $base = Model::new()->withItemsFromArray(['c', 'a', 'b'])
+            ->withLessFunc(static fn (\Stringable $x, \Stringable $y): int => (string) $x <=> (string) $y);
+
+        self::assertSame(
+            $base->withRemovedItem(1)->itemIds(),
+            $base->removeItem(1)->itemIds(),
+            'removeItem() must mint the same state as withRemovedItem()'
+        );
+        self::assertSame(
+            $base->withCleared()->length(),
+            $base->clear()->length(),
+            'clear() must mint the same state as withCleared()'
+        );
+        self::assertSame(
+            $base->withSorted()->itemIds(),
+            $base->sort()->itemIds(),
+            'sort() must mint the same state as withSorted()'
+        );
+        $noLess = Model::new()->withItem(new StringItem('solo'));
+        self::assertSame($noLess->withSorted(), $noLess->sort(), 'identity leg must survive the demotion');
+        self::assertSame(3, $base->length(), 'receiver must be untouched after alias calls');
     }
 
     public function testCursorMoverAliasesDelegate(): void

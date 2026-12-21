@@ -90,7 +90,7 @@ final class ModelTest extends TestCase
         }
         $this->assertSame(3, $this->model->length());
 
-        $this->model = $this->model->removeItem(1);
+        $this->model = $this->model->withRemovedItem(1);
         $this->assertSame(2, $this->model->length());
     }
 
@@ -100,7 +100,7 @@ final class ModelTest extends TestCase
             $this->model = $this->model->withItem(new StringItem($v));
         }
         $this->assertSame(2, $this->model->length());
-        $this->model = $this->model->clear();
+        $this->model = $this->model->withCleared();
         $this->assertTrue($this->model->isEmpty());
     }
 
@@ -112,7 +112,7 @@ final class ModelTest extends TestCase
 
         $this->model = $this->model
             ->withLessFunc(fn($a, $b) => \strcmp((string) $a, (string) $b))
-            ->sort();
+            ->withSorted();
 
         // After sort, cursor stays on the same logical item ('z' was at cursor index 0).
         $this->assertSame('z', (string) $this->model->cursorItem());
@@ -125,7 +125,7 @@ final class ModelTest extends TestCase
         // Sorting an empty list must be a loud-free no-op: reading the (absent)
         // cursor item's id has to tolerate the gap, not warn about it.
         $model = $this->model->withLessFunc(fn($a, $b) => \strcmp((string) $a, (string) $b));
-        $sorted = $model->sort();
+        $sorted = $model->withSorted();
 
         $this->assertTrue($sorted->isEmpty());
         $this->assertSame(0, $sorted->cursorIndex());
@@ -517,7 +517,7 @@ final class ModelTest extends TestCase
     public function testSortWithNullLessFuncReturnsSelf(): void
     {
         $this->model->withItem(new StringItem('z'));
-        $result = $this->model->sort();
+        $result = $this->model->withSorted();
         $this->assertSame($this->model, $result);
     }
 
@@ -536,8 +536,8 @@ final class ModelTest extends TestCase
         $m = $this->model->withItemsFromArray(['a', 'b', 'c']);
         foreach ([-1, 3, 99] as $index) {
             try {
-                $m->removeItem($index);
-                $this->fail("removeItem($index) accepted an out-of-range index");
+                $m->withRemovedItem($index);
+                $this->fail("withRemovedItem($index) accepted an out-of-range index");
             } catch (\OutOfBoundsException $e) {
                 try {
                     $m->itemAt($index);
@@ -546,7 +546,7 @@ final class ModelTest extends TestCase
                     $this->assertSame(
                         $other->getMessage(),
                         $e->getMessage(),
-                        "removeItem()/itemAt() parity broken at index $index",
+                        "withRemovedItem()/itemAt() parity broken at index $index",
                     );
                 }
             }
@@ -557,7 +557,7 @@ final class ModelTest extends TestCase
     public function testTryRemoveItemHitAndMiss(): void
     {
         // The try* family pairing (sugar-treelist-009): hit removes, miss is
-        // null — and the miss is EXACTLY where removeItem() throws.
+        // null — and the miss is EXACTLY where withRemovedItem() throws.
         $m = $this->model->withItemsFromArray(['a', 'b', 'c']);
 
         $hit = $m->tryRemoveItem(1);
@@ -570,11 +570,11 @@ final class ModelTest extends TestCase
         $this->assertNull($m->tryRemoveItem(-1), 'miss below the head returns null');
 
         // Pairing law, boundary included: tryRemoveItem($i) === null iff
-        // removeItem($i) throws — one range test behind both doors.
+        // withRemovedItem($i) throws — one range test behind both doors.
         for ($i = -2; $i <= 4; $i++) {
             $throws = false;
             try {
-                $m->removeItem($i);
+                $m->withRemovedItem($i);
             } catch (\OutOfBoundsException) {
                 $throws = true;
             }
@@ -605,7 +605,7 @@ final class ModelTest extends TestCase
     public function testWithItemsRemovedRefusesBadIndicesBeforeRemovingAnything(): void
     {
         // Fail loud, fail first: the batch validates the whole index set
-        // against the same range test as removeItem()/itemAt() (message
+        // against the same range test as withRemovedItem()/itemAt() (message
         // bytes identical) and against non-int elements (position named,
         // house array-door rule) before a single row goes.
         $m = $this->model->withItemsFromArray(['a', 'b', 'c']);
@@ -667,7 +667,7 @@ final class ModelTest extends TestCase
         $walks = 0;
         $looped = $base;
         foreach ($indices as $index) {
-            $looped = $looped->removeItem(0);
+            $looped = $looped->withRemovedItem(0);
         }
         $this->assertSame($n - $k, $looped->length());
         $this->assertGreaterThan(10 * ($n - $k), $walks, 'the one-at-a-time loop is the quadratic shape the batch door cures');
@@ -675,7 +675,7 @@ final class ModelTest extends TestCase
 
     public function testWithItemsRemovedReanchorsCursorByIdentity(): void
     {
-        // Cursor law mirrors removeItem(): stays on the item it was on when
+        // Cursor law mirrors withRemovedItem(): stays on the item it was on when
         // that item survives the batch; clamps by position when it goes.
         $m = $this->model->withItemsFromArray(['a', 'b', 'c', 'd'])->withCursor(2); // on 'c'
         $survivor = $m->withItemsRemoved([0, 3]); // a and d go; 'c' slides to index 1
@@ -1706,7 +1706,7 @@ final class ModelTest extends TestCase
         );
         $this->assertSame(2, $m->length());
 
-        $cleared = $m->clear();
+        $cleared = $m->withCleared();
         $this->assertTrue($cleared->isEmpty());
         $this->assertTrue($cleared->withoutFilter()->isEmpty());
     }
@@ -1721,7 +1721,7 @@ final class ModelTest extends TestCase
             $this->valuesOf($m)
         ));
 
-        $m = $m->removeItem(0); // removes the VISIBLE 'apple'
+        $m = $m->withRemovedItem(0); // removes the VISIBLE 'apple'
         $this->assertSame(['banana'], array_map(
             static fn(\Stringable $v): string => (string) $v,
             $this->valuesOf($m)
@@ -1747,7 +1747,7 @@ final class ModelTest extends TestCase
             $this->valuesOf($m)
         ));
 
-        $sorted = $m->sort();
+        $sorted = $m->withSorted();
         $this->assertSame(['a', 'z'], array_map(
             static fn(\Stringable $v): string => (string) $v,
             $this->valuesOf($sorted)
@@ -1782,7 +1782,7 @@ final class ModelTest extends TestCase
     public function testCursorFollowsItsItemWhenARowAboveIsRemoved(): void
     {
         $m = $this->model->withItemsFromArray(['a', 'b', 'c', 'd'])->withCursor(2); // on 'c'
-        $m = $m->removeItem(1);                                                    // remove 'b'
+        $m = $m->withRemovedItem(1);                                                    // remove 'b'
 
         // Old behavior: cursor stayed at index 2 and silently named 'd'.
         $this->assertSame(1, $m->cursorIndex());
@@ -1792,7 +1792,7 @@ final class ModelTest extends TestCase
     public function testCursorStaysInPlaceWhenItsOwnItemIsRemoved(): void
     {
         $m = $this->model->withItemsFromArray(['a', 'b', 'c', 'd'])->withCursor(1); // on 'b'
-        $m = $m->removeItem(1);                                                    // remove 'b'
+        $m = $m->withRemovedItem(1);                                                    // remove 'b'
 
         // Same position, now holding the following item (listbox convention).
         $this->assertSame(1, $m->cursorIndex());
@@ -1802,7 +1802,7 @@ final class ModelTest extends TestCase
     public function testCursorClampsWhenLastItemIsRemovedFromUnderIt(): void
     {
         $m = $this->model->withItemsFromArray(['a', 'b'])->withCursor(1); // on 'b' (last)
-        $m = $m->removeItem(1);
+        $m = $m->withRemovedItem(1);
 
         $this->assertSame(0, $m->cursorIndex());
         $this->assertSame('a', (string) $m->cursorItem());
@@ -1811,7 +1811,7 @@ final class ModelTest extends TestCase
     public function testCursorSurvivesRemovalBelowIt(): void
     {
         $m = $this->model->withItemsFromArray(['a', 'b', 'c'])->withCursor(0); // on 'a'
-        $m = $m->removeItem(2);
+        $m = $m->withRemovedItem(2);
 
         $this->assertSame(0, $m->cursorIndex());
         $this->assertSame('a', (string) $m->cursorItem());
@@ -2035,7 +2035,7 @@ final class ModelTest extends TestCase
         $painted = $m->view();
         $this->assertCount(25, \explode("\n", $painted), 'the healthy frame is 24 rows plus the terminator');
 
-        $emptyFrame = $m->clear()->view();
+        $emptyFrame = $m->withCleared()->view();
         $rows = \explode("\n", $emptyFrame);
         $this->assertCount(25, $rows, 'the caught frame keeps the viewport-height invariant');
         for ($row = 1; $row <= 24; $row++) {
@@ -2158,7 +2158,7 @@ final class ModelTest extends TestCase
         $m = $this->model->withViewport(20, 3)->withItem(new StringItem('solo'));
         $m->view(); // seed the delta memo so the empty arm must drop it, as the caught arm did
 
-        $empty = $m->clear();
+        $empty = $m->withCleared();
         $rows = \explode("\n", $empty->view());
         $this->assertCount(4, $rows, 'the direct empty arm keeps the viewport-height invariant');
         $this->assertSame(
@@ -2291,7 +2291,7 @@ final class ModelTest extends TestCase
             ->withItem(new StringItem('a'))
             ->withLessFunc(static fn ($x, $y): ?int => null);
         try {
-            $m->sort();
+            $m->withSorted();
             $this->fail('a null comparison verdict must be refused');
         } catch (\LogicException $e) {
             $this->assertStringContainsString('lessFunc', $e->getMessage());
@@ -2334,7 +2334,7 @@ final class ModelTest extends TestCase
             ->withItem(new StringItem('b'))
             ->withItem(new StringItem('a'))
             ->withLessFunc(static fn ($x, $y): int => (string) $x <=> (string) $y)
-            ->sort();
+            ->withSorted();
         $this->assertSame('a', (string) $sorted->itemAt(0));
 
         $m = $this->model->withItem(new StringItem('x'));

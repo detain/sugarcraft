@@ -412,7 +412,7 @@ if (!$model->isEmpty()) {
 <tr><td><code>currentStyle(): string</code></td><td></td></tr>
 <tr><td><code>filterFn(): ?\Closure</code></td><td></td></tr>
 <tr><td><code>filterState(): ?FilterState</code></td><td></td></tr>
-<tr><td><code>withLessFunc(?\Closure $fn): self</code></td><td>Install the comparison used by sort().</td></tr>
+<tr><td><code>withLessFunc(?\Closure $fn): self</code></td><td>Install the comparison used by withSorted().</td></tr>
 <tr><td><code>setLessFunc(?\Closure $fn): self</code></td><td></td></tr>
 <tr><td><code>withEqualsFunc(?\Closure $fn): self</code></td><td>Install the comparison used by find().</td></tr>
 <tr><td><code>setEqualsFunc(?\Closure $fn): self</code></td><td></td></tr>
@@ -441,11 +441,14 @@ if (!$model->isEmpty()) {
 <tr><td><code>addItems(mixed ...$values): self</code></td><td></td></tr>
 <tr><td><code>withItemsFromArray(array $values): self</code></td><td>Add multiple items from a plain array.</td></tr>
 <tr><td><code>addItemsFromArray(array $values): self</code></td><td></td></tr>
-<tr><td><code>removeItem(int $index): self</code></td><td>Remove an item by its VISIBLE index. Cursor is re-anchored by identity.</td></tr>
+<tr><td><code>withRemovedItem(int $index): self</code></td><td>Remove an item by its VISIBLE index. Cursor is re-anchored by identity.</td></tr>
+<tr><td><code>removeItem(int $index): self</code></td><td></td></tr>
 <tr><td><code>tryRemoveItem(int $index): ?self</code></td><td>Remove an item by its VISIBLE index, or return null when the index is out of range.</td></tr>
 <tr><td><code>withItemsRemoved(array $indices): self</code></td><td>Remove several items by their VISIBLE indices in one call (sugar-treelist-033).</td></tr>
-<tr><td><code>clear(): self</code></td><td>Clear all items and reset cursor.</td></tr>
-<tr><td><code>sort(): self</code></td><td>Sort items using the configured LessFunc.</td></tr>
+<tr><td><code>withCleared(): self</code></td><td>Clear all items and reset cursor.</td></tr>
+<tr><td><code>clear(): self</code></td><td></td></tr>
+<tr><td><code>withSorted(): self</code></td><td>Sort items using the configured LessFunc.</td></tr>
+<tr><td><code>sort(): self</code></td><td></td></tr>
 <tr><td><code>cursorIndex(): int</code></td><td></td></tr>
 <tr><td><code>cursorItem(): \Stringable</code></td><td>Return the value at the cursor.</td></tr>
 <tr><td><code>tryCursorItem(): ?\Stringable</code></td><td>Return the value at the cursor, or null when the list is empty.</td></tr>
