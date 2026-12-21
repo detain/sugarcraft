@@ -118,7 +118,7 @@ echo $art-&gt;sgrText(0), PHP_EOL; // animated files: pick a frame index</code><
 </table>
 
     <h3 style="margin-top: 32px;">Theme and styling</h3>
-    <p>There is no theme object. Both presets always emit 24-bit truecolor SGR (<code>38;2;…</code> and <code>48;2;…</code>). The library has no 256-color fallback and no <code>NO_COLOR</code> mode. On a terminal without truecolor the colors degrade, and <code>density</code> stays the more legible preset. The <code>.ansi</code> side has its own fallback: <code>ArtLibrary</code> resolves a slug through the <code>tc</code>, <code>256</code> and <code>16</code> depth cascade and picks a pre-authored variant. It does not recolor art at runtime.</p>
+    <p>There is no theme object. Both presets always emit 24-bit truecolor SGR (<code>38;2;…</code> and <code>48;2;…</code>). The library has no 256-color fallback and no <code>NO_COLOR</code> mode. On a terminal without truecolor the colors degrade, and <code>density</code> stays the more legible preset. The <code>.ansi</code> side has its own fallback: <code>ArtLibrary</code> resolves a slug through the depth cascade — the requested depth falls back to its adjacent depth, then the far one — and picks a pre-authored variant. It does not recolor art at runtime.</p>
 
     <h3 style="margin-top: 32px;">Examples</h3>
     <p><code>examples/play.php</code> builds a three-frame synthetic GIF in the system temp directory. The GIF has a red, green and blue band that slides across a black field. It decodes that GIF and plays it in the alternate screen. The temporary file is removed on shutdown.</p>
@@ -139,7 +139,7 @@ vendor/bin/phpunit</code></pre>
       <li><strong>The art is clipped after a resize.</strong> This is by design. The cell grid is fixed at decode time. Decode again at the new size, or use the viewport-fit renderer, which clips rather than re-scales.</li>
       <li><strong>The status line wraps on a narrow terminal.</strong> The overlay is clamped to the renderer's column budget. It shows its full hint from 82 columns up. Use 82 or more columns for best results.</li>
       <li><strong>Colors look wrong, or the art shows raw escapes.</strong> The output is 24-bit truecolor. On a terminal without truecolor, the colors degrade. On <code>TERM=dumb</code>, expect raw escape sequences. Switch to the <code>density</code> preset with <code>d</code> for a shape that still reads without color.</li>
-      <li><strong>The animation does not respect reduced-motion settings.</strong> The library does not read <code>REDUCE_MOTION</code>. Start paused with <code>paused: true</code>, slow it down with <code>withFixedFps()</code>, or bound it with <code>playOnce()</code>.</li>
+      <li><strong>The animation does not respect reduced-motion settings.</strong> The library is config-free by default: the <code>Player</code> consults the reduced-motion conventions only through the opt-in door <code>Player::withReducedMotionAutoplayPause()</code>, which starts playback paused when <code>REDUCE_MOTION</code>/<code>PREFERS_REDUCED_MOTION</code>, the GNOME <code>gtk-enable-animations</code> setting or the KDE animation keys ask for it. A host that never calls the door can still start paused with <code>paused: true</code>, slow it down with <code>withFixedFps()</code>, or bound it with <code>playOnce()</code>.</li>
     </ul>
 
     <h3 style="margin-top: 40px;">Untrusted input</h3>
