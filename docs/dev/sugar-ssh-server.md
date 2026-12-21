@@ -410,8 +410,8 @@ The `Middleware\Auth\*` classes provide pluggable SSH authentication:
 
 | Class | What it does | Seams for custom logic |
 |-------|--------------|-----------------------|
-| `PasswordAuth` | Validates `(user, password)` against a callback; reads `SSH_PASSWORD` env var | Inject any `callable(string, string): bool` |
-| `CertificateAuth` | Validates X.509 PEM cert from `SSL_CLIENT_CERT` / `SSH_CLIENT_CERT` / `CERTIFICATE` env vars | Inject any `callable(string, Session): bool`; `$required` flag controls behavior when no cert is present |
+| `PasswordAuth` | Validates `(user, password)` against a callback; reads `SSH_PASSWORD` env var — wrapper-supplied, and peer-asserted if `AcceptEnv` lets a client send it, so the name must never appear in an `AcceptEnv` line (trust boundary: [admin guide, Authentication methods](../admin/sugar-ssh-server.md#authentication-methods)) | Inject any `callable(string, string): bool` |
+| `CertificateAuth` | Validates X.509 PEM cert from `SSL_CLIENT_CERT` / `SSH_CLIENT_CERT` / `CERTIFICATE` env vars — stock OpenSSH exports none of them, so whatever arrives is wrapper work or peer supply (same trust boundary: [admin guide, Authentication methods](../admin/sugar-ssh-server.md#authentication-methods)) | Inject any `callable(string, Session): bool`; `$required` flag controls behavior when no cert is present |
 | `AuthMethods` | Stores the method list in Context under `auth.methods`; the `SSH_AUTH_METHODS <list>` STDOUT line is opt-in (`announce: true`) because that text lands in the user's terminal, not in a protocol field | `AuthMethods::fromContext($ctx)` reports what the operator declared -- never what authenticated |
 | `KeyboardInteractive` | Sends challenge prompts to STDOUT, reads newline-delimited responses from STDIN (RFC 4256 format) | Inject `callable(list<string>): bool|null` to validate responses |
 

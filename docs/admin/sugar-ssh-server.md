@@ -226,6 +226,10 @@ Server::new()
     ->serve();
 ```
 
+The flat `new Auth(users: [...])` shape above admits by name alone; before you
+extend it with `keyFingerprints` (the two flat lists are a cross product, not a
+pairing), read [Authentication: pairing a key to a name](../../sugar-ssh-server/README.md#authentication-pairing-a-key-to-a-name) in the README.
+
 (`Spawn` takes a factory returning a config array — `['cmd' =>
 list<string>, 'env' => array<string,string>]` — not a bare argv list.)
 
@@ -447,7 +451,11 @@ bridge's rule (gate refused => charge) does not describe.
   unrelated disk/lock incident from locking everyone out, but it means
   a persistent state failure silently disables throttling. Set
   `$failClosed = true` (fifth constructor argument) to **deny** on
-  state errors instead — the right choice for high-exposure hubs.
+  state errors instead — the right choice for high-exposure hubs, and the
+  required one for security-driven throttling: when the bucket is wired
+  through `AuthRateLimitBridge` so auth failures pay a penalty, fail-open
+  silently lifts that penalty on any lock or decode failure, leaving the
+  credential budget the bridge was meant to shrink at full strength.
   The announcement goes to the middleware's `$stderr` stream, which is
   `php://stderr` unless you inject one: under `ForceCommand` that
   descriptor is the SSH **extended-data** channel, so an unauthenticated

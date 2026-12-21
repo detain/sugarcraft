@@ -88,6 +88,13 @@ SugarSshServer leans on the host's OpenSSH daemon rather than implementing the S
 
 The supervisor allocates a `sugar-pty` master/slave pair, spawns the user's cmd as a subprocess with full controlling-terminal semantics (Ctrl+C → SIGINT, SIGWINCH-driven resize, job control), and pumps bytes between the supervisor's STDIN/STDOUT (= sshd's PTY slave) and the sugar-pty master. The terminal middleware is `Spawn`, which produces the cmd from the Session.
 
+Crash tolerance has a lifecycle edge worth knowing before you rely on it:
+only the paths the supervisor unwinds itself — child exit, and STDIN EOF
+(the pump's `finally`, which fires the SIGHUP-to-group-SIGKILL ladder)
+reap the child. A supervisor killed outright leaves it running: the inner
+cmd is a setsid session leader, there is no PDEATHSIG route, and closing
+the PTY master delivers no SIGHUP on Linux.
+
 ### `HostSshdTransport` (legacy, opt-in)
 
 ```
@@ -172,6 +179,9 @@ Match User wishuser
     X11Forwarding no
     PasswordAuthentication no
     PermitEmptyPasswords no
+    # (2026-12-20) add `ExposeAuthInfo yes` when using userKeys/keyFingerprints
+    # below — without it no fingerprint ever arrives, every pairing check fails
+    # closed, and the refusal is the only diagnostic you get.
 ```
 
 Keep the forced account pubkey-only: this library CONSUMES identity, it
@@ -506,7 +516,7 @@ table below.
 | --- | --- | --- |
 | `Auth` | `new Auth()` has no user list and no fingerprint list, so **every session passes**. | Pass `users`, `keyFingerprints`, or the pairing map `userKeys` (see below). |
 | `KeyboardInteractive` | No `$validate` callable means **any answer authenticates**; the exchange is a form, not a check. | Pass a validator. There is no built-in PAM/password backend in this library. |
-| `RateLimit` | `failClosed` is `false`, so an unreadable or locked state file **lets the connection through** with a notice. | Construct with `failClosed: true` to deny when state cannot be read. |
+| `RateLimit` | `failClosed` is `false`, so an unreadable or locked state file **lets the connection through** with a notice. | Construct with `failClosed: true` to deny when state cannot be read — and always pass `failClosed: true` when the throttle is a security control, i.e. wired through `AuthRateLimitBridge` so auth failures pay a penalty: fail-open silently lifts that penalty the moment the state file breaks. |
 | `Server` | `serve()` runs exactly the middleware you `use()` — **no auth is inserted for you** — and a stack that runs out of middleware without spawning answers `0`. | `->use(new Auth(...))->use(new RateLimit(...))`, then `exit($server->serve())`: a gate that refuses now answers `Server::EXIT_DENIED` (`129`), a child reports its own code, and `0` means there was nothing to run (full precedence in [The exit contract](#the-exit-contract-refuse-complete-and-129)). |
 
 The docblocks on those four classes say the same thing in longer words, and

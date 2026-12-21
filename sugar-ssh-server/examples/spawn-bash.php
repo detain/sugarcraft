@@ -22,7 +22,9 @@
  *   Spawn; everything else is one ->use() away)
  * - ability to swap the inner cmd per-user via the Spawn factory
  * - clean process isolation (supervisor crash doesn't kill the shell;
- *   shell exit cleanly tears down the supervisor)
+ *   shell exit cleanly tears down the supervisor) — and the other half:
+ *   a killed supervisor never reaps its child (setsid leader, no
+ *   PDEATHSIG route); see the README's lifecycle caveat
  *
  * WHAT THIS EXAMPLE DELIBERATELY OMITS. There is no `Auth` and no
  * `RateLimit` in this stack, so *any* user sshd lets through lands in a

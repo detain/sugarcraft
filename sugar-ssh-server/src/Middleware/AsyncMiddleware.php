@@ -41,7 +41,7 @@ use SugarCraft\SshServer\Session;
  *         return $this->ldap->verify($session->user)->then(
  *             fn () => $next($ctx, $session),
  *             fn (\Throwable $e) => throw new \RuntimeException(
- *                 Lang::t('middleware.async_auth_failed', ['why' => $e->getMessage()]),
+ *                 Lang::t('middleware.async_auth_failed', ['why' => 'ldap']),
  *                 0,
  *                 $e
  *             )
@@ -53,7 +53,12 @@ use SugarCraft\SshServer\Session;
  * The failure message goes through {@see \SugarCraft\SshServer\Lang}
  * rather than a concatenated English literal: an ssh server answers
  * peers in whatever locale the operator selected, and middleware is
- * part of those answers.
+ * part of those answers. The `{why}` slot carries a fixed category
+ * string, not `$e->getMessage()`: a middleware rejection surfaces on
+ * the ForceCommand channel, and arbitrary internal exception text —
+ * paths, backend details — must not ride out to the connecting peer.
+ * The detail stays in the chained previous exception, where the entry
+ * script's operator (not the client) reads it.
  *
  * The base class declares no constructor, so a subclass constructor does
  * not call `parent::__construct()` — there is nothing to call.
