@@ -611,6 +611,27 @@ final class SessionHost
         ));
     }
 
+    /**
+     * The offset of the queued entry carrying $id in the RAW queue list — the
+     * index space {@see removeQueued()} consumes, never the position in
+     * {@see queueIds()}. A coalesced announcement holds no id, so it is absent
+     * from that filtered list and every entry behind it sits one place lower
+     * there than here: pairing an id to the filtered offset hands removeQueued
+     * the index of somebody else's prompt (ccweb-parity-002).
+     *
+     * @return int|null the raw offset, or null when no queued entry carries $id
+     */
+    public function queueIndexOf(string $id): ?int
+    {
+        foreach ($this->queue as $index => $entry) {
+            if ($entry->queueId === $id) {
+                return $index;
+            }
+        }
+
+        return null;
+    }
+
     /** Whether a turn (or a submission parked behind off-thread work) holds this session. */
     public function isBusy(): bool
     {

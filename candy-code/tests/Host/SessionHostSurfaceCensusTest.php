@@ -74,7 +74,11 @@ final class SessionHostSurfaceCensusTest extends TestCase
      * same way: `queueIds` (the live queue ids a follower pairs its
      * `turn.queued` frames with), and the admission helpers `admitToQueue` and
      * `announceSteer` that mint the id and issue the frame, taking the
-     * SessionHost golden to 109 methods and 43 public signatures.
+     * SessionHost golden to 109 methods and 43 public signatures. ccweb-parity-002
+     * round 1 added `queueIndexOf` the same way (the RAW-offset half of that id
+     * pairing: the index `removeQueued()` consumes, which the null-filtered
+     * `queueIds()` list is not), taking it to 110 methods and 44 public
+     * signatures.
      *
      * A split that COPIES instead of MOVES cannot hide: PHP lets a class
      * method shadow a same-named trait method silently, so the body count
@@ -229,7 +233,7 @@ final class SessionHostSurfaceCensusTest extends TestCase
             "CONSTANTS 2\n",
             "  private CONTEXT_CHANGING_COMMANDS = [\"rules\",\"memory\",\"init\"]\n",
             "  private RESOLUTIONS_KEPT = 64\n",
-            "METHODS 109\n",
+            "METHODS 110\n",
             "  private __construct(string \$sessionId, SugarCraft\\Code\\Host\\WorkspaceContext \$workspace, SugarCraft\\Code\\Host\\TranscriptStore \$transcripts, ?SugarCraft\\Code\\Session\\SessionLock \$lease, array \$history, ?SugarCraft\\Code\\Context\\CompactorConfig \$compactorConfig, ?array \$customCommands, ?Closure \$mcpProvider, bool \$ephemeral = false, ?string \$ephemeralName = null) hidden\n",
             "  private admit(string \$text, SugarCraft\\Code\\Host\\SubmitOptions \$options): SugarCraft\\Code\\Host\\TurnTicket hidden\n",
             "  private admitExpanded(string \$typed, ?string \$expanded, ?SugarCraft\\Code\\Commands\\CommandSpec \$spec = null): SugarCraft\\Code\\Host\\TurnTicket hidden\n",
@@ -306,6 +310,7 @@ final class SessionHostSurfaceCensusTest extends TestCase
             "  public pump(): int public\n",
             "  private pumpRuntimeNotices(): void hidden\n",
             "  public queueIds(): array public\n",
+            "  public queueIndexOf(string \$id): ?int public\n",
             "  public queued(): array public\n",
             "  public registerClientTools(string \$clientKey, array \$specs): string public\n",
             "  public release(): void public\n",
@@ -339,7 +344,7 @@ final class SessionHostSurfaceCensusTest extends TestCase
             "  private typedCompact(string \$text): void hidden\n",
             "  private usageRecordSink(): ?Closure hidden\n",
             "  public workspace(): SugarCraft\\Code\\Host\\WorkspaceContext public\n",
-            "PUBLIC_SIGNATURES 43\n",
+            "PUBLIC_SIGNATURES 44\n",
             "  announce(SugarCraft\\Code\\Host\\SessionEvent \$event): ?SugarCraft\\Code\\Host\\SessionEvent\n",
             "  answer(string \$askId, SugarCraft\\Code\\Permissions\\PermissionReply \$reply, ?string \$note = null, ?string \$scope = null): ?SugarCraft\\Code\\Events\\PermissionResolved\n",
             "  appendNotice(string \$text): void\n",
@@ -366,6 +371,7 @@ final class SessionHostSurfaceCensusTest extends TestCase
             "  primaryAgentOverride(): ?string\n",
             "  pump(): int\n",
             "  queueIds(): array\n",
+            "  queueIndexOf(string \$id): ?int\n",
             "  queued(): array\n",
             "  registerClientTools(string \$clientKey, array \$specs): string\n",
             "  release(): void\n",

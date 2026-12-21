@@ -391,12 +391,18 @@ final class SessionFeed
             return false;
         }
         // Paired by id: the host's queue is the only thing that can say WHICH
-        // of two identical prompts this entry is, and its index is where that
-        // one sits.
-        $at = \array_search($queueId, $this->host->queueIds(), true);
-        if ($at !== false) {
-            $this->host->removeQueued((int) $at);
+        // of two identical prompts this entry is, and the raw offset of that
+        // id's own entry is where removeQueued reaches it. Never an offset
+        // into queueIds(): that list drops the coalesced announcements, so its
+        // index points at a different entry whenever one of those waits ahead
+        // (ccweb-parity-002).
+        $at = $this->host->queueIndexOf($queueId);
+        if ($at === null) {
+            // Nothing in the host's queue is this id: say so and touch nothing,
+            // rather than answer `dequeued: true` for a prompt still waiting.
+            return false;
         }
+        $this->host->removeQueued($at);
         $this->reconcileQueue('removed');
 
         return true;

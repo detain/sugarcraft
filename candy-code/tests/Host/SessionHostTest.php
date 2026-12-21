@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace SugarCraft\Code\Tests\Host;
 
 use PHPUnit\Framework\TestCase;
+use React\EventLoop\StreamSelectLoop;
 use React\Promise\Deferred;
 use React\Promise\PromiseInterface;
 use SugarCraft\Code\Backend;
@@ -36,6 +37,7 @@ use SugarCraft\Code\Host\TurnTicket;
 use SugarCraft\Code\Host\WorkspaceContext;
 use SugarCraft\Code\Message;
 use SugarCraft\Code\Permissions\SessionPermissionMemo;
+use SugarCraft\Code\Protocol\SessionFeed;
 use SugarCraft\Code\Role;
 use SugarCraft\Code\Session\EnhancedSessionStore;
 use SugarCraft\Code\Tests\Support\HomeSandboxTrait;
@@ -217,6 +219,68 @@ final class SessionHostTest extends TestCase
             $heard[SessionEvent::TURN_QUEUED] ?? [],
             'the held follow-up rides the same announce every queued prompt rides',
         );
+        $detach();
+    }
+
+    /**
+     * ccweb-parity-002, round 1: a coalesced background report carries no queue
+     * id, so it is missing from `queueIds()` while still holding its place in
+     * the host's queue. The spend cap tripping at the settle is what leaves it
+     * there — `releaseQueue()` folds the two waiting reports into ONE entry and
+     * then stops — so the normal prompt behind it sits at raw offset 1 while the
+     * filtered list calls it 0. Dequeueing that id must take out the entry the
+     * id names: the merged report survives, and the `turn.dequeued` frame is the
+     * prompt that left.
+     */
+    public function testDequeueingAnIdBehindACoalescedAnnouncementTakesThatEntry(): void
+    {
+        $backend = self::scripted();
+        $host = SessionHost::new('s', WorkspaceContext::new(sessionStore: $this->store, backend: $backend, maxCostUsd: 0.01));
+        // The feed's own loop: the completion tick below is drained here, so
+        // nothing this test arms is left standing on the shared one.
+        $loop = new StreamSelectLoop();
+        $feed = SessionFeed::attach($host, $loop);
+        $gone = [];
+        $detach = $host->onEvent(static function (SessionEvent $event) use (&$gone): void {
+            if ($event->type === SessionEvent::TURN_DEQUEUED) {
+                $gone[] = $event->data;
+            }
+        });
+
+        $host->submit('the turn in flight');
+        $reportA = self::backgroundReport('bg1', 'audit the queue');
+        $reportB = self::backgroundReport('bg2', 'audit the docs');
+        $first = $host->submit($reportA, SubmitOptions::new()->withResolveMentions(false));
+        $second = $host->submit($reportB, SubmitOptions::new()->withResolveMentions(false));
+        $normal = $host->submit('run the tests', SubmitOptions::new()->withResolveMentions(false));
+        self::assertSame(TurnTicket::QUEUED, $first->admitted);
+        self::assertSame(TurnTicket::QUEUED, $second->admitted);
+        self::assertSame(TurnTicket::QUEUED, $normal->admitted);
+
+        // The turn settles billed past the cap, so the release folds the two
+        // reports into one entry and leaves the queue where it stands.
+        $backend->settle(Message::assistant('done')->withUsage(Usage::new(totalTokens: 10, costUsd: 0.05)));
+        // What the server's loop does at a turn's end: the reconcile the
+        // completion scheduled runs, so the fold's two ids retire and the
+        // merged entry is the one still waiting at raw offset 0.
+        $loop->futureTick(static fn () => $loop->stop());
+        $loop->run();
+        $merged = $reportA . "\n\n" . $reportB;
+
+        self::assertSame([$merged, 'run the tests'], $host->queued(), 'the reports left as ONE entry, with the prompt behind it');
+        self::assertSame([$normal->queueId], $host->queueIds(), 'the merged report is nameless, so only the prompt is listed');
+
+        $before = \count($gone);
+        self::assertTrue($feed->dequeue((string) $normal->queueId), 'the id the client holds reaches its own entry');
+
+        self::assertSame([$merged], $host->queued(), 'the merged background report survived; the prompt the id named is the one that left');
+        self::assertSame(
+            [['queueId' => $normal->queueId, 'text' => 'run the tests', 'reason' => 'removed']],
+            \array_slice($gone, $before),
+            'exactly one frame, and it names the prompt that was asked for',
+        );
+
+        $feed->detach();
         $detach();
     }
 
@@ -678,6 +742,15 @@ final class SessionHostTest extends TestCase
     private static function texts(array $rows): array
     {
         return array_map(static fn (Message $m): string => $m->content, $rows);
+    }
+
+    /**
+     * One settled background report, exactly the shape `bg.inject` sends and
+     * the queue's announcement fold recognises ({@see \SugarCraft\Code\Background\BackgroundSession::isAnnouncement()}).
+     */
+    private static function backgroundReport(string $bgId, string $task): string
+    {
+        return "[Background session {$bgId} ('{$task}') completed]\nTask: {$task}\nOutput:\nall clear";
     }
 
     /**
