@@ -122,7 +122,8 @@ scripters:
 | Several files named, any of them unreadable          | refusal of the first offender | stderr | **1**       |
 | `--help` or `-h` (an explicit request)               | usage    | stdout | **0**                   |
 | `--version` (archive stamp, or `dev-master` in source) | version line | stdout | **0**               |
-| Exec mode (`-- cmd [args…]`)                         | report   | stdout | the child's exit status |
+| Exec mode (`-- cmd [args…]`), child exits on its own | report   | stdout | the child's exit status |
+| Exec mode, the deadline ended the child              | report   | stdout | **124**                 |
 | `--` with no command after it                        | usage    | stderr | **1**                   |
 | Exec mode, no pseudo-terminal could be opened        | refusal  | stderr | **1**                   |
 | No source named: no operand *and* stdin is a terminal | usage   | stderr | **1**                   |
@@ -134,7 +135,12 @@ discriminator: usage text names the bare `--`, and a refusal beginning
 `candy-ansi-inspect: cannot start a pseudo-terminal:` names the PTY leg (the
 command never ran, so there is no child status to carry). Minting a distinct
 status for the PTY refusal is an open owner call; the shipped shape is the
-collision above.
+collision above. **124** is the one exec status this tool mints rather than
+inherits: the child a deadline ends dies of SIGTERM or SIGKILL (143 or 137),
+and that signal death is replaced by GNU `timeout(1)`'s code so a scripter
+can tell "the run was cut short here" from a status the command chose. A
+child that exits **124** on its own shares it, and no stderr line separates
+the two — the deadline path writes nothing but the report.
 
 "`-h`/`--help` prints on stdout" is checked before any path is considered, so
 the flag can never be swallowed by the file gate. Only a terminal stdin counts
