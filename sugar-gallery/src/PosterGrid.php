@@ -39,16 +39,14 @@ final class PosterGrid
     private array $items = [];
 
     /**
-     * Process-wide memo of boxed cells: geometry + the cell's CONTENT identity
-     * — the card's own {@see PosterCard::renderMemoKey()} when it has one
-     * (sugar-gallery-047: no per-frame md5 over a full-art block), else a
-     * length+hash guard — → the width/height-normalised block. {@see render()}
-     * re-boxes every visible cell every frame and most frames repeat the
-     * previous frame's cells verbatim (every unloaded cell is the *same*
-     * skeleton), so caching {@see box()}'s per-line {@see Width::string()} work
-     * turns a per-frame cost into a one-time one — and the sentinel sweep
-     * rides the cached block, so a steady frame hashes nothing and sweeps
-     * nothing. Keyed by content so it can never return a stale box; bounded to
+     * Process-wide memo: a cell's geometry plus its content identity (the
+     * card's own {@see PosterCard::renderMemoKey()} when it has one, else a
+     * length+hash guard, sugar-gallery-047) mapped to the
+     * width/height-normalised block. {@see render()} re-boxes every visible
+     * cell every frame, and most frames repeat the previous one verbatim,
+     * so the memo turns {@see box()}'s per-line {@see Width::string()} cost
+     * into a one-time one; the sentinel sweep rides the cached block. It is
+     * keyed by content so a stale box is impossible, and bounded to
      * {@see BOX_CACHE_CAP}, evicting the oldest half when full.
      *
      * @var array<string, string>
@@ -103,7 +101,7 @@ final class PosterGrid
     // ---- geometry ------------------------------------------------------
 
     /**
-     * Effective card width — the CLAMPED value construction promised
+     * Effective card width — the CLAMPED value promised by construction
      * (≥ 4). The clamp was invisible before these accessors existed
      * (sugar-gallery-006): hosts had to re-derive it by hand to size a
      * surrounding frame.
@@ -233,7 +231,12 @@ final class PosterGrid
         return $clone;
     }
 
-    /** Set (or replace) a single card by absolute index — e.g. an async poster arriving. */
+    /**
+     * Set (or replace) a single card by absolute index — e.g. an async
+     * poster arriving. Accumulate a page of responses and splice it once:
+     * for bulk arrival use `withItems`/splicing — each call copies the COW table.
+     * 500 arrivals cost ~66× the batched splice.
+     */
     public function withItem(int $index, PosterCard $card): self
     {
         if ($index < 0) {
@@ -776,19 +779,6 @@ final class PosterGrid
     }
 
     /**
-     * Normalise a card render to exactly cardWidth × cellHeight *visual* cells:
-     * clip/pad the line count to cellHeight and every line (ANSI-aware) to
-     * cardWidth, so an over- or under-sized poster can never inflate its column
-     * and break grid alignment.
-     *
-     * The forged-sentinel sweep rides the cached block: it runs here, before
-     * fitting, so width accounting sees the bytes the frame will emit. The
-     * optional {@see PosterCard::renderMemoKey()} content key lets a card-name
-     * its exact render instead of paying a second full-art md5 every frame
-     * (sugar-gallery-047); without one, the length+hash guard below still keys
-     * the memo — same bytes, same key.
-     */
-    /**
      * Full memo key of a boxed cell: the content identity (a card's
      * {@see PosterCard::renderMemoKey()}, a failed card's
      * {@see failedCellKey()}, a skeleton's or blank's dimension-only key,
@@ -819,6 +809,19 @@ final class PosterGrid
         return self::$boxCache[$fullKey] ?? null;
     }
 
+    /**
+     * Normalise a card render to exactly cardWidth × cellHeight *visual* cells:
+     * clip/pad the line count to cellHeight and every line (ANSI-aware) to
+     * cardWidth, so an over- or under-sized poster can never inflate its column
+     * and break grid alignment.
+     *
+     * The forged-sentinel sweep rides the cached block: it runs here, before
+     * fitting, so width accounting sees the bytes the frame will emit. The
+     * optional {@see PosterCard::renderMemoKey()} content key lets a card-name
+     * its exact render instead of paying a second full-art md5 every frame
+     * (sugar-gallery-047); without one, the length+hash guard below still keys
+     * the memo — same bytes, same key.
+     */
     private function box(string $block, ?string $contentKey = null): string
     {
         $key = $this->boxKey($contentKey ?? 'h|' . strlen($block) . '|' . md5($block));
