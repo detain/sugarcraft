@@ -176,8 +176,9 @@ final readonly class LogReader
      * raw-line mode ({@see withLineMode()}) a whitespace-only line is a
      * record and counts, and only an empty line is skipped. A final line
      * without its newline (a write in flight) is returned like any other —
-     * the same answer `tail(1)` gives. A file that does not exist yet has no
-     * records: a log nobody has written to is an answer, not an error.
+     * the same answer `tail(1)` gives, and a fresh {@see follow()} with no
+     * cursor returns these same records. A file that does not exist yet has
+     * no records: a log nobody has written to is an answer, not an error.
      *
      * With {@see withMaxLineBytes()} set, a line longer than the cap comes
      * back as its first bytes; the scan still goes to where that line
@@ -329,11 +330,14 @@ final readonly class LogReader
      * truncated in place and regrown past the cursor before this read is
      * caught by the cursor's fingerprint ({@see LogCursor}).
      *
-     * Only complete lines are read: a final line still missing its newline
-     * is left for the read after it lands, so it is never taken twice or
-     * torn in two. $limit caps the records a resumed read returns, keeping
-     * the newest, so a reader that fell far behind does not hold them all;
-     * null takes every one.
+     * The torn-line rule is tail()'s: a final line still missing its
+     * newline is a record, and the fresh read returns it exactly as tail()
+     * does. The cursor sits just past the last newline, so a resumed read
+     * takes only whole lines: a line that was in flight at the fresh read
+     * is served again, whole, by the read after its newline lands — never
+     * twice whole, never torn in two. $limit caps the records a resumed
+     * read returns, keeping the newest, so a reader that fell far behind
+     * does not hold them all; null takes every one.
      * In the raw-line mode ({@see withLineMode()}) a whitespace-only line
      * is a record and counts toward $n and $limit, and every line keeps the
      * carriage return before its newline.
@@ -361,7 +365,8 @@ final readonly class LogReader
         try {
             $stat = $this->fstat($handle);
             $inode = (int) ($stat['ino'] ?? 0);
-            $end = self::lineEnd($handle, (int) ($stat['size'] ?? 0));
+            $size = (int) ($stat['size'] ?? 0);
+            $end = self::lineEnd($handle, $size);
             $cursor = new LogCursor($end, $inode, self::fingerprint($handle, $end));
 
             // A cursor holds only while the bytes before it are still the
@@ -399,7 +404,11 @@ final readonly class LogReader
                 }
             }
 
-            return new LogChunk($n === 0 ? [] : $this->backwards($handle, $end, $n, $filter), $cursor, true);
+            // One torn-line rule with tail(): read back from the file's
+            // end, so a final line still missing its newline comes back as
+            // tail() returns it. The cursor above sits at the last newline,
+            // so the resume serves that line whole once it lands.
+            return new LogChunk($n === 0 ? [] : $this->backwards($handle, $size, $n, $filter), $cursor, true);
         } finally {
             \fclose($handle);
         }

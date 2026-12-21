@@ -46,7 +46,9 @@ use SugarCraft\Style\Style;
  * one interval, or the lines written while the viewer was paused, all land
  * below the older ones, none skipped. The viewer holds at most
  * {@see withMaxRecords()} records, dropping the oldest first. A line still
- * missing its newline waits for it. A truncated or replaced file starts over
+ * missing its newline waits for it on every resumed read; the first read
+ * answers it as {@see LogReader::tail()} does, torn and all. A truncated or
+ * replaced file starts over
  * from its tail, as does the next read after {@see withReader()},
  * {@see withFilter()} or a failed read.
  *

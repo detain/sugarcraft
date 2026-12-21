@@ -377,18 +377,41 @@ final class LogReaderTest extends TestCase
         $this->assertSame(['ERR e', 'INF f', 'INF g'], self::lines($capped->records), 'the limit keeps the newest');
     }
 
-    public function testFollowLeavesALineMissingItsNewlineForTheNextRead(): void
+    public function testFollowFreshReadReturnsTheTornLineAndTheResumeServesItWhole(): void
     {
+        // [sugar-log-035] The one torn-line rule: a fresh read answers
+        // tail()'s records, the in-flight final line included; the cursor
+        // sits at the last newline, so the whole line lands on resume.
         $path = $this->file('app.log', "INF a\nINF in-fli");
         $reader = LogReader::new($path);
 
         $first = $reader->follow(null, 5);
-        $this->assertSame(['INF a'], self::lines($first->records));
+        $this->assertSame(['INF a', 'INF in-fli'], self::lines($first->records));
         $this->assertNotNull($first->cursor);
         $this->assertSame(6, $first->cursor->offset);
 
         \file_put_contents($path, "ght\n", \FILE_APPEND);
         $this->assertSame(['INF in-flight'], self::lines($reader->follow($first->cursor, 5)->records));
+    }
+
+    public function testColdTailAndFreshFollowReturnTheSameRecordsOnATornFinalLine(): void
+    {
+        // [sugar-log-035] Cross-reader pin: on a file ending mid-line, a
+        // cold tail(n) and a fresh follow() from zero answer the SAME
+        // records — the torn final fragment is a record for both readers,
+        // in both line modes.
+        $path = $this->file('agree.log', "INF a\nINF b\nINF in-fli");
+
+        foreach ([LineMode::Trimmed, LineMode::Raw] as $mode) {
+            $reader = LogReader::new($path)->withLineMode($mode);
+
+            $this->assertSame(['INF a', 'INF b', 'INF in-fli'], self::lines($reader->tail(5)));
+            $this->assertSame(
+                self::lines($reader->tail(5)),
+                self::lines($reader->follow(null, 5)->records),
+                'cold tail and fresh follow agree on the in-flight line',
+            );
+        }
     }
 
     public function testFollowStartsOverWhenTheFileIsTruncatedOrReplaced(): void
@@ -598,7 +621,7 @@ final class LogReaderTest extends TestCase
         $this->assertSame(["INF a\r", 'INF in-fli'], self::lines($reader->tail(5)), 'tail returns a line in flight');
 
         $first = $reader->follow(null, 5);
-        $this->assertSame(["INF a\r"], self::lines($first->records), 'follow leaves it for the next read');
+        $this->assertSame(["INF a\r", 'INF in-fli'], self::lines($first->records), "the fresh read answers tail()'s torn line");
         $this->assertSame(7, $first->cursor?->offset);
         \file_put_contents($path, "ght\r\n", \FILE_APPEND);
         $this->assertSame(["INF in-flight\r"], self::lines($reader->follow($first->cursor, 5)->records));

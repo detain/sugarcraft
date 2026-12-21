@@ -315,17 +315,25 @@ final class LogViewerTest extends TestCase
         self::assertSame(['d', 'e'], self::messages($next->withMaxRecords(2)->records), 'lowering the cap trims what is held');
     }
 
-    public function testALineStillMissingItsNewlineWaitsForIt(): void
+    public function testATornLineShowsOnTheFirstReadAndWholeOnceItLands(): void
     {
+        // [sugar-log-035] One torn-line rule: the viewer's first read is a
+        // fresh follow(), which answers tail()'s records — the in-flight
+        // line torn and all. Resumed reads take only whole lines, so once
+        // the newline lands the whole line shows too.
         $path = $this->file('app.log', self::json('INFO', 'one') . '{"level":"INFO","msg":"tw');
         [$viewer, $tick] = self::started(LogViewer::new(LogReader::new($path, LogFormat::Json)));
         self::assertInstanceOf(\Closure::class, $tick);
-        self::assertSame(['one'], self::messages($viewer->records));
+        self::assertSame(['one', '{"level":"INFO","msg":"tw'], self::messages($viewer->records));
 
         \file_put_contents($path, 'o"}' . "\n", \FILE_APPEND);
         [$next] = $viewer->update(self::chainRead($viewer, $tick));
 
-        self::assertSame(['one', 'two'], self::messages($next->records), 'the line is taken once, whole');
+        self::assertSame(
+            ['one', '{"level":"INFO","msg":"tw', 'two'],
+            self::messages($next->records),
+            'the whole line lands once its newline does',
+        );
     }
 
     public function testARefreshBesideATickNeverAppendsALineTwice(): void
