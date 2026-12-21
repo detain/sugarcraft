@@ -18,7 +18,7 @@ use SugarCraft\Diff\Line;
  * (numbering by `newNumber`) and needs no other model. Context rows pair the
  * identical row with itself: the same immutable Line instance on both sides.
  *
- * Pure data by construction: no widths, no truncation, no colour. The row
+ * Pure data by construction: no widths, no truncation, no color. The row
  * pairing rule produced here is what the candy-code TUI split-diff renderer
  * consumes; the candy-code-web DiffView pairs rows in its own separate
  * TypeScript code, so the two surfaces agree by convention, not by one

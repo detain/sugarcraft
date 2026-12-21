@@ -33,7 +33,7 @@ namespace SugarCraft\Diff;
  * {@see self::withNoNewlineAnnotation()} for the GNU pair rendering that makes
  * such a change visible and applicable.
  *
- * Mirrors the hardcoded behaviour of
+ * Mirrors the hardcoded behavior of
  * candy-code/src/Tools/Concerns/BuildsUnifiedDiff.php
  * (`CONTEXT_LINES = 3`, `MAX_LCS_CELLS = 250_000`, exact `===` line
  * comparison, annotation-free output) widened from constants into options.

@@ -61,7 +61,7 @@ final class EditMatcher
         self::STAGE_LINE_TRIMMED => 'with each line\'s leading and trailing whitespace ignored',
         self::STAGE_WHITESPACE => 'with runs of spaces and tabs treated as one',
         self::STAGE_BLOCK_ANCHOR => 'by its first and last lines',
-        self::STAGE_UNICODE => 'with quotes, dashes and Unicode forms normalised',
+        self::STAGE_UNICODE => 'with quotes, dashes and Unicode forms normalized',
     ];
 
     /** Candidate lines a refusal lists before it says "and N more". */
@@ -91,7 +91,7 @@ final class EditMatcher
      *
      * The door is additive: {@see self::new()}'s six-stage default stays the
      * shipped chain, and this is how a host wires a stage of its own — a
-     * project-specific normalisation, a comment-tolerant pass — without forking
+     * project-specific normalization, a comment-tolerant pass — without forking
      * the matcher. Nothing of the chain's discipline is relaxed for a foreign
      * stage: its candidates go through the same duplicate-span collapse, the
      * same unique-only rule (more than one is the ambiguity refusal, never a
@@ -208,7 +208,7 @@ final class EditMatcher
                 $matched,
                 $candidate->newString,
                 1,
-                $stage->name() . ' match: ' . ($candidate->detail ?? 'old_string matched only after normalisation'),
+                $stage->name() . ' match: ' . ($candidate->detail ?? 'old_string matched only after normalization'),
                 $candidate->offset,
                 bomPresent: $bomPresent,
             );

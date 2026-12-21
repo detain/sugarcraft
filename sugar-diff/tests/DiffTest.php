@@ -437,7 +437,7 @@ final class DiffTest extends TestCase
     /**
      * sugar-diff-029: raw equality short-circuits before the fold — byte-equal
      * rows under the folding options are context rows with verbatim emitted
-     * bytes, exactly as without the options (behavioural equivalence; the fold
+     * bytes, exactly as without the options (behavioral equivalence; the fold
      * is only ever paid on a miss).
      */
     public function testByteEqualRowsMatchIdenticallyUnderEveryFoldOption(): void

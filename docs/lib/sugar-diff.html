@@ -491,7 +491,7 @@ foreach (SideBySideFormat::rows($diff) as $row) {
 </tbody>
 </table>
 <h4 id="api-sugarcraft-diff-edit-linewindows"><code>LineWindows</code> <small>final class</small></h4>
-<p>The window search the line-based stages share: every run of file lines that equals <code>old_string</code>&#039;s lines once both sides pass through the same per-line normaliser, as whole-line spans with <code>new_string</code> placed by IndentShift.</p>
+<p>The window search the line-based stages share: every run of file lines that equals <code>old_string</code>&#039;s lines once both sides pass through the same per-line normalizer, as whole-line spans with <code>new_string</code> placed by IndentShift.</p>
 <table class="api-table">
 <thead><tr><th>Method</th><th>Summary</th></tr></thead>
 <tbody>
@@ -517,7 +517,7 @@ foreach (SideBySideFormat::rows($diff) as $row) {
 </tbody>
 </table>
 <h4 id="api-sugarcraft-diff-edit-unicodenormalisedmatcher"><code>UnicodeNormalisedMatcher</code> <small>final class</small></h4>
-<p>Stage 6, the last: both sides compared after mapping typographic look-alikes to one spelling — curly quotes to straight ones, en/em dashes and the minus sign to <code>-</code>, non-breaking and other fixed-width spaces to a space, <code>…</code> to <code>...</code> — and then Unicode NFKC compatibility normalisation (full-width forms, ligatures) where the intl extension is present.</p>
+<p>Stage 6, the last: both sides compared after mapping typographic look-alikes to one spelling — curly quotes to straight ones, en/em dashes and the minus sign to <code>-</code>, non-breaking and other fixed-width spaces to a space, <code>…</code> to <code>...</code> — and then Unicode NFKC compatibility normalization (full-width forms, ligatures) where the intl extension is present.</p>
 <table class="api-table">
 <thead><tr><th>Method</th><th>Summary</th></tr></thead>
 <tbody>

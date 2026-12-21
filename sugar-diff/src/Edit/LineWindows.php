@@ -7,7 +7,7 @@ namespace SugarCraft\Diff\Edit;
 /**
  * The window search the line-based stages share: every run of file lines that
  * equals `old_string`'s lines once both sides pass through the same per-line
- * normaliser, as whole-line spans with `new_string` placed by
+ * normalizer, as whole-line spans with `new_string` placed by
  * {@see IndentShift}.
  */
 final class LineWindows

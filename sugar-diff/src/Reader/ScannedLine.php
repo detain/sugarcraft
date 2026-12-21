@@ -22,7 +22,7 @@ use InvalidArgumentException;
  * with `FileHeader`) throws rather than storing two answers to one question
  * — a desynced row is unconstructible.
  *
- * The view half (fixed-width gutter prefixes, colour) deliberately stays
+ * The view half (fixed-width gutter prefixes, color) deliberately stays
  * downstream; this is only the region model.
  *
  * The `$kind` default exists for hand-built fixtures; the scanner always

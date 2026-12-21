@@ -49,7 +49,7 @@ use SugarCraft\Diff\Reader\UnifiedScan;
  * vanished or doubled — the shape the candy-code split renderer hand-rolls
  * today (its collapse onto this door is OUT-OF-GROUP here).
  *
- * Pure data: the caller owns widths, truncation and colour (see
+ * Pure data: the caller owns widths, truncation and color (see
  * {@see SideBySideRow}). The candy-code TUI split-diff renderer consumes this
  * pairing directly; the candy-code-web split DiffView pairs rows in its own
  * separate TypeScript code, so the two surfaces ALIGN BY CONVENTION, not by

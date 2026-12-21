@@ -228,7 +228,7 @@ final class UnifiedFormatTest extends TestCase
 
     public function testWriteWithLabelsShipsCallerLabelsVerbatim(): void
     {
-        // sugar-diff-003: custom labels are honoured AS GIVEN — no forced
+        // sugar-diff-003: custom labels are honored AS GIVEN — no forced
         // a//b/, no /dev/null substitution — while the default path keeps
         // prefixing exactly as before.
         $diff = Diff::compute("a\n", "b\n");

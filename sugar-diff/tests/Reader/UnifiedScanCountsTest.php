@@ -11,7 +11,7 @@ use SugarCraft\Diff\Reader\UnifiedScan;
 /**
  * The declared-count half of the walk (the blind-walk fix): hunks end at
  * their `,b`/`,d` budgets, corruption closes a hunk instead of numbering
- * through it, plain GNU (non-git) file headers are recognised, and every
+ * through it, plain GNU (non-git) file headers are recognized, and every
  * row carries its ScanRowKind.
  */
 final class UnifiedScanCountsTest extends TestCase

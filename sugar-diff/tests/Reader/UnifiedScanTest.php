@@ -120,7 +120,7 @@ final class UnifiedScanTest extends TestCase
 
     public function testAnOversizedHunkHeaderStopsThePreviousHunksNumbering(): void
     {
-        // The header is still RECOGNISED even when unnumberable, so a
+        // The header is still RECOGNIZED even when unnumberable, so a
         // previous hunk's counters cannot bleed through the rows below it.
         $numbers = $this->numbers([
             '@@ -1,2 +1,2 @@',
@@ -193,10 +193,10 @@ final class UnifiedScanTest extends TestCase
 
     public function testGitExtendedHeaderLinesAreNotFileHeaders(): void
     {
-        // The M1 behaviour half: rename/mode/CIM extended rows carry none of
-        // the recognised header prefixes, so they read as unnumbered
+        // The M1 behavior half: rename/mode/CIM extended rows carry none of
+        // the recognized header prefixes, so they read as unnumbered
         // out-of-hunk prose — only git's `index <sha>..` line starts with a
-        // recognised prefix and counts.
+        // recognized prefix and counts.
         $rows = [
             'diff --git a/legacy.txt b/newname.txt',
             'similarity index 90%',
@@ -459,7 +459,7 @@ final class UnifiedScanTest extends TestCase
      * a re-derived guess — pinned by set-equality against the full state
      * machine for every hunk header the GNU parity fixture carries, using
      * the same synthetic `+ probe` / `- probe` trick candy-code's
-     * DiffGutter currently plays. A header is only recognised, never
+     * DiffGutter currently plays. A header is only recognized, never
      * numbered, past MAX_LINE_NUMBER_DIGITS, so oversized and
      * leading-zero synthetic shapes join the corpus to keep both verdicts
      * exercised (an all-true pin would pass a constant-true predicate).

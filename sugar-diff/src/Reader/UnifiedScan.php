@@ -19,7 +19,7 @@ use SugarCraft\Diff\BoundaryGuard;
  *
  * Counters come from each `@@ -a,b +c,d @@` header and advance the way
  * `diff -u` counts: context advances both sides, `-` advances old, `+`
- * advances new. The DECLARED counts are honoured, not just the starts: a
+ * advances new. The DECLARED counts are honored, not just the starts: a
  * hunk closes when its `b`/`d` budgets run out, and a row that would
  * consume an exhausted side ends the hunk and is reported outside it
  * (fail-closed — guessing where the text resynchronised would renumber
@@ -31,7 +31,7 @@ use SugarCraft\Diff\BoundaryGuard;
  * A row before the first hunk header — and any file header, which is how a
  * second file starts inside a multi-file diff — resets the walk, otherwise
  * the leading `-`/`+` of a header would count as an edit and desynchronise
- * everything below it. File headers recognised: `diff ` (git's
+ * everything below it. File headers recognized: `diff ` (git's
  * `diff --git ` and recursive GNU `diff -ru ` output — a plain single-pair
  * `diff -u` prints no such line, so those files are keyed off the `--- `/
  * `+++ ` pair), `index `, and out-of-hunk `--- `/`+++ `.
@@ -49,7 +49,7 @@ use SugarCraft\Diff\BoundaryGuard;
  * the row is reported outside it, rather than being silently numbered as
  * context.
  *
- * A hunk claiming to start past {@see MAX_LINE_NUMBER_DIGITS} is recognised
+ * A hunk claiming to start past {@see MAX_LINE_NUMBER_DIGITS} is recognized
  * but left unnumbered. The cap is deliberately conservative: on 64-bit PHP a
  * 10-to-18-digit literal casts exactly and `(int)` only saturates to
  * PHP_INT_MAX at 19 digits — and a saturated counter then promotes to float
@@ -88,7 +88,7 @@ final class UnifiedScan
     /**
      * The one `@@ -a,b +c,d @@` hunk-header pattern the walk matches — and
      * the single source behind {@see self::isHunkHeader()}, so a consumer
-     * can recognise the boundary the walk recognises without owning a
+     * can recognize the boundary the walk recognizes without owning a
      * second, drift-prone copy of the regex. Since sugar-diff-020 the
      * claim is total inside this package: `Patch`'s byte-duplicate copy
      * was deleted and its parse loop gates through
@@ -260,7 +260,7 @@ final class UnifiedScan
                 && preg_match(self::HUNK_HEADER_PATTERN, $line, $m) === 1
             ) {
                 // Matched with an unbounded \d+ on purpose: the header has to
-                // be RECOGNISED even when its numbers are absurd, or the rows
+                // be RECOGNIZED even when its numbers are absurd, or the rows
                 // after it get counted as context. Only the numbering opts
                 // out. See MAX_LINE_NUMBER_DIGITS.
                 $numberable = self::numberable($m[1]) && self::numberable($m[3]);

@@ -8,17 +8,17 @@ namespace SugarCraft\Diff\Edit;
  * Stage 6, the last: both sides compared after mapping typographic look-alikes
  * to one spelling — curly quotes to straight ones, en/em dashes and the minus
  * sign to `-`, non-breaking and other fixed-width spaces to a space, `…` to
- * `...` — and then Unicode NFKC compatibility normalisation (full-width forms,
+ * `...` — and then Unicode NFKC compatibility normalization (full-width forms,
  * ligatures) where the intl extension is present.
  *
  * It exists because a model routinely reads `“quoted”` and writes `"quoted"`
  * (or the reverse) and then misses on bytes it cannot see. The map is applied
- * one code point at a time so every normalised byte still knows which original
+ * one code point at a time so every normalized byte still knows which original
  * bytes it came from: the replaced span is always the FILE's own text, and a
  * match that would start or end inside one expanded character is not a match.
  * `new_string` is applied as written.
  *
- * Skipped outright when both sides are ASCII: normalisation cannot change
+ * Skipped outright when both sides are ASCII: normalization cannot change
  * either, so there is nothing new to find.
  */
 final class UnicodeNormalisedMatcher implements MatchStage
@@ -67,7 +67,7 @@ final class UnicodeNormalisedMatcher implements MatchStage
                 $from,
                 $to - $from,
                 $new,
-                'old_string matched after normalising quotes, dashes, spaces and Unicode compatibility forms; '
+                'old_string matched after normalizing quotes, dashes, spaces and Unicode compatibility forms; '
                 . 'new_string was applied as written',
             );
             $offset = $at + strlen($needle);
@@ -77,7 +77,7 @@ final class UnicodeNormalisedMatcher implements MatchStage
     }
 
     /**
-     * $text normalised, plus the segments that map it back: ASCII runs pass
+     * $text normalized, plus the segments that map it back: ASCII runs pass
      * through as one identity segment each, and every non-ASCII code point is
      * its own segment covering the bytes it expanded to. Memory is per
      * non-ASCII code point, not per byte, so a 1 MiB mostly-ASCII file costs a
@@ -123,7 +123,7 @@ final class UnicodeNormalisedMatcher implements MatchStage
     }
 
     /**
-     * The original byte offset for normalised offset $at, as the START
+     * The original byte offset for normalized offset $at, as the START
      * ($isStart) or the END of a match; null when $at falls inside one
      * expanded code point (the match would split a character the file holds).
      *

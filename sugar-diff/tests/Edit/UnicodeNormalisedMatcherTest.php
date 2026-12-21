@@ -23,7 +23,7 @@ final class UnicodeNormalisedMatcherTest extends TestCase
         self::assertCount(1, $found);
         self::assertSame("say \u{201C}hi\u{201D} it\u{2019}s fine", $found[0]->matchedIn($content));
         self::assertSame('say "bye"', $found[0]->newString);
-        self::assertStringContainsString('normalising quotes, dashes, spaces', (string) $found[0]->detail);
+        self::assertStringContainsString('normalizing quotes, dashes, spaces', (string) $found[0]->detail);
     }
 
     public function testStraightQuotesInFileMatchCurlyInOldString(): void

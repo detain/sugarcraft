@@ -11,7 +11,7 @@ use SugarCraft\Diff\DiffOptions;
 use SugarCraft\Diff\Myers;
 
 /**
- * Behaviour family for {@see \SugarCraft\Diff\Myers}, selected through
+ * Behavior family for {@see \SugarCraft\Diff\Myers}, selected through
  * {@see DiffOptions::withAlgorithm()}: the two engines must agree byte for
  * byte wherever the bounded default does not degrade, a moved block must
  * stay a move, and the Myers path must produce a minimal script exactly

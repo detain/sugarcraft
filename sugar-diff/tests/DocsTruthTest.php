@@ -32,7 +32,7 @@ final class DocsTruthTest extends TestCase
     /** The overclaim the docs-fix era deleted (only the scan half unifies; the gutter view stays app-side). */
     private const FALSE_SHARED_CLAIM = 'shares one faithful implementation';
 
-    /** M1: the Fidelity bullet's generalisation the scanner does not honour. */
+    /** M1: the Fidelity bullet's generalisation the scanner does not honor. */
     private const FALSE_EXTENDED_HEADER_CLAIM = 'extended header lines scan as file headers';
 
     /** sugar-diff-026: live git quotes the WHOLE label — prefix included. */
@@ -51,7 +51,7 @@ final class DocsTruthTest extends TestCase
      * the repo-root docs/_data body — which only exists in a monorepo
      * checkout. In a standalone split-repo clone the arms run README-only
      * instead of going red on a missing-file warning (sugar-diff-012); the
-     * monorepo keeps its fail-loud drift behaviour.
+     * monorepo keeps its fail-loud drift behavior.
      *
      * @return non-empty-list<string>
      */
@@ -108,7 +108,7 @@ final class DocsTruthTest extends TestCase
 
     public function test_the_readme_states_the_true_extended_header_rule(): void
     {
-        // The scanner recognises `diff `, `index ` and out-of-hunk `--- `/
+        // The scanner recognizes `diff `, `index ` and out-of-hunk `--- `/
         // `+++ ` only; `similarity index`/`rename from`/`old mode` rows carry
         // none of those prefixes, so the old blanket claim was false and the
         // corrected rule must stay on one physical line (the wrap-sensitive
