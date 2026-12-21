@@ -493,10 +493,12 @@ unguarded by design.
 
 ## Localization
 
-`lang/` ships sixteen locales. Every user-facing constraint message goes
-through `Lang::t()`: chart dimension and non-finite value refusals are
-localized, while developer-fault throws (reserved dataset name, unknown
-`MarkLine` style, bad resolver return type) stay bare English by design.
+`lang/` ships sixteen locales, and the catalog carries the constraint
+messages this library raises at its own API doors: chart dimensions,
+non-finite values, point and row shapes, resolver return types, and the
+`MarkLine`, `Range`, OHLC and `Aggregation` input guards. Their English
+wording stays byte-stable under the default locale, so a message pin keeps
+holding while a German host reads the translated sentence.
 Rendered chrome is catalog text too — the `Waterfall` title and its label
 column header, the `Funnel` title and the `HeatMapChart` scale ends read
 from `chart.waterfall.title`, `chart.waterfall.label_header`,
@@ -505,6 +507,17 @@ German host gets `Wasserdiagramm` without configuring anything.
 `Waterfall::withTitle()` and `Funnel::withTitle()` override the caption
 (both sweep it through the `UntrustedText` boundary first, and a fresh
 `Funnel` draws no title row until one is asked for).
+The bare-English refusals that remain are declared, not accidental:
+`tests/ThrowI18nTest.php` scans every `throw new` under `src/` and reddens a raw
+English message outside its adjudicated roster — the numeric-domain belts
+(`Graph::niceNumbers`, `NiceScale::ceiling`), the refusals raised inside a
+class's own private helpers (the reserved `_primary` dataset name, a treemap
+item missing its label), the signature contracts naming code vocabulary
+(`MarkLine` list elements, a ring-buffer size), and the `src/Plot/` chart
+family absorbed from sugar-dashboard, whose routing is a sixteen-locale mint
+that has to move that library's twin copy in the same pass. `src/Lang.php`
+records each family's reason; a new refusal either goes through the catalog
+or joins the roster with one.
 `tests/LangTest.php` pins locale key parity against `lang/en.php`, so a
 new message must be added to every locale to land.
 
