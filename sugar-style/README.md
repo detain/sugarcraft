@@ -291,8 +291,11 @@ echo Tree::new()
   (`withAdaptiveForeground` / `withAdaptiveBackground` /
   `withCompleteForeground` / `withCompleteBackground`) take an
   `AdaptiveColor`/`CompleteColor` object — the `with*` prefix marks them as
-  VO-carrying builders beside their bare positional twins — measured
-  2026-11: 77 fluent setters, 4 `with*()` methods, 34 getters (`get*` /
+  VO-carrying builders beside their bare positional twins. A fifth
+  `with*()` joined in 2026-12 (st-S08): `withAdaptiveFrom(Renderer)`
+  stores nothing — it collapses the stored adaptive pairs through the
+  renderer's ambient authority. Measured
+  2026-12: 78 fluent setters, 5 `with*()` methods, 34 getters (`get*` /
   `is*`), 31 `unset*()`. Re-derive with reflection over non-static public
   methods (return-`self` = setter; `get*`/`is*` = getter; `unset*` =
   unsetter). Every fluent setter routes through the
@@ -468,8 +471,10 @@ per-segment colour) are normally used one at a time.
 triple is collapsed automatically against the style's own
 `ColorProfile`, but the light-vs-dark `AdaptiveColor` pair needs an
 ambient answer only the caller has: `resolveAdaptive(bool $isDark)`
-picks light-vs-dark by the bool you pass, and rendering without it
-throws `LogicException` (upstream lipgloss resolves lazily inside
+picks light-vs-dark by the bool you pass — or `withAdaptiveFrom($renderer)`
+sources that same answer from a `Renderer` already in hand (it wires
+`Renderer::resolveAdaptive()`, never a duplicated pick) — and rendering
+without either throws `LogicException` (upstream lipgloss resolves lazily inside
 `Render()`; this lib keeps the ritual explicit). A concrete
 `foreground()` set up front is not overwritten by the collapse.
 

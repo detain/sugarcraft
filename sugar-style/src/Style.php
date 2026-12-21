@@ -399,6 +399,13 @@ final class Style
         );
     }
 
+    /**
+     * Store a background pair for {@see resolveAdaptive()} to collapse —
+     * the background twin of {@see foregroundAdaptive()}: same per-operand
+     * coercion through the {@see bg()} door, same fail-fast contract while
+     * the pair is uncollapsed. Assign a pre-built pair through
+     * {@see withAdaptiveBackground()} instead.
+     */
     public function backgroundAdaptive(Color|string $light, Color|string $dark): self
     {
         return $this->with(
@@ -463,6 +470,47 @@ final class Style
     }
 
     /**
+     * Collapse the adaptive fg/bg slots using a {@see Renderer}'s ambient
+     * authority — the ergonomic door for callers already holding one:
+     * each populated pair is picked through {@see Renderer::resolveAdaptive()}
+     * (the same `hasDarkBackground` its {@see Renderer::lightDark()} closure
+     * binds), so the light-vs-dark answer comes from the renderer and the
+     * pick is never duplicated here. Explicit concrete slots still win and
+     * a style with nothing to collapse is returned unchanged — identical
+     * semantics to `resolveAdaptive($r->hasDarkBackground)`, pinned by
+     * `StyleAdaptiveTest`.
+     *
+     * Distinguish the twins by direction: {@see withAdaptiveForeground()}
+     * and {@see withAdaptiveBackground()} STORE a pair into the slot (the
+     * value-object arms of the positional {@see foregroundAdaptive()} /
+     * {@see backgroundAdaptive()} setters), while this wither CONSUMES the
+     * stored pairs and materialises them into the concrete slots.
+     */
+    public function withAdaptiveFrom(Renderer $r): self
+    {
+        $hasFg = isset($this->propsSet['fg']);
+        $hasBg = isset($this->propsSet['bg']);
+        $pickFg = $this->fgAdaptive !== null && !$hasFg;
+        $pickBg = $this->bgAdaptive !== null && !$hasBg;
+        // ST-35 single-mutate fold, with the pick wired through the
+        // renderer's ambient authority instead of a caller-supplied bool.
+        if ($pickFg && $pickBg) {
+            return $this->with(
+                fg: $r->resolveAdaptive($this->fgAdaptive), fgSet: true,
+                bg: $r->resolveAdaptive($this->bgAdaptive), bgSet: true,
+                propsAdded: ['fg', 'bg'],
+            );
+        }
+        if ($pickFg) {
+            return $this->foreground($r->resolveAdaptive($this->fgAdaptive));
+        }
+        if ($pickBg) {
+            return $this->background($r->resolveAdaptive($this->bgAdaptive));
+        }
+        return $this;
+    }
+
+    /**
      * Feed a pre-built {@see CompleteColor} triple into the complete
      * foreground slot — the value-object twin of
      * {@see foregroundComplete()}, byte-identical downstream. Construct
@@ -487,6 +535,13 @@ final class Style
      * Adaptive slots only resolve when the matching concrete slot
      * isn't explicitly set, so an explicit `foreground()` always wins
      * over `foregroundAdaptive()` — same precedence as lipgloss.
+     *
+     * When each collapse door is right: this one when the light-vs-dark
+     * answer is already in hand (a flag you read, a
+     * `BackgroundColorMsg`); {@see withAdaptiveFrom()} when a
+     * {@see Renderer} is in hand instead and you would otherwise re-derive
+     * the bool from it. The complete axis needs neither argument — its
+     * tier rides on the style, so {@see resolveProfile()} is zero-arg.
      */
     public function resolveAdaptive(bool $isDark): self
     {
@@ -521,6 +576,12 @@ final class Style
      * `colorProfile()` change) the pick for inspection — the adaptive
      * axis has no automatic path and must come through
      * {@see resolveAdaptive()}.
+     *
+     * The zero-arg asymmetry against {@see resolveAdaptive()} is the axis,
+     * not an oversight: the complete pick reads the profile off the style
+     * itself, while the adaptive pick needs the ambient light-vs-dark
+     * answer only the caller — or a {@see Renderer} handed to
+     * {@see withAdaptiveFrom()} — can supply.
      */
     public function resolveProfile(): self
     {
@@ -2271,7 +2332,10 @@ final class Style
         // programmer error — refuse loudly (any profile, any
         // destination) instead of silently painting colourless. The
         // complete-tier slots below are self-contained and collapse
-        // themselves. Finding 001.
+        // themselves — the auto-collapse-vs-throw split is deliberate
+        // (Finding 001): the adaptive axis must be collapsed first, via
+        // resolveAdaptive($isDark) or, when a Renderer is in hand,
+        // withAdaptiveFrom($r). Finding 001.
         $unresolved = [];
         if ($this->fgAdaptive !== null && !isset($this->propsSet['fg'])) {
             $unresolved[] = 'foregroundAdaptive';

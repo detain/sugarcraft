@@ -143,11 +143,13 @@ final class DocumentationFidelityTest extends TestCase
             'README with() parameter count drifted from reflection (' . $params . ')',
         );
 
-        // Independent of the prose shape: the only with*() builders are the
-        // four colour-slot value-object setters (2026-11 re-decision of the
-        // original zero-wither census — finding 019). A fifth wither without
+        // Independent of the prose shape: the with*() roster is the four
+        // colour-slot value-object setters (2026-11 re-decision of the
+        // original zero-wither census — finding 019) plus
+        // withAdaptiveFrom(Renderer), the ambient collapse door (2026-12
+        // re-decision, st-S08 / finding 012). A further wither without
         // a README re-decision goes red here.
-        self::assertSame(4, $withers, 'Style gained with*() methods — the README census paragraph must be re-decided');
+        self::assertSame(5, $withers, 'Style gained with*() methods — the README census paragraph must be re-decided');
     }
 
     /**
