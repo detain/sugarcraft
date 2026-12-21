@@ -9,8 +9,10 @@ use SugarCraft\Core\Util\Color;
 /**
  * Interpolates between N colors (1-5) to produce 4 border-side colors
  * for a smooth gradient around the border perimeter (top → right →
- * bottom → left clockwise). Mirrors charmbracelet/lipgloss.BorderGradientBlend
- * (v2).
+ * bottom → left clockwise). Mirrors
+ * charmbracelet/lipgloss.Style.BorderForegroundBlend: upstream takes
+ * exactly 5 colors (c1..c5, research §6C); this door deliberately
+ * accepts 1-5, interpolating any roster down to the four sides.
  */
 final class BorderGradientBlend
 {

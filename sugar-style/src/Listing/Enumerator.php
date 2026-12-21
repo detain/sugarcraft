@@ -9,6 +9,10 @@ namespace SugarCraft\Style\Listing;
  *
  * Each enumerator is `Closure(int $index, int $total): string` returning the
  * marker shown to the left of an item (e.g. "-", "•", "1.", "A.").
+ *
+ * Original — no upstream counterpart: the dossier records no
+ * charmbracelet/lipgloss enumerator roster to mirror (finding
+ * sugar-style-049).
  */
 final class Enumerator
 {
@@ -72,8 +76,8 @@ final class Enumerator
     }
 
     /**
-     * Decimal-dotted: 1. 2. … 9. 10. (alias for arabic, kept for parity
-     * with charmbracelet/lipgloss.Decimal).
+     * Decimal-dotted: 1. 2. … 9. 10. Alias for {@see arabic()}, kept as
+     * a fleet name (see the class note).
      */
     public static function decimal(): \Closure
     {
@@ -83,8 +87,8 @@ final class Enumerator
     /**
      * List-as-tree enumerator — emits the box-drawing branch glyphs
      * `├─` (intermediate) and `└─` (last item) so an `ItemList`
-     * renders as a flat tree without nesting. Mirrors the
-     * charmbracelet/lipgloss list.Tree enumerator.
+     * renders as a flat tree without nesting. Fleet original — no
+     * upstream tree enumerator to cite (see the class note).
      *
      * Use this when you want the tree-style layout but only have a
      * flat list of items (no parent / child structure). For real

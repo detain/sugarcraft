@@ -13,7 +13,9 @@ use SugarCraft\Core\Util\Width as WidthUtil;
  * Layers are immutable value objects — `withX()` / `withY()` /
  * `withZ()` return modified copies rather than mutating in place.
  *
- * Mirrors charmbracelet/lipgloss.Layer — the v2 canvas layer API.
+ * Mirrors the ratatui canvas/layer concept — a positioned drawing
+ * layer. Fleet-original value object; charmbracelet/lipgloss has no
+ * Layer (finding sugar-style-018).
  */
 final class Layer
 {

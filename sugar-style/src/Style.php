@@ -667,8 +667,9 @@ final class Style
      * foreground slot — the value-object twin of
      * {@see foregroundAdaptive()}, byte-identical downstream (same slot,
      * same set-flags). Upstream lipgloss assigns the pair (its
-     * `lightdark.Color` struct) directly to the style field; this
-     * restores that shape after the flattened positional port. The same
+     * `AdaptiveColor {Light, Dark}` struct in package lightdark)
+     * directly to the style field; this restores that shape after the
+     * flattened positional port. The same
      * fail-fast contract applies: render() refuses while the pair is
      * uncollapsed.
      */
@@ -1193,9 +1194,12 @@ final class Style
      * the rendered border fades from one color to the other when
      * traversed clockwise from the top edge.
      *
-     * Mirrors charmbracelet/lipgloss.BorderForegroundBlend(start, end). The
-     * blend
-     * picks four points along the gradient (t=0 / 0.33 / 0.66 / 1.0)
+     * Mirrors charmbracelet/lipgloss.Style.BorderForegroundBlend —
+     * upstream takes exactly 5 colors (c1..c5, research §6C); the
+     * shipped family deliberately widens that to 1-5 (see
+     * {@see \SugarCraft\Style\Border\BorderGradientBlend::fromColors()}).
+     * This two-color endpoint shorthand picks four points along the
+     * gradient (t=0 / 0.33 / 0.66 / 1.0)
      * to seed the four sides — terminals see flat color per side, but
      * the eye reads it as a gradient. Both endpoints accept the same
      * input shape as {@see fg()} — a `Color`, a 3-/6-digit hex string or

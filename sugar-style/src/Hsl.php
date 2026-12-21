@@ -7,9 +7,12 @@ namespace SugarCraft\Style;
 /**
  * Factory for creating Color instances via HSL values.
  *
- * Mirrors the charmbracelet/lipgloss color factory pattern: hue 0-360,
- * saturation 0-100, lightness 0-100 (the conventional CSS-style
- * notation rather than the raw 0-1 fractions that Color::hsl() accepts).
+ * Original — no upstream counterpart: charmbracelet/lipgloss has no
+ * HSL factory (the dossier marks HSL ✗ for lipgloss v2), and the
+ * ecosystem antecedents are ratatui's palette feature and Rich's HSL
+ * colors (dossier §2). The notation here is the conventional CSS-style
+ * one: hue 0-360, saturation 0-100, lightness 0-100 — not the raw 0-1
+ * fractions that Color::hsl() accepts.
  *
  * Scale honesty (finding 055): a component WITHOUT a `%` suffix is still
  * read on the 0-100 percent scale — `Hsl::parse('hsl(120, 0.5, 0.5)')`

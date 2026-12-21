@@ -380,7 +380,7 @@ vendor/bin/phpunit</code></pre>
 </tbody>
 </table>
 <h4 id="api-sugarcraft-style-canvas"><code>Canvas</code> <small>final class</small></h4>
-<p>Multi-layer compositor. Mirrors charmbracelet/lipgloss.Canvas — the Bubble Tea v2 canvas.</p>
+<p>Multi-layer compositor. Mirrors the ratatui canvas/layer concept (a positioned, layered drawing surface); the string-block compositor is fleet-original beyond that shape, as charmbracelet/lipgloss has no Canvas and the dossier records none upstream (finding sugar-style-018).</p>
 <table class="api-table">
 <thead><tr><th>Method</th><th>Summary</th></tr></thead>
 <tbody>
@@ -568,7 +568,7 @@ vendor/bin/phpunit</code></pre>
 <tr><td><code>backgroundAdaptive(Color|string $light, Color|string $dark): self</code></td><td>Store a background pair for resolveAdaptive() to collapse — the background twin of foregroundAdaptive(): same per-operand coercion through the bg() door, same fail-fast contract while the pair is uncollapsed. Assign a pre-built pair through withAdaptiveBackground() instead.</td></tr>
 <tr><td><code>foregroundComplete(Color|string $trueColor, Color|string $ansi256, Color|string $ansi): self</code></td><td>Store a foreground that picks per-tier from the supplied triple based on the live ColorProfile. render() collapses the triple itself (the tier lives on the style, so nothing ambient is needed); resolveProfile() materialises the same pick into the concrete slot. Use this when you want to override the automatic downsampling with designer-chosen values for each terminal capability tier. Mirrors charmbracelet/lipgloss.CompleteColor (v2); assign a pre-built triple through withCompleteForeground() instead (named arguments there keep the tier semantics attached to each value, which is what makes positional misorder invisible).</td></tr>
 <tr><td><code>backgroundComplete(Color|string $trueColor, Color|string $ansi256, Color|string $ansi): self</code></td><td></td></tr>
-<tr><td><code>withAdaptiveForeground(AdaptiveColor $pair): self</code></td><td>Feed a pre-built AdaptiveColor pair into the adaptive foreground slot — the value-object twin of foregroundAdaptive(), byte-identical downstream (same slot, same set-flags). Upstream lipgloss assigns the pair (its <code>lightdark.Color</code> struct) directly to the style field; this restores that shape after the flattened positional port. The same fail-fast contract applies: render() refuses while the pair is uncollapsed.</td></tr>
+<tr><td><code>withAdaptiveForeground(AdaptiveColor $pair): self</code></td><td>Feed a pre-built AdaptiveColor pair into the adaptive foreground slot — the value-object twin of foregroundAdaptive(), byte-identical downstream (same slot, same set-flags). Upstream lipgloss assigns the pair (its <code>AdaptiveColor {Light, Dark}</code> struct in package lightdark) directly to the style field; this restores that shape after the flattened positional port. The same fail-fast contract applies: render() refuses while the pair is uncollapsed.</td></tr>
 <tr><td><code>withAdaptiveBackground(AdaptiveColor $pair): self</code></td><td>Value-object twin of backgroundAdaptive().</td></tr>
 <tr><td><code>withAdaptiveFrom(Renderer $r): self</code></td><td>Collapse the adaptive fg/bg slots using a Renderer&#039;s ambient authority — the ergonomic door for callers already holding one: each populated pair is picked through Renderer::resolveAdaptive() (the same <code>hasDarkBackground</code> its Renderer::lightDark() closure binds), so the light-vs-dark answer comes from the renderer and the pick is never duplicated here. Explicit concrete slots still win and a style with nothing to collapse is returned unchanged — identical semantics to <code>resolveAdaptive($r-&gt;hasDarkBackground)</code>, pinned by <code>StyleAdaptiveTest</code>.</td></tr>
 <tr><td><code>withCompleteForeground(CompleteColor $triple): self</code></td><td>Feed a pre-built CompleteColor triple into the complete foreground slot — the value-object twin of foregroundComplete(), byte-identical downstream. Construct with named arguments to keep each tier bound to its value.</td></tr>
@@ -789,19 +789,19 @@ vendor/bin/phpunit</code></pre>
 <thead><tr><th>Method</th><th>Summary</th></tr></thead>
 <tbody>
 <tr><td><code>__construct(public readonly Color $foreground, public readonly Color $background, public readonly Color $primary, public readonly Color $secondary, public readonly Color $accent, public readonly Color $muted, public readonly Color $error, public readonly Color $warning, public readonly Color $success, public readonly Color $info, public readonly Color $border, public readonly Color $separator, public readonly Color $cursor, public readonly array $styles = [])</code></td><td></td></tr>
-<tr><td><code>static dark(): self</code></td><td>Mirrors charmbracelet/lipgloss.Theme.dark().</td></tr>
-<tr><td><code>static light(): self</code></td><td>Mirrors charmbracelet/lipgloss.Theme.light().</td></tr>
-<tr><td><code>static dracula(): self</code></td><td>Mirrors charmbracelet/lipgloss.Theme.dracula().</td></tr>
-<tr><td><code>static tokyoNight(): self</code></td><td>Mirrors charmbracelet/lipgloss.Theme.tokyoNight().</td></tr>
-<tr><td><code>static oneDark(): self</code></td><td>Mirrors charmbracelet/lipgloss.Theme.oneDark().</td></tr>
-<tr><td><code>static githubDark(): self</code></td><td>Mirrors charmbracelet/lipgloss.Theme.githubDark().</td></tr>
-<tr><td><code>static solarizedDark(): self</code></td><td>Mirrors charmbracelet/lipgloss.Theme.solarizedDark(). Based on the Solarized color palette (Ethan Schoonover).</td></tr>
-<tr><td><code>static solarizedLight(): self</code></td><td>Mirrors charmbracelet/lipgloss.Theme.solarizedLight(). Based on the Solarized color palette (Ethan Schoonover).</td></tr>
-<tr><td><code>static ansi(): self</code></td><td>Terminal-default 8-color ANSI theme. Mirrors charmbracelet/lipgloss.Theme.ansi().</td></tr>
+<tr><td><code>static dark(): self</code></td><td>Fleet addition — named dark palette (see the class note).</td></tr>
+<tr><td><code>static light(): self</code></td><td>Fleet addition — named light palette (see the class note).</td></tr>
+<tr><td><code>static dracula(): self</code></td><td>Fleet addition — named dracula palette (see the class note).</td></tr>
+<tr><td><code>static tokyoNight(): self</code></td><td>Fleet addition — named tokyoNight palette (see the class note).</td></tr>
+<tr><td><code>static oneDark(): self</code></td><td>Fleet addition — named oneDark palette (see the class note).</td></tr>
+<tr><td><code>static githubDark(): self</code></td><td>Fleet addition — named githubDark palette (see the class note).</td></tr>
+<tr><td><code>static solarizedDark(): self</code></td><td>Fleet addition — named solarizedDark palette (see the class note). Based on the Solarized color palette (Ethan Schoonover).</td></tr>
+<tr><td><code>static solarizedLight(): self</code></td><td>Fleet addition — named solarizedLight palette (see the class note). Based on the Solarized color palette (Ethan Schoonover).</td></tr>
+<tr><td><code>static ansi(): self</code></td><td>Terminal-default 8-color ANSI theme. Fleet addition (see the class note).</td></tr>
 <tr><td><code>static for(bool $isDark): self</code></td><td>Pick the matching member of the built-in dark/light pair from a known polarity. The injectable seam adaptive() cannot accept — callers that already know the background (an OSC-11 probe, a host setting, a stored user preference) resolve the theme without re-reading the environment.</td></tr>
 <tr><td><code>static adaptive(bool $fallbackDark = true): self</code></td><td>Auto-detect theme from the <code>COLORFGBG</code> environment variable. Falls back to dark when the variable is absent or unparseable.</td></tr>
 <tr><td><code>static catalog(): array</code></td><td>Enumerate the names of all built-in theme factories.</td></tr>
-<tr><td><code>style(string $role): ?Style</code></td><td>The Style bound to a semantic role, or null when the theme defines no binding for it. Mirrors charmbracelet/lipgloss.Theme.StyleFunc (whose (Style, bool) tuple collapses to the nullable read here).</td></tr>
+<tr><td><code>style(string $role): ?Style</code></td><td>The Style bound to a semantic role, or null when the theme defines no binding for it. Fleet addition over the registry — lipgloss has no Theme, so there is no upstream role lookup to mirror here.</td></tr>
 <tr><td><code>withStyle(string $role, ?Style $style): self</code></td><td>Returns a new Theme with one role binding replaced — or removed when $style is null. The registry rides the private copy door, so no wither can drop it: the lesson of finding 037 applied to the 14th field itself (finding 003).</td></tr>
 <tr><td><code>withForeground(Color $foreground): self</code></td><td>Returns a new Theme with the foreground color replaced.</td></tr>
 <tr><td><code>withBackground(Color $background): self</code></td><td>Returns a new Theme with the background color replaced.</td></tr>
@@ -970,7 +970,7 @@ vendor/bin/phpunit</code></pre>
 </table>
 <h3 id="sugarcraft-style-border">SugarCraft\Style\Border</h3>
 <h4 id="api-sugarcraft-style-border-bordergradientblend"><code>BorderGradientBlend</code> <small>final class</small></h4>
-<p>Interpolates between N colors (1-5) to produce 4 border-side colors for a smooth gradient around the border perimeter (top → right → bottom → left clockwise). Mirrors charmbracelet/lipgloss.BorderGradientBlend (v2).</p>
+<p>Interpolates between N colors (1-5) to produce 4 border-side colors for a smooth gradient around the border perimeter (top → right → bottom → left clockwise). Mirrors charmbracelet/lipgloss.Style.BorderForegroundBlend: upstream takes exactly 5 colors (c1..c5, research §6C); this door deliberately accepts 1-5, interpolating any roster down to the four sides.</p>
 <table class="api-table">
 <thead><tr><th>Method</th><th>Summary</th></tr></thead>
 <tbody>
@@ -1150,8 +1150,8 @@ vendor/bin/phpunit</code></pre>
 <tr><td><code>static none(): \Closure</code></td><td></td></tr>
 <tr><td><code>static roman(): \Closure</code></td><td>Lowercase Roman numerals: i. ii. iii. iv. v. …</td></tr>
 <tr><td><code>static romanUpper(): \Closure</code></td><td>Uppercase Roman numerals: I. II. III. IV. V. …</td></tr>
-<tr><td><code>static decimal(): \Closure</code></td><td>Decimal-dotted: 1. 2. … 9. 10. (alias for arabic, kept for parity with charmbracelet/lipgloss.Decimal).</td></tr>
-<tr><td><code>static tree(): \Closure</code></td><td>List-as-tree enumerator — emits the box-drawing branch glyphs <code>├─</code> (intermediate) and <code>└─</code> (last item) so an <code>ItemList</code> renders as a flat tree without nesting. Mirrors the charmbracelet/lipgloss list.Tree enumerator.</td></tr>
+<tr><td><code>static decimal(): \Closure</code></td><td>Decimal-dotted: 1. 2. … 9. 10. Alias for arabic(), kept as a fleet name (see the class note).</td></tr>
+<tr><td><code>static tree(): \Closure</code></td><td>List-as-tree enumerator — emits the box-drawing branch glyphs <code>├─</code> (intermediate) and <code>└─</code> (last item) so an <code>ItemList</code> renders as a flat tree without nesting. Fleet original — no upstream tree enumerator to cite (see the class note).</td></tr>
 </tbody>
 </table>
 <h4 id="api-sugarcraft-style-listing-itemlist"><code>ItemList</code> <small>final class</small></h4>

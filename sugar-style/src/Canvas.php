@@ -7,8 +7,11 @@ namespace SugarCraft\Style;
 use SugarCraft\Core\Util\Width as WidthUtil;
 
 /**
- * Multi-layer compositor. Mirrors charmbracelet/lipgloss.Canvas — the
- * Bubble Tea v2 canvas.
+ * Multi-layer compositor. Mirrors the ratatui canvas/layer concept (a
+ * positioned, layered drawing surface); the string-block compositor is
+ * fleet-original beyond that shape, as charmbracelet/lipgloss has no
+ * Canvas and the dossier records none upstream (finding
+ * sugar-style-018).
  *
  * The Canvas takes a stack of {@see Layer} instances, each with its
  * own (x, y) position and z-index, and composes them into a single
@@ -117,8 +120,8 @@ final class Canvas
         $left  = WidthUtil::truncateAnsi($base, $x);
         $right = WidthUtil::dropAnsi($base, $x + $overlayW);
         // Reset SGR state at the boundaries so neither side bleeds
-        // into the other. Cheap, consistent, and matches the
-        // charmbracelet/lipgloss v2 Canvas semantics. Skip resets when there's
+        // into the other. Cheap and consistent — a fleet-original
+        // paste rule (see the class note). Skip resets when there's
         // no neighbour.
         $leftSep  = $left  === '' ? '' : "\x1b[0m";
         $rightSep = $right === '' ? '' : "\x1b[0m";

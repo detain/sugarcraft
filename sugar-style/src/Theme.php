@@ -11,7 +11,11 @@ use SugarCraft\Core\Util\Palettes;
  * Canonical theme palette — the single source of truth for terminal
  * color schemes across SugarCraft consumer libs.
  *
- * Mirrors charmbracelet/lipgloss.Theme.
+ * Mirrors Rich's themes.Style / glamour.Styles — NOT in lipgloss: the
+ * dossier records the theme system as absent from the lipgloss surface
+ * ("Theme system | lipgloss v2: ✗") and proposed this class off Rich's
+ * Theme (docs/research/libraries/sugar-style-research.md §5); the named
+ * factories below are fleet additions, not upstream ports.
  */
 final class Theme
 {
@@ -94,7 +98,7 @@ final class Theme
 
     // ─── Named constructors ─────────────────────────────────────────────
 
-    /** Mirrors charmbracelet/lipgloss.Theme.dark(). */
+    /** Fleet addition — named dark palette (see the class note). */
     public static function dark(): self
     {
         return self::$ctorMemo["dark"] ??= self::buildDark();
@@ -119,7 +123,7 @@ final class Theme
         );
     }
 
-    /** Mirrors charmbracelet/lipgloss.Theme.light(). */
+    /** Fleet addition — named light palette (see the class note). */
     public static function light(): self
     {
         return self::$ctorMemo["light"] ??= self::buildLight();
@@ -144,7 +148,7 @@ final class Theme
         );
     }
 
-    /** Mirrors charmbracelet/lipgloss.Theme.dracula(). */
+    /** Fleet addition — named dracula palette (see the class note). */
     public static function dracula(): self
     {
         return self::$ctorMemo["dracula"] ??= self::buildDracula();
@@ -169,7 +173,7 @@ final class Theme
         );
     }
 
-    /** Mirrors charmbracelet/lipgloss.Theme.tokyoNight(). */
+    /** Fleet addition — named tokyoNight palette (see the class note). */
     public static function tokyoNight(): self
     {
         return self::$ctorMemo["tokyoNight"] ??= self::buildTokyoNight();
@@ -194,7 +198,7 @@ final class Theme
         );
     }
 
-    /** Mirrors charmbracelet/lipgloss.Theme.oneDark(). */
+    /** Fleet addition — named oneDark palette (see the class note). */
     public static function oneDark(): self
     {
         return self::$ctorMemo["oneDark"] ??= self::buildOneDark();
@@ -219,7 +223,7 @@ final class Theme
         );
     }
 
-    /** Mirrors charmbracelet/lipgloss.Theme.githubDark(). */
+    /** Fleet addition — named githubDark palette (see the class note). */
     public static function githubDark(): self
     {
         return self::$ctorMemo["githubDark"] ??= self::buildGithubDark();
@@ -245,7 +249,7 @@ final class Theme
     }
 
     /**
-     * Mirrors charmbracelet/lipgloss.Theme.solarizedDark().
+     * Fleet addition — named solarizedDark palette (see the class note).
      * Based on the Solarized color palette (Ethan Schoonover).
      */
     public static function solarizedDark(): self
@@ -273,7 +277,7 @@ final class Theme
     }
 
     /**
-     * Mirrors charmbracelet/lipgloss.Theme.solarizedLight().
+     * Fleet addition — named solarizedLight palette (see the class note).
      * Based on the Solarized color palette (Ethan Schoonover).
      */
     public static function solarizedLight(): self
@@ -301,8 +305,8 @@ final class Theme
     }
 
     /**
-     * Terminal-default 8-color ANSI theme. Mirrors
-     * charmbracelet/lipgloss.Theme.ansi().
+     * Terminal-default 8-color ANSI theme. Fleet addition (see the
+     * class note).
      */
     public static function ansi(): self
     {
@@ -355,7 +359,9 @@ final class Theme
      * to dark, as does a value with no `;` at all.
      *
      * Mirrors muesli/termenv's COLORFGBG read (last field) and its
-     * `HasDarkBackground()` luminance test, which charmbracelet/lipgloss uses.
+     * `HasDarkBackground()` luminance test — termenv carried that
+     * detection for charmbracelet/lipgloss pre-v2; lipgloss v2 delegates
+     * detection to the colorprofile package (dossier §2).
      *
      * @param bool $fallbackDark Polarity used when no usable signal is
      *                           present; default dark (finding 058's knob —
@@ -422,8 +428,8 @@ final class Theme
 
     /**
      * The Style bound to a semantic role, or null when the theme defines
-     * no binding for it. Mirrors charmbracelet/lipgloss.Theme.StyleFunc
-     * (whose (Style, bool) tuple collapses to the nullable read here).
+     * no binding for it. Fleet addition over the registry — lipgloss
+     * has no Theme, so there is no upstream role lookup to mirror here.
      */
     public function style(string $role): ?Style
     {
