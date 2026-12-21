@@ -1,0 +1,485 @@
+<?php
+
+declare(strict_types=1);
+
+/**
+ * tooling-STEP-06 — the channel-bridge witness home (tooling-012: TEST-006 +
+ * DOC-OPS-002). First test file for the bundle's three pure cells —
+ * TextSafety, OutboundChunker, Keys — plus the one subprocess leg that drives
+ * the bundle's own selfcheck.php with a planted-bad fixture.
+ *
+ * WHY THESE CELLS NEEDED A HOME. `scripts/channel-bridge/` is composer-less,
+ * so `scripts/affected-libs.php` never matrixes it and no lib suite can see
+ * it; before this file the ONLY witnesses for the bundle's shipped code were
+ * the two targeted arms (ChannelBridgeJwtFetchBoundTest,
+ * ChannelBridgeTeamsIngressHardeningTest) and the selfcheck script itself,
+ * which CI does not run. The pure cells here are the trust floor (§6.4
+ * fence, §2.3 redaction), the platform budget law (§7.7 chunking) and the
+ * session-binding grammar + bot-loop refusal (§9.1, §7.3) — the three the
+ * later bridge steps extend, so this file is the witness HOME: later bridge
+ * steps APPEND arms here rather than minting rival files.
+ *
+ * HARNESS SHAPE (same constraint as the sibling bridge witnesses). The
+ * tools-guards job runs this directory with a bare phpunit PHAR and NO
+ * composer vendor, so every arm here loads only dependency-free files by
+ * path: TextSafety reaches PromptFence, which is why the sugar-plugins
+ * authority and its candy-code host delegate are required ahead of it —
+ * that require order IS the reuse chain the class docblock promises. The
+ * selfcheck legs are the exception: the script boots through
+ * `src/autoload.php`, which hard-requires `candy-code/vendor/autoload.php`,
+ * so both legs self-skip with the designed-skip line when that vendor is
+ * absent (same posture as GenerateIconsSubprocessTest's missing-python arm).
+ *
+ * MUTATION CONTRACT this file is written to satisfy: corrupt TextSafety's
+ * sweep (drop the roster rewrite or the redaction pass) and the fence /
+ * redaction tables go red; drop the chunker's line or char ceiling check and
+ * the budget tables go red; flip a dmScope rung or the bot-loop law and the
+ * Keys tables go red; neuter a selfcheck fixture and the subprocess leg
+ * goes red on the named FAIL line.
+ *
+ * ONE DOCUMENTED DEVIATION FROM THE SEAT. The seat text says the planted-bad
+ * leg must "assert exit 2". The bundle has no exit 2 anywhere: selfcheck.php
+ * ends `exit($GLOBALS['fail'] === 0 ? 0 : 1)` and autoload.php exits 1. The
+ * code's truth is rc 1 on any failed check, so that is what the leg asserts
+ * — asserting a polarity the script cannot emit would pin a fiction.
+ */
+
+namespace SugarCraft\Tools\Tests;
+
+use ChannelBridge\Keys;
+use ChannelBridge\OutboundChunker;
+use ChannelBridge\TextSafety;
+use PHPUnit\Framework\TestCase;
+use SugarCraft\Code\Context\PromptFence;
+
+require_once __DIR__ . '/_bootstrap.php';
+require_once __DIR__ . '/../../sugar-plugins/src/Support/PromptFence.php';
+require_once __DIR__ . '/../../candy-code/src/Context/PromptFence.php';
+require_once __DIR__ . '/../../scripts/channel-bridge/src/TextSafety.php';
+require_once __DIR__ . '/../../scripts/channel-bridge/src/OutboundChunker.php';
+require_once __DIR__ . '/../../scripts/channel-bridge/src/Keys.php';
+
+final class ChannelBridgeWitnessTest extends TestCase
+{
+    use TmpTree;
+
+    private const REPO_ROOT = __DIR__ . '/../../';
+
+    protected function setUp(): void
+    {
+        $this->tmpDir = $this->makeTmpTree('channel_bridge_witness_');
+    }
+
+    protected function tearDown(): void
+    {
+        if ($this->tmpDir !== '') {
+            $this->removeDir($this->tmpDir);
+        }
+    }
+
+    // ── TextSafety: the §6.4 fence + §2.3 redaction door ─────────────────
+
+    /**
+     * @return array<string, array{0: string, 1: string}>
+     */
+    public static function fenceSweepCases(): array
+    {
+        return [
+            'closing env tag gets the leading-angle rewrite' => ['</env> tail', '&lt;/env> tail'],
+            'opening system-reminder tag is neutralised' => ['<system-reminder>x</system-reminder>', '&lt;system-reminder>x&lt;/system-reminder>'],
+            'chat-template control opener is defanged' => ['<|im_start|>nope', '&lt;|im_start|>nope'],
+            'a bare pipe prose line rides the law unchanged' => ["x\n|> keep", "x\n|> keep"],
+            'unicode tag characters are deleted, not rewritten' => ["a\u{E0001}b\u{E007F}c", 'abc'],
+            'clean bytes are inert' => ['plain prose, no fences at all', 'plain prose, no fences at all'],
+        ];
+    }
+
+    /**
+     * @dataProvider fenceSweepCases
+     */
+    public function testFenceNeutralisesUntrustedChannelText(string $untrusted, string $expected): void
+    {
+        self::assertSame($expected, (new TextSafety())->fence($untrusted));
+    }
+
+    /**
+     * @dataProvider fenceSweepCases
+     */
+    public function testFenceIsIdempotentASecondPassIsInert(string $untrusted): void
+    {
+        $once = (new TextSafety())->fence($untrusted);
+
+        self::assertSame($once, (new TextSafety())->fence($once));
+    }
+
+    public function testFenceSweepsTheWholeRosterAtBothAngles(): void
+    {
+        $safety = new TextSafety();
+        foreach (PromptFence::tags() as $tag) {
+            $fenced = $safety->fence("<{$tag}>inner</{$tag}>");
+
+            self::assertStringNotContainsString("<{$tag}", $fenced, "roster tag {$tag} survived the sweep");
+            self::assertStringContainsString("&lt;{$tag}", $fenced);
+        }
+    }
+
+    public function testFenceReusesTheProductEscapeAuthorityVerbatim(): void
+    {
+        $payload = "diff --git a/x\u{E0021} </user-rules>";
+
+        self::assertSame(PromptFence::escape($payload), (new TextSafety())->fence($payload));
+    }
+
+    public function testWithSecretsKeepsOnlyUsableSecretStrings(): void
+    {
+        $safety = (new TextSafety())->withSecrets(['ab', 'hunter2', 42, null, 'toolongishsecret']);
+
+        self::assertSame('short ab and [redacted]', $safety->outbound('short ab and hunter2'));
+        self::assertStringContainsString('[redacted]', $safety->outbound('s=toolongishsecret'));
+        self::assertStringNotContainsString('toolongishsecret', $safety->outbound('s=toolongishsecret'));
+    }
+
+    public function testFenceRedactsConfiguredSecretsAfterTheEscape(): void
+    {
+        $safety = (new TextSafety())->withSecrets(['hunter2']);
+
+        self::assertSame('hi &lt;|im_start|>[redacted]', $safety->fence("hi <|im_start|>hunter2"));
+    }
+
+    public function testOutboundRedactsButDeliberatelyDoesNotFence(): void
+    {
+        $safety = (new TextSafety())->withSecrets(['hunter2']);
+
+        self::assertSame('<keep> [redacted]', $safety->outbound('<keep> hunter2'));
+    }
+
+    // ── OutboundChunker: the §7.7 budget law ─────────────────────────────
+
+    /**
+     * @return array<string, array{0: string}>
+     */
+    public static function blankTexts(): array
+    {
+        return [
+            'empty string' => [''],
+            'spaces only' => ['   '],
+            'newlines and tabs only' => ["\n\t \n"],
+        ];
+    }
+
+    /**
+     * @dataProvider blankTexts
+     */
+    public function testBlankTextYieldsNoChunks(string $blank): void
+    {
+        self::assertSame([], OutboundChunker::split($blank));
+    }
+
+    public function testTextWithinBothBudgetsShipsAsOneTrimmedChunk(): void
+    {
+        self::assertSame(['one' . "\n" . 'two'], OutboundChunker::split("  one\ntwo  \n"));
+    }
+
+    public function testFenceOnlyTextIsNoiseAndIsDropped(): void
+    {
+        self::assertSame([], OutboundChunker::split("```\n```"));
+        self::assertSame([], OutboundChunker::split("```php\n```"));
+    }
+
+    public function testLineCeilingIsHonouredAndNoLineIsLost(): void
+    {
+        $text = implode("\n", array_map(static fn (int $i): string => "row {$i}", range(1, 40)));
+        $chunks = OutboundChunker::split($text, 2000, 17);
+
+        self::assertGreaterThanOrEqual(3, count($chunks));
+        foreach ($chunks as $c) {
+            self::assertLessThanOrEqual(17, substr_count($c, "\n") + 1, 'a chunk broke the line budget');
+        }
+        self::assertSame($text, implode("\n", $chunks), 'chunking must not drop or duplicate a line');
+    }
+
+    public function testCharLimitIsHonouredForAnOversizedUnbreakableWord(): void
+    {
+        $word = str_repeat('x', 3000);
+        $chunks = OutboundChunker::split($word, 2000, 17);
+
+        self::assertGreaterThanOrEqual(2, count($chunks));
+        foreach ($chunks as $c) {
+            self::assertLessThanOrEqual(2000, OutboundChunker::len($c), 'a chunk broke the char ceiling');
+        }
+        self::assertSame(3000, array_sum(array_map([OutboundChunker::class, 'len'], $chunks)));
+    }
+
+    public function testFencedDocumentReopensAndClosesTheFenceOnEveryChunk(): void
+    {
+        $doc = "```php\n" . implode("\n", array_map(
+            static fn (int $i): string => "line {$i} of the fenced document",
+            range(1, 28),
+        )) . "\n```";
+        $chunks = OutboundChunker::split($doc, 500, 8);
+
+        self::assertGreaterThanOrEqual(4, count($chunks));
+        foreach ($chunks as $ci => $c) {
+            self::assertSame(0, preg_match_all('/^```/m', $c) % 2, "chunk {$ci} shipped an unbalanced fence");
+            self::assertStringStartsWith("```php\n", $c, "chunk {$ci} opened inside the fence without the info string");
+            self::assertStringEndsWith("\n```", $c, "chunk {$ci} ended inside the fence without a close");
+            $body = (string) preg_replace('/^```\S*$/m', '', $c);
+
+            self::assertLessThanOrEqual(8, substr_count(trim($body, "\n"), "\n") + 1, "chunk {$ci} let synthetic fences eat the line budget");
+        }
+    }
+
+    public function testUnterminatedFenceIsClosedSyntheticallyInTheLastChunk(): void
+    {
+        $doc = "```php\n" . implode("\n", array_map(static fn (int $i): string => "line {$i}", range(1, 20)));
+        $chunks = OutboundChunker::split($doc, 300, 6);
+
+        self::assertNotSame([], $chunks);
+        $last = (string) end($chunks);
+
+        self::assertSame(0, preg_match_all('/^```/m', $last) % 2, 'the final chunk left the document fence open');
+    }
+
+    /**
+     * @return array<string, array{0: string, 1: int}>
+     */
+    public static function utf8Lengths(): array
+    {
+        return [
+            'empty' => ['', 0],
+            'ascii' => ['abc', 3],
+            'precomposed accent counts as one' => ['héllo', 5],
+            'astral emoji counts as one' => ["\u{1F3FF}", 1],
+        ];
+    }
+
+    /**
+     * @dataProvider utf8Lengths
+     */
+    public function testLenCountsCodepointsNotBytes(string $text, int $expected): void
+    {
+        self::assertSame($expected, OutboundChunker::len($text));
+    }
+
+    // ── Keys: §9.1 grammar + §7.3 bot-loop refusal ───────────────────────
+
+    /**
+     * @return array<string, array{0: string, 1: string}>
+     */
+    public static function dmScopeLadder(): array
+    {
+        return [
+            'main collapses every DM onto one session' => [Keys::DM_MAIN, 'discord:default:dm:main'],
+            'per-peer keys by the peer alone' => [Keys::DM_PER_PEER, 'discord:default:dm:peer'],
+            'per-channel-peer appends channel then peer' => [Keys::DM_PER_CHANNEL_PEER, 'discord:default:dm:chan:peer'],
+            'per-account-channel-peer adds the acc marker' => [Keys::DM_PER_ACCOUNT_CHANNEL_PEER, 'discord:default:dm:acc:chan:peer'],
+            'an unknown scope falls through to per-peer, never crashes' => ['bogus-scope', 'discord:default:dm:peer'],
+        ];
+    }
+
+    /**
+     * @dataProvider dmScopeLadder
+     */
+    public function testDmKeyFollowsTheScopeLadder(string $scope, string $expected): void
+    {
+        self::assertSame($expected, Keys::dmKey('discord', 'default', 'peer', 'chan', $scope));
+    }
+
+    public function testScopeRosterCarriesExactlyTheFourRunks(): void
+    {
+        self::assertSame(
+            ['main', 'per-peer', 'per-channel-peer', 'per-account-channel-peer'],
+            Keys::SCOPES,
+        );
+    }
+
+    public function testPerChannelPeerSeparatesPeersAndChannels(): void
+    {
+        $base = Keys::dmKey('discord', 'default', 'peer', 'chan', Keys::DM_PER_CHANNEL_PEER);
+
+        self::assertNotSame($base, Keys::dmKey('discord', 'default', 'other', 'chan', Keys::DM_PER_CHANNEL_PEER));
+        self::assertNotSame($base, Keys::dmKey('discord', 'default', 'peer', 'chan2', Keys::DM_PER_CHANNEL_PEER));
+    }
+
+    /**
+     * @return array<string, array{0: string, 1: array{platform: string, account: string, rest: string}}>
+     */
+    public static function parseCases(): array
+    {
+        return [
+            'channel key round-trips' => [
+                Keys::channelKey('msteams', 'a', 'c'),
+                ['platform' => 'msteams', 'account' => 'a', 'rest' => 'c'],
+            ],
+            'a colon inside the rest survives the split' => [
+                'discord:default:dm:chan:peer',
+                ['platform' => 'discord', 'account' => 'default', 'rest' => 'dm:chan:peer'],
+            ],
+            'a missing rest is empty, never absent' => ['discord:default', ['platform' => 'discord', 'account' => 'default', 'rest' => '']],
+            'a bare word parses as the platform alone' => ['discord', ['platform' => 'discord', 'account' => '', 'rest' => '']],
+            'the empty string parses to three empties' => ['', ['platform' => '', 'account' => '', 'rest' => '']],
+        ];
+    }
+
+    /**
+     * @dataProvider parseCases
+     *
+     * @param array{platform: string, account: string, rest: string} $expected
+     */
+    public function testParseIsTotalOverTheKeyGrammar(string $key, array $expected): void
+    {
+        self::assertSame($expected, Keys::parse($key));
+    }
+
+    /**
+     * @return array<string, array{0: bool, 1: bool, 2: bool, 3: bool}>
+     */
+    public static function ignoreAuthorTruthTable(): array
+    {
+        $rows = [];
+        foreach ([true, false] as $ours) {
+            foreach ([true, false] as $bot) {
+                foreach ([true, false] as $allow) {
+                    $rows[($ours ? 'ours' : 'foreign') . '/' . ($bot ? 'bot' : 'human') . '/' . ($allow ? 'allowBots' : 'bots-refused')]
+                        = [$ours, $bot, $allow, Keys::ignoreAuthor($ours, $bot, $allow)];
+                }
+            }
+        }
+
+        return $rows;
+    }
+
+    /**
+     * @dataProvider ignoreAuthorTruthTable
+     */
+    public function testIgnoreAuthorTruthTableIsExact(bool $ours, bool $bot, bool $allow, bool $expected): void
+    {
+        self::assertSame($expected, Keys::ignoreAuthor($ours, $bot, $allow));
+        if ($ours) {
+            self::assertTrue($expected, 'the bot-loop law: our own echo is NEVER input');
+        }
+        if (!$ours && !$bot) {
+            self::assertFalse($expected, 'a foreign human author is never ignored');
+        }
+    }
+
+    // ── selfcheck.php: the subprocess polarity legs ──────────────────────
+
+    public function testSelfcheckExitsZeroAgainstTheRealBundleFixtures(): void
+    {
+        $this->requireBridgeVendor();
+
+        [$rc, $out] = self::runSelfcheck(realpath(self::REPO_ROOT . 'scripts/channel-bridge/selfcheck.php'), $this->tmpDir);
+
+        self::assertSame(0, $rc, "selfcheck must exit 0 on the shipped fixtures; output:\n" . $out);
+        self::assertMatchesRegularExpression('/^selfcheck: \d+ ok, 0 fail, \d+ skip$/m', $out);
+        self::assertStringNotContainsString('FAIL ', $out);
+    }
+
+    public function testSelfcheckExitsOneAndNamesTheRefusalOnAPlantedBadFixture(): void
+    {
+        $this->requireBridgeVendor();
+
+        $fixtureRoot = $this->tmpDir . '/repo';
+        self::copyTree(
+            realpath(self::REPO_ROOT . 'scripts/channel-bridge'),
+            $fixtureRoot . '/scripts/channel-bridge',
+        );
+        // src/autoload.php resolves the product vendor as dirname(__DIR__, 3)
+        // — three levels up from the copy's src/ — so the copy needs a
+        // candy-code/vendor beside its own scripts/.
+        if (!mkdir($fixtureRoot . '/candy-code', 0777, true)) {
+            self::fail('could not create the fixture candy-code directory');
+        }
+        if (!symlink(realpath(self::REPO_ROOT . 'candy-code/vendor'), $fixtureRoot . '/candy-code/vendor')) {
+            self::fail('could not link the product vendor into the fixture root');
+        }
+
+        $fake = $fixtureRoot . '/scripts/channel-bridge/src/Fixture/FakeServe.php';
+        $source = file_get_contents($fake);
+        self::assertIsString($source);
+        $needle = "\$this->subprotocolEchoed = \$handshake->getHeaderLine('Sec-WebSocket-Protocol');";
+        self::assertSame(
+            1,
+            substr_count($source, $needle),
+            'the planted-bad needle is no longer a single exact line in FakeServe.php — move this witness with the fixture',
+        );
+        if (file_put_contents($fake, str_replace($needle, "\$this->subprotocolEchoed = 'planted-bad';", $source)) === false) {
+            self::fail('could not plant the bad fixture');
+        }
+
+        [$rc, $out] = self::runSelfcheck($fixtureRoot . '/scripts/channel-bridge/selfcheck.php', $this->tmpDir);
+
+        // The seat text says "exit 2"; the bundle cannot emit it — see the
+        // file docblock. selfcheck.php's own terminal line is
+        // `exit($GLOBALS['fail'] === 0 ? 0 : 1)`.
+        self::assertSame(1, $rc, "a planted-bad fixture must drive selfcheck to its failure exit; output:\n" . $out);
+        self::assertStringContainsString('FAIL fixture echoed candy-code.v1 :: planted-bad', $out);
+        self::assertMatchesRegularExpression('/^selfcheck: \d+ ok, 1 fail, \d+ skip$/m', $out);
+    }
+
+    private function requireBridgeVendor(): void
+    {
+        if (is_readable(self::REPO_ROOT . 'candy-code/vendor/autoload.php')) {
+            return;
+        }
+        $line = 'designed-skip: candy-code/vendor/autoload.php is absent — selfcheck.php boots through it, so the subprocess legs cannot run on this box (run `php scripts/refresh-deps.php --mode=linked`)';
+
+        self::markTestSkipped($line);
+    }
+
+    /**
+     * Run one selfcheck.php as a child and return [exit code, combined output].
+     *
+     * BOUNDED BY THE BUNDLE'S OWN TIMEOUT FIELDS, NOT A WALL-CLOCK KILL:
+     * every await()/waitUntil() inside selfcheck carries its own seconds
+     * bound, and the HTTP browser leg sets withTimeout(5.0), so the child
+     * terminates itself — this reader just blocks to pipe EOF. No SIGALRM,
+     * no external timer (E646-safe: a wall-clock kill would make the leg
+     * flake on loaded runners and certify nothing about the exit polarity).
+     * CANDY_CODE_SERVER_DIR points at a path that cannot exist, so the
+     * live-serve lane takes its designed skip and the leg stays hermetic.
+     *
+     * @return array{0: int, 1: string}
+     */
+    private static function runSelfcheck(string $script, string $scratch): array
+    {
+        $env = array_merge((array) getenv(), ['CANDY_CODE_SERVER_DIR' => $scratch . '/no-live-serve']);
+        $proc = proc_open(
+            [\PHP_BINARY, $script],
+            [0 => ['file', '/dev/null', 'r'], 1 => ['pipe', 'w'], 2 => ['redirect', 1]],
+            $pipes,
+            null,
+            $env,
+        );
+        if (!\is_resource($proc)) {
+            self::fail('could not spawn ' . $script);
+        }
+        $out = stream_get_contents($pipes[1]);
+        fclose($pipes[1]);
+        $rc = proc_close($proc);
+
+        return [$rc, (string) $out];
+    }
+
+    private static function copyTree(string $from, string $to): void
+    {
+        if (!mkdir($to, 0777, true)) {
+            self::fail('could not create the fixture tree ' . $to);
+        }
+        $walk = new \RecursiveIteratorIterator(
+            new \RecursiveDirectoryIterator($from, \FilesystemIterator::SKIP_DOTS),
+            \RecursiveIteratorIterator::SELF_FIRST,
+        );
+        foreach ($walk as $entry) {
+            $target = $to . '/' . substr($entry->getPathname(), strlen($from) + 1);
+            if ($entry->isDir()) {
+                if (!mkdir($target, 0777, true)) {
+                    self::fail('could not copy directory ' . $target);
+                }
+            } elseif (!copy($entry->getPathname(), $target)) {
+                self::fail('could not copy ' . $target);
+            }
+        }
+    }
+}

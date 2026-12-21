@@ -123,6 +123,7 @@ Every package installs independently with Composer. The libraries are grouped by
 | <img src="media/icons/candy-flappy.png" width="48" alt=""> | **[CandyFlappy](candy-flappy/)** | Flappy-Bird-style game — bird motion is a SugarSpring projectile, pipes scroll left at a fixed cell rate. |
 |  | **[CandyDiscord](candy-discord/)** | Channel bundle for `candy-code serve` — Discord bot conversations become served sessions. Original work; no upstream port. Outside the package matrix in `docs/MATCHUPS.md`. |
 |  | **[CandyMsteams](candy-msteams/)** | Channel bundle for `candy-code serve` — Microsoft Teams chats and channels become served sessions. Original work; no upstream port. Outside the package matrix in `docs/MATCHUPS.md`. |
+|  | **[Channel bridge](scripts/channel-bridge/)** | Standalone daemon joining `candy-code serve` to the Discord and Microsoft Teams channels above — runbook in [`scripts/channel-bridge/README.md`](scripts/channel-bridge/README.md), witness suite in `tools/tests/ChannelBridgeWitnessTest.php`. |
 
 **Renamed packages (2026-10):** every package moved to the two-prefix
 scheme above — `candy-` for runnable apps and CLI tools, `sugar-` for
