@@ -209,9 +209,8 @@ an anchor (the date exists; only the highlight is off) and `todayHidden()`
 reports the marker state.
 
 `withoutToday()` is a true hide (dp-33): until `withClockToday()` or a fresh
-`withToday()` restores an anchor, no cell wears the today/selected-today style
-(the only marker-suppression route since invalid SGR is refused — an empty
-style string would have been a lie). `goToToday()` still navigates to the real
+`withToday()` restores an anchor, no cell wears the today/selected-today style.
+`goToToday()` still navigates to the real
 current day while hidden: the date exists, the highlight is off (unless that
 day lies outside a `min`/`max` window, in which case the view stays clamped
 inside the window — see the Min/max bounds section above). A
