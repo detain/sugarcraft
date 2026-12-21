@@ -212,7 +212,16 @@ region it cross-references):
 - **Colour is the first thing to go.** `Theme::fromEnvironment()` lets
   `NO_COLOR` win over every other input, and the stock `plain()` /
   `ascii()` themes drop SGR colour by construction — emphasis in
-  `ascii()` survives on bold/italic/underline alone.
+  `ascii()` survives on bold/italic/underline/strikethrough alone
+  (`Theme::ascii()` gives the `strike` slot a plain
+  `Style::strikethrough()`).
+- **Contrast is a `mapStyles()` away.** `Theme::mapStyles()` rewrites
+  every `Style` slot through one callback — the door a forced
+  high-contrast mode projects through: candy-code pushes its
+  markdown palette through the same 4.5:1 minimum-contrast
+  resolver as its chrome tokens with it (the `Theme::pair` bridge
+  under API at a glance), nudging each foreground over the floor
+  instead of swapping the theme.
 - **`auto` trusts `isatty` and nothing else.** It never reads `TERM`,
   so a `TERM=dumb` terminal or a screen-reader pipe sitting behind a
   PTY still receives full SGR from `GLAMOUR_STYLE=auto`. Pin
@@ -220,7 +229,9 @@ region it cross-references):
   explicitly for those pipelines.
 - **Link text stays visible.** The OSC-8 envelope wraps visible
   `text (url)` — a non-clicking terminal loses nothing (Word-wrap +
-  OSC 8 hyperlinks). The one exception: `withInlineTableLinks(false)`
+  OSC 8 hyperlinks). To do without the envelope itself, set
+  `withHyperlinks(false)`: it removes only the OSC-8 escape, never
+  the visible `text (url)`. The one exception: `withInlineTableLinks(false)`
   discards table-cell destinations entirely (no `(url)` fallback), so
   avoid it for accessible output.
 - **Alt text always renders.** `![alt](src)` keeps `alt`
@@ -230,8 +241,8 @@ region it cross-references):
 - **Colour-free is not glyph-free.** `plain()` and `notty()` no-op the
   Style slots but still draw the decorative glyphs (▎ ─ ☐ • …);
   screen readers voice them inconsistently, and every glyph is a
-  constructor-settable string (the slot roster under Renderer options)
-  if you need pure-ASCII output.
+  constructor-settable string (the slot roster under Authoring a
+  custom theme) if you need pure-ASCII output.
 - **`blink` is accepted, discouraged.** It lives in the theme-JSON
   flag vocabulary for glamour parity; WCAG 2.2.2 asks you not to ship
   it.
