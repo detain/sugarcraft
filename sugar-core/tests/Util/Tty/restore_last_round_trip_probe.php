@@ -23,6 +23,15 @@ declare(strict_types=1);
  * binding that applied the change would not be an independent observation of
  * it.
  *
+ * Modes beyond the two-call round trip:
+ *  - overlap-restore: two PosixBackend instances enable raw on
+ *    descriptor 0, then restore outer-first; the terminal must end
+ *    cooked (sugar-core-107 — pre-fix the inner instance's snapshot was
+ *    the already-raw world and its restore stranded the device).
+ *  - seeded-rescue: with a live raw session, the FIRST restoreLast()
+ *    call must land on the restore branch seeded by the enable, not on
+ *    the save branch that would "save" the raw mode it meant to undo.
+ *
  * Usage: `php restore_last_round_trip_probe.php <mode> <slave-path> <result-file>`
  */
 
@@ -102,6 +111,51 @@ if ($mode === 'round-trip') {
     // take the first-call branch again rather than applying a null.
     PosixBackend::restoreLast();
     $out['snapshot_after_second'] = $snapshot();
+} elseif ($mode === 'overlap-restore') {
+    // sugar-core-107: overlapping instances on descriptor 0.
+    $out['state_initial'] = $isRaw($slavePath);
+
+    $outer = new PosixBackend();
+    $outer->enableRawMode();
+    $out['state_after_outer_enable'] = $isRaw($slavePath);
+    $out['snapshot_after_outer_enable'] = $snapshot();
+
+    // The inner enable captures the ALREADY-RAW world. Its adoption of
+    // the outer snapshot is invisible in the device state (still raw);
+    // it is observable in the end state below.
+    $inner = new PosixBackend();
+    $inner->enableRawMode();
+    $out['state_after_inner_enable'] = $isRaw($slavePath);
+
+    // The finding's order: the outer consumer restores first, then the
+    // inner instance. Pre-fix, the inner restore re-applied the raw
+    // capture and this row came back true.
+    $outer->restore();
+    $out['state_after_outer_restore'] = $isRaw($slavePath);
+    $inner->restore();
+    $out['state_after_inner_restore'] = $isRaw($slavePath);
+
+    // The rescue slot survives instance restores: it belongs to
+    // restoreLast(), and it still names the original.
+    $out['snapshot_after_both'] = $snapshot();
+} elseif ($mode === 'seeded-rescue') {
+    // sugar-core-107 coherence leg: the enable seeds the rescue slot,
+    // so a panic handler's first restoreLast() already restores the
+    // pre-raw state instead of saving the raw mode.
+    $out['state_initial'] = $isRaw($slavePath);
+
+    $backend = new PosixBackend();
+    $backend->enableRawMode();
+    $out['state_after_raw'] = $isRaw($slavePath);
+
+    PosixBackend::restoreLast();
+    $out['state_after_rescue'] = $isRaw($slavePath);
+    $out['snapshot_after_rescue'] = $snapshot();
+
+    // The still-live instance tears down after the rescue fired: it
+    // re-applies the same cooked snapshot and must not move the device.
+    $backend->restore();
+    $out['state_final'] = $isRaw($slavePath);
 } else {
     fwrite(\STDERR, 'unknown probe mode: ' . $mode . "\n");
     exit(2);

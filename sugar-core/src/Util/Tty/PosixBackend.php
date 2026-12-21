@@ -46,7 +46,22 @@ final class PosixBackend implements Backend
      */
     private readonly ?Termios $injectedTermios;
 
-    /** Saved termios snapshot for restoreLast(). */
+    /**
+     * Saved termios snapshot for restoreLast().
+     *
+     * Seeded first-writer-wins by {@see enableRawMode()} whenever an
+     * enable acts on descriptor 0 — the device restoreLast() rescues —
+     * mirroring WindowsBackend's `$lastInputMode` leg (sc-40 finding
+     * sugar-core-059). Two contracts ride the slot: a panic handler's
+     * first restoreLast() after any raw session lands on the real
+     * pre-raw state instead of "saving" the raw mode it was meant to
+     * undo, and an overlapping second enable on the same descriptor
+     * adopts the outermost snapshot rather than keeping its own
+     * already-raw capture, so the last restore of any overlap cannot
+     * strand the terminal in raw mode (sugar-core-107). An enable on a
+     * different descriptor (a pty slave handed to the backend) seeds
+     * nothing: the slot names descriptor 0's device.
+     */
     private static ?\SugarCraft\Pty\Contract\Termios $rescueSnapshot = null;
 
     /**
@@ -708,6 +723,7 @@ final class PosixBackend implements Backend
             return;
         }
 
+        $rescueScoped = false;
         if ($this->injectedTermios !== null) {
             $this->termios = $this->injectedTermios;
         } else {
@@ -725,9 +741,25 @@ final class PosixBackend implements Backend
                 return;
             }
             $this->termios = TermiosFactory::open($fd);
+            $rescueScoped = $fd === 0;
         }
 
         $this->saved = $this->termios->current();
+        if ($rescueScoped) {
+            // sugar-core-107, mirroring WindowsBackend::enableRawMode()'s
+            // first-writer-wins leg: the slot keeps the ORIGINAL pre-raw
+            // snapshot across overlapping instances. A second enable on
+            // descriptor 0 captures the already-raw world the first
+            // installed; adopting the outer snapshot instead means every
+            // restore in the overlap applies the true original, so the
+            // terminal cannot be stranded raw after all consumers
+            // believe it is clean.
+            if (self::$rescueSnapshot === null) {
+                self::$rescueSnapshot = $this->saved;
+            } else {
+                $this->saved = self::$rescueSnapshot;
+            }
+        }
         $this->ownerPid = getmypid();
         $this->termios->makeRaw()->apply();
         if (is_resource($this->stream)) {
@@ -784,7 +816,10 @@ final class PosixBackend implements Backend
      * master) fails the restore syscall and no longer passes isatty(); that
      * failure is swallowed so teardown and the caller's post-run work still
      * happen. A failure on a still-live terminal is rethrown. Either way the
-     * snapshot is dropped first, so the destructor does not retry it.
+     * snapshot is dropped first, so the destructor does not retry it. The
+     * process-wide rescue slot ({@see self::$rescueSnapshot}) is NOT dropped
+     * here: it belongs to restoreLast(), and an overlapping sibling or a
+     * later panic handler may still need the original it holds.
      */
     public function restore(): void
     {
@@ -886,6 +921,11 @@ final class PosixBackend implements Backend
             return;
         }
         // First call: save current state from STDIN.
+        //
+        // With a descriptor-0 raw session in the process history this
+        // branch is not reached at all: enableRawMode() seeded the slot
+        // first-writer-wins, so the branch above already restores the
+        // true original (sugar-core-107, mirroring WindowsBackend).
         //
         // WHAT THE CODE UNDER THIS SENTENCE USED TO SAY, AND WHY IT MOVED
         //

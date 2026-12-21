@@ -126,6 +126,84 @@ final class RawModeTest extends TestCase
         }
     }
 
+    public function testNestedEnableDisableRefcountsToTheOuterLayer(): void
+    {
+        // sugar-core-089: the documented nesting contract is
+        // last-disable-wins. The outermost enable owns the snapshot, an
+        // inner enable shares it, and the inner disable must NOT un-raw
+        // the outer layer. Driven on a /dev/ptmx handle — a real tty
+        // stream, the same fixture as testDevicePathResolvesARealTerminal
+        // — with the stty seam recording every command, so the pin
+        // asserts the exact child sequence: one `-g` read for the outer
+        // enable, none for the inner, and no restore until the outer
+        // disable consumes the entry.
+        if (\DIRECTORY_SEPARATOR !== '/' || !is_readable('/dev/ptmx')) {
+            self::markTestSkipped('/dev/ptmx is not available');
+        }
+        $master = fopen('/dev/ptmx', 'r+b');
+        if ($master === false) {
+            self::markTestSkipped('cannot open /dev/ptmx');
+        }
+        $seen = [];
+        RawMode::armOsForTesting('Linux');
+        RawMode::armSttySeamForTesting(static function (string $command) use (&$seen): array {
+            $seen[] = $command;
+            if (\str_contains($command, "'-g'")) {
+                return ['SNAP-OUTER-COOKED', 0];
+            }
+
+            return ['', 0];
+        });
+        $saved = new \ReflectionProperty(RawMode::class, 'savedSnapshots');
+        $depth = new \ReflectionProperty(RawMode::class, 'nestDepth');
+        try {
+            RawMode::enable($master);
+            RawMode::enable($master);
+            self::assertSame(
+                ['SNAP-OUTER-COOKED'],
+                \array_values($saved->getValue()),
+                'the inner enable must share the outer snapshot, not overwrite it with the raw reading'
+            );
+            self::assertSame(['/dev/ptmx' => 2], $depth->getValue(), 'the inner enable must count, not re-snapshot');
+
+            $seen = [];
+            RawMode::disable($master);
+            self::assertSame([], $seen, 'an inner disable restores nothing — it must not un-raw the outer layer');
+            self::assertSame(['/dev/ptmx' => 1], $depth->getValue());
+
+            RawMode::disable($master);
+            self::assertSame(
+                ["stty -F '/dev/ptmx' 'SNAP-OUTER-COOKED' 2>/dev/null"],
+                $seen,
+                'only the outermost disable consumes the entry and restores the outer snapshot'
+            );
+            self::assertSame([], $saved->getValue());
+            self::assertSame([], $depth->getValue());
+
+            // Past the balance, a disable still touches nothing — the
+            // no-matching-enable contract predates the refcount.
+            $seen = [];
+            RawMode::disable($master);
+            self::assertSame([], $seen, 'a disable with no live enable must issue no stty');
+
+            // And a fresh enable after the cycle reads the device again:
+            // the refcount reset did not strand a phantom snapshot.
+            $seen = [];
+            RawMode::enable($master);
+            self::assertSame(
+                [
+                    "stty -F '/dev/ptmx' '-g' 2>/dev/null",
+                    "stty -F '/dev/ptmx' '-icanon' '-echo' '-ixon' 'min' '1' 'time' '0' 2>/dev/null",
+                ],
+                $seen,
+                'a new outer enable re-reads the snapshot'
+            );
+        } finally {
+            fclose($master);
+            RawMode::resetForTesting();
+        }
+    }
+
     public function testEnableDisableRoundTripOnARealTerminalRestoresTheExactSnapshot(): void
     {
         $result = $this->runPtyProbe('roundtrip');

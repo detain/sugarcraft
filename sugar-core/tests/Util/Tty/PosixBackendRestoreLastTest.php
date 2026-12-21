@@ -46,6 +46,13 @@ use SugarCraft\Pty\Posix\PosixPtySystem;
  * because nothing here can see a shell-out and writing that sentence over a
  * test that cannot is how the previous pair came to be trusted. What IS
  * observable is the effect, and the effect is what is asserted.
+ *
+ * The two legs added by sugar-core-107 ride the same probe harness:
+ * overlapping instances on descriptor 0 must restore the terminal clean,
+ * and a raw enable must seed the rescue slot so the first restoreLast()
+ * already restores the pre-raw state. Both need a terminal on descriptor 0
+ * and two live PosixBackend instances, which only a child process can
+ * arrange for this class — hence probe modes, not in-process drives.
  */
 final class PosixBackendRestoreLastTest extends TestCase
 {
@@ -125,6 +132,64 @@ final class PosixBackendRestoreLastTest extends TestCase
             $result['snapshot_after_second'],
             'the snapshot survived being applied, so a third call would re-apply a stale one',
         );
+    }
+
+    /**
+     * sugar-core-107: two instances overlapping on descriptor 0 must
+     * restore the terminal CLEAN. The inner enable captures the
+     * already-raw world; pre-fix its restore re-applied that raw
+     * capture, and an outer-then-inner teardown left the terminal stuck
+     * raw after every consumer believed it was clean. The cure mirrors
+     * WindowsBackend's first-writer-wins leg: the second enable adopts
+     * the outer snapshot, so every restore in the overlap applies the
+     * true original.
+     */
+    public function testOverlappingInstancesOnDescriptorZeroRestoreClean(): void
+    {
+        $result = $this->runProbe('overlap-restore', withTerminalOnDescriptorZero: true);
+
+        self::assertTrue($result['isatty_0'], 'descriptor 0 was not the terminal; the overlap did not happen on the rescue device');
+        self::assertFalse($result['state_initial'], 'setup: the fixture terminal was already raw');
+        self::assertTrue($result['state_after_outer_enable'], 'the outer enable did not reach the device');
+        self::assertTrue(
+            $result['snapshot_after_outer_enable'],
+            'the enable must seed the rescue slot first-writer-wins, mirroring WindowsBackend::enableRawMode()',
+        );
+        self::assertTrue($result['state_after_inner_enable'], 'the inner enable did not keep the device raw');
+
+        // The finding's order: outer restores first, then the inner
+        // instance. This last row is the stranding the fix kills.
+        self::assertFalse($result['state_after_outer_restore'], 'the outer restore did not take the terminal back');
+        self::assertFalse(
+            $result['state_after_inner_restore'],
+            'the inner restore re-applied its raw capture and stranded the terminal in raw mode (sugar-core-107)',
+        );
+        self::assertTrue(
+            $result['snapshot_after_both'],
+            'the rescue slot belongs to restoreLast(); an instance restore must not drop the original it holds',
+        );
+    }
+
+    /**
+     * sugar-core-107 coherence leg: with a live raw session, the FIRST
+     * restoreLast() call lands on the restore branch seeded by the
+     * enable. Pre-fix it took the save branch and "saved" the raw mode
+     * it was meant to undo — the same inconsistency sc-40 closed on the
+     * Windows side (finding sugar-core-059).
+     */
+    public function testRestoreLastAfterARawEnableReplaysTheSeededOriginal(): void
+    {
+        $result = $this->runProbe('seeded-rescue', withTerminalOnDescriptorZero: true);
+
+        self::assertTrue($result['isatty_0'], 'descriptor 0 was not the terminal; the rescue read something else');
+        self::assertFalse($result['state_initial'], 'setup: the fixture terminal was already raw');
+        self::assertTrue($result['state_after_raw'], 'the enable did not reach the device');
+        self::assertFalse(
+            $result['state_after_rescue'],
+            'the first restoreLast() under a live raw session took the save branch instead of replaying the seeded original (sugar-core-107)',
+        );
+        self::assertFalse($result['snapshot_after_rescue'], 'a fired rescue clears its slot');
+        self::assertFalse($result['state_final'], 'the instance teardown after the rescue must not move the device back to raw');
     }
 
     /**

@@ -33,10 +33,16 @@ use SugarCraft\Core\Util\Tty\PosixBackend;
  * State preservation is exact: enable() captures the device's
  * `stty -g` snapshot first and disable() restores THAT — never
  * `stty sane`, which would overwrite the user's own terminal
- * settings with a generic guess. A disable() without a matching
- * enable() touches nothing. A shutdown backstop restores any snapshot
- * still pending when the process exits without disable(), so a fatal
- * in consumer code cannot strand the terminal in raw mode.
+ * settings with a generic guess. Calls nest by refcount: the
+ * outermost enable() owns the snapshot, an inner enable() shares it,
+ * and only the matching outermost disable() — the one whose refcount
+ * reaches zero — restores; an inner disable() restores nothing and
+ * cannot un-raw the layer above it (sugar-core-089: the class and
+ * disable() docblocks used to state opposite contracts, and the code
+ * followed the wrong one). A disable() without a matching enable()
+ * touches nothing. A shutdown backstop restores any snapshot still
+ * pending when the process exits without disable(), so a fatal in
+ * consumer code cannot strand the terminal in raw mode.
  *
  * Signal generation is deliberately NOT disabled. Consumers of this
  * helper arm SIGINT as their cancel channel by design (the in-repo
@@ -61,11 +67,23 @@ final class RawMode
      *
      * The outermost enable() of a nesting pair owns the entry: an inner
      * enable must not overwrite the pre-user-state snapshot with an
-     * already-raw one, and the inner disable therefore restores.
+     * already-raw one, and the inner disable therefore restores
+     * nothing — the entry lives until the matching outermost disable()
+     * consumes it (sugar-core-089).
      *
      * @var array<string, string>
      */
     private static array $savedSnapshots = [];
+
+    /**
+     * Live enable() depth per resolved device path, parallel to
+     * {@see self::$savedSnapshots}: an entry exists exactly while the
+     * matching snapshot does, and disable() restores only when the
+     * count returns to zero.
+     *
+     * @var array<string, int>
+     */
+    private static array $nestDepth = [];
 
     private static bool $backstopArmed = false;
 
@@ -95,7 +113,10 @@ final class RawMode
      *
      * The device's `stty -g` snapshot is captured first and restored by
      * {@see disable()} (or by the shutdown backstop if the process ends
-     * without a disable call).
+     * without a disable call). Nesting is refcounted: an inner enable()
+     * shares the outermost snapshot instead of re-reading the device,
+     * and only the matching outermost disable() restores (see the
+     * class note).
      *
      * No-op when $stream is not a TTY (piped/CI input) or on Windows
      * (no stty; the console path lives in the Tty backends). On a TTY,
@@ -118,9 +139,18 @@ final class RawMode
                 'stream' => \is_resource($stream) ? \get_resource_type($stream) : \get_debug_type($stream),
             ]));
         }
-        $snapshot = self::stty($device, '-g', expectAnswer: true);
-        self::$savedSnapshots[$device] ??= $snapshot;
-        self::armBackstop();
+        if (isset(self::$savedSnapshots[$device])) {
+            // Nested enable: the outermost snapshot owns the entry, and
+            // reading `stty -g` here would only capture the already-raw
+            // discipline the outer enable installed. The recipe below is
+            // re-applied idempotently; the depth is what the matching
+            // disable() consumes.
+            self::$nestDepth[$device]++;
+        } else {
+            self::$savedSnapshots[$device] = self::stty($device, '-g', expectAnswer: true);
+            self::$nestDepth[$device] = 1;
+            self::armBackstop();
+        }
         // Literal recipe: this exact contiguous string is pinned by the
         // source-gate test. -ixon must be off so Ctrl+S (XOFF) arrives as
         // an ordinary byte (prompt libraries bind it for forward search).
@@ -136,8 +166,9 @@ final class RawMode
      * old `stty sane` fallback destroyed the user's own terminal
      * settings on every teardown (sugar-core-054), and a generic guess
      * is still a guess. Nested enable()s share the outermost snapshot,
-     * so only the last disable() (the one that consumes the entry)
-     * restores.
+     * so only the last disable() — the one whose refcount reaches zero
+     * and consumes the entry — restores; an inner disable() restores
+     * nothing and leaves the outer layer raw (sugar-core-089).
      *
      * No-op when $stream is not a TTY or on Windows.
      *
@@ -161,6 +192,12 @@ final class RawMode
         if (!isset(self::$savedSnapshots[$device])) {
             return;
         }
+        if (--self::$nestDepth[$device] > 0) {
+            // Inner disable: the outer enable()'s session is still live
+            // and restoring now would un-raw it (sugar-core-089).
+            return;
+        }
+        unset(self::$nestDepth[$device]);
         $snapshot = self::$savedSnapshots[$device];
         unset(self::$savedSnapshots[$device]);
         self::stty($device, $snapshot);
@@ -232,6 +269,7 @@ final class RawMode
         self::$osFamilyOverride = null;
         self::$sttySeam = null;
         self::$savedSnapshots = [];
+        self::$nestDepth = [];
     }
 
     /**
