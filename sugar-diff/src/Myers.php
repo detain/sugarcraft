@@ -32,7 +32,9 @@ namespace SugarCraft\Diff;
  * in {@see DiffOptions}); this class never sees raw line text, so
  * ignore-whitespace/ignore-case diffing works unchanged. The op bytes below
  * are the engine's private packed format — they match the constants in
- * {@see Diff} and tests/MyersOptimalityTest.php pins that interop.
+ * {@see Diff}; tests/MyersOptimalityTest.php pins that interop end-to-end
+ * and tests/MyersTest.php pins the byte values at the
+ * {@see self::kinds()} boundary (sugar-diff-038).
  */
 final class Myers
 {
@@ -57,6 +59,11 @@ final class Myers
      * @param int $maxCells frontier cells the walk may retain; {@see Diff}
      *        always passes {@see DiffOptions::$maxMyersCells}, and the
      *        unbounded default is only the raw static's escape hatch
+     *
+     * @internal The return is the engine's private packed op-byte row sequence:
+     *        the bytes match Diff's private K_* constants and
+     *        {@see Diff::diffLines()} splices them into its own walk — they
+     *        are not a stable public contract (sugar-diff-038).
      */
     public static function kinds(array $aKeys, array $bKeys, int $maxCells = PHP_INT_MAX): ?string
     {
@@ -100,15 +107,19 @@ final class Myers
      *
      * @param array<int,string> $aKeys
      * @param array<int,string> $bKeys
-     * @return ?array{0:int,1:list<array<int,int>>} edit distance and per-d
-     *         snapshots, or null when the frontier budget was exhausted
+     * @return ?array{0:int,1:list<array<int,int>>} edit distance and the
+     *         snapshots of passes 0..d-1 (the completing pass's snapshot is
+     *         never consumed by the backtrack), or null when the frontier
+     *         budget was exhausted
      */
     private static function frontiers(array $aKeys, array $bKeys, int $n, int $m, int $maxCells = PHP_INT_MAX): ?array
     {
         $max = $n + $m;
         $offset = $max;
+        // No classic v[offset+1] seed: the starter sets it because its array
+        // begins undefined; the array_fill above already zeroes the band
+        // (sugar-diff-025).
         $v = array_fill(0, 2 * $max + 3, 0);
-        $v[$offset + 1] = 0;
         $trace = [];
         $cells = 0;
 
@@ -136,8 +147,12 @@ final class Myers
                 }
 
                 if ($x >= $n && $y >= $m) {
-                    $trace[] = $front;
-
+                    // The completing pass's snapshot is deliberately not appended:
+                    // backtrack() walks d = D..1 reading trace[d-1] — indices
+                    // 0..D-1 only — since each step consults the PREVIOUS pass's
+                    // parity-(d-1) diagonals, starting from the known endpoint
+                    // (n, m). The D-th snapshot could never be consumed
+                    // (sugar-diff-025).
                     return [$d, $trace];
                 }
             }

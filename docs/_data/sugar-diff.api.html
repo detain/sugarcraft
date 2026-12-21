@@ -76,12 +76,6 @@
 </table>
 <h4 id="api-sugarcraft-diff-myers"><code>Myers</code> <small>final class</small></h4>
 <p>The exact greedy Myers walk, selected via DiffOptions::withAlgorithm().</p>
-<table class="api-table">
-<thead><tr><th>Method</th><th>Summary</th></tr></thead>
-<tbody>
-<tr><td><code>static kinds(array $aKeys, array $bKeys, int $maxCells = PHP_INT_MAX): ?string</code></td><td>Shortest edit script over two fingerprint key lists, as packed op bytes (one byte per emitted row, equal/delete/insert order along the path), or null once the walk has retained more than $maxCells frontier cells and stopped unfinished. The bound counts exactly what grows with the square of the edit distance — the per-d snapshots the backtrack retains, one cell per diagonal touched — never wall-clock time (sugar-diff-005). A one-sided middle never reaches the frontier loop (it is the linear delete-all/insert-all answer), so it can never exhaust a budget.</td></tr>
-</tbody>
-</table>
 <h4 id="api-sugarcraft-diff-patch"><code>Patch</code> <small>final class</small></h4>
 <p>A parsed unified diff, selectable per hunk.</p>
 <table class="api-table">

@@ -228,6 +228,17 @@ final class MyersTest extends TestCase
         self::assertSame($unbounded, $bounded, 'the budget must not bend the path');
     }
 
+    public function test_kinds_ships_the_packed_byte_values_the_diff_walk_consumes(): void
+    {
+        // sugar-diff-038: Diff::diffLines() splices this return into its own
+        // private walk, so the byte VALUES are the interop contract — pinned
+        // directly at the now-@internal boundary. The house tie bias emits
+        // DELETE first at equal frontier scores (class docblock; README
+        // "Fidelity"), so a same-position replace packs \x01\x02, not \x02\x01.
+        self::assertSame("\x00\x01\x02\x00", Myers::kinds(['a', 'x', 'b'], ['a', 'y', 'b']));
+        self::assertSame("\x01\x02", Myers::kinds(['x'], ['y']));
+    }
+
     public function test_the_terminator_mismatch_pair_renders_under_myers_exactly_as_under_the_table(): void
     {
         // sugar-diff-022 machinery runs before engine dispatch, so the
