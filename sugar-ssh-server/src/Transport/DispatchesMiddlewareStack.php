@@ -37,9 +37,52 @@ use SugarCraft\SshServer\Session;
  * code) or a refusal (which says so with
  * {@see Session::markRefused()}); the walk cannot tell those apart on
  * its own, so it never pretends to.
+ *
+ * The walk also owns the await CEILING it hands each settle: an operator
+ * knob (`Server::withAsyncCeiling()`, stored per transport instance via
+ * {@see self::armAsyncCeiling()}, default {@see PromiseAwait::DEFAULT_CEILING_SECONDS})
+ * bounds every hop, and the hop's Context deadline moves that bound when
+ * one is present (audit 049). A ceiling breach is refusal-shaped: the hop
+ * ends through the walk's own error channel — markRefused() +
+ * {@see Server::EXIT_DENIED} — instead of a raw RuntimeException stack
+ * trace reaching the entry script over the ForceCommand channel. Genuine
+ * middleware rejections and context errors keep propagating untouched.
  */
 trait DispatchesMiddlewareStack
 {
+    /**
+     * Await ceiling handed to every settle this walk drives, armed once
+     * per serve() through {@see self::armAsyncCeiling()}.
+     */
+    private float $asyncCeiling = PromiseAwait::DEFAULT_CEILING_SECONDS;
+
+    /**
+     * Set the await ceiling for the promise hops this walk settles.
+     *
+     * The Server-side door is `Server::withAsyncCeiling()`; this is the
+     * transport seam it lands on, the {@see KeepaliveArming} pattern with
+     * one deliberate difference: the method ships on the trait, so both
+     * bundled transports carry it without an `implements` clause of their
+     * own — PHP traits cannot declare interface implementation (verified
+     * parse error on 8.3), and an interface would have pushed an
+     * `implements` edit into every transport file. `Server::serve()`
+     * therefore probes for the method by name and throws when a custom
+     * transport lacks it: a ceiling that cannot be honoured is a
+     * configuration error, not a silent default.
+     *
+     * @throws \InvalidArgumentException when $seconds is not a positive finite number
+     */
+    public function armAsyncCeiling(float $seconds): void
+    {
+        if (!\is_finite($seconds) || $seconds <= 0.0) {
+            throw new \InvalidArgumentException(\sprintf(
+                'asyncCeiling must be a positive finite number of seconds, got %s',
+                \var_export($seconds, true),
+            ));
+        }
+        $this->asyncCeiling = $seconds;
+    }
+
     /**
      * @param list<Middleware> $stack
      */
@@ -70,7 +113,27 @@ trait DispatchesMiddlewareStack
         };
         $result = $stack[$idx]->handle($ctx, $session, $next);
         if ($result instanceof \React\Promise\PromiseInterface) {
-            PromiseAwait::settle($result, ctx: $ctx);
+            try {
+                PromiseAwait::settle($result, $this->asyncCeiling, ctx: $ctx);
+            } catch (\RuntimeException $e) {
+                // Audit 049: a ceiling breach is a refusal, not a crash.
+                // The breach is the ONE settle failure this walk answers
+                // itself — recognised by the timer error settle() wraps —
+                // and it ends through the same channel the done() guard
+                // above uses, so the entry script reads EXIT_DENIED where
+                // it used to read a stack trace. A middleware rejection
+                // that merely happens to chain a TimeoutException is the
+                // accepted price of the class test: naming it a refusal
+                // still answers 129, and the alternative — a bespoke
+                // breach exception — would rewrite the adoption shape
+                // PromiseAwaitTest pins (RuntimeException wrapping the
+                // timer error). Everything else re-raises verbatim.
+                if (!$e->getPrevious() instanceof \React\Promise\Timer\TimeoutException) {
+                    throw $e;
+                }
+                $session->markRefused();
+                return Server::EXIT_DENIED;
+            }
         } elseif ($result !== null) {
             // Fail-loud at the one place the contract can be enforced:
             // the interface cannot express void|Promise natively (PHP

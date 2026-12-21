@@ -267,6 +267,70 @@ final class PromiseAwaitTest extends TestCase
         );
     }
 
+    public function testAFurtherCtxDeadlineExtendsTheCeilingBeyondTheKnob(): void
+    {
+        // Audit 049, upward arm: an LDAP/OAuth-class hop that legitimately
+        // needs longer than the 30 s (here: 0.05 s) default must finish
+        // when the session's own deadline says there is time. Without the
+        // deadline tracking the ceiling stays the knob, the breach fires
+        // first, and this await throws.
+        $loop = \React\EventLoop\Loop::get();
+        $pending = new Promise\Promise(static function (callable $resolve) use ($loop): void {
+            $loop->addTimer(0.12, static fn () => $resolve('slow-but-inside-the-deadline'));
+        });
+        $ctx = Context::background()->withDeadline(new \DateTimeImmutable('+3 seconds'));
+
+        PromiseAwait::settle($pending, 0.05, $ctx);
+
+        $captured = null;
+        $pending->then(static function (mixed $v) use (&$captured): void {
+            $captured = $v;
+        });
+        $this->assertSame('slow-but-inside-the-deadline', $captured);
+    }
+
+    public function testANearerCtxDeadlineBringsTheCeilingInWithIt(): void
+    {
+        // Audit 049, downward arm: awaiting past the death of the work's
+        // caller bounds nothing — the run's deadline owns the wait, and
+        // the breach carries the deadline-derived number, not the knob's.
+        $never = new Promise\Promise(static function (): void {
+        });
+        $ctx = Context::background()->withDeadline(new \DateTimeImmutable('+200 milliseconds'));
+
+        $failure = null;
+        $started = \microtime(true);
+        try {
+            PromiseAwait::settle($never, 8.0, $ctx);
+        } catch (\Throwable $e) {
+            $failure = $e;
+        }
+        $elapsed = \microtime(true) - $started;
+
+        $this->assertInstanceOf(\RuntimeException::class, $failure);
+        $this->assertStringContainsString('timed out after 0.', (string) $failure->getMessage());
+        $this->assertStringNotContainsString('timed out after 8', (string) $failure->getMessage());
+        $this->assertLessThan(2.0, $elapsed, 'the ceiling must have tracked the ~0.2 s deadline, not the 8 s knob');
+    }
+
+    public function testALiveDeadlineFreeContextKeepsThePassedCeiling(): void
+    {
+        // The knob is the ceiling only where no deadline outranks it: a
+        // cancelable-but-live context must not move the number at all.
+        $never = new Promise\Promise(static function (): void {
+        });
+
+        $failure = null;
+        try {
+            PromiseAwait::settle($never, 0.05, Context::background()->withCancelable());
+        } catch (\Throwable $e) {
+            $failure = $e;
+        }
+
+        $this->assertInstanceOf(\RuntimeException::class, $failure);
+        $this->assertStringContainsString('timed out after 0.05', (string) $failure->getMessage());
+    }
+
     public function testTheLoopOwnershipLawsAreOnTheClass(): void
     {
         // Half-moved-truth guard (audit K10): the ceiling claim is only

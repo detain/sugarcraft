@@ -51,6 +51,177 @@ final class KeyboardInteractiveTest extends TestCase
         return [$w, fn() => $this->readAll($w)];
     }
 
+    /**
+     * A selectable stdin the audit-054 pins need: a socket pair stays
+     * open with no data, which is exactly the dead-but-connected peer
+     * the old blocking read parked on forever. The returned closer MUST
+     * run in a finally.
+     *
+     * @return array{resource, resource, callable(): void}
+     */
+    private function silentPeerStream(): array
+    {
+        $pair = stream_socket_pair(STREAM_PF_UNIX, STREAM_SOCK_STREAM, STREAM_SOCK_STREAM);
+        $this->assertIsArray($pair);
+        return [$pair[0], $pair[1], static function () use ($pair): void {
+            fclose($pair[0]);
+            fclose($pair[1]);
+        }];
+    }
+
+    public function testAStalledPeerIsRefusedAtTheIdleCapInsteadOfParkingForever(): void
+    {
+        // Audit sugar-ssh-server-054: a dead-but-connected peer that never
+        // sends a newline and never disconnects used to hold the process
+        // open indefinitely — LoginGraceTime belongs to the pre-auth
+        // exchange and had already expired. The idle cap ends the exchange
+        // on the same refusal path an EOF always used.
+        [$stdin, $peer, $close] = $this->silentPeerStream();
+        [$out] = $this->stdout();
+        [$err, $readErr] = $this->stderr();
+        $ki = new KeyboardInteractive(
+            [['prompt' => 'Secret?']],
+            null,
+            stdout: $out,
+            stdin: $stdin,
+            stderr: $err,
+            promptIdleCap: 0.05,
+        );
+        $reached = false;
+        $started = microtime(true);
+        try {
+            $ki->handle(Context::background(), $this->session(), function () use (&$reached): void {
+                $reached = true;
+            });
+        } finally {
+            $close();
+        }
+        $elapsed = microtime(true) - $started;
+
+        $this->assertFalse($reached, 'a stalled peer must never authenticate');
+        $this->assertStringContainsString('Authentication failed', $readErr());
+        $this->assertLessThan(2.0, $elapsed, 'the idle cap must end the read, not a parked fgets');
+    }
+
+    public function testTheContextDeadlineBringsTheReadWindowDownUnderAFakeClock(): void
+    {
+        // The deadline arm of the bound, pinned without wall-clock sleeps
+        // (S43 policy): the injected clock stands past the context's real
+        // deadline, so readLine must refuse the window before select()
+        // ever waits. The stream itself is a stalled peer — the shape the
+        // deadline exists to survive.
+        [$stdin, $peer, $close] = $this->silentPeerStream();
+        [$out] = $this->stdout();
+        [$err, $readErr] = $this->stderr();
+        $base = (float) (new \DateTimeImmutable())->format('U.u');
+        $ki = new KeyboardInteractive(
+            [['prompt' => 'Secret?']],
+            null,
+            stdout: $out,
+            stdin: $stdin,
+            stderr: $err,
+            promptIdleCap: 30.0,
+            clock: static fn (): float => $base + 31.0,
+        );
+        $ctx = Context::background()->withDeadline(new \DateTimeImmutable('+10 seconds'));
+        $reached = false;
+        $started = microtime(true);
+        try {
+            $ki->handle($ctx, $this->session(), function () use (&$reached): void {
+                $reached = true;
+            });
+        } finally {
+            $close();
+        }
+        $elapsed = microtime(true) - $started;
+
+        $this->assertFalse($reached);
+        $this->assertStringContainsString('Authentication failed', $readErr());
+        $this->assertLessThan(
+            0.2,
+            $elapsed,
+            'the fake clock already stands past the deadline — not a single select() slice may elapse',
+        );
+    }
+
+    public function testAnAnswerArrivingInsideTheWindowCompletesOverASelectableStream(): void
+    {
+        // The pass-side of the byte read: readiness-driven reads must
+        // still assemble the line (including CRLF trim) exactly as the
+        // legacy fgets did.
+        $pair = stream_socket_pair(STREAM_PF_UNIX, STREAM_SOCK_STREAM, STREAM_SOCK_STREAM);
+        $this->assertIsArray($pair);
+        fwrite($pair[1], "hunter2\r\n");
+        [$out] = $this->stdout();
+        [$err] = $this->stderr();
+        $ki = new KeyboardInteractive(
+            [['prompt' => 'Secret?']],
+            null,
+            stdout: $out,
+            stdin: $pair[0],
+            stderr: $err,
+            promptIdleCap: 5.0,
+        );
+        $reached = false;
+        try {
+            $ki->handle(Context::background(), $this->session(), function () use (&$reached): void {
+                $reached = true;
+            });
+        } finally {
+            fclose($pair[0]);
+            fclose($pair[1]);
+        }
+
+        $this->assertTrue($reached, 'a timely answer must still authenticate');
+    }
+
+    public function testAnOversizedLineIsRefusedOnTheSelectablePathToo(): void
+    {
+        // The length bound must survive the read rewrite: a peer that
+        // writes past MAX_RESPONSE_BYTES without a newline is refused by
+        // length, not slurped or waited out.
+        [$stdin, $peer, $close] = $this->silentPeerStream();
+        $this->assertNotFalse(fwrite($peer, str_repeat('a', KeyboardInteractive::MAX_RESPONSE_BYTES + 1)));
+        [$out] = $this->stdout();
+        [$err, $readErr] = $this->stderr();
+        $ki = new KeyboardInteractive(
+            [['prompt' => 'Secret?']],
+            null,
+            stdout: $out,
+            stdin: $stdin,
+            stderr: $err,
+            promptIdleCap: 0.05,
+        );
+        $reached = false;
+        try {
+            $ki->handle(Context::background(), $this->session(), function () use (&$reached): void {
+                $reached = true;
+            });
+        } finally {
+            $close();
+        }
+
+        $this->assertFalse($reached);
+        $this->assertStringContainsString('Authentication failed', $readErr());
+    }
+
+    public function testTheIdleCapDoorRefusesNonPositiveNumbers(): void
+    {
+        foreach ([0.0, -1.0, \NAN, -\INF] as $bad) {
+            $threw = false;
+            try {
+                new KeyboardInteractive(
+                    [['prompt' => 'x']],
+                    null,
+                    promptIdleCap: $bad,
+                );
+            } catch (\InvalidArgumentException) {
+                $threw = true;
+            }
+            $this->assertTrue($threw, \sprintf('promptIdleCap(%s) must be refused', \var_export($bad, true)));
+        }
+    }
+
     public function testPassesThroughWhenNoValidatorAndAllPromptsAnswered(): void
     {
         $stdin = $this->makeStdin("answer1\nanswer2\n");

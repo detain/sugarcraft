@@ -54,6 +54,7 @@
 <tr><td><code>transport(): Transport</code></td><td></td></tr>
 <tr><td><code>withLocale(string $code): self</code></td><td>Arm a catalogue locale for the notices this server renders.</td></tr>
 <tr><td><code>withKeepalive(int $intervalSeconds = 60): self</code></td><td>Arm an idle keepalive beat for sessions this server serves.</td></tr>
+<tr><td><code>withAsyncCeiling(float $seconds): self</code></td><td>Cap how long each promise hop this server&#039;s stack walk awaits may run before the session is refused.</td></tr>
 <tr><td><code>serve(?Session $session = null, ?Context $ctx = null): int</code></td><td>Build the Session from the current environment (or use the injected one) and ask the active transport to run the middleware chain. Returns when the chain finishes — for a terminal subprocess (Spawn / BubbleTea) that&#039;s when the inner process exits or the SSH client disconnects.</td></tr>
 <tr><td><code>static resolveStatus(Session $session): int</code></td><td>The one answer to &#039;what code does this session leave behind?&#039;.</td></tr>
 </tbody>
@@ -347,7 +348,7 @@
 <table class="api-table">
 <thead><tr><th>Method</th><th>Summary</th></tr></thead>
 <tbody>
-<tr><td><code>__construct(array $challenges, ?callable $validate = null, string $name = &#039;&#039;, string $instruction = &#039;&#039;, $stdout = null, $stdin = null, $stderr = null)</code></td><td></td></tr>
+<tr><td><code>__construct(array $challenges, ?callable $validate = null, string $name = &#039;&#039;, string $instruction = &#039;&#039;, $stdout = null, $stdin = null, $stderr = null, ?float $promptIdleCap = null, ?callable $clock = null)</code></td><td></td></tr>
 <tr><td><code>handle(Context $ctx, Session $session, callable $next): void</code></td><td></td></tr>
 </tbody>
 </table>
@@ -390,12 +391,19 @@
 </table>
 <h4 id="api-sugarcraft-sshserver-transport-dispatchesmiddlewarestack"><code>DispatchesMiddlewareStack</code> <small>trait</small></h4>
 <p>Shared middleware-stack walk owning the library&#039;s single promise settle point.</p>
+<table class="api-table">
+<thead><tr><th>Method</th><th>Summary</th></tr></thead>
+<tbody>
+<tr><td><code>armAsyncCeiling(float $seconds): void</code></td><td>Set the await ceiling for the promise hops this walk settles.</td></tr>
+</tbody>
+</table>
 <h4 id="api-sugarcraft-sshserver-transport-hostsshdtransport"><code>HostSshdTransport</code> <small>final class</small></h4>
 <p>Legacy transport — runs the middleware stack directly in the supervisor process. STDIN/STDOUT are the slave side of sshd&#039;s PTY (sshd allocated it for the SSH session and exposed it via the inherited file descriptors).</p>
 <table class="api-table">
 <thead><tr><th>Method</th><th>Summary</th></tr></thead>
 <tbody>
 <tr><td><code>run(Context $ctx, Session $session, array $stack): int</code></td><td></td></tr>
+<tr><td><code>armAsyncCeiling(float $seconds): void</code></td><td>Set the await ceiling for the promise hops this walk settles.</td></tr>
 </tbody>
 </table>
 <h4 id="api-sugarcraft-sshserver-transport-inprocesstransport"><code>InProcessTransport</code> <small>final class</small></h4>
@@ -412,6 +420,7 @@
 <tr><td><code>run(Context $ctx, Session $session, array $stack): int</code></td><td></td></tr>
 <tr><td><code>runChild(Session $session, array $cmd, ?array $env = null, $stdin = null, $stdout = null, ?Context $ctx = null): int</code></td><td>Spawn <code>$cmd</code> as a subprocess inside a fresh PTY and pump bytes between the caller&#039;s STDIN/STDOUT (or the supervisor&#039;s process stdio if those are null) and the PTY master until the child exits or one of the stdio streams hits EOF.</td></tr>
 <tr><td><code>signalChild(int $signal): void</code></td><td></td></tr>
+<tr><td><code>armAsyncCeiling(float $seconds): void</code></td><td>Set the await ceiling for the promise hops this walk settles.</td></tr>
 </tbody>
 </table>
 <h4 id="api-sugarcraft-sshserver-transport-keepalivearming"><code>KeepaliveArming</code> <small>interface</small></h4>

@@ -43,8 +43,12 @@ use SugarCraft\SshServer\Transport\KeepaliveArming;
  *      (optional; a value on the server, handed to the transport's
  *      arming seam at `serve()` entry — not a stack middleware;
  *      `serve()` throws if the transport lacks that seam).
- *   5. `->use($middleware)` appends middleware in registration order.
- *   6. `->serve()` builds a {@see Session} from the SSH env vars
+ *   5. `->withAsyncCeiling($seconds)` caps how long each promise hop
+ *      the stack walk awaits may run (optional; a session Context
+ *      deadline moves that cap when the run carries one — audit
+ *      sugar-ssh-server-049).
+ *   6. `->use($middleware)` appends middleware in registration order.
+ *   7. `->serve()` builds a {@see Session} from the SSH env vars
  *      (or accepts an injected Session for tests), then asks the
  *      transport to run the stack.
  *
@@ -107,6 +111,13 @@ final class Server
 
     /** Keepalive value armed by {@see withKeepalive()}; applied at `serve()` entry. */
     private ?Keepalive $keepalive = null;
+
+    /**
+     * Async await ceiling armed by {@see withAsyncCeiling()}; null means
+     * "never armed" — the walk keeps {@see \SugarCraft\SshServer\Transport\PromiseAwait::DEFAULT_CEILING_SECONDS}
+     * and a transport without the seam is then no configuration error.
+     */
+    private ?float $asyncCeiling = null;
 
     /**
      * `::new()` is the door (audit sugar-ssh-server-076): the class is
@@ -274,6 +285,45 @@ final class Server
     }
 
     /**
+     * Cap how long each promise hop this server's stack walk awaits may
+     * run before the session is refused.
+     *
+     * Audit sugar-ssh-server-049 made the once-hard-wired 30 s a number
+     * the operator owns. Immutable, the {@see withKeepalive()} polarity: the value is
+     * stored on the server and handed to the transport's
+     * `armAsyncCeiling()` seam at `serve()` entry; the receiver stays
+     * exactly as it was, so a branched clone carries its own cap.
+     *
+     * The number is the ceiling for awaits whose session Context carries
+     * no deadline. When a deadline exists it moves the ceiling — nearer
+     * or further — because the run's own bound is the better word on how
+     * long an await may take than a constant that once could not be
+     * changed at all. A breach is refusal-shaped: `serve()` answers
+     * {@see self::EXIT_DENIED}, never a stack trace to the entry script.
+     *
+     * An armed ceiling on a transport without the seam (a custom
+     * transport that does not use the DispatchesMiddlewareStack trait)
+     * makes `serve()` throw rather than degrading silently — the
+     * {@see withKeepalive()} precedent for an unhonourable arm.
+     *
+     * @param float $seconds Positive finite ceiling in seconds
+     *
+     * @throws \InvalidArgumentException when $seconds is not positive and finite
+     */
+    public function withAsyncCeiling(float $seconds): self
+    {
+        if (!\is_finite($seconds) || $seconds <= 0.0) {
+            throw new \InvalidArgumentException(\sprintf(
+                'asyncCeiling must be a positive finite number of seconds, got %s',
+                \var_export($seconds, true),
+            ));
+        }
+        $new = clone $this;
+        $new->asyncCeiling = $seconds;
+        return $new;
+    }
+
+    /**
      * Build the {@see Session} from the current environment (or use
      * the injected one) and ask the active transport to run the
      * middleware chain. Returns when the chain finishes — for a
@@ -333,6 +383,27 @@ final class Server
                 throw new \RuntimeException(Lang::t('server.keepalive_unsupported_transport'));
             }
             $this->transport->armKeepalive($this->keepalive->interval());
+        }
+        if ($this->asyncCeiling !== null) {
+            // Probed by name, not instanceof: the seam method ships on the
+            // DispatchesMiddlewareStack trait and PHP traits cannot declare
+            // interface implementation (verified parse error on 8.3), so an
+            // AsyncCeilingArming interface would have pushed an `implements`
+            // edit into every transport file. Method presence IS the seam
+            // here: a transport that walks the stack has it, one that does
+            // not cannot settle promises at all. The message is a plain
+            // developer-facing contract string (the $spinDepth door's
+            // precedent) rather than a new peer-catalogue key, which would
+            // owe 16 locale files this seat does not own.
+            if (!\method_exists($this->transport, 'armAsyncCeiling')) {
+                throw new \RuntimeException(\sprintf(
+                    'withAsyncCeiling() armed a %.6F s ceiling, but transport %s has no async ceiling seam;'
+                    . ' a custom transport must use the DispatchesMiddlewareStack trait to await promise-returning middleware',
+                    $this->asyncCeiling,
+                    \get_class($this->transport),
+                ));
+            }
+            $this->transport->armAsyncCeiling($this->asyncCeiling);
         }
         $session ??= Session::fromEnvironment();
         return $this->transport->run($ctx ?? Context::background(), $session, $this->stack);

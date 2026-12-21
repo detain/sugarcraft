@@ -379,7 +379,7 @@ suite once, rather than parenthetically at every appearance.
 | `PasswordAuth`       | both            | **Wrapper-only.** Compares a password from `SSH_PASSWORD` against a caller-supplied callback. The variable is expected to reach this process from a wrapper that launches the entry script and exports it, or from a client-supplied value an operator lets through `AcceptEnv`; that `AcceptEnv` value is peer-asserted rather than proven. This repo does not set `SSH_PASSWORD`, and whether sshd's ForceCommand path exports it is unverified against OpenSSH. The gate does not authenticate the peer by itself. A session that delivered no variable at all is refused before the validator is consulted. Absent means denied, with a path-free notice. |
 | `CertificateAuth`    | both            | Hands a certificate string from `CertificateAuth::ENV_KEYS` (`SSL_CLIENT_CERT`, `SSH_CLIENT_CERT`, `CERTIFICATE`) to a caller-supplied validator. **Stock OpenSSH exports none of them**, so unless your wrapper maps one in, the gate announces that it checked nothing — refusing at `required: true`, forwarding at `required: false`, and saying so either way. |
 | `AuthMethods`        | both            | Declares accepted auth methods and stores the list in Context (`auth.methods`, readable with `AuthMethods::fromContext()`). The `SSH_AUTH_METHODS` line on STDOUT is **opt-in** (`announce: true`) and off by default — under `ForceCommand` stdout is the client's data channel, so that line is text in the user's terminal, not a protocol field. |
-| `KeyboardInteractive`| both            | Prompts on STDOUT, answers read from STDIN. *Shaped* like RFC 4256, but it is not: no SSH messages exist here. `echo` is a label, not terminal state — input stays visible (the exchange says so when any prompt asks for silence), each answer is capped at `MAX_RESPONSE_BYTES`, and there is no deadline but the stream you inject and the session Context between prompts. |
+| `KeyboardInteractive`| both            | Prompts on STDOUT, answers read from STDIN. *Shaped* like RFC 4256, but it is not: no SSH messages exist here. `echo` is a label, not terminal state — input stays visible (the exchange says so when any prompt asks for silence), each answer is capped at `MAX_RESPONSE_BYTES`, and each read is bounded by a 60 s idle cap (`DEFAULT_PROMPT_IDLE_CAP_SECONDS`, re-armable per instance) shortened by the session Context's deadline — a stalled peer is refused like an EOF instead of parking the process. |
 | `RateLimit`          | both            | Per-IP (optionally per-username) token bucket persisted to a JSON state file. Writers serialize on a stable `<state-path>.lock` sidecar — never on the payload inode, which the atomic rename replaces — and refilled idle buckets are pruned on every publish. Default policy on a state error is **fail-open**; `penalize()` exists so a failed credential can drain a bucket faster than connection attempts alone, but **no gate calls it directly** — wrap the gate in `AuthRateLimitBridge` (or wire it into your own auth path). The per-IP key is the **direct TCP peer's** address — the one sshd saw. Behind a bastion, load balancer, or `ProxyJump`, every client beyond that hop shares one bucket, so enable `$userBurst` or throttle at the fronting layer. See `docs/admin/sugar-ssh-server.md`. |
 | `AuthRateLimitBridge`| both            | Composition wrapper: takes any synchronous auth `Middleware` plus the `RateLimit` instance, and charges the session's buckets `penalty` tokens (default 3.0) whenever the wrapped gate refuses (never invokes `$next`). Admits pass through untouched — same `Context`, same `Session`, one call. An async (promise-returning) gate is refused at `handle()` time with a `LogicException`: its verdict does not exist yet, and charging on non-continuation would penalise in-flight auth. |
 | `Spawn`              | InProcess only  | Terminal — spawns a child cmd in a sugar-pty controlled by the supervisor.                          |
@@ -424,6 +424,14 @@ middleware would hide when they actually run.
   `serve()` entry; it is no longer a `Middleware`, so `->use(new
   Keepalive(30))` now raises a `TypeError` (pass the interval through the
   door instead).
+- **Async ceiling** — installed by `Server::withAsyncCeiling($seconds)`.
+  Each promise hop the stack walk awaits is bounded by this ceiling
+  (default 30 s) — unless the session `Context` carries a deadline, which
+  moves the bound nearer or further because the run's own word on time
+  outranks a constant. A breach is refusal-shaped: `serve()` answers 129
+  (`EXIT_DENIED`), not a stack trace to the entry script. A custom
+  transport without the walk's `armAsyncCeiling()` seam makes `serve()`
+  throw when the ceiling was armed.
 - **Locale** — installed by `Server::withLocale($code)`; see
   [Language](#language-nothing-selects-it-for-you).
 - **Transport** — installed by `Server::withTransport($t)`; see
@@ -493,7 +501,7 @@ when left alone, and the Auth-suite four live under
 | `PasswordAuth` | `new PasswordAuth($validate, $stderr)` | **Wrapper-only:** reads `SSH_PASSWORD`. This repo does not set it, and whether sshd's ForceCommand path exports it is unverified against OpenSSH. It is expected to arrive from your wrapper's export or from an operator's `AcceptEnv` letting the client send it (peer-asserted). A session that delivered no variable is refused **before** `$validate` runs; an explicitly empty one reaches it. |
 | `CertificateAuth` | `new CertificateAuth($validate, $required = true, $stderr)` | Probes `CertificateAuth::ENV_KEYS` (`SSL_CLIENT_CERT`, `SSH_CLIENT_CERT`, `CERTIFICATE`); stock OpenSSH exports none. **`$required = false` forwards** — after announcing that it checked nothing. |
 | `AuthMethods` | `new AuthMethods($methods, $stdout, $announce = false)` | Stores the list in `Context`. The `SSH_AUTH_METHODS` stdout line is **off by default**; `announce: true` opts in and owns the placement. |
-| `KeyboardInteractive` | `new KeyboardInteractive($challenges, $validate, $name, $instruction, $stdout, $stdin, $stderr)` | **No `$validate` means any answer passes.** Answers capped at `KeyboardInteractive::MAX_RESPONSE_BYTES` (4096); `echo` is a label, not terminal state, and says so when a prompt asks for silence. No deadline but the stream you inject and the session Context between prompts. |
+| `KeyboardInteractive` | `new KeyboardInteractive($challenges, $validate, $name, $instruction, $stdout, $stdin, $stderr, $promptIdleCap, $clock)` | **No `$validate` means any answer passes.** Answers capped at `KeyboardInteractive::MAX_RESPONSE_BYTES` (4096); `echo` is a label, not terminal state, and says so when a prompt asks for silence. Reads are bounded by `$promptIdleCap` (default `DEFAULT_PROMPT_IDLE_CAP_SECONDS`, 60 s of silence per line), shortened by the Context deadline; `$clock` is the test seam that drives it. |
 | `RateLimit` | `new RateLimit($statePath, $burst = 5, $ratePerSec = 0.5, $stderr, $failClosed = false, $userBurst = null, $userRatePerSec = null)` | **`$failClosed = false`**: a lock or decode problem lets the connection through with a notice. State serializes on a `<state>.lock` sidecar; idle refilled buckets are pruned; `$userBurst` adds a per-username bucket. |
 | `AuthRateLimitBridge` | `new AuthRateLimitBridge($gate, $rateLimit, $penalty = 3.0)` | Refusals by `$gate` charge `$rateLimit` `$penalty` extra tokens (detection: the gate did not continue the chain). Synchronous gates only — an async gate draws a `LogicException` at `handle()`; `$penalty <= 0` at construction. |
 | `Spawn` | `new Spawn($factory)` where `fn (Session): array{cmd: list<string>, env?: array}` returns the child command | Terminal. The factory's `cmd` is argv — no shell is involved, and nothing here vetoes it. |
@@ -683,8 +691,14 @@ done and the chain should proceed to `$next`; rejects to short-circuit
 the chain. The transport's single settle point
 (`Transport\DispatchesMiddlewareStack::dispatch()` →
 `PromiseAwait::settle()`) drives the loop until that promise is decided,
-then hands control back: the answer, or the 30-second ceiling, ends the
-wait — whichever comes first.
+then hands control back: the answer, or the await ceiling, ends the
+wait — whichever comes first. The ceiling is the server's
+`withAsyncCeiling()` value (30 s when unarmed), and a session `Context`
+deadline moves it — nearer or further — because the run's own bound is
+the better word on how long an await may take. A ceiling breach is
+refusal-shaped: the walk ends the session like any other refusal (exit
+`129`, `EXIT_DENIED`) instead of a raw `RuntimeException` stack trace
+reaching the entry script.
 
 **Who owns the loop.** `settle()` calls `run()` and stops it as soon as
 the await is decided, so exactly one thing drives the loop per phase.

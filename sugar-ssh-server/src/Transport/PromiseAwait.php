@@ -61,7 +61,10 @@ use SugarCraft\SshServer\Lang;
  * already done when the await is entered never gets to block the
  * loop, and its cancellation error is raised instead. Cancellation is
  * consulted at ENTRY only, deliberately: polling for it would mean
- * arming a repeating timer on a loop this class does not own.
+ * arming a repeating timer on a loop this class does not own. Since
+ * audit 049 the same entry consultation also BOUNDS the wait: when
+ * the chain carries a deadline, the ceiling tracks it — nearer or
+ * further — instead of staying the hard-wired 30 s the finding named.
  *
  * Own lineage, not a port: charmbracelet/wish is synchronous Go — its
  * middleware wrap an `ssh.Handler` and the library carries no promise
@@ -84,6 +87,16 @@ final class PromiseAwait
      * class raises would never be the promise's.
      */
     public const WATCHDOG_SLACK_SECONDS = 0.05;
+
+    /**
+     * The await ceiling this class falls back to when the caller names
+     * none and the session context carries no deadline.
+     *
+     * Audit 049 made the number the operator's rather than the class's: it is the
+     * default behind `Server::withAsyncCeiling()`, handed to
+     * {@see self::settle()} by the stack walk.
+     */
+    public const DEFAULT_CEILING_SECONDS = 30.0;
 
     /**
      * Law-2 enforcement: how many `settle()` spins this process is
@@ -113,10 +126,16 @@ final class PromiseAwait
      * Synchronously wait for a promise to settle.
      *
      * @param PromiseInterface $promise The promise to await
-     * @param float            $timeout  Timeout in seconds (default 30)
+     * @param float            $timeout  Ceiling in seconds used when $ctx
+     *                                   carries no deadline (default 30;
+     *                                   the asyncCeiling knob at the
+     *                                   dispatch seam)
      * @param Context|null     $ctx      Live session context; when done at
      *                                   entry the await is REFUSED and the
      *                                   context error is thrown instead.
+     *                                   When the chain carries a deadline,
+     *                                   the ceiling tracks it — nearer or
+     *                                   further — audit 049.
      *                                   Cancellation is consulted at entry
      *                                   only — the loop is never polled for
      *                                   it (no extra timers); aborting
@@ -157,6 +176,25 @@ final class PromiseAwait
             );
         }
 
+        // Audit 049: the ceiling tracks the session's own bound. A Context
+        // deadline is the operator's word on how long this run may take, so
+        // the await follows it in BOTH directions — a nearer deadline ends
+        // the wait here instead of spinning past the death of the work's
+        // caller, a further one lets a legitimate LDAP/OAuth hop finish
+        // instead of dying at the hard-wired 30. $timeout (the asyncCeiling
+        // knob at the dispatch seam) governs only when the chain carries no
+        // deadline at all. A deadline already past cannot reach here: the
+        // entry guard above raises the context error for done() contexts.
+        $seconds = $timeout;
+        $deadline = $ctx?->deadline();
+        if ($deadline !== null) {
+            $remaining = (float) $deadline->format('U.u')
+                - (float) (new \DateTimeImmutable())->format('U.u');
+            if ($remaining > 0.0) {
+                $seconds = $remaining;
+            }
+        }
+
         $loop = Loop::get();
         $ex = null;
         $done = false;
@@ -175,11 +213,11 @@ final class PromiseAwait
         $ceiling = null;
         $decision = new \React\Promise\Promise(
             /** @param callable(mixed): void $resolve @param callable(\Throwable): void $reject */
-            function (callable $resolve, callable $reject) use ($promise, $loop, $timeout, &$ceiling): void {
-                $ceiling = $loop->addTimer($timeout, static function () use ($reject, $timeout): void {
+            function (callable $resolve, callable $reject) use ($promise, $loop, $seconds, &$ceiling): void {
+                $ceiling = $loop->addTimer($seconds, static function () use ($reject, $seconds): void {
                     // Same constructor shape react/promise-timer's timeout() uses: the
                     // breach carries the number of seconds it waited for.
-                    $reject(new \React\Promise\Timer\TimeoutException($timeout));
+                    $reject(new \React\Promise\Timer\TimeoutException($seconds));
                 });
                 $promise->then(
                     static function (mixed $value) use ($resolve): void {
@@ -226,7 +264,7 @@ final class PromiseAwait
         // not leave this call spinning past its own ceiling. The slack keeps
         // the timer above the breach it is meant to follow.
         $watchdog = $loop->addTimer(
-            $timeout + self::WATCHDOG_SLACK_SECONDS,
+            $seconds + self::WATCHDOG_SLACK_SECONDS,
             static function () use ($loop): void {
                 $loop->stop();
             },
@@ -251,7 +289,7 @@ final class PromiseAwait
             // Give the timer's breach a project-local, i18n'd message;
             // genuine promise rejections pass through untouched.
             if ($ex instanceof \React\Promise\Timer\TimeoutException) {
-                throw new \RuntimeException(Lang::t('transport.async_timeout', ['timeout' => $timeout]), 0, $ex);
+                throw new \RuntimeException(Lang::t('transport.async_timeout', ['timeout' => $seconds]), 0, $ex);
             }
             throw $ex;
         }
@@ -261,7 +299,7 @@ final class PromiseAwait
             // somebody else that shares this loop stopped it. Returning
             // quietly would hand the caller an unsettled promise it believes
             // has settled, so the failure is raised rather than assumed away.
-            throw new \RuntimeException(Lang::t('transport.async_timeout', ['timeout' => $timeout]));
+            throw new \RuntimeException(Lang::t('transport.async_timeout', ['timeout' => $seconds]));
         }
     }
 }

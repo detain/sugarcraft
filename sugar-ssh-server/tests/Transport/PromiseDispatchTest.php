@@ -11,7 +11,9 @@ use SugarCraft\SshServer\CancellationException;
 use SugarCraft\SshServer\Context;
 use SugarCraft\SshServer\Middleware;
 use SugarCraft\SshServer\Middleware\AsyncMiddleware;
+use SugarCraft\SshServer\Server;
 use SugarCraft\SshServer\Session;
+use SugarCraft\SshServer\Transport;
 use SugarCraft\SshServer\Transport\HostSshdTransport;
 
 /**
@@ -303,6 +305,152 @@ final class PromiseDispatchTest extends TestCase
             array_values(array_unique($callers)),
             'src/ must contain exactly one PromiseAwait::settle() call site (the transport stack walk)',
         );
+    }
+
+    private function neverSettlingAsyncMiddleware(): Middleware
+    {
+        return new class() extends AsyncMiddleware {
+            protected function handleAsync(Context $ctx, Session $s, callable $next): PromiseInterface
+            {
+                // Deliberately never settles: only the ceiling ends this hop.
+                return new Promise\Promise(static function (): void {});
+            }
+        };
+    }
+
+    public function testAKnobCeilingBreachEndsTheWalkRefusalShaped(): void
+    {
+        // Audit 049's shape change: the operator's ceiling used to escape
+        // dispatch as a raw RuntimeException stack trace to the entry
+        // script. It now ends through the walk's own error channel — the
+        // same markRefused + EXIT_DENIED arm the dead-context guard uses.
+        $transport = new HostSshdTransport();
+        $transport->armAsyncCeiling(0.05);
+        $session = $this->fakeSession();
+
+        $status = $transport->run(
+            Context::background(),
+            $session,
+            [$this->neverSettlingAsyncMiddleware()],
+        );
+
+        $this->assertSame(Server::EXIT_DENIED, $status);
+        $this->assertTrue($session->refused(), 'the breach must mark the session refused');
+    }
+
+    public function testAFurtherContextDeadlineLetsTheHopFinishPastTheKnob(): void
+    {
+        // The walk hands its ceiling to settle(), and settle tracks the
+        // context deadline: a hop slower than the knob but inside the
+        // run's deadline proceeds, and the chain completes normally.
+        $log = [];
+        $slow = new class($log) extends AsyncMiddleware {
+            /** @var array<string> */
+            private array $log;
+            public function __construct(array &$ref) { $this->log = &$ref; }
+            protected function handleAsync(Context $ctx, Session $s, callable $next): PromiseInterface
+            {
+                $this->log[] = 'slow-pre';
+                return (new Promise\Promise(static function (callable $resolve): void {
+                    \React\EventLoop\Loop::get()->addTimer(0.12, static fn () => $resolve(null));
+                }))->then(static fn () => $next($ctx, $s));
+            }
+        };
+        $recording = new class($log) implements Middleware {
+            /** @var array<string> */
+            private array $log;
+            public function __construct(array &$ref) { $this->log = &$ref; }
+            public function handle(Context $ctx, Session $s, callable $next): void
+            {
+                $this->log[] = 'recording';
+            }
+        };
+
+        $transport = new HostSshdTransport();
+        $transport->armAsyncCeiling(0.05);
+        $status = $transport->run(
+            Context::background()->withDeadline(new \DateTimeImmutable('+3 seconds')),
+            $this->fakeSession(),
+            [$slow, $recording],
+        );
+
+        $this->assertSame(0, $status);
+        $this->assertSame(['slow-pre', 'recording'], $log, 'the deadline must have carried the hop past the knob');
+    }
+
+    public function testTheCeilingDoorRefusesNonPositiveNumbers(): void
+    {
+        $transport = new HostSshdTransport();
+        foreach ([0.0, -1.0, \NAN, -\INF] as $bad) {
+            $threw = false;
+            try {
+                $transport->armAsyncCeiling($bad);
+            } catch (\InvalidArgumentException) {
+                $threw = true;
+            }
+            $this->assertTrue($threw, \sprintf('armAsyncCeiling(%s) must be refused', \var_export($bad, true)));
+        }
+        // ... and the Server-side door agrees.
+        $this->expectException(\InvalidArgumentException::class);
+        Server::new()->withAsyncCeiling(0.0);
+    }
+
+    public function testTheServerKnobReachesTheWalkAndLeavesTheReceiverUntouched(): void
+    {
+        // Immutability + wiring in one shape: the same 0.12 s hop is
+        // served fine by the un-armed base (default ceiling) and breached
+        // refusal-shaped by the armed clone — the value moved to the
+        // returned server only. Fresh transports per serve, because the
+        // seam stores the arm on the transport instance.
+        $log = [];
+        $slow = new class($log) extends AsyncMiddleware {
+            /** @var array<string> */
+            private array $log;
+            public function __construct(array &$ref) { $this->log = &$ref; }
+            protected function handleAsync(Context $ctx, Session $s, callable $next): PromiseInterface
+            {
+                $this->log[] = 'slow-pre';
+                return (new Promise\Promise(static function (callable $resolve): void {
+                    \React\EventLoop\Loop::get()->addTimer(0.12, static fn () => $resolve(null));
+                }))->then(static fn () => $next($ctx, $s));
+            }
+        };
+
+        $base = Server::new()->use($slow);
+        $armed = $base->withAsyncCeiling(0.05);
+
+        $this->assertSame(
+            0,
+            $base->withTransport(new HostSshdTransport())->serve($this->fakeSession(), Context::background()),
+            'the receiver of withAsyncCeiling() must keep the default ceiling',
+        );
+        $this->assertSame(
+            Server::EXIT_DENIED,
+            $armed->withTransport(new HostSshdTransport())->serve($this->fakeSession(), Context::background()),
+            'the armed clone must breach the 0.12 s hop at 0.05 s, refusal-shaped',
+        );
+        $this->assertSame(
+            ['slow-pre', 'slow-pre'],
+            $log,
+            'both legs reached the middleware; only the await bound differed',
+        );
+    }
+
+    public function testAnArmedCeilingOnASeamlessTransportIsAConfigurationError(): void
+    {
+        // The withKeepalive precedent: an arm the transport cannot honour
+        // throws at serve() rather than silently keeping the default.
+        $bare = new class implements Transport {
+            public function run(Context $ctx, Session $session, array $stack): int
+            {
+                return 0;
+            }
+        };
+
+        $this->expectException(\RuntimeException::class);
+        $this->expectExceptionMessage('no async ceiling seam');
+
+        Server::new()->withTransport($bare)->withAsyncCeiling(12.0)->serve($this->fakeSession());
     }
 
     public function testStackedAsyncHopsAreRefusedByTheInnerDoorNotTheOuterCeiling(): void

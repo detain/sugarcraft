@@ -27,6 +27,15 @@ use SugarCraft\SshServer\Session;
  * drives the promise to settlement before continuing the chain, so
  * rejections still surface synchronously at dispatch for sync callers.
  *
+ * The await is bounded (audit sugar-ssh-server-049): the walk settles it
+ * under the server's async ceiling — `Server::withAsyncCeiling()`,
+ * default 30 s — or, when the session Context carries one, under the
+ * Context deadline, whichever the await lands under. A breach ends the
+ * hop refusal-shaped ({@see \SugarCraft\SshServer\Server::EXIT_DENIED},
+ * exit 129), not as a stack trace to the entry script; a real LDAP/OAuth
+ * hop that legitimately needs a minute should say so with the knob or a
+ * deadline instead of inheriting a constant.
+ *
  * Usage:
  *
  * ```php
