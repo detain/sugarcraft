@@ -700,11 +700,20 @@ final readonly class PosterCard
      * distinct from both the loading skeleton ('░') and blank overlay
      * reservations, and never memoized so the locale stays live.
      *
+     * The notice clips through the same ellipsis helper the plain title
+     * takes (sugar-gallery-040): fitWidth alone hard-clips via
+     * Width::truncateAnsi, so a cell narrower than the translation read
+     * '(unav' — a truncated status that looked finished. truncate() appends
+     * the '…' the titles already give on overflow, and the fitWidth pass
+     * that follows only pads (a truncated row is never over-wide), so the
+     * row stays width-exact. The notice content itself is unchanged — the
+     * copy axis belongs to the locale catalogs, not here.
+     *
      * @return list<string>
      */
     private static function failedRows(int $width, int $posterHeight): array
     {
-        $lines = [self::fitWidth(Lang::t('card.failed'), $width)];
+        $lines = [self::fitWidth(self::truncate(Lang::t('card.failed'), $width), $width)];
         for ($i = 1; $i < $posterHeight; $i++) {
             $lines[] = str_repeat('?', $width);
         }

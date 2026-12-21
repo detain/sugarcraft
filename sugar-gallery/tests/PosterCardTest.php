@@ -677,6 +677,25 @@ final class PosterCardTest extends TestCase
         }
     }
 
+    public function testAnOverlongFailedNoticeClipsWithAnEllipsis(): void
+    {
+        // sugar-gallery-040: the notice used to ride fitWidth alone, which
+        // hard-clips via Width::truncateAnsi — at width 8 '(unavailable)'
+        // read as '(unav', a truncated status that looked finished. It now
+        // clips through the same ellipsis helper the plain title uses.
+        $card = (PosterCard::new('1', 'X'))->withFailed();
+
+        $lines = explode("\n", $card->render(false, 8, 2));
+        self::assertSame('(unavai…', $lines[0], 'the clipped notice keeps the trailing ellipsis');
+        self::assertSame(8, Width::string($lines[0]), 'the notice row stays width-exact');
+        self::assertSame(str_repeat('?', 8), $lines[1], 'the fill rows are unaffected');
+
+        // Same budget law as the titles: text that fits is emitted verbatim,
+        // the ellipsis appears only on overflow.
+        $wide = explode("\n", $card->render(false, 20, 1));
+        self::assertSame(str_pad('(unavailable)', 20), $wide[0], 'a notice that fits is untouched');
+    }
+
     public function testTheFailedFlagOutlivesArtAttachedAlongsideItAndClearsOnDemand(): void
     {
         // A late async resolution that forgot the fetch had failed must not
