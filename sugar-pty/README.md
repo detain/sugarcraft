@@ -45,7 +45,7 @@ libc `kill(2)` over FFI otherwise.
 Heads-up for the first run: distro-packaged PHP often ships
 `ffi.enable=0` in `php.ini`, and sugar-pty then throws `PtyException:
 Failed to load libc` the moment it binds — the
-[ext-ffi bullet under Known limitations](#ext-ffi-is-required--and-distro-php-often-ships-it-switched-off)
+[ext-ffi section under Known limitations](#ext-ffi-is-required--and-distro-php-often-ships-it-switched-off)
 carries the fix and a one-line check for what your PHP actually answered.
 
 From a clone of the monorepo instead of a composer require:
@@ -1062,58 +1062,64 @@ private arrow-key or Ctrl-key buffering.
 
 ## Known limitations
 
-- **Abandoned masters leak their descriptor (by design).** Neither
-  `PosixMasterPty` nor `ConPtyMasterPty` carries a destructor: dropping
-  the last reference without `close()` leaves the fd (or the pseudo-
-  console handle set) alive until process exit, and no SIGHUP cascade
-  reaches the child. That is deliberate — consumers legitimately hand
-  the raw master fd to children (php://fd inheritance, setsid wiring),
-  so a GC-triggered close would yank a descriptor a live child still
-  owns: a worse hazard than the leak. The one automatic rescue is pool
-  ownership (PTY-38): `PtyLimiter` closes POSIX masters that are *fully*
-  abandoned. Everywhere else, `close()` stays the contract.
-- **Windows ConPTY caveats.** `Windows\ConPtySystem` ships as the Windows
-  backend (Windows 10 1809+, PHP 8.4+, ext-ffi), but the pseudo console is
-  not a PTY: `capabilities()` reports `controllingTerminal`, `signals` and
-  `fd` as false, `Child::kill()` collapses every signal into one
-  `TerminateJobObject` (exit surfaces as `128 + signal` by convention),
-  `MasterPty::stream()` and `fd()` throw; and teardown containment is
-  asymmetric by design — an abandoned ConPTY child is TREE-KILLED at
-  destructor time (closing the job fires `KILL_ON_JOB_CLOSE`), while an
-  abandoned POSIX `proc_open` child is ORPHANED (it keeps running).
-  `$env` now follows the unified law on every backend: `null` inherits
-  the parent, an EMPTY array is an EMPTY environment — PTY-20 closed the
-  old empty-array full-parent inversion, so `spawn($cmd, [])` builds a
-  zero-entry block with `CREATE_UNICODE_ENVIRONMENT` instead of a NULL
-  `lpEnvironment`.
-  So `PosixPump`, `ReactPump` and
-  `MultiPump` stay POSIX-only and ConPTY masters are pumped by polling
-  `read($len, $timeout)` — and `size()` answers the cached geometry with
-  `xpix`/`ypix` always 0 (there is no pixel query to bind). The Windows CI
-  cells therefore run only `tests\Windows\` on every PHP matrix cell — the
-  rest of the suite is POSIX-pinned (libc FFI, `/dev/ptmx`, signals) and
-  cannot pass on a Windows cell; `tests\Windows` carries the ConPTY
-  primitives and adapter arms, and its live legs skip below PHP 8.4.
-  The live legs (spawn, explicit environment, resize, exit code) were
-  first measured green on Windows 11 / PHP 8.4.27 on 2026-11-13. Until
-  then no live spawn had ever worked: the attribute call, the pipe-end
-  wiring, the creation flags, the std-handle inheritance and the Unicode
-  environment flag were each wrong (see `CALIBER_LEARNINGS.md`). A
-  pseudoconsole child is not given `CREATE_NO_WINDOW` (that flag detaches
-  it from the console), and `ConPtyMasterPty::close()` releases its pipe
-  ends before `ClosePseudoConsole`, which on hosts before Windows 11 24H2
-  blocks until the output pipe drains.
+### Abandoned masters leak their descriptor (by design)
+
+Neither
+`PosixMasterPty` nor `ConPtyMasterPty` carries a destructor: dropping
+the last reference without `close()` leaves the fd (or the pseudo-
+console handle set) alive until process exit, and no SIGHUP cascade
+reaches the child. That is deliberate — consumers legitimately hand
+the raw master fd to children (php://fd inheritance, setsid wiring),
+so a GC-triggered close would yank a descriptor a live child still
+owns: a worse hazard than the leak. The one automatic rescue is pool
+ownership (PTY-38): `PtyLimiter` closes POSIX masters that are *fully*
+abandoned. Everywhere else, `close()` stays the contract.
+
+### Windows ConPTY caveats
+
+`Windows\ConPtySystem` ships as the Windows
+backend (Windows 10 1809+, PHP 8.4+, ext-ffi), but the pseudo console is
+not a PTY: `capabilities()` reports `controllingTerminal`, `signals` and
+`fd` as false, `Child::kill()` collapses every signal into one
+`TerminateJobObject` (exit surfaces as `128 + signal` by convention),
+`MasterPty::stream()` and `fd()` throw; and teardown containment is
+asymmetric by design — an abandoned ConPTY child is TREE-KILLED at
+destructor time (closing the job fires `KILL_ON_JOB_CLOSE`), while an
+abandoned POSIX `proc_open` child is ORPHANED (it keeps running).
+`$env` now follows the unified law on every backend: `null` inherits
+the parent, an EMPTY array is an EMPTY environment — PTY-20 closed the
+old empty-array full-parent inversion, so `spawn($cmd, [])` builds a
+zero-entry block with `CREATE_UNICODE_ENVIRONMENT` instead of a NULL
+`lpEnvironment`.
+So `PosixPump`, `ReactPump` and
+`MultiPump` stay POSIX-only and ConPTY masters are pumped by polling
+`read($len, $timeout)` — and `size()` answers the cached geometry with
+`xpix`/`ypix` always 0 (there is no pixel query to bind). The Windows CI
+cells therefore run only `tests\Windows\` on every PHP matrix cell — the
+rest of the suite is POSIX-pinned (libc FFI, `/dev/ptmx`, signals) and
+cannot pass on a Windows cell; `tests\Windows` carries the ConPTY
+primitives and adapter arms, and its live legs skip below PHP 8.4.
+The live legs (spawn, explicit environment, resize, exit code) were
+first measured green on Windows 11 / PHP 8.4.27 on 2026-11-13. Until
+then no live spawn had ever worked: the attribute call, the pipe-end
+wiring, the creation flags, the std-handle inheritance and the Unicode
+environment flag were each wrong (see `CALIBER_LEARNINGS.md`). A
+pseudoconsole child is not given `CREATE_NO_WINDOW` (that flag detaches
+it from the console), and `ConPtyMasterPty::close()` releases its pipe
+ends before `ClosePseudoConsole`, which on hosts before Windows 11 24H2
+blocks until the output pipe drains.
 
 ### ext-ffi is required — and distro PHP often ships it switched off
 
 Whether `ext-ffi` loads at all is php.ini policy; sugar-pty binds libc
 lazily — `Libc::lib()` builds the FFI handle on first use, and
 `FFI::cdef()` resolves symbols at that call, not at script startup. The
-`ffi.enable` *directive* is what gets in the way: many Linux
-distributions ship PHP with `ffi.enable=0` in `php.ini` (a security hardening
-measure; PHP's compiled-in default is `1`, while the bundled
-`php.ini-development`/`php.ini-production` templates set `preload`) which causes sugar-pty to throw
-`PtyException: Failed to load libc`.
+`ffi.enable` *directive* is what gets in the way, and sugar-pty refuses to
+silently degrade: when FFI is unavailable it throws `PtyException: Failed to
+load libc` at first bind rather than falling back. Many Linux distributions
+ship PHP with `ffi.enable=0` in `php.ini` — a security hardening measure — and
+that is what trips the throw. (PHP's compiled-in default is `1`, while the
+bundled `php.ini-development`/`php.ini-production` templates set `preload`.)
 To fix: set `ffi.enable=1` in `php.ini` and restart the web server or
 PHP-FPM pool, or inline at process start: `php -d ffi.enable=1
 your-script.php`. `ffi.enable` is `PHP_INI_SYSTEM` — `ini_set()` at runtime
@@ -1135,41 +1141,46 @@ php -r 'try { FFI::cdef("int getpid(void);"); echo "FFI cdef OK\n"; }
          catch (Throwable $e) { echo "FFI unavailable: ", $e->getMessage(), "\n"; }'
 ```
 
-- **`/dev/ptmx` access is required.** Every `PosixPtySystem::open()` asks the
-  kernel for a new PTY master via `posix_openpt()`, which needs a readable and
-  writable `/dev/ptmx` with a mounted `devpts` behind it. Minimal or locked-down
-  containers (scratch/distroless images, sandboxes with a read-only or masked
-  `/dev`, hosts where `/dev/ptmx` is `0600 root:root`) fail with
-  `PtyException: posix_openpt() failed (rc=-1, errno=...)` — typically
-  `2 (No such file or directory)` when the node is missing or `13 (Permission
-  denied)` when it is inaccessible. Remediation, in order of preference:
-  ensure `devpts` is mounted (`mount -t devpts devpts /dev/pts`; Docker and
-  Podman do this by default unless `/dev` is overridden), fix the node's
-  permissions (`chmod 666 /dev/ptmx` — the standard mode on Linux), or as a
-  last resort run the container privileged. The test suite skips PTY tests
-  automatically on such hosts rather than failing.
-- **Darwin arm64 sizes shell out to `stty` in BOTH directions.** On macOS
-  arm64 the real libc `ioctl` is variadic — varargs go on the stack while a
-  fixed-arg FFI cdef puts the winsize pointer in a register — so
-  `ioctl(TIOCSWINSZ)` fails there, and `ioctl(TIOCGWINSZ)` fails too (the
-  read-side breakage was measured in CI: `rc=-1` on a fd that
-  `posix_isatty()` had just accepted). `SizeIoctl` therefore keeps an
-  `stty(1)` fallback for each direction: SET runs
-  `stty -f /dev/fd/<fd> rows R cols C`; GET runs `stty -f /dev/fd/<fd> -a`
-  and parses the **BSD** word order (`43 rows` / `137 columns` — a
-  GNU-ordered answer must not parse, and a pinned test proves it doesn't).
-  Three consequences worth knowing: the fd the child opens is a `dup()`
-  alias, because the master itself is `FD_CLOEXEC` and a raw fd name would
-  resolve to nothing inside `stty(1)`; reads are **never cached** — every
-  `size()` re-queries, so a read-after-resize is ground truth (pixel
-  fields report 0 via the fallback — ioctl carries them, `stty -a` output
-  is rows/cols only); and every SET runs `stty` on call — earlier builds
-  rate-limited identical resizes within a 20 ms window, but that
-  pre-execution cache laundered a FAILED resize into a silent success,
-  so it was removed for correctness. Expect resize
-  and size reads on Darwin arm64 to cost milliseconds, not microseconds.
-  Both fallbacks retire once macOS ships POSIX 2024 `tcsetwinsize` /
-  `tcgetwinsize` (macOS 15's libSystem exports neither).
+### `/dev/ptmx` access is required
+
+Every `PosixPtySystem::open()` asks the
+kernel for a new PTY master via `posix_openpt()`, which needs a readable and
+writable `/dev/ptmx` with a mounted `devpts` behind it. Minimal or locked-down
+containers (scratch/distroless images, sandboxes with a read-only or masked
+`/dev`, hosts where `/dev/ptmx` is `0600 root:root`) fail with
+`PtyException: posix_openpt() failed (rc=-1, errno=...)` — typically
+`2 (No such file or directory)` when the node is missing or `13 (Permission
+denied)` when it is inaccessible. Remediation, in order of preference:
+ensure `devpts` is mounted (`mount -t devpts devpts /dev/pts`; Docker and
+Podman do this by default unless `/dev` is overridden), fix the node's
+permissions (`chmod 666 /dev/ptmx` — the standard mode on Linux), or as a
+last resort run the container privileged. The test suite skips PTY tests
+automatically on such hosts rather than failing.
+
+### Darwin arm64 sizes shell out to `stty` in BOTH directions
+
+On macOS
+arm64 the real libc `ioctl` is variadic — varargs go on the stack while a
+fixed-arg FFI cdef puts the winsize pointer in a register — so
+`ioctl(TIOCSWINSZ)` fails there, and `ioctl(TIOCGWINSZ)` fails too (the
+read-side breakage was measured in CI: `rc=-1` on a fd that
+`posix_isatty()` had just accepted). `SizeIoctl` therefore keeps an
+`stty(1)` fallback for each direction: SET runs
+`stty -f /dev/fd/<fd> rows R cols C`; GET runs `stty -f /dev/fd/<fd> -a`
+and parses the **BSD** word order (`43 rows` / `137 columns` — a
+GNU-ordered answer must not parse, and a pinned test proves it doesn't).
+Three consequences worth knowing: the fd the child opens is a `dup()`
+alias, because the master itself is `FD_CLOEXEC` and a raw fd name would
+resolve to nothing inside `stty(1)`; reads are **never cached** — every
+`size()` re-queries, so a read-after-resize is ground truth (pixel
+fields report 0 via the fallback — ioctl carries them, `stty -a` output
+is rows/cols only); and every SET runs `stty` on call — earlier builds
+rate-limited identical resizes within a 20 ms window, but that
+pre-execution cache laundered a FAILED resize into a silent success,
+so it was removed for correctness. Expect resize
+and size reads on Darwin arm64 to cost milliseconds, not microseconds.
+Both fallbacks retire once macOS ships POSIX 2024 `tcsetwinsize` /
+`tcgetwinsize` (macOS 15's libSystem exports neither).
 
 ## License
 
