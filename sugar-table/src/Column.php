@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace SugarCraft\Table;
 
+use SugarCraft\Core\Concerns\Mutable;
 use SugarCraft\Core\Util\Width;
 
 /**
@@ -15,6 +16,8 @@ use SugarCraft\Core\Util\Width;
  */
 final class Column
 {
+    use Mutable;
+
     public readonly string $key;        // unique identifier
     public readonly string $title;      // display header
     public readonly int $width;         // total cell width
@@ -100,7 +103,7 @@ final class Column
 
     public function withFlexibleWidth(int $share): self
     {
-        return new self(key: $this->key, title: $this->title, width: $this->width, flexibleWidth: $share, maxWidth: $this->maxWidth, filterable: $this->filterable, alignLeft: $this->alignLeft, style: $this->style, columnWidth: $this->columnWidth, percentValue: $this->percentValue, wrapMode: $this->wrapMode, sortType: $this->sortType, sortFunc: $this->sortFunc, formatString: $this->formatString);
+        return $this->mutate(['flexibleWidth' => $share]);
     }
 
     /**
@@ -119,22 +122,22 @@ final class Column
 
     public function withMaxWidth(int $max): self
     {
-        return new self(key: $this->key, title: $this->title, width: $this->width, flexibleWidth: $this->flexibleWidth, maxWidth: $max, filterable: $this->filterable, alignLeft: $this->alignLeft, style: $this->style, columnWidth: $this->columnWidth, percentValue: $this->percentValue, wrapMode: $this->wrapMode, sortType: $this->sortType, sortFunc: $this->sortFunc, formatString: $this->formatString);
+        return $this->mutate(['maxWidth' => $max]);
     }
 
     public function withFilterable(bool $v = true): self
     {
-        return new self(key: $this->key, title: $this->title, width: $this->width, flexibleWidth: $this->flexibleWidth, maxWidth: $this->maxWidth, filterable: $v, alignLeft: $this->alignLeft, style: $this->style, columnWidth: $this->columnWidth, percentValue: $this->percentValue, wrapMode: $this->wrapMode, sortType: $this->sortType, sortFunc: $this->sortFunc, formatString: $this->formatString);
+        return $this->mutate(['filterable' => $v]);
     }
 
     public function withAlignLeft(bool $v = true): self
     {
-        return new self(key: $this->key, title: $this->title, width: $this->width, flexibleWidth: $this->flexibleWidth, maxWidth: $this->maxWidth, filterable: $this->filterable, alignLeft: $v, style: $this->style, columnWidth: $this->columnWidth, percentValue: $this->percentValue, wrapMode: $this->wrapMode, sortType: $this->sortType, sortFunc: $this->sortFunc, formatString: $this->formatString);
+        return $this->mutate(['alignLeft' => $v]);
     }
 
     public function withStyle(string $ansiStyle): self
     {
-        return new self(key: $this->key, title: $this->title, width: $this->width, flexibleWidth: $this->flexibleWidth, maxWidth: $this->maxWidth, filterable: $this->filterable, alignLeft: $this->alignLeft, style: $ansiStyle, columnWidth: $this->columnWidth, percentValue: $this->percentValue, wrapMode: $this->wrapMode, sortType: $this->sortType, sortFunc: $this->sortFunc, formatString: $this->formatString);
+        return $this->mutate(['style' => $ansiStyle]);
     }
 
     public function withColumnWidth(ColumnWidth $columnWidth, float $percentValue = 0.0): self
@@ -147,7 +150,11 @@ final class Column
             throw new \InvalidArgumentException('Percent value must be between 0.0 and 100.0');
         }
 
-        return new self(key: $this->key, title: $this->title, width: $this->width, flexibleWidth: $this->flexibleWidth, maxWidth: $this->maxWidth, filterable: $this->filterable, alignLeft: $this->alignLeft, style: $this->style, columnWidth: $columnWidth, percentValue: $columnWidth === ColumnWidth::Percent ? $percentValue : 0.0, wrapMode: $this->wrapMode, sortType: $this->sortType, sortFunc: $this->sortFunc, formatString: $this->formatString);
+        return $this->mutate([
+            'columnWidth' => $columnWidth,
+            // A non-Percent mode discards the stale percent — see withWidthMode().
+            'percentValue' => $columnWidth === ColumnWidth::Percent ? $percentValue : 0.0,
+        ]);
     }
 
     /**
@@ -173,7 +180,7 @@ final class Column
 
     public function withWrapMode(WrapMode $wrapMode): self
     {
-        return new self(key: $this->key, title: $this->title, width: $this->width, flexibleWidth: $this->flexibleWidth, maxWidth: $this->maxWidth, filterable: $this->filterable, alignLeft: $this->alignLeft, style: $this->style, columnWidth: $this->columnWidth, percentValue: $this->percentValue, wrapMode: $wrapMode, sortType: $this->sortType, sortFunc: $this->sortFunc, formatString: $this->formatString);
+        return $this->mutate(['wrapMode' => $wrapMode]);
     }
 
     /**
@@ -184,7 +191,7 @@ final class Column
      */
     public function withSortType(SortType $type): self
     {
-        return new self(key: $this->key, title: $this->title, width: $this->width, flexibleWidth: $this->flexibleWidth, maxWidth: $this->maxWidth, filterable: $this->filterable, alignLeft: $this->alignLeft, style: $this->style, columnWidth: $this->columnWidth, percentValue: $this->percentValue, wrapMode: $this->wrapMode, sortType: $type, sortFunc: $this->sortFunc, formatString: $this->formatString);
+        return $this->mutate(['sortType' => $type]);
     }
 
     /**
@@ -196,7 +203,7 @@ final class Column
      */
     public function withSortFunc(?callable $fn): self
     {
-        return new self(key: $this->key, title: $this->title, width: $this->width, flexibleWidth: $this->flexibleWidth, maxWidth: $this->maxWidth, filterable: $this->filterable, alignLeft: $this->alignLeft, style: $this->style, columnWidth: $this->columnWidth, percentValue: $this->percentValue, wrapMode: $this->wrapMode, sortType: $this->sortType, sortFunc: $fn === null ? null : \Closure::fromCallable($fn), formatString: $this->formatString);
+        return $this->mutate(['sortFunc' => $fn === null ? null : \Closure::fromCallable($fn)]);
     }
 
     /**
@@ -216,7 +223,7 @@ final class Column
             }
         }
 
-        return new self(key: $this->key, title: $this->title, width: $this->width, flexibleWidth: $this->flexibleWidth, maxWidth: $this->maxWidth, filterable: $this->filterable, alignLeft: $this->alignLeft, style: $this->style, columnWidth: $this->columnWidth, percentValue: $this->percentValue, wrapMode: $this->wrapMode, sortType: $this->sortType, sortFunc: $this->sortFunc, formatString: $format);
+        return $this->mutate(['formatString' => $format]);
     }
 
     /**
