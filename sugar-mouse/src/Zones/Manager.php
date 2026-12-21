@@ -192,6 +192,48 @@ final class Manager
     }
 
     /**
+     * Build the plain-click tracking byte sequence — RETURNS bytes, emits
+     * nothing. The press/release/wheel sibling of
+     * {@see motionTrackingAnsi()}: where that pairs mode 1003 (all motion)
+     * with mode 1006 (SGR extended coordinates), this pairs mode 1000
+     * (press, release, wheel) with the SAME 1006 companion.
+     *
+     * The companion is not optional, and that is the whole reason this
+     * method exists. `?1000h` on its own makes the terminal report in the
+     * legacy X10 form (`CSI M b x y`), while the reading side of this
+     * dependency set — sugar-core's `InputReader`, which sugar-mouse
+     * requires — decodes the SGR form (`CSI < b ; x ; y M|m`) and nothing
+     * else. A bare `?1000h` therefore produces ZERO mouse messages every
+     * tracker in this lib can see: a dead mouse with no diagnostic. There
+     * is no X10 decoder to fall back on anywhere in the dependency set, so
+     * the pair is emitted here rather than the legacy form being tolerated.
+     * Whether `InputReader` should also learn mode-9/1000 decoding is a
+     * sugar-core scope question, recorded against that package and
+     * deliberately not answered by this lib.
+     *
+     * The bytes delegate to sugar-core's canonical helpers
+     * ({@see \SugarCraft\Core\Util\Ansi::mouseAllOn()} /
+     * {@see \SugarCraft\Core\Util\Ansi::mouseAllOff()}), so enable/disable
+     * ordering — including the LIFO disable pair `?1006l` before `?1000l`
+     * — matches every other SugarCraft app instead of being a second
+     * spelling of it.
+     *
+     * As with {@see motionTrackingAnsi()}, whoever writes the returned
+     * string to the TTY owns the disable on every exit path: this manager is
+     * a text-processing component and never touches the terminal itself —
+     * see the lifecycle note in README's Mouse-tracking modes section.
+     *
+     * Mirrors nothing upstream: lrstanley/bubblezone ships no mouse-mode
+     * bytes at all (verified 2026-12-21 at master 3179700, the same read
+     * behind {@see motionTrackingAnsi()}). This is the lib's own byte
+     * builder, named after the `Ansi::mouseAll*` spelling it delegates to.
+     */
+    public function clickTrackingAnsi(bool $on): string
+    {
+        return $on === true ? Ansi::mouseAllOn() : Ansi::mouseAllOff();
+    }
+
+    /**
      * Build the all-motion tracking byte sequence — RETURNS bytes, emits
      * nothing. The old `setMotionTracking` name taught setter reflexes and
      * a discarded call was a silent zero-effect failure; this name states

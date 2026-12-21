@@ -474,6 +474,17 @@ one, and the trackers need different reporting:
 | `1003` | all motion, button held or not | `ZoneHoverTracker` (enter/exit with no press at all) |
 | `1006` | SGR-style extended coordinates: reports arrive as `CSI < b ; x ; y M|m` — `M` press, `m` release, `b` the button code plus modifier bits | any of the above beyond row/col 223, where legacy X10 single-byte coordinates saturate |
 
+- **Never send `?1000h` alone.** The `1000` row above describes the reports a
+  terminal sends once it is also speaking SGR: `?1000h` by itself makes the
+  terminal report in the legacy X10 form (`CSI M b x y`), and the reading side
+  of this dependency set — sugar-core's `InputReader` — decodes the SGR
+  form (`1006`) and nothing else. A bare `?1000h` therefore yields **zero**
+  mouse messages for every tracker in this lib: a dead mouse with no
+  diagnostic. Send the two together, which is what
+  `Manager::clickTrackingAnsi(bool)` returns; the full caveat, and why the
+  absent X10 decoder is a sugar-core question rather than a sugar-mouse one,
+  is spelled out below.
+
 The decimal extended-coordinate siblings of `1006` — mode `1015` (urxvt
 style, `CSI b ; x ; y M`) and mode `1016` (xterm, the SGR report shape but
 carrying pixel coordinates) — are emitted and parsed by neither this lib
@@ -511,12 +522,19 @@ sugar-core's `InputReader`, which decodes the SGR form `CSI < b ; x ; y M|m`
 and nothing else; there is no X10 decoder in this dependency set (legacy
 mode-9/1000 reports arrive as `CSI M b x y`). So turning on `?1000h` without
 its SGR companion produces **zero** mouse messages this lib can see. The two
-modes therefore go together, exactly as core's `Ansi::mouseAllOn()` emits
-them (`?1000h ?1006h`); `mouseCellMotionOn()` / `mouseAllMotionOn()` pair
-`?1002h` / `?1003h` with the same `?1006h` companion. Readers that do speak
+modes therefore go together, and this lib ships them together rather than
+leaving the pairing to the integrator: `Manager::clickTrackingAnsi(bool)`
+returns core's `Ansi::mouseAllOn()` / `mouseAllOff()` bytes (`?1000h ?1006h`
+on enable, the LIFO `?1006l ?1000l` on disable). Core pairs the other
+reporting modes the same way — `mouseCellMotionOn()` /
+`mouseAllMotionOn()` put `?1002h` / `?1003h` beside the same `?1006h`
+companion. Readers that do speak
 X10 live outside this dependency set. Sugar-mouse requires
 `sugarcraft/sugar-core` only; sugar-input's X10 path is an opt-in host
-arrangement, not something this lib relies on.
+arrangement, not something this lib relies on. The root cause sits on that
+reading side, not here: whether sugar-core's `InputReader` should learn to
+decode legacy mode-9/1000 reports at all is a sugar-core scope question,
+recorded against that package, and nothing in this lib waits on the answer.
 
 **Mode lifecycle.** This lib never touches the TTY, so it cannot undo what
 it never wrote: whoever enables `1000`/`1002`/`1003`/`1006` owns the
@@ -1017,6 +1035,13 @@ a "bare 1003 pair"; the Manager docblock and the P4 amendment in
 `docs/research/libraries/sugar-mouse-zones-research.md` carry the same
 2026-12-21 truth.
 
+`Manager::clickTrackingAnsi(bool $on)` is the same builder for the plain-click
+case: `\x1b[?1000h\x1b[?1006h` on enable and the LIFO
+`\x1b[?1006l\x1b[?1000l` on disable, byte-identical to core's
+`Ansi::mouseAllOn()/Off()`, and it emits nothing either. Reach for it instead
+of writing `?1000h` by hand — that is the bare-mode foot-gun the bold bullet
+under [Mouse-tracking modes](#mouse-tracking-modes) warns about.
+
 ### Event vocabularies
 
 Three action vocabularies meet here, and mixing them up is the classic
@@ -1105,6 +1130,7 @@ the Zones rows answer "what does the app-facing manager and its trackers do".
 | `Manager` | `anyInBounds(mouseMsg)` | Return the innermost zone under the mouse |
 | `Manager` | `get(name)` | Get zone by name |
 | `Manager` | `motionTrackingAnsi(bool)` | Return paired CSI 1003+1006 enable / LIFO disable sequence (bytes only, emits nothing; formerly the `setMotionTracking` setter) |
+| `Manager` | `clickTrackingAnsi(bool)` | Return paired CSI 1000+1006 enable / LIFO disable sequence for press / release / wheel (bytes only, emits nothing — `?1000h` never ships alone, since nothing here decodes the legacy form) |
 | `Manager` | `allInBounds(mouseMsg)` | Every covering zone, smallest area first |
 | `Manager` | `zoneAt(col, row)` | Cell hit-test without a mouse message |
 | `Manager` | `zoneAtOrigin(localCol, localRow, originCol, originRow)` | Container-local cell hit-test against the absolute registry; null below-left of the origin |
