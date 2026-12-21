@@ -189,4 +189,61 @@ final class QuickPickAnchorTest extends TestCase
         $this->assertStringNotContainsString('hidden by anchor bias', $noneFrame);
         $this->assertStringContainsString('no matches', $noneFrame);
     }
+
+    public function testAnchorBiasOffKeepsLateSubstringHits(): void
+    {
+        // -062: the escape hatch. On, 'ry' finds only 'rye' — cherry's hit
+        // starts past the halfway line. Off, the pass is plain contains and
+        // the full hit set survives in corpus order.
+        $on = QuickPick::new(['cherry', 'rye'])->show()->type('ry');
+        $this->assertSame(['rye'], \array_map(static fn(Item $i): string => $i->value(), $on->items()));
+
+        $off = $on->withAnchorBias(false);
+        $this->assertSame(
+            ['cherry', 'rye'],
+            \array_map(static fn(Item $i): string => $i->value(), $off->items()),
+            'off mode must keep cherry — the needle the acceptance names',
+        );
+    }
+
+    public function testAnchorBiasOffKeepsTheDropCensusCoherent(): void
+    {
+        // The disclosure may only count drops the rule actually made. On,
+        // 'e' hides apple behind the halfway line and the hint row names
+        // it; off, nothing was hidden, so the row must not claim a drop.
+        $h = QuickPick::new(['apple', 'banana', 'cherry'])->show()->type('e');
+        $frame = $h->withWindowWidth(40)->withWindowHeight(6)->view(\str_repeat('.', 40));
+        $this->assertStringContainsString('1 hidden by anchor bias', $frame);
+
+        $off = $h->withAnchorBias(false);
+        $offFrame = $off->withWindowWidth(40)->withWindowHeight(6)->view(\str_repeat('.', 40));
+        $this->assertStringNotContainsString('hidden by anchor bias', $offFrame);
+        $this->assertSame(
+            ['apple', 'cherry'],
+            \array_map(static fn(Item $i): string => $i->value(), $off->items()),
+        );
+    }
+
+    public function testAnchorBiasDefaultOnIsByteIdenticalAndNarrowingStaysCorrect(): void
+    {
+        // Default ON is the shipped rule: withAnchorBias() with no argument
+        // changes nothing, byte for byte.
+        $plain = QuickPick::new(['apple', 'banana', 'cherry'])->show()->type('e');
+        $explicit = QuickPick::new(['apple', 'banana', 'cherry'])->show()->type('e')->withAnchorBias();
+        $this->assertSame($plain->view(''), $explicit->view(''));
+
+        // Off through the P2-10 narrowing seed: the survivor list is the
+        // full hit set BEFORE the rule, so a two-keystroke walk off-mode
+        // answers exactly like the one-shot walk.
+        $oneShot = QuickPick::new(['cherry', 'rye'])->show()->withAnchorBias(false)->type('ry');
+        $walked  = QuickPick::new(['cherry', 'rye'])->show()->withAnchorBias(false)->type('r')->type('y');
+        $this->assertSame(
+            \array_map(static fn(Item $i): string => $i->value(), $oneShot->items()),
+            \array_map(static fn(Item $i): string => $i->value(), $walked->items()),
+        );
+        $this->assertSame(
+            ['cherry', 'rye'],
+            \array_map(static fn(Item $i): string => $i->value(), $oneShot->items()),
+        );
+    }
 }

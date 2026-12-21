@@ -144,7 +144,7 @@ exactly at the halfway point is already rejected), and `e` does not match
 When the bias hides matches that plain substring would have kept, the frame
 says so: a `N hidden by anchor bias` row counts what the rule dropped.
 These are deliberate — deep matches are usually noise — and `withRanker()` is
-the escape hatch: plug in a
+one escape hatch: plug in a
 [sugar-fuzzy](https://github.com/sugarcraft/sugar-fuzzy) ranker to switch to **true subsequence matching**,
 ordering the list by descending fuzzy score and highlighting the scored runes.
 A ranker alone only REORDERS — emphasis is a separate switch: nothing is
@@ -171,6 +171,26 @@ $h = QuickPick::new($items)
 ```
 
 A custom `withFilterFn()` predicate still applies on top of the ranker.
+
+### Turning the bias off: `withAnchorBias(false)`
+
+`withRanker()` replaces the rule with subsequence scoring; when plain
+**contains** scoring is what you want, `withAnchorBias(false)` turns the
+first-half requirement off and nothing else — the substring pass then keeps
+EVERY case-folded hit in corpus order, so `ry` answers both `cherry` and
+`rye`. The `N hidden by anchor bias` census stays coherent with the switch:
+off means nothing is bias-dropped, so the disclosure row cannot fire against
+a rule that is not in force. The default (`true`) is the shipped rule,
+byte-for-byte.
+
+This retires the workarounds the bias grew at its consumers: the
+sugar-dashboard palette carries a 79-line CONTAINS ranker adapter
+(`sugar-dashboard/src/Components/Form/PaletteContainsMatcher.php`) installed
+through `withRanker()` purely to neutralize the bias, and candy-code's
+`HistorySearch`/`MessagePicker` keep the lib's filter text empty and route
+the query through a `withFilterFn(mb_stripos)` predicate so the anchored
+path never engages. Both can settle on `withAnchorBias(false)`; consumer
+adoption is cross-target and is not done here.
 
 ## Features
 
@@ -337,6 +357,13 @@ public function withFilterFn(\Closure $fn): self
 // low double-digit ms; both figures are machine-dependent). Debounce at the
 // host or keep corpora modest.
 public function withRanker(?\SugarCraft\Fuzzy\FuzzyMatcher $matcher): self
+
+// Turn the anchor rule off (false) or back on (true, the default). Off
+// downgrades the substring pass to plain case-folded containment: every hit
+// is kept, in corpus order, and the `N hidden by anchor bias` census drops
+// to zero with the rule (-062). Only the default path is affected — a ranker
+// from withRanker() replaces the substring pass either way.
+public function withAnchorBias(bool $on = true): self
 
 // Apply a sugar-style Border to the overlay window
 public function withBorder(?\SugarCraft\Style\Border $border): self

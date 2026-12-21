@@ -133,8 +133,9 @@ final class QuickPick
      * How many full-substring hits the anchor rule alone rejected on the
      * last filter pass (-032). Recomputed with every keystroke on the
      * substring path; reset to 0 by the empty-text and ranker paths, which
-     * carry no anchor rule. The renderer turns it into the 'hidden by
-     * anchor bias' hint row.
+     * carry no anchor rule, and by the substring path itself while
+     * withAnchorBias(false) is in force (-062: no bias, no bias-drops). The
+     * renderer turns it into the 'hidden by anchor bias' hint row.
      */
     private int $anchorDropped = 0;
 
@@ -192,6 +193,17 @@ final class QuickPick
      * substring/anchor filter; match highlighting follows the scored indices.
      */
     private ?FuzzyMatcher $ranker = null;
+
+    /**
+     * Whether the substring pass applies the anchor rule (-062). True (the
+     * shipped default) keeps a hit only when its first occurrence starts in
+     * the first half of the folded label; false downgrades the pass to
+     * plain case-folded containment — every substring hit is kept, in
+     * corpus order. The drop census follows the switch: off means every hit
+     * is accepted, so {@see $anchorDropped} lands on 0 and the disclosure
+     * row cannot claim drops the rule never made.
+     */
+    private bool $anchorBias = true;
 
     /** Match highlight style (ANSI SGR codes, e.g. "\e[33m"). */
     private string $matchStyle = '';
@@ -564,16 +576,51 @@ final class QuickPick
      * On large corpora keep the ranking opt-in per surface, or debounce key
      * delivery host-side before calling type().
      *
-     * The anchor bias below doubles as the escape hatch for the substring path:
-     * when it rejects a legitimate late match (needle only occurs in the second
-     * half of a label), withRanker() replaces the whole rule with subsequence
-     * scoring.
+     * The anchor bias is the substring path's strictness: when it rejects a
+     * legitimate late match (needle only occurs in the second half of a
+     * label), withAnchorBias(false) turns the rule off and withRanker()
+     * replaces it with subsequence scoring.
      */
     public function withRanker(?FuzzyMatcher $matcher): self
     {
         $clone = clone $this;
         $clone->widthMemo->invalidate();
         $clone->ranker = $matcher;
+        $clone->filteredItems = $clone->applyFilter($clone->filterText);
+        $clone->zoneEpoch++;
+        $clone->cursor = 0;
+        return $clone;
+    }
+
+    /**
+     * Turn the anchor rule off (false) or back on (true, the default) — the
+     * escape hatch the finding sugar-quickpick-062 asked for.
+     *
+     * With the bias on, the substring pass keeps a hit only when its first
+     * occurrence starts in the first half of the folded label, so 'ry'
+     * misses 'cherry'. Off, the pass is plain case-folded containment:
+     * every substring hit survives, in corpus order ('ry' answers both
+     * 'cherry' and 'rye'). The drop census stays coherent either way — off
+     * means nothing is bias-dropped, so the 'hidden by anchor bias'
+     * disclosure cannot fire against a rule that is not in force.
+     *
+     * This retires the workarounds the bias grew at its consumers: the
+     * sugar-dashboard palette carries a 79-line CONTAINS ranker adapter
+     * (Components/Form/PaletteContainsMatcher.php) installed through
+     * withRanker() purely to neutralize the bias, and candy-code's
+     * HistorySearch/MessagePicker keep the lib's filter text empty and
+     * route the query through a withFilterFn(mb_stripos) predicate so the
+     * anchored path never engages. Consumer adoption is cross-target — not
+     * edited here.
+     *
+     * Orthogonal to withRanker(): a ranker replaces the substring pass
+     * entirely, so the bias only governs the default path.
+     */
+    public function withAnchorBias(bool $on = true): self
+    {
+        $clone = clone $this;
+        $clone->widthMemo->invalidate();
+        $clone->anchorBias = $on;
         $clone->filteredItems = $clone->applyFilter($clone->filterText);
         $clone->zoneEpoch++;
         $clone->cursor = 0;
@@ -1900,10 +1947,12 @@ final class QuickPick
      * When filterText is empty, returns all items.
      * Otherwise applies both the filterText (contiguous substring match whose
      * FIRST occurrence must start in the first half of the label — measured in
-     * Unicode codepoints — the "anchor bias") and the custom filterFn.
-     * Consequence: a needle that occurs only in the second half is rejected
-     * ('ry' misses 'cherry', 'e' misses 'apple'); withRanker() swaps this rule
-     * for full fuzzy subsequence scoring.
+     * Unicode codepoints — the "anchor bias", switchable via
+     * {@see withAnchorBias()}) and the custom filterFn.
+     * Consequence: with the bias on, a needle that occurs only in the second
+     * half is rejected ('ry' misses 'cherry', 'e' misses 'apple'); off, every
+     * substring hit is kept, and withRanker() swaps this rule for full fuzzy
+     * subsequence scoring.
      *
      * @return list<Item>
      */
@@ -1970,7 +2019,10 @@ final class QuickPick
             }
             $hits[] = $order;
             $substringHits++;
-            $isAnchored = $pos * 2 < $memo['length'];
+            // -062: with the bias off the rule is a pass-through — every hit
+            // counts as anchored, so the census below lands on 0 and the
+            // disclosure row stays honest.
+            $isAnchored = !$this->anchorBias || $pos * 2 < $memo['length'];
             if ($isAnchored) {
                 $anchored++;
                 if ($fn($this->allItems[$order])) {
