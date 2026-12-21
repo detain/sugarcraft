@@ -369,14 +369,15 @@
 <table class="api-table">
 <thead><tr><th>Method</th><th>Summary</th></tr></thead>
 <tbody>
-<tr><td><code>static new(int $permits = 1, ?LoopInterface $loop = null): self</code></td><td></td></tr>
+<tr><td><code>static new(int $permits = 1, ?LoopInterface $loop = null, ?int $maxWaiters = self::DEFAULT_MAX_WAITERS): self</code></td><td></td></tr>
 <tr><td><code>acquire(?string $label = null): PromiseInterface</code></td><td>Take a permit: resolves with null as soon as one is free. With capacity left the resolution still lands on the next tick — the handout is never on the caller&#039;s stack, so both paths behave identically.</td></tr>
 <tr><td><code>tryAcquire(): bool</code></td><td>Take a permit only if one is free right now; consumes it when it does.</td></tr>
 <tr><td><code>release(): void</code></td><td>Give a permit back. The count is guarded: releasing what was never held is refused loudly instead of minting permits out of thin air.</td></tr>
-<tr><td><code>with(callable $use, ?string $label = null): PromiseInterface</code></td><td>acquire(), run $use (a factory returning a PromiseInterface), release on either settle — the try/finally shape for gated work. The callback runs only after the permit actually lands, so a rejected acquire never fires side effects.</td></tr>
+<tr><td><code>with(callable $use, ?string $label = null): PromiseInterface</code></td><td>acquire(), run $use (a factory returning a PromiseInterface), release on either settle — the try/finally shape for gated work. The callback runs only after the permit actually lands, so a rejected acquire never fires side effects. A saturated gate with a full waiter queue refuses the same way acquire() does: OverflowException on the caller&#039;s stack, with no permit taken and $use never called.</td></tr>
 <tr><td><code>held(): int</code></td><td>Permits currently held.</td></tr>
 <tr><td><code>waiting(): int</code></td><td>Waiters queued behind the permit count.</td></tr>
 <tr><td><code>permits(): int</code></td><td></td></tr>
+<tr><td><code>maxWaiters(): ?int</code></td><td>Ceiling on parked waiters; null when the queue is unbounded.</td></tr>
 </tbody>
 </table>
 <h4 id="api-sugarcraft-async-ssereader"><code>SseReader</code> <small>final class</small></h4>
@@ -474,11 +475,12 @@
 <table class="api-table">
 <thead><tr><th>Method</th><th>Summary</th></tr></thead>
 <tbody>
-<tr><td><code>static new(int $limit, ?LoopInterface $loop = null): self</code></td><td></td></tr>
+<tr><td><code>static new(int $limit, ?LoopInterface $loop = null, ?int $maxQueue = self::DEFAULT_MAX_QUEUE): self</code></td><td></td></tr>
 <tr><td><code>submit(callable $task): PromiseInterface</code></td><td>Queue a task factory for execution. The factory is invoked when a slot frees (never earlier); its returned promise&#039;s settlement becomes the returned promise&#039;s settlement — value, reason, and cancel pass-through.</td></tr>
 <tr><td><code>running(): int</code></td><td>Number of tasks currently executing.</td></tr>
 <tr><td><code>queued(): int</code></td><td>Number of submissions waiting for a slot.</td></tr>
 <tr><td><code>limit(): int</code></td><td></td></tr>
+<tr><td><code>maxQueue(): ?int</code></td><td>Ceiling on waiting submissions; null when the queue is unbounded.</td></tr>
 </tbody>
 </table>
 <h4 id="api-sugarcraft-async-throttled"><code>Throttled</code> <small>final class</small></h4>

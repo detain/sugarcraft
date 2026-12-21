@@ -21,6 +21,14 @@ use React\Promise\PromiseInterface;
  * when a slot is actually free; the factory shape is what keeps a queued
  * flood from launching every task eagerly and counting later.
  *
+ * The overflow queue is bounded as well: submit() refuses work past maxQueue
+ * waiting tasks with an OverflowException instead of retaining a factory, a
+ * Deferred and their closure chain for a flood nobody drains — the same "a
+ * waiter nobody settles is retained forever" door Notifier closes on its
+ * parked set. DEFAULT_MAX_QUEUE is the ceiling a pool takes when it sets
+ * none; `maxQueue: null` opts out and puts the unbounded accumulator back on
+ * the caller's head, with queued() as its only readout.
+ *
  * Scheduling is callback-driven and timer-free: slots are handed out on the
  * loop's next tick (never on the caller's stack, so settle handlers observe a
  * consistent pool state), and the queue drains inside the settle callback of
@@ -34,8 +42,20 @@ use React\Promise\PromiseInterface;
  */
 final class TaskPool
 {
+    /**
+     * Ceiling on waiting submissions for a pool that sets none of its own —
+     * the Notifier "cap when no cap was set" shape. It sits far above any
+     * backlog a bounded pool lawfully keeps, and low enough that a producer
+     * outrunning every slot is refused at the flood instead of after the
+     * queue has grown past what memory can hold.
+     */
+    public const DEFAULT_MAX_QUEUE = 1024;
+
     /** @var int Concurrent cap. */
     private readonly int $limit;
+
+    /** @var int|null Ceiling on queued submissions; null queues without bound. */
+    private readonly ?int $maxQueue;
 
     /** @var LoopInterface Loop the slot handouts ride. */
     private readonly LoopInterface $loop;
@@ -43,21 +63,38 @@ final class TaskPool
     /** @var int Tasks currently executing. */
     private int $running = 0;
 
-    /** @var list<array{factory:callable,deferred:Deferred}> FIFO overflow. */
+    /**
+     * @var array<int,array{factory:callable,deferred:Deferred}> FIFO overflow,
+     *      keyed by the ticket each submission is handed at submit() time. The
+     *      keys are never renumbered: a removal is one unset, and the entries
+     *      still waiting keep both their count and their order.
+     */
     private array $queue = [];
 
-    private function __construct(int $limit, ?LoopInterface $loop)
+    /** @var int Monotonic ticket source; a ticket is never reused. */
+    private int $nextTicket = 0;
+
+    private function __construct(int $limit, ?LoopInterface $loop, ?int $maxQueue)
     {
         if ($limit < 1) {
             throw new \InvalidArgumentException('TaskPool limit must be at least 1');
         }
+        if ($maxQueue !== null && $maxQueue < 1) {
+            throw new \InvalidArgumentException('TaskPool max queue must be at least 1 or null');
+        }
         $this->limit = $limit;
+        $this->maxQueue = $maxQueue;
         $this->loop = $loop ?? Loop::get();
     }
 
-    public static function new(int $limit, ?LoopInterface $loop = null): self
+    /**
+     * @param int|null $maxQueue Ceiling on submissions waiting for a slot;
+     *        null queues an unlimited number of them and retains every factory
+     *        a producer submits past the pool's ability to drain it
+     */
+    public static function new(int $limit, ?LoopInterface $loop = null, ?int $maxQueue = self::DEFAULT_MAX_QUEUE): self
     {
-        return new self($limit, $loop);
+        return new self($limit, $loop, $maxQueue);
     }
 
     /**
@@ -66,34 +103,45 @@ final class TaskPool
      * returned promise's settlement — value, reason, and cancel pass-through.
      *
      * @param callable():PromiseInterface $task
+     * @throws \OverflowException when every slot is busy and the queue already
+     *         holds maxQueue waiting submissions; the task is refused before
+     *         anything is retained, so running()/queued() are unchanged
      */
     public function submit(callable $task): PromiseInterface
     {
-        $deferred = new Deferred(function () use (&$deferred): void {
+        // Checked before the Deferred exists: a refused submission must not
+        // strand a future nobody can settle, and must not run the factory
+        // either — the cap is what stops a flood being retained, so the
+        // refusal has to cost nothing. A submission that starts at once never
+        // joins the queue and is never refused.
+        if ($this->running >= $this->limit && $this->maxQueue !== null && count($this->queue) >= $this->maxQueue) {
+            throw new \OverflowException(
+                'TaskPool queues at most ' . $this->maxQueue . ' waiting tasks; free a slot or cancel a queued submission first',
+            );
+        }
+
+        $ticket = $this->nextTicket++;
+        $deferred = new Deferred(function () use ($ticket, &$deferred): void {
             // A not-yet-started submission cancels by leaving the queue; a
             // started one abandons its future (the task keeps running and the
-            // slot still frees when it settles). Rejection is the explicit
-            // channel here to match the house AsyncOps::cancellable idiom:
-            // react/promise v3 does NOT swallow a throwing canceller —
-            // Promise::call() catches the Throwable and rejects the promise
-            // with it (vendored Promise.php:299-301, the same conversion
-            // ForkedTask's canceller comment cites) — but rejecting inline
-            // keeps the settlement deterministic and lets the queue-removal
-            // branch return normally. First-settle wins, so a late inner
-            // result is ignored either way. By-ref self-binding: $deferred
-            // is only assigned after this closure is built, so identity
-            // matching rides the reference.
-            foreach ($this->queue as $i => $entry) {
-                if ($entry['deferred'] === $deferred) {
-                    unset($this->queue[$i]);
-                    $this->queue = array_values($this->queue);
-                    $deferred->reject(new OperationCancelledException(
-                        Timeouts::cancellationMessage('pool submission'),
-                        label: 'pool submission',
-                    ));
-                    return;
-                }
-            }
+            // slot still frees when it settles). The removal is a keyed unset:
+            // O(1), and it leaves every surviving entry's ticket alone.
+            // Re-indexing the whole list per removal is what made a bulk
+            // cancel quadratic — ten cancellations against a queue of
+            // hundreds rebuilt the queue ten times over. A started or
+            // already-dispatched submission has no ticket left in the queue,
+            // so the unset is a no-op here and only the rejection below runs.
+            // Rejection is the explicit channel here to match the house
+            // AsyncOps::cancellable idiom: react/promise v3 does NOT swallow a
+            // throwing canceller — Promise::call() catches the Throwable and
+            // rejects the promise with it (vendored Promise.php:299-301, the
+            // same conversion ForkedTask's canceller comment cites) — but
+            // rejecting inline keeps the settlement deterministic and lets the
+            // queue-removal branch return normally. First-settle wins, so a
+            // late inner result is ignored either way. By-ref self-binding:
+            // $deferred is only assigned after this closure is built, so
+            // identity matching rides the reference.
+            unset($this->queue[$ticket]);
             $deferred->reject(new OperationCancelledException(
                 Timeouts::cancellationMessage('pool submission'),
                 label: 'pool submission',
@@ -101,7 +149,7 @@ final class TaskPool
         });
 
         if ($this->running >= $this->limit) {
-            $this->queue[] = ['factory' => $task, 'deferred' => $deferred];
+            $this->queue[$ticket] = ['factory' => $task, 'deferred' => $deferred];
             return $deferred->promise();
         }
         $this->start($task, $deferred);
@@ -125,6 +173,12 @@ final class TaskPool
         return $this->limit;
     }
 
+    /** Ceiling on waiting submissions; null when the queue is unbounded. */
+    public function maxQueue(): ?int
+    {
+        return $this->maxQueue;
+    }
+
     /**
      * Hand out free slots to the queue head, one tick at a time, while work
      * remains. Runs synchronously from the caller's stack on purpose — the
@@ -133,8 +187,12 @@ final class TaskPool
      */
     private function drain(): void
     {
-        while ($this->queue !== [] && $this->running < $this->limit) {
-            $entry = array_shift($this->queue);
+        // array_key_first() reads the head without renumbering the rest, which
+        // is exactly what array_shift() would have done to a keyed queue;
+        // tickets are monotonic, so the first key is the longest-waiting entry.
+        while (($ticket = array_key_first($this->queue)) !== null && $this->running < $this->limit) {
+            $entry = $this->queue[$ticket];
+            unset($this->queue[$ticket]);
             $this->start($entry['factory'], $entry['deferred']);
         }
     }

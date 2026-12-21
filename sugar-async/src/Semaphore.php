@@ -30,11 +30,32 @@ use function React\Promise\resolve;
  * capacity or inflate it. Nothing arms a wall-clock timer (E646): the semaphore
  * outlives no deadline it does not own — callers wrap acquire() with
  * AsyncOps::withTimeout() when they need one.
+ *
+ * The queue itself is bounded: acquire() refuses a waiter that would PARK
+ * past maxWaiters with an OverflowException, because a burst against a
+ * saturated gate otherwise retains every Deferred behind it for the life of
+ * the gate — the same door Notifier closes on its parked set. A waiter that
+ * finds a permit free never joins the queue and is never refused.
+ * DEFAULT_MAX_WAITERS is the ceiling a gate takes when it sets none;
+ * `maxWaiters: null` opts out and takes the unbounded accumulator, whose only
+ * readout is waiting().
  */
 final class Semaphore
 {
+    /**
+     * Ceiling on parked waiters for a gate that sets none of its own — the
+     * Notifier "cap when no cap was set" shape. It sits far above the queue a
+     * gate with real holders and real releases keeps, and low enough that a
+     * producer who never lets a permit go is refused at the burst instead of
+     * after the waiter list has grown without bound.
+     */
+    public const DEFAULT_MAX_WAITERS = 1024;
+
     /** @var int Total permits. */
     private readonly int $permits;
+
+    /** @var int|null Ceiling on parked waiters; null queues without bound. */
+    private readonly ?int $maxWaiters;
 
     /** @var LoopInterface Loop the handouts ride. */
     private readonly LoopInterface $loop;
@@ -42,8 +63,16 @@ final class Semaphore
     /** @var int Permits currently in the hands of holders. */
     private int $held = 0;
 
-    /** @var list<array{deferred:Deferred,label:?string}> FIFO waiters. */
+    /**
+     * @var array<int,array{deferred:Deferred,label:?string}> FIFO waiters,
+     *      keyed by the ticket each acquire() is handed. The keys are never
+     *      renumbered: a cancelled waiter is one unset, and the waiters behind
+     *      it keep both their count and their order.
+     */
     private array $waiters = [];
+
+    /** @var int Monotonic ticket source; a ticket is never reused. */
+    private int $nextTicket = 0;
 
     /**
      * @var array<int,array{deferred:Deferred,label:?string}> Permits dispatch()
@@ -55,58 +84,84 @@ final class Semaphore
      */
     private array $handouts = [];
 
-    private function __construct(int $permits, ?LoopInterface $loop)
+    private function __construct(int $permits, ?LoopInterface $loop, ?int $maxWaiters)
     {
         if ($permits < 1) {
             throw new \InvalidArgumentException('Semaphore permits must be at least 1');
         }
+        if ($maxWaiters !== null && $maxWaiters < 1) {
+            throw new \InvalidArgumentException('Semaphore max waiters must be at least 1 or null');
+        }
         $this->permits = $permits;
+        $this->maxWaiters = $maxWaiters;
         $this->loop = $loop ?? Loop::get();
     }
 
-    public static function new(int $permits = 1, ?LoopInterface $loop = null): self
+    /**
+     * @param int|null $maxWaiters Ceiling on waiters parked behind the permits;
+     *        null parks an unlimited number of them and retains every waiter a
+     *        saturated gate never reaches
+     */
+    public static function new(int $permits = 1, ?LoopInterface $loop = null, ?int $maxWaiters = self::DEFAULT_MAX_WAITERS): self
     {
-        return new self($permits, $loop);
+        return new self($permits, $loop, $maxWaiters);
     }
 
     /**
      * Take a permit: resolves with null as soon as one is free. With capacity
      * left the resolution still lands on the next tick — the handout is never
      * on the caller's stack, so both paths behave identically.
+     *
+     * @throws \OverflowException when the gate is saturated AND maxWaiters
+     *         waiters are already parked; nothing is retained for a refused
+     *         acquire, so held()/waiting() are unchanged
      */
     public function acquire(?string $label = null): PromiseInterface
     {
-        $deferred = new Deferred(function () use (&$deferred): void {
+        // Only a waiter that would PARK costs a slot: with a permit free,
+        // dispatch() below hands this one out on the next tick and the queue
+        // never grows (the invariant every mutation site keeps — a non-empty
+        // queue means no free permit). Checked before the Deferred exists, so
+        // a refusal strands no future and retains nothing.
+        if ($this->held >= $this->permits && $this->maxWaiters !== null && count($this->waiters) >= $this->maxWaiters) {
+            throw new \OverflowException(
+                'Semaphore queues at most ' . $this->maxWaiters . ' waiters; release a permit or cancel a waiter first',
+            );
+        }
+
+        $ticket = $this->nextTicket++;
+        $deferred = new Deferred(function () use ($ticket, &$deferred): void {
             // By-ref self-binding: the closure is built before $deferred is
-            // assigned, so the reference is what makes identity matching work.
-            $this->cancelWaiter($deferred);
+            // assigned, so the reference is what makes the rejection below
+            // reach the right future. The ticket is captured by value and is
+            // never reused, which is what lets cancelWaiter find its queue
+            // entry with one isset() instead of a scan.
+            $this->cancelWaiter($ticket, $deferred);
         });
-        $this->waiters[] = ['deferred' => $deferred, 'label' => $label];
+        $this->waiters[$ticket] = ['deferred' => $deferred, 'label' => $label];
         $this->dispatch();
         return $deferred->promise();
     }
 
     /**
-     * Remove a waiter by Deferred identity and reject it with the house
-     * cancellation shape. A still-queued waiter simply leaves the queue. A
-     * waiter already dispatched but not yet resolved — inside the handoff
-     * window between dispatch()'s reservation and the futureTick that
+     * Remove a waiter by its ticket and reject it with the house cancellation
+     * shape. A still-queued waiter leaves the queue with a single keyed unset
+     * — no re-index, so cancelling ten waiters out of hundreds rebuilds
+     * nothing. A waiter already dispatched but not yet resolved — inside the
+     * handoff window between dispatch()'s reservation and the futureTick that
      * settles it — consumes its ledger slot here, which is what keeps the
      * late tick from returning the reserved permit a second time, and gives
      * that permit back and re-offers it. A waiter that already settled (or
      * was separately cancelled) is a no-op — react/promise will keep the
      * settled outcome untouched.
      */
-    private function cancelWaiter(Deferred $target): void
+    private function cancelWaiter(int $ticket, Deferred $target): void
     {
-        foreach ($this->waiters as $i => $waiter) {
-            if ($waiter['deferred'] === $target) {
-                $label = $waiter['label'];
-                unset($this->waiters[$i]);
-                $this->waiters = array_values($this->waiters);
-                $this->rejectCancelled($target, $label);
-                return;
-            }
+        if (isset($this->waiters[$ticket])) {
+            $label = $this->waiters[$ticket]['label'];
+            unset($this->waiters[$ticket]);
+            $this->rejectCancelled($target, $label);
+            return;
         }
 
         $id = spl_object_id($target);
@@ -160,9 +215,13 @@ final class Semaphore
      * acquire(), run $use (a factory returning a PromiseInterface), release on
      * either settle — the try/finally shape for gated work. The callback runs
      * only after the permit actually lands, so a rejected acquire never fires
-     * side effects.
+     * side effects. A saturated gate with a full waiter queue refuses the same
+     * way acquire() does: OverflowException on the caller's stack, with no
+     * permit taken and $use never called.
      *
      * @param callable():PromiseInterface $use
+     * @throws \OverflowException propagated from acquire() when the waiter
+     *         queue is already at maxWaiters
      */
     public function with(callable $use, ?string $label = null): PromiseInterface
     {
@@ -207,6 +266,12 @@ final class Semaphore
         return $this->permits;
     }
 
+    /** Ceiling on parked waiters; null when the queue is unbounded. */
+    public function maxWaiters(): ?int
+    {
+        return $this->maxWaiters;
+    }
+
     /**
      * Hand free permits to the queue head, one at a time, deferring each
      * resolution onto the loop. Capacity is reserved the moment the handout
@@ -219,8 +284,12 @@ final class Semaphore
      */
     private function dispatch(): void
     {
-        while ($this->waiters !== [] && $this->held < $this->permits) {
-            $waiter = array_shift($this->waiters);
+        // array_key_first() reads the head without renumbering the waiters
+        // behind it, which is what array_shift() would have done; tickets are
+        // monotonic, so the first key is the longest-waiting waiter.
+        while (($ticket = array_key_first($this->waiters)) !== null && $this->held < $this->permits) {
+            $waiter = $this->waiters[$ticket];
+            unset($this->waiters[$ticket]);
             $this->held++;
             $deferred = $waiter['deferred'];
             $id = spl_object_id($deferred);
