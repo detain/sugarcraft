@@ -41,7 +41,8 @@ declare(strict_types=1);
  * goes red on the named FAIL line; put Bridge::deliver() back to its
  * fire-and-forget loop (every chunk dispatched on the same tick) and the
  * chunk-chain order arms go red; unhook the `session.deleted` close seam and
- * the routing-map arms go red.
+ * the routing-map arms go red; revert the dot-path resolver or the
+ * empty-path refusal and the Config arms go red.
  *
  * ONE DOCUMENTED DEVIATION FROM THE SEAT. The seat text says the planted-bad
  * leg must "assert exit 2". The bundle has no exit 2 anywhere: selfcheck.php
@@ -55,6 +56,7 @@ namespace SugarCraft\Tools\Tests;
 use ChannelBridge\Bridge;
 use ChannelBridge\Candy\ServeBridge;
 use ChannelBridge\ChannelInterface;
+use ChannelBridge\Config;
 use ChannelBridge\Keys;
 use ChannelBridge\Log;
 use ChannelBridge\OutboundChunker;
@@ -70,6 +72,7 @@ require_once __DIR__ . '/../../candy-code/src/Context/PromptFence.php';
 require_once __DIR__ . '/../../scripts/channel-bridge/src/TextSafety.php';
 require_once __DIR__ . '/../../scripts/channel-bridge/src/OutboundChunker.php';
 require_once __DIR__ . '/../../scripts/channel-bridge/src/Keys.php';
+require_once __DIR__ . '/../../scripts/channel-bridge/src/Config.php';
 require_once __DIR__ . '/../../scripts/channel-bridge/src/ChannelInterface.php';
 require_once __DIR__ . '/../../scripts/channel-bridge/src/Log.php';
 require_once __DIR__ . '/../../scripts/channel-bridge/src/Bridge.php';
@@ -673,6 +676,70 @@ final class ChannelBridgeWitnessTest extends TestCase
     private function setRoutingProp(Bridge $bridge, string $name, array $value): void
     {
         (new \ReflectionProperty(Bridge::class, $name))->setValue($bridge, $value);
+    }
+
+    // ── Config: the dot-path resolver + the empty-path refusal ───────────
+
+    /**
+     * tooling-STEP-20 (tooling-021 / PHP-001): `bridge.php` reads the prune
+     * knob as `int('policy.dedupeKeepDays')` while the sample NESTS it under
+     * `"policy"`. The sentinel default 999 is what makes this arm bite: the
+     * old flat lookup fell through to it, and the shipped 7-equals-default-7
+     * coincidence meant the dead knob never showed. Revert the resolver and
+     * this reddens; the documented knob stays wired to its documented shape.
+     */
+    public function testDottedReadResolvesTheShippedSampleShape(): void
+    {
+        $config = Config::readFile(self::REPO_ROOT . 'scripts/channel-bridge/config.sample.json');
+
+        self::assertSame(7, $config->int('policy.dedupeKeepDays', 999));
+        self::assertSame('allowlist', $config->string('discord.dmPolicy', '???'));
+    }
+
+    /** The resolver is one grammar for every getter, dotted or not. */
+    public function testDottedAndFlatReadsShareOneKeyGrammar(): void
+    {
+        $config = Config::fromArray([
+            'log' => 'bridge.log',
+            'policy' => ['dedupeKeepDays' => 42, 'quiet' => true, 'approvers' => ['u1', 7, 'u2']],
+        ]);
+
+        self::assertSame(42, $config->int('policy.dedupeKeepDays', 7));
+        self::assertTrue($config->bool('policy.quiet', false));
+        self::assertSame(['u1', 'u2'], $config->stringList('policy.approvers'));
+        self::assertSame(7, $config->int('policy.missing', 7), 'an unconfigured nested key still takes the documented default');
+        self::assertSame('bridge.log', $config->string('log', '?'), 'a dotless key keeps its flat behavior');
+    }
+
+    /**
+     * tooling-STEP-20 (tooling-034 / PHP-008): `path()` used to read offset
+     * 0 of a present-but-empty value — "Uninitialized string offset" on
+     * every read plus a `configDir . '/'` mis-path. Fail-Fast names the key
+     * instead, and the error handler below pins that no diagnostic rides
+     * along (failOnWarning discipline bait).
+     */
+    public function testPresentButEmptyPathThrowsNamingTheKey(): void
+    {
+        $config = Config::fromArray(['log' => ''], '/etc/bridge');
+
+        $diagnostics = [];
+        set_error_handler(static function (int $errno, string $message) use (&$diagnostics): bool {
+            $diagnostics[] = $message;
+
+            return true;
+        });
+        $thrown = null;
+        try {
+            $config->path('log', 'fallback.log');
+        } catch (\RuntimeException $e) {
+            $thrown = $e;
+        } finally {
+            restore_error_handler();
+        }
+
+        self::assertNotNull($thrown, 'a present-but-empty path must throw, not warn and mis-path');
+        self::assertStringContainsString('log', $thrown->getMessage());
+        self::assertSame([], $diagnostics, 'the empty-path read must emit no PHP warning');
     }
 
     // ── selfcheck.php: the subprocess polarity legs ──────────────────────

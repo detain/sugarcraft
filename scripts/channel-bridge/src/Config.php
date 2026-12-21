@@ -9,7 +9,10 @@ namespace ChannelBridge;
  * credentials live in `channels.json`, never here).
  *
  * The reader parses at the boundary: every getter returns a typed value
- * with a documented default, so internal code never re-validates.
+ * with a documented default, so internal code never re-validates. Keys are
+ * dot-paths into the decoded JSON — `policy.dedupeKeepDays` walks the
+ * nested `"policy"` object the shipped sample carries — so the documented
+ * shape and the read shape are one shape.
  */
 final class Config
 {
@@ -47,11 +50,20 @@ final class Config
     /**
      * `~`-expanded, absolute-or-home-anchored path values resolve relative
      * to the config file's directory (so a sample config is drop-in).
+     *
+     * A present-but-empty value throws naming the key instead of warning:
+     * the raw offset read this replaced emitted "Uninitialized string
+     * offset" on every read of `"log": ""` and fell through to
+     * `configDir . '/'` — a directory path with the wrong name, the exact
+     * fail-silent shape Fail-Fast hunts.
      */
     public function path(string $key, string $default): string
     {
-        $value = (string) ($this->data[$key] ?? $default);
+        $value = (string) ($this->value($key) ?? $default);
         $expanded = self::expandHome($value);
+        if ($expanded === '') {
+            throw new \RuntimeException("config path value is empty: {$key}");
+        }
         if ($expanded[0] === '/') {
             return $expanded;
         }
@@ -61,21 +73,21 @@ final class Config
 
     public function string(string $key, string $default): string
     {
-        $value = $this->data[$key] ?? null;
+        $value = $this->value($key);
 
         return \is_string($value) ? self::expandHome($value) : $default;
     }
 
     public function int(string $key, int $default): int
     {
-        $value = $this->data[$key] ?? null;
+        $value = $this->value($key);
 
         return \is_int($value) ? $value : (\is_numeric($value) ? (int) $value : $default);
     }
 
     public function bool(string $key, bool $default): bool
     {
-        $value = $this->data[$key] ?? null;
+        $value = $this->value($key);
         if (\is_bool($value)) {
             return $value;
         }
@@ -86,7 +98,7 @@ final class Config
     /** @return array<string, mixed> */
     public function section(string $key): array
     {
-        $value = $this->data[$key] ?? null;
+        $value = $this->value($key);
 
         return \is_array($value) ? $value : [];
     }
@@ -94,12 +106,33 @@ final class Config
     /** @return list<string> */
     public function stringList(string $key): array
     {
-        $value = $this->data[$key] ?? null;
+        $value = $this->value($key);
         if (!\is_array($value)) {
             return [];
         }
 
         return \array_values(\array_filter($value, static fn (mixed $v): bool => \is_string($v)));
+    }
+
+    /**
+     * One dot-path read into the decoded tree: every segment walks one
+     * level, so `policy.dedupeKeepDays` resolves to
+     * `$data['policy']['dedupeKeepDays']`. A missing key, or a segment that
+     * is not an array, returns null — every getter's "not configured"
+     * signal — so the documented default still wins exactly as before. A
+     * key with no dot is the one-segment case: the old flat lookup.
+     */
+    private function value(string $key): mixed
+    {
+        $node = $this->data;
+        foreach (\explode('.', $key) as $segment) {
+            if (!\is_array($node) || !\array_key_exists($segment, $node)) {
+                return null;
+            }
+            $node = $node[$segment];
+        }
+
+        return $node;
     }
 
     private static function expandHome(string $path): string
