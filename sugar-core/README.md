@@ -748,6 +748,24 @@ for bad internal arguments, `LogicException` for protocol misuse) stay raw
 SPL strings by design: they mark developer bugs, not product copy, and
 translating them would promise a level of coverage the registry does not target.
 
+### Throwing and catching in sugar-core
+
+`src/Exception` carries two lineages, and the split is a catch-behavior
+decision, not a naming one. The domain lineage descends from
+`SugarCraft\Core\Exception\Exception` (`Exception`, `RenderException`,
+`TerminalException`); the SPL-shaped mirrors — `RuntimeException`,
+`InvalidArgumentException`, `ProgramException`, `SemaphoreClosedException` —
+extend their SPL counterparts directly, because promoting a runtime-faulting
+type out of that tree silently drops it from every caller's existing
+`catch (\RuntimeException)`. So `instanceof` the core `Exception` names a
+*domain-classified* fault, not "some sugar-core error": to catch anything a
+sugar-core call may raise, write the SPL catch idiom or `\Throwable`. Every
+concrete family class carries `fromKey(string $key, array $params = [])`,
+the i18n constructor above (`Lang::t()` for the message); the base
+`Exception` is built with its plain constructor. Because messages come from
+the registry, they change with the locale — discriminate by type, never by
+message text.
+
 ### Adding a new locale
 
 1.  Copy `sugar-core/lang/en.php` to `sugar-core/lang/<locale>.php`

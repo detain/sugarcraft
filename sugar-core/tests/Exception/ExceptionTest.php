@@ -148,6 +148,18 @@ final class ExceptionTest extends TestCase
         $this->assertSame('program initialization failed', $e->getMessage());
     }
 
+    public function testSemaphoreClosedExceptionFromKey(): void
+    {
+        // sugar-core-082: the family member that lacked the i18n
+        // constructor. Mirror pin: rendered message plus the SPL lineage
+        // the class docblock discriminates on.
+        $e = SemaphoreClosedException::fromKey('semaphore.shutdown');
+        $this->assertInstanceOf(SemaphoreClosedException::class, $e);
+        $this->assertSame('semaphore closed before a permit could be granted', $e->getMessage());
+        $this->assertInstanceOf(\RuntimeException::class, $e);
+        $this->assertNotInstanceOf(Exception::class, $e);
+    }
+
     public function testExceptionChaining(): void
     {
         $previous = new \RuntimeException('previous');

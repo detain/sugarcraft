@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace SugarCraft\Core\Exception;
 
+use SugarCraft\Core\Lang;
+
 /**
  * Thrown into a parked {@see \SugarCraft\Core\Util\Semaphore} waiter when the
  * pool is retired before its permit could be granted.
@@ -38,4 +40,14 @@ namespace SugarCraft\Core\Exception;
  */
 final class SemaphoreClosedException extends \RuntimeException
 {
+    /**
+     * Create from a translatable key and parameters.
+     *
+     * @param string $key   Translation key in Lang format
+     * @param array<string, mixed> $params Key-value pairs for placeholder substitution
+     */
+    public static function fromKey(string $key, array $params = []): self
+    {
+        return new self(Lang::t($key, $params));
+    }
 }
