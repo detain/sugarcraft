@@ -750,7 +750,7 @@ Available factories:
 | Method | Palette |
 |---|---|
 | `Theme::dark()` | Dark; high-contrast **text** (measured fg/bg 11.6:1, AAA) — border/separator slots are decorative non-text by design (measured border ~1.5:1, separator ~1.2:1) |
-| `Theme::light()` | Light theme |
+| `Theme::light()` | Light; high-contrast **text** (measured fg/bg 10.86:1, AAA) — border/separator slots are decorative non-text by design, and their margins are *lower* than the dark row's, not merely undisclosed (measured border ~1.19:1, separator ~1.05:1) |
 | `Theme::dracula()` | Dracula |
 | `Theme::tokyoNight()` | Tokyo Night |
 | `Theme::oneDark()` | One Dark |
@@ -980,14 +980,21 @@ two `Style::fromArray()` refusals `style.array_unknown_prop` /
 `style.array_bad_value` ship in `en.php` only — the other 15 locales still
 carry 17 keys, so the mirror is asymmetric for these three; the exact → base →
 `en` → raw lookup above covers it, so a non-English locale falls back to the
-English remedy for them. Call sites: `src/Style.php`, `src/Markup.php`,
-`src/Table/Table.php`, `src/Tree/Tree.php`, `src/Bar/HelpBar.php` and
-`src/Bar/StatusBar.php`. Locale selection is the core's: `T::setLocale()`
-is explicit, otherwise `T::detect()` consults `LC_ALL` → `LC_MESSAGES` →
+English remedy for them. Call sites — every file under `src/` that routes
+a message through `Lang::t()` (all ten): `src/Style.php`,
+`src/StyleBuilder.php`, `src/Output.php`, `src/Markup.php`, `src/Border.php`,
+`src/Layout.php`, `src/Table/Table.php`, `src/Tree/Tree.php`,
+`src/Bar/HelpBar.php` and `src/Bar/StatusBar.php`. Locale selection is the
+core's: `T::setLocale()` is explicit, otherwise `T::detect()` consults
+`LC_ALL` → `LC_MESSAGES` →
 `LANG` (sugar-core `src/I18n/T.php`). One deliberate exception: the
 constraint layer under `src/Layout/` speaks hard-coded English — its
 error strings are not routed through `Lang` (see the disclaimer in the
-Layout section above).
+Layout section above). That is the `src/Layout/` **directory**, and it is a
+different file from the `src/Layout.php` facade named in the roster above:
+the facade is the join/stack helper whose translated `spacing_nonneg`
+refusal is what put it on the list, while not one string inside the
+`src/Layout/` namespace goes through `Lang`.
 
 ## Accessibility
 
@@ -1026,6 +1033,21 @@ The attribute-carrying claims in this section were re-checked across
 every degradation tier during the 2026-11 documentation pass: what
 holds at TrueColor holds unchanged at Ansi256, Ansi, and Ascii, with
 NoTty the only tier where color and emphasis both leave the picture.
+
+`Canvas` and its `Layer` stack are a visual channel only, and that re-check
+has one exception worth naming. Canvas compositing is how block-glyph and
+shade-ramp art gets painted — half-block charts, cell graphics, poster
+grids — and in those the meaning rides on *which glyph was chosen*, not on
+any text a screen reader can read. The degradation tiers above do not rescue
+it: `Ascii` keeps text attributes emitting and `NoTty` keeps padding,
+borders and alignment, but neither can describe a graphic, so glyph art
+degrades to noise or vanishes outright. The border-decorative law a few
+paragraphs back is the same genre with a smaller footprint; this is its wide
+case. A caller who puts information in a layer must supply a text
+alternative for that layer's content — a caption line, an adjacent status
+row, or the same figures as a `Table` — and must not treat the composited
+picture as the only place those facts live. No API change is implied here:
+the compositor has nothing to expose, which is exactly the disclosure.
 
 ## Word wrap, frame sizes and the chain builder
 
@@ -1110,6 +1132,47 @@ solver per call (the layout layer is stateless) — what the process-level
 memoization removes is the `getenv()` decision, not the allocation
 (measured: `SolverFactory::fromEnvironment()` ~350 ns/op after, ~470
 ns/op with a per-call `getenv()`, dev box 2026-10).
+
+### Portability — the bytes you emit, and the terminal you emit them on
+
+Two host-matrix facts sit beside the performance notes because both decide
+what a "same input, same output" assumption is worth.
+
+**Tab expansion can inject U+200B.** `render()` expands `\t` through
+`Style::expandTabs()`, and that transform places U+200B ZERO WIDTH SPACE
+codepoints to preserve the grapheme-cluster boundary the tab character used
+to supply — a tab is a UAX#29 Control, the spaces replacing it are not, and
+without the sentinel an Extend/SpacingMark/ZWJ codepoint after the tab joins
+a space and is re-measured as part of it. Every width oracle in the library
+charges the sentinel zero cells, so layout never shifts, but the bytes are
+real and *whether they are needed at all* is answered by the same segmenter
+`Width` measures with. The emission therefore tracks whatever ICU build the
+host loads: identical input can render different bytes across PHP/ICU
+versions or distro packages. A host that pins `render()` output byte-for-byte
+is pinning its ICU as much as its code — pin and record the ICU version
+alongside the PHP version, or a CI-vs-dev-vs-image drift lands as a golden
+failure with nothing behind it. On a non-UTF-8 terminal or locale (`LANG=C`,
+CP437, CP1252) the sentinel's `E2 80 8B` bytes are not invisible at all: they
+paint as garbage while every oracle still counts them as zero cells, so the
+measurement and the picture disagree. Modern UTF-8 emulators never see them.
+
+**Dark-vs-light polarity is one environment variable wide.**
+`Theme::adaptive()` reads `COLORFGBG` and nothing else; the honest answer
+needs an OSC 11 background query, which this library does not send. So
+kitty, alacritty, wezterm and several Wayland terminals export no
+`COLORFGBG` at all, and bare Windows conhost exports nothing (Windows
+Terminal does, as a ConEmu-style `15;0`) — each of those falls to the floor,
+which is **dark**, so a light console silently receives the dark palette and
+the contrast inverts. `tmux` and `screen` fail differently and worse: they
+carry the stale *outer* value from whatever terminal launched the session, so
+a multiplexed host can be confidently wrong rather than merely silent.
+`Renderer::fromEnvironment()` never consults `COLORFGBG` either — its
+`hasDarkBackground` answers `true` always, by documented seam, precisely
+because it cannot detect the real value. Prefer wiring the polarity yourself
+(`Renderer::withHasDarkBackground()` once the program has the answer, or
+`Style::resolveAdaptive()` / `AdaptiveColor::pick()` at the call site); where
+the host ships no signal but light consoles are expected, pass
+`Theme::adaptive(fallbackDark: false)` so the floor matches the fleet.
 
 ## Accessor era (2026-10-24)
 
