@@ -74,7 +74,10 @@ final class BoundaryContractTest extends TestCase
         } catch (InvalidArgumentException $e) {
             self::assertSame(
                 'diff sides must contain only strings without an embedded newline;'
-                . ' element 0 of the before side carries one',
+                . ' element 0 of the before side carries one'
+                . ' — one element must be one line: read with'
+                . ' file($path, FILE_IGNORE_NEW_LINES), or split with'
+                . ' explode($s, -1) / preg_split(..., PREG_SPLIT_NO_EMPTY)',
                 $e->getMessage(),
             );
         }

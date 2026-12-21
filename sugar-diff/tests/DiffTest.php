@@ -609,6 +609,29 @@ final class DiffTest extends TestCase
         $this->assertSame(3, $bare->beforeCount, 'the bare explode residue IS a third line on the list channel — the trap the docblock names');
     }
 
+    /**
+     * sugar-diff-030: the interior-newline refusal now carries the README's
+     * own remedy, while the S08 prefix grammar keeps the message start
+     * byte-stable for consumers matching on it.
+     */
+    public function testEmbeddedNewlineRefusalNamesTheRemedyOnAByteStablePrefix(): void
+    {
+        try {
+            Diff::compute(["a\nb"], ['c']);
+            $this->fail('expected the embedded-newline refusal');
+        } catch (InvalidArgumentException $e) {
+            $this->assertStringStartsWith(
+                'diff sides must contain only strings without an embedded newline;'
+                . ' element 0 of the before side carries one',
+                $e->getMessage(),
+                'the pinned prefix grammar is unchanged',
+            );
+            $this->assertStringContainsString('FILE_IGNORE_NEW_LINES', $e->getMessage());
+            $this->assertStringContainsString('explode($s, -1)', $e->getMessage());
+            $this->assertStringContainsString('PREG_SPLIT_NO_EMPTY', $e->getMessage());
+        }
+    }
+
     /** @return array{0:string,1:string} */
     private function targetPair(array $range, array $targets): array
     {

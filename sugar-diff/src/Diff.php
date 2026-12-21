@@ -364,7 +364,10 @@ final class Diff
                 // marker-less multi-line row the scan walk cannot re-count.
                 throw new InvalidArgumentException(
                     "diff sides must contain only strings without an embedded newline;"
-                    . " element {$index} of the {$name} side carries one",
+                    . " element {$index} of the {$name} side carries one"
+                    . ' — one element must be one line: read with'
+                    . ' file($path, FILE_IGNORE_NEW_LINES), or split with'
+                    . ' explode($s, -1) / preg_split(..., PREG_SPLIT_NO_EMPTY)',
                 );
             }
         }
