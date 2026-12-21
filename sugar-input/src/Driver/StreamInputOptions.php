@@ -20,6 +20,9 @@ namespace SugarCraft\Input\Driver;
  * passed by name (`new StreamInputOptions(onWindows: …)`), which keeps the
  * positional surface of the driver it configures.
  *
+ * @internal Test seam, not public API — PHP cannot seal a constructor
+ *      parameter, so the boundary is stated here and in the README.
+ *
  * @see StreamInputDriver
  */
 final class StreamInputOptions

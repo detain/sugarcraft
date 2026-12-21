@@ -20,6 +20,9 @@ namespace SugarCraft\Input\Driver;
  * breaking insert and callers could not tell API from plumbing. Named fields of
  * one object end both problems; a future seam is a new field.
  *
+ * @internal Test seam, not public API — PHP cannot seal a constructor
+ *      parameter, so the boundary is stated here and in the README.
+ *
  * @see SignalResizeDriver
  */
 final class SignalResizeOptions
