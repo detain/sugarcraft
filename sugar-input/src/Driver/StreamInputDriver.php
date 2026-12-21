@@ -21,6 +21,17 @@ use SugarCraft\Input\Event;
  * must back off (sleep between empty reads) or it busy-spins at EOF,
  * and should stop once isEof() answers true with an empty buffer.
  *
+ * Windows adds two divergences, each pinned through the StreamInputOptions
+ * seams and stated in the README "Platforms" section: a console stdin
+ * decodes INPUT_RECORDs only when the handle carries
+ * ENABLE_VIRTUAL_TERMINAL_INPUT (without it, characterless keys — arrows,
+ * function keys — arrive as char==0 records and decode to silently
+ * nothing), and a pipe never reports EOF to feof() without risking a
+ * blocking read, so writer-gone is INFERRED: once a real chunk has
+ * arrived, {@see self::PIPE_SOFT_EOF_READS} consecutive empty reads latch
+ * isEof(). A pipe that has never delivered bytes is idle, never EOF, and a
+ * chunk arriving after a latch revokes it.
+ *
  * @see InputDriver
  */
 final class StreamInputDriver implements InputDriver
@@ -57,6 +68,26 @@ final class StreamInputDriver implements InputDriver
 
     /** Windows only: a pipe never reports EOF to feof() without blocking. */
     private bool $pipeLike = false;
+
+    /**
+     * Consecutive empty pipe-leg reads that, once a real chunk has proven the
+     * writer existed, latch the Windows soft EOF (README "Platforms"). A
+     * Windows pipe whose writer is gone keeps reading empty forever — fstat
+     * size 0, and feof() only answers honestly after a read that could block
+     * — so the end is inferred from sustained silence. At the backoff pace
+     * this class contract demands (sugar-core's WindowsPipes::POLL_MICROSECONDS,
+     * 10 ms per empty poll) 100 reads are about a second: the same grace
+     * WindowsPipes::EXIT_DRAIN_GRACE_SECONDS gives a drain after a child
+     * exits. A writer quieter than this looks gone; a chunk that then still
+     * arrives revokes the latch (see read()).
+     */
+    public const PIPE_SOFT_EOF_READS = 100;
+
+    /** Windows pipe leg only: a real chunk has been seen (soft-EOF precondition). */
+    private bool $pipeSawData = false;
+
+    /** Windows pipe leg only: consecutive empty reads since the last real chunk. */
+    private int $pipeEmptyReads = 0;
 
     /**
      * Resolved platform legs (sugar-input-022): the console provider, the pipe
@@ -163,9 +194,11 @@ final class StreamInputDriver implements InputDriver
 
     /**
      * True once the stream has reached end-of-file AND every buffered and
-     * remainder event has been handed out. A partial sequence stranded in
-     * the decoder at EOF keeps this false until eofDrainedPartial() drains
-     * it — the hatch for a writer that died mid-sequence.
+     * remainder event has been handed out. On a Windows pipe, "reached" is
+     * the soft inference of {@see self::PIPE_SOFT_EOF_READS}, not an
+     * observation. A partial sequence stranded in the decoder at EOF keeps
+     * this false until eofDrainedPartial() drains it — the hatch for a
+     * writer that died mid-sequence.
      */
     public function isEof(): bool
     {
@@ -227,12 +260,35 @@ final class StreamInputDriver implements InputDriver
             // decoder is still holding (e.g. the "\r" that followed a
             // bracketed-paste terminator) instead of returning null forever.
             // A live stream keeps the remainder buffered awaiting more bytes.
-            if ($this->consoleReader === null && !$this->pipeLike && feof($this->stream)) {
+            if ($this->consoleReader === null && $this->pipeLike) {
+                // Windows pipe leg: feof() is off-limits here — it only
+                // turns honest after a read that could block, and never
+                // blocking is this leg's whole design. Writer-gone is
+                // inferred from sustained silence, gated on a real chunk
+                // having proved the writer exists: an idle writer must
+                // never false-latch.
+                if (!$this->eof && $this->pipeSawData && ++$this->pipeEmptyReads >= self::PIPE_SOFT_EOF_READS) {
+                    $this->eof = true;
+                    $this->primeBuffer($this->decoder->decode(''));
+                }
+            } elseif ($this->consoleReader === null && !$this->pipeLike && feof($this->stream)) {
                 $this->eof = true;
                 $this->primeBuffer($this->decoder->decode(''));
             }
 
             return $this->consumeBuffered();
+        }
+
+        if ($this->pipeLike) {
+            // Soft-EOF accounting: a real chunk proves the writer is alive —
+            // it resets the silence count and revokes a soft latch, so
+            // isEof() never lies over a stream that still has bytes flowing.
+            // (pipeLike is only ever set on the Windows leg, and there the
+            // feof arm above cannot run, so this revokes the inference and
+            // nothing else.)
+            $this->pipeSawData = true;
+            $this->pipeEmptyReads = 0;
+            $this->eof = false;
         }
 
         $events = $this->decoder->decode($chunk);

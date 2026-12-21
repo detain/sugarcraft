@@ -108,10 +108,39 @@ tag exists.
 
 POSIX is the primary platform. Windows status per driver:
 
-- `StreamInputDriver` — supported: its read loop falls back to a direct
-  `fread` on the non-blocking stream, because `stream_select` is unreliable
-  for PHP's non-socket streams on Windows. Construction throws rather than
-  accept a stream it could not make non-blocking.
+- `StreamInputDriver` — supported, through two Windows-specific legs
+  (neither uses `stream_select`, which reports PHP's non-socket streams
+  ready with nothing readable, and neither switches the stream's blocking
+  flag — the constructor's "could not make the stream non-blocking"
+  refusal is POSIX-only). Both legs are pinned through the
+  `StreamInputOptions` seams on any host:
+  - *Console stdin* — read as INPUT_RECORDs (sugar-core's
+    `WindowsConsoleInput`), never as a stream. The leg delivers keystrokes
+    only when the handle carries `ENABLE_VIRTUAL_TERMINAL_INPUT` — raw mode
+    as `WindowsBackend::enableRawMode()` sets it, and setting it is the
+    host's duty (see
+    [Terminal setup is the host's duty](#terminal-setup-is-the-hosts-duty)).
+    With EVTI the console host synthesizes the xterm byte sequences a POSIX
+    terminal would send. Without EVTI, printable keys still arrive as their
+    `char` value, but characterless keys — arrows, function keys — arrive as
+    key-down records with `char == 0`, and the reader has no vk-code
+    fallback: those presses decode to **silently nothing**. No phantom key,
+    no error, no EOF — the absence is the host's to observe through
+    `GetConsoleMode`, the `arm()`-returns-`false` honesty idiom mirrored.
+    Pinned by `testWindowsConsoleCharlessRecordsDecodeToSilentlyNothing`.
+  - *Piped stdin* — read with fstat-sized reads (sugar-core's
+    `WindowsPipes::readAvailable()`) that never park. A Windows pipe whose
+    writer is gone keeps reading empty forever and `feof()` only answers
+    honestly after a read that could block, so `isEof()` on this leg is an
+    inference: once a real chunk has proved the writer existed,
+    `StreamInputDriver::PIPE_SOFT_EOF_READS` (100) consecutive empty reads
+    latch it — about a second at the backoff pace this contract demands,
+    the grace sugar-core's `WindowsPipes::EXIT_DRAIN_GRACE_SECONDS` gives a
+    drain after a child exits. A pipe that has never delivered bytes is
+    idle, never EOF, and a chunk arriving after a latch revokes it — but a
+    loop that already stopped on `isEof()` will not see a writer that comes
+    back later than the threshold. All three halves are pinned by the
+    soft-EOF tests in `StreamInputDriverTest`.
 - `ReactInputDriver` — follows whatever the wrapped `react/stream` resource
   supports (the socket/stream rules of the ReactPHP layer).
 - `SignalResizeDriver` — POSIX-only: resize detection rides SIGWINCH, which
@@ -166,7 +195,7 @@ construct the mix you want (named arguments make that a one-liner).
 
 | Driver | Reads | Notes |
 |---|---|---|
-| `StreamInputDriver` | any readable stream resource (e.g. `STDIN`) | Non-blocking by contract: takes over the stream's blocking flag on construction, restores it in `__destruct`; anything that is not a resource is refused at the constructor.<br>Each `read()` pulls at most two 8192-byte chunks (a partial frame is retried once) through the internal `EscapeDecoder` and returns events one at a time in order.<br>`isEof()` distinguishes "input ended" from `read()`'s shared idle-`null`.<br>`hasPending()` reports buffered events or a partial sequence.<br>`escapeDecoder()` exposes the owned decoder for `reset()`, `flushDeferredEscape()` and the counters. |
+| `StreamInputDriver` | any readable stream resource (e.g. `STDIN`) | Non-blocking by contract: on the POSIX leg it takes over the stream's blocking flag on construction and restores it in `__destruct` (the Windows legs never switch it — see [Platforms](#platforms)); anything that is not a resource is refused at the constructor.<br>Each `read()` pulls at most two 8192-byte chunks (a partial frame is retried once) through the internal `EscapeDecoder` and returns events one at a time in order.<br>`isEof()` distinguishes "input ended" from `read()`'s shared idle-`null`.<br>`hasPending()` reports buffered events or a partial sequence.<br>`escapeDecoder()` exposes the owned decoder for `reset()`, `flushDeferredEscape()` and the counters. |
 | `ReactInputDriver` | a `React\Stream\ReadableStreamInterface` | **pushes** events by `emit('data', Event)` — it is not an `InputDriver`. `isReadable()` follows React's contract (`true` until the stream closes, not "bytes pending"); `pause()` defers emission — already-buffered events flush on `resume()`. Incoming chunks are sliced at 8192 bytes (`MAX_CHUNK_SIZE`) with a lone-trailing-`ESC` carry law so a boundary can never split a sequence's escape byte from its params. `pipe()` forwards the **raw** byte stream, not events — the React "data" event name means one event per emit here, not per chunk. `escapeDecoder()` exposes the owned decoder. |
 | `SignalResizeDriver` | `SIGWINCH` | The production producer of `ResizeEvent`. Construction is side-effect free; `arm(): bool` is opt-in: it joins a weak-map fan-out, installs the process-wide handler, enables `pcntl_async_signals()`, probes current dimensions through `tput cols`/`tput lines` (capability names are refused before any shell-out unless they are a well-formed terminfo name, and stay quoted even after validation), and returns `false` where pcntl is absent.<br>The handler itself only sets a per-instance flag — dimension probes run lazily in `read()`, so a resize-drag storm costs one probe pair, not 2×N forks from signal context.<br>`disarm(): bool` reverses the last `arm()`: when the final armed driver leaves, the SIGWINCH disposition is handed back (see the one-disposition law below). |
 

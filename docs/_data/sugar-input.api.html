@@ -99,7 +99,7 @@
 <tr><td><code>__construct(private readonly mixed $stream, ?EscapeDecoderOptions $options = null, ?StreamInputOptions $seams = null)</code></td><td></td></tr>
 <tr><td><code>__destruct()</code></td><td></td></tr>
 <tr><td><code>escapeDecoder(): EscapeDecoder</code></td><td>The decoder instance behind this driver — the seam for hosts that need reset() after a forged unterminated paste, flushDeferredEscape() on an input-idle timer (with deferTrailingEscape), or the drop/drain counters.</td></tr>
-<tr><td><code>isEof(): bool</code></td><td>True once the stream has reached end-of-file AND every buffered and remainder event has been handed out. A partial sequence stranded in the decoder at EOF keeps this false until eofDrainedPartial() drains it — the hatch for a writer that died mid-sequence.</td></tr>
+<tr><td><code>isEof(): bool</code></td><td>True once the stream has reached end-of-file AND every buffered and remainder event has been handed out. On a Windows pipe, &quot;reached&quot; is the soft inference of self::PIPE_SOFT_EOF_READS, not an observation. A partial sequence stranded in the decoder at EOF keeps this false until eofDrainedPartial() drains it — the hatch for a writer that died mid-sequence.</td></tr>
 <tr><td><code>eofDrainedPartial(): bool</code></td><td>EOF escape hatch for a partial sequence stranded in the decoder.</td></tr>
 <tr><td><code>hasPending(): bool</code></td><td>True when more events are already decoded and waiting (driver buffer or decoder remainder) — distinguishes &quot;keep pulling&quot; from a true idle.</td></tr>
 <tr><td><code>read(): Event|null</code></td><td>Read the next Event from the stream, or null when the non-blocking read found no data (also returned forever after EOF once buffers are drained).</td></tr>

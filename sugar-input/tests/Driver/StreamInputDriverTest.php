@@ -5,6 +5,8 @@ declare(strict_types=1);
 namespace SugarCraft\Input\Tests\Driver;
 
 use PHPUnit\Framework\TestCase;
+use SugarCraft\Core\Util\Tty\Kernel32Interface;
+use SugarCraft\Core\Util\Tty\WindowsConsoleInput;
 use SugarCraft\Input\Driver\StreamInputDriver;
 use SugarCraft\Input\Driver\StreamInputOptions;
 use SugarCraft\Input\Event\KeyEvent;
@@ -443,6 +445,163 @@ final class StreamInputDriverTest extends TestCase
     }
 
     /**
+     * 007: the Windows pipe leg's soft EOF. A writer that closed keeps the
+     * pipe reading empty — fstat size 0 forever, and feof() only answers
+     * honestly after a read that could block, which this leg never does —
+     * so writer-gone is INFERRED: a real chunk proves the writer existed,
+     * then PIPE_SOFT_EOF_READS consecutive empty reads latch isEof(). The
+     * README "Platforms" law, pinned through the pipeReader seam on a
+     * stream whose fstat spells FIFO (WindowsPipeShapedStream).
+     */
+    public function testWindowsPipeSoftEofLatchesAfterWriterGone(): void
+    {
+        $calls = 0;
+        $driver = new StreamInputDriver(
+            $this->pipeShapedStream(),
+            null,
+            new StreamInputOptions(
+                consoleProvider: static fn (): ?\Closure => null,
+                pipeReader: static function ($pipe, int $max) use (&$calls): string {
+                    $calls++;
+
+                    return $calls === 1 ? 'a' : '';
+                },
+                onWindows: static fn (): bool => true,
+            ),
+        );
+
+        $event = $driver->read();
+        $this->assertInstanceOf(KeyEvent::class, $event);
+        $this->assertSame('a', $event->key, 'the writer existed — that is the soft-EOF precondition');
+
+        for ($i = 1; $i < StreamInputDriver::PIPE_SOFT_EOF_READS; $i++) {
+            $this->assertNull($driver->read());
+            $this->assertFalse($driver->isEof(), "empty read {$i} of " . StreamInputDriver::PIPE_SOFT_EOF_READS . ' must not latch early');
+        }
+
+        $this->assertNull($driver->read()); // the Nth consecutive empty read
+        $this->assertTrue($driver->isEof(), 'sustained silence after data converges on the stop signal');
+    }
+
+    /**
+     * 007, the false-latch half: a writer that has not started reads exactly
+     * like a writer that is gone — empty — and until it has proved it exists
+     * the driver must keep calling that idle, not EOF.
+     */
+    public function testWindowsPipeIdleWriterNeverLatches(): void
+    {
+        $driver = new StreamInputDriver(
+            $this->pipeShapedStream(),
+            null,
+            new StreamInputOptions(
+                consoleProvider: static fn (): ?\Closure => null,
+                pipeReader: static fn ($pipe, int $max): string => '',
+                onWindows: static fn (): bool => true,
+            ),
+        );
+
+        for ($i = 0; $i < 2 * StreamInputDriver::PIPE_SOFT_EOF_READS; $i++) {
+            $this->assertNull($driver->read());
+        }
+
+        $this->assertFalse($driver->isEof(), 'no real chunk, ever — the silence is an idle writer, not a gone one');
+    }
+
+    /**
+     * 007: the latch is an inference, not an observation, so a chunk that
+     * arrives after it revokes the EOF — bytes still flow and isEof() must
+     * not lie over a live stream.
+     */
+    public function testWindowsPipeSoftEofRevokedByReturningWriter(): void
+    {
+        $calls = 0;
+        $driver = new StreamInputDriver(
+            $this->pipeShapedStream(),
+            null,
+            new StreamInputOptions(
+                consoleProvider: static fn (): ?\Closure => null,
+                pipeReader: static function ($pipe, int $max) use (&$calls): string {
+                    $calls++;
+                    if ($calls === 1) {
+                        return 'a';
+                    }
+
+                    return $calls <= StreamInputDriver::PIPE_SOFT_EOF_READS + 1 ? '' : 'b';
+                },
+                onWindows: static fn (): bool => true,
+            ),
+        );
+
+        $this->assertInstanceOf(KeyEvent::class, $driver->read());
+        for ($i = 0; $i < StreamInputDriver::PIPE_SOFT_EOF_READS; $i++) {
+            $driver->read();
+        }
+        $this->assertTrue($driver->isEof(), 'latched exactly as pinned above');
+
+        $late = $driver->read();
+        $this->assertInstanceOf(KeyEvent::class, $late);
+        $this->assertSame('b', $late->key, 'a false latch must not mute the stream');
+        $this->assertFalse($driver->isEof(), 'a real chunk revokes the inference');
+    }
+
+    /**
+     * 010: the console leg's ENABLE_VIRTUAL_TERMINAL_INPUT precondition,
+     * pinned through the consoleProvider seam driving the REAL
+     * WindowsConsoleInput record decoder. Without EVTI the console host
+     * delivers characterless keys — arrows, function keys — as key-down
+     * records whose char is 0 (only vk/scan identify them), and this reader
+     * has no vk fallback: the press decodes to SILENTLY NOTHING — no
+     * phantom key, no remainder, no EOF, no crash. That is the documented
+     * README "Platforms" law, not an accident: putting EVTI on the handle
+     * (sugar-core's WindowsBackend::enableRawMode()) is the host's duty, and
+     * its absence is the host's to observe through GetConsoleMode — the
+     * arm() === false honesty idiom mirrored, degrade-not-crash on the
+     * driver side.
+     */
+    public function testWindowsConsoleCharlessRecordsDecodeToSilentlyNothing(): void
+    {
+        $kernel32 = $this->createMock(Kernel32Interface::class);
+        // One Home press as the queue holds it WITHOUT EVTI: vk 0x24,
+        // scan 0x47, char 0 — the xterm byte sequence is only synthesized
+        // when the handle carries ENABLE_VIRTUAL_TERMINAL_INPUT.
+        $homeWithoutEvti = [
+            'type' => Kernel32Interface::KEY_EVENT,
+            'dataIndex' => 0,
+            'keyDown' => true,
+            'repeat' => 1,
+            'vk' => 0x24,
+            'scan' => 0x47,
+            'char' => 0,
+            'ctrl' => 0,
+        ];
+        $kernel32->expects($this->atLeastOnce())
+            ->method('readConsoleInput')
+            ->willReturnOnConsecutiveCalls([$homeWithoutEvti], []);
+        $console = new WindowsConsoleInput(42, $kernel32);
+
+        $pipeCalls = 0;
+        $driver = new StreamInputDriver(
+            $this->stdinStream(),
+            null,
+            new StreamInputOptions(
+                consoleProvider: static fn (): ?\Closure => static fn (): string => $console->read(),
+                pipeReader: static function ($pipe, int $max) use (&$pipeCalls): string {
+                    $pipeCalls++;
+
+                    return '';
+                },
+                onWindows: static fn (): bool => true,
+            ),
+        );
+
+        $this->assertNull($driver->read(), 'a charless record must not surface as a phantom key');
+        $this->assertSame('', $driver->escapeDecoder()->remainder(), 'and must not even reach the decoder');
+        $this->assertFalse($driver->hasPending());
+        $this->assertFalse($driver->isEof(), 'a quiet console is idle, not ended — the console leg never soft-EOFs');
+        $this->assertSame(0, $pipeCalls, 'the console leg owns the read even when it answers nothing');
+    }
+
+    /**
      * 022: the gate is the only door to the Windows legs. On the POSIX arm
      * neither fake is consulted and the real select/fread path answers — so a
      * host that is not Windows cannot be steered into the console reader.
@@ -486,6 +645,23 @@ final class StreamInputDriverTest extends TestCase
     private function stdinStream()
     {
         $stream = fopen('php://stdin', 'r');
+        $this->assertIsResource($stream);
+        $this->openStreams[] = $stream;
+
+        return $stream;
+    }
+
+    /**
+     * A stream whose fstat reports S_IFIFO: the Windows leg of the
+     * constructor sets pipeLike from the mode bits, and no PHP stream on a
+     * POSIX test host spells OS-pipe that way (a socket pair is S_IFSOCK).
+     * The bytes never come from the wrapper — the pipeReader fake answers
+     * every read — only the mode witness does.
+     */
+    private function pipeShapedStream()
+    {
+        WindowsPipeShapedStream::register();
+        $stream = fopen('si-pipe-shape://input', 'r');
         $this->assertIsResource($stream);
         $this->openStreams[] = $stream;
 
@@ -647,6 +823,58 @@ final class BlockingRefusalStream
     {
         self::$setOptionLog[] = [$option, $arg1];
 
+        return false;
+    }
+
+    public function stream_close(): void
+    {
+    }
+}
+
+
+/**
+ * Stream wrapper whose fstat reports a FIFO mode — the witness that lets a
+ * POSIX test host drive the Windows pipe leg's soft-EOF law, which the
+ * constructor gates on the S_IFIFO bits of fstat's mode. Declared beside
+ * its single consumer (same law as BlockingRefusalStream above).
+ */
+final class WindowsPipeShapedStream
+{
+    /** @var resource|null */
+    public $context;
+
+    public static function register(): void
+    {
+        if (!in_array('si-pipe-shape', stream_get_wrappers(), true)) {
+            stream_wrapper_register('si-pipe-shape', self::class);
+        }
+    }
+
+    public function stream_open(string $path, string $mode, int $options, ?string &$opened): bool
+    {
+        return true;
+    }
+
+    /** @return array<string, mixed> */
+    public function stream_stat(): array
+    {
+        return ['mode' => 0010600, 'size' => 0];
+    }
+
+    public function stream_read(int $count): string
+    {
+        return '';
+    }
+
+    public function stream_eof(): bool
+    {
+        return true;
+    }
+
+    public function stream_set_option(int $option, int $arg1, ?int $arg2): bool
+    {
+        // The truth sugar-core's WindowsPipes measures for Windows pipes:
+        // the blocking switch is refused. The Windows leg never attempts it.
         return false;
     }
 
