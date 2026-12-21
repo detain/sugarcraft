@@ -43,6 +43,13 @@ use SugarCraft\Core\Util\Width;
  * {@see ZoneEntry}s at the density it chose, using {@see width()} to test
  * "does the whole row fit at this density".
  *
+ * One decision per frame: the widths of lead, separator and every entry
+ * are walked ONCE into a snapshot, an overflow marker is measured once per
+ * dropped count, and {@see plan()} memoises per `$cols` so a paint's
+ * {@see render()} and {@see zones()} legs share the same ZonePlan. A
+ * with*() replaces an input every cache derives from, so it drops them
+ * all; the fit arithmetic above is unchanged.
+ *
  * Immutable; every with*() returns a new instance.
  */
 final class ZoneRow
@@ -59,6 +66,14 @@ final class ZoneRow
     private ?\Closure $marker = null;
     /** @var (\Closure(string): bool)|null */
     private ?\Closure $zoneGate = null;
+    /** @var array{lead: int, sep: int, widths: list<int>, full: int}|null */
+    private ?array $layout = null;
+    /** @var array<int, ?ZoneEntry> Overflow markers keyed by dropped count. */
+    private array $markerCache = [];
+    /** @var array<int, int> Overflow marker costs keyed by dropped count. */
+    private array $markerCostCache = [];
+    /** @var array<string, ?ZonePlan> plan() results keyed by $cols. */
+    private array $planMemo = [];
 
     private function __construct() {}
 
@@ -126,67 +141,25 @@ final class ZoneRow
     /** Plain width of the lead plus every entry and separator, no collapse. */
     public function width(): int
     {
-        $w = $this->leadWidth();
-        $sep = Width::string($this->separator);
-        foreach ($this->entries as $e) {
-            $w += $e->width() + $sep;
-        }
-        return $w;
+        return $this->layout()['full'];
     }
 
     /**
      * Decide the row for `$cols` (null = unbounded). Null when `$cols` is
      * below the lead's width: nothing can be painted.
+     *
+     * The decision is memoised per `$cols`, so {@see render()} and
+     * {@see zones()} of one paint share one plan — and one pass of the
+     * overflow closure — instead of re-deciding the row per leg.
      */
     public function plan(?int $cols): ?ZonePlan
     {
-        $total = count($this->entries);
-        if ($cols === null) {
-            return new ZonePlan($this->entries, [], null);
-        }
-        $used = $this->leadWidth();
-        if ($cols < $used) {
-            return null;
-        }
-        $sep = Width::string($this->separator);
-        if ($this->width() <= $cols) {
-            return new ZonePlan($this->entries, [], null);
+        $key = $cols === null ? 'n' : (string) $cols;
+        if (!array_key_exists($key, $this->planMemo)) {
+            $this->planMemo[$key] = $this->computePlan($cols);
         }
 
-        $placed = [];
-        $costs = [];
-        $dropped = 0;
-        for ($i = 0; $i < $total; $i++) {
-            $cost = $this->entries[$i]->width() + $sep;
-            $left = $total - $i - 1;
-            $tail = $left > 0 ? $this->overflowCost($left, array_slice($this->entries, $i + 1)) : 0;
-            if ($used + $cost + $tail > $cols) {
-                $dropped = $total - $i;
-                break;
-            }
-            $placed[] = $this->entries[$i];
-            $costs[] = $cost;
-            $used += $cost;
-        }
-
-        $show = $dropped > 0;
-        while (
-            $show && $placed !== []
-            && $used + $this->overflowCost($total - count($placed), array_slice($this->entries, count($placed))) > $cols
-        ) {
-            array_pop($placed);
-            $used -= array_pop($costs);
-        }
-        $overflow = null;
-        if ($show) {
-            $rest = array_slice($this->entries, count($placed));
-            $overflow = $this->overflowEntry(count($rest), $rest);
-            if ($overflow === null || $used + $overflow->width() + $sep > $cols) {
-                $overflow = null;
-            }
-        }
-
-        return new ZonePlan($placed, array_slice($this->entries, count($placed)), $overflow);
+        return $this->planMemo[$key];
     }
 
     /** The painted (`$marked` false) or zone-wrapped (`$marked` true) row; '' when nothing fits. */
@@ -267,32 +240,128 @@ final class ZoneRow
         return $p->id !== null && ($this->zoneGate === null || ($this->zoneGate)($p->id));
     }
 
-    private function leadWidth(): int
+    /**
+     * The width snapshot: lead, separator, every entry and the unbounded
+     * total. Each `Width::string` walk is paid once per instance; the
+     * placement and trim loops read this table instead of re-walking the
+     * tail per candidate.
+     *
+     * @return array{lead: int, sep: int, widths: list<int>, full: int}
+     */
+    private function layout(): array
     {
-        $w = 0;
-        foreach ($this->lead as $p) {
-            $w += $p->width();
+        if ($this->layout === null) {
+            $lead = 0;
+            foreach ($this->lead as $p) {
+                $lead += $p->width();
+            }
+            $sep = Width::string($this->separator);
+            $widths = [];
+            $full = $lead;
+            foreach ($this->entries as $e) {
+                $w = $e->width();
+                $widths[] = $w;
+                $full += $w + $sep;
+            }
+            $this->layout = ['lead' => $lead, 'sep' => $sep, 'widths' => $widths, 'full' => $full];
         }
-        return $w;
+
+        return $this->layout;
     }
 
-    /** @param list<ZoneEntry> $standingFor */
-    private function overflowEntry(int $count, array $standingFor): ?ZoneEntry
+    /**
+     * The marker standing in for the last `$count` entries, built at most
+     * once per dropped count. The user closure is assumed pure for a given
+     * (count, standing-for) pair — the only contract the fit arithmetic
+     * ever relied on.
+     */
+    private function overflowEntry(int $count): ?ZoneEntry
     {
-        return $this->overflow === null ? null : ($this->overflow)($count, $standingFor);
+        if (!array_key_exists($count, $this->markerCache)) {
+            $standingFor = array_slice($this->entries, count($this->entries) - $count);
+            $this->markerCache[$count] = $this->overflow === null
+                ? null
+                : ($this->overflow)($count, $standingFor);
+        }
+
+        return $this->markerCache[$count];
     }
 
-    /** @param list<ZoneEntry> $standingFor */
-    private function overflowCost(int $count, array $standingFor): int
+    /** Marker width plus its separator, cached by dropped count. */
+    private function overflowCost(int $count): int
     {
-        $e = $this->overflowEntry($count, $standingFor);
-        return $e === null ? 0 : $e->width() + Width::string($this->separator);
+        if (!array_key_exists($count, $this->markerCostCache)) {
+            $e = $this->overflowEntry($count);
+            $this->markerCostCache[$count] = $e === null ? 0 : $e->width() + $this->layout()['sep'];
+        }
+
+        return $this->markerCostCache[$count];
+    }
+
+    private function computePlan(?int $cols): ?ZonePlan
+    {
+        $total = count($this->entries);
+        if ($cols === null) {
+            return new ZonePlan($this->entries, [], null);
+        }
+        $layout = $this->layout();
+        $used = $layout['lead'];
+        if ($cols < $used) {
+            return null;
+        }
+        $sep = $layout['sep'];
+        if ($layout['full'] <= $cols) {
+            return new ZonePlan($this->entries, [], null);
+        }
+
+        $placed = [];
+        $costs = [];
+        $dropped = 0;
+        for ($i = 0; $i < $total; $i++) {
+            $cost = $layout['widths'][$i] + $sep;
+            $left = $total - $i - 1;
+            $tail = $left > 0 ? $this->overflowCost($left) : 0;
+            if ($used + $cost + $tail > $cols) {
+                $dropped = $total - $i;
+                break;
+            }
+            $placed[] = $this->entries[$i];
+            $costs[] = $cost;
+            $used += $cost;
+        }
+
+        $show = $dropped > 0;
+        // Every count the trim tests was already measured by the loop above,
+        // so this walks the marker cache instead of re-running the closure
+        // and the width engine per pop.
+        while (
+            $show && $placed !== []
+            && $used + $this->overflowCost($total - count($placed)) > $cols
+        ) {
+            array_pop($placed);
+            $used -= array_pop($costs);
+        }
+        $overflow = null;
+        if ($show) {
+            $count = $total - count($placed);
+            if ($used + $this->overflowCost($count) <= $cols) {
+                $overflow = $this->overflowEntry($count);
+            }
+        }
+
+        return new ZonePlan($placed, array_slice($this->entries, count($placed)), $overflow);
     }
 
     private function mutate(string $prop, mixed $value): self
     {
         $c = clone $this;
         $c->$prop = $value;
+        // Every cache is derived from the values a with*() replaces; the
+        // clone must not answer from the pre-change snapshot.
+        $c->layout = null;
+        $c->markerCache = [];
+        $c->markerCostCache = [];
+        $c->planMemo = [];
         return $c;
     }
 }
