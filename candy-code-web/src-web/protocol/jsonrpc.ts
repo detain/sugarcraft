@@ -21,6 +21,19 @@ export type ProtocolEvent<E extends EventName = EventName> = Omit<EventEnvelope,
 }
 
 /**
+ * The `data.retryAfterMs` the schema types as a number, read as a wait the
+ * client may actually sit through: a non-number, a negative or a
+ * NaN/Infinity is no delay at all (null), and a fractional one is rounded to
+ * whole milliseconds — never is the raw value handed to `setTimeout`. The
+ * server only emits whole milliseconds today; this is the boundary guard the
+ * schema's `number` cannot carry.
+ */
+function readRetryAfterMs(value: unknown): number | null {
+  if (typeof value !== 'number' || !Number.isFinite(value) || value < 0) return null
+  return Math.round(value)
+}
+
+/**
  * A request the server answered with an error, or one that never got an
  * answer. Branch on {@see kind} — the protocol's machine-readable reason —
  * never on the message (SERVER.md "Errors").
@@ -29,6 +42,18 @@ export class ProtocolError extends Error {
   readonly code: number
   readonly kind: string
   readonly retryable: boolean
+  /**
+   * ccweb-parity-004: how long the server asked us to wait before it will
+   * take this request again, or null when the refusal named no delay. The
+   * server publishes it at every Busy / RateLimited seam
+   * (`Dispatcher::onMessage` rate gates, `TurnMethods::admitOn` past the
+   * concurrent-turn cap) and `Schema/Definitions.php` declares it, but the
+   * value was only reachable through {@see data} — a map every consumer
+   * would have to re-negotiate by hand — so nothing read it. It is a named
+   * field beside {@see retryable} now, because the two are one contract:
+   * "re-send later" without the "later" is only half an instruction.
+   */
+  readonly retryAfterMs: number | null
   readonly data: Record<string, unknown>
 
   constructor(code: number, message: string, kind: string, data: Record<string, unknown> = {}) {
@@ -37,6 +62,7 @@ export class ProtocolError extends Error {
     this.code = code
     this.kind = kind
     this.retryable = data.retryable === true
+    this.retryAfterMs = readRetryAfterMs(data.retryAfterMs)
     this.data = data
   }
 

@@ -1,8 +1,8 @@
 import { defineStore, getActivePinia } from 'pinia'
 import { computed, reactive, ref, watch } from 'vue'
 import { SeqCursor } from '../protocol/cursor'
-import { SNAPSHOT_PAGE_LIMIT } from '../protocol/client'
-import type { EventEnvelope, MethodResult, PermissionMode, Subscription } from '../protocol/generated'
+import { SNAPSHOT_PAGE_LIMIT, randomKey } from '../protocol/client'
+import { IDEMPOTENT_METHODS, type EventEnvelope, type MethodName, type MethodParams, type MethodResult, type PermissionMode, type Subscription } from '../protocol/generated'
 import { ProtocolError } from '../protocol/jsonrpc'
 import { t } from '../lib/i18n'
 import { respondNotice } from '../lib/respondNotice'
@@ -29,6 +29,97 @@ export const RELEASE_GRACE_MS = 30_000
 /** ISS-058: how many rows one loadOlder() page asks for. */
 const OLDER_PAGE_LIMIT = 200
 
+/**
+ * ccweb-parity-004 — the client half of the server's retry contract.
+ *
+ * The server has been saying "re-send this later, in about N ms" for as long
+ * as this client has existed: `RpcError::toArray()` stamps `retryable` on every
+ * refusal whose code is Busy or RateLimited (`ErrorCode::isRetryable()`),
+ * `Dispatcher::onMessage` attaches `retryAfterMs: 1000` to its two rate gates,
+ * `TurnMethods::admitOn` attaches it to the past-the-turn-cap refusal, and
+ * `Schema/Definitions.php` declares both on the wire. Nothing on the web read
+ * either field outside a protocol spec, so a prompt refused while the server
+ * drained its turn budget painted the same red line as a prompt refused for
+ * being malformed — a transient, server-advised condition dressed up as a
+ * permanent one, with the instruction thrown away and the human re-typing the
+ * prompt by guesswork. Decision row `D:ccweb-parity:D-1` ruled that the
+ * contract is CONSUMED rather than shrunk, and this is the consumer.
+ */
+
+/**
+ * The wait for a retryable refusal that named none. Every server seam that
+ * publishes a delay today publishes 1000 ms, so this is the server's own
+ * number rather than an invented one — it stands in only when a refusal (or an
+ * older server) leaves `retryAfterMs` out.
+ */
+export const BUSY_RETRY_DEFAULT_MS = 1_000
+
+/**
+ * The longest automatic wait a prompt is held for. `retryAfterMs` is the
+ * server's instruction, but a tab parked on a ten-minute delay looks frozen
+ * with a draft it never sent; past this ceiling the refusal is surfaced as
+ * manual instead, which is the honest sentence about what the tab is doing.
+ */
+export const BUSY_RETRY_MAX_MS = 5_000
+
+/** What a retryable refusal means for one call: what to paint, and whether the client may re-send. */
+export interface BusyRetryPlan {
+  /** Send this call again without asking the human? */
+  resend: boolean
+  /** How long to sit through before that re-send; null when there is none. */
+  waitMs: number | null
+  /** The pane copy painted for the refusal. */
+  copy: string
+}
+
+/**
+ * Whether one method's refusal may be re-sent automatically — the protocol's
+ * own roster answers, never a hand-copied list. Only a member of
+ * `IDEMPOTENT_METHODS` carries an `idempotencyKey` (the wire layer stamps it,
+ * `client.ts`), and only a keyed call is safe to make twice: the server answers
+ * a repeat key with the original result, and a refusal never enters that cache
+ * ("only a success is remembered … a refusal leaves the key free for the
+ * sender's retry", `Dispatcher::call`). A non-keyed method carries no such
+ * guarantee, so its re-send stays a human action.
+ */
+export function resendsOnBusy(method: string): boolean {
+  return (IDEMPOTENT_METHODS as readonly string[]).includes(method)
+}
+
+/**
+ * The contract's verdict for one refused call, or null when the failure is not
+ * a retryable refusal at all and the caller's error path stands unchanged.
+ * Pure — the pane's copy and the wait both come out of it, so the shapes the
+ * contract has are pinable without a socket.
+ */
+export function busyRetry(method: string, failure: ProtocolError): BusyRetryPlan | null {
+  // `retryable` is the machine-readable flag and the only one the server
+  // auto-injects, for exactly Busy (-32010) and RateLimited (-32011). Branch on
+  // it, never on the message (SERVER.md "Errors").
+  if (!failure.retryable) return null
+  const waitMs = failure.retryAfterMs ?? BUSY_RETRY_DEFAULT_MS
+  // Manual for anything the roster does not key, and for a wait no one should
+  // be made to sit through: both mean "send it again", and the client never
+  // sends it again on its own.
+  if (!resendsOnBusy(method) || waitMs > BUSY_RETRY_MAX_MS) {
+    return { resend: false, waitMs: null, copy: t('web.views.session.busy_manual') }
+  }
+  return {
+    resend: true,
+    waitMs,
+    copy: failure.retryAfterMs === null
+      ? t('web.views.session.busy_retry')
+      : t('web.views.session.busy_resend', { ms: waitMs }),
+  }
+}
+
+/** The store-internal alarm for one deferred re-send (ambient, like RELEASE_GRACE_MS above). */
+function sleep(ms: number): Promise<void> {
+  return new Promise((wake) => {
+    setTimeout(wake, ms)
+  })
+}
+
 function setup(sessionId: string) {
   const connection = useConnectionStore()
   const state = reactive(createState(sessionId))
@@ -54,6 +145,15 @@ function setup(sessionId: string) {
    * notice says why. null = no refusal standing.
    */
   const modeNotice = ref<string | null>(null)
+  /**
+   * ccweb-parity-004: the deferred-retry sentence for a Busy / RateLimited
+   * refusal on the send path — what the pane paints while the client waits out
+   * the server's `retryAfterMs` and sends the prompt once more, or (for a
+   * refusal it may not re-send) the instruction to send it again by hand.
+   * null = no refusal standing. It never enters the transcript: a refused
+   * prompt was never admitted, so there is nothing there to record.
+   */
+  const sendNotice = ref<string | null>(null)
   let olderOrdinal = 0
   /** G4-C contract: the drop the pending fresh resubscribe must report — the
    *  notice is re-appended after a snapshot replaces the transcript.
@@ -266,12 +366,66 @@ function setup(sessionId: string) {
   }
 
   /**
+   * ccweb-parity-004: one write request under the server's retry contract.
+   *
+   * A retryable refusal paints the deferred-retry copy and — when the method is
+   * one the protocol keys for idempotent replay — re-sends the SAME call
+   * exactly once after the delay the server asked for. Exactly once, because a
+   * second refusal is the server saying the condition was not transient after
+   * all, and that answer belongs to the caller's error line rather than to a
+   * loop. A non-keyed method is never re-sent here; the copy says so.
+   *
+   * The key is minted per call, not per attempt, and the wire layer honours a
+   * caller-supplied one (`client.ts` stamps only when the field is absent): the
+   * re-send carries the same key, so if the first attempt was admitted and only
+   * its answer was lost, the server replays that answer instead of starting a
+   * second turn.
+   *
+   * The caller hands in its own `send` rather than this helper dialing
+   * `connection.request(method, …)` itself, so the literal call site stays
+   * greppable — the dormant-method roster (`dormantRoster.spec.ts`) counts a
+   * method as browser-called only where the wire id appears in the shipped
+   * source, and a variable method name would silently demote `session.send`
+   * to dormant.
+   */
+  async function withBusyRetry<M extends MethodName>(
+    method: M,
+    params: MethodParams<M>,
+    send: (body: MethodParams<M>) => Promise<MethodResult<M>>,
+  ): Promise<MethodResult<M>> {
+    const body: MethodParams<M> = resendsOnBusy(method)
+      ? { ...(params as Record<string, unknown>), idempotencyKey: randomKey() } as MethodParams<M>
+      : params
+    const run = (): Promise<MethodResult<M>> => send(body)
+    try {
+      return await run()
+    } catch (failure) {
+      const plan = failure instanceof ProtocolError ? busyRetry(method, failure) : null
+      if (plan === null) throw failure
+      sendNotice.value = plan.copy
+      if (!plan.resend) throw failure
+      await sleep(plan.waitMs ?? 0)
+      try {
+        return await run()
+      } finally {
+        // The sentence is only true while the re-send is pending. Once it has
+        // run — admitted or refused again — it must stop promising it, and the
+        // second answer is the caller's to paint.
+        sendNotice.value = null
+      }
+    }
+  }
+
+  /**
    * Send what the composer holds. A `/name` that is a built-in running on
    * the server goes through `command.exec`; one that only the terminal UI
    * runs is refused here with the reason; a command file and plain prose
    * are a prompt (`session.send`), exactly as typing them in the TUI.
    */
   async function send(text: string, delivery: Delivery = 'queue', images: PastedImage[] = [], documents: PastedDocument[] = []): Promise<MethodResult<'session.send'> | MethodResult<'command.exec'>> {
+    // A fresh prompt retires the last refusal's sentence: whatever it said
+    // about a call already made is no longer what this pane is doing.
+    sendNotice.value = null
     const slash = /^\/([A-Za-z0-9_:.-]+)(?:\s+([\s\S]*))?$/.exec(text.trim())
     if (slash) {
       const name = slash[1] ?? ''
@@ -291,7 +445,7 @@ function setup(sessionId: string) {
           throw new ProtocolError(-32602, 'documents ride a prose prompt; a /command or !bang takes none', 'documents_with_command')
         }
         const args = (slash[2] ?? '').trim()
-        const result = await connection.request('command.exec', args === '' ? { sessionId, name } : { sessionId, name, args })
+        const result = await withBusyRetry('command.exec', args === '' ? { sessionId, name } : { sessionId, name, args }, (body) => connection.request('command.exec', body))
         // A command rewrites the transcript in place (`/clear`, `/rewind`, …)
         // and that is no event: take a fresh snapshot. One sent mid-turn whose
         // policy is to wait (`/compact`, `/model`) answers `admitted: "queued"`
@@ -301,11 +455,11 @@ function setup(sessionId: string) {
         return result
       }
     }
-    return connection.request('session.send', {
+    return withBusyRetry('session.send', {
       ...(busy.value ? { sessionId, text, delivery } : { sessionId, text }),
       ...(images.length > 0 ? { images } : {}),
       ...(documents.length > 0 ? { documents } : {}),
-    })
+    }, (body) => connection.request('session.send', body))
   }
 
   /**
@@ -476,6 +630,7 @@ function setup(sessionId: string) {
     dequeue,
     refreshQueue,
     setMode,
+    sendNotice,
     loadOlder,
     loadingOlder,
     olderError,

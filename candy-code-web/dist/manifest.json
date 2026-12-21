@@ -1,18 +1,18 @@
 {
-  "_i18n-CZ5v4Kcj.js": {
-    "file": "assets/i18n-CZ5v4Kcj.js",
+  "_i18n-HlJIJJXs.js": {
+    "file": "assets/i18n-HlJIJJXs.js",
     "name": "i18n"
   },
   "index.html": {
-    "file": "assets/index-CLSwvMRT.js",
+    "file": "assets/index-lL8ZxlRS.js",
     "name": "index",
     "src": "index.html",
     "isEntry": true,
     "imports": [
-      "_i18n-CZ5v4Kcj.js"
+      "_i18n-HlJIJJXs.js"
     ],
     "css": [
-      "assets/index-DBtPKiAC.css"
+      "assets/index-CHfTQJ-2.css"
     ]
   },
   "src-web/sw.ts": {
@@ -21,7 +21,7 @@
     "src": "src-web/sw.ts",
     "isEntry": true,
     "imports": [
-      "_i18n-CZ5v4Kcj.js"
+      "_i18n-HlJIJJXs.js"
     ]
   }
 }

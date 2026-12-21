@@ -161,6 +161,9 @@ async function answer(askId: string, reply: Reply, cascade: boolean, note = '', 
       >
     </form>
     <p v-if="error" class="error" role="alert" data-testid="tile-error">{{ error }}</p>
+    <!-- ccweb-parity-004: the same deferred-retry sentence the pane shows; a tile
+         sends prompts too, and must not look dead while it waits out the server. -->
+    <p v-if="session.sendNotice" class="save-notice" role="status" data-testid="tile-busy-notice">{{ session.sendNotice }}</p>
     <p v-if="notice" class="save-notice" role="status" data-testid="tile-save-notice">{{ notice }}</p>
   </article>
 </template>

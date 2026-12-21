@@ -360,6 +360,11 @@ async function fetchOlderTranscript(): Promise<string | null> {
     <div class="dock">
       <QueueStrip :queue="state.queue" :flash-key="lastSteerKey" @remove="dequeue" @refresh="refreshQueue" />
       <p v-if="error" class="error" role="alert" data-testid="session-error">{{ error }}</p>
+      <!-- ccweb-parity-004: the server's own "re-send later" instruction, honored
+           rather than discarded — the wait it names is painted while the deferred
+           re-send is pending, and for a call the client may not repeat it stands
+           as the instruction to send the prompt again by hand. -->
+      <p v-if="session.sendNotice" class="save-notice" role="status" data-testid="session-busy-notice">{{ session.sendNotice }}</p>
       <p v-if="notice" class="save-notice" role="status" data-testid="session-save-notice">{{ notice }}</p>
       <Composer
         v-model="draft"
