@@ -632,6 +632,36 @@ final class DiffTest extends TestCase
         }
     }
 
+    /**
+     * sugar-diff-032: `degraded` is an offer, not just a fact — a widened
+     * budget re-runs the same inputs through recomputed() with no manual
+     * input re-plumbing, and the fresh run carries its own degraded=false.
+     */
+    public function testRecomputedRerunsADegradedDiffUnderAWidenedBudget(): void
+    {
+        // 1500x1500 middle (prefix 0, suffix 1 line): the table footprint is
+        // 1500*1500 = 2,250,000 cells, far past the 250,000 default budget,
+        // so the default run takes the delete-all/insert-all fallback.
+        $before = [];
+        $after = [];
+        for ($i = 1; $i <= 1500; $i++) {
+            $before[] = "k{$i}";
+            $after[] = ($i % 2 === 1 ? "R{$i}" : "k{$i}");
+        }
+        $degraded = Diff::compute(implode("\n", $before) . "\n", implode("\n", $after) . "\n");
+
+        $this->assertTrue($degraded->degraded);
+        $this->assertSame(1499, $degraded->removedLines(), 'the fallback deletes the whole middle');
+
+        $fresh = $degraded->recomputed(DiffOptions::new()->withMaxLcsCells(2_250_000));
+
+        $this->assertFalse($fresh->degraded, 'the fresh run carries its own degraded fact');
+        $this->assertSame(750, $fresh->removedLines(), 'the minimal script removes only the changed lines');
+        $this->assertSame(750, $fresh->addedLines());
+        $this->assertSame(1500, $fresh->beforeCount, 'same inputs, no manual re-plumbing');
+        $this->assertSame(1500, $fresh->afterCount);
+    }
+
     /** @return array{0:string,1:string} */
     private function targetPair(array $range, array $targets): array
     {

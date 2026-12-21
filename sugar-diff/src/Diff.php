@@ -24,7 +24,11 @@ use SugarCraft\Diff\Writer\UnifiedFormat;
  * reports when that fired. In practice, with the default budget an ordinary
  * few-hundred-line file whose edits sit far apart can still degrade, and the
  * caller — not the engine — decides whether to re-run with a bigger
- * {@see DiffOptions::withMaxLcsCells()}.
+ * {@see DiffOptions::withMaxLcsCells()}; {@see self::recomputed()} runs that
+ * decision over the same inputs. Window sizing reads
+ * {@see DiffOptions::$contextLines}, whose default
+ * {@see DiffOptions::DEFAULT_CONTEXT_LINES} is THE constant consumers size
+ * their context windows against — never a locally re-declared copy of it.
  *
  * Immutable value object: computed once, read many times. {@see self::$hunks}
  * is the RETAINED row model — numbered `Line` rows for the changed regions
@@ -163,6 +167,20 @@ final class Diff
     public static function fromLines(array $before, array $after, ?DiffOptions $options = null): self
     {
         return self::compute($before, $after, $options);
+    }
+
+    /**
+     * Re-run the engine over the SAME inputs under different options — the
+     * offer behind {@see self::$degraded}: when the LCS cell budget fell
+     * back to the delete-all/insert-all block, a widened
+     * {@see DiffOptions::withMaxLcsCells()} re-computes through this helper
+     * with no input re-plumbing. The fresh run carries its own `degraded`
+     * fact (false once the budget suffices); null re-runs under the options
+     * already in force.
+     */
+    public function recomputed(?DiffOptions $with = null): self
+    {
+        return self::compute($this->beforeSource, $this->afterSource, $with ?? $this->options);
     }
 
     /** Whether the two sides are equal under the active comparison options. */
