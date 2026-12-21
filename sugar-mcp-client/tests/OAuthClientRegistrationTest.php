@@ -581,7 +581,11 @@ final class OAuthClientRegistrationTest extends TestCase
         $this->assertSame(['http://127.0.0.1:4567/callback'], $body['redirect_uris']);
         $this->assertSame('candy-code/as', $body['client_name']);
         $this->assertSame('read write', $body['scope']);
-        $this->assertSame(['authorization_code', 'client_credentials'], $body['grant_types']);
+        $this->assertSame(
+            ['authorization_code', 'refresh_token', 'client_credentials'],
+            $body['grant_types'],
+            'RFC 7591 §2: the refresh_token grant is registered, not merely used — see testRegistrationAdvertisesTheRefreshTokenGrant'
+        );
         $this->assertArrayNotHasKey('client_metadata', $body, 'no envelope: RFC 7591 metadata members are the body itself');
     }
 
@@ -594,7 +598,7 @@ final class OAuthClientRegistrationTest extends TestCase
         ]), $this->authFilePath);
 
         $this->assertSame(
-            ['clientId' => 'cid-public', 'clientSecret' => '', 'registrationAccessToken' => '', 'registrationClientUri' => ''],
+            ['clientId' => 'cid-public', 'clientSecret' => '', 'clientSecretExpiresAt' => null, 'registrationAccessToken' => '', 'registrationClientUri' => ''],
             $ocr->registerClient('https://as/register', 'n'),
         );
     }
@@ -605,13 +609,14 @@ final class OAuthClientRegistrationTest extends TestCase
             new Response(201, [], (string) json_encode([
                 'client_id' => 'cid-full',
                 'client_secret' => 'sec-full',
+                'client_secret_expires_at' => 1_800_000_000,
                 'registration_access_token' => 'rat-full',
                 'registration_client_uri' => 'https://as/register/cid-full',
             ])),
         ]), $this->authFilePath);
 
         $this->assertSame(
-            ['clientId' => 'cid-full', 'clientSecret' => 'sec-full', 'registrationAccessToken' => 'rat-full', 'registrationClientUri' => 'https://as/register/cid-full'],
+            ['clientId' => 'cid-full', 'clientSecret' => 'sec-full', 'clientSecretExpiresAt' => 1_800_000_000, 'registrationAccessToken' => 'rat-full', 'registrationClientUri' => 'https://as/register/cid-full'],
             $ocr->registerClient('https://as/register', 'n'),
         );
     }
@@ -625,6 +630,314 @@ final class OAuthClientRegistrationTest extends TestCase
         $this->expectException(\RuntimeException::class);
         $this->expectExceptionMessage('client_id');
         $ocr->registerClient('https://as/register', 'n');
+    }
+
+    // =========================================================================
+    // STEP-12: DCR response-field coverage (audit 017/022/030/031/032)
+    // =========================================================================
+
+    public function testRegisterClientCarriesTheSecretExpiryAndKeepsZeroMeaningNonExpiring(): void
+    {
+        $expiring = $this->clientAnswering([
+            new Response(201, [], (string) json_encode([
+                'client_id' => 'cid', 'client_secret' => 'sec', 'client_secret_expires_at' => 1_800_000_000,
+            ])),
+        ]);
+        $nonExpiring = $this->clientAnswering([
+            new Response(201, [], (string) json_encode([
+                'client_id' => 'cid', 'client_secret' => 'sec', 'client_secret_expires_at' => 0,
+            ])),
+        ]);
+        $unrecorded = $this->clientAnswering([
+            new Response(201, [], (string) json_encode(['client_id' => 'cid', 'client_secret' => 'sec'])),
+        ]);
+
+        $this->assertSame(
+            1_800_000_000,
+            (new OAuthClientRegistration($expiring, $this->authFilePath))->registerClient('https://as/register', 'n')['clientSecretExpiresAt'],
+        );
+        $this->assertSame(
+            0,
+            (new OAuthClientRegistration($nonExpiring, $this->authFilePath))->registerClient('https://as/register', 'n')['clientSecretExpiresAt'],
+            'RFC 7591 §3.2.1: 0 is the promise that the secret never expires, not an absent answer',
+        );
+        $this->assertNull(
+            (new OAuthClientRegistration($unrecorded, $this->authFilePath))->registerClient('https://as/register', 'n')['clientSecretExpiresAt'],
+            'no field means nothing recorded, which is a different answer from 0',
+        );
+    }
+
+    public function testRegisterClientRefusesANonNumericSecretExpiry(): void
+    {
+        $ocr = new OAuthClientRegistration($this->clientAnswering([
+            new Response(201, [], (string) json_encode([
+                'client_id' => 'cid', 'client_secret' => 'sec', 'client_secret_expires_at' => 'soon',
+            ])),
+        ]), $this->authFilePath);
+
+        $this->expectException(\RuntimeException::class);
+        $this->expectExceptionMessage('client_secret_expires_at');
+        $ocr->registerClient('https://as/register', 'n');
+    }
+
+    public function testRegisterClientRefusesACredentialMemberThatIsNotAString(): void
+    {
+        // Absent stays legal — that is the RFC 7592 arm a server may not run,
+        // pinned above. A member that IS there with the wrong type is a server
+        // saying something this client cannot honour, and coercing it to ''
+        // loses an issued credential in silence: the login then dies one
+        // endpoint later with an error naming nothing.
+        foreach (['client_secret', 'registration_access_token', 'registration_client_uri'] as $field) {
+            $ocr = new OAuthClientRegistration($this->clientAnswering([
+                new Response(201, [], (string) json_encode(['client_id' => 'cid', $field => ['not', 'a', 'string']])),
+            ]), $this->authFilePath);
+
+            $caught = null;
+            try {
+                $ocr->registerClient('https://as/register', 'n');
+            } catch (\RuntimeException $e) {
+                $caught = $e;
+            }
+            $this->assertNotNull($caught, "a non-string {$field} must be refused, not stored as ''");
+            $this->assertStringContainsString($field, $caught->getMessage(), 'the refusal names the member that is wrong');
+        }
+    }
+
+    public function testAPublicClientCarriesNoSecretIntoTheStore(): void
+    {
+        // `token_endpoint_auth_method: none` is the issuer's verdict that this
+        // client authenticates with nothing. A secret issued beside it belongs
+        // to no request this class can perform, so it never reaches the file.
+        $ocr = new OAuthClientRegistration($this->clientAnswering([
+            new Response(201, [], (string) json_encode([
+                'client_id' => 'cid-pub',
+                'client_secret' => 'sec-never-used',
+                'client_secret_expires_at' => 1_800_000_000,
+                'token_endpoint_auth_method' => 'none',
+            ])),
+        ]), $this->authFilePath);
+
+        $registered = $ocr->registerClient('https://as/register', 'n');
+
+        $this->assertSame('', $registered['clientSecret'], 'a public client is handed no secret to store');
+        $this->assertNull($registered['clientSecretExpiresAt'], 'nor an expiry for a secret it does not carry');
+
+        $ocr->saveAuth('https://pub/mcp', new AuthEntry(
+            clientId: $registered['clientId'],
+            clientSecret: $registered['clientSecret'],
+            registrationAccessToken: $registered['registrationAccessToken'],
+            accessToken: 'at-pub',
+            refreshToken: '',
+            expiresAt: time() + 60,
+            clientSecretExpiresAt: $registered['clientSecretExpiresAt'],
+        ));
+
+        $this->assertSame('', $this->onDisk()['https://pub/mcp']['clientSecret'], 'the refusal reaches the file, not just the return value');
+        $this->assertNull($this->onDisk()['https://pub/mcp']['clientSecretExpiresAt']);
+    }
+
+    public function testAConfidentialClientStillCarriesItsSecret(): void
+    {
+        // The other arm of the same read: the method this class registers for
+        // is echoed back unchanged, so nothing is dropped.
+        $ocr = new OAuthClientRegistration($this->clientAnswering([
+            new Response(201, [], (string) json_encode([
+                'client_id' => 'cid', 'client_secret' => 'sec', 'token_endpoint_auth_method' => 'client_secret_basic',
+            ])),
+        ]), $this->authFilePath);
+
+        $this->assertSame('sec', $ocr->registerClient('https://as/register', 'n')['clientSecret']);
+    }
+
+    public function testRegistrationAdvertisesTheRefreshTokenGrant(): void
+    {
+        $history = [];
+        $ocr = new OAuthClientRegistration($this->clientRecording([
+            new Response(201, [], (string) json_encode(['client_id' => 'cid'])),
+        ], $history), $this->authFilePath);
+
+        $ocr->registerClient('https://as/register', 'n');
+
+        $body = json_decode((string) $history[0]['request']->getBody(), true);
+        $this->assertContains(
+            'refresh_token',
+            $body['grant_types'],
+            'validAuth() renews through the refresh_token grant; a server that gates refresh-token issuance on the registered grant list withholds it from a client that never declared it, and the login then expires into the "re-run login" throw'
+        );
+    }
+
+    public function testFetchTokenPostsTheClientCredentialsInTheFormBody(): void
+    {
+        $history = [];
+        $ocr = new OAuthClientRegistration($this->clientRecording([
+            new Response(200, [], (string) json_encode(['access_token' => 'at-cc'])),
+        ], $history), $this->authFilePath);
+
+        $ocr->fetchToken('https://as/token', 'cid', 'sec', ['read']);
+
+        $request = $history[0]['request'];
+        parse_str((string) $request->getBody(), $form);
+        $this->assertSame(
+            ['grant_type' => 'client_credentials', 'client_id' => 'cid', 'client_secret' => 'sec', 'scope' => 'read'],
+            $form,
+            'the credentials ride the POST body — the posture the class doc-block names, until now unproved by any test',
+        );
+        $this->assertFalse($request->hasHeader('Authorization'), 'no Basic header: the class keeps the body posture rather than the advertised method');
+    }
+
+    public function testRefreshTokenPostsTheClientCredentialsInTheFormBody(): void
+    {
+        $history = [];
+        $ocr = new OAuthClientRegistration($this->clientRecording([
+            new Response(200, [], (string) json_encode(['access_token' => 'at-rt'])),
+        ], $history), $this->authFilePath);
+
+        $ocr->refreshToken('https://as/token', 'cid', 'sec', 'rt-one');
+
+        $request = $history[0]['request'];
+        parse_str((string) $request->getBody(), $form);
+        $this->assertSame(
+            ['grant_type' => 'refresh_token', 'client_id' => 'cid', 'refresh_token' => 'rt-one', 'client_secret' => 'sec'],
+            $form,
+        );
+        $this->assertFalse($request->hasHeader('Authorization'));
+    }
+
+    public function testAPublicClientSendsNoSecretOnTheRefreshGrant(): void
+    {
+        // What the 022 refusal buys downstream: an entry with no secret posts
+        // no secret, and the grant still carries the client id it has.
+        $history = [];
+        $ocr = new OAuthClientRegistration($this->clientRecording([
+            new Response(200, [], (string) json_encode(['access_token' => 'at-pub'])),
+        ], $history), $this->authFilePath);
+
+        $ocr->refreshToken('https://as/token', 'cid-pub', '', 'rt-pub');
+
+        parse_str((string) $history[0]['request']->getBody(), $form);
+        $this->assertArrayNotHasKey('client_secret', $form, 'an empty secret is absent from the form, not posted as empty');
+        $this->assertSame('cid-pub', $form['client_id']);
+    }
+
+    public function testTheSecretExpiryRoundTripsThroughTheAuthFile(): void
+    {
+        $ocr = new OAuthClientRegistration(null, $this->authFilePath);
+        $ocr->saveAuth('https://e/mcp', new AuthEntry(
+            clientId: 'cid',
+            clientSecret: 'sec',
+            registrationAccessToken: '',
+            accessToken: 'at',
+            refreshToken: '',
+            expiresAt: time() + 60,
+            clientSecretExpiresAt: 0,
+        ));
+
+        $this->assertSame(0, $this->onDisk()['https://e/mcp']['clientSecretExpiresAt'], '0 is written as 0, never collapsed into null');
+        $this->assertSame(0, $ocr->loadAuth()['https://e/mcp']->clientSecretExpiresAt);
+
+        $reader = new OAuthClientRegistration(null, $this->authFilePath);
+        $this->assertSame(0, $reader->loadAuth()['https://e/mcp']->clientSecretExpiresAt, 'a fresh process reads the same promise back');
+    }
+
+    public function testALegacyRowWithoutTheSecretExpiryKeyLoadsAsUnrecorded(): void
+    {
+        file_put_contents($this->authFilePath, (string) json_encode(['https://old2/mcp' => [
+            'clientId' => 'c', 'clientSecret' => 'sec', 'registrationAccessToken' => 'r', 'accessToken' => 'a',
+            'refreshToken' => '', 'expiresAt' => null, 'scopes' => [], 'tokenUrl' => '', 'registrationUrl' => '',
+            'registrationClientUri' => '', 'redirectUri' => '',
+        ]]));
+
+        $entry = (new OAuthClientRegistration(null, $this->authFilePath))->loadAuth()['https://old2/mcp'];
+
+        $this->assertNull($entry->clientSecretExpiresAt, 'the twelfth key is absent on a row written before it existed: unknown, not zero');
+        $this->assertSame('sec', $entry->clientSecret, 'and the row itself keeps working');
+    }
+
+    public function testAGarbageSecretExpiryOnDiskReadsAsUnrecorded(): void
+    {
+        file_put_contents($this->authFilePath, (string) json_encode(['https://g/mcp' => [
+            'clientId' => 'c', 'clientSecret' => 'sec', 'registrationAccessToken' => '', 'accessToken' => 'a',
+            'refreshToken' => '', 'expiresAt' => null, 'scopes' => [], 'tokenUrl' => '', 'registrationUrl' => '',
+            'registrationClientUri' => '', 'redirectUri' => '', 'clientSecretExpiresAt' => 'next tuesday',
+        ]]));
+
+        $entry = (new OAuthClientRegistration(null, $this->authFilePath))->loadAuth()['https://g/mcp'];
+
+        $this->assertNull($entry->clientSecretExpiresAt, 'a hand-edited value is "nothing recorded", never (int) "next tuesday" = 0 = non-expiring');
+    }
+
+    public function testTheSecretExpirySurvivesARefresh(): void
+    {
+        // entryFromRefresh rebuilds the row off the wire reply; the secret and
+        // its expiry are identity, not token fields, and must carry through —
+        // otherwise the promise dies exactly when the login is kept alive.
+        $ocr = new OAuthClientRegistration($this->clientAnswering([
+            new Response(200, [], (string) json_encode([
+                'access_token' => 'rot-secret-access', 'refresh_token' => 'rt2', 'expires_in' => 3600,
+            ])),
+        ]), $this->authFilePath);
+        $ocr->saveAuth('https://r/mcp', new AuthEntry(
+            clientId: 'cid',
+            clientSecret: 'sec',
+            registrationAccessToken: 'rat',
+            accessToken: 'stale-access',
+            refreshToken: 'rt',
+            expiresAt: time() - 10,
+            tokenUrl: 'https://as/token',
+            clientSecretExpiresAt: 1_800_000_000,
+        ));
+
+        $served = $ocr->validAuth('https://r/mcp', 'https://as/token');
+
+        $this->assertSame('rot-secret-access', $served?->accessToken);
+        $this->assertSame(1_800_000_000, $served?->clientSecretExpiresAt);
+        $this->assertSame(1_800_000_000, $this->onDisk()['https://r/mcp']['clientSecretExpiresAt'], 'and the renewed row still carries it on disk');
+    }
+
+    public function testARotatedSecretReReadsItsExpiry(): void
+    {
+        // RFC 7591 §3.2.1 ships client_secret_expires_at WITH the secret, so an
+        // RFC 7592 rotation that answers with a new secret and no expiry has
+        // withdrawn the old promise: the row cannot keep it for a credential
+        // that no longer exists.
+        $history = [];
+        $ocr = new OAuthClientRegistration($this->clientRecording([
+            new Response(200, [], (string) json_encode([
+                'client_id' => 'cid', 'client_secret' => 'sec-2',
+            ])),
+        ], $history), $this->authFilePath);
+        $ocr->saveAuth('https://z/mcp', new AuthEntry(
+            clientId: 'cid',
+            clientSecret: 'sec-1',
+            registrationAccessToken: 'rat',
+            accessToken: 'live',
+            refreshToken: 'rt',
+            expiresAt: time() + 3600,
+            registrationClientUri: 'https://as/register/cid',
+            clientSecretExpiresAt: 1_800_000_000,
+        ));
+
+        $updated = $ocr->updateRegistration('https://z/mcp', ['client_name' => 'x']);
+
+        $this->assertSame('sec-2', $updated->clientSecret);
+        $this->assertNull($updated->clientSecretExpiresAt, 'a rotated secret with no expiry answer is an unknown expiry, not the superseded date');
+        $this->assertNull($this->onDisk()['https://z/mcp']['clientSecretExpiresAt']);
+    }
+
+    public function testTheLoginCarriesTheRegisteredSecretExpiryOntoTheRow(): void
+    {
+        // The in-lib writer: OAuthLoopbackFlow builds the row from
+        // registerClient()'s return, so the expiry has to be threaded there —
+        // a field no writer writes is a field that never reaches the file.
+        // Source-scanned in the OAuthSyncHttpDesignPinTest idiom; the value
+        // itself is pinned on the store round-trip above.
+        $source = (string) file_get_contents(__DIR__ . '/../src/OAuthLoopbackFlow.php');
+
+        $this->assertStringContainsString(
+            'clientSecretExpiresAt: $registered[\'clientSecretExpiresAt\'],',
+            $source,
+            'the login persists the secret expiry its registration was answered with',
+        );
     }
 
     public function testUpdateRegistrationPutsTheFullMetadataToTheClientUri(): void

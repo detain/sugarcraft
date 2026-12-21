@@ -22,6 +22,15 @@ namespace SugarCraft\McpClient;
  * every `mcp auth add` row, which never had a callback to declare — loads
  * with `''`, meaning "no binding constrained this grant", not "the binding
  * is the empty string".
+ *
+ * `clientSecretExpiresAt` is the RFC 7591 §3.2.1 `client_secret_expires_at`
+ * off the registration response. 0 is the server's promise that the issued
+ * secret NEVER expires; null is "no answer recorded" — a row written before
+ * this key existed, a login the server issued no secret for, or a public
+ * client whose secret {@see OAuthClientRegistration::registerClient()}
+ * refuses to carry. The two are different answers and are never collapsed
+ * into one another. Nothing renews on it yet: it is recorded so the
+ * distinction survives the file.
  */
 final readonly class AuthEntry
 {
@@ -37,6 +46,7 @@ final readonly class AuthEntry
         public string $registrationUrl = '',
         public string $registrationClientUri = '',
         public string $redirectUri = '',
+        public ?int $clientSecretExpiresAt = null,
     ) {}
 
     /**
@@ -56,6 +66,14 @@ final readonly class AuthEntry
             registrationUrl: $data['registrationUrl'] ?? '',
             registrationClientUri: $data['registrationClientUri'] ?? '',
             redirectUri: $data['redirectUri'] ?? '',
+            // Read with a type check rather than the bare (int) cast the
+            // expiresAt line above still carries (that cast is its own open
+            // audit row): a second unvalidated cast would widen the gap, and
+            // garbage in this key means "no expiry recorded", which is what
+            // null already says.
+            clientSecretExpiresAt: isset($data['clientSecretExpiresAt']) && is_numeric($data['clientSecretExpiresAt'])
+                ? (int) $data['clientSecretExpiresAt']
+                : null,
         );
     }
 
@@ -76,6 +94,7 @@ final readonly class AuthEntry
             'registrationUrl' => $this->registrationUrl,
             'registrationClientUri' => $this->registrationClientUri,
             'redirectUri' => $this->redirectUri,
+            'clientSecretExpiresAt' => $this->clientSecretExpiresAt,
         ];
     }
 

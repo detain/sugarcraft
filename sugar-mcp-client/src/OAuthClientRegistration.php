@@ -95,7 +95,7 @@ final class OAuthClientRegistration
      *                                        today's out-of-band list byte-stable — the
      *                                        `add` path never had a redirect to declare
      *                                        and must not start advertising one.
-     * @return array{clientId: string, clientSecret: string, registrationAccessToken: string, registrationClientUri: string}
+     * @return array{clientId: string, clientSecret: string, clientSecretExpiresAt: int|null, registrationAccessToken: string, registrationClientUri: string}
      */
     public function registerClient(
         string $registrationUrl,
@@ -106,12 +106,28 @@ final class OAuthClientRegistration
         $metadata = [
             'client_name' => $clientName,
             'redirect_uris' => $redirectUris ?? ['urn:ietf:wg:oauth:2.0:oob'],
-            'grant_types' => ['authorization_code', 'client_credentials'],
+            // 'refresh_token' is no decoration (RFC 7591 §2 lists it among the
+            // grant_types values a client registers): validAuth() renews an
+            // expiring login through the refresh_token grant, and a server that
+            // gates issuance on the registered grant list hands this client no
+            // refresh token at all — the row then expires into validAuth()'s
+            // "re-run login" throw on a login that could have been renewed.
+            'grant_types' => ['authorization_code', 'refresh_token', 'client_credentials'],
             'response_types' => ['code'],
             'token_endpoint_auth_method' => 'client_secret_basic',
         ];
 
         if ($scopes !== []) {
+            // `scope` is a REGISTERABLE client metadata member: RFC 7591 §2
+            // defines it as "a string containing a space-separated list of the
+            // scopes of the request that the client is requesting to be
+            // granted", so the registration body is exactly where it belongs.
+            // The RFC's §3.1 is the RESPONSE clause, whose one required member
+            // is client_id — there is no "send client_id alone first" rule for
+            // a REQUEST that cannot have a client_id yet: the id is what this
+            // call goes to receive. Stripping the requested scopes here would
+            // register a client that can never be granted what fetchToken() and
+            // exchangeAuthorizationCode() then ask for.
             $metadata['scope'] = implode(' ', $scopes);
         }
 
@@ -137,26 +153,51 @@ final class OAuthClientRegistration
         // to RFC 7592 management, which a server is free not to run — so
         // both are read when present (the responses this method always
         // accepted still parse to the same array) and stored as '' when not,
-        // which {@see updateRegistration()} already refuses by name.
+        // which {@see updateRegistration()} already refuses by name. The
+        // credential members below read through {@see stringFieldOf()}, which
+        // keeps that tolerance for an ABSENT member and refuses one that is
+        // present with the wrong type.
         $clientId = $data['client_id'] ?? null;
         if (!\is_string($clientId) || $clientId === '') {
             throw new \RuntimeException('Dynamic client registration response missing required field client_id');
         }
 
+        // The response carries the metadata the SERVER settled on, and
+        // `token_endpoint_auth_method: none` is its verdict that this client is
+        // public — it authenticates at the token endpoint with nothing. A
+        // `client_secret` issued beside that verdict belongs to no method any
+        // request of this class can perform, so it is never carried to the
+        // store: '' is the same honest "no usable secret" the refresh-less arm
+        // of {@see exchangeAuthorizationCode()} writes, and
+        // fetchToken()/refreshToken() post a secret only when it is non-empty.
+        $publicClient = ($data['token_endpoint_auth_method'] ?? null) === 'none';
+        $issuedSecret = self::stringFieldOf($data, 'client_secret', 'Registration response');
+        $clientSecret = $publicClient ? null : $issuedSecret;
+
+        // RFC 7591 §3.2.1 REQUIRES `client_secret_expires_at` whenever a secret
+        // is issued, and its 0 is the server's promise that the secret never
+        // expires — so 0 and null (no answer recorded: no secret carried, or a
+        // server that omitted the field) are different answers and are kept
+        // different. The field used to be read by nobody, which left the stored
+        // row unable to tell a non-expiring secret from an unrecorded one.
+        $secretExpiry = $data['client_secret_expires_at'] ?? null;
+        if ($secretExpiry !== null && !is_numeric($secretExpiry)) {
+            throw new \RuntimeException('Registration response carries a non-numeric client_secret_expires_at');
+        }
+
         return [
             'clientId' => $clientId,
-            'clientSecret' => \is_string($data['client_secret'] ?? null) ? $data['client_secret'] : '',
-            'registrationAccessToken' => \is_string($data['registration_access_token'] ?? null)
-                ? $data['registration_access_token']
-                : '',
+            'clientSecret' => $clientSecret ?? '',
+            'clientSecretExpiresAt' => ($clientSecret === null || $secretExpiry === null)
+                ? null
+                : (int) $secretExpiry,
+            'registrationAccessToken' => self::stringFieldOf($data, 'registration_access_token', 'Registration response') ?? '',
             // RFC 7592 §3: the per-client management URL. It is the ONLY
             // address a later read/update/delete of this registration may go
             // to — the registration endpoint itself only creates clients — so
             // it is carried onto the stored entry ('' when the server runs no
             // management protocol, which {@see updateRegistration()} refuses).
-            'registrationClientUri' => \is_string($data['registration_client_uri'] ?? null)
-                ? $data['registration_client_uri']
-                : '',
+            'registrationClientUri' => self::stringFieldOf($data, 'registration_client_uri', 'Registration response') ?? '',
         ];
     }
 
@@ -354,6 +395,31 @@ final class OAuthClientRegistration
         }
 
         return [$accessToken, $expiresIn === null ? null : (int) $expiresIn];
+    }
+
+    /**
+     * A string member of a registration or registration-update response.
+     *
+     * Absent, or present as JSON null, reads as null: that is the caller's
+     * "the server does not run this" default, and it is what keeps a plain
+     * RFC 7591-only issuer working exactly as it always did. A member that IS
+     * there and is not a string is refused — coercing server-authored
+     * credential material to '' loses the credential without a word, and the
+     * login then dies at the NEXT endpoint with an error that names nothing.
+     *
+     * @param array<string, mixed> $data
+     */
+    private static function stringFieldOf(array $data, string $field, string $what): ?string
+    {
+        if (!\array_key_exists($field, $data) || $data[$field] === null) {
+            return null;
+        }
+
+        if (!\is_string($data[$field])) {
+            throw new \RuntimeException("{$what} field {$field} is not a string");
+        }
+
+        return $data[$field];
     }
 
     /**
@@ -619,15 +685,25 @@ final class OAuthClientRegistration
             throw new \RuntimeException('Client update response does not name the registered client_id');
         }
 
+        // The server MAY rotate the secret and the registration token; a
+        // member it omits leaves the stored one in place, and a member it sends
+        // with the wrong type is refused rather than quietly keeping the old
+        // value ({@see stringFieldOf()}). A rotation re-reads the expiry with
+        // the secret: RFC 7591 §3.2.1 ships the two together, so the row must
+        // not keep the superseded promise for a credential that no longer is.
+        $rotatedSecret = self::stringFieldOf($data, 'client_secret', 'Client update response');
+        $secretExpiry = $data['client_secret_expires_at'] ?? null;
+        if ($secretExpiry !== null && !is_numeric($secretExpiry)) {
+            throw new \RuntimeException('Client update response carries a non-numeric client_secret_expires_at');
+        }
+
         $changes = [
-            // The server MAY rotate the secret and the registration token.
-            'clientSecret' => \is_string($data['client_secret'] ?? null) ? $data['client_secret'] : $entry->clientSecret,
-            'registrationAccessToken' => \is_string($data['registration_access_token'] ?? null)
-                ? $data['registration_access_token']
-                : $entry->registrationAccessToken,
-            'registrationClientUri' => \is_string($data['registration_client_uri'] ?? null)
-                ? $data['registration_client_uri']
-                : $entry->registrationClientUri,
+            'clientSecret' => $rotatedSecret ?? $entry->clientSecret,
+            'clientSecretExpiresAt' => $rotatedSecret === null
+                ? $entry->clientSecretExpiresAt
+                : ($secretExpiry === null ? null : (int) $secretExpiry),
+            'registrationAccessToken' => self::stringFieldOf($data, 'registration_access_token', 'Client update response') ?? $entry->registrationAccessToken,
+            'registrationClientUri' => self::stringFieldOf($data, 'registration_client_uri', 'Client update response') ?? $entry->registrationClientUri,
         ];
 
         $updated = null;
@@ -664,6 +740,7 @@ final class OAuthClientRegistration
             registrationUrl: $entry->registrationUrl,
             registrationClientUri: $entry->registrationClientUri,
             redirectUri: $entry->redirectUri,
+            clientSecretExpiresAt: $entry->clientSecretExpiresAt,
         );
     }
 

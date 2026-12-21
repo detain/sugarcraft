@@ -174,7 +174,7 @@ final class OAuthAuthorizationCodeExchangeTest extends TestCase
         self::assertNull($token['expiresIn']);
     }
 
-    public function testTheAuthCodeEntryShapeIsTheElevenKeyRoster(): void
+    public function testTheAuthCodeEntryShapeIsTheTwelveKeyRoster(): void
     {
         $entry = new AuthEntry(
             clientId: 'cid',
@@ -189,13 +189,18 @@ final class OAuthAuthorizationCodeExchangeTest extends TestCase
         );
 
         self::assertSame(
-            ['clientId', 'clientSecret', 'registrationAccessToken', 'accessToken', 'refreshToken', 'expiresAt', 'scopes', 'tokenUrl', 'registrationUrl', 'registrationClientUri', 'redirectUri'],
+            ['clientId', 'clientSecret', 'registrationAccessToken', 'accessToken', 'refreshToken', 'expiresAt', 'scopes', 'tokenUrl', 'registrationUrl', 'registrationClientUri', 'redirectUri', 'clientSecretExpiresAt'],
             array_keys($entry->toArray()),
             'the on-disk shape is shared by `add` and `login`; an unexpected key here means AuthEntry grew a field the legacy readers never saw '
-            . '(the tenth, registrationClientUri for RFC 7592 updates, and the eleventh, redirectUri for the C-MCP-4.c callback binding, '
-            . 'each load as \'\' from a row written before they existed)',
+            . '(the tenth, registrationClientUri for RFC 7592 updates, the eleventh, redirectUri for the C-MCP-4.c callback binding, and the '
+            . 'twelfth, clientSecretExpiresAt for the RFC 7591 §3.2.1 secret promise, each loading as \'\' or null from a row written before it existed)',
         );
-        // C-MCP-4.c: the roster grew to eleven keys on purpose. The newest,
+        // STEP-12: the roster grew to twelve keys on purpose. The newest,
+        // clientSecretExpiresAt, is the registration response's
+        // `client_secret_expires_at` — 0 meaning "this secret never expires",
+        // null meaning "nothing was recorded", which is what a row written
+        // before the key existed loads as.
+        // C-MCP-4.c: the roster grew to eleven keys on purpose. The next,
         // redirectUri, is the loopback callback binding a login declares;
         // a row written before it existed — and every `add` row — loads it
         // as '' ("unbound"), which is the graceful migration the roster

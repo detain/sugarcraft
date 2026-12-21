@@ -371,7 +371,7 @@ $server = new StdioMcpServer(
 <table class="api-table">
 <thead><tr><th>Method</th><th>Summary</th></tr></thead>
 <tbody>
-<tr><td><code>__construct(public string $clientId, public string $clientSecret, public string $registrationAccessToken, public string $accessToken, public string $refreshToken, public ?int $expiresAt, public array $scopes = [], public string $tokenUrl = &#039;&#039;, public string $registrationUrl = &#039;&#039;, public string $registrationClientUri = &#039;&#039;, public string $redirectUri = &#039;&#039;)</code></td><td></td></tr>
+<tr><td><code>__construct(public string $clientId, public string $clientSecret, public string $registrationAccessToken, public string $accessToken, public string $refreshToken, public ?int $expiresAt, public array $scopes = [], public string $tokenUrl = &#039;&#039;, public string $registrationUrl = &#039;&#039;, public string $registrationClientUri = &#039;&#039;, public string $redirectUri = &#039;&#039;, public ?int $clientSecretExpiresAt = null)</code></td><td></td></tr>
 <tr><td><code>static fromArray(array $data): self</code></td><td></td></tr>
 <tr><td><code>toArray(): array</code></td><td></td></tr>
 <tr><td><code>isExpired(): bool</code></td><td>Check if the token is already expired.</td></tr>

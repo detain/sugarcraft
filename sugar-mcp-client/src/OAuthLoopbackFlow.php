@@ -255,6 +255,7 @@ final class OAuthLoopbackFlow
                 registrationUrl: $registrationUrl,
                 registrationClientUri: $registered['registrationClientUri'],
                 redirectUri: $redirectUri,
+                clientSecretExpiresAt: $registered['clientSecretExpiresAt'],
             );
             $this->oauth->saveAuth($serverUrl, $entry);
 
