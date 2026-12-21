@@ -46,6 +46,17 @@ use SugarCraft\Style\Style;
  * The component is immutable — every setter returns a new instance.
  * Disabled bindings are skipped unless {@see withShowDisabled()} pins
  * them into the footer (the toggle never fires on a disabled binding).
+ *
+ * Parity, era-rechecked 2026-12-21 against bubbles tip
+ * e209d47ae15d0c36428dbcff20cd39c95d018267: upstream grouped full help
+ * (`FullHelpView([][]key.Binding)`) has lived in the package since its first
+ * commit and is ported here as {@see fullHelpView()}. The one live delta is
+ * upstream's auto-fit budget: `shouldAddItem` DROPS short-help entries and
+ * full-help columns that overrun `SetWidth`. This port truncates the
+ * rendered row at {@see withWidth()} instead and leaves column choice to the
+ * host (`Key\KeyView::withColumns()`/`withColumnSize()`,
+ * {@see withKeyColumn()}) — a dated ruling, not a silent subset
+ * (sugar-widgets-053).
  */
 final class Help
 {

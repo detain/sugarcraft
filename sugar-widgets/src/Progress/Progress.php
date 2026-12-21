@@ -26,6 +26,17 @@ use SugarCraft\Core\Util\Width;
  *
  * For spring-physics interpolated fills (sugar-spring powered), see
  * {@see AnimatedProgress} — shipped alongside this component.
+ *
+ * Parity, era-rechecked 2026-12-21 against bubbles tip
+ * e209d47ae15d0c36428dbcff20cd39c95d018267: upstream `progress` carries no
+ * byte-size display, no beside-bar title, no explicit block height and no
+ * unknown-progress state — none of those ever existed at any tag or branch,
+ * so the "undocumented subset" hedge is unfounded (sugar-widgets-032). The
+ * one real knob delta is upstream `WithScaled` (v2; v1 `WithScaledGradient`),
+ * which scales the colour blend to the FILLED portion only — exactly what
+ * {@see withGradient()} does unconditionally here. Upstream's default
+ * (blend spans the full bar width, revealed as it fills) is ruled not to
+ * port: a fourth colour axis on a setting that already has three.
  */
 final class Progress
 {
@@ -384,7 +395,11 @@ final class Progress
      * — the call funnels through withPercent(), so it carries the same
      * 0-100 scale gate (sugar-widgets-028).
      *
-     * Mirrors charmbracelet/bubbles `ViewAs`.
+     * Mirrors charmbracelet/bubbles `ViewAs` — the hedge that this symbol
+     * was "not found in the upstream API" is disproved by the 2026-12-21
+     * era recheck against bubbles tip e209d47ae15d0c36428dbcff20cd39c95d018267:
+     * `Model.ViewAs(percent)` is live upstream (v1.0.1 and v2.x alike), so
+     * the cite stands (sugar-widgets-052).
      */
     public function viewAs(float $percent): string
     {

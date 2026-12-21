@@ -24,7 +24,10 @@ use SugarCraft\Widgets\Lang;
  * `NO_COLOR` and in pipes by construction. Immutable.
  *
  * Antecedent: tview `Divider`/`Flex` separators and the `<hr>` of HTML.
- * A SugarCraft original — upstream charmbracelet/bubbles has no Ruler.
+ * At port time charmbracelet/bubbles had no Ruler, and the 2026-12-21 era
+ * recheck against a full clone (tip e209d47ae15d0c36428dbcff20cd39c95d018267)
+ * confirms none has ever existed at any tag or branch — a SugarCraft
+ * original (sugar-widgets-033).
  */
 final class Rule
 {

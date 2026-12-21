@@ -79,7 +79,13 @@ use SugarCraft\Mouse\Zones\MsgZoneInBounds;
  * 0 like {@see Table}, whose default is 0 = auto). {@see withScrollWindow()}
  * picks how the window follows the active tab.
  *
- * Mirrors charmbracelet/bubbles `Tabs`.
+ * A SugarCraft original. The former "Mirrors charmbracelet/bubbles
+ * `Tabs`" cite named a package that never existed: the 2026-12-21 era
+ * recheck against a full clone of charmbracelet/bubbles (tip
+ * e209d47ae15d0c36428dbcff20cd39c95d018267, 2026-12-01) searched every
+ * commit and remote branch for a `Tabs` or `tabbar` package and found
+ * neither — the hedged tabbar-lineage antecedent is equally unfounded, so
+ * no upstream symbol is cited here at all (sugar-widgets-050).
  */
 final class Tabs implements Model
 {

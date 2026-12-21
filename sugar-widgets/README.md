@@ -170,6 +170,10 @@ A static progress bar.
 - Render modes via `withRenderMode(ProgressRenderMode)` — `Block` / `Line` /
   `Slim`, see *Render-mode feature matrix* below.
 - Custom percent copy via `withPercentFormat(string)`.
+- Upstream parity, era-rechecked 2026-12-21 (bubbles tip e209d47a): upstream
+  has no bytes/title/height/unknown-state knobs (never had); `withGradient()`
+  already renders the filled-portion blend upstream gates behind `WithScaled`,
+  and the unscaled full-width variant is ruled not to port.
 
 #### `Progress\AnimatedProgress`
 
@@ -209,8 +213,10 @@ A count-up timer: `elapsed()`, `interval()`, `withInterval(float)`.
 
 #### `Button\Button`
 
-A one-line `[ Label ]` push button — a SugarCraft original (upstream bubbles has
-no Button; antecedent: tview `AddButton`).
+A one-line `[ Label ]` push button — a SugarCraft original (at port time, and
+still at the 2026-12-21 era recheck against bubbles tip e209d47a, upstream
+bubbles has no Button — the lone upstream candidate is an unmerged 2020
+prototype branch; antecedent: tview `AddButton`).
 
 - `Button::new($label)`, `withFocused()` / `withDisabled()` / `withStyles()` /
   `withZoneManager()`.
@@ -221,8 +227,9 @@ no Button; antecedent: tview `AddButton`).
 
 #### `Rule\Rule`
 
-A horizontal or vertical divider — a SugarCraft original (no bubbles Ruler;
-antecedent: tview separators).
+A horizontal or vertical divider — a SugarCraft original (bubbles has never
+shipped a Ruler — era rechecked 2026-12-21 against tip e209d47a; antecedent:
+tview separators).
 
 - `Rule::new($length)` / `Rule::vertical($length)`, `withTitle()` (horizontal
   only, clips to the budget), `withRune()` (exactly one cell), `withStyle()`.
@@ -306,7 +313,9 @@ original (bubbles has no menu).
 
 #### `Paginator\Paginator`
 
-A dot or arabic page indicator.
+A dot or arabic page indicator — the two upstream render types. A
+2026-12-21 era recheck against bubbles tip e209d47a found upstream's family
+is exactly those two; the `Type1024`/`TypeMixed` claim never existed on disk.
 
 - Navigation is gated on focus — `focus()` / `blur()` like the family; BLURRED
   by default (call `focus()` for key routing, as with Tabs/Tree).

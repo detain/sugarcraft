@@ -26,10 +26,15 @@ use SugarCraft\Style\Style;
  * `scan()` the frame, and route `MsgZoneInBounds` to `update()`. A
  * disabled button is not marked, so it never registers a zone.
  *
- * Mirrors charmbracelet/bubbles' `Model`/`Update`/`View` contract and no
- * upstream symbol: the package ships no Button component at any tag checked
- * (v0.21.1, v1.0.1, v2.2.2 and the current tip), so this stays a SugarCraft
- * original. Antecedent: tview `Button` / `Form.AddButton`.
+ * At port time charmbracelet/bubbles had no Button component, and the
+ * 2026-12-21 era recheck against a full clone (tip
+ * e209d47ae15d0c36428dbcff20cd39c95d018267) found upstream still has none
+ * at any tag (v0.21.1, v1.0.0, v1.0.1, v2.2.2, tip) or merged branch — the
+ * lone upstream button is an unmerged 2020 prototype branch
+ * (origin/button, 34cd93d), which is what the "v1.0 shipped its own"
+ * hedge mistook for a release. This mirrors bubbles' `Model`/`Update`/`View`
+ * contract and no upstream symbol, and stays a SugarCraft original.
+ * Antecedent: tview `Button` / `Form.AddButton` (sugar-widgets-033).
  */
 final class Button implements Model
 {
