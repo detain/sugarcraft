@@ -254,7 +254,7 @@ the falsy-`FORCE_COLOR` `Ascii` floor, it queries the database even when the
 env rung already answered TrueColor — its report covers capabilities beyond
 color depth. That suppression check is a decision, not one more input to
 weigh: an operator who said "no color" means no color, queried upgrades
-included — which is why the same check gates the escape-query phase. A bare `Palette::detect()`
+included — which is why the same check gates the `TERM_PROGRAM` upgrade phase. A bare `Palette::detect()`
 never runs terminfo; it is the ladder plus the step-0 stream gate.
 
 **The synchronous probe is bounded:** every `infocmp` child on the sync surfaces
