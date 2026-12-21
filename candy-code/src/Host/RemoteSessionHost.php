@@ -18,6 +18,7 @@ use SugarCraft\Code\Permissions\PermissionReply;
 use SugarCraft\Code\Protocol\Dispatcher;
 use SugarCraft\Code\Protocol\ErrorCode;
 use SugarCraft\Code\Protocol\EventEnvelope;
+use SugarCraft\Code\Protocol\EventType;
 use SugarCraft\Code\Protocol\RpcError;
 use SugarCraft\Code\Support\Log;
 use SugarCraft\McpClient\McpCall;
@@ -811,6 +812,12 @@ final class RemoteSessionHost
             if (($envelope['sessionId'] ?? null) === $this->sessionId && \is_int($envelope['seq'] ?? null)) {
                 $this->lastSeq = \max($this->lastSeq, $envelope['seq']);
             }
+            if (($envelope['type'] ?? null) === EventType::SERVER_OVERFLOW) {
+                // The frame still rides to the listeners (the pane may say so),
+                // but the heal is the host's own: a dead subscription is not
+                // something a listener can be handed and still stream events.
+                $this->resubscribeAfterOverflow($envelope);
+            }
             foreach ($this->listeners as $listener) {
                 try {
                     $listener($envelope, $payload);
@@ -851,6 +858,57 @@ final class RemoteSessionHost
             $kind,
             $data,
         ));
+    }
+
+    /**
+     * The server has stopped delivering this subscription: a feed that shed
+     * its queue ({@see \SugarCraft\Code\Protocol\SessionFeed::markStale()}), a
+     * socket outbox that dropped frames ({@see \SugarCraft\Code\Protocol\Dispatcher::onOpen()}),
+     * or the session's workspace host dying ({@see \SugarCraft\Code\Server\Workspace\Gateway::lost()}).
+     * A replay from the cursor cannot heal what was never queued, so the way
+     * back — the web client's way, ccweb-parity-007 — is a NEW subscription:
+     * re-issue `session.subscribe` WITHOUT `afterSeq` (the shape {@see open()}
+     * sends, which the server answers with a full snapshot) and adopt it
+     * through the same {@see adoptSnapshot()} / {@see pageOlder()} walk a
+     * hello-resume reset takes.
+     *
+     * A notice naming another session is not this client's to heal; a notice
+     * naming none is server-scope and costs every followed session, which for
+     * this one-session client is its own. Two notices in one episode may
+     * re-issue twice on purpose: each answer is a complete snapshot and
+     * adoption is monotone, so a duplicate is noise, not corruption — the web
+     * resolves the same pile-up by forcing past its in-flight dedup (ISS-052,
+     * CW-7), and suppressing the fresh request is what leaves a pane stale
+     * forever.
+     */
+    private function resubscribeAfterOverflow(array $envelope): void
+    {
+        if (!$this->open || $this->sessionId === null) {
+            return;
+        }
+        $data = \is_array($envelope['data'] ?? null) ? $envelope['data'] : [];
+        $named = $data['sessionId'] ?? null;
+        if ($named !== null && (string) $named !== (string) $this->sessionId) {
+            return;
+        }
+        $id = (string) $this->sessionId;
+        $this->call('session.subscribe', ['sessionId' => $id, 'snapshotLimit' => $this->snapshotPageRows])
+            ->then(function (array $subscribed) use ($id): void {
+                if (!$this->open || $this->sessionId !== $id) {
+                    // The socket died or the session moved on: this answer
+                    // describes a subscription that is no longer this one.
+                    return;
+                }
+                $this->adoptSnapshot((array) ($subscribed['snapshot'] ?? []), (int) ($subscribed['throughSeq'] ?? 0));
+                // A failed stitch leaves the newest page, not the turn — the
+                // same verdict hello-resume's snapshot arm makes.
+                $this->pageOlder($this->snapshotPageRows)->then(null, static function (): void {
+                });
+            }, static function (\Throwable $failure): void {
+                // A refused resubscribe leaves the pane on the dead
+                // subscription until the server's next verdict; say so.
+                Log::channel('host', 'overflow resubscribe failed: ' . \SugarCraft\Code\Server\ErrorLog::line($failure, 'resubscribe'));
+            });
     }
 
     /**
