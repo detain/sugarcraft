@@ -58,7 +58,7 @@ intercept.
 - **Filterable** — keeps rows where any cell contains a Unicode case-folded substring ('ärger' finds 'Ärger', 'strasse' finds 'Straße'; ext-intl adds full accent folding — without it, letters still case-fold but accented words keep their code-point neighbourhood); matching runs on the stored raw strings, not the render-time sanitized text
 - **Configurable columns** — title, width (0 = hidden: the column contributes no cell, joint, or ruler cluster), alignment, formatter (`Column::new()`, `withAlign()`, `withStyle()`, `withFormatter()`); the render pipeline runs formatter → sanitize → truncate/pad, so a formatter's output is sanitized like any other cell value and cannot smuggle color to the screen — styling belongs to `withStyle()`; a formatter answers string or `null` (null keeps the raw value) — anything else refuses at format time naming the column
 - **Cell styling** — per-column ANSI style support
-- **Empty states** — a filter that eats every row leaves a bare frame: `withEmptyText('no match')` paints one spanning row across the table width in that state only. The NO-DATA case (nothing was ever added) stays bare on purpose — apps own that canvas, and the pair `totalRowCount()` (rows supplied) vs `rowCount()` (settled view) plus `filterText()` is the API for painting custom copy per state
+- **Empty states** — a filter that eats every row says so: by default one spanning row across the table width carries the library's neutral "No matches" copy, resolved through `Lang::t` (so a host locale or an `overrideNamespace` rewords it without touching the builder). `withEmptyText('no match')` supplies your own message for that state, `withEmptyText('')` opts out back to the bare frame, `withEmptyText(null)` returns to the default. The NO-DATA case (nothing was ever added) stays bare on purpose — apps own that canvas, and the pair `totalRowCount()` (rows supplied) vs `rowCount()` (settled view) plus `filterText()` is the API for painting custom copy per state
 - **Themeable borders** — `withSeparator()` themes the column joint; `withRulerChars($fill, $joint)` themes the ruler's two runes under the same ingress (sanitized, exactly one cell each or the door refuses by name), so an ASCII theme renders a fully ASCII frame. Defaults ('─' / '┬') are byte-identical to every frame ever shipped
 - **Cursor tracking** — get current row/cell on selection. Note the cursor
   style is empty by default, so `withCursor()` alone marks nothing on screen —
@@ -473,7 +473,8 @@ The renderer's a11y posture, stated as contract rather than hope:
   a spoken one by reading `cursor()`/`currentRow()` on every change
   and announcing it in your app's layer. The sort state IS a glyph
   (▲/▼ in the header, never colour), and a filtered-to-nothing table
-  can say so with `withEmptyText()` (with `totalRowCount()` and
+  says so by default with a neutral "No matches" row — `withEmptyText()`
+  rewords that copy or opts out of it (with `totalRowCount()` and
   `filterText()` answering why the view is empty).
 - **Reduced motion has a real switch.** `withSmoothScroll(false)` makes
   every scroll jump settle in one frame; the mouse wheel never arms an

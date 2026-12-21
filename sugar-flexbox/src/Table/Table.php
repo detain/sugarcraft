@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace SugarCraft\Flexbox\Table;
 
+use SugarCraft\Flexbox\Lang;
 use SugarCraft\Flexbox\Support\Sgr;
 use SugarCraft\Core\Util\Ansi;
 use SugarCraft\Core\Util\Width;
@@ -124,7 +125,11 @@ final class Table
     /** Non-colour focus marker prepended to the cursor row's first cell. */
     private string $cursorMarker = '';
 
-    /** Opt-in no-match row text (FBX-41); null means the feature is off. */
+    /**
+     * No-match row text (FBX-41). Null — the stored default — renders the
+     * library's own i18n copy through Lang::t(); '' is the explicit
+     * opt-out and keeps the historical bare header+ruler frame.
+     */
     private ?string $emptyText = null;
 
     /** Style for header row (ANSI string). */
@@ -515,10 +520,15 @@ final class Table
      * (totalRowCount() > 0) but the settled view is empty. The 'no
      * data' case (nothing was ever added) deliberately stays bare: the
      * app owns its own empty canvas, and the library guessing here
-     * would move bytes on first paint of an empty table. Pass null to
-     * switch the feature off; the string is sanitized at ingress like
-     * the cursor marker and may be any Lang::t()-produced copy the app
-     * maintains.
+     * would move bytes on first paint of an empty table.
+     *
+     * The no-match state needs no opt-in: by default (a null field) the
+     * line carries the library's own neutral copy, resolved through
+     * Lang::t() so a host or a locale can reword it without touching the
+     * builder. Pass '' to switch the row off and get the bare
+     * header+ruler frame back, null to return to the default copy; a
+     * supplied string is sanitized at ingress like the cursor marker and
+     * may be any Lang::t()-produced copy the app maintains.
      */
     public function withEmptyText(?string $text): self
     {
@@ -840,14 +850,18 @@ final class Table
         $this->rowMemo = $memo;
 
         // 'No match' (FBX-41): rows were supplied, the settled view is
-        // empty (the filter ate them all), and the app opted into a
-        // message. A window scrolled past the end is NOT this state —
-        // $this->rows answers about the settled view, not the slice.
-        if ($this->emptyText !== null && $this->rows === [] && $this->allRows !== []) {
+        // empty (the filter ate them all), and the row was not opted out
+        // of. A null field is the DEFAULT, not 'off' — the state
+        // announces itself with the library's own Lang::t() copy, so an
+        // app never has to author text to avoid a silent empty frame;
+        // '' is the opt-out. A window scrolled past the end is NOT this
+        // state — $this->rows answers about the settled view, not the
+        // slice.
+        if ($this->emptyText !== '' && $this->rows === [] && $this->allRows !== []) {
             $span = $this->computeTotalWidth();
             if ($span > 0) {
                 $lines[] = Width::padRight(
-                    Width::truncateAnsi($this->emptyText, $span),
+                    Width::truncateAnsi($this->emptyText ?? Lang::t('table.no_matches'), $span),
                     $span
                 );
             }
@@ -1442,7 +1456,11 @@ final class Table
             $this->cursorStyle,
             $this->cursorMarker,
             $this->headerStyle,
-            $this->emptyText ?? '-',
+            // A null field folds the copy it RENDERS, not a placeholder:
+            // a host that overrides the flexbox namespace (or a locale
+            // switch) rewords the default no-match row, and a delta
+            // renderer must not idle-silence that frame.
+            $this->emptyText ?? Lang::t('table.no_matches'),
             $this->separator,
             $this->rulerFill,
             $this->rulerJointChar,

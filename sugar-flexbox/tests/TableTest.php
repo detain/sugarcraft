@@ -783,7 +783,42 @@ final class TableTest extends TestCase
 
     // ---- no-match vs no-data (FBX-41) -----------------------------------
 
-    public function testFilteredEmptyStaysBareUntilEmptyTextIsOptedIn(): void
+    public function testFilteredEmptyPaintsTheDefaultNoMatchesRow(): void
+    {
+        $t = Table::new()
+            ->addColumn(Column::new('A', 5))
+            ->addColumn(Column::new('B', 5))
+            ->withRow(['x', 'y'])
+            ->withFilter('zzz');
+
+        // The state announces itself: no opt-in, no authored copy. The
+        // neutral default rides the same spanning-row geometry an
+        // app-supplied message always used.
+        $this->assertSame(
+            ['A     │ B    ', '──────┬──────', 'No matches   '],
+            $t->buildLines(),
+            'the default message spans computeTotalWidth(), padded right'
+        );
+    }
+
+    public function testEmptyTextEmptyStringOptsOutToTheBareFrame(): void
+    {
+        $t = Table::new()
+            ->addColumn(Column::new('A', 5))
+            ->addColumn(Column::new('B', 5))
+            ->withRow(['x', 'y'])
+            ->withFilter('zzz')
+            ->withEmptyText('');
+
+        // The historical bare header+ruler, now the opt-out door rather
+        // than the default.
+        $this->assertSame(
+            ['A     │ B    ', '──────┬──────'],
+            $t->buildLines(),
+        );
+    }
+
+    public function testEmptyTextRewordsTheRowAndNullReturnsToTheDefault(): void
     {
         $base = Table::new()
             ->addColumn(Column::new('A', 5))
@@ -791,27 +826,101 @@ final class TableTest extends TestCase
             ->withRow(['x', 'y'])
             ->withFilter('zzz');
 
-        // Zero-default-change law: the historical bare header+ruler.
-        $this->assertSame(['A     │ B    ', '──────┬──────'], $base->buildLines());
-
-        $t = $base->withEmptyText('no match');
         $this->assertSame(
             ['A     │ B    ', '──────┬──────', 'no match     '],
-            $t->buildLines(),
-            'the message spans computeTotalWidth(), padded right'
+            $base->withEmptyText('no match')->buildLines(),
+            'an app-authored message still wins, padded to the same span',
         );
+        $this->assertSame(
+            $base->buildLines(),
+            $base->withEmptyText(null)->buildLines(),
+            'null is the default door, not the off switch',
+        );
+    }
+
+    public function testTheDefaultRowIsResolvedThroughLang(): void
+    {
+        // The copy is the catalog's, not a literal welded into the
+        // renderer: the door an app's own locale file uses
+        // (T::overrideNamespace) rewords the spanning row without
+        // touching the builder.
+        $t = Table::new()
+            ->addColumn(Column::new('A', 5))
+            ->addColumn(Column::new('B', 5))
+            ->withRow(['x', 'y'])
+            ->withFilter('zzz');
+
+        $this->assertSame('No matches   ', $t->buildLines()[2] ?? '', 'the shipped en copy');
+
+        $reworded = self::withFlexboxCatalog(
+            ['table.no_matches' => 'nada'],
+            static fn(): array => $t->buildLines(),
+        );
+        $this->assertSame('nada         ', $reworded[2] ?? '', 'the override reached the frame');
+    }
+
+    public function testTheDefaultRowTextRidesTheFrameKey(): void
+    {
+        // A reworded default must not idle-silence a delta frame: the key
+        // folds the copy the table RENDERS, never a placeholder for null.
+        $t = Table::new()
+            ->addColumn(Column::new('A', 5))
+            ->withRow(['x'])
+            ->withFilter('zzz');
+
+        $before = $t->frameKey();
+        $after = self::withFlexboxCatalog(
+            ['table.no_matches' => 'nada'],
+            static fn(): string => $t->frameKey(),
+        );
+        $this->assertNotSame($before, $after, 'reworded default copy must change the key');
+    }
+
+    /**
+     * Point the flexbox i18n namespace at a throwaway catalog for one
+     * callback, then restore the shipped lang/ directory: T caches per
+     * namespace, so an override must never outlive the test that made it.
+     *
+     * @param array<string, string> $translations
+     * @param callable(): mixed     $body
+     */
+    private static function withFlexboxCatalog(array $translations, callable $body): mixed
+    {
+        $dir = \sys_get_temp_dir() . '/flexbox-lang-' . \uniqid('', true);
+        \mkdir($dir, 0o700, true);
+        \file_put_contents(
+            $dir . '/en.php',
+            "<?php\n\ndeclare(strict_types=1);\n\nreturn " . \var_export($translations, true) . ";\n",
+        );
+        \SugarCraft\Core\I18n\T::overrideNamespace('flexbox', $dir);
+        try {
+            return $body();
+        } finally {
+            \SugarCraft\Core\I18n\T::overrideNamespace('flexbox', \dirname(__DIR__) . '/lang');
+            \unlink($dir . '/en.php');
+            \rmdir($dir);
+        }
     }
 
     public function testNoDataIsNotNoMatch(): void
     {
-        // Nothing was ever added: the opt-in message must NOT paint —
-        // the app owns its empty canvas.
+        // Nothing was ever added: neither an opt-in message nor the
+        // default row paints — the app owns its empty canvas.
         $u = Table::new()
             ->addColumn(Column::new('A', 5))
             ->withEmptyText('nope')
             ->withFilter('anything');
         $this->assertCount(2, $u->buildLines());
         $this->assertSame(0, $u->totalRowCount());
+
+        $bare = Table::new()
+            ->addColumn(Column::new('A', 5))
+            ->withFilter('anything');
+        $this->assertCount(
+            2,
+            $bare->buildLines(),
+            'the default row is a NO-MATCH row, never a no-data row',
+        );
     }
 
     public function testTheRowCountPairNamesTheState(): void
