@@ -8,6 +8,7 @@ use SugarCraft\Markdown\Render\AutolinkMarker;
 use SugarCraft\Markdown\Render\BlockContext;
 use SugarCraft\Markdown\Render\BlockKind;
 use SugarCraft\Markdown\Render\BlockStack;
+use SugarCraft\Markdown\Render\ParagraphBatch;
 use SugarCraft\Markdown\Render\SectionStream;
 use SugarCraft\Markdown\Style\StyleCascade;
 use SugarCraft\Markdown\Style\StyleSheet;
@@ -328,9 +329,34 @@ final class Renderer
                     }
                 }
             });
-            $bundle->parser = new MarkdownParser($env);
+            $bundle->parser      = new MarkdownParser($env);
+            $bundle->environment = $env;
         }
         return $bundle->parser;
+    }
+
+    /**
+     * Parse a whole document, batching it through
+     * {@see \SugarCraft\Markdown\Render\ParagraphBatch} when it is nothing
+     * but plain paragraphs.
+     *
+     * Both document doors go through here — {@see render()} and
+     * {@see parseSection()} — so the streaming family and the one-shot render
+     * take the same answer for the same bytes, which is what keeps
+     * `stream() === render()` byte-exact under the fast path. The batch
+     * returns null for anything it cannot prove plain, and league parses it as
+     * it always has; an accepted flood skips league's per-line block machinery
+     * (sugar-markdown-002).
+     */
+    private function parseBatched(string $markdown): Document
+    {
+        $bundle = $this->bundle;
+        if ($bundle->paragraphBatch === null) {
+            $this->parser();
+            $bundle->paragraphBatch = new ParagraphBatch($bundle->environment);
+        }
+
+        return $bundle->paragraphBatch->parse($markdown) ?? $this->parser()->parse($markdown);
     }
 
     public static function ansi(): self
@@ -645,7 +671,7 @@ final class Renderer
 
         $this->bundle->seedReferences = $seed === null ? null : self::narrowSeed($section, $seed);
         try {
-            return $this->parser()->parse($section);
+            return $this->parseBatched($section);
         } finally {
             $this->bundle->seedReferences = null;
         }
@@ -1204,7 +1230,7 @@ final class Renderer
         $this->blockStack = new BlockStack();
         $this->styleSheet = $this->styleSheetOverride ?? StyleSheet::base();
 
-        $document = $this->parser()->parse($markdown);
+        $document = $this->parseBatched($markdown);
         $this->blockStack->push(new BlockContext(
             BlockKind::Document,
             depth: 0,
