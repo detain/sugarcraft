@@ -59,12 +59,15 @@ pane build one on top of `Store::list()`.
 composer require sugarcraft/candy-kv
 ```
 
-Sibling `sugarcraft/sugar-core` and `sugarcraft/sugar-fuzzy` requirements track
-`dev-master`, so the plain command above only resolves when dev stability is allowed.
-Pin the package with `composer require sugarcraft/candy-kv:@dev`, or set
-`minimum-stability` to `dev` with `prefer-stable` set to `true` in your consuming
-manifest. The pin covers the whole sibling closure, so allowing dev for candy-kv alone
-is not enough.
+candy-kv's `sugarcraft/*` sibling requirements (sugar-core, sugar-fuzzy,
+sugar-codec) track `dev-master`, so the plain command above only resolves when
+dev stability is allowed. Recipe: set `minimum-stability: "dev"` together with
+`prefer-stable: true` in your consuming `composer.json`, then run the command
+above — that pair lifts the whole sibling closure at once, where a `:@dev` pin
+on candy-kv alone still hits the stability wall on the siblings' own
+`dev-master` requires. The siblings then resolve from Packagist's rolling
+`dev-master`, whose bytes drift as master moves; commit your `composer.lock`
+to keep the exact set you tested.
 
 candy-kv needs PHP 8.3+ and the SQLite3 extension (`ext-sqlite3`, declared in
 `composer.json`): the store is a plain SQLite file and there is no fallback
