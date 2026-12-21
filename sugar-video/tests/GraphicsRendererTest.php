@@ -238,6 +238,80 @@ final class GraphicsRendererTest extends TestCase
     }
 
     /**
+     * Splice a valid tEXt chunk carrying ESC bytes into a PNG before IEND
+     * (spec length + CRC, so the blob stays a structurally honest PNG).
+     *
+     * @return string the crafted PNG, guaranteed to contain a raw \x1b byte
+     */
+    private static function pngCarryingEscBytes(string $png): string
+    {
+        $iend = strpos($png, "\x00\x00\x00\x00IEND\xaeB`\x82");
+        self::assertNotFalse($iend, 'GD output must carry an IEND chunk');
+
+        // tEXt text forbids NULs but allows the rest of latin-1 — the ESC
+        // bytes plus a bracketed-paste tail stand in for a payload that
+        // would re-drive the terminal if it ever reached the wire raw.
+        $text = 'tEXt' . 'Comment' . "\x00" . "esc\x1b\x1b[200~probe";
+        $crc  = pack('N', hexdec(hash('crc32b', $text)));
+
+        return substr($png, 0, $iend) . pack('N', strlen($text)) . $text . $crc . substr($png, $iend);
+    }
+
+    /**
+     * @testdox ESC bytes carried inside the PNG payload never reach the Kitty frame raw
+     *
+     * sugar-video-015 / MM-34: a Kitty transmission is one APC envelope —
+     * `ESC _ G params ; payload ESC \` — so a raw ESC byte inside the image
+     * data would close the sequence early and hand the rest of the crafted
+     * PNG to the terminal as live escape input. The guard is the base64 leg
+     * of sugar-image's chunker (KittyRenderer::payloadChunks): the base64
+     * alphabet contains no ESC, so the payload can only ride the wire
+     * escaped. This pin carries a PNG whose tEXt chunk really contains ESC
+     * bytes, so deleting the encode reddens as injected ESC, not as a
+     * charset accident — the mutation probe for the guard.
+     */
+    public function testKittyFrameEscapesEscBytesCarriedInThePngPayload(): void
+    {
+        if (!extension_loaded('gd')) {
+            $this->markTestSkipped('GD required');
+        }
+
+        $png = self::pngCarryingEscBytes(self::makePng(4, 4));
+
+        // Vacuity guard: the payload must actually carry the hazard.
+        $this->assertStringContainsString("\x1b", $png, 'the crafted PNG must contain raw ESC bytes');
+
+        $frame  = new RgbFrame('', 4, 4, $png);
+        $output = (new GraphicsRenderer(Mode::Kitty))->render($frame, Mode::Kitty);
+
+        // The frame is accepted and transmitted, not rejected: the ESC
+        // bytes are escaped rather than dropped.
+        $this->assertNotSame('', $output, 'a payload carrying ESC must still be transmitted');
+
+        // 1. Every data-chunk payload is base64 charset — ESC cannot be in it.
+        $matched = preg_match_all('/\x1b_Gm=[01];([A-Za-z0-9+\/=]*)\x1b\\\\/', $output, $m);
+        $this->assertGreaterThan(0, $matched, 'the transmission must carry data chunks');
+
+        // 2. The ESC bytes survive INSIDE the image data, escaped: the
+        //    concatenated chunks decode back to the crafted PNG byte-exactly.
+        $this->assertSame(
+            $png,
+            base64_decode(implode('', $m[1]), true),
+            'the wire payload must round-trip to the exact crafted PNG bytes',
+        );
+
+        // 3. Load-bearing assertion: with every APC introducer (ESC _ G) and
+        //    string terminator (ESC \) removed, no ESC may remain anywhere —
+        //    raw ESC never reaches the terminal frame.
+        $stripped = str_replace(["\x1b_G", "\x1b\\"], '', $output);
+        $this->assertStringNotContainsString(
+            "\x1b",
+            $stripped,
+            'no raw ESC byte may reach the wire outside the protocol envelope',
+        );
+    }
+
+    /**
      * @testdox a PNG-payload Sixel frame contains the DCS intro via the pure-PHP encoder
      */
     public function testPngFrameRendersSixelDcsViaPurePhpEncoder(): void
