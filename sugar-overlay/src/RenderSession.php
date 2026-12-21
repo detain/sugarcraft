@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace SugarCraft\Overlay;
 
 use SugarCraft\CellBuffer\Buffer;
+use SugarCraft\CellBuffer\Cell;
 use SugarCraft\CellBuffer\Diff\DiffEncoder;
 
 /**
@@ -130,15 +131,31 @@ final class RenderSession
     /**
      * Build diff delta between the given full output and the remembered previous output.
      *
-     * @param string   $output        Current full-frame output string
-     * @param int      $width         Frame width in cells
-     * @param int      $height        Frame height in rows
-     * @param callable $bufferFactory Factory to build a Buffer from (output, width, height)
-     * @return string Encoded diff bytes; a no-change diff still carries the encoder's
-     *                unconditional frame-open home anchor (\e[1;1H), never a zero-byte
-     *                string — only the cold prime below returns ''
+     * SO-28 (sugar-overlay-006): when $rowFactory is given, rows whose bytes are
+     * unchanged between the remembered frame and $output reuse the previous
+     * Buffer's cells instead of re-tokenizing them — the row tokenizer is pure
+     * in the row string and Cell is immutable, so the previous row's cells ARE
+     * the current frame's cells. That skips the per-cluster substr/Width::of
+     * walk for every unchanged row, and Buffer::diff skips the per-cell
+     * compare for those rows too (shared instances give matching row
+     * digests). A frame whose painted rows are ALL unchanged reuses the
+     * previous Buffer wholesale; a byte-identical whole frame never calls
+     * either factory.
+     *
+     * @param string        $output        Current full-frame output string
+     * @param int           $width         Frame width in cells
+     * @param int           $height        Frame height in rows
+     * @param callable      $bufferFactory Factory to build a Buffer from (output, width, height)
+     * @param callable|null $rowFactory    Optional row tokenizer (line, width) returning
+     *                                     exactly $width Cells; passing it attests that
+     *                                     $bufferFactory lays rows out with the same pure
+     *                                     per-row walk, which is what makes row reuse safe
+     * @return string Encoded diff bytes; a no-change diff encodes to the empty string,
+     *                the sugar-cellbuffer DiffEncoder MM03 contract (an empty op list
+     *                emits zero bytes; the home anchor rides NON-EMPTY streams only),
+     *                same as the cold prime below
      */
-    public function diff(string $output, int $width, int $height, callable $bufferFactory): string
+    public function diff(string $output, int $width, int $height, callable $bufferFactory, ?callable $rowFactory = null): string
     {
         $this->diffWasCalled = true;
 
@@ -165,12 +182,68 @@ final class RenderSession
         }
 
         $prev = $this->previousFrame ??= $bufferFactory($this->previousOutput, $width, $height);
-        $current = $bufferFactory($output, $width, $height);
+
+        // Row reuse is only sound against a previous Buffer built at these
+        // exact dimensions. A direct driver that changed dimensions without
+        // the shouldEmitFull() gate must fall through to the whole-frame
+        // build and take the SAME InvalidArgumentException from Buffer::diff
+        // it took before this seam existed — the fast paths must not swallow
+        // that contract.
+        if ($prev->width() !== $width || $prev->height() !== $height) {
+            $current = $bufferFactory($output, $width, $height);
+        } elseif ($output === $this->previousOutput) {
+            // Whole frame byte-identical: the deterministic factory output
+            // for these bytes IS $prev, so the diff is empty without
+            // touching either factory.
+            $current = $prev;
+        } elseif ($rowFactory !== null) {
+            $current = $this->reuseRows($output, $width, $height, $prev, $rowFactory);
+        } else {
+            $current = $bufferFactory($output, $width, $height);
+        }
+
         $ops = $current->diff($prev);
         $this->previousFrame = $current;
         $this->previousOutput = $output;
 
         return $this->encoder->encode($ops);
+    }
+
+    /**
+     * Assemble the current frame's Buffer reusing the previous Buffer's cells
+     * for rows whose bytes did not change.
+     *
+     * Row indexing mirrors the whole-frame tokenizer: a raw explode("\n")
+     * against $height, so a missing tail line reads as '' exactly as it does
+     * there. When every PAINTED row is unchanged (the strings differ only in
+     * rows past the frame's height), the frame is the previous frame and the
+     * whole Buffer is reused.
+     */
+    private function reuseRows(string $output, int $width, int $height, Buffer $prev, callable $rowFactory): Buffer
+    {
+        $curLines  = \explode("\n", $output);
+        $prevLines = \explode("\n", (string) $this->previousOutput);
+
+        /** @var list<Cell> $grid */
+        $grid    = [];
+        $changed = false;
+
+        for ($row = 0; $row < $height; $row++) {
+            $line = $curLines[$row] ?? '';
+            if ($line === ($prevLines[$row] ?? '')) {
+                for ($col = 0; $col < $width; $col++) {
+                    $grid[] = $prev->cellAt($col, $row);
+                }
+                continue;
+            }
+
+            $changed = true;
+            foreach ($rowFactory($line, $width) as $cell) {
+                $grid[] = $cell;
+            }
+        }
+
+        return $changed ? Buffer::fromGrid($width, $height, $grid) : $prev;
     }
 
     /**

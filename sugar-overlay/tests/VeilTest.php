@@ -1236,10 +1236,10 @@ final class VeilTest extends TestCase
      * handle multibyte UTF-8 lines correctly. A box-drawing/UTF-8 overlay runs through
      * bufferFromOutput where each multibyte rune occupies one byte-index but several
      * bytes, exercising the byte-tail edge ($col < strlen($line) but past the rune
-     * count -> ''). An identical second frame must produce an anchor-only delta (the
-     * sugar-cellbuffer DiffEncoder frames every encoded output with its unconditional
-     * home-CUP open); a changed multibyte second frame must produce a delta carrying
-     * the changed cells without error.
+     * count -> ''). An identical second frame must produce a zero-byte delta (the
+     * sugar-cellbuffer DiffEncoder MM03 contract: the empty op list emits nothing;
+     * the home-CUP open rides non-empty streams only); a changed multibyte second
+     * frame must produce a delta carrying the changed cells without error.
      */
     public function testMultibyteLineThroughDiffBuffer(): void
     {
@@ -1249,9 +1249,9 @@ final class VeilTest extends TestCase
         // First frame: full output, remembered as the previous buffer source.
         $this->veil->composite($fg, $bg, Position::CENTER, Position::CENTER);
 
-        // Identical second frame at same dims -> reused diff path -> anchor-only delta.
+        // Identical second frame at same dims -> reused diff path -> zero bytes.
         $same = $this->veil->composite($fg, $bg, Position::CENTER, Position::CENTER);
-        $this->assertSame("\e[1;1H", $same, 'Identical multibyte frame yields the frame-open anchor and nothing else');
+        $this->assertSame('', $same, 'Identical multibyte frame yields nothing (MM03: the empty op list encodes to zero bytes)');
 
         // Changed multibyte second frame -> non-empty delta, no errors, still UTF-8.
         $fg2 = "┌──────────┐\n│ thé ☕ │\n└──────────┘";
@@ -1296,14 +1296,14 @@ final class VeilTest extends TestCase
             'ASCII diff-path bytes must be the frame anchor plus the pre-refactor mb_substr() addressing, byte-identical',
         );
 
-        // An identical CJK frame still yields only the frame-open anchor
-        // (no spurious churn beyond the DiffEncoder's unconditional home-CUP).
+        // An identical CJK frame still yields zero bytes (MM03: the empty
+        // op list encodes to nothing — no spurious churn, no anchor).
         $same = Veil::new();
         $same->composite("日本語テスト\nコンポジット", $bg, Position::CENTER, Position::CENTER);
         $this->assertSame(
-            "\e[1;1H",
+            '',
             $same->composite("日本語テスト\nコンポジット", $bg, Position::CENTER, Position::CENTER),
-            'An unchanged multibyte frame must produce the frame-open anchor only',
+            'An unchanged multibyte frame must produce zero bytes',
         );
     }
 
@@ -1396,9 +1396,9 @@ final class VeilTest extends TestCase
 
         $delta = $v->composite('X', $bg, Position::TOP, Position::LEFT);
         $this->assertSame(
-            "\e[1;1H",
+            '',
             $delta,
-            'the original session remembers the frame: a repaint is a bare home anchor',
+            'the original session remembers the frame: a repaint ships zero bytes (MM03)',
         );
 
         $this->assertSame(

@@ -12,9 +12,9 @@ use PHPUnit\Framework\TestCase;
  * M2 (docs-fix-1023): the diff law, pinned as documented behavior. A Veil
  * remembers what it painted; same-size re-composites come back as a DIFF
  * (cursor moves + changed cells only), an unchanged re-composite comes back
- * as nothing but the frame-open home anchor (the sugar-cellbuffer DiffEncoder
- * contract frames EVERY encoded output with an unconditional \e[1;1H, so
- * "no changes" is anchor-only, never a zero-byte string), and
+ * as zero bytes (the sugar-cellbuffer DiffEncoder MM03 contract: the empty
+ * op list emits nothing; the unconditional frame-open home anchor rides
+ * NON-EMPTY streams only), and
  * withoutSession()/resetPreviousFrame() force full frames again. Demos that
  * echo() composite() twice on one veil used to print raw escape-sequence
  * garbage; the examples now run fresh veils and the README states the law.
@@ -23,7 +23,7 @@ final class CompositeDeltaLawTest extends TestCase
 {
     private const BG = "AAAA\nAAAA";
 
-    /** DiffEncoder's unconditional frame-open (sugar-cellbuffer contract). */
+    /** DiffEncoder's frame-open, carried by NON-EMPTY streams only (MM03). */
     private const HOME = "\e[1;1H";
 
     public function testUnchangedRecompositeOnTheSameSessionEmitsNothing(): void
@@ -32,9 +32,9 @@ final class CompositeDeltaLawTest extends TestCase
         $full = $veil->composite("Hi", self::BG, Position::TOP, Position::LEFT);
 
         $this->assertSame("HiAA\nAAAA", $full);
-        // Same state, same dimensions: nothing changed, only the frame-open
-        // anchor rides the wire.
-        $this->assertSame(self::HOME, $veil->composite("Hi", self::BG, Position::TOP, Position::LEFT));
+        // Same state, same dimensions: nothing changed, nothing rides the
+        // wire (MM03: the empty op list encodes to zero bytes).
+        $this->assertSame('', $veil->composite("Hi", self::BG, Position::TOP, Position::LEFT));
     }
 
     public function testSingleLineFramesCompositeNormallyNotUpstreamRawPassthrough(): void
@@ -88,7 +88,7 @@ final class CompositeDeltaLawTest extends TestCase
     {
         $veil = Veil::new();
         $full = $veil->composite("Hi", self::BG, Position::TOP, Position::LEFT);
-        $this->assertSame(self::HOME, $veil->composite("Hi", self::BG, Position::TOP, Position::LEFT));
+        $this->assertSame('', $veil->composite("Hi", self::BG, Position::TOP, Position::LEFT));
 
         $again = $veil->withoutSession()->composite("Hi", self::BG, Position::TOP, Position::LEFT);
         $this->assertSame($full, $again, 'a fresh session has no memory, so the frame comes out full and byte-identical');
@@ -98,7 +98,7 @@ final class CompositeDeltaLawTest extends TestCase
     {
         $veil = Veil::new();
         $full = $veil->composite("Hi", self::BG, Position::TOP, Position::LEFT);
-        $this->assertSame(self::HOME, $veil->composite("Hi", self::BG, Position::TOP, Position::LEFT));
+        $this->assertSame('', $veil->composite("Hi", self::BG, Position::TOP, Position::LEFT));
 
         $veil->resetPreviousFrame();
         $this->assertSame($full, $veil->composite("Hi", self::BG, Position::TOP, Position::LEFT));

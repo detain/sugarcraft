@@ -75,6 +75,17 @@ final class Veil
     private ?\Closure $bufferFactory = null;
 
     /**
+     * Lazily-built row tokenizer for the diff session's unchanged-row reuse
+     * (SO-28, sugar-overlay-006): hands RenderSession the per-row door so a
+     * frame can be assembled from the previous Buffer's cells plus one
+     * paintRow() per CHANGED row instead of a full re-tokenize. Same
+     * allocation rationale as {@see self::$bufferFactory} — one closure per
+     * instance, and it reads no instance state beyond the private method
+     * reference, so sharing it across with*() clones is byte-equivalent.
+     */
+    private ?\Closure $rowFactory = null;
+
+    /**
      * Shared default drivers for the enum spellings (sugar-overlay-077):
      * animate() resolved the kind every frame and each resolution news a
      * driver that itself news a fresh cubic bezier. The enum path carries
@@ -1400,6 +1411,10 @@ final class Veil
             $width,
             $height,
             $this->bufferFactory ??= fn (string $out, int $w, int $h): Buffer => $this->bufferFromOutput($out, $w, $h),
+            // paintRow is pure in the row string (fresh pens per row) and
+            // Cell is immutable, so the session may rebuild unchanged rows
+            // from the previous Buffer instead of re-walking their clusters.
+            $this->rowFactory ??= fn (string $line, int $w): array => $this->paintRow($line, $w),
         );
     }
 

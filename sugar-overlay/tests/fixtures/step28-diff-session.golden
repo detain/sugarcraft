@@ -1,0 +1,49 @@
+a:7:{s:4:"seq3";a:3:{i:0;s:284:"background line padding here
+background line padding here
+background line padding here
+backgroun┌────────┐ding here
+backgroun│ hello  │ding here
+backgroun└────────┘ding here
+background line padding here
+background line padding here
+last row";i:1;s:14:"[1;1H[5;13Ha";i:2;s:0:"";}s:7:"seqWide";a:3:{i:0;s:252:"background line padding here
+background line padding here
+background line padding here
+backgrou日本語テストing here
+backgrouコンポジットing here
+background line padding here
+background line padding here
+background line padding here
+last row";i:1;s:15:"[1;1H[5;19HXd";i:2;s:0:"";}s:10:"seqPartial";a:4:{i:0;s:240:"onekground line padding here
+rowkground line padding here
+treeground line padding here
+background line padding here
+background line padding here
+background line padding here
+background line padding here
+background line padding here
+last row";i:1;s:7:"[1;1H0";i:2;s:0:"";i:3;s:13:"[1;1H[2;2H0";}s:8:"seqStyle";a:3:{i:0;s:248:"[1mbold[0m plain line padding here
+second line herepadding here
+background line padding here
+background line padding here
+background line padding here
+background line padding here
+background line padding here
+background line padding here
+last row";i:1;s:37:"[1;1H[0;38;2;255;0;0mred[0m plaind";i:2;s:0:"";}s:11:"seqBackdrop";a:3:{i:0;s:456:"X[38;2;128;128;128mackground line padding here[39m
+[38;2;128;128;128mbackground line padding here[39m
+[38;2;128;128;128mbackground line padding here[39m
+[38;2;128;128;128mbackground line padding here[39m
+[38;2;128;128;128mbackground line padding here[39m
+[38;2;128;128;128mbackground line padding here[39m
+[38;2;128;128;128mbackground line padding here[39m
+[38;2;128;128;128mbackground line padding here[39m
+[38;2;128;128;128mlast row[39m";i:1;s:0:"";i:2;s:7:"[1;1HY";}s:12:"seqHyperlink";a:3:{i:0;s:273:"]8;;https://example.com\link]8;;\ taild line padding here
+background line padding here
+background line padding here
+background line padding here
+background line padding here
+background line padding here
+background line padding here
+background line padding here
+last row";i:1;s:53:"[1;1H[1;2H]8;;https://example.com\nk]8;;\ tailn";i:2;s:0:"";}s:10:"seqSession";a:3:{i:0;s:0:"";i:1;s:18:"[1;1Hsecond frame";i:2;s:0:"";}}

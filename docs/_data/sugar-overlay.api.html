@@ -77,7 +77,7 @@
 <tr><td><code>shouldEmitFull(int $width, int $height): bool</code></td><td>Returns true when there is no prior output or the dimensions differ, meaning the next composite must emit a full frame.</td></tr>
 <tr><td><code>rememberFull(string $output, int $width, int $height): void</code></td><td>Remember a full-frame output string and clear the diff buffer (used when emitting a full frame or after a resize).</td></tr>
 <tr><td><code>lastFullFrame(): ?string</code></td><td>The FULL frame behind the most recent emission, or null if nothing has been painted through this session yet.</td></tr>
-<tr><td><code>diff(string $output, int $width, int $height, callable $bufferFactory): string</code></td><td>Build diff delta between the given full output and the remembered previous output.</td></tr>
+<tr><td><code>diff(string $output, int $width, int $height, callable $bufferFactory, ?callable $rowFactory = null): string</code></td><td>Build diff delta between the given full output and the remembered previous output.</td></tr>
 <tr><td><code>reset(): void</code></td><td>Reset all session state, forcing the next composite to emit a full frame.</td></tr>
 </tbody>
 </table>
