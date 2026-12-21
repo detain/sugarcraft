@@ -16,13 +16,14 @@ namespace SugarCraft\Diff;
  *   at the price of a non-minimal delete-all/insert-all block when a large
  *   scattered edit overflows it ({@see Diff::$degraded} reports when).
  * - {@see self::Myers} runs the exact greedy Myers walk ({@see Myers}) on
- *   the trimmed middle: the output is always a shortest edit script, so the
- *   degraded fallback never fires and this algorithm never sets
- *   {@see Diff::$degraded}. It costs O((n+m)·D) time and O(D²) trace memory
- *   in the edit distance D of the trimmed middle — small and localized in
- *   practice (that is the whole point of the trim), quadratic only for
- *   pathological whole-file churn, for which the bounded default stays the
- *   cheap answer.
+ *   the trimmed middle: while the walk stays inside its frontier-cell
+ *   budget ({@see DiffOptions::$maxMyersCells}) the output is a shortest
+ *   edit script; once the budget stops the trace the run falls back to the
+ *   bounded LCS path and sets {@see Diff::$degraded} (sugar-diff-005) — the
+ *   same bound-then-degrade discipline as the table, counted on the O(D²)
+ *   trace cells instead of O(n·m) table cells. The walk costs O((n+m)·D)
+ *   time; the trace bound is what keeps pathological whole-file churn from
+ *   exhausting memory.
  *
  * Both algorithms emit minimal-length scripts on equal inputs; placement of
  * repeated content may still differ between them (each with GNU's shape
@@ -35,6 +36,6 @@ enum DiffAlgorithm
     /** Classic LCS table with the bounded delete-all/insert-all fallback. */
     case Lcs;
 
-    /** Exact Myers shortest-edit-script walk; no budget, no degraded mode. */
+    /** Exact Myers shortest-edit-script walk, bounded by {@see DiffOptions::$maxMyersCells}; a stopped walk degrades through the LCS fallback. */
     case Myers;
 }

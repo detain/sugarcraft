@@ -45,9 +45,30 @@ final class DiffOptions
      */
     public const DEFAULT_MAX_LCS_CELLS = 250_000;
 
+    /**
+     * Frontier-cell budget for the {@see DiffAlgorithm::Myers} walk — the
+     * Myers companion of {@see self::DEFAULT_MAX_LCS_CELLS}
+     * (sugar-diff-005). The walk retains one frontier cell per diagonal
+     * touched per edit step, so its trace grows with the square of the edit
+     * distance; past this many retained cells the walk stops and
+     * {@see Diff::compute()} answers the run through the bounded LCS path
+     * with {@see Diff::$degraded} set. The number is a measured sweep point:
+     * a disjoint 2000-vs-2000-line middle — the largest input the suite's
+     * correctness probes keep on the exact Myers path — completes at edit
+     * distance D = 4000 and retains (D+1)(D+2)/2 = 8,006,001 cells
+     * (measured 440 MiB peak), while a disjoint 3000-vs-3000 middle would
+     * retain 18,007,001 cells and exhausts PHP's 1 GiB limit (the
+     * sugar-diff-005 fatal). The default sits between the two: every corpus
+     * input that passes today still walks exact, and the 3000-vs-3000 class
+     * degrades instead of dying, capping the trace near 10M cells
+     * (measured ~570 MiB peak) — under the fatal threshold.
+     */
+    public const DEFAULT_MAX_MYERS_CELLS = 10_000_000;
+
     private function __construct(
         public readonly int $contextLines,
         public readonly int $maxLcsCells,
+        public readonly int $maxMyersCells,
         public readonly bool $ignoreWhitespace,
         public readonly bool $ignoreCase,
         public readonly bool $noNewlineAnnotation,
@@ -63,6 +84,7 @@ final class DiffOptions
         return new self(
             contextLines: self::DEFAULT_CONTEXT_LINES,
             maxLcsCells: self::DEFAULT_MAX_LCS_CELLS,
+            maxMyersCells: self::DEFAULT_MAX_MYERS_CELLS,
             ignoreWhitespace: false,
             ignoreCase: false,
             noNewlineAnnotation: false,
@@ -79,20 +101,46 @@ final class DiffOptions
         return $this->mutate(['contextLines' => max(0, $lines)]);
     }
 
-    /** LCS-table cell budget; negative requests clamp to 0 (always fall back). */
+    /**
+     * Cell budget for the {@see DiffAlgorithm::Lcs} table — the default
+     * engine, whose quadratic table this caps (negative requests clamp to 0:
+     * always fall back to the delete-all/insert-all block). It is NOT inert
+     * under {@see DiffAlgorithm::Myers}: since sugar-diff-005 a Myers walk
+     * stopped by {@see self::$maxMyersCells} answers through this bounded
+     * LCS path, so under Myers the knob decides the SHAPE of that fallback —
+     * the real table when the middle fits within it, the
+     * delete-all/insert-all block when it does not. The Myers walk's own
+     * frontier bound is {@see self::withMaxMyersCells()}.
+     */
     public function withMaxLcsCells(int $cells): self
     {
         return $this->mutate(['maxLcsCells' => max(0, $cells)]);
     }
 
     /**
+     * Myers frontier-cell budget (the companion of
+     * {@see self::withMaxLcsCells()}: that one bounds the LCS table, this
+     * one bounds the Myers trace). Past the budget the walk stops and the
+     * run falls back to the bounded LCS path, reported degraded
+     * (sugar-diff-005); negative requests clamp to 0 (a middle with rows on
+     * both sides always falls back).
+     */
+    public function withMaxMyersCells(int $cells): self
+    {
+        return $this->mutate(['maxMyersCells' => max(0, $cells)]);
+    }
+
+    /**
      * Which engine aligns the trimmed middle. {@see DiffAlgorithm::Lcs}
      * (the default) keeps the ported bounded-table contract, degraded block
-     * included; {@see DiffAlgorithm::Myers} always returns a shortest edit
-     * script and never sets {@see Diff::$degraded}, at the trace-memory
-     * cost documented on {@see DiffAlgorithm}. The choice changes nothing
-     * outside the middle alignment: trimming, grouping, headers, and
-     * annotation remain the shared machinery.
+     * included; {@see DiffAlgorithm::Myers} returns a shortest edit script
+     * while its frontier trace stays inside
+     * {@see self::$maxMyersCells} — once the budget stops the walk, the run
+     * falls back to the bounded LCS path and sets {@see Diff::$degraded}
+     * (sugar-diff-005), at the trace-memory cost documented on
+     * {@see DiffAlgorithm}. The choice changes nothing outside the middle
+     * alignment: trimming, grouping, headers, and annotation remain the
+     * shared machinery.
      */
     public function withAlgorithm(DiffAlgorithm $algorithm): self
     {
@@ -158,12 +206,13 @@ final class DiffOptions
         return $this->mutate(['newOffset' => max(0, $lines)]);
     }
 
-    /** @param array{contextLines?:int,maxLcsCells?:int,ignoreWhitespace?:bool,ignoreCase?:bool,noNewlineAnnotation?:bool,devNullOnEmptySide?:bool,oldOffset?:int,newOffset?:int,algorithm?:DiffAlgorithm} $changes */
+    /** @param array{contextLines?:int,maxLcsCells?:int,maxMyersCells?:int,ignoreWhitespace?:bool,ignoreCase?:bool,noNewlineAnnotation?:bool,devNullOnEmptySide?:bool,oldOffset?:int,newOffset?:int,algorithm?:DiffAlgorithm} $changes */
     private function mutate(array $changes = []): self
     {
         return new self(
             contextLines: $changes['contextLines'] ?? $this->contextLines,
             maxLcsCells: $changes['maxLcsCells'] ?? $this->maxLcsCells,
+            maxMyersCells: $changes['maxMyersCells'] ?? $this->maxMyersCells,
             ignoreWhitespace: $changes['ignoreWhitespace'] ?? $this->ignoreWhitespace,
             ignoreCase: $changes['ignoreCase'] ?? $this->ignoreCase,
             noNewlineAnnotation: $changes['noNewlineAnnotation'] ?? $this->noNewlineAnnotation,

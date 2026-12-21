@@ -22,6 +22,8 @@ final class DiffOptionsTest extends TestCase
         $this->assertSame(DiffOptions::DEFAULT_CONTEXT_LINES, $options->contextLines);
         $this->assertSame(250_000, $options->maxLcsCells);
         $this->assertSame(DiffOptions::DEFAULT_MAX_LCS_CELLS, $options->maxLcsCells);
+        $this->assertSame(10_000_000, $options->maxMyersCells);
+        $this->assertSame(DiffOptions::DEFAULT_MAX_MYERS_CELLS, $options->maxMyersCells);
         $this->assertFalse($options->ignoreWhitespace);
         $this->assertFalse($options->ignoreCase);
         $this->assertFalse($options->noNewlineAnnotation);
@@ -42,6 +44,35 @@ final class DiffOptionsTest extends TestCase
     {
         $this->assertSame(0, DiffOptions::new()->withContextLines(-5)->contextLines);
         $this->assertSame(7, DiffOptions::new()->withContextLines(7)->contextLines);
+    }
+
+    /**
+     * sugar-diff-005 Phase-5 sweep point: a disjoint n-vs-n middle retains
+     * (2n+1)(2n+2)/2 frontier cells; the default must keep the measured
+     * 2000-vs-2000 probe (8,006,001 cells, 440 MiB) on the exact Myers path
+     * and stop the measured 3000-vs-3000 fatal point (18,007,001 cells,
+     * 1 GiB exhausted) inside the budget.
+     */
+    public function testDefaultMyersBudgetSitsBetweenTheMeasuredSweepPoints(): void
+    {
+        $retained = static fn (int $n): int => ((2 * $n + 1) * (2 * $n + 2)) / 2;
+
+        $this->assertGreaterThanOrEqual(
+            $retained(2000),
+            DiffOptions::DEFAULT_MAX_MYERS_CELLS,
+            'the 2000-vs-2000 sweep point must stay correct-path',
+        );
+        $this->assertLessThan(
+            $retained(3000),
+            DiffOptions::DEFAULT_MAX_MYERS_CELLS,
+            'the 3000-vs-3000 fatal point must stop and degrade instead',
+        );
+    }
+
+    public function testMaxMyersCellsClampAtZero(): void
+    {
+        $this->assertSame(0, DiffOptions::new()->withMaxMyersCells(-1)->maxMyersCells);
+        $this->assertSame(0, DiffOptions::new()->withMaxMyersCells(0)->maxMyersCells);
     }
 
     public function testMaxLcsCellsClampAtZero(): void
@@ -75,11 +106,13 @@ final class DiffOptionsTest extends TestCase
             'withDevNullOnEmptySide' => $base->withDevNullOnEmptySide(),
             'withOldOffset' => $base->withOldOffset(2),
             'withNewOffset' => $base->withNewOffset(3),
+            'withMaxMyersCells' => $base->withMaxMyersCells(99),
         ];
 
         foreach ($cases as $name => $option) {
             $this->assertSame(3, $option->contextLines, $name);
             $this->assertSame(250_000, $option->maxLcsCells, $name);
+            $this->assertSame($name === 'withMaxMyersCells' ? 99 : 10_000_000, $option->maxMyersCells, $name);
             $this->assertSame($name === 'withIgnoreWhitespace', $option->ignoreWhitespace);
             $this->assertSame($name === 'withIgnoreCase', $option->ignoreCase);
             $this->assertSame($name === 'withNoNewlineAnnotation', $option->noNewlineAnnotation);

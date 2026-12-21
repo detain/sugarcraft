@@ -13,10 +13,14 @@ namespace SugarCraft\Diff;
  * frontier snapshot, and the backtrack over those snapshots re-walks the
  * chosen shortest path. The result is a SHORTEST edit script for every
  * input — the Equal count is the longest-common-subsequence length exactly —
- * and unlike the default {@see DiffAlgorithm::Lcs} table it needs no cell
- * budget: a large scattered edit produces a real minimal diff instead of the
- * delete-all/insert-all block (the trade is trace memory growing with the
- * square of the edit distance, D, not with the file sizes).
+ * as long as the walk stays inside its frontier-cell budget. Trace memory
+ * grows with the square of the edit distance, D, not with the file sizes, so
+ * the retained snapshots are counted and capped exactly like the default
+ * {@see DiffAlgorithm::Lcs} table caps its cells: past the budget
+ * {@see self::kinds()} stops and returns null, and {@see Diff} answers the
+ * run through the bounded LCS path, reporting it degraded (sugar-diff-005) —
+ * the same bound-then-degrade discipline as the table, counted on frontier
+ * cells instead of table cells.
  *
  * Tie-breaking copies the house bias: at equal frontier scores the step
  * comes from the diagonal that emits a DELETE first, matching the table
@@ -39,12 +43,22 @@ final class Myers
 
     /**
      * Shortest edit script over two fingerprint key lists, as packed op bytes
-     * (one byte per emitted row, equal/delete/insert order along the path).
+     * (one byte per emitted row, equal/delete/insert order along the path),
+     * or null once the walk has retained more than $maxCells frontier cells
+     * and stopped unfinished. The bound counts exactly what grows with the
+     * square of the edit distance — the per-d snapshots the backtrack
+     * retains, one cell per diagonal touched — never wall-clock time
+     * (sugar-diff-005). A one-sided middle never reaches the frontier loop
+     * (it is the linear delete-all/insert-all answer), so it can never
+     * exhaust a budget.
      *
      * @param array<int,string> $aKeys the before-side middle, 0-indexed
      * @param array<int,string> $bKeys the after-side middle, 0-indexed
+     * @param int $maxCells frontier cells the walk may retain; {@see Diff}
+     *        always passes {@see DiffOptions::$maxMyersCells}, and the
+     *        unbounded default is only the raw static's escape hatch
      */
-    public static function kinds(array $aKeys, array $bKeys): string
+    public static function kinds(array $aKeys, array $bKeys, int $maxCells = PHP_INT_MAX): ?string
     {
         $n = count($aKeys);
         $m = count($bKeys);
@@ -59,7 +73,13 @@ final class Myers
             return str_repeat(self::K_DELETE, $n);
         }
 
-        [$d, $trace] = self::frontiers($aKeys, $bKeys, $n, $m);
+        $walk = self::frontiers($aKeys, $bKeys, $n, $m, $maxCells);
+
+        if ($walk === null) {
+            return null;
+        }
+
+        [$d, $trace] = $walk;
 
         return self::backtrack($d, $n, $m, $trace);
     }
@@ -71,17 +91,26 @@ final class Myers
      * values, so no per-pass copy is needed to compute; the per-pass snapshot
      * the backtrack needs is taken from the diagonals actually touched.
      *
+     * Every diagonal written into a snapshot is one retained frontier cell;
+     * once that count passes $maxCells the walk aborts and returns null —
+     * the caller falls back to the bounded LCS path (sugar-diff-005). A walk
+     * that completes has retained at most $maxCells cells total, so a caller
+     * budget of B caps the trace at B diagonal writes: a disjoint n-vs-n
+     * middle completes at D = 2n and retains (2n+1)(2n+2)/2 cells.
+     *
      * @param array<int,string> $aKeys
      * @param array<int,string> $bKeys
-     * @return array{0:int,1:list<array<int,int>>} edit distance and per-d snapshots
+     * @return ?array{0:int,1:list<array<int,int>>} edit distance and per-d
+     *         snapshots, or null when the frontier budget was exhausted
      */
-    private static function frontiers(array $aKeys, array $bKeys, int $n, int $m): array
+    private static function frontiers(array $aKeys, array $bKeys, int $n, int $m, int $maxCells = PHP_INT_MAX): ?array
     {
         $max = $n + $m;
         $offset = $max;
         $v = array_fill(0, 2 * $max + 3, 0);
         $v[$offset + 1] = 0;
         $trace = [];
+        $cells = 0;
 
         for ($d = 0; $d <= $max; $d++) {
             $front = [];
@@ -98,6 +127,13 @@ final class Myers
                 }
                 $v[$offset + $k] = $x;
                 $front[$k] = $x;
+                if (++$cells > $maxCells) {
+                    // The trace has outgrown its budget: stop here and let
+                    // the caller answer through the bounded LCS path. The
+                    // completion test stays BELOW the check so a walk never
+                    // serves a result built on an over-budget snapshot.
+                    return null;
+                }
 
                 if ($x >= $n && $y >= $m) {
                     $trace[] = $front;

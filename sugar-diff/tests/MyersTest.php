@@ -8,6 +8,7 @@ use PHPUnit\Framework\TestCase;
 use SugarCraft\Diff\Diff;
 use SugarCraft\Diff\DiffAlgorithm;
 use SugarCraft\Diff\DiffOptions;
+use SugarCraft\Diff\Myers;
 
 /**
  * Behaviour family for {@see \SugarCraft\Diff\Myers}, selected through
@@ -102,7 +103,7 @@ final class MyersTest extends TestCase
         self::assertSame(200, $degrading->addedLines());
 
         $exact = Diff::compute($old, $new, DiffOptions::new()->withMaxLcsCells(100)->withAlgorithm(DiffAlgorithm::Myers));
-        self::assertFalse($exact->degraded, 'Myers has no budget to fall out of');
+        self::assertFalse($exact->degraded, 'the default frontier budget covers this middle');
         self::assertSame(101, $exact->removedLines());
         self::assertSame(101, $exact->addedLines());
     }
@@ -140,6 +141,91 @@ final class MyersTest extends TestCase
                 DiffOptions::new()->withIgnoreWhitespace()->withIgnoreCase()->withAlgorithm(DiffAlgorithm::Myers),
             )->unified('f'),
         );
+    }
+
+    /** @return array{0:string,1:string} the 200-row scattered replace the minimal-exactness pin walks */
+    private function scatteredPair(): array
+    {
+        $old = '';
+        $new = '';
+        for ($number = 1; $number <= 200; $number++) {
+            $oldRow = match (true) {
+                $number === 1 => 'head-1',
+                $number === 200 => 'tail-200',
+                default => "line-$number",
+            };
+            $newRow = match (true) {
+                $number === 1 => 'head-1-new',
+                $number === 200 => 'tail-200-new',
+                $number % 2 === 0 => "spaced-$number",
+                default => "line-$number",
+            };
+            $old .= $oldRow . "\n";
+            $new .= $newRow . "\n";
+        }
+
+        return [$old, $new];
+    }
+
+    public function test_frontier_budget_exhaustion_falls_back_to_the_bounded_lcs_path(): void
+    {
+        // sugar-diff-005: the 200-row middle has D = 202, so a completed
+        // walk retains (203*204)/2 = 20,706 frontier cells — far past the
+        // 500 pinned here. The walk stops, the run degrades, and the answer
+        // comes from the bounded LCS path: within the default table budget
+        // that path is exact, so the patch itself stays minimal.
+        [$old, $new] = $this->scatteredPair();
+
+        $stopped = Diff::compute($old, $new, self::myers()->withMaxMyersCells(500));
+
+        self::assertTrue($stopped->degraded, 'the stopped walk reports the fallback');
+        self::assertSame(101, $stopped->removedLines(), 'the bounded LCS fallback still answers minimally');
+        self::assertSame(101, $stopped->addedLines());
+        self::assertSame(
+            Diff::compute($old, $new)->unified('f'),
+            $stopped->unified('f'),
+            'the fallback is byte-identical to the default engine on the same middle',
+        );
+    }
+
+    public function test_max_lcs_cells_chooses_the_fallback_shape_under_a_stopped_myers_walk(): void
+    {
+        // sugar-diff-031, made observable: once the frontier budget stops
+        // the walk, maxLcsCells decides the shape of the fallback — the
+        // table (minimal 101/101, above) or the delete-all/insert-all block
+        // (here). The knob is live under Myers, no longer inert.
+        [$old, $new] = $this->scatteredPair();
+
+        $blocked = Diff::compute(
+            $old,
+            $new,
+            self::myers()->withMaxMyersCells(500)->withMaxLcsCells(100),
+        );
+
+        self::assertTrue($blocked->degraded);
+        self::assertSame(200, $blocked->removedLines(), 'the over-budget fallback deletes the whole middle');
+        self::assertSame(200, $blocked->addedLines());
+    }
+
+    public function test_kinds_stops_and_returns_null_once_the_frontier_budget_is_exhausted(): void
+    {
+        // Class-level pin for the bound itself (mutation target: neuter the
+        // budget check and the null never comes back). A disjoint 60-vs-60
+        // key middle completes at D = 120 and retains (121*122)/2 = 7,381
+        // frontier cells: a budget below that stops the walk, a budget
+        // above it must serve the very bytes the unbounded walk produced —
+        // the bound gates retention, never the path.
+        $aKeys = array_values(array_map(static fn (int $i): string => "a{$i}", range(1, 60)));
+        $bKeys = array_values(array_map(static fn (int $i): string => "b{$i}", range(1, 60)));
+
+        self::assertNull(Myers::kinds($aKeys, $bKeys, 1_000), 'the walk stops inside its budget');
+
+        $bounded = Myers::kinds($aKeys, $bKeys, 20_000);
+        $unbounded = Myers::kinds($aKeys, $bKeys);
+
+        self::assertNotNull($bounded, 'a budget above the retained footprint completes the walk');
+        self::assertNotNull($unbounded);
+        self::assertSame($unbounded, $bounded, 'the budget must not bend the path');
     }
 
     public function test_the_terminator_mismatch_pair_renders_under_myers_exactly_as_under_the_table(): void

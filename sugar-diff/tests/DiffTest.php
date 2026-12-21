@@ -8,6 +8,7 @@ use InvalidArgumentException;
 use PHPUnit\Framework\TestCase;
 use ReflectionProperty;
 use SugarCraft\Diff\Diff;
+use SugarCraft\Diff\DiffAlgorithm;
 use SugarCraft\Diff\DiffOptions;
 use SugarCraft\Diff\LineKind;
 
@@ -660,6 +661,40 @@ final class DiffTest extends TestCase
         $this->assertSame(750, $fresh->addedLines());
         $this->assertSame(1500, $fresh->beforeCount, 'same inputs, no manual re-plumbing');
         $this->assertSame(1500, $fresh->afterCount);
+    }
+
+    /**
+     * sugar-diff-005: the Myers arm's degraded flag carries the same offer.
+     * The 1499x1499 middle (suffix 1 line) has D = 1500, so a completed
+     * walk retains (1501*1502)/2 = 1,127,251 frontier cells — the 5,000
+     * budget stops it, and because the middle also overflows the table
+     * budget, the block answers degraded. A widened frontier budget
+     * re-walks exact through the recomputed() door.
+     */
+    public function testRecomputedRerunsAStoppedMyersWalkUnderAWidenedFrontierBudget(): void
+    {
+        $before = [];
+        $after = [];
+        for ($i = 1; $i <= 1500; $i++) {
+            $before[] = "k{$i}";
+            $after[] = ($i % 2 === 1 ? "R{$i}" : "k{$i}");
+        }
+        $stopped = Diff::compute(
+            implode("\n", $before) . "\n",
+            implode("\n", $after) . "\n",
+            DiffOptions::new()->withAlgorithm(DiffAlgorithm::Myers)->withMaxMyersCells(5_000),
+        );
+
+        $this->assertTrue($stopped->degraded, 'the frontier budget stopped the walk');
+        $this->assertSame(1499, $stopped->removedLines(), 'the over-budget fallback deletes the whole middle');
+
+        $fresh = $stopped->recomputed(
+            DiffOptions::new()->withAlgorithm(DiffAlgorithm::Myers)->withMaxMyersCells(1_200_000),
+        );
+
+        $this->assertFalse($fresh->degraded, 'a budget above the retained trace walks exact again');
+        $this->assertSame(750, $fresh->removedLines(), 'the minimal script removes only the changed lines');
+        $this->assertSame(750, $fresh->addedLines());
     }
 
     /** @return array{0:string,1:string} */

@@ -13,15 +13,17 @@ use SugarCraft\Diff\Writer\UnifiedFormat;
  * `diff -u`/`git diff --no-color`-compatible engine: common-prefix/suffix
  * trimming followed by a classic O(n*m) LCS of whatever is left in the
  * middle — or, with {@see DiffOptions::withAlgorithm(DiffAlgorithm::Myers)},
- * the exact Myers walk, which is budget-free and never degrades
- * ({@see Myers}) — grouped into context hunks with `diff -u`'s hunk-joining
- * rule
+ * the exact Myers walk, bounded by its own frontier-cell budget
+ * ({@see DiffOptions::$maxMyersCells}) and falling back to the bounded LCS
+ * path when that budget stops it ({@see Myers}) — grouped into context hunks
+ * with `diff -u`'s hunk-joining rule
  * (two changed regions merge whenever their context windows touch, i.e. they
  * are separated by no more than `2 * contextLines + 1` op positions). The
  * cell budget of the LCS table is capped ({@see DiffOptions::$maxLcsCells})
+ * and the Myers trace in frontier cells ({@see DiffOptions::$maxMyersCells}),
  * so a pathological scattered edit degrades to a valid — if non-minimal —
- * delete-all/insert-all block instead of hanging; {@see self::degraded}
- * reports when that fired. In practice, with the default budget an ordinary
+ * answer served by the bounded path instead of exhausting memory;
+ * {@see self::degraded} reports when either bound fired. In practice, with the default budget an ordinary
  * few-hundred-line file whose edits sit far apart can still degrade, and the
  * caller — not the engine — decides whether to re-run with a bigger
  * {@see DiffOptions::withMaxLcsCells()}; {@see self::recomputed()} runs that
@@ -182,8 +184,10 @@ final class Diff
      * Re-run the engine over the SAME inputs under different options — the
      * offer behind {@see self::$degraded}: when the LCS cell budget fell
      * back to the delete-all/insert-all block, a widened
-     * {@see DiffOptions::withMaxLcsCells()} re-computes through this helper
-     * with no input re-plumbing. The fresh run carries its own `degraded`
+     * {@see DiffOptions::withMaxLcsCells()} — or, for a Myers walk stopped
+     * on its frontier budget, a widened
+     * {@see DiffOptions::withMaxMyersCells()} — re-computes through this
+     * helper with no input re-plumbing. The fresh run carries its own `degraded`
      * fact (false once the budget suffices); null re-runs under the options
      * already in force.
      */
@@ -428,8 +432,10 @@ final class Diff
      * number-and-annotate pass. Returns the packed op-byte sequence (text is
      * never carried through the ops — numbering and hunk grouping happen in
      * {@see self::assemble()}, and the lazy rows come from the raw sides)
-     * plus whether the middle was too large for the LCS table and took the
-     * delete-all/insert-all fallback.
+     * plus whether a bound fired: the middle too large for the LCS table
+     * (delete-all/insert-all fallback), or — under the Myers algorithm —
+     * the walk stopped on its frontier budget and fell back to the bounded
+     * LCS path (sugar-diff-005).
      *
      * @param list<string> $old
      * @param list<string> $new
@@ -475,23 +481,37 @@ final class Diff
         // Only a MIDDLE with rows on both sides is quadratic work; with one
         // side empty the table is linear, there is nothing to fall back to,
         // and a zero budget must not label untouched input "degraded". The
-        // Myers engine ({@see Myers}) is budget-free, so it never degrades.
-        $degraded = $options->algorithm === DiffAlgorithm::Lcs
-            && $oldMid !== []
+        // Myers engine carries its own frontier-cell bound ({@see Myers},
+        // sugar-diff-005): a walk the budget stops falls through to the same
+        // bounded LCS path below and reports the run degraded.
+        $overLcsBudget = $oldMid !== []
             && $newMid !== []
             && (count($oldMid) + 1) * (count($newMid) + 1) > $options->maxLcsCells;
 
-        // Pathological case (a scattered replace across a huge file): skip the
-        // O(n*m) table and emit a correct, if non-minimal, delete-all/insert-all
-        // block for the middle. The bound is the table lcsKinds actually
-        // allocates — (n+1)*(m+1) cells, the padding row and column included —
-        // not n*m. The opt-in Myers path instead walks the edit graph exactly:
-        // minimal for every middle, and the degraded shape above never fires
-        // there (sugar-diff-036).
+        $middle = null;
+        $degraded = false;
+
         if ($options->algorithm === DiffAlgorithm::Myers) {
-            $middle = Myers::kinds(self::fingerprints($oldMid, $options), self::fingerprints($newMid, $options));
-        } else {
-            $middle = $degraded
+            $middle = Myers::kinds(
+                self::fingerprints($oldMid, $options),
+                self::fingerprints($newMid, $options),
+                $options->maxMyersCells,
+            );
+            $degraded = $middle === null;
+        }
+
+        if ($middle === null) {
+            // Pathological case (a scattered replace across a huge file, or
+            // the walk the Myers budget just stopped): when the middle also
+            // overflows the LCS table's budget, skip the O(n*m) table and
+            // emit a correct, if non-minimal, delete-all/insert-all block
+            // for the middle. The bound is the table lcsKinds actually
+            // allocates — (n+1)*(m+1) cells, the padding row and column
+            // included — not n*m. Within it the table answers exactly, so a
+            // stopped Myers walk still gets a minimal script — from the
+            // fallback engine, which is what `degraded` records.
+            $degraded = $degraded || $overLcsBudget;
+            $middle = $overLcsBudget
                 ? str_repeat(self::K_DELETE, count($oldMid)) . str_repeat(self::K_INSERT, count($newMid))
                 : self::lcsKinds($oldMid, $newMid, $options);
         }
