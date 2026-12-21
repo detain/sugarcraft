@@ -316,7 +316,7 @@ private static function sliceChars(string $s, int $start, ?int $length = null): 
 | # | Feature | Description | Effort | Source |
 |---|---------|-------------|--------|--------|
 | 10 | **Syntax Highlighting** | Pluggable `Highlighter` interface | 3 days | reedline, prompt_toolkit — **beyond-promptkit**: the named antecedent ships no highlighter (verified 2026-12-21); kept as an explicit roadmap note, not parity debt |
-| 11 | **Async Completions** | Debounced async completion provider | 2 days | Inquirer.js |
+| 11 | **Async Completions** | Debounced async completion provider | 2 days | Inquirer.js — **open** (verified 2026-12-21): completion matching here is prefix-only and `withCompleter()` is a synchronous lazy source invoked once per Tab — no debounce, no async provider. Fuzzy completion (Phase 3 item 4) is likewise unshipped: no sugar-fuzzy dependency in the package |
 | 12 | **Multiple History Sources** | Cycle through history banks | 2 days | reeflective/readline |
 | 13 | **History Timestamps** | Store/display when commands ran | 1 day | reedline, bash |
 
@@ -324,7 +324,7 @@ private static function sliceChars(string $s, int $start, ?int $length = null): 
 
 ## 5. Implementation Roadmap
 
-**Status (2026-12-21):** Phases 1–3 shipped in full (anchors in the *What's Missing* flips above). Phase 4 shipped undo/redo and incremental search; syntax highlighting (beyond-promptkit, rec 10) and multiple history banks / history timestamps (recs 12–13) remain open.
+**Status (2026-12-21):** Phases 1–2 shipped in full, and Phase 3 shipped auto-suggest from history (fish-style, rendered as the dim ghost-text tail) plus the lazy `withCompleter()` source — a synchronous callable invoked once per Tab, not a debounced provider (anchors in the *What's Missing* flips above). Phase 4 shipped undo/redo and incremental search. Still open: fuzzy completion (Phase 3 item 4) and the debounced async completion provider (Phase 3 item 3, rec 11), alongside syntax highlighting (beyond-promptkit, rec 10) and multiple history banks / history timestamps (recs 12–13).
 
 ### Phase 1: History Foundation (Week 1)
 
