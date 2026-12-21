@@ -21,6 +21,14 @@ use SugarCraft\Style\Style;
  * Renders a {@see KeyMap} as either a short, single-line summary or a
  * multi-column full-help block.
  *
+ * Legacy aliases (deprecated, purged at 2.0; rostered in
+ * `SugarCraft\Widgets\Tests\DeprecationRosterTest`, sugar-widgets-030):
+ * `getStyles()` -> readonly `styles`, `getWidth()` -> readonly `maxWidth`,
+ * `showAll()` -> `withShowAll()`, `width()` -> `withWidth()`,
+ * `styles()` -> `withStyles()`, `separator()` -> `withSeparator()`,
+ * `ellipsis()` -> `withEllipsis()`, `fullSeparator()` -> `withFullSeparator()`,
+ * `update()` -> `updateWithBinding()`.
+ *
  * Not to be confused with {@see \SugarCraft\Widgets\Key\Help} — the tiny
  * key/desc label pair carried by each {@see Binding}. Files importing
  * both must alias one: `use SugarCraft\Widgets\Key\Help as HelpLabel;`.

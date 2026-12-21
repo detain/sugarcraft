@@ -16,6 +16,13 @@ use SugarCraft\Widgets\Lang;
  * `$keys` to {@see KeyMsg::string()} by hand: the two construction paths
  * match differently.
  *
+ * Legacy aliases (deprecated, purged at 2.0; rostered in
+ * `SugarCraft\Widgets\Tests\DeprecationRosterTest`, sugar-widgets-030):
+ * direct `new Binding(...)` -> `Binding::new(...)`,
+ * `Binding::withDisabled()` -> `Binding::new($keys, $help, disabled: true)`,
+ * `setKeys()` -> `withKeys()`, `setHelp()` -> `withHelp()`,
+ * `setEnabled()` -> `withEnabled()`.
+ *
  * A binding from {@see new()} matches when a key string equals
  * {@see KeyMsg::string()}. A binding from {@see chords()} — the kind
  * {@see KeyView::binding()} hands out — holds sugar-core KeyBindings
