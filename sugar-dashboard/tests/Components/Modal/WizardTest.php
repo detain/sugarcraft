@@ -8,7 +8,9 @@ use SugarCraft\Dashboard\Components\Modal\Wizard;
 use SugarCraft\Dashboard\Components\Modal\WizardStep;
 use SugarCraft\Dashboard\Foundation\Item;
 use SugarCraft\Dashboard\Foundation\Sizer;
+use SugarCraft\Core\Util\Ansi;
 use SugarCraft\Core\Util\Color;
+use SugarCraft\Core\Util\Width;
 use PHPUnit\Framework\TestCase;
 
 final class WizardTest extends TestCase
@@ -63,12 +65,16 @@ final class WizardTest extends TestCase
     // Basic rendering
     // ═══════════════════════════════════════════════════════════════
 
-    public function testEmptyWizardRendersEmpty(): void
+    public function testEmptyWizardRendersVisibleState(): void
     {
         $wizard = Wizard::fromSteps([]);
         $rendered = $wizard->render();
 
-        $this->assertSame('', $rendered);
+        // sugar-dashboard-257: an empty wizard used to paint '' (invisible,
+        // indistinguishable from a render failure); it now shows an empty
+        // state so the host frame says there are no steps.
+        $this->assertNotSame('', $rendered);
+        $this->assertStringContainsString('No steps', $rendered);
     }
 
     public function testRenderWithSingleStep(): void
@@ -345,8 +351,9 @@ final class WizardTest extends TestCase
         $wizard = Wizard::fromSteps([]);
         [$w, $h] = $wizard->innerSize();
 
-        $this->assertSame(0, $w);
-        $this->assertSame(0, $h);
+        // The visible empty state is one row at the allocation width.
+        $this->assertSame(80, $w);
+        $this->assertSame(1, $h);
     }
 
     public function testGetInnerSizeBasicWizard(): void
@@ -429,5 +436,120 @@ final class WizardTest extends TestCase
         $rendered = $wizard->render();
 
         $this->assertNotSame('', $rendered);
+    }
+
+    // ═══════════════════════════════════════════════════════════════
+    // S40 (sugar-dashboard-033 / -257): allocation, correspondence, ctor range
+    // ═══════════════════════════════════════════════════════════════
+
+    public function testLabelsRowStaysWithinAllocation(): void
+    {
+        // The 3×80 probe: at 80 cells of allocation no rendered row may
+        // exceed 80 cells (the old labels row reached ~94).
+        $wizard = Wizard::fromSteps(['Step 1', 'Step 2', 'Step 3'])->setSize(80, 5);
+        foreach (explode("\n", $wizard->render()) as $line) {
+            $this->assertLessThanOrEqual(80, Width::string($line), 'row overran allocation: ' . Ansi::strip($line));
+        }
+    }
+
+    public function testNoRowOverrunsAllocationAcrossWidths(): void
+    {
+        foreach ([[40, 3], [80, 3], [80, 10], [100, 5], [60, 2]] as [$maxWidth, $count]) {
+            $titles = [];
+            for ($i = 0; $i < $count; $i++) {
+                $titles[] = "Step $i";
+            }
+            $wizard = Wizard::fromSteps($titles)->setSize($maxWidth, 5);
+            foreach (explode("\n", $wizard->render()) as $line) {
+                $this->assertLessThanOrEqual(
+                    $maxWidth,
+                    Width::string($line),
+                    sprintf('%dx%d row overran allocation', $maxWidth, $count)
+                );
+            }
+        }
+    }
+
+    public function testLabelsAlignUnderTheirDots(): void
+    {
+        $wizard = Wizard::fromSteps(['Alpha', 'Beta', 'Gamma'])->setSize(80, 5);
+        [$progress, $labels] = array_map(
+            static fn (string $l): string => Ansi::strip($l),
+            array_slice(explode("\n", $wizard->render()), 0, 2)
+        );
+
+        // slot pitch = intdiv(80, 3) = 26 cells; each label starts on its
+        // step's dot column, and the dot sits at the same column.
+        $this->assertSame(0, mb_strpos($labels, 'Alpha'));
+        $this->assertSame(26, mb_strpos($labels, 'Beta'));
+        $this->assertSame(52, mb_strpos($labels, 'Gamma'));
+
+        $this->assertSame("\u{25CF}", mb_substr($progress, 0, 1)); // ● current
+        $this->assertSame("\u{25CB}", mb_substr($progress, 26, 1)); // ○ upcoming
+        $this->assertSame("\u{25CB}", mb_substr($progress, 52, 1)); // ○ upcoming
+    }
+
+    public function testCurrentStepOutOfRangeThrowsAtConstruction(): void
+    {
+        $this->expectException(\InvalidArgumentException::class);
+        $this->expectExceptionMessage('out of range');
+        new Wizard([WizardStep::new('A'), WizardStep::new('B')], currentStep: 5);
+    }
+
+    public function testNegativeCurrentStepThrowsAtConstruction(): void
+    {
+        $this->expectException(\InvalidArgumentException::class);
+        new Wizard([WizardStep::new('A')], currentStep: -1);
+    }
+
+    public function testCurrentStepOutOfRangeWithNoStepsThrowsAtConstruction(): void
+    {
+        $this->expectException(\InvalidArgumentException::class);
+        new Wizard([], currentStep: 3);
+    }
+
+    public function testWithCurrentStepStillClampsRatherThanThrowing(): void
+    {
+        $wizard = Wizard::fromSteps(['A', 'B'])->withCurrentStep(10);
+        $this->assertStringContainsString("\u{2713}", $wizard->render()); // clamped to last
+    }
+
+    public function testDescriptionTruncatesByCellsNotCodepoints(): void
+    {
+        // A wide-glyph description must be clipped to its slot in CELLS; the
+        // old mb_substr codepoint cut let the row overrun.
+        $wizard = (new Wizard([
+            WizardStep::new('A', 'x'),
+            WizardStep::new('B', 'y'),
+            WizardStep::new('C', '日本語の説明文が長く続くケース'),
+        ], currentStep: 2))->setSize(20, 5);
+        foreach (explode("\n", $wizard->render()) as $line) {
+            $this->assertLessThanOrEqual(20, Width::string($line), Ansi::strip($line));
+        }
+    }
+
+    public function testNarrowDescriptionSlotNeverTrimsTheWrongEnd(): void
+    {
+        // avail < marker width: the old code did mb_substr($d, 0, $avail - 3)
+        // with a negative length, which drops from the TAIL. Now it is a head
+        // clip that keeps the front of the text and ends in the marker.
+        $wizard = new Wizard([
+            WizardStep::new('A', 'abcdef'),
+            WizardStep::new('B', 'ghijkl'),
+            WizardStep::new('C', 'mnopqr'),
+        ], currentStep: 2);
+        $lines = explode("\n", $wizard->setSize(6, 3)->render());
+        $lastDesc = Ansi::strip(end($lines));
+        $this->assertLessThanOrEqual(6, Width::string($lastDesc));
+        $this->assertStringContainsString('m', $lastDesc); // head kept
+        $this->assertStringNotContainsString('r', $lastDesc); // tail dropped, not kept
+    }
+
+    public function testEmptyTitleFallsBackToStepNumber(): void
+    {
+        $wizard = new Wizard([WizardStep::new(''), WizardStep::new('Two')]);
+        $labels = Ansi::strip(explode("\n", $wizard->render())[1]);
+        $this->assertStringContainsString('1', $labels);
+        $this->assertStringContainsString('Two', $labels);
     }
 }

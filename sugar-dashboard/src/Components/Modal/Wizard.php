@@ -34,7 +34,11 @@ final class Wizard implements \SugarCraft\Charts\Plot\Foundation\SizedItem
     /**
      * @param list<WizardStep> $steps Validated at this boundary: a mixed
      *     array used to sail through and fatal at first render when the
-     *     label loop touched `$step->title` on a plain string.
+     *     label loop touched `$step->title` on a plain string. `$currentStep`
+     *     is range-checked here too: `withCurrentStep()` clamps, but the raw
+     *     constructor used to accept an out-of-range index and paint every
+     *     step as completed with no current step, so the current-step
+     *     correspondence silently lied.
      */
     public function __construct(
         array $steps = [],
@@ -59,6 +63,18 @@ final class Wizard implements \SugarCraft\Charts\Plot\Foundation\SizedItem
         }
 
         $this->steps = array_values($steps);
+
+        $stepCount = count($this->steps);
+        $inRange = $stepCount === 0
+            ? $currentStep === 0
+            : $currentStep >= 0 && $currentStep < $stepCount;
+        if (!$inRange) {
+            throw new \InvalidArgumentException(sprintf(
+                'wizard currentStep %d is out of range for %d step(s)',
+                $currentStep,
+                $stepCount,
+            ));
+        }
     }
 
     /**
@@ -102,11 +118,15 @@ final class Wizard implements \SugarCraft\Charts\Plot\Foundation\SizedItem
      */
     public function render(): string
     {
+        $maxWidth = $this->width ?? 80;
+
         if ($this->steps === []) {
-            return '';
+            // An empty wizard used to paint '' — indistinguishable from a
+            // component that failed to render at all. Emit a visible empty
+            // state so the host frame shows there are no steps.
+            return Width::padCenter('  No steps defined  ', $maxWidth);
         }
 
-        $maxWidth = $this->width ?? 80;
         $lines = [];
 
         // Render the progress indicator line
@@ -196,71 +216,75 @@ final class Wizard implements \SugarCraft\Charts\Plot\Foundation\SizedItem
     }
 
     /**
-     * Calculate connector length for the given width budget.
+     * Calculate the connector length shared by every gap.
      *
-     * The distribution is even: every connector gets the same share of the
-     * space left after the one-cell indicators, floored at 1. (The old
-     * signature carried a $stepIndex parameter and promised extra space to
-     * earlier connectors - neither was ever real: the returned length never
-     * consulted the index.)
+     * Each step owns one of `$stepCount` equal slots of the allocation
+     * (`intdiv($maxWidth, $stepCount)` cells); the connector fills whatever
+     * is left of a slot after the one-cell indicator, floored at 0 so the
+     * progress row can never exceed the allocation. The labels and
+     * description rows place their content on the same slot pitch
+     * (`1 + connector`), so the three lines stay aligned under one another.
      */
     private function calculateConnectorLength(int $maxWidth, int $stepCount): int
     {
-        $availableForConnectors = $maxWidth - $stepCount; // Each indicator is 1 char
-        $connectorCount = $stepCount - 1;
-
-        if ($connectorCount <= 0 || $availableForConnectors <= 0) {
-            return max(0, $availableForConnectors);
+        if ($stepCount <= 0) {
+            return 0;
         }
 
-        return max(1, (int) floor($availableForConnectors / $connectorCount));
+        return max(0, intdiv($maxWidth, $stepCount) - 1);
     }
 
     /**
      * Render the labels line with step numbers/titles.
+     *
+     * Each label is placed on its step's dot column (`index × pitch`) and
+     * clipped by display CELLS to the space before the next dot (or the
+     * right margin for the last step), so the labels row tracks the progress
+     * row instead of overrunning the allocation. The old formula padded by
+     * the byte length of the step *number* and truncated every title to a
+     * hardcoded 10 cells, which mis-aligned the labels and pushed the row
+     * past `$maxWidth` (~94 cells at 3×80).
      */
     private function renderLabelsLine(int $maxWidth): string
     {
         $stepCount = count($this->steps);
+        $pitch = 1 + $this->calculateConnectorLength($maxWidth, $stepCount);
         $result = '';
 
         for ($i = 0; $i < $stepCount; $i++) {
             $step = $this->steps[$i];
             $isCurrent = $i === $this->currentStep;
             $isUpcoming = $i > $this->currentStep;
+            $isLast = $i === $stepCount - 1;
 
-            // Build label (step number or title)
-            $label = (string) ($i + 1);
-            if ($step->title !== '') {
-                // Truncate title if needed
-                $label = $this->truncateCenter($step->title, 10);
-            }
+            // Build label (title, or the step number when there is none),
+            // clipped to the slot before the next dot.
+            $labelText = $step->title !== '' ? $step->title : (string) ($i + 1);
+            $slotWidth = $isLast
+                ? max(1, $maxWidth - $i * $pitch)
+                : $pitch;
+            $label = Width::truncateMiddle($labelText, $slotWidth, Width::ELLIPSIS);
 
             // Apply color
-            if ($isCurrent) {
-                if ($this->currentColor !== null) {
-                    $result .= $this->currentColor->toFg(ColorMode::profile());
-                }
-            } elseif ($isUpcoming) {
-                if ($this->upcomingColor !== null) {
-                    $result .= $this->upcomingColor->toFg(ColorMode::profile());
-                }
+            $colored = false;
+            if ($isCurrent && $this->currentColor !== null) {
+                $result .= $this->currentColor->toFg(ColorMode::profile());
+                $colored = true;
+            } elseif ($isUpcoming && $this->upcomingColor !== null) {
+                $result .= $this->upcomingColor->toFg(ColorMode::profile());
+                $colored = true;
             }
 
             $result .= $label;
 
-            // Reset color
-            if ($isCurrent && $this->currentColor !== null) {
-                $result .= Ansi::reset();
-            } elseif ($isUpcoming && $this->upcomingColor !== null) {
+            if ($colored) {
                 $result .= Ansi::reset();
             }
 
-            // Add spacing for next step
-            if ($i < $stepCount - 1) {
-                $connectorLen = $this->calculateConnectorLength($maxWidth, $stepCount);
-                $spacing = max(1, $connectorLen - strlen((string)($i + 1)) + 1);
-                $result .= str_repeat(' ', $spacing);
+            // Pad to the next dot column so labels stay aligned under the
+            // progress indicators.
+            if (!$isLast) {
+                $result .= str_repeat(' ', max(0, $pitch - Width::string($label)));
             }
         }
 
@@ -268,61 +292,37 @@ final class Wizard implements \SugarCraft\Charts\Plot\Foundation\SizedItem
     }
 
     /**
-     * Render a description line for a step.
+     * Render a description line for a step, aligned under its dot.
+     *
+     * The offset is the step's dot column (`stepIndex × pitch`); the text is
+     * clipped by display CELLS to the space from that column to the right
+     * margin. The old code measured cells but cut with `mb_substr`
+     * codepoints and subtracted 3 unconditionally, so a wide-glyph
+     * description could overrun and a slot narrower than the marker trimmed
+     * the WRONG end (a negative `mb_substr` length drops from the tail).
      */
     private function renderDescriptionLine(string $description, int $stepIndex, int $maxWidth): string
     {
         $stepCount = count($this->steps);
+        $pitch = 1 + $this->calculateConnectorLength($maxWidth, $stepCount);
+        $offset = $stepIndex * $pitch;
+        $available = max(0, $maxWidth - $offset);
+
+        // Cell-aware clip; truncateEllipsis guards a non-positive budget, so
+        // a slot narrower than the marker yields a head clip, never a
+        // negative-length tail trim.
+        $clipped = Width::truncateEllipsis($description, $available, Width::ELLIPSIS);
+
+        $result = str_repeat(' ', $offset) . $clipped;
+
         $isCurrent = $stepIndex === $this->currentStep;
         $isUpcoming = $stepIndex > $this->currentStep;
-
-        // Calculate offset to align description under its step
-        $offset = 0;
-        for ($i = 0; $i < $stepIndex; $i++) {
-            $stepLen = 1; // step number
-            $connectorLen = $this->calculateConnectorLength($maxWidth, $stepCount);
-            $offset += $stepLen + $connectorLen;
+        $color = $isCurrent ? $this->currentColor : ($isUpcoming ? $this->upcomingColor : null);
+        if ($color !== null) {
+            $result = $color->toFg(ColorMode::profile()) . $result . Ansi::reset();
         }
 
-        // Build result with leading spaces
-        $result = str_repeat(' ', $offset);
-
-        // Apply color if current or upcoming
-        if ($isCurrent && $this->currentColor !== null) {
-            $result = $this->currentColor->toFg(ColorMode::profile()) . $result;
-            $description .= Ansi::reset();
-        } elseif ($isUpcoming && $this->upcomingColor !== null) {
-            $result = $this->upcomingColor->toFg(ColorMode::profile()) . $result;
-            $description .= Ansi::reset();
-        }
-
-        // Truncate description if needed
-        $availableWidth = $maxWidth - $offset;
-        if (Width::string($description) > $availableWidth) {
-            $description = mb_substr($description, 0, $availableWidth - 3, 'UTF-8') . '...';
-        }
-
-        return $result . $description;
-    }
-
-    /**
-     * Truncate a string from the center, keeping both ends.
-     */
-    private function truncateCenter(string $text, int $maxLength): string
-    {
-        if ($maxLength <= 0) {
-            return '';
-        }
-
-        $length = mb_strlen($text, 'UTF-8');
-        if ($length <= $maxLength) {
-            return $text;
-        }
-
-        $half = (int) floor(($maxLength - 3) / 2);
-        $rest = $maxLength - 3 - $half;
-
-        return mb_substr($text, 0, $half, 'UTF-8') . '...' . mb_substr($text, -$rest, $rest, 'UTF-8');
+        return $result;
     }
 
     /**
@@ -332,11 +332,12 @@ final class Wizard implements \SugarCraft\Charts\Plot\Foundation\SizedItem
      */
     public function innerSize(): array
     {
-        if ($this->steps === []) {
-            return [0, 0];
-        }
-
         $maxWidth = $this->width ?? 80;
+
+        if ($this->steps === []) {
+            // Match render()'s visible empty state: one row at the allocation.
+            return [$maxWidth, 1];
+        }
 
         // Height = progress line + labels + any descriptions
         $height = 2; // Always have progress and labels
