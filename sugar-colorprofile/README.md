@@ -55,19 +55,28 @@ phase-2 answer instead of failing. The package's direct dependencies are
 back the `AsyncProbe` infocmp child.
 
 **Supported targets: POSIX terminals.** The phase-2 `infocmp` consult is
-POSIX-only by design — it queries the compiled terminfo database. The env
-ladder's Windows/macOS legs (`WT_SESSION`, the iTerm/Apple_Terminal hints)
-are untested by this repository's CI, whose ladder legs run on Linux only;
-on Windows the library answers from the env ladder alone: upstream's native
-console-API leg (`windowsColorProfile()`, a GetConsoleMode-family probe behind
-its own Windows 10 1511+ build gate) has no counterpart here, and that parity
-gap is tracked with a dated disposition in `CALIBER_LEARNINGS.md`
-(`[parity:windows-winapi]`, 2026-12-17). Case matters more
-there than anywhere else: env keys are matched **case-exactly**, while the
-Windows environment block is case-insensitive at the OS layer — an unusual
-spelling such as `No_Color` can exist in the shell's view and still miss
-detection, because the library deliberately does not alias-match env keys
-(`Env::resolve`).
+POSIX by design — it queries the compiled terminfo database — and on Windows
+whether it runs at all splits by the PHP build, not the OS label. A native
+Windows PHP (cmd, PowerShell) does not resolve the absolute POSIX-path
+roster `InfocmpBinary::path()` sniffs, so phase 2 spawns zero children and
+the library answers from the env ladder alone: upstream's native console-API
+leg (`windowsColorProfile()`, a GetConsoleMode-family probe behind its own
+Windows 10 1511+ build gate) has no counterpart here, and that parity gap is
+tracked with a dated disposition in `CALIBER_LEARNINGS.md`
+(`[parity:windows-winapi]`, 2026-12-17). An MSYS2/Cygwin PHP — Git for
+Windows' sh, the MSYS2 tree — whose `/usr/bin` does resolve DOES run phase
+2: the rostered `/usr/bin/infocmp` passes the gate and the child rides the
+same bounded sync door (`InfocmpBinary::runBounded()`) as on any POSIX host
+— 5 s deadline, 8 KiB keep-a-prefix cap, one child per `TERM` — with the
+drain taking the `WindowsPipes` fstat-driven arm because PHP's non-blocking
+machinery does not apply to its Windows pipes. The env ladder's
+Windows/macOS legs (`WT_SESSION`, the iTerm/Apple_Terminal hints) are
+untested by this repository's CI, whose ladder legs run on Linux only. Case
+matters more there than anywhere else: env keys are matched
+**case-exactly**, while the Windows environment block is case-insensitive at
+the OS layer — an unusual spelling such as `No_Color` can exist in the
+shell's view and still miss detection, because the library deliberately does
+not alias-match env keys (`Env::resolve`).
 
 ## Quickstart
 
