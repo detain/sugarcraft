@@ -74,4 +74,11 @@ return [
     'legend.more' => '+{n} další',
     'legend.width_positive' => 'šířka legendy musí být >= 1, zadáno {given}',
     'legend.strict_color' => 'barva legendy "{color}" není známý název barvy ani hex hodnota (strictColors zapnuto)',
+
+    // Plot/Chart/{Waterfall,Funnel,HeatMapChart}.php chrome (SC-HH07)
+    'chart.waterfall.title' => 'Vodopádový graf',
+    'chart.waterfall.label_header' => 'Popisek',
+    'chart.funnel.title' => 'Trychtýřový graf',
+    'chart.heatmap.low' => 'Nízká',
+    'chart.heatmap.high' => 'Vysoká',
 ];

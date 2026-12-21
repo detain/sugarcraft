@@ -74,4 +74,11 @@ return [
     'legend.more' => '+{n} 他',
     'legend.width_positive' => '凡例の幅は 1 以上である必要があります。指定値: {given}',
     'legend.strict_color' => '凡例の色 "{color}" は既知の色名または 16 進値ではありません (strictColors が有効)',
+
+    // Plot/Chart/{Waterfall,Funnel,HeatMapChart}.php chrome (SC-HH07)
+    'chart.waterfall.title' => 'ウォーターフォールチャート',
+    'chart.waterfall.label_header' => 'ラベル',
+    'chart.funnel.title' => 'ファネルチャート',
+    'chart.heatmap.low' => '低',
+    'chart.heatmap.high' => '高',
 ];

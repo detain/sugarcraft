@@ -74,4 +74,11 @@ return [
     'legend.more' => '+{n} 更多',
     'legend.width_positive' => '图例宽度必须 >= 1，给定 {given}',
     'legend.strict_color' => '图例颜色 "{color}" 不是已知的颜色名或十六进制值（strictColors 已开启）',
+
+    // Plot/Chart/{Waterfall,Funnel,HeatMapChart}.php chrome (SC-HH07)
+    'chart.waterfall.title' => '瀑布图',
+    'chart.waterfall.label_header' => '标签',
+    'chart.funnel.title' => '漏斗图',
+    'chart.heatmap.low' => '低',
+    'chart.heatmap.high' => '高',
 ];

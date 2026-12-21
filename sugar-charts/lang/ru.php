@@ -74,4 +74,11 @@ return [
     'legend.more' => '+{n} ещё',
     'legend.width_positive' => 'ширина легенды должна быть >= 1, передано {given}',
     'legend.strict_color' => 'цвет легенды "{color}" не является известным именем цвета или hex-значением (strictColors включён)',
+
+    // Plot/Chart/{Waterfall,Funnel,HeatMapChart}.php chrome (SC-HH07)
+    'chart.waterfall.title' => 'Диаграмма «Водопад»',
+    'chart.waterfall.label_header' => 'Метка',
+    'chart.funnel.title' => 'Диаграмма-воронка',
+    'chart.heatmap.low' => 'Низкий',
+    'chart.heatmap.high' => 'Высокий',
 ];

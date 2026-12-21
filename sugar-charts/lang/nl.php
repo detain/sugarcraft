@@ -74,4 +74,11 @@ return [
     'legend.more' => '+{n} meer',
     'legend.width_positive' => 'legendabreedte moet >= 1 zijn, {given} gegeven',
     'legend.strict_color' => 'legendakleur "{color}" is geen bekende kleurnaam of hex-waarde (strictColors staat aan)',
+
+    // Plot/Chart/{Waterfall,Funnel,HeatMapChart}.php chrome (SC-HH07)
+    'chart.waterfall.title' => 'Watervalgrafiek',
+    'chart.waterfall.label_header' => 'Label',
+    'chart.funnel.title' => 'Trechtergrafiek',
+    'chart.heatmap.low' => 'Laag',
+    'chart.heatmap.high' => 'Hoog',
 ];

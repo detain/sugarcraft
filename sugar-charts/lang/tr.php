@@ -74,4 +74,11 @@ return [
     'legend.more' => '+{n} tane daha',
     'legend.width_positive' => 'gösterge genişliği >= 1 olmalı, {given} verildi',
     'legend.strict_color' => 'gösterge rengi "{color}" bilinen bir renk adı veya hex değeri değil (strictColors açık)',
+
+    // Plot/Chart/{Waterfall,Funnel,HeatMapChart}.php chrome (SC-HH07)
+    'chart.waterfall.title' => 'Şelale Grafiği',
+    'chart.waterfall.label_header' => 'Etiket',
+    'chart.funnel.title' => 'Huni Grafiği',
+    'chart.heatmap.low' => 'Düşük',
+    'chart.heatmap.high' => 'Yüksek',
 ];

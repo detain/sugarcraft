@@ -91,4 +91,11 @@ return [
     'legend.more' => '+{n} weitere',
     'legend.width_positive' => 'Legendenbreite muss >= 1 sein, {given} angegeben',
     'legend.strict_color' => 'Legendenfarbe "{color}" ist kein bekannter Farbname oder Hex-Wert (strictColors ist an)',
+
+    // Plot/Chart/{Waterfall,Funnel,HeatMapChart}.php chrome (SC-HH07)
+    'chart.waterfall.title' => 'Wasserdiagramm',
+    'chart.waterfall.label_header' => 'Beschriftung',
+    'chart.funnel.title' => 'Trichterdiagramm',
+    'chart.heatmap.low' => 'Niedrig',
+    'chart.heatmap.high' => 'Hoch',
 ];

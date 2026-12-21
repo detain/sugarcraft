@@ -74,4 +74,11 @@ return [
     'legend.more' => '+{n} więcej',
     'legend.width_positive' => 'szerokość legendy musi być >= 1, podano {given}',
     'legend.strict_color' => 'kolor legendy "{color}" nie jest znaną nazwą koloru ani wartością hex (strictColors włączone)',
+
+    // Plot/Chart/{Waterfall,Funnel,HeatMapChart}.php chrome (SC-HH07)
+    'chart.waterfall.title' => 'Wykres kaskadowy',
+    'chart.waterfall.label_header' => 'Etykieta',
+    'chart.funnel.title' => 'Wykres lejkowy',
+    'chart.heatmap.low' => 'Niski',
+    'chart.heatmap.high' => 'Wysoki',
 ];

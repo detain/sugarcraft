@@ -497,6 +497,14 @@ unguarded by design.
 through `Lang::t()`: chart dimension and non-finite value refusals are
 localized, while developer-fault throws (reserved dataset name, unknown
 `MarkLine` style, bad resolver return type) stay bare English by design.
+Rendered chrome is catalog text too — the `Waterfall` title and its label
+column header, the `Funnel` title and the `HeatMapChart` scale ends read
+from `chart.waterfall.title`, `chart.waterfall.label_header`,
+`chart.funnel.title` and `chart.heatmap.low` / `chart.heatmap.high`, so a
+German host gets `Wasserdiagramm` without configuring anything.
+`Waterfall::withTitle()` and `Funnel::withTitle()` override the caption
+(both sweep it through the `UntrustedText` boundary first, and a fresh
+`Funnel` draws no title row until one is asked for).
 `tests/LangTest.php` pins locale key parity against `lang/en.php`, so a
 new message must be added to every locale to land.
 

@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace SugarCraft\Charts\Plot\Chart;
 
+use SugarCraft\Charts\Lang;
+use SugarCraft\Charts\Support\UntrustedText;
 use SugarCraft\Core\Util\Ansi;
 use SugarCraft\Core\Util\Color;
 use SugarCraft\Core\Util\Width;
@@ -35,6 +37,7 @@ final class Waterfall implements \SugarCraft\Charts\Plot\Foundation\SizedItem
     private bool $showGrid = true;
     private ?float $minValue = null;
     private ?float $maxValue = null;
+    private ?string $title = null;
 
     public function __construct(
         private ?int $maxItems = null,
@@ -207,14 +210,19 @@ final class Waterfall implements \SugarCraft\Charts\Plot\Foundation\SizedItem
 
         $rows = [];
 
-        // Title
-        $title = 'Waterfall Chart';
-        $titlePadding = intval(($useWidth - 2 - strlen($title)) / 2);
-        $rows[] = $tl . str_repeat(' ', $titlePadding) . $title
-            . str_repeat(' ', $useWidth - 2 - $titlePadding - strlen($title)) . $tr;
+        // Title — SC-HH07: the caption comes from the catalog now, so it is
+        // cut and centred in CELLS. strlen(), which this line used, counts
+        // bytes: an accented or CJK translation costs 2-4 bytes per cell and
+        // would have pushed the box past the width it declares.
+        $interior = $useWidth - 2;
+        $title = Width::truncate($this->title ?? Lang::t('chart.waterfall.title'), $interior);
+        $rows[] = $tl . Width::padCenter($title, $interior) . $tr;
 
-        // Header row with labels
-        $rows[] = $v . Width::padRight('Label', $labelWidth)
+        // Header row with labels — same catalog route, and the header rides
+        // the shared $labelWidth: a long translation is cut to the column
+        // instead of moving the right border SC-HH01 pinned.
+        $header = Width::truncate(Lang::t('chart.waterfall.label_header'), $labelWidth);
+        $rows[] = $v . Width::padRight($header, $labelWidth)
             . $v . str_repeat('─', $barAreaWidth) . $v;
 
         // Grid lines — label column derived from the same $labelWidth so the
@@ -400,6 +408,22 @@ final class Waterfall implements \SugarCraft\Charts\Plot\Foundation\SizedItem
     {
         $clone = clone $this;
         $clone->style = $style;
+        return $clone;
+    }
+
+    /**
+     * Set the chart title.
+     *
+     * Null (the default) keeps the library's own caption, translated through
+     * `chart.waterfall.title` — sugar-charts-014: the string was hard-coded
+     * English and no wither existed, so a localized host had no route to it
+     * at all. The title row is structural to the frame and is always drawn;
+     * `withTitle('')` renders an empty caption.
+     */
+    public function withTitle(?string $title = null): self
+    {
+        $clone = clone $this;
+        $clone->title = $title === null ? null : UntrustedText::guard($title);
         return $clone;
     }
 }

@@ -7,8 +7,10 @@ namespace SugarCraft\Charts\Plot\Chart;
 use SugarCraft\Core\Util\Ansi;
 use SugarCraft\Core\Util\Color;
 use SugarCraft\Core\Util\Width;
+use SugarCraft\Charts\Lang;
 use SugarCraft\Charts\Plot\Foundation\ColorMode;
 use SugarCraft\Charts\Plot\Output\Truncate;
+use SugarCraft\Charts\Support\UntrustedText;
 
 /**
  * A funnel chart component.
@@ -36,6 +38,11 @@ final class Funnel implements \SugarCraft\Charts\Plot\Foundation\SizedItem
     private bool $showPercentages = false;
     private bool $centered = true;
     private string $style = 'rounded';
+    private ?string $title = null;
+    // Null and unset differ observably here (an unset title draws no row at
+    // all, an explicit null draws the localized default), so the field pairs
+    // a sentinel rather than overloading null.
+    private bool $titleSet = false;
 
     public function __construct(
         private ?Color $color = null,
@@ -172,6 +179,33 @@ final class Funnel implements \SugarCraft\Charts\Plot\Foundation\SizedItem
     }
 
     /**
+     * Set the chart title.
+     *
+     * The row is opt-in: a fresh funnel draws none. Null asks for the
+     * library's own caption, translated through `chart.funnel.title`
+     * (sugar-charts-014); '' closes the row again.
+     */
+    public function withTitle(?string $title = null): self
+    {
+        $clone = clone $this;
+        $clone->title = $title === null ? null : UntrustedText::guard($title);
+        $clone->titleSet = true;
+        return $clone;
+    }
+
+    /**
+     * The caption the title row draws, or '' when no title row is drawn.
+     */
+    private function titleRow(): string
+    {
+        if (!$this->titleSet) {
+            return '';
+        }
+
+        return $this->title ?? Lang::t('chart.funnel.title');
+    }
+
+    /**
      * Calculate total value across all stages.
      */
     private function getTotalValue(): float
@@ -205,6 +239,14 @@ final class Funnel implements \SugarCraft\Charts\Plot\Foundation\SizedItem
         $borderColor = $this->borderColor ?? Color::hex('#45475A');
         $labelColor = $this->labelColor ?? Color::hex('#CDD6F4');
         $valueColor = $this->valueColor ?? Color::hex('#A6E3A1');
+
+        // Title row — SC-HH07. This renderer drew no title at all, so the
+        // row stays opt-in and the untouched bytes below stay untouched;
+        // centred in cells, like every other frame line.
+        $title = $this->titleRow();
+        if ($title !== '') {
+            $result .= Width::padCenter(Width::truncate($title, $useWidth), $useWidth) . "\n";
+        }
 
         // Top border
         if ($this->style !== 'empty') {
@@ -486,7 +528,8 @@ final class Funnel implements \SugarCraft\Charts\Plot\Foundation\SizedItem
     public function innerSize(): array
     {
         $width = $this->width ?? 50;
-        $height = $this->height ?? max(8, count($this->stages) * 3 + 2);
+        // A drawn title is one more physical line than the bare stage stack.
+        $height = $this->height ?? max(8, count($this->stages) * 3 + 2 + ($this->titleRow() === '' ? 0 : 1));
 
         return [$width, $height];
     }

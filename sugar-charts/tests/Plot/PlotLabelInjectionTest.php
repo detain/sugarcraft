@@ -102,12 +102,17 @@ final class PlotLabelInjectionTest extends TestCase
     private const GUARD_ROSTER = [
         'Plot/Chart/Bar.php',
         'Plot/Chart/Candlestick.php',
+        // SC-HH07: withTitle() is a caption with no value-object choke to
+        // forward it to, so Funnel/Waterfall sweep that one string at their
+        // own wither — the same shape HistogramChart already carries below.
+        'Plot/Chart/Funnel.php',
         'Plot/Chart/FunnelStage.php',
         'Plot/Chart/GaugeChart.php',
         'Plot/Chart/HeatMapChart.php',
         'Plot/Chart/Meter.php',
         'Plot/Chart/RadarChart.php',
         'Plot/Chart/SparklineBar.php',
+        'Plot/Chart/Waterfall.php',
         'Histogram/HistogramChart.php',
         'Interactive/InteractiveChart.php',
     ];
@@ -484,14 +489,19 @@ final class PlotLabelInjectionTest extends TestCase
     {
         // Funnel/Waterfall/Bubble/Area forward their label to a value object;
         // the sweep must live in exactly one place — the value-object ctor —
-        // so the forwarder itself carries no guard call.
+        // so no forwarder guards a LABEL twice. A withTitle() caption is the
+        // one string a forwarder owns outright (SC-HH07): it has no choke
+        // downstream to sweep it, so its guard call is allowed and is pinned
+        // below to sit on a title line and nowhere else.
         foreach (self::CHOKE_FORWARD as $forwarder => $choke) {
             $fwd = (string) file_get_contents(self::libRoot() . '/src/Plot/Chart/' . $forwarder . '.php');
-            $this->assertDoesNotMatchRegularExpression(
-                '/UntrustedText::guard/',
-                $fwd,
-                "{$forwarder} double-guards a label its {$choke} choke already swept"
-            );
+            foreach (preg_grep('/UntrustedText::guard/', explode("\n", $fwd)) ?: [] as $guardLine) {
+                $this->assertStringContainsString(
+                    '$title',
+                    $guardLine,
+                    "{$forwarder} guards a string besides its own title caption — the {$choke} choke already swept that one"
+                );
+            }
 
             $obj = (string) file_get_contents(self::libRoot() . '/src/Plot/Chart/' . $choke . '.php');
             $this->assertMatchesRegularExpression(

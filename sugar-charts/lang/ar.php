@@ -74,4 +74,11 @@ return [
     'legend.more' => '+{n} أخرى',
     'legend.width_positive' => 'يجب أن يكون عرض وسيلة الإيضاح >= 1، المُعطى: {given}',
     'legend.strict_color' => 'لون وسيلة الإيضاح "{color}" ليس اسم لون معروفًا ولا قيمة سداسية عشرية (strictColors مفعّل)',
+
+    // Plot/Chart/{Waterfall,Funnel,HeatMapChart}.php chrome (SC-HH07)
+    'chart.waterfall.title' => 'مخطط الشلال',
+    'chart.waterfall.label_header' => 'تسمية',
+    'chart.funnel.title' => 'مخطط القمع',
+    'chart.heatmap.low' => 'منخفض',
+    'chart.heatmap.high' => 'مرتفع',
 ];

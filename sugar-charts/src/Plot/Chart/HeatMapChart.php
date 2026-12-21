@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace SugarCraft\Charts\Plot\Chart;
 
+use SugarCraft\Charts\Lang;
 use SugarCraft\Core\Util\Ansi;
 use SugarCraft\Core\Util\Color;
 use SugarCraft\Charts\Plot\Foundation\ColorMode;
@@ -219,7 +220,10 @@ final class HeatMapChart implements \SugarCraft\Charts\Plot\Foundation\SizedItem
     private function renderLegend(): string
     {
         $legendStr = "\n";
-        $legendStr .= 'Low ';
+        // SC-HH07: the scale ends are catalog text (chart.heatmap.low /
+        // .high). The trailing space is layout, not prose, so it stays here
+        // and no locale has to carry it.
+        $legendStr .= Lang::t('chart.heatmap.low') . ' ';
         for ($i = 0; $i <= 4; $i++) {
             $value = $i / 4.0;
             if ($value < 0.2) {
@@ -229,7 +233,7 @@ final class HeatMapChart implements \SugarCraft\Charts\Plot\Foundation\SizedItem
             }
             $legendStr .= ' ';
         }
-        $legendStr .= 'High';
+        $legendStr .= Lang::t('chart.heatmap.high');
 
         return $legendStr;
     }

@@ -74,4 +74,11 @@ return [
     'legend.more' => '+{n}개 더',
     'legend.width_positive' => '범례 너비는 1 이상이어야 하며, {given}이(가) 주어졌습니다',
     'legend.strict_color' => '범례 색 "{color}"은(는) 알려진 색 이름 또는 16진 값이 아닙니다 (strictColors 켜짐)',
+
+    // Plot/Chart/{Waterfall,Funnel,HeatMapChart}.php chrome (SC-HH07)
+    'chart.waterfall.title' => '폭포 차트',
+    'chart.waterfall.label_header' => '레이블',
+    'chart.funnel.title' => '퍼널 차트',
+    'chart.heatmap.low' => '낮음',
+    'chart.heatmap.high' => '높음',
 ];

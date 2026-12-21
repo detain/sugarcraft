@@ -74,4 +74,11 @@ return [
     'legend.more' => '+{n} altri',
     'legend.width_positive' => 'la larghezza della legenda deve essere >= 1, fornito {given}',
     'legend.strict_color' => 'il colore della legenda "{color}" non è un nome colore noto né un valore hex (strictColors è attivo)',
+
+    // Plot/Chart/{Waterfall,Funnel,HeatMapChart}.php chrome (SC-HH07)
+    'chart.waterfall.title' => 'Grafico a cascata',
+    'chart.waterfall.label_header' => 'Etichetta',
+    'chart.funnel.title' => 'Grafico imbutiforme',
+    'chart.heatmap.low' => 'Basso',
+    'chart.heatmap.high' => 'Alto',
 ];

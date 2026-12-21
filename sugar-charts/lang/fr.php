@@ -91,4 +91,11 @@ return [
     'legend.more' => '+{n} de plus',
     'legend.width_positive' => 'la largeur de légende doit être >= 1, {given} donné',
     'legend.strict_color' => 'la couleur de légende "{color}" n’est pas un nom de couleur connu ni une valeur hex (strictColors est activé)',
+
+    // Plot/Chart/{Waterfall,Funnel,HeatMapChart}.php chrome (SC-HH07)
+    'chart.waterfall.title' => 'Diagramme en cascade',
+    'chart.waterfall.label_header' => 'Libellé',
+    'chart.funnel.title' => 'Diagramme en entonnoir',
+    'chart.heatmap.low' => 'Bas',
+    'chart.heatmap.high' => 'Élevé',
 ];
