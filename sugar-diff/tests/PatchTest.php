@@ -158,4 +158,51 @@ final class PatchTest extends TestCase
         self::assertTrue($patch->truncated());
         self::assertSame("@@ -1,2 +1,2 @@\n-a\n+A\n", $patch->toPatch());
     }
+
+    public function testMidPatchTruncationIsReportedByTheAggregate(): void
+    {
+        $raw = "@@ -1,5 +1,3 @@\n-a\n-b\n+c\n@@ -10,2 +10,2 @@\n x\n-y\n+z\n";
+
+        $patch = Patch::fromRaw($raw);
+
+        self::assertSame(2, $patch->hunks());
+        self::assertTrue($patch->truncated());
+        self::assertTrue($patch->hunk(0)->truncated());
+        self::assertFalse($patch->hunk(1)->truncated());
+        self::assertSame([0], $patch->truncatedHunks());
+        // The declared header rides the short body; the aggregate flag is
+        // what makes that shipping decision loud.
+        self::assertStringContainsString('@@ -1,5 +1,3 @@', $patch->toPatch());
+    }
+
+    public function testSaturatedDeclaredCountIsReportedMidPatch(): void
+    {
+        // A 19-digit ",N" saturates the declared count to PHP_INT_MAX, so
+        // the hunk can never spend its budget — reachable set widened.
+        $raw = "@@ -1,99999999999999999999 +1,1 @@\n-a\n@@ -5,2 +5,2 @@\n x\n-y\n+z\n";
+
+        $patch = Patch::fromRaw($raw);
+
+        self::assertSame(2, $patch->hunks());
+        self::assertTrue($patch->truncated());
+        self::assertSame([0], $patch->truncatedHunks());
+        self::assertFalse($patch->hunk(1)->truncated());
+        self::assertSame([], $patch->hunk(1)->truncatedHunks());
+    }
+
+    public function testWholeMultiHunkPatchReportsNoTruncatedHunks(): void
+    {
+        $patch = Patch::fromRaw("--- a/x\n+++ b/x\n@@ -1 +1 @@\n-a\n+A\n@@ -10 +10 @@\n-b\n+B\n");
+
+        self::assertFalse($patch->truncated());
+        self::assertSame([], $patch->truncatedHunks());
+    }
+
+    public function testBeheadedTailReportsItsIndex(): void
+    {
+        $patch = Patch::fromRaw("--- a/x\n+++ b/x\n@@ -1,4 +1,4 @@\n a\n-b\n+B\n");
+
+        self::assertTrue($patch->truncated());
+        self::assertSame([0], $patch->truncatedHunks());
+    }
 }

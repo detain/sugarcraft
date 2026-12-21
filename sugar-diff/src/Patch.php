@@ -168,19 +168,39 @@ final class Patch
     }
 
     /**
-     * Whether the LAST hunk closed with declared counts still unspent.
+     * Whether ANY hunk closed with declared counts still unspent.
      *
      * A beheaded tail (truncated capture) reads exactly like one whose
      * body never arrived; either way the hunk is not a complete change
-     * and a staging caller must not treat it as one.
+     * and a staging caller must not treat it as one. The flag is an
+     * ANY-hunk aggregate, not a last-hunk verdict: a mid-patch
+     * under-spent hunk stays reported even when the tail closed whole.
+     *
+     * {@see self::toPatch()} keeps the declared header over the short
+     * body of a truncated hunk, so shipping a flagged patch republishes
+     * an inflated `@@ -1,5 +1,3 @@`; {@see self::truncatedHunks()} names
+     * the offenders, and per-hunk {@see self::hunk()} reports its own.
      */
     public function truncated(): bool
     {
-        if ($this->hunks === []) {
-            return false;
+        return $this->truncatedHunks() !== [];
+    }
+
+    /**
+     * Indices of the hunks that closed with declared counts still unspent.
+     *
+     * @return list<int>
+     */
+    public function truncatedHunks(): array
+    {
+        $indices = [];
+        foreach ($this->hunks as $index => $hunk) {
+            if ($hunk['incomplete']) {
+                $indices[] = $index;
+            }
         }
 
-        return $this->hunks[\count($this->hunks) - 1]['incomplete'];
+        return $indices;
     }
 
     /**
