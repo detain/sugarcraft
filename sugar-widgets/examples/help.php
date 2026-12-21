@@ -13,11 +13,11 @@ require __DIR__ . '/../vendor/autoload.php';
 
 use SugarCraft\Widgets\Help\Help;
 use SugarCraft\Widgets\Key\Binding;
-use SugarCraft\Widgets\Key\Help as HelpLabel;
+use SugarCraft\Widgets\Key\HelpRow;
 use SugarCraft\Widgets\Key\KeyMap;
 
 $bind = static fn(array $keys, string $label, string $desc) =>
-    Binding::new($keys, new HelpLabel($label, $desc));
+    Binding::new($keys, new HelpRow($label, $desc));
 
 $keymap = new class($bind) implements KeyMap {
     public function __construct(private \Closure $bind) {}

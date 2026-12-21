@@ -5,14 +5,16 @@ declare(strict_types=1);
 namespace SugarCraft\Widgets\Tabs;
 
 use SugarCraft\Widgets\Key\Binding;
-use SugarCraft\Widgets\Key\Help;
+use SugarCraft\Widgets\Key\HelpRow;
 use SugarCraft\Widgets\Key\KeyMap;
 use SugarCraft\Widgets\Lang;
 
 /**
- * Key bindings for the {@see Tabs} component. Implements
- * {@see \SugarCraft\Widgets\Key\KeyMap} — the help-collection contract,
- * not the sugar-forms submit/abort chords class of the same name.
+ * Key bindings for the {@see Tabs} component. One of the two shipped
+ * implementations of {@see \SugarCraft\Widgets\Key\KeyMap}, the
+ * help-collection contract (the other is {@see \SugarCraft\Widgets\Key\KeyView}).
+ * Not to be read as the sugar-forms chords class — that is
+ * `SugarCraft\Forms\FormKeyMap`, a different shape, renamed on 2026-12-12.
  *
  * Default bindings:
  * - `Tab` → next tab (wraps)
@@ -52,11 +54,11 @@ final class TabsKeyMap implements KeyMap
         return new self(
             nextTab: Binding::new(
                 keys: ['tab'],
-                help: new Help('tab', Lang::t('tabs.next_tab')),
+                help: new HelpRow('tab', Lang::t('tabs.next_tab')),
             ),
             prevTab: Binding::new(
                 keys: ['shift+tab'],
-                help: new Help('shift+tab', Lang::t('tabs.prev_tab')),
+                help: new HelpRow('shift+tab', Lang::t('tabs.prev_tab')),
             ),
             jumpBindings: self::jumpBindings(),
             closeTab: self::defaultCloseTab(),
@@ -67,7 +69,7 @@ final class TabsKeyMap implements KeyMap
     {
         return Binding::new(
             keys: ['ctrl+w'],
-            help: new Help('ctrl+w', Lang::t('tabs.close_tab')),
+            help: new HelpRow('ctrl+w', Lang::t('tabs.close_tab')),
         );
     }
 
@@ -78,7 +80,7 @@ final class TabsKeyMap implements KeyMap
         for ($i = 1; $i <= 9; $i++) {
             $bindings[] = Binding::new(
                 keys: [(string) $i],
-                help: new Help((string) $i, Lang::t('tabs.jump_to', ['index' => $i])),
+                help: new HelpRow((string) $i, Lang::t('tabs.jump_to', ['index' => $i])),
             );
         }
         return $bindings;

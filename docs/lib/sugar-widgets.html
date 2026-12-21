@@ -336,7 +336,7 @@ echo OptionRow::renderRow('Update ms', TextEdit::new('2000', numeric: true),
     </ul>
 
     <h3 id="keys" style="margin-top: 32px;">Keys</h3>
-    <p><code>Tabs</code> binds <code>Tab</code> to the next tab and <code>Shift+Tab</code> to the previous one. Each binding is a <code>Key\Binding</code> with its keys and a <code>Key\Help</code> entry, so the bar can show the key hints. <code>Key\Binding::any()</code> tests a key message against a set of bindings, and <code>withEnabled()</code> turns a binding off without removing it.</p>
+    <p><code>Tabs</code> binds <code>Tab</code> to the next tab and <code>Shift+Tab</code> to the previous one. Each binding is a <code>Key\Binding</code> with its keys and a <code>Key\HelpRow</code> entry, so the bar can show the key hints. <code>Key\Binding::any()</code> tests a key message against a set of bindings, and <code>withEnabled()</code> turns a binding off without removing it.</p>
 
     <h3 id="theming" style="margin-top: 32px;">Theming</h3>
     <p>Components are styled through <code>sugar-style</code> values. <code>Help\Styles::uniform(Style $s)</code> gives every part of the help line the same style.</p>
@@ -601,13 +601,13 @@ vendor/bin/phpunit</code></pre>
 </table>
 <h3 id="sugarcraft-widgets-key">SugarCraft\Widgets\Key</h3>
 <h4 id="api-sugarcraft-widgets-key-binding"><code>Binding</code> <small>final class</small></h4>
-<p>A keybinding: a list of accepted key strings, an optional Help label, and a disabled flag that suppresses both matching and help display. Always test a press with matches(), never by comparing <code>$keys</code> to KeyMsg::string() by hand: the two construction paths match differently.</p>
+<p>A keybinding: a list of accepted key strings, an optional HelpRow label, and a disabled flag that suppresses both matching and help display. Always test a press with matches(), never by comparing <code>$keys</code> to KeyMsg::string() by hand: the two construction paths match differently.</p>
 <table class="api-table">
 <thead><tr><th>Method</th><th>Summary</th></tr></thead>
 <tbody>
-<tr><td><code>__construct(array $keys, public readonly Help $help = new Help(), public readonly bool $disabled = false)</code></td><td></td></tr>
-<tr><td><code>static new(array $keys = [], Help $help = new Help(), bool $disabled = false): self</code></td><td>Canonical factory. Mirrors charmbracelet/bubbles <code>key.NewBinding</code>.</td></tr>
-<tr><td><code>static withDisabled(array $keys, Help $help = new Help()): self</code></td><td>Construct a disabled-from-the-start binding. Mirrors charmbracelet/ bubbles <code>key.WithDisabled</code>.</td></tr>
+<tr><td><code>__construct(array $keys, public readonly HelpRow $help = new HelpRow(), public readonly bool $disabled = false)</code></td><td></td></tr>
+<tr><td><code>static new(array $keys = [], HelpRow $help = new HelpRow(), bool $disabled = false): self</code></td><td>Canonical factory. Mirrors charmbracelet/bubbles <code>key.NewBinding</code>.</td></tr>
+<tr><td><code>static withDisabled(array $keys, HelpRow $help = new HelpRow()): self</code></td><td>Construct a disabled-from-the-start binding. Mirrors charmbracelet/ bubbles <code>key.WithDisabled</code>.</td></tr>
 <tr><td><code>matches(KeyMsg $msg): bool</code></td><td></td></tr>
 <tr><td><code>static any(KeyMsg $msg, self ...$bindings): bool</code></td><td>Variadic top-level helper: <code>Binding::any($msg, $up, $down)</code> returns true when <code>$msg</code> matches any of the supplied bindings. Mirrors charmbracelet/bubbles <code>Matches(KeyMsg, ...Binding)</code>.</td></tr>
 <tr><td><code>withKeys(array $keys): self</code></td><td>Canonical key-list replacement (immutable). Mirrors charmbracelet/ bubbles <code>SetKeys</code> — the house name drops the <code>set</code> prefix.</td></tr>
@@ -621,7 +621,7 @@ vendor/bin/phpunit</code></pre>
 <tr><td><code>unbind(): self</code></td><td>Drop the binding&#039;s keys (still keeps help / disabled). Bound keys can be repopulated later with withKeys(); useful when a Bubbles-style component wants to take an existing binding out of rotation without losing its label.</td></tr>
 </tbody>
 </table>
-<h4 id="api-sugarcraft-widgets-key-help"><code>Help</code> <small>final class</small></h4>
+<h4 id="api-sugarcraft-widgets-key-helprow"><code>HelpRow</code> <small>final class</small></h4>
 <p>Human-readable label + description for a Binding, used by the Help component.</p>
 <table class="api-table">
 <thead><tr><th>Method</th><th>Summary</th></tr></thead>
@@ -630,7 +630,7 @@ vendor/bin/phpunit</code></pre>
 </tbody>
 </table>
 <h4 id="api-sugarcraft-widgets-key-keymap"><code>KeyMap</code> <small>interface</small></h4>
-<p>Implement this on your application&#039;s keymap so the Help component can render it.</p>
+<p>The help-collection contract: implement this so the \SugarCraft\Widgets\Help\Help footer can render your bindings.</p>
 <table class="api-table">
 <thead><tr><th>Method</th><th>Summary</th></tr></thead>
 <tbody>
@@ -1024,7 +1024,7 @@ vendor/bin/phpunit</code></pre>
 </tbody>
 </table>
 <h4 id="api-sugarcraft-widgets-tabs-tabskeymap"><code>TabsKeyMap</code> <small>final class</small></h4>
-<p>Key bindings for the Tabs component. Implements \SugarCraft\Widgets\Key\KeyMap — the help-collection contract, not the sugar-forms submit/abort chords class of the same name.</p>
+<p>Key bindings for the Tabs component. One of the two shipped implementations of \SugarCraft\Widgets\Key\KeyMap, the help-collection contract (the other is \SugarCraft\Widgets\Key\KeyView). Not to be read as the sugar-forms chords class — that is <code>SugarCraft\Forms\FormKeyMap</code>, a different shape, renamed on 2026-12-12.</p>
 <table class="api-table">
 <thead><tr><th>Method</th><th>Summary</th></tr></thead>
 <tbody>

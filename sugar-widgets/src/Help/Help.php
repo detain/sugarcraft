@@ -29,9 +29,10 @@ use SugarCraft\Style\Style;
  * `ellipsis()` -> `withEllipsis()`, `fullSeparator()` -> `withFullSeparator()`,
  * `update()` -> `updateWithBinding()`.
  *
- * Not to be confused with {@see \SugarCraft\Widgets\Key\Help} — the tiny
- * key/desc label pair carried by each {@see Binding}. Files importing
- * both must alias one: `use SugarCraft\Widgets\Key\Help as HelpLabel;`.
+ * Not to be confused with {@see \SugarCraft\Widgets\Key\HelpRow} — the tiny
+ * key/desc label pair carried by each {@see Binding}. The two used to share the
+ * name `Help`, which forced every file importing both to alias one at its `use`
+ * line; sugar-widgets-026 renamed the label to `HelpRow`, so no alias is needed.
  *
  * ```php
  * $help = Help::new();

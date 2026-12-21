@@ -5,7 +5,7 @@ declare(strict_types=1);
 namespace SugarCraft\Widgets\Tests\Key;
 
 use SugarCraft\Widgets\Key\Binding;
-use SugarCraft\Widgets\Key\Help;
+use SugarCraft\Widgets\Key\HelpRow;
 use SugarCraft\Core\KeyType;
 use SugarCraft\Core\Msg\KeyMsg;
 use PHPUnit\Framework\TestCase;
@@ -45,14 +45,14 @@ final class BindingTest extends TestCase
 
     public function testHelpDefaults(): void
     {
-        $h = new Help();
+        $h = new HelpRow();
         $this->assertSame('', $h->key);
         $this->assertSame('', $h->desc);
     }
 
     public function testSetKeysReplaces(): void
     {
-        $b = new Binding(['up'], new Help('↑', 'up'));
+        $b = new Binding(['up'], new HelpRow('↑', 'up'));
         $b2 = $b->setKeys(['k']);
         $this->assertSame(['k'], $b2->keys);
         $this->assertSame(['up'], $b->keys); // immutable
@@ -85,7 +85,7 @@ final class BindingTest extends TestCase
 
     public function testUnbindClearsKeys(): void
     {
-        $b = new Binding(['up', 'k'], new Help('↑/k', 'up'));
+        $b = new Binding(['up', 'k'], new HelpRow('↑/k', 'up'));
         $u = $b->unbind();
         $this->assertSame([], $u->keys);
         $this->assertSame('↑/k', $u->help->key);
@@ -115,7 +115,7 @@ final class BindingTest extends TestCase
 
     public function testWithDisabledFactory(): void
     {
-        $b = Binding::withDisabled(['?'], new Help('?', 'help'));
+        $b = Binding::withDisabled(['?'], new HelpRow('?', 'help'));
         $this->assertFalse($b->enabled());
         $this->assertSame(['?'], $b->keys);
         $this->assertSame('?', $b->help->key);
@@ -128,13 +128,13 @@ final class BindingTest extends TestCase
         $this->assertSame([], $b->keys);
         $this->assertTrue($b->enabled());
 
-        $c = Binding::new(keys: ['ctrl+c'], help: new Help('ctrl+c', 'quit'));
+        $c = Binding::new(keys: ['ctrl+c'], help: new HelpRow('ctrl+c', 'quit'));
         $this->assertTrue($c->matches(new KeyMsg(KeyType::Char, 'c', ctrl: true)));
     }
 
     public function testChordsFactoryUsesTheRegistryRule(): void
     {
-        $b = Binding::chords(['Space', 'esc', 'a'], new Help('␣', 'drop'));
+        $b = Binding::chords(['Space', 'esc', 'a'], new HelpRow('␣', 'drop'));
 
         self::assertSame(['space', 'escape', 'a'], $b->keys);
         self::assertTrue($b->matches(new KeyMsg(KeyType::Char, ' ')));

@@ -5,17 +5,10 @@ declare(strict_types=1);
 namespace SugarCraft\Widgets\Key;
 
 /**
- * Human-readable label + description for a {@see Binding}, used by the
- * Help component.
- *
- * Not to be confused with {@see \SugarCraft\Widgets\Help\Help} — the
- * footer component that renders a {@see KeyMap}. Files importing both
- * must alias one: `use SugarCraft\Widgets\Help\Help as HelpFooter;`.
+ * @deprecated Renamed to {@see HelpRow} (sugar-widgets-026): the old name
+ *             collided with the `Help\Help` footer component, which forced an
+ *             import alias on every file that renders a help row. The alias
+ *             keeps old `use` lines resolving; new code names `HelpRow`.
+ *             Removal at 2.0.
  */
-final class Help
-{
-    public function __construct(
-        public readonly string $key  = '',
-        public readonly string $desc = '',
-    ) {}
-}
+class_alias(\SugarCraft\Widgets\Key\HelpRow::class, 'SugarCraft\Widgets\Key\Help');

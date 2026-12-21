@@ -10,7 +10,7 @@ use SugarCraft\Core\Msg\KeyMsg;
 use SugarCraft\Widgets\Lang;
 
 /**
- * A keybinding: a list of accepted key strings, an optional {@see Help}
+ * A keybinding: a list of accepted key strings, an optional {@see HelpRow}
  * label, and a disabled flag that suppresses both matching and help
  * display. Always test a press with {@see matches()}, never by comparing
  * `$keys` to {@see KeyMsg::string()} by hand: the two construction paths
@@ -40,7 +40,7 @@ use SugarCraft\Widgets\Lang;
  * made mis-spellings silently unmatchable forever).
  *
  * ```php
- * $up = Binding::new(['up', 'k'], new Help('↑/k', 'move up'));
+ * $up = Binding::new(['up', 'k'], new HelpRow('↑/k', 'move up'));
  * if ($up->matches($keyMsg)) { ... }
  * ```
  */
@@ -92,7 +92,7 @@ final class Binding
      */
     public function __construct(
         array $keys,
-        public readonly Help $help = new Help(),
+        public readonly HelpRow $help = new HelpRow(),
         public readonly bool $disabled = false,
     ) {
         $this->keys = self::ingress($keys);
@@ -102,13 +102,13 @@ final class Binding
      * Canonical factory. Mirrors charmbracelet/bubbles `key.NewBinding`.
      *
      * ```php
-     * Binding::new(keys: ['ctrl+c'], help: new Help('ctrl+c', 'quit'));
-     * Binding::new(keys: ['?'], help: new Help('?', 'help'), disabled: true);
+     * Binding::new(keys: ['ctrl+c'], help: new HelpRow('ctrl+c', 'quit'));
+     * Binding::new(keys: ['?'], help: new HelpRow('?', 'help'), disabled: true);
      * ```
      *
      * @param list<string> $keys
      */
-    public static function new(array $keys = [], Help $help = new Help(), bool $disabled = false): self
+    public static function new(array $keys = [], HelpRow $help = new HelpRow(), bool $disabled = false): self
     {
         return new self($keys, $help, $disabled);
     }
@@ -123,7 +123,7 @@ final class Binding
      *
      * @param list<string> $keys
      */
-    public static function withDisabled(array $keys, Help $help = new Help()): self
+    public static function withDisabled(array $keys, HelpRow $help = new HelpRow()): self
     {
         return new self($keys, $help, true);
     }
@@ -147,7 +147,7 @@ final class Binding
      *
      * @param list<string> $chords
      */
-    public static function chords(array $chords, Help $help = new Help(), bool $disabled = false): self
+    public static function chords(array $chords, HelpRow $help = new HelpRow(), bool $disabled = false): self
     {
         $canonical = [];
         foreach ($chords as $chord) {
@@ -209,7 +209,7 @@ final class Binding
      */
     public function withHelp(string $key, string $desc): self
     {
-        return $this->mutate(['help' => new Help($key, $desc)]);
+        return $this->mutate(['help' => new HelpRow($key, $desc)]);
     }
 
     /**
@@ -290,7 +290,7 @@ final class Binding
      * {@see chords()} binding stays chord-matched and parses its keys as
      * chords, any other binding runs the upstream grammar.
      *
-     * @param array{keys?: array<array-key, mixed>, help?: Help, disabled?: bool} $changes
+     * @param array{keys?: array<array-key, mixed>, help?: HelpRow, disabled?: bool} $changes
      */
     private function mutate(array $changes): self
     {

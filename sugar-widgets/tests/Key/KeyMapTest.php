@@ -6,7 +6,7 @@ namespace SugarCraft\Widgets\Tests\Key;
 
 use PHPUnit\Framework\TestCase;
 use SugarCraft\Widgets\Key\Binding;
-use SugarCraft\Widgets\Key\Help;
+use SugarCraft\Widgets\Key\HelpRow;
 use SugarCraft\Widgets\Key\KeyMap;
 
 /**
@@ -49,8 +49,8 @@ final class KeyMapTest extends TestCase
     public function testShortHelpReturnsListOfBindings(): void
     {
         $bindings = [
-            new Binding(['q'], new Help('q', 'quit')),
-            new Binding(['ctrl+c'], new Help('ctrl+c', 'interrupt')),
+            new Binding(['q'], new HelpRow('q', 'quit')),
+            new Binding(['ctrl+c'], new HelpRow('ctrl+c', 'interrupt')),
         ];
 
         $km = new class($bindings) implements KeyMap {
@@ -74,8 +74,8 @@ final class KeyMapTest extends TestCase
 
     public function testFullHelpReturnsListOfColumns(): void
     {
-        $col1 = [new Binding(['q'], new Help('q', 'quit'))];
-        $col2 = [new Binding(['ctrl+c'], new Help('ctrl+c', 'interrupt')), new Binding(['esc'], new Help('esc', 'cancel'))];
+        $col1 = [new Binding(['q'], new HelpRow('q', 'quit'))];
+        $col2 = [new Binding(['ctrl+c'], new HelpRow('ctrl+c', 'interrupt')), new Binding(['esc'], new HelpRow('esc', 'cancel'))];
 
         $km = new class($col1, $col2) implements KeyMap {
             /** @param list<Binding> */

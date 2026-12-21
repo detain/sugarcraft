@@ -128,7 +128,7 @@ echo OptionRow::renderRow('Update ms', TextEdit::new('2000', numeric: true),
     </ul>
 
     <h3 style="margin-top: 32px;">Keys</h3>
-    <p><code>Tabs</code> binds <code>Tab</code> to the next tab and <code>Shift+Tab</code> to the previous one. Each binding is a <code>Key\Binding</code> with its keys and a <code>Key\Help</code> entry, so the bar can show the key hints. <code>Key\Binding::any()</code> tests a key message against a set of bindings, and <code>withEnabled()</code> turns a binding off without removing it.</p>
+    <p><code>Tabs</code> binds <code>Tab</code> to the next tab and <code>Shift+Tab</code> to the previous one. Each binding is a <code>Key\Binding</code> with its keys and a <code>Key\HelpRow</code> entry, so the bar can show the key hints. <code>Key\Binding::any()</code> tests a key message against a set of bindings, and <code>withEnabled()</code> turns a binding off without removing it.</p>
 
     <h3 style="margin-top: 32px;">Theming</h3>
     <p>Components are styled through <code>sugar-style</code> values. <code>Help\Styles::uniform(Style $s)</code> gives every part of the help line the same style.</p>

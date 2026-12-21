@@ -21,15 +21,16 @@ use PHPUnit\Framework\TestCase;
  *  - the 2.0 sweep removes a member without dropping its roster row (or
  *    drops a row whose member is still live) → RED.
  *
- * The two TickMsg shim files carry their annotation at file level, so they
- * enter the census as `::class_alias` rows; AliasesTest stays the authority
- * on what each alias resolves to.
+ * The shim files (the two TickMsg renames and `Key\Help`) carry their
+ * annotation at file level, so they enter the census as `::class_alias`
+ * rows; AliasesTest stays the authority on what each alias resolves to.
  *
  * Era note: the finding's headline count ("13-method pile", Help 8 +
  * Binding 5) missed Help::update(), Paginator::setTotalPages() and
  * OptionRow::render(), already annotated at audit time. This roster is the
- * true 20-site census at tip, and SW-W10's two Timer members are in it as
- * the seat requires.
+ * true 20-site census at its tip, and SW-W10's two Timer members are in it as
+ * the seat requires; SW-W08's `Key\Help` -> `Key\HelpRow` shim
+ * (sugar-widgets-026) joins it as the 21st site.
  */
 final class DeprecationRosterTest extends TestCase
 {
@@ -70,6 +71,8 @@ final class DeprecationRosterTest extends TestCase
             // src/{Stopwatch,Timer}/TickMsg.php — W-11 (sugar-widgets-013).
             'Stopwatch\TickMsg::class_alias'  => 'StopwatchTick',
             'Timer\TickMsg::class_alias'      => 'TimerTick',
+            // src/Key/Help.php — W-08 (sugar-widgets-026).
+            'Key\Help::class_alias'           => 'HelpRow',
         ];
     }
 

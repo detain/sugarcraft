@@ -15,8 +15,9 @@ use PHPUnit\Framework\TestCase;
  * the form/text primitives have a single canonical home in sugar-forms and
  * sugar-widgets no longer references it. What survives are the two internal
  * tick renames from W-11/sugar-widgets-013 — the bare `TickMsg` spellings of
- * the widget-named ticks, kept as deprecated aliases (removal at 2.0) inside
- * this package only.
+ * the widget-named ticks — and the W-08/sugar-widgets-026 rename of the
+ * key-label value object `Key\Help` to `Key\HelpRow`, kept as a deprecated
+ * alias (removal at 2.0) inside this package only.
  *
  * The map below is exhaustive over `grep -r "class_alias(" sugar-widgets/src`.
  * Add a row whenever a new alias is introduced. This file is also the ONLY
@@ -32,6 +33,7 @@ final class AliasesTest extends TestCase
     public static function aliasProvider(): array
     {
         return [
+            'Key\\Help'          => [\SugarCraft\Widgets\Key\Help::class,          \SugarCraft\Widgets\Key\HelpRow::class],
             'Timer\\TickMsg'     => [\SugarCraft\Widgets\Timer\TickMsg::class,     \SugarCraft\Widgets\Timer\TimerTick::class],
             'Stopwatch\\TickMsg' => [\SugarCraft\Widgets\Stopwatch\TickMsg::class, \SugarCraft\Widgets\Stopwatch\StopwatchTick::class],
         ];
@@ -93,21 +95,21 @@ final class AliasesTest extends TestCase
     }
 
     /**
-     * Source-scan tripwire (SW-W12, sugar-widgets-013): no test file other
-     * than this one may reference the deprecated `TickMsg` aliases. The
-     * scan is over the alias FQNs, not the bare word — a `use` import, an
-     * inline `::class` and a `class_exists()` string all carry the full
-     * name, and a bare `TickMsg` only resolves to the alias through one of
-     * those, so no real reference can hide. Canonical spellings
-     * (`TimerTick`/`StopwatchTick`) and the unrelated `SpringTickMsg` pass.
+     * Source-scan tripwire (SW-W12, sugar-widgets-013; widened by SW-W08,
+     * sugar-widgets-026): no test file other than this one may reference a
+     * deprecated alias. The scan is over the alias FQNs, not the bare word —
+     * a `use` import, an inline `::class` and a `class_exists()` string all
+     * carry the full name, and a bare short name only resolves to the alias
+     * through one of those, so no real reference can hide. The match is
+     * anchored with a word boundary because an alias can be the prefix of
+     * its own canonical target (`Key\Help` before `Key\HelpRow`), and a
+     * plain substring scan would report every canonical use as an offender.
+     * Canonical spellings (`TimerTick`/`StopwatchTick`/`HelpRow`) and the
+     * unrelated `SpringTickMsg` pass.
      */
-    public function testNoOtherTestFileReferencesTheTickMsgAliases(): void
+    public function testNoOtherTestFileReferencesTheDeprecatedAliases(): void
     {
         $self = (new \ReflectionClass($this))->getFileName();
-        $aliases = [
-            'SugarCraft\Widgets\Timer\TickMsg',
-            'SugarCraft\Widgets\Stopwatch\TickMsg',
-        ];
         $offenders = [];
         $files = new \RecursiveIteratorIterator(new \RecursiveDirectoryIterator(\dirname(__DIR__) . '/tests'));
         foreach ($files as $file) {
@@ -115,8 +117,8 @@ final class AliasesTest extends TestCase
                 continue;
             }
             $src = (string) file_get_contents($file->getPathname());
-            foreach ($aliases as $alias) {
-                if (\strpos($src, $alias) !== false) {
+            foreach (self::aliasProvider() as [$alias, $target]) {
+                if (\preg_match('/' . \preg_quote($alias, '/') . '(?![A-Za-z0-9_])/', $src) === 1) {
                     $offenders[] = \basename($file->getPathname()) . ' references ' . $alias;
                 }
             }
@@ -125,8 +127,8 @@ final class AliasesTest extends TestCase
         $this->assertSame(
             [],
             $offenders,
-            'tests outside AliasesTest must import the canonical tick classes (sugar-widgets-013): '
-                . implode('; ', $offenders),
+            'tests outside AliasesTest must import the canonical class behind each deprecated alias '
+                . '(sugar-widgets-013, sugar-widgets-026): ' . implode('; ', $offenders),
         );
     }
 }

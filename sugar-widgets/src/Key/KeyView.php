@@ -138,7 +138,7 @@ final class KeyView implements KeyMap
 
         return Binding::chords(
             chords: $chords,
-            help: new Help($this->bindings->label($id, $this->keySeparator), $desc !== '' ? $desc : $id),
+            help: new HelpRow($this->bindings->label($id, $this->keySeparator), $desc !== '' ? $desc : $id),
             disabled: $chords === [],
         );
     }
