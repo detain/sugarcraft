@@ -46,6 +46,20 @@ final class Buffer implements \JsonSerializable
      */
     private static bool $rowPrefilter = true;
 
+    /**
+     * Per-instance digest tokens for the immutable value objects a row is
+     * made of (HH04 / sugar-cellbuffer-008).
+     *
+     * A Style is a pen, and a frame reuses a handful of pens across
+     * thousands of cells, so the seven-field leg of the row digest is
+     * computed ONCE PER INSTANCE EVER rather than once per cell per frame.
+     * WeakMap keys: a pen that dies drops its token with it, so the memo
+     * cannot outgrow the live object graph. Sound because Style and
+     * Hyperlink are readonly and every wither returns a new instance — an
+     * object's own value never changes underneath this map.
+     */
+    private static ?\WeakMap $voDigests = null;
+
     public static function setRowPrefilterEnabled(bool $on): void
     {
         self::$rowPrefilter = $on;
@@ -548,7 +562,26 @@ final class Buffer implements \JsonSerializable
             }
         }
 
-        return new self($width, $height, $grid);
+        $buffer = new self($width, $height, $grid);
+
+        // HH04 / sugar-cellbuffer-008: this door hands back a frame that is
+        // about to be diffed — BufferBuilder::toBuffer() and copy() both
+        // freeze through here — and an empty memo made the FIRST diff pay
+        // every row cold on BOTH sides, which is the +30% the finding
+        // measured on builder pairs. Seeding moves that pass to
+        // construction, where the grid is already hot from the validation
+        // walk above, so diff() finds the memo full and recomputes nothing.
+        //
+        // The seed obeys the same switch as its only reader: rowKeys is
+        // consulted at exactly one place, the guarded skip in diff(), so
+        // building it while that skip is off is work nothing can consume.
+        if (self::$rowPrefilter) {
+            for ($row = 0; $row < $height; $row++) {
+                $buffer->rowKeys[$row] = self::digestRow($grid, $row * $width, $width);
+            }
+        }
+
+        return $buffer;
     }
 
     /**
@@ -836,28 +869,72 @@ final class Buffer implements \JsonSerializable
      */
     private function rowKey(int $row): string
     {
-        if (!isset($this->rowKeys[$row])) {
-            $base = $row * $this->width;
-            $parts = [];
-            for ($i = 0; $i < $this->width; $i++) {
-                $cell = $this->grid[$base + $i];
-                $rune = $cell->rune();
-                $style = $cell->style();
-                $link = $cell->link();
-                $parts[] = strlen($rune) . ':' . $rune . "\x1e" . $cell->width() . "\x1e"
-                    . ($style === null ? 'n' : implode(':', [
-                        var_export($style->fg(), true), var_export($style->bg(), true),
-                        $style->attrs(), var_export($style->fgSlot(), true),
-                        var_export($style->bgSlot(), true), var_export($style->ul(), true),
-                        var_export($style->ulSlot(), true),
-                    ])) . "\x1e"
-                    . ($link === null ? 'n' : strlen($link->url()) . ':' . $link->url()
-                        . "\x1d" . strlen($link->id()) . ':' . $link->id());
+        return $this->rowKeys[$row] ??= self::digestRow($this->grid, $row * $this->width, $this->width);
+    }
+
+    /**
+     * The row digest itself — ONE home, shared by the lazy diff() touch and
+     * the eager {@see self::fromGrid()} seed (HH04 / sugar-cellbuffer-008).
+     *
+     * The digest is packed, not printed, and the two value-object legs are
+     * interned per instance. The CB-17 original spelled every Style field
+     * through `var_export()` — seven calls and a decimal string per styled
+     * cell — and that cost MORE than the `equals()` walk it existed to
+     * replace: measured on this tip, diff-only over 60 builder-mutated
+     * 120x40 pairs ran ON 11.258 vs OFF 6.627 ms/frame. A cell now costs
+     * four accessor reads plus one concat, a styled cell adds a WeakMap hit
+     * instead of the seven-field walk, and the blank cell — the majority of
+     * any real frame — collapses to a single 0x00 byte. Measured on the same
+     * fixture: one cold row digest of a full frame 23.9ms/356KB of strings
+     * down to 4.4ms/95KB, and the diff-only pair bench ON 1.774 vs OFF
+     * 6.659 ms/frame.
+     *
+     * Losslessness is unchanged by the reshaping: every non-blank part opens
+     * with a 0x01 marker the blank shortcut can never emit, and each
+     * variable-byte field (rune, url, id) keeps its length prefix, so no
+     * cell content can forge a field boundary. That is what the
+     * DiffRowPrefilterTest forgery and single-field legs pin.
+     *
+     * @param list<Cell> $grid
+     */
+    private static function digestRow(array $grid, int $base, int $width): string
+    {
+        $parts = [];
+        // Hoisted out of the cell loop: one liveness check per row, not per
+        // cell. (A `new` is not a legal property initializer in this PHP, so
+        // the map opens on first use.)
+        $voDigests = self::$voDigests ??= new \WeakMap();
+        for ($i = 0; $i < $width; $i++) {
+            $cell = $grid[$base + $i];
+            $style = $cell->style();
+            $link = $cell->link();
+            $rune = $cell->rune();
+            $cellWidth = $cell->width();
+
+            if ($style === null && $link === null && $rune === ' ' && $cellWidth === 1) {
+                $parts[] = "\x00";
+                continue;
             }
-            $this->rowKeys[$row] = implode("\x1f", $parts);
+
+            // The two VO legs are interned per instance (see $voDigests),
+            // which is what takes the style walk off the per-cell bill: a
+            // dense 120x40 frame re-derives 4800 seven-field keys without
+            // the map, 4800 map reads with it.
+            $styleKey = $style === null
+                ? 'n'
+                : ($voDigests[$style] ??= "\x02" . $style->fg() . "\x1e" . $style->bg() . "\x1e"
+                    . $style->attrs() . "\x1e" . $style->fgSlot() . "\x1e"
+                    . $style->bgSlot() . "\x1e" . $style->ul() . "\x1e" . $style->ulSlot());
+            $linkKey = $link === null
+                ? 'n'
+                : ($voDigests[$link] ??= "\x04" . strlen($link->url()) . ':' . $link->url()
+                    . "\x1d" . strlen($link->id()) . ':' . $link->id());
+
+            $parts[] = "\x01" . strlen($rune) . ':' . $rune . "\x1e" . $cellWidth
+                . "\x1e" . $styleKey . "\x1e" . $linkKey;
         }
 
-        return $this->rowKeys[$row];
+        return implode("\x1f", $parts);
     }
 
     /**
@@ -1101,6 +1178,14 @@ final class Buffer implements \JsonSerializable
         $cursorCol = 0;
         $cursorRow = 0;
         $pendingStyle = null;
+        // HH04 / sugar-cellbuffer-008: the rows this replay actually writes.
+        // applyDiff used to end in mutate() with touchedRows null, which
+        // drops the WHOLE digest memo — so a replay loop, the server-side
+        // twin of the render loop, re-digested every row of every frame for
+        // nothing. Marking per write keeps the untouched rows warm; marking
+        // a row conservatively (an op that breaks before its first write)
+        // only ever costs a recompute, never a stale digest.
+        $touchedRows = [];
 
         foreach ($ops as $op) {
             if ($op instanceof Diff\MoveCursorOp) {
@@ -1123,6 +1208,7 @@ final class Buffer implements \JsonSerializable
                     if ($cursorCol >= $this->width || $cursorRow >= $this->height) {
                         continue;
                     }
+                    $touchedRows[$cursorRow] = true;
                     $width = $cell->width() > 0 ? $cell->width() : 1;
                     if ($width >= 2 && $cursorCol + $width > $this->width) {
                         // Straddle past the last column: degrade to a blank,
@@ -1139,13 +1225,20 @@ final class Buffer implements \JsonSerializable
                     // old reconstruction dropped the id and the comment
                     // blamed SetHyperlinkOp, which carries the full link.
                     $style = $cell->style() ?? $pendingStyle;
-                    $link = $cell->link();
-                    $grid[$cursorRow * $this->width + $cursorCol] = new Cell(
-                        $cell->rune(),
-                        $style,
-                        $link,
-                        $width,
-                    );
+                    // HH04 / sugar-cellbuffer-026: the merge is a no-op for
+                    // the common op — a cell that already carries its own
+                    // style, at a width the replay does not have to
+                    // re-derive. Re-spelling `new Cell` there threw away the
+                    // instance the diff had handed over, which is also what
+                    // kept the identity-shaped savings of this family out of
+                    // reach. Cell is a readonly VO, so carrying the op's own
+                    // instance into the grid is safe; the construct leg below
+                    // still runs whenever a field actually moves (pinned by
+                    // BufferFastPathTest's pending-style leg).
+                    $grid[$cursorRow * $this->width + $cursorCol] =
+                        ($style === $cell->style() && $width === $cell->width())
+                            ? $cell
+                            : new Cell($cell->rune(), $style, $cell->link(), $width);
                     // Wide lead: fill the columns it covers. Width 2 writes
                     // its one continuation; larger run-length spans (the
                     // border-fill idiom, span law in Cell) mask every column
@@ -1166,6 +1259,7 @@ final class Buffer implements \JsonSerializable
                 if ($cursorRow >= $this->height) {
                     continue;
                 }
+                $touchedRows[$cursorRow] = true;
                 for ($i = 0; $i < $op->count; $i++) {
                     $c = $cursorCol + $i;
                     if ($c >= $this->width) {
@@ -1176,6 +1270,7 @@ final class Buffer implements \JsonSerializable
             } elseif ($op instanceof Diff\RepeatRunOp) {
                 // REP: repeat the rune $count times at current cursor.
                 if ($op->count > 0 && $cursorRow < $this->height) {
+                    $touchedRows[$cursorRow] = true;
                     $rune = $op->rune;
                     // Width=0 treated as 1.
                     $width = $op->width > 0 ? $op->width : 1;
@@ -1206,7 +1301,7 @@ final class Buffer implements \JsonSerializable
             }
         }
 
-        return $this->mutate(['grid' => $grid]);
+        return $this->mutate(['grid' => $grid], array_keys($touchedRows));
     }
 
     /**
@@ -1314,10 +1409,19 @@ final class Buffer implements \JsonSerializable
      */
     private function mutate(array $changes, ?array $touchedRows = null): static
     {
-        $next = new static(...array_merge(
-            ['width' => $this->width, 'height' => $this->height, 'grid' => $this->grid],
-            $changes,
-        ));
+        // HH04 / sugar-cellbuffer-025: every hot caller (withCellAt, both
+        // fill sweeps, applyDiff) changes the grid and nothing else, so the
+        // array_merge plus named-argument spread that re-spells three
+        // untouched constructor inputs through a string-keyed array was pure
+        // per-write overhead on the frame loop. The Style side of this
+        // package already learned that lesson ("2.1x cost, measured"); the
+        // array shape stays as the door for a genuine multi-field change.
+        $next = (count($changes) === 1 && isset($changes['grid']))
+            ? new static($this->width, $this->height, $changes['grid'])
+            : new static(...array_merge(
+                ['width' => $this->width, 'height' => $this->height, 'grid' => $this->grid],
+                $changes,
+            ));
 
         // null touchedRows conservatively drops the whole digest memo (any
         // sweep may span rows); a list keeps every UNTOUCHED row's cached
