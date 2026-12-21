@@ -315,7 +315,10 @@ single address may hold at most 16 simultaneous connections; more are refused
 Refusals are JSON: `{"error": {"kind": "…", "message": "…"}}`. Clients branch on
 `kind` (`unauthorized`, `rate_limited`, `host_refused`, `origin_refused`,
 `subprotocol_required`, `not_found`, `hook_unavailable`, …), never on the
-message.
+message. The `unauthorized` named here is the HTTP 401 kind these routes
+answer with; the JSON-RPC `-32001` of the same name is reserved — a socket
+authenticates at the upgrade, so no request on the wire carries it, exactly
+as the [Errors](#errors) table below states.
 
 #### Signed inbound deliveries: the GitHub recipe
 
@@ -480,7 +483,7 @@ which is returned exactly as sent (string or integer).
 | `-32010` | busy, retryable (`too_many_turns`, `turn_running`, `draining`, …) |
 | `-32011` | rate limited, retryable |
 | `-32020` | permission mode refused |
-| `-32030` | unsupported in server (`ui_only`, `remember_user_unavailable`, …) |
+| `-32030` | unsupported in server (`ui_only`, `remember_user_unavailable`, …) — the bare `unsupported_in_server` default never reaches the wire: all 21 throw sites pass an explicit kind (2026-12-20) |
 | `-32099` | internal — the cause is in the server's log, never in the answer |
 
 Every method that changes something takes an optional `idempotencyKey` (up to

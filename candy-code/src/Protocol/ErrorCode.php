@@ -18,6 +18,12 @@ enum ErrorCode: int
     case InvalidRequest = -32600;
     case MethodNotFound = -32601;
     case InvalidParams = -32602;
+    /**
+     * Reserved (2026-12-20): a socket authenticates at the HTTP upgrade, so no
+     * JSON-RPC request ever carries this code — there is no throw site for it under
+     * `src/`. The `unauthorized` a client branches on is the HTTP 401 layer's own
+     * string (`Responses::error(401, 'unauthorized', …)`), never this case.
+     */
     case Unauthorized = -32001;
     case NotInitialized = -32002;
     case Forbidden = -32003;
@@ -37,6 +43,7 @@ enum ErrorCode: int
             self::InvalidRequest => 'invalid_request',
             self::MethodNotFound => 'method_not_found',
             self::InvalidParams => 'invalid_params',
+            // Reserved (2026-12-20): dead with the case above — no throw site reaches it.
             self::Unauthorized => 'unauthorized',
             self::NotInitialized => 'not_initialized',
             self::Forbidden => 'forbidden',
@@ -45,6 +52,9 @@ enum ErrorCode: int
             self::Busy => 'busy',
             self::RateLimited => 'rate_limited',
             self::PermissionModeRefused => 'permission_mode_refused',
+            // Never the default (2026-12-20): every UnsupportedInServer throw site — 21
+            // under `src/Protocol/Methods/` — passes an explicit kind, so this default
+            // string never reaches the wire.
             self::UnsupportedInServer => 'unsupported_in_server',
             self::Internal => 'internal',
         };
