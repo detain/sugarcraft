@@ -6,6 +6,7 @@ namespace SugarCraft\Forms\TextArea;
 
 use SugarCraft\Forms\Cursor\BlinkMsg;
 use SugarCraft\Forms\Cursor\Cursor;
+use SugarCraft\Forms\Cursor\Mode;
 use SugarCraft\Forms\HasKeyOverrides;
 use SugarCraft\Forms\Util\ViewportPan;
 use SugarCraft\Forms\Vim\VimAction;
@@ -834,6 +835,29 @@ final class TextArea implements Model
     public function blur(): self
     {
         return $this->mutate(cursor: $this->cursor->blur(), focused: false, vimState: VimState::Normal);
+    }
+
+    /**
+     * Retune the visual caret of this buffer — the multi-line twin of
+     * {@see \SugarCraft\Forms\TextInput\TextInput::withCursorMode()}.
+     *
+     * Pass a {@see Mode} to change how the cursor it already holds paints (the
+     * blink lineage is carried, so an in-flight {@see BlinkMsg} is refused by
+     * the new mode rather than landing on a stranger), or a whole {@see Cursor}
+     * to adopt a pre-configured one (its `char` is inert — the buffer repaints
+     * that cell from the character under the caret on every frame). {@see Mode::Static} paints a steady
+     * reverse-video block and arms no blink Cmd, {@see Mode::Hidden} paints no
+     * caret, and {@see Mode::Blink} — the value {@see self::new()} builds —
+     * stays the byte-identical default. This is the reduced-motion door; the
+     * lib never reads `REDUCE_MOTION` itself (README § Themes & accessibility).
+     *
+     * The Mode arm mirrors charmbracelet/bubbles `cursor.Model.SetMode`, which
+     * upstream exposes on the cursor model itself; here the cursor is private
+     * field state, so the door sits on the widget.
+     */
+    public function withCursorMode(Cursor|Mode $mode): self
+    {
+        return $this->mutate(cursor: $mode instanceof Mode ? $this->cursor->setMode($mode) : $mode);
     }
 
     public function setValue(string $v): self

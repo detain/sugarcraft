@@ -8,6 +8,7 @@ use SugarCraft\CellBuffer\Buffer;
 use SugarCraft\CellBuffer\Cell;
 use SugarCraft\Forms\Cursor\BlinkMsg;
 use SugarCraft\Forms\Cursor\Cursor;
+use SugarCraft\Forms\Cursor\Mode;
 use SugarCraft\Forms\HasKeyOverrides;
 use SugarCraft\Forms\Lang;
 use SugarCraft\Forms\Vim\VimAction;
@@ -620,6 +621,37 @@ final class TextInput implements Model
             $next = $next->mutate(err: ($this->validate)($next->value), errSet: true);
         }
         return $next;
+    }
+
+    /**
+     * Retune the visual caret of this field. Pass a {@see Mode} to change how
+     * the cursor it already holds paints — the blink lineage is carried, so a
+     * {@see BlinkMsg} already in flight is refused by the new mode instead of
+     * landing on a stranger — or pass a whole {@see Cursor} to adopt a
+     * pre-configured one (its own style and blink speed; its `char` is inert
+     * here, because the widget repaints that cell from the character under the
+     * caret on every frame).
+     *
+     * This is the reduced-motion door, and the only public one: the widget
+     * constructs its cursor as {@see Mode::Blink} (see {@see self::new()}) and
+     * the cursor itself is private state, so before this wither
+     * {@see Mode::Static} and {@see Mode::Hidden} were unreachable from a host.
+     * Static paints a steady reverse-video block and arms no blink Cmd at all
+     * (so the tick loop stops by itself, without the host having to drop
+     * messages); Hidden paints no caret. {@see Mode::Blink} stays the default
+     * and renders byte-identically to an untouched field.
+     *
+     * Nothing here reads `REDUCE_MOTION`: sugar-forms takes the same posture as
+     * it does for `NO_COLOR` — detection is the host's wiring, and the recipe
+     * is in README § Themes & accessibility.
+     *
+     * The Mode arm mirrors charmbracelet/bubbles `cursor.Model.SetMode`, which
+     * upstream exposes on the cursor model itself; here the cursor is private
+     * field state, so the door sits on the widget.
+     */
+    public function withCursorMode(Cursor|Mode $mode): self
+    {
+        return $this->withCursor($mode instanceof Mode ? $this->cursor->setMode($mode) : $mode);
     }
 
     public function setValue(string $v): self

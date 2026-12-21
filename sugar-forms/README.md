@@ -354,6 +354,47 @@ mode flips the entire form to plain-text rendering — useful when you detect
 field only — no group titles, no `Step X of Y` pagination, no error-summary
 block; runnable full-page shapes live under `examples/`.
 
+#### Reduced motion (the caret)
+
+Nothing in this lib reads `REDUCE_MOTION` — the same posture as the `NO_COLOR`
+paragraph above: detection is the host's wiring, never a surprise repaint.
+What a host does once it has the signal is call
+`TextInput::withCursorMode()` or `TextArea::withCursorMode()`. Either takes a
+`Cursor\Mode` (retune the caret the widget already holds — its blink lineage is
+carried, so a `BlinkMsg` still in flight is refused by the new mode instead of
+landing on a stranger) or a whole `Cursor\Cursor` (adopt a pre-configured one;
+its style and blink speed are honored, its `char` is not — the widget repaints
+that cell from the character under the caret on every frame).
+
+`Mode::Blink` is what both widgets construct and what stays the default, byte
+for byte. `Mode::Static` paints a steady reverse-video block **and arms no
+blink Cmd at all**, so the loop never starts; `Mode::Hidden` paints no caret.
+Before this seam the two non-blink modes existed on `Cursor` but were
+unreachable from a field, and the documented answer was for the host to stop
+forwarding `Cursor\BlinkMsg` — which leaves the Cmd the runtime already armed
+sitting in the queue.
+
+```php
+use SugarCraft\ColorProfile\Probe;
+use SugarCraft\Forms\Cursor\Mode;
+use SugarCraft\Forms\TextInput\TextInput;
+
+$input = TextInput::new()->setValue('hi');
+if (Probe::reducedMotion()) { // REDUCE_MOTION, then PREFERS_REDUCED_MOTION
+    $input = $input->withCursorMode(Mode::Static);
+}
+```
+
+`sugar-colorprofile` is already a require of this package and
+`Probe::reducedMotion()` is the fleet read point: `''`, `0`, `false`, `no` and
+`off` (case-insensitively) are off, any other non-empty value is on, and the
+answer is probed from the environment. An app that exposes its own
+reduce-motion toggle resolves that itself and gates the call on it.
+`sugar-spring` and the animated `sugar-widgets` progress bars honor the same
+signal inside the library; the caret and `Spinner\TickMsg` here are the two
+moving surfaces a host still has to gate, which is what
+sugar-widgets § *Msg routing cheat-sheet* records.
+
 ### Validators and dynamic labels
 
 Every **selectable** field answers `withValidator` (closing

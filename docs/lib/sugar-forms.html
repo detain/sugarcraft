@@ -1711,6 +1711,7 @@ vendor/bin/phpunit</code></pre>
 <tr><td><code>view(): string</code></td><td>Render the component as a multi-line ANSI string.</td></tr>
 <tr><td><code>focus(): array</code></td><td></td></tr>
 <tr><td><code>blur(): self</code></td><td>Release focus; companion to { focus()}. Resets the vim mode to normal (TextInput&#039;s twin).</td></tr>
+<tr><td><code>withCursorMode(Cursor|Mode $mode): self</code></td><td>Retune the visual caret of this buffer — the multi-line twin of \SugarCraft\Forms\TextInput\TextInput::withCursorMode().</td></tr>
 <tr><td><code>setValue(string $v): self</code></td><td></td></tr>
 <tr><td><code>value(): string</code></td><td></td></tr>
 <tr><td><code>reset(): self</code></td><td></td></tr>
@@ -1806,6 +1807,7 @@ vendor/bin/phpunit</code></pre>
 <tr><td><code>view(): string</code></td><td>Render the component as a multi-line ANSI string.</td></tr>
 <tr><td><code>focus(): array</code></td><td></td></tr>
 <tr><td><code>blur(): self</code></td><td>Release focus; companion to { focus()}.</td></tr>
+<tr><td><code>withCursorMode(Cursor|Mode $mode): self</code></td><td>Retune the visual caret of this field. Pass a Mode to change how the cursor it already holds paints — the blink lineage is carried, so a BlinkMsg already in flight is refused by the new mode instead of landing on a stranger — or pass a whole Cursor to adopt a pre-configured one (its own style and blink speed; its <code>char</code> is inert here, because the widget repaints that cell from the character under the caret on every frame).</td></tr>
 <tr><td><code>setValue(string $v): self</code></td><td></td></tr>
 <tr><td><code>reset(): self</code></td><td></td></tr>
 <tr><td><code>withPlaceholder(string $p): self</code></td><td></td></tr>
