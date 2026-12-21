@@ -58,6 +58,16 @@ final class SugarPanels
     private const MAX_PENDING_ESCAPES = 8192;
 
     /**
+     * String Terminator (ECMA-48 8.5.78, `ESC \`): the pair that closes an
+     * OSC / DCS / SOS / PM / APC string run.
+     *
+     * {@see escapeAt()} emits it to close a run its input left open — the
+     * string-sequence counterpart of the SGR reset floor described in
+     * {@see placeLine()}.
+     */
+    private const STRING_TERMINATOR = "\x1b\\";
+
+    /**
      * Absolute cursor home (CUP to row 1, column 1) prefixed to every frame with
      * at least one column. A zero-width render is the degenerate case: its rows
      * are empty strings joined by bare newlines, with no protocol at all (pinned
@@ -361,6 +371,16 @@ final class SugarPanels
         // null-narrowing static analysis cannot follow — the assert states the
         // invariant the runtime already guarantees.
         \assert($this->previousCells !== null);
+
+        // Skipping unchanged cells is only honest while the grid and the screen
+        // agree, and they do: a string run the input left unterminated reaches
+        // the wire CLOSED with ST (see escapeAt), so no byte of this frame was
+        // eaten by the emulator's string state. Before that recovery a
+        // truncated introducer in one leaf swallowed the rest of its physical
+        // row — the border, a neighboring pane — while this cache counted those
+        // cells painted, and a same-size delta re-emits only genuinely changed
+        // cells, so the ghosts sat there until a resize or a manual
+        // resetPreviousFrame() (sugar-panels-009).
 
         // Materialize the previous buffer lazily (exactly ONCE — cached in
         // $previousFrame): fresh-instance callers never build one.
@@ -1297,7 +1317,10 @@ final class SugarPanels
      * Reset safety: a color/attribute left open — whether the source span was
      * unbalanced or a reverse-video span got clipped by the width — is terminated
      * with an SGR reset on the last placed cell, so style never bleeds past the
-     * content region into the border or the next row.
+     * content region into the border or the next row. A string run
+     * (OSC/DCS/SOS/PM/APC) whose terminator never arrived gets the same floor
+     * from {@see escapeAt()}: it is emitted closed with ST, so the emulator is
+     * never left eating the remainder of the physical row.
      *
      * Hostile input: zero-width payload per base cell, the pre-base carry, and
      * the base cell's own payload are byte-capped (see MAX_CARRY); sequences
@@ -1447,7 +1470,13 @@ final class SugarPanels
      *
      * A string run that reaches end-of-input without BEL/ST swallows its
      * remainder — the same discard the strip oracle and a real terminal perform,
-     * keeping grid, oracle and screen in agreement (pinned, see below).
+     * keeping grid, oracle and screen in agreement (pinned, see below) — and is
+     * returned CLOSED with {@see self::STRING_TERMINATOR}. That arm is the one
+     * place this scanner emits a byte the input did not carry: every other arm
+     * returns a substring of $s. It is also the arm that runs to end of input,
+     * so the callers' `$i += strlen($seq)` advance simply steps past the end
+     * and the scan stops; never charge a returned run's length against an offset
+     * into $s.
      */
     private function escapeAt(string $s, int $i): ?string
     {
@@ -1496,7 +1525,16 @@ final class SugarPanels
             // the whole frame as one open string (0 columns) while the grid
             // claims a cell per payload byte — the exact grid-vs-oracle desync
             // this function exists to avoid. Pinned in AnsiPlacementTest.
-            return \substr($s, $i, $j - $i);
+            //
+            // The swallow is kept; only the emulator's STATE is repaired. These
+            // bytes are emitted as the last payload of a cell, and a terminal
+            // still in string state eats everything the frame sends after them —
+            // the box's own border, the pane to the right — while the grid
+            // believes those cells were painted (sugar-panels-009). Closing the
+            // run where the input forgot to costs the payload nothing, and ST is
+            // itself invisible to the strip oracle (ESC + Fe final), so grid,
+            // oracle and screen still agree on every column.
+            return \substr($s, $i, $j - $i) . self::STRING_TERMINATOR;
         }
 
         return ($next !== '' && \ord($next) >= 0x40 && \ord($next) <= 0x5f)

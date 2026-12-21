@@ -583,13 +583,20 @@ content and titles as they enter a `Node`:
 - In a title, `LF` becomes a space: titles paint on one row of the border, and a
   newline there moves the cursor mid-frame.
 
-Two consequences worth knowing. An **unterminated OSC** genuinely has no end: the
-renderer treats the rest of the line as its payload, exactly as a terminal does,
-so the sequence swallows the remainder of its row — sanitize untrusted text
-rather than relying on the layout to survive it. And the hostile-size
-containment is **fail-soft by design**: the per-cell carry budget and the
-pending-escape budget drop the styling bytes past the cap, so an over-budget
-payload paints its text with its styling lost. Geometry stays intact — columns,
+Two consequences worth knowing. An **unterminated OSC** — or DCS/SOS/PM/APC —
+genuinely has no end: the renderer treats the rest of the line as its payload,
+exactly as a terminal does, so the sequence swallows the remainder of its row;
+sanitize untrusted text rather than relying on the layout to survive it. What it
+no longer leaves open is the *emulator's* string state: a run the input never
+terminated is emitted with a String Terminator (`ESC \`) appended, so the bytes
+that follow it in the frame — the box's own border, a neighboring pane — are
+painted instead of eaten, and the frame cache keeps telling the truth about which
+cells are on screen (a delta sends only changed cells). That recovery is
+automatic, and it repairs state, not lost text; `resetPreviousFrame()` stays the
+manual recourse when the terminal's state is suspect for any other reason. And
+the hostile-size containment is **fail-soft by design**: the per-cell carry
+budget and the pending-escape budget drop the styling bytes past the cap, so an
+over-budget payload paints its text with its styling lost. Geometry stays intact — columns,
 clipping and the frame are computed from visible width.
 
 ## Accessibility and text extraction

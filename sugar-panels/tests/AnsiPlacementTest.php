@@ -32,6 +32,51 @@ final class AnsiPlacementTest extends TestCase
     }
 
     /**
+     * What a live emulator would NEVER see: everything from a string run left
+     * unterminated (OSC/DCS/SOS/PM/APC) to the end of the frame, because the
+     * emulator is still in string state and eats those bytes as payload.
+     *
+     * This is the independent oracle the recovery is measured against, so it is
+     * deliberately neither {@see Ansi::strip()} (which reports what is invisible,
+     * not what is eaten) nor the library's own scanner (the code under test).
+     * A run closed by ST (`ESC \`) or — OSC only — by BEL is consumed and
+     * scanning resumes after the terminator; a stray ESC cancels the run and the
+     * ESC is re-read fresh, the polarity escapeAt documents.
+     */
+    private static function swallowedTail(string $frame): string
+    {
+        $len = \strlen($frame);
+        $i   = 0;
+        while ($i + 1 < $len) {
+            if ($frame[$i] !== "\x1b" || !\str_contains(']PX^_', $frame[$i + 1])) {
+                $i++;
+                continue;
+            }
+            $intro = $frame[$i + 1];
+            $j     = $i + 2;
+            while (true) {
+                if ($j >= $len) {
+                    return \substr($frame, $i); // no terminator ever arrived
+                }
+                if ($frame[$j] === "\x1b") {
+                    if (($frame[$j + 1] ?? '') === '\\') {
+                        break; // ST closes the run
+                    }
+                    $i = $j;
+                    continue 2; // stray ESC cancels; the ESC rescans fresh
+                }
+                if ($intro === ']' && $frame[$j] === "\x07") {
+                    break; // BEL closes an OSC (xterm)
+                }
+                $j++;
+            }
+            $i = $j + (($frame[$j] ?? '') === "\x07" ? 1 : 2);
+        }
+
+        return '';
+    }
+
+    /**
      * Assert no SGR style is left dangling: if the output carries any SGR
      * sequence, the LAST one must be a reset, so color can't bleed past the
      * content (the reset may sit before trailing pad spaces — that is correct,
@@ -435,5 +480,93 @@ final class AnsiPlacementTest extends TestCase
         $this->assertSame("╭──────╮", self::strip($top));
         // Model (8-cell row) and terminal (painted visible width) agree exactly.
         $this->assertSame(8, Width::string(self::strip($top)));
+    }
+
+    // -- Unterminated string-introducer recovery (sugar-panels-009) ----------
+
+    public function testUnterminatedStringRunIsEmittedClosedWithST(): void
+    {
+        // A trusted payload whose terminal report got truncated must not leave
+        // the emulator in string state: the run rides out with the ST its input
+        // never carried.
+        $bad   = "\x1b]8;;http://unterminated";
+        $frame = self::body($this->panels->render(Node::leaf("run $bad")->withBorder(false), 24, 1));
+
+        $this->assertStringContainsString($bad . "\x1b\\", $frame, 'the frame must end the run with ST');
+        $this->assertSame('', self::swallowedTail($frame), 'nothing may be left in string state');
+        // Closed, not dropped: the swallow polarity above keeps the whole payload.
+        $this->assertStringContainsString($bad, $frame);
+        $this->assertSame(1, \substr_count($frame, $bad), 'the run is emitted exactly once');
+    }
+
+    public function testEveryStringIntroducerFamilyIsClosed(): void
+    {
+        // OSC (ESC ]) closes on BEL or ST; DCS (ESC P), SOS (ESC X), PM (ESC ^)
+        // and APC (ESC _) run to ST only. Truncated, each one would eat the rest
+        // of the physical row.
+        foreach ([']', 'P', 'X', '^', '_'] as $intro) {
+            $frame = self::body($this->panels->render(Node::leaf("q \x1b{$intro}0;never")->withBorder(false), 24, 1));
+
+            $this->assertStringContainsString(
+                "\x1b{$intro}0;never\x1b\\",
+                $frame,
+                "ESC {$intro} must be emitted closed with ST",
+            );
+            $this->assertSame('', self::swallowedTail($frame), "ESC {$intro} left the emulator in string state");
+        }
+    }
+
+    public function testUnterminatedRunDoesNotSwallowTheRestOfThePhysicalRow(): void
+    {
+        // The finding's scenario: a truncated introducer in one pane, with the
+        // box's own border and a neighboring pane sitting AFTER it in the same
+        // physical row. Unclosed, the emulator eats every one of those bytes
+        // while the grid believes them painted.
+        $bad  = "\x1b]8;;http://unterminated";
+        $tree = Node::horizontal(
+            Node::leaf("L $bad")->withBorder(false),
+            Node::leaf('RIGHT')->withBorder(false),
+        );
+        $raw   = $this->panels->render($tree, 24, 3);
+        $frame = self::body($raw);
+
+        $this->assertSame('', self::swallowedTail($frame), 'the row tail must survive the run');
+        // Not vacuous: the run really is on the wire, so the slice below reads
+        // the bytes that follow it rather than an absent sequence.
+        $this->assertStringContainsString($bad, $frame);
+        $tail = \substr($frame, \strpos($frame, $bad) + \strlen($bad));
+        $this->assertStringStartsWith("\x1b\\", $tail, 'the ST precedes everything the row carries after it');
+        $this->assertStringContainsString('│', $tail, 'the shared border column is emitted after the ST');
+        $this->assertStringContainsString('RIGHT', $tail, 'the neighboring pane is emitted after the ST');
+
+        // And the physical row reads as the grid claims it: 24 cells wide.
+        $row1 = self::rowsOf($raw, strip: true)[1];
+        $this->assertSame(24, Width::string($row1), 'row 1 must be the viewport width in cells');
+        $this->assertSame('│L         │RIGHT      │', $row1);
+    }
+
+    public function testRecoveryHoldsOnDeltaFramesAndLeavesNoGhostCells(): void
+    {
+        // The diff cache skips unchanged cells, which is only honest while the
+        // grid and the screen agree. Frame 1 must therefore reach the screen
+        // whole, and the recovery must apply to the delta path too — not just to
+        // the full repaint that opens a scene.
+        $bad    = "\x1b]8;;http://unterminated";
+        $panels = SugarPanels::new();
+        $first  = self::body($panels->render(Node::leaf("L $bad")->withBorder(true), 24, 3));
+
+        $this->assertSame('', self::swallowedTail($first), 'frame 1 leaves no run open');
+        $this->assertStringContainsString('╰', $first, 'the bottom border survives frame 1');
+
+        // Same size, same structure, and the cell carrying the run changes: the
+        // delta re-paints exactly that cell, closed.
+        $delta = self::body($panels->render(Node::leaf("L $bad!")->withBorder(true), 24, 3));
+
+        $this->assertStringContainsString($bad . "!\x1b\\", $delta, 'a delta must close its run too');
+        $this->assertSame('', self::swallowedTail($delta), 'a delta must leave no run open');
+        $this->assertLessThan(\strlen($first), \strlen($delta), 'the second frame is a delta, not a repaint');
+        // The untouched border cells are NOT re-sent, and that is safe only
+        // because frame 1 emitted them where the terminal could see them.
+        $this->assertStringNotContainsString('╰', $delta, 'unchanged cells stay out of the delta');
     }
 }
