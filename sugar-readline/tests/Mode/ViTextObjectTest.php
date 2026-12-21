@@ -8,6 +8,7 @@ use PHPUnit\Framework\TestCase;
 use SugarCraft\Readline\Key;
 use SugarCraft\Readline\Mode\ViMode;
 use SugarCraft\Readline\TextPrompt;
+use SugarCraft\Readline\UndoManager;
 
 /**
  * End-to-end vi text-object key sequences (ci" / di( / da{ / yiw ...)
@@ -277,6 +278,53 @@ final class ViTextObjectTest extends TestCase
     }
 
     // =========================================================================
+    // Finding 045 — operator deletes are atomic (EmacsMode 017 posture)
+    // =========================================================================
+
+    public function testDiParenOnFiftyCharObjectUndoesInOneStep(): void
+    {
+        $obj = 'fn(' . str_repeat('x', 50) . ')';
+        $prompt = $this->normalModeAtWithUndo($obj, 4); // caret on the first x
+        $before = $this->undoDepth($prompt);
+
+        $prompt = $this->keys($prompt, ['d', 'i', '(']);
+
+        // Terminal state identical to the old replay chain...
+        $this->assertSame('fn()', $prompt->value());
+        $this->assertSame(3, $prompt->cursor());
+        // ...but the 50-char object burns O(1) undo frames, not one per char.
+        $this->assertLessThanOrEqual(2, $this->undoDepth($prompt) - $before);
+        $this->assertSame($obj, $prompt->handleKey('u')->value(), 'one delete = one undo frame');
+    }
+
+    public function testCiQuoteChangeUndoesInOneStep(): void
+    {
+        $line = 'say "hello there my friend" now';
+        $prompt = $this->normalModeAtWithUndo($line, 6); // caret on the 'e'
+
+        $prompt = $this->keys($prompt, ['c', 'i', '"']);
+
+        $this->assertSame('say "" now', $prompt->value());
+        $this->assertSame(5, $prompt->cursor());
+        $this->assertSame('insert', $this->getViMode($prompt));
+
+        // The change is one frame, and undo reaches it from insert mode too.
+        $this->assertSame($line, $prompt->handleKey(Key::Undo)->value());
+    }
+
+    public function testEmptyTextObjectDeleteBurnsNoUndoFrame(): void
+    {
+        $prompt = $this->normalModeAtWithUndo('fn()', 3); // caret on ')'
+        $before = $this->undoDepth($prompt);
+
+        $prompt = $this->keys($prompt, ['d', 'i', '(']);
+
+        $this->assertSame('fn()', $prompt->value());
+        $this->assertSame(3, $prompt->cursor());
+        $this->assertSame($before, $this->undoDepth($prompt), 'an empty range deletes nothing and snapshots nothing');
+    }
+
+        // =========================================================================
     // Helpers
     // =========================================================================
 
@@ -303,6 +351,38 @@ final class ViTextObjectTest extends TestCase
         $this->assertSame($cursor, $prompt->cursor());
 
         return $prompt;
+    }
+
+    /**
+     * normalModeAt() with an UndoManager attached — the granularity pins
+     * read the frame stack.
+     */
+    private function normalModeAtWithUndo(string $text, int $cursor): TextPrompt
+    {
+        $prompt = TextPrompt::new('> ')->withUndoManager(new UndoManager());
+        foreach (mb_str_split($text, 1, 'UTF-8') as $char) {
+            $prompt = $prompt->handleChar($char);
+        }
+        $prompt = $prompt->withMode(new ViMode());
+
+        $prompt = $prompt->handleKey(Key::Escape);
+        $prompt = $prompt->handleKey('0');
+        for ($i = 0; $i < $cursor; $i++) {
+            $prompt = $prompt->handleKey('l');
+        }
+        $this->assertSame($cursor, $prompt->cursor());
+
+        return $prompt;
+    }
+
+    /** Frames currently on the undo stack (TextPromptUndoCaretTest idiom). */
+    private function undoDepth(TextPrompt $prompt): int
+    {
+        $prop = new \ReflectionProperty(TextPrompt::class, 'undoManager');
+        $manager = $prop->getValue($prompt);
+        $this->assertInstanceOf(UndoManager::class, $manager);
+        $count = new \ReflectionProperty(UndoManager::class, 'undoCount');
+        return $count->getValue($manager);
     }
 
     /** @param list<string> $keys */

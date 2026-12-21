@@ -389,10 +389,9 @@ final class ViMode implements ModeInterface
         }
 
         $deleted = mb_substr($value, $cursor, $length - $cursor, 'UTF-8');
-        $after = $this->moveCursorTo($prompt, $length);
-        for ($i = $length - $cursor; $i > 0; $i--) {
-            $after = $after->handleKeyDirect(Key::Backspace);
-        }
+        // Buffer-position aiming, not key replay: one snapshot kills the
+        // whole tail (finding 045, EmacsMode 017 parity).
+        $after = $prompt->deleteRange($cursor, $length);
 
         return $this
             ->withRegister(self::registerCapture($prompt, $deleted))
@@ -584,21 +583,20 @@ final class ViMode implements ModeInterface
 
     /**
      * Delete a resolved character range from the prompt buffer, leaving
-     * the cursor at the range start. Uses key replay (move + backspace),
-     * consistent with deleteLine()'s Home-then-Ctrl+K approach.
+     * the cursor at the range start. Aims the buffer through
+     * TextPrompt::deleteRange — one undo snapshot per operator, the same
+     * law deleteLine()'s Home-then-Ctrl+K approach keeps: an operator is
+     * one edit, never a replay of motion+Backspace keys.
      */
     private function deleteRange(TextPrompt $prompt, TextObject $range): TextPrompt
     {
-        $count = $range->end - $range->start;
-        if ($count <= 0) {
-            return $this->moveCursorTo($prompt, $range->start);
+        if ($range->end <= $range->start) {
+            // Empty object (ci( on `fn()` ...): the cursor still lands at
+            // the range start; nothing is deleted, no frame is burned.
+            return $prompt->withCursor($range->start);
         }
 
-        $prompt = $this->moveCursorTo($prompt, $range->end);
-        for ($i = 0; $i < $count; $i++) {
-            $prompt = $prompt->handleKeyDirect(Key::Backspace);
-        }
-        return $prompt;
+        return $prompt->deleteRange($range->start, $range->end);
     }
 
     // -------------------------------------------------------------------------

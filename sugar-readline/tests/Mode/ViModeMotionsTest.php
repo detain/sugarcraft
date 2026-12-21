@@ -168,7 +168,31 @@ final class ViModeMotionsTest extends TestCase
         );
     }
 
-    private function viModeOf(TextPrompt $prompt): string
+    // =========================================================================
+    // Finding 045 — the delete paths aim the buffer, they do not replay
+    // =========================================================================
+
+    public function testViDeletePathsCarryNoReplayMachinery(): void
+    {
+        $src = (string) file_get_contents(\dirname(__DIR__, 2) . '/src/Mode/ViMode.php');
+        // The two operator-delete helpers must aim the buffer directly:
+        // no key replay inside their bodies (consumeAction-scan idiom).
+        foreach (['deleteToLineEnd', 'deleteRange'] as $method) {
+            \preg_match('/private function ' . $method . '\(.*?\n    \}/s', $src, $body);
+            $this->assertNotEmpty($body, $method . ' is present');
+            $this->assertStringNotContainsString(
+                'handleKeyDirect',
+                (string) $body[0],
+                $method . ' aims the buffer through TextPrompt, it does not replay keys',
+            );
+        }
+        // x's single Right+Backspace pair is the only Backspace press left
+        // in the file, and both routed deletes call TextPrompt::deleteRange.
+        $this->assertSame(1, substr_count($src, 'handleKeyDirect(Key::Backspace)'), 'only the x single-press remains');
+        $this->assertGreaterThanOrEqual(2, substr_count($src, '->deleteRange('), 'the deletes route through the atomic API');
+    }
+
+        private function viModeOf(TextPrompt $prompt): string
     {
         $reflection = new \ReflectionClass($prompt);
         $prop = $reflection->getProperty('mode');

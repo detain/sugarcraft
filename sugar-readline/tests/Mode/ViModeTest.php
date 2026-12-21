@@ -453,7 +453,72 @@ final class ViModeTest extends TestCase
         $this->assertSame('foo', $this->getModeFromPrompt($prompt)->register());
     }
 
-    public function testPastedTextInNormalModeIsLiteralNotCommands(): void
+    // =========================================================================
+    // Finding 045 — kill operators undo in one step (EmacsMode 017 posture)
+    // =========================================================================
+
+    public function testUpperDUndoesTheWholeTailInOneStep(): void
+    {
+        $line = 'alpha bravo charlie delta echo foxtrot golf hotel india juliett';
+        $prompt = TextPrompt::new('> ')->withUndoManager(new UndoManager());
+        foreach (mb_str_split($line) as $char) {
+            $prompt = $prompt->handleChar($char);
+        }
+        $prompt = $prompt->withMode(new ViMode());
+
+        $prompt = $prompt->handleKey(Key::Escape);
+        $prompt = $prompt->handleKey('0');            // caret on the first a
+        $before = $this->undoDepth($prompt);
+        $prompt = $prompt->handleKey('D');           // kill the whole 65-char tail
+
+        $this->assertSame('', $prompt->value());
+        $this->assertSame(0, $prompt->cursor());
+        $this->assertLessThanOrEqual(
+            2,
+            $this->undoDepth($prompt) - $before,
+            'finding 045: a tail kill is one edit, not one undo frame per character',
+        );
+        $this->assertSame($line, $prompt->handleKey('u')->value(), 'one D = one undo frame');
+    }
+
+    public function testDdUndoesTheLineKillInOneStep(): void
+    {
+        $prompt = TextPrompt::new('> ')
+            ->withUndoManager(new UndoManager())
+            ->handleChar('h')->handleChar('e')->handleChar('l')->handleChar('l')->handleChar('o');
+        $prompt = $prompt->withMode(new ViMode());
+
+        $prompt = $prompt->handleKey(Key::Escape);
+        $before = $this->undoDepth($prompt);
+        $prompt = $prompt->handleKey('d');
+        $prompt = $prompt->handleKey('d');
+
+        $this->assertSame('', $prompt->value());
+        $this->assertSame(
+            1,
+            $this->undoDepth($prompt) - $before,
+            'the dd exemplar: Home-then-Ctrl+K burns exactly one frame',
+        );
+        $this->assertSame('hello', $prompt->handleKey('u')->value());
+    }
+
+    public function testNormalXStillBurnsItsSingleFrame(): void
+    {
+        $prompt = TextPrompt::new('> ')
+            ->withUndoManager(new UndoManager())
+            ->handleChar('a')->handleChar('b')->handleChar('c');
+        $prompt = $prompt->withMode(new ViMode());
+
+        $prompt = $prompt->handleKey(Key::Escape);
+        $before = $this->undoDepth($prompt);
+        $prompt = $prompt->handleKey('x');
+
+        $this->assertSame('ab', $prompt->value());
+        $this->assertSame(1, $this->undoDepth($prompt) - $before, 'x is a one-character delete: one frame');
+        $this->assertSame('abc', $prompt->handleKey('u')->value());
+    }
+
+        public function testPastedTextInNormalModeIsLiteralNotCommands(): void
     {
         $prompt = TextPrompt::new('> ')->withMode(new ViMode());
         $prompt = $prompt->handleKey(Key::Escape); // normal mode
@@ -480,5 +545,15 @@ final class ViModeTest extends TestCase
     private function getViMode(TextPrompt $prompt): string
     {
         return $this->getModeFromPrompt($prompt)->viMode()->value;
+    }
+
+    /** Frames currently on the undo stack (TextPromptUndoCaretTest idiom). */
+    private function undoDepth(TextPrompt $prompt): int
+    {
+        $prop = new \ReflectionProperty(TextPrompt::class, 'undoManager');
+        $manager = $prop->getValue($prompt);
+        $this->assertInstanceOf(UndoManager::class, $manager);
+        $count = new \ReflectionProperty(UndoManager::class, 'undoCount');
+        return $count->getValue($manager);
     }
 }
