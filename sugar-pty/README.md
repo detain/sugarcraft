@@ -409,14 +409,40 @@ Expect::on($master, loop: $loop)
     ->then(fn (string $prompt) => $master->write("alice\n"));
 ```
 
+`Expect::session(int $maxBytes = Expect::DEFAULT_MAX_BUFFER, ?float $deadline = null, ?Child $child = null, ?Closure $heartbeat = null, ?Closure $onChunk = null)`
+returns an `ExpectSession`, which is the leg a scripted dialog runs on. It holds
+the read cursor, the session-wide byte totals, the wall deadline, the child and
+the two callbacks, and `window()` takes none of them back: `$session->window()`
+with no arguments at all is a complete step, and
+`$session->window(2.0, '/# $/')` is the same step with a length and a match.
+Each call advances the cursor the session itself holds, so no step of a script
+can replay bytes an earlier step reported or spend the cap twice — the carry is
+the session's, not the caller's.
+
+```php
+$session = Expect::on($master)
+    ->session(maxBytes: 64_000, deadline: $wall, child: $child);
+
+$login = $session->window(2.0, '/login: /');
+$master->write("alice\n");
+$prompt = $session->window(2.0, '/# $/');
+
+echo $session->retained(), ' bytes kept, ', $session->dropped(), ' refused';
+```
+
+`$session->cursor()` is the `Expect` the next window runs on, for a leg that
+takes an `Expect` rather than a session; `$session->retained()` and
+`->dropped()` are the totals as they stand after every window run so far.
+
 `collectWindow(float $windowSeconds, float $deadline, int $maxBytes, int $retained = 0, int $dropped = 0, ?string $regex = null, ?Child $child = null, ?Closure $heartbeat = null, ?Closure $onChunk = null)`
-is the non-throwing alternative for scripted steps that must always yield a
-result row. It returns an `ExpectWindow` (`output`, `matched`, `childExited`,
-`wallHit`, `next`, and the session `retained`/`dropped` totals). Run the next
-window on `$w->next`, not on the original `$e`: `next` holds the same master with
-the consumed buffer cleared, so reusing `$e` replays bytes already reported in
-`$w->output`. Thread the totals through as well:
-`$w2 = $w1->next->collectWindow(1.0, $deadline, $cap, $w1->retained, $w1->dropped);`.
+is the low-level leg under it, and the non-throwing alternative for scripted
+steps that must always yield a result row. It returns an `ExpectWindow`
+(`output`, `matched`, `childExited`, `wallHit`, `next`, and the session
+`retained`/`dropped` totals). `Expect` is readonly, so this leg cannot advance
+itself: `$w->next` is the same master with the consumed buffer cleared, and
+reusing the instance that made the window reports those bytes a second time.
+That is the carry an `ExpectSession` keeps for you; run this leg directly only
+when you are keeping your own cursor and your own totals across the windows.
 It ends on the first of a regex match, a child exit, the window length, or the
 absolute wall `$deadline` (each read is clamped to it). The one read past the
 deadline is the short drain after a child exit, which runs to the later of the
@@ -430,8 +456,8 @@ window transcript is a byte prefix of the child's stream: bytes are kept as the 
 wrote them, up to `$maxBytes`, and bytes past the cap are counted as dropped. A
 codepoint that fits whole within the cap is kept whole. A codepoint torn at the cap
 edge is cut back to its first byte, so the transcript stays a prefix, and after that
-cut every later byte is refused, in that window and in every later window handed the
-threaded totals. The transcript is not validated as UTF-8: a sequence the child tore
+cut every later byte is refused, in that window and in every later window of the
+session. The transcript is not validated as UTF-8: a sequence the child tore
 itself, or one split by a read that ends exactly on the cap, is kept as written.
 
 ### `PtyLimiter` — a concurrency ceiling, not a handle cache

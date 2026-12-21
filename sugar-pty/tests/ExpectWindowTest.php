@@ -9,6 +9,7 @@ use SugarCraft\Core\Recorder;
 use SugarCraft\Pty\Contract\Child;
 use SugarCraft\Pty\Contract\MasterPty;
 use SugarCraft\Pty\Expect;
+use SugarCraft\Pty\ExpectSession;
 use SugarCraft\Pty\ExpectWindow;
 
 /**
@@ -16,6 +17,11 @@ use SugarCraft\Pty\ExpectWindow;
  * scripted PTY session: it reports a match, retains bytes under a session-wide
  * cap, counts what the cap refused, cuts UTF-8 safely, and clamps every read to
  * a wall deadline. Each case pins one edge of that contract directly.
+ *
+ * The {@see ExpectSession} cases at the foot of the file pin the leg above it:
+ * the session holds the cursor and the totals, so the carry the low-level leg
+ * leaves to the caller cannot be dropped. Those are the structural pins — each
+ * one reds if `window()` ever stops advancing its own session.
  */
 final class ExpectWindowTest extends TestCase
 {
@@ -1010,5 +1016,216 @@ final class ExpectWindowTest extends TestCase
         $result = $expect->collectWindow(0.2, self::farDeadline(), 100);
 
         self::assertSame($expect, $result->next);
+    }
+
+    // ------------------------------------------------- the session leg (sp-S12)
+
+    /**
+     * The nine-param threading leg above is what a caller used to have to get
+     * right by hand: run window N+1 on `window N->next`, and carry `retained`
+     * and `dropped` across, or the transcript silently replays bytes (a stale
+     * cursor) or spends the cap twice (a zeroed total). A dropped carry is
+     * never an error on that leg, so these pins assert the session path cannot
+     * drop one: there is nothing to carry.
+     */
+    public function testTheSessionAdvancesItsOwnCursorSoTheSecondWindowReplaysNothing(): void
+    {
+        $session = Expect::on(self::master(['abc', 'def']))
+            ->session(maxBytes: 100, deadline: self::farDeadline());
+
+        $first = $session->window(0.2);
+        $second = $session->window(0.2);
+
+        self::assertSame('abcdef', $first->output);
+        self::assertSame('', $second->output, 'the session moved past its own bytes; nothing is reported twice');
+        self::assertSame($session->cursor(), $first->next, 'the window\'s successor IS the session cursor');
+        self::assertSame(6, $session->retained());
+        self::assertSame(0, $session->dropped());
+    }
+
+    public function testOneSessionCapHoldsAcrossEveryStepOfTheScript(): void
+    {
+        $session = Expect::on(self::master(['abc', 'def', 'ghi']))
+            ->session(maxBytes: 6, deadline: self::farDeadline());
+
+        // The first step ends on its match, so the cap is exactly spent there and
+        // the byte that has to be refused is the NEXT step's: that is the carry.
+        $first = $session->window(0.2, '/abcdef/');
+        $second = $session->window(0.2);
+
+        self::assertSame('abcdef', $first->output);
+        self::assertSame(6, $first->retained);
+        self::assertSame(0, $first->dropped);
+        self::assertSame('', $second->output, 'the cap the session holds is spent, so the next step keeps nothing');
+        self::assertSame(6, $second->retained);
+        self::assertSame(3, $second->dropped, 'and it is refused against the session total, not a fresh one');
+        self::assertSame(
+            'abcdef',
+            $first->output . $second->output,
+            'the transcript of a two-step script is never longer than the one session cap',
+        );
+
+        $third = $session->window(0.2);
+
+        self::assertSame('', $third->output);
+        self::assertSame(6, $third->retained, 'a spent cap cannot be re-spent by a later window');
+        self::assertSame(3, $third->dropped);
+    }
+
+    public function testTheSessionStartsOnTheBufferAnExpectLeftBehind(): void
+    {
+        // The cursor the session inherits may already hold bytes: those an
+        // `expect*` read past its match. They belong to the first window.
+        $expect = Expect::on(self::master(['ok> more', ' tail']))->expect('> ');
+        $session = $expect->session(maxBytes: 100, deadline: self::farDeadline());
+
+        $first = $session->window(0.2);
+        $second = $session->window(0.2);
+
+        self::assertSame('more tail', $first->output);
+        self::assertSame('', $second->output, 'the buffered bytes are consumed once, by the session');
+        self::assertSame('', $session->cursor()->buffer);
+    }
+
+    public function testAWindowThatTakesNothingAtAllIsACompleteStep(): void
+    {
+        // No length, no regex, no totals, no cursor, no deadline: the session
+        // supplies all of it. The master answers EOF, which ends the window.
+        $session = Expect::on(self::master(['abc', '']))->session(maxBytes: 100);
+
+        $window = $session->window();
+
+        self::assertSame('abc', $window->output);
+        self::assertSame(3, $session->retained());
+        self::assertFalse($window->wallHit, 'a session with no wall deadline never reports one');
+        self::assertTrue($window->eof);
+    }
+
+    public function testTheSessionReportsTheTotalsOfTheWindowsItRan(): void
+    {
+        $session = Expect::on(self::master(['abc']))->session(maxBytes: 100, deadline: self::farDeadline());
+
+        self::assertSame(0, $session->retained(), 'a session that has run nothing has spent nothing');
+        self::assertSame(0, $session->dropped());
+
+        $window = $session->window(0.2);
+
+        self::assertSame($window->retained, $session->retained());
+        self::assertSame($window->dropped, $session->dropped());
+    }
+
+    public function testAnInvalidRegexThrowsBeforeTheSessionMovesAnything(): void
+    {
+        $session = Expect::on(self::master(['abc', '']))
+            ->session(maxBytes: 100, deadline: self::farDeadline());
+
+        try {
+            $session->window(0.2, '/(unclosed/');
+            self::fail('an invalid regex must throw, as collectWindow() does');
+        } catch (\InvalidArgumentException $failure) {
+            self::assertStringContainsString('invalid regex', $failure->getMessage());
+        }
+
+        self::assertSame(0, $session->retained(), 'a step that never ran spent nothing');
+
+        $window = $session->window(0.2);
+
+        self::assertSame('abc', $window->output, 'and its bytes are still there to be re-planned');
+    }
+
+    public function testTheSessionRefusesACapThatCanKeepNoByte(): void
+    {
+        $expect = Expect::on(self::master(['abc']));
+
+        foreach ([0, -1] as $cap) {
+            try {
+                $expect->session(maxBytes: $cap);
+                self::fail("a cap of {$cap} can only ever refuse every byte and must throw");
+            } catch (\InvalidArgumentException $failure) {
+                self::assertStringContainsString('maxBytes must be > 0', $failure->getMessage());
+            }
+        }
+    }
+
+    public function testTheSessionHandsItsChildToEveryWindow(): void
+    {
+        $session = Expect::on(self::master(['bye', '']))
+            ->session(maxBytes: 100, deadline: self::farDeadline(), child: self::child(true));
+
+        $started = \microtime(true);
+        $window = $session->window(5.0);
+
+        self::assertSame('bye', $window->output);
+        self::assertTrue($window->childExited, 'the session child ends the window, not the five-second step');
+        self::assertLessThan(2.0, \microtime(true) - $started);
+    }
+
+    public function testTheSessionForwardsItsHeartbeatAndRawChunkSinkToEveryWindow(): void
+    {
+        $passes = 0;
+        $raw = '';
+        $session = Expect::on(self::master(['abc', 'def', '']))->session(
+            maxBytes: 4,
+            deadline: self::farDeadline(),
+            heartbeat: static function () use (&$passes): void {
+                ++$passes;
+            },
+            onChunk: static function (string $bytes) use (&$raw): void {
+                $raw .= $bytes;
+            },
+        );
+
+        $window = $session->window(0.2);
+
+        self::assertSame('abcd', $window->output, 'the transcript keeps the session cap');
+        self::assertSame('abcdef', $raw, 'the raw sink is fed the child\'s stream, before the cap');
+        self::assertGreaterThan(0, $passes, 'the heartbeat rides every read pass of every window');
+    }
+
+    // ------------------------------------------------------- the leg boundaries
+
+    public function testTheLowLevelLegKeepsItsShapeForACallerThatCarriesItsOwnCursor(): void
+    {
+        // BC pin: the session is built ON this signature, and candy-code's pty
+        // tool calls it by name (PtyRun.php), so a rename here is a break.
+        $reflected = new \ReflectionMethod(Expect::class, 'collectWindow');
+
+        self::assertSame(
+            ['windowSeconds', 'deadline', 'maxBytes', 'retained', 'dropped', 'regex', 'child', 'heartbeat', 'onChunk'],
+            array_map(static fn (\ReflectionParameter $param): string => $param->getName(), $reflected->getParameters()),
+        );
+    }
+
+    public function testTheLowLevelDocblockPointsAtTheSessionInsteadOfAtTheCarry(): void
+    {
+        // The prose was the footgun: it told the caller to run the next window
+        // elsewhere and to thread the totals by hand. The session does that now,
+        // so the instruction has to be gone and the pointer to it present.
+        $doc = (new \ReflectionMethod(Expect::class, 'collectWindow'))->getDocComment();
+
+        self::assertIsString($doc);
+        self::assertStringNotContainsString('must run on', $doc);
+        self::assertStringNotContainsString('thread', $doc);
+        self::assertStringContainsString('ExpectSession', $doc);
+        self::assertStringContainsString('low-level leg', $doc);
+
+        $vo = (new \ReflectionClass(ExpectWindow::class))->getDocComment();
+
+        self::assertIsString($vo);
+        self::assertStringNotContainsString('threads', $vo);
+        self::assertStringContainsString('ExpectSession', $vo);
+    }
+
+    public function testTheSessionIsTheStatefulLegAndHasNoWithers(): void
+    {
+        // Deliberate, and load-bearing: a wither would put the carry back, since
+        // a caller could still keep the session it was handed. Guard the shape.
+        $methods = array_map(
+            static fn (\ReflectionMethod $method): string => $method->getName(),
+            (new \ReflectionClass(ExpectSession::class))->getMethods(\ReflectionMethod::IS_PUBLIC),
+        );
+
+        self::assertSame(['__construct', 'window', 'cursor', 'retained', 'dropped'], $methods);
+        self::assertStringEndsWith('ExpectWindow', (new \ReflectionClass(ExpectSession::class))->getMethod('window')->getReturnType()->__toString());
     }
 }

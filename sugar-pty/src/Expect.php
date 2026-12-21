@@ -979,19 +979,22 @@ final class Expect
      * `expect*` call is the window's first input: those bytes were read past that call's
      * match, so the window reports them and does not read them from the master again.
      * The window consumes that buffer. The returned {@see ExpectWindow::$next} carries the
-     * same master and state with the buffer cleared, and the following window must run on
-     * it. This instance is readonly and still holds the buffer, so a second window run on
-     * it reports those bytes again.
+     * same master and state with the buffer cleared, and a following window run on THIS
+     * instance reports the consumed bytes a second time: this instance is readonly and
+     * cannot advance itself. {@see session()} is the leg that carries the cursor, the wall
+     * deadline and the byte totals from one window into the next, and is what a scripted
+     * dialog runs on; this one stays the low-level leg for a caller that keeps its own.
      * An invalid regex throws `\InvalidArgumentException`, as `expectPattern` does.
      *
-     * The byte budget is session-wide. Pass the running `$retained` and `$dropped`
-     * totals in and thread the returned ones into the next window. The transcript
+     * The byte budget is session-wide. `$retained` and `$dropped` are the totals as they
+     * stood before this window; the window reports them as they stand after it, and a
+     * {@see ExpectSession} is what carries one window's answer into the next. The transcript
      * is a byte prefix of the child's stream: bytes are kept as the child wrote them,
      * up to the cap, with no validation. Bytes past the cap are counted as dropped,
      * never silently lost. A codepoint that fits whole within the cap is kept whole.
      * A codepoint torn at the cap edge is cut back to its first byte, so the transcript
      * stays a prefix, and after that cut every later byte is refused, in this window
-     * and in every later window that is handed the threaded totals. The transcript is
+     * and in every later window of the session. The transcript is
      * not promised to be valid UTF-8: a sequence the child itself tore, or one torn by
      * a read boundary that falls exactly on the cap, is retained as written.
      *
@@ -1116,6 +1119,36 @@ final class Expect
         $next = $pending === '' ? $this : $this->mutate(['buffer' => '']);
 
         return new ExpectWindow($output, $matched, $childExited, $wallHit, $retained, $dropped, $eof, $next);
+    }
+
+    /**
+     * Open an {@see ExpectSession} on this instance: the leg that runs the scripted
+     * windows and carries the read cursor, the session byte totals and the
+     * session's wall deadline from one step to the next, so a dialog never hands
+     * any of them over.
+     *
+     * The session starts on the buffer this instance already holds — the bytes an
+     * earlier `expect*` read past its match — so the matching legs and the windowed
+     * ones can be mixed in one script and every byte is still reported once.
+     *
+     * @param int                        $maxBytes   Session-wide cap on retained bytes over
+     *                                               EVERY window; defaults to
+     *                                               {@see self::DEFAULT_MAX_BUFFER}.
+     * @param float|null                 $deadline   Absolute wall deadline for the WHOLE session
+     *                                               as `microtime(true)`; null means no wall
+     *                                               deadline, so each window waits its own length.
+     * @param Child|null                 $child      Child whose exit ends every window early.
+     * @param (\Closure(): void)|null        $heartbeat Fired once per read pass of every window.
+     * @param (\Closure(string): void)|null  $onChunk   Raw bytes per read of every window, before retention.
+     */
+    public function session(
+        int $maxBytes = self::DEFAULT_MAX_BUFFER,
+        ?float $deadline = null,
+        ?Child $child = null,
+        ?\Closure $heartbeat = null,
+        ?\Closure $onChunk = null,
+    ): ExpectSession {
+        return new ExpectSession($this, $maxBytes, $deadline ?? \PHP_FLOAT_MAX, $child, $heartbeat, $onChunk);
     }
 
     /**

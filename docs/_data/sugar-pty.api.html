@@ -73,6 +73,19 @@
 <tr><td><code>expectAsync(string|array $needle, float $timeoutSec = self::DEFAULT_TIMEOUT_SEC, bool $isPattern = false, ?ExitWatchable $child = null): PromiseInterface</code></td><td>The non-blocking form of expectAny() and expectPattern(): it reads on the Expect&#039;s event loop and returns a promise instead of blocking until a match.</td></tr>
 <tr><td><code>expectEof(float $timeoutSec = self::DEFAULT_TIMEOUT_SEC): self</code></td><td>Wait for the master to signal EOF on the PTY. EOF is SUCCESS here: the returned Expect carries the pre-EOF output in <code>$before</code> and a null <code>$lastMatch</code>.</td></tr>
 <tr><td><code>collectWindow(float $windowSeconds, float $deadline, int $maxBytes, int $retained = 0, int $dropped = 0, ?string $regex = null, ?Child $child = null, ?\Closure $heartbeat = null, ?\Closure $onChunk = null): ExpectWindow</code></td><td>One bounded read window that never throws on a timeout, an EOF or a child exit: the outcome is the return value, so a scripted session keeps one result row per planned step whatever the child does.</td></tr>
+<tr><td><code>session(int $maxBytes = self::DEFAULT_MAX_BUFFER, ?float $deadline = null, ?Child $child = null, ?\Closure $heartbeat = null, ?\Closure $onChunk = null): ExpectSession</code></td><td>Open an ExpectSession on this instance: the leg that runs the scripted windows and carries the read cursor, the session byte totals and the session&#039;s wall deadline from one step to the next, so a dialog never hands any of them over.</td></tr>
+</tbody>
+</table>
+<h4 id="api-sugarcraft-pty-expectsession"><code>ExpectSession</code> <small>final class</small></h4>
+<p>A scripted PTY session that owns its own read cursor.</p>
+<table class="api-table">
+<thead><tr><th>Method</th><th>Summary</th></tr></thead>
+<tbody>
+<tr><td><code>__construct(Expect $cursor, private readonly int $maxBytes, private readonly float $deadline, private readonly ?Child $child = null, private readonly ?\Closure $heartbeat = null, private readonly ?\Closure $onChunk = null)</code></td><td></td></tr>
+<tr><td><code>window(float $windowSeconds = self::DEFAULT_WINDOW_SECONDS, ?string $regex = null): ExpectWindow</code></td><td>Run the next bounded read window on the cursor this session holds, then move that cursor past it.</td></tr>
+<tr><td><code>cursor(): Expect</code></td><td>The Expect the next window runs on: this session&#039;s cursor, already past every byte reported so far. It is what a caller hands to a leg that only takes an Expect, such as the low-level <code>collectWindow()</code> for a final drain under a deadline of its own.</td></tr>
+<tr><td><code>retained(): int</code></td><td>Session total of retained bytes, as it stands after every window run so far.</td></tr>
+<tr><td><code>dropped(): int</code></td><td>Session total of bytes the cap has refused so far; non-zero ends the transcript.</td></tr>
 </tbody>
 </table>
 <h4 id="api-sugarcraft-pty-expectwindow"><code>ExpectWindow</code> <small>final class</small></h4>

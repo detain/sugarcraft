@@ -7,13 +7,16 @@ namespace SugarCraft\Pty;
 /**
  * The outcome of one bounded read window from {@see Expect::collectWindow()}.
  *
- * `retained` and `dropped` are the session totals AFTER this window, so a
- * caller threads them into the next window to keep one byte budget across
- * every step of a scripted session.
+ * `retained` and `dropped` are the session totals AFTER this window, which is
+ * what keeps one byte budget across every step of a scripted session rather
+ * than one cap per step.
  *
- * `next` is the Expect the following window must run on: the same master and
+ * `next` is the Expect the following window runs on: the same master and
  * state, with the buffer this window consumed cleared. Expect is readonly, so
  * the instance that made this window still holds that buffer.
+ * {@see ExpectSession} adopts `next` and the totals as its own state, which is
+ * why a scripted session is built on it and this VO is what the low-level
+ * {@see Expect::collectWindow()} leg hands back.
  */
 final class ExpectWindow
 {
