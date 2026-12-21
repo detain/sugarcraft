@@ -505,7 +505,7 @@ replaced, not kept as open work (no-reversal law, §0).
 // TERM patterns — current ladder (src/DetectionChain.php:251-282)
 ['TERM=xterm-ghostty', ColorProfile::Ansi256],   // deliberate 256 floor (CP-09), not TrueColor — name promotion deferred to phase-2 terminfo
 ['TERM=xterm-kitty', ColorProfile::Ansi256],     // same floor
-['TERM=alacritty-direct', ColorProfile::Ascii],  // no -direct/-truecolor TERM leg in the env chain; CP-10 colorless floor (rung 14) — the Probe phase-2 infocmp RGB leg promotes this where the binary resolves
+['TERM=alacritty-direct', ColorProfile::Ascii],  // no -direct/-truecolor TERM leg in the env chain; CP-10 colorless floor (rung 14) — the floor stands on every surface, infocmp phase-2 included: that leg gates on the Ansi/Ansi256 rungs only, so an Ascii rung is never promoted
 ['TERM=dumb', ColorProfile::Ascii],              // colorless rung (CP-05), not NoTTY
 ```
 
