@@ -137,8 +137,8 @@
 <table class="api-table">
 <thead><tr><th>Method</th><th>Summary</th></tr></thead>
 <tbody>
-<tr><td><code>__construct(array $slots, array $discard, private readonly int $maxBytes, private readonly ?\Closure $onChunk = null)</code></td><td></td></tr>
-<tr><td><code>offer(int|string $slot, string $chunk): void</code></td><td></td></tr>
+<tr><td><code>__construct(array $slots, array $discard, private readonly int $maxBytes, private readonly ?\Closure $onChunk = null, private readonly ?\Closure $onFeedFailure = null)</code></td><td></td></tr>
+<tr><td><code>offer(int|string $slot, string $chunk): void</code></td><td>The one choke every read chunk passes, on every arm of every pump. A live feed that throws must not escape it onto its caller&#039;s stack: on the loop-driven launch that stack is a loop callback, and a throw out of it strands the child, its timers and its promise. There the sink takes the throwable and the feed closes; without a sink the throw travels on to the caller, which is what the blocking pump&#039;s kill-and-reap wrapper waits for.</td></tr>
 <tr><td><code>unread(int|string $slot): void</code></td><td>Records that bytes were left unread on $slot. The count is a floor, not a measurement: one byte, so DrainResult::truncated() reports the loss without claiming to know its size. A discarded slot is never retained, so it has no count to raise and nothing to report.</td></tr>
 <tr><td><code>anyFull(): bool</code></td><td>Whether any retained slot has reached the ceiling.</td></tr>
 <tr><td><code>result(string $reason, bool $abandonedAfterExit = false): DrainResult</code></td><td></td></tr>

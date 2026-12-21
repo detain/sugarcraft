@@ -1485,6 +1485,119 @@ final class ChildRunLaunchTest extends TestCase
     }
 
     /**
+     * Regression (sugar-async-006): the live chunk feed on the launch path. Its throw
+     * used to escape the loop's read callback with no kill and no settle, so the child
+     * kept running with the timeout and exit-poll timers armed and the promise never
+     * settled — the hazard beat() names for the hook it guards. Guarded at the one choke
+     * every chunk passes, ChildCapture::offer(), the feed ends the launch the way a
+     * throwing beat ends it: the child is killed and reaped, and the caller sees the
+     * throw as the promise's rejection.
+     */
+    public function testAChunkHandlerThatThrowsKillsTheChildAndRejectsTheLaunch(): void
+    {
+        $this->requirePosixPipes();
+        if (!\function_exists('posix_kill')) {
+            $this->markTestSkipped('needs posix_kill to see whether the child survived');
+        }
+        $loop = new StreamSelectLoop();
+        $pid = 0;
+        $start = hrtime(true);
+        try {
+            $this->settle($loop, ChildRun::new($this->php('fwrite(STDOUT, "hello"); fflush(STDOUT); sleep(30);'))
+                ->withTimeout(20.0)
+                ->withOnSpawn(static function (int $spawned) use (&$pid): void {
+                    $pid = $spawned;
+                })
+                ->withOnChunk(static function (int|string $slot, string $chunk): void {
+                    throw new \LogicException('feed failed');
+                })
+                ->launch($loop));
+            $this->fail('the chunk feed throw must reach the caller');
+        } catch (\LogicException $e) {
+            $this->assertSame('feed failed', $e->getMessage());
+        } finally {
+            $alive = $pid > 0 && \posix_kill($pid, 0);
+            if ($alive) {
+                \posix_kill($pid, 9);
+            }
+        }
+
+        $this->assertGreaterThan(0, $pid, 'onSpawn never saw the child');
+        // False, not merely signalled: a child the ladder killed but never proc_close()d
+        // stays a zombie and still answers signal 0, so this is the reap proof.
+        $this->assertFalse($alive, 'the child outlived a chunk feed throw on the launch path');
+        $this->assertLessThan(10.0, (hrtime(true) - $start) / 1e9, 'the launch waited on the child instead of killing it');
+        $this->assertSame(0, $this->armedTimers($loop), 'no timer stays armed once the throw has settled the launch');
+    }
+
+    /**
+     * The same guard covers the arm that reads through the post-exit sweep rather than a
+     * stream callback. The child is gone before the feed throws, so the ladder finds an
+     * exited child and no group and settles the launch on the spot: a rejection, nothing
+     * left armed, and no second read of the pipe the ladder closed.
+     */
+    public function testAChunkHandlerThatThrowsDuringTheExitGraceSweepRejectsAtOnce(): void
+    {
+        $this->requirePosixPipes();
+        $loop = new StreamSelectLoop();
+        $proc = proc_open(
+            $this->php('fwrite(STDOUT, str_repeat("x", 60000));'),
+            [['pipe', 'r'], ['pipe', 'w'], ['pipe', 'w']],
+            $pipes,
+        );
+        $this->assertIsResource($proc);
+
+        $deferred = new \React\Promise\Deferred();
+        $launch = new ChildRunLaunch(
+            $loop,
+            $proc,
+            $pipes,
+            '',
+            30.0,
+            ChildRun::DEFAULT_MAX_BYTES,
+            $deferred,
+            null,
+            static function (int|string $slot, string $chunk): void {
+                throw new \LogicException('feed failed');
+            },
+            null,
+            null,
+            null,
+            0.2,
+        );
+        $result = null;
+        $error = null;
+        $deferred->promise()->then(
+            static function (ChildResult $r) use (&$result): void {
+                $result = $r;
+            },
+            static function (\Throwable $e) use (&$error): void {
+                $error = $e;
+            },
+        );
+
+        $launch->start();
+        $probeGone = $this->reflect(ChildRunLaunch::class, 'probeGone');
+        $checkExit = $this->reflect(ChildRunLaunch::class, 'checkExit');
+
+        // The loop is not running, so nothing reads the pipe while the child exits.
+        $until = microtime(true) + 5.0;
+        while (!$probeGone->invoke($launch) && microtime(true) < $until) {
+            usleep(1000);
+        }
+        $this->assertTrue($probeGone->invoke($launch), 'the child exits with its output unread');
+
+        // Stall the loop past the 0.2 s grace, then the exit check sweeps the held bytes.
+        usleep(300_000);
+        $checkExit->invoke($launch);
+
+        $this->assertNull($result, 'a throwing feed must not resolve the launch');
+        $this->assertInstanceOf(\LogicException::class, $error, 'the sweep throw is reported, not escaped to the check timer');
+        $this->assertSame('feed failed', $error->getMessage());
+        $this->assertSame(0, $this->armedTimers($loop), 'the settle cancels every timer the sweep left behind');
+    }
+
+    /**
      * launch() reports a signal death the way run() does: exitCode keeps the -1
      * sentinel and the signal number rides beside it. launch() used to drop the
      * number, so the same SIGTERM death read signal 15 from run() and null here.

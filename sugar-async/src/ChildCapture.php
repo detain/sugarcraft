@@ -20,17 +20,25 @@ final class ChildCapture
     /** @var array<int|string, int> */
     private array $dropped = [];
 
+    /** A live feed that threw into a sink is not offered another chunk. */
+    private bool $feedClosed = false;
+
     /**
      * @param list<int|string> $slots every slot the pump reads
      * @param list<int|string> $discard slots drained but never retained
      * @param null|\Closure(int|string, string): void $onChunk  live feed, offered
      *        every chunk of every slot (retained or discarded), before retention
+     * @param null|\Closure(\Throwable): void $onFeedFailure  what the live feed threw,
+     *        for the one pump whose caller cannot take a throw: the loop-driven launch,
+     *        whose caller is a loop callback. Null, as the blocking pump has it, lets the
+     *        throw reach its caller, which already kills and reaps around the pump.
      */
     public function __construct(
         array $slots,
         array $discard,
         private readonly int $maxBytes,
         private readonly ?\Closure $onChunk = null,
+        private readonly ?\Closure $onFeedFailure = null,
     ) {
         foreach ($slots as $slot) {
             if (!in_array($slot, $discard, true)) {
@@ -40,11 +48,36 @@ final class ChildCapture
         }
     }
 
+    /**
+     * The one choke every read chunk passes, on every arm of every pump. A live feed
+     * that throws must not escape it onto its caller's stack: on the loop-driven launch
+     * that stack is a loop callback, and a throw out of it strands the child, its timers
+     * and its promise. There the sink takes the throwable and the feed closes; without a
+     * sink the throw travels on to the caller, which is what the blocking pump's
+     * kill-and-reap wrapper waits for.
+     */
     public function offer(int|string $slot, string $chunk): void
     {
-        if ($this->onChunk !== null) {
-            ($this->onChunk)($slot, $chunk);
+        if ($this->feedClosed) {
+            return;
         }
+
+        if ($this->onChunk !== null) {
+            try {
+                ($this->onChunk)($slot, $chunk);
+            } catch (\Throwable $e) {
+                if ($this->onFeedFailure === null) {
+                    throw $e;
+                }
+                // Closed before it reports: the sink ends the run, and a second chunk
+                // must not reach a handler while that end is on the way.
+                $this->feedClosed = true;
+                ($this->onFeedFailure)($e);
+
+                return;
+            }
+        }
+
         if (!isset($this->buffers[$slot])) {
             return;
         }

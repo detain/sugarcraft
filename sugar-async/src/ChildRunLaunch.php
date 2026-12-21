@@ -25,7 +25,9 @@ use SugarCraft\Core\Util\Proc\BoundedShutdown;
  *
  * A heartbeat hook that throws ends the launch the way a throwing beat ends run():
  * the child is killed through the same ladder and reaped, and the promise then
- * rejects with the thrown exception instead of resolving.
+ * rejects with the thrown exception instead of resolving. The live chunk feed is
+ * guarded at the one choke every chunk passes, {@see ChildCapture::offer()}, for the
+ * same reason and ends the launch the same way through {@see self::feedFailed()}.
  *
  * The TERM/KILL ladder and the reap are sugar-core's loop variants,
  * {@see \SugarCraft\Core\Util\Proc\BoundedShutdown::escalateAsync()} and
@@ -159,7 +161,9 @@ final class ChildRunLaunch
         $this->status = $status ?? new ChildStatus($proc);
         $this->open = [1 => $pipes[1], 2 => $pipes[2]];
         $this->stdinPipe = $pipes[0] ?? null;
-        $this->capture = new ChildCapture([1, 2], [], $maxBytes, $onChunk);
+        // The feed's throw has nowhere to travel to: its caller is a loop callback, so
+        // the capture reports it here and the launch ends as it does for a throwing beat.
+        $this->capture = new ChildCapture([1, 2], [], $maxBytes, $onChunk, $this->feedFailed(...));
         $this->windows = WindowsPipes::runtimeNeedsIt();
     }
 
@@ -225,6 +229,28 @@ final class ChildRunLaunch
             // finish() rejects with the failure; otherwise the ladder starts here.
             $this->expire();
         }
+    }
+
+    /**
+     * The live feed threw on a chunk, reported at the {@see ChildCapture::offer()} choke.
+     * That throw may not escape the loop callback it ran inside: it is the hazard beat()
+     * names for the hook it guards, and here it would strand the child with the timeout,
+     * heartbeat and poll timers armed and the promise unsettled. The launch ends the way
+     * a throwing beat ends it — the same ladder, and the throw reaches the caller as the
+     * promise's rejection. The capture has closed its feed, so no second chunk follows.
+     */
+    private function feedFailed(\Throwable $e): void
+    {
+        if ($this->settled) {
+            return;
+        }
+
+        // A beat that threw first owns the rejection: the earlier cause is what the
+        // caller sees, and it is the one that started the ladder.
+        $this->failure ??= $e;
+        // A ladder already running (deadline, idle, cancel) carries on, and its
+        // finish() rejects with the failure; otherwise the ladder starts here.
+        $this->expire();
     }
 
     private function onReadable(int $slot): void
