@@ -1668,8 +1668,11 @@ final class Table implements Model
      * Return the new scrollY value for a given keyboard key.
      *
      * sugar-table extension — upstream routes keys inside its Update()
-     * through a configurable, focus-gated KeyMap; it exposes no
-     * standalone scroll door for hosts.
+     * through a configurable, focus-gated KeyMap and exports no
+     * vertical/keyboard-driven scroll door: its only host-callable
+     * scroll doors are the horizontal ScrollRight()/ScrollLeft()
+     * (table/options.go:543, :550), which this port mirrors via its
+     * own public scrollLeft()/scrollRight().
      *
      * Useful for integrating with an input library — call this on each keypress
      * and then apply the result via withScrollY():
@@ -1712,9 +1715,12 @@ final class Table implements Model
      * Return a new Table with scrollY adjusted for the given keyboard key.
      *
      * sugar-table extension — upstream routes keys inside its Update()
-     * (configurable, focus-gated KeyMap) and exposes no host-facing
-     * scroll door; this and scrollYForKey() are the port's
-     * host-integration helpers (see the class docblock).
+     * (configurable, focus-gated KeyMap) and exports no
+     * vertical/keyboard-driven scroll door — its only exported scroll
+     * doors are the horizontal ScrollRight()/ScrollLeft()
+     * (table/options.go:543, :550), which this port mirrors via public
+     * scrollLeft()/scrollRight(); this and scrollYForKey() are the
+     * port's host-integration helpers (see the class docblock).
      *
      * Convenience wrapper around scrollYForKey() + withScrollY() for easy
      * keyboard navigation integration:
