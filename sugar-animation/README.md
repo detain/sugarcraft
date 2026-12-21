@@ -112,6 +112,37 @@ preferred; the depth leg falls back per the cascade described under
 Terminal support). `ArtLoop` is pure pacing math:
 no timers, `frameAt(elapsedSeconds)` maps wall-clock offset to frame index.
 
+Three doors answer a host that knows what it wants:
+
+- `pick($slug, $depthTag)` — the cascade resolve, `?AnsiArt`.
+- `pickFitting($slug, $depthTag, $maxW, $maxH)` — the same cascade with one
+  extra door per rung: the rung's `WxH` (read off its file name, already in
+  the index, so a rung that is too big costs no parse) must fit the box. A
+  host with a tight layout gets the next rung down instead of art it then
+  has to clip itself.
+- `entries()` — the catalog as `LibraryEntry` values (`slug`, `path`,
+  `depth`, `animated`, `skinny`, `width`, `height`), the same fields the
+  cascade keys on.
+
+**Miss polarity.** Every rung's cascade names the other two depths, so a
+slug that is in the catalog at all resolves at *every* tag: "right slug,
+wrong depth" is not a reachable miss. That leaves one reason per null —
+`pick()`'s null means the slug is absent, `randomSlug()`/`pickRandom()`'s
+means the catalog holds no cascaded slug at all (an empty or junk-only
+directory) — and an unknown depth tag or an out-of-range `$rng` result
+throws rather than returning null. `pickFitting()` is the one door with two
+reasons; `pick()` is the tell that separates them, since a slug `pick()`
+resolves but `pickFitting()` refuses is a design that exists and simply does
+not fit. `ArtLibraryTest` pins each kind.
+
+Manifest enrichment is a mint, not a mutation: `withManifest($jsonlPath)`
+returns an enriched **copy** and leaves the receiver untouched.
+`mergeManifest()` still works — it enriches in place and returns `$this` —
+but is `@deprecated` (2026-12-21) as the lib's last observable-aliasing
+shape, and removal is a 1.0.0 event. Both keep the same tolerance: an
+absent, unreadable, oversize (past 4 MiB) or malformed manifest is skipped
+like it was never there.
+
 `AnsiArt::width()` counts codepoints, not painted columns: the model is
 codepoint-per-cell with no grapheme clustering and no glyph-width
 interpretation, so a wide CJK/emoji glyph occupies two terminal columns but
@@ -124,7 +155,8 @@ use SugarCraft\Core\Util\ColorProfile;
 use SugarCraft\Animation\ArtLibrary;
 use SugarCraft\Animation\ArtLoop;
 
-$library   = ArtLibrary::fromDir(__DIR__ . '/logo');        // optional ->mergeManifest('logos.jsonl')
+$library   = ArtLibrary::fromDir(__DIR__ . '/logo')             // optional
+    ->withManifest(__DIR__ . '/logo/logos.jsonl');              // enriched copy
 $depth     = ArtLibrary::profileTag(ColorProfile::detect()); // 'tc' | '256' | '16'
 $art       = $library->pick('art-deco-gilt', $depth);       // ?AnsiArt, cascade-resolved
 $startedAt = microtime(true);
@@ -199,7 +231,8 @@ The caps — 256 frames, a 2,000,000-pixel logical screen, a 100,000-cell output
 | `WatchMsg`        | Watch-poll message, armed by the Player itself and re-armed after every run (including reloads and failed reads).                                                            |
 | `AnsiArt`         | Parsed `.ansi` document — one or more frames of `AnsiCell`s; `fromFile()`/`fromString()` ingress under `Decoder::MAX_INPUT_BYTES` and the document-wide `AnsiArt::MAX_CELLS` cell budget, `sgrText($frame)` the canonical SGR-safe replay, `width()` a codepoint count with no glyph-width interpretation. |
 | `AnsiCell`        | One cell of parsed art: glyph + canonical resolved SGR state, accumulated ECMA-48-style across rows and frames like a real terminal. |
-| `ArtLibrary`      | Catalog of a directory of depth/skinny/animated `logo-*.ansi` variants; `pick($slug, $depth)` resolves a slug at a depth tag through the kind/depth cascade described under Terminal support. |
+| `ArtLibrary`      | Catalog of a directory of depth/skinny/animated `logo-*.ansi` variants; `pick($slug, $depth)` resolves a slug at a depth tag through the kind/depth cascade described under Terminal support, `pickFitting($slug, $depth, $maxW, $maxH)` walks that same cascade keeping only rungs that paint inside the box, and `withManifest($jsonlPath)` attaches `logos.jsonl` enrichment to a copy (`mergeManifest()` is its `@deprecated` in-place alias). A null out of any of them means the slug/catalog is missing, never the depth — the cascade is total; see Miss polarity under ANSI art playback. |
+| `LibraryEntry`    | One catalogued variant as `entries()` hands it out: `slug`, `path`, `depth`, `animated`, `skinny` and the file name's own `width`/`height`, with `fits($maxW, $maxH)` — inclusive on both axes — the door `pickFitting()` consults. Read-only record of a directory listing, so it carries no withers. |
 | `ArtLoop`         | Pure pacing math — no timers: `frameAt($elapsedSeconds)` maps a wall-clock offset to a frame index (0.1 s/frame plus a 2.5 s closing hold). |
 | `GifEncoder`      | Pure-PHP GIF89a writer (`SA-P3-2`): `GifEncoder::new()->withLoops($n)->encode($frames)` returns the complete byte stream — header without GCT, per-frame GCE + descriptor + 256-entry LCT + 8-bit LZW. Dirty-rect differencing ships only the changed bounding box per frame (zero-change frames keep a 1×1 rect so delays survive); `withDifferencing(false)` is the full-frame reference mode. Palette quantization is count DESC / RGB ASC with nearest-neighbour snapping (ties lowest index) — host-invariant, golden-pinned. |
 | `GifFrame`        | Value object for one encoder input: row-major 0xRRGGBB pixels + `delayMs`. `fromGdImage()` reads the whole raster in one bulk pass; `new()` takes flat pixels so encoding works without ext-gd. |
