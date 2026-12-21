@@ -49,6 +49,6 @@ interface PromptInterface
     /** True once the prompt holds a final accepted answer. */
     public function isSubmitted(): bool;
 
-    /** True once the user cancelled (ctrl_c / esc gesture). */
+    /** True once the user canceled (ctrl_c / esc gesture). */
     public function isAborted(): bool;
 }

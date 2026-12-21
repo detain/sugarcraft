@@ -41,7 +41,7 @@ use SugarCraft\Readline\TextPrompt;
  * table (`docs/research/libraries/sugar-readline-research.md`, capability
  * census) records promptkit as ❌ for vi/emacs/custom bindings. This mode
  * is a beyond-upstream addition implementing the GNU readline chord family;
- * the behavioural contract is the README's "Editing modes (Vi vs Emacs)"
+ * the behavioral contract is the README's "Editing modes (Vi vs Emacs)"
  * section.
  */
 final class EmacsMode implements ModeInterface

@@ -15,7 +15,7 @@ use SugarCraft\Input\KeyModifier;
 
 /**
  * Additional Readline tests covering untested symbolicKey branches:
- * Shift+arrows, Alt+arrows, unrecognised plain keys, and mapPlainKey fallthrough.
+ * Shift+arrows, Alt+arrows, unrecognized plain keys, and mapPlainKey fallthrough.
  */
 final class ReadlineExtendedTest extends TestCase
 {

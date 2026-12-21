@@ -15,7 +15,7 @@ use SugarCraft\Readline\TextPrompt;
 
 /**
  * S-23 (findings 023, 093): the pump must read the room. On a TTY with
- * TERM=dumb (or an unrecognised class) no private-mode pushes and no
+ * TERM=dumb (or an unrecognized class) no private-mode pushes and no
  * escape frames; on non-TTY sinks Ctrl+L clears below instead of wiping
  * the screen with escapes that corrupt captured streams.
  *

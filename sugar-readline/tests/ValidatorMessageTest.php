@@ -79,7 +79,7 @@ final class ValidatorMessageTest extends TestCase
 
     public function testThrowingValidatorIsContainedNotEscaped(): void
     {
-        // The pre-S-33 behaviour was an exception escaping submit()/run();
+        // The pre-S-33 behavior was an exception escaping submit()/run();
         // the runtime backstop turns it into a default-message rejection.
         $p = TextPrompt::new('> ')
             ->withValidator(static function (string $v): bool {

@@ -365,7 +365,7 @@ final class Readline
      * 021 — so the phrase is picked per platform here and rides the catalog
      * as a non-translatable `{cmd}` token: locales place it, they never
      * re-word it. This is the pump's one surviving platform branch, and it
-     * is copy, not behaviour — the flip itself still routes through the
+     * is copy, not behavior — the flip itself still routes through the
      * façade on both.
      */
     private static function rawRemediation(): string
@@ -395,7 +395,7 @@ final class Readline
      * Handlers ADD to the prompt's own dispatch — they run before it and do
      * not replace it.
      *
-     * @param string $key      Symbolic key name (normalised)
+     * @param string $key      Symbolic key name (normalized)
      * @param callable(KeyEvent): void $handler
      */
     public function onKey(string $key, callable $handler): self

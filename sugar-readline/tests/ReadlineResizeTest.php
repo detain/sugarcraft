@@ -181,7 +181,7 @@ final class ReadlineResizeTest extends TestCase
     public function testStreamInputDriverStillIgnoresNothingResizes(): void
     {
         // BC leg: a plain stream driver that never emits ResizeEvent keeps
-        // the old one-shot behaviour byte-for-byte (no stray clear codes).
+        // the old one-shot behavior byte-for-byte (no stray clear codes).
         $prevC = getenv('COLUMNS');
         putenv('COLUMNS=40');
         $pair = stream_socket_pair(STREAM_PF_UNIX, STREAM_SOCK_STREAM, STREAM_IPPROTO_IP);

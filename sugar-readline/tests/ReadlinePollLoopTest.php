@@ -124,7 +124,7 @@ final class ReadlinePollLoopTest extends TestCase
     {
         $driver = $this->scriptedDriver([], readBudget: 0);
         $readline = new Readline($driver, static function (int $us): void {
-            self::fail('the idle sleeper must never run once the loop is pre-cancelled');
+            self::fail('the idle sleeper must never run once the loop is pre-canceled');
         });
         $readline->stop();
 

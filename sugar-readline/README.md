@@ -27,7 +27,7 @@ open G5 adoption call.
 - **TextareaPrompt** — multi-line text input with line/column cursor and optional max-line cap; Enter submits and Shift+Enter, Alt+Enter or Ctrl+J break lines
 - **Immutable state** — every input-handling method returns a new instance and `view()` returns the ANSI string; the answer rides a per-shape accessor (`value()`/`selectedValue()`/`selectedValues()`/`result()`), and the `Readline` pump owns all terminal writes
 - **Vim keybindings** — `ViMode` (Insert/Normal, plus a motion-only Visual scaffold) maps keys through `VimKeyHandler` in `sugar-forms` — shared with the sugar-forms widgets — with text objects (`ci"`, `di(`, `da{`, `yiw`) and a working unnamed register (`x`/`dd`/`yy`/text-object yanks feed `p`)
-- **NO_COLOR respected** — when the `NO_COLOR` environment variable is set to a non-empty value, every decoration (colour and style alike) falls away and prompts print as plain text; the caret is the one surface whose state is style-only (a reverse-video cell), so it strips to an invisible space and `withCursorStyle()` cannot recover it (`Ansi::wrap` short-circuits on `NO_COLOR` first), while glyph-only surfaces — the `❯` list cursor, the `◉`/`○` marks, the `[Yes]`/`[No]` brackets, the mask runs — stay operable because they are characters, not decoration
+- **NO_COLOR respected** — when the `NO_COLOR` environment variable is set to a non-empty value, every decoration (color and style alike) falls away and prompts print as plain text; the caret is the one surface whose state is style-only (a reverse-video cell), so it strips to an invisible space and `withCursorStyle()` cannot recover it (`Ansi::wrap` short-circuits on `NO_COLOR` first), while glyph-only surfaces — the `❯` list cursor, the `◉`/`○` marks, the `[Yes]`/`[No]` brackets, the mask runs — stay operable because they are characters, not decoration
 - **Translated chrome** — filter bar, page footer, Yes/No, the search indicator and the default validation message ride a `lang/` catalog (namespace `readline`); your labels, choices and validator messages stay opaque (see Internationalization)
 - **Capability gating** — the pump probes the terminal before it speaks: dumb or unrecognized surfaces get plain-text frames with no private-mode pushes, and non-TTY sinks keep escape frames because they *are* the recording (full discipline under Terminal mode)
 
@@ -265,7 +265,7 @@ Enter to confirm") under the Yes/No choice.
 opt-in: when armed, a `y` or `n` press selects and submits in one keystroke
 (the gum reflex), while arrows and the Space/Tab toggle remain browse-only.
 The feature defaults off, so the Enter-to-commit contract above is shipped
-behaviour.
+behavior.
 
 ### Custom key handlers
 
@@ -325,9 +325,9 @@ sequences into the frame a prompt paints.
 
 The guarantee is **display-only**. Values returned by `value()`,
 `selectedValue()` / `selectedValues()` and entries pushed into history
-keep their raw bytes — the library sanitises what *it* renders, not what
+keep their raw bytes — the library sanitizes what *it* renders, not what
 it hands back. Printing a prompt's result somewhere else is the host's
-responsibility: sanitise or re-encode it before you emit it.
+responsibility: sanitize or re-encode it before you emit it.
 
 ### Long lines and repaint
 
@@ -433,7 +433,7 @@ stty on Windows, so when the restore does fail the notice names `stty sane`
 only on a POSIX device and tells a Windows console user to restart their
 shell; that phrase is a non-translatable `{cmd}` slot filled at the call site
 (see Internationalization). It is the library's only platform branch, and it
-is copy rather than behaviour — the flip itself still carries none, and
+is copy rather than behavior — the flip itself still carries none, and
 platform routing stays the façade's job (this closes the library's old
 cooked-degradation corner; hosts that need console chords *inside their own*
 flip out-of-tree can still drive `Readline::run()` directly, and
@@ -474,7 +474,7 @@ test when it runs dry.
 
 Bindings fire from both spellings: raw control bytes off a live stream and
 symbolic key names (`Key::` constants or plain strings like `'ctrl_a'`) are
-normalised to one canonical language at the choke point. The `Key` class
+normalized to one canonical language at the choke point. The `Key` class
 lists the primary bindings; it is not an exhaustive enumeration of every
 sequence a terminal can send.
 
@@ -496,7 +496,7 @@ sequence a terminal can send.
   the candidates instead of committing one — press Tab again to enter the
   ring.
 - `y` / `n` (any case) — set Yes/No directly in ConfirmationPrompt (Enter still commits); there the Left/Right arrows alias to the same one-keystroke Yes/No picks
-- `ConfirmationPrompt::withAutoSubmit()` arms the immediate-answer reflex: y/n then **selects and submits** in one press (arrows and the Space/Tab toggle stay browse-only); off by default, so the Enter-to-commit contract above is the shipped behaviour
+- `ConfirmationPrompt::withAutoSubmit()` arms the immediate-answer reflex: y/n then **selects and submits** in one press (arrows and the Space/Tab toggle stay browse-only); off by default, so the Enter-to-commit contract above is the shipped behavior
 - `Key::Backspace` / `Key::Delete` — delete characters. Ctrl+H erases
   before the cursor; both the BS 0x08 and DEL 0x7F spellings bind to
   Backspace. Ctrl+D deletes under the cursor, and on an empty buffer aborts
@@ -714,7 +714,7 @@ Dedup is stricter than the base `HistoryInterface` minimum: `FileHistory`
 skips a line equal to **any** entry already retained (including ones loaded
 from disk) — zsh `HIST_IGNORE_ALL_DUPS` style — while plain
 `InMemoryHistory` collapses only **adjacent** duplicates (`HIST_IGNORE_DUPS`).
-All writers serialise on a sidecar `<file>.lock` (`flock` exclusive, held
+All writers serialize on a sidecar `<file>.lock` (`flock` exclusive, held
 across read-write-rename), so two processes pushing at once never lose an
 entry, and a write that cannot happen throws rather than dropping the line.
 
@@ -757,7 +757,7 @@ what you type as a query never appears in clear text.
 
 Each prompt is a state machine with three states: pending, submitted, aborted.
 
-- `submit()` finalises the prompt; for `MultiSelectPrompt` it only succeeds when `canSubmit()` is true.
+- `submit()` finalizes the prompt; for `MultiSelectPrompt` it only succeeds when `canSubmit()` is true.
 - `abort()` discards the prompt; `value()` / `selectedValues()` then return
   empty. Default bindings reach it through `Key::Escape` or `Key::CtrlC`
   (inside an attached `EmacsMode`, Ctrl+C — Escape is the meta prefix there).
@@ -860,7 +860,7 @@ goes red.
 | `insertPastedText()` | multi-character paste ingestion, control bytes refused |
 | `deleteRange()` | structural delete `[start,end)`; snapshots undo |
 | `value()` | current buffer text (submitted or not) |
-| `submit()` / `abort()` | finalise / discard |
+| `submit()` / `abort()` | finalize / discard |
 | `startHistorySearch()` | opens incremental search with a `SearchDirection` |
 | `isSearching()` / `searchQuery()` | search bar state |
 | `suggestion()` | current autosuggest completion text |
@@ -885,7 +885,7 @@ goes red.
 | `withViewportRows()` / `viewportRows()` | windowed rows; unset adopts `LINES`/TTY |
 | `withDisplayWidth()` / `displayWidth()` | the width seat |
 | `handleKey()` / `handleChar()` / `insertPastedText()` | same dispatch law as `TextPrompt`; Enter submits, Shift+Enter/Alt+Enter/Ctrl+J break lines |
-| `submit()` / `abort()` | finalise / discard |
+| `submit()` / `abort()` | finalize / discard |
 | `value()` | the joined text |
 | `lines()` | the line list |
 | `lineCount()` | lines present |
@@ -946,7 +946,7 @@ goes red.
 | `withLabelStyle()` / `withSelectedStyle()` | chrome style slots |
 | `withDisplayWidth()` / `displayWidth()` | width seat |
 | `handleKey()` | letters, arrows, Tab/Space all land here (no `handleChar` — printable keys must reach the mapping) |
-| `submit()` / `abort()` | finalise / discard |
+| `submit()` / `abort()` | finalize / discard |
 | `result()` | `?bool` — true Yes, false No, null undecided |
 | `currentValue()` | live Yes/No regardless of submission |
 | `isSubmitted()` / `isAborted()` | terminal state |

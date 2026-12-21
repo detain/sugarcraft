@@ -49,7 +49,7 @@ $c = ConfirmationPrompt::new('Delete the file?')
     ->withCancelLabel('No, keep');
 echo $c->view() . "\n";
 $c = $c->handleKey('n')->submit();
-echo "Result: " . ($c->result() ? 'confirmed' : 'cancelled') . "\n\n";
+echo "Result: " . ($c->result() ? 'confirmed' : 'canceled') . "\n\n";
 
 // ---- Textarea Prompt ----
 echo "=== Textarea Prompt ===\n";

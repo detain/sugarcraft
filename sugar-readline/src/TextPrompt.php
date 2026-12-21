@@ -911,7 +911,7 @@ final class TextPrompt implements PromptInterface, SizingInterface
                                => $this->cancelSearch(),
             Key::Backspace     => $this->eraseSearchChar(),
             // Anything else is swallowed: search mode owns the keyboard until
-            // it is accepted or cancelled (matches readline-lite behavior).
+            // it is accepted or canceled (matches readline-lite behavior).
             default            => $this,
         };
     }

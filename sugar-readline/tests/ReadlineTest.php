@@ -862,7 +862,7 @@ final class ReadlineTest extends TestCase
     public function testTextareaPasteRespectsMaxLines(): void
     {
         // insertNewline is capped; once at the ceiling the remaining pasted
-        // chunks concatenate onto the last allowed line (documented behaviour).
+        // chunks concatenate onto the last allowed line (documented behavior).
         $p = TextareaPrompt::new('> ')->withMaxLines(2)->insertPastedText("a\nb\nc");
         $this->assertSame("a\nbc", $p->value());
     }

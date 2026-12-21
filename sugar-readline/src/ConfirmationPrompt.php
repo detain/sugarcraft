@@ -109,7 +109,7 @@ final class ConfirmationPrompt implements PromptInterface, SizingInterface
      * Arm the immediate-answer reflex: with $on, a y or n press selects and
      * submits in one key (finding 090). The feature defaults to OFF — plain
      * usage keeps the documented Enter-to-commit parity, so existing hosts
-     * see byte-identical behaviour; calling withAutoSubmit() arms it,
+     * see byte-identical behavior; calling withAutoSubmit() arms it,
      * withAutoSubmit(false) stays off.
      */
     public function withAutoSubmit(bool $on = true): self

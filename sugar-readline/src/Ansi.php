@@ -35,7 +35,7 @@ final class Ansi
 
         // NO_COLOR convention (https://no-color.org): any non-empty value
         // asks for plain text. The library-wide escape hatch — decorations
-        // (bold/reverse) fall away with colour, matching what terminals in
+        // (bold/reverse) fall away with color, matching what terminals in
         // NO_COLOR mode can reasonably render.
         $noColor = \getenv('NO_COLOR');
         if ($noColor !== false && $noColor !== '') {

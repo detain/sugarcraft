@@ -1122,7 +1122,7 @@ final class FileHistory extends InMemoryHistory
 
     /**
      * Swap a finished temp file onto the history path (finding 022). The
-     * caller holds the sidecar write lock, so this ladder is writer-serialised:
+     * caller holds the sidecar write lock, so this ladder is writer-serialized:
      * rename (the atomic inode swap); on refusal, one retry after a short beat
      * (a Windows AV/indexer hold is transient); then a content copy onto the
      * target (which also covers EXDEV when tempDir sits on another filesystem).
@@ -1168,7 +1168,7 @@ final class FileHistory extends InMemoryHistory
      * Push written bytes to the storage layer before the lock that guards
      * them is released (finding 064). Guarded on function_exists: the call
      * is the durability seam — builds without fsync() (or mocks that hide
-     * it) degrade to the fflush-then-unlock behaviour, never fatal.
+     * it) degrade to the fflush-then-unlock behavior, never fatal.
      *
      * @param resource $fp
      */
