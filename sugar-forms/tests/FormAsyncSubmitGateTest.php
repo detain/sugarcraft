@@ -10,6 +10,7 @@ use SugarCraft\Core\AsyncCmd;
 use SugarCraft\Core\KeyType;
 use SugarCraft\Core\Msg\KeyMsg;
 use SugarCraft\Core\Msg\QuitMsg;
+use SugarCraft\Forms\Field\Confirm;
 use SugarCraft\Forms\Field\Input;
 use SugarCraft\Forms\Form;
 use SugarCraft\Forms\FormAsyncValidatedMsg;
@@ -42,6 +43,15 @@ final class FormAsyncSubmitGateTest extends TestCase
         $this->assertInstanceOf(Form::class, $next);
 
         return [$next, $cmd === null ? null : $cmd()];
+    }
+
+    /** Dispatch a non-submit key and keep the Form. */
+    private function press(Form $f, KeyType $type): Form
+    {
+        [$next, ] = $f->update(new KeyMsg($type, ''));
+        $this->assertInstanceOf(Form::class, $next);
+
+        return $next;
     }
 
     private function asyncInput(string $key, Deferred $d): Input
@@ -289,5 +299,115 @@ final class FormAsyncSubmitGateTest extends TestCase
         $this->assertSame(['name' => 'too loud'], $blocked->errors());
         $this->assertTrue($blocked->hasErrors());
         $this->assertStringContainsString('too loud', $blocked->view());
+    }
+
+    /**
+     * sugar-forms-013 (sf-S03): a verdict for a field the submit gate does
+     * not judge must not brick the gate. The seat's pin, in order: seed an
+     * async failure, hide the field between the press and the settle (Up is
+     * navigation and Left commits the Confirm — neither is a value edit, so
+     * the S02 supersede arm does not fire), settle, and the round lands as a
+     * form-level notice naming the key instead of an unbreakable lock. The
+     * overlay stays empty, focus never lands on the invisible field, and the
+     * next Enter reaches the submit — the path the old `target === null`
+     * branch left blocked with no reachable fix.
+     */
+    public function testHiddenFieldVerdictNoticesInsteadOfBlocking(): void
+    {
+        $d = new Deferred();
+        $form = Form::groups(Group::new(
+            Confirm::new('toggle'),
+            Input::new('email')
+                ->withValue('x')
+                ->withAsyncValidator(static fn (string $v): PromiseInterface => $d->promise())
+                ->withHideFunc(static fn (array $values): bool => ($values['toggle'] ?? false) === true),
+        ));
+        [$f, $ac] = $this->pressEnter($this->focused($form));
+        $this->assertTrue($f->asyncValidating, 'round 1 is in flight');
+
+        $settled = null;
+        $ac->promise->then(static function (FormAsyncValidatedMsg $m) use (&$settled): void {
+            $settled = $m;
+        });
+
+        $f = $this->press($f, KeyType::Up);
+        $f = $this->press($f, KeyType::Left);
+        $this->assertTrue($f->values()['toggle'], 'the field is hidden when the verdict lands');
+        $this->assertTrue($f->asyncValidating, 'a visibility toggle does not supersede the round');
+
+        $d->resolve('email taken');
+        [$blocked, $cmd] = $f->update($settled);
+        $this->assertInstanceOf(Form::class, $blocked);
+        $this->assertFalse($blocked->asyncValidating, 'the round is closed');
+        $this->assertSame([], $blocked->asyncErrors, 'an unreachable verdict cannot hold the gate');
+        $this->assertArrayHasKey('email', $blocked->asyncNotices, 'the key is named, not swallowed');
+        $this->assertFalse($blocked->hasErrors(), 'the notice is non-blocking');
+        $this->assertSame(0, $blocked->focusedIndex, 'focus never lands on an invisible field');
+        $this->assertNull($cmd, 'no quit rides a notice');
+        $this->assertFalse($blocked->submitted);
+        $this->assertStringContainsString(
+            Lang::t('form.async_verdict_hidden', ['field' => 'email', 'verdict' => 'email taken']),
+            $blocked->view(),
+            'the form-level notice names the key',
+        );
+
+        [$done, $quit] = $this->pressEnter($blocked);
+        $this->assertTrue($done->submitted, 'the submit path reaches the submit, never the dead-lock');
+        $this->assertInstanceOf(QuitMsg::class, $quit, 'pressEnter() already resolved the Cmd');
+        $this->assertStringContainsString('email', $done->view(), 'the notice outlives the resolve');
+    }
+
+    /**
+     * The same rule for a verdict naming a key the form does not have at all
+     * (a field removed between press and settle, or a hand-built message):
+     * told as a notice, never merged into the blocking error surface.
+     */
+    public function testUnknownKeyVerdictNoticesInsteadOfBlocking(): void
+    {
+        $d = new Deferred();
+        $form = Form::groups(Group::new($this->asyncInput('email', $d)));
+        [$f, ] = $this->pressEnter($this->focused($form));
+
+        [$blocked, $cmd] = $f->update(new FormAsyncValidatedMsg(['ghost' => 'boom'], $f->asyncValidationSeq));
+        $this->assertNull($cmd, 'an orphan verdict neither submits nor quits');
+        $this->assertSame([], $blocked->asyncErrors);
+        $this->assertSame(
+            ['ghost' => Lang::t('form.async_verdict_unknown', ['field' => 'ghost', 'verdict' => 'boom'])],
+            $blocked->asyncNotices,
+            'the unknown key is called out as unknown',
+        );
+        $this->assertFalse($blocked->hasErrors(), 'a verdict for no field is not a form error');
+        $this->assertStringNotContainsString('validating', $blocked->view(), 'the round is closed');
+        $this->assertStringContainsString('ghost', $blocked->view());
+
+        [$next, $ac] = $this->pressEnter($blocked);
+        $this->assertTrue($next->asyncValidating, 'the next Enter is judged, not dead-locked');
+        $this->assertSame([], $next->asyncNotices, 'a fresh round retires the old notice');
+        $this->assertInstanceOf(AsyncCmd::class, $ac);
+    }
+
+    /**
+     * A batch that fails both a visible field and an orphan keeps the old
+     * blocking behaviour for the one the user can act on, and tells the
+     * other beside it.
+     */
+    public function testMixedVerdictBlocksTheVisibleFieldAndNoticesTheOrphan(): void
+    {
+        $d = new Deferred();
+        $form = Form::groups(Group::new(
+            $this->asyncInput('name', $d),
+            Input::new('email')->withValue('e'),
+        ));
+        [$f, ] = $this->pressEnter($this->focused($form));
+
+        [$blocked, ] = $f->update(new FormAsyncValidatedMsg(
+            ['name' => 'name taken', 'ghost' => 'boom'],
+            $f->asyncValidationSeq,
+        ));
+        $this->assertSame(['name' => 'name taken'], $blocked->asyncErrors, 'only the actionable verdict blocks');
+        $this->assertSame(0, $blocked->focusedIndex, 'focus goes where the user can fix it');
+        $this->assertTrue($blocked->hasErrors());
+        $this->assertStringContainsString('! name taken', $blocked->view());
+        $this->assertStringContainsString('ghost', $blocked->view(), 'the orphan is named beside it');
     }
 }

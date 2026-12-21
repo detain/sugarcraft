@@ -88,10 +88,29 @@ final class Form implements Model
          * answering sets this flag; the verdicts ride back on a
          * {@see FormAsyncValidatedMsg} carrying the same $asyncValidationSeq
          * generation, and further Enter is ignored while a round is pending.
+         * Hosts must not change field visibility while `asyncValidating`: a
+         * field that hides (or leaves the form) between the press and the
+         * settle leaves a verdict no visible control can answer, and the
+         * round can only land it as a notice — {@see $asyncNotices}.
          */
         public readonly bool $asyncValidating = false,
         /** @var array<string,string> fieldKey => last async blocking verdict */
         public readonly array $asyncErrors = [],
+        /**
+         * Settled async verdicts the submit gate could NOT block on: the
+         * round named a key that no field the gate judges carries — hidden
+         * between press and settle, skippable, on another page, or gone from
+         * the form. Holding those in {@see $asyncErrors} kept the gate
+         * blocked over a field the user can neither see nor edit, with no
+         * reachable fix (sugar-forms-013); they are told here instead —
+         * non-blocking, one form-level row each in {@see view()}, and read by
+         * {@see errors()} not at all. The async sibling of the
+         * {@see $hydrateNotes} channel: a developer-facing notice a host may
+         * surface in its own debug output.
+         *
+         * @var array<string,string> fieldKey => notice
+         */
+        public readonly array $asyncNotices = [],
         /** Monotonic generation counter for async validation rounds. */
         public readonly int $asyncValidationSeq = 0,
         /**
@@ -601,7 +620,7 @@ final class Form implements Model
             $seq = $this->asyncValidationSeq + 1;
 
             return [
-                $this->mutate(asyncValidating: true, asyncErrors: [], asyncValidationSeq: $seq),
+                $this->mutate(asyncValidating: true, asyncErrors: [], asyncNotices: [], asyncValidationSeq: $seq),
                 fn (): AsyncCmd => $this->asyncValidationCmd($asyncFlights, $seq),
             ];
         }
@@ -680,6 +699,13 @@ final class Form implements Model
      * to the first failing visible field (mirroring the sync gate). A
      * verdict from a superseded round is dropped — the seq guard says which
      * state it judged.
+     *
+     * Only a verdict the sync gate would also judge may block: the gate
+     * skips hidden and skippable rows, so a verdict for one of those (the
+     * host hid the field between press and settle) or for a key that left
+     * the form cannot be fixed by anyone at the keyboard. It becomes a
+     * {@see $asyncNotices} entry instead of an unbreakable lock, and a round
+     * whose verdicts are ALL of that kind ends without blocking the submit.
      */
     private function applyAsyncVerdicts(FormAsyncValidatedMsg $msg): array
     {
@@ -687,23 +713,62 @@ final class Form implements Model
             return [$this, null];
         }
         if ($msg->errors === []) {
-            return [$this->mutate(asyncValidating: false, asyncErrors: [], submitted: true), Cmd::quit()];
+            return [
+                $this->mutate(asyncValidating: false, asyncErrors: [], asyncNotices: [], submitted: true),
+                Cmd::quit(),
+            ];
         }
 
         $byGroup = $this->fieldsByGroup;
         $rows    = $byGroup[$this->groupIndex];
-        $target  = null;
+        $hidden  = $this->hiddenFieldsIn($this->groupIndex);
+        // The keys this gate can act on, in row order: exactly the fields
+        // submitOrGateLastGroup() revalidates. First row wins a duplicated
+        // key, same read the old scan had.
+        $actionable = [];
         foreach ($rows as $i => $f) {
-            if (isset($msg->errors[$f->key()])) {
+            if (!isset($hidden[$i]) && !$f->skippable()) {
+                $actionable[$f->key()] ??= $i;
+            }
+        }
+        // Which keys the form knows at all — the notice tells a hidden
+        // field apart from a verdict for a field that no longer exists.
+        $known = [];
+        foreach ($byGroup as $groupRows) {
+            foreach ($groupRows as $f) {
+                $known[$f->key()] = true;
+            }
+        }
+
+        $blocking = [];
+        $notices  = [];
+        foreach ($msg->errors as $key => $verdict) {
+            if (isset($actionable[$key])) {
+                $blocking[$key] = $verdict;
+                continue;
+            }
+            $notices[$key] = Lang::t(
+                isset($known[$key]) ? 'form.async_verdict_hidden' : 'form.async_verdict_unknown',
+                ['field' => $key, 'verdict' => $verdict],
+            );
+        }
+        $target = null;
+        foreach ($actionable as $key => $i) {
+            if (isset($blocking[$key])) {
                 $target = $i;
                 break;
             }
         }
-        if ($target === null) {
-            // Verdicts for fields no longer visible (host hide between
-            // press and settle): keep the overlay blocking the summary,
-            // leave focus where it is, end the round.
-            return [$this->mutate(asyncValidating: false, asyncErrors: $msg->errors), null];
+
+        if ($blocking === []) {
+            // Nothing the user can act on failed: end the round without
+            // holding the gate. Focus stays put (an invisible caret is not a
+            // fix path either) and the next Enter reaches the submit — the
+            // notice row is what the user is told instead of a dead form.
+            return [
+                $this->mutate(asyncValidating: false, asyncErrors: [], asyncNotices: $notices),
+                null,
+            ];
         }
 
         [$rows, $cmd] = $this->gateFocus($rows, $target);
@@ -714,7 +779,8 @@ final class Form implements Model
                 fieldsByGroup: $byGroup,
                 focusedIndex: $target,
                 asyncValidating: false,
-                asyncErrors: $msg->errors,
+                asyncErrors: $blocking,
+                asyncNotices: $notices,
             ),
             $cmd,
         ];
@@ -766,6 +832,11 @@ final class Form implements Model
             if ($this->showErrors && $asyncVerdict !== null && $asyncVerdict !== '') {
                 $blocks[] = $this->clipToWidth($theme->error->render('! ' . RenderSafe::clean($asyncVerdict)));
             }
+        }
+        foreach ($this->asyncNotices as $notice) {
+            // A verdict the gate refused to block on is still TOLD: one
+            // form-level row naming the key, the reason and the verdict.
+            $blocks[] = $this->clipToWidth($theme->error->render('! ' . RenderSafe::clean($notice)));
         }
         if ($this->asyncValidating) {
             // The round is in flight — say so instead of painting a
@@ -1786,6 +1857,7 @@ final class Form implements Model
         ?array $constraints = null, bool $constraintsSet = false,
         ?bool $asyncValidating = null,
         ?array $asyncErrors = null,
+        ?array $asyncNotices = null,
         ?int $asyncValidationSeq = null,
         ?array $hydrateNotes = null,
     ): self {
@@ -1809,6 +1881,7 @@ final class Form implements Model
             constraints:    $constraintsSet ? $constraints : $this->constraints,
             asyncValidating:     $asyncValidating     ?? $this->asyncValidating,
             asyncErrors:         $asyncErrors         ?? $this->asyncErrors,
+            asyncNotices:        $asyncNotices        ?? $this->asyncNotices,
             asyncValidationSeq:  $asyncValidationSeq  ?? $this->asyncValidationSeq,
             hydrateNotes:        $hydrateNotes        ?? $this->hydrateNotes,
         );

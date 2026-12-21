@@ -8,6 +8,8 @@ return [
     'viewport.height_nonneg' => 'Height must be non-negative',
     'form.validating' => 'validating…',
     'form.async_unavailable' => 'field {field}: async validation could not be completed ({reason})',
+    'form.async_verdict_hidden' => 'async verdict on hidden field {field} did not block submit: {verdict}',
+    'form.async_verdict_unknown' => 'async verdict on unknown field {field} did not block submit: {verdict}',
     'list.dim_nonneg' => 'Dimensions must be non-negative',
     'list.title_multiline' => 'Item titles must be single-line; put extra lines in the description',
     'spinner.empty_frames' => 'spinner style needs at least one frame',
