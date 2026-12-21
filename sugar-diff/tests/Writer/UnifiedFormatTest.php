@@ -64,6 +64,111 @@ final class UnifiedFormatTest extends TestCase
         $this->assertStringStartsWith("--- a/f\n+++ b/f\n", $diff->unified('f'));
     }
 
+    /**
+     * sugar-diff-003: the gitStyle() preset emits git's creation header — the
+     * `--- /dev/null` row over the `@@ -0,0 +1,N @@` hunk — where the ported
+     * default still names an old file that never existed. The preset is
+     * additive, so both shapes are pinned here against each other.
+     */
+    public function testGitStyleEmitsTheGitCreationHeaderPair(): void
+    {
+        $this->assertSame(
+            "--- /dev/null\n+++ b/fresh.txt\n@@ -0,0 +1,2 @@\n+l1\n+l2\n",
+            Diff::compute('', "l1\nl2\n", DiffOptions::gitStyle())->unified('fresh.txt'),
+        );
+        $this->assertSame(
+            "--- a/fresh.txt\n+++ b/fresh.txt\n@@ -0,0 +1,2 @@\n+l1\n+l2\n",
+            Diff::compute('', "l1\nl2\n")->unified('fresh.txt'),
+            'the ported default keeps its dev-null-free shape (owner BC call, not flipped)',
+        );
+    }
+
+    /** sugar-diff-003: the deletion mirrors the creation. */
+    public function testGitStyleEmitsTheMirroredDeletionHeader(): void
+    {
+        $this->assertSame(
+            "--- a/gone.txt\n+++ /dev/null\n@@ -1,2 +0,0 @@\n-l1\n-l2\n",
+            Diff::compute("l1\nl2\n", '', DiffOptions::gitStyle())->unified('gone.txt'),
+        );
+    }
+
+    /**
+     * sugar-diff-003: the creation of an EMPTY file has no hunk to carry the
+     * `/dev/null` claim, and the ported `''` return left candy-git
+     * hand-forging the pair (Git.php:723-726). The writer emits it itself now
+     * — headers only, the label-list shape that consumer holds: measured
+     * against git 2.43, `git apply` refuses a hunk-less patch and git prints
+     * no `--- /dev/null` pair at all for a zero-line creation, so the
+     * APPLYable creation is the one with its `@@` block (pinned by
+     * UnifiedFormatGitApplyTest), not this envelope.
+     */
+    public function testEmptyFileCreationEmitsTheLabelPairInsteadOfTheEmptyString(): void
+    {
+        $this->assertSame(
+            "--- /dev/null\n+++ b/e.txt\n",
+            UnifiedFormat::write(Diff::compute('', '', DiffOptions::gitStyle()), 'e.txt'),
+        );
+        // The pair needs the dev-null door: the ported polarity keeps '' for
+        // empty-to-empty, and an equal NON-empty pair stays '' under the
+        // preset too — "no change" still means no bytes.
+        $this->assertSame('', UnifiedFormat::write(Diff::compute('', '', DiffOptions::new()), 'e.txt'));
+        $this->assertSame(
+            '',
+            UnifiedFormat::write(Diff::compute("x\n", "x\n", DiffOptions::gitStyle()), 'f.txt'),
+        );
+        // The row vocabulary rides the same text.
+        $this->assertSame(
+            ['--- /dev/null', '+++ b/e.txt'],
+            Diff::compute('', '', DiffOptions::gitStyle())->unifiedRows('e.txt'),
+        );
+    }
+
+    /**
+     * sugar-diff-037: `withLabelPrefix(false)` is the missing middle between
+     * the baked pair and writeWithLabels()'s fully-formed labels — the header
+     * carries the bare paths the caller passed, so the policy that lived in
+     * candy-code's headerPaths() re-implementation is configuration.
+     */
+    public function testLabelPrefixOffEmitsBarePathHeaders(): void
+    {
+        $bare = DiffOptions::new()->withLabelPrefix(false);
+
+        $this->assertSame(
+            "--- /abs/outside.txt\n+++ /abs/outside.txt\n@@ -1 +1 @@\n-a\n+b\n",
+            UnifiedFormat::write(Diff::compute("a\n", "b\n", $bare), '/abs/outside.txt'),
+        );
+        $this->assertSame(
+            "--- old.txt\n+++ new.txt\n@@ -1 +1 @@\n-a\n+b\n",
+            UnifiedFormat::write(Diff::compute("a\n", "b\n", $bare), 'old.txt', 'new.txt'),
+        );
+        // ON — the published default — keeps baking a/ and b/.
+        $this->assertSame(
+            "--- a/old.txt\n+++ b/new.txt\n@@ -1 +1 @@\n-a\n+b\n",
+            UnifiedFormat::write(Diff::compute("a\n", "b\n"), 'old.txt', 'new.txt'),
+        );
+    }
+
+    /** The two label doors are independent: prefix-off + dev-null combined. */
+    public function testLabelPrefixOffCombinesWithDevNullOnEmptySide(): void
+    {
+        $opts = DiffOptions::gitStyle()->withLabelPrefix(false);
+
+        $this->assertSame(
+            "--- /dev/null\n+++ fresh.txt\n@@ -0,0 +1 @@\n+l1\n",
+            UnifiedFormat::write(Diff::compute('', "l1\n", $opts), 'fresh.txt'),
+        );
+        $this->assertSame(
+            "--- gone.txt\n+++ /dev/null\n@@ -1 +0,0 @@\n-l1\n",
+            UnifiedFormat::write(Diff::compute("l1\n", '', $opts), 'gone.txt'),
+        );
+        // /dev/null never takes the prefix — not even for the hunk-less
+        // empty-file creation envelope.
+        $this->assertSame(
+            "--- /dev/null\n+++ e.txt\n",
+            UnifiedFormat::write(Diff::compute('', '', $opts), 'e.txt'),
+        );
+    }
+
     public function testNoNewlineAnnotationAnnotatesEveryUnterminatedEofRow(): void
     {
         // Both sides end WITHOUT a newline and both EOF lines change: GNU

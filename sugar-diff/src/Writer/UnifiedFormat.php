@@ -15,11 +15,15 @@ use SugarCraft\Diff\LineKind;
  * since the engine diffs content, not files on disk) followed by
  * `@@ -a,b +c,d @@` hunks with `' '`/`-`/`+` marker columns.
  *
- * Two GNU affordances are opt-in through {@see \SugarCraft\Diff\DiffOptions}
- * so the default output stays byte-identical to the ported engine:
+ * GNU affordances stay opt-in through {@see \SugarCraft\Diff\DiffOptions} so
+ * the default output stays byte-identical to the ported engine:
  * `withDevNullOnEmptySide()` labels an empty side `/dev/null` (git's
- * new/deleted-file header) and `withNoNewlineAnnotation()` annotates rows that sit
- * at an unterminated end-of-file with `\ No newline at end of file`.
+ * new/deleted-file header), `withNoNewlineAnnotation()` annotates rows that sit
+ * at an unterminated end-of-file with `\ No newline at end of file`, and
+ * `withLabelPrefix(false)` switches the baked `a/`/`b/` pair OFF so the header
+ * carries the bare paths the caller passed (sugar-diff-037).
+ * {@see \SugarCraft\Diff\DiffOptions::gitStyle()} bundles the label knobs into
+ * the shape `git apply` and `/usr/bin/patch` accept (sugar-diff-003).
  *
  * Mirrors the string assembly of
  * candy-code/src/Tools/Concerns/BuildsUnifiedDiff.php (`unifiedDiff()` +
@@ -42,18 +46,44 @@ final class UnifiedFormat
     /**
      * The full patch text — `--- +++` headers plus every hunk. '' when the
      * sides are equal, so callers can treat empty output as "no change".
+     *
+     * The `/dev/null` option narrows that promise at the shape candy-git
+     * hand-forges around: an empty OLD side is a creation, and the creation of
+     * an EMPTY file carries no hunk to hang the claim on, so it gets the
+     * header pair on its own instead of '' (sugar-diff-003). Measured against
+     * git 2.43 for disclosure: git prints no `--- /dev/null` pair at all for a
+     * zero-line creation (only its `diff --git`/`new file mode` envelope) and
+     * `git apply` refuses a patch with no hunk, so this pair is the label
+     * envelope a viewer or staging list consumes — the APPLYable creation is
+     * the one that carries its `@@ -0,0 +1,N @@` hunk, pinned by the oracle
+     * legs in tests/Writer/UnifiedFormatGitApplyTest.php.
      */
     public static function write(Diff $diff, string $oldPath, ?string $newPath = null): string
     {
         $options = $diff->options;
-        $oldLabel = $options->devNullOnEmptySide && $diff->beforeCount === 0
+        // An empty side is `/dev/null` only once the caller asked for git's
+        // new/deleted-file vocabulary, and an empty OLD side wins the tie: a
+        // zero-line pair cannot claim the path was both created and deleted,
+        // and the creation is the reading the label-consuming consumers hold.
+        $creation = $options->devNullOnEmptySide && $diff->beforeCount === 0;
+        $deletion = $options->devNullOnEmptySide && !$creation && $diff->afterCount === 0;
+        // The prefix never rides on `/dev/null` — git labels the absent side by
+        // that path alone — and with `withLabelPrefix(false)` the caller's bare
+        // path is the label (sugar-diff-037).
+        $oldLabel = $creation
             ? '/dev/null'
-            : "a/{$oldPath}";
-        $newLabel = $options->devNullOnEmptySide && $diff->afterCount === 0
+            : ($options->labelPrefix ? "a/{$oldPath}" : $oldPath);
+        $newLabel = $deletion
             ? '/dev/null'
-            : 'b/' . ($newPath ?? $oldPath);
+            : ($options->labelPrefix
+                ? 'b/' . ($newPath ?? $oldPath)
+                : ($newPath ?? $oldPath));
 
-        return self::writeWithLabels($diff, $oldLabel, $newLabel);
+        if ($diff->hunks === [] && !$creation) {
+            return '';
+        }
+
+        return self::headerPair($oldLabel, $newLabel) . self::hunksOnly($diff);
     }
 
     /**
@@ -79,8 +109,9 @@ final class UnifiedFormat
      * building for it: the labels ship through `quotePath()` verbatim, so a
      * hostile name can never forge a `+++ ` row (sugar-diff-003). No `a/`
      * or `b/` prefix is forced and no `/dev/null` substitution happens —
-     * what you pass is what is quoted and emitted. Equal sides emit '' like
-     * {@see self::write()}.
+     * what you pass is what is quoted and emitted, and no label policy knob
+     * reads it. Equal sides emit '' like {@see self::write()}, which adds only
+     * the empty-old-side creation envelope described there.
      */
     public static function writeWithLabels(Diff $diff, string $oldLabel, string $newLabel): string
     {
@@ -88,8 +119,17 @@ final class UnifiedFormat
             return '';
         }
 
-        return "--- " . self::quotePath($oldLabel) . "\n+++ " . self::quotePath($newLabel) . "\n"
-            . self::hunksOnly($diff);
+        return self::headerPair($oldLabel, $newLabel) . self::hunksOnly($diff);
+    }
+
+    /**
+     * The two header rows, each label passed through {@see self::quotePath()}
+     * — the one door every emitted header goes through, whether the labels
+     * came from the option-driven {@see self::write()} or from a caller.
+     */
+    private static function headerPair(string $oldLabel, string $newLabel): string
+    {
+        return '--- ' . self::quotePath($oldLabel) . "\n+++ " . self::quotePath($newLabel) . "\n";
     }
 
     /** Every hunk's header and body, without the file-header rows. */

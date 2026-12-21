@@ -9,9 +9,20 @@ namespace SugarCraft\Diff;
  *
  * Every `with*()` returns a new instance; the receiver never changes. Defaults
  * reproduce the ported candy-code engine: three context lines, exact
- * comparison, no `\ No newline at end of file` markers, real path labels
- * (never `/dev/null`) on both header rows, and the {@see DiffAlgorithm::Lcs}
- * middle alignment.
+ * comparison, no `\ No newline at end of file` markers, a real path label on
+ * both header rows, and the {@see DiffAlgorithm::Lcs} middle alignment.
+ *
+ * "Faithful" there means faithful to the PORTED ENGINE, not to GNU: `diff -u`
+ * and `git diff` never emit a dev-null-free creation header — they label the
+ * absent side `/dev/null` — so the default `--- a/f` over an all-inserts hunk
+ * asserts an old file that never existed. Measured on git 2.43 the apply
+ * binaries still RESCUE that shape (a `@@ -0,0` range makes `git apply`
+ * create the target, and GNU patch takes an absent target as empty), so the
+ * divergence is in the header's claim, not in every tool's acceptance of it.
+ * {@see self::gitStyle()} is the bundle that emits git's own bytes;
+ * {@see self::new()} keeps the ported ones, because re-cutting a published
+ * default breaks every consumer that parses today's output — an owner call,
+ * not a bug fix (sugar-diff-003).
  *
  * One deliberate divergence from the ported engine: hunk headers are
  * GNU-faithful — zero-length sides anchor at the preceding line and
@@ -73,12 +84,19 @@ final class DiffOptions
         public readonly bool $ignoreCase,
         public readonly bool $noNewlineAnnotation,
         public readonly bool $devNullOnEmptySide,
+        public readonly bool $labelPrefix,
         public readonly int $oldOffset,
         public readonly int $newOffset,
         public readonly DiffAlgorithm $algorithm,
     ) {}
 
-    /** The faithful-port defaults: 3 context lines, exact comparison, plain headers, the bounded LCS table. */
+    /**
+     * The ported engine's defaults: 3 context lines, exact comparison, plain
+     * `a/`/`b/` labels on both header rows, the bounded LCS table. Faithful to
+     * candy-code, not to GNU — a creation header that omits `/dev/null` is a
+     * shape `diff -u` never prints; see {@see self::gitStyle()}
+     * (sugar-diff-003).
+     */
     public static function new(): self
     {
         return new self(
@@ -89,6 +107,42 @@ final class DiffOptions
             ignoreCase: false,
             noNewlineAnnotation: false,
             devNullOnEmptySide: false,
+            labelPrefix: true,
+            oldOffset: 0,
+            newOffset: 0,
+            algorithm: DiffAlgorithm::Lcs,
+        );
+    }
+
+    /**
+     * The git-apply-shaped bundle: `/dev/null` on an empty side, the `a/`/`b/`
+     * label prefix, and the 3 context lines `diff -u` defaults to — the label
+     * knobs a consumer needs set to emit a patch `git apply` and
+     * `/usr/bin/patch` accept for a created or deleted file (sugar-diff-003).
+     * Everything else rides the ported defaults on purpose: the bundle is
+     * about HEADER LABELS, so it leaves the alignment engine, the cell
+     * budgets and the offsets alone — and it leaves the `\ No newline at end
+     * of file` annotation off, because that one changes hunk BODIES; a patch
+     * of an unterminated file chains
+     * {@see self::withNoNewlineAnnotation()} onto this.
+     *
+     * This factory is ADDITIVE: {@see self::new()} still answers the ported
+     * bytes. Flipping the published default would rewrite the header rows of
+     * every consumer that parses today's output; the finding's dated-README
+     * alternative (flip it and note the date) is the owner's BC call and stays
+     * parked as the Phase-5 decision row it is.
+     */
+    public static function gitStyle(): self
+    {
+        return new self(
+            contextLines: self::DEFAULT_CONTEXT_LINES,
+            maxLcsCells: self::DEFAULT_MAX_LCS_CELLS,
+            maxMyersCells: self::DEFAULT_MAX_MYERS_CELLS,
+            ignoreWhitespace: false,
+            ignoreCase: false,
+            noNewlineAnnotation: false,
+            devNullOnEmptySide: true,
+            labelPrefix: true,
             oldOffset: 0,
             newOffset: 0,
             algorithm: DiffAlgorithm::Lcs,
@@ -182,10 +236,31 @@ final class DiffOptions
         return $this->mutate(['noNewlineAnnotation' => $on]);
     }
 
-    /** Label an empty side's header row `/dev/null` (git's new/deleted-file shape). */
+    /**
+     * Label an empty side's header row `/dev/null` (git's new/deleted-file
+     * shape). Off — the default — BOTH rows carry a real path, the ported
+     * engine's behavior, so a creation patch names an old file that never
+     * existed. A `/dev/null` row never takes the `a/`/`b/` prefix either way.
+     */
     public function withDevNullOnEmptySide(bool $on = true): self
     {
         return $this->mutate(['devNullOnEmptySide' => $on]);
+    }
+
+    /**
+     * Bake git's `a/` / `b/` prefix into the header labels (on: the default,
+     * and what every consumer parsing today's bytes expects). Off, the writer
+     * emits the bare paths it was handed — the missing middle setting between
+     * the baked pair and
+     * {@see \SugarCraft\Diff\Writer\UnifiedFormat::writeWithLabels()}'s
+     * fully-formed labels, so a caller that must NOT dress a path up (an
+     * absolute path outside its jail) configures the policy instead of
+     * re-implementing it (sugar-diff-037). Labels only: the `/dev/null`
+     * substitution, the quoting and every hunk byte stay put.
+     */
+    public function withLabelPrefix(bool $on = true): self
+    {
+        return $this->mutate(['labelPrefix' => $on]);
     }
 
     /**
@@ -206,7 +281,7 @@ final class DiffOptions
         return $this->mutate(['newOffset' => max(0, $lines)]);
     }
 
-    /** @param array{contextLines?:int,maxLcsCells?:int,maxMyersCells?:int,ignoreWhitespace?:bool,ignoreCase?:bool,noNewlineAnnotation?:bool,devNullOnEmptySide?:bool,oldOffset?:int,newOffset?:int,algorithm?:DiffAlgorithm} $changes */
+    /** @param array{contextLines?:int,maxLcsCells?:int,maxMyersCells?:int,ignoreWhitespace?:bool,ignoreCase?:bool,noNewlineAnnotation?:bool,devNullOnEmptySide?:bool,labelPrefix?:bool,oldOffset?:int,newOffset?:int,algorithm?:DiffAlgorithm} $changes */
     private function mutate(array $changes = []): self
     {
         return new self(
@@ -217,6 +292,7 @@ final class DiffOptions
             ignoreCase: $changes['ignoreCase'] ?? $this->ignoreCase,
             noNewlineAnnotation: $changes['noNewlineAnnotation'] ?? $this->noNewlineAnnotation,
             devNullOnEmptySide: $changes['devNullOnEmptySide'] ?? $this->devNullOnEmptySide,
+            labelPrefix: $changes['labelPrefix'] ?? $this->labelPrefix,
             oldOffset: $changes['oldOffset'] ?? $this->oldOffset,
             newOffset: $changes['newOffset'] ?? $this->newOffset,
             algorithm: $changes['algorithm'] ?? $this->algorithm,

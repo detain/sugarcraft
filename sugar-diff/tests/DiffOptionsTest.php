@@ -5,12 +5,14 @@ declare(strict_types=1);
 namespace SugarCraft\Diff\Tests;
 
 use PHPUnit\Framework\TestCase;
+use SugarCraft\Diff\DiffAlgorithm;
 use SugarCraft\Diff\DiffOptions;
 
 /**
  * Coercion + immutability pins for the options value object: every `with*()`
- * returns a new instance, negatives clamp at their safe floor, and the
- * defaults reproduce the ported engine exactly.
+ * returns a new instance, negatives clamp at their safe floor, the defaults
+ * reproduce the ported engine exactly, and the {@see DiffOptions::gitStyle()}
+ * preset bundles the git label knobs without moving anything else.
  */
 final class DiffOptionsTest extends TestCase
 {
@@ -28,6 +30,7 @@ final class DiffOptionsTest extends TestCase
         $this->assertFalse($options->ignoreCase);
         $this->assertFalse($options->noNewlineAnnotation);
         $this->assertFalse($options->devNullOnEmptySide);
+        $this->assertTrue($options->labelPrefix, 'the a//b/ bake is the published default (sugar-diff-037)');
         $this->assertSame(0, $options->oldOffset);
         $this->assertSame(0, $options->newOffset);
     }
@@ -104,6 +107,7 @@ final class DiffOptionsTest extends TestCase
             'withIgnoreCase' => $base->withIgnoreCase(),
             'withNoNewlineAnnotation' => $base->withNoNewlineAnnotation(),
             'withDevNullOnEmptySide' => $base->withDevNullOnEmptySide(),
+            'withLabelPrefix' => $base->withLabelPrefix(false),
             'withOldOffset' => $base->withOldOffset(2),
             'withNewOffset' => $base->withNewOffset(3),
             'withMaxMyersCells' => $base->withMaxMyersCells(99),
@@ -117,6 +121,7 @@ final class DiffOptionsTest extends TestCase
             $this->assertSame($name === 'withIgnoreCase', $option->ignoreCase);
             $this->assertSame($name === 'withNoNewlineAnnotation', $option->noNewlineAnnotation);
             $this->assertSame($name === 'withDevNullOnEmptySide', $option->devNullOnEmptySide);
+            $this->assertSame($name === 'withLabelPrefix' ? false : true, $option->labelPrefix);
             $this->assertSame($name === 'withOldOffset' ? 2 : 0, $option->oldOffset);
             $this->assertSame($name === 'withNewOffset' ? 3 : 0, $option->newOffset);
         }
@@ -129,5 +134,61 @@ final class DiffOptionsTest extends TestCase
 
         $this->assertTrue($on->ignoreCase);
         $this->assertFalse($off->ignoreCase);
+
+        // The label knob starts ON, so its undo runs the other way.
+        $bare = DiffOptions::new()->withLabelPrefix(false);
+        $this->assertFalse($bare->labelPrefix);
+        $this->assertTrue($bare->withLabelPrefix()->labelPrefix, 'explicit true re-bakes the prefix');
+    }
+
+    /**
+     * sugar-diff-003: the git-apply-shaped bundle. The label knobs are set and
+     * everything the bundle is NOT about rides the ported default — labels
+     * only, so the `\ No newline at end of file` door (which rewrites hunk
+     * BODIES) stays off for a caller to chain onto the preset.
+     */
+    public function testGitStyleCarriesTheGitLabelsAndNothingElse(): void
+    {
+        $git = DiffOptions::gitStyle();
+
+        $this->assertTrue($git->devNullOnEmptySide, 'an empty side is labelled /dev/null');
+        $this->assertTrue($git->labelPrefix, 'the surviving side carries a/ and b/');
+        $this->assertSame(DiffOptions::DEFAULT_CONTEXT_LINES, $git->contextLines);
+        $this->assertFalse($git->noNewlineAnnotation);
+        $this->assertFalse($git->ignoreWhitespace);
+        $this->assertFalse($git->ignoreCase);
+        $this->assertSame(0, $git->oldOffset);
+        $this->assertSame(0, $git->newOffset);
+        $this->assertSame(DiffAlgorithm::Lcs, $git->algorithm);
+        $this->assertSame(DiffOptions::DEFAULT_MAX_LCS_CELLS, $git->maxLcsCells);
+        $this->assertSame(DiffOptions::DEFAULT_MAX_MYERS_CELLS, $git->maxMyersCells);
+    }
+
+    /**
+     * The preset is ADDITIVE: flipping the published default is the owner's BC
+     * call (the Phase-5 decision row this step does not take), so `new()` must
+     * keep answering the ported label polarity every consumer parses today.
+     */
+    public function testGitStyleIsAdditiveWhileThePublishedDefaultStaysUnflipped(): void
+    {
+        $port = DiffOptions::new();
+
+        $this->assertFalse($port->devNullOnEmptySide, 'the ported header pair is still the default');
+        $this->assertTrue($port->labelPrefix);
+        $this->assertNotEquals($port, DiffOptions::gitStyle());
+    }
+
+    /** sugar-diff-037: the knob configures the label policy a caller re-implemented. */
+    public function testLabelPrefixFlipsBothWaysAndTouchesOnlyItsOwnField(): void
+    {
+        $base = DiffOptions::new();
+        $bare = $base->withLabelPrefix(false);
+
+        $this->assertNotSame($base, $bare);
+        $this->assertTrue($base->labelPrefix, 'receiver unchanged');
+        $this->assertFalse($bare->labelPrefix);
+        $this->assertFalse($bare->devNullOnEmptySide, 'the /dev/null door stays independent');
+        $this->assertSame(3, $bare->contextLines);
+        $this->assertSame(DiffAlgorithm::Lcs, $bare->algorithm);
     }
 }

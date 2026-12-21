@@ -99,6 +99,24 @@ final class UnifiedFormatQuotingTest extends TestCase
         self::assertStringStartsWith("--- /dev/null\n+++ b/f\n", $diff->unified('f'));
     }
 
+    public function test_prefix_off_bare_paths_still_pass_the_row_forgery_guard(): void
+    {
+        // sugar-diff-037: dropping the a//b/ bake must not drop the quoting —
+        // the bare path is still an interpolation target of the header row,
+        // so a hostile name stays inside ONE physical row (and note the
+        // one-path mode repeats it on BOTH rows without doubling a prefix).
+        $diff = Diff::compute("a\n", "b\n", DiffOptions::new()->withLabelPrefix(false));
+        $patch = $diff->unified("x\n+++ evil");
+
+        self::assertSame(
+            '--- "x\n+++ evil"' . "\n"
+            . '+++ "x\n+++ evil"' . "\n"
+            . "@@ -1 +1 @@\n-a\n+b\n",
+            $patch,
+        );
+        self::assertSame(1, preg_match_all('/^\+\+\+ /m', $patch));
+    }
+
     public function test_quoted_labels_carry_the_prefix_inside_the_quotes_like_live_git(): void
     {
         // sugar-diff-026 probe, git 2.43.0: a hostile quote in the name emits
