@@ -6,7 +6,7 @@ namespace SugarCraft\Toast\Tests;
 
 use PHPUnit\Framework\TestCase;
 use SugarCraft\Core\Util\{Ansi, Width};
-use SugarCraft\Toast\{AlertTypeDefinition, AlertTypeRegistry, Position, Toast, ToastType};
+use SugarCraft\Toast\{Action, AlertTypeDefinition, AlertTypeRegistry, Position, Toast, ToastType};
 
 /**
  * Frame-geometry pins for the round-2026-09-30 render audit (findings C2,
@@ -293,6 +293,93 @@ final class ToastRenderGeometryTest extends TestCase
         }
         $this->assertNull(Toast::new()->withMaxBoxHeight(null)->maxBoxHeight(), 'null = the documented default (no ceiling)');
         $this->assertSame(2, Toast::new()->withMaxBoxHeight(2)->maxBoxHeight(), 'the edge ceiling 2 is accepted');
+    }
+
+    public function testMaxBoxHeightNeverLeavesAPhantomActionRect(): void
+    {
+        // sugar-toast-STEP-08 MAJOR: the withMaxBoxHeight() clip keeps the
+        // box's TOP rows and buries its tail, where the action band lives.
+        // The layout() invariant ("pixels and the hit-test can never
+        // disagree") demands actionRects()/actionAt() drop a button the clip
+        // removed — a rect over a buried button is a phantom hit target on
+        // message text. No earlier maxBoxHeight test carried an Action, so
+        // the suite could not see the desync; this does, in both directions.
+        $retry = Action::new('Retry', static function () {});
+        $msg = \str_repeat('disk failure ', 60);
+        $toast = Toast::new(24)
+            ->withPosition(Position::TopLeft)
+            ->alert(ToastType::Error, $msg, actions: [$retry]);
+
+        // (1) The ceiling cuts into the band: [Retry] is painted on NO row,
+        // so no rect may exist and actionAt() must be null everywhere.
+        $clipped = $toast->withMaxBoxHeight(6);
+        $clippedRows = $this->clean($clipped->view('', 24, 8));
+        $this->assertSame(
+            [],
+            $this->paintedActionRows($clippedRows),
+            'a ceiling that cuts into the button band paints no [Retry] row'
+        );
+        $this->assertSame([], $clipped->actionRects('', 24, 8), 'the buried band emits no rects');
+        $this->assertNoPhantomActionTargets($clipped, $clippedRows, 24);
+
+        // (2) The ceiling sits above the band (the box fits, no clip): the
+        // button IS painted, so exactly one rect lands on that row and
+        // actionAt() dispatches it there — the other half of "only where
+        // painted".
+        $shown = $toast->withMaxBoxHeight(43);
+        $shownRows = $this->clean($shown->view('', 24, 8));
+        $painted = $this->paintedActionRows($shownRows);
+        $this->assertCount(1, $painted, 'the un-clipped band paints its one [Retry] row');
+        $rects = $shown->actionRects('', 24, 8);
+        $this->assertCount(1, $rects, 'a painted button yields exactly one rect');
+        $this->assertSame($painted[0], $rects[0]['row'], 'the rect sits on the painted row');
+        $this->assertSame(
+            $retry,
+            $shown->actionAt($rects[0]['col'], $rects[0]['row'], '', 24, 8),
+            'actionAt() dispatches the button where it is painted'
+        );
+        $this->assertNoPhantomActionTargets($shown, $shownRows, 24);
+    }
+
+    /**
+     * Frame rows whose stripped text carries a painted [Retry] button.
+     *
+     * @param list<string> $rows clean() output
+     * @return list<int>
+     */
+    private function paintedActionRows(array $rows): array
+    {
+        $painted = [];
+        foreach ($rows as $i => $row) {
+            if (\str_contains($row, '[Retry]')) {
+                $painted[] = $i;
+            }
+        }
+
+        return $painted;
+    }
+
+    /**
+     * Sweep every frame cell: actionAt() must never return an Action on a row
+     * that does not paint its button — the phantom the clip used to create.
+     *
+     * @param list<string> $rows clean() output
+     */
+    private function assertNoPhantomActionTargets(Toast $toast, array $rows, int $width): void
+    {
+        $painted = $this->paintedActionRows($rows);
+        foreach ($rows as $r => $row) {
+            for ($c = 0; $c < $width; $c++) {
+                $hit = $toast->actionAt($c, $r, '', $width, 8);
+                if ($hit !== null) {
+                    $this->assertContains(
+                        $r,
+                        $painted,
+                        "actionAt(col={$c},row={$r}) returned '{$hit->label}' but row {$r} paints no button (phantom hit target)"
+                    );
+                }
+            }
+        }
     }
 
     public function testPlaceBoxesTakesTheActiveAlertsListFromItsCaller(): void

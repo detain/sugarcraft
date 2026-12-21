@@ -345,9 +345,11 @@ final class Toast
      * ({@see foldToFit()}), so the box ends exactly at the ceiling. The
      * clipped rows leave the PAINTED surface only — the full message and
      * any action buttons the clip buried still ride the Alert in
-     * activeAlerts()/history(); actionRects() are computed from the CLIPPED
-     * box, so hosts with clickable actions keep the ceiling above the
-     * button band.
+     * activeAlerts()/history(); a button the clip buried is dropped from
+     * actionRects() as well, so the hit-test never claims a control the
+     * pixels do not paint (the layout() invariant). Hosts with clickable
+     * actions must therefore keep the ceiling above the button band to
+     * leave those buttons dispatchable.
      *
      * @throws \InvalidArgumentException when $rows is set below 2 — a
      *         clipped box keeps at least one row plus the fold row, and a
@@ -1398,7 +1400,7 @@ final class Toast
      * box's REAL width is passed to xOffset so center/right offsets become
      * non-zero.
      *
-     * @return null|array{viewport:Buffer, boxes:list<array{alert:?Alert,buffer:Buffer,x:int,y:int,index:int,fold:int}>,frameWidth:int,contentHeight:int}
+     * @return null|array{viewport:Buffer, boxes:list<array{alert:?Alert,buffer:Buffer,x:int,y:int,index:int,fold:int,clipFrom:?int}>,frameWidth:int,contentHeight:int}
      *         null when nothing renders (dismissed / empty / all-expired)
      */
     private function layout(string $background, int $viewportWidth, int $viewportHeight): ?array
@@ -1557,7 +1559,7 @@ final class Toast
      * @param list<Alert> $active the live alerts, computed ONCE per pass by
      *        the caller (sugar-toast-031 — required, so no second
      *        array_filter can re-enter the render path)
-     * @return array{boxes:list<array{alert:?Alert,buffer:Buffer,x:int,y:int,index:int,fold:int}>,frameWidth:int,contentHeight:int}
+     * @return array{boxes:list<array{alert:?Alert,buffer:Buffer,x:int,y:int,index:int,fold:int,clipFrom:?int}>,frameWidth:int,contentHeight:int}
      */
     private function placeBoxes(int $viewportWidth, int $budget, array $envCtx, array $active): array
     {
@@ -1565,10 +1567,12 @@ final class Toast
         $stackHeight = 0;
         foreach ($active as $index => $alert) {
             $box = $this->renderAlertToBuffer($alert, $viewportWidth, $envCtx);
+            $clipFrom = null;
             if ($this->maxBoxHeight !== null && $box->height() > $this->maxBoxHeight) {
+                $clipFrom = $box->height();
                 $box = $this->clipBoxToHeight($box, $this->maxBoxHeight, $envCtx);
             }
-            $boxes[] = ['alert' => $alert, 'buffer' => $box, 'x' => 0, 'y' => 0, 'index' => $index, 'fold' => 0];
+            $boxes[] = ['alert' => $alert, 'buffer' => $box, 'x' => 0, 'y' => 0, 'index' => $index, 'fold' => 0, 'clipFrom' => $clipFrom];
             $stackHeight += $box->height();
         }
 
@@ -1650,9 +1654,9 @@ final class Toast
      * always paints: a single alert taller than the canvas is the host's
      * problem to size, not a reason to show nothing.
      *
-     * @param list<array{alert:Alert,buffer:Buffer,x:int,y:int,index:int,fold:int}> $boxes
+     * @param list<array{alert:Alert,buffer:Buffer,x:int,y:int,index:int,fold:int,clipFrom:?int}> $boxes
      * @param array{0:bool,1:bool} $envCtx
-     * @return list<array{alert:Alert,buffer:Buffer,x:int,y:int,index:int,fold:int}>
+     * @return list<array{alert:Alert,buffer:Buffer,x:int,y:int,index:int,fold:int,clipFrom:?int}>
      */
     private function foldToFit(array $boxes, int $budget, array $envCtx): array
     {
@@ -1694,7 +1698,7 @@ final class Toast
         for ($col = 0; $col < $widest; $col++) {
             $grid[] = $cells[$col] ?? $blank;
         }
-        $foldRow = ['alert' => null, 'buffer' => Buffer::fromGrid($widest, 1, $grid), 'x' => 0, 'y' => 0, 'index' => -1, 'fold' => $hidden];
+        $foldRow = ['alert' => null, 'buffer' => Buffer::fromGrid($widest, 1, $grid), 'x' => 0, 'y' => 0, 'index' => -1, 'fold' => $hidden, 'clipFrom' => null];
         // Stack order is queue order; the fold closes the stack at the end
         // away from the anchor, whichever alerts survived.
         $kept[] = $foldRow;
@@ -1856,7 +1860,13 @@ final class Toast
                 continue;
             }
             $boxWidth = $placed['buffer']->width();
-            $boxHeight = $placed['buffer']->height();
+            // A box clipped by withMaxBoxHeight() paints only its top rows:
+            // the action band lives at the tail the clip buried. Derive the
+            // button rows from the box's ORIGINAL height ($clipFrom) and drop
+            // any rect the clip removed, so the hit-test never claims a button
+            // the pixels do not paint (the layout() invariant).
+            $boxHeight = $placed['clipFrom'] ?? $placed['buffer']->height();
+            $painted = $placed['clipFrom'] === null ? $boxHeight : $placed['buffer']->height() - 1;
             $inner = \max(1, $boxWidth - 2);
             $visible = $this->visibleActions($alert);
             $count = \count($visible); // folded buttons are not rects
@@ -1867,7 +1877,11 @@ final class Toast
                 // list order. The clickable span is the LABEL's own cells —
                 // the padding after it is background, not button.
                 $foldRow = \count($alert->actions) > $count ? 1 : 0;
-                $row = $placed['y'] + $boxHeight - 1 - $foldRow - $count + $actionIndex;
+                $rowInBox = $boxHeight - 1 - $foldRow - $count + $actionIndex;
+                if ($rowInBox >= $painted) {
+                    continue; // the clip buried this button — no phantom target
+                }
+                $row = $placed['y'] + $rowInBox;
                 $shown = Ansi::strip(Width::truncateAnsi('[' . $action->label . ']', $inner));
                 $rects[] = [
                     'action' => $action,
@@ -1881,7 +1895,7 @@ final class Toast
                 ];
             }
             $hiddenCount = \count($alert->actions) - $count;
-            if ($hiddenCount > 0 && !$this->isExpanded($alert)) {
+            if ($hiddenCount > 0 && !$this->isExpanded($alert) && $boxHeight - 2 < $painted) {
                 // The expandable '[+N more]' row sits on the last row before
                 // the closing border. 'fold' = hidden-button count (0 on a
                 // real button); the Action is a no-op stand-in so dispatch
