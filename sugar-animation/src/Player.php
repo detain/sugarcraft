@@ -68,6 +68,12 @@ use SugarCraft\Core\Util\Width;
  * {@see WATCH_FAILURE_BUDGET} parks the watchdog instead of letting a
  * permanently failing probe poll forever silently (sugar-animation-026).
  *
+ * sa-S04 (sugar-animation-010): a host can hand the autoplay decision to
+ * the desktop reduced-motion conventions through
+ * {@see self::withReducedMotionAutoplayPause()} — the ONE door that reads
+ * the environment; `new()` and `init()` never do, so the library stays
+ * config-free until a caller says otherwise.
+ *
  * Keys: space — pause/resume.  ←/→ — manual step.  d — toggle preset.
  * q / Esc / Ctrl+C — quit (SA-P1, audit 047: the full bound set, mirroring
  * the README table — update() honors every row of it).
@@ -151,6 +157,23 @@ final class Player implements Model
      * advertised 82+ "best at" width from the README.
      */
     private const STATUS_UNICODE_FLOOR = 82;
+
+    /**
+     * sa-S04 (sugar-animation-010): the explicit-negative spellings of a
+     * reduced-motion preference — a carrying variable whose value is one
+     * of these (case-insensitive) means "not reduced". Same vocabulary the
+     * sugar-colorprofile reduced-motion polarity owns (cp-S17), mirrored
+     * here so the two fleet answers cannot drift on the spellings.
+     */
+    private const MOTION_NEGATIVES = ['0', 'false', 'no', 'off'];
+
+    /**
+     * sa-S04: bound for one desktop-config probe read. settings.ini and
+     * kdeglobals are small human-edited files; anything larger is
+     * distrusted and skipped exactly like an absent one — the same cap
+     * discipline as ArtLibrary::mergeManifest (no unbounded slurp).
+     */
+    private const MAX_CONFIG_BYTES = 65536;
 
     /**
      * Caller vocabulary — the whole public construction surface of the
@@ -641,6 +664,111 @@ final class Player implements Model
     }
 
     /**
+     * sa-S04 (sugar-animation-010): hand the autoplay decision to the
+     * reduced-motion conventions. When {@see self::reducedMotionRequested()}
+     * answers yes, the Player starts paused — frame 0 on screen, nothing
+     * moving until `Space`, whose existing hint is the resume affordance.
+     * `false` is the explicit opt-out: the environment is not consulted at
+     * all. The trailing hermetic overrides ride the house env-map grammar
+     * ([] = ambient) so the door can be pinned without touching the real
+     * environment.
+     *
+     * This is the library's ONLY environment read and it happens here, at
+     * the door: `new()` and `init()` never consult it, so a Player nobody
+     * armed plays exactly as before (the config-free default — auto-pausing
+     * every consumer when the env is set is the owner-ruling-gated branch
+     * and is deliberately NOT shipped).
+     *
+     * A call on a Player already mid-run folds the live segment like the
+     * Space-pause leg of {@see self::update()} (SA-P6): the played time
+     * rides the elapsed carry and the epoch drops, so arming the policy
+     * cannot launder a maxSeconds bound. An already-paused Player keeps its
+     * state (no fold, no read).
+     */
+    public function withReducedMotionAutoplayPause(
+        bool $enabled = true,
+        array $env = [],
+        ?string $configDir = null,
+    ): self {
+        if (!$enabled || $this->paused || !self::reducedMotionRequested($env, $configDir)) {
+            return $this->mutate([]);
+        }
+
+        return $this->mutate([
+            'paused'         => true,
+            'elapsedCarried' => $this->playSeconds($this->clockNow()) ?? 0.0,
+            'anchor'         => null,
+            'epochBasePos'   => null,
+        ]);
+    }
+
+    /**
+     * sa-S04 (sugar-animation-010): the ONE reduced-motion probe — every
+     * convention read in the library lives here. Grammar, in resolution
+     * order:
+     *
+     *  - `REDUCE_MOTION`, then `PREFERS_REDUCED_MOTION`: the first name
+     *    carrying a non-empty value answers. Any value except the explicit
+     *    negatives ({@see self::MOTION_NEGATIVES}) answers YES; an explicit
+     *    negative answers NO and outranks the file legs — a shell override
+     *    is the more specific, session-scoped signal.
+     *  - Fully silent env → desktop config: GNOME/GTK `[Settings]
+     *    gtk-enable-animations` false-ish in `<configDir>/gtk-3.0/
+     *    settings.ini` answers YES; KDE `[KDE] AnimationDurationFactor`
+     *    <= 0 or `[KDE] animate` false-ish in `<configDir>/kdeglobals`
+     *    answers YES.
+     *
+     * Absent, unreadable, oversized or unparseable files are no-answers,
+     * never refusals: an optional preference probe is not a load-bearing
+     * dependency.
+     *
+     * @param array<array-key, string|null> $env hermetic override map — a
+     *        NON-EMPTY map REPLACES the ambient environment (the house
+     *        env-resolution grammar); [] = ambient.
+     * @param ?string $configDir hermetic config-directory override; null
+     *        resolves `$XDG_CONFIG_HOME`, then `$HOME/.config`, from the
+     *        same map; neither known → the file legs stay silent.
+     */
+    public static function reducedMotionRequested(array $env = [], ?string $configDir = null): bool
+    {
+        $resolved = $env !== [] ? $env : self::ambientEnv();
+
+        $carried = false;
+        foreach (['REDUCE_MOTION', 'PREFERS_REDUCED_MOTION'] as $name) {
+            $value = $resolved[$name] ?? null;
+            if ($value === null || $value === '') {
+                continue;
+            }
+            $carried = true;
+            if (!in_array(strtolower(trim($value)), self::MOTION_NEGATIVES, true)) {
+                return true;
+            }
+        }
+        if ($carried) {
+            return false;
+        }
+
+        $dir = $configDir ?? self::ambientConfigDir($resolved);
+        if ($dir === null) {
+            return false;
+        }
+
+        $gtk = self::iniValue($dir . '/gtk-3.0/settings.ini', 'Settings', 'gtk-enable-animations');
+        if ($gtk !== null && in_array(strtolower($gtk), self::MOTION_NEGATIVES, true)) {
+            return true;
+        }
+
+        $kde = $dir . '/kdeglobals';
+        $factor = self::iniValue($kde, 'KDE', 'AnimationDurationFactor');
+        if ($factor !== null && is_numeric($factor) && (float) $factor <= 0.0) {
+            return true;
+        }
+        $animate = self::iniValue($kde, 'KDE', 'animate');
+
+        return $animate !== null && in_array(strtolower($animate), self::MOTION_NEGATIVES, true);
+    }
+
+    /**
      * E-10: attach a watch probe. The closure is re-run every
      * {@see WATCH_POLL_SECONDS} (see the constant's docblock for the chicle
      * parity and the disclosed deviations); null = "no change", a frame
@@ -1126,5 +1254,95 @@ final class Player implements Model
         $now = $this->now;
 
         return $now !== null ? (float) $now() : hrtime(true) / 1e9;
+    }
+
+    /**
+     * sa-S04: the ambient environment snapshot — the one house rule:
+     * `array_merge($_ENV, getenv())` with the getenv() side winning, so a
+     * putenv() after process start overrides the $_ENV copy of the key.
+     *
+     * @return array<string, string|null>
+     */
+    private static function ambientEnv(): array
+    {
+        /** @var array<string, string|null> $env */
+        $env = array_merge($_ENV ?? [], getenv() ?: []);
+
+        return $env;
+    }
+
+    /**
+     * sa-S04: `$XDG_CONFIG_HOME` when it carries a non-empty value, then
+     * `$HOME/.config`; null when neither is known — a bare environment has
+     * no desktop config to consult.
+     *
+     * @param array<array-key, string|null> $env
+     */
+    private static function ambientConfigDir(array $env): ?string
+    {
+        $xdg = $env['XDG_CONFIG_HOME'] ?? null;
+        if ($xdg !== null && trim($xdg) !== '') {
+            return rtrim($xdg, '/');
+        }
+        $home = $env['HOME'] ?? null;
+        if ($home !== null && trim($home) !== '') {
+            return rtrim($home, '/') . '/.config';
+        }
+
+        return null;
+    }
+
+    /**
+     * sa-S04: tolerant bounded INI probe — the LAST occurrence of `key`
+     * inside `section` (both matched case-insensitively, GKeyFile's own
+     * casing rule), `#`/`;` comment lines skipped, surrounding double
+     * quotes stripped. Every failure to answer — missing, unreadable,
+     * oversized past MAX_CONFIG_BYTES, unparseable — is null, never a
+     * throw.
+     */
+    private static function iniValue(string $path, string $section, string $key): ?string
+    {
+        if (!is_file($path) || !is_readable($path)) {
+            return null;
+        }
+        $handle = fopen($path, 'rb');
+        if ($handle === false) {
+            return null;
+        }
+        $raw = fread($handle, self::MAX_CONFIG_BYTES + 1);
+        fclose($handle);
+        if ($raw === false || strlen($raw) > self::MAX_CONFIG_BYTES) {
+            return null;
+        }
+
+        $answer = null;
+        $inSection = false;
+        foreach (explode("\n", $raw) as $line) {
+            $line = trim($line);
+            if ($line === '' || $line[0] === '#' || $line[0] === ';') {
+                continue;
+            }
+            if (str_starts_with($line, '[') && str_ends_with($line, ']')) {
+                $inSection = strcasecmp(substr($line, 1, -1), $section) === 0;
+                continue;
+            }
+            if (!$inSection) {
+                continue;
+            }
+            $eq = strpos($line, '=');
+            if ($eq === false) {
+                continue;
+            }
+            if (strcasecmp(trim(substr($line, 0, $eq)), $key) !== 0) {
+                continue;
+            }
+            $value = trim(substr($line, $eq + 1));
+            if (strlen($value) >= 2 && str_starts_with($value, '"') && str_ends_with($value, '"')) {
+                $value = trim(substr($value, 1, -1));
+            }
+            $answer = $value;
+        }
+
+        return $answer === '' ? null : $answer;
     }
 }

@@ -159,4 +159,165 @@ final class PlayerInitTest extends TestCase
         $this->assertCount(24, $lines, '23 clamped art rows + the status row');
         $this->assertStringContainsString('frame 1/1', end($lines), 'the status line still rides along');
     }
+
+    // ------------------------------------------------------------------
+    // sa-S04 (sugar-animation-010): REDUCE_MOTION default policy. The
+    // seat's three pins — paused-start under REDUCE_MOTION=1, unaffected
+    // default, explicit opt-out — plus the probe's env polarity and the
+    // two desktop-config file legs. All hermetic: the door and the probe
+    // take the house env-map / config-dir overrides, so the ambient
+    // environment of the runner never decides a verdict.
+    // ------------------------------------------------------------------
+
+    /** @var list<string> temp fixture dirs registered for cleanup */
+    private array $s04TempDirs = [];
+
+    protected function tearDown(): void
+    {
+        foreach ($this->s04TempDirs as $dir) {
+            if (!is_dir($dir)) {
+                continue;
+            }
+            $walk = new \RecursiveIteratorIterator(
+                new \RecursiveDirectoryIterator($dir, \FilesystemIterator::SKIP_DOTS),
+                \RecursiveIteratorIterator::CHILD_FIRST,
+            );
+            foreach ($walk as $node) {
+                $node->isDir() ? @rmdir($node->getPathname()) : @unlink($node->getPathname());
+            }
+            @rmdir($dir);
+        }
+        $this->s04TempDirs = [];
+
+        parent::tearDown();
+    }
+
+    /**
+     * A temp config dir containing one file (relative path inside it).
+     * Registered for tearDown cleanup.
+     */
+    private function s04ConfigDir(string $relPath, string $contents): string
+    {
+        $dir = sys_get_temp_dir() . '/sa-s04-' . bin2hex(random_bytes(6));
+        $this->s04TempDirs[] = $dir;
+        $sub  = dirname($relPath);
+        foreach ([$dir, $sub === '.' ? null : $dir . '/' . $sub] as $leg) {
+            if ($leg !== null && !is_dir($leg) && !mkdir($leg, 0777, true) && !is_dir($leg)) {
+                $this->fail("could not create fixture dir {$leg}");
+            }
+        }
+        if (file_put_contents($dir . '/' . $relPath, $contents) === false) {
+            $this->fail("could not write fixture {$relPath}");
+        }
+
+        return $dir;
+    }
+
+    /** Pin 1: the armed door under REDUCE_MOTION=1 starts the Player paused. */
+    public function testAutoplayPauseStartsPausedUnderReduceMotion(): void
+    {
+        $p = Player::new($this->frames(3))
+            ->withReducedMotionAutoplayPause(env: ['REDUCE_MOTION' => '1']);
+
+        $this->assertTrue($p->paused, 'REDUCE_MOTION=1 must start the armed Player paused');
+        $this->assertNull($p->init(), 'a paused start arms no autoplay tick');
+    }
+
+    /** Pin 2: the untouched default is config-free even under REDUCE_MOTION=1. */
+    public function testDefaultPlayerIsUnaffectedByReduceMotionEnv(): void
+    {
+        $prev = getenv('REDUCE_MOTION');
+        putenv('REDUCE_MOTION=1');
+        try {
+            $p = Player::new($this->frames(3));
+
+            $this->assertFalse($p->paused, 'the shipped default ignores the environment');
+            $this->assertNotNull($p->init(), 'and init() still arms the autoplay tick');
+        } finally {
+            if ($prev === false) {
+                putenv('REDUCE_MOTION');
+            } else {
+                putenv("REDUCE_MOTION={$prev}");
+            }
+        }
+    }
+
+    /** Pin 3: `false` is the explicit opt-out — the env is not consulted. */
+    public function testAutoplayPauseOptOutStaysPlaying(): void
+    {
+        $p = Player::new($this->frames(3))
+            ->withReducedMotionAutoplayPause(false, ['REDUCE_MOTION' => '1']);
+
+        $this->assertFalse($p->paused, 'the opt-out must not pause despite the env');
+        $this->assertNotNull($p->init(), 'and the autoplay tick stays armed');
+    }
+
+    /** The door reaches the desktop-config legs too (silent env, KDE off). */
+    public function testAutoplayPauseHonoursKdeConfigThroughTheDoor(): void
+    {
+        $dir = $this->s04ConfigDir('kdeglobals', "[KDE]\nAnimationDurationFactor=0\n");
+        $p   = Player::new($this->frames(2))
+            ->withReducedMotionAutoplayPause(env: ['REDUCE_MOTION' => ''], configDir: $dir);
+
+        $this->assertTrue($p->paused, 'a silent env plus kdeglobals factor 0 must pause');
+    }
+
+    /** Env polarity: any non-negative spelling answers YES. */
+    public function testProbeEnvAnswersYesForAnyNonNegativeValue(): void
+    {
+        $this->assertTrue(Player::reducedMotionRequested(['REDUCE_MOTION' => 'reduce']));
+        $this->assertTrue(Player::reducedMotionRequested(['PREFERS_REDUCED_MOTION' => '1']));
+    }
+
+    /** Env polarity: the explicit negatives (case-insensitive) answer NO. */
+    public function testProbeEnvExplicitNegativesAnswerNo(): void
+    {
+        foreach (['0', 'false', 'FALSE', 'no', 'off'] as $spelling) {
+            $this->assertFalse(
+                Player::reducedMotionRequested(['REDUCE_MOTION' => $spelling]),
+                "REDUCE_MOTION={$spelling} must mean not-reduced",
+            );
+        }
+    }
+
+    /** An explicit env negative outranks the file legs. */
+    public function testProbeEnvNegativeOutranksConfigFiles(): void
+    {
+        $dir = $this->s04ConfigDir('kdeglobals', "[KDE]\nAnimationDurationFactor=0\n");
+
+        $this->assertFalse(
+            Player::reducedMotionRequested(['REDUCE_MOTION' => '0'], $dir),
+            'a shell-level REDUCE_MOTION=0 is the more specific signal',
+        );
+    }
+
+    /** GNOME leg: gtk-enable-animations=false in settings.ini answers YES. */
+    public function testProbeGnomeSettingsIniLeg(): void
+    {
+        $off = $this->s04ConfigDir('gtk-3.0/settings.ini', "[Settings]\ngtk-enable-animations=false\n");
+        $on  = $this->s04ConfigDir('gtk-3.0/settings.ini', "[Settings]\ngtk-enable-animations=true\n");
+
+        $this->assertTrue(Player::reducedMotionRequested(['REDUCE_MOTION' => ''], $off));
+        $this->assertFalse(Player::reducedMotionRequested(['REDUCE_MOTION' => ''], $on));
+    }
+
+    /** KDE leg: factor <= 0 or animate=false answers YES; a real speed no. */
+    public function testProbeKdeKdeglobalsLeg(): void
+    {
+        $factorOff  = $this->s04ConfigDir('kdeglobals', "[General]\n\n[KDE]\nAnimationDurationFactor=0.0\n");
+        $animateOff = $this->s04ConfigDir('kdeglobals', "[KDE]\nanimate=false\n");
+        $playing    = $this->s04ConfigDir('kdeglobals', "[KDE]\nAnimationDurationFactor=0.5\nanimate=true\n");
+
+        $this->assertTrue(Player::reducedMotionRequested(['REDUCE_MOTION' => ''], $factorOff));
+        $this->assertTrue(Player::reducedMotionRequested(['REDUCE_MOTION' => ''], $animateOff));
+        $this->assertFalse(Player::reducedMotionRequested(['REDUCE_MOTION' => ''], $playing));
+    }
+
+    /** Nothing carries anywhere (silent env, no config dir): the answer is NO. */
+    public function testProbeSilentWhenNoConventionCarries(): void
+    {
+        $missing = sys_get_temp_dir() . '/sa-s04-absent-' . bin2hex(random_bytes(6));
+
+        $this->assertFalse(Player::reducedMotionRequested(['REDUCE_MOTION' => ''], $missing));
+    }
 }
