@@ -1,4 +1,32 @@
-FROM php:8.3-cli-bookworm
+# PHP 8.3 CLI sidecar image — published as
+# ghcr.io/detain/sugarcraft-vhs-runner-php by
+# .github/workflows/vhs-runner-php-image.yml, for LOCAL candy-vcr renders.
+# It is NOT the CI render image: the vhs.yml render jobs pull the canonical
+# image built from scripts/vhs-runner/Dockerfile. AGENTS.md "VHS demos" names
+# all three root Dockerfiles — read that before editing any of them.
+#
+# The base is digest-pinned through scripts/vhs-runner/pins.env
+# (PHP_IMAGE_DIGEST) — the same pins regime the canonical runner uses. The
+# builder workflow sources pins.env and passes the digest in as the
+# PHP_IMAGE_DIGEST build-arg below; empty or unset pin makes the FROM
+# reference invalid, so the build fails closed. Bump the pin in pins.env,
+# never here, so a base drift lands as a reviewable change next to the
+# toolchain pins.
+#
+# Build-context divergence (differs from the canonical sibling): this file
+# COPYs candy-vcr/fonts/*.ttf, so it must build from the MONOREPO ROOT,
+# while scripts/vhs-runner/Dockerfile builds from scripts/vhs-runner/.
+# Local build:
+#   set -a; . scripts/vhs-runner/pins.env; set +a
+#   docker build -f scripts/Dockerfile.vhs-runner \
+#       --build-arg PHP_IMAGE_DIGEST="$PHP_IMAGE_DIGEST" \
+#       -t sugarcraft-vhs-runner-php:local .
+
+# Digest of the php:8.3-cli-bookworm manifest list — multi-arch resolution is
+# preserved, each platform gets its own child manifest.
+ARG PHP_IMAGE_DIGEST
+
+FROM php:8.3-cli-bookworm@${PHP_IMAGE_DIGEST}
 
 # Dev headers for the PHP extensions built below. Note the package names:
 # gd builds against libpng/libjpeg/freetype (NOT libgd-dev), mbstring needs
@@ -24,4 +52,16 @@ RUN docker-php-ext-configure gd --with-freetype --with-jpeg \
 COPY candy-vcr/fonts/*.ttf /usr/local/share/fonts/
 RUN fc-cache -f /usr/local/share/fonts/
 
-WORKDIR /home/sites/sugarcraft
+# Render commands must not run as root: drop to uid/gid 1001, mirroring the
+# canonical sibling's `vhs` user shape so files a local render writes into a
+# bind-mounted repo land owned like the github-hosted runner's user.
+RUN groupadd -g 1001 vhs \
+    && useradd -m -u 1001 -g vhs -s /bin/bash vhs \
+    && mkdir -p /srv/vhs \
+    && chown vhs:vhs /srv/vhs
+
+USER vhs
+
+# Neutral in-container path — a distributed image must not bake a
+# host-specific absolute path into its config.
+WORKDIR /srv/vhs

@@ -5,10 +5,15 @@ on:
     branches: [master]
     paths:
       - 'scripts/Dockerfile.vhs-runner'
+      # tooling-020: the base-image digest this Dockerfile FROMs lives in the
+      # canonical runner's pins.env (PHP_IMAGE_DIGEST), so a pin bump must
+      # rebuild the sidecar too — otherwise :latest drifts from its own pin.
+      - 'scripts/vhs-runner/pins.env'
       - '.github/workflows/vhs-runner-php-image.yml'
   # RT-24: the old `release: [published]` trigger rebuilt this image on every
   # app tag release (22+), even though its content depends ONLY on
-  # scripts/Dockerfile.vhs-runner — the tag event changes nothing it builds.
+  # scripts/Dockerfile.vhs-runner and the PHP_IMAGE_DIGEST pin in
+  # scripts/vhs-runner/pins.env — the tag event changes nothing it builds.
   # The path-push above + workflow_dispatch cover every real rebuild.
   workflow_dispatch:
 
@@ -37,6 +42,15 @@ jobs:
 
       - uses: docker/setup-buildx-action@5b9cf3909b54a280b6df6eee035755eb1f2fd611
 
+      - name: Resolve base-image pin
+        id: pins
+        run: |
+          . scripts/vhs-runner/pins.env
+          # Empty pin = fail closed: the Dockerfile's FROM would be an invalid
+          # reference anyway; erroring here says why.
+          test -n "$PHP_IMAGE_DIGEST"
+          echo "php_image_digest=$PHP_IMAGE_DIGEST" >> "$GITHUB_OUTPUT"
+
       - name: Log in to GHCR
         uses: docker/login-action@c94ce9fb468520275223c153574b00df6fe4bcc9
         with:
@@ -58,6 +72,8 @@ jobs:
         with:
           context: .
           file: scripts/Dockerfile.vhs-runner
+          build-args: |
+            PHP_IMAGE_DIGEST=${{ steps.pins.outputs.php_image_digest }}
           push: true
           tags: ${{ steps.meta.outputs.tags }}
           labels: ${{ steps.meta.outputs.labels }}
