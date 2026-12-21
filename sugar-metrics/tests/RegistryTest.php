@@ -663,4 +663,92 @@ final class RegistryTest extends TestCase
         $this->expectExceptionMessage('sanitize to the same metric name');
         $r->register(Descriptor::newFromEmitName('ssh.session.connect', 'h', 'counter'));
     }
+
+    /**
+     * sugar-metrics-021: the 4th constructor parameter is the withTags() ledger
+     * seam. It is @internal and entry-validated, so every shape of a planted
+     * ledger throws at the door instead of walking past register()'s guards.
+     * Capture-flag form (the sugar-metrics-020 sweep lesson): a swallowed throw
+     * must never pass a pin vacuously.
+     */
+    public function testPlantedDescriptorLedgerIsRefusedAtTheConstructorDoor(): void
+    {
+        $b = new InMemoryBackend();
+
+        // (1) a value that is no Descriptor: register() would dereference it.
+        $notADescriptor = null;
+        try {
+            new Registry($b, [], 10000, ['m' => 'not a descriptor']);
+        } catch (\InvalidArgumentException $e) {
+            $notADescriptor = $e;
+        }
+        self::assertNotNull($notADescriptor, 'a non-Descriptor ledger entry must throw');
+        $this->assertStringContainsString('must be Descriptor instances', $notADescriptor->getMessage());
+
+        // (2) an entry keyed under a name that is not its own — the register()
+        // lookup keys by the descriptor's raw name, so this entry would be
+        // invisible to the conflict check and a clash would slip past it.
+        $desynced = null;
+        try {
+            new Registry($b, [], 10000, ['other' => new Descriptor('m', 'help', 'gauge')]);
+        } catch (\InvalidArgumentException $e) {
+            $desynced = $e;
+        }
+        self::assertNotNull($desynced, 'a ledger key that is not its descriptor name must throw');
+        $this->assertStringContainsString('does not match its descriptor name', $desynced->getMessage());
+
+        // (3) a name the grammar refuses: the same forge the register() door
+        // pins — unserialize walks past the Descriptor constructor.
+        $forged = unserialize(
+            'O:29:"SugarCraft\\Metrics\\Descriptor":4:{s:4:"name";s:3:"a-b";s:4:"help";s:4:"help";s:4:"type";s:7:"counter";s:9:"labelKeys";a:0:{}}'
+        );
+        self::assertInstanceOf(Descriptor::class, $forged);
+        $invalidName = null;
+        try {
+            new Registry($b, [], 10000, ['a-b' => $forged]);
+        } catch (\InvalidArgumentException $e) {
+            $invalidName = $e;
+        }
+        self::assertNotNull($invalidName, 'a ledger carrying an invalid metric name must throw');
+        $this->assertStringContainsString('not a valid Prometheus metric name', $invalidName->getMessage());
+    }
+
+    /**
+     * sugar-metrics-021 control: the seam stays usable for its one honest
+     * caller. A well-formed ledger — exactly what withTags() hands a child —
+     * is accepted verbatim and the guard rails it feeds stay armed.
+     */
+    public function testWellFormedLedgerStillConstructsAndGuards(): void
+    {
+        $b = new InMemoryBackend();
+        $descriptor = new Descriptor('m', 'help', 'gauge', ['route']);
+        $r = new Registry($b, [], 10000, ['m' => $descriptor]);
+        // Identical re-registration stays the idempotent no-op register() promises.
+        $r->register($descriptor);
+        // A clash against the inherited entry still throws.
+        $this->expectException(\RuntimeException::class);
+        $this->expectExceptionMessage('is already registered');
+        $r->register(new Descriptor('m', 'clashing', 'gauge', ['route']));
+    }
+
+    /**
+     * sugar-metrics-021 + -028 stated half: the mechanism is the pair of prose
+     * lines a behavior test cannot infer — the ledger parameter documented as
+     * the internal seam it is, and the withTags() mutate() exemption carrying
+     * its date stamp (AGENTS.md dated-exemption law). Pinned against the source.
+     */
+    public function testLedgerSeamAndDatedWithTagsExemptionAreStatedInSource(): void
+    {
+        $src = (string) file_get_contents(__DIR__ . '/../src/Registry.php');
+        $this->assertSame(
+            1,
+            substr_count($src, '* @param array<string,Descriptor> $descriptors @internal'),
+            'the ledger parameter must be documented as the internal seam it is'
+        );
+        $this->assertMatchesRegularExpression(
+            '/\/\/ sugar-metrics-037 \(dated 2026-\d{2}-\d{2}\)/',
+            $src,
+            'the withTags() mutate() exemption must carry a date stamp'
+        );
+    }
 }

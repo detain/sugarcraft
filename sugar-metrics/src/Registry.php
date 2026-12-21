@@ -91,11 +91,6 @@ final class Registry
     private int $cardinalityLimit;
 
     /**
-     * @param array<string,string> $defaultTags
-     * @param array<string,Descriptor> $descriptors ledger snapshot inherited from a parent registry
-     *        (see {@see self::withTags()}); a fresh registry starts with an empty one.
-     */
-    /**
      * House-idiom factory (sugar-metrics-014): `Registry::new($backend)`.
      * The constructor stays public and unchanged — this is the additive
      * front door every other SugarCraft class ships.
@@ -132,6 +127,15 @@ final class Registry
         return new self(JsonStreamBackend::new($target, $throwOnError), $defaultTags, $cardinalityLimit);
     }
 
+    /**
+     * @param array<string,string> $defaultTags
+     * @param array<string,Descriptor> $descriptors @internal the {@see self::withTags()}
+     *        ledger seam (dated 2026-12-21, sugar-metrics-021) — not application API.
+     *        A fresh registry starts with an empty one (every blessed factory above
+     *        forwards three arguments), and each entry handed here is re-checked by
+     *        {@see self::refuseInvalidLedger()}, so the seam cannot be walked past
+     *        register()'s idempotency and conflict guards.
+     */
     public function __construct(
         private readonly Backend $backend,
         array $defaultTags = [],
@@ -153,8 +157,10 @@ final class Registry
         $this->cardinalityLimit = $cardinalityLimit;
         // Snapshot of the parent's ledger (sugar-metrics-003): children do
         // not write through — the value-copy semantics of PHP arrays make
-        // that structural here.
-        $this->descriptors = $descriptors;
+        // that structural here. The seam is internal and entry-validated
+        // (sugar-metrics-021), so it carries only what register() itself
+        // would have written.
+        $this->descriptors = self::refuseInvalidLedger($descriptors);
     }
 
     /** The per-metric label-combination budget (constructor argument). */
@@ -461,8 +467,8 @@ final class Registry
      */
     public function withTags(array $tags): self
     {
-        // sugar-metrics-037: deliberate deviation from the house mutate()
-        // idiom — the child must re-run the constructor's validation
+        // sugar-metrics-037 (dated 2026-11-13): deliberate deviation from the
+        // house mutate() idiom — the child must re-run the constructor's validation
         // (cardinality floor, default-tag key precomputation), so the ctor
         // call IS the clone seam here; a field-copying mutate() would skip
         // it. The parent's descriptor ledger rides along as a value copy
@@ -604,6 +610,50 @@ final class Registry
             }
             throw new \InvalidArgumentException(Lang::t('descriptor.label_invalid', ['key' => Util::displaySafe($name)]));
         }
+    }
+
+    /**
+     * Entry door for the internal descriptor ledger (sugar-metrics-021).
+     *
+     * The 4th constructor parameter exists for {@see self::withTags()} alone,
+     * yet it fills the very map {@see self::register()} consults for clash
+     * detection — without that door's own name grammar and without its
+     * describe() side. Left unchecked, a hand-minted ledger could suppress a
+     * conflict (an entry keyed under a name other than its own is invisible to
+     * the register() lookup), carry a name the grammar refuses (a DTO forged
+     * past the constructor by unserialize), or smuggle a value that is no
+     * Descriptor at all, which register() would then dereference into a fatal
+     * Error. Each shape throws here instead, so the seam is a copy of what
+     * register() produced and never a way around it.
+     *
+     * @param array<array-key, mixed> $descriptors
+     * @return array<string,Descriptor>
+     */
+    private static function refuseInvalidLedger(array $descriptors): array
+    {
+        foreach ($descriptors as $key => $descriptor) {
+            if ($descriptor instanceof Descriptor === false) {
+                throw new \InvalidArgumentException(
+                    'Registry descriptor ledger entries must be Descriptor instances, '
+                    . get_debug_type($descriptor) . ' given for ' . Util::displaySafe((string) $key)
+                );
+            }
+            // register() looks the entry up by the descriptor's RAW name, so a
+            // key that is not that name hides the entry from the conflict check.
+            if ((string) $key !== $descriptor->name) {
+                throw new \InvalidArgumentException(
+                    'Registry descriptor ledger key ' . Util::displaySafe((string) $key)
+                    . ' does not match its descriptor name ' . Util::displaySafe($descriptor->name)
+                );
+            }
+            if (Descriptor::isValidName($descriptor->name) === false) {
+                throw new \InvalidArgumentException(Lang::t('descriptor.name_invalid', [
+                    'name' => Util::displaySafe($descriptor->name),
+                ]));
+            }
+        }
+
+        return $descriptors;
     }
 
     /**
