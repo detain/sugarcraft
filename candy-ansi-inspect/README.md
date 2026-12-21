@@ -85,7 +85,12 @@ Exec mode runs the program instead of reading its capture: `candy-ansi-inspect
 -- cmd [args…]` starts `cmd` on a fresh pseudo-terminal (sugar-pty does all the
 PTY work) and reports every sequence it prints the instant it completes, then
 exits with the child's status. Everything after `--` belongs to the command —
-including its own flags.
+including its own flags. The child never receives input: this tool writes
+nothing to the pseudo-terminal, so a command that reads stdin — `cat` is the
+shape that asks for it — blocks until the exec deadline (30 seconds) and is
+then terminated, and the run exits **124** (GNU `timeout(1)`'s code) rather
+than a status the command never produced. A command that runs longer than the
+deadline is cut the same way.
 
 `--json` renders the same report as a parseable JSON array — one object per
 segment with `type` (`text` or `sequence`), raw `content` bytes, the human

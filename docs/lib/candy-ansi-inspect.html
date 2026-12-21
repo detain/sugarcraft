@@ -393,7 +393,7 @@ echo Inspector::report("\e[1;31mboom\e[0m");   // the three report lines, as the
 <table class="api-table">
 <thead><tr><th>Method</th><th>Summary</th></tr></thead>
 <tbody>
-<tr><td><code>static run(array $cmd, callable $emitLine, ?callable $sessionFactory = null, $errorStream = STDERR, bool $showOffsets = false): int</code></td><td></td></tr>
+<tr><td><code>static run(array $cmd, callable $emitLine, ?callable $sessionFactory = null, $errorStream = STDERR, bool $showOffsets = false, float $deadlineSec = self::DEADLINE_SEC): int</code></td><td></td></tr>
 </tbody>
 </table>
 <h3 id="sugarcraft-ansiinspect-support">SugarCraft\AnsiInspect\Support</h3>
