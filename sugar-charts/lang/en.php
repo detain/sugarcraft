@@ -92,4 +92,9 @@ return [
     'graph.xlabel_skipped' => 'x label "{label}" skipped: it overlaps "{kept}"',
     'graph.ylabel_clipped' => 'y label "{label}" clipped to "{shown}" to keep the axis column clear',
     'timeseries.line_style' => 'TimeSeries line styles must be a Graph::LINE_* runeset keyed by rune name, {given} given',
+
+    // Legend/Legend.php width law + strict-color door (SC-HH06)
+    'legend.more' => '+{n} more',
+    'legend.width_positive' => 'legend width must be >= 1, {given} given',
+    'legend.strict_color' => 'legend color "{color}" is not a known color name or hex (strictColors is on)',
 ];

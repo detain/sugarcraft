@@ -86,4 +86,9 @@ return [
     'graph.xlabel_skipped' => 'étiquette X "{label}" ignorée : elle chevauche "{kept}"',
     'graph.ylabel_clipped' => 'étiquette Y "{label}" tronquée en "{shown}" pour garder la colonne de l\'axe libre',
     'timeseries.line_style' => 'Les styles de ligne TimeSeries doivent être un jeu de runes Graph::LINE_* indexé par nom de rune, {given} fourni',
+
+    // Legend/Legend.php width law + strict-color door (SC-HH06)
+    'legend.more' => '+{n} de plus',
+    'legend.width_positive' => 'la largeur de légende doit être >= 1, {given} donné',
+    'legend.strict_color' => 'la couleur de légende "{color}" n’est pas un nom de couleur connu ni une valeur hex (strictColors est activé)',
 ];

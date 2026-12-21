@@ -69,4 +69,9 @@ return [
     'graph.xlabel_skipped' => 'X ラベル "{label}" を省略しました: "{kept}" と重なります',
     'graph.ylabel_clipped' => 'Y ラベル "{label}" を軸の列を空けるため "{shown}" に切り詰めました',
     'timeseries.line_style' => 'TimeSeries の線スタイルはルーン名をキーにした Graph::LINE_* ルーンセットである必要があります（指定: {given}）',
+
+    // Legend/Legend.php width law + strict-color door (SC-HH06)
+    'legend.more' => '+{n} 他',
+    'legend.width_positive' => '凡例の幅は 1 以上である必要があります。指定値: {given}',
+    'legend.strict_color' => '凡例の色 "{color}" は既知の色名または 16 進値ではありません (strictColors が有効)',
 ];

@@ -46,8 +46,20 @@ final class Legend
         public readonly Position $position,
         string $indicatorChar,
         public readonly bool $showBorder,
+        public readonly ?int $width,
+        public readonly bool $strictColors,
     ) {
         $this->indicatorChar = Rune::cell($indicatorChar, 'legend indicator');
+        if ($width !== null && $width < 1) {
+            throw new \InvalidArgumentException(Lang::t('legend.width_positive', ['given' => (string) $width]));
+        }
+        if ($strictColors) {
+            foreach ($this->items as $item) {
+                if (!self::colorResolves($item['color'])) {
+                    throw new \InvalidArgumentException(Lang::t('legend.strict_color', ['color' => $item['color']]));
+                }
+            }
+        }
     }
 
     /**
@@ -58,7 +70,7 @@ final class Legend
         // sugar-charts-097: default Bottom + no border keeps a bare
         // Legend inside the fixed-width pane; the sidecar overshoot is
         // opt-in via withPosition(Position::Left|Right) / withShowBorder(true).
-        return new self(UntrustedText::guardItems(self::assertItems($items)), Position::Bottom, '█', false);
+        return new self(UntrustedText::guardItems(self::assertItems($items)), Position::Bottom, '█', false, null, false);
     }
 
     /**
@@ -66,22 +78,45 @@ final class Legend
      */
     public function withItems(array $items): self
     {
-        return new self(UntrustedText::guardItems(self::assertItems($items)), $this->position, $this->indicatorChar, $this->showBorder);
+        return new self(UntrustedText::guardItems(self::assertItems($items)), $this->position, $this->indicatorChar, $this->showBorder, $this->width, $this->strictColors);
     }
 
     public function withPosition(Position $position): self
     {
-        return new self($this->items, $position, $this->indicatorChar, $this->showBorder);
+        return new self($this->items, $position, $this->indicatorChar, $this->showBorder, $this->width, $this->strictColors);
     }
 
     public function withIndicatorChar(string $char): self
     {
-        return new self($this->items, $this->position, UntrustedText::guard($char), $this->showBorder);
+        return new self($this->items, $this->position, UntrustedText::guard($char), $this->showBorder, $this->width, $this->strictColors);
     }
 
     public function withShowBorder(bool $show): self
     {
-        return new self($this->items, $this->position, $this->indicatorChar, $show);
+        return new self($this->items, $this->position, $this->indicatorChar, $show, $this->width, $this->strictColors);
+    }
+
+    /**
+     * Declare the render width (display cells) the legend must fit into.
+     * Stacked (Top/Bottom) rows pack whole items first and drop the rest
+     * behind a localized `+N more` disclosure; sidecar (Left/Right) rows
+     * budget each item to the width. Null (the default) is unconstrained.
+     * SC-HH06 (sugar-charts-013/-017).
+     */
+    public function withWidth(?int $width): self
+    {
+        return new self($this->items, $this->position, $this->indicatorChar, $this->showBorder, $width, $this->strictColors);
+    }
+
+    /**
+     * CI-fixture mode: refuse unknown color names at the door instead of
+     * letting the swatch silently degrade to the terminal default
+     * foreground. The degradation stays observable without it through
+     * {@see degradedItems()}.
+     */
+    public function withStrictColors(bool $strict = true): self
+    {
+        return new self($this->items, $this->position, $this->indicatorChar, $this->showBorder, $this->width, $strict);
     }
 
     /**
@@ -117,6 +152,10 @@ final class Legend
     public function indicatorChar(string $char): self { return $this->withIndicatorChar($char); }
     /** Short-form alias for {@see withShowBorder()}. */
     public function showBorder(bool $show): self    { return $this->withShowBorder($show); }
+    /** Short-form alias for {@see withWidth()}. */
+    public function width(?int $width): self        { return $this->withWidth($width); }
+    /** Short-form alias for {@see withStrictColors()}. */
+    public function strictColors(bool $strict = true): self { return $this->withStrictColors($strict); }
 
     public function view(): string
     {
@@ -139,11 +178,7 @@ final class Legend
 
     private function renderTop(): string
     {
-        $parts = [];
-        foreach ($this->items as $item) {
-            $parts[] = $this->coloredIndicator($item['color']) . ' ' . $item['label'];
-        }
-        $line = implode('  ', $parts);
+        $line = $this->stackedLine();
         if ($this->showBorder) {
             // borders sized by DISPLAY width — the line carries
             // SGR escapes whose bytes mb_strlen would count. The
@@ -158,11 +193,7 @@ final class Legend
 
     private function renderBottom(): string
     {
-        $parts = [];
-        foreach ($this->items as $item) {
-            $parts[] = $this->coloredIndicator($item['color']) . ' ' . $item['label'];
-        }
-        $line = implode('  ', $parts);
+        $line = $this->stackedLine();
         if ($this->showBorder) {
             // CH-35 (sugar-charts-014): the bottom position must mirror
             // renderTop's frame math — previously this emitted the TOP
@@ -182,7 +213,7 @@ final class Legend
         }
         $lines = [];
         foreach ($this->items as $item) {
-            $lines[] = $this->coloredIndicator($item['color']) . ' ' . $item['label'];
+            $lines[] = $this->sideRow($item);
         }
         return implode("\n", $lines);
     }
@@ -194,7 +225,7 @@ final class Legend
         }
         $lines = [];
         foreach ($this->items as $item) {
-            $lines[] = $this->coloredIndicator($item['color']) . ' ' . $item['label'];
+            $lines[] = $this->sideRow($item);
         }
         return implode("\n", $lines);
     }
@@ -211,7 +242,7 @@ final class Legend
     {
         $lines = [];
         foreach ($this->items as $item) {
-            $content = $this->coloredIndicator($item['color']) . ' ' . $item['label'];
+            $content = $this->sideRow($item);
             // The Right gutter pads each row with one space on both sides
             // of the content; Left draws flush.
             $lines[] = $padInside ? ' ' . $content . ' ' : $content;
@@ -230,6 +261,109 @@ final class Legend
         }
         $framed[] = $border('└', '┘');
         return implode("\n", $framed);
+    }
+
+    /**
+     * The legend width law (SC-HH06): a declared width is honored with
+     * WHOLE items first — items that do not fit are dropped behind a
+     * localized `+N more` disclosure — and a per-item budget with a
+     * marked (ellipsis) truncation applies only when not even one whole
+     * item plus the disclosure fits. A silent mid-word hard clip is
+     * never produced, and an item is never dropped without disclosure.
+     */
+    private function stackedLine(): string
+    {
+        $parts = [];
+        $widths = [];
+        foreach ($this->items as $item) {
+            $parts[] = $this->coloredIndicator($item['color']) . ' ' . $item['label'];
+            // The indicator is a guarded single cell (Rune::cell door)
+            // plus the one-space gap — SGR bytes never count.
+            $widths[] = 2 + Width::string($item['label']);
+        }
+        $sep = '  ';
+        $n = count($parts);
+        $total = array_sum($widths) + strlen($sep) * max(0, $n - 1);
+        if ($this->width === null || $total <= $this->width) {
+            return implode($sep, $parts);
+        }
+        // Whole-item packing: the longest prefix that still leaves room
+        // for the disclosure of everything it drops.
+        for ($k = $n - 1; $k >= 1; $k--) {
+            $disclosure = Lang::t('legend.more', ['n' => (string) ($n - $k)]);
+            $lineW = array_sum(array_slice($widths, 0, $k)) + strlen($sep) * $k + Width::string($disclosure);
+            if ($lineW <= $this->width) {
+                return implode($sep, array_slice($parts, 0, $k)) . $sep . $disclosure;
+            }
+        }
+        // Per-item budget: the first item is ellipsis-fitted into what
+        // remains after the disclosure; under three cells the gap cannot
+        // carry both, so the disclosure steps out and the row alone is
+        // budgeted.
+        $disclosure = '';
+        $budget = $this->width;
+        if ($n > 1) {
+            $cand = Lang::t('legend.more', ['n' => (string) ($n - 1)]);
+            if ($this->width - strlen($sep) - Width::string($cand) >= 3) {
+                $disclosure = $cand;
+                $budget = $this->width - strlen($sep) - Width::string($cand);
+            }
+        }
+        $first = $this->budgetedPart($this->items[0], $budget);
+        return $disclosure === '' ? $first : $first . $sep . $disclosure;
+    }
+
+    /** One sidecar row, budgeted to the declared width when one is set. */
+    private function sideRow(array $item): string
+    {
+        return $this->width === null
+            ? $this->coloredIndicator($item['color']) . ' ' . $item['label']
+            : $this->budgetedPart($item, $this->width);
+    }
+
+    /**
+     * One item fitted into $budget display cells. The label takes the
+     * ellipsis (marker counted in the budget) so the swatch SGR is
+     * never clipped itself; under three cells even the gap is gone and
+     * the whole item takes a marked head cut.
+     *
+     * @param array<string, string> $item
+     */
+    private function budgetedPart(array $item, int $budget): string
+    {
+        $indicator = $this->coloredIndicator($item['color']);
+        if ($budget <= 2) {
+            return Width::truncateEllipsis($indicator . ' ' . $item['label'], max(0, $budget), Width::ELLIPSIS);
+        }
+        return $indicator . ' ' . Width::truncateEllipsis($item['label'], $budget - 2, Width::ELLIPSIS);
+    }
+
+    /**
+     * Labels of the items whose declared color resolves to neither a
+     * known name nor a 3/6-digit hex — the degradation breadcrumb the
+     * silent swatch fallback deliberately leaves behind (the swatch
+     * still renders, in the terminal default foreground). Pair with
+     * {@see withStrictColors()} to turn the same list into a hard
+     * refusal for CI fixtures.
+     *
+     * @return list<string>
+     */
+    public function degradedItems(): array
+    {
+        $degraded = [];
+        foreach ($this->items as $item) {
+            if (!self::colorResolves($item['color'])) {
+                $degraded[] = $item['label'];
+            }
+        }
+        return $degraded;
+    }
+
+    /** Whether a declared swatch color resolves (name table or 3/6-digit hex). */
+    private static function colorResolves(string $color): bool
+    {
+        return isset(self::COLOR_MAP[$color])
+            || preg_match('/^#?[0-9a-fA-F]{3}([0-9a-fA-F]{3})?$/', $color) === 1;
     }
 
     /**
@@ -295,7 +429,9 @@ final class Legend
      * anything else (typos, unknown names) renders in the terminal's
      * default foreground. The silent fallback is deliberate: a legend
      * swatch is decorative chrome, and a guessed color would lie harder
-     * than the default one.
+     * than the default one. It is no longer invisible: the affected
+     * labels surface through {@see degradedItems()}, and
+     * {@see withStrictColors()} turns the same finding into a refusal.
      */
     private function coloredIndicator(string $color): string
     {

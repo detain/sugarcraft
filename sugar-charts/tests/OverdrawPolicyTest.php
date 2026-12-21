@@ -21,6 +21,7 @@ use SugarCraft\Core\Util\Ansi;
  *  | x labels, right-anchored last   | last displaces the label it collides with |
  *  | y labels wider than the gutter  | end-truncated to the gutter + disclosed  |
  *  | Scatter shared cell             | Scatter::OVERLAP_RUNE (merge glyph)      |
+ *  | legend strip over declared width| whole items + `+N more`, marked budget   |
  */
 final class OverdrawPolicyTest extends TestCase
 {
@@ -107,6 +108,27 @@ final class OverdrawPolicyTest extends TestCase
         $c = LineChart::new([1.0, 2.0, 3.0], 30, 8)->withAxes(true)->withYLabels(['1234567890123456789', '0']);
         $this->assertSame([], $c->labelDisclosures());
         $this->assertStringContainsString('1234567890123456789', Ansi::strip($c->view()));
+    }
+
+    public function testLegendStripFitsDeclaredWidthWithDisclosure(): void
+    {
+        // SC-HH06 row of the policy table: the legend never arrives at
+        // the merge pre-overflowed — whole items first, `+N more` behind
+        // them, marked budget as the fallback.
+        $chart = \SugarCraft\Charts\BarChart\BarChart::new([
+            ['Requests per second (p95)', 3.0],
+            ['Requests per second (p99)', 1.0],
+            ['Requests per second (max)', 2.0],
+        ], 30, 3)
+            ->withLegend(true)
+            ->withLegendPosition(\SugarCraft\Charts\Chart\Position::Bottom);
+        $rows = explode("\n", $chart->view());
+        $legendRow = (string) end($rows);
+        $plain = \SugarCraft\Core\Util\Ansi::strip($legendRow);
+
+        $this->assertLessThanOrEqual(30, \SugarCraft\Core\Util\Width::string($plain));
+        $this->assertStringContainsString('+2 more', $plain);
+        $this->assertStringNotContainsString('Requests per second (p9', $plain, 'no silent mid-word hard clip');
     }
 
     public function testScatterSharedCellTakesTheDocumentedMergeGlyph(): void

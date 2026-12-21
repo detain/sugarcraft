@@ -121,7 +121,7 @@ final class AliasCompletenessTest extends TestCase
         }
 
         $this->assertSame([], $missing, "Alias gaps detected:\n" . implode("\n", $missing));
-        // The registry is meaningful: it must cover the full 157-wither surface
+        // The registry is meaningful: it must cover the full 159-wither surface
         // (123 from BL-4 + withMarkLines added by B2 + withUnicodeConnectors
         // added by B3 + LineChart::withSeriesColorFn / BarChart::withBarColor
         // added by candy-top L1 + BarChart::withDataLabels/withDataLabelFormatter
@@ -136,12 +136,14 @@ final class AliasCompletenessTest extends TestCase
         // Scatter::withAxes / OHLCChart::withAxes added by CH-09
         // (sugar-charts-033 default endpoint gutters) +
         // OHLCChart::withDojiColor added by CH-10 (sugar-charts-101 doji arm) +
+        // Legend::withWidth / Legend::withStrictColors added by SC-HH06
+        // (the legend width law + CI-fixture color refusal) +
         // the seven BO-L4a #24 re-arm withers added 2026-12 (HistogramChart::
         // withSamples/withBinEdges/withBinCount/withSize/withTitle and
         // TreemapChart::withItems/withSize, registered beside Legend),
         // including every documented deviation. A count collapse here would
         // mean the reflection silently stopped seeing withers.
-        $this->assertSame(157, $checked, 'wither census drifted from the documented 157 (the C2-era 150 plus the seven #24 withers; 157 was also the pre-C2 figure by coincidence, not by continuity)');
+        $this->assertSame(159, $checked, 'wither census drifted from the documented 159 (the C2-era 150, the seven #24 withers, and the two SC-HH06 Legend withers; 157 was the pre-SC-HH06 figure)');
         $this->assertGreaterThanOrEqual(5, $exception, 'documented alias deviations must all be present');
     }
 

@@ -69,4 +69,9 @@ return [
     'graph.xlabel_skipped' => 'X 레이블 "{label}" 생략됨: "{kept}"와 겹칩니다',
     'graph.ylabel_clipped' => '축 열을 비워 두기 위해 Y 레이블 "{label}"을(를) "{shown}"(으)로 잘랐습니다',
     'timeseries.line_style' => 'TimeSeries 선 스타일은 룬 이름을 키로 하는 Graph::LINE_* 룬 세트여야 하며 {given}이(가) 제공되었습니다',
+
+    // Legend/Legend.php width law + strict-color door (SC-HH06)
+    'legend.more' => '+{n}개 더',
+    'legend.width_positive' => '범례 너비는 1 이상이어야 하며, {given}이(가) 주어졌습니다',
+    'legend.strict_color' => '범례 색 "{color}"은(는) 알려진 색 이름 또는 16진 값이 아닙니다 (strictColors 켜짐)',
 ];

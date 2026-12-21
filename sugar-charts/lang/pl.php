@@ -69,4 +69,9 @@ return [
     'graph.xlabel_skipped' => 'etykieta X "{label}" pominięta: nakłada się na "{kept}"',
     'graph.ylabel_clipped' => 'etykieta Y "{label}" skrócona do "{shown}", aby kolumna osi została wolna',
     'timeseries.line_style' => 'Style linii TimeSeries muszą być zestawem run Graph::LINE_* indeksowanym nazwą runy, podano {given}',
+
+    // Legend/Legend.php width law + strict-color door (SC-HH06)
+    'legend.more' => '+{n} więcej',
+    'legend.width_positive' => 'szerokość legendy musi być >= 1, podano {given}',
+    'legend.strict_color' => 'kolor legendy "{color}" nie jest znaną nazwą koloru ani wartością hex (strictColors włączone)',
 ];

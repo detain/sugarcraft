@@ -69,4 +69,9 @@ return [
     'graph.xlabel_skipped' => 'popisek X "{label}" přeskočen: překrývá "{kept}"',
     'graph.ylabel_clipped' => 'popisek Y "{label}" zkrácen na "{shown}", aby sloupec osy zůstal volný',
     'timeseries.line_style' => 'Styly čar TimeSeries musí být sada rune Graph::LINE_* indexovaná názvy rune, zadáno {given}',
+
+    // Legend/Legend.php width law + strict-color door (SC-HH06)
+    'legend.more' => '+{n} další',
+    'legend.width_positive' => 'šířka legendy musí být >= 1, zadáno {given}',
+    'legend.strict_color' => 'barva legendy "{color}" není známý název barvy ani hex hodnota (strictColors zapnuto)',
 ];

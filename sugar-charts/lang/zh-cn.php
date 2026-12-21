@@ -69,4 +69,9 @@ return [
     'graph.xlabel_skipped' => '已跳过 X 轴标签 "{label}"：与 "{kept}" 重叠',
     'graph.ylabel_clipped' => 'Y 轴标签 "{label}" 已截断为 "{shown}"，以保持轴列空闲',
     'timeseries.line_style' => 'TimeSeries 线样式必须是以符名键控的 Graph::LINE_* 符文集，给定 {given}',
+
+    // Legend/Legend.php width law + strict-color door (SC-HH06)
+    'legend.more' => '+{n} 更多',
+    'legend.width_positive' => '图例宽度必须 >= 1，给定 {given}',
+    'legend.strict_color' => '图例颜色 "{color}" 不是已知的颜色名或十六进制值（strictColors 已开启）',
 ];

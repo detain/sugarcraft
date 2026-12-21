@@ -69,4 +69,9 @@ return [
     'graph.xlabel_skipped' => 'etichetta X "{label}" saltata: si sovrappone a "{kept}"',
     'graph.ylabel_clipped' => 'etichetta Y "{label}" ridotta a "{shown}" per lasciare libera la colonna dell\'asse',
     'timeseries.line_style' => 'Gli stili di linea TimeSeries devono essere un set di rune Graph::LINE_* indicizzato per nome di runa, fornito {given}',
+
+    // Legend/Legend.php width law + strict-color door (SC-HH06)
+    'legend.more' => '+{n} altri',
+    'legend.width_positive' => 'la larghezza della legenda deve essere >= 1, fornito {given}',
+    'legend.strict_color' => 'il colore della legenda "{color}" non è un nome colore noto né un valore hex (strictColors è attivo)',
 ];

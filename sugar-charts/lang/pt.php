@@ -69,4 +69,9 @@ return [
     'graph.xlabel_skipped' => 'rótulo X "{label}" omitido: sobrepõe "{kept}"',
     'graph.ylabel_clipped' => 'rótulo Y "{label}" cortado para "{shown}" para manter a coluna do eixo livre',
     'timeseries.line_style' => 'Os estilos de linha do TimeSeries devem ser um conjunto de runas Graph::LINE_* indexado pelo nome da runa, {given} fornecido',
+
+    // Legend/Legend.php width law + strict-color door (SC-HH06)
+    'legend.more' => '+{n} mais',
+    'legend.width_positive' => 'a largura da legenda deve ser >= 1, fornecido {given}',
+    'legend.strict_color' => 'a cor da legenda "{color}" não é um nome de cor conhecido nem um valor hex (strictColors está ativo)',
 ];

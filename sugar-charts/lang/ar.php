@@ -69,4 +69,9 @@ return [
     'graph.xlabel_skipped' => 'تم تخطي تسمية المحور X "{label}": تتداخل مع "{kept}"',
     'graph.ylabel_clipped' => 'تم قص تسمية المحور Y "{label}" إلى "{shown}" لإبقاء عمود المحور خالياً',
     'timeseries.line_style' => 'يجب أن تكون أنماط خطوط TimeSeries مجموعة رموز Graph::LINE_* مفهرسة بأسماء الرموز، تم تقديم {given}',
+
+    // Legend/Legend.php width law + strict-color door (SC-HH06)
+    'legend.more' => '+{n} أخرى',
+    'legend.width_positive' => 'يجب أن يكون عرض وسيلة الإيضاح >= 1، المُعطى: {given}',
+    'legend.strict_color' => 'لون وسيلة الإيضاح "{color}" ليس اسم لون معروفًا ولا قيمة سداسية عشرية (strictColors مفعّل)',
 ];

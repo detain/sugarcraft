@@ -69,4 +69,9 @@ return [
     'graph.xlabel_skipped' => 'подпись X "{label}" пропущена: перекрывает "{kept}"',
     'graph.ylabel_clipped' => 'подпись Y "{label}" обрезана до "{shown}", чтобы не задевать столбец оси',
     'timeseries.line_style' => 'Стили линий TimeSeries должны быть набором рун Graph::LINE_* с ключами-именами рун, передано {given}',
+
+    // Legend/Legend.php width law + strict-color door (SC-HH06)
+    'legend.more' => '+{n} ещё',
+    'legend.width_positive' => 'ширина легенды должна быть >= 1, передано {given}',
+    'legend.strict_color' => 'цвет легенды "{color}" не является известным именем цвета или hex-значением (strictColors включён)',
 ];

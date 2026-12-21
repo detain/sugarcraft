@@ -364,8 +364,15 @@ echo $chart->view();
   or `MarkLine::fromDataset($data, $type)` with `$type` one of min/max/average.
 - `Legend` is the composed strip — `withItems(list<array{label, color}>)`,
   `withPosition(Position)`, `withIndicatorChar(string)`,
-  `withShowBorder(bool)`; short aliases `items()` / `position()`. Charts
-  build one for you when `withLegend()` is on.
+  `withShowBorder(bool)`, `withWidth(?int)` and `withStrictColors(bool)`;
+  short aliases `items()` / `position()` / `width()` / `strictColors()`.
+  Charts build one for you when `withLegend()` is on, passing the declared
+  chart width — the strip then fits it (see the overdraw table below) and
+  never arrives at the merge pre-overflowed. `degradedItems()` lists the
+  series whose declared color name resolved to neither a known name nor a
+  hex value (their swatches still render, in the default foreground);
+  `withStrictColors(true)` turns the same finding into a construction-time
+  refusal for CI fixtures.
 - `Position` (`SugarCraft\Charts\Chart\Position`: `Top` / `Bottom` /
   `Left` / `Right`) is the enum behind both `withLegendPosition()` and
   `withTitlePosition()` — import it; string forms are not accepted.
@@ -380,6 +387,7 @@ per surface, pinned by `tests/OverdrawPolicyTest.php` (CH-32):
 | X labels that overlap or share columns | The first label wins; a later one that would overlap it is skipped. The right-anchored last label is the exception: it displaces every label it collides with, so the axis' end value always survives. | `Graph::drawXYAxisLabel()` returns the localized notes; `LineChart::labelDisclosures()` exposes them |
 | Y labels wider than the left gutter | End-truncated to the gutter (col `xOrigin-1` stays a gap), so a label never stamps the axis column; with no gutter room the label is dropped. | Same notes channel |
 | `Scatter` cell hit by two or more points | Painted with the single merge glyph `Scatter::OVERLAP_RUNE` (`◉`), not the point rune; not configurable. | The glyph itself |
+| Legend strip wider than the declared width (every renderer — `BarChart`, `Scatter`, `OHLCChart` and the `Chart` family incl. `LineChart` compose through the one `ChartExtras` merge, so there is no per-renderer divergence) | Stacked (Top/Bottom) rows keep whole items: what does not fit is dropped behind a localized `+N more` disclosure, and only when not even one whole item plus the disclosure fits does the first item take a per-item budget closed with an ellipsis marker — never a silent mid-word hard clip. Sidecar (Left/Right) rows budget each item to the declared width; the gutter itself stays an honest opt-in extension measured by `intrinsicSize()`. | The `+N more` cell; `Legend::degradedItems()` for color degradation |
 
 ## Accessibility note
 

@@ -69,4 +69,9 @@ return [
     'graph.xlabel_skipped' => 'X-label "{label}" overgeslagen: overlapt "{kept}"',
     'graph.ylabel_clipped' => 'Y-label "{label}" ingekort tot "{shown}" om de askolom vrij te houden',
     'timeseries.line_style' => 'TimeSeries-lijnstijlen moeten een Graph::LINE_* runenset zijn, gesleuteld op runennaam, {given} gegeven',
+
+    // Legend/Legend.php width law + strict-color door (SC-HH06)
+    'legend.more' => '+{n} meer',
+    'legend.width_positive' => 'legendabreedte moet >= 1 zijn, {given} gegeven',
+    'legend.strict_color' => 'legendakleur "{color}" is geen bekende kleurnaam of hex-waarde (strictColors staat aan)',
 ];

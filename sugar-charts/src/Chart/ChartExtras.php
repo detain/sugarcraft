@@ -90,15 +90,25 @@ trait ChartExtras
     protected function chartExtrasMergeLegend(array $chartLines, Legend $legend): array
     {
         $position    = $this->chartExtrasGetLegendPosition();
-        $legendLines = explode("\n", $legend->view());
+        // SC-HH06 (sugar-charts-013/-017): the legend renders AT the
+        // declared chart width — whole items packed behind a `+N more`
+        // disclosure, per-item marked truncation as the fallback — so
+        // both merge legs below receive fitted rows, never a
+        // pre-overflowed line. max(1, …) keeps the door honest for a
+        // zero-width chart (which renders '' before this point anyway).
+        $legendLines = explode("\n", $legend->withWidth(max(1, $this->chartExtrasGetWidth()))->view());
 
         // sugar-charts-010: stacked (top/bottom) legend rows are part of
-        // the frame proper — clip them to the declared width. The sidecar
-        // (Left/Right) merge stays an honest opt-in gutter extension
-        // measured by intrinsicSize().
+        // the frame proper — the width law above already keeps them
+        // inside it, and Width::truncateAnsi stays only as the safety
+        // net for a hand-built Legend. (The former Width::truncate here
+        // hard-clipped mid-word AND stripped the swatch SGR from rows
+        // that already fit.) The sidecar (Left/Right) merge stays an
+        // honest opt-in gutter extension measured by intrinsicSize() —
+        // now bounded: one budgeted item per sidecar row.
         if ($position === Position::Top || $position === Position::Bottom) {
             $legendLines = array_map(
-                fn(string $line): string => Width::truncate($line, $this->chartExtrasGetWidth()),
+                fn(string $line): string => Width::truncateAnsi($line, $this->chartExtrasGetWidth()),
                 $legendLines,
             );
         }

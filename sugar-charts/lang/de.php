@@ -86,4 +86,9 @@ return [
     'graph.xlabel_skipped' => 'X-Beschriftung "{label}" übersprungen: überlappt "{kept}"',
     'graph.ylabel_clipped' => 'Y-Beschriftung "{label}" auf "{shown}" gekürzt, damit die Achsenspalte frei bleibt',
     'timeseries.line_style' => 'TimeSeries-Linienstile müssen ein Graph::LINE_*-Runenset mit Rune-Namen als Schlüsseln sein, {given} angegeben',
+
+    // Legend/Legend.php width law + strict-color door (SC-HH06)
+    'legend.more' => '+{n} weitere',
+    'legend.width_positive' => 'Legendenbreite muss >= 1 sein, {given} angegeben',
+    'legend.strict_color' => 'Legendenfarbe "{color}" ist kein bekannter Farbname oder Hex-Wert (strictColors ist an)',
 ];

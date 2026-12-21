@@ -69,4 +69,9 @@ return [
     'graph.xlabel_skipped' => 'X etiketi "{label}" atlandı: "{kept}" ile çakışıyor',
     'graph.ylabel_clipped' => 'Y etiketi "{label}", eksen sütununu boş bırakmak için "{shown}" olarak kısaltıldı',
     'timeseries.line_style' => 'TimeSeries çizgi stilleri, run adı ile indekslenmiş bir Graph::LINE_* run kümesi olmalı, {given} verildi',
+
+    // Legend/Legend.php width law + strict-color door (SC-HH06)
+    'legend.more' => '+{n} tane daha',
+    'legend.width_positive' => 'gösterge genişliği >= 1 olmalı, {given} verildi',
+    'legend.strict_color' => 'gösterge rengi "{color}" bilinen bir renk adı veya hex değeri değil (strictColors açık)',
 ];

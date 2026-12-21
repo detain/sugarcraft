@@ -429,12 +429,17 @@
 <tr><td><code>withPosition(Position $position): self</code></td><td></td></tr>
 <tr><td><code>withIndicatorChar(string $char): self</code></td><td></td></tr>
 <tr><td><code>withShowBorder(bool $show): self</code></td><td></td></tr>
+<tr><td><code>withWidth(?int $width): self</code></td><td>Declare the render width (display cells) the legend must fit into. Stacked (Top/Bottom) rows pack whole items first and drop the rest behind a localized <code>+N more</code> disclosure; sidecar (Left/Right) rows budget each item to the width. Null (the default) is unconstrained. SC-HH06 (sugar-charts-013/-017).</td></tr>
+<tr><td><code>withStrictColors(bool $strict = true): self</code></td><td>CI-fixture mode: refuse unknown color names at the door instead of letting the swatch silently degrade to the terminal default foreground. The degradation stays observable without it through degradedItems().</td></tr>
 <tr><td><code>items(array $items): self</code></td><td></td></tr>
 <tr><td><code>position(Position $position): self</code></td><td>Short-form alias for withPosition().</td></tr>
 <tr><td><code>indicatorChar(string $char): self</code></td><td>Short-form alias for withIndicatorChar().</td></tr>
 <tr><td><code>showBorder(bool $show): self</code></td><td>Short-form alias for withShowBorder().</td></tr>
+<tr><td><code>width(?int $width): self</code></td><td>Short-form alias for withWidth().</td></tr>
+<tr><td><code>strictColors(bool $strict = true): self</code></td><td>Short-form alias for withStrictColors().</td></tr>
 <tr><td><code>view(): string</code></td><td></td></tr>
 <tr><td><code>__toString(): string</code></td><td></td></tr>
+<tr><td><code>degradedItems(): array</code></td><td>Labels of the items whose declared color resolves to neither a known name nor a 3/6-digit hex — the degradation breadcrumb the silent swatch fallback deliberately leaves behind (the swatch still renders, in the terminal default foreground). Pair with withStrictColors() to turn the same list into a hard refusal for CI fixtures.</td></tr>
 <tr><td><code>static styleForSwatchColor(string $css): ?Style</code></td><td>The swatch color contract as a Style: named colors from the self::COLOR_MAP table emit their exact ANSI slot, 3/6-digit hex (with or without <code>#</code>) goes truecolor, and anything else — unknown names like &#039;orange&#039;, typos — resolves to null so the consumer renders unstyled, EXACTLY like the swatch itself stays default-foreground (sugar-charts-023: a stroke honoring legend colors must be byte-identical to the promise the swatch makes, in both directions). coloredIndicator keeps its own raw wrapping (<code>3Xm…39m</code>) for pinned-byte reasons; the COLOR SGR prefixes of the two surfaces match by construction (LegendSwatchContractTest).</td></tr>
 </tbody>
 </table>

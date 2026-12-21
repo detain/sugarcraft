@@ -141,9 +141,9 @@ final class AliasParityTest extends TestCase
     public function testRosterMatchesCompletenessCensus(): void
     {
         $this->assertSame(
-            150,
+            152,
             count(self::rosterProvider()),
-            'parity roster no longer covers the 150-wither alias surface (157 less the seven C2 retirements)'
+            'parity roster no longer covers the 152-wither alias surface (159 less the seven C2 retirements)'
         );
     }
 

@@ -86,4 +86,9 @@ return [
     'graph.xlabel_skipped' => 'etiqueta X "{label}" omitida: se solapa con "{kept}"',
     'graph.ylabel_clipped' => 'etiqueta Y "{label}" recortada a "{shown}" para dejar libre la columna del eje',
     'timeseries.line_style' => 'Los estilos de línea de TimeSeries deben ser un conjunto de glifos Graph::LINE_* indexado por nombre de glifo, se recibió {given}',
+
+    // Legend/Legend.php width law + strict-color door (SC-HH06)
+    'legend.more' => '+{n} más',
+    'legend.width_positive' => 'el ancho de la leyenda debe ser >= 1, se dio {given}',
+    'legend.strict_color' => 'el color de la leyenda "{color}" no es un nombre de color conocido ni un valor hex (strictColors está activo)',
 ];
