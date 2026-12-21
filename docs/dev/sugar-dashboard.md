@@ -265,7 +265,7 @@ $queue = NotificationQueue::new()
 $current = $queue->current();  // Notification|null
 
 // Dismiss the head — moves it to history
-$queue = $queue->dismiss();    // returns same instance if items is empty
+$queue = $queue->dismiss();    // always a fresh instance, even on an empty ring
 
 // Fetch recent history (newest-first)
 $recent = $queue->recent(5);   // list<Notification>

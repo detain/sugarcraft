@@ -531,8 +531,8 @@ final class ToastTest extends TestCase
             ->withIcon('★')
             ->withMaxWidth(30);
 
-        $themed = $toast->withTheme(Theme::dark())->setSize(30, 0);
-        $plain = $toast->setSize(30, 0);
+        $themed = $toast->setSize(20, 0)->withTheme(Theme::dark());
+        $plain = $toast->setSize(20, 0);
 
         $this->assertNotSame($toast, $themed);
         $this->assertSame(

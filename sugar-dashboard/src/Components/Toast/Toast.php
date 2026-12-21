@@ -529,7 +529,7 @@ final class Toast implements \SugarCraft\Charts\Plot\Foundation\SizedItem
             $theme,
         );
 
-        return new self(
+        $themed = new self(
             message: $this->message,
             title: $this->title,
             backgroundColor: $backgroundColor,
@@ -539,6 +539,17 @@ final class Toast implements \SugarCraft\Charts\Plot\Foundation\SizedItem
             maxWidth: $this->maxWidth,
             type: $this->type,
         );
+
+        // setSize() keeps the allocation on non-ctor private fields, so the
+        // rebuild alone would drop it and the themed toast would re-render at
+        // the default cap. Carry it the same clone-and-re-apply way setSize
+        // does. (The file-wide carry sweep for the other rebuild withers is
+        // STEP-81's, finding 030.)
+        $carried = clone $themed;
+        $carried->width = $this->width;
+        $carried->height = $this->height;
+
+        return $carried;
     }
 
     /**
