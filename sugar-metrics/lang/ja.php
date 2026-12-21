@@ -17,6 +17,8 @@ return [
     'statsd.negative_packet'      => 'maxPacketBytes は負数にできません',
     'exposition.write_failed'      => 'エクスポジション応答の書き込みに失敗しました',
     'exposition.socket_not_resource'  => 'クライアントストリームはリソースでなければなりません',
+    'exposition.negative_timeout'      => 'timeoutSeconds は負数にできません',
+    'exposition.write_timeout'         => 'エクスポジション応答の書き込みがタイムアウトしました: {written} / {total} バイト送信後に {timeout} 秒の期限を超過',
     'statsd.connect_failed'           => 'StatsD の {endpoint} への接続に失敗：{errstr} ({errno})',
     'prom.cannot_open'                => 'prometheus textfile：開けません {path}',
     'prom.rename_failed'              => 'prometheus textfile：リネーム失敗：{tmp} -> {dest}',

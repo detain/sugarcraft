@@ -17,6 +17,8 @@ return [
     'statsd.negative_packet'      => 'maxPacketBytes must not be negative',
     'exposition.write_failed'      => 'exposition response write failed',
     'exposition.socket_not_resource'  => 'client stream must be a resource',
+    'exposition.negative_timeout'      => 'timeoutSeconds must not be negative',
+    'exposition.write_timeout'         => 'exposition response write timed out: {written} of {total} bytes sent before the {timeout}s deadline',
     'statsd.connect_failed'           => 'StatsD connect to {endpoint} failed: {errstr} ({errno})',
     'prom.cannot_open'                => 'Prometheus textfile: cannot open {path}',
     'prom.rename_failed'              => 'Prometheus textfile: rename failed: {tmp} -> {dest}',

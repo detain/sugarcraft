@@ -17,6 +17,8 @@ return [
     'statsd.negative_packet'      => 'يجب ألا يكون maxPacketBytes سالبًا',
     'exposition.write_failed'      => 'فشل كتابة استجابة العرض',
     'exposition.socket_not_resource'  => 'يجب أن يكون تدفق العميل موردًا',
+    'exposition.negative_timeout'      => 'يجب ألا يكون timeoutSeconds سالبًا',
+    'exposition.write_timeout'         => 'انتهت مهلة كتابة استجابة العرض: تم إرسال {written} من {total} بايت قبل مهلة {timeout} ثانية',
     'statsd.connect_failed'           => 'فشل اتصال StatsD بـ {endpoint}: {errstr} ({errno})',
     'prom.cannot_open'                => 'prometheus textfile: تعذر فتح {path}',
     'prom.rename_failed'              => 'prometheus textfile: فشل إعادة التسمية: {tmp} -> {dest}',

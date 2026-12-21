@@ -17,6 +17,8 @@ return [
     'statsd.negative_packet'      => 'maxPacketBytes negatif olmamalıdır',
     'exposition.write_failed'      => 'sunum yanıtı yazma başarısız',
     'exposition.socket_not_resource'  => 'istemci akışı bir resource olmalıdır',
+    'exposition.negative_timeout'      => 'timeoutSeconds negatif olmamalıdır',
+    'exposition.write_timeout'         => 'sunum yanıtı yazma zaman aşımı: {written}/{total} bayt gönderildi, {timeout} s son tarihi aşıldı',
     'statsd.connect_failed'           => 'StatsD bağlantısı başarısız ({endpoint}): {errstr} ({errno})',
     'prom.cannot_open'                => 'prometheus textfile: açılamadı {path}',
     'prom.rename_failed'              => 'prometheus textfile: yeniden adlandırma başarısız: {tmp} -> {dest}',

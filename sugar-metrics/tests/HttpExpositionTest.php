@@ -168,4 +168,101 @@ final class HttpExpositionTest extends TestCase
         $http = HttpExposition::new($b);
         $this->assertSame((string) file_get_contents($path), $http->content());
     }
+
+    public function testServeRejectsANegativeTimeout(): void
+    {
+        $client = fopen('php://memory', 'w+');
+        try {
+            $this->expectException(\InvalidArgumentException::class);
+            $this->expectExceptionMessage('must not be negative');
+            HttpExposition::new($this->backend())->serve($client, 'GET', -0.5);
+        } finally {
+            fclose($client);
+        }
+    }
+
+    public function testServeWithTimeoutRefusesASocketPairThatReadsNothingNamingThePartial(): void
+    {
+        if (!extension_loaded('sockets')) {
+            $this->markTestSkipped('the socket-pair double needs ext-sockets to bound the pair queue');
+        }
+
+        // The sugar-metrics-012 arm: a Slowloris-class reader that drains
+        // nothing parks a blocking fwrite in the kernel, where the
+        // two-strike guard can never observe it. A payload far past the
+        // pair's buffered capacity makes the stall kernel truth, not
+        // timing luck — and the capacity is pinned small (SO_SNDBUF on
+        // the writer, which is what bounds an AF_UNIX stream queue on
+        // modern kernels; the default runs to the host's wmem_default,
+        // megabytes) so the 9,000-series body cannot drain into it whole.
+        $b = $this->backend();
+        for ($i = 0; $i < 9000; $i++) {
+            $b->counter('pair_stall', 1.0, ['feed' => 'value-' . str_pad((string) $i, 24, 'p')]);
+        }
+        $http = HttpExposition::new($b);
+
+        $pair = stream_socket_pair(STREAM_PF_UNIX, STREAM_SOCK_STREAM, STREAM_IPPROTO_IP);
+        $this->assertNotFalse($pair);
+        [$client, $reader] = $pair;
+        $clientSock = socket_import_stream($client);
+        $this->assertNotFalse($clientSock);
+        $this->assertTrue(socket_set_option($clientSock, SOL_SOCKET, SO_SNDBUF, 1024));
+
+        try {
+            $thrown  = null;
+            $started = hrtime(true);
+            try {
+                $http->serve($client, 'GET', 0.2);
+            } catch (\RuntimeException $e) {
+                $thrown = $e;
+            }
+            $elapsedS = (hrtime(true) - $started) / 1e9;
+
+            $this->assertNotNull($thrown, 'a socket pair whose far end reads nothing must refuse at the deadline');
+            $this->assertSame(
+                1,
+                preg_match('/(\d+) of (\d+) bytes sent before the \d+(?:\.\d+)?s deadline/', $thrown->getMessage(), $m),
+                'the refusal names the partial already on the wire'
+            );
+            $written = (int) $m[1];
+            $total   = (int) $m[2];
+            $this->assertGreaterThan(0, $written, 'the buffer accepted a partial before the stall');
+            $this->assertLessThan($total, $written, 'total-or-refused: a refused write is never a whole one');
+            $this->assertLessThan(5.0, $elapsedS, 'the refusal is bounded by the wall clock, not by the kernel');
+        } finally {
+            fclose($client);
+            fclose($reader);
+        }
+    }
+
+    public function testServeWithTimeoutCompletesWhenTheWholeResponseFitsTheSocketBuffer(): void
+    {
+        // The bounded arm's happy path: nobody ever reads during serve(),
+        // yet a response small enough for the kernel buffer rides whole,
+        // byte-identical, and the mode flip leaves no damage behind.
+        $b = $this->backend();
+        $b->counter('pair_fits', 3.0);
+        $http = HttpExposition::new($b);
+
+        $pair = stream_socket_pair(STREAM_PF_UNIX, STREAM_SOCK_STREAM, STREAM_IPPROTO_IP);
+        $this->assertNotFalse($pair);
+        [$client, $reader] = $pair;
+
+        try {
+            $expected = $http->response('GET');
+            $sent     = $http->serve($client, 'GET', 5.0);
+            $this->assertSame(strlen($expected), $sent);
+
+            $received = '';
+            while (strlen($received) < strlen($expected)) {
+                $chunk = fread($reader, 8192);
+                $this->assertNotFalse($chunk, 'the pair stays readable end to end');
+                $received .= $chunk;
+            }
+            $this->assertSame($expected, $received, 'the bounded loop writes the same bytes the unbounded one does');
+        } finally {
+            fclose($client);
+            fclose($reader);
+        }
+    }
 }

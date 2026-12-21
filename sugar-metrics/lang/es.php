@@ -17,6 +17,8 @@ return [
     'statsd.negative_packet'      => 'maxPacketBytes no debe ser negativo',
     'exposition.write_failed'      => 'falló la escritura de la respuesta de exposición',
     'exposition.socket_not_resource'  => 'el flujo de cliente debe ser un recurso',
+    'exposition.negative_timeout'      => 'timeoutSeconds no debe ser negativo',
+    'exposition.write_timeout'         => 'tiempo de espera agotado en la escritura de la respuesta de exposición: {written} de {total} bytes enviados antes del límite de {timeout} s',
     'statsd.connect_failed'           => 'la conexión de StatsD con {endpoint} falló: {errstr} ({errno})',
     'prom.cannot_open'                => 'prometheus textfile: no se puede abrir {path}',
     'prom.rename_failed'              => 'prometheus textfile: error al renombrar: {tmp} -> {dest}',

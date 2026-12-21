@@ -17,6 +17,8 @@ return [
     'statsd.negative_packet'      => 'maxPacketBytes mag niet negatief zijn',
     'exposition.write_failed'      => 'schrijven van expositieantwoord mislukt',
     'exposition.socket_not_resource'  => 'clientstream moet een resource zijn',
+    'exposition.negative_timeout'      => 'timeoutSeconds mag niet negatief zijn',
+    'exposition.write_timeout'         => 'time-out bij schrijven van expositieantwoord: {written} van {total} bytes verzonden vóór de deadline van {timeout} s',
     'statsd.connect_failed'           => 'StatsD-verbinding naar {endpoint} mislukt: {errstr} ({errno})',
     'prom.cannot_open'                => 'prometheus textfile: kan {path} niet openen',
     'prom.rename_failed'              => 'prometheus textfile: hernoemen mislukt: {tmp} -> {dest}',

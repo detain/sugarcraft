@@ -17,6 +17,8 @@ return [
     'statsd.negative_packet'      => 'maxPacketBytes darf nicht negativ sein',
     'exposition.write_failed'      => 'Schreiben der Expositions-Antwort fehlgeschlagen',
     'exposition.socket_not_resource'  => 'Client-Stream muss eine Ressource sein',
+    'exposition.negative_timeout'      => 'timeoutSeconds darf nicht negativ sein',
+    'exposition.write_timeout'         => 'Zeitüberschreitung beim Schreiben der Expositions-Antwort: {written} von {total} Bytes vor der Frist von {timeout} s gesendet',
     'statsd.connect_failed'           => 'StatsD-Verbindung zu {endpoint} fehlgeschlagen: {errstr} ({errno})',
     'prom.cannot_open'                => 'Prometheus textfile: Öffnen fehlgeschlagen {path}',
     'prom.rename_failed'              => 'Prometheus textfile: Umbenennung fehlgeschlagen: {tmp} -> {dest}',

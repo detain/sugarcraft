@@ -17,6 +17,8 @@ return [
     'statsd.negative_packet'      => 'maxPacketBytes nesmí být záporný',
     'exposition.write_failed'      => 'zápis odpovědi expozice selhal',
     'exposition.socket_not_resource'  => 'stream klienta musí být resource',
+    'exposition.negative_timeout'      => 'timeoutSeconds nesmí být záporný',
+    'exposition.write_timeout'         => 'časový limit zápisu odpovědi expozice vypršel: odesláno {written} z {total} bajtů před limitem {timeout} s',
     'statsd.connect_failed'           => 'připojení StatsD k {endpoint} selhalo: {errstr} ({errno})',
     'prom.cannot_open'                => 'prometheus textfile: nelze otevřít {path}',
     'prom.rename_failed'              => 'prometheus textfile: přejmenování selhalo: {tmp} -> {dest}',

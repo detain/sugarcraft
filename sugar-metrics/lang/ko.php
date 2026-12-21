@@ -17,6 +17,8 @@ return [
     'statsd.negative_packet'      => 'maxPacketBytes는 음수가 될 수 없습니다',
     'exposition.write_failed'      => '노출 응답 쓰기 실패',
     'exposition.socket_not_resource'  => '클라이언트 스트림은 리소스여야 합니다',
+    'exposition.negative_timeout'      => 'timeoutSeconds는 음수가 될 수 없습니다',
+    'exposition.write_timeout'         => '노출 응답 쓰기 시간 초과: {written}/{total}바이트 전송 후 {timeout}초 제한 초과',
     'statsd.connect_failed'           => 'StatsD의 {endpoint}(으)로 연결 실패: {errstr} ({errno})',
     'prom.cannot_open'                => 'prometheus textfile: 열 수 없음 {path}',
     'prom.rename_failed'              => 'prometheus textfile: 이름 변경 실패: {tmp} -> {dest}',

@@ -17,6 +17,8 @@ return [
     'statsd.negative_packet'      => 'maxPacketBytes 不能为负数',
     'exposition.write_failed'      => '暴露响应写入失败',
     'exposition.socket_not_resource'  => '客户端流必须是资源',
+    'exposition.negative_timeout'      => 'timeoutSeconds 不能为负数',
+    'exposition.write_timeout'         => '暴露响应写入超时：已发送 {written} / {total} 字节，超过 {timeout} 秒期限',
     'statsd.connect_failed'           => 'StatsD 连接 {endpoint} 失败：{errstr} ({errno})',
     'prom.cannot_open'                => 'prometheus textfile：无法打开 {path}',
     'prom.rename_failed'              => 'prometheus textfile：重命名失败：{tmp} -> {dest}',
