@@ -3967,4 +3967,252 @@ final class ModelTest extends TestCase
     {
         return (string) preg_replace('/\s+/u', '', $text);
     }
+
+    // ------------------------------------------------------------------
+    // sugar-treelist-017 — the truncation marker vs the item content
+    // ------------------------------------------------------------------
+
+    public function testSingleRowBudgetClipsContentBesideTheMarkerInsteadOfErasingIt(): void
+    {
+        // Probe P12: a 200-char value in a 20x4 list at the default
+        // one-line-per-item shape — a search-box dropdown, the headline use
+        // case. The marker used to REPLACE the item's only row, so the frame
+        // showed nothing but the announcement where the match should be,
+        // contradicting the marker string's own promise that an over-budget
+        // value renders "its first window plus this loud row".
+        $m = Model::new()
+            ->withViewport(20, 4)
+            ->withWrap(1)
+            ->withItem(new StringItem(\str_repeat('x', 200)));
+
+        $rows = $m->withCursor(0)->lines();
+
+        $this->assertCount(1, $rows, 'wrap=1 still lays out one row per item');
+        $this->assertNotSame('', $rows[0], 'the only item row carries content, not just the announcement');
+        $this->assertStringContainsString('… (item truncated)', $rows[0], 'the cut is still announced');
+        $this->assertSame('xx… (item truncated)', $rows[0],
+            'the window clips to the cells the 18-cell marker leaves in a 20-cell column');
+        $this->assertLessThanOrEqual(20, Width::string($rows[0]), 'the row stays inside the viewport');
+    }
+
+    public function testEveryItemOfAOneLineListKeepsContentBesideItsOwnMarker(): void
+    {
+        // The dropdown shape at full height: an over-budget item may not blank
+        // its row even when its siblings render fine, because a host that
+        // reads the visible text would otherwise show a row the user can
+        // neither read nor recognise.
+        $m = Model::new()
+            ->withViewport(20, 3)
+            ->withWrap(1)
+            ->withItemsFromArray([\str_repeat('x', 200), 'short', \str_repeat('y', 90)]);
+
+        $rows = $m->withCursor(0)->lines();
+
+        $this->assertCount(3, $rows);
+        foreach ([0, 2] as $i) {
+            $this->assertStringContainsString('… (item truncated)', $rows[$i]);
+            $this->assertNotSame('… (item truncated)', $rows[$i],
+                "row {$i} keeps its first window beside the marker");
+        }
+        $this->assertSame('short', $rows[1], 'an in-budget item is untouched by the plumbing');
+    }
+
+    public function testMultiRowBudgetStillAnnouncesTheCutOnItsOwnRow(): void
+    {
+        // Probe P15: with height > 1 the cap row is still the announcement and
+        // the rows above it are still content. The 017 cure is scoped to the
+        // one-row budget and must not leak into this geometry.
+        $m = Model::new()
+            ->withViewport(20, 3)
+            ->withItem(new StringItem(\str_repeat('x', 400_000)));
+
+        $this->assertSame(
+            [\str_repeat('x', 20), \str_repeat('x', 20), '… (item truncated)'],
+            $m->withCursor(0)->lines(),
+        );
+    }
+
+    public function testSingleRowBudgetFallsBackToTheMarkerAloneWhenTheColumnCannotHoldBoth(): void
+    {
+        // A column narrower than the 18-cell marker leaves no cell to clip
+        // content into. The row then degenerates to the announcement alone,
+        // trimmed by the viewport clamp — byte-for-byte what this geometry
+        // rendered before 017. The cure may not buy an over-wide or a blank
+        // row with the erased row it replaces.
+        $m = Model::new()
+            ->withViewport(12, 2)
+            ->withWrap(1)
+            ->withItem(new StringItem(\str_repeat('x', 200)));
+
+        $rows = $m->withCursor(0)->lines();
+
+        $this->assertCount(1, $rows);
+        $this->assertSame('… (item trun', $rows[0], 'the clamped marker alone is the fallback shape');
+        $this->assertLessThanOrEqual(12, Width::string($rows[0]));
+    }
+
+    public function testARowTheClampCannotTrimKeepsTheMarkerAloneOnTheOneRowBudget(): void
+    {
+        // The render window for this value ends exactly on a codepoint
+        // boundary, so the row the wrapper hands back carries a dangling lead
+        // byte, and dropRightCells() refuses to release cells from malformed
+        // bytes (grapheme_strlen is null there): no clip is possible. The
+        // marker rides the row alone rather than being appended to a leg that
+        // neither the clip nor the clamp could bring back inside the viewport.
+        $m = Model::new()
+            ->withViewport(8, 2)
+            ->withWrap(1)
+            ->withItem(new StringItem('emoji 🎉 test 👨‍👩‍👧 family'));
+
+        $rows = $m->withCursor(0)->lines();
+
+        $this->assertCount(1, $rows);
+        $this->assertTrue(\mb_check_encoding($rows[0], 'UTF-8'), 'no dangling lead byte reaches the frame');
+        $this->assertSame('… (item ', $rows[0]);
+        $this->assertLessThanOrEqual(8, Width::string($rows[0]), 'the row never outruns the viewport');
+    }
+
+    // ------------------------------------------------------------------
+    // sugar-treelist-031 — the [row, width] wrap contract
+    // ------------------------------------------------------------------
+
+    public function testHardWrapCarriesTheEmittedWidthOfEveryRow(): void
+    {
+        // The wrapper's contract is [row, width] pairs, and the width must be
+        // the width of the row AS EMITTED — that is the only reason the row
+        // composer may spend it instead of measuring. The corpus walks the
+        // seams where a carried sum could lie: 2-cell CJK and emoji, combining
+        // marks, a zero-width mark (the chunk sizer floors every grapheme at
+        // one cell, Width::string does not), an over-wide word leaving through
+        // splitOverWidth(), and malformed bytes.
+        $hardWrap = new \ReflectionMethod(Model::class, 'hardWrap');
+        $hardWrap->setAccessible(true);
+        $model = Model::new();
+
+        $corpus = [
+            \str_repeat('word ', 40),
+            "line1\n\nline3 after an empty paragraph",
+            '日本語テキストのサンプル',
+            'emoji 🎉 test 👨‍👩‍👧 family',
+            "combining ab\u{0301}\u{0302}cd tail",
+            "zwsp \u{200B}x and more words here",
+            \str_repeat('超', 30),
+            'unbreakable' . \str_repeat('x', 60),
+            \str_repeat("\xC3", 6) . 'tail',
+            "\tindent then words that go on for a while",
+        ];
+        $rowsChecked = 0;
+        foreach ($corpus as $text) {
+            for ($contentWidth = 1; $contentWidth <= 24; $contentWidth++) {
+                foreach ($hardWrap->invoke($model, $text, $contentWidth) as $pair) {
+                    $this->assertIsArray($pair, 'every row is a [row, width] pair');
+                    $this->assertCount(2, $pair);
+                    $this->assertIsString($pair[0]);
+                    $this->assertGreaterThanOrEqual(0, $pair[1]);
+                    $this->assertSame($pair[1], Width::string($pair[0]),
+                        'the carried width must equal the emitted row width');
+                    $rowsChecked++;
+                }
+            }
+        }
+        $this->assertGreaterThan(500, $rowsChecked, 'the sweep must actually have laid out rows');
+    }
+
+    public function testClampTrustsThePreSummedWidthOnlyWhileEverySeamIsAscii(): void
+    {
+        // clampRowToViewport() is handed the sum of the leg widths, but a sum
+        // is honest only while no leg OPENS with a non-ASCII byte: a cluster
+        // extension splices into the previous leg's last cluster instead of
+        // starting one, so a fusable seam must fall back to the full measure.
+        $clamp = new \ReflectionMethod(Model::class, 'clampRowToViewport');
+        $clamp->setAccessible(true);
+        $model = Model::new()->withViewport(4, 2);
+
+        // Every leg opens ASCII, so the clamp believes the number it was given
+        // — and the number below lies about a 6-cell row, which is exactly
+        // what makes it visible that no re-measure happened.
+        $this->assertSame('?', $clamp->invoke($model, 'ab', 'cd', 'ef', 40),
+            'an ASCII-seam row is trimmed by the pre-summed width, never re-measured');
+        $this->assertSame('abcd', $clamp->invoke($model, 'ab', 'cd', '', 4),
+            'a pre-summed width inside the viewport returns the row untouched');
+
+        // A mark opens the content leg: the sum can no longer be trusted, so
+        // the low number is ignored and the row measured for real — trusting 3
+        // here would have waved a 5-cell row through a 4-cell pane.
+        $fused = $clamp->invoke($model, 'ab', "\u{0301}xyz", '', 3);
+        $this->assertSame(4, Width::string($fused),
+            'a fusable seam falls back to the full measure and trims to the viewport');
+    }
+
+    public function testRenderedWidthPlumbingLeavesFrameBytesIdenticalAcrossAGeometrySweep(): void
+    {
+        // 031 is plumbing with a byte-identity obligation: handing the row
+        // composer the wrapper's carried widths may not move a single frame
+        // byte. The sweep renders every geometry into one of two streams and
+        // pins each half's md5. The plumbing stream (rowCap > 1) is pinned to
+        // the value the PRISTINE tip produced for this same sweep — that
+        // equality IS the proof, and RowDeltaTest staying green unedited is
+        // its second witness. The cap-one stream is pinned to the post-017
+        // value because those shapes are exactly the change this step funds.
+        [$capOne, $plumbing] = $this->sweepFrameStreams();
+
+        $this->assertSame('fe1db7ed82067499b6065a4c94064e08', $plumbing, 'the 031 plumbing moved a frame byte');
+        $this->assertSame('e48333a1d52fff6300d794a89df1efc6', $capOne, 'the one-row-budget marker shape changed');
+    }
+
+    /**
+     * Render the geometry sweep and hash it in two streams.
+     *
+     * @return array{0: string, 1: string} [md5 of the rowCap === 1 stream, md5 of the rowCap > 1 stream]
+     */
+    private function sweepFrameStreams(): array
+    {
+        $contents = [
+            ['alpha', 'beta', 'gamma', 'delta'],
+            [\str_repeat('word ', 30), 'second item'],
+            ['日本語テキストのサンプル', 'emoji 🎉 test 👨‍👩‍👧 family', 'plain'],
+            ['a', "combining ab\u{0301}\u{0302}cd tail", "tabbed\tvalue"],
+            [\str_repeat('a', 15) . "\u{1F389}" . 'tail-overflow-here'],
+            ["\nsecond line long enough to be truncated here yes", 'tail'],
+            ['unbreakablewordthatcannotfit', \str_repeat('超', 12)],
+        ];
+        $capOne = '';
+        $plumbing = '';
+        foreach ([1, 3, 8, 20, 40] as $w) {
+            foreach ([1, 2, 3] as $h) {
+                foreach ([0, 1, 2] as $variant) {
+                    foreach ([0, 1, 2] as $wr) {
+                        foreach ($contents as $ci => $items) {
+                            $m = Model::new()->withViewport($w, $h)->withItemsFromArray($items);
+                            if ($variant === 1) {
+                                $m = $m->withPrefixer(new DefaultPrefixer())->withSuffixer(new DefaultSuffixer());
+                            }
+                            if ($variant === 2) {
+                                $m = $m->withLineStyle('32')->withCurrentStyle('1;31');
+                            }
+                            if ($wr > 0) {
+                                $m = $m->withWrap($wr);
+                            }
+                            $rowCap = $wr > 0 ? $wr : $h;
+                            try {
+                                $bytes = \implode("\x01", $m->withCursor(0)->lines());
+                            } catch (\Throwable $e) {
+                                // A gutter overrun is a deterministic frame too.
+                                $bytes = 'REFUSE';
+                            }
+                            $key = "w{$w}\x02h{$h}\x02v{$variant}\x02wr{$wr}\x02c{$ci}\x03{$bytes}\x04";
+                            if ($rowCap === 1) {
+                                $capOne .= $key;
+                            } else {
+                                $plumbing .= $key;
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        return [\md5($capOne), \md5($plumbing)];
+    }
+
 }

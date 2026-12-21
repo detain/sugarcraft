@@ -2135,8 +2135,9 @@ final class Model
         $rows   = $this->width > 0
             // The item path's own wrap choke at the viewport column budget;
             // the row cap rides down with it, so a pathological message costs
-            // O(cap), not O(message).
-            ? $this->hardWrap($swept, $this->width, $rowCap)
+            // O(cap), not O(message). hardWrap() answers [row, width] pairs
+            // (sugar-treelist-031); a prose frame lays out rows only.
+            ? \array_column($this->hardWrap($swept, $this->width, $rowCap), 0)
             // Zero columns is no column budget at all — nothing can be laid
             // out inside a pane that is not there — so the swept lines stand.
             : \explode("\n", $swept);
@@ -2318,10 +2319,18 @@ final class Model
      * does the item CONTENT give cells; the loop always terminates with a
      * row that fits. Grapheme-safe: no codepoint is cut at its seam.
      */
-    private function clampRowToViewport(string $prefix, string $content, string $suffix): string
+    private function clampRowToViewport(string $prefix, string $content, string $suffix, ?int $legWidthSum = null): string
     {
         $line = $prefix . $content . $suffix;
-        $over = $this->ansiWidth($line) - $this->width;
+        // sugar-treelist-031: the row composer already knows each leg's display
+        // width, so their sum replaces the measure of the joined row — a string
+        // whose key is new every frame. The sum is exact unless a leg OPENS with
+        // a non-ASCII byte that could fuse into the previous leg's last cluster,
+        // and a fusable seam still pays the full measure, so the fall order below
+        // is always decided on real cells.
+        $over = ($legWidthSum !== null && self::seamsAreAdditive($prefix, $content, $suffix))
+            ? $legWidthSum - $this->width
+            : $this->ansiWidth($line) - $this->width;
         if ($over <= 0) {
             return $line;
         }
@@ -2346,6 +2355,31 @@ final class Model
             }
         }
         return $prefix . $content . $suffix;
+    }
+
+    /**
+     * Is the sum of these legs' individual widths the width of their
+     * concatenation? Only a leg that OPENS with a non-ASCII byte can break the
+     * equality: a cluster extension (combining mark, ZWJ, variation selector)
+     * splices into the previous leg's last cluster instead of starting one. This
+     * is the same seam rule hardWrap() applies to the row widths it carries
+     * (sugar-treelist-031), so an ASCII seam is charged without a measure and a
+     * fusable one is measured whole.
+     */
+    private static function seamsAreAdditive(string $prefix, string $content, string $suffix): bool
+    {
+        $behindLeg = false;
+        foreach ([$prefix, $content, $suffix] as $leg) {
+            if ($leg === '') {
+                continue; // no leg, therefore no seam
+            }
+            if ($behindLeg && \ord($leg[0]) >= 0x80) {
+                return false;
+            }
+            $behindLeg = true;
+        }
+
+        return true;
     }
 
     /**
@@ -2471,20 +2505,65 @@ final class Model
         );
         $valueTruncated = $window < $rawLength;
         $sweepSource    = $valueTruncated ? self::cutRenderWindow($rawValue, $window) : $rawValue;
-        $rawLines = $this->hardWrap(
-            self::sweepForFrame($sweepSource),
-            $contentWidth,
-            $rowCap,
-        );
+        // hardWrap() answers [row, width] pairs (sugar-treelist-031): the
+        // wrapper's carried width is what the suffix padding and the viewport
+        // clamp are charged against below, so a frame stops measuring rows it has
+        // just measured — above all the JOINED row, whose key is new every frame
+        // and took a guaranteed miss + insert on the shared sugar-core Width memo.
+        $wrapped   = $this->hardWrap(self::sweepForFrame($sweepSource), $contentWidth, $rowCap);
+        $rawLines  = \array_column($wrapped, 0);
+        $rowWidths = \array_column($wrapped, 1);
         if ($this->wrap > 0 && \count($rawLines) > $this->wrap) {
-            $rawLines = \array_slice($rawLines, 0, $this->wrap);
+            $rawLines  = \array_slice($rawLines, 0, $this->wrap);
+            $rowWidths = \array_slice($rowWidths, 0, $this->wrap);
         }
         if ($valueTruncated) {
-            $marker = Lang::t('list.render_truncated');
+            $marker      = Lang::t('list.render_truncated');
+            $markerWidth = $this->ansiWidth($marker);
             if (\count($rawLines) >= $rowCap) {
-                $rawLines[$rowCap - 1] = $marker; // the cap row announces the cut
+                if ($rowCap === 1) {
+                    // sugar-treelist-017: a one-row budget must not buy its
+                    // announcement with the item's only content row. At the
+                    // default one-line-per-item shape — a search-box dropdown, the
+                    // headline use case — the old replacement erased the match the
+                    // host listed and left the marker alone on the row: fail-silent
+                    // content loss on the very path the marker string promises
+                    // renders "its first window PLUS this loud row". The row now
+                    // CLIPS to make room for the marker inline. Only a column too
+                    // narrow to hold the marker beside anything degenerates to the
+                    // marker by itself, which is what the viewport clamp trimmed it
+                    // to in that geometry anyway.
+                    $clipTo   = \max(0, $contentWidth - $markerWidth);
+                    $clipped  = $rawLines[0];
+                    $overflow = $rowWidths[0] - $clipTo;
+                    if ($overflow > 0) {
+                        [$clipped, ] = $this->dropRightCells($clipped, $overflow);
+                    }
+                    // The clip is kept only when it really landed. The remainder
+                    // must fit the cells the marker leaves AND be a string the
+                    // viewport clamp can still cut: dropRightCells() refuses to
+                    // release cells from a malformed row (grapheme_strlen is null
+                    // there), and a content leg it cannot trim would ride the frame
+                    // over-wide — worse than the row it replaced. Where the clip
+                    // cannot be honoured, the marker alone is exactly the shape the
+                    // cap row has always made.
+                    if ($clipped !== '' && \grapheme_strlen($clipped) !== null
+                        && $this->ansiWidth($clipped) <= $clipTo) {
+                        $rawLines[0] = $clipped . $marker;
+                        // The joined row fuses at a non-ASCII seam (the marker
+                        // opens with U+2026), so its width is measured, not summed.
+                        $rowWidths[0] = $this->ansiWidth($rawLines[0]);
+                    } else {
+                        $rawLines[0]  = $marker; // the cap row announces the cut
+                        $rowWidths[0] = $markerWidth;
+                    }
+                } else {
+                    $rawLines[$rowCap - 1]  = $marker; // the cap row announces the cut
+                    $rowWidths[$rowCap - 1] = $markerWidth;
+                }
             } else {
-                $rawLines[] = $marker;
+                $rawLines[]  = $marker;
+                $rowWidths[] = $markerWidth;
             }
         }
         $total = \count($rawLines);
@@ -2494,7 +2573,9 @@ final class Model
             // Extension returns splice into the row unswept otherwise: the
             // Model sweeps them to plain inline text (PB-TREELIST-M10) so a
             // prefixer/suffixer can forge neither a frame nor a row break.
-            $linePrefix = self::sweepForInline($this->prefixer?->prefix($lineIdx, $total) ?? '');
+            $linePrefix   = self::sweepForInline($this->prefixer?->prefix($lineIdx, $total) ?? '');
+            $prefixCells  = $this->ansiWidth($linePrefix);
+            $contentCells = $rowWidths[$lineIdx];
 
             // Suffix is only emitted (and content right-padded) when the suffixer
             // actually produces a non-empty marker for this line. Matches the
@@ -2503,15 +2584,16 @@ final class Model
             // marker lands flush at the viewport edge and an extension that
             // returns more cells than it declared cannot push the row past the
             // viewport through the padding leg either (sugar-treelist-006).
-            $lineSuffix = '';
+            $lineSuffix  = '';
+            $suffixCells = 0;
             if ($this->suffixer !== null) {
                 $rawSuffix = self::sweepForInline($this->suffixer->suffix($lineIdx, $total));
                 if ($rawSuffix !== '') {
-                    $free = $this->width
-                        - $this->ansiWidth($linePrefix)
-                        - $this->ansiWidth($lineContent)
-                        - $this->ansiWidth($rawSuffix);
-                    $lineSuffix = \str_repeat(' ', \max(0, $free)) . $rawSuffix;
+                    $rawSuffixCells = $this->ansiWidth($rawSuffix);
+                    $free  = $this->width - $prefixCells - $contentCells - $rawSuffixCells;
+                    $pad   = \max(0, $free);
+                    $lineSuffix  = \str_repeat(' ', $pad) . $rawSuffix;
+                    $suffixCells = $pad + $rawSuffixCells;
                 }
             }
 
@@ -2522,7 +2604,8 @@ final class Model
             // of a multi-pane TUI. The assembled row is clamped to the
             // viewport: the suffix gives cells first, then the prefix, and
             // only a spent gutter makes the value itself fall.
-            $line = $this->clampRowToViewport($linePrefix, $lineContent, $lineSuffix);
+            $line = $this->clampRowToViewport($linePrefix, $lineContent, $lineSuffix,
+                $prefixCells + $contentCells + $suffixCells);
             $style = ($itemIndex === $this->cursorIndex) ? $this->currentStyle : $this->lineStyle;
             if ($style !== '') {
                 $line = $this->applyStyle($line, $style);
@@ -2556,7 +2639,16 @@ final class Model
      *                           paragraph walk stops there, so one pathological
      *                           value costs O(budget) per frame, not O(value)).
      *
-     * @return list<string>
+     * sugar-treelist-031: each row rides out with the display width the wrap
+     * loop already carried, so the row composer charges padding and clamping
+     * against a width it does not have to re-derive. That carried width is the
+     * width of the row AS EMITTED: part widths sum exactly across ASCII seams
+     * and the loop re-measures whole wherever a non-ASCII token splices onto a
+     * carried row, while a chunk of an over-wide word is measured rather than
+     * re-using the sum that sized it (that sum floors every grapheme at one
+     * cell, which a zero-width mark does not honour).
+     *
+     * @return list<array{0: string, 1: int}>  [row, display width]
      */
     private function hardWrap(string $text, int $contentWidth, ?int $maxLines = null): array
     {
@@ -2593,7 +2685,7 @@ final class Model
             // an LF upstream of the split.)
             $paragraphLine = \strtr($paragraphLine, "\t", ' ');
             if ($paragraphLine === '') {
-                $lines[] = '';
+                $lines[] = ['', 0];
                 if (\count($lines) >= $budget) {
                     return $lines;
                 }
@@ -2632,7 +2724,7 @@ final class Model
                     // Unbreakable word: flush, then chunk it with the pending
                     // run still attached (the indent rides the first chunk).
                     if ($current !== '') {
-                        $lines[] = $current;
+                        $lines[] = [$current, $currentWidth];
                         $current      = '';
                         $currentWidth = 0;
                         if (\count($lines) >= $budget) {
@@ -2646,8 +2738,8 @@ final class Model
                     );
                     $pending      = '';
                     $pendingWidth = 0;
-                    foreach ($chunks as $chunk) {
-                        $lines[] = $chunk;
+                    foreach ($chunks as [$chunk, $chunkWidth]) {
+                        $lines[] = [$chunk, $chunkWidth];
                         if (\count($lines) >= $budget) {
                             return $lines;
                         }
@@ -2678,7 +2770,7 @@ final class Model
                 }
 
                 if ($current !== '' && $candidateWidth > $contentWidth) {
-                    $lines[] = $current; // the run straddling the break is consumed
+                    $lines[] = [$current, $currentWidth]; // the run straddling the break is consumed
                     if (\count($lines) >= $budget) {
                         return $lines;
                     }
@@ -2693,14 +2785,14 @@ final class Model
             }
 
             if ($current !== '') {
-                $lines[] = $current;
+                $lines[] = [$current, $currentWidth];
                 if (\count($lines) >= $budget) {
                     return $lines;
                 }
             }
         } while ($offset <= $length);
 
-        return $lines !== [] ? $lines : [''];
+        return $lines !== [] ? $lines : [['', 0]];
     }
 
     /**
@@ -2718,7 +2810,7 @@ final class Model
      *
      * @param int|null $maxChunks Stop after this many chunks (row budget).
      *
-     * @return list<string>
+     * @return list<array{0: string, 1: int}>  [chunk, display width]
      */
     private function splitOverWidth(string $word, int $maxWidth, ?int $maxChunks = null): array
     {
@@ -2738,14 +2830,20 @@ final class Model
                 $width += $graphemeWidth;
                 $end++;
             }
-            $chunks[] = \grapheme_substr($word, $start, $end - $start);
+            $chunk = \grapheme_substr($word, $start, $end - $start);
+            // The width EMITTED with the chunk is measured, not the $width that
+            // sized it: that sum floors every grapheme at one cell so a zero-width
+            // mark still spends budget (which is what stops an over-wide word from
+            // looping forever), while the row widths callers are charged against
+            // must be the chunk's real cell count (sugar-treelist-031).
+            $chunks[] = [$chunk, Width::string($chunk)];
             $start = $end;
             if ($maxChunks !== null && $maxChunks > 0 && \count($chunks) >= $maxChunks) {
                 break; // row budget reached: the remainder is never displayed
             }
         }
 
-        return $chunks ?: [''];
+        return $chunks ?: [['', 0]];
     }
 
     // -------------------------------------------------------------------------

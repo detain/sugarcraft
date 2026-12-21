@@ -382,10 +382,12 @@ in English) takes the last row the item may occupy. Two shapes are worth
 knowing before you assert on them. First, the **row budget**, not the byte
 ceiling, is what usually trips it: in a gutterless 20-wide, 2-row viewport the
 window is 43 bytes, so a 40-byte value renders whole and a 44-byte one is
-truncated — both far under `262_144`. Second, the
-marker **replaces** that row rather than being appended to it, so at
-`rowCap === 1` the marker is the item's only row and no content of the value
-survives at all.
+truncated — both far under `262_144`. Second, the marker takes a row of its
+own whenever the item has more than one to give; a one-row budget
+(`rowCap === 1`) clips the value instead and rides the marker inline on that
+same row, so the announcement never erases the only content the item was
+allowed. A column too narrow to hold the marker beside anything falls back
+to the clamped marker alone.
 
 ### Resize wiring
 
