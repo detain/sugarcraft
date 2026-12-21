@@ -680,8 +680,9 @@ final class ManagerTest extends TestCase
     }
 
     /**
-     * SM-S12: newGlobal() is a deprecated thin alias of newUnprefixed() —
-     * same shape (no id prefix, instance independent of the shared
+     * SM-S12: newGlobal() is a deprecated thin alias of the canonical
+     * new() — the same door its own alias newUnprefixed() now forwards to
+     * — same shape (no id prefix, instance independent of the shared
      * defaultManager). Pinned so the alias can never drift into a second
      * semantic; removal is a gated BC decision, not an accident.
      */
@@ -692,6 +693,27 @@ final class ManagerTest extends TestCase
         $viaAlias->scan($viaAlias->mark('a', 'A'));
         $this->assertSame('a', $viaAlias->get('a')?->id, 'alias-built manager carries no id prefix');
         $this->assertNotSame($viaAlias, \SugarCraft\Mouse\Zones\Zones::defaultManager(), 'alias is NOT the shared default');
+    }
+
+    /**
+     * sm-S07 alias-equivalence: the deprecated `newUnprefixed()` and
+     * `newGlobal()` doors must never drift from the canonical `new()` —
+     * after the same mark/scan round-trip their state matches: prefix,
+     * enabled flag, and the recorded zones. Independence of instances is
+     * pinned in FactorySurfaceTest.
+     */
+    public function testAliasDoorsStateMatchesCanonicalNew(): void
+    {
+        $canonical = Manager::new();
+        $canonical->scan($canonical->mark('btn', 'OK'));
+
+        foreach ([Manager::newUnprefixed(), Manager::newGlobal()] as $alias) {
+            $alias->scan($alias->mark('btn', 'OK'));
+            $this->assertSame($canonical->prefix(), $alias->prefix());
+            $this->assertSame($canonical->isEnabled(), $alias->isEnabled());
+            $this->assertEquals($canonical->all(), $alias->all());
+            $this->assertNotSame($canonical, $alias);
+        }
     }
 
     /**

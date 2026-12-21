@@ -217,11 +217,12 @@
 <table class="api-table">
 <thead><tr><th>Method</th><th>Summary</th></tr></thead>
 <tbody>
-<tr><td><code>__construct()</code></td><td>Public for BC; newUnprefixed() is the house spelling.</td></tr>
-<tr><td><code>static newUnprefixed(): self</code></td><td>Build a fresh un-prefixed manager, independent of every other instance. The name says what it builds: a manager with NO id prefix. Distinct from the Zones facade&#039;s shared default manager (Zones::defaultManager()) — use that one only when the whole program agrees on a single zone namespace.</td></tr>
+<tr><td><code>__construct()</code></td><td>Public for BC; new() is the house spelling.</td></tr>
+<tr><td><code>static new(): self</code></td><td>Build a fresh un-prefixed manager, independent of every other instance — the canonical minting door, the house <code>::new()</code> root. Distinct from the Zones facade&#039;s shared default manager (Zones::defaultManager()) — use that one only when the whole program agrees on a single zone namespace.</td></tr>
+<tr><td><code>static newUnprefixed(): self</code></td><td></td></tr>
 <tr><td><code>static newGlobal(): self</code></td><td></td></tr>
 <tr><td><code>static newPrefix(string $prefix = &#039;&#039;): self</code></td><td>Build a manager that namespaces every id with a unique prefix.</td></tr>
-<tr><td><code>static newWithIdPrefix(string $prefix): self</code></td><td>A manager stamping exactly <code>$prefix</code> onto every id, with no counter bookkeeping — the raw constructor ZoneRegistry::newPrefix() builds on. An empty prefix builds an un-prefixed manager. Prefer newPrefix() (or a registry&#039;s) unless the prefix is already known to be unique.</td></tr>
+<tr><td><code>static newWithIdPrefix(string $prefix): self</code></td><td>A manager stamping exactly <code>$prefix</code> onto every id, with no counter bookkeeping — the raw constructor ZoneRegistry::newPrefix() builds on. An empty prefix builds an un-prefixed manager — the same instance new() mints, and this door forwards that spelling through it. Prefer newPrefix() (or a registry&#039;s) unless the prefix is already known to be unique, and new() outright when no prefix is wanted.</td></tr>
 <tr><td><code>setEnabled(bool $on): void</code></td><td>Toggle marker emission and scanning. When <code>$enabled = false</code>, <code>mark()</code> returns <code>$content</code> verbatim (no markers wrapped — but the id is STILL validated, so flipping the manager off must not become a way to smuggle an illegal id through the emit path) and <code>scan()</code> is a no-op pass-through. Useful for non-interactive output (CI logs, file dumps) where the markers add nothing.</td></tr>
 <tr><td><code>isEnabled(): bool</code></td><td></td></tr>
 <tr><td><code>motionTrackingAnsi(bool $on): string</code></td><td>Build the all-motion tracking byte sequence — RETURNS bytes, emits nothing. The old <code>setMotionTracking</code> name taught setter reflexes and a discarded call was a silent zero-effect failure; this name states what the method is.</td></tr>

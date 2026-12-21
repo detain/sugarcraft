@@ -119,4 +119,29 @@ final class FactorySurfaceTest extends TestCase
         $counter = MultiClickTracker::new($manager);
         $this->assertSame(500, $counter->clickIntervalMs);
     }
+
+    /**
+     * sm-S07: `Manager::new()` is the canonical minting door and every
+     * empty-prefix spelling — the deprecated `newUnprefixed()` /
+     * `newGlobal()` aliases, the BC public constructor, and the empty
+     * forwarding of the raw `newWithIdPrefix('')` door — lands on the same
+     * state: no id prefix, enabled, each an independent instance.
+     */
+    public function testManagerEmptyPrefixDoorsAllMintTheSameState(): void
+    {
+        $doors = [
+            'new()' => Manager::new(),
+            'newUnprefixed()' => Manager::newUnprefixed(),
+            'newGlobal()' => Manager::newGlobal(),
+            'newWithIdPrefix("")' => Manager::newWithIdPrefix(''),
+            'new Manager()' => new Manager(),
+        ];
+        foreach ($doors as $label => $manager) {
+            $this->assertInstanceOf(Manager::class, $manager, $label);
+            $this->assertSame('', $manager->prefix(), $label);
+            $this->assertTrue($manager->isEnabled(), $label);
+        }
+        $ids = array_map(static fn (Manager $m): int => spl_object_id($m), array_values($doors));
+        $this->assertSame($ids, array_values(array_unique($ids)), 'each door mints an independent instance');
+    }
 }

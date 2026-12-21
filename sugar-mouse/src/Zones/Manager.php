@@ -67,7 +67,15 @@ final class Manager
     /** Widths of unchanged inert lines, carried from one scan to the next. */
     private readonly LineWidthCache $lineWidths;
 
-    /** Public for BC; {@see newUnprefixed()} is the house spelling. */
+    /**
+     * Public for BC; {@see new()} is the house spelling.
+     *
+     * @deprecated Since 2026-12-21 (sugar-mouse-008): {@see self::new()} is
+     *             the canonical minting door and is exactly this call. The
+     *             constructor stays public so existing `new Manager()` sites
+     *             keep compiling; direct construction retires with the
+     *             sunset ledger, not before.
+     */
     public function __construct()
     {
         $this->lineWidths = LineWidthCache::new();
@@ -75,19 +83,34 @@ final class Manager
 
     /**
      * Build a fresh un-prefixed manager, independent of every other
-     * instance. The name says what it builds: a manager with NO id
-     * prefix. Distinct from the {@see Zones} facade's shared default
-     * manager ({@see Zones::defaultManager()}) — use that one only when
-     * the whole program agrees on a single zone namespace.
+     * instance — the canonical minting door, the house `::new()` root.
+     * Distinct from the {@see Zones} facade's shared default manager
+     * ({@see Zones::defaultManager()}) — use that one only when the whole
+     * program agrees on a single zone namespace.
      */
-    public static function newUnprefixed(): self
+    public static function new(): self
     {
         return new self();
     }
 
     /**
-     * @deprecated Renamed to {@see self::newUnprefixed()}: the
-     *             old name taught the wrong thing — "global" suggested a
+     * @deprecated Since 2026-12-21 (sugar-mouse-008): renamed to
+     *             {@see self::new()} — the house factory root. The old
+     *             name spelled out what the manager lacks (no id prefix)
+     *             instead of what it builds; the un-prefixed shape is
+     *             simply what `new()` mints. This is a thin delegating
+     *             alias; new code calls {@see self::new()}.
+     */
+    public static function newUnprefixed(): self
+    {
+        return self::new();
+    }
+
+    /**
+     * @deprecated Since 2026-11-13, first renamed to
+     *             {@see self::newUnprefixed()} and since 2026-12-21
+     *             (sugar-mouse-008) to {@see self::new()}: the old name
+     *             taught the wrong thing — "global" suggested a
      *             program-wide singleton, but the instance is exactly the
      *             opposite (an independent, un-prefixed manager). This is
      *             a thin delegating alias; new code calls the factory by
@@ -95,7 +118,7 @@ final class Manager
      */
     public static function newGlobal(): self
     {
-        return self::newUnprefixed();
+        return self::new();
     }
 
     /**
@@ -132,12 +155,17 @@ final class Manager
     /**
      * A manager stamping exactly `$prefix` onto every id, with no counter
      * bookkeeping — the raw constructor {@see ZoneRegistry::newPrefix()}
-     * builds on. An empty prefix builds an un-prefixed manager. Prefer
-     * {@see newPrefix()} (or a registry's) unless the prefix is already known
-     * to be unique.
+     * builds on. An empty prefix builds an un-prefixed manager — the same
+     * instance {@see new()} mints, and this door forwards that spelling
+     * through it. Prefer {@see newPrefix()} (or a registry's) unless the
+     * prefix is already known to be unique, and {@see new()} outright when
+     * no prefix is wanted.
      */
     public static function newWithIdPrefix(string $prefix): self
     {
+        if ($prefix === '') {
+            return self::new();
+        }
         $m = new self();
         $m->idPrefix = $prefix;
         return $m;

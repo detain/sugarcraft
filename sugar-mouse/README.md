@@ -550,7 +550,7 @@ use SugarCraft\Core\MouseAction;   // the wire enum (Press / Release / Motion)
 use SugarCraft\Core\Msg\MouseMsg;
 use SugarCraft\Mouse\Zones\Manager;
 
-$z = Manager::newUnprefixed();
+$z = Manager::new();
 
 // Build a frame
 $btnOk     = $z->mark('btn:ok',     '  OK  ');
@@ -631,7 +631,7 @@ resolves by smallest covering area, a full-screen modal scanned into the
 same registry loses every hit to any smaller zone painted underneath it —
 clicks land on invisible controls. Do not overlay layers inside one
 registry: retire the base ids (`clear($id)` / `clear()`) before a modal
-opens, or give each layer its own `Manager` (`newUnprefixed()` / `newPrefix()`)
+opens, or give each layer its own `Manager` (`new()` / `newPrefix()`)
 and route events to the top layer first. A stacking primitive (zone
 priority / paint-order stamp, area demoted to tiebreak) is an open owner
 decision; until it ships, the retire-or-split rule above is the contract.
@@ -648,6 +648,12 @@ consumer ids (`tab-N`, `cell:N`, `item:N`) and the auto-generated prefixes
 
 Beyond `mark()` / `scan()` / `get()`:
 
+- `Manager::new()` — the canonical factory: a fresh un-prefixed manager,
+  independent of every other instance (not the shared default — that is
+  `Zones::defaultManager()`). The three empty-prefix spellings —
+  `Manager::newUnprefixed()`, the older `Manager::newGlobal()` and direct
+  `new Manager()` — are dated deprecated aliases routing through it, as is
+  the empty spelling `Manager::newWithIdPrefix('')`.
 - `setEnabled(bool)` / `isEnabled()` — flip marker emission off in
   non-interactive contexts (CI logs, file dumps). When off, `mark()`
   returns content verbatim and `scan()` is identity.
@@ -661,7 +667,8 @@ Beyond `mark()` / `scan()` / `get()`:
   `Zones::newPrefix()`) follows the isolated registry's own counter, which
   starts again at `1-`, so it can reissue a prefix a manager built before the
   injection still holds; keep those managers off each other's frames. `Manager::newWithIdPrefix($prefix)` is the
-  raw factory with no counter bookkeeping.
+  raw factory with no counter bookkeeping; it forwards the empty-prefix
+  spelling `Manager::newWithIdPrefix('')` to `Manager::new()`.
 - `zone(ZoneId)` — the typed spelling of `get()`; `lineWidths()` — the
   manager's `LineWidthCache`.
 - `zoneAtOrigin(localCol, localRow, originCol, originRow)` — hit-test a
@@ -690,7 +697,7 @@ facade is **deprecated with a sunset, not adopted**. The fleet audit found
 zero consumers outside this package, and the global-state hazard stands —
 the shared default manager is one process-wide slot, so two programs in one
 process interfere through it. New code owns its scope: build a
-`ZoneRegistry` (or an explicit `Manager::newUnprefixed()`) per program and
+`ZoneRegistry` (or an explicit `Manager::new()`) per program and
 pass it around. The facade ships behavior-unchanged for existing callers
 until the sunset ledger removes it; the static `Manager::newPrefix()` routes
 through this class's registry, so that door must be relocated first. What
@@ -798,7 +805,7 @@ use SugarCraft\Mouse\Zones\ZoneHoverTracker;
 use SugarCraft\Mouse\Zones\Msg\ZoneEnterMsg;
 use SugarCraft\Mouse\Zones\Msg\ZoneExitMsg;
 
-$manager = new Manager();
+$manager = Manager::new();
 $manager->scan($manager->mark('btn', 'OK'));  // registry knows 'btn' (row 1, cols 1-2)
 $mouseMsg = new MouseMsg(1, 1, MouseButton::None, MouseAction::Motion);
 
@@ -858,7 +865,7 @@ use SugarCraft\Mouse\Zones\Msg\ZoneDragStartMsg;
 use SugarCraft\Mouse\Zones\Msg\ZoneDragMoveMsg;
 use SugarCraft\Mouse\Zones\Msg\ZoneDragEndMsg;
 
-$manager = new Manager();
+$manager = Manager::new();
 $manager->scan($manager->mark('btn', 'OK'));  // registry knows 'btn' (row 1, cols 1-2)
 $mouseMsg = new MouseMsg(1, 1, MouseButton::Left, MouseAction::Press);
 
@@ -949,7 +956,7 @@ use SugarCraft\Mouse\Zones\MultiClickTracker;
 use SugarCraft\Mouse\Zones\Msg\DoubleClickMsg;
 use SugarCraft\Mouse\Zones\Msg\TripleClickMsg;
 
-$manager = new Manager();
+$manager = Manager::new();
 $manager->scan($manager->mark('btn', 'OK'));  // registry knows 'btn' (row 1, cols 1-2)
 $mouseMsg = new MouseMsg(1, 1, MouseButton::Left, MouseAction::Press);
 
@@ -1078,12 +1085,12 @@ the Zones rows answer "what does the app-facing manager and its trackers do".
 
 | Class | Method | Description |
 |---|---|---|
-| `Manager` | `newUnprefixed()` | Build a fresh un-prefixed manager independent of every other instance — not the shared default (that is `Zones::defaultManager()`); formerly spelled `newGlobal()`, which remains as a deprecated alias |
+| `Manager` | `new()` | Build a fresh un-prefixed manager independent of every other instance — not the shared default (that is `Zones::defaultManager()`); the former spellings `newUnprefixed()` and `newGlobal()` remain as dated deprecated aliases routing through it |
 | `Manager` | `newPrefix(prefix)` | Create prefixed manager for isolation (counter in the process `ZoneRegistry`) |
 | `Manager` | `newWithIdPrefix(prefix)` | Raw prefixed factory, no counter bookkeeping |
 | `Manager` | `zone(ZoneId)` / `lineWidths()` | Typed lookup / the manager's line-width cache |
 | `Manager` | `mark(name, rendered)` | Wrap output with zone marker |
-| `Manager` | `scan(output, ?width = null)` | Merge-record zones into the registry (re-recorded ids replace, absent ids persist; a `newPrefix()` manager skips ids outside its prefix, a `newUnprefixed()` manager records every id), strip markers, clamp columns to `?width` |
+| `Manager` | `scan(output, ?width = null)` | Merge-record zones into the registry (re-recorded ids replace, absent ids persist; a `newPrefix()` manager skips ids outside its prefix, an un-prefixed (`new()`) manager records every id), strip markers, clamp columns to `?width` |
 | `Manager` | `anyInBounds(mouseMsg)` | Return the innermost zone under the mouse |
 | `Manager` | `get(name)` | Get zone by name |
 | `Manager` | `motionTrackingAnsi(bool)` | Return paired CSI 1003+1006 enable / LIFO disable sequence (bytes only, emits nothing; formerly the `setMotionTracking` setter) |
@@ -1095,7 +1102,7 @@ the Zones rows answer "what does the app-facing manager and its trackers do".
 | `Manager` | `clear(?id)` / `close()` | Drop one zone by plain name or prefixed wire id (what `mark()` stamps, what `get()` reads) / wipe the registry and flip to pass-through — recovery steps under Manager API |
 | `Zone` | `toMouseEvent(mouseMsg)` | Core→primitive action/button bridge |
 | `Zones` (static) | `mark` / `scan` / `get` / `clear` / `close` / `setEnabled` / `isEnabled` / `newPrefix` / `anyInBounds*` | @deprecated package-level facade over the default manager (sunset planned, 2026-12-17); new code owns a `ZoneRegistry` per program |
-| `Zones` (static) | `defaultManager()` | Read the shared default `Manager` the package-level facade routes through (`Manager::newUnprefixed()` builds a different, independent instance) |
+| `Zones` (static) | `defaultManager()` | Read the shared default `Manager` the package-level facade routes through (`Manager::new()` builds a different, independent instance) |
 | `Zones` (static) | `registry()` / `setRegistry(?registry)` | The process `ZoneRegistry` holding the facade's state / replace or reset it |
 | `ZoneRegistry` | `new()` / `isolated()` / `defaultManager()` / `setDefaultManager(?m)` / `newPrefix(prefix)` / `newUnprefixed()` / `successor()` | Per-app home of the default manager — inject one instead of relying on statics; `new()` registries share the process-wide prefix counter, `isolated()` keeps its own; `successor()` is an empty registry whose auto prefixes continue after this one's |
 | `ZoneHoverTracker` | `__construct(manager)` | Track hover state over a manager |
