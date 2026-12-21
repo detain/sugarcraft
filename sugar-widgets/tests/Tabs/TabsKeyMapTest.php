@@ -105,7 +105,7 @@ final class TabsKeyMapTest extends TestCase
         $km = TabsKeyMap::new();
         foreach ($km->jumpBindings as $i => $binding) {
             $this->assertSame((string) ($i + 1), $binding->help->key);
-            $this->assertSame("tab " . ($i + 1), $binding->help->desc);
+            $this->assertSame("jump to tab " . ($i + 1), $binding->help->desc);
         }
     }
 
@@ -143,7 +143,7 @@ final class TabsKeyMapTest extends TestCase
         $km = TabsKeyMap::new();
         $this->assertSame('next tab', $km->nextTab->help->desc);
         $this->assertSame('prev tab', $km->prevTab->help->desc);
-        $this->assertSame('tab 3', $km->jumpBindings[2]->help->desc);
+        $this->assertSame('jump to tab 3', $km->jumpBindings[2]->help->desc);
         $this->assertStringNotContainsString('{index}', $km->jumpBindings[0]->help->desc);
     }
 
@@ -157,7 +157,7 @@ final class TabsKeyMapTest extends TestCase
             $km = TabsKeyMap::new();
             $this->assertSame('nächster Tab', $km->nextTab->help->desc);
             $this->assertSame('vorheriger Tab', $km->prevTab->help->desc);
-            $this->assertSame('Tab 7', $km->jumpBindings[6]->help->desc);
+            $this->assertSame('zu Tab 7 springen', $km->jumpBindings[6]->help->desc);
         } finally {
             \SugarCraft\Core\I18n\T::setLocale('en');
         }

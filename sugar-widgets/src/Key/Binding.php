@@ -153,7 +153,7 @@ final class Binding
         foreach ($chords as $chord) {
             if (!\is_string($chord)) {
                 throw new \InvalidArgumentException(
-                    Lang::t('key.bad_binding_type', ['key' => \get_debug_type($chord)]),
+                    Lang::t('key.bad_binding_type', ['type' => \get_debug_type($chord)]),
                 );
             }
             $parsed = KeyBindings::parseChord($chord);
@@ -315,7 +315,7 @@ final class Binding
         foreach ($keys as $key) {
             if (!\is_string($key)) {
                 throw new \InvalidArgumentException(
-                    Lang::t('key.bad_binding_type', ['key' => \get_debug_type($key)]),
+                    Lang::t('key.bad_binding_type', ['type' => \get_debug_type($key)]),
                 );
             }
             $normalized = self::normalize($key);

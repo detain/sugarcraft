@@ -126,7 +126,7 @@ final class ConfirmModesTest extends TestCase
     public function testWithAffirmativesRejectsAnEmptyOrInvalidSet(array $set): void
     {
         $this->expectException(\InvalidArgumentException::class);
-        $this->expectExceptionMessage('the affirmative key set must hold at least one non-empty key');
+        $this->expectExceptionMessage('affirmative key set must hold at least one non-empty key');
         Confirm::new('Sure?')->withAffirmatives($set);
     }
 

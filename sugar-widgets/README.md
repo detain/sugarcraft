@@ -496,8 +496,8 @@ overflow, and `viewWidth()` reports the honest rendered width.
 Exception messages and label copy resolve through
 `SugarCraft\Widgets\Lang` (the `sugar-core` i18n lookup: exact locale →
 base language → `en` → raw key). `lang/en.php` is the source of truth,
-mirrored into 15 further locales (ar, cs, de, es, fr, it, ja, ko, nl,
-pl, pt, pt-br, ru, tr, zh-cn); placeholder tokens such as `{column}`
+mirrored into 16 further locales (ar, cs, de, es, fr, it, ja, ko, nl,
+pl, pt, pt-br, ru, tr, zh-cn, zh-tw); placeholder tokens such as `{column}`
 survive in every locale, and `tests/LangTest.php` fails closed when the
 per-locale key sets diverge, when a locale drops a placeholder, or when
 `src/` requests a key the catalogue does not ship.
