@@ -8,6 +8,7 @@ use SugarCraft\Core\Util\Ansi;
 use SugarCraft\Core\Util\Color;
 use SugarCraft\Core\Util\Width;
 use SugarCraft\Charts\Plot\Foundation\ColorMode;
+use SugarCraft\Dashboard\Foundation\EnumCoerce;
 
 /**
  * A slide-out drawer panel component.
@@ -28,27 +29,37 @@ final class Drawer implements \SugarCraft\Charts\Plot\Foundation\SizedItem
     private ?int $width = null;
     private ?int $height = null;
 
+    // Finding sugar-dashboard-123 (D-8): the position knob was a bare string,
+    // so a typo like 'rigt' matched no branch and the drawer FAILED OPEN into
+    // a full-allocation takeover. The closed vocabulary is modelled by
+    // DrawerPosition now; these constants are its legacy wire values — they
+    // still work behind the D-147 accept-both deprecation notice, and
+    // anything outside the four cases throws at the boundary.
     public const POSITION_LEFT = 'left';
     public const POSITION_RIGHT = 'right';
     public const POSITION_TOP = 'top';
     public const POSITION_BOTTOM = 'bottom';
 
+    private readonly DrawerPosition $position;
+
     public function __construct(
         private readonly \SugarCraft\Charts\Plot\Foundation\Item|string $content,
-        private readonly string $position = self::POSITION_LEFT,
+        DrawerPosition|string $position = DrawerPosition::Left,
         private readonly ?int $size = null,
         private readonly ?string $title = null,
         private readonly ?Color $borderColor = null,
         private readonly string $style = 'single',
         private readonly \SugarCraft\Charts\Plot\Foundation\Item|string|null $footer = null,
-    ) {}
+    ) {
+        $this->position = EnumCoerce::from($position, DrawerPosition::class, 'drawer position');
+    }
 
     /**
      * Create a new drawer with default styling.
      *
      * Default: left position, single border style, purple border color.
      */
-    public static function new(\SugarCraft\Charts\Plot\Foundation\Item|string $content, string $position = self::POSITION_LEFT): self
+    public static function new(\SugarCraft\Charts\Plot\Foundation\Item|string $content, DrawerPosition|string $position = DrawerPosition::Left): self
     {
         return new self(
             content: $content,
@@ -66,7 +77,7 @@ final class Drawer implements \SugarCraft\Charts\Plot\Foundation\SizedItem
      */
     public static function left(\SugarCraft\Charts\Plot\Foundation\Item|string $content): self
     {
-        return self::new($content, self::POSITION_LEFT);
+        return self::new($content, DrawerPosition::Left);
     }
 
     /**
@@ -74,7 +85,7 @@ final class Drawer implements \SugarCraft\Charts\Plot\Foundation\SizedItem
      */
     public static function right(\SugarCraft\Charts\Plot\Foundation\Item|string $content): self
     {
-        return self::new($content, self::POSITION_RIGHT);
+        return self::new($content, DrawerPosition::Right);
     }
 
     /**
@@ -82,7 +93,7 @@ final class Drawer implements \SugarCraft\Charts\Plot\Foundation\SizedItem
      */
     public static function top(\SugarCraft\Charts\Plot\Foundation\Item|string $content): self
     {
-        return self::new($content, self::POSITION_TOP);
+        return self::new($content, DrawerPosition::Top);
     }
 
     /**
@@ -90,7 +101,7 @@ final class Drawer implements \SugarCraft\Charts\Plot\Foundation\SizedItem
      */
     public static function bottom(\SugarCraft\Charts\Plot\Foundation\Item|string $content): self
     {
-        return self::new($content, self::POSITION_BOTTOM);
+        return self::new($content, DrawerPosition::Bottom);
     }
 
     /**
@@ -130,10 +141,10 @@ final class Drawer implements \SugarCraft\Charts\Plot\Foundation\SizedItem
         $allocH = $this->height ?? 24;
 
         // Calculate drawer dimensions based on position
-        $drawerW = $this->position === self::POSITION_LEFT || $this->position === self::POSITION_RIGHT
+        $drawerW = $this->position === DrawerPosition::Left || $this->position === DrawerPosition::Right
             ? ($this->size ?? (int) floor($allocW * 0.3))
             : $allocW;
-        $drawerH = $this->position === self::POSITION_TOP || $this->position === self::POSITION_BOTTOM
+        $drawerH = $this->position === DrawerPosition::Top || $this->position === DrawerPosition::Bottom
             ? ($this->size ?? (int) floor($allocH * 0.4))
             : $allocH;
 
@@ -198,7 +209,14 @@ final class Drawer implements \SugarCraft\Charts\Plot\Foundation\SizedItem
 
         // The header and the footer reserve rows inside the box: the
         // content shares what the frame leaves (finding 062 again).
-        $budget = max(0, $drawerH - 2 - $titleRows - count($footerLines));
+        // Finding sugar-dashboard-123 (D-8): tail-drop law — content rows
+        // beyond the budget are dropped from the TAIL, so the bottom frame
+        // stays inside the allocated height (the Modal D-67 cure, applied at
+        // the source instead of as post-hoc row surgery). The floor of one
+        // row keeps the box a box when chrome alone outgrows the allocation:
+        // frame rows, chrome and one content line survive.
+        $budget = max(1, $drawerH - 2 - $titleRows - count($footerLines));
+        $contentLines = array_slice($contentLines, 0, $budget);
 
         foreach ($contentLines as $line) {
             $rows[] = $v . $line . $v;
@@ -318,10 +336,10 @@ final class Drawer implements \SugarCraft\Charts\Plot\Foundation\SizedItem
         $allocW = $this->width ?? 80;
         $allocH = $this->height ?? 24;
 
-        $drawerW = $this->position === self::POSITION_LEFT || $this->position === self::POSITION_RIGHT
+        $drawerW = $this->position === DrawerPosition::Left || $this->position === DrawerPosition::Right
             ? ($this->size ?? (int) floor($allocW * 0.3))
             : $allocW;
-        $drawerH = $this->position === self::POSITION_TOP || $this->position === self::POSITION_BOTTOM
+        $drawerH = $this->position === DrawerPosition::Top || $this->position === DrawerPosition::Bottom
             ? ($this->size ?? (int) floor($allocH * 0.4))
             : $allocH;
 
@@ -354,9 +372,9 @@ final class Drawer implements \SugarCraft\Charts\Plot\Foundation\SizedItem
     }
 
     /**
-     * Set the drawer position.
+     * Set the drawer position (DrawerPosition case; legacy strings accepted with a deprecation notice).
      */
-    public function withPosition(string $position): self
+    public function withPosition(DrawerPosition|string $position): self
     {
         $next = new self(
             content: $this->content,

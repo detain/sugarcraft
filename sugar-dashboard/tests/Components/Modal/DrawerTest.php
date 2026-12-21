@@ -4,7 +4,9 @@ declare(strict_types=1);
 
 namespace SugarCraft\Dashboard\Tests\Components\Modal;
 
+use SugarCraft\Dashboard\Components\Card\Text;
 use SugarCraft\Dashboard\Components\Modal\Drawer;
+use SugarCraft\Dashboard\Components\Modal\DrawerPosition;
 use SugarCraft\Dashboard\Foundation\ColorMode;
 use SugarCraft\Dashboard\Foundation\Item;
 use SugarCraft\Dashboard\Foundation\Sizer;
@@ -98,7 +100,7 @@ final class DrawerTest extends TestCase
 
     public function testWithPosition(): void
     {
-        $drawer = Drawer::new('Content')->withPosition(Drawer::POSITION_RIGHT);
+        $drawer = Drawer::new('Content')->withPosition(DrawerPosition::Right);
         $rendered = $drawer->render();
 
         $this->assertStringContainsString('Content', $rendered);
@@ -264,7 +266,7 @@ final class DrawerTest extends TestCase
     {
         $drawer = Drawer::new('Body')
             ->setSize(40, 6)
-            ->withPosition(Drawer::POSITION_TOP)
+            ->withPosition(DrawerPosition::Top)
             ->withSize(6)
             ->withBorderColor(null);
         if ($title !== null) {
@@ -322,7 +324,7 @@ final class DrawerTest extends TestCase
     {
         $drawer = Drawer::new('Body')
             ->setSize(40, 6)
-            ->withPosition(Drawer::POSITION_TOP)
+            ->withPosition(DrawerPosition::Top)
             ->withSize(6)
             ->withTitle('Chrome');
         $rendered = $drawer->render();
@@ -358,16 +360,16 @@ final class DrawerTest extends TestCase
         $this->assertFalse($class->hasMethod('renderHorizontalDrawer'), 'twin collapse: finding 062');
         $this->assertTrue($class->hasMethod('renderBox'), 'twin collapse: finding 062');
 
-        foreach ([Drawer::POSITION_LEFT, Drawer::POSITION_RIGHT, Drawer::POSITION_TOP, Drawer::POSITION_BOTTOM] as $position) {
+        foreach ([DrawerPosition::Left, DrawerPosition::Right, DrawerPosition::Top, DrawerPosition::Bottom] as $position) {
             $drawer = Drawer::new('X')
                 ->setSize(40, 8)
                 ->withPosition($position)
                 ->withBorderColor(null);
             [$w, $h] = $drawer->innerSize();
             $rows = explode("\n", $drawer->render());
-            $this->assertCount($h, $rows, "row budget for position $position");
+            $this->assertCount($h, $rows, "row budget for position {$position->name}");
             foreach ($rows as $row) {
-                $this->assertSame($w, Width::string($row), "row width for position $position");
+                $this->assertSame($w, Width::string($row), "row width for position {$position->name}");
             }
         }
     }
@@ -380,7 +382,7 @@ final class DrawerTest extends TestCase
 
         $variants = [
             $drawer->withContent('D'),
-            $drawer->withPosition(Drawer::POSITION_RIGHT),
+            $drawer->withPosition(DrawerPosition::Right),
             $drawer->withTitle('T'),
             $drawer->withBorderColor(Color::ansi(9)),
             $drawer->withStyle('double'),
@@ -407,5 +409,127 @@ final class DrawerTest extends TestCase
         $this->assertGreaterThanOrEqual(5, count($rows));
         $this->assertSame(3, Width::string($rows[0]));
         $this->assertSame(3, Width::string($rows[count($rows) - 1]));
+    }
+
+    // ═══════════════════════════════════════════════════════════════
+    // D-8 (finding sugar-dashboard-123): tail-drop law + enum position
+    // ═══════════════════════════════════════════════════════════════
+
+    private function tallTopBox(string $long): Drawer
+    {
+        return Drawer::new($long)
+            ->setSize(40, 6)
+            ->withPosition(DrawerPosition::Top)
+            ->withSize(6)
+            ->withBorderColor(null);
+    }
+
+    public function testLongContentCannotPushTheBottomBorderPastBudget(): void
+    {
+        $long = 'alpha bravo charlie delta echo foxtrot golf hotel india juliet kilo lima mike november oscar papa quebec romeo sierra tango';
+        $rows = explode("\n", $this->tallTopBox($long)->render());
+
+        // Pre-cure this was 18 rows: renderBox emitted every content line and
+        // the bottom frame was pushed out of the 6-row allocation.
+        $this->assertCount(6, $rows);
+        $this->assertStringStartsWith('┌', $rows[0]);
+        $this->assertStringStartsWith('└', $rows[5], 'the bottom border is the last row inside the budget');
+        foreach ($rows as $row) {
+            $this->assertSame(40, Width::string($row));
+        }
+    }
+
+    public function testTailDropDropsContentRowsOnlyAndKeepsTheFooter(): void
+    {
+        $long = 'alpha bravo charlie delta echo foxtrot golf hotel india juliet kilo lima mike november oscar papa quebec romeo sierra tango';
+        $rows = explode("\n", $this->tallTopBox($long)->withFooter('Saved')->render());
+
+        $this->assertCount(6, $rows);
+        $this->assertStringContainsString('Saved', $rows[4]);
+        $this->assertStringStartsWith('└', $rows[5]);
+    }
+
+    public function testOverlongItemContentAlsoDropsItsTail(): void
+    {
+        $many = Text::new(implode("\n", range('a', 'z')));
+        $drawer = Drawer::new($many)
+            ->setSize(40, 6)
+            ->withPosition(DrawerPosition::Top)
+            ->withSize(6)
+            ->withBorderColor(null);
+        $rows = explode("\n", $drawer->render());
+
+        $this->assertCount(6, $rows);
+    }
+
+    public function testUnknownPositionStringThrowsAtTheConstructor(): void
+    {
+        $this->expectException(\InvalidArgumentException::class);
+        $this->expectExceptionMessage('Unknown drawer position "rigt"');
+
+        new Drawer('Content', 'rigt');
+    }
+
+    public function testUnknownPositionStringThrowsFromWithPosition(): void
+    {
+        // The pre-cure fail-OPEN arm: 'rigt' matched no branch and the box
+        // silently took over the full allocation. The boundary now refuses,
+        // so that takeover is unreachable.
+        $this->expectException(\InvalidArgumentException::class);
+        $this->expectExceptionMessage('Unknown drawer position "rigt"');
+
+        Drawer::new('Content')->withPosition('rigt');
+    }
+
+    public function testLegacyStringPositionIsAcceptedWithDeprecationNotice(): void
+    {
+        // D-147 accept-both: the wire value still resolves — with a notice —
+        // while callers migrate to the enum. Scoped handler per EnumCoerceTest.
+        $notices = [];
+        set_error_handler(static function (int $errno, string $message) use (&$notices): bool {
+            if ($errno !== E_USER_DEPRECATED) {
+                return false;
+            }
+            $notices[] = $message;
+
+            return true;
+        });
+        try {
+            $drawer = Drawer::new('Content')->withPosition(Drawer::POSITION_TOP);
+        } finally {
+            restore_error_handler();
+        }
+
+        $this->assertCount(1, $notices);
+        $this->assertStringContainsString('is deprecated', $notices[0]);
+
+        // 'top' became DrawerPosition::Top: full width, sized height — not
+        // the left default (12x8) and not the old fail-open takeover.
+        [$w, $h] = $drawer->setSize(40, 8)->innerSize();
+        $this->assertSame([40, 3], [$w, $h]);
+    }
+
+    public function testEnumPositionPathCarriesNoDeprecationNotice(): void
+    {
+        $notices = [];
+        set_error_handler(static function (int $errno, string $message) use (&$notices): bool {
+            if ($errno !== E_USER_DEPRECATED) {
+                return false;
+            }
+            $notices[] = $message;
+
+            return true;
+        });
+        try {
+            Drawer::new('Content')->withPosition(DrawerPosition::Left);
+            Drawer::left('Content');
+            Drawer::right('Content');
+            Drawer::top('Content');
+            Drawer::bottom('Content');
+        } finally {
+            restore_error_handler();
+        }
+
+        $this->assertSame([], $notices);
     }
 }

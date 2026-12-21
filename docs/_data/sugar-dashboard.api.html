@@ -1884,8 +1884,8 @@
 <table class="api-table">
 <thead><tr><th>Method</th><th>Summary</th></tr></thead>
 <tbody>
-<tr><td><code>__construct(private readonly \SugarCraft\Charts\Plot\Foundation\Item|string $content, private readonly string $position = self::POSITION_LEFT, private readonly ?int $size = null, private readonly ?string $title = null, private readonly ?Color $borderColor = null, private readonly string $style = &#039;single&#039;, private readonly \SugarCraft\Charts\Plot\Foundation\Item|string|null $footer = null)</code></td><td></td></tr>
-<tr><td><code>static new(\SugarCraft\Charts\Plot\Foundation\Item|string $content, string $position = self::POSITION_LEFT): self</code></td><td>Create a new drawer with default styling.</td></tr>
+<tr><td><code>__construct(private readonly \SugarCraft\Charts\Plot\Foundation\Item|string $content, DrawerPosition|string $position = DrawerPosition::Left, private readonly ?int $size = null, private readonly ?string $title = null, private readonly ?Color $borderColor = null, private readonly string $style = &#039;single&#039;, private readonly \SugarCraft\Charts\Plot\Foundation\Item|string|null $footer = null)</code></td><td></td></tr>
+<tr><td><code>static new(\SugarCraft\Charts\Plot\Foundation\Item|string $content, DrawerPosition|string $position = DrawerPosition::Left): self</code></td><td>Create a new drawer with default styling.</td></tr>
 <tr><td><code>static left(\SugarCraft\Charts\Plot\Foundation\Item|string $content): self</code></td><td>Create a left-positioned drawer.</td></tr>
 <tr><td><code>static right(\SugarCraft\Charts\Plot\Foundation\Item|string $content): self</code></td><td>Create a right-positioned drawer.</td></tr>
 <tr><td><code>static top(\SugarCraft\Charts\Plot\Foundation\Item|string $content): self</code></td><td>Create a top-positioned drawer.</td></tr>
@@ -1894,7 +1894,7 @@
 <tr><td><code>render(): string</code></td><td>Render the drawer as a string.</td></tr>
 <tr><td><code>innerSize(): array</code></td><td>Calculate the natural dimensions of this drawer.</td></tr>
 <tr><td><code>withContent(\SugarCraft\Charts\Plot\Foundation\Item|string $content): self</code></td><td>Set the drawer content.</td></tr>
-<tr><td><code>withPosition(string $position): self</code></td><td>Set the drawer position.</td></tr>
+<tr><td><code>withPosition(DrawerPosition|string $position): self</code></td><td>Set the drawer position (DrawerPosition case; legacy strings accepted with a deprecation notice).</td></tr>
 <tr><td><code>withSize(?int $size): self</code></td><td>Set the drawer size (width for left/right, height for top/bottom).</td></tr>
 <tr><td><code>withTitle(?string $title): self</code></td><td>Set the drawer title.</td></tr>
 <tr><td><code>withBorderColor(?Color $color): self</code></td><td>Set the border color.</td></tr>
@@ -1902,6 +1902,10 @@
 <tr><td><code>withFooter(\SugarCraft\Charts\Plot\Foundation\Item|string|null $footer): self</code></td><td>Set the drawer footer.</td></tr>
 </tbody>
 </table>
+<h4 id="api-sugarcraft-dashboard-components-modal-drawerposition"><code>DrawerPosition</code> <small>enum</small></h4>
+<p>The four edges a Drawer can dock to.</p>
+<p>Cases: <code>Left</code> · <code>Right</code> · <code>Top</code> · <code>Bottom</code></p>
+<p>PHP also provides <code>cases()</code>, <code>from()</code> and <code>tryFrom()</code>.</p>
 <h4 id="api-sugarcraft-dashboard-components-modal-listmodal"><code>ListModal</code> <small>final class</small></h4>
 <p>A modal dialog that displays a list of items.</p>
 <table class="api-table">
