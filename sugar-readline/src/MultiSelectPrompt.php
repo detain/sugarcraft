@@ -111,6 +111,17 @@ final class MultiSelectPrompt implements PromptInterface, SizingInterface
             return $this->withNotice(Lang::t('multiselect.nothing_to_submit'));
         }
         if (!$this->canSubmit()) {
+            // finding 057: the min veto announces on the transient row like
+            // the empty-filter arm above. The over-max arm is unreachable
+            // by keypress (toggleCurrent evicts at the cap), so the message
+            // names min only; a max lowered under existing marks stays the
+            // config-time silent veto it was.
+            if (count($this->marked) < $this->minSelect) {
+                return $this->withNotice(Lang::t('multiselect.notice_min_unmet', [
+                    'count' => count($this->marked),
+                    'min'   => $this->minSelect,
+                ]));
+            }
             return $this;
         }
         $clone = clone $this;

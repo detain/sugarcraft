@@ -8,6 +8,7 @@ use PHPUnit\Framework\TestCase;
 use SugarCraft\Readline\History\InMemoryHistory;
 use SugarCraft\Readline\Key;
 use SugarCraft\Readline\MultiSelectPrompt;
+use SugarCraft\Readline\SelectionPrompt;
 use SugarCraft\Readline\TextareaPrompt;
 use SugarCraft\Readline\TextPrompt;
 
@@ -15,7 +16,9 @@ use SugarCraft\Readline\TextPrompt;
  * Findings 033/084 (S-31): the transient notice row. Every silent refusal
  * in the shipped surfaces announces on a dim line that lives exactly one
  * input beat — the FIFO eviction at the selection cap, Ctrl+R over an
- * empty history store, and the newline a max-lines bound refuses.
+ * empty history store, and the newline a max-lines bound refuses. Finding
+ * 057 adds the two list submit-refusals: the min-unmet Enter on
+ * MultiSelectPrompt and the empty-filter Enter on SelectionPrompt.
  */
 final class NoticeRowTest extends TestCase
 {
@@ -120,5 +123,59 @@ final class NoticeRowTest extends TestCase
 
         $typed = $p->handleChar('b');
         self::assertStringNotContainsString('un-marked apple', $typed->view());
+    }
+
+    public function testMinUnmetEnterAnnouncesOnTheNoticeRow(): void
+    {
+        // finding 057: the min veto is the press-and-nothing-happens beat the
+        // finding-034 notice cured one branch over — pin the announce on a
+        // 2-min MultiSelect.
+        $p = MultiSelectPrompt::new('Picks', ['apple', 'banana', 'cherry'])
+            ->withMinSelections(2)
+            ->handleKey(Key::Enter);
+
+        self::assertFalse($p->isSubmitted(), 'a below-min Enter never submits');
+        self::assertStringContainsString(
+            "\x1b[90mselect at least 2 before submitting (0 selected)\x1b[0m",
+            $p->view(),
+        );
+
+        // Transient law: the next keystroke clears the announce...
+        $next = $p->handleKey(Key::Down);
+        self::assertStringNotContainsString('select at least', $next->view());
+
+        // ...and meeting the min lets Enter through.
+        $done = $next
+            ->handleKey(Key::Space)                        // banana
+            ->handleKey(Key::Down)->handleKey(Key::Space) // cherry
+            ->handleKey(Key::Enter);
+        self::assertTrue($done->isSubmitted());
+        self::assertSame(['banana', 'cherry'], $done->selectedValues());
+    }
+
+    public function testEmptyFilterEnterOnSelectionPromptAnnounces(): void
+    {
+        // finding 057: the README's empty-filter refusal announces on both
+        // list surfaces through the same transient channel.
+        $p = SelectionPrompt::new('Pick', ['apple', 'banana'])
+            ->handleChar('q')                      // filter matches nothing
+            ->handleKey(Key::Enter);
+
+        self::assertFalse($p->isSubmitted(), 'the refusal promise: Enter on no matches never submits');
+        self::assertStringContainsString(
+            "\x1b[90mnothing matches the filter\x1b[0m",
+            $p->view(),
+        );
+
+        // Space is the second Enter on this surface and answers alike.
+        self::assertStringContainsString(
+            'nothing matches the filter',
+            $p->handleKey(Key::Space)->view(),
+        );
+
+        // Backspace restores a match; Enter then submits normally.
+        $restored = $p->handleKey(Key::Backspace)->handleKey(Key::Enter);
+        self::assertTrue($restored->isSubmitted());
+        self::assertSame('apple', $restored->selectedValue());
     }
 }

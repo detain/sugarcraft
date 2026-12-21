@@ -64,8 +64,15 @@ final class SelectionPrompt implements PromptInterface, SizingInterface
 
     public function submit(): self
     {
-        if ($this->submitted || $this->aborted || $this->filtered === []) {
+        if ($this->submitted || $this->aborted) {
             return $this;
+        }
+        if ($this->filtered === []) {
+            // finding 057: the README refuses Enter/Space on both list
+            // surfaces while nothing matches; the refusal now announces here
+            // on the transient row exactly as MultiSelectPrompt's does, so a
+            // refused press is never a dead key.
+            return $this->withNotice(Lang::t('selection.nothing_to_submit'));
         }
         $clone = clone $this;
         $clone->submitted = true;

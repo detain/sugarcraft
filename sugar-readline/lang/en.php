@@ -57,6 +57,7 @@ return [
     'multiselect.hint_max' => '[multi-select] selected: {count} (max {max})',
     'multiselect.hint_min' => '[multi-select] selected: {count} (min {min})',
     'multiselect.hint_min_max' => '[multi-select] selected: {count} (min {min}) (max {max})',
+    'multiselect.notice_min_unmet' => 'select at least {min} before submitting ({count} selected)',
     'multiselect.notice_unmarked' => 'un-marked {item} to respect the limit of {max}',
     'multiselect.nothing_to_submit' => 'nothing matches the filter',
 
@@ -67,6 +68,7 @@ return [
     'selection.matches_one' => ' ({count} match)',
     'selection.matches_other' => ' ({count} matches)',
     'selection.no_matches' => '(no matches)',
+    'selection.nothing_to_submit' => 'nothing matches the filter',
     'selection.page' => 'Page {page}/{of}',
 
     // TextareaPrompt transient notices (S-31).
