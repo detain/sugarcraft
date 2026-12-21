@@ -212,10 +212,14 @@ Guide the cursor with text, not colour alone. Keep a marker glyph
 terminals and screen readers — relying on `withCurrentStyle()`'s colour by
 itself is a WCAG 1.4.1 (use of colour) warning; if you do style-only, add a
 redundant cue. Passing `''` to any glyph knob drops that decoration (control
-bytes are refused loudly, empty is not). `withLineStyle('')` +
-`withCurrentStyle('')` + `lines()` is the full plain-text mode: `lines()` never
-styles and never deltas, so it is the right reader for assistive and
-scripted-output hosts.
+bytes are refused loudly, empty is not). `lines()` never deltas, but it styles
+exactly per configuration: every row leaves `renderItem()` through
+`Model::applyStyle()` whenever its knob is non-empty — `withCurrentStyle()` on
+the cursor item's rows, `withLineStyle()` on every other row — so a styled list
+hands out SGR-wrapped rows, not plain text. The full plain-text mode is three
+steps, not one: `withLineStyle('')` + `withCurrentStyle('')` + `lines()`. With
+both knobs cleared the rows carry no escape byte at all, and `lines()` is the
+right reader for assistive and scripted-output hosts.
 
 To implement the contract yourself:
 
@@ -612,6 +616,24 @@ Unchanged rows cost nothing; a changed row costs its own content plus a fixed
 addressing overhead. A resize, a filter transition, `resetPreviousFrame()`, or a failed
 frame clears the memo and forces the next `view()` to emit a full repaint.
 
+**Placement constraint:** a delta row opens with `CSI <row>;1 H`, so the delta
+addresses the **screen from its top-left origin** — frame row 1 is terminal row
+1, not the first row of the pane the host parked the list in. A host that paints
+anything above the list (a header, a status line, sibling chrome in a stacked
+layout) must not let `view()` emit a delta at that position: read `lines()` and
+write the rows itself, or call `resetPreviousFrame()` before every paint so each
+frame takes the cold full-frame path, which carries no addressing at all and
+flows from wherever the host left the cursor.
+
+**Prose frames are addressed too:** the empty-list, zero-viewport and failed
+frames come from `proseFrame()`, which emits an absolute-positioned CUP+EL
+stream even on a cold model — `resetPreviousFrame()` does not un-address them,
+and the rows it writes feed the same memo `view()` diffs against, so a repeated
+prose frame costs zero bytes while a failed frame drops the memo and forces the
+next repaint full. (A zero-height frame has no row to address and returns plain
+swept text.) A host that cannot interpret CUP+EL must guard with `isEmpty()` and
+paint its own plain empty state rather than forwarding the frame.
+
 Because rows are written whole, styled rows round-trip exactly — wide glyphs
 are never split and SGR bytes never land in the grid as literal glyph cells.
 (The earlier cell-granular design projected rows into sugar-cellbuffer and
@@ -641,8 +663,10 @@ yourself with `\r\n`.
 cursor jumps — so screen readers, braille displays and text-extraction tools
 see no stable reading order in it; only a host that interprets CUP/EL renders
 it whole. To serve an assistive surface (or to capture frames for later
-reading), render with `lines()` — the row data with no delta bookkeeping — or
-call `resetPreviousFrame()` before every paint so each frame is a full rewrite.
+reading), take the two style-clear steps — `withLineStyle('')`, then
+`withCurrentStyle('')` — and render with `lines()`, whose rows then carry no
+delta bookkeeping and no styling at all; the alternative is to call
+`resetPreviousFrame()` before every paint so each frame is a full rewrite.
 There is deliberately no configuration-level "always full frame" mode; those
 two routes are the supported ones. When reading via `lines()`, guard with
 `isEmpty()` or catch the `RuntimeException`: `lines()` is the throwing door,
@@ -663,19 +687,22 @@ port leaves outside):
 - `withPageUnit(PageUnit::items|PageUnit::rows)` — what one page budgets (sugar-treelist-011). The default `items` keeps the upstream semantic above (BC). `rows` budgets `height` **rendered rows** per page using the lib's own row math — the same per-item layout `lines()` paints — so a two-row item costs two rows and PageUp/PageDown land a viewport-full of rows away instead of a viewport-full of items. Phase-5 decision row: flipping the default to `rows` is breaking; the shipped choice is `items` + this knob. Caveat: a `rows`-mode mover lays items out through the same row math `lines()` paints, so on a viewport whose gutters consume every column it can throw `RuntimeException` (`list.no_content_width`) where the `items` movers are total — `view()` still degrades to the swept error frame instead of throwing.
 - `cursorIndex()` — the cursor's **item** index (not a row position: with multi-line items, rows and items differ). `cursorItem()` — the cursor item's `\Stringable`; throws `RuntimeException` on an empty list. `tryCursorItem()` returns `null` instead, matching the `tryItemAt()`/`itemAt()` pair.
 - `length()`, `isEmpty()`, `itemAt(int)`, `tryItemAt(int)`, `find(string|\Stringable)`, `tryFind(string|\Stringable)`, `itemIds()` — read-only item access (indices address the **visible** projection, so they follow the active filter). `find()` returns the `-1` sentinel for absence; `tryFind()` returns `null`, matching the `itemAt()`/`tryItemAt()` pair. `itemIds()` values are **lineage-local**: cloned models inherit the item-ID counter, so two Model forks can mint colliding IDs — treat them as in-model identity only, never as cross-session or persistence keys (sugar-treelist-027).
-- `lines()` — the laid-out frame rows without any delta bookkeeping; throws `RuntimeException` with a localized message (see below) on an empty list, a zero viewport, or gutters whose reservation consumes every viewport column (`list.no_content_width` — narrow panes refuse loudly instead of painting silent blanks). `eachLine()` is a generator-shaped wrapper over the same eager computation — it interleaves nothing; the old name `linesStream()` promised a stream and is a deprecated one-way alias (removal in 2.0.0).
-- `view()` — full frame or row delta as described above. Together with `resetPreviousFrame()` it is one of only two members that mutate in place: `view()` updates the render memo, `resetPreviousFrame()` (void) drops it, which is why the immutability contract is scoped to item/configuration data. Unlike `lines()`, `view()` **never throws**: a `Throwable` raised mid-render drops the memo and the frame becomes the swept exception message (`Model::sweepForFrame` — the marked-frames sanitize plus the CR→LF fold — is the choke, so a failure surfaces as readable text, never as a live escape channel; line breaks the message itself carries stay breaks); pass a `LoggerInterface` as `view()`'s optional parameter to receive the same failure at `warning` level. `lines()` keeps the opposite polarity and throws.
+- `lines()` — the laid-out frame rows without any delta bookkeeping, styled exactly per configuration (clear `withLineStyle('')` + `withCurrentStyle('')` first for plain text); throws `RuntimeException` on an empty list, a zero viewport, or gutters whose reservation consumes every viewport column (`list.no_content_width` — narrow panes refuse loudly instead of painting silent blanks). Only that last refusal is localized: the empty-list and zero-viewport refusals are raw English, because `lines()` is a door into a log or a stack trace, not onto the screen. `eachLine()` is a generator-shaped wrapper over the same eager computation — it interleaves nothing; the old name `linesStream()` promised a stream and is a deprecated one-way alias (removal in 2.0.0).
+- `view()` — full frame or row delta as described above. Together with `resetPreviousFrame()` it is one of only two members that mutate in place: `view()` updates the render memo, `resetPreviousFrame()` (void) drops it, which is why the immutability contract is scoped to item/configuration data. Unlike `lines()`, `view()` raises no refusal of its own — an empty list and a zero viewport each resolve to their own localized prose frame before `lines()` is reached — but it is not throw-free: an `\Error` (so a `\TypeError` too) escaping the frame build is a programmer error, logged as a last resort and **re-thrown** with its trace intact. Any other `Throwable` drops the memo and degrades to a prose frame, and what that frame says turns on one shipped discriminator, the private `Model::PROSE_REFUSAL_CODE` exception code: a refusal this library tagged with it (`list.no_content_width` is the only one today) is this lib's own frame copy and is painted verbatim, while anything else — a host callable's developer-facing text above all — is replaced by the neutral `list.render_failed` sentence and its real message goes to the logger, never to the screen. Either way the prose runs `Model::sweepForFrame` (the marked-frames sanitize plus the CR→LF fold), so a failure surfaces as readable text, never as a live escape channel; line breaks the message itself carries stay breaks. Pass a `LoggerInterface` as `view()`'s optional parameter to receive a degraded failure at `warning` level. `lines()` keeps the opposite polarity and throws.
 
 ## Localisation
 
-The three refusal strings raised by `lines()` — `list.no_items` (which
-`cursorItem()` reuses for its own empty-list refusal),
-`list.zero_viewport`, and `list.no_content_width` (the prefix/suffix
-reservations consumed every viewport column, sugar-treelist-008) — are live
-`Lang::t()` lookups across the 17 shipped
-locales under `lang/` (regional codes ride the file-name match — `zh-tw.php`
-for Traditional Chinese, alongside `zh-cn.php`; an unlisted variant falls
-through the base→`en` chain). Locale selection is the host application's concern; the
+Five strings are live `Lang::t()` lookups across the 17 shipped
+locales under `lang/`: `list.no_items` and `list.zero_viewport` are the
+sentences `view()` paints for those two states — neither is *raised* any more,
+since `lines()` and `cursorItem()` refuse both in raw English — while
+`list.no_content_width` (the prefix/suffix reservations consumed every viewport
+column, sugar-treelist-008) is the one string both raised and painted;
+`list.render_failed` is the neutral sentence a degraded frame carries for a
+foreign failure, and `list.render_truncated` marks a byte-capped item's last
+row. Regional codes ride the file-name match — `zh-tw.php` for Traditional
+Chinese, alongside `zh-cn.php`; an unlisted variant falls through the base→`en`
+chain. Locale selection is the host application's concern; the
 renderer only formats through `SugarCraft\TreeList\Lang`.
 
 ## License
