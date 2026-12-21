@@ -6,14 +6,23 @@ namespace SugarCraft\Focus\Tests;
 
 use InvalidArgumentException;
 use PHPUnit\Framework\TestCase;
+use ReflectionClass;
+use ReflectionMethod;
+use ReflectionProperty;
 use SugarCraft\Focus\FocusKeymap;
 use SugarCraft\Focus\FocusRing;
 
 use function array_fill_keys;
 use function array_keys;
+use function array_map;
 use function chr;
+use function count;
+use function in_array;
 use function json_decode;
 use function json_encode;
+use function ltrim;
+use function sort;
+use function strval;
 
 use const JSON_THROW_ON_ERROR;
 
@@ -594,5 +603,134 @@ final class FocusKeymapTest extends TestCase
 
         self::assertSame(3, $map->totalBindings());
         self::assertSame(2, $map->count());
+    }
+
+    // ─── SF-09 roster gate: every map-returning member is walk-covered ───
+
+    /**
+     * The pinned, alphabetically sorted list of public methods whose declared
+     * return type is the keymap itself (factories included, the nullable
+     * fromJson() shape included — it still mints maps). A mutator added
+     * without joining this list and the walk plan below reddens the roster
+     * assert: the gate has bite (a scratch method was proven red when the
+     * band was authored). Accessors are outside it, and the plan is keyed in
+     * the same sorted order, so a rostered member missing a walk step
+     * reddens the second assert — staleness cuts both ways.
+     */
+    public function testKeymapReturningRosterIsPinnedAndWalkCovered(): void
+    {
+        $roster = [];
+        foreach ((new ReflectionClass(FocusKeymap::class))->getMethods(ReflectionMethod::IS_PUBLIC) as $method) {
+            $type = (string) $method->getReturnType();
+            if (in_array(ltrim($type, '?'), ['self', 'static', FocusKeymap::class], true)) {
+                $roster[] = $method->getName();
+            }
+        }
+        sort($roster);
+
+        $pinned = [
+            'addRegion',
+            'bind',
+            'fromJson',
+            'mergeRegionBindings',
+            'new',
+            'of',
+            'removeRegion',
+            'replace',
+            'restore',
+            'unbind',
+        ];
+        self::assertSame($pinned, $roster, 'a new keymap-returning member must join this roster and the walk plan');
+        self::assertSame($pinned, array_keys(self::keymapWalkPlan()), 'the walk plan must cover exactly the roster');
+
+        $base = FocusKeymap::of('a', 'b', 'c')
+            ->bind('a', 'tab', 'submit')
+            ->bind('b', 'j', 'scrollDown');
+
+        foreach (self::keymapWalkPlan() as $name => $step) {
+            $result = $step($base);
+            self::assertNotNull($result, $name);
+            self::assertBookkeepingConsistent($result, $name);
+        }
+
+        // The identity-no-op arm: bind of the stored action and unbind of an
+        // unbound key return this very map (the class docblock's promise —
+        // hosts may compare with === to learn nothing moved), while a real
+        // rebind mints a new one whose bookkeeping still holds.
+        self::assertSame($base, $base->bind('a', 'tab', 'submit'), 'bind of the stored action is identity');
+        self::assertSame($base, $base->unbind('c', 'never-bound'), 'unbind of an unbound key is identity');
+        $rebound = $base->bind('a', 'tab', 'insertTab');
+        self::assertNotSame($base, $rebound, 'a real rebind is a new map');
+        self::assertBookkeepingConsistent($rebound, 'rebind');
+
+        // The swap() arm: replacing one region's table must leave the other
+        // regions' tables and the registration order byte-identical — the
+        // bookkeeping invariant the private swap() exists to keep.
+        $untouched = ['b' => $base->bindingsFor('b'), 'c' => $base->bindingsFor('c')];
+        $swapped = $base->replace('a', ['ctrl+s' => 'save']);
+        self::assertSame($base->regions(), $swapped->regions(), 'swap() must not disturb regionOrder');
+        self::assertSame($untouched['b'], $swapped->bindingsFor('b'), "replace('a') must not disturb b's table");
+        self::assertSame($untouched['c'], $swapped->bindingsFor('c'), "replace('a') must not disturb c's table");
+    }
+
+    /** @return array<string, callable(FocusKeymap): ?FocusKeymap> one small mutation per roster member */
+    private static function keymapWalkPlan(): array
+    {
+        return [
+            'addRegion' => static fn (FocusKeymap $m): FocusKeymap => $m->addRegion('d'),
+            'bind' => static fn (FocusKeymap $m): FocusKeymap => $m->bind('c', 'enter', 'newline'),
+            'fromJson' => static fn (FocusKeymap $m): ?FocusKeymap => FocusKeymap::fromJson('{"regions":["a","b"],"bindings":{"a":{"k":"v"}}}'),
+            'mergeRegionBindings' => static fn (FocusKeymap $m): FocusKeymap => $m->mergeRegionBindings('b', ['j' => 'scrollUp', 'k' => 'scrollDown']),
+            'new' => static fn (FocusKeymap $m): FocusKeymap => FocusKeymap::new(),
+            'of' => static fn (FocusKeymap $m): FocusKeymap => FocusKeymap::of('x', 'y'),
+            'removeRegion' => static fn (FocusKeymap $m): FocusKeymap => $m->removeRegion('c'),
+            'replace' => static fn (FocusKeymap $m): FocusKeymap => $m->replace('a', ['ctrl+s' => 'save']),
+            'restore' => static fn (FocusKeymap $m): FocusKeymap => FocusKeymap::restore(['regions' => ['a'], 'bindings' => ['a' => ['tab' => 'submit']]]),
+            // Bind first, then unbind: the unbind of a key that is actually
+            // stored takes the real swap() path, where a no-op would return
+            // $this and prove nothing about the bookkeeping.
+            'unbind' => static fn (FocusKeymap $m): FocusKeymap => $m->bind('a', 'enter', 'newline')->unbind('a', 'enter'),
+        ];
+    }
+
+    /**
+     * Read the private regionOrder/bindings and assert they agree with each
+     * other and with the public queries: exactly one table per registered
+     * region, in registration order, no phantom entries, every stored key
+     * non-empty and every stored action a string. This is the white-box half
+     * of the gate: it holds regardless of whether runtime assertions are
+     * enabled (zend.assertions may be -1 under phpunit).
+     */
+    private static function assertBookkeepingConsistent(FocusKeymap $map, string $context = ''): void
+    {
+        $orderRef = new ReflectionProperty(FocusKeymap::class, 'regionOrder');
+        /** @var list<string> $regionOrder */
+        $regionOrder = $orderRef->getValue($map);
+        $bindingsRef = new ReflectionProperty(FocusKeymap::class, 'bindings');
+        /** @var array<string, array<array-key, string>> $bindings */
+        $bindings = $bindingsRef->getValue($map);
+        $tag = $context === '' ? '' : $context . ': ';
+
+        self::assertIsList($regionOrder, $tag . 'regionOrder must be a positional list');
+        // Digit-string region names arrive as int keys through array_keys()
+        // — the same coercion the src docblock documents — so names are
+        // compared as strings, positionally, exactly as the list stores them.
+        self::assertSame(
+            $regionOrder,
+            array_map(strval(...), array_keys($bindings)),
+            $tag . 'bindings must carry exactly one table per region, in registration order',
+        );
+        self::assertSame($regionOrder, $map->regions(), $tag . 'public regions() reads back the stored order');
+        self::assertCount(count($regionOrder), $map, $tag . 'count() agrees with the stored order');
+
+        $total = 0;
+        foreach ($bindings as $table) {
+            foreach ($table as $key => $action) {
+                self::assertNotSame('', strval($key), $tag . 'stored keys are never empty');
+                self::assertIsString($action, $tag . 'stored actions are strings');
+                $total += 1;
+            }
+        }
+        self::assertSame($total, $map->totalBindings(), $tag . 'totalBindings() agrees with the stored tables');
     }
 }
