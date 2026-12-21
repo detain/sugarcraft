@@ -294,4 +294,73 @@ final class HintTest extends TestCase
 
         $this->assertStringContainsString('Test <tag> & "quotes"', $rendered);
     }
+
+    // ═══════════════════════════════════════════════════════════════
+    // Emphasis survives narrowing (sugar-dashboard-129 / STEP-60)
+    // ═══════════════════════════════════════════════════════════════
+
+    public function testEmphasisSurvivesNarrowing(): void
+    {
+        $styles = [
+            'italic' => "\x1b[3m",
+            'bold' => "\x1b[1m",
+            'underline' => "\x1b[4m",
+        ];
+
+        foreach ($styles as $style => $code) {
+            $rendered = Hint::new('This is a longer hint text that should wrap')
+                ->withStyle($style)
+                ->setSize(10, 5)
+                ->render();
+
+            $lines = explode("\n", $rendered);
+            $this->assertGreaterThan(1, count($lines), "style '$style' should have wrapped");
+
+            // The wrap branch used to drop the emphasis entirely; every line of
+            // a narrowed hint must still carry its SGR code.
+            foreach ($lines as $i => $line) {
+                $this->assertStringContainsString($code, $line, "style '$style' lost emphasis on line $i");
+            }
+        }
+    }
+
+    public function testNormalStyleAddsNoEmphasisWhenNarrowed(): void
+    {
+        $rendered = Hint::new('This is a longer hint text that should wrap')
+            ->withStyle('normal')
+            ->setSize(10, 5)
+            ->render();
+
+        $this->assertGreaterThan(1, substr_count($rendered, "\n"));
+        $this->assertStringNotContainsString("\x1b[3m", $rendered);
+        $this->assertStringNotContainsString("\x1b[1m", $rendered);
+        $this->assertStringNotContainsString("\x1b[4m", $rendered);
+    }
+
+    // ═══════════════════════════════════════════════════════════════
+    // Style string validation (sugar-dashboard-129 / STEP-60)
+    // ═══════════════════════════════════════════════════════════════
+
+    public function testInvalidStyleThrowsOnWither(): void
+    {
+        $this->expectException(\InvalidArgumentException::class);
+        $this->expectExceptionMessage('Unknown Hint style "italc"');
+
+        Hint::new('Text')->withStyle('italc');
+    }
+
+    public function testInvalidStyleThrowsOnConstructor(): void
+    {
+        $this->expectException(\InvalidArgumentException::class);
+
+        new Hint('Text', null, 'italc');
+    }
+
+    public function testValidStylesAreAccepted(): void
+    {
+        foreach (['normal', 'italic', 'bold', 'underline'] as $style) {
+            $hint = Hint::new('Text')->withStyle($style);
+            $this->assertStringContainsString('Text', $hint->render());
+        }
+    }
 }

@@ -14,7 +14,7 @@ use SugarCraft\Charts\Plot\Foundation\ColorMode;
  *
  * Features:
  * - Display supplementary text information
- * - Multiple styles (normal, muted, italic, bold)
+ * - Multiple styles (normal, italic, bold, underline)
  * - Customizable color
  * - Optional icon prefix
  * - Wraps long text within allocated width
@@ -23,15 +23,32 @@ use SugarCraft\Charts\Plot\Foundation\ColorMode;
  */
 final class Hint implements \SugarCraft\Charts\Plot\Foundation\SizedItem
 {
+    /**
+     * The style strings render() knows how to emphasise. A constructor argument
+     * outside this set is a typo (sugar-dashboard-129: "italc"), so it is
+     * refused at construction rather than silently rendered as 'normal'.
+     */
+    private const STYLES = ['normal', 'italic', 'bold', 'underline'];
+
     private ?int $width = null;
     private ?int $height = null;
 
+    /**
+     * @throws \InvalidArgumentException when $style is not one of normal, italic, bold or underline
+     */
     public function __construct(
         private readonly string $text,
         private readonly ?Color $color = null,
         private readonly string $style = 'normal',
         private readonly string $icon = '',
-    ) {}
+    ) {
+        if (!in_array($this->style, self::STYLES, true)) {
+            throw new \InvalidArgumentException(sprintf(
+                'Unknown Hint style "%s" (expected normal, italic, bold or underline)',
+                $this->style,
+            ));
+        }
+    }
 
     /**
      * Create a new hint with default styling.
@@ -153,11 +170,6 @@ final class Hint implements \SugarCraft\Charts\Plot\Foundation\SizedItem
             'underline' => Ansi::UNDERLINE,
             default => null,
         };
-        if ($styleCode !== null) {
-            $styledContent = Ansi::sgr($styleCode) . $content . Ansi::reset();
-        } else {
-            $styledContent = $content;
-        }
 
         // Apply color
         $result = '';
@@ -165,13 +177,24 @@ final class Hint implements \SugarCraft\Charts\Plot\Foundation\SizedItem
             $result .= $this->color->toFg(ColorMode::profile());
         }
 
-        // Word wrap if needed
+        // Word wrap if needed, then emphasise every line. A wrapped hint is
+        // composited row by row, so the SGR codes must be re-applied inside
+        // each line rather than once at the head — a single leading code never
+        // reaches the lines below it (the Tooltip STEP-05 lesson). Narrowing
+        // used to drop italic/bold/underline entirely. (sugar-dashboard-129)
         if ($useWidth > 0 && Width::string($content) > $useWidth) {
-            $wrapped = $this->wrapText($content, $useWidth);
-            $result .= implode("\n", $wrapped);
+            $lines = $this->wrapText($content, $useWidth);
         } else {
-            $result .= $styledContent;
+            $lines = [$content];
         }
+        if ($styleCode !== null) {
+            $sgr = Ansi::sgr($styleCode);
+            $lines = array_map(
+                static fn (string $line): string => $sgr . $line . Ansi::reset(),
+                $lines,
+            );
+        }
+        $result .= implode("\n", $lines);
 
         // Reset ANSI
         if ($this->color !== null) {
@@ -273,6 +296,8 @@ final class Hint implements \SugarCraft\Charts\Plot\Foundation\SizedItem
 
     /**
      * Set the hint style.
+     *
+     * @throws \InvalidArgumentException for a style outside normal/italic/bold/underline
      */
     public function withStyle(string $style): self
     {
