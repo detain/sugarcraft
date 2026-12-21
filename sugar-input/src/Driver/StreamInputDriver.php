@@ -45,6 +45,9 @@ final class StreamInputDriver implements InputDriver
     /** Set once readNonBlocking() observes end-of-file on the stream. */
     private bool $eof = false;
 
+    /** Latched once eofDrainedPartial() has drained a partial stranded at EOF. */
+    private bool $drainedPartial = false;
+
     /** Windows only: stdin when it is a console (read as INPUT_RECORDs). */
     private ?\SugarCraft\Core\Util\Tty\WindowsConsoleInput $console = null;
 
@@ -58,6 +61,12 @@ final class StreamInputDriver implements InputDriver
      * The driver needs a non-blocking stream and therefore clears the blocking
      * flag on the CALLER's resource; the previous state is remembered and put
      * back when this driver is destroyed, so the hand-over is not permanent.
+     * A stream whose blocking flag cannot be cleared is refused at
+     * construction (POSIX leg — the Windows leg never switches, see below):
+     * reads on a blocking stream would park the whole poll loop.
+     *
+     * @throws \InvalidArgumentException if $stream is not a resource
+     * @throws \RuntimeException if the stream cannot be made non-blocking
      */
     public function __construct(
         private readonly mixed $stream,
@@ -94,7 +103,18 @@ final class StreamInputDriver implements InputDriver
             return;
         }
 
-        stream_set_blocking($this->stream, false);
+        if (@stream_set_blocking($this->stream, false) === false) {
+            // README "Platforms" promises this throw; a stream that stays
+            // blocking would park the first fread and the loop with it. The
+            // switch failed, so nothing was taken over and nothing may be
+            // restored — the destructor must not claim the caller's flag.
+            $this->restoresBlocking = false;
+
+            throw new \RuntimeException(sprintf(
+                'StreamInputDriver could not make the stream non-blocking (%s); its reads would park the poll loop.',
+                is_array($meta) ? (string) ($meta['uri'] ?? 'unknown stream') : 'unknown stream',
+            ));
+        }
     }
 
     public function __destruct()
@@ -116,11 +136,42 @@ final class StreamInputDriver implements InputDriver
 
     /**
      * True once the stream has reached end-of-file AND every buffered and
-     * remainder event has been handed out.
+     * remainder event has been handed out. A partial sequence stranded in
+     * the decoder at EOF keeps this false until eofDrainedPartial() drains
+     * it — the hatch for a writer that died mid-sequence.
      */
     public function isEof(): bool
     {
         return $this->eof && !$this->hasPending();
+    }
+
+    /**
+     * EOF escape hatch for a partial sequence stranded in the decoder.
+     *
+     * On a live stream a held partial ("\x1b[" with no final byte yet) may
+     * still complete, so it stays pending and isEof() correctly answers
+     * false. Once the stream has reached EOF nothing can arrive to complete
+     * it: the partial is stranded, hasPending() would stay true forever, and
+     * a poll loop following the class contract would spin past the end of
+     * the stream. Call this after read() has answered null at EOF: it drains
+     * the stranded remainder through the decoder's reset() — the decoder
+     * epoch ends with the stream, counters included — and latches the fact.
+     * The bool answers "was a partial stranded here?" and keeps answering
+     * true after the first drain, so the hatch is idempotent. Returns false
+     * while the stream is live: a completable partial is left untouched.
+     */
+    public function eofDrainedPartial(): bool
+    {
+        if (!$this->eof) {
+            return $this->drainedPartial;
+        }
+
+        if ($this->decoder->remainder() !== '') {
+            $this->decoder->reset();
+            $this->drainedPartial = true;
+        }
+
+        return $this->drainedPartial;
     }
 
     /**
@@ -217,10 +268,13 @@ final class StreamInputDriver implements InputDriver
     private function readNonBlocking(): string|false
     {
         // Windows: stream_select() on PHP's non-socket streams is documented
-        // as unreliable there — the honest fallback is to fread the stream
-        // that the constructor already made non-blocking, which returns
-        // immediately with bytes or ''. (Blocking that could not be lifted
-        // was refused loudly at construction, never silently here.)
+        // as unreliable there, so the Windows leg runs without any
+        // non-blocking switch — the constructor returns before attempting
+        // one. A console stdin is read as INPUT_RECORDs; a pipe or file is
+        // read with fstat-sized reads that never park. Lifting blocking,
+        // and loudly refusing at construction a stream whose blocking cannot
+        // be lifted, is the POSIX leg's law — never a silent half-switch
+        // here.
         if (PHP_OS_FAMILY === 'Windows') {
             if ($this->console !== null) {
                 return $this->console->read();

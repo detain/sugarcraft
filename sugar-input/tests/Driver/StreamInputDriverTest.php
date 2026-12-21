@@ -315,6 +315,96 @@ final class StreamInputDriverTest extends TestCase
     }
 
     /**
+     * 008: the README "Platforms" contract — construction throws rather than
+     * accept a stream it could not make non-blocking. The witness is a
+     * userland stream wrapper whose stream_set_option() refuses the switch:
+     * a regular file or socket cannot fail stream_set_blocking() on POSIX,
+     * so only the wrapper seam makes the refusal observable here.
+     */
+    public function testConstructionRefusesStreamThatCannotBeMadeNonBlocking(): void
+    {
+        BlockingRefusalStream::register();
+        $stream = fopen('si-refusal-test://input', 'r');
+        $this->assertIsResource($stream);
+        $this->openStreams[] = $stream;
+        BlockingRefusalStream::$setOptionLog = [];
+
+        try {
+            new StreamInputDriver($stream);
+            $this->fail('construction must refuse a stream that cannot be made non-blocking');
+        } catch (\RuntimeException $e) {
+            $this->assertStringContainsString('could not make the stream non-blocking', $e->getMessage());
+            $this->assertStringContainsString('si-refusal-test://input', $e->getMessage());
+        }
+
+        // Exactly the one non-blocking attempt (option 1, arg 0) — the failed
+        // switch took nothing over, so the destructor must not restore.
+        $this->assertSame([[1, 0]], BlockingRefusalStream::$setOptionLog);
+    }
+
+    /**
+     * 041: a partial stranded at EOF never completes, so isEof() would stay
+     * false forever and a contract-following poll loop spins past the end of
+     * the stream. eofDrainedPartial() drains the stranded remainder and the
+     * stop signal converges; the latch keeps answering true.
+     */
+    public function testEofDrainedPartialReleasesStrandedPartial(): void
+    {
+        [$r, $w] = $this->createPipe();
+        fwrite($w, "\x1b[");
+        fclose($w);
+
+        $driver = new StreamInputDriver($r);
+        $this->assertNull($driver->read());
+        $this->assertNull($driver->read()); // EOF latched, partial still stranded
+
+        $this->assertTrue($driver->hasPending(), 'the stranded remainder holds the stop signal hostage');
+        $this->assertFalse($driver->isEof());
+
+        $this->assertTrue($driver->eofDrainedPartial(), 'a partial WAS stranded and is now drained');
+        $this->assertFalse($driver->hasPending());
+        $this->assertTrue($driver->isEof(), 'the poll loop can finally stop');
+        $this->assertTrue($driver->eofDrainedPartial(), 'the latch is idempotent');
+    }
+
+    /**
+     * 041: on a live stream the hatch must not eat a completable partial —
+     * it answers false and leaves the remainder for its continuation byte.
+     */
+    public function testEofDrainedPartialLeavesLivePartialPending(): void
+    {
+        [$r, $w] = $this->createPipe();
+        fwrite($w, "\x1b[");
+
+        $driver = new StreamInputDriver($r);
+        $this->assertNull($driver->read());
+
+        $this->assertFalse($driver->eofDrainedPartial(), 'no EOF, no drain');
+        $this->assertSame("\x1b[", $driver->escapeDecoder()->remainder());
+
+        fwrite($w, "C");
+        $event = $driver->read();
+        $this->assertInstanceOf(KeyEvent::class, $event);
+        $this->assertSame('ArrowRight', $event->key);
+    }
+
+    /**
+     * 041: a clean EOF (nothing stranded) answers false — the hatch reports
+     * whether it drained something, it is not an EOF flag.
+     */
+    public function testEofDrainedPartialFalseWhenNothingStranded(): void
+    {
+        [$r, $w] = $this->createPipe();
+        fclose($w);
+
+        $driver = new StreamInputDriver($r);
+        $this->assertNull($driver->read());
+        $this->assertTrue($driver->isEof());
+
+        $this->assertFalse($driver->eofDrainedPartial());
+    }
+
+    /**
      * Create a non-blocking pipe pair for testing.
      *
      * @return array{0: resource, 1: resource}
@@ -334,5 +424,55 @@ final class StreamInputDriverTest extends TestCase
         $this->openStreams[] = $pair[1];
 
         return $pair;
+    }
+}
+
+/**
+ * Stream wrapper that refuses the blocking-mode switch — the POSIX witness
+ * for sugar-input-008: stream_set_blocking() returns false only when the
+ * transport's stream_set_option() refuses, which no regular file, pipe or
+ * socket does on this platform. Declared beside its single consumer.
+ */
+final class BlockingRefusalStream
+{
+    /** @var list<array{int,int}> every stream_set_option($option, $arg1) call */
+    public static array $setOptionLog = [];
+
+    /** @var resource|null */
+    public $context;
+
+    private string $data = '';
+
+    public static function register(): void
+    {
+        if (!in_array('si-refusal-test', stream_get_wrappers(), true)) {
+            stream_wrapper_register('si-refusal-test', self::class);
+        }
+    }
+
+    public function stream_open(string $path, string $mode, int $options, ?string &$opened): bool
+    {
+        return true;
+    }
+
+    public function stream_read(int $count): string
+    {
+        return '';
+    }
+
+    public function stream_eof(): bool
+    {
+        return true;
+    }
+
+    public function stream_set_option(int $option, int $arg1, ?int $arg2): bool
+    {
+        self::$setOptionLog[] = [$option, $arg1];
+
+        return false;
+    }
+
+    public function stream_close(): void
+    {
     }
 }
