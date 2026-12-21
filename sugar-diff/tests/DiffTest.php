@@ -486,6 +486,51 @@ final class DiffTest extends TestCase
     }
 
     /**
+     * sugar-diff-019 CRITICAL-1 pin: the memo key must distinguish a null
+     * newPath (rendered as b/<oldPath>) from an empty-string newPath
+     * (rendered as b/). The old string-joined key collapsed them onto one slot
+     * and served a stale header to whichever label came second; the
+     * three-property memo compares each argument with strict ===.
+     */
+    public function testUnifiedMemoDistinguishesNullFromEmptyLabel(): void
+    {
+        $diff = Diff::compute("a\nb\nc\n", "a\nx\nc\n");
+
+        $nullFirst = $diff->unified('f.txt');
+        $emptySecond = $diff->unified('f.txt', '');
+        $this->assertStringStartsWith("--- a/f.txt\n+++ b/f.txt\n", $nullFirst, 'null label renders b/<oldPath>');
+        $this->assertStringStartsWith("--- a/f.txt\n+++ b/\n", $emptySecond, 'empty label re-renders, not the cache');
+        $this->assertNotSame($nullFirst, $emptySecond, 'null and empty labels are byte-distinct renders');
+
+        $rev = Diff::compute("a\nb\nc\n", "a\nx\nc\n");
+        $emptyFirst = $rev->unified('f.txt', '');
+        $nullSecond = $rev->unified('f.txt');
+        $this->assertStringStartsWith("--- a/f.txt\n+++ b/\n", $emptyFirst, 'empty label renders b/ on its own call');
+        $this->assertStringStartsWith("--- a/f.txt\n+++ b/f.txt\n", $nullSecond, 'null after empty re-renders, not stale');
+        $this->assertNotSame($emptyFirst, $nullSecond, 'the reverse order is byte-distinct too');
+    }
+
+    /**
+     * sugar-diff-019 CRITICAL-1 pin (welcome arm): labels are not refused for
+     * control bytes, so the old NUL-joined key let ('x', "y\0z") collide with
+     * ("x\0y", 'z'). The three-property memo stores the two arguments apart, so
+     * neither pair can serve the other's header.
+     */
+    public function testUnifiedMemoDistinguishesNulBearingLabels(): void
+    {
+        $diff = Diff::compute("a\nb\nc\n", "a\nx\nc\n");
+
+        $nulNew = $diff->unified('x', "y\0z");
+        $nulOld = $diff->unified("x\0y", 'z');
+        $this->assertNotSame($nulNew, $nulOld, 'NUL-bearing labels must not collide in the memo key');
+        $this->assertSame(
+            Diff::compute("a\nb\nc\n", "a\nx\nc\n")->unified("x\0y", 'z'),
+            $nulOld,
+            'the second render reflects its own labels, not the cached pair',
+        );
+    }
+
+    /**
      * sugar-diff-019, hunkText() leg: the same memo pattern as lines(), and
      * the existing byte pins (testListInputIsReadAsPreSplitLines above) hold
      * the rendered content — the memo removes repetition, not bytes.

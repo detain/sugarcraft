@@ -82,8 +82,11 @@ final class Diff
     /** @var ?string memoized full patch text for the lazy unified() accessor */
     private ?string $unifiedCache = null;
 
-    /** @var ?string the (oldPath, newPath) pair $unifiedCache was rendered for */
-    private ?string $unifiedCacheKey = null;
+    /** @var ?string the oldPath $unifiedCache was rendered for */
+    private ?string $unifiedCacheOld = null;
+
+    /** @var ?string the newPath $unifiedCache was rendered for (null stays distinct from empty) */
+    private ?string $unifiedCacheNew = null;
 
     /**
      * Diff two sides. A `string` input is counted the way `git diff` counts
@@ -184,11 +187,10 @@ final class Diff
      */
     public function unified(string $oldPath, ?string $newPath = null): string
     {
-        $key = $oldPath . "\0" . ($newPath ?? '');
-
-        if ($this->unifiedCache === null || $this->unifiedCacheKey !== $key) {
+        if ($this->unifiedCache === null || $this->unifiedCacheOld !== $oldPath || $this->unifiedCacheNew !== $newPath) {
             $this->unifiedCache = UnifiedFormat::write($this, $oldPath, $newPath);
-            $this->unifiedCacheKey = $key;
+            $this->unifiedCacheOld = $oldPath;
+            $this->unifiedCacheNew = $newPath;
         }
 
         return $this->unifiedCache;
