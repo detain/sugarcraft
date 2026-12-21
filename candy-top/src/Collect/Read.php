@@ -12,7 +12,10 @@ namespace SugarCraft\Top\Collect;
  * battery is pulled), and some sysfs attributes exist but fail on read
  * (EINVAL from `carrier` on a downed link). btop wraps each of these in
  * try/catch and moves on; here the same tolerance is one null check at the
- * call site. Never throws.
+ * call site. The suppression covers diagnostics, not every fault: an
+ * unreadable, vanished or over-cap entry returns null (an empty list from
+ * {@see entries()}), while a TypeError, a ValueError or a throwing stream
+ * wrapper still surfaces — these helpers throw only on programmer error.
  *
  * WHY the read is capped: these helpers are the choke point for every
  * procfs/sysfs parse, and a pathological node (huge, or one that reports no
@@ -20,7 +23,7 @@ namespace SugarCraft\Top\Collect;
  * sample. file() reads at most one byte past {@see MAX_BYTES} and refuses
  * anything larger with the same null the race folds already produce, so a
  * cap breach is indistinguishable from a vanished entry at the call site
- * and the "Never throws" promise above stands unchanged.
+ * and the null-folding promise above stands unchanged.
  *
  * @internal collectors only — not part of candy-top's public surface.
  */

@@ -276,9 +276,10 @@ final class Help
      * pipes drained to EOF (the kernel closes a dying child's stdio before
      * it becomes waitable — a single-shot proc_get_status right after EOF is
      * the documented race; draining first, reaping second, is the safe
-     * order). Never throws: an unavailable or misbehaving git is answered
-     * like every other refusal in {@see checkoutReference()} — non-zero
-     * exit, caller falls back to the Composer reference.
+     * order). Throws only on programmer error: an unavailable or
+     * misbehaving git is answered like every other refusal in
+     * {@see checkoutReference()} — non-zero exit, caller falls back to
+     * the Composer reference.
      *
      * The environment is an explicit allow-list, not the inherited one, so a
      * stray GIT_DIR/GIT_WORK_TREE/GIT_INDEX_FILE in the launching shell can

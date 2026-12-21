@@ -29,7 +29,8 @@ namespace SugarCraft\Top\Collect;
  * qemu, given the cmdline) still tags the process. parse() itself stays
  * containers-only.
  *
- * Pure functions; never throws.
+ * Pure functions over already-read text: they return null when no line
+ * matches, and throw only on programmer error.
  */
 final class Cgroup
 {

@@ -186,8 +186,9 @@ final class GpuFeed implements Source
 
     /**
      * Source view: a non-waiting request on behalf of `source` (the
-     * feed is its own next source). Never blocks, never throws for a
-     * pending sample.
+     * feed is its own next source). Never blocks; a pending or failed
+     * sample answers from the previous snapshot (a failure marked
+     * unmeasured), and a throw here is programmer error only.
      *
      * @return array{0: GpuSnapshot, 1: self}
      */

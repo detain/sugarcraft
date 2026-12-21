@@ -41,7 +41,9 @@ namespace SugarCraft\Top\Collect;
  * comma (libvirt doubles commas in guest names). The last occurrence of an
  * option wins, as in QEMU.
  *
- * Pure functions except vcpuThreads(); never throws.
+ * Pure functions except vcpuThreads(); they fold absent, unreadable or
+ * unparseable input to null, false or the unmeasured sentinel, and throw
+ * only on programmer error.
  */
 final class Vm
 {

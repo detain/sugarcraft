@@ -41,7 +41,8 @@ use SugarCraft\Core\Concerns\Mutable;
  * platform but only Linux fills it; no cgroup or socket read is tried.
  *
  * Pure except for the reads inside collect(), which only ever runs in a
- * Cmd. Never throws.
+ * Cmd; those reads return null (or false) on unreadable or vanished
+ * entries and throw only on programmer error.
  */
 final class Containers implements ContainerCollector
 {

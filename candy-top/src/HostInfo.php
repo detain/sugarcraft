@@ -108,7 +108,11 @@ final class HostInfo
         return false;
     }
 
-    /** Read the live host (or a fixture tree via `$paths`). Never throws. */
+    /**
+     * Read the live host (or a fixture tree via `$paths`). Unreadable or
+     * vanished entries fold to their defaults; throws only on programmer
+     * error.
+     */
     public static function detect(?Paths $paths = null): self
     {
         $paths ??= Paths::system();

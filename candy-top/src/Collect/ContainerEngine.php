@@ -43,7 +43,8 @@ namespace SugarCraft\Top\Collect;
  * sysctl, read with the other host facts ({@see FreeBsd\HostDetect}).
  *
  * Called once at startup ({@see \SugarCraft\Top\HostInfo::detect()});
- * never throws.
+ * unreadable or vanished entries fold to the '' not-in-a-container answer,
+ * and a throw here is programmer error only.
  */
 final class ContainerEngine
 {

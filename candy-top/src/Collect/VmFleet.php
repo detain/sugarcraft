@@ -41,7 +41,8 @@ use SugarCraft\Core\Concerns\Mutable;
  * per guest per sample; the XML and command lines are read once.
  *
  * Immutable: the returned collector carries the counters, the parsed XML
- * and the per-scope facts to the next sample. Never throws.
+ * and the per-scope facts to the next sample. Returns null (or false) on
+ * unreadable or vanished entries; throws only on programmer error.
  */
 final class VmFleet
 {

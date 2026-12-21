@@ -59,7 +59,7 @@
 <tr><td><code>withVmHost(bool $vmHost): self</code></td><td>Copy saying whether this host runs libvirt/KVM guests — the cpu title then offers the VM dashboard&#039;s <code>vms</code> button (<code>--fake</code> sets it for its fake fleet).</td></tr>
 <tr><td><code>withBmcHost(bool $bmcHost): self</code></td><td>Copy saying whether this host has a BMC device node — the cpu title then offers the ipmi box&#039;s <code>IPMI</code> button (<code>--fake</code> sets it for its fake BMC).</td></tr>
 <tr><td><code>static bmcPresent(string $root = &#039;&#039;): bool</code></td><td>Whether an IPMI device node exists under <code>$root</code> (&#039;&#039; = the real /dev) — the in-band BMC interface ipmitool opens. Existence only: a node this user cannot open still shows the button, and the box then says why (\SugarCraft\Top\Collect\Ipmi\IpmiState::NoAccess).</td></tr>
-<tr><td><code>static detect(?Paths $paths = null): self</code></td><td>Read the live host (or a fixture tree via <code>$paths</code>). Never throws.</td></tr>
+<tr><td><code>static detect(?Paths $paths = null): self</code></td><td>Read the live host (or a fixture tree via <code>$paths</code>). Unreadable or vanished entries fold to their defaults; throws only on programmer error.</td></tr>
 <tr><td><code>static hasSensors(Paths $paths): bool</code></td><td>btop get_sensors&#039; <code>got_sensors</code>: at least one temperature sensor was found — an hwmon chip with a <code>temp*_input</code> (directly or under <code>device/</code>), the coretemp platform hwmon, or a thermal zone with a <code>temp</code> file. An empty or fan-only /sys/class/hwmon is NOT a sensor. The discovery is Temp&#039;s own port of get_sensors, so the layout&#039;s temp columns and the cpu box&#039;s readings can never disagree.</td></tr>
 <tr><td><code>static trimName(string $name): string</code></td><td>btop trim_name: reduce a /proc/cpuinfo &quot;model name&quot; to its model — Xeon / Core 2 Duo / Intel names keep the token after &quot;CPU&quot;, Ryzen keeps &quot;Ryzen&quot; plus two tokens, anything else drops the vendor boilerplate and everything from &quot;@&quot; on.</td></tr>
 </tbody>
@@ -2314,7 +2314,7 @@
 <tr><td><code>rounds(): int</code></td><td>Rounds started so far.</td></tr>
 <tr><td><code>lastError(): ?\Throwable</code></td><td>The error the latest round failed with (a collector bug: the collectors are total), null after a successful round. The failed round itself reads as unmeasured devices, never as a rejection.</td></tr>
 <tr><td><code>busy(): bool</code></td><td>Whether a sample is in flight (an nvidia-smi child is running).</td></tr>
-<tr><td><code>sample(): array</code></td><td>Source view: a non-waiting request on behalf of <code>source</code> (the feed is its own next source). Never blocks, never throws for a pending sample.</td></tr>
+<tr><td><code>sample(): array</code></td><td>Source view: a non-waiting request on behalf of <code>source</code> (the feed is its own next source). Never blocks; a pending or failed sample answers from the previous snapshot (a failure marked unmeasured), and a throw here is programmer error only.</td></tr>
 </tbody>
 </table>
 <h4 id="api-sugarcraft-top-panel-gpu-gpufunctions"><code>GpuFunctions</code> <small>final class</small></h4>
