@@ -68,11 +68,20 @@ final class Expect
 
     /**
      * Streams with an expectAsync() read listener armed, keyed by resource
-     * id. A loop keeps one read listener per stream, and a settling call
-     * removes the stream's listener outright, so a second pending call on the
-     * same stream would be starved; it is refused instead.
+     * id and valued by the stream itself as a liveness probe. A loop keeps
+     * one read listener per stream, and a settling call removes the
+     * stream's listener outright, so a second pending call on the same LIVE
+     * stream would be starved; it is refused instead.
      *
-     * @var array<int, true>
+     * Resource ids may recycle after a stream is closed, and a dropped
+     * call — never cancelled, never settled — cannot clear its own entry,
+     * so on a collision the stored stream decides: closed (dead) means the
+     * entry is stale and is evicted, live means a genuinely pending
+     * sibling and the call is refused. Same law as {@see PtyLimiter}'s
+     * in-flight map (PtyLimiter.php:74-80): ids recycle after release, so
+     * the sweep of dead entries runs before every insert.
+     *
+     * @var array<int, resource>
      */
     private static array $asyncReaders = [];
 
@@ -619,9 +628,11 @@ final class Expect
      * stream is switched to non-blocking while the promise is pending and
      * put back when it settles. One pending expectAsync() per master: a loop
      * keeps one read listener per stream, so a second call that has to read
-     * while another is pending on the same stream throws instead of being
-     * starved. A call the carried buffer already satisfies reads nothing and
-     * is always allowed.
+     * while another is LIVE-pending on the same stream throws instead of
+     * being starved. A pending call whose stream was closed out from under
+     * it is not live: its stale entry is evicted, so a later call landing
+     * on the recycled id proceeds. A call the carried buffer already
+     * satisfies reads nothing and is always allowed.
      *
      * This instance is immutable and the promise yields text only, so the
      * bytes read past the match are not carried into a successor; a session
@@ -708,10 +719,17 @@ final class Expect
         }
 
         $streamId = \get_resource_id($stream);
-        if (isset(self::$asyncReaders[$streamId])) {
-            throw new \RuntimeException(
-                'Expect::expectAsync: another expectAsync() is still pending on this master; settle or cancel it first',
-            );
+        $armed = self::$asyncReaders[$streamId] ?? null;
+        if ($armed !== null) {
+            if (\is_resource($armed)) {
+                throw new \RuntimeException(
+                    'Expect::expectAsync: another expectAsync() is still pending on this master; settle or cancel it first',
+                );
+            }
+            // The stored stream was closed out from under a call that was
+            // dropped without cancelling: the entry is dead, so this call
+            // evicts it and takes the slot instead of refusing forever.
+            unset(self::$asyncReaders[$streamId]);
         }
 
         $restoreBlocking = (bool) (\stream_get_meta_data($stream)['blocked'] ?? true);
@@ -827,7 +845,7 @@ final class Expect
         // whatever was armed is taken down here or the reader flag would
         // refuse every later call on this master.
         try {
-            self::$asyncReaders[$streamId] = true;
+            self::$asyncReaders[$streamId] = $stream;
             $loop->addReadStream($stream, static function () use ($pull): void {
                 $pull();
             });

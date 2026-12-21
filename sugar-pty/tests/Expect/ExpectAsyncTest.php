@@ -199,6 +199,46 @@ final class ExpectAsyncTest extends TestCase
         $this->assertSame('BBB', $value);
     }
 
+    public function testAStaleClosedEntryOnARecycledIdIsEvictedNotRefusedForever(): void
+    {
+        // sp-S05 pin: a dropped expectAsync() — never cancelled, never
+        // settled — leaves its asyncReaders entry behind, and closing the
+        // stream out from under it must not turn that entry into a
+        // permanent refusal for the next call landing on the recycled id.
+        // This PHP build stopped recycling resource ids on its own, so the
+        // test relocates the stale entry onto the new stream's id by
+        // reflection: the exact collision a recycled id produces.
+        [$masterA] = $this->socketMaster();
+        $loopA = new StreamSelectLoop();
+
+        // Arm a pending call and DROP it: no cancel, and loopA never runs.
+        Expect::on($masterA, loop: $loopA)->expectAsync('NEVER', 30.0);
+        $streamA = $masterA->stream();
+        $idA = \get_resource_id($streamA);
+        $map = new \ReflectionProperty(Expect::class, 'asyncReaders');
+        $this->assertArrayHasKey($idA, $map->getValue(), 'the armed call must hold its entry');
+
+        // Force-close the stream out from under the pending call.
+        \fclose($streamA);
+
+        // A fresh master, and the dead entry relocated onto its id.
+        [$masterB, $peerB] = $this->socketMaster();
+        $idB = \get_resource_id($masterB->stream());
+        $entries = $map->getValue();
+        $entries[$idB] = $entries[$idA];
+        unset($entries[$idA]);
+        $map->setValue(null, $entries);
+
+        $loopB = new StreamSelectLoop();
+        $loopB->addTimer(0.02, static fn () => \fwrite($peerB, 'go PROMPT'));
+        [$value, $error] = $this->settle($loopB, Expect::on($masterB, loop: $loopB)->expectAsync('PROMPT', 2.0));
+
+        $this->assertNull($error, 'a call landing on a stale closed entry must proceed, not refuse forever');
+        $this->assertSame('PROMPT', $value);
+        // No leak: the settling call's disarm cleared the slot it armed.
+        $this->assertArrayNotHasKey($idB, $map->getValue(), 'a settled call must clear its asyncReaders entry');
+    }
+
     public function testALoopThatRefusesTheStreamLeavesTheMasterFreeAndBlocking(): void
     {
         [$master, $peer] = $this->socketMaster();
