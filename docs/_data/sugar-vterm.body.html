@@ -165,7 +165,7 @@ $vt = Terminal::new(cols: 80, rows: 24, theme: Theme::tokyoNight());</code></pre
 <tr><td>Facade</td><td><code>Terminal\Terminal</code></td><td>Owns a parser and a screen handler. <code>feed()</code> drives bytes in</td></tr>
 <tr><td>Parser</td><td><code>SugarCraft\AnsiParser\Parser\Parser</code></td><td>VT500 state machine, owned by sugar-ansi-parser and consumed here</td></tr>
 <tr><td>Handlers</td><td><code>Handler\ScreenHandler</code>, <code>CursorHandler</code>, <code>EraseHandler</code>, <code>ScrollHandler</code>, <code>SgrHandler</code>, <code>ModeHandler</code>, <code>TabHandler</code>, <code>OscHandler</code></td><td>Each family of sequences updates one part of the state</td></tr>
-<tr><td>Parser bridge</td><td><code>Parser\CsiHandlerImpl</code>, <code>Parser\OscHandlerImpl</code></td><td>Implement the sugar-ansi-parser <code>GridAwareCsiHandler</code> and <code>OscHandler</code> interfaces for this emulator</td></tr>
+<tr><td>Parser bridge</td><td><code>Parser\CsiHandlerImpl</code>, <code>Parser\PenForwardingOscHandler</code></td><td>Implement the sugar-ansi-parser <code>GridAwareCsiHandler</code> and <code>OscHandler</code> interfaces for this emulator</td></tr>
 <tr><td>State</td><td><code>Buffer</code>, <code>Cursor</code>, <code>Mode</code>, <code>Scrollback</code></td><td>The grid, the cursor, the mode flags and the scrolled-off rows</td></tr>
 <tr><td>Snapshot</td><td><code>Terminal</code> (root), <code>Snapshot</code></td><td>The lightweight emulator and its frozen frames, used by candy-vcr</td></tr>
 </table>

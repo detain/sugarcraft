@@ -129,7 +129,7 @@ echoing that output anywhere.
 | Facade | `Terminal\Terminal` | Owns a Parser + ScreenHandler; `feed()` drives bytes in |
 | Parser | `SugarCraft\AnsiParser\Parser\Parser` | VT500 state machine — owned by **sugar-ansi-parser**, consumed via both facades |
 | Handler | `SugarCraft\AnsiParser\Parser\CsiHandler` | CSI sequence handler contract (owned by sugar-ansi-parser) — vterm's `Parser\CsiHandlerImpl` implements it |
-| Handler | `SugarCraft\AnsiParser\Parser\OscHandler` | OSC sequence handler contract (owned by sugar-ansi-parser) — vterm's `Parser\OscHandlerImpl` implements it |
+| Handler | `SugarCraft\AnsiParser\Parser\OscHandler` | OSC sequence handler contract (owned by sugar-ansi-parser) — vterm's `Parser\PenForwardingOscHandler` implements it |
 | Handler | `Handler\ScreenHandler` | Dispatches parser actions to Buffer / Cursor / Sgr / Mode |
 | Screen | `Screen\Screen` | Immutable snapshot — grid copy + cloned ring, so later scrolling never retro-mutates a captured screen |
 | Buffer | `Buffer\Buffer` | Cell grid — `rows × cols` of styled grapheme cells |
@@ -202,7 +202,7 @@ The root `Terminal` *mutates in place* — `feed()` writes into the terminal's
 own grid and returns `$this` purely for chaining (it is not an immutable
 fluent builder). Frames are frozen explicitly: `snapshot()` deep-copies the
 grid, so a captured `Snapshot` never retro-mutates as later feeds land. The
-root path uses the `HandlerAdapter` + `CsiHandlerImpl` + `OscHandlerImpl`
+root path uses the `HandlerAdapter` + `CsiHandlerImpl` + `PenForwardingOscHandler`
 triple internally. The full `Terminal\Terminal` also mutates in place
 (`feed(): void`) — it's optimised for byte-stream ingest rather than
 per-frame snapshots.
@@ -217,7 +217,7 @@ whose positional signatures differ from the named-arg idiom):
   TypeErrors on `?Buffer`; collaborators after `rows` must name their
   types, or use the factory.
 - The root facade forwards to `__construct(cols, rows, Buffer, Cursor, Parser,
-  CsiHandlerImpl, OscHandlerImpl, ?Theme)` — five required injected
+  CsiHandlerImpl, PenForwardingOscHandler, ?Theme)` — five required injected
   collaborators — so the full-path idiom `new(80, 24, 5000)` TypeErrors on
   `?Theme` here. `Terminal::new(80, 24, $theme)` or named `theme:` is the
   supported shape.
@@ -345,7 +345,7 @@ handler layer that the parser drives.
 | `AnsiParser\Parser\OscHandler` | sugar-ansi-parser | OSC dispatch contract — `title`, `hyperlink`. |
 | `AnsiParser\Parser\HandlerAdapter` | sugar-ansi-parser | Glue that wires `CsiHandler` + `OscHandler` into a single `Handler` for the parser. |
 | `Parser\CsiHandlerImpl` | sugar-vterm | Default CSI handler used by the root `Terminal` renderer path. |
-| `Parser\OscHandlerImpl` | sugar-vterm | Default OSC handler — tracks last window title. |
+| `Parser\PenForwardingOscHandler` | sugar-vterm | Default OSC handler — records the window title and forwards OSC 8 links to the `CsiHandlerImpl` pen; the old name `Parser\OscHandlerImpl` survives as a deprecated `class_alias` shim. |
 | `Parser\DebugHandler` | sugar-vterm | Local debug sink that dumps every parsed action. |
 | `Parser\RendererHandler` | sugar-vterm | Screen-writing handler for the renderer path. |
 
@@ -543,7 +543,7 @@ cursor + SGR with a full restore.
 
 ## OSC coverage
 
-The default `OscHandlerImpl` (renderer path) implements:
+The default `PenForwardingOscHandler` (renderer path) implements:
 
 | Sequence | Method | Behaviour |
 |----------|--------|----------|
