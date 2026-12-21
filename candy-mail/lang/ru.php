@@ -89,7 +89,7 @@ return [
     // CM-11 Mailgun transport + CM-33 compose TUI
     'mailgun.send_cancelled' => 'Отправка через Mailgun отменена до начала',
     'mailgun.curl_missing' => 'Для транспорта Mailgun требуется ext-curl (транспорту SMTP для обычного SMTP расширения не нужны; для TLS требуется ext-openssl)',
-    'mailgun.no_api_key' => 'У транспорта Mailgun нет ключа API: передайте его конструктору или задайте MAILGUN_API_KEY',
+    'mailgun.no_api_key' => 'У транспорта Mailgun нет ключа API: передайте его конструктору или задайте CANDY_MAIL_MAILGUN_API_KEY (CLI) / MAILGUN_API_KEY (конструктор библиотеки)',
     'mailgun.no_domain' => 'У транспорта Mailgun нет домена отправки: передайте его конструктору',
     'mailgun.invalid_api_key' => 'Ключ API Mailgun имеет форму, которая не может находиться в заголовке Authorization: он должен состоять из печатаемых символов ASCII без пробелов и управляющих символов.',
     'mailgun.invalid_domain' => 'Домен Mailgun {domain} не является допустимым именем хоста (только буквы, цифры, точки и дефисы)',

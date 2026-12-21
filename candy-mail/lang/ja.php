@@ -89,7 +89,7 @@ return [
     // CM-11 Mailgun transport + CM-33 compose TUI
     'mailgun.send_cancelled' => 'Mailgun の送信は開始前にキャンセルされました',
     'mailgun.curl_missing' => 'Mailgun トランスポートには ext-curl が必要です (通常の SMTP なら SMTP トランスポートに拡張は不要、TLS には ext-openssl が必要です)',
-    'mailgun.no_api_key' => 'Mailgun トランスポートに API キーがありません: コンストラクタに渡すか MAILGUN_API_KEY を設定してください',
+    'mailgun.no_api_key' => 'Mailgun トランスポートに API キーがありません: コンストラクタに渡すか CANDY_MAIL_MAILGUN_API_KEY (CLI) / MAILGUN_API_KEY (ライブラリのコンストラクタ) を設定してください',
     'mailgun.no_domain' => 'Mailgun トランスポートに送信ドメインがありません: コンストラクタに渡してください',
     'mailgun.invalid_api_key' => 'Mailgun の API キーの形式は Authorization ヘッダーに載せられません: 空白や制御文字を含まない印字可能な ASCII である必要があります。',
     'mailgun.invalid_domain' => 'Mailgun のドメイン {domain} は有効なホスト名ではありません (英字、数字、ドット、ハイフンのみ)',

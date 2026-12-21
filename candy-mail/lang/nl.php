@@ -89,7 +89,7 @@ return [
     // CM-11 Mailgun transport + CM-33 compose TUI
     'mailgun.send_cancelled' => 'Mailgun-verzending geannuleerd voordat deze begon',
     'mailgun.curl_missing' => 'ext-curl is vereist voor het Mailgun-transport (het SMTP-transport heeft voor gewone SMTP geen extensies nodig; ext-openssl is vereist voor TLS)',
-    'mailgun.no_api_key' => 'Het Mailgun-transport heeft geen API-sleutel: geef er een mee aan de constructor of stel MAILGUN_API_KEY in',
+    'mailgun.no_api_key' => 'Het Mailgun-transport heeft geen API-sleutel: geef er een mee aan de constructor of stel CANDY_MAIL_MAILGUN_API_KEY (CLI) / MAILGUN_API_KEY (constructor van de bibliotheek) in',
     'mailgun.no_domain' => 'Het Mailgun-transport heeft geen verzenddomein: geef er een mee aan de constructor',
     'mailgun.invalid_api_key' => 'De Mailgun-API-sleutel heeft een vorm die niet in een Authorization-header past: hij moet afdrukbaar ASCII zijn zonder spaties of controletekens.',
     'mailgun.invalid_domain' => 'Het Mailgun-domein {domain} is geen geldige hostnaam (alleen letters, cijfers, punten en koppeltekens)',

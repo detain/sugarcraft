@@ -89,7 +89,7 @@ return [
     // CM-11 Mailgun transport + CM-33 compose TUI
     'mailgun.send_cancelled' => 'أُلغي إرسال Mailgun قبل أن يبدأ',
     'mailgun.curl_missing' => 'يلزم ext-curl لنقل Mailgun (لا يحتاج نقل SMTP إلى أي امتدادات لـ SMTP العادي؛ ويلزم ext-openssl لـ TLS)',
-    'mailgun.no_api_key' => 'ليس لدى نقل Mailgun مفتاح API: مرّر واحدًا إلى الباني أو اضبط MAILGUN_API_KEY',
+    'mailgun.no_api_key' => 'ليس لدى نقل Mailgun مفتاح API: مرّر واحدًا إلى الباني أو اضبط CANDY_MAIL_MAILGUN_API_KEY (CLI) / MAILGUN_API_KEY (مُنشئ المكتبة)',
     'mailgun.no_domain' => 'ليس لدى نقل Mailgun نطاق إرسال: مرّر واحدًا إلى الباني',
     'mailgun.invalid_api_key' => 'شكل مفتاح Mailgun API لا يصلح لوضعه في ترويسة Authorization: يجب أن يكون ASCII قابلًا للطباعة بلا مسافات أو محارف تحكم.',
     'mailgun.invalid_domain' => 'نطاق Mailgun ‏{domain} ليس اسم مضيف صالحًا (أحرف وأرقام ونقاط وشرطات فقط)',

@@ -96,7 +96,7 @@ return [
     // CM-11 Mailgun transport + CM-33 compose TUI
     'mailgun.send_cancelled' => 'Mailgun send canceled before it started',
     'mailgun.curl_missing' => 'ext-curl is required for the Mailgun transport (SMTP transport needs no extensions for plain SMTP; ext-openssl is required for TLS)',
-    'mailgun.no_api_key' => 'Mailgun transport has no API key: pass one to the constructor or set MAILGUN_API_KEY',
+    'mailgun.no_api_key' => 'Mailgun transport has no API key: pass one to the constructor or set CANDY_MAIL_MAILGUN_API_KEY (CLI) / MAILGUN_API_KEY (library ctor)',
     'mailgun.no_domain' => 'Mailgun transport has no sending domain: pass one to the constructor',
     'mailgun.invalid_api_key' => 'The Mailgun API key has a shape that cannot ride an Authorization header: it must be printable ASCII with no spaces or control characters.',
     'mailgun.invalid_domain' => 'The Mailgun domain {domain} is not a valid hostname (letters, digits, dots, and hyphens only)',

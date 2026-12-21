@@ -91,7 +91,7 @@ return [
     // CM-11 Mailgun transport + CM-33 compose TUI
     'mailgun.send_cancelled' => 'Mailgun 傳送在開始前已取消',
     'mailgun.curl_missing' => 'Mailgun 傳輸需要 ext-curl（一般 SMTP 不需要任何擴充，TLS 需要 ext-openssl）',
-    'mailgun.no_api_key' => 'Mailgun 傳輸沒有 API 金鑰：請傳給建構函式或設定 MAILGUN_API_KEY',
+    'mailgun.no_api_key' => 'Mailgun 傳輸沒有 API 金鑰：請傳給建構函式或設定 CANDY_MAIL_MAILGUN_API_KEY (CLI) / MAILGUN_API_KEY (函式庫建構函式)',
     'mailgun.no_domain' => 'Mailgun 傳輸沒有傳送網域：請傳給建構函式',
     'mailgun.invalid_api_key' => 'Mailgun API 金鑰的格式無法放入 Authorization 標頭：必須是不含空白或控制字元的可列印 ASCII。',
     'mailgun.invalid_domain' => 'Mailgun 網域 {domain} 不是有效的主機名稱（僅限字母、數字、點和連字號）',

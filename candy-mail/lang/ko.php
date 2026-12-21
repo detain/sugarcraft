@@ -89,7 +89,7 @@ return [
     // CM-11 Mailgun transport + CM-33 compose TUI
     'mailgun.send_cancelled' => 'Mailgun 전송이 시작되기 전에 취소되었습니다',
     'mailgun.curl_missing' => 'Mailgun 전송에는 ext-curl이 필요합니다 (일반 SMTP는 SMTP 전송에 확장이 필요 없으며, TLS에는 ext-openssl이 필요합니다)',
-    'mailgun.no_api_key' => 'Mailgun 전송에 API 키가 없습니다: 생성자에 전달하거나 MAILGUN_API_KEY를 설정하세요',
+    'mailgun.no_api_key' => 'Mailgun 전송에 API 키가 없습니다: 생성자에 전달하거나 CANDY_MAIL_MAILGUN_API_KEY (CLI) / MAILGUN_API_KEY (라이브러리 생성자)를 설정하세요',
     'mailgun.no_domain' => 'Mailgun 전송에 발신 도메인이 없습니다: 생성자에 전달하세요',
     'mailgun.invalid_api_key' => 'Mailgun API 키의 형식은 Authorization 헤더에 실을 수 없습니다: 공백이나 제어 문자가 없는 출력 가능한 ASCII여야 합니다.',
     'mailgun.invalid_domain' => 'Mailgun 도메인 {domain}은(는) 올바른 호스트 이름이 아닙니다 (영문자, 숫자, 점, 하이픈만 허용)',

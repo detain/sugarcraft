@@ -89,7 +89,7 @@ return [
     // CM-11 Mailgun transport + CM-33 compose TUI
     'mailgun.send_cancelled' => 'Mailgun gönderimi başlamadan iptal edildi',
     'mailgun.curl_missing' => 'Mailgun taşıyıcısı için ext-curl gerekir (SMTP taşıyıcısı düz SMTP için uzantı gerektirmez; TLS için ext-openssl gerekir)',
-    'mailgun.no_api_key' => 'Mailgun taşıyıcısında API anahtarı yok: yapıcıya bir tane verin veya MAILGUN_API_KEY ayarlayın',
+    'mailgun.no_api_key' => 'Mailgun taşıyıcısında API anahtarı yok: yapıcıya bir tane verin veya CANDY_MAIL_MAILGUN_API_KEY (CLI) / MAILGUN_API_KEY (kitaplık yapıcısı) ayarlayın',
     'mailgun.no_domain' => 'Mailgun taşıyıcısında gönderim alan adı yok: yapıcıya bir tane verin',
     'mailgun.invalid_api_key' => 'Mailgun API anahtarının biçimi bir Authorization başlığına sığmıyor: boşluk veya denetim karakteri içermeyen yazdırılabilir ASCII olmalıdır.',
     'mailgun.invalid_domain' => 'Mailgun alan adı {domain} geçerli bir ana makine adı değil (yalnızca harf, rakam, nokta ve tire)',
