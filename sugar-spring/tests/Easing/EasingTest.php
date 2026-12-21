@@ -508,4 +508,160 @@ final class EasingTest extends TestCase
             $this->assertStringContainsString('t must be finite', $error->getMessage());
         }
     }
+
+    // ─── easeClamped() (SP-10, finding 017) ───────────────────────────────
+
+    /**
+     * The seam's two-sided clamp, pinned at both ends of the domain and in
+     * the middle for the curves whose behaviour differs on each side:
+     * `ease=%s` is what the unclamped sampler answers, `clamped=%s` what
+     * easeClamped() must answer. In-clamp legs (out-of-domain t) and
+     * out-clamp legs (in-domain t on an overshooting curve) are both here, so
+     * either half of the dance going missing reddens named rows.
+     *
+     * @dataProvider easeClampedPinProvider
+     */
+    public function testEaseClampedPinsBothSidesOfTheDance(
+        Easing $case,
+        float $t,
+        float $unclamped,
+        float $clamped,
+    ): void {
+        $this->assertSame($unclamped, $case->ease($t), "{$case->name} ease() leg moved");
+        $this->assertSame(
+            $clamped,
+            $case->easeClamped($t),
+            sprintf('%s at t=%s must clamp as documented', $case->name, var_export($t, true)),
+        );
+        $this->assertGreaterThanOrEqual(0.0, $case->easeClamped($t));
+        $this->assertLessThanOrEqual(1.0, $case->easeClamped($t));
+    }
+
+    /** @return array<string, array{Easing, float, float, float}> */
+    public static function easeClampedPinProvider(): array
+    {
+        //     leg                        case            t      ease()               easeClamped()
+        return [
+            'CubicIn below domain'    => [Easing::CubicIn,    -0.5, -0.125,                    0.0],
+            'CubicIn at zero'         => [Easing::CubicIn,     0.0,  0.0,                     0.0],
+            'CubicIn midpoint'        => [Easing::CubicIn,     0.5,  0.125,                   0.125],
+            'CubicIn at one'          => [Easing::CubicIn,     1.0,  1.0,                     1.0],
+            'CubicIn above domain'    => [Easing::CubicIn,     1.5,  3.375,                   1.0],
+            'Linear above domain'     => [Easing::Linear,      1.5,  1.5,                     1.0],
+            'Linear below domain'     => [Easing::Linear,     -0.5, -0.5,                    0.0],
+            // Overshoot INSIDE the domain: the input clamp alone would leave
+            // these values untouched, so they pin the output cap by itself.
+            'BackIn dips mid-curve'   => [Easing::BackIn,      0.5,  -0.375,                  0.0],
+            'BackOut peaks mid-curve' => [Easing::BackOut,     0.5,  1.375,                   1.0],
+            'ElasticIn dips'          => [Easing::ElasticIn,   0.5,  -0.015625000000000045,   0.0],
+            'ElasticOut peaks'        => [Easing::ElasticOut,  0.5,  1.015625,                1.0],
+            'BackOut below domain'    => [Easing::BackOut,    -0.5, -3.875,                   0.0],
+            'ElasticOut below domain' => [Easing::ElasticOut, -0.5,  17.000000000000046,      0.0],
+            'BounceIn below domain'   => [Easing::BounceIn,   -0.5, -2.234375,                0.0],
+            'BounceOut above domain'  => [Easing::BounceOut,   1.5,  3.234375,                1.0],
+            // The cap flattens a swing, it does not re-anchor an endpoint:
+            // BackIn's own t=1 float is 0.9999999999999999 and survives.
+            'BackIn at one'           => [Easing::BackIn,      1.0,  0.9999999999999999,      0.9999999999999999],
+            'BackIn above domain'     => [Easing::BackIn,      1.5,  4.875,                   0.9999999999999999],
+        ];
+    }
+
+    /**
+     * The property the two-sided clamp exists to guarantee: for EVERY case,
+     * over a dense grid, easeClamped() never leaves [0, 1]. Mutation-proven
+     * shape: dropping the output cap reddens the Elastic and Back legs (the
+     * six cases the README counts as leaving the box), dropping the input cap
+     * reddens nothing here — which is why the out-of-domain rows above exist.
+     */
+    public function testEaseClampedKeepsEveryCaseInsideTheUnitInterval(): void
+    {
+        foreach (Easing::cases() as $case) {
+            for ($i = 0; $i <= 1000; $i++) {
+                $value = $case->easeClamped($i / 1000.0);
+                $this->assertGreaterThanOrEqual(
+                    0.0,
+                    $value,
+                    sprintf('%s at t=%d/1000 must not go below 0', $case->name, $i),
+                );
+                $this->assertLessThanOrEqual(
+                    1.0,
+                    $value,
+                    sprintf('%s at t=%d/1000 must not go above 1', $case->name, $i),
+                );
+            }
+        }
+    }
+
+    /**
+     * The cap must cost nothing where there is nothing to cap: for the ten
+     * cases that stay inside [0, 1] across the domain, easeClamped() is
+     * bit-identical to ease(). A rewrite that rescales instead of clamps
+     * (a 0.5·(x+1) shape, say) reddens these legs on the very first frame.
+     */
+    public function testEaseClampedIsTheIdentityForCasesThatNeverLeaveTheBox(): void
+    {
+        $inBox = [
+            Easing::Linear,
+            Easing::QuadraticIn, Easing::QuadraticOut, Easing::QuadraticInOut,
+            Easing::CubicIn,     Easing::CubicOut,     Easing::CubicInOut,
+            Easing::BounceIn,    Easing::BounceOut,    Easing::BounceInOut,
+        ];
+
+        foreach ($inBox as $case) {
+            for ($i = 0; $i <= 200; $i++) {
+                $t = $i / 200.0;
+                $this->assertSame(
+                    $case->ease($t),
+                    $case->easeClamped($t),
+                    sprintf('%s at t=%d/200 must be unchanged by the clamp', $case->name, $i),
+                );
+            }
+        }
+    }
+
+    /**
+     * Non-finite legs of the clamped door, pinned to the enum's own
+     * pass-through polarity (finding 016): NAN answers NAN rather than being
+     * clamped to an endpoint — `max(0.0, min(1.0, NAN))` is 1.0 in PHP, so a
+     * naive clamp would silently report a finished animation — while ±INF are
+     * ordered values beyond the domain and land exactly on ease(1.0) /
+     * ease(0.0).
+     */
+    public function testEaseClampedNonFiniteLegs(): void
+    {
+        foreach (Easing::cases() as $case) {
+            $this->assertNan($case->easeClamped(NAN), "{$case->name} must answer NAN with NAN");
+            $this->assertSame($case->ease(1.0), $case->easeClamped(INF), "{$case->name} +INF must land on the far endpoint");
+            $this->assertSame($case->ease(0.0), $case->easeClamped(-INF), "{$case->name} -INF must land on the near endpoint");
+        }
+    }
+
+    /**
+     * The seam itself: easeClamped() is declared on the interface (not added
+     * to one implementor only), with the same float→float shape as ease(),
+     * and both shipped implementors answer through an interface-typed
+     * variable — which is the whole point of putting it there.
+     */
+    public function testEaseClampedIsDeclaredOnTheSeam(): void
+    {
+        $methods = (new \ReflectionClass(\SugarCraft\Spring\Easing\EasingFunction::class))->getMethods();
+        $names   = array_map(static fn (\ReflectionMethod $m): string => $m->getName(), $methods);
+        $this->assertContains('easeClamped', $names);
+
+        $clamped = (new \ReflectionClass(\SugarCraft\Spring\Easing\EasingFunction::class))->getMethod('easeClamped');
+        $params  = $clamped->getParameters();
+        $this->assertCount(1, $params);
+        $this->assertSame('t', $params[0]->getName());
+        $this->assertSame('float', $params[0]->getType()->getName());
+        $this->assertSame('float', $clamped->getReturnType()->getName());
+
+        $curve = Easing::BackOut;
+        $this->assertInstanceOf(\SugarCraft\Spring\Easing\EasingFunction::class, $curve);
+        $this->assertSame(1.0, $curve->easeClamped(0.5));
+
+        $bezier = new \SugarCraft\Spring\Easing\CubicBezier(0.34, 1.56, 0.64, 1.00);
+        $this->assertInstanceOf(\SugarCraft\Spring\Easing\EasingFunction::class, $bezier);
+        $this->assertGreaterThan(1.0, $bezier->ease(0.5), 'the raw curve must still overshoot for the cap to mean anything');
+        $this->assertSame(1.0, $bezier->easeClamped(0.5));
+    }
 }

@@ -117,6 +117,45 @@ enum Easing implements EasingFunction
     }
 
     /**
+     * {@see EasingFunction::easeClamped()} — the two-sided clamp around
+     * {@see ease()}: `t` into [0, 1], sample, result back into [0, 1].
+     *
+     * Six of the sixteen cases leave the unit interval somewhere inside the
+     * domain (Elastic/Back, pinned in EasingTest), so the output cap is doing
+     * real work here: `BackOut->ease(0.5)` is 1.375 and
+     * `BackOut->easeClamped(0.5)` is 1.0. The input cap is the other half:
+     * `CubicIn->ease(1.5)` is 3.375 where `easeClamped(1.5)` is 1.0.
+     *
+     * NAN is answered with NAN rather than clamped, keeping this case's
+     * documented pass-through polarity ({@see EasingFunction::easeClamped()}
+     * states why a bare clamp cannot be trusted with it); ±INF is an ordered
+     * value beyond the domain and lands on the endpoint, so
+     * `easeClamped(INF)` is exactly `ease(1.0)` for every case. The cap
+     * flattens a swing, it does not re-anchor an endpoint:
+     * `BackIn->easeClamped(1.0)` is the same 0.9999999999999999 `ease()`
+     * returns there.
+     */
+    public function easeClamped(float $t): float
+    {
+        if (is_nan($t)) {
+            return NAN;
+        }
+
+        return self::unit($this->ease(self::unit($t)));
+    }
+
+    /**
+     * Clamp to [0, 1] for an ordered value. Written per implementor because
+     * the seam cannot carry it: a PHP interface method has no body, and the
+     * two halves of the palette need the same arithmetic behind different
+     * non-finite policies.
+     */
+    private static function unit(float $value): float
+    {
+        return max(0.0, min(1.0, $value));
+    }
+
+    /**
      * x³ by repeated multiplication. The fixed-exponent power calls this
      * replaces (pow(x, 3.0)) routed through the C libm exponentiation path —
      * log/exp work far more expensive than two multiplies, and no more

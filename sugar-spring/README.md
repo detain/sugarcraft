@@ -508,8 +508,10 @@ copy-on-write, so the return value is the new collection.
 
 ## Easing
 
-`SugarCraft\Spring\Easing\Easing` provides named easing curves via their
-`ease(float $t): float` method — apply to any normalized time value in
+`SugarCraft\Spring\Easing\Easing` provides named easing curves via two
+samplers on the same case: `ease(float $t): float` — apply to any normalized
+time value in `[0.0, 1.0]`, unclamped on both sides — and
+`easeClamped(float $t): float`, the same curve with both ends pinned into
 `[0.0, 1.0]`:
 
 ```php
@@ -518,7 +520,9 @@ use SugarCraft\Spring\Easing\Easing;
 $ease = Easing::ElasticOut;
 for ($f = 0; $f <= 60; $f++) {
     $t = $f / 60.0;
-    echo sprintf("frame %2d  t=%.3f  eased=%.3f\n", $f, $t, $ease->ease($t));
+    $eased = $ease->ease($t);          // the rubber-band leg runs past 1.0
+    $clamped = $ease->easeClamped($t); // ... and this one is capped at 1.0
+    echo sprintf("frame %2d  t=%.3f  eased=%.3f  clamped=%.3f\n", $f, $t, $eased, $clamped);
 }
 ```
 
@@ -529,14 +533,27 @@ leave `[0, 1]` in the *output* — `Elastic*` and `Back*` overshoot,
 are the sin-modulated family (`t³ ∓ sin` shaping), not Penner's classic
 `c1 = 1.70158` polynomial — the overshoot is real, but the dip shape differs
 from the canonical Penner tables. Six of the sixteen cases leave the `[0, 1]`
-range somewhere, by design. If you map an eased value to cells (`(int) round($eased * $cols)`),
-clamp before indexing — a rubber-band curve is one frame away from a negative
-index. Non-finite `t` flows through `ease()` unguarded: `NAN` returns `NAN`
+range somewhere, by design. If you map an eased value to cells, a rubber-band
+curve is one frame away from a negative index — that is what `easeClamped()`
+is for. It is the seam's two-sided clamp, on both easing kinds: pull `t` into
+`[0, 1]`, sample, cap the result back into `[0, 1]`, so
+`(int) round($easing->easeClamped($t) * $cols)` cannot leave the grid. The cap
+is a real change of behaviour, not a rename: the overshoot that IS the rubber
+band is flattened, which is why `ease()` stays the door when the swing is the
+animation and `easeClamped()` is the door when the number indexes something.
+Non-finite `t` flows through `ease()` unguarded: `NAN` returns `NAN`
 from every case, `INF` survives the polynomial curves (returning `+INF` or
 `-INF` depending on the signs of the terms) but flips to `NAN` inside the trig of
 every `Elastic*` and `Back*` case — clamp upstream. The solver-backed
 `CubicBezier::ease()` takes the opposite policy: it refuses a non-finite
 `t` outright, because a Newton iteration has nothing honest to answer with.
+`easeClamped()` inherits each side's polarity rather than inventing a third:
+the enum answers `NAN` with `NAN` and lands ±`INF` on the near endpoint, the
+bezier refuses both. Neither lets the clamp itself decide — a bare
+`max(0.0, min(1.0, NAN))` is `1.0` in PHP (every `NAN` comparison is false, so
+`min()`/`max()` answer with the other operand), which would turn a poisoned
+progress value into a silently finished animation; both guard finiteness
+before clamping.
 
 Both easing kinds — the analytic `Easing` enum (16 cases) and the solver-backed
 `CubicBezier` curves (26 named presets plus any custom `cubic-bezier()` tuple) —
@@ -633,6 +650,11 @@ named curve's control y-values sit inside `[0, 1]`, which keeps the whole
 Bezier curve inside it.
 Overshoot *between* endpoints arises only from user-supplied elastic- or
 back-flavoured control points — same honesty rule as `Easing`.
+`CubicBezier::easeClamped(float $t): float` is that overshoot put back in the
+box: a finite out-of-range `t` is pulled into `[0, 1]` before the solve and the
+sampled y is capped after it, so a hand-built back-flavoured curve never hands
+a caller progress above 1. A non-finite `t` is refused there as well, before
+any clamping.
 
 ## Public API
 
@@ -695,11 +717,15 @@ back-flavoured control points — same honesty rule as `Easing`.
   `Vector`) / `distance` / `__toString` / `jsonSerialize` /
   `Point::fromArray` / `Point::zero()`.
 - **`Easing`** — enum implementing `EasingFunction` (the extension seam) with
-  `ease(float $t): float`. Cases: `Linear`, `QuadraticIn/Out/InOut`,
+  `ease(float $t): float` (unclamped both ways) /
+  `easeClamped(float $t): float` (the seam's two-sided clamp: `t` and the
+  result both pinned into `[0, 1]`; `NAN` passes through). Cases: `Linear`,
+  `QuadraticIn/Out/InOut`,
   `CubicIn/Out/InOut`, `ElasticIn/Out/InOut`, `BounceIn/Out/InOut`,
   `BackIn/Out/InOut`.
-- **`CubicBezier`** — `ease(float $t): float` (implements the `EasingFunction`
-  seam). 26 static factories:
+- **`CubicBezier`** — `ease(float $t): float` /
+  `easeClamped(float $t): float` (implements the `EasingFunction`
+  seam; both refuse a non-finite `t`). 26 static factories:
   the five CSS timing keywords (`linear`, `ease` as `cssEase()`, `easeIn`, `easeOut`,
   `easeInOut`) and 21 Penner-style curves (`easeIn/Out/InOut` × `Sine`, `Quad`,
   `Cubic`, `Quart`, `Quint`, `Expo`, `Circ`) expressed as Bezier control

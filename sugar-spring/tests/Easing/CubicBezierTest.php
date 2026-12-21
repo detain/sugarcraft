@@ -600,6 +600,170 @@ final class CubicBezierTest extends TestCase
 
     // ── SPR-35 (finding 052): ::new() ships as the uniform custom door ─────
 
+    /**
+     * easeClamped() (SP-10, finding 017): the seam's two-sided clamp, pinned
+     * at t=-0.5, 0, 0.5, 1, 1.5 on curves whose raw sample leaves the box on
+     * one side, both sides, or nowhere. Solver legs are asserted with a 1e-9
+     * delta (the same tolerance the extrapolation pins use); the endpoints and
+     * the linear bypass are exact.
+     *
+     * @dataProvider easeClampedPinProvider
+     */
+    public function testEaseClampedPinsBothSidesOfTheDance(
+        string $label,
+        CubicBezier $cb,
+        float $t,
+        float $unclamped,
+        float $clamped,
+        float $delta,
+    ): void {
+        $this->assertEqualsWithDelta($unclamped, $cb->ease($t), $delta, "{$label} ease() leg moved");
+        $this->assertEqualsWithDelta($clamped, $cb->easeClamped($t), $delta, "{$label} easeClamped() at t={$t}");
+        $this->assertGreaterThanOrEqual(0.0, $cb->easeClamped($t), "{$label} must not go below 0");
+        $this->assertLessThanOrEqual(1.0, $cb->easeClamped($t), "{$label} must not go above 1");
+    }
+
+    /** @return array<string, array{string, CubicBezier, float, float, float, float}> */
+    public static function easeClampedPinProvider(): array
+    {
+        $cssEase    = CubicBezier::cssEase();
+        $linear     = CubicBezier::linear();
+        $easeInCubic = CubicBezier::easeInCubic();
+        // Back-flavoured control points: y1 = 1.56 overshoots above 1.
+        $backOut    = CubicBezier::new(0.34, 1.56, 0.64, 1.00);
+        // In-out back: dips below 0 on the leading leg and rises above 1 mid-curve.
+        $backInOut  = new CubicBezier(0.68, -0.60, 0.32, 1.60);
+
+        return [
+            'cssEase below domain'   => ['cssEase', $cssEase, -0.5, 0.39423701507036757, 0.0, 0.0],
+            'cssEase at zero'        => ['cssEase', $cssEase, 0.0, 0.0, 0.0, 0.0],
+            'cssEase midpoint'       => ['cssEase', $cssEase, 0.5, 0.8024033876954126, 0.8024033876954126, 1e-9],
+            'cssEase at one'         => ['cssEase', $cssEase, 1.0, 1.0, 1.0, 0.0],
+            'cssEase above domain'   => ['cssEase', $cssEase, 1.5, 0.8966768501516175, 1.0, 0.0],
+            'linear above domain'    => ['linear', $linear, 1.5, 1.5, 1.0, 0.0],
+            'linear below domain'    => ['linear', $linear, -0.5, -0.5, 0.0, 0.0],
+            'easeInCubic below'      => ['easeInCubic', $easeInCubic, -0.5, -0.04134447154480256, 0.0, 1e-9],
+            'easeInCubic above'      => ['easeInCubic', $easeInCubic, 1.5, 2.301112156332923, 1.0, 0.0],
+            // Output-clamp legs: t is inside the domain, so only the cap on
+            // the RESULT can move these values.
+            'backOut peaks mid-curve' => ['backOut', $backOut, 0.5, 1.0874006702187318, 1.0, 1e-9],
+            'backIn dips mid-curve'   => ['backInOut', $backInOut, 0.05, -0.040511897930878289, 0.0, 1e-9],
+            'backInOut midpoint'      => ['backInOut', $backInOut, 0.5, 0.5, 0.5, 1e-9],
+            'backOut below domain'    => ['backOut', $backOut, -0.5, -3.7152143574683767, 0.0, 1e-9],
+            'backInOut above domain'  => ['backInOut', $backInOut, 1.5, 0.33978942612086493, 1.0, 1e-9],
+        ];
+    }
+
+    /**
+     * The excursion the cap exists to flatten, on a grid: where the raw
+     * sampler leaves [0, 1], easeClamped() never does. Asserting the raw
+     * excursion in the same test is what makes the clamped legs meaningful —
+     * a curve that never left the box would pass with no cap at all — and
+     * which side each curve leaves it on is measured, not assumed: the
+     * y1 = 1.56 ease-out-back rises above 1 and never dips below 0, while the
+     * symmetric ±0.6 pair leaves the box on both legs.
+     *
+     * @dataProvider handBuiltOvershootProvider
+     */
+    public function testEaseClampedCapsTheHandBuiltOvershootAcrossTheLeg(
+        string $label,
+        CubicBezier $cb,
+        bool $dipsBelowZero,
+        bool $risesAboveOne,
+    ): void {
+        $sawUndershoot = false;
+        $sawOvershoot  = false;
+        for ($i = 0; $i <= 1000; $i++) {
+            $t   = $i / 1000.0;
+            $raw = $cb->ease($t);
+            $sawUndershoot = $sawUndershoot || $raw < 0.0;
+            $sawOvershoot  = $sawOvershoot || $raw > 1.0;
+
+            $value = $cb->easeClamped($t);
+            $this->assertGreaterThanOrEqual(0.0, $value, "{$label} at t={$i}/1000 must not go below 0");
+            $this->assertLessThanOrEqual(1.0, $value, "{$label} at t={$i}/1000 must not go above 1");
+        }
+
+        $this->assertSame($dipsBelowZero, $sawUndershoot, "{$label} unclamped excursion below 0");
+        $this->assertSame($risesAboveOne, $sawOvershoot, "{$label} unclamped excursion above 1");
+    }
+
+    /** @return array<string, array{string, CubicBezier, bool, bool}> */
+    public static function handBuiltOvershootProvider(): array
+    {
+        return [
+            'backOut'   => ['backOut', CubicBezier::new(0.34, 1.56, 0.64, 1.00), false, true],
+            'backInOut' => ['backInOut', new CubicBezier(0.68, -0.60, 0.32, 1.60), true, true],
+        ];
+    }
+
+    /**
+     * The 26 named presets keep every control y inside [0, 1], so none of
+     * them overshoots and the output cap is a pass-through for the whole
+     * table family: easeClamped() must equal ease() on the domain. This is
+     * the pin that keeps the cap from quietly becoming a rescale.
+     */
+    public function testEaseClampedIsTheIdentityOnTheNamedPresetFamily(): void
+    {
+        $factories = [
+            'cssEase', 'easeIn', 'easeOut', 'easeInOut', 'linear',
+            'easeInSine', 'easeOutSine', 'easeInOutSine',
+            'easeInQuad', 'easeOutQuad', 'easeInOutQuad',
+            'easeInCubic', 'easeOutCubic', 'easeInOutCubic',
+            'easeInQuart', 'easeOutQuart', 'easeInOutQuart',
+            'easeInQuint', 'easeOutQuint', 'easeInOutQuint',
+            'easeInExpo', 'easeOutExpo', 'easeInOutExpo',
+            'easeInCirc', 'easeOutCirc', 'easeInOutCirc',
+        ];
+
+        foreach ($factories as $factory) {
+            $cb = CubicBezier::$factory();
+            for ($i = 0; $i <= 100; $i++) {
+                $t = $i / 100.0;
+                $this->assertEqualsWithDelta(
+                    $cb->ease($t),
+                    $cb->easeClamped($t),
+                    1e-12,
+                    "{$factory}() at t={$i}/100 must be unchanged by the clamp",
+                );
+            }
+        }
+
+        $this->assertCount(26, $factories, 'the roster below must track the 26 named presets');
+    }
+
+    /**
+     * easeClamped() keeps the bezier half's refusal polarity rather than
+     * inventing a third policy, and refuses BEFORE the input clamp runs —
+     * `max(0.0, min(1.0, NAN))` is 1.0 in PHP, so clamping first would trade
+     * a loud error for a silently finished animation.
+     *
+     * @dataProvider nonFiniteTimeProvider
+     */
+    public function testEaseClampedRefusesNonFiniteT(float $t): void
+    {
+        $this->expectException(\InvalidArgumentException::class);
+        $this->expectExceptionMessage('t must be finite');
+
+        CubicBezier::cssEase()->easeClamped($t);
+    }
+
+    /**
+     * Seam leg: the curve answers easeClamped() through an EasingFunction-
+     * typed variable, which is the door sugar-overlay will adopt in its own
+     * follow-up (cross-target row, not this step).
+     */
+    public function testEaseClampedIsReachedThroughTheSeam(): void
+    {
+        $curve = CubicBezier::cssEase();
+        $this->assertInstanceOf(\SugarCraft\Spring\Easing\EasingFunction::class, $curve);
+
+        $asSeam = $curve;
+        $this->assertSame(1.0, $asSeam->easeClamped(1.5), 'a finite out-of-domain t must saturate at 1.0');
+        $this->assertSame(0.0, $asSeam->easeClamped(-1.5), '... and at 0.0 below the domain');
+        $this->assertEqualsWithDelta(0.8024033876954126, $asSeam->easeClamped(0.5), 1e-9);
+    }
+
     public function testNewFactoryMirrorIsTheSameDoorAsTheConstructor(): void
     {
         $this->assertEquals(new CubicBezier(0.1, 0.7, 0.9, 0.2), CubicBezier::new(0.1, 0.7, 0.9, 0.2));

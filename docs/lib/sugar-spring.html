@@ -586,6 +586,7 @@ $progress = Easing::CubicOut-&gt;ease($t);</code></pre>
 <tr><td><code>static easeOutCirc(): self</code></td><td></td></tr>
 <tr><td><code>static easeInOutCirc(): self</code></td><td>Pre-2022 easings.net approximation: cubic-bezier(0.785, 0.135, 0.15, 0.86).</td></tr>
 <tr><td><code>ease(float $t): float</code></td><td>Ease normalized time $t ∈ [0, 1] through this curve — the seam sampler of EasingFunction.</td></tr>
+<tr><td><code>easeClamped(float $t): float</code></td><td>EasingFunction::easeClamped() — the two-sided clamp around ease(): <code>t</code> into [0, 1], sample, result back into [0, 1].</td></tr>
 </tbody>
 </table>
 <h4 id="api-sugarcraft-spring-easing-easing"><code>Easing</code> <small>enum</small></h4>
@@ -596,6 +597,7 @@ $progress = Easing::CubicOut-&gt;ease($t);</code></pre>
 <thead><tr><th>Method</th><th>Summary</th></tr></thead>
 <tbody>
 <tr><td><code>ease(float $t): float</code></td><td>Apply the easing function to a normalized time value.</td></tr>
+<tr><td><code>easeClamped(float $t): float</code></td><td>EasingFunction::easeClamped() — the two-sided clamp around ease(): <code>t</code> into [0, 1], sample, result back into [0, 1].</td></tr>
 </tbody>
 </table>
 <h4 id="api-sugarcraft-spring-easing-easingfunction"><code>EasingFunction</code> <small>interface</small></h4>
@@ -604,6 +606,7 @@ $progress = Easing::CubicOut-&gt;ease($t);</code></pre>
 <thead><tr><th>Method</th><th>Summary</th></tr></thead>
 <tbody>
 <tr><td><code>ease(float $t): float</code></td><td>Apply the easing function to a normalized time value.</td></tr>
+<tr><td><code>easeClamped(float $t): float</code></td><td>Apply the easing function to a normalized time value, clamped at BOTH ends of the sample: <code>t</code> is pulled into [0.0, 1.0] before it is evaluated, and the result is capped back into [0.0, 1.0] after.</td></tr>
 </tbody>
 </table>
 

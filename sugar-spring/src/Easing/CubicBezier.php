@@ -299,6 +299,46 @@ final class CubicBezier implements EasingFunction
     }
 
     /**
+     * {@see EasingFunction::easeClamped()} — the two-sided clamp around
+     * {@see ease()}: `t` into [0, 1], sample, result back into [0, 1].
+     *
+     * None of the 26 named presets overshoot (every control y sits inside
+     * [0, 1], so the output cap is a pass-through for the table family);
+     * the cap earns its keep on the elastic/back-flavoured control points a
+     * caller supplies by hand — on `new CubicBezier(0.34, 1.56, 0.64, 1)`
+     * the sampled y runs to 1.097 around t≈0.55, and this door returns 1.0
+     * across that whole leg. The input cap is what makes a progress ratio
+     * built from host state safe to hand in: {@see ease()} walks the
+     * polynomial outside [0, 1] for a finite out-of-domain `t`.
+     *
+     * A non-finite `t` is refused, the same policy as {@see ease()} and the
+     * opposite of the `Easing` enum's pass-through — see
+     * {@see EasingFunction::easeClamped()}. The refusal is checked BEFORE the
+     * input clamp, because a clamp of NAN is a lie rather than an answer.
+     */
+    public function easeClamped(float $t): float
+    {
+        if (!is_finite($t)) {
+            throw new \InvalidArgumentException(Lang::t('bezier.t_finite', [
+                't' => $t,
+            ]));
+        }
+
+        return self::unit($this->ease(self::unit($t)));
+    }
+
+    /**
+     * Clamp to [0, 1] for an ordered value. Duplicated on the {@see Easing}
+     * half of the palette because the seam cannot carry it — a PHP interface
+     * method has no body — and the two implementors need the same arithmetic
+     * behind different non-finite policies.
+     */
+    private static function unit(float $value): float
+    {
+        return max(0.0, min(1.0, $value));
+    }
+
+    /**
      * Solve x(t) = $x for t using Newton-Raphson with a binary-search fallback.
      */
     private function solveCubicX(float $x): float
