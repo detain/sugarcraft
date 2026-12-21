@@ -20,6 +20,16 @@ use SugarCraft\Charts\Plot\Foundation\ColorMode;
  */
 final class Notification implements \SugarCraft\Charts\Plot\Foundation\SizedItem
 {
+    /**
+     * Smallest box this component can paint: top frame, one interior row,
+     * bottom frame. A height allocation below it is clamped up rather than
+     * drawn with the two frame rows colliding.
+     */
+    private const MIN_HEIGHT = 3;
+
+    /** How many grapheme clusters of icon are painted. */
+    private const MAX_ICON_CLUSTERS = 2;
+
     private ?int $width = null;
     private ?int $height = null;
 
@@ -145,14 +155,12 @@ final class Notification implements \SugarCraft\Charts\Plot\Foundation\SizedItem
         }
         $result .= '╔' . str_repeat('═', max(0, $useWidth - 2)) . '╗' . "\n";
 
-        // Icon + Title line (if present)
-        if ($this->title !== '' || $this->icon !== '') {
-            $titleLine = $this->formatTitleLine($useWidth);
-            $result .= $titleLine . "\n";
+        // Icon + Title line (if present) above the wrapped message, fitted to
+        // whatever height was allocated.
+        $rows = $this->fitInterior($this->interiorRows($useWidth, $contentWidth), $contentWidth);
+        foreach ($rows as $row) {
+            $result .= $row . "\n";
         }
-
-        // Message content
-        $result .= $this->renderMessage($contentWidth);
 
         // Bottom border
         if ($this->borderColor !== null) {
@@ -170,10 +178,68 @@ final class Notification implements \SugarCraft\Charts\Plot\Foundation\SizedItem
     }
 
     /**
+     * Paint the interior: the icon + title row, then one row per wrapped
+     * message line.
+     *
+     * @return list<string>
+     */
+    private function interiorRows(int $useWidth, int $contentWidth): array
+    {
+        $rows = [];
+
+        if ($this->title !== '' || $this->icon !== '') {
+            $rows[] = $this->formatTitleLine($useWidth);
+        }
+
+        foreach ($this->wrapText($this->message, $contentWidth) as $line) {
+            $rows[] = $this->paintRow($line, $this->messageColor, $contentWidth);
+        }
+
+        return $rows;
+    }
+
+    /**
+     * Fit the interior rows to the allocated height.
+     *
+     * Finding sugar-dashboard-122 (D7): setSize() stored a height that nothing
+     * ever read, so the box ignored its slot in both directions — short
+     * content painted fewer rows than the allocation, long content pushed the
+     * bottom border past it. A tall allocation is now padded with blank
+     * interior rows and a short one drops interior rows from the TAIL while
+     * both frame rows survive: the box stays a box, the Modal law. An
+     * allocation under self::MIN_HEIGHT is clamped up.
+     *
+     * @param list<string> $rows
+     * @return list<string>
+     */
+    private function fitInterior(array $rows, int $contentWidth): array
+    {
+        if ($this->height === null) {
+            return $rows;
+        }
+
+        $budget = max(self::MIN_HEIGHT - 2, $this->height - 2);
+        $rows = array_slice($rows, 0, $budget);
+        while (count($rows) < $budget) {
+            $rows[] = $this->paintRow('', null, $contentWidth);
+        }
+
+        return $rows;
+    }
+
+    /**
      * Format the title line with icon and title.
      */
     private function formatTitleLine(int $totalWidth): string
     {
+        $titleContent = '';
+        if ($this->icon !== '') {
+            $titleContent .= $this->icon . ' ';
+        }
+        if ($this->title !== '') {
+            $titleContent .= $this->title;
+        }
+
         $result = '║';
 
         if ($this->borderColor !== null) {
@@ -183,22 +249,20 @@ final class Notification implements \SugarCraft\Charts\Plot\Foundation\SizedItem
             $result .= $this->backgroundColor->toBg(ColorMode::profile());
         }
 
-        $titleContent = '';
-        if ($this->icon !== '') {
-            $titleContent .= $this->icon . ' ';
-        }
-        if ($this->title !== '') {
-            $titleContent .= $this->title;
-        }
+        // Finding sugar-dashboard-122 (D7), mirroring the Popover fix for
+        // sugar-dashboard-072: the measured width was discarded here — the
+        // trailing pad was max(0, ...) arithmetic, so a title longer than the
+        // box burst the frame (a 60-cell title inside a 30-cell box) and the
+        // right wall landed wherever the text happened to stop. The content is
+        // clipped to the interior column and padded out to it, so the row
+        // measures exactly $totalWidth cells.
+        $interior = max(0, $totalWidth - 4);
+        $clipped = Width::padRight(Width::truncateAnsi($titleContent, $interior), $interior);
 
         if ($this->titleColor !== null) {
             $result .= $this->titleColor->toFg(ColorMode::profile());
         }
-        $result .= ' ' . $titleContent . ' ';
-
-        $contentWidth = Width::string($titleContent) + 2;
-        $padding = max(0, $totalWidth - $contentWidth - 1);
-        $result .= str_repeat(' ', $padding);
+        $result .= ' ' . $clipped . ' ';
 
         $result .= '║';
 
@@ -206,11 +270,20 @@ final class Notification implements \SugarCraft\Charts\Plot\Foundation\SizedItem
     }
 
     /**
-     * Render the message content with word wrapping.
+     * Paint one interior row: both walls around content clipped to $width
+     * cells and padded out to them.
+     *
+     * Finding sugar-dashboard-122 (D7): the row used to pad but never clip — a
+     * single over-long word cannot wrap, so it ran the full length of itself
+     * and max(0, $padding) swallowed the deficit (an 80-cell word inside a
+     * 30-cell box painted 84 cells). Same fix family as the title row.
      */
-    private function renderMessage(int $width): string
+    private function paintRow(string $line, ?Color $color, int $width): string
     {
-        $result = '';
+        $interior = max(0, $width);
+        $clipped = Width::padRight(Width::truncateAnsi($line, $interior), $interior);
+
+        $result = '║';
 
         if ($this->borderColor !== null) {
             $result .= $this->borderColor->toFg(ColorMode::profile());
@@ -218,30 +291,20 @@ final class Notification implements \SugarCraft\Charts\Plot\Foundation\SizedItem
         if ($this->backgroundColor !== null) {
             $result .= $this->backgroundColor->toBg(ColorMode::profile());
         }
+        if ($color !== null) {
+            $result .= $color->toFg(ColorMode::profile());
+        }
 
-        $lines = $this->wrapText($this->message, $width);
+        $result .= ' ' . $clipped . ' ';
 
-        foreach ($lines as $line) {
-            $lineWidth = Width::string($line);
-            $padding = $width - $lineWidth;
-
-            $result .= '║';
-            if ($this->messageColor !== null) {
-                $result .= $this->messageColor->toFg(ColorMode::profile());
-            }
+        if ($this->borderColor !== null) {
+            $result .= Ansi::reset();
+            $result .= $this->borderColor->toFg(ColorMode::profile());
             if ($this->backgroundColor !== null) {
                 $result .= $this->backgroundColor->toBg(ColorMode::profile());
             }
-            $result .= ' ' . $line . str_repeat(' ', max(0, $padding)) . ' ';
-            if ($this->borderColor !== null) {
-                $result .= Ansi::reset();
-                $result .= $this->borderColor->toFg(ColorMode::profile());
-                if ($this->backgroundColor !== null) {
-                    $result .= $this->backgroundColor->toBg(ColorMode::profile());
-                }
-            }
-            $result .= '║' . "\n";
         }
+        $result .= '║';
 
         return $result;
     }
@@ -305,7 +368,12 @@ final class Notification implements \SugarCraft\Charts\Plot\Foundation\SizedItem
     }
 
     /**
-     * Calculate the natural dimensions of this notification.
+     * Calculate the dimensions this notification renders into.
+     *
+     * Natural (content-driven) while no allocation was set; the allocation
+     * itself once setSize() has run, because that is what fitInterior() paints
+     * and a layout that reserved the natural height would be short by the
+     * difference.
      *
      * @return array{0:int,1:int} [width, height]
      */
@@ -320,6 +388,9 @@ final class Notification implements \SugarCraft\Charts\Plot\Foundation\SizedItem
         }
 
         $height = 1 + $lineCount + 1; // top + content + bottom
+        if ($this->height !== null) {
+            $height = max(self::MIN_HEIGHT, $this->height);
+        }
 
         return [$width, $height];
     }
@@ -331,7 +402,7 @@ final class Notification implements \SugarCraft\Charts\Plot\Foundation\SizedItem
      */
     public function withMessage(string $message): self
     {
-        return new self(
+        $next = new self(
             message: $message,
             title: $this->title,
             borderColor: $this->borderColor,
@@ -340,6 +411,14 @@ final class Notification implements \SugarCraft\Charts\Plot\Foundation\SizedItem
             messageColor: $this->messageColor,
             icon: $this->icon,
         );
+        // Finding sugar-dashboard-122 (D7), mirroring the Popover fix for
+        // sugar-dashboard-072: these rebuilds used to drop the width/height
+        // allocation, so one wither after setSize() silently returned the box
+        // to its content-driven size. A wither changes its own knob only.
+        $next->width = $this->width;
+        $next->height = $this->height;
+
+        return $next;
     }
 
     /**
@@ -347,7 +426,7 @@ final class Notification implements \SugarCraft\Charts\Plot\Foundation\SizedItem
      */
     public function withTitle(string $title): self
     {
-        return new self(
+        $next = new self(
             message: $this->message,
             title: $title,
             borderColor: $this->borderColor,
@@ -356,6 +435,10 @@ final class Notification implements \SugarCraft\Charts\Plot\Foundation\SizedItem
             messageColor: $this->messageColor,
             icon: $this->icon,
         );
+        $next->width = $this->width;
+        $next->height = $this->height;
+
+        return $next;
     }
 
     /**
@@ -363,7 +446,7 @@ final class Notification implements \SugarCraft\Charts\Plot\Foundation\SizedItem
      */
     public function withBorderColor(?Color $color): self
     {
-        return new self(
+        $next = new self(
             message: $this->message,
             title: $this->title,
             borderColor: $color,
@@ -372,6 +455,10 @@ final class Notification implements \SugarCraft\Charts\Plot\Foundation\SizedItem
             messageColor: $this->messageColor,
             icon: $this->icon,
         );
+        $next->width = $this->width;
+        $next->height = $this->height;
+
+        return $next;
     }
 
     /**
@@ -379,7 +466,7 @@ final class Notification implements \SugarCraft\Charts\Plot\Foundation\SizedItem
      */
     public function withBackgroundColor(?Color $color): self
     {
-        return new self(
+        $next = new self(
             message: $this->message,
             title: $this->title,
             borderColor: $this->borderColor,
@@ -388,6 +475,10 @@ final class Notification implements \SugarCraft\Charts\Plot\Foundation\SizedItem
             messageColor: $this->messageColor,
             icon: $this->icon,
         );
+        $next->width = $this->width;
+        $next->height = $this->height;
+
+        return $next;
     }
 
     /**
@@ -395,7 +486,7 @@ final class Notification implements \SugarCraft\Charts\Plot\Foundation\SizedItem
      */
     public function withTitleColor(?Color $color): self
     {
-        return new self(
+        $next = new self(
             message: $this->message,
             title: $this->title,
             borderColor: $this->borderColor,
@@ -404,6 +495,10 @@ final class Notification implements \SugarCraft\Charts\Plot\Foundation\SizedItem
             messageColor: $this->messageColor,
             icon: $this->icon,
         );
+        $next->width = $this->width;
+        $next->height = $this->height;
+
+        return $next;
     }
 
     /**
@@ -411,7 +506,7 @@ final class Notification implements \SugarCraft\Charts\Plot\Foundation\SizedItem
      */
     public function withMessageColor(?Color $color): self
     {
-        return new self(
+        $next = new self(
             message: $this->message,
             title: $this->title,
             borderColor: $this->borderColor,
@@ -420,6 +515,10 @@ final class Notification implements \SugarCraft\Charts\Plot\Foundation\SizedItem
             messageColor: $color,
             icon: $this->icon,
         );
+        $next->width = $this->width;
+        $next->height = $this->height;
+
+        return $next;
     }
 
     /**
@@ -427,14 +526,45 @@ final class Notification implements \SugarCraft\Charts\Plot\Foundation\SizedItem
      */
     public function withIcon(string $icon): self
     {
-        return new self(
+        $next = new self(
             message: $this->message,
             title: $this->title,
             borderColor: $this->borderColor,
             backgroundColor: $this->backgroundColor,
             titleColor: $this->titleColor,
             messageColor: $this->messageColor,
-            icon: mb_substr($icon, 0, 2, 'UTF-8'),
+            icon: self::clipIcon($icon),
         );
+        $next->width = $this->width;
+        $next->height = $this->height;
+
+        return $next;
+    }
+
+    /**
+     * Clip an icon to {@see self::MAX_ICON_CLUSTERS} grapheme clusters.
+     *
+     * Finding sugar-dashboard-249 (D7): the clamp counted CODEPOINTS, so the
+     * four-person family (7 codepoints, 1 cluster) was cut after its first
+     * joiner and painted `👨` plus a dangling ZWJ — a broken glyph. Walking
+     * Width::nextCluster() is the same segmentation every sugar-core
+     * truncation path uses, so a cluster is kept whole or dropped whole.
+     */
+    private static function clipIcon(string $icon): string
+    {
+        $clipped = '';
+        $at = 0;
+        $length = strlen($icon);
+
+        for ($taken = 0; $taken < self::MAX_ICON_CLUSTERS && $at < $length; $taken++) {
+            $cluster = Width::nextCluster($icon, $at);
+            if ($cluster === '') {
+                break;
+            }
+            $clipped .= $cluster;
+            $at += strlen($cluster);
+        }
+
+        return $clipped;
     }
 }
