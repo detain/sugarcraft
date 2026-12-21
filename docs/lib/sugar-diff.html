@@ -388,6 +388,8 @@ foreach (SideBySideFormat::rows($diff) as $row) {
 <tr><td><code>static fromRaw(string|array $lines): self</code></td><td>Parse a raw unified diff (string or pre-split list of lines).</td></tr>
 <tr><td><code>hunks(): int</code></td><td>Number of hunks this patch carries.</td></tr>
 <tr><td><code>hunk(int $index): self</code></td><td>Select one hunk, carried with the file-header section it was parsed under.</td></tr>
+<tr><td><code>hunkRanges(): array</code></td><td>The row window each hunk occupies in this patch&#039;s own rows.</td></tr>
+<tr><td><code>sectionRanges(): array</code></td><td>The row window of each file-header section, in section order (the preamble first) — the same indexing self::toPatch() reads.</td></tr>
 <tr><td><code>truncated(): bool</code></td><td>Whether ANY hunk closed with declared counts still unspent.</td></tr>
 <tr><td><code>truncatedHunks(): array</code></td><td>Indices of the hunks that closed with declared counts still unspent.</td></tr>
 <tr><td><code>toPatch(): string</code></td><td>Render the (selected) hunks as a standalone patch.</td></tr>

@@ -26,9 +26,29 @@ use SugarCraft\Diff\Reader\UnifiedScan;
  * {@see self::toPatch()} on the full object rebuilds the input bytes;
  * selection via {@see self::hunk()} carries the section header with it,
  * so every selection is self-contained.
+ *
+ * The parse also numbers the rows it consumed, so
+ * {@see self::hunkRanges()} and {@see self::sectionRanges()} answer "which
+ * rows is hunk 2?" from the structure that is already stored — no second
+ * pass over the text (sugar-diff-014).
  */
 final class Patch
 {
+    /**
+     * Row windows of the hunks, in parse order — derived in the constructor
+     * from the stored counts, never from a re-scan of the text.
+     *
+     * @var list<array{from: int, to: int}>
+     */
+    private readonly array $hunkRanges;
+
+    /**
+     * Row windows of the file-header sections, indexed by section.
+     *
+     * @var list<array{from: int, to: int}>
+     */
+    private readonly array $sectionRanges;
+
     /**
      * @param list<list<string>> $sections file-header sections (preamble first)
      * @param list<array{section: int, body: list<string>, incomplete: bool}> $hunks
@@ -37,6 +57,7 @@ final class Patch
         private readonly array $sections,
         private readonly array $hunks,
     ) {
+        [$this->hunkRanges, $this->sectionRanges] = self::walkRanges($sections, $hunks);
     }
 
     /**
@@ -174,6 +195,48 @@ final class Patch
     }
 
     /**
+     * The row window each hunk occupies in this patch's own rows.
+     *
+     * `from` is the `@@` header row and `to` the last row the parser claimed
+     * into that hunk — both 0-based and inclusive, one entry per hunk in
+     * parse order. For a patch straight off {@see self::fromRaw()} the row
+     * space is the raw input, the same rows
+     * {@see Reader\UnifiedScan::rowsOf()} produces, so a viewer can put a
+     * cursor on a hunk without re-running the header grammar over the text.
+     * A {@see self::hunk()} selection runs the same walk over what IT holds
+     * — every section it carried out of the parent, then its one hunk — so
+     * the numbers describe this object's own structure and never an offset
+     * into bytes it no longer has; read the parent for the raw-input answer.
+     *
+     * A hunk closed by a row it could not claim ends its window BEFORE that
+     * row, so a {@see self::truncated()} hunk still reports exactly the rows
+     * it carries: the window is where the bytes are, not where the header
+     * promised they would be.
+     *
+     * @return list<array{from: int, to: int}>
+     */
+    public function hunkRanges(): array
+    {
+        return $this->hunkRanges;
+    }
+
+    /**
+     * The row window of each file-header section, in section order (the
+     * preamble first) — the same indexing {@see self::toPatch()} reads.
+     *
+     * A section carrying no rows (the empty preamble of a patch whose first
+     * row is already a `@@` header, or trailing junk that never reached a
+     * header) reports the zero-width span `to = from - 1` at the position it
+     * holds in the row space.
+     *
+     * @return list<array{from: int, to: int}>
+     */
+    public function sectionRanges(): array
+    {
+        return $this->sectionRanges;
+    }
+
+    /**
      * Whether ANY hunk closed with declared counts still unspent.
      *
      * A beheaded tail (truncated capture) reads exactly like one whose
@@ -235,6 +298,53 @@ final class Patch
         }
 
         return $out;
+    }
+
+    /**
+     * Number the stored structure's row windows in one pass over its counts.
+     *
+     * The parse lays rows out as `section, the hunks under it, next section,
+     * its hunks, ...`: a section is flushed at the header that opens the
+     * first hunk under it, and a hunk's section index never runs backwards
+     * along the hunk list. Walking the hunks in order and emitting each
+     * section the moment a hunk needs it therefore reproduces the input
+     * order exactly, and touches nothing but the counts of arrays the
+     * object already holds.
+     *
+     * @param list<list<string>> $sections
+     * @param list<array{section: int, body: list<string>, incomplete: bool}> $hunks
+     * @return array{list<array{from: int, to: int}>, list<array{from: int, to: int}>}
+     */
+    private static function walkRanges(array $sections, array $hunks): array
+    {
+        $hunkRanges = [];
+        $sectionRanges = [];
+        $pos = 0;
+        $emitted = -1;
+
+        foreach ($hunks as $hunk) {
+            while ($emitted < $hunk['section']) {
+                $emitted++;
+                $len = \count($sections[$emitted]);
+                $sectionRanges[$emitted] = ['from' => $pos, 'to' => $pos + $len - 1];
+                $pos += $len;
+            }
+
+            $len = \count($hunk['body']);
+            $hunkRanges[] = ['from' => $pos, 'to' => $pos + $len - 1];
+            $pos += $len;
+        }
+
+        // A hunk-less section is always the last one: trailing rows flushed
+        // after the final hunk closed.
+        while ($emitted < \count($sections) - 1) {
+            $emitted++;
+            $len = \count($sections[$emitted]);
+            $sectionRanges[$emitted] = ['from' => $pos, 'to' => $pos + $len - 1];
+            $pos += $len;
+        }
+
+        return [$hunkRanges, $sectionRanges];
     }
 
     /**
