@@ -552,9 +552,12 @@ The default `PenForwardingOscHandler` (renderer path) implements:
 | `OSC 2;<title> BEL/ST` | `title($title)` | Set window title. |
 | `OSC 8;<id>;<uri> BEL/ST` | `hyperlink($uri, $id)` | Begin/end hyperlink (OSC 8). Empty URI ends the link. |
 
-Both handler contracts also expose a `lastTitle()` accessor — the most recent
-title set during the stream (not a wire sequence, hence listed here rather
-than in the table).
+`Parser\PenForwardingOscHandler` also exposes a `lastTitle()` accessor — the
+most recent title set during the stream. It is a method on that renderer-path
+class alone, not a wire sequence and not a member of the sugar-ansi-parser
+`OscHandler` contract it implements (which declares `title` and `hyperlink` and
+nothing else — see [Parser state machine](#parser-state-machine)), hence listed
+here rather than in the table.
 
 The full `Handler\OscHandler` (used by `SugarCraft\Vterm\Terminal\Terminal`)
 also handles palette **set and query** (`OSC 4 ; idx ; rgb:RRRR/GGGG/BBBB
