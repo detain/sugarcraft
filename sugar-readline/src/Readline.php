@@ -1237,12 +1237,67 @@ final class Readline
     }
 
     /**
+     * Console hosts that attest to a real terminal through their own
+     * environment (finding 020).
+     *
+     * Stock PHP has no TERM on Windows - conhost, Windows Terminal, cmd
+     * and PowerShell all leave it unset - so the host's variables are the
+     * only evidence available there. They are consulted only in the
+     * TERM-unset branch, and only as `getenv`: the pump keeps exactly one
+     * platform branch (rawRemediation()), per the ReadlineInteractiveTest
+     * structural pin, so the classifier asks the environment and never
+     * the OS family.
+     */
+    private const CAPABLE_ENV_SIGNALS = ['WT_SESSION', 'ConEmuTermName', 'TERM_PROGRAM'];
+
+    /**
+     * TERM families whose emulators act on CSI private modes - the
+     * allow-list escape traffic is gated behind (findings 051, 054).
+     *
+     * Substring match, except for simple terminal: its `st` spelling is
+     * two characters wide and used to trust any TERM containing "st"
+     * ('notusethis', 'test'), which is the over-trust direction the
+     * finding-023 gate exists to close. `st` is matched by equality or the
+     * anchored `st-` prefix instead (see below).
+     *
+     * `ansi` is deliberately NOT in the list, whatever the TERM
+     * convention once promised: a baseline ECMA-48 interpreter - the
+     * historical ANSI.SYS-style loader `TERM=ansi` denotes, and in
+     * practice `screen -T ansi`, a misconfigured SSH SetEnv, or a minimal
+     * VM console - defines no DEC private modes, so `ESC[?2004h` and
+     * `ESC[>1u` come back as printed garbage on the prompt. It classifies
+     * 'unknown' and rides the plain frames.
+     */
+    private const CAPABLE_TERM_FAMILIES = [
+        'xterm',
+        'screen',
+        'tmux',
+        'vt100',
+        'vt220',
+        'linux',
+        'rxvt',
+        'konsole',
+        'alacritty',
+        'kitty',
+        'foot',
+        'wezterm',
+        'contour',
+        'iterm',
+        'msterm',
+    ];
+
+    /**
      * Classify the output sink for escape-sequence safety (finding 023).
      *
-     * A TTY whose TERM is 'dumb', unset, or names no known
-     * escape-consuming family cannot be trusted to act on CSIs - the
+     * A TTY whose TERM is 'dumb', or which names no known
+     * escape-consuming family, cannot be trusted to act on CSIs - the
      * pump skips mode pushes and paints plain line frames there instead
-     * of filling the screen with noise. Non-TTY sinks deliberately
+     * of filling the screen with noise. An unset TERM is that same
+     * judgement, *after* the Windows console hosts in
+     * {@see self::CAPABLE_ENV_SIGNALS} get their chance (finding 020:
+     * bracketed paste off is a multi-line-paste-fires-submit footgun, not
+     * a cosmetic loss, and modern Windows consoles are fully VT-capable).
+     * Non-TTY sinks deliberately
      * return null: their repaint frames ARE the log artifact (that is
      * how hosts assert on them); only the whole-scene clear is
      * re-classed for them, at clearDisplay(). The 'dumb' vs 'unknown'
@@ -1255,15 +1310,33 @@ final class Readline
         }
 
         $term = \getenv('TERM');
-        if ($term === false || trim($term) === '' || strtolower(trim($term)) === 'dumb') {
+        $term = $term === false ? '' : trim($term);
+
+        // An explicit `dumb` is the operator's own verdict and outranks
+        // every host signal below it.
+        if (strtolower($term) === 'dumb') {
+            return 'dumb';
+        }
+
+        if ($term === '') {
+            foreach (self::CAPABLE_ENV_SIGNALS as $signal) {
+                $attest = \getenv($signal);
+                if ($attest !== false && \trim($attest) !== '') {
+                    return null;
+                }
+            }
+
             return 'dumb';
         }
 
         $term = strtolower($term);
-        foreach (['xterm', 'screen', 'tmux', 'vt100', 'vt220', 'linux', 'rxvt', 'ansi', 'konsole', 'alacritty', 'kitty', 'st'] as $family) {
+        foreach (self::CAPABLE_TERM_FAMILIES as $family) {
             if (str_contains($term, $family)) {
                 return null;
             }
+        }
+        if ($term === 'st' || str_starts_with($term, 'st-')) {
+            return null;
         }
 
         return 'unknown';

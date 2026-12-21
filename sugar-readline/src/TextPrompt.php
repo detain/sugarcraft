@@ -35,6 +35,13 @@ final class TextPrompt implements PromptInterface, SizingInterface
      *     was 1), so `$d === TextPrompt::SEARCH_REVERSE` keeps working for
      *     hosts that compare it. Use SearchDirection::Reverse.
      *     REMOVED-IN: 2.0.0.
+     *
+     *     Deprecated in docs, kept in the API on purpose (finding 061):
+     *     these two constants are public surface on the declared stable
+     *     baseline, so dropping them is a BC break that waits for the
+     *     v2.0.0 major alongside the `getPrevious()`/`getNext()` pair -
+     *     not for a review step to take mid-1.x. The enum is the only
+     *     spelling new code should name.
      */
     public const SEARCH_REVERSE = SearchDirection::Reverse;
 
@@ -62,6 +69,8 @@ final class TextPrompt implements PromptInterface, SizingInterface
      *
      * @deprecated Superseded by {@see SearchDirection::Forward} (finding
      *     091); the alias keeps the legacy value (-1). REMOVED-IN: 2.0.0.
+     *     Deprecated in docs, kept in the API until the major - see
+     *     {@see self::SEARCH_REVERSE} for the finding-061 reasoning.
      */
     public const SEARCH_FORWARD = SearchDirection::Forward;
 
@@ -869,8 +878,11 @@ final class TextPrompt implements PromptInterface, SizingInterface
      * history the mode still engages but renders a "failed" indicator, so the
      * user gets feedback instead of a dead prompt.
      *
-     * @param SearchDirection|int $direction Enum (canonical); a raw int rides the
-     *                                         legacy polarity (>= 0 reverse, < 0 forward).
+     * @param SearchDirection|int $direction Enum (canonical). A raw int is the
+     *                                         deprecated legacy polarity (>= 0
+     *                                         reverse, < 0 forward), accepted only for
+     *                                         BC and dropped with the alias constants
+     *                                         at v2.0.0 (finding 061).
      */
     public function startHistorySearch(SearchDirection|int $direction = SearchDirection::Reverse): self
     {

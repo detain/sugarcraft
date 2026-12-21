@@ -29,7 +29,7 @@ open G5 adoption call.
 - **Vim keybindings** — `ViMode` (Insert/Normal, plus a motion-only Visual scaffold) maps keys through `VimKeyHandler` in `sugar-forms` — shared with the sugar-forms widgets — with text objects (`ci"`, `di(`, `da{`, `yiw`) and a working unnamed register (`x`/`dd`/`yy`/text-object yanks feed `p`)
 - **NO_COLOR respected** — when the `NO_COLOR` environment variable is set to a non-empty value, every decoration (color and style alike) falls away and prompts print as plain text; the caret is the one surface whose state is style-only (a reverse-video cell), so it strips to an invisible space and `withCursorStyle()` cannot recover it (`Ansi::wrap` short-circuits on `NO_COLOR` first), while glyph-only surfaces — the `❯` list cursor, the `◉`/`○` marks, the `[Yes]`/`[No]` brackets, the mask runs — stay operable because they are characters, not decoration
 - **Translated chrome** — filter bar, page footer, Yes/No, the search indicator and the default validation message ride a `lang/` catalog (namespace `readline`); your labels, choices and validator messages stay opaque (see Internationalization)
-- **Capability gating** — the pump probes the terminal before it speaks: dumb or unrecognized surfaces get plain-text frames with no private-mode pushes, and non-TTY sinks keep escape frames because they *are* the recording (full discipline under Terminal mode)
+- **Capability gating** — the pump probes the terminal before it speaks: dumb or unrecognized surfaces get plain-text frames with no private-mode pushes, a Windows console with no `TERM` at all is judged by its host's own environment before it is demoted, and non-TTY sinks keep escape frames because they *are* the recording (full discipline under Terminal mode)
 
 ### Upstream parity notes (2026-12-21)
 
@@ -313,6 +313,47 @@ pasted CR or LF submits exactly as if it had been typed. TAB survives on
 **both** surfaces, so a host relying on the strip to vet a secret or URL
 field must still reject tabs itself.
 
+### Terminal classification
+
+Escape traffic is gated, not assumed. Before `run()` pushes a DEC private
+mode or paints a cursor-up frame, the output sink is classified, and only a
+sink that can act on CSIs gets them:
+
+1. **`TERM=dumb` wins outright.** The operator's own verdict outranks every
+   signal below it, so a session inside Windows Terminal with `TERM=dumb`
+   still rides plain frames.
+2. **No `TERM` at all — ask the console host.** Stock PHP has no `TERM` on
+   Windows: conhost, Windows Terminal, `cmd` and PowerShell all leave it
+   unset. A non-empty `WT_SESSION`, `ConEmuTermName` or `TERM_PROGRAM`
+   attests to a real terminal, and the surface is capable. Without an
+   attestation the unset `TERM` is treated as dumb.
+3. **A named family is capable.** `xterm`, `screen`, `tmux`, `vt100`,
+   `vt220`, `linux`, `rxvt`, `konsole`, `alacritty`, `kitty`, `foot`,
+   `wezterm`, `contour`, `iterm` and `msterm` match as substrings, so the
+   usual suffixed spellings (`xterm-256color`, `tmux-256color`) land on the
+   capable side. Simple terminal is the exception: `st` is only two
+   characters, and as a substring it trusted any `TERM` containing "st" —
+   `notusethis`, `test`, `xst`. It now matches by equality or the anchored
+   `st-` prefix (`st`, `st-16color`), which is the over-trust direction the
+   gate exists to close.
+4. **Anything else is `unknown`** — plain frames, no pushes.
+
+`TERM=ansi` falls in that last bucket on purpose, whatever the termcap
+convention implies. It denotes a baseline ECMA-48 interpreter — the
+historical ANSI.SYS-style driver, and in practice `screen -T ansi`, a
+misconfigured SSH `SetEnv`, or a minimal VM console — and DEC private modes
+are undefined there: `ESC[?2004h` and `ESC[>1u` come back printed as
+garbage on the prompt. Nothing is pushed to it, which is the same
+input-safety story the paste framing above tells.
+
+Step 2 is a `getenv` consult, never a platform test. The pump carries exactly
+one platform branch — the remediation *copy* in `rawRemediation()` — and
+`tests/ReadlineInteractiveTest.php` pins that the mechanism stays
+`PHP_OS_FAMILY`-free, so capability is read from the environment the console
+host set rather than from the OS the process happens to run on. The
+behavioural arms of all of this are pinned on a real pts in
+`tests/ReadlineDumbTerminalTest.php`.
+
 ### Untrusted content
 
 Prompt material routinely derives from data the program did not author —
@@ -434,10 +475,15 @@ only on a POSIX device and tells a Windows console user to restart their
 shell; that phrase is a non-translatable `{cmd}` slot filled at the call site
 (see Internationalization). It is the library's only platform branch, and it
 is copy rather than behavior — the flip itself still carries none, and
-platform routing stays the façade's job (this closes the library's old
-cooked-degradation corner; hosts that need console chords *inside their own*
+platform routing stays the façade's job (this closes the
+library's old cooked-degradation corner; hosts that need console chords *inside their own*
 flip out-of-tree can still drive `Readline::run()` directly, and
-`interactive()` remains the guarded example of the contract).
+`interactive()` remains the guarded example of the contract). The capability
+classifier reasons the same way: it reads the console host's own environment
+(`WT_SESSION`, `ConEmuTermName`, `TERM_PROGRAM`) where `TERM` is absent, so a
+Windows Terminal session gets the rich path — bracketed paste and kitty
+disambiguation included — with no OS test in the pump (see *Terminal
+classification*).
 
 The snapshot-and-replay detail that made the old recipe fussy — GNU `stty`
 prints `-g` snapshots as dense single tokens (`-icanon`) while BSD/macOS
@@ -642,6 +688,13 @@ keypress can abort. The prompt renders a ``(reverse-i-search)`query': match``
 indicator, switching to ``(failed reverse-i-search)`query': match`` when
 nothing matches (including empty history). On a
 hidden prompt the line masks query and match alike, in the same idiom.
+
+The direction you pass is a `SearchDirection` (`Reverse` for Ctrl+R,
+`Forward` for Ctrl+S) — that enum is the polarity's home, and the
+`TextPrompt::SEARCH_REVERSE` / `SEARCH_FORWARD` constants are deprecated
+aliases of its cases: they are the cases themselves, so an existing
+comparison keeps working, and they leave with the `v2.0.0` major rather than
+breaking the stable baseline mid-1.x.
 
 ## History
 
@@ -861,7 +914,7 @@ goes red.
 | `deleteRange()` | structural delete `[start,end)`; snapshots undo |
 | `value()` | current buffer text (submitted or not) |
 | `submit()` / `abort()` | finalize / discard |
-| `startHistorySearch()` | opens incremental search with a `SearchDirection` |
+| `startHistorySearch()` | opens incremental search with a `SearchDirection` (a raw `int` polarity still rides, deprecated, until `v2.0.0`) |
 | `isSearching()` / `searchQuery()` | search bar state |
 | `suggestion()` | current autosuggest completion text |
 | `error()` | last validator rejection message (or `null`) |
@@ -869,7 +922,7 @@ goes red.
 | `isSubmitted()` / `isAborted()` | terminal state |
 | `mode()` | the attached mode object (or `null`) |
 | `view()` | the painted frame (see *Long lines and repaint*) |
-| `SEARCH_REVERSE` / `SEARCH_FORWARD` | direction constants for `startHistorySearch()` |
+| `SEARCH_REVERSE` / `SEARCH_FORWARD` | direction constants for `startHistorySearch()` — `@deprecated` aliases that ARE the `SearchDirection` cases, documented-deprecated and kept on the public surface until `v2.0.0`; name `SearchDirection::Reverse` / `SearchDirection::Forward` |
 | `AUTOSUGGEST_SCAN_WINDOW` | how far back autosuggest scans history |
 | `EMACS_MOVEMENT_ALIASES` | the `ctrl_b`-style alias table the movement map carries |
 
@@ -968,6 +1021,8 @@ goes red.
 | `idlePollDelayMicroseconds()` | current adaptive idle backoff |
 | `__destruct()` | releases a lazily-owned stdin pump |
 | `PAINT_DEFAULT` | the paint-sentinel constant |
+| `CAPABLE_ENV_SIGNALS` | console hosts whose environment attests to a real terminal when `TERM` is absent (`WT_SESSION`, `ConEmuTermName`, `TERM_PROGRAM`) |
+| `CAPABLE_TERM_FAMILIES` | the `TERM` families escape traffic is gated behind; `st` is matched by name elsewhere, and `ansi` is deliberately not on the list |
 | `IDLE_POLL_MIN_MICROSECONDS` / `IDLE_POLL_MAX_MICROSECONDS` | the backoff bounds |
 | `IDLE_WAIT_RING_SIZE` | how many most-recent idle-wait rungs the internal observation seam records (bounded ring) |
 
