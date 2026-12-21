@@ -1,8 +1,7 @@
 # CALIBER_LEARNINGS — sugar-panels
 
-## pattern:style-composition
-
-**sugar-panels composes sugar-style Border/Style as leaf-node state.**
+### 2026-05-18 — style-composition
+**Pattern:** sugar-panels composes sugar-style Border/Style as leaf-node state.
 
 When adopting canonical styling primitives into a leaf-level library that
 does not depend on the full TUI rendering stack, compose the foreign
@@ -20,14 +19,19 @@ public readonly ?VAlign  $alignV;
 This keeps sugar-panels decoupled from the rendering internals of
 sugar-style while still producing compatible border characters and
 style attributes.
+**Source:** leftover-rollout step 04.01 (6cd243acd2) — date from the git blame
+of this file; the entry landed as `pattern:sprinkles-composition` and was
+renamed `pattern:style-composition` at 05db598a05 (2026-10-23).
 
-## pattern:xset-sentinel
+### 2026-10-01 — xset-sentinel
+**Pattern:** Paired `bool $XSet` sentinel to distinguish "do not change" from explicit clear.
 
-**Paired `bool $XSet` sentinel to distinguish "do not change" from explicit clear.**
-
-The house law (AGENTS: "nullable fields use a paired bool $XSet sentinel",
-canonical sugar-style `Style`, trait sugar-core `Concerns\Mutable`) is that
-every clearable field of `Node::with()` carries a companion flag:
+The house law is conditional — AGENTS.md's current wording, quoted verbatim:
+"Nullable fields pair a `bool $XSet` sentinel only where null and unset are observably different to a caller; where null is itself the meaning (inherit / persistent / none) no sentinel is added and an explicit paired bool is fine — `sugar-toast`'s `Alert`/`Toast` (`expiresAt` null beside `bool $persistent`) is the cited exemplar, and there is deliberately no `$XSet` retrofit."
+`Node::with()` is exactly the case that proviso covers — null and unset are
+observably different for its clearable fields — so every clearable field of
+`Node::with()` carries a companion flag (canonical sugar-style `Style`,
+trait sugar-core `Concerns\Mutable`):
 
 ```php
 private function with(
@@ -49,22 +53,29 @@ inside `with()` the fallback `?? $this->x` / `!== ''` / `!== [0,0,0,0]` made an
 explicit clear silently no-op while the docblocks and README promised clearing.
 The flag-pair form removes that divergence between "argument omitted" and
 "argument sent, value equals empty" by construction.
+**Source:** audit #4 explicit-clear fix (c092441a28) — date from the git blame
+of this file: that commit rewrote the 2026-05-18 `pattern:sentinel-nop` entry
+into the flag-pair law; the `Preserve` era the History line recounts is dated
+by the entry's own content (2026-06).
 
-## gotcha:border-and-borderstyle
-
-**`withBorder(true)` auto-sets rounded border chars if no borderStyle is
-set. `withBorder(false)` does NOT clear borderStyle.**
+### 2026-05-18 — border-and-borderstyle
+**Gotcha:** `withBorder(true)` auto-sets rounded border chars if no borderStyle is
+set. `withBorder(false)` does NOT clear borderStyle.
 
 The default border style is "rounded" for ergonomics. Callers who want
 no border AND no implicit style must use `->withBorder(false)->withBorderStyle(null)`.
+**Source:** 6cd243acd2 — date from the git blame of this file; header and
+content unchanged since, and still true at the tip (`Node::withBorder()` seeds
+`Border::rounded()` on enable and leaves `borderStyle` untouched on disable).
 
-## gotcha:margin-sugar-panels-specific
-
-**`withMargin()` is sugar-panels-specific. sugar-style Style does not
-carry margin as a first-class concept.**
+### 2026-05-18 — margin-sugar-panels-specific
+**Gotcha:** `withMargin()` is sugar-panels-specific. sugar-style Style does not
+carry margin as a first-class concept.
 
 Margin is implemented directly on Node rather than delegated to Style,
 preserving the boundary between the layout engine and the styling system.
+**Source:** 6cd243acd2 — date from the git blame of this file; landed as
+`gotcha:margin-sugar-boxer-specific`, renamed at ecaf1a6406 (2026-10-16).
 
 ### 2026-05-24 — lang-facade-base
 **Pattern:** Lang class now extends `SugarCraft\Core\I18n\Lang` — `t()` method inherited from base; NAMESPACE and DIR are the only per-lib constants.
