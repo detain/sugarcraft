@@ -199,4 +199,43 @@ final class LangCoverageTest extends TestCase
             }
         }
     }
+
+    /**
+     * ST-23 locale-parity arm: key-parity guard across every locale. A key
+     * landing in en.php only (or drifting out in one locale) previously stayed
+     * green and silently English-fallbacks for that locale's users. The fleet
+     * every-or-none law ships the full 17-locale set; this arm keeps it clean
+     * by construction (house LangParity family — sugar-toast exemplar).
+     */
+    public function testEveryLocaleCarriesExactlyTheEnKeySet(): void
+    {
+        $enPath = __DIR__ . '/../lang/en.php';
+        $en = require $enPath;
+        $this->assertIsArray($en, 'lang/en.php must return an array');
+        $enKeys = \array_keys($en);
+
+        $locales = \glob(__DIR__ . '/../lang/*.php');
+        $this->assertGreaterThanOrEqual(17, \count($locales), 'locale glob fell off the lang dir');
+
+        $offenders = [];
+        foreach ($locales as $path) {
+            $code = \basename($path, '.php');
+            if ($code === 'en') {
+                continue;
+            }
+            $keys = \array_keys(require $path);
+            $missing = \array_diff($enKeys, $keys);
+            $extra = \array_diff($keys, $enKeys);
+            foreach ($missing as $key) {
+                $offenders[] = "{$code}: missing '{$key}' (silently English-fallbacks)";
+            }
+            foreach ($extra as $key) {
+                $offenders[] = "{$code}: extra '{$key}' (no en source of truth)";
+            }
+        }
+
+        // Fail-loud once with the full roster — one red lists every drift,
+        // not just the first (audit-one-shy test-suite law).
+        $this->assertSame([], $offenders, "locale key-parity drift:\n" . \implode("\n", $offenders));
+    }
 }
