@@ -8,8 +8,8 @@ namespace SugarCraft\Minesweeper;
  * Difficulty levels for minesweeper.
  *
  * Cases are PascalCase to match the fleet enum convention (sugar-core
- * MouseButton/Kind, candy-vcr EventKind, sugar-widgets Paginator\Type —
- * msw-33, finding -071). The enum is unbacked and the stats wire keys are
+ * MouseButton/Kind, candy-vcr EventKind, sugar-widgets Paginator\Type).
+ * The enum is unbacked and the stats wire keys are
  * its own flat lowercase literals (easyGames…), so the rename touches no
  * on-disk bytes.
  *

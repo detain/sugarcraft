@@ -93,7 +93,7 @@ final class Renderer
     public static function render(Game $g): string
     {
         if ($g->picking) {
-            // The picker overlay (msw-09) replaces the whole frame: no
+            // The picker overlay replaces the whole frame: no
             // board, no zones, nothing spoiled — just the choice.
             return self::pickerFrame($g);
         }
@@ -110,7 +110,7 @@ final class Renderer
      * never calls this; the binary routes capability through
      * {@see ColorProfile::detect()} at boot.
      *
-     * Since msw-16 (candy-minesweeper-021) the same answer bin also selects
+     * Since candy-minesweeper-021 the same answer bin also selects
      * the glyph set: the downgrade swaps the post-mortem wrong-flag dingbat
      * for a plain 'x' and the rounded border for its ASCII twin, because a
      * terminal refusing color is the closest proxy the fleet ships for one
@@ -122,8 +122,8 @@ final class Renderer
     public static function setBoardColourOverride(?bool $on): void
     {
         self::$boardColourOverride = $on;
-        // candy-minesweeper-041: the palette is a scanner INPUT (msw-16 swaps
-        // the wrong-flag dingbat for an ASCII 'x' between bins), so a flip
+        // candy-minesweeper-041: the palette is a scanner INPUT — the color
+        // bin swaps the wrong-flag dingbat for an ASCII 'x' — so a flip
         // must not let the board-identity key serve a stale scan. Clearing is
         // the cheapest correct arm — the next scan re-derives against the new
         // answer. Production never calls this seam; the suite arms it, so the
@@ -192,7 +192,7 @@ final class Renderer
         // if the hot path is actually flat).
         $light = self::lightBackground();
 
-        // Bulk construction (msw-10/-014): the grid is built once as a flat
+        // Bulk construction: the grid is built once as a flat
         // row-major list and wrapped with Buffer::fromGrid(). Chaining
         // withCellAt() shallow-copied the whole grid per cell — O(n²), about
         // 43 ms per repaint at the legal-max 50×50, paid on every 1 Hz clock
@@ -219,7 +219,7 @@ final class Renderer
             return self::tooSmallNotice($g);
         }
 
-        // msw-16/-021: the rounded border's box-drawing glyphs are
+        // The rounded border's box-drawing glyphs are
         // east-asian-ambiguous too — the downgrade bin takes the ASCII twin.
         $framed = SugarStyle::new()
             ->border(self::colourBoards() ? Border::rounded() : Border::ascii())
@@ -235,8 +235,8 @@ final class Renderer
         // reveal included — the footer is the app's only
         // discoverability surface (there is no separate help screen). The
         // mouse pair names the full marker cycle (flag/?), and the session
-        // line names n (candy-minesweeper-003/-009). One dated exception:
-        // the row-jump nav twins (Home/End/PgUp/PgDn, msw-27) stay out of
+        // line names n (candy-minesweeper-003). One dated exception:
+        // the row-jump nav twins (Home/End/PgUp/PgDn) stay out of
         // the legend — Game carries the "80-cell legend has no room" note —
         // and FooterWidthGuardTest's census names those four as the ONLY
         // map verbs the legend may omit, so a fifth omission goes red.
@@ -248,7 +248,7 @@ final class Renderer
         // The rules line leads the footer so a first-timer reads the
         // win condition before the key legend — TeachToPlayTest pins that
         // this copy reaches every frame via this call site.
-        // msw-16/-086: on an exploded board the board-legend line swaps for
+        // On an exploded board the board-legend line swaps for
         // one that teaches the post-mortem marks ('✗ wrong flag · * missed
         // mine'), because the overlay introduces two symbols the normal
         // legend never mentions — and it must name the glyph the active bin
@@ -325,13 +325,13 @@ final class Renderer
     }
 
     /**
-     * The new-game picker overlay (msw-09/G5-b ruling (b): a `n` shortcut
+     * The new-game picker overlay: a `n` shortcut
      * and post-game banner, never a pre-launch gate — plain boot keeps the
-     * documented 10×10/12 contract). Four labeled presets, the custom
+     * documented 10×10/12 contract. Four labeled presets, the custom
      * form door, and a walk-back hint. Zero hardcoded English: every word
      * is a Lang::t key and the shapes ride the same translated
      * {@see CustomDifficulty::labelShape()} the status head uses. Wrapped
-     * into the live columns exactly like the footer (finding 001 clamp).
+     * into the live columns exactly like the footer.
      */
     private static function pickerFrame(Game $g): string
     {
@@ -384,12 +384,12 @@ final class Renderer
     }
 
     /**
-     * The custom-board digit form (msw-09): three fields, the active one
+     * The custom-board digit form: three fields, the active one
      * led by the same » marker the toast uses, the typed digits verbatim,
      * and — after a refusal — the validator's own translated message and
      * a live shape label of what is currently on screen. Enter advances,
-     * Enter on mines submits; the rules the submit enforces are msw-18's,
-     * unchanged.
+     * Enter on mines submits; the rules the submit enforces are the custom
+     * validator's own, unchanged.
      */
     private static function formFrame(Game $g): string
     {
@@ -506,7 +506,7 @@ final class Renderer
     }
 
     /**
-     * The wrong-flag mark for the active bin (msw-16/-021): the color
+     * The wrong-flag mark for the active bin: the color
      * downgrade is the fleet's proxy for a terminal that may double
      * east-asian-ambiguous glyphs, so that bin also sheds the dingbat '✗'
      * for a width-safe ASCII 'x'. GlyphEawCensusTest pins that no live
@@ -522,9 +522,9 @@ final class Renderer
      */
     private static function cellStyleData(Cell $cell, Board $b, int $col, int $row, int $cx, int $cy, bool $light = false): array
     {
-        // Post-mortem legibility (M21): once the board is LOST, the overlay
+        // Post-mortem legibility: once the board is LOST, the overlay
         // must grade the player's own work. A flag sitting on a safe cell was
-        // wrong — it wears the wrong-flag mark (msw-16: '✗' on the capable
+        // wrong — it wears the wrong-flag mark ('✗' on the capable
         // bin, plain 'x' on the downgrade) instead of 'F' so a correct flag
         // (still gold F) and a wrong one are never the same glyph. Mines the
         // player missed keep the '*' reveal but light up in the mine red
@@ -538,11 +538,11 @@ final class Renderer
             $wrongFlag    => self::wrongFlagGlyph(),
             $cell->flagged => 'F',
             !$cell->revealed && ($b->exploded || $b->isWon()) && $cell->mine => '*',
-            // msw-16/-021: the hidden mark used to be U+00B7, an
+            // The hidden mark used to be U+00B7, an
             // east-asian-ambiguous glyph — on ambw=2 terminals every single
             // unrevealed cell doubled and the whole grid shattered from the
             // first frame. The colon is width-safe in every terminal class.
-            // The msw-28 question memo paints '?' (ASCII, same census-safe
+            // The question memo paints '?' (ASCII, same census-safe
             // family) between the post-mortem disclosure arms and the plain
             // hidden mark — a '?'ed mine on a lost board still surfaces as
             // '*' above, because disclosure outranks a memo the player was
@@ -589,7 +589,7 @@ final class Renderer
     }
 
     /**
-     * One Scanner per board (msw-10/-014): hit-testing only needs the zone
+     * One Scanner per board: hit-testing only needs the zone
      * layout, and the zone map depends on the Board object the marks were
      * painted from AND on the palette those marked glyphs are built with. The
      * cache keys on board IDENTITY (a strong reference, so the id can never be
@@ -597,8 +597,8 @@ final class Renderer
      * first click on a new board pays it once.
      *
      * The palette is an input, not a pure attribute tweak
-     * (candy-minesweeper-041): msw-16 swaps the post-mortem wrong-flag
-     * dingbat '✗' for an ASCII 'x' on the downgrade, so a
+     * (candy-minesweeper-041): the color bin swaps the post-mortem
+     * wrong-flag dingbat '✗' for an ASCII 'x' on the downgrade, so a
      * {@see setBoardColourOverride()} flip changes the marked glyphs and must
      * not serve a stale scan — the setter clears this cache.
      *
@@ -710,11 +710,11 @@ final class Renderer
                 SugarStyle::new()->foreground(Color::hex($b->exploded ? self::ink('#ff5f87', '#be123c') : self::ink('#6ee7b7', '#047857')))->bold(),
             ];
         }
-        // msw-17/-029: the SIGNED remainder — classic counters go negative on
+        // The SIGNED remainder — classic counters go negative on
         // an over-flagged board so the impossibility is visible before the
         // wrong-chord detonation. Interactive play cannot drive it below zero
         // (Board::cycleMarker caps FLAG placement at the mine count — the
-        // msw-28 third-marker cycle keeps ?→plain free there); a restored
+        // third-marker cycle keeps ?→plain free there); a restored
         // hand-crafted board can, and the counter tells the truth about it.
         $remaining = $b->mineCount - $b->flagCount();
         $elapsed = $g->elapsed();
@@ -724,11 +724,11 @@ final class Renderer
             // Stats are being kept (opt-in via CANDY_MINESWEEPER_STATS), so
             // the status line must show what they know: the preset's name
             // (or the translated W×H · N-mines label of a board no preset
-            // matches — the only on-screen evidence custom sizes exist,
-            // 095) and the current best, with a dash placeholder until one
+            // matches — the only on-screen evidence custom sizes exist)
+            // and the current best, with a dash placeholder until one
             // is set. The mine count yields its segment to the preset name,
             // which encodes the count; custom boards spell the count in the
-            // head. msw-09/-033: the custom head routes through the one
+            // head. The custom head routes through the one
             // shape formatter (width-first, Lang::t) instead of an inline
             // untranslated W×H×M.
             $preset = $g->difficulty();

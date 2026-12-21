@@ -7,7 +7,7 @@ namespace SugarCraft\Minesweeper\Support;
 use SugarCraft\Core\Keys\KeyBindings;
 
 /**
- * The game's remappable verb vocabulary (P4-3b).
+ * The game's remappable verb vocabulary.
  *
  * One source of truth for what each gameplay verb answers to by default;
  * {@see load()} folds the player's own keys.json on top of it and Game

@@ -5,7 +5,7 @@ declare(strict_types=1);
 namespace SugarCraft\Minesweeper\Support;
 
 /**
- * Boot requirements as data (msw-23, finding candy-minesweeper-018).
+ * Boot requirements as data (finding candy-minesweeper-018).
  * The app rides sugar-core's cell-width and i18n math, whose own manifest
  * declares ext-intl + ext-mbstring (sugar-core/composer.json:34-35). The
  * composer path enforces them transitively, but the advertised phar channel

@@ -23,7 +23,7 @@ final class Cell
         /** Adjacent-mine count, valid only after the board is laid out. */
         public readonly int $adjacent = 0,
         /**
-         * Third marker (msw-28, finding -093): the classic `?` memo for an
+         * Third marker: the classic `?` memo for an
          * uncertain cell. Inert everywhere else — it never counts toward
          * flagCount, never blocks a reveal, never satisfies a chord, and
          * the win math cannot see it. LAST constructor slot: the 4-arg
@@ -53,8 +53,8 @@ final class Cell
     }
 
     /**
-     * The classic marker cycle: empty → flag → question → empty (finding
-     * -093 GAP-05). Flag and question are mutually exclusive states on the
+     * The classic marker cycle: empty → flag → question → empty. Flag and
+     * question are mutually exclusive states on the
      * same memo key; a revealed cell holds no marker at all (no-op).
      */
     public function cycleMarker(): self

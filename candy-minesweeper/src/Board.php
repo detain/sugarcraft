@@ -20,9 +20,9 @@ namespace SugarCraft\Minesweeper;
 final class Board
 {
     /**
-     * Byte budget a serialized payload may occupy BEFORE the parse (msw-34,
-     * finding -067; ceiling re-derived by msw-28 when the question marker
-     * widened the wire). The largest HONEST save is a 50×50 board at its
+     * Byte budget a serialized payload may occupy BEFORE the parse — the
+     * ceiling was re-derived when the question marker widened the wire. The
+     * largest HONEST save is a 50×50 board at its
      * most verbose legal form: every hidden safe cell wearing '?' (the
      * marker frees its flag slot on the F→? step, so questioning is
      * uncapped) measures 67,651 bytes on disk — 2,500 twenty-five-byte
@@ -38,7 +38,7 @@ final class Board
     private array $rows;
 
     /**
-     * Thin construction (msw-10/-015): the shape census lives at the public
+     * Thin construction: the shape census lives at the public
      * boundary ({@see fromRows()}, {@see blank()}); internal one-cell and
      * flood clones take this path unchecked. The class is final and $rows is
      * private, so no misshapen grid can reach a clone without first passing
@@ -165,8 +165,8 @@ final class Board
         if ($cell === null) {
             return $this;
         }
-        // Rule-fidelity gate (msw-17/-030, shaped for the third marker by
-        // msw-28): the classic rulebook refuses the next FLAG once the flags
+        // Rule-fidelity gate, shaped for the third marker: the classic
+        // rulebook refuses the next FLAG once the flags
         // already equal the mines — placement stops at the count, un-flagging
         // stays free. The cycle makes that "placement stops" specifically
         // about the F arm: a plain cell at the cap is refused, but a flagged
@@ -209,7 +209,7 @@ final class Board
      *        upper bound (n-1 down to 1) and expected to answer an int in
      *        [0, $max]. A deterministic closure therefore yields a
      *        deterministic layout — tests rely on exactly that contract, and
-     *        the swap below now ENFORCES it (msw-34, finding -066): an
+     *        the swap below now ENFORCES it: an
      *        out-of-range or non-int answer throws here, naming the contract,
      *        instead of detonating opaquely at the destructure with a
      *        TypeError far from its cause.
@@ -348,7 +348,7 @@ final class Board
      * enforces — payloads tagged with any other version are rejected with a
      * clear error rather than half-parsed. Each cell is stored as
      * [mine, revealed, flagged, adjacent], plus a fifth slot carrying the
-     * msw-28 question marker ONLY when set: a save with no memos is
+     * question marker ONLY when set: a save with no memos is
      * byte-identical to the pre-'?' transcript, and the sparse slot keeps
      * the common case 22% smaller than a uniform 5-tuple wire (measured on
      * the dense flood board: 52,661 B sparse vs 67,661 B uniform — the
@@ -391,7 +391,7 @@ final class Board
      * describes a state this game could actually have produced:
      *
      *  - a payload small enough to parse at all — the byte budget is checked
-     *    BEFORE {@see \json_decode()} ever touches it (finding -067);
+     *    BEFORE {@see \json_decode()} ever touches it;
      *  - strict wire types (no silent (int)/"yes"-to-bool coercion of junk);
      *  - dimensions within the game's 2..50 ladder (CustomDifficulty law);
      *  - planted mine bits exactly equal the claimed mineCount;
@@ -406,7 +406,7 @@ final class Board
      *  - a cell is never simultaneously revealed and marked, and never
      *    carries both markers at once (Cell::reveal no-ops on flagged;
      *    cycleMarker no-ops on revealed and flag/question are exclusive
-     *    states of one cycle — msw-28).
+     *    states of one cycle).
      *
      * revealed/flagged counts are recomputed from cells, never trusted
      * from disk. Coherence is the guarantee: a hand-crafted but fully
@@ -419,7 +419,7 @@ final class Board
      */
     public static function fromLayoutString(string $data): self
     {
-        // The cheap door runs FIRST (finding -067): the 2..50 ladder below
+        // The cheap door runs FIRST: the 2..50 ladder below
         // only fires after json_decode has already eaten the whole payload,
         // so the size defense needs to precede the parse it protects.
         if (\strlen($data) > self::MAX_SERIALIZED_BYTES) {
@@ -495,7 +495,7 @@ final class Board
                 $revealed = $cellData[1];
                 $flagged  = $cellData[2];
                 $adjacent = $cellData[3];
-                // msw-28: the optional fifth slot; a 4-tuple from a pre-?
+                // The optional fifth slot; a 4-tuple from a pre-?
                 // save is a plain cell, not a malformation.
                 $questioned = count($cellData) === 5 ? $cellData[4] : false;
                 // Cell-level state machine: reveal clears markers, marking a

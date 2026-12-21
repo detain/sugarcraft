@@ -59,9 +59,9 @@ final class Game implements Model
     private const SAVE_VERSION = 1;
 
     /**
-     * Inter-click window for the double-click chord (msw-29, finding
-     * candy-minesweeper-094): trackpads, most macOS terminals and touch
-     * surfaces cannot reliably emit middle clicks, and the keyboard `c`
+     * Inter-click window for the double-click chord: trackpads, most macOS
+     * terminals and touch surfaces cannot reliably emit middle clicks, and
+     * the keyboard `c`
      * was the only chord path. Two left presses on the SAME revealed
      * number cell inside this window route the chord — measured against
      * the previous press (classic semantics), never against game start,
@@ -136,8 +136,8 @@ final class Game implements Model
         public readonly bool $restoredGame = false,
         /**
          * True while the board has diverged from the savegame slot (or from
-         * nothing, when nothing was saved yet). This is the msw-15/-019
-         * trigger for the two-stroke quit: q/Esc on a live, dirty board arms
+         * nothing, when nothing was saved yet). This is the trigger for the
+         * two-stroke quit: q/Esc on a live, dirty board arms
          * {@see $confirmQuit} instead of discarding silently. Reveals, flags
          * and chords dirty the board; a cursor-only move does not (quitting
          * then discards no progress), and a save, a load or a fresh restart
@@ -147,12 +147,11 @@ final class Game implements Model
         /**
          * Armed between the first q/Esc on a dirty live board and the press
          * that acts on it. Any real action disarms it; Ctrl+C never arms —
-         * the terminal interrupt contract outranks the in-app confirm
-         * (ruling G3(a)).
+         * the terminal interrupt contract outranks the in-app confirm.
          */
         public readonly bool $confirmQuit = false,
         /**
-         * True while the new-game picker overlay (msw-09/G5-b) is on
+         * True while the new-game picker overlay is on
          * screen — the `n` shortcut's destination, reached from a live or
          * finished board. The overlay owns the keyboard: q/Esc walk back
          * out (form → picker → game) instead of quitting, while Ctrl+C
@@ -167,7 +166,7 @@ final class Game implements Model
          */
         public readonly ?CustomForm $form = null,
         /**
-         * Double-click chord tracker (msw-29): the board cell of the most
+         * Double-click chord tracker: the board cell of the most
          * recent left-button press and its arrival instant. A second left
          * press on the same REVEALED NUMBER cell inside
          * {@see DOUBLE_CLICK_SECONDS} routes the chord path. Session-local
@@ -358,17 +357,17 @@ final class Game implements Model
                 default  => strtolower($msg->rune),
             }
             : $msg->rune;
-        // The picker overlay (msw-09/G5-b) owns the keyboard while it is
+        // The picker overlay owns the keyboard while it is
         // up: q/Esc walk back out rather than quit (the quit branch below
         // is unreachable from here), Ctrl+C still quits on the spot, and
         // every board key the overlay does not name is inert. Routing
         // AFTER the fold means CapsLock players arrive as lowercase, and
         // AFTER the Ctrl/Alt gate means a browser Ctrl+R cannot steer a
-        // preset (finding: modified runes are never gameplay).
+        // preset (modified runes are never gameplay).
         if ($this->picking) {
             return $this->onPicker($msg, $char);
         }
-        // The keymap owns every remappable verb (P4-3b). Chars go in as
+        // The keymap owns every remappable verb. Chars go in as
         // they arrived — chordOf() already folds case and drops the shift
         // the rune expresses, which is the same equivalence the lowercase
         // fold above used to hand-code. Named keys are probed modifier-
@@ -381,10 +380,10 @@ final class Game implements Model
             $msg->type === KeyType::Char ? $msg : new KeyMsg($msg->type),
         );
         if ($action === 'quit' || ($msg->ctrl && $msg->rune === 'c')) {
-            // msw-15/-019 (ruling G3(a)): the first q/Esc on a live, dirty
+            // The first q/Esc on a live, dirty
             // board arms a confirm instead of discarding silently — the
             // antecedent classic prompted mid-play, and the Meta-sends-ESC
-            // browser chord (GAMEUX-003) could quit a running game under a
+            // browser chord could quit a running game under a
             // laggy link. Finished or unspoiled boards keep the one-press
             // exit (there is nothing to lose), and Ctrl+C keeps the
             // immediate terminal contract by design.
@@ -409,10 +408,10 @@ final class Game implements Model
                 'newBest'        => false,
                 'beatenRecord'   => null,
                 // A fresh board has no progress to lose: the quit confirm
-                // neither needs the old game nor this blank one (msw-15).
+                // neither needs the old game nor this blank one.
                 'dirty'          => false,
                 'confirmQuit'    => false,
-                // The double-click pair never crosses a fresh board (msw-29).
+                // The double-click pair never crosses a fresh board.
                 'lastClickAt'    => null,
                 'lastClickX'     => -1,
                 'lastClickY'     => -1,
@@ -420,12 +419,11 @@ final class Game implements Model
             ]), null];
         }
         if ($action === 'difficulty') {
-            // msw-09/G5-b: the new-game shortcut opens the difficulty
-            // picker from a live OR finished board (the post-game banner
-            // names it), so switching shape needs no shell round-trip
-            // (finding 011). It sits with r/L — above the over-gate and
-            // the tooSmall gate — because opening an overlay is not a
-            // board action: nothing is discarded yet, the quit-confirm
+            // The new-game shortcut opens the difficulty picker from a live
+            // OR finished board (the post-game banner names it), so switching
+            // shape needs no shell round-trip. It sits with r/L — above the
+            // over-gate and the tooSmall gate — because opening an overlay is
+            // not a board action: nothing is discarded yet, the quit-confirm
             // arming rides through untouched, and the notice screen
             // cannot strand a player who wants a smaller board.
             return [$this->mutate(['picking' => true, 'form' => null]), null];
@@ -452,8 +450,8 @@ final class Game implements Model
             return [$this, null];
         }
         // Every verb below is the map's; the ids are exactly the gameplay
-        // block of Keymap::MAP(). Large-board navigation aids (msw-27,
-        // finding -046) ride jumpStart/jumpEnd/pageUp/pageDown.
+        // block of Keymap::MAP(). Large-board navigation aids ride
+        // jumpStart/jumpEnd/pageUp/pageDown.
         $next = match ($action) {
             'up'        => $this->moveCursor(0, -1),
             'down'      => $this->moveCursor(0, +1),
@@ -472,10 +470,10 @@ final class Game implements Model
     }
 
     /**
-     * The picker's digit → preset table in display order (msw-09). One
+     * The picker's digit → preset table in display order. One
      * source for both the renderer's rows and the model's key handling:
      * a re-ordered enum can never make key `2` start what the screen
-     * labeled `3` (finding 058's same-table-different-meaning class).
+     * labeled `3` — the same-table-different-meaning class of bug.
      *
      * @return array<string,Difficulty> digit key => preset
      */
@@ -512,7 +510,7 @@ final class Game implements Model
         }
         if ($msg->type === KeyType::Char && $char === 'c') {
             // The digit form opens seeded from CustomDifficulty::new()
-            // (-032's rename lands with this, its first production caller).
+            // (the new() spelling lands with this, its first production caller).
             return [$this->mutate(['form' => CustomForm::seeded()]), null];
         }
         return [$this, null];
@@ -523,7 +521,7 @@ final class Game implements Model
      * (form → picker), digits and Backspace edit the active field,
      * Enter/Tab advance — and on the mines field, submit. A refused
      * submit keeps every typed digit and shows the translated rule that
-     * blamed it (msw-18's law is the same validator the CLI door uses).
+     * blamed it (the custom validator is the same law the CLI door uses).
      */
     private function onForm(KeyMsg $msg, string $char): self
     {
@@ -579,7 +577,7 @@ final class Game implements Model
             'confirmQuit'    => false,
             'picking'        => false,
             'form'           => null,
-            // The double-click pair never crosses a fresh board (msw-29).
+            // The double-click pair never crosses a fresh board.
             'lastClickAt'    => null,
             'lastClickX'     => -1,
             'lastClickY'     => -1,
@@ -605,7 +603,7 @@ final class Game implements Model
         // on a revealed cell, an unmapped key and a click on finished ground
         // leave the board and cursor exactly where they were, and wiping the
         // boot "save is waiting" hint on such a press made the hint
-        // vanish under the first stray keystroke (finding 063's live probe).
+        // vanish under the first stray keystroke.
         $changed = $next->board !== $this->board
             || $next->cursorX !== $this->cursorX
             || $next->cursorY !== $this->cursorY;
@@ -618,7 +616,7 @@ final class Game implements Model
         }
         if ($next->board !== $this->board && !$next->dirty) {
             // Board state the savegame slot does not hold — the quit
-            // confirm's trigger condition (msw-15).
+            // confirm's trigger condition.
             $next = $next->mutate(['dirty' => true]);
         }
         if ($wasOver) {
@@ -679,9 +677,9 @@ final class Game implements Model
      * environment at call time (never cached — tests sandbox HOME per test,
      * and a process that learned its HOME after boot should still find the
      * file). XDG_CONFIG_HOME wins when set AND absolute; a relative value
-     * is ignored and the slot falls to $HOME/.config (finding -064: the
+     * is ignored and the slot falls to $HOME/.config: the
      * docblock promises an absolute path, and a relative XDG leg would make
-     * the slot CWD-dependent — the XDG spec bars relative values too).
+     * the slot CWD-dependent — the XDG spec bars relative values too.
      * Null when neither carries a usable value: save then
      * degrades to a no-op and load keeps the current game, mirroring the
      * best-effort stats writes.
@@ -738,7 +736,7 @@ final class Game implements Model
         return $this->mutate([
             'notice'      => Lang::t('ui.saved'),
             // The slot now holds this exact board: quitting at this point
-            // discards nothing the confirm would protect (msw-15).
+            // discards nothing the confirm would protect.
             'dirty'       => false,
             'confirmQuit' => false,
         ]);
@@ -830,7 +828,7 @@ final class Game implements Model
             'newBest'        => false,
             'restoredGame'   => true,
             // The board now equals the slot — clean slate for the quit
-            // confirm, and any pending arming is stale (msw-15).
+            // confirm, and any pending arming is stale.
             'dirty'          => false,
             'confirmQuit'    => false,
             'notice'         => Lang::t('ui.loaded'),
@@ -851,15 +849,15 @@ final class Game implements Model
     }
 
     /**
-     * Navigation aids for large boards (msw-27, finding candy-minesweeper-
-     * 046). Home/End snap the cursor to the ends of the current row;
-     * PageUp/PageDown jump by half the board's rows (never less than one),
-     * clamped at the edges exactly like the single-cell moves they ride.
-     * The finding's optional H/M column keys were deliberately skipped:
+     * Navigation aids for large boards. Home/End snap the cursor to the
+     * ends of the current row; PageUp/PageDown jump by half the board's
+     * rows (never less than one), clamped at the edges exactly like the
+     * single-cell moves they ride. The optional H/M column keys the original
+     * proposal offered were deliberately skipped:
      * the lowercase fold above makes H arrive as the vim-left binding — a
      * direct collision — and M would teach a second single-letter mnemonic
-     * the 80-cell legend has no room for. The wheel stays inert by msw-01's
-     * ruling; these four keys are the keyboard's answer to a 30-wide board.
+     * the 80-cell legend has no room for. The wheel stays deliberately
+     * inert; these four keys are the keyboard's answer to a 30-wide board.
      */
     private function jumpToColumn(int $column): self
     {
@@ -920,8 +918,8 @@ final class Game implements Model
     /**
      * The one refusal worth teaching: a chord attempted on a REVEALED number
      * whose flag count does not match it. Silence there reads as "the key is
-     * broken" (finding 063); a named toast teaches the satisfaction rule at
-     * the exact moment the player needs it. Chording unexplored ground or a
+     * broken" to the player; a named toast teaches the satisfaction rule
+     * at the exact moment the player needs it. Chording unexplored ground or a
      * zero cell stays silent — there is no rule there to learn.
      */
     private function withChordNotice(int $x, int $y): self
@@ -950,7 +948,7 @@ final class Game implements Model
             return $this;
         }
         if ($this->picking) {
-            // The picker overlay paints no board zones (msw-09): clicks
+            // The picker overlay paints no board zones: clicks
             // are inert here by construction, never guessed at.
             return $this;
         }
@@ -987,7 +985,7 @@ final class Game implements Model
         $cell = $this->board->cell($x, $y);
         $now  = microtime(true);
 
-        // Double-click chord (msw-29): the second left press on the same
+        // Double-click chord: the second left press on the same
         // revealed number inside the window is the middle-click gesture —
         // the pair lands here because the first press already resolved
         // (reveal or no-op) and refreshed the tracker below.
@@ -1096,7 +1094,7 @@ final class Game implements Model
             ]);
         }
         if ($this->restoredGame) {
-            // Findings 008/010: a save-restored session files nothing into
+            // A save-restored session files nothing into
             // the aggregate ledger — its record eligibility was spent the
             // moment 'L' swapped in a board read from a user-editable file.
             // Without this, 'S' / win / 'L' / re-win printed games and wins

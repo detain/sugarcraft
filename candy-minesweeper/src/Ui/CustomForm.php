@@ -8,18 +8,18 @@ use SugarCraft\Forms\Validator\Pattern;
 use SugarCraft\Forms\Validator\Validator;
 
 /**
- * The in-game custom-board form state (msw-09/G5-b): three digit fields —
+ * The in-game custom-board form state: three digit fields —
  * width, height, mines — typed one field at a time, submitted through
  * {@see CustomDifficulty::fromInput()} so the interactive door and the CLI
- * positional door share one validation law (msw-18).
+ * positional door share one validation law.
  *
- * P4-3b fold: each field's digit-shape law is a sugar-forms
+ * Each field's digit-shape law is a sugar-forms
  * {@see Validator} — {@see validator()} hands out a {@see Pattern} derived
  * from the field's MAX_DIGITS cap, and {@see withDigit()} accepts a press
  * only when the resulting draft validates true. One vocabulary now decides
  * both "can this text be typed" here and "can this text be submitted" in
  * the fields' own lib. Field\\NumberField was evaluated and rejected for
- * the state itself (dated note in the P4-3b report): its committed-lattice
+ * the state itself: its committed-lattice
  * law (draft/commit surface private, stepping arms fed every focused key)
  * would turn inert over-cap and PageUp presses into type-throughs and
  * silent value-changes. The deeper migration — this overlay driving a
@@ -33,7 +33,7 @@ use SugarCraft\Forms\Validator\Validator;
  * lose the difference between "nothing typed yet" and "zero typed" that
  * the refusal messages name.
  *
- * Vocabulary (msw-09/-033 bridge): the fields are width then height then
+ * Vocabulary bridge: the fields are width then height then
  * mines — the CLI order; {@see submit()} performs the rows=height /
  * cols=width translation at this boundary and nowhere else.
  */

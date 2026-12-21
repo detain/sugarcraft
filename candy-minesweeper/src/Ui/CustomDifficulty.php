@@ -8,12 +8,12 @@ use SugarCraft\Minesweeper\Lang;
 
 /**
  * Board-shape validator + the backing store of the in-game custom-board
- * form (msw-09/G5-b): the picker's {@see CustomForm} collects the digits
+ * form: the picker's {@see CustomForm} collects the digits
  * and submits through {@see fromInput()}, so the player-specified rows,
  * columns and mine count of a custom game really are validated here —
  * the CLI positional door and the interactive door share one law.
  *
- * Vocabulary bridge (msw-09/-033): the CLI, README and every on-screen
+ * Vocabulary bridge: the CLI, README and every on-screen
  * shape speak WIDTH then HEIGHT; this object stores rows/cols.
  * rows = height, cols = width — the translation happens at those doors
  * ({@see CustomForm::submit()} and the bin), never in between.
@@ -25,10 +25,10 @@ use SugarCraft\Minesweeper\Lang;
  *
  * Note on the advertised minimum: boards of fewer than 10 cells (2×2 … 3×3)
  * satisfy the side-length checks yet can never satisfy "1 … rows×cols−9
- * mines", so msw-18/-020 refuses them with a dedicated minimum-area message
- * naming the 10-cell floor — never the mine-count blame, which for a derived
+ * mines", so the validator refuses them with a dedicated minimum-area
+ * message naming the 10-cell floor — never the mine-count blame, which for a derived
  * default (the CLI omits mines) would cite a count the player never typed.
- * The CLI door and this engine cap stay distinct by design (G4c ruling):
+ * The CLI door and this engine cap stay distinct by design:
  * Board's own invariant is the looser ≤ w·h−1, and the −9 safe-zone cap is
  * this form's product rule.
  */
@@ -46,7 +46,7 @@ final class CustomDifficulty
     }
 
     /**
-     * The default custom shape (msw-09/-032: the fleet factory spelling is
+     * The default custom shape (the fleet factory spelling is
      * `new()`, and the forbidden-by-name `defaults()` earns its keep only
      * through real callers — the picker form seeds from this).
      */
@@ -74,7 +74,7 @@ final class CustomDifficulty
         if ($cols > 50) {
             throw new \InvalidArgumentException(Lang::t('custom.max_cols'));
         }
-        // msw-18/-020: the honest floor, stated as its own rule before any
+        // The honest floor, stated as its own rule before any
         // mine logic — a sub-10-cell board cannot host a safe 3×3 plus a
         // mine, no matter what mine count (typed or derived) is offered.
         if ($rows * $cols < 10) {
@@ -94,7 +94,7 @@ final class CustomDifficulty
      * Return a display label for the current settings — translated, and
      * WIDTH-first (the same order the CLI grammar, README and every
      * on-screen shape speak; this object's rows is the height, its cols
-     * the width — msw-09/-033).
+     * the width).
      */
     public function label(): string
     {
@@ -102,7 +102,7 @@ final class CustomDifficulty
     }
 
     /**
-     * The single shape formatter (msw-09/-033): every surface that names
+     * The single shape formatter: every surface that names
      * a board as "{width}×{height} · {mines} mines" routes here, so the
      * width-first convention and the translation cannot drift per-call.
      */
