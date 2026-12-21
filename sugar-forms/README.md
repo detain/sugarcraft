@@ -802,8 +802,8 @@ cd sugar-forms && composer install && vendor/bin/phpunit
 ```
 
 CI runs this library's suite per push as one of the per-library matrix
-jobs in `.github/workflows/ci.yml` (which libraries are discovered
-dynamically via `scripts/affected-libs.php`). The sharded parallel runner
+jobs in `.github/workflows/ci.yml`, where the library list is discovered
+dynamically via `scripts/affected-libs.php`. The sharded parallel runner
 (`scripts/parallel-tests.sh` with its durations manifest) is specific to
 the candy-code job and does not apply here — this suite runs whole.
 
