@@ -1342,6 +1342,47 @@ final class QuickPick
         return $this->paintedWindow()['top'];
     }
 
+    /**
+     * The ranker's match indices for one item, carried out of the LAST ranked
+     * filter pass, or null when the engine holds no ranked answer for it (-063).
+     *
+     * A highlight host that paints its own rows (the model-only integration —
+     * candy-ssh-launcher's `matchesFromModel()`) used to re-run `matchAll()`
+     * over the whole filtered set every frame to recover indices the engine had
+     * ALREADY computed and thrown away; this accessor hands them back so the
+     * per-frame cost drops from O(corpus) to O(visible rows). The answer is a
+     * pure read off the same {@see $rankedHits} WeakMap the renderer consumes
+     * (-069) — it never re-asks the ranker.
+     *
+     * The grammar is decided once, here: this is a RANKED-path read. It returns
+     * a non-null list only while the last filter evaluation was a ranked pass —
+     * a ranker set AND a non-empty filter — and the ranker scored this item.
+     * Every other case answers null: no ranker (the default contiguous-substring
+     * path computes its highlights inline and carries nothing), an empty filter
+     * (nothing was scored), or an item the ranker stayed silent for. Null is the
+     * host's cue to derive its own indices (or to set a ranker) — not an error,
+     * not "no match", simply "no carried answer".
+     *
+     * The list addresses the item's RAW value() in Unicode CODEPOINTS — the
+     * spelling candidates are scored against and what {@see highlightFuzzy()}
+     * paints — so a row whose guarded or formatted display diverges from the
+     * raw value still returns the raw-addressed offsets; how to place them on
+     * the host's own string is the host's call.
+     *
+     * @return list<int>|null
+     */
+    public function matchIndices(Item $item): ?array
+    {
+        // The two guards mirror the renderer's own precondition (ranker set +
+        // non-empty filter): only then was rankedHits rebuilt by the current
+        // pass, so anything else risks answering from a stale table.
+        if ($this->ranker === null || $this->filterText === '') {
+            return null;
+        }
+
+        return isset($this->rankedHits[$item]) ? $this->rankedHits[$item] : null;
+    }
+
     public function border(): ?Border
     {
         return $this->border;

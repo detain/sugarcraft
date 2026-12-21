@@ -496,6 +496,7 @@ public function itemCount(): int      // Number of visible (filtered) items
 public function allCount(): int      // Total number of items
 public function visibleRows(): int // ITEM rows the painted band currently affords (0 when starved)
 public function windowTop(): int   // 0-based index into items() of the first painted row
+public function matchIndices(Item $item): ?array  // Ranked match indices (codepoints into value()) from the last ranked pass; null on the substring path / empty filter / unscored item (-063)
 public function border(): ?\SugarCraft\Style\Border
 public function style(): ?\SugarCraft\Style\Style
 public function helpBar(): ?HelpBar
@@ -942,19 +943,21 @@ calls `view()`. That is how every in-repo consumer actually uses it:
   loop, drawing each row itself.
 
 The split is the same across all four: **the host owns rows, keys and
-zones; the engine owns items, filter and cursor.** Each host re-derives
-internals the engine kept private — the per-item match indices for
-highlighting (ssh-launcher's `matchesFromModel()`) — because that accessor
-does not exist yet; the gap is tracked as sugar-quickpick-063 (queued as its
-own step), and the mouse row-zone vocabulary (`rowZoneId()` /
-`itemAtRowZoneId()` / `clickRow()`, the `quickpick:row:` ids documented under
-*API — mouse rows*) is the same story for pointer hosts. The visible-row budget
-for paging is the exception that closed: `visibleRows()` and `windowTop()`
-answer the band the frame actually paints (the same reservation math behind
-the `↕ showing a-b of n` marker), so a paging host steps by the query
-instead of hand-mirroring it — ssh-launcher's `pageSpan()` can now delegate.
-Until the rest land, a model-only integration should budget for that
-re-derivation.
+zones; the engine owns items, filter and cursor.** Two internals the engine
+once kept private are now published queries. The per-item match indices for
+highlighting — which ssh-launcher's `matchesFromModel()` used to re-derive by
+re-running `matchAll()` over the whole filtered set every frame — are now a
+pure read off the carried WeakMap via `matchIndices()` (-063), so a highlight
+host drops from O(corpus)/frame to O(visible rows); the adoption leg belongs to
+the `candy-ssh-launcher` Picker seat that consumes it. The visible-row budget
+for paging closed the same way: `visibleRows()` and `windowTop()` answer the
+band the frame actually paints (the same reservation math behind the `↕
+showing a-b of n` marker), so a paging host steps by the query instead of
+hand-mirroring it — ssh-launcher's `pageSpan()` can now delegate. The mouse
+row-zone vocabulary (`rowZoneId()` / `itemAtRowZoneId()` / `clickRow()`, the
+`quickpick:row:` ids documented under *API — mouse rows*) is the remaining gap
+for pointer hosts; until it lands, a model-only pointer integration should
+budget for that re-derivation.
 
 The flip side is worth stating plainly: `view()` and that mouse row-zone
 API have ZERO in-repo consumers today — every claim about them in this

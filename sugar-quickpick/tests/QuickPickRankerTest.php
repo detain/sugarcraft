@@ -382,4 +382,83 @@ final class QuickPickRankerTest extends TestCase
         self::assertSame(0, $ranker->matchCalls, 'three rendered frames must cost zero ranker calls');
         self::assertStringContainsString("\x1b[33m", $out, 'the carried indices must still paint (non-vacuity)');
     }
+
+    public function testMatchIndicesReadOffTheCarriedWeakMapWithoutRescoring(): void
+    {
+        // -063: matchIndices() is a pure read off the same rankedHits table
+        // the renderer consumes. A model-only highlight host used to re-run
+        // matchAll() over the whole filtered set EVERY FRAME to recover these
+        // indices; the pin is that reading them back costs zero further ranker
+        // contact — one filter pass scores once, however many rows read it.
+        $ranker = new class implements FuzzyMatcher {
+            public int $matchAllCalls = 0;
+
+            public function match(string $query, string $candidate): ?MatchResult
+            {
+                return new MatchResult($query, $candidate, 10, [0, 2]);
+            }
+
+            public function score(string $query, string $candidate): int
+            {
+                return 10;
+            }
+
+            public function matchAll(string $query, iterable $candidates, ?int $limit = null, int $minScore = 1): array
+            {
+                ++$this->matchAllCalls;
+                $out = [];
+                foreach ($candidates as $candidate) {
+                    $out[] = new MatchResult($query, (string) $candidate, 10, [0, 2]);
+                }
+
+                return $out;
+            }
+
+            public function matchAllGenerator(string $query, iterable $candidates, ?int $limit = null, int $minScore = 1): \Generator
+            {
+                yield from $this->matchAll($query, $candidates, $limit, $minScore);
+            }
+        };
+
+        $h = QuickPick::new([new FilteredItem(1, 'apple'), new FilteredItem(2, 'grape')])
+            ->withRanker($ranker)
+            ->show()
+            ->type('ap');
+
+        self::assertSame(1, $ranker->matchAllCalls, 'one filter pass scores once');
+
+        // Read every visible row back, twice — none of that may re-touch the
+        // ranker, which is exactly the per-frame re-score ssh-launcher paid.
+        foreach ($h->items() as $row) {
+            self::assertSame([0, 2], $h->matchIndices($row), 'the carried indices come back raw-addressed');
+        }
+        self::assertSame([0, 2], $h->matchIndices($h->items()[0]), 'idempotent read');
+
+        self::assertSame(1, $ranker->matchAllCalls, 'reading indices back costs zero further ranker contact');
+    }
+
+    public function testMatchIndicesIsNullOnTheDefaultSubstringPath(): void
+    {
+        // -063 grammar, decided once: matchIndices() is a RANKED-path read.
+        // With no ranker the engine highlights via the contiguous-substring
+        // walk, which carries no per-item indices, so the accessor answers
+        // null — the host derives its own (or sets a ranker). An empty filter
+        // answers null for the same reason: nothing was ever scored.
+        $items = [new FilteredItem(1, 'apple'), new FilteredItem(2, 'grape')];
+
+        $plain = QuickPick::new($items)->show()->type('ap');   // substring 'ap' → apple
+        self::assertNotEmpty($plain->items(), 'sanity: the substring filter found a hit');
+        foreach ($plain->items() as $row) {
+            self::assertNull($plain->matchIndices($row), 'no ranker set means no carried ranked answer');
+        }
+
+        $ranked = QuickPick::new($items)
+            ->withRanker($this->indicesMatcher([0]))
+            ->show()
+            ->type('ap');
+        self::assertSame([0], $ranked->matchIndices($ranked->items()[0]), 'the ranked path carries indices');
+
+        $cleared = $ranked->clear();
+        self::assertNull($cleared->matchIndices($cleared->items()[0]), 'an empty filter carries no ranked answer');
+    }
 }
