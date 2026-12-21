@@ -11,7 +11,7 @@ use SugarCraft\AnsiParser\Parser\Parser;
 /**
  * Fidelity contract: CAN (0x18) / SUB (0x1A) inside a string state cancel
  * the sequence, but the payload collected so far must DISPATCH first —
- * a cancelled OSC/SOS/PM/APC never vanishes unlisted (the pre-fix None ->
+ * a canceled OSC/SOS/PM/APC never vanishes unlisted (the pre-fix None ->
  * Ground edge dropped the whole in-flight sequence). The cancel byte is
  * consumed as the terminator, never echoed; the parser lands in Ground.
  *
@@ -30,7 +30,7 @@ final class StringCancelFidelityTest extends TestCase
         $parser->feed("\x1b]0;title\x18");
 
         $oscs = $handler->filter('osc');
-        self::assertCount(1, $oscs, 'Cancelled OSC must surface its payload truncated at the cancel');
+        self::assertCount(1, $oscs, 'Canceled OSC must surface its payload truncated at the cancel');
         self::assertSame('0;title', $oscs[0]['detail']);
         self::assertSame([], $handler->filter('execute'), 'The CAN byte is consumed as the terminator, never echoed');
     }
@@ -48,13 +48,13 @@ final class StringCancelFidelityTest extends TestCase
         self::assertSame([], $handler->filter('execute'));
     }
 
-    public function testCancelledOscEmitsNothingMoreForTrailingBytes(): void
+    public function testCanceledOscEmitsNothingMoreForTrailingBytes(): void
     {
         $handler = new DebugHandler();
         $parser = new Parser($handler);
 
         // The empty-string cancel case: cancel is a terminator like ST and
-        // dispatch is unconditional, so an OSC cancelled before any payload
+        // dispatch is unconditional, so an OSC canceled before any payload
         // dispatches the empty string (matching "\x1b]\x9c") — but nothing
         // leaks: the cancel byte is not echoed and Ground resumes, so the
         // trailing rune prints.
@@ -114,7 +114,7 @@ final class StringCancelFidelityTest extends TestCase
         self::assertSame([], $handler->filter('execute'), 'The cancel byte is consumed in every string state');
     }
 
-    public function testGroundFollowsCancelledOscAndNextSequenceParsesClean(): void
+    public function testGroundFollowsCanceledOscAndNextSequenceParsesClean(): void
     {
         $handler = new DebugHandler();
         $parser = new Parser($handler);
@@ -124,10 +124,10 @@ final class StringCancelFidelityTest extends TestCase
         $parser->feed("\x1b]a\x18\x1b[1;2H");
 
         $oscs = $handler->filter('osc');
-        self::assertCount(1, $oscs, 'The cancelled string dispatched once before the following CSI');
+        self::assertCount(1, $oscs, 'The canceled string dispatched once before the following CSI');
         self::assertSame('a', $oscs[0]['detail']);
         $csis = $handler->filter('csi');
-        self::assertCount(1, $csis, 'The sequence after a cancelled string parses in Ground');
+        self::assertCount(1, $csis, 'The sequence after a canceled string parses in Ground');
         self::assertSame(0x48, $csis[0]['detail']['final']);
     }
 }

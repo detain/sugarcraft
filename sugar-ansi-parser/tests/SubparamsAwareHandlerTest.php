@@ -16,7 +16,7 @@ use SugarCraft\AnsiParser\Tests\Support\PullSubparamsRecorder;
 /**
  * The optional {@see SubparamsAwareHandler} capability: the parser pushes
  * ECMA-48 colon-continuation flags to handlers that opted in, immediately
- * before each parameterised dispatch.
+ * before each parameterized dispatch.
  *
  * Two properties carry the design, and both are pinned here:
  *
@@ -78,7 +78,7 @@ final class SubparamsAwareHandlerTest extends TestCase
     ];
 
     /**
-     * `CSI 38 : 2 : : R : G : B m` — truecolour with the colourspace
+     * `CSI 38 : 2 : : R : G : B m` — truecolor with the colorspace
      * sub-parameter left at its default (the leading-empty-colon form xterm
      * documents as `38:2::c1:c2:c3`).
      */
@@ -94,13 +94,13 @@ final class SubparamsAwareHandlerTest extends TestCase
         self::assertSame(
             [[38, 2, -1, 148, 199, 255]],
             Parser::groupSubparameters([38, 2, -1, 148, 199, 255], $capable->pushes[0]),
-            'the empty colourspace slot must stay inside the SGR 38 group',
+            'the empty colorspace slot must stay inside the SGR 38 group',
         );
     }
 
     /**
-     * `CSI 38 : 2 : CS : R : G : B m` — the colour-sliced spelling, where the
-     * third value is a colourspace id rather than a colour plane. Structurally
+     * `CSI 38 : 2 : CS : R : G : B m` — the color-sliced spelling, where the
+     * third value is a colorspace id rather than a color plane. Structurally
      * it is the same single group; the parser interprets neither.
      */
     public function testColorSlicedSubparametersReachCapableHandler(): void
@@ -117,9 +117,9 @@ final class SubparamsAwareHandlerTest extends TestCase
     }
 
     /**
-     * A colour-sliced group followed by a `;`-separated one is where the flat
+     * A color-sliced group followed by a `;`-separated one is where the flat
      * list is genuinely ambiguous: `[0, 4]` could be "alpha 0 then italic" or
-     * "the tail of the sliced colour plus a new parameter". The flags say which.
+     * "the tail of the sliced color plus a new parameter". The flags say which.
      */
     public function testColorSlicedGroupWithSemicolonSuffixKeepsBothGroups(): void
     {
@@ -181,7 +181,7 @@ final class SubparamsAwareHandlerTest extends TestCase
      *    "plain vs capable on the new parser" — which this test also does — is
      *    blind to a regression that hits every handler uniformly, because both
      *    sides move together. The literal cannot move: it is the pre-change wire
-     *    behaviour, written out by hand from `git show master` output.
+     *    behavior, written out by hand from `git show master` output.
      *  - plain vs capable, which catches anything the parser leaks into a
      *    handler that did not opt in.
      */
@@ -201,7 +201,7 @@ final class SubparamsAwareHandlerTest extends TestCase
 
         self::assertSame(self::MASTER_DISPATCH_LOG, $plain->calls, 'a plain Handler must still see exactly what master shows it');
         self::assertSame($plain->calls, $capable->calls);
-        // And the capable side saw one push per parameterised dispatch.
+        // And the capable side saw one push per parameterized dispatch.
         self::assertNotEmpty($capable->pushes);
     }
 
@@ -342,7 +342,7 @@ final class SubparamsAwareHandlerTest extends TestCase
      * colon-free CSI has to yield three independent pushes; if the parser ever
      * cached the list per handler instead of per sequence, a sixel prelude would
      * inherit the previous SGR's grouping and the failure would look like a
-     * colour bug far away from here.
+     * color bug far away from here.
      */
     public function testFlagsDoNotBleedAcrossDispatchKindBoundaries(): void
     {
@@ -385,7 +385,7 @@ final class SubparamsAwareHandlerTest extends TestCase
      * carry an application-defined string payload whose separators are not
      * parameters at all — pushing here would have to invent a value.
      */
-    public function testUnparameterisedDispatchesReceiveNoPush(): void
+    public function testUnparameterizedDispatchesReceiveNoPush(): void
     {
         $capable = new CapableDispatchRecorder();
         $parser = new Parser($capable);
@@ -437,7 +437,7 @@ final class SubparamsAwareHandlerTest extends TestCase
      * What the parameter cap actually costs. Lengths stay parallel (the test
      * above), but past slot 32 the parser drops the separator itself, so a real
      * `:` is reported as an independent parameter AND its digits merge into the
-     * full slot. Pinning this as documented behaviour: the interface promises
+     * full slot. Pinning this as documented behavior: the interface promises
      * faithful grouping only below the cap, and a consumer that must know the
      * difference cannot infer it from the flags alone.
      */

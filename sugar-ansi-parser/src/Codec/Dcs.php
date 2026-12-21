@@ -34,7 +34,7 @@ namespace SugarCraft\AnsiParser\Codec;
  * - A bare ESC inside the DCS body re-syncs: the collected payload is
  *   dispatched, then the interrupting escape sequence parses normally.
  *   This is NOT park-until-ST; a terminal that parked would swallow the
- *   following escape sequence (the VT500 table's behaviour is authoritative).
+ *   following escape sequence (the VT500 table's behavior is authoritative).
  *   A bare ESC inside the PRELUDE aborts the sequence outright (no dispatch)
  *   only once DcsParam/DcsIntermediate has collected bytes. In the bare
  *   DcsEntry state the table instead re-wires 0x1B to Put→DcsString (the

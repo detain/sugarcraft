@@ -63,7 +63,7 @@ final class HandlerAdapterModeDispatchTest extends TestCase
         ], $this->calls);
     }
 
-    public function testSingleModeBehaviourUnchanged(): void
+    public function testSingleModeBehaviorUnchanged(): void
     {
         $this->parser->feed("\x1b[?25h");
 
@@ -80,7 +80,7 @@ final class HandlerAdapterModeDispatchTest extends TestCase
 
     public function testEmptyModeListMapsToDefaultZero(): void
     {
-        // `CSI h` with no params keeps the historical decset(0) behaviour.
+        // `CSI h` with no params keeps the historical decset(0) behavior.
         $this->parser->feed("\x1b[h");
 
         self::assertSame([['op' => 'set', 'mode' => 0, 'prefix' => 0]], $this->calls);

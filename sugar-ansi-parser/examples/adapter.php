@@ -5,7 +5,7 @@ declare(strict_types=1);
 /**
  * HandlerAdapter demo.
  *
- * Shows the three adapter behaviours that are NOT visible on the raw
+ * Shows the three adapter behaviors that are NOT visible on the raw
  * Handler path (walked in examples/debug.php):
  *
  *   1. DECSET/DECRST multi-mode fan-out — `CSI ? 1000 ; 1006 h` calls

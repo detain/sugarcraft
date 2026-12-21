@@ -52,7 +52,7 @@ Two implementation paths, both supported: the 7-method `Handler` interface is th
 
 **Bulk print (opt-in)** — implement `BulkPrintHandler` (a capability interface extending `Handler`, resolved once in the parser's constructor) and each contiguous Ground-state printable-ASCII run arrives as ONE `printRun(string $run)` call instead of one `printChar()` per byte — same events, same order, only the grouping changes. Multi-byte runes still arrive per-char. The split rule is the plain one: a run breaks on any byte outside printable ASCII `0x20-0x7E`, so spaces stay in-band (`'two three'` is ONE run) and any control, escape or high byte ends it. `HandlerAdapter` implements it as a loop over its own per-char leg, so a `CsiHandler` behind the adapter still observes exactly one `printable()` per rune.
 
-**String overflow (opt-in)** — implement `OverflowAwareHandler` (a capability interface extending `Handler`, resolved once in the parser's constructor) and the parser pushes `stringOverflow(cap)` the moment a DCS/OSC/SOS/PM/APC payload hits the string-buffer cap and bytes start dropping — once per truncated payload, before the dispatch that carries it, with the configured cap as the argument. A truncation-aware sink is told at the clip instead of polling `Parser::stringOverflowed()` from inside the dispatch window; the pull accessor keeps its byte-compatible contract either way, and non-implementors are dispatched with zero behaviour change.
+**String overflow (opt-in)** — implement `OverflowAwareHandler` (a capability interface extending `Handler`, resolved once in the parser's constructor) and the parser pushes `stringOverflow(cap)` the moment a DCS/OSC/SOS/PM/APC payload hits the string-buffer cap and bytes start dropping — once per truncated payload, before the dispatch that carries it, with the configured cap as the argument. A truncation-aware sink is told at the clip instead of polling `Parser::stringOverflowed()` from inside the dispatch window; the pull accessor keeps its byte-compatible contract either way, and non-implementors are dispatched with zero behavior change.
 
 ## Quickstart
 
@@ -155,7 +155,7 @@ both faithfully:
   side-channel, so SGR consumers can implement `58:2::148:199:255`-style
   colon forms without re-splitting the byte stream, and `Parser::groupSubparameters($params, $flags)`
   reconstitutes the nested `list<list<int>>` grouping in one call. SGR 58/59
-  (underline colour set/unset) and the ambiguous `21` are pure handler
+  (underline color set/unset) and the ambiguous `21` are pure handler
   concerns — this library guarantees the parameter structure they need,
   including lossless round-trips of what `sugar-core`'s
   `Util\Color::toUnderline()` emits (`58;2;r;g;b`, `58;5;n`).
@@ -202,9 +202,9 @@ load-bearing because the transition table is indexed by value):
   and the bytes after it then **echo** as ordinary printable text (`ESC [ SP
   5 m` prints `m` — the byte that triggered the drop is itself consumed by
   the transition) — a quirk inherited byte-identically from the
-  charmbracelet table that diverges BEHAVIOURALLY from the Paul-Williams
+  charmbracelet table that diverges BEHAVIORALLY from the Paul-Williams
   figure (`csi_ignore` swallows until the final) and from DEC. The
-  reference-table parity is the claim, not behavioural silence: the quirk is
+  reference-table parity is the claim, not behavioral silence: the quirk is
   disclosed here, not accidental.
 - **DcsEntry → DcsParam → DcsIntermediate → DcsString** — the DCS prelude,
   then the passthrough payload until ST; `dcsDispatch()` carries the prelude
@@ -222,7 +222,7 @@ padding for the 4-bit state mask — with each entry packing
 `(action << 4) | nextState` into one byte. Anywhere-rules: CAN/SUB (0x18 /
 0x1A) execute and abort in-flight escape/CSI sequences; **inside a string
 state** they dispatch the payload collected so far before aborting to Ground
-— a cancelled OSC/DCS/SOS/PM/APC never vanishes unlisted (fidelity contract;
+— a canceled OSC/DCS/SOS/PM/APC never vanishes unlisted (fidelity contract;
 the cancel byte itself is consumed as the terminator, not echoed; the DCS
 body carries no truncated flag beyond the `final === 0` no-final-byte
 sentinel);

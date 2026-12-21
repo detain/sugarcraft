@@ -89,7 +89,7 @@ final class DcsTruncationTest extends TestCase
         $parser->parseComplete("\x1bP0;1;0qABC\x18");
 
         $dcs = $handler->filter('dcs');
-        self::assertCount(1, $dcs, 'A cancelled DCS must dispatch what it collected, not vanish');
+        self::assertCount(1, $dcs, 'A canceled DCS must dispatch what it collected, not vanish');
         self::assertSame(0x71, $dcs[0]['detail']['final'], 'final byte is the q');
         self::assertSame('ABC', $dcs[0]['detail']['data'], 'truncated body surfaces');
         self::assertSame([], $handler->filter('execute'), 'the CAN byte is consumed, never echoed');

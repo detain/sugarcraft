@@ -15,7 +15,7 @@ namespace SugarCraft\AnsiParser\Parser;
  * Mirrors charmbracelet/x/ansi/parser — the Utf8 STATE is upstream's own
  * table tweak (Transitions' header lists it under "same tweaks", and that
  * attribution is correct, finding sugar-ansi-parser-027). What is
- * lib-original here is the handler-facing BEHAVIOUR: completed runes arrive
+ * lib-original here is the handler-facing BEHAVIOR: completed runes arrive
  * as a single `printChar(string $rune)` call, and CAN/SUB inside a string
  * state dispatch the payload collected so far before aborting (the fidelity
  * note at the Transitions rows credits it).
@@ -65,7 +65,7 @@ final class Parser
      * handler compatibility; consumers that need the grouping read
      * {@see subparams()}, reconstitute it with {@see groupSubparameters()}, or
      * opt into {@see SubparamsAwareHandler} and have the parser push them in
-     * immediately before each parameterised dispatch.
+     * immediately before each parameterized dispatch.
      *
      * Conceptual mirror of charmbracelet/x/ansi `Param.HasMore()` and the
      * free `parser.HasMore` helper in ansi/parser/seq.go (finding 026: there
@@ -272,7 +272,7 @@ final class Parser
                 // time: exactly one printChar() with a single-byte rune per byte,
                 // in order. 0x7F (DEL, Execute), C0 controls, ESC, C1 and UTF-8
                 // lead bytes (>=0x80) all fall outside the range and route through
-                // the normal state machine, preserving every boundary behaviour.
+                // the normal state machine, preserving every boundary behavior.
                 if ($b >= 0x20 && $b <= 0x7E) {
                     $this->fastPathRuns++;
                     if ($this->bulkSink !== null) {
@@ -643,7 +643,7 @@ final class Parser
         // only the table's own action (Dispatch for OSC/SOS/PM/APC/DCS — the
         // anywhere-loop Clear covers every other origin). Force the clear the
         // table omits, mirroring charmbracelet/x/ansi Advance(), so a
-        // cancelled-but-dispatched sequence's params and intermediates cannot
+        // canceled-but-dispatched sequence's params and intermediates cannot
         // bleed into the escape sequence that interrupted it: without this,
         // `ESC P 1 SP / q X ESC \` dispatches the final ESC \ with the stale
         // intermediate '/' (47) where upstream reports 0.
@@ -770,7 +770,7 @@ final class Parser
             && ((1 << $from) & self::STRING_STATE_MASK) !== 0
         ) {
             $this->stringBuffer = '';
-            $this->stringOverflow = false; // the cancelled prelude's signal dies un-read (sap-06)
+            $this->stringOverflow = false; // the canceled prelude's signal dies un-read (sap-06)
         }
 
         // For DCS, the byte that triggers Start IS the final command.

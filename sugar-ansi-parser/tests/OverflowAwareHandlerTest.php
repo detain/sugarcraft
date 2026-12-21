@@ -181,7 +181,7 @@ final class OverflowAwareHandlerTest extends TestCase
     public function testAbandonedPreludeAlreadyPushedAtTheClip(): void
     {
         // The deliberate asymmetry with the pull window: a flooded APC
-        // cancelled by a cross-type OSC introducer never dispatches, and the
+        // canceled by a cross-type OSC introducer never dispatches, and the
         // pull latch dies unread (pinned in ParserOverflowTest) — but the
         // bytes really were dropped at the clip, so the push already landed.
         // The fresh OSC then dispatches with no push of its own.
@@ -194,7 +194,7 @@ final class OverflowAwareHandlerTest extends TestCase
 
     public function testPlainHandlerKeepsThePullOnlyContractByteIdentical(): void
     {
-        // Zero behaviour change for a non-opted sink: a plain Handler sees
+        // Zero behavior change for a non-opted sink: a plain Handler sees
         // the same truncated dispatch it always saw — the capability must not
         // reach handlers that did not ask for it. (The pull-window truth
         // inside that dispatch is pinned by ParserOverflowTest.)

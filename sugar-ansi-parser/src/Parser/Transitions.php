@@ -19,7 +19,7 @@ namespace SugarCraft\AnsiParser\Parser;
  * executes in Ground; ST C1 (0x9C) is dispatched not ignored; and CAN/SUB
  * inside a string state DISPATCH the payload collected so far before
  * aborting to Ground (the cancel byte itself is consumed, not echoed) —
- * a cancelled string must not vanish unlisted, see the fidelity note at
+ * a canceled string must not vanish unlisted, see the fidelity note at
  * the rows below.
  *
  * @see https://github.com/charmbracelet/x/blob/main/ansi/parser/transition_table.go
@@ -260,7 +260,7 @@ final class Transitions
             $set($state, 0x9C, Action::Dispatch->value, $G);
             // Fidelity: CAN/SUB cancel the string but the bytes already
             // Put are dispatched first, matching the ESC-abort and flush()
-            // edges (a cancelled string never vanishes unlisted). The
+            // edges (a canceled string never vanishes unlisted). The
             // cancel byte itself is consumed as the terminator; see the
             // OscString rows for the full note.
             $setMany($state, [0x18, 0x1A], Action::Dispatch->value, $G);

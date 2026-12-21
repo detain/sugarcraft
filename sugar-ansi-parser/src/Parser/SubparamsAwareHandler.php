@@ -77,13 +77,13 @@ namespace SugarCraft\AnsiParser\Parser;
  * sit at the sink is that wiring's business and moves as wrappers are added or
  * removed; re-derive it from the `new Parser(...)` call site before trusting any
  * roster. Sinks that do not opt in need nothing pushed and are dispatched with
- * zero behaviour change — sugar-pty's ANSI reader and candy-vcr's mouse tracker
+ * zero behavior change — sugar-pty's ANSI reader and candy-vcr's mouse tracker
  * are plain-Handler examples.
  *
  * {@see Parser::subparams()} stays public and byte-compatible — for pull handlers
  * like candy-ansi-inspect's and for any driver reading the last sequence after `feed()`.
  * A class is free to implement this interface while ignoring the pull route.
- * Non-implementors are dispatched with zero behaviour change.
+ * Non-implementors are dispatched with zero behavior change.
  */
 interface SubparamsAwareHandler extends Handler
 {

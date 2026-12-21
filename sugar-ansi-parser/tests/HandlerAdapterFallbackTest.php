@@ -219,7 +219,7 @@ final class HandlerAdapterFallbackTest extends TestCase
         // required argument. One stream through the real parser covers all
         // four families the bare shape loses silently — BEL, the ESC family,
         // DCS, SOS — while the sieve-consumed CSI leg keeps routing to the
-        // shared CsiHandler side, so wired() is behaviourally the same
+        // shared CsiHandler side, so wired() is behaviorally the same
         // adapter, only the shape is enforced.
         $csi = $this->createMock(CsiHandler::class);
         $osc = $this->createMock(OscHandler::class);

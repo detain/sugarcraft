@@ -16,7 +16,7 @@ use PHPUnit\Framework\TestCase;
  * Both examples are straight-line scripts — they read no STDIN, call no
  * exit() — so each is required in-process under an output buffer and its
  * printed walkthrough is asserted against the event families and adapter
- * behaviours the README names. The anchors below were pinned from the real
+ * behaviors the README names. The anchors below were pinned from the real
  * output of `php examples/debug.php` / `php examples/adapter.php`, not
  * from the prose.
  */
@@ -56,7 +56,7 @@ final class ExamplesSmokeTest extends TestCase
         self::assertStringContainsString("-> [osc] '0;title via C1'", $out);
     }
 
-    public function testAdapterExampleDrivesTheThreeAdvertisedBehaviours(): void
+    public function testAdapterExampleDrivesTheThreeAdvertisedBehaviors(): void
     {
         $out = $this->runExample(__DIR__ . '/../examples/adapter.php');
 

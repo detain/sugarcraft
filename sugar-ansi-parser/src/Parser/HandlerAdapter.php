@@ -243,7 +243,7 @@ final class HandlerAdapter implements BulkPrintHandler
      * reporting together. Dispatch every parameter, not just the first, so a
      * consumer can tell which encoding produced a later mouse byte sequence
      * instead of assuming a default. A default (missing) parameter maps to 0,
-     * matching the single-mode behaviour this adapter has always had.
+     * matching the single-mode behavior this adapter has always had.
      *
      * @param list<int> $params
      */

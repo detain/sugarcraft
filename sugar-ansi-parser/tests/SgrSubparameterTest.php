@@ -13,7 +13,7 @@ use SugarCraft\AnsiParser\Parser\Parser;
 /**
  * ECMA-48 sub-parameter structure through the SGR path.
  *
- * sugar-core EMITS SGR 58 (underline colour) from
+ * sugar-core EMITS SGR 58 (underline color) from
  * {@see \SugarCraft\Core\Util\Color::toUnderline()} as `58;2;R;G;B` /
  * `58;5;N`, so the parser must round-trip those byte forms — semicolon
  * spelling from sugar-core and the `:`-subparameter spelling accepted by
@@ -116,7 +116,7 @@ final class SgrSubparameterTest extends TestCase
 
     public function testMixedSemicolonAndColonGroups(): void
     {
-        // `38;5;1;4:3` — fg colour, then a single underline-style param.
+        // `38;5;1;4:3` — fg color, then a single underline-style param.
         $this->parser->feed("\x1b[38;5;1;4:3m");
 
         $groups = Parser::groupSubparameters($this->onlySgrParams(), $this->parser->subparams());

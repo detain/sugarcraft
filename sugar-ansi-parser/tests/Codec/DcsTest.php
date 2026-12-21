@@ -57,7 +57,7 @@ final class DcsTest extends TestCase
         self::assertSame('terminal version (XTVERSION reply): 1.20.0', $dcs->describe());
     }
 
-    public function testTmuxPassthroughEnvelopeIsRecognised(): void
+    public function testTmuxPassthroughEnvelopeIsRecognized(): void
     {
         $dcs = Dcs::parse(\ord('t'), [], 0, 0, 'mux;abc');
 

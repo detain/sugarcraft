@@ -8,8 +8,8 @@ use SugarCraft\AnsiParser\Parser\Handler;
 use SugarCraft\AnsiParser\Parser\SosPmApcKind;
 
 /**
- * Records every {@see Handler} call as a normalised string so two handlers can
- * be compared for byte-identical dispatch behaviour.
+ * Records every {@see Handler} call as a normalized string so two handlers can
+ * be compared for byte-identical dispatch behavior.
  *
  * The point of the flat string log is the non-implementor regression: a plain
  * `Handler` must see EXACTLY what it saw before the

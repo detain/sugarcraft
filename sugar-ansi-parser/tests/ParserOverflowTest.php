@@ -148,7 +148,7 @@ final class ParserOverflowTest extends TestCase
 
     public function testCrossTypeCancelDiscardsTheOverflowSignalUnread(): void
     {
-        // sap-06 window semantics: a cancelled prelude never dispatches, so
+        // sap-06 window semantics: a canceled prelude never dispatches, so
         // its pending signal must not bleed into the NEXT string's dispatch.
         [$handler, $parser] = self::cappedParser(8);
         $parser->parseComplete("\x9f" . str_repeat('x', 40) . "\x9d" . 'clean' . "\x9c");
@@ -508,7 +508,7 @@ final class ParserOverflowTest extends TestCase
 
     /**
      * The string-buffer cap defaults to 64 KiB (65536) when the ctor param
-     * is omitted — preserving the prior hard-coded behaviour.
+     * is omitted — preserving the prior hard-coded behavior.
      */
     public function testDefaultStringBufferCapIs65536(): void
     {

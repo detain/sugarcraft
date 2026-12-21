@@ -173,7 +173,7 @@ final class ParserTest extends TestCase
         );
         $this->assertSame(State::Ground, $parser->currentState());
 
-        // Contrast arm (documented behaviour, unchanged): reset() under the
+        // Contrast arm (documented behavior, unchanged): reset() under the
         // same flag DOES emit the replacement character.
         $flushed = new DebugHandler();
         $flushParser = new Parser($flushed, true);
@@ -843,13 +843,13 @@ final class ParserTest extends TestCase
         $this->assertSame('2;Title', $oscs[0]['detail']);
     }
 
-    public function testCancelledOscDispatchesTruncatedThenReenteredOsc(): void
+    public function testCanceledOscDispatchesTruncatedThenReenteredOsc(): void
     {
         $handler = new DebugHandler();
         $parser  = new Parser($handler);
 
         // CAN cancels the in-flight OSC, but fidelity says the truncated
-        // payload dispatches first (a cancelled string never vanishes);
+        // payload dispatches first (a canceled string never vanishes);
         // the following C1 OSC then dispatches with ONLY its own payload.
         // The CAN byte is consumed as the terminator — no execute echo —
         // and nothing of "a" bleeds into "b".
@@ -857,9 +857,9 @@ final class ParserTest extends TestCase
         $parser->feed("\x9db\x9c");
 
         $oscs = $handler->filter('osc');
-        $this->assertCount(2, $oscs, 'Cancelled OSC dispatches truncated, re-entered OSC dispatches after');
+        $this->assertCount(2, $oscs, 'Canceled OSC dispatches truncated, re-entered OSC dispatches after');
         $this->assertSame('a', $oscs[0]['detail'], 'Truncated payload must surface, not vanish');
-        $this->assertSame('b', $oscs[1]['detail'], 'Cancelled payload must not bleed');
+        $this->assertSame('b', $oscs[1]['detail'], 'Canceled payload must not bleed');
         $this->assertSame([], $handler->filter('execute'), 'The CAN byte is consumed, never echoed');
     }
 
@@ -936,7 +936,7 @@ final class ParserTest extends TestCase
         $this->assertCount(1, $oscs);
         $this->assertSame('b0;t', $oscs[0]['detail']);
         // The abandoned APC fragment is discarded, not dispatched.
-        $this->assertCount(0, $apcs, 'a cancelled APC must not dispatch its stale fragment');
+        $this->assertCount(0, $apcs, 'a canceled APC must not dispatch its stale fragment');
     }
 
     public function testRawUtf8InsideApcStaysInPayloadAndPrintsNothing(): void

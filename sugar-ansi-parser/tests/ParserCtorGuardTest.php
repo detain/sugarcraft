@@ -54,7 +54,7 @@ final class ParserCtorGuardTest extends TestCase
         self::assertInstanceOf(Parser::class, Parser::new(new DebugHandler()));
     }
 
-    public function testNewFactoryIsBehaviourallyIdenticalToTheConstructor(): void
+    public function testNewFactoryIsBehaviorallyIdenticalToTheConstructor(): void
     {
         // One feed through each spelling, named arguments on both so the
         // flags cannot be transposed by the delegation: the handler logs

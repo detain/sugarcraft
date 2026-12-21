@@ -43,7 +43,7 @@ namespace SugarCraft\AnsiParser\Parser;
  * `instanceof`, and handlers outside this repository that never implemented it
  * keep compiling — adding a required method to `Handler` would be a load-time
  * fatal for every existing implementation. Not implementing it is a complete
- * answer: non-opted handlers are dispatched with zero behaviour change, and
+ * answer: non-opted handlers are dispatched with zero behavior change, and
  * {@see Parser::stringOverflowed()} stays public and byte-compatible for BC.
  *
  * The contract on the call:

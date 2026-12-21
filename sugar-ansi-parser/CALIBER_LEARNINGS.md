@@ -54,7 +54,7 @@ forking its own copy). Four changes, all inside sugar-ansi-parser:
   exposed via `hyperlinkUri()` / `hyperlinkId()`.
 
 - **String-buffer cap is now a ctor param.** `Parser::__construct(..., int $maxStringBuffer = 65536)`
-  defaults to 64 KiB (unchanged behaviour) but lets emulator front-ends raise it
+  defaults to 64 KiB (unchanged behavior) but lets emulator front-ends raise it
   (sugar-vterm historically used 1 MiB) for large DCS/OSC/SOS/PM/APC passthrough
   payloads. `put()` now checks `$this->maxStringBuffer` instead of the const.
 
@@ -82,10 +82,10 @@ supplies its own `CsiHandler` implementation. So both files were deleted.
   supersedes the W1 note above that called `CsiHandlerImpl` "the only in-repo
   implementer".
 - **`OscHandlerImpl` was NOT deleted** — unlike the CSI stub it is *not* inert:
-  #1262 gave `hyperlink()` real storage behaviour (records the active OSC-8
+  #1262 gave `hyperlink()` real storage behavior (records the active OSC-8
   link, exposed via `hyperlinkUri()`/`hyperlinkId()`), and `OscHandlerImplTest`
-  asserts that behaviour for real. Precision matters here: the two `*Impl`
-  files diverged in #1262 — CSI stayed inert, OSC gained behaviour.
+  asserts that behavior for real. Precision matters here: the two `*Impl`
+  files diverged in #1262 — CSI stayed inert, OSC gained behavior.
 ## 2026-10-23 — docs-fix-1023/N7: CAN/SUB inside a string state dispatches, never vanishes
 
 The transition table mapped CAN/SUB (0x18/0x1A) in OscString, DcsString and
@@ -103,7 +103,7 @@ abort-clear leg in `advance()` stays as defense-in-depth with a truth-rewritten
 comment. No new truncated-flag channel was invented for OSC/SOS/PM/APC;
 `Dcs::$isTruncated` remains only the `final === 0` sentinel. Pins:
 `StringCancelFidelityTest`, flipped `DcsTruncationTest` CAN leg, flipped
-`ParserTest` cancelled-OSC bleed test (now asserts truncated-then-clean,
+`ParserTest` canceled-OSC bleed test (now asserts truncated-then-clean,
 anti-bleed intent preserved). This is a deliberate, documented deviation
 from charmbracelet/x — recorded in the `Transitions` class docblock tweak list.
 
