@@ -4,12 +4,18 @@ declare(strict_types=1);
 
 namespace SugarCraft\Cli\Tests;
 
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
+use SugarCraft\Cli\CommandSpec;
+use SugarCraft\Cli\Completion;
+use SugarCraft\Cli\Option;
+use SugarCraft\Cli\Shell;
 use SugarCraft\Cli\Tests\Support\CompletionShellHarness;
 
 /**
- * Executes the generated completion scripts: a shell-parser syntax gate and
- * a behavioural COMPREPLY walk of the bash function (finding sugar-cli-003).
+ * Executes the generated completion scripts: a shell-parser syntax gate over
+ * {sample spec, hostile spec} x {bash, zsh, fish} and a behavioural COMPREPLY
+ * walk of the bash function (findings sugar-cli-003, sugar-cli-007).
  *
  * WHY THIS FILE EXISTS: CompletionTest pins the scripts byte for byte, and
  * text pins cannot tell a working walk from a broken one — a wrong state id
@@ -18,13 +24,17 @@ use SugarCraft\Cli\Tests\Support\CompletionShellHarness;
  * re-mint. The walks below run the golden's own function against the three
  * promises the generator's docblock makes (Completion.php:15-25): a
  * subcommand descends only before the first positional, a value option
- * consumes the next word, and `--` ends option parsing.
+ * consumes the next word, and `--` ends option parsing. The hostile-spec
+ * parse legs close the other half of the hole: quoting safety was proven by
+ * substring containment alone, which stays green through a slip that keeps
+ * every asserted fragment intact but unbalances a quote elsewhere.
  *
  * Platform gates (disclosed): the bash legs are HARD — bash is present on
  * the Linux CI pool this lib is rostered to. The `zsh -n` and `fish -n`
  * legs gate on the binary's presence and markTestSkipped with a reason
- * naming the missing binary; on a host without them the suite reports
- * exactly two skips (this lib's baseline is zero skips elsewhere).
+ * naming the missing binary; each shell carries a sample and a hostile
+ * leg, so a host without zsh and fish reports exactly four skips (this
+ * lib's baseline is zero skips elsewhere).
  */
 final class CompletionShellTest extends TestCase
 {
@@ -39,38 +49,50 @@ final class CompletionShellTest extends TestCase
         return (string) file_get_contents($path);
     }
 
+    /**
+     * The spec CompletionTest::testHostileNamesStayQuotedLiterals builds —
+     * embedded `$()`, `'` and a newline payload. Duplicated here on purpose:
+     * that test stays the byte-untouched cheap literal-shape line, and a
+     * test file must not reach into another test file for a helper (the
+     * cross-file test types break once workers load one file at a time).
+     */
+    private static function hostileSpec(): CommandSpec
+    {
+        return CommandSpec::new("my.app'x")
+            ->withOption(Option::value('fmt')->withChoices(['$(touch pwned)', "it's"])->withDescription("say 'hi'\nthere"))
+            ->withSubcommand(CommandSpec::new("s'u\$(x)")->withDescription('d'));
+    }
+
     // --------------------------------------------------------------- (a) syntax gate
 
-    public function testBashScriptParses(): void
+    /**
+     * {sample spec, hostile spec} x {bash, zsh, fish}. The sample legs parse
+     * the pinned goldens themselves; the hostile legs regenerate the script
+     * through the same Completion::script() path CompletionTest checks as
+     * text. A clean parse by the shell's own -n is the mechanical proof the
+     * quoting dialect holds — containment alone no longer carries that claim.
+     *
+     * @return iterable<string, array{Shell, string}>
+     */
+    public static function syntaxGateCases(): iterable
+    {
+        foreach (Shell::cases() as $shell) {
+            yield 'sample/' . $shell->value => [$shell, self::golden($shell->value)];
+            yield 'hostile/' . $shell->value => [$shell, Completion::script(self::hostileSpec(), $shell)];
+        }
+    }
+
+    #[DataProvider('syntaxGateCases')]
+    public function testScriptParses(Shell $shell, string $script): void
     {
         // Hard gate, no skip arm: bash is on the Linux CI pool this lib runs on.
-        $result = CompletionShellHarness::syntaxCheck('bash', self::golden('bash'));
-
-        self::assertSame(0, $result['exit'], 'bash -n rejected completion-bash.golden: ' . $result['stderr']);
-        self::assertSame('', $result['stderr']);
-    }
-
-    public function testZshScriptParses(): void
-    {
-        if (!CompletionShellHarness::hasBinary('zsh')) {
-            self::markTestSkipped('zsh is not on PATH on this host; the completion-zsh.golden syntax gate cannot run');
+        if ($shell !== Shell::Bash && !CompletionShellHarness::hasBinary($shell->value)) {
+            self::markTestSkipped($shell->value . ' is not on PATH on this host; the ' . $shell->value . ' -n syntax gate cannot run');
         }
 
-        $result = CompletionShellHarness::syntaxCheck('zsh', self::golden('zsh'));
+        $result = CompletionShellHarness::syntaxCheck($shell->value, $script);
 
-        self::assertSame(0, $result['exit'], 'zsh -n rejected completion-zsh.golden: ' . $result['stderr']);
-        self::assertSame('', $result['stderr']);
-    }
-
-    public function testFishScriptParses(): void
-    {
-        if (!CompletionShellHarness::hasBinary('fish')) {
-            self::markTestSkipped('fish is not on PATH on this host; the completion-fish.golden syntax gate cannot run');
-        }
-
-        $result = CompletionShellHarness::syntaxCheck('fish', self::golden('fish'));
-
-        self::assertSame(0, $result['exit'], 'fish -n rejected completion-fish.golden: ' . $result['stderr']);
+        self::assertSame(0, $result['exit'], $shell->value . ' -n rejected the script: ' . $result['stderr']);
         self::assertSame('', $result['stderr']);
     }
 
