@@ -612,10 +612,42 @@ Beyond `DatePicker` itself, the shipped public classes are:
   `minDate()`, `maxDate()` and `dateAtCursor()`. They were originally
   declared PascalCase mirroring upstream bubble-datepicker; the rename keeps
   every PascalCase call site working unchanged because PHP method resolution
-  is case-insensitive — the old spellings (`GoToPreviousMonth()`, `View()`,
-  `With*Style()`, …) are deprecated in guidance, not in dispatch. There is
+  is case-insensitive — the old spellings are deprecated in guidance, not in
+  dispatch; the full pair table below is the human copy, and
+  `ReadmeKeyboardTableDriftTest` enforces set-equality with its
+  machine-readable source, `ApiAliasTest::aliasProvider()`. There is
   still no `setRangeMode()`: the shipped spelling is `withRangeMode()`;
   `Model::view()` stays lowercase because that is the sugar-core contract.
+
+| Deprecated PascalCase | Canonical camelCase |
+|---|---|
+| `GoToPreviousMonth()` | `goToPreviousMonth()` |
+| `GoToNextMonth()` | `goToNextMonth()` |
+| `GoToPreviousYear()` | `goToPreviousYear()` |
+| `GoToNextYear()` | `goToNextYear()` |
+| `GoToToday()` | `goToToday()` |
+| `SetTime()` | `setTime()` |
+| `MoveToDate()` | `moveToDate()` |
+| `MoveCursorLeft()` | `moveCursorLeft()` |
+| `MoveCursorRight()` | `moveCursorRight()` |
+| `MoveCursorUp()` | `moveCursorUp()` |
+| `MoveCursorDown()` | `moveCursorDown()` |
+| `SelectDate()` | `selectDate()` |
+| `ClearDate()` | `clearDate()` |
+| `ToggleSelection()` | `toggleSelection()` |
+| `SelectedDate()` | `selectedDate()` |
+| `IsSelecting()` | `isSelecting()` |
+| `CursorIndex()` | `cursorIndex()` |
+| `ViewMonth()` | `viewMonth()` |
+| `ViewYear()` | `viewYear()` |
+| `View()` | `view()` |
+| `WithHeaderStyle()` | `withHeaderStyle()` |
+| `WithDayNameStyle()` | `withDayNameStyle()` |
+| `WithTodayStyle()` | `withTodayStyle()` |
+| `WithSelectedStyle()` | `withSelectedStyle()` |
+| `WithSelectedTodayStyle()` | `withSelectedTodayStyle()` |
+| `WithCursorStyle()` | `withCursorStyle()` |
+| `WithRangeStyle()` | `withRangeStyle()` |
 
 ## Internationalization
 

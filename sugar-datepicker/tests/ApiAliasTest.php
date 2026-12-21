@@ -20,7 +20,8 @@ use PHPUnit\Framework\TestCase;
  *  2. every deprecated PascalCase spelling still resolves and behaves
  *     identically to its camelCase twin (delegation by dispatch);
  *  3. the deprecated list itself does not drift silently — the provider is
- *     the machine-readable copy of the README deprecation table.
+ *     the machine-readable source of the README deprecation table, and
+ *     {@see ReadmeKeyboardTableDriftTest} enforces their set-equality.
  */
 final class ApiAliasTest extends TestCase
 {
