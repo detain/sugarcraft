@@ -77,12 +77,12 @@ while (!Spring::settled($pos, $vel, $target) && $frame < 600) {
 }
 ```
 
-`Spring::fps(float $n)` returns `1.0 / $n` for the deltaTime — refusing
-non-finite and non-positive rates, and rates so small their reciprocal
-overflows to INF (`fps(1e-310)` throws rather than handing out a frozen step)
-— then tick the
-simulation `$n` times per second. `Spring::settled($pos, $vel, $target,
-$threshold)` is the stop predicate: position within the threshold (default
+Use `Spring::fps(float $n)` to turn a frame rate into a `deltaTime`: it
+returns `1.0 / $n`, refusing non-finite and non-positive rates, and rates so
+small their reciprocal overflows to INF (`fps(1e-310)` throws rather than
+handing out a frozen step; see `src/Spring.php:362` for the full refusal
+policy). Tick the simulation `$n` times per second. `Spring::settled($pos, $vel,
+$target, $threshold)` is the stop predicate: position within the threshold (default
 `Spring::SETTLING_THRESHOLD` = `1e-4`) and velocity below it. Drive loops by
 `settled()` rather than by a fixed frame count — a frame budget that completes
 one preset can be nowhere near enough for another: `Molasses` alone needs 439
@@ -106,7 +106,7 @@ honest patterns:
 
 - **Fixed cadence (terminals, replays).** Build one spring with
   `Spring::fps(60)` and advance it by exactly one step per frame — with
-  sugar-core programs, once per tick command your `Program::subscriptions()`
+  sugar-core programs, once per the tick command that your `Program::subscriptions()`
   emits (`Subscriptions::withTick()` / `Cmd::tick()`):
 
   ```php
@@ -224,7 +224,7 @@ echo $config->angularFrequency;     // 13.416... (public readonly)
 [Reduced motion](#reduced-motion). Its default frame time is 1/60 s, one frame
 at 60 fps.
 
-## Damping-ratio regimes
+### Damping-ratio regimes
 
 The `dampingRatio` argument to `Spring` picks one of three classical
 behaviours:
@@ -233,7 +233,8 @@ behaviours:
   amplitudes decaying each cycle. Reach for this when the feel should read
   as bouncy.
 - **Critically damped** (`ζ = 1`) — fastest convergence with no
-  overshoot. The default for "snap to value" animations.
+  overshoot. The conventional choice for "snap-to-value" animations; the
+  `Critical` preset ships at exactly ζ = 1.
 - **Over-damped** (`ζ > 1`) — converges without overshoot but slower
   than critical. Reach for this for slow, weighty motion.
 
@@ -272,8 +273,8 @@ Level A](https://www.w3.org/WAI/WCAG22/Understanding/pause-stop-hide.html)
 still applies to anything that moves for longer than five seconds — a math
 library can support conformance, not satisfy it for your whole app.
 Snap-to-target is an accessible substitute only when the end state carries
-the information of the movement; where motion itself carries information,
-pin the spring to keep animating (override below).
+the information the movement conveyed, minus the timing; where motion itself
+carries information, pin the spring to keep animating (override below).
 
 No terminal, desktop environment or accessibility tooling populates these
 variables on its own — they are opt-in conventions — so host apps are
@@ -357,19 +358,20 @@ can mutate what they did not build).
 ## Coordinate systems
 
 Both `Vector` and `Point` are **3D** (`x`, `y`, `z`) — the constructor's
-`$z` defaults to `0.0` so existing 2D call sites still compile
+`$z` defaults to `0.0` so existing 2D call sites keep working
 unchanged. Use the third dimension when a scene needs a Z
 axis (parallax / depth-shaded particle systems). Both types refuse
 non-finite components with `InvalidArgumentException`, and
 `Vector::normalize()` refuses zero-band and overflowed (`INF`) lengths with
 a `RuntimeException` — a different class on purpose (constructor: bad input;
-normalize: no honest answer — catch what you mean, a
-`catch (InvalidArgumentException)` around `normalize()` is an uncaught fatal
-on a zero vector). `length()`,
-`lengthSquared()` and `distance()` can overflow to `INF` (components ~1e154
-and up), so compare magnitudes through `normalize()` on extreme inputs —
-`normalize()` refuses the overflow loudly, where a raw `length()` comparison
-would silently see `INF` against `INF`.
+normalize: no honest answer — catch what you mean: a
+`catch (InvalidArgumentException)` around `normalize()` turns a zero vector
+into an uncaught fatal). `length()`, `lengthSquared()` and `distance()` can
+overflow to `INF` (components ~1e154 and up). A raw `length()` comparison
+degrades to `INF`-against-`INF` there; scale the operands down first, or
+compare `lengthSquared()` of pre-scaled vectors. If you reach for
+`normalize()` on extreme inputs, note it refuses an overflowed length with
+`RuntimeException` — a loud stop, not a comparison.
 
 The Y-axis convention is **Y-up** by default: `Projectile::gravity()` returns `(0, -9.81, 0)` so increasing
 Y means "up the screen". Terminal renderers usually grow downward —
@@ -470,7 +472,7 @@ $group = (new SpringCollection())
 
 $frame = 0;
 while (!$group->settled() && $frame < 600) {   // settled(): every member's position AND velocity within Spring::SETTLING_THRESHOLD
-    $group = $group->tick();                   // tick(): self — NOT a position map
+    $group = $group->tick();                   // tick() returns the next collection (self), not a position map; read positions via all()
     $frame++;
 }
 
@@ -639,7 +641,7 @@ back-flavoured control points — same honesty rule as `Easing`.
 - **`SpringCollection`** — `__construct($springs, $positions, $velocities, $targets)` /
   `withSpring($id, Spring, $pos, $vel, $target)` / `without($id)` /
   `withTarget($id, $target)` (unknown ids refused, named in the error) /
-  `tick(): self` (new collection; positions map via `all()`) /
+  `tick(): self` (a new collection when any member moved, the same instance once nothing can move; positions read via `all()`) /
   `position($id): float` / `has($id): bool` / `all(): array<string,float>` /
   `target($id): float` / `velocity($id): float` / `allVelocities()` /
   `settled($threshold = Spring::SETTLING_THRESHOLD): bool`. The pre-2.0
@@ -669,12 +671,6 @@ back-flavoured control points — same honesty rule as `Easing`.
   `add(Vector)` / `delta(Point)` (the `$to − $from` motion primitive, returns a
   `Vector`) / `distance` / `__toString` / `jsonSerialize` /
   `Point::fromArray` / `Point::zero()`.
-
-Both types implement `JsonSerializable` as a positional `[x, y, z]` list and
-`fromArray()` decodes exactly that shape — the pair is the wire format, the
-index order is contractual, and an int component from `json_decode` is widened
-to float at the door (wrong arity, non-numeric entries, and non-finite values
-are refused with `InvalidArgumentException`).
 - **`Easing`** — enum implementing `EasingFunction` (the extension seam) with
   `ease(float $t): float`. Cases: `Linear`, `QuadraticIn/Out/InOut`,
   `CubicIn/Out/InOut`, `ElasticIn/Out/InOut`, `BounceIn/Out/InOut`,
@@ -685,6 +681,12 @@ are refused with `InvalidArgumentException`).
   `easeInOut`) and 21 Penner-style curves (`easeIn/Out/InOut` × `Sine`, `Quad`,
   `Cubic`, `Quart`, `Quint`, `Expo`, `Circ`) expressed as Bezier control
   points.
+
+`Vector` and `Point` both implement `JsonSerializable` as a positional
+`[x, y, z]` list and `fromArray()` decodes exactly that shape — the pair is
+the wire format, the index order is contractual, and an int component from
+`json_decode` is widened to float at the door (wrong arity, non-numeric
+entries, and non-finite values are refused with `InvalidArgumentException`).
 
 Exception messages are translated through `SugarCraft\Spring\Lang` (the
 `sugarcraft` i18n registry, `lang/<code>.php` files, 16 locales). Set the
