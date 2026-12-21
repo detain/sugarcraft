@@ -14,6 +14,9 @@ namespace SugarCraft\Style\Bar;
  * dropped entry back to its own model.
  *
  * Immutable value object.
+ *
+ * Original — no upstream counterpart: part of {@see ZoneRow}'s zone engine,
+ * which has no lipgloss equivalent.
  */
 final class ZoneEntry
 {

@@ -8,8 +8,8 @@ use SugarCraft\Core\Util\Color;
 
 /**
  * Tiny convenience for picking one of two colors based on whether the
- * terminal background is dark. Mirrors lipgloss v2's `LightDark`
- * helper.
+ * terminal background is dark. Mirrors charmbracelet/lipgloss.LightDark
+ * (a v2 helper).
  *
  * Typical use:
  *

@@ -10,7 +10,8 @@ namespace SugarCraft\Style\Tree;
  * indent (continuation prefix for an intermediate ancestor), and
  * lastIndent (continuation prefix when the ancestor was the last child).
  *
- * Defaults match lipgloss's `DefaultEnumerator` (Unicode box-drawing).
+ * Defaults match charmbracelet/lipgloss/tree.DefaultEnumerator (Unicode
+ * box-drawing).
  * `rounded()` swaps the corner rune to ╰; `ascii()` falls back to
  * 7-bit ASCII for terminals without box-drawing fonts.
  */
@@ -26,7 +27,9 @@ final class Enumerator
     /**
      * The standard box-drawing connector set. Named `default()` — an
      * accepted exception to the repo's no-`::default()` rule — because it
-     * mirrors charmbracelet/lipgloss/tree.DefaultEnumerator one-to-one.
+     * is upstream's default set one-to-one.
+     *
+     * Mirrors charmbracelet/lipgloss/tree.DefaultEnumerator.
      */
     public static function default(): self
     {

@@ -9,7 +9,7 @@ namespace SugarCraft\Style\Table;
  * source — in-memory matrix, lazy iterator, database row-walker —
  * implements `rows()` / `columns()` / `at()` to feed Table.
  *
- * Mirrors lipgloss's `Data` interface. Implementations are expected
+ * Mirrors charmbracelet/lipgloss.Data interface. Implementations are expected
  * to be stable across multiple `at()` calls for the same coordinates;
  * Table reads each cell once on `data()` and snapshots the result.
  *

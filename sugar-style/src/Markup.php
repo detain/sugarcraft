@@ -10,6 +10,10 @@ use SugarCraft\Style\Lang;
 /**
  * Parses Rich-style inline markup into Cell arrays.
  *
+ * Mirrors Textualize/rich's markup grammar (`[tag1 tag2]text[/]`): the
+ * format is upstream's and the parser is this package's own. The styling
+ * upstream ships no inline markup grammar to mirror.
+ *
  * Format: [tag1 tag2]text[/] — tag pairs with attributes, closed by [/].
  * Distinct from {@see StyleParser} which uses `[text](fg:red,bold)` syntax.
  *

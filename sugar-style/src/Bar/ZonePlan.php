@@ -8,6 +8,9 @@ namespace SugarCraft\Style\Bar;
  * What a {@see ZoneRow} decided for one width: the entries painted, the
  * entries collapsed, and the overflow entry standing in for them (null when
  * nothing was dropped or no marker fits).
+ *
+ * Original — no upstream counterpart: the recorded decision of {@see ZoneRow},
+ * a SugarCraft layout engine with no lipgloss equivalent.
  */
 final class ZonePlan
 {

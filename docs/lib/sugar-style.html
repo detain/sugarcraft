@@ -341,7 +341,7 @@ vendor/bin/phpunit</code></pre>
 <p>Only methods declared in <code>sugar-style/src</code>, or inherited from a parent declared there, are listed. A type that extends a class outside that tree, such as <code>\RuntimeException</code>, does not show the methods of that class.</p>
 <h3 id="sugarcraft-style">SugarCraft\Style</h3>
 <h4 id="api-sugarcraft-style-adaptivecolor"><code>AdaptiveColor</code> <small>final class</small></h4>
-<p>A pair of colors that resolve to one based on the active terminal background. Mirrors lipgloss v2&#039;s <code>AdaptiveColor</code>.</p>
+<p>A pair of colors that resolve to one based on the active terminal background. Mirrors charmbracelet/lipgloss.AdaptiveColor (v2).</p>
 <table class="api-table">
 <thead><tr><th>Method</th><th>Summary</th></tr></thead>
 <tbody>
@@ -368,7 +368,7 @@ vendor/bin/phpunit</code></pre>
 <tr><td><code>static innerHalfBlock(): self</code></td><td>Half-block frame drawn on the inside: the filled halves face the content, so a box with a background color reads as a solid panel with a thin inset frame.</td></tr>
 <tr><td><code>static ascii(): self</code></td><td></td></tr>
 <tr><td><code>static hidden(): self</code></td><td></td></tr>
-<tr><td><code>static markdownBorder(): self</code></td><td>GitHub-flavored Markdown table border. Mirrors lipgloss&#039;s <code>Border::markdownBorder()</code> — pipes for the verticals, dashes for the horizontals, plain <code>|</code> corners. Useful when an already-rendered <code>Table\Table</code> grid (this lib&#039;s own Markdown-capable table) needs to round-trip through a Markdown reader without losing its grid.</td></tr>
+<tr><td><code>static markdownBorder(): self</code></td><td>GitHub-flavored Markdown table border. Mirrors charmbracelet/lipgloss.Border.markdownBorder() — pipes for the verticals, dashes for the horizontals, plain <code>|</code> corners. Useful when an already-rendered <code>Table\Table</code> grid (this lib&#039;s own Markdown-capable table) needs to round-trip through a Markdown reader without losing its grid.</td></tr>
 <tr><td><code>static catalog(): array</code></td><td>Enumerate the names of all built-in border factories.</td></tr>
 <tr><td><code>withTitle(string $text, ?TitleAnchor $anchor = null): self</code></td><td>Attach a title to the border.</td></tr>
 <tr><td><code>withEmbeddedTitle(string $text, ?TitleAnchor $anchor = null, ?string $open = null, ?string $close = null): self</code></td><td>Attach a title EMBEDDED in the edge: bracketed by junction runes so it reads as cut into the line — <code>╭─┐cpu┌───╮</code> on the top edge, <code>╰─┘mem└───╯</code> on the bottom. Mirrors btop <code>Draw::createBox</code> (title / title2 args) and <code>Draw::update_clock</code> (btop_draw.cpp, Symbols <code>title_left ┐ / title_right ┌</code>, <code>title_left_down ┘ / title_right_down └</code>).</td></tr>
@@ -380,7 +380,7 @@ vendor/bin/phpunit</code></pre>
 </tbody>
 </table>
 <h4 id="api-sugarcraft-style-canvas"><code>Canvas</code> <small>final class</small></h4>
-<p>Multi-layer compositor — port of Bubble Tea v2&#039;s <code>lipgloss.Canvas</code>.</p>
+<p>Multi-layer compositor. Mirrors charmbracelet/lipgloss.Canvas — the Bubble Tea v2 canvas.</p>
 <table class="api-table">
 <thead><tr><th>Method</th><th>Summary</th></tr></thead>
 <tbody>
@@ -398,7 +398,7 @@ vendor/bin/phpunit</code></pre>
 </tbody>
 </table>
 <h4 id="api-sugarcraft-style-completeadaptivecolor"><code>CompleteAdaptiveColor</code> <small>final class</small></h4>
-<p>Combines AdaptiveColor (light vs dark background) with CompleteColor (per-tier override) — a designer-supplied matrix of (background × profile) → Color. Mirrors lipgloss v2&#039;s <code>CompleteAdaptiveColor</code>.</p>
+<p>Combines AdaptiveColor (light vs dark background) with CompleteColor (per-tier override) — a designer-supplied matrix of (background × profile) → Color. Mirrors charmbracelet/lipgloss.CompleteAdaptiveColor (v2).</p>
 <table class="api-table">
 <thead><tr><th>Method</th><th>Summary</th></tr></thead>
 <tbody>
@@ -407,7 +407,7 @@ vendor/bin/phpunit</code></pre>
 </tbody>
 </table>
 <h4 id="api-sugarcraft-style-completecolor"><code>CompleteColor</code> <small>final class</small></h4>
-<p>Profile-aware color triple. Lets the designer pick the *exact* color to use at each capability tier, rather than relying on runtime quantization from a single TrueColor value. Mirrors lipgloss v2&#039;s <code>CompleteColor</code>.</p>
+<p>Profile-aware color triple. Lets the designer pick the *exact* color to use at each capability tier, rather than relying on runtime quantization from a single TrueColor value. Mirrors charmbracelet/lipgloss.CompleteColor (v2).</p>
 <table class="api-table">
 <thead><tr><th>Method</th><th>Summary</th></tr></thead>
 <tbody>
@@ -465,7 +465,7 @@ vendor/bin/phpunit</code></pre>
 </tbody>
 </table>
 <h4 id="api-sugarcraft-style-lightdark"><code>LightDark</code> <small>final class</small></h4>
-<p>Tiny convenience for picking one of two colors based on whether the terminal background is dark. Mirrors lipgloss v2&#039;s <code>LightDark</code> helper.</p>
+<p>Tiny convenience for picking one of two colors based on whether the terminal background is dark. Mirrors charmbracelet/lipgloss.LightDark (a v2 helper).</p>
 <table class="api-table">
 <thead><tr><th>Method</th><th>Summary</th></tr></thead>
 <tbody>
@@ -482,7 +482,7 @@ vendor/bin/phpunit</code></pre>
 </tbody>
 </table>
 <h4 id="api-sugarcraft-style-output"><code>Output</code> <small>final class</small></h4>
-<p>Top-level (un-styled) output helpers — the equivalents of the package-level <code>lipgloss.Print</code> / <code>Println</code> / <code>Sprint</code> / <code>Fprint</code> / <code>Printf</code> functions. Each method is the un-styled twin of the matching Style method (<code>Output::sprint()</code> vs <code>Style::sprint()</code>, and so on) so callers can reach the same shape without a Style instance.</p>
+<p>Top-level (un-styled) output helpers.</p>
 <table class="api-table">
 <thead><tr><th>Method</th><th>Summary</th></tr></thead>
 <tbody>
@@ -494,7 +494,7 @@ vendor/bin/phpunit</code></pre>
 </tbody>
 </table>
 <h4 id="api-sugarcraft-style-palette"><code>Palette</code> <small>final class</small></h4>
-<p>Named ANSI color constants and color helpers — the lipgloss equivalents of <code>lipgloss.Black</code>, <code>lipgloss.Red</code>, …, <code>lipgloss.BrightWhite</code> plus the <code>lipgloss.HasDarkBackground()</code> top-level helper.</p>
+<p>Named ANSI color constants and color helpers.</p>
 <table class="api-table">
 <thead><tr><th>Method</th><th>Summary</th></tr></thead>
 <tbody>
@@ -520,9 +520,9 @@ vendor/bin/phpunit</code></pre>
 </tbody>
 </table>
 <h4 id="api-sugarcraft-style-position"><code>Position</code> <small>final class</small></h4>
-<p>Position constants for Layout::place(). Match lipgloss&#039;s <code>Top</code> / <code>Bottom</code> / <code>Left</code> / <code>Right</code> / <code>Center</code> floats: 0.0 anchors to the start, 1.0 anchors to the end, 0.5 centers.</p>
+<p>Position constants for Layout::place().</p>
 <h4 id="api-sugarcraft-style-renderer"><code>Renderer</code> <small>final class</small></h4>
-<p>Per-writer rendering context. Mirrors lipgloss&#039;s <code>Renderer</code> — a small value object that bundles a ColorProfile and a &quot;dark background&quot; flag so callers can branch on those without threading them through every Style construction.</p>
+<p>Per-writer rendering context. Mirrors charmbracelet/lipgloss.Renderer — a small value object that bundles a ColorProfile and a &quot;dark background&quot; flag so callers can branch on those without threading them through every Style construction.</p>
 <table class="api-table">
 <thead><tr><th>Method</th><th>Summary</th></tr></thead>
 <tbody>
@@ -534,7 +534,7 @@ vendor/bin/phpunit</code></pre>
 <tr><td><code>newStyle(): Style</code></td><td>Create a fresh Style pre-configured with this renderer&#039;s color profile. Equivalent to <code>Style::new()-&gt;colorProfile($p)</code>.</td></tr>
 <tr><td><code>styleFor(string $key, callable $build): Style</code></td><td>Memoised style build: run $build once per key on this renderer and hand out the identical immutable Style on every later call — the mechanical seam behind the README&#039;s &quot;build once, render many&quot; rule (finding 006). The memo is bounded by self::STYLE_MEMO_CAP with oldest-entry eviction.</td></tr>
 <tr><td><code>lightDark(): \Closure</code></td><td>Bind this renderer&#039;s <code>hasDarkBackground</code> to a LightDark picker. Equivalent to <code>LightDark::picker($r-&gt;hasDarkBackground)</code>.</td></tr>
-<tr><td><code>resolveAdaptive(AdaptiveColor $color): \SugarCraft\Core\Util\Color</code></td><td>Resolve an AdaptiveColor with this renderer&#039;s dark-bg flag. Mirrors lipgloss <code>Renderer.HasDarkBackground</code> + adaptive pick.</td></tr>
+<tr><td><code>resolveAdaptive(AdaptiveColor $color): \SugarCraft\Core\Util\Color</code></td><td>Resolve an AdaptiveColor with this renderer&#039;s dark-bg flag. Mirrors charmbracelet/lipgloss.Renderer.HasDarkBackground + adaptive pick.</td></tr>
 </tbody>
 </table>
 <h4 id="api-sugarcraft-style-style"><code>Style</code> <small>final class</small></h4>
@@ -548,15 +548,15 @@ vendor/bin/phpunit</code></pre>
 <tr><td><code>static withDefaultProfile(?ColorProfile $profile, callable $callable): mixed</code></td><td>Scoped gate over the ambient default profile: pins <code>$profile</code> for the duration of <code>$callable</code>, then restores whatever was in force — <code>finally</code>-guarded, so an exception thrown inside still unwinds cleanly. Collapses the per-callsite save/restore ritual (finding 020) into one call; nesting is safe (each gate reinstalls its own predecessor) and <code>null</code> behaves as in setDefaultProfile() (TrueColor minting inside the block).</td></tr>
 <tr><td><code>static new(): self</code></td><td></td></tr>
 <tr><td><code>static fromArray(iterable $props): self</code></td><td>Build a Style from a key =&gt; value map — the shared parse seam for config- and flag-driven callers (finding sugar-style-011: candy-scriptui&#039;s StyleOptions/StyleBuilder and candy-code&#039;s ThemeFile each hand-carried a private copy of this vocabulary; this is the one door they can migrate to — consumer migration is outside this seam, the lib ships the door).</td></tr>
-<tr><td><code>setString(string $content): self</code></td><td>Bind a default content string to the style. Calling <code>render()</code> with no argument then renders this string. Mirrors lipgloss&#039;s <code>SetString()</code>.</td></tr>
+<tr><td><code>setString(string $content): self</code></td><td>Bind a default content string to the style. Calling <code>render()</code> with no argument then renders this string. Mirrors charmbracelet/lipgloss.SetString().</td></tr>
 <tr><td><code>value(): ?string</code></td><td>Bound default content (set via setString() / of()), or null.</td></tr>
-<tr><td><code>underlineColor(Color|string|null $c): self</code></td><td>Colored underline, separate from the foreground color. Mirrors lipgloss&#039;s <code>UnderlineColor</code>. Emits SGR <code>58;...</code> (xterm-256 extension) when underlining is active. Accepts the same input shape as fg() — a <code>Color</code>, a 3-/6-digit hex string, an ANSI color name, or <code>null</code> to clear; a bad string refuses with the shared <code>InvalidArgumentException</code> path, not a TypeError. Tier caveat: SGR 58 has no 4-bit form, so at the Ansi profile the color falls back to the FOREGROUND slot and recolors the glyphs themselves (<code>Color::toUnderline()</code>), rather than tinting the line.</td></tr>
+<tr><td><code>underlineColor(Color|string|null $c): self</code></td><td>Colored underline, separate from the foreground color. Mirrors charmbracelet/lipgloss.UnderlineColor. Emits SGR <code>58;...</code> (xterm-256 extension) when underlining is active. Accepts the same input shape as fg() — a <code>Color</code>, a 3-/6-digit hex string, an ANSI color name, or <code>null</code> to clear; a bad string refuses with the shared <code>InvalidArgumentException</code> path, not a TypeError. Tier caveat: SGR 58 has no 4-bit form, so at the Ansi profile the color falls back to the FOREGROUND slot and recolors the glyphs themselves (<code>Color::toUnderline()</code>), rather than tinting the line.</td></tr>
 <tr><td><code>getUnderlineColor(): ?Color</code></td><td>Underline color (SGR 58), or null when default.</td></tr>
-<tr><td><code>underlineStyle(UnderlineStyle $style): self</code></td><td>Underline-line shape (single / double / curly / dotted / dashed), emitted as the SGR <code>4:N</code> sub-parameter. A non-None shape also switches <code>underline()</code> on (an explicit later <code>underline(false)</code> still wins; None leaves the flag alone), so the shape never silently renders nothing. The wire form is unchanged (ruled): only <code>4:N</code>, no plain SGR 4 companion. Terminals that understand SGR <code>4:N</code> render the styled underline; terminals that don&#039;t typically ignore the extended form and render no underline at all, since no plain SGR 4 companion is emitted. Mirrors lipgloss <code>UnderlineStyle</code>.</td></tr>
+<tr><td><code>underlineStyle(UnderlineStyle $style): self</code></td><td>Underline-line shape (single / double / curly / dotted / dashed), emitted as the SGR <code>4:N</code> sub-parameter. A non-None shape also switches <code>underline()</code> on (an explicit later <code>underline(false)</code> still wins; None leaves the flag alone), so the shape never silently renders nothing. The wire form is unchanged (ruled): only <code>4:N</code>, no plain SGR 4 companion. Terminals that understand SGR <code>4:N</code> render the styled underline; terminals that don&#039;t typically ignore the extended form and render no underline at all, since no plain SGR 4 companion is emitted. Mirrors charmbracelet/lipgloss.UnderlineStyle.</td></tr>
 <tr><td><code>getUnderlineStyle(): UnderlineStyle</code></td><td>Underline shape (single / double / curly / dotted / dashed / none).</td></tr>
-<tr><td><code>paddingChar(string $char): self</code></td><td>Glyph used to fill padding cells. Default <code>&#039; &#039;</code>. Single-cell graphemes are recommended; wider clusters render but break lipgloss-style width math. Mirrors lipgloss <code>PaddingChar</code>.</td></tr>
+<tr><td><code>paddingChar(string $char): self</code></td><td>Glyph used to fill padding cells. Default <code>&#039; &#039;</code>. Single-cell graphemes are recommended; wider clusters render but break lipgloss-style width math. Mirrors charmbracelet/lipgloss.PaddingChar.</td></tr>
 <tr><td><code>getPaddingChar(): string</code></td><td>Glyph used to fill padding cells (default <code>&#039; &#039;</code>).</td></tr>
-<tr><td><code>marginChar(string $char): self</code></td><td>Glyph used to fill margin cells. Default <code>&#039; &#039;</code>. Mirrors lipgloss <code>MarginChar</code>.</td></tr>
+<tr><td><code>marginChar(string $char): self</code></td><td>Glyph used to fill margin cells. Default <code>&#039; &#039;</code>. Mirrors charmbracelet/lipgloss.MarginChar.</td></tr>
 <tr><td><code>getMarginChar(): string</code></td><td>Glyph used to fill margin cells (default <code>&#039; &#039;</code>).</td></tr>
 <tr><td><code>foreground(?Color $c): self</code></td><td>Set the foreground color. Pass null to clear (no SGR emitted).</td></tr>
 <tr><td><code>background(?Color $c): self</code></td><td>Set the background color. Pass null to clear.</td></tr>
@@ -566,7 +566,7 @@ vendor/bin/phpunit</code></pre>
 <tr><td><code>of(string $content): self</code></td><td>Short alias for setString() — bind a default content string. After <code>-&gt;of(&#039;hello&#039;)</code>, <code>render()</code> with no argument uses that string.</td></tr>
 <tr><td><code>foregroundAdaptive(Color|string $light, Color|string $dark): self</code></td><td>Store a foreground pair for resolveAdaptive() to collapse: $light for terminals with a light background, $dark for terminals with a dark one. render() never consults the pair — the light-vs-dark answer is ambient knowledge the style does not have — and rendering with the pair still uncollapsed throws a <code>LogicException</code>. Until the ritual runs, an explicit <code>foreground</code> slot wins.</td></tr>
 <tr><td><code>backgroundAdaptive(Color|string $light, Color|string $dark): self</code></td><td>Store a background pair for resolveAdaptive() to collapse — the background twin of foregroundAdaptive(): same per-operand coercion through the bg() door, same fail-fast contract while the pair is uncollapsed. Assign a pre-built pair through withAdaptiveBackground() instead.</td></tr>
-<tr><td><code>foregroundComplete(Color|string $trueColor, Color|string $ansi256, Color|string $ansi): self</code></td><td>Store a foreground that picks per-tier from the supplied triple based on the live ColorProfile. render() collapses the triple itself (the tier lives on the style, so nothing ambient is needed); resolveProfile() materialises the same pick into the concrete slot. Use this when you want to override the automatic downsampling with designer-chosen values for each terminal capability tier. Mirrors lipgloss v2&#039;s <code>CompleteColor</code>; assign a pre-built triple through withCompleteForeground() instead (named arguments there keep the tier semantics attached to each value, which is what makes positional misorder invisible).</td></tr>
+<tr><td><code>foregroundComplete(Color|string $trueColor, Color|string $ansi256, Color|string $ansi): self</code></td><td>Store a foreground that picks per-tier from the supplied triple based on the live ColorProfile. render() collapses the triple itself (the tier lives on the style, so nothing ambient is needed); resolveProfile() materialises the same pick into the concrete slot. Use this when you want to override the automatic downsampling with designer-chosen values for each terminal capability tier. Mirrors charmbracelet/lipgloss.CompleteColor (v2); assign a pre-built triple through withCompleteForeground() instead (named arguments there keep the tier semantics attached to each value, which is what makes positional misorder invisible).</td></tr>
 <tr><td><code>backgroundComplete(Color|string $trueColor, Color|string $ansi256, Color|string $ansi): self</code></td><td></td></tr>
 <tr><td><code>withAdaptiveForeground(AdaptiveColor $pair): self</code></td><td>Feed a pre-built AdaptiveColor pair into the adaptive foreground slot — the value-object twin of foregroundAdaptive(), byte-identical downstream (same slot, same set-flags). Upstream lipgloss assigns the pair (its <code>lightdark.Color</code> struct) directly to the style field; this restores that shape after the flattened positional port. The same fail-fast contract applies: render() refuses while the pair is uncollapsed.</td></tr>
 <tr><td><code>withAdaptiveBackground(AdaptiveColor $pair): self</code></td><td>Value-object twin of backgroundAdaptive().</td></tr>
@@ -580,7 +580,7 @@ vendor/bin/phpunit</code></pre>
 <tr><td><code>underline(bool $on = true): self</code></td><td>Toggle underline (SGR 4). See underlineStyle() / underlineColor() for sub-options.</td></tr>
 <tr><td><code>strikethrough(bool $on = true): self</code></td><td>Toggle strikethrough (SGR 9).</td></tr>
 <tr><td><code>faint(bool $on = true): self</code></td><td>Toggle faint / dim (SGR 2).</td></tr>
-<tr><td><code>dim(bool $on = true): self</code></td><td>Alias for faint() (SGR 2). Mirrors lipgloss&#039;s <code>Dim</code>.</td></tr>
+<tr><td><code>dim(bool $on = true): self</code></td><td>Alias for faint() (SGR 2). Mirrors charmbracelet/lipgloss.Dim.</td></tr>
 <tr><td><code>blink(bool $on = true): self</code></td><td>Toggle blink (SGR 5) — terminal-dependent; many emulators ignore it.</td></tr>
 <tr><td><code>rapidBlink(bool $on = true): self</code></td><td>Toggle rapid blink (SGR 6) — distinct from plain blink (SGR 5).</td></tr>
 <tr><td><code>reverse(bool $on = true): self</code></td><td>Toggle reverse video — swap fg / bg (SGR 7).</td></tr>
@@ -600,17 +600,17 @@ vendor/bin/phpunit</code></pre>
 <tr><td><code>mg(int ...$sides): self</code></td><td>Short alias for margin(). CSS-style: 1 / 2 / 4 args.</td></tr>
 <tr><td><code>width(?int $w): self</code></td><td></td></tr>
 <tr><td><code>height(?int $h): self</code></td><td></td></tr>
-<tr><td><code>maxWidth(?int $w): self</code></td><td>Cap rendered width to <code>$w</code> cells (truncate longer lines). Unlike width(), doesn&#039;t pad shorter content. Mirrors lipgloss&#039;s <code>MaxWidth</code>. Pass <code>null</code> to remove the cap.</td></tr>
-<tr><td><code>maxHeight(?int $h): self</code></td><td>Cap rendered height to <code>$h</code> rows (truncate excess). Unlike height(), doesn&#039;t pad shorter content. Mirrors <code>MaxHeight</code>.</td></tr>
-<tr><td><code>inline(bool $on = true): self</code></td><td>Force the rendered output onto a single line. Newlines in content are replaced with spaces; padding-top/bottom and margin-top/bottom collapse to zero. Mirrors lipgloss&#039;s <code>Inline()</code>.</td></tr>
+<tr><td><code>maxWidth(?int $w): self</code></td><td>Cap rendered width to <code>$w</code> cells (truncate longer lines). Unlike width(), doesn&#039;t pad shorter content. Mirrors charmbracelet/lipgloss.MaxWidth. Pass <code>null</code> to remove the cap.</td></tr>
+<tr><td><code>maxHeight(?int $h): self</code></td><td>Cap rendered height to <code>$h</code> rows (truncate excess). Unlike height(), doesn&#039;t pad shorter content. Mirrors charmbracelet/lipgloss.MaxHeight.</td></tr>
+<tr><td><code>inline(bool $on = true): self</code></td><td>Force the rendered output onto a single line. Newlines in content are replaced with spaces; padding-top/bottom and margin-top/bottom collapse to zero. Mirrors charmbracelet/lipgloss.Inline().</td></tr>
 <tr><td><code>wordWrap(bool $on = true): self</code></td><td>Word-wrap content to width() instead of truncating it. Opt-in: the default keeps width()&#039;s truncation, which existing consumers and the README rely on. Breaks fall on whitespace where the line allows, a word wider than the budget is broken across lines, and SGR styling carries across each break (Width::wrapAnsi()). Without a width() this is a no-op: there is no budget to wrap to. Under inline() it is also a no-op: inline() promises one line, so width() truncation applies instead.</td></tr>
 <tr><td><code>marginBackground(?Color $c): self</code></td><td>Set the color painted into the margin area (outside the border). Defaults to no color; useful for full-width status bars.</td></tr>
-<tr><td><code>colorWhitespace(bool $on = true): self</code></td><td>Toggle whether the style&#039;s SGR (background, reverse, underline, …) extends over whitespace the style itself adds — padding cells, the alignment fill of a width()/align() box, and height() filler rows. With <code>false</code> only the content is styled. Mirrors lipgloss&#039;s <code>ColorWhitespace</code>. Defaults to true.</td></tr>
-<tr><td><code>hyperlink(string $url, string $id = &#039;&#039;): self</code></td><td>Wrap rendered output in an OSC 8 hyperlink envelope so terminals that support it render the styled text as a clickable link. Mirrors lipgloss v2&#039;s <code>Hyperlink()</code> setter.</td></tr>
+<tr><td><code>colorWhitespace(bool $on = true): self</code></td><td>Toggle whether the style&#039;s SGR (background, reverse, underline, …) extends over whitespace the style itself adds — padding cells, the alignment fill of a width()/align() box, and height() filler rows. With <code>false</code> only the content is styled. Mirrors charmbracelet/lipgloss.ColorWhitespace. Defaults to true.</td></tr>
+<tr><td><code>hyperlink(string $url, string $id = &#039;&#039;): self</code></td><td>Wrap rendered output in an OSC 8 hyperlink envelope so terminals that support it render the styled text as a clickable link. Mirrors charmbracelet/lipgloss.Hyperlink() setter (v2).</td></tr>
 <tr><td><code>getHyperlink(): ?string</code></td><td>Currently-set hyperlink target, or null if unset.</td></tr>
 <tr><td><code>tabWidth(int $w): self</code></td><td>Width of a <code>\t</code> character when expanded inside content. Defaults to Width::TAB_WIDTH. Pass 0 to keep tabs as literal <code>\t</code> (no expansion).</td></tr>
 <tr><td><code>static expandTabs(string $content, int $tabWidth = Width::TAB_WIDTH): string</code></td><td>Expand <code>\t</code> characters in $content the way render() does: each tab becomes $tabWidth spaces; 0 (or less) keeps them literal, matching the <code>tabWidth()</code> contract. Closes the split-brain noted there for width-budgeting callers (sugar-table fitting, core <code>fitCell</code>):</td></tr>
-<tr><td><code>transform(?\Closure $fn): self</code></td><td>Apply <code>$fn</code> at the top of the decoration pipeline, before any width measurement, padding, height fit or border, so the callback sees the caller&#039;s text (after tab-expansion and inline-fold) and its result is measured and framed like any other content — case folds and width-changing rewrites (e.g. capitalise, mask sensitive values) cannot corrupt the SGR bytes or desync the frame. Mirrors lipgloss&#039;s <code>Transform</code>, likewise applied at the top of its <code>Render()</code>.</td></tr>
+<tr><td><code>transform(?\Closure $fn): self</code></td><td>Apply <code>$fn</code> at the top of the decoration pipeline, before any width measurement, padding, height fit or border, so the callback sees the caller&#039;s text (after tab-expansion and inline-fold) and its result is measured and framed like any other content — case folds and width-changing rewrites (e.g. capitalise, mask sensitive values) cannot corrupt the SGR bytes or desync the frame. Mirrors charmbracelet/lipgloss.Transform, likewise applied at the top of its <code>Render()</code>.</td></tr>
 <tr><td><code>align(Align $h): self</code></td><td></td></tr>
 <tr><td><code>verticalAlign(VAlign $v): self</code></td><td></td></tr>
 <tr><td><code>border(?Border $b, bool ...$sides): self</code></td><td>Apply a border. Sides (variadic) follow CSS shorthand: border($b) → all four sides border($b, $v, $h) → top/bottom = $v, left/right = $h border($b, $t, $r, $b, $l) → per side</td></tr>
@@ -629,7 +629,7 @@ vendor/bin/phpunit</code></pre>
 <tr><td><code>borderRightBackground(?Color $c): self</code></td><td></td></tr>
 <tr><td><code>borderBottomBackground(?Color $c): self</code></td><td></td></tr>
 <tr><td><code>borderLeftBackground(?Color $c): self</code></td><td></td></tr>
-<tr><td><code>colorProfile(ColorProfile $p): self</code></td><td>Set the terminal capability the render targets. Mirrors what charmbracelet/colorprofile&#039;s Writer does to lipgloss output: <code>TrueColor</code>/<code>Ansi256</code>/<code>Ansi</code> re-quantise colors to the tier; <code>Ascii</code> drops color but keeps text attributes (bold, underline, …) and OSC 8 hyperlinks; <code>NoTty</code> emits no escape sequence at all — including any carried in by pre-styled content — keeping only the plain-text layout.</td></tr>
+<tr><td><code>colorProfile(ColorProfile $p): self</code></td><td>Set the terminal capability the render targets. Mirrors what charmbracelet/colorprofile.Writer does to lipgloss output: <code>TrueColor</code>/<code>Ansi256</code>/<code>Ansi</code> re-quantise colors to the tier; <code>Ascii</code> drops color but keeps text attributes (bold, underline, …) and OSC 8 hyperlinks; <code>NoTty</code> emits no escape sequence at all — including any carried in by pre-styled content — keeping only the plain-text layout.</td></tr>
 <tr><td><code>getForeground(): ?Color</code></td><td>Legal exception (owner ruling 2026-10-24): the bare name foreground() is the fluent setter foreground(?Color $c): self, so this getForeground() read keeps its get* prefix permanently.</td></tr>
 <tr><td><code>getBackground(): ?Color</code></td><td>Legal exception (owner ruling 2026-10-24): the bare name background() is the fluent setter background(?Color $c): self, so this getBackground() read keeps its get* prefix permanently.</td></tr>
 <tr><td><code>isBold(): bool</code></td><td></td></tr>
@@ -686,7 +686,7 @@ vendor/bin/phpunit</code></pre>
 <tr><td><code>unsetMaxHeight(): self</code></td><td></td></tr>
 <tr><td><code>unsetBorder(): self</code></td><td>Drop the border AND its side toggles: the side flags revert to the all-sides default and leave propsSet, so a later inherit() re-inherits the parent&#039;s border sides along with its border.</td></tr>
 <tr><td><code>unsetTransform(): self</code></td><td></td></tr>
-<tr><td><code>unsetHyperlink(): self</code></td><td>Drop the currently-set hyperlink. Mirrors lipgloss&#039;s <code>UnsetHyperlink</code>.</td></tr>
+<tr><td><code>unsetHyperlink(): self</code></td><td>Drop the currently-set hyperlink. Mirrors charmbracelet/lipgloss.UnsetHyperlink.</td></tr>
 <tr><td><code>unsetPadding(): self</code></td><td>Drop padding entirely (all four sides → 0).</td></tr>
 <tr><td><code>unsetMargin(): self</code></td><td>Drop margin entirely (all four sides → 0).</td></tr>
 <tr><td><code>unsetTabWidth(): self</code></td><td>Reset tab width to the default, Width::TAB_WIDTH.</td></tr>
@@ -695,18 +695,18 @@ vendor/bin/phpunit</code></pre>
 <tr><td><code>unsetInline(): self</code></td><td>Drop inline mode.</td></tr>
 <tr><td><code>unsetMarginBackground(): self</code></td><td>Drop the margin background color.</td></tr>
 <tr><td><code>unsetColorWhitespace(): self</code></td><td>Reset colorWhitespace to the default (true).</td></tr>
-<tr><td><code>unsetBorderTop(): self</code></td><td>Per-side border-side disablers. Each one flips the matching <code>borderSides</code> slot back to false without touching the other three sides or the border characters themselves. Mirror lipgloss&#039;s <code>UnsetBorderTop</code> / <code>UnsetBorderRight</code> / <code>UnsetBorderBottom</code> / <code>UnsetBorderLeft</code>.</td></tr>
+<tr><td><code>unsetBorderTop(): self</code></td><td>Per-side border-side disablers. Each one flips the matching <code>borderSides</code> slot back to false without touching the other three sides or the border characters themselves. Mirror charmbracelet/lipgloss.UnsetBorderTop / UnsetBorderRight / UnsetBorderBottom / UnsetBorderLeft.</td></tr>
 <tr><td><code>unsetBorderRight(): self</code></td><td></td></tr>
 <tr><td><code>unsetBorderBottom(): self</code></td><td></td></tr>
 <tr><td><code>unsetBorderLeft(): self</code></td><td></td></tr>
-<tr><td><code>copy(): self</code></td><td>Duplicate this style. Returns an identical instance (the explicit propsSet is preserved). Mirrors lipgloss&#039;s deprecated <code>Copy()</code> — since Style is immutable, this is mostly a clarity helper.</td></tr>
+<tr><td><code>copy(): self</code></td><td>Duplicate this style. Returns an identical instance (the explicit propsSet is preserved). Mirrors charmbracelet/lipgloss.Copy() (deprecated) — since Style is immutable, this is mostly a clarity helper.</td></tr>
 <tr><td><code>builder(): StyleBuilder</code></td><td>Start a chain that edits one draft and builds a single new style.</td></tr>
 <tr><td><code>inherit(self $parent): self</code></td><td>Merge $parent into this style. Any property the child explicitly set wins; everything else is taken from the parent.</td></tr>
 <tr><td><code>patch(self $other): self</code></td><td>Incrementally merge $other into this style.</td></tr>
 <tr><td><code>render(string $content = &#039;&#039;): string</code></td><td></td></tr>
 <tr><td><code>__invoke(string $content): string</code></td><td></td></tr>
 <tr><td><code>sprint(string ...$content): string</code></td><td>Render the arguments, joined with single spaces between them.</td></tr>
-<tr><td><code>printfSprint(string $format, mixed ...$args): string</code></td><td><code>printf</code>-substitution analogue: formats with <code>sprintf()</code>, renders the result styled, and RETURNS the string. Upstream lipgloss v2 <code>Printf</code> is a writer that returns <code>(n, err)</code> — this is the analogue, not a mirror (the writing twin is fprint()). The un-styled twin is Output::printf().</td></tr>
+<tr><td><code>printfSprint(string $format, mixed ...$args): string</code></td><td><code>printf</code>-substitution analogue: formats with <code>sprintf()</code>, renders the result styled, and RETURNS the string. Upstream charmbracelet/lipgloss v2 <code>Printf</code> is a writer that returns <code>(n, err)</code> — this is the analogue, not a mirror (the writing twin is fprint()). The un-styled twin is Output::printf().</td></tr>
 <tr><td><code>println(string ...$content): int</code></td><td>Write the rendered sprint() output to STDOUT followed by a newline — for non-TUI scripts that just want styled console output. The space-join (and its Go divergence) is inherited from sprint(). The un-styled twin is Output::println().</td></tr>
 <tr><td><code>print(string ...$content): int</code></td><td>Write the rendered sprint() output to STDOUT (no trailing newline). Join semantics as in sprint(); the un-styled twin is Output::print(). Same fail-fast write accounting and byte-count return as println().</td></tr>
 <tr><td><code>fprint($stream, string ...$content): int</code></td><td>Write the rendered sprint() output to a caller-supplied stream resource (no trailing newline). The un-styled twin is Output::fprint().</td></tr>
@@ -801,7 +801,7 @@ vendor/bin/phpunit</code></pre>
 <tr><td><code>static for(bool $isDark): self</code></td><td>Pick the matching member of the built-in dark/light pair from a known polarity. The injectable seam adaptive() cannot accept — callers that already know the background (an OSC-11 probe, a host setting, a stored user preference) resolve the theme without re-reading the environment.</td></tr>
 <tr><td><code>static adaptive(bool $fallbackDark = true): self</code></td><td>Auto-detect theme from the <code>COLORFGBG</code> environment variable. Falls back to dark when the variable is absent or unparseable.</td></tr>
 <tr><td><code>static catalog(): array</code></td><td>Enumerate the names of all built-in theme factories.</td></tr>
-<tr><td><code>style(string $role): ?Style</code></td><td>The Style bound to a semantic role, or null when the theme defines no binding for it. Mirrors charmbracelet/lipgloss&#039;s Theme.StyleFunc (whose (Style, bool) tuple collapses to the nullable read here).</td></tr>
+<tr><td><code>style(string $role): ?Style</code></td><td>The Style bound to a semantic role, or null when the theme defines no binding for it. Mirrors charmbracelet/lipgloss.Theme.StyleFunc (whose (Style, bool) tuple collapses to the nullable read here).</td></tr>
 <tr><td><code>withStyle(string $role, ?Style $style): self</code></td><td>Returns a new Theme with one role binding replaced — or removed when $style is null. The registry rides the private copy door, so no wither can drop it: the lesson of finding 037 applied to the 14th field itself (finding 003).</td></tr>
 <tr><td><code>withForeground(Color $foreground): self</code></td><td>Returns a new Theme with the foreground color replaced.</td></tr>
 <tr><td><code>withBackground(Color $background): self</code></td><td>Returns a new Theme with the background color replaced.</td></tr>
@@ -970,7 +970,7 @@ vendor/bin/phpunit</code></pre>
 </table>
 <h3 id="sugarcraft-style-border">SugarCraft\Style\Border</h3>
 <h4 id="api-sugarcraft-style-border-bordergradientblend"><code>BorderGradientBlend</code> <small>final class</small></h4>
-<p>Interpolates between N colors (1-5) to produce 4 border-side colors for a smooth gradient around the border perimeter (top → right → bottom → left clockwise). Mirrors lipgloss v2&#039;s BorderGradientBlend.</p>
+<p>Interpolates between N colors (1-5) to produce 4 border-side colors for a smooth gradient around the border perimeter (top → right → bottom → left clockwise). Mirrors charmbracelet/lipgloss.BorderGradientBlend (v2).</p>
 <table class="api-table">
 <thead><tr><th>Method</th><th>Summary</th></tr></thead>
 <tbody>
@@ -1150,8 +1150,8 @@ vendor/bin/phpunit</code></pre>
 <tr><td><code>static none(): \Closure</code></td><td></td></tr>
 <tr><td><code>static roman(): \Closure</code></td><td>Lowercase Roman numerals: i. ii. iii. iv. v. …</td></tr>
 <tr><td><code>static romanUpper(): \Closure</code></td><td>Uppercase Roman numerals: I. II. III. IV. V. …</td></tr>
-<tr><td><code>static decimal(): \Closure</code></td><td>Decimal-dotted: 1. 2. … 9. 10. (alias for arabic, kept for parity with lipgloss&#039;s <code>Decimal</code>).</td></tr>
-<tr><td><code>static tree(): \Closure</code></td><td>List-as-tree enumerator — emits the box-drawing branch glyphs <code>├─</code> (intermediate) and <code>└─</code> (last item) so an <code>ItemList</code> renders as a flat tree without nesting. Mirrors lipgloss&#039;s <code>list.Tree</code> enumerator.</td></tr>
+<tr><td><code>static decimal(): \Closure</code></td><td>Decimal-dotted: 1. 2. … 9. 10. (alias for arabic, kept for parity with charmbracelet/lipgloss.Decimal).</td></tr>
+<tr><td><code>static tree(): \Closure</code></td><td>List-as-tree enumerator — emits the box-drawing branch glyphs <code>├─</code> (intermediate) and <code>└─</code> (last item) so an <code>ItemList</code> renders as a flat tree without nesting. Mirrors the charmbracelet/lipgloss list.Tree enumerator.</td></tr>
 </tbody>
 </table>
 <h4 id="api-sugarcraft-style-listing-itemlist"><code>ItemList</code> <small>final class</small></h4>
@@ -1160,7 +1160,7 @@ vendor/bin/phpunit</code></pre>
 <thead><tr><th>Method</th><th>Summary</th></tr></thead>
 <tbody>
 <tr><td><code>__construct()</code></td><td></td></tr>
-<tr><td><code>static new(string|self ...$items): self</code></td><td>Variadic constructor — accepts an arbitrary number of items in one call. Mirrors lipgloss&#039;s <code>list.New(items ...)</code> shortcut.</td></tr>
+<tr><td><code>static new(string|self ...$items): self</code></td><td>Variadic constructor — accepts an arbitrary number of items in one call. Mirrors charmbracelet/lipgloss/list.New(items ...) shortcut.</td></tr>
 <tr><td><code>item(string|self $text): self</code></td><td></td></tr>
 <tr><td><code>items(iterable $items): self</code></td><td></td></tr>
 <tr><td><code>enumerator(\Closure $fn): self</code></td><td></td></tr>
@@ -1206,13 +1206,13 @@ vendor/bin/phpunit</code></pre>
 <tr><td><code>headers(string ...$headers): self</code></td><td></td></tr>
 <tr><td><code>row(string ...$cells): self</code></td><td></td></tr>
 <tr><td><code>rows(iterable $rows): self</code></td><td></td></tr>
-<tr><td><code>clearRows(): self</code></td><td>Drop every body row but keep the headers + every other setting intact. Mirrors lipgloss&#039;s <code>ClearRows()</code>. Useful when you want to refill a static-headers table from a streaming data source.</td></tr>
-<tr><td><code>data(Data $data): self</code></td><td>Bulk-replace body rows from any Data source. Mirrors lipgloss&#039;s <code>Data(StringData)</code> setter — pass StringData (or any custom Data implementation) for streaming ingest.</td></tr>
+<tr><td><code>clearRows(): self</code></td><td>Drop every body row but keep the headers + every other setting intact. Mirrors charmbracelet/lipgloss.ClearRows(). Useful when you want to refill a static-headers table from a streaming data source.</td></tr>
+<tr><td><code>data(Data $data): self</code></td><td>Bulk-replace body rows from any Data source. Mirrors charmbracelet/lipgloss.Data(StringData) setter — pass StringData (or any custom Data implementation) for streaming ingest.</td></tr>
 <tr><td><code>border(?Border $b): self</code></td><td></td></tr>
 <tr><td><code>headerAlign(Align $a): self</code></td><td></td></tr>
 <tr><td><code>rowAlign(Align $a): self</code></td><td></td></tr>
 <tr><td><code>styleFunc(?\Closure $fn): self</code></td><td>Per-cell style callback. <code>$fn($row, $col)</code> is called for every data cell (including the header — row index === Table::HEADER_ROW for the header). Return a Style; the cell content is wrapped in <code>Style::render()</code> before alignment / border join.</td></tr>
-<tr><td><code>borderTop(bool $on = true): self</code></td><td>Toggle borders per side. Each is on by default. Mirrors lipgloss&#039;s <code>Border() / BorderTop() / BorderRight() / …</code>.</td></tr>
+<tr><td><code>borderTop(bool $on = true): self</code></td><td>Toggle borders per side. Each is on by default. Mirrors charmbracelet/lipgloss.Border() / BorderTop() / BorderRight() / ….</td></tr>
 <tr><td><code>borderRight(bool $on = true): self</code></td><td></td></tr>
 <tr><td><code>borderBottom(bool $on = true): self</code></td><td></td></tr>
 <tr><td><code>borderLeft(bool $on = true): self</code></td><td></td></tr>
@@ -1233,7 +1233,7 @@ vendor/bin/phpunit</code></pre>
 <thead><tr><th>Method</th><th>Summary</th></tr></thead>
 <tbody>
 <tr><td><code>__construct(public readonly string $branch, public readonly string $lastBranch, public readonly string $indent, public readonly string $lastIndent)</code></td><td></td></tr>
-<tr><td><code>static default(): self</code></td><td>The standard box-drawing connector set. Named <code>default()</code> — an accepted exception to the repo&#039;s no-<code>::default()</code> rule — because it mirrors charmbracelet/lipgloss/tree.DefaultEnumerator one-to-one.</td></tr>
+<tr><td><code>static default(): self</code></td><td>The standard box-drawing connector set. Named <code>default()</code> — an accepted exception to the repo&#039;s no-<code>::default()</code> rule — because it is upstream&#039;s default set one-to-one.</td></tr>
 <tr><td><code>static rounded(): self</code></td><td></td></tr>
 <tr><td><code>static ascii(): self</code></td><td></td></tr>
 </tbody>
@@ -1244,11 +1244,11 @@ vendor/bin/phpunit</code></pre>
 <thead><tr><th>Method</th><th>Summary</th></tr></thead>
 <tbody>
 <tr><td><code>static new(): self</code></td><td></td></tr>
-<tr><td><code>static rootOf(string $label): self</code></td><td>Named-ctor variant of <code>Tree::new()-&gt;root($label)</code>. Mirrors lipgloss&#039;s <code>tree.Root(label)</code> package-level constructor.</td></tr>
+<tr><td><code>static rootOf(string $label): self</code></td><td>Named-ctor variant of <code>Tree::new()-&gt;root($label)</code>. Mirrors charmbracelet/lipgloss/tree.Root(label) package-level constructor.</td></tr>
 <tr><td><code>root(string $r): self</code></td><td></td></tr>
 <tr><td><code>value(): string</code></td><td>Read-only accessor for the configured root label.</td></tr>
 <tr><td><code>child(self|string $c): self</code></td><td></td></tr>
-<tr><td><code>offset(int $start, int $end): self</code></td><td>Render only children in the half-open <code>[start, end)</code> range. Pass <code>0</code> for either bound to mean &quot;no clamp on that end&quot; — i.e. <code>offset(2, 0)</code> skips the first two children and renders the rest; <code>offset(0, 5)</code> renders only the first five. Mirrors lipgloss&#039;s <code>Tree::Offset(start, end)</code> / <code>OffsetStart</code> / <code>OffsetEnd</code>.</td></tr>
+<tr><td><code>offset(int $start, int $end): self</code></td><td>Render only children in the half-open <code>[start, end)</code> range. Pass <code>0</code> for either bound to mean &quot;no clamp on that end&quot; — i.e. <code>offset(2, 0)</code> skips the first two children and renders the rest; <code>offset(0, 5)</code> renders only the first five. Mirrors charmbracelet/lipgloss/tree.Tree.Offset(start, end) / OffsetStart / OffsetEnd.</td></tr>
 <tr><td><code>offsetStart(int $start): self</code></td><td>Convenience: drop the first <code>$start</code> children.</td></tr>
 <tr><td><code>offsetEnd(int $end): self</code></td><td>Convenience: keep only the first <code>$end</code> children.</td></tr>
 <tr><td><code>children(self|string ...$c): self</code></td><td></td></tr>

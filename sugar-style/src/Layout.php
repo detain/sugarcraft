@@ -10,7 +10,7 @@ use SugarCraft\Core\Util\Width as WidthUtil;
 /**
  * Compositional layout primitives.
  *
- * Mirrors lipgloss's package-level layout functions:
+ * Mirrors charmbracelet/lipgloss's package-level layout functions:
  *  - {@see joinHorizontal()} / {@see joinVertical()} stitch blocks together
  *  - {@see place()}, {@see placeHorizontal()}, {@see placeVertical()}
  *    position content within a fixed outer rectangle
@@ -72,7 +72,7 @@ final class Layout
      * between each pair of adjacent blocks (but not before the first
      * or after the last).
      *
-     * Mirrors `lipgloss.JoinHorizontal(pos, blocks...)`.
+     * Mirrors charmbracelet/lipgloss.JoinHorizontal(pos, blocks...).
      */
     public static function joinHorizontal(float $pos, string ...$blocks): string
     {
@@ -175,7 +175,7 @@ final class Layout
      * between each pair of adjacent blocks (but not before the first
      * or after the last).
      *
-     * Mirrors `lipgloss.JoinVertical(pos, blocks...)`.
+     * Mirrors charmbracelet/lipgloss.JoinVertical(pos, blocks...).
      */
     public static function joinVertical(float $pos, string ...$blocks): string
     {
@@ -423,7 +423,8 @@ final class Layout
      * styled blank (e.g. `Style::new()->background(...)->render(' ')`)
      * lets the surrounding area carry a color.
      *
-     * Mirrors `lipgloss.Place(width, height, hPos, vPos, str, opts...)`.
+     * Mirrors charmbracelet/lipgloss.Place(width, height, hPos, vPos, str,
+     * opts...).
      */
     public static function place(
         int $width,

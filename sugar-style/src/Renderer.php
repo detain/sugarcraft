@@ -7,12 +7,12 @@ namespace SugarCraft\Style;
 use SugarCraft\Core\Util\ColorProfile;
 
 /**
- * Per-writer rendering context. Mirrors lipgloss's `Renderer` —
+ * Per-writer rendering context. Mirrors charmbracelet/lipgloss.Renderer —
  * a small value object that bundles a {@see ColorProfile} and a
  * "dark background" flag so callers can branch on those without
  * threading them through every {@see Style} construction.
  *
- * Lipgloss exposes `lipgloss.NewRenderer(out)` to associate a
+ * Upstream charmbracelet/lipgloss exposes `NewRenderer(out)` to associate a
  * rendering context with an output writer. PHP's stream model is
  * coarser, so this implementation is a pure value object — no
  * embedded writer. Pair with {@see Output::fprint()} when you need
@@ -298,8 +298,8 @@ final class Renderer
 
     /**
      * Resolve an {@see AdaptiveColor} with this renderer's dark-bg
-     * flag. Mirrors lipgloss `Renderer.HasDarkBackground` + adaptive
-     * pick.
+     * flag. Mirrors charmbracelet/lipgloss.Renderer.HasDarkBackground +
+     * adaptive pick.
      */
     public function resolveAdaptive(AdaptiveColor $color): \SugarCraft\Core\Util\Color
     {

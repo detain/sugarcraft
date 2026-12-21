@@ -13,7 +13,8 @@ use SugarCraft\Core\Util\Width;
  * border. Outer runes drive Style boxes; the five middle-* runes drive
  * Table separators (column splits, row separators, cross intersections).
  *
- * Mirrors lipgloss `Border`. All runes must occupy a single terminal cell.
+ * Mirrors charmbracelet/lipgloss.Border. All runes must occupy a single
+ * terminal cell.
  *
  * Titles may be attached to any of six anchor positions via
  * {@see withTitle()} (laid onto the edge) or {@see withEmbeddedTitle()}
@@ -185,9 +186,9 @@ final class Border
     }
 
     /**
-     * GitHub-flavored Markdown table border. Mirrors lipgloss's
-     * `Border::markdownBorder()` — pipes for the verticals, dashes
-     * for the horizontals, plain `|` corners. Useful when an
+     * GitHub-flavored Markdown table border. Mirrors
+     * charmbracelet/lipgloss.Border.markdownBorder() — pipes for the
+     * verticals, dashes for the horizontals, plain `|` corners. Useful when an
      * already-rendered `Table\Table` grid (this lib's own Markdown-capable
      * table) needs to round-trip through a
      * Markdown reader without losing its grid.

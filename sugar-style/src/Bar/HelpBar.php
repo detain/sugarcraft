@@ -12,6 +12,9 @@ use SugarCraft\Style\Style;
 /**
  * A themed single-line keyboard-shortcut help bar.
  *
+ * Original — no upstream counterpart: lipgloss is a styling engine and ships
+ * no help bar.
+ *
  * Renders an ordered list of key → label pairs as
  * `key<keySeparator>label`, with entries joined by {@see separator()}.
  * Optional {@see keyStyle()} / {@see labelStyle()} theme the two halves.

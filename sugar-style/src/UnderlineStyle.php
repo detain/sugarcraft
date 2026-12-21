@@ -9,7 +9,7 @@ namespace SugarCraft\Style;
  * terminals such as kitty, WezTerm, iTerm2 and recent xterm interpret
  * as a distinct line shape under the text.
  *
- * Mirrors upstream lipgloss `UnderlineStyle`.
+ * Mirrors charmbracelet/lipgloss.UnderlineStyle.
  *
  * - {@see Single} (4:1) — the default underline most terminals draw.
  * - {@see Double} (4:2) — two parallel lines (good for emphasis).

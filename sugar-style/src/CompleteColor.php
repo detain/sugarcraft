@@ -11,7 +11,7 @@ use SugarCraft\Core\Util\ColorProfile;
  * Profile-aware color triple. Lets the designer pick the *exact*
  * color to use at each capability tier, rather than relying on
  * runtime quantization from a single TrueColor value. Mirrors
- * lipgloss v2's `CompleteColor`.
+ * charmbracelet/lipgloss.CompleteColor (v2).
  *
  * Use with {@see Style::foregroundComplete()} /
  * {@see Style::backgroundComplete()}, or build once and assign through

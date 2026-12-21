@@ -87,7 +87,7 @@ final class Table
 
     /**
      * Drop every body row but keep the headers + every other setting
-     * intact. Mirrors lipgloss's `ClearRows()`. Useful when you want
+     * intact. Mirrors charmbracelet/lipgloss.ClearRows(). Useful when you want
      * to refill a static-headers table from a streaming data source.
      */
     public function clearRows(): self
@@ -99,7 +99,7 @@ final class Table
 
     /**
      * Bulk-replace body rows from any {@see Data} source. Mirrors
-     * lipgloss's `Data(StringData)` setter — pass {@see StringData}
+     * charmbracelet/lipgloss.Data(StringData) setter — pass {@see StringData}
      * (or any custom Data implementation) for streaming ingest.
      */
     public function data(Data $data): self
@@ -134,7 +134,7 @@ final class Table
      * for the header). Return a {@see Style}; the cell content is
      * wrapped in `Style::render()` before alignment / border join.
      *
-     * Mirrors lipgloss's `StyleFunc(row, col) => Style`. Use this for
+     * Mirrors charmbracelet/lipgloss.StyleFunc(row, col) => Style. Use this for
      * stripe coloring, conditional highlight on a "winner" row, etc.
      *
      * @param ?\Closure(int $row, int $col): Style $fn  pass null to clear
@@ -148,7 +148,7 @@ final class Table
 
     /**
      * Toggle borders per side. Each is on by default. Mirrors
-     * lipgloss's `Border() / BorderTop() / BorderRight() / …`.
+     * charmbracelet/lipgloss.Border() / BorderTop() / BorderRight() / ….
      */
     public function borderTop(bool $on = true): self    { $c = clone $this; $c->borderSides[0] = $on; return $c; }
     public function borderRight(bool $on = true): self  { $c = clone $this; $c->borderSides[1] = $on; return $c; }

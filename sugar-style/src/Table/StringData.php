@@ -7,7 +7,7 @@ namespace SugarCraft\Style\Table;
 /**
  * Default in-memory {@see Data} implementation — a 2D string array.
  *
- * Mirrors lipgloss's `StringData`. Use to feed Table from any
+ * Mirrors charmbracelet/lipgloss.StringData. Use to feed Table from any
  * eagerly-materialised matrix:
  *
  * ```php

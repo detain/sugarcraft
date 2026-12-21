@@ -64,7 +64,7 @@ final class Tree
 
     /**
      * Named-ctor variant of `Tree::new()->root($label)`. Mirrors
-     * lipgloss's `tree.Root(label)` package-level constructor.
+     * charmbracelet/lipgloss/tree.Root(label) package-level constructor.
      */
     public static function rootOf(string $label): self
     {
@@ -92,8 +92,9 @@ final class Tree
      * Render only children in the half-open `[start, end)` range. Pass
      * `0` for either bound to mean "no clamp on that end" — i.e.
      * `offset(2, 0)` skips the first two children and renders the rest;
-     * `offset(0, 5)` renders only the first five. Mirrors lipgloss's
-     * `Tree::Offset(start, end)` / `OffsetStart` / `OffsetEnd`.
+     * `offset(0, 5)` renders only the first five. Mirrors
+     * charmbracelet/lipgloss/tree.Tree.Offset(start, end) / OffsetStart /
+     * OffsetEnd.
      */
     public function offset(int $start, int $end): self
     {

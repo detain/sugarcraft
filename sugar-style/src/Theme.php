@@ -70,7 +70,9 @@ final class Theme
      * @param Color $border     Border / divider color
      * @param Color $separator  Row / column separator (lighter than border)
      * @param Color $cursor     Caret / pointer color
-     * @param array<string,Style> $styles Role name → Style bindings (semantic roles, lipgloss Theme.StyleFunc family; default empty)
+     * @param array<string,Style> $styles Role name → Style bindings (the
+     *                                    semantic-role family {@see
+     *                                    style()}; default empty)
      * @return self
      */
     public function __construct(
@@ -353,7 +355,7 @@ final class Theme
      * to dark, as does a value with no `;` at all.
      *
      * Mirrors muesli/termenv's COLORFGBG read (last field) and its
-     * `HasDarkBackground()` luminance test, which lipgloss uses.
+     * `HasDarkBackground()` luminance test, which charmbracelet/lipgloss uses.
      *
      * @param bool $fallbackDark Polarity used when no usable signal is
      *                           present; default dark (finding 058's knob —
@@ -420,7 +422,7 @@ final class Theme
 
     /**
      * The Style bound to a semantic role, or null when the theme defines
-     * no binding for it. Mirrors charmbracelet/lipgloss's Theme.StyleFunc
+     * no binding for it. Mirrors charmbracelet/lipgloss.Theme.StyleFunc
      * (whose (Style, bool) tuple collapses to the nullable read here).
      */
     public function style(string $role): ?Style

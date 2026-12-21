@@ -7,9 +7,10 @@ namespace SugarCraft\Style;
 use SugarCraft\Core\Util\Color;
 
 /**
- * Named ANSI color constants and color helpers — the lipgloss equivalents
- * of `lipgloss.Black`, `lipgloss.Red`, …, `lipgloss.BrightWhite` plus the
- * `lipgloss.HasDarkBackground()` top-level helper.
+ * Named ANSI color constants and color helpers.
+ *
+ * Mirrors charmbracelet/lipgloss.HasDarkBackground() and the package's 16
+ * named ANSI color constants (`Black`, `Red`, …, `BrightWhite`).
  *
  * Each color factory returns a fresh {@see Color} value. This is a thin
  * convenience wrapper so callers don't need to remember the 16 ANSI indices;

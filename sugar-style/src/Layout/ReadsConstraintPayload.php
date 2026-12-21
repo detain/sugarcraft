@@ -7,6 +7,10 @@ namespace SugarCraft\Style\Layout;
 /**
  * Shared unknown-property guard for the constraint wrappers.
  *
+ * Original — no upstream counterpart: a PHP trait factoring out one `__get`
+ * rejection arm. The wrappers it serves cite ratatui; the trait itself has
+ * no upstream at all.
+ *
  * The wrapper classes ({@see Length}, {@see Min}, {@see Max},
  * {@see Percentage}, {@see Ratio}, {@see Fill}) keep their payload inside a
  * private `$inner` value object, so `Solver::toConstraintsConstraints()`

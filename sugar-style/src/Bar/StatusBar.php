@@ -12,6 +12,8 @@ use SugarCraft\Style\Style;
 /**
  * A themed single-line status bar with left / center / right segment groups.
  *
+ * Original — no upstream counterpart: lipgloss ships no status bar.
+ *
  * This is the shared owner primitive behind the per-lib status bars in
  * sugar-quickpick, sugar-dashboard and candy-code: each becomes a thin themed
  * wrapper over this class. It is a superset of all three — it can express

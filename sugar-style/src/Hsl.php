@@ -7,7 +7,7 @@ namespace SugarCraft\Style;
 /**
  * Factory for creating Color instances via HSL values.
  *
- * Mirrors charmbracelet/lipgloss's color factory pattern: hue 0-360,
+ * Mirrors the charmbracelet/lipgloss color factory pattern: hue 0-360,
  * saturation 0-100, lightness 0-100 (the conventional CSS-style
  * notation rather than the raw 0-1 fractions that Color::hsl() accepts).
  *

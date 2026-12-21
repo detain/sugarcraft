@@ -11,8 +11,9 @@ use SugarCraft\Core\Util\Width as WidthUtil;
  * pre-rendered content block plus its (x, y) origin and z-index.
  *
  * Layers are immutable value objects — `withX()` / `withY()` /
- * `withZ()` return modified copies rather than mutating in place,
- * mirroring the upstream `lipgloss/v2.Layer` API.
+ * `withZ()` return modified copies rather than mutating in place.
+ *
+ * Mirrors charmbracelet/lipgloss.Layer — the v2 canvas layer API.
  */
 final class Layer
 {

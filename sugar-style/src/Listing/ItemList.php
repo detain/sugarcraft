@@ -45,7 +45,7 @@ final class ItemList
 
     /**
      * Variadic constructor — accepts an arbitrary number of items in
-     * one call. Mirrors lipgloss's `list.New(items ...)` shortcut.
+     * one call. Mirrors charmbracelet/lipgloss/list.New(items ...) shortcut.
      *
      * ```php
      * ItemList::new('apple', 'pear', 'quince');

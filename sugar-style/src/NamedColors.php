@@ -10,6 +10,10 @@ use SugarCraft\Core\Util\Color;
  * The one name→palette-slot table shared by the markup parsers and
  * {@see Style::asColor()}.
  *
+ * Original — no upstream counterpart: lipgloss takes a color string as
+ * written and keeps no name table of its own; this is SugarCraft plumbing
+ * over sugar-core's ANSI slots.
+ *
  * StyleParser and Markup each hand-carried a 16-row name→RGB table (a
  * third and fourth definition of "red", driftable from core's ruled
  * ANSI16_RGB roster — finding 023). Names now resolve through

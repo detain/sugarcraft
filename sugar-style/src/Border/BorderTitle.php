@@ -9,6 +9,10 @@ use SugarCraft\Core\Util\Width;
 /**
  * A single title entry on a border.
  *
+ * Mirrors ratatui `Block::title()` (plain) and btop `Draw::createBox`
+ * (embedded) — the same two laws {@see \SugarCraft\Style\Border}'s title
+ * setters cite.
+ *
  * A plain title (ratatui `Block::title()`) is laid straight onto the edge.
  * An embedded title (`$embedded`, btop `createBox` law) is bracketed by
  * junction runes so the text reads as cut into the line: `─┐cpu┌─` on the

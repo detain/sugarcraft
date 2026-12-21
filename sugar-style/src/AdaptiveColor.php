@@ -8,7 +8,7 @@ use SugarCraft\Core\Util\Color;
 
 /**
  * A pair of colors that resolve to one based on the active terminal
- * background. Mirrors lipgloss v2's `AdaptiveColor`.
+ * background. Mirrors charmbracelet/lipgloss.AdaptiveColor (v2).
  *
  * Use with {@see Style::foregroundAdaptive()} /
  * {@see Style::backgroundAdaptive()}, or build once and assign through

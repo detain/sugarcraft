@@ -10,8 +10,8 @@ use SugarCraft\Core\Util\ColorProfile;
 /**
  * Combines {@see AdaptiveColor} (light vs dark background) with
  * {@see CompleteColor} (per-tier override) — a designer-supplied
- * matrix of (background × profile) → Color. Mirrors lipgloss v2's
- * `CompleteAdaptiveColor`.
+ * matrix of (background × profile) → Color. Mirrors
+ * charmbracelet/lipgloss.CompleteAdaptiveColor (v2).
  *
  * Use when you want both axes of control: pick the dark-background
  * triple if the terminal background is dark, then pick the right

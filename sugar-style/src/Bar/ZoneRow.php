@@ -11,6 +11,9 @@ use SugarCraft\Core\Util\Width;
  * its own click zones. The shared engine behind a menu-title bar and a
  * window-tab strip.
  *
+ * Original — no upstream counterpart: a click-zone layout engine; lipgloss
+ * lays out nothing of the kind.
+ *
  * THE LAW (what both twins obeyed without writing it down):
  *
  *  1. MEASURE PLAIN, WRAP MARKED. Every width is taken from the pieces'

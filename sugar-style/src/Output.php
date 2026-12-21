@@ -5,11 +5,13 @@ declare(strict_types=1);
 namespace SugarCraft\Style;
 
 /**
- * Top-level (un-styled) output helpers — the equivalents of the
- * package-level `lipgloss.Print` / `Println` / `Sprint` / `Fprint` /
- * `Printf` functions. Each method is the un-styled twin of the matching
- * {@see Style} method (`Output::sprint()` vs `Style::sprint()`, and so
- * on) so callers can reach the same shape without a Style instance.
+ * Top-level (un-styled) output helpers.
+ *
+ * Mirrors charmbracelet/lipgloss.Print / .Println / .Sprint / .Sprintf /
+ * .Fprint / .Printf — the package-level output functions. Each method is
+ * the un-styled twin of the matching {@see Style} method
+ * (`Output::sprint()` vs `Style::sprint()`, and so on) so callers can
+ * reach the same shape without a Style instance.
  *
  * The join rule matches {@see Style::sprint()} exactly — single spaces
  * between every argument — and with it the same deliberate divergence

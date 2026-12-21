@@ -10,6 +10,10 @@ use SugarCraft\Core\Util\ColorProfile;
 /**
  * Chain form of {@see Style}'s plain-value setters: edit one draft, build one Style.
  *
+ * Original — no upstream counterpart: a lipgloss Style is already chainable,
+ * so there is nothing to mirror; this exists because each PHP setter
+ * allocates.
+ *
  * Each {@see Style} setter returns a new instance, so a chain of N setters
  * allocates N intermediate styles, each with the full constructor argument
  * list. A builder keeps the draft in one array and constructs the final

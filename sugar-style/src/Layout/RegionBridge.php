@@ -21,6 +21,9 @@ use SugarCraft\Constraints\Region as ConstraintsRegion;
  * the lowest package that already depends on BOTH sugar-constraints and
  * sugar-cellbuffer, so neither leaf package has to take on the other as a dep.
  *
+ * Original — no upstream counterpart: both `Region` types this bridges are
+ * SugarCraft packages, so there is nothing upstream to mirror.
+ *
  * Field mapping is 1:1 and both classes are 0-based:
  *   Constraints x ↔ Buffer origin->col
  *   Constraints y ↔ Buffer origin->row

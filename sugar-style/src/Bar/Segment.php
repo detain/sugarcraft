@@ -11,6 +11,9 @@ use SugarCraft\Style\Style;
 /**
  * A single themed piece of text inside a {@see StatusBar}.
  *
+ * Original — no upstream counterpart: a {@see StatusBar} value object; lipgloss
+ * has no segment type.
+ *
  * Holds a raw text run plus an optional {@see Style}. Rendering applies
  * the style (if any) to the text; width is always measured against the
  * *visible* text so laying segments out ignores the SGR overhead.

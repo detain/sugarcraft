@@ -419,7 +419,7 @@ final class Style
     /**
      * Bind a default content string to the style. Calling
      * `render()` with no argument then renders this string. Mirrors
-     * lipgloss's `SetString()`.
+     * charmbracelet/lipgloss.SetString().
      */
     public function setString(string $content): self
     {
@@ -431,7 +431,7 @@ final class Style
 
     /**
      * Colored underline, separate from the foreground color. Mirrors
-     * lipgloss's `UnderlineColor`. Emits SGR `58;...` (xterm-256
+     * charmbracelet/lipgloss.UnderlineColor. Emits SGR `58;...` (xterm-256
      * extension) when underlining is active. Accepts the same input
      * shape as {@see fg()} — a `Color`, a 3-/6-digit hex string, an ANSI
      * color name, or `null` to clear; a bad string refuses with the shared
@@ -463,7 +463,8 @@ final class Style
      * companion. Terminals that understand
      * SGR `4:N` render the styled underline; terminals that don't typically
      * ignore the extended form and render no underline at all, since no
-     * plain SGR 4 companion is emitted. Mirrors lipgloss `UnderlineStyle`.
+     * plain SGR 4 companion is emitted. Mirrors
+     * charmbracelet/lipgloss.UnderlineStyle.
      */
     public function underlineStyle(UnderlineStyle $style): self
     {
@@ -486,7 +487,7 @@ final class Style
     /**
      * Glyph used to fill padding cells. Default `' '`. Single-cell
      * graphemes are recommended; wider clusters render but break
-     * lipgloss-style width math. Mirrors lipgloss `PaddingChar`.
+     * lipgloss-style width math. Mirrors charmbracelet/lipgloss.PaddingChar.
      */
     public function paddingChar(string $char): self
     {
@@ -504,7 +505,7 @@ final class Style
 
     /**
      * Glyph used to fill margin cells. Default `' '`. Mirrors
-     * lipgloss `MarginChar`.
+     * charmbracelet/lipgloss.MarginChar.
      */
     public function marginChar(string $char): self
     {
@@ -599,9 +600,9 @@ final class Style
      * `foreground` slot wins.
      *
      * Accepts a {@see Color} or a hex/color-name string per operand,
-     * coerced through the same {@see fg()} door. Mirrors lipgloss v2's `AdaptiveColor`
-     * field; assign a pre-built pair through
-     * {@see withAdaptiveForeground()} instead.
+     * coerced through the same {@see fg()} door. Mirrors the
+     * charmbracelet/lipgloss.AdaptiveColor (v2) field; assign a pre-built pair
+     * through {@see withAdaptiveForeground()} instead.
      */
     public function foregroundAdaptive(Color|string $light, Color|string $dark): self
     {
@@ -635,8 +636,8 @@ final class Style
      * needed); {@see resolveProfile()} materialises the same pick into
      * the concrete slot. Use this when you want to override the
      * automatic downsampling with designer-chosen values for each
-     * terminal capability tier. Mirrors lipgloss v2's `CompleteColor`;
-     * assign a pre-built triple through {@see withCompleteForeground()}
+     * terminal capability tier. Mirrors charmbracelet/lipgloss.CompleteColor
+     * (v2); assign a pre-built triple through {@see withCompleteForeground()}
      * instead (named arguments there keep the tier semantics attached to
      * each value, which is what makes positional misorder invisible).
      *
@@ -833,7 +834,7 @@ final class Style
     public function strikethrough(bool $on = true): self { return $this->with(strike: $on, propsAdded: ['strike']); }
     /** Toggle faint / dim (SGR 2). */
     public function faint(bool $on = true): self         { return $this->with(faint: $on, propsAdded: ['faint']); }
-    /** Alias for {@see faint()} (SGR 2). Mirrors lipgloss's `Dim`. */
+    /** Alias for {@see faint()} (SGR 2). Mirrors charmbracelet/lipgloss.Dim. */
     public function dim(bool $on = true): self           { return $this->faint($on); }
     /** Toggle blink (SGR 5) — terminal-dependent; many emulators ignore it. */
     public function blink(bool $on = true): self         { return $this->with(blink: $on, propsAdded: ['blink']); }
@@ -890,8 +891,8 @@ final class Style
 
     /**
      * Cap rendered width to `$w` cells (truncate longer lines). Unlike
-     * {@see width()}, doesn't pad shorter content. Mirrors lipgloss's
-     * `MaxWidth`. Pass `null` to remove the cap.
+     * {@see width()}, doesn't pad shorter content. Mirrors
+     * charmbracelet/lipgloss.MaxWidth. Pass `null` to remove the cap.
      */
     public function maxWidth(?int $w): self
     {
@@ -903,7 +904,8 @@ final class Style
 
     /**
      * Cap rendered height to `$h` rows (truncate excess). Unlike
-     * {@see height()}, doesn't pad shorter content. Mirrors `MaxHeight`.
+     * {@see height()}, doesn't pad shorter content. Mirrors
+     * charmbracelet/lipgloss.MaxHeight.
      */
     public function maxHeight(?int $h): self
     {
@@ -916,8 +918,8 @@ final class Style
     /**
      * Force the rendered output onto a single line. Newlines in
      * content are replaced with spaces; padding-top/bottom and
-     * margin-top/bottom collapse to zero. Mirrors lipgloss's
-     * `Inline()`.
+     * margin-top/bottom collapse to zero. Mirrors
+     * charmbracelet/lipgloss.Inline().
      */
     public function inline(bool $on = true): self
     {
@@ -953,7 +955,7 @@ final class Style
      * extends over whitespace the style itself adds — padding cells, the
      * alignment fill of a {@see width()}/{@see align()} box, and
      * {@see height()} filler rows. With `false` only the content is
-     * styled. Mirrors lipgloss's `ColorWhitespace`. Defaults to true.
+     * styled. Mirrors charmbracelet/lipgloss.ColorWhitespace. Defaults to true.
      */
     public function colorWhitespace(bool $on = true): self
     {
@@ -963,7 +965,7 @@ final class Style
     /**
      * Wrap rendered output in an OSC 8 hyperlink envelope so terminals
      * that support it render the styled text as a clickable link.
-     * Mirrors lipgloss v2's `Hyperlink()` setter.
+     * Mirrors charmbracelet/lipgloss.Hyperlink() setter (v2).
      *
      * Pass an empty `$url` to clear the hyperlink (the unsetter
      * `unsetHyperlink()` is the canonical way; this overload is for
@@ -1139,8 +1141,9 @@ final class Style
      * caller's text (after tab-expansion and inline-fold) and its result is
      * measured and framed like any other content — case folds and
      * width-changing rewrites (e.g. capitalise, mask sensitive values)
-     * cannot corrupt the SGR bytes or desync the frame. Mirrors lipgloss's
-     * `Transform`, likewise applied at the top of its `Render()`.
+     * cannot corrupt the SGR bytes or desync the frame. Mirrors
+     * charmbracelet/lipgloss.Transform, likewise applied at the top of its
+     * `Render()`.
      *
      * @param ?\Closure(string):string $fn pass null to clear.
      */
@@ -1190,7 +1193,8 @@ final class Style
      * the rendered border fades from one color to the other when
      * traversed clockwise from the top edge.
      *
-     * Mirrors lipgloss `BorderForegroundBlend(start, end)`. The blend
+     * Mirrors charmbracelet/lipgloss.BorderForegroundBlend(start, end). The
+     * blend
      * picks four points along the gradient (t=0 / 0.33 / 0.66 / 1.0)
      * to seed the four sides — terminals see flat color per side, but
      * the eye reads it as a gradient. Both endpoints accept the same
@@ -1270,7 +1274,7 @@ final class Style
 
     /**
      * Set the terminal capability the render targets. Mirrors what
-     * charmbracelet/colorprofile's Writer does to lipgloss output:
+     * charmbracelet/colorprofile.Writer does to lipgloss output:
      * `TrueColor`/`Ansi256`/`Ansi` re-quantise colors to the tier;
      * `Ascii` drops color but keeps text attributes (bold, underline, …)
      * and OSC 8 hyperlinks; `NoTty` emits no escape sequence at all —
@@ -1284,9 +1288,9 @@ final class Style
     // These keep the `get`/`is` prefix on purpose, an exception to the
     // repo's bare-accessor rule: every bare name (`foreground()`,
     // `width()`, `padding()`, `border()`, …) is already the fluent setter,
-    // and PHP cannot overload a method by arity. Mirrors lipgloss's
-    // `Style.GetForeground()` / `GetWidth()` / `GetPadding()` family, which
-    // prefixes for the same reason.
+    // and PHP cannot overload a method by arity. Mirrors the
+    // charmbracelet/lipgloss Style.GetForeground() / GetWidth() /
+    // GetPadding() family, which prefixes for the same reason.
 
     /**
      * Legal exception (owner ruling 2026-10-24): the bare name foreground() is the
@@ -1491,8 +1495,8 @@ final class Style
     public function unsetTransform(): self     { return $this->with(transform: null, transformSet: true)->withUnsetProp('transform'); }
 
     /**
-     * Drop the currently-set hyperlink. Mirrors lipgloss's
-     * `UnsetHyperlink`.
+     * Drop the currently-set hyperlink. Mirrors
+     * charmbracelet/lipgloss.UnsetHyperlink.
      */
     public function unsetHyperlink(): self
     {
@@ -1554,9 +1558,9 @@ final class Style
     /**
      * Per-side border-side disablers. Each one flips the matching
      * `borderSides` slot back to false without touching the other three
-     * sides or the border characters themselves. Mirror lipgloss's
-     * `UnsetBorderTop` / `UnsetBorderRight` / `UnsetBorderBottom` /
-     * `UnsetBorderLeft`.
+     * sides or the border characters themselves. Mirror
+     * charmbracelet/lipgloss.UnsetBorderTop / UnsetBorderRight /
+     * UnsetBorderBottom / UnsetBorderLeft.
      */
     public function unsetBorderTop(): self
     {
@@ -1581,7 +1585,8 @@ final class Style
 
     /**
      * Duplicate this style. Returns an identical instance (the explicit
-     * propsSet is preserved). Mirrors lipgloss's deprecated `Copy()` —
+     * propsSet is preserved). Mirrors charmbracelet/lipgloss.Copy()
+     * (deprecated) —
      * since Style is immutable, this is mostly a clarity helper.
      */
     public function copy(): self
@@ -1700,7 +1705,7 @@ final class Style
      * whereas patch() only applies changes from $other when $other has
      * actually set those properties.
      *
-     * Mirrors lipgloss v2's `Style.Patch()`.
+     * Mirrors charmbracelet/lipgloss.Style.Patch() (v2).
      */
     public function patch(self $other): self
     {
@@ -1853,8 +1858,8 @@ final class Style
     public function render(string $content = ''): string
     {
         // setString() bound string is the default content when render()
-        // is called with no argument. Mirrors lipgloss's
-        // `style.SetString("...").Render()` shape.
+        // is called with no argument. Mirrors the
+        // charmbracelet/lipgloss style.SetString("...").Render() shape.
         if ($content === '' && $this->boundString !== null) {
             $content = $this->boundString;
         }
@@ -1883,9 +1888,9 @@ final class Style
         $reset = $sgr === '' ? '' : Ansi::reset();
 
         // 0. Transform: first of the decoration pipeline (crush_libs
-        //    finding 002). Mirrors lipgloss, which runs `transform(str)`
-        //    at the top of Render() — the callback sees the caller's
-        //    text (post tab-expansion and inline-fold, but before any
+        //    finding 002). Mirrors charmbracelet/lipgloss, which runs
+        //    `transform(str)` at the top of Render() — the callback sees the
+        //    caller's text (post tab-expansion and inline-fold, but before any
         //    width measurement, SGR wrap, padding, height fit or
         //    border), so a case-folding callback can no longer mangle
         //    the escape bytes it never sees (the `m`→`M` corruption of
@@ -2079,7 +2084,7 @@ final class Style
     /**
      * Render the arguments, joined with single spaces between them.
      *
-     * Named after Go's `fmt.Sprint` (which lipgloss v2's `Sprint`
+     * Named after Go's `fmt.Sprint` (which charmbracelet/lipgloss v2's `Sprint`
      * delegates to) but DELIBERATELY divergent: Go inserts a space only
      * when neither neighbour operand is a string, so
      * `fmt.Sprint("hello", "world")` yields `"helloworld"`. This
@@ -2097,9 +2102,10 @@ final class Style
 
     /**
      * `printf`-substitution analogue: formats with `sprintf()`, renders
-     * the result styled, and RETURNS the string. Upstream lipgloss v2
-     * `Printf` is a writer that returns `(n, err)` — this is the
-     * analogue, not a mirror (the writing twin is {@see fprint()}).
+     * the result styled, and RETURNS the string. Upstream
+     * charmbracelet/lipgloss v2 `Printf` is a writer that returns
+     * `(n, err)` — this is the analogue, not a mirror (the writing twin is
+     * {@see fprint()}).
      * The un-styled twin is {@see Output::printf()}.
      */
     public function printfSprint(string $format, mixed ...$args): string

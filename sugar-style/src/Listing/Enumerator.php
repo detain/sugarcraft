@@ -73,7 +73,7 @@ final class Enumerator
 
     /**
      * Decimal-dotted: 1. 2. … 9. 10. (alias for arabic, kept for parity
-     * with lipgloss's `Decimal`).
+     * with charmbracelet/lipgloss.Decimal).
      */
     public static function decimal(): \Closure
     {
@@ -83,8 +83,8 @@ final class Enumerator
     /**
      * List-as-tree enumerator — emits the box-drawing branch glyphs
      * `├─` (intermediate) and `└─` (last item) so an `ItemList`
-     * renders as a flat tree without nesting. Mirrors lipgloss's
-     * `list.Tree` enumerator.
+     * renders as a flat tree without nesting. Mirrors the
+     * charmbracelet/lipgloss list.Tree enumerator.
      *
      * Use this when you want the tree-style layout but only have a
      * flat list of items (no parent / child structure). For real

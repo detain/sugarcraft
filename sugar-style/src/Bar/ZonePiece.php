@@ -12,6 +12,9 @@ use SugarCraft\Core\Util\Width;
  * callback that turns the plain text into styled output.
  *
  * Immutable value object.
+ *
+ * Original — no upstream counterpart: part of {@see ZoneRow}'s zone engine,
+ * which has no lipgloss equivalent.
  */
 final class ZonePiece
 {
