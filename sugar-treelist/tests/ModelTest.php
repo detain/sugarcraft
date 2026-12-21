@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace SugarCraft\TreeList\Tests;
 
+use PHPUnit\Framework\Attributes\DataProvider;
+use SugarCraft\Core\I18n\T;
 use SugarCraft\Core\Util\Width;
 use SugarCraft\TreeList\{DefaultPrefixer, DefaultSuffixer, FilterState, FuzzyMatch, Lang, Model, PageUnit, Prefixer, ScoringProfile, StringItem, Suffixer};
 use SugarCraft\TreeList\Tests\Support\RowDeltaAssertions;
@@ -1946,24 +1948,53 @@ final class ModelTest extends TestCase
             ->view();
 
         $this->assertStringNotContainsString("\r", $frame);
-        $this->assertStringContainsString('layout', $frame);
-        $this->assertStringContainsString('broke', $frame);
+        // sugar-treelist-001 re-pin (disclosed message-string flip): a host
+        // callable's message is no longer frame prose at all — the pane gets
+        // the neutral localized sentence and the raw text goes to the logger
+        // (pinned by testCaughtFrameLogsTheRawMessageThroughThePsr3Arm). The
+        // CR-fold sweep this route used to exercise is pinned directly on
+        // proseFrame() below, where library copy still passes through it.
+        $this->assertStringNotContainsString('layout', $frame, 'the host message never reaches the pane');
+        $this->assertStringNotContainsString('broke', $frame);
 
-        // treelist-03: a caught frame is HEIGHT TALL. The thrown message
-        // "layout\rbroke\r\nnow" sweeps into three message rows (CR folds to
-        // LF — content SPLITS), and the frame addresses all 10 viewport rows
-        // through the delta path's CUP+EL scheme so the 24-row frame it
-        // replaces is rewritten or erased row by row; the trailing "\n" of
+        // treelist-03: a caught frame is HEIGHT TALL, and treelist-014 adds
+        // that every row of it fits the viewport. The neutral sentence wraps
+        // to two rows at 20 columns; the frame still addresses all 10 viewport
+        // rows through the delta path's CUP+EL scheme so the taller frame it
+        // replaces is rewritten or erased row by row, and the trailing "\n" of
         // the last row makes the explode see 11 cells.
         $frameRows = \explode("\n", $frame);
         $this->assertCount(11, $frameRows, 'a caught frame is exactly height rows plus the trailing terminator');
-        $this->assertSame("\x1b[1;1Hlayout\x1b[K", $frameRows[0], 'message row 1 rides the absolute CUP/erase-line addressing');
-        $this->assertSame("\x1b[2;1Hbroke\x1b[K", $frameRows[1], 'CR-folded message row 2');
-        $this->assertSame("\x1b[3;1Hnow\x1b[K", $frameRows[2], 'CR-folded message row 3');
-        foreach (\range(3, 9) as $i) {
+        $this->assertSame("\x1b[1;1HThe list could not\x1b[K", $frameRows[0], 'neutral prose row 1 rides the absolute CUP/erase-line addressing');
+        $this->assertSame("\x1b[2;1Hbe rendered.\x1b[K", $frameRows[1], 'neutral prose row 2 — wrapped, never 31 cells wide');
+        foreach (\range(2, 9) as $i) {
             $this->assertSame("\x1b[" . ($i + 1) . ";1H\x1b[K", $frameRows[$i], "viewport row " . ($i + 1) . ' is an erase-only cleared row');
         }
         $this->assertSame('', $frameRows[10], 'the frame terminates with a trailing "\n"');
+    }
+
+    /**
+     * The frame sweep owns whatever prose it is handed: a CR inside frame copy
+     * folds to a line break (content SPLITS, it never splices) and every
+     * folded row is then hard-wrapped to the viewport (sugar-treelist-014).
+     * Pinned through the private door because sugar-treelist-001 removed the
+     * only route that used to carry CR-bearing text into a frame — a host
+     * exception message.
+     */
+    public function testProseFrameFoldsCarriageReturnsAndWrapsToViewport(): void
+    {
+        $model = $this->model->withViewport(12, 4);
+        $frame = (new \ReflectionMethod($model, 'proseFrame'))->invoke($model, "layout\rbroke\r\nnow");
+
+        $this->assertStringNotContainsString("\r", $frame, 'a bare CR would return the cursor and overwrite earlier columns');
+        $this->assertSame(
+            "\x1b[1;1Hlayout\x1b[K\n"
+            . "\x1b[2;1Hbroke\x1b[K\n"
+            . "\x1b[3;1Hnow\x1b[K\n"
+            . "\x1b[4;1H\x1b[K\n",
+            $frame,
+            'three folded rows, then the erase-only row that completes the viewport height',
+        );
     }
 
     public function testCaughtFrameLogsTheRawMessageThroughThePsr3Arm(): void
@@ -2013,7 +2044,11 @@ final class ModelTest extends TestCase
             'the logger context carries the raw, un-swept exception message',
         );
         $this->assertStringNotContainsString("\r", $frame, 'the raw message never rides the frame — only the log does');
-        $this->assertStringContainsString('boom', $frame);
+        // sugar-treelist-001 re-pin (disclosed message-string flip): the frame
+        // does not carry the host text at all any more, sanitized or not. The
+        // logger is the only channel that still sees it.
+        $this->assertStringNotContainsString('boom', $frame, 'developer-facing text is not UI copy');
+        $this->assertStringContainsString('The list could not', $frame, 'the frame carries the neutral localized sentence');
 
         // The arm is opt-in: rendering a healthy frame with a logger attached
         // records nothing.
@@ -2042,8 +2077,12 @@ final class ModelTest extends TestCase
             $this->assertStringStartsWith("\x1b[$row;1H", $rows[$row - 1], "viewport row $row is addressed — it cannot ghost");
             $this->assertStringEndsWith("\x1b[K", $rows[$row - 1], "viewport row $row erases its stale tail");
         }
-        $this->assertStringContainsString('no items', $rows[0], 'the message owns the first row');
-        foreach (\range(1, 23) as $i) {
+        // sugar-treelist-014 re-pin (disclosed): the 33-cell sentence is
+        // hard-wrapped to the 20-column viewport, so the message owns rows
+        // 1-2 and the erase-only tail starts at row 3.
+        $this->assertSame("\x1b[1;1HThe list has no\x1b[K", $rows[0], 'the message opens the first row');
+        $this->assertSame("\x1b[2;1Hitems to display.\x1b[K", $rows[1], 'the wrapped remainder owns the second row');
+        foreach (\range(2, 23) as $i) {
             $this->assertSame("\x1b[" . ($i + 1) . ";1H\x1b[K", $rows[$i], 'only erase-only cleared rows stand below the message');
         }
         $this->assertSame('', $rows[24], 'the frame terminates with a trailing "\n"');
@@ -2065,13 +2104,14 @@ final class ModelTest extends TestCase
         $frame = $m->view();
         $rows  = \explode("\n", $frame);
         $this->assertCount(4, $rows, 'the caught frame keeps the viewport-height invariant');
-        $this->assertSame(
-            "\x1b[1;1H" . Lang::t('list.no_content_width') . "\x1b[K",
-            $rows[0],
-            'row 1 carries the localized refusal sentence',
-        );
-        $this->assertSame("\x1b[2;1H\x1b[K", $rows[1]);
-        $this->assertSame("\x1b[3;1H\x1b[K", $rows[2]);
+        // sugar-treelist-014 re-pin (disclosed): the refusal is STILL the
+        // frame copy — it is library-authored localized prose, marked as such
+        // — but it is hard-wrapped to the 7-column pane instead of painting 77
+        // cells and spilling below the promised height, and the count clamp
+        // stops it at the viewport height.
+        $this->assertSame("\x1b[1;1HThe\x1b[K", $rows[0], 'row 1 opens the localized refusal sentence');
+        $this->assertSame("\x1b[2;1Hline\x1b[K", $rows[1]);
+        $this->assertSame("\x1b[3;1Hgutters\x1b[K", $rows[2], 'the count clamp stops the frame at the viewport height');
     }
 
     public function testEachLinePropagatesTheGutterRefusal(): void
@@ -2151,7 +2191,8 @@ final class ModelTest extends TestCase
      * prose frame directly — no throw/catch machinery on a normal
      * filter-as-you-type state — while lines() KEEPS throwing on the same
      * state: the array door promises content, the frame door promises a
-     * frame. Byte contract is the t03-era golden above.
+     * frame. Byte contract is the t03-era golden above, now wrapped to the
+     * viewport and delta-memoized.
      */
     public function testEmptyViewAndThrowingLinesRemainPairedDoors(): void
     {
@@ -2160,20 +2201,30 @@ final class ModelTest extends TestCase
 
         $empty = $m->withCleared();
         $rows = \explode("\n", $empty->view());
-        $this->assertCount(4, $rows, 'the direct empty arm keeps the viewport-height invariant');
+        // sugar-treelist-034 re-pin (disclosed): the empty arm MEMOIZES its
+        // rows now instead of dropping the memo, so this frame is a delta
+        // against the 'solo' frame the lineage painted a moment ago — row 3
+        // was blank on both sides and is not re-transmitted. A first empty
+        // frame on a cold lineage is still the full height-tall golden
+        // (IntegrationTest::testFilteredToEmptyFrameIsTheHeightTallErrorSinkBytePin).
+        $this->assertCount(3, $rows, 'the wrapped message owns rows 1-2; the already-blank row 3 deltas away to nothing');
+        $this->assertSame("\x1b[1;1HThe list has no\x1b[K", $rows[0], 'row 1 carries the localized sentence, hard-wrapped');
+        $this->assertSame("\x1b[2;1Hitems to display.\x1b[K", $rows[1], 'row 2 carries the wrapped remainder');
+
+        // Refilling after a prose frame rewrites the rows the prose owned —
+        // through the shared delta sink now that the prose frame is memoized
+        // (sugar-treelist-034), so the sentence's second row is erased too.
+        $refill = $empty->withItem(new StringItem('back'));
         $this->assertSame(
-            "\x1b[1;1H" . Lang::t('list.no_items') . "\x1b[K",
-            $rows[0],
-            'row 1 carries the localized sentence, byte-identical to the caught-frame golden',
+            "\x1b[1;1Hback\x1b[K\n\x1b[2;1H\x1b[K\n",
+            $refill->view(),
+            'the memoized prose rows are rewritten or erased row by row',
         );
 
-        // Refilling after an empty frame must repaint in full (memo dropped
-        // by the empty arm too), exactly like the pre-060 caught path.
-        $refill = $empty->withItem(new StringItem('back'));
-        $this->assertSame("back\n", $refill->view(), 'the memo drop forces a full repaint — bare line bytes, no CUP addressing');
-
+        // sugar-treelist-001: the refusal text is raw English now — lines() is
+        // a developer door, not the frame's copy.
         $this->expectException(\RuntimeException::class);
-        $this->expectExceptionMessage(Lang::t('list.no_items'));
+        $this->expectExceptionMessage('The list has no items to display.');
         $empty->lines();
     }
 
@@ -3217,5 +3268,351 @@ final class ModelTest extends TestCase
         }
         $this->assertSame('573b48bc6f8a453b7bfd3b2bfd49b9ca', md5($inter));
         $this->assertSame($freshRed->view(), $redFull, 'interleaving never bends the red frame');
+    }
+    // -------------------------------------------------------------------------
+    // view() sink discipline + proseFrame width clip, area cap, delta memo
+    // (sugar-treelist-001 + 014 + 015 + 034)
+    // -------------------------------------------------------------------------
+
+    /**
+     * sugar-treelist-001: a \TypeError escaping the frame build is a
+     * programmer error, not UI state. A broken user callable reddens view()
+     * itself instead of settling into the pane as a readable sentence with no
+     * stack trace anywhere.
+     */
+    public function testTypeErrorFromUserCallableReddensView(): void
+    {
+        $m = $this->model->withViewport(20, 3)->withItem(new StringItem('x'))->withSuffixer($this->typeErrorSuffixer());
+
+        // The last-resort log is redirected for the duration so the expected
+        // line cannot paint the runner's stderr; its CONTENT is pinned by the
+        // test below.
+        $log   = (string) tempnam(sys_get_temp_dir(), 'tl-sink-');
+        $saved = ini_get('error_log');
+        ini_set('error_log', $log);
+
+        try {
+            $this->expectException(\TypeError::class);
+            $m->view();
+        } finally {
+            ini_set('error_log', (string) $saved);
+            @unlink($log);
+        }
+    }
+
+    /**
+     * The same propagation, with the last-resort log pinned: the failure is
+     * recorded before the original walks out, so a host that injected no
+     * logger still has a line to find.
+     */
+    public function testPropagatingErrorIsRecordedAsALastResortBeforeItEscapesView(): void
+    {
+        $log       = (string) tempnam(sys_get_temp_dir(), 'tl-sink-');
+        $savedLog = ini_get('error_log');
+        ini_set('error_log', $log);
+
+        try {
+            $m = $this->model->withViewport(20, 3)->withItem(new StringItem('x'))->withSuffixer($this->typeErrorSuffixer());
+            $m->view();
+            $this->fail('the TypeError must still propagate out of view()');
+        } catch (\TypeError $e) {
+            $this->assertStringContainsString('str_repeat()', $e->getMessage());
+        } finally {
+            ini_set('error_log', (string) $savedLog);
+        }
+
+        $written = (string) file_get_contents($log);
+        @unlink($log);
+        $this->assertStringContainsString('sugar-treelist: view() aborted: TypeError', $written, 'the last-resort log line precedes the rethrow');
+    }
+
+    /**
+     * sugar-treelist-001: a non-\Error escaping a user callable still degrades
+     * to a frame — but the frame carries the NEUTRAL localized sentence, not
+     * the exception text. Developer-facing (and untrusted) text never becomes
+     * UI copy; the logger is the channel for it.
+     */
+    public function testForeignExceptionDegradesToTheNeutralRenderFailedFrame(): void
+    {
+        $hostile = new class implements Suffixer {
+            public function initSuffixer(
+                \Stringable $value,
+                int $currentIndex,
+                int $cursorIndex,
+                int $lineOffset,
+                int $width,
+                int $height,
+            ): int {
+                return 0;
+            }
+
+            public function suffix(int $currentLine, int $totalLines): string
+            {
+                throw new \RuntimeException('secret /home/host/.env refused the render');
+            }
+        };
+
+        $frame = $this->model
+            ->withViewport(20, 3)
+            ->withItem(new StringItem('x'))
+            ->withSuffixer($hostile)
+            ->view();
+
+        $this->assertStringNotContainsString('secret', $frame, 'the host text is not painted');
+        $this->assertStringNotContainsString('/home/host/.env', $frame);
+        $this->assertSame(
+            "\x1b[1;1HThe list could not\x1b[K\n"
+            . "\x1b[2;1Hbe rendered.\x1b[K\n"
+            . "\x1b[3;1H\x1b[K\n",
+            $frame,
+            'the neutral sentence fills the frame, hard-wrapped to the viewport',
+        );
+    }
+
+    /**
+     * The other polarity of the same arm (sugar-treelist-001): a refusal this
+     * library raised itself IS frame copy — its message is library-authored
+     * localized prose, so the gutter-overrun frame keeps saying which geometry
+     * failed instead of a generic apology.
+     */
+    public function testLibraryAuthoredRefusalStillPaintsItsOwnLocalizedProse(): void
+    {
+        $frame = $this->model
+            ->withItem(new StringItem('main.php'))
+            ->withPrefixer(new DefaultPrefixer())
+            ->withSuffixer(new DefaultSuffixer())
+            ->withViewport(7, 3)
+            ->view();
+
+        $painted = $this->despace(implode('', $this->frameRows($frame)));
+        $this->assertNotSame('', $painted);
+        $this->assertStringStartsWith(
+            $painted,
+            $this->despace(Lang::t('list.no_content_width')),
+            'the localized gutter sentence — not the neutral fallback — is the frame prose',
+        );
+        $this->assertStringNotContainsString($this->despace(Lang::t('list.render_failed')), $painted);
+    }
+
+    /**
+     * sugar-treelist-001: the developer refusals at lines()/cursorItem() are
+     * raw English. They used to be Lang::t lookups, so one string served as
+     * both UI copy and grep-able developer text and the thrown text shifted
+     * with the locale. The FRAME still resolves localized copy for the same
+     * two states — pinned here in the same test so the split is visible.
+     */
+    public function testDeveloperRefusalsStayRawEnglishUnderASwitchedLocale(): void
+    {
+        $empty = $this->model->withViewport(20, 3);
+        $zero  = $this->model->withItem(new StringItem('x'))->withViewport(0, 3);
+
+        T::setLocale('ar');
+        try {
+            $this->assertSame(
+                'The list has no items to display.',
+                $this->refusalText(static fn (): mixed => $empty->lines()),
+                'lines() refusal does not shift with the locale',
+            );
+            $this->assertSame(
+                'The list has no items to display.',
+                $this->refusalText(static fn (): mixed => $empty->cursorItem()),
+                'cursorItem() refusal does not shift with the locale',
+            );
+            $this->assertSame(
+                'The viewport has zero width or height, so the list cannot be displayed.',
+                $this->refusalText(static fn (): mixed => $zero->lines()),
+            );
+
+            $frame = $empty->view();
+            $this->assertStringContainsString('عناصر', $frame, 'the empty frame is the localized half of the split');
+            $this->assertStringNotContainsString('The list has no items', $frame);
+        } finally {
+            T::setLocale('en');
+        }
+
+        $this->assertSame('en', T::locale(), 'the suite never leaves the locale switched');
+    }
+
+    /**
+     * sugar-treelist-014 measured pin: every prose row obeys the viewport
+     * column budget (ANSI-stripped, Width::of) — for the no_items sentence in
+     * a 5-column pane and the 77-cell no_content_width sentence in a 4-column
+     * one, in English and in the two long-copy locales the finding named.
+     */
+    #[DataProvider('longCopyLocaleProvider')]
+    public function testProseFrameRowsNeverExceedViewportWidth(string $locale): void
+    {
+        T::setLocale($locale);
+        try {
+            $cases = [
+                'no_items' => [
+                    'width' => 5,
+                    'frame' => $this->model->withViewport(5, 3)->view(),
+                ],
+                'no_content_width' => [
+                    'width' => 4,
+                    'frame' => $this->model
+                        ->withItem(new StringItem('main.php'))
+                        ->withPrefixer(new DefaultPrefixer())
+                        ->withSuffixer(new DefaultSuffixer())
+                        ->withViewport(4, 3)
+                        ->view(),
+                ],
+            ];
+
+            foreach ($cases as $key => $case) {
+                $rows = $this->frameRows($case['frame']);
+                $this->assertNotEmpty($rows, "{$key} ({$locale}) painted no prose at all");
+                foreach ($rows as $index => $row) {
+                    $this->assertLessThanOrEqual(
+                        $case['width'],
+                        Width::of($row),
+                        "{$key} ({$locale}) row " . ($index + 1) . ' overran the viewport: ' . json_encode($row),
+                    );
+                }
+                // The rows are the locale's own sentence, in order — clipped
+                // by the height cap, never replaced by a different string.
+                $painted = $this->despace(implode('', $rows));
+                $this->assertStringStartsWith(
+                    $painted,
+                    $this->despace(Lang::t('list.' . $key)),
+                    "{$key} ({$locale}) frame prose is not the localized sentence",
+                );
+            }
+        } finally {
+            T::setLocale('en');
+        }
+    }
+
+    /** @return array<string, array{string}> */
+    public static function longCopyLocaleProvider(): array
+    {
+        return [
+            'english'                 => ['en'],
+            'arabic (long RTL copy)'  => ['ar'],
+            'chinese (wide copy)'     => ['zh-cn'],
+        ];
+    }
+
+    /**
+     * sugar-treelist-015: the prose sink is bounded by an explicit constant,
+     * not by the per-axis viewport cap. assertArea() deliberately passes an
+     * axis pair whose product is nothing, so withViewport(0, MAX_DIMENSION)
+     * is accepted — and used to emit ~100k CUP+EL rows (1.4 MB) per call.
+     */
+    public function testProseFrameIsBoundedByMaxProseRows(): void
+    {
+        $frame = $this->model
+            ->withItem(new StringItem('x'))
+            ->withViewport(0, Model::MAX_DIMENSION)
+            ->view();
+
+        $rows = explode("\n", rtrim($frame, "\n"));
+        $this->assertCount(Model::MAX_PROSE_ROWS, $rows, 'the prose frame never addresses more than the cap');
+        $this->assertLessThan(Model::MAX_DIMENSION, count($rows), 'the per-axis cap alone is not the bound');
+        $this->assertStringContainsString('viewport', $rows[0], 'the zero-viewport sentence still opens the frame');
+
+        // A real viewport is untouched by the cap: it still gets its height.
+        $this->assertCount(
+            24,
+            explode("\n", rtrim($this->model->withViewport(0, 24)->view(), "\n")),
+            'a frame shorter than the cap is not shortened by it',
+        );
+    }
+
+    /**
+     * sugar-treelist-034, both polarities: a prose frame is content the screen
+     * now shows, so it is memoized and a second identical-state view() costs
+     * nothing — while a FAILED frame keeps the memo-clear, because the next
+     * successful render must repaint in full rather than delta against rows an
+     * exception invented.
+     */
+    public function testProseFrameMemoizesIdenticalStateAndFailedFramesStillClearIt(): void
+    {
+        $empty = $this->model->withViewport(20, 4);
+        $this->assertNotSame('', $empty->view(), 'a cold prose frame paints the viewport');
+        $this->assertSame('', $empty->view(), 'a repeated identical prose frame deltas to zero-change');
+        $this->assertNotSame('', $empty->withViewport(20, 5)->view(), 'a resize still repaints the prose frame in full');
+
+        $poison = new class implements Suffixer {
+            public function initSuffixer(
+                \Stringable $value,
+                int $currentIndex,
+                int $cursorIndex,
+                int $lineOffset,
+                int $width,
+                int $height,
+            ): int {
+                return 0;
+            }
+
+            public function suffix(int $currentLine, int $totalLines): string
+            {
+                throw new \RuntimeException('boom-mid-render');
+            }
+        };
+        $broken = $this->model->withViewport(20, 4)->withItem(new StringItem('x'))->withSuffixer($poison);
+        $this->assertStringContainsString('The list could not', $broken->view());
+
+        // Same state, same dimensions: only the catch-path memo-clear can make
+        // this a full repaint — a memoized apology frame would delta away to a
+        // bare line and leave the neutral sentence on the screen.
+        $this->assertStringContainsString('The list could not', $broken->view(), 'a failed frame re-paints, it never trusts its own memo');
+    }
+
+    // ---- helpers for the sink pins above -------------------------------------
+
+    /** A Suffixer that fails the way a broken host gutter does: a plain \TypeError. */
+    private function typeErrorSuffixer(): Suffixer
+    {
+        return new class implements Suffixer {
+            public function initSuffixer(
+                \Stringable $value,
+                int $currentIndex,
+                int $cursorIndex,
+                int $lineOffset,
+                int $width,
+                int $height,
+            ): int {
+                return 0;
+            }
+
+            public function suffix(int $currentLine, int $totalLines): string
+            {
+                // str_repeat() wants an int budget; a word is a \TypeError.
+                return \str_repeat('x', 'not-an-int');
+            }
+        };
+    }
+
+    /** Run a throwing developer door and hand back its refusal text. */
+    private function refusalText(\Closure $door): string
+    {
+        try {
+            $door();
+        } catch (\RuntimeException $e) {
+            return $e->getMessage();
+        }
+
+        $this->fail('expected a RuntimeException refusal');
+    }
+
+    /** @return list<string> the frame's rows, CSI addressing stripped, blanks dropped */
+    private function frameRows(string $frame): array
+    {
+        $rows = [];
+        foreach (explode("\n", $frame) as $row) {
+            $clean = (string) preg_replace('/\x1b\[[0-9;]*[A-Za-z]/u', '', $row);
+            if ($clean !== '') {
+                $rows[] = $clean;
+            }
+        }
+
+        return $rows;
+    }
+
+    private function despace(string $text): string
+    {
+        return (string) preg_replace('/\s+/u', '', $text);
     }
 }

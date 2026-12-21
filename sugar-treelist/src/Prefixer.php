@@ -34,6 +34,14 @@ namespace SugarCraft\TreeList;
  * emit visible text only and apply styling through the Model's style setters.
  * `initPrefixer()` instead receives the item's RAW value: sanitize before
  * echoing or logging it anywhere.
+ *
+ * Sink contract (2026-12-20, sugar-treelist-040): a render-time exception
+ * escaping into the frame sink has its message painted as frame prose only
+ * when this library authored that message — anything escaping an
+ * implementation here is replaced by the neutral localized
+ * `list.render_failed` sentence (and an `\Error`/`\TypeError` propagates to
+ * the caller instead) — so text a user must read belongs in a return value or
+ * in prose the host renders around the call, never in an exception message.
  */
 interface Prefixer
 {

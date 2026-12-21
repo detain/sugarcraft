@@ -48,6 +48,40 @@ final class LangTest extends TestCase
     }
 
     /**
+     * sugar-treelist-001: the neutral sentence a failed frame paints in place
+     * of a host exception's text. It is the ONLY error prose the sink may show
+     * for a foreign failure, so it is library copy, not swept developer text.
+     */
+    public function testTranslateRenderFailedKeyIsNeutralFrameCopy(): void
+    {
+        $this->assertSame('The list could not be rendered.', Lang::t('list.render_failed'));
+    }
+
+    /**
+     * The key every failed frame resolves on must answer in all 17 shipped
+     * locales: a missing key falls through Lang's chain to the RAW key string
+     * and would paint 'treelist.list.render_failed' into the pane.
+     */
+    public function testRenderFailedKeyIsCarriedByEveryLocale(): void
+    {
+        $dir   = \dirname(__DIR__) . '/lang';
+        $files = \glob($dir . '/*.php');
+        $this->assertIsArray($files);
+        $this->assertCount(17, $files, 'the locale roster moved — re-check this pin');
+
+        foreach ($files as $file) {
+            $catalog = require $file;
+            $this->assertIsArray($catalog);
+            $this->assertArrayHasKey(
+                'list.render_failed',
+                $catalog,
+                \basename($file) . ' is missing the neutral frame copy',
+            );
+            $this->assertNotSame('', $catalog['list.render_failed']);
+        }
+    }
+
+    /**
      * sugar-treelist-047: Lang's fallback chain ends in the RAW key, so a
      * dropped or renamed key in any locale ships untranslated text to users
      * with zero red. Every shipped locale must carry exactly en's key set.

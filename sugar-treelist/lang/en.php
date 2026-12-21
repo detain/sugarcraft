@@ -18,4 +18,10 @@ return [
     // renders its first window plus this loud row (sugar-treelist-004).
     'list.render_truncated' => '… (item truncated)',
     'list.no_content_width' => 'The line gutters consume the whole viewport, so the list cannot be displayed.',
+    // Neutral frame copy for a failed render (sugar-treelist-001): what the
+    // prose frame says when an exception escaping a host callable is the
+    // reason there is no content. The exception's own text is developer-
+    // facing and never reaches the screen, so this sentence is the only
+    // error prose a frame may carry for a foreign failure.
+    'list.render_failed' => 'The list could not be rendered.',
 ];

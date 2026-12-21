@@ -200,7 +200,16 @@ final class RowDeltaTest extends TestCase
         // fine one frame ago.
         $atEnd = $base->withItem($poison)->withCursorToEnd();
         $error = $atEnd->view();
-        $this->assertStringContainsString('boom-mid-render', $error);
+        // sugar-treelist-001 re-pin (disclosed message-string flip): the host
+        // message is developer-facing text, so it reaches the logger and not
+        // the pane; the frame carries the neutral localized sentence. What
+        // this pin is about — the catch-path memo reset — is unchanged.
+        $this->assertStringNotContainsString('boom-mid-render', $error);
+        $this->assertSame(
+            "\x1b[1;1HThe list\x1b[K\n\x1b[2;1Hcould not\x1b[K\n",
+            $error,
+            'the neutral localized sentence fills the frame, wrapped to the 10-column pane',
+        );
 
         $fixed = $atEnd->removeItem(2);
         $frame = $fixed->view();
@@ -213,9 +222,10 @@ final class RowDeltaTest extends TestCase
     }
 
     /**
-     * A failed frame must not print exception prose raw: control bytes and
-     * OSC payloads smuggled through a throwing Stringable value are swept
-     * out of the error sink before the message reaches the terminal.
+     * A failed frame must not print exception prose raw. sugar-treelist-001
+     * made the sink stronger than a sweep: a foreign message is not painted at
+     * all, so the smuggled control bytes and OSC payloads have nothing to ride
+     * — and proseFrame still sweeps whatever library copy it IS handed.
      */
     public function testErrorSinkSweepsForgedSentinelsAndControlBytes(): void
     {
@@ -231,9 +241,10 @@ final class RowDeltaTest extends TestCase
         $m = Model::new()->withViewport(10, 3)->withItem($poison);
 
         $out = $m->view();
-        $this->assertStringContainsString('boom', $out, 'error prose still surfaces (sanitized)');
+        $this->assertStringNotContainsString('boom', $out, 'a host message is no longer frame prose');
         $this->assertStringNotContainsString("\x07", $out);
         $this->assertStringNotContainsString("\x1b]0;", $out);
+        $this->assertStringContainsString("\x1b[1;1HThe list\x1b[K", $out, 'the frame says the neutral localized sentence');
     }
 
     /**

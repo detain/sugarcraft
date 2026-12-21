@@ -74,7 +74,9 @@ final class Model
      * Upper bound for a single viewport dimension. Guards view()/lines() —
      * which lay out up to width × height of content — against a
      * memory-exhaustion DoS from an absurd dimension. Far larger than any
-     * real terminal (a few thousand cells).
+     * real terminal (a few thousand cells). It is NOT the last word on the
+     * prose sink: that addresses one row per viewport line and carries its
+     * own, much tighter ceiling in {@see MAX_PROSE_ROWS} (sugar-treelist-015).
      */
     public const MAX_DIMENSION = 100000;
 
@@ -101,6 +103,31 @@ final class Model
      * item renders the window plus a loud truncation marker row.
      */
     public const MAX_ITEM_RENDER_BYTES = 262_144;
+
+    /**
+     * Hard ceiling on the rows a prose frame paints (sugar-treelist-015).
+     *
+     * The area guard {@see assertArea()} deliberately passes a viewport whose
+     * axes multiply to nothing, so withViewport(0, MAX_DIMENSION) is accepted
+     * — and the prose frame used to address one row per viewport line
+     * regardless of width, emitting ~100k 'CSI row;1H … CSI K' rows (1.4 MB)
+     * per view() call through the very door whose docblock says a per-axis
+     * cap alone does not achieve its stated purpose. The frame is bounded by
+     * this constant instead: 4096 rows is still far beyond any real terminal,
+     * so no usable frame is shortened by it.
+     */
+    public const MAX_PROSE_ROWS = 4096;
+
+    /**
+     * Exception code carried by every refusal THIS library raises whose
+     * message is frame copy the library authored (the gutter-overrun refusal
+     * today). view()'s sink paints a marked message and replaces anything
+     * else with the neutral `list.render_failed` sentence, so a host
+     * callable's developer-facing text can never become UI copy
+     * (sugar-treelist-001). Private and deliberately outside anything a host
+     * would type by hand.
+     */
+    private const PROSE_REFUSAL_CODE = 0x544C5246; // "TLRF"
 
     // Configuration is PRIVATE: every field below has a guarded fluent setter
     // and a bare accessor, so no write can bypass
@@ -1184,7 +1211,12 @@ final class Model
     public function cursorItem(): \Stringable
     {
         if ($this->isEmpty()) {
-            throw new \RuntimeException(Lang::t('list.no_items'));
+            // Raw English on purpose (sugar-treelist-001): a developer
+            // refusal, not UI copy. view() answers an empty list with its own
+            // localized prose frame and never sweeps this message onto the
+            // screen, so the text must not shift with the locale — grep,
+            // log-matching and test pins all key off it.
+            throw new \RuntimeException('The list has no items to display.');
         }
         return $this->items[$this->cursorIndex]->value;
     }
@@ -1578,11 +1610,16 @@ final class Model
      */
     public function lines(): array
     {
+        // Both refusals are raw English (sugar-treelist-001): lines() is a
+        // developer door whose message goes to a log or a stack trace, never
+        // onto the screen — view() resolves its own localized prose for the
+        // same two states. Lang::t here would make one string serve as both
+        // UI copy and grep-able developer text, and it shifted with locale.
         if ($this->isEmpty()) {
-            throw new \RuntimeException(Lang::t('list.no_items'));
+            throw new \RuntimeException('The list has no items to display.');
         }
         if ($this->width <= 0 || $this->height <= 0) {
-            throw new \RuntimeException(Lang::t('list.zero_viewport'));
+            throw new \RuntimeException('The viewport has zero width or height, so the list cannot be displayed.');
         }
 
         // A top gap that cannot fit beside the cursor row is clamped at render
@@ -1718,6 +1755,18 @@ final class Model
      * problem: no style transport is needed, wide glyphs are never split,
      * and each repaint is positionally self-contained.
      *
+     * Sink discipline (sugar-treelist-001): a programmer error is not UI
+     * state. An \Error — so a \TypeError too — escaping the frame build is
+     * logged as the last resort and RE-THROWN: swallowed, it settled into the
+     * pane as a readable sentence and the bug never reached a stack trace.
+     * Any other throwable still degrades to a prose frame, but the frame
+     * carries the neutral localized `list.render_failed` sentence rather than
+     * the exception's own text, which is developer-facing and, coming out of
+     * a host callable, untrusted. That text goes to the logger, never to the
+     * screen. The single message the sink still paints is a refusal this
+     * library raised itself (tagged {@see PROSE_REFUSAL_CODE}): its message is
+     * this lib's own localized frame copy.
+     *
      * @param LoggerInterface|null $logger If provided, errors are logged at WARNING level
      */
     public function view(?LoggerInterface $logger = null): string
@@ -1729,6 +1778,14 @@ final class Model
         // content; view() promises a frame.
         if ($this->isEmpty()) {
             return $this->proseFrame(Lang::t('list.no_items'));
+        }
+
+        // The same discipline for a zero viewport (sugar-treelist-001): the
+        // frame resolves its own localized sentence instead of sweeping the
+        // raw-English refusal out of lines() — the two doors no longer share
+        // one string with two duties.
+        if ($this->width <= 0 || $this->height <= 0) {
+            return $this->proseFrame(Lang::t('list.zero_viewport'));
         }
 
         try {
@@ -1753,63 +1810,149 @@ final class Model
             $previous = $this->previousRows;
             $this->previousRows = $lines;
 
-            $delta = '';
-            $rowCount = \max(\count($lines), \count($previous));
-            for ($row = 0; $row < $rowCount; $row++) {
-                $newRow = $lines[$row] ?? '';
-                if ($newRow === ($previous[$row] ?? '')) {
-                    continue;
-                }
-                // CSI <row>;1 H homes the write; CSI K clears the stale tail.
-                $delta .= Ansi::CSI . ($row + 1) . ';1H' . $newRow . Ansi::CSI . 'K' . "\n";
-            }
+            return $this->deltaRows($previous, $lines);
+        } catch (\Error $e) {
+            // A programmer error is not UI state (sugar-treelist-001). The
+            // last-resort log exists so the failure is recorded even for a
+            // host that injected no logger; the original then walks out of
+            // view() with its trace intact.
+            \error_log(\sprintf('sugar-treelist: view() aborted: %s: %s', $e::class, $e->getMessage()));
 
-            return $delta;
+            throw $e;
         } catch (\Throwable $e) {
             $logger?->warning('View rendering failed: {message}', ['message' => $e->getMessage()]);
-            return $this->proseFrame($e->getMessage());
+
+            return $this->proseFrame(
+                $e instanceof \RuntimeException && $e->getCode() === self::PROSE_REFUSAL_CODE
+                    ? $e->getMessage()
+                    : Lang::t('list.render_failed'),
+                failed: true,
+            );
         }
     }
 
     /**
      * Builds a full-viewport frame that carries prose instead of items —
      * the no-items frame (view()'s exception-free empty arm,
-     * sugar-treelist-060) and every failed/zero-viewport frame share it, so
-     * both read byte-identically to the t03-era pins.
+     * sugar-treelist-060), the zero-viewport frame and every failed frame
+     * share it, so all read byte-identically to the t03-era pins.
      *
      * Prose is untrusted text and this return value is frame content: it
      * goes through the same frame sweep (sanitize + CR fold) as item values
      * so no control byte, forged zone sentinel, or cursor-return overwrite
-     * can ride the error sink. The delta memo is dropped — this frame never
-     * reached the screen as CONTENT rows, so a stale memo would make every
-     * later delta skip rows the terminal never saw; the next successful
-     * view() repaints in full.
+     * can ride the error sink.
      *
-     * The frame is as tall as the viewport it replaces: a one-line return
-     * left rows 2..height of the previous frame untouched, so a list that
-     * shrinks to empty (withCleared(), or a filter matching nothing) painted its
-     * message over a ghost of the old rows. Each row reuses the delta
-     * path's addressing — CUP homes the row, swept prose (or nothing)
-     * writes it, CSI K erases the stale tail. With no usable height (a zero
-     * viewport is itself a refusal) the message stands alone.
+     * Two further bounds bring the sink under laws the item path already
+     * obeys:
+     *  - WIDTH (sugar-treelist-014): every row is hard-wrapped to the
+     *    viewport through the very {@see hardWrap()} items use. The
+     *    no-line-wider-than-viewport invariant used to stop at the item path,
+     *    so a 77-cell refusal sentence painted 77 cells into a 4-column pane,
+     *    and the overflow of the last addressed row wrote BELOW the promised
+     *    height-row frame — inside a multi-pane grid that pushes or scrolls
+     *    host chrome.
+     *  - AREA (sugar-treelist-015): the frame never addresses more than
+     *    {@see MAX_PROSE_ROWS} rows, so an absurd height cannot emit ~100k
+     *    CUP+EL rows through the door assertArea() leaves open when one axis
+     *    is zero.
+     *
+     * The frame is as tall as the viewport it replaces (up to that cap): a
+     * one-line return left rows 2..height of the previous frame untouched, so
+     * a list that shrinks to empty (withCleared(), or a filter matching
+     * nothing) painted its message over a ghost of the old rows. Each row
+     * reuses the delta path's addressing — CUP homes the row, swept prose (or
+     * nothing) writes it, CSI K erases the stale tail. With no usable height
+     * (a zero viewport is itself a refusal) the message stands alone.
+     *
+     * The row memo (sugar-treelist-034): a prose frame IS what the screen now
+     * shows, so its rows are memoized and a second identical-state view()
+     * deltas to nothing instead of re-transmitting the whole height-tall frame
+     * on every tick while an empty filter result holds. The FAILED arm keeps
+     * the old memo-clear: that frame is an apology painted over a broken
+     * render, and the next successful view() must repaint in full rather than
+     * delta against rows an exception invented. An unaddressed (no-height)
+     * frame clears the memo too — there is nothing for a later delta to
+     * compare against.
      */
-    private function proseFrame(string $message): string
+    private function proseFrame(string $message, bool $failed = false): string
     {
-        $this->previousRows = null;
-        $this->prevWidth = null;
-        $this->prevHeight = null;
+        $swept = self::sweepForFrame($message);
 
-        $messageLines = \explode("\n", self::sweepForFrame($message));
         if ($this->height < 1) {
-            return \implode("\n", $messageLines) . "\n";
+            $this->previousRows = null;
+            $this->prevWidth    = null;
+            $this->prevHeight   = null;
+
+            return \implode("\n", \explode("\n", $swept)) . "\n";
         }
-        $messageCount = \min(\count($messageLines), $this->height);
+
+        $rowCap = \min($this->height, self::MAX_PROSE_ROWS);
+        $rows   = $this->width > 0
+            // The item path's own wrap choke at the viewport column budget;
+            // the row cap rides down with it, so a pathological message costs
+            // O(cap), not O(message).
+            ? $this->hardWrap($swept, $this->width, $rowCap)
+            // Zero columns is no column budget at all — nothing can be laid
+            // out inside a pane that is not there — so the swept lines stand.
+            : \explode("\n", $swept);
+        // Count clamp, then pad to the frame height: every row the frame owns
+        // is addressed, or a row of the frame it replaces ghosts through.
+        $rows = \array_pad(\array_slice($rows, 0, $rowCap), $rowCap, '');
+
+        $previous = $this->previousRows;
+        $cold     = $failed
+            || $previous === null
+            || ($this->prevWidth !== null && ($this->prevWidth !== $this->width || $this->prevHeight !== $this->height));
+
+        $this->previousRows = $failed ? null : $rows;
+        $this->prevWidth    = $failed ? null : $this->width;
+        $this->prevHeight   = $failed ? null : $this->height;
+
+        return $cold ? $this->addressedFrame($rows) : $this->deltaRows($previous, $rows);
+    }
+
+    /**
+     * Full frame in the delta path's addressing: one CUP-homed,
+     * erase-to-end write per row, so a frame replacing a taller one leaves no
+     * stale row behind.
+     *
+     * @param list<string> $rows
+     */
+    private function addressedFrame(array $rows): string
+    {
         $frame = '';
-        for ($row = 1; $row <= $this->height; $row++) {
-            $content = $row <= $messageCount ? $messageLines[$row - 1] : '';
-            $frame .= Ansi::CSI . $row . ';1H' . $content . Ansi::CSI . 'K' . "\n";
+        foreach ($rows as $index => $content) {
+            // CSI <row>;1 H homes the write; CSI K clears the stale tail.
+            $frame .= Ansi::CSI . ($index + 1) . ';1H' . $content . Ansi::CSI . 'K' . "\n";
         }
+
         return $frame;
+    }
+
+    /**
+     * Row-granular delta against the memoized rows: only the rows whose bytes
+     * changed are rewritten, each at its absolute screen position with its
+     * stale tail erased. The content path and the prose frames share this one
+     * sink — that is what lets a repeated prose frame cost zero bytes
+     * (sugar-treelist-034).
+     *
+     * @param list<string> $previous
+     * @param list<string> $rows
+     */
+    private function deltaRows(array $previous, array $rows): string
+    {
+        $delta = '';
+        $rowCount = \max(\count($rows), \count($previous));
+        for ($row = 0; $row < $rowCount; $row++) {
+            $newRow = $rows[$row] ?? '';
+            if ($newRow === ($previous[$row] ?? '')) {
+                continue;
+            }
+            // CSI <row>;1 H homes the write; CSI K clears the stale tail.
+            $delta .= Ansi::CSI . ($row + 1) . ';1H' . $newRow . Ansi::CSI . 'K' . "\n";
+        }
+
+        return $delta;
     }
 
     // -------------------------------------------------------------------------
@@ -2002,8 +2145,10 @@ final class Model
             // happily — the list LOOKED empty and nothing said why. The
             // adjacent degenerate geometry (zero viewport) already refused
             // loudly; both now share the localized-throw contract, and
-            // view()'s height-tall error frame carries the sentence.
-            throw new \RuntimeException(Lang::t('list.no_content_width'));
+            // view()'s height-tall error frame carries the sentence — which
+            // is why this one refusal stays localized and carries the prose
+            // marker: its message IS the frame copy (sugar-treelist-001).
+            throw new \RuntimeException(Lang::t('list.no_content_width'), self::PROSE_REFUSAL_CODE);
         }
 
         // The item value is untrusted display data. Ansi::strip() alone removes
@@ -2144,7 +2289,8 @@ final class Model
             // Mirror of renderItem()'s gutter-overrun refusal: a zero-width
             // wrap budget must never degrade to a silent blank row for any
             // future caller (renderItem refuses before reaching here today).
-            throw new \RuntimeException(Lang::t('list.no_content_width'));
+            // Marked like renderItem's refusal: localized frame copy.
+            throw new \RuntimeException(Lang::t('list.no_content_width'), self::PROSE_REFUSAL_CODE);
         }
         $budget = $maxLines ?? \PHP_INT_MAX;
 
