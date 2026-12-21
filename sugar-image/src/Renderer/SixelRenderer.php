@@ -1033,7 +1033,16 @@ final class SixelRenderer implements Renderer, ConfigFingerprintProvider
     // ─── Quantizer ────────────────────────────────────────────────────────────
 
     /**
-     * Median-cut quantizer.
+     * Median-cut quantizer, range-carrying split.
+     *
+     * Every bucket enters the loop already knowing its per-channel ranges,
+     * so largestBucketIndex reads the cache instead of rescanning all buckets
+     * per iteration, and each split recomputes only its two children (the old
+     * rescan was O(splits x pixels); this is O(pixels + 2 x splits x child)).
+     * Selection order, tie-break and within-bucket pixel order are unchanged,
+     * so the palette is byte-identical to the rescan variant — pinned by the
+     * sixel fixture suite and the fixed-seed equality pin in
+     * Sixel256FallbackTest::testMedianCutRangeCacheMatchesNaiveRescan.
      *
      * @param list<array{int,int,int}> $pixels
      * @return list<array{int,int,int}>  RGB palette, max 256 entries
@@ -1048,18 +1057,21 @@ final class SixelRenderer implements Renderer, ConfigFingerprintProvider
 
         /** @var list<list<array{int,int,int}>> */
         $buckets = [$pixels];
+        /** @var list<array{int,int,int}> index-parallel [rRange, gRange, bRange] cache */
+        $ranges = [$this->bucketChannelRanges($pixels)];
 
         $bucketCount = count($buckets);
         while ($bucketCount < $maxColors) {
-            $largestIdx = $this->largestBucketIndex($buckets);
+            $largestIdx = $this->largestBucketIndex($buckets, $ranges);
             if ($largestIdx === null) {
                 break;
             }
-            $split = $this->splitBucket($buckets[$largestIdx]);
+            $split = $this->splitBucket($buckets[$largestIdx], $ranges[$largestIdx]);
             if ($split === null) {
                 break;
             }
-            array_splice($buckets, $largestIdx, 1, $split);
+            array_splice($buckets, $largestIdx, 1, [$split[0], $split[1]]);
+            array_splice($ranges, $largestIdx, 1, [$split[2], $split[3]]);
             $bucketCount = count($buckets);
         }
 
@@ -1092,7 +1104,11 @@ final class SixelRenderer implements Renderer, ConfigFingerprintProvider
         return Quantizer::build($samples, $budget, Quantizer::bitsForQuality($this->quality));
     }
 
-    private function largestBucketIndex(array $buckets): ?int
+    /**
+     * @param list<list<array{int,int,int}>> $buckets
+     * @param list<array{int,int,int}>       $ranges index-parallel per-channel ranges
+     */
+    private function largestBucketIndex(array $buckets, array $ranges): ?int
     {
         $largestIdx   = null;
         $largestRange = -1;
@@ -1101,7 +1117,7 @@ final class SixelRenderer implements Renderer, ConfigFingerprintProvider
             if (count($bucket) < 2) {
                 continue;
             }
-            $range = $this->bucketRange($bucket);
+            $range = $ranges[$idx][0] + $ranges[$idx][1] + $ranges[$idx][2];
             if ($range > $largestRange) {
                 $largestRange = $range;
                 $largestIdx   = $idx;
@@ -1113,28 +1129,17 @@ final class SixelRenderer implements Renderer, ConfigFingerprintProvider
 
     /**
      * @param list<array{int,int,int}> $bucket
-     * @return array{0:list<array{int,int,int}>,1:list<array{int,int,int}>}|null
+     * @param array{int,int,int}       $channelRanges the bucket's cached [rRange, gRange, bRange]
+     * @return array{0:list<array{int,int,int}>,1:list<array{int,int,int}>,2:array{int,int,int},3:array{int,int,int}}|null
+     *         [left, right, left channel ranges, right channel ranges]
      */
-    private function splitBucket(array $bucket): ?array
+    private function splitBucket(array $bucket, array $channelRanges): ?array
     {
         if (count($bucket) < 2) {
             return null;
         }
 
-        [$minR, $maxR] = [$bucket[0][0], $bucket[0][0]];
-        [$minG, $maxG] = [$bucket[0][1], $bucket[0][1]];
-        [$minB, $maxB] = [$bucket[0][2], $bucket[0][2]];
-        foreach ($bucket as $px) {
-            if ($px[0] < $minR) { $minR = $px[0]; }
-            if ($px[0] > $maxR) { $maxR = $px[0]; }
-            if ($px[1] < $minG) { $minG = $px[1]; }
-            if ($px[1] > $maxG) { $maxG = $px[1]; }
-            if ($px[2] < $minB) { $minB = $px[2]; }
-            if ($px[2] > $maxB) { $maxB = $px[2]; }
-        }
-        $rRange = $maxR - $minR;
-        $gRange = $maxG - $minG;
-        $bRange = $maxB - $minB;
+        [$rRange, $gRange, $bRange] = $channelRanges;
 
         if ($rRange === 0 && $gRange === 0 && $bRange === 0) {
             return null;
@@ -1149,10 +1154,22 @@ final class SixelRenderer implements Renderer, ConfigFingerprintProvider
         $a = array_slice($bucket, 0, $mid);
         $b = array_slice($bucket, $mid);
 
-        return ($a !== [] && $b !== []) ? [$a, $b] : null;
+        if ($a === [] || $b === []) {
+            return null;
+        }
+
+        return [$a, $b, $this->bucketChannelRanges($a), $this->bucketChannelRanges($b)];
     }
 
-    private function bucketRange(array $bucket): int
+    /**
+     * Per-channel [rRange, gRange, bRange] of a bucket — computed once per
+     * bucket at creation and read by largestBucketIndex (as a sum) and
+     * splitBucket (to pick the axis) instead of being rescanned per pass.
+     *
+     * @param list<array{int,int,int}> $bucket
+     * @return array{int,int,int}
+     */
+    private function bucketChannelRanges(array $bucket): array
     {
         $minR = $maxR = $bucket[0][0];
         $minG = $maxG = $bucket[0][1];
@@ -1165,7 +1182,7 @@ final class SixelRenderer implements Renderer, ConfigFingerprintProvider
             if ($px[2] < $minB) { $minB = $px[2]; }
             if ($px[2] > $maxB) { $maxB = $px[2]; }
         }
-        return ($maxR - $minR) + ($maxG - $minG) + ($maxB - $minB);
+        return [$maxR - $minR, $maxG - $minG, $maxB - $minB];
     }
 
     /** @param list<array{int,int,int}> $bucket */
