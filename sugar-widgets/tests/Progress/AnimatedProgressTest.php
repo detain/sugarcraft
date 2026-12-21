@@ -5,7 +5,6 @@ declare(strict_types=1);
 namespace SugarCraft\Widgets\Tests\Progress;
 
 use SugarCraft\Widgets\Progress\AnimatedProgress;
-use SugarCraft\Widgets\Progress\Progress;
 use SugarCraft\Widgets\Progress\SpringTickMsg;
 use SugarCraft\Core\TickRequest;
 use PHPUnit\Framework\TestCase;
@@ -248,11 +247,11 @@ final class AnimatedProgressTest extends TestCase
         [$moved, $cmd] = $p->update(new SpringTickMsg($p->id, $p->epoch));
         $this->assertGreaterThan(0.0, $moved->current);
         $this->assertNotNull($cmd);
-        // Public-ctor path with a NaN fps falls back to the default rate.
-        $bar = new AnimatedProgress(
-            progress: Progress::new(), current: 0.0, velocity: 0.0, target: 1.0,
-            angularFrequency: 6.0, dampingRatio: 1.0, fps: NAN, animating: true,
-        );
+        // A NaN fps falls back to the default rate. The ctor door is
+        // private since SW-06 (finding 010), so this rides the sanctioned
+        // factory: new(fps: NAN) stays reachable (fps is not a 011 knob)
+        // and tickRate()'s is_finite belt arms at the first tick.
+        $bar = AnimatedProgress::new(fps: NAN)->setPercent(1.0);
         [$moved, ] = $bar->update(new SpringTickMsg($bar->id, $bar->epoch));
         $this->assertGreaterThan(0.0, $moved->current);
     }

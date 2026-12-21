@@ -46,7 +46,15 @@ final class AnimatedProgress implements Model
 
     private static int $nextId = 0;
 
-    public function __construct(
+    /**
+     * Private by contract (sugar-widgets-010): the `?int $id` door lands in
+     * the same process-global space as `++self::$nextId`, and SpringTickMsg
+     * routes on id+epoch alone — a public ctor let a caller forge an id that
+     * hijacked another instance's tick stream. Creation flows only through
+     * new()/copy(), completing the Timer/Stopwatch M12 symmetry the class
+     * docblock claims.
+     */
+    private function __construct(
         public readonly Progress $progress,
         public readonly float $current,
         public readonly float $velocity,
@@ -68,6 +76,7 @@ final class AnimatedProgress implements Model
         float $dampingRatio = 1.0,
         float $fps = 60.0,
     ): self {
+        self::checkSpringOptions($angularFrequency, $dampingRatio);
         return new self(
             progress:         Progress::new()->withWidth($width),
             current:          0.0,
@@ -124,6 +133,21 @@ final class AnimatedProgress implements Model
             $this->angularFrequency,
             $this->dampingRatio,
         );
+    }
+
+    /**
+     * Ingress belt for the two spring knobs (sugar-widgets-011). The check
+     * IS the canonical Spring constructor — armed with a valid dt and
+     * discarded — so the floors it enforces (finite inputs, the ω >= 1e-9
+     * floor, ζ > 0, the ζ-degeneracy ladder; sugar-spring/src/Spring.php)
+     * can never drift from what getSpring() hits at tick time. The seat's
+     * `is_finite` + `>0` ask is this same ladder; delegating beats re-typing
+     * it under new lang keys and keeps the ingress and tick-time verdicts
+     * identical by construction.
+     */
+    private static function checkSpringOptions(float $angularFrequency, float $dampingRatio): void
+    {
+        new Spring(Spring::fps(60.0), $angularFrequency, $dampingRatio);
     }
 
     /**
@@ -230,9 +254,14 @@ final class AnimatedProgress implements Model
     public function withDefaultGradient(): self              { return $this->copy(progress: $this->progress->withDefaultGradient()); }
     public function withPercentFormat(string $f): self       { return $this->copy(progress: $this->progress->withPercentFormat($f)); }
 
-    /** Spring tunables. */
+    /**
+     * Spring tunables. A knob the canonical Spring would refuse throws at
+     * this door — at the caller's line, not inside the event loop on the
+     * first tick (sugar-widgets-011).
+     */
     public function withSpringOptions(float $angularFrequency, float $dampingRatio): self
     {
+        self::checkSpringOptions($angularFrequency, $dampingRatio);
         return $this->copy(angularFrequency: $angularFrequency, dampingRatio: $dampingRatio);
     }
 
@@ -251,6 +280,17 @@ final class AnimatedProgress implements Model
      * Immutable rebuild. The spring cache survives exactly when the
      * three tuning fields are untouched — withSpringOptions()/withFps()
      * pass values, which drops the cache so the next getSpring() re-tunes.
+     *
+     * Dated rationale (sugar-widgets-037, 2026-12-21): this >=7-field
+     * carrier keeps the hand-rolled copy() instead of sugar-core
+     * Concerns\Mutable. The trait's blanket
+     * `new static(...get_object_vars($this))` spread would pass the private
+     * ?Spring $spring cache — not a constructor parameter — as an unknown
+     * named argument and fatal, and the cache-survival rule above is a
+     * per-call policy the trait cannot express. The law's real target
+     * (silent state-drop when a field is forgotten) is guarded here by the
+     * single explicit rebuild ladder plus the copy pins in
+     * tests/Progress/ProgressReviewPinsTest.php.
      */
     private function copy(
         ?Progress $progress = null,

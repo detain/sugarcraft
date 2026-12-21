@@ -831,7 +831,6 @@ vendor/bin/phpunit</code></pre>
 <table class="api-table">
 <thead><tr><th>Method</th><th>Summary</th></tr></thead>
 <tbody>
-<tr><td><code>__construct(public readonly Progress $progress, public readonly float $current, public readonly float $velocity, public readonly float $target, public readonly float $angularFrequency, public readonly float $dampingRatio, public readonly float $fps, public readonly bool $animating, ?int $id = null, int $epoch = 0)</code></td><td></td></tr>
 <tr><td><code>static new(int $width = 40, float $angularFrequency = 6.0, float $dampingRatio = 1.0, float $fps = 60.0): self</code></td><td></td></tr>
 <tr><td><code>init(): ?\Closure</code></td><td></td></tr>
 <tr><td><code>update(Msg $msg): array</code></td><td></td></tr>
@@ -854,7 +853,7 @@ vendor/bin/phpunit</code></pre>
 <tr><td><code>withSolidFill(Color $c): self</code></td><td></td></tr>
 <tr><td><code>withDefaultGradient(): self</code></td><td></td></tr>
 <tr><td><code>withPercentFormat(string $f): self</code></td><td></td></tr>
-<tr><td><code>withSpringOptions(float $angularFrequency, float $dampingRatio): self</code></td><td>Spring tunables.</td></tr>
+<tr><td><code>withSpringOptions(float $angularFrequency, float $dampingRatio): self</code></td><td>Spring tunables. A knob the canonical Spring would refuse throws at this door — at the caller&#039;s line, not inside the event loop on the first tick (sugar-widgets-011).</td></tr>
 <tr><td><code>withFps(float $fps): self</code></td><td></td></tr>
 <tr><td><code>subscriptions(): ?\SugarCraft\Core\Subscriptions</code></td><td></td></tr>
 </tbody>
