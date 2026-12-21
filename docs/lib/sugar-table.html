@@ -592,7 +592,7 @@ echo $table-&gt;scrollY(), PHP_EOL;          // 26</code></pre>
 <thead><tr><th>Method</th><th>Summary</th></tr></thead>
 <tbody>
 <tr><td><code>static resolve(Msg $msg): ?Msg</code></td><td>Resolve one input message to the Table intent it means, or null when the map has no answer (and the Table should let the message pass).</td></tr>
-<tr><td><code>static forName(string $name): ?Msg</code></td><td>Map the Table&#039;s string key roster (the Table::KEY_* spellings) onto intents. Unknown names — and plain host-defined keys the roster has no opinion about — return null.</td></tr>
+<tr><td><code>static forName(string $name): ?Msg</code></td><td>Map the cursor string roster (the TableKeyMap::CURSOR_* spellings) onto intents. Unknown names — plain host-defined keys, and the Table::KEY_* scroll spellings, which are scroll-only since the ST-18 split — return null.</td></tr>
 <tr><td><code>static isIntent(Msg $msg): bool</code></td><td>True for the Table&#039;s own intent messages (the resolve() gate). Public: hosts building mixed ingress (intent queues, zone hit-tests) ask the same question the map asks; ruled in BareAccessorEraTest&#039;s keeper roster — &quot;isIntent&quot; is the question, and a bare form would read as the answer.</td></tr>
 </tbody>
 </table>

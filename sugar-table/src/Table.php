@@ -1639,6 +1639,11 @@ final class Table implements Model
      * Use these constants when calling the keyboard navigation helpers to ensure
      * correct key names.  These map to typical terminal arrow-key and navigation
      * key sequences that input libraries (e.g. sugar-pty, brick/console) emit.
+     *
+     * Scroll-only since the ST-18 split (sugar-table-008): these spellings
+     * drive the viewport through scrollYForKey()/handleScrollKey(). The TEA
+     * cursor path carries its own roster — TableKeyMap::CURSOR_* — and no
+     * spelling serves both paths (pinned in tests/TableKeyVocabularySplitTest).
      */
     public const KEY_ARROW_UP    = 'arrowUp';
     public const KEY_ARROW_DOWN  = 'arrowDown';

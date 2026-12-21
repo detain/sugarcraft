@@ -353,6 +353,12 @@ Each row above is the raw target `scrollYForKey()` computes. Applying it
 re-anchors the window to the cursor, so a parked cursor shortens the travel —
 see "How It Works — Keyboard Navigation" below.
 
+These spellings are scroll-only (the ST-18 split): the TEA cursor path
+carries its own string roster, `TableKeyMap::CURSOR_UP` … `CURSOR_END`, and
+no spelling serves both paths. A `Table::KEY_*` name given to
+`TableKeyMap::forName()` returns null; a `CURSOR_*` name given to
+`handleScrollKey()` is a no-op.
+
 ### scrollYForKey() — Raw Scroll Calculation
 
 Returns the new `scrollY` value for a key without modifying the table:
@@ -459,11 +465,17 @@ Two deliberate omissions from the keyboard map: releases and ctrl/alt chords
 return unconsumed (host command territory), and shift on a named key is outside
 the vocabulary — shift-carrying letters like `G` ride the rune instead.
 
-Migrating hosts, note the dual Home/End roster: the imperative
-`handleKey()`/`handleScrollKey()` pair treats `KEY_HOME`/`KEY_END` as viewport
-scroll offsets (the ST-15 scroll-only doctrine), while the TEA path maps the
-same keys to the cursor intents `RowFirstMsg`/`RowLastMsg`. Same names, two
-entry points — do not mix them mid-migration.
+Two string vocabularies, no shared spelling (the ST-18 split of the old
+dual Home/End roster): the imperative `handleKey()`/`handleScrollKey()` pair
+owns `Table::KEY_HOME` … `KEY_END` as viewport scroll offsets (the ST-15
+scroll-only doctrine), and the TEA cursor path owns
+`TableKeyMap::CURSOR_HOME` … `CURSOR_END`, resolving through `forName()` to
+the cursor intents `RowFirstMsg`/`RowLastMsg` and their siblings. A string
+can no longer scroll on one path and move the cursor on the other —
+`forName()` returns null for every `Table::KEY_*` spelling, and
+`handleScrollKey()` no-ops every `CURSOR_*` spelling. The `KeyMsg` event path
+is unchanged: `KeyType::Home`/`End` events still resolve to
+`RowFirstMsg`/`RowLastMsg`.
 
 Mouse clicks resolve from coordinates only with a zone manager attached:
 `withZoneManager()` makes `view()` stamp sugar-mouse markers over the header
@@ -484,14 +496,15 @@ cursor-anchored scroll as `handleScrollKey()`: with a viewport set, the window
 moves toward the highlighted row and never past it, so wheel notches against a
 parked cursor repaint the same window until the cursor itself travels (a row
 click or a cursor key moves it).
-`TableKeyMap::forName()` bridges the string roster (`Table::KEY_ARROW_UP` …)
-onto the same intents for hosts on the imperative input style.
+`TableKeyMap::forName()` maps the cursor string roster
+(`TableKeyMap::CURSOR_UP` …) onto the same intents for hosts driving string
+input through the TEA path.
 
 ```php
 use SugarCraft\Table\TableKeyMap;
 
-// The string roster arrives at the same cursor intents:
-$intent = TableKeyMap::forName(Table::KEY_ARROW_DOWN);  // RowNextMsg
+// The cursor roster arrives at the intents:
+$intent = TableKeyMap::forName(TableKeyMap::CURSOR_DOWN);  // RowNextMsg
 $step = $table->step($intent);
 ```
 

@@ -44,9 +44,14 @@ use SugarCraft\Core\MouseAction;
  * reaches, which is what "click and scroll wired through the same intents"
  * means.
  *
- * The string spellings the Table's own imperative keys use
- * (Table::KEY_ARROW_UP … KEY_END) resolve through {@see self::forName()}, so a
- * host running either input style reaches the identical transitions.
+ * Two string vocabularies, deliberately disjoint (ST-18 / sugar-table-008):
+ * the Table's imperative roster (Table::KEY_ARROW_UP … KEY_END) is scroll-only,
+ * and the cursor path spells its own constants ({@see self::CURSOR_UP} …
+ * {@see self::CURSOR_END}) that resolve through {@see self::forName()}. No
+ * spelling serves both paths: a Table::KEY_* name given to forName() returns
+ * null, a CURSOR_* name given to handleScrollKey() is a no-op. The KeyMsg
+ * event path is untouched — arrows and Home/End as events stay cursor motion,
+ * exactly what followCursor() reveals.
  *
  * Original SugarCraft work.
  */
@@ -77,19 +82,38 @@ final class TableKeyMap
     }
 
     /**
-     * Map the Table's string key roster (the Table::KEY_* spellings) onto
-     * intents. Unknown names — and plain host-defined keys the roster has no
-     * opinion about — return null.
+     * Cursor vocabulary for string ingress — the TEA path's own constants.
+     *
+     * ST-18 split (sugar-table-008): these spellings move the row cursor
+     * through {@see self::forName()}; the imperative viewport scroll keeps the
+     * Table::KEY_* roster for
+     * {@see \SugarCraft\Table\Table::handleScrollKey()}. Hard-switch pre-1.0
+     * (dated 2026-12-21): forName() used to fold the Table::KEY_* names onto
+     * these intents, so one spelling scrolled on the imperative path and
+     * moved the cursor on this one.
+     */
+    public const CURSOR_UP        = 'cursorUp';
+    public const CURSOR_DOWN      = 'cursorDown';
+    public const CURSOR_PAGE_UP   = 'cursorPageUp';
+    public const CURSOR_PAGE_DOWN = 'cursorPageDown';
+    public const CURSOR_HOME      = 'cursorHome';
+    public const CURSOR_END       = 'cursorEnd';
+
+    /**
+     * Map the cursor string roster (the TableKeyMap::CURSOR_* spellings) onto
+     * intents. Unknown names — plain host-defined keys, and the Table::KEY_*
+     * scroll spellings, which are scroll-only since the ST-18 split — return
+     * null.
      */
     public static function forName(string $name): ?Msg
     {
         return match (\strtolower($name)) {
-            'arrowup' => new RowPrevMsg(),
-            'arrowdown' => new RowNextMsg(),
-            'pageup' => new PagePrevMsg(),
-            'pagedown' => new PageNextMsg(),
-            'home' => new RowFirstMsg(),
-            'end' => new RowLastMsg(),
+            'cursorup' => new RowPrevMsg(),
+            'cursordown' => new RowNextMsg(),
+            'cursorpageup' => new PagePrevMsg(),
+            'cursorpagedown' => new PageNextMsg(),
+            'cursorhome' => new RowFirstMsg(),
+            'cursorend' => new RowLastMsg(),
             default => null,
         };
     }

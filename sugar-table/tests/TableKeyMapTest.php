@@ -36,23 +36,32 @@ use SugarCraft\Table\ToggleCheckMsg;
  */
 final class TableKeyMapTest extends TestCase
 {
-    public function testTheStringRosterResolvesOntoCursorIntents(): void
+    public function testTheCursorStringRosterResolvesOntoCursorIntents(): void
     {
-        $this->assertInstanceOf(RowPrevMsg::class, TableKeyMap::forName('arrowUp'));
-        $this->assertInstanceOf(RowNextMsg::class, TableKeyMap::forName('arrowDown'));
-        $this->assertInstanceOf(PagePrevMsg::class, TableKeyMap::forName('pageUp'));
-        $this->assertInstanceOf(PageNextMsg::class, TableKeyMap::forName('pageDown'));
-        $this->assertInstanceOf(RowFirstMsg::class, TableKeyMap::forName('home'));
-        $this->assertInstanceOf(RowLastMsg::class, TableKeyMap::forName('end'));
+        $this->assertInstanceOf(RowPrevMsg::class, TableKeyMap::forName(TableKeyMap::CURSOR_UP));
+        $this->assertInstanceOf(RowNextMsg::class, TableKeyMap::forName(TableKeyMap::CURSOR_DOWN));
+        $this->assertInstanceOf(PagePrevMsg::class, TableKeyMap::forName(TableKeyMap::CURSOR_PAGE_UP));
+        $this->assertInstanceOf(PageNextMsg::class, TableKeyMap::forName(TableKeyMap::CURSOR_PAGE_DOWN));
+        $this->assertInstanceOf(RowFirstMsg::class, TableKeyMap::forName(TableKeyMap::CURSOR_HOME));
+        $this->assertInstanceOf(RowLastMsg::class, TableKeyMap::forName(TableKeyMap::CURSOR_END));
     }
 
     public function testForNameIsCaseInsensitiveAndRefusesUnknownNames(): void
     {
-        $this->assertInstanceOf(RowLastMsg::class, TableKeyMap::forName('END'));
-        $this->assertInstanceOf(RowNextMsg::class, TableKeyMap::forName('ArrowDown'));
+        $this->assertInstanceOf(RowLastMsg::class, TableKeyMap::forName('CURSOREND'));
+        $this->assertInstanceOf(RowNextMsg::class, TableKeyMap::forName('CursorDown'));
         $this->assertNull(TableKeyMap::forName('Enter'));
         $this->assertNull(TableKeyMap::forName(''));
         $this->assertNull(TableKeyMap::forName('ctrl+c'));
+    }
+
+    public function testScrollSpellingsAreRefusedByTheCursorRoster(): void
+    {
+        // ST-18 split: the Table::KEY_* roster is scroll-only; forName() no
+        // longer folds it onto cursor intents.
+        foreach (['arrowUp', 'ArrowDown', 'pageUp', 'PageDown', 'home', 'HOME', 'end', 'End'] as $spelling) {
+            $this->assertNull(TableKeyMap::forName($spelling), $spelling);
+        }
     }
 
     public function testNamedKeysResolveToTheCursorVocabulary(): void

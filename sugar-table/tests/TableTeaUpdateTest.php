@@ -411,18 +411,21 @@ final class TableTeaUpdateTest extends TestCase
         $this->assertNotSame($t, $moved->table());
     }
 
-    public function testStringRosterResolvesThroughForNameOntoTheSameIntents(): void
+    public function testCursorStringRosterResolvesThroughForNameOntoTheSameIntents(): void
     {
         $t = $this->threeRowTable();
 
-        $mapped = TableKeyMap::forName('arrowDown');
+        $mapped = TableKeyMap::forName(TableKeyMap::CURSOR_DOWN);
         $this->assertInstanceOf(RowNextMsg::class, $mapped);
         $this->assertSame(1, $t->step($mapped)->table()->selectedIndex());
 
-        $this->assertInstanceOf(RowFirstMsg::class, TableKeyMap::forName('home'));
-        $this->assertInstanceOf(RowLastMsg::class, TableKeyMap::forName('END'));
-        $this->assertInstanceOf(PagePrevMsg::class, TableKeyMap::forName('pageUp'));
+        $this->assertInstanceOf(RowFirstMsg::class, TableKeyMap::forName(TableKeyMap::CURSOR_HOME));
+        $this->assertInstanceOf(RowLastMsg::class, TableKeyMap::forName('CURSOREND'));
+        $this->assertInstanceOf(PagePrevMsg::class, TableKeyMap::forName(TableKeyMap::CURSOR_PAGE_UP));
         $this->assertNull(TableKeyMap::forName('Enter'));
+        // ST-18 split: the scroll roster is refused here and answered only
+        // by handleScrollKey() — see TableKeyVocabularySplitTest.
+        $this->assertNull(TableKeyMap::forName('home'));
     }
 
 
