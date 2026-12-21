@@ -43,7 +43,7 @@ final class CustomForm
      *  3 — 999 covers every count the preset ladder can ask for (the
      *  Expert 30×16 board's own validator ceiling is 30×16−9 = 471),
      *  while the custom validator ceiling 50×50−9 = 2491 is 4 digits and
-     *  stays out of the form's reach by ruling (review D-2, option (i)):
+     *  stays out of the form's reach by rule:
      *  counts 1000-2491 are the CLI door's, which hands ints straight to
      *  CustomDifficulty::fromInput(). Typing past the cap is a dead
      *  keypress — refusing at submit would let a bored finger type

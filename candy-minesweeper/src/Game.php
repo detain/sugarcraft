@@ -114,7 +114,7 @@ final class Game implements Model
          * The preset's previous best time (seconds) that the NEW BEST badge
          * on this finished game beat — null when the badge is a first win
          * (no record existed to name). Stamped by afterAction() together
-         * with $newBest so the banner can quote the fallen record (010);
+         * with $newBest so the banner can quote the fallen record;
          * the badge alone would otherwise be the only hint a tally existed,
          * and the merged tally has already overwritten the old number.
          */
