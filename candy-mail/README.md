@@ -109,6 +109,10 @@ every `master` push that touches this app, so the phar there carries the newest
 such commit — the `dev-<shortsha>` `--version` prints is the commit it was
 packed from.
 
+The `dev-<shortsha>` stamp and the `.phar.commit` sidecar stay the byte-level
+provenance; dated notes on consumer-visible changes (env names, accessor
+contracts, removal promises) live in [CHANGELOG.md](CHANGELOG.md).
+
 Or build the phar from a checkout:
 
 ```bash
