@@ -27,7 +27,7 @@ $requests-&gt;inc(1.0, ['route' =&gt; '/api/foo']);</code></pre>
     <tr><td>Gauge</td><td>Instantaneous value that replaces the previous one on each set, such as queue depth.</td></tr>
     <tr><td>Histogram</td><td>Distribution of samples, such as latency. Negative samples are refused. The Prometheus backend emits 14 cumulative <code>le</code> buckets plus <code>+Inf</code>.</td></tr>
     <tr><td>UpDownCounter</td><td>Synchronous counter that accepts positive and negative increments, such as active connections.</td></tr>
-    <tr><td>AsyncCounter</td><td>Counter read through a callback. Call <code>observe()</code> to emit the current external reading.</td></tr>
+    <tr><td>AsyncCounter</td><td>Counter read through a callback. Call <code>sample()</code> to emit the current external reading.</td></tr>
     <tr><td>AsyncGauge</td><td>Gauge read through a callback, such as memory use or pool size.</td></tr>
     </table>
     <p>A <code>Registry</code> is the application-facing facade. It forwards each emit to one <code>Backend</code>, and the backend decides how to store or forward the data. A <em>tag</em> is a key/value pair attached to one emit. The Prometheus text format calls the same thing a <em>label</em>, and <code>PrometheusFileBackend</code> translates between the two.</p>
@@ -128,7 +128,7 @@ Server::new()
     <tr><td><code>Registry</code></td><td><code>register()</code>, <code>time()</code>, <code>withTags()</code>, <code>flush()</code></td><td>Publish metadata, time a block, derive a tagged child, and push state to the backend.</td></tr>
     <tr><td><code>Registry</code></td><td><code>cardinality()</code>, <code>cardinalityLimit()</code>, <code>deleteLabelValues()</code>, <code>remove()</code>, <code>backend()</code></td><td>Inspect and reclaim series.</td></tr>
     <tr><td><code>Counter</code>, <code>Gauge</code>, <code>Histogram</code>, <code>UpDownCounter</code></td><td><code>new()</code>, <code>name()</code>, <code>help()</code>, and <code>inc()</code>, <code>set()</code>, <code>observe()</code> or <code>add()</code></td><td>Instrument objects in the <code>Instrument</code> namespace.</td></tr>
-    <tr><td><code>AsyncCounter</code>, <code>AsyncGauge</code></td><td><code>new()</code>, <code>observe()</code></td><td>Callback-backed instruments in the <code>Instrument</code> namespace.</td></tr>
+    <tr><td><code>AsyncCounter</code>, <code>AsyncGauge</code></td><td><code>new()</code>, <code>sample()</code></td><td>Callback-backed instruments in the <code>Instrument</code> namespace.</td></tr>
     <tr><td><code>Backend</code></td><td>counter, gauge, histogram, upDownCounter, asyncCounter, asyncGauge, describe, flush, remove, clear</td><td>Contract every backend implements.</td></tr>
     <tr><td><code>InMemoryBackend</code></td><td><code>new()</code>, <code>snapshot()</code>, <code>counterValue()</code>, <code>gaugeValue()</code>, <code>histogramSummary()</code>, <code>histogramValues()</code>, <code>seriesCount()</code></td><td>Holds state in memory for tests and fan-out.</td></tr>
     <tr><td><code>JsonStreamBackend</code></td><td><code>new()</code></td><td>Writes one JSON object per emit.</td></tr>
