@@ -1159,6 +1159,7 @@ Full guidance: <a href="https://github.com/sugarcraft/sugar-charts#accessibility
 <tr><td><code>gradient(): ?array</code></td><td>The expanded 101-entry ramp (index = percent), or null when no gradient is attached.</td></tr>
 <tr><td><code>value(): int|float</code></td><td></td></tr>
 <tr><td><code>setPoint(int $x, int $y, ?\SugarCraft\Core\Util\Color $color = null): self</code></td><td>Set a single dot at pixel coordinates (x, y).</td></tr>
+<tr><td><code>setPoints(iterable $points, ?\SugarCraft\Core\Util\Color $color = null): self</code></td><td>Paint a batch of dots into ONE clone — the batched write door (finding sugar-charts-068: candy-sql&#039;s MultiSeriesCell hand-rasterizes because setPoint() is clone-per-dot, which is fine for one-shot charts but not for a live window redrawn every tick). Observably equal to the per-dot chain: same out-of-bounds no-op law, same color law.</td></tr>
 <tr><td><code>setLine(int $x1, int $y1, int $x2, int $y2, ?\SugarCraft\Core\Util\Color $color = null): self</code></td><td>Draw a line from (x1,y1) to (x2,y2) using Bresenham&#039;s algorithm.</td></tr>
 <tr><td><code>clear(): self</code></td><td>Clear all dots from the canvas.</td></tr>
 <tr><td><code>cell(int $cellX, int $cellY): int</code></td><td>Get accumulated bits for a cell.</td></tr>
@@ -1201,6 +1202,7 @@ Full guidance: <a href="https://github.com/sugarcraft/sugar-charts#accessibility
 <tr><td><code>push(int|float ...$values): self</code></td><td>Append samples (oldest first); the frame scrolls left by half a cell per sample (a whole cell in the tty family).</td></tr>
 <tr><td><code>withData(int|float ...$values): self</code></td><td>Replace the whole history, like handing btop&#039;s constructor a deque.</td></tr>
 <tr><td><code>withGradient(array $stops): self</code></td><td>Color through a 101-stop ramp (Gradient101::expand()). Height 1 colors each drawn cell by max(prev, cur); taller graphs color each row by its vertical position. Named withGradient() rather than the plan&#039;s setGradient() to keep the immutable with*() convention.</td></tr>
+<tr><td><code>withGradientFn(\Closure $fn): self</code></td><td>Color through a consumer-resolved ramp: the callback answers each percent index 0..100 and the renderer emits exactly what it resolves. A returned Color goes through <code>toFg($profile)</code>, so an ANSI-index color survives as a palette slot — the stop path of withGradient() re-derives every ramp entry through <code>Color::rgb()</code> and loses the slot (finding sugar-charts-068: the reason candy-top&#039;s TintedGraph regex-swaps this lib&#039;s TrueColor bytes; this door is what makes that swap unnecessary). A returned string is an SGR sequence and passes through verbatim, for hosts whose theme resolves to bytes rather than Colors.</td></tr>
 <tr><td><code>withoutGradient(): self</code></td><td></td></tr>
 <tr><td><code>withUnderlay(Color $inactiveFg): self</code></td><td>Show the family&#039;s graph_bg glyph, in <code>$inactiveFg</code>, wherever btop&#039;s graph is transparent. Only height-1 graphs have transparent cells (btop prints taller graphs&#039; blanks as opaque spaces), matching every btop call site, which underlays only one-row graphs.</td></tr>
 <tr><td><code>withoutUnderlay(): self</code></td><td></td></tr>
@@ -1218,6 +1220,7 @@ Full guidance: <a href="https://github.com/sugarcraft/sugar-charts#accessibility
 <tr><td><code>offset(): int</code></td><td></td></tr>
 <tr><td><code>samples(): array</code></td><td></td></tr>
 <tr><td><code>gradient(): ?array</code></td><td></td></tr>
+<tr><td><code>gradientFn(): ?\Closure</code></td><td>The consumer-resolved ramp callback, or null when uncolored or stop-ramped.</td></tr>
 <tr><td><code>underlayColor(): ?Color</code></td><td></td></tr>
 </tbody>
 </table>

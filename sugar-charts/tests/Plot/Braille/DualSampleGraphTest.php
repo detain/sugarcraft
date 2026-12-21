@@ -592,4 +592,105 @@ final class DualSampleGraphTest extends TestCase
             }
         }
     }
-}
+
+    // ═══════════════════════════════════════════════════════════════
+    // withGradientFn — consumer-resolved ramp (finding sugar-charts-068)
+    // ═══════════════════════════════════════════════════════════════
+
+    public function testGradientFnKeepsAnsiIndexSlotsOnAProfileFixedRender(): void
+    {
+        $g = DualSampleGraph::new(3, 1)
+            ->withGradientFn(static fn (int $percent): Color => Color::ansi256($percent >= 90 ? 45 : 39))
+            ->withData(0, 0, 80, 20, 0, 100);
+
+        // Same cell law as the stop-ramp render (the ' ' + ⣇ + ⢸ frame
+        // pinned above), but the colors are the palette slots the
+        // callback supplied. A build that forced TrueColor — today's
+        // Gradient101 re-derivation — would emit 38;2 bytes here.
+        $expected = ' ' . self::ESC . '38;5;39m⣇' . self::ESC . '38;5;45m⢸' . self::RESET;
+        $this->assertSame($expected, $g->render(ColorProfile::Ansi256));
+        // A TrueColor profile still defers to the slot instead of
+        // up-converting it to an absolute color.
+        $this->assertSame($expected, $g->render(ColorProfile::TrueColor));
+        $this->assertStringNotContainsString('38;2;', $g->render(ColorProfile::TrueColor));
+    }
+
+    public function testGradientFnPassesSgrStringsThroughVerbatim(): void
+    {
+        $g = DualSampleGraph::new(3, 1)
+            ->withGradientFn(static fn (int $percent): string => self::ESC . '38;5;7m')
+            ->withData(0, 0, 80, 20, 0, 100);
+
+        $this->assertSame(
+            ' ' . self::ESC . '38;5;7m⣇' . self::ESC . '38;5;7m⢸' . self::RESET,
+            $g->render(ColorProfile::TrueColor),
+        );
+    }
+
+    public function testGradientFnColorsEachRowByItsPercent(): void
+    {
+        $g = DualSampleGraph::new(2, 2)
+            ->withGradientFn(static fn (int $percent): Color => Color::ansi256(16 + $percent % 16))
+            ->withData(100, 50, 75, 0);
+
+        $this->assertSame(
+            self::ESC . '38;5;20m⡇⡄' . self::RESET . "\n" . self::ESC . '38;5;18m⣿⡇' . self::RESET,
+            $g->render(ColorProfile::Ansi256),
+        );
+    }
+
+    public function testGradientFnReceivesTheDrawnPercentIndexesOnly(): void
+    {
+        $seen = [];
+        $g = DualSampleGraph::new(3, 1)
+            ->withGradientFn(static function (int $percent) use (&$seen): Color {
+                $seen[] = $percent;
+                return Color::ansi256(45);
+            })
+            ->withData(0, 0, 80, 20, 0, 100);
+        $g->render(ColorProfile::TrueColor);
+
+        $this->assertSame([80, 100], $seen, 'transparent cells never consult the ramp');
+    }
+
+    public function testGradientFnAndStopGradientAreExclusiveAndClearable(): void
+    {
+        $base = DualSampleGraph::new(3, 1)->withData(0, 0, 80, 20, 0, 100);
+        $fn = static fn (int $percent): Color => Color::ansi256(45);
+
+        $stopThenFn = $base->withGradient(self::redRamp())->withGradientFn($fn);
+        $this->assertNull($stopThenFn->gradient(), 'the callback detaches the stop ramp');
+        $this->assertNotNull($stopThenFn->gradientFn());
+
+        $fnThenStop = $base->withGradientFn($fn)->withGradient(self::redRamp());
+        $this->assertNull($fnThenStop->gradientFn(), 'a stop ramp detaches the callback');
+        $this->assertNotNull($fnThenStop->gradient());
+        // Back-compat: the stop path renders exactly the pre-door bytes.
+        $this->assertSame(
+            ' ' . self::fg(80) . '⣇' . self::fg(100) . '⢸' . self::RESET,
+            $fnThenStop->render(ColorProfile::TrueColor),
+        );
+
+        $cleared = $stopThenFn->withoutGradient();
+        $this->assertNull($cleared->gradientFn(), 'withoutGradient clears the callback too');
+        $this->assertSame(' ⣇⢸', $cleared->render(ColorProfile::TrueColor));
+    }
+
+    public function testGradientFnEmitsNoEscapesOnAPlainProfile(): void
+    {
+        $g = DualSampleGraph::new(3, 1)
+            ->withGradientFn(static fn (int $percent): Color => Color::ansi256(45))
+            ->withData(0, 0, 80, 20, 0, 100);
+
+        $this->assertSame(' ⣇⢸', $g->render(ColorProfile::NoTty));
+    }
+
+    public function testGradientFnRejectsNonColorNonStringReturns(): void
+    {
+        $g = DualSampleGraph::new(3, 1)
+            ->withGradientFn(static fn (int $percent) => 42)
+            ->withData(80, 20);
+
+        $this->expectException(\InvalidArgumentException::class);
+        $g->render(ColorProfile::TrueColor);
+    }}

@@ -7,6 +7,7 @@ namespace SugarCraft\Charts\Tests\Plot\Braille;
 use SugarCraft\Charts\Plot\Braille\BrailleCanvas;
 use SugarCraft\Charts\Plot\Foundation\Sizer;
 use SugarCraft\Core\Util\Color;
+use SugarCraft\Core\Util\ColorProfile;
 use PHPUnit\Framework\TestCase;
 
 final class BrailleCanvasTest extends TestCase
@@ -519,4 +520,113 @@ final class BrailleCanvasTest extends TestCase
         [$cellW, $cellH] = $canvas->innerSize();
         $this->assertSame([10, 2], [$cellW, $cellH], 'innerSize reports cells, pixelSize reports pixels');
     }
-}
+
+    // ═══════════════════════════════════════════════════════════════
+    // setPoints — batched write door (finding sugar-charts-068)
+    // ═══════════════════════════════════════════════════════════════
+
+    /**
+     * A live-window shape: rising stroke, flat tail, a full left dot
+     * column, and out-of-bounds samples a ring window can carry.
+     *
+     * @return list<array{0:int,1:int}>
+     */
+    private static function rasterFixture(): array
+    {
+        return [
+            [0, 0], [1, 1], [2, 2], [3, 3], [4, 3], [5, 4],
+            [6, 4], [6, 5], [7, 5],
+            [0, 4], [0, 5], [0, 6], [0, 7],
+            [9, 9], [-1, 0], [8, 4], [3, -2],
+        ];
+    }
+
+    public function testSetPointsRendersByteIdenticalToThePerDotChain(): void
+    {
+        $points = self::rasterFixture();
+
+        $chained = BrailleCanvas::new(8, 8);
+        foreach ($points as [$x, $y]) {
+            $chained = $chained->setPoint($x, $y);
+        }
+        $batched = BrailleCanvas::new(8, 8)->setPoints($points);
+
+        $this->assertSame(
+            $chained->render(ColorProfile::TrueColor),
+            $batched->render(ColorProfile::TrueColor),
+        );
+    }
+
+    public function testSetPointsWithSharedColorMatchesThePerDotChainBytes(): void
+    {
+        $points = self::rasterFixture();
+        $blue = Color::rgb(0, 0, 255);
+
+        $chained = BrailleCanvas::new(8, 8);
+        foreach ($points as [$x, $y]) {
+            $chained = $chained->setPoint($x, $y, $blue);
+        }
+        $batched = BrailleCanvas::new(8, 8)->setPoints($points, $blue);
+
+        $rendered = $batched->render(ColorProfile::TrueColor);
+        $this->assertSame($chained->render(ColorProfile::TrueColor), $rendered);
+        $this->assertStringContainsString("\x1b[38;2;0;0;255m", $rendered);
+    }
+
+    public function testSetPointsHonoursPerPointColorSlotsAndTheNullLaw(): void
+    {
+        // [x, y] takes the shared color; [x, y, $c] overrides it;
+        // [x, y, null] follows setPoint()'s null law (ramp color, else
+        // keep the cell's current color) even beside a non-null shared.
+        $red = Color::rgb(255, 0, 0);
+        $blue = Color::rgb(0, 0, 255);
+        $points = [[0, 0, $red], [1, 1], [2, 2, null], [3, 3, $blue]];
+
+        $chained = BrailleCanvas::new(8, 8)
+            ->setPoint(0, 0, $red)
+            ->setPoint(1, 1, $blue)
+            ->setPoint(2, 2, null)
+            ->setPoint(3, 3, $blue);
+        $batched = BrailleCanvas::new(8, 8)->setPoints($points, $blue);
+
+        $this->assertSame($chained->render(ColorProfile::TrueColor), $batched->render(ColorProfile::TrueColor));
+    }
+
+    public function testSetPointsUsesTheAttachedRampColorLikeTheChain(): void
+    {
+        $stops = [Color::rgb(0, 0, 0), Color::rgb(100, 0, 0)];
+        $base = BrailleCanvas::new(8, 8)->withGradient($stops)->withValue(0.5);
+
+        $chained = $base->setPoint(0, 0)->setPoint(5, 5);
+        $batched = $base->setPoints([[0, 0], [5, 5]]);
+
+        $this->assertSame($chained->render(ColorProfile::TrueColor), $batched->render(ColorProfile::TrueColor));
+        // value 0.5 on the identity scale is percent 50 of the ramp.
+        $this->assertStringContainsString("\x1b[38;2;50;0;0m", $batched->render(ColorProfile::TrueColor));
+    }
+
+    public function testSetPointsLeavesTheReceiverUntouchedAndEmptyIsIdentity(): void
+    {
+        $base = BrailleCanvas::new(8, 8)->setPoint(0, 0);
+
+        $after = $base->setPoints([[4, 4]]);
+        $this->assertNotSame($base, $after);
+        $this->assertSame(0, $base->cell(2, 1), 'the batch must not paint into the receiver');
+
+        $empty = $base->setPoints([]);
+        $this->assertSame($base->render(ColorProfile::TrueColor), $empty->render(ColorProfile::TrueColor));
+    }
+
+    public function testSetPointsAcceptsAGenerator(): void
+    {
+        $gen = (static function (): \Generator {
+            yield [0, 0];
+            yield [1, 1];
+            yield [99, 99];
+        })();
+
+        $canvas = BrailleCanvas::new(8, 8)->setPoints($gen);
+        $chained = BrailleCanvas::new(8, 8)->setPoint(0, 0)->setPoint(1, 1);
+
+        $this->assertSame($chained->render(ColorProfile::TrueColor), $canvas->render(ColorProfile::TrueColor));
+    }}

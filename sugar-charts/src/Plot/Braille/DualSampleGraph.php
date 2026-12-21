@@ -161,6 +161,8 @@ final class DualSampleGraph implements SizedItem
 
     private ?Color $underlayColor = null;
 
+    private ?\Closure $gradientFn = null;
+
     private function __construct(
         private int $width,
         private int $height,
@@ -235,17 +237,42 @@ final class DualSampleGraph implements SizedItem
      * by its vertical position. Named withGradient() rather than the plan's
      * setGradient() to keep the immutable with*() convention.
      *
+     * Attaching a stop ramp detaches a {@see withGradientFn()} callback —
+     * the two coloring laws are exclusive.
+     *
      * @param list<Color> $stops ordered low→high, at least 2
      * @throws \InvalidArgumentException on fewer than 2 stops or a non-Color stop
      */
     public function withGradient(array $stops): self
     {
-        return $this->mutate(['gradientMemo' => Gradient101::expand($stops)]);
+        return $this->mutate(['gradientMemo' => Gradient101::expand($stops), 'gradientFn' => null]);
+    }
+
+    /**
+     * Color through a consumer-resolved ramp: the callback answers each
+     * percent index 0..100 and the renderer emits exactly what it
+     * resolves. A returned Color goes through `toFg($profile)`, so an
+     * ANSI-index color survives as a palette slot — the stop path of
+     * {@see withGradient()} re-derives every ramp entry through
+     * `Color::rgb()` and loses the slot (finding sugar-charts-068: the
+     * reason candy-top's TintedGraph regex-swaps this lib's TrueColor
+     * bytes; this door is what makes that swap unnecessary). A returned
+     * string is an SGR sequence and passes through verbatim, for hosts
+     * whose theme resolves to bytes rather than Colors.
+     *
+     * Attaching a callback detaches a stop-gradient, and vice versa.
+     *
+     * @param \Closure(int $percent): (Color|string) $fn
+     * @throws \InvalidArgumentException when the callback returns neither a Color nor a string
+     */
+    public function withGradientFn(\Closure $fn): self
+    {
+        return $this->mutate(['gradientFn' => $fn, 'gradientMemo' => null]);
     }
 
     public function withoutGradient(): self
     {
-        return $this->mutate(['gradientMemo' => null]);
+        return $this->mutate(['gradientMemo' => null, 'gradientFn' => null]);
     }
 
     /**
@@ -304,8 +331,8 @@ final class DualSampleGraph implements SizedItem
         $lines = [];
         foreach ($frame['rows'] as $r => $cells) {
             $line = implode('', array_column($cells, 'glyph'));
-            if ($ansi && $this->gradientMemo !== null) {
-                $line = $this->gradientMemo[$frame['rowColors'][$r]]->toFg($profile) . $line . Ansi::reset();
+            if ($ansi && $this->hasRamp()) {
+                $line = $this->rampSgr($frame['rowColors'][$r], $profile) . $line . Ansi::reset();
             }
             $lines[] = $line;
         }
@@ -370,10 +397,19 @@ final class DualSampleGraph implements SizedItem
         return $this->samples;
     }
 
-    /** @return list<Color>|null the 101-entry ramp, or null when uncolored */
+    /**
+     * @return list<Color>|null the 101-entry stop ramp, or null when
+     *   uncolored or callback-ramped (a callback rides {@see gradientFn()})
+     */
     public function gradient(): ?array
     {
         return $this->gradientMemo;
+    }
+
+    /** The consumer-resolved ramp callback, or null when uncolored or stop-ramped. */
+    public function gradientFn(): ?\Closure
+    {
+        return $this->gradientFn;
     }
 
     public function underlayColor(): ?Color
@@ -464,7 +500,7 @@ final class DualSampleGraph implements SizedItem
                         $graphs[$key][$horizon][] = ['glyph' => ' ', 'transparent' => true, 'color' => null];
                         continue;
                     }
-                    $color = ($height === 1 && $this->gradientMemo !== null)
+                    $color = ($height === 1 && $this->hasRamp())
                         ? max(0, min(100, max($last, $dataValue)))
                         : null;
                     $graphs[$key][$horizon][] = [
@@ -517,10 +553,10 @@ final class DualSampleGraph implements SizedItem
                 $out .= $underlayGlyph;
                 continue;
             }
-            if ($ansi && $cell['color'] !== null && $this->gradientMemo !== null) {
+            if ($ansi && $cell['color'] !== null && $this->hasRamp()) {
                 // btop re-emits the color on every drawn cell; kept so the
                 // byte stream matches cell-for-cell.
-                $active = $this->gradientMemo[$cell['color']]->toFg($profile);
+                $active = $this->rampSgr($cell['color'], $profile);
                 $out .= $active;
             } elseif ($active !== '') {
                 $out .= Ansi::reset();
@@ -528,10 +564,41 @@ final class DualSampleGraph implements SizedItem
             }
             $out .= $cell['glyph'];
         }
-        if ($ansi && ($active !== '' || $this->gradientMemo !== null)) {
+        if ($ansi && ($active !== '' || $this->hasRamp())) {
             $out .= Ansi::reset();
         }
         return $out;
+    }
+
+    /** True when a coloring law is attached — a stop ramp or a callback. */
+    private function hasRamp(): bool
+    {
+        return $this->gradientMemo !== null || $this->gradientFn !== null;
+    }
+
+    /**
+     * The SGR that colors percent $percent under the attached ramp law:
+     * the stop memo expanded once in withGradient(), or the live answer of
+     * the consumer callback — a Color resolved through the active profile,
+     * an SGR string passed through untouched.
+     */
+    private function rampSgr(int $percent, ColorProfile $profile): string
+    {
+        if ($this->gradientMemo !== null) {
+            return $this->gradientMemo[$percent]->toFg($profile);
+        }
+        $resolved = ($this->gradientFn)($percent);
+        if (is_string($resolved)) {
+            return $resolved;
+        }
+        if (!$resolved instanceof Color) {
+            throw new \InvalidArgumentException(sprintf(
+                'DualSampleGraph gradient callback must return a %s or an SGR string, got %s',
+                Color::class,
+                get_debug_type($resolved),
+            ));
+        }
+        return $resolved->toFg($profile);
     }
 
     /**

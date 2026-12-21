@@ -161,6 +161,37 @@ final class BrailleCanvas implements SizedItem
     }
 
     /**
+     * Paint a batch of dots into ONE clone — the batched write door
+     * (finding sugar-charts-068: candy-sql's MultiSeriesCell
+     * hand-rasterizes because {@see setPoint()} is clone-per-dot, which
+     * is fine for one-shot charts but not for a live window redrawn
+     * every tick). Observably equal to the per-dot chain: same
+     * out-of-bounds no-op law, same color law.
+     *
+     * Each point is `[x, y]` or `[x, y, $color]` in pixel coordinates.
+     * A point without a color slot takes the shared `$color`; an absent
+     * or explicit-null color follows {@see setPoint()}'s null law — ramp
+     * color at the current value when a gradient is attached, else keep
+     * the cell's current color.
+     *
+     * @param iterable<array{0:int,1:int}|array{0:int,1:int,2:\SugarCraft\Core\Util\Color|null}> $points
+     */
+    public function setPoints(iterable $points, ?\SugarCraft\Core\Util\Color $color = null): self
+    {
+        $clone = clone $this;
+
+        foreach ($points as $point) {
+            [$x, $y] = $point;
+            if ($x < 0 || $y < 0 || $x >= $this->pixelWidth || $y >= $this->pixelHeight) {
+                continue; // Out of bounds - no-op, as in setPoint()
+            }
+            $this->paintPoint($clone, $x, $y, array_key_exists(2, $point) ? $point[2] : $color);
+        }
+
+        return $clone;
+    }
+
+    /**
      * Draw a line from (x1,y1) to (x2,y2) using Bresenham's algorithm.
      *
      * The whole line paints into ONE shallow clone (finding sugar-dashboard-
