@@ -83,6 +83,19 @@ use SugarCraft\ColorProfile\Probe\TerminfoReplayProbe;
  * memo is this library's own design, so no method-level Mirrors cite exists
  * that would be true here.
  *
+ * Fork duty (cp-S09, 2026-12-21, sugar-colorprofile-004): a `pcntl_fork()`'d
+ * child inherits a COPY of the static slot table with the parent's rows still
+ * in it - the children those rows name do NOT come along, because a proc_open
+ * handle belongs to the process that opened it. So when that child reaches
+ * stale reclamation, killing an inherited row SIGKILLs a child the PARENT is
+ * still probing, and the proc_close() that follows reaps it from under the
+ * parent: the parent's own vendor reaper then reads no exit status for a
+ * child it launched and never killed. Only the process that booked a row may
+ * signal or reap it, so every row carries the pid that booked it and a
+ * foreign-pid row is dropped silently - bookkeeping only, never a syscall.
+ * The same duty the monorepo documents for the shared terminal handle:
+ * sugar-core/src/Util/Tty/PosixBackend.php:731.
+ *
  * @see Probe for the synchronous baseline detection (chain + terminfo leg)
  */
 final class AsyncProbe
@@ -233,14 +246,44 @@ final class AsyncProbe
     private const STDOUT_CAP_BYTES = InfocmpBinary::OUTPUT_CAP_BYTES;
 
     /**
-     * In-flight children keyed by an opaque token, each with the child handle
-     * and its absolute deadline. Token (not counter) accounting is what makes
-     * every release path — normal settle, start-failure catch and stale
-     * reclaim — idempotent.
+     * In-flight children keyed by an opaque token, each with the child handle,
+     * its absolute deadline and the pid that booked it. Token (not counter)
+     * accounting is what makes every release path — normal settle,
+     * start-failure catch and stale reclaim — idempotent; the owner stamp is
+     * what keeps a forked child's copy of this table from killing or reaping
+     * the parent's children (cp-S09, see the class duty line).
      *
-     * @var array<int, array{process: Process, deadline: float}>
+     * @var array<int, array{process: Process, deadline: float, owner: int}>
      */
     private static array $inFlight = [];
+
+    /**
+     * Children the deadline ladder terminated and already released from
+     * {@see self::$inFlight}, keyed by the token they held, each with its
+     * handle and owning pid (cp-S09, sugar-colorprofile-005).
+     *
+     * WHY A LEDGER AND NOT A LATE RELEASE: the slot is the concurrency CAP,
+     * and the caller has already been answered with the chain fallback when
+     * the ladder fires — holding the row through the grace window would let
+     * four overrun/abandon cycles wedge the ceiling behind children nobody
+     * is waiting for. The release therefore stays where it was, and what the
+     * grace window must not lose is the CHILD. Its normal drain is the grace
+     * timer; this table is what keeps the reap reachable when the embedding
+     * application stops its loop inside that window, where no timer of that
+     * loop ever fires again. {@see self::reclaimStaleSlots()} drains it on
+     * the next call, so a TERM'd child on an abandoned loop dies there
+     * instead of outliving its loop as an unreaped zombie plus two fd's.
+     *
+     * Draining early (a live loop still inside its grace window, and a second
+     * probe call landing between the rungs) is not a behavior change: the
+     * verdict was already settled through the fallback, the exit handler's
+     * $laddered guard means the child's own death answers nothing, and the
+     * grace rung exists to escalate a TERM the child ignored — a SIGKILL
+     * delivered sooner kills the same child for the same reason.
+     *
+     * @var array<int, array{process: Process, owner: int}>
+     */
+    private static array $pendingReap = [];
 
     /** Monotonic token generator for the slot table. */
     private static int $nextToken = 1;
@@ -498,6 +541,7 @@ final class AsyncProbe
             self::$inFlight[$token] = [
                 'process' => $process,
                 'deadline' => \microtime(true) + self::timeoutSeconds() + self::graceSeconds(),
+                'owner' => \getmypid(),
             ];
             $process->start($loop);
         } catch (\Throwable) {
@@ -556,11 +600,23 @@ final class AsyncProbe
         // infocmp can therefore never strand the promise OR the slot.
         $graceTimer = null;
         $laddered = false;
-        $timeoutTimer = $loop->addTimer(self::timeoutSeconds(), static function () use ($process, $loop, $deferred, $release, $onLadder, $fallback, &$graceTimer, &$laddered): void {
+        $timeoutTimer = $loop->addTimer(self::timeoutSeconds(), static function () use ($process, $loop, $deferred, $release, $onLadder, $fallback, $token, &$graceTimer, &$laddered): void {
             $laddered = true;
             $process->terminate();
-            $graceTimer = $loop->addTimer(self::graceSeconds(), static function () use ($process): void {
+            // Book the reap BEFORE the release: from here on the child is
+            // reachable by this process through the ledger even though its
+            // cap slot is gone, so a loop stopped inside the grace window
+            // strands nothing (cp-S09). The rung below is the normal drain;
+            // it stands down when the sweeper already got there first.
+            self::$pendingReap[$token] = ['process' => $process, 'owner' => \getmypid()];
+            $graceTimer = $loop->addTimer(self::graceSeconds(), static function () use ($process, $token): void {
+                if (!isset(self::$pendingReap[$token])) {
+                    // A later probe call already reaped this child through
+                    // the ledger — this rung has nothing left to do.
+                    return;
+                }
                 self::killAndReap($process);
+                unset(self::$pendingReap[$token]);
             });
             $release();
             self::settleWithFallback($deferred, $onLadder, $fallback);
@@ -579,9 +635,14 @@ final class AsyncProbe
         // $stdout must be captured BY REFERENCE: the accumulator is filled by
         // the data pump after this closure is built, and a by-value copy would
         // hand the exit handler the empty string it had at registration time.
-        $process->on('exit', function (?int $exitCode, ?int $signal = null) use ($deferred, &$stdout, &$laddered, $release, $cancelLadder, $onExit, $fallback): void {
+        $process->on('exit', function (?int $exitCode, ?int $signal = null) use ($deferred, &$stdout, &$laddered, $release, $cancelLadder, $onExit, $fallback, $token): void {
             $cancelLadder();
             $release();
+            // The child is gone and vendor has taken its exit status, so the
+            // ledger has nothing left to hand the sweeper — whatever put it
+            // there (a clean exit, or a reap already performed by the grace
+            // rung or by reclaimStaleSlots()) settles the row.
+            unset(self::$pendingReap[$token]);
             // The deadline rung already settled this verdict through $onLadder;
             // a late exit must not re-run $onExit, which would memoize the
             // partial dump of a child the ladder killed (CP-13).
@@ -740,7 +801,8 @@ final class AsyncProbe
     }
 
     /**
-     * Drop the static slot table and the settled-answer memo (test seam).
+     * Drop the static slot table, the pending-reap ledger and the
+     * settled-answer memo (test seam).
      *
      * @internal Suites that plant in-flight slots clear them between cases so
      *           the concurrency cap cannot leak across tests; the CP-13 memo
@@ -750,6 +812,7 @@ final class AsyncProbe
     public static function resetForTesting(): void
     {
         self::$inFlight = [];
+        self::$pendingReap = [];
         self::$nextToken = 1;
         self::$settledMemo = [];
         self::$settledDumps = [];
@@ -802,15 +865,33 @@ final class AsyncProbe
      * caller spawned on a loop then never ran it, so no exit event could ever
      * fire and the vendor's own reaper never runs either. Reclamation makes
      * the cap self-healing.
+     *
+     * It also drains the pending-reap ledger (cp-S09): children the ladder
+     * released but whose grace timer never got to run, because the embedding
+     * loop stopped between the two rungs.
+     *
+     * Both passes are owner-gated: a row this process did not book is
+     * DROPPED, never signaled (see the class duty line). A row whose owner
+     * cannot be read is dropped by the same rule — production stamps every
+     * row at its single write site, so an unstamped row is a hand-planted
+     * one, and the honest reading of "we cannot prove this child is ours" is
+     * "do not kill it".
      */
     private static function reclaimStaleSlots(): void
     {
         $now = \microtime(true);
+        $me = \getmypid();
         foreach (self::$inFlight as $token => $slot) {
             if ($slot['deadline'] >= $now) {
                 continue;
             }
             unset(self::$inFlight[$token]);
+            if (($slot['owner'] ?? null) !== $me) {
+                // A forked child's copy of the parent's table, or a row that
+                // never named an owner: the child handle in it is not ours to
+                // signal or reap. Drop the bookkeeping and move on.
+                continue;
+            }
             // CP-14 established that terminate() alone strands a zombie plus
             // its pipe fds — the child must be REAPED, not only killed. Its
             // remedy called Process::close() straight, which type-crashes
@@ -822,6 +903,17 @@ final class AsyncProbe
             // — proc_close() blocks out the reaping of a killed child even
             // when the abandoned loop can never tick vendor's periodic check.
             self::killAndReap($slot['process']);
+        }
+
+        foreach (self::$pendingReap as $token => $pending) {
+            unset(self::$pendingReap[$token]);
+            if (($pending['owner'] ?? null) !== $me) {
+                continue;
+            }
+            // Already TERM'd by the ladder and settled with the fallback
+            // answer; this is the SIGKILL rung arriving late, on the next
+            // call, because the loop that owned the timer was abandoned.
+            self::killAndReap($pending['process']);
         }
     }
 }

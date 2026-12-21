@@ -89,6 +89,15 @@ final class AsyncProbeBoundedTest extends TestCase
         // terminate()-only reclaim leaves a zombie per abandoned child, which
         // is precisely what "kills children whose loop was abandoned" always
         // promised and did not do.
+        //
+        // cp-S09 (2026-12-21) closed the two gaps this prose used to leave
+        // open, and the behavior pins live in {@see AsyncProbeForkOwnershipTest}:
+        // a row inherited by a forked child was reclaimed (i.e. signaled and
+        // proc_close'd) although the child belonged to the PARENT, and the
+        // deadline rung released the slot BEFORE the grace timer reaped the
+        // child, so a loop stopped inside that window stranded a TERM'd child
+        // no sweeper could see. The needles below keep both slips cheap to
+        // catch even where a fork cannot be driven.
         $src = self::src();
         self::assertStringContainsString('$process->start($loop);', $src);
         self::assertStringContainsString('} catch (\Throwable) {', $src, 'fallible spawn calls must sit behind a catch');
@@ -101,6 +110,21 @@ final class AsyncProbeBoundedTest extends TestCase
             'self::killAndReap($process);',
             $src,
             'the grace rung must kill AND reap through the handler path, or the killed child is never observed',
+        );
+        self::assertStringContainsString(
+            "'owner' => \\getmypid(),",
+            $src,
+            'cp-S09: every booked row must name the pid that owns the child, or a fork cannot tell its rows from the parent\'s',
+        );
+        self::assertStringContainsString(
+            "if ((\$slot['owner'] ?? null) !== \$me) {",
+            $src,
+            'cp-S09: reclaim must DROP a foreign-pid row, never signal or proc_close it',
+        );
+        self::assertStringContainsString(
+            'self::$pendingReap[$token]',
+            $src,
+            'cp-S09: the released child must be booked in the pending-reap ledger the sweeper also drains',
         );
     }
 
@@ -228,14 +252,20 @@ final class AsyncProbeBoundedTest extends TestCase
     public function testResetSeamClearsTheStaticSlotTable(): void
     {
         $slots = new \ReflectionProperty(AsyncProbe::class, 'inFlight');
+        $pending = new \ReflectionProperty(AsyncProbe::class, 'pendingReap');
         $token = new \ReflectionProperty(AsyncProbe::class, 'nextToken');
 
-        $slots->setValue(null, [1 => ['process' => new \React\ChildProcess\Process('true'), 'deadline' => 0.0]]);
+        $slots->setValue(null, [1 => ['process' => new \React\ChildProcess\Process('true'), 'deadline' => 0.0, 'owner' => \getmypid()]]);
+        // cp-S09: the pending-reap ledger is a third static a case can leave
+        // behind; a drain that missed it would hand the next case a child it
+        // has no handle to wait for.
+        $pending->setValue(null, [1 => ['process' => new \React\ChildProcess\Process('true'), 'owner' => \getmypid()]]);
         $token->setValue(null, 42);
 
         AsyncProbe::resetForTesting();
 
         self::assertSame([], $slots->getValue());
+        self::assertSame([], $pending->getValue(), 'the pending-reap ledger must drain with the slot table');
         self::assertSame(1, $token->getValue());
     }
 
