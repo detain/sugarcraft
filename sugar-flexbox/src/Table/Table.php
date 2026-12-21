@@ -224,6 +224,46 @@ final class Table
     public function addColumn(Column $col): self { return $this->withColumn($col); }
 
     /**
+     * Bulk door: append every Column of $columns in ONE merged spread.
+     *
+     * Chained withColumn() copies the whole column list once per call —
+     * O(n²) list copies to build n columns. This door takes the set
+     * in a single spread, and the layout version still moves ONCE: every
+     * row's shape changes whether the list grew by one column or by ten.
+     *
+     * Per-item validation is not relaxed: a non-Column element refuses
+     * at the door, naming its index.
+     *
+     * The name matches sibling sugar-table's withColumns(); the verb
+     * follows this class's singular withColumn() — it APPENDS to the
+     * authored set, it does not replace it (sugar-flexbox-010).
+     *
+     * @param array<array-key, Column> $columns
+     */
+    public function withColumns(array $columns): self
+    {
+        $appended = [];
+        foreach ($columns as $i => $col) {
+            if (!$col instanceof Column) {
+                throw new \InvalidArgumentException(
+                    "Column at withColumns()[{$i}] must be a Column; " . \get_debug_type($col) . ' given.'
+                );
+            }
+            $appended[] = $col;
+        }
+
+        if ($appended === []) {
+            return $this->mutate();
+        }
+
+        // Every row gains a cell: the line memo is about the old shape.
+        return $this->mutate([
+            'columns' => [...$this->columns, ...$appended],
+            'layoutVersion' => $this->layoutVersion + 1,
+        ]);
+    }
+
+    /**
      * Returns a new Table with one more row (values are matched to
      * columns by index).
      *
@@ -246,47 +286,7 @@ final class Table
      */
     public function withRow(array $values): self
     {
-        $values = \array_values($values);
-        foreach ($values as $i => $value) {
-            if (\is_array($value)) {
-                throw new \InvalidArgumentException(
-                    "Row value for column {$i} must be a string or scalar; array given."
-                );
-            }
-            if (\is_resource($value)) {
-                $kind = \get_resource_type($value);
-                throw new \InvalidArgumentException(
-                    "Row value for column {$i} must be a string or scalar; resource ({$kind}) given."
-                );
-            }
-            if (\is_object($value) && !\method_exists($value, '__toString')) {
-                $type = \get_class($value);
-                throw new \InvalidArgumentException(
-                    "Row value for column {$i} must be a string or scalar; {$type} without __toString given."
-                );
-            }
-        }
-
-        // A value with no column to wear it is a phantom: it never renders,
-        // yet the sort/filter settle scans every cell of the row, so it can make
-        // a row match a filter the user cannot explain from the screen.
-        // Refuse the shape at the door instead of shipping the illusion.
-        $columnCount = \count($this->columns);
-        if (\count($values) > $columnCount) {
-            $valueCount = \count($values);
-            if ($columnCount === 0) {
-                throw new \InvalidArgumentException(
-                    "withRow() got {$valueCount} value(s) but the table has no columns yet — add the columns before the rows."
-                );
-            }
-            $titles = \implode(', ', \array_map(
-                static fn(Column $col): string => $col->title,
-                $this->columns
-            ));
-            throw new \InvalidArgumentException(
-                "withRow() got {$valueCount} value(s) but the table has {$columnCount} column(s) ({$titles}): surplus cells never render yet still feed sorting and filtering — trim the row or add the columns first."
-            );
-        }
+        $row = $this->coercedRow($values, 'withRow()');
 
         // The fold cache is index-addressed over allRows and allRows is
         // append-only: an existing index can never change meaning, so an
@@ -295,7 +295,7 @@ final class Table
         // settle of a streaming feed). The dependency is still stated: a
         // future row REWRITE must drop the cache at this door.
         return $this->mutate([
-            'allRows' => [...$this->allRows, \array_map(\strval(...), $values)],
+            'allRows' => [...$this->allRows, $row],
             'viewDirty' => true,
         ]);
     }
@@ -306,6 +306,52 @@ final class Table
      *             REMOVED-IN: 2.0.0
      */
     public function addRow(array $values): self { return $this->withRow($values); }
+
+    /**
+     * Bulk door: append every row of $rows in ONE merged spread.
+     *
+     * Loading a 1k-row dataset through chained withRow() copies the whole
+     * row list once per call (O(n²) spreads); this door takes the set
+     * in a single spread and rides the same fold-cache-preserving append
+     * path as the singular door: allRows stays append-only, so the UTF-8
+     * fold and the carried permutation survive, and the derived view
+     * settles ONCE on first read instead of once per appended row
+     * (sugar-flexbox-010, on the caches sugar-flexbox-003/STEP-02 built).
+     *
+     * Per-item validation is not relaxed: every element must be an array
+     * of values, and every value rides the singular door's checks —
+     * arrays, resources and objects without __toString refuse at the
+     * door, naming the row and column that carried the bad element.
+     *
+     * The name matches sibling sugar-table's withRows(); the verb follows
+     * this class's singular withRow() — it APPENDS, it does not replace
+     * the stored rows. A replacement would be a row REWRITE and must drop
+     * the fold cache at its own door; see foldedRow().
+     *
+     * @param array<array-key, array<array-key, string|int|float|bool|null|object>> $rows
+     */
+    public function withRows(array $rows): self
+    {
+        $appended = [];
+        foreach ($rows as $i => $row) {
+            if (!\is_array($row)) {
+                throw new \InvalidArgumentException(
+                    "Row at withRows()[{$i}] must be an array of values; " . \get_debug_type($row) . ' given.'
+                );
+            }
+            $at = "withRows()[{$i}]";
+            $appended[] = $this->coercedRow($row, $at, "{$at}: ");
+        }
+
+        if ($appended === []) {
+            return $this->mutate();
+        }
+
+        return $this->mutate([
+            'allRows' => [...$this->allRows, ...$appended],
+            'viewDirty' => true,
+        ]);
+    }
 
     /**
      * Sort rows by column index.
@@ -1347,6 +1393,65 @@ final class Table
             }
         }
         return 0;
+    }
+
+    /**
+     * Validate one authored row and return its string cells, or throw
+     * naming the offending column. The law itself is documented on
+     * withRow(); $door names the calling door in the surplus-value
+     * sentence, and $at prefixes the per-value sentences when the caller
+     * is the bulk door ("withRows()[3]: ") so a refused element says
+     * which row carried it. The singular door passes no prefix and keeps
+     * its byte-identical sentences.
+     *
+     * @param array<array-key, string|int|float|bool|null|object> $values
+     * @return list<string>
+     */
+    private function coercedRow(array $values, string $door, string $at = ''): array
+    {
+        $values = \array_values($values);
+        foreach ($values as $i => $value) {
+            if (\is_array($value)) {
+                throw new \InvalidArgumentException(
+                    "{$at}Row value for column {$i} must be a string or scalar; array given."
+                );
+            }
+            if (\is_resource($value)) {
+                $kind = \get_resource_type($value);
+                throw new \InvalidArgumentException(
+                    "{$at}Row value for column {$i} must be a string or scalar; resource ({$kind}) given."
+                );
+            }
+            if (\is_object($value) && !\method_exists($value, '__toString')) {
+                $type = \get_class($value);
+                throw new \InvalidArgumentException(
+                    "{$at}Row value for column {$i} must be a string or scalar; {$type} without __toString given."
+                );
+            }
+        }
+
+        // A value with no column to wear it is a phantom: it never renders,
+        // yet the sort/filter settle scans every cell of the row, so it can make
+        // a row match a filter the user cannot explain from the screen.
+        // Refuse the shape at the door instead of shipping the illusion.
+        $columnCount = \count($this->columns);
+        if (\count($values) > $columnCount) {
+            $valueCount = \count($values);
+            if ($columnCount === 0) {
+                throw new \InvalidArgumentException(
+                    "{$door} got {$valueCount} value(s) but the table has no columns yet — add the columns before the rows."
+                );
+            }
+            $titles = \implode(', ', \array_map(
+                static fn(Column $col): string => $col->title,
+                $this->columns
+            ));
+            throw new \InvalidArgumentException(
+                "{$door} got {$valueCount} value(s) but the table has {$columnCount} column(s) ({$titles}): surplus cells never render yet still feed sorting and filtering — trim the row or add the columns first."
+            );
+        }
+
+        return \array_map(\strval(...), $values);
     }
 
     /**

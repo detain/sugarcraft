@@ -2046,4 +2046,137 @@ final class TableTest extends TestCase
         $this->assertSame([], Table::new()->withMaxWidth(5)->buildLines());
         $this->assertSame(0, Table::new()->withMaxWidth(5)->computeTotalWidth());
     }
+
+    // ---- bulk doors (sugar-flexbox-STEP-07 / sugar-flexbox-010) ----------
+
+    public function testWithColumnsAppendsTheWholeSetInOneDoor(): void
+    {
+        $chained = Table::new()
+            ->withColumn(Column::new('Name', 10))
+            ->withColumn(Column::new('Age', 5))
+            ->withColumn(Column::new('City', 8))
+            ->withRow(['Alice', '30', 'NYC'])
+            ->withRow(['Bob', '25', 'LA']);
+        $bulk = Table::new()
+            ->withColumns([
+                Column::new('Name', 10),
+                Column::new('Age', 5),
+                Column::new('City', 8),
+            ])
+            ->withRow(['Alice', '30', 'NYC'])
+            ->withRow(['Bob', '25', 'LA']);
+
+        $this->assertSame(3, $bulk->colCount());
+        $this->assertSame(
+            $chained->render(),
+            $bulk->render(),
+            'the bulk door must paint exactly what the chained door paints'
+        );
+    }
+
+    public function testWithRowsAppendsTheWholeSetByteIdentically(): void
+    {
+        $rows = [];
+        for ($i = 0; $i < 50; $i++) {
+            $rows[] = ['row' . $i, (string) (($i * 7) % 100)];
+        }
+        $chained = Table::new()->withColumns([Column::new('Name', 10), Column::new('N', 6)]);
+        foreach ($rows as $row) {
+            $chained = $chained->withRow($row);
+        }
+        $bulk = Table::new()
+            ->withColumns([Column::new('Name', 10), Column::new('N', 6)])
+            ->withRows($rows);
+
+        $this->assertSame(50, $bulk->rowCount());
+        $this->assertSame($chained->render(), $bulk->render());
+        // The warm carry extends over the whole bulk append, so a sorted
+        // settle of a once-fed table matches the per-row feed's settled
+        // order — the history-independence law, bulk leg.
+        $this->assertSame(
+            $chained->withSort(1, false)->render(),
+            $bulk->withSort(1, false)->render(),
+            'one settle over 50 appended rows must sort like 50 settles of one'
+        );
+    }
+
+    public function testBulkDoorsOnEmptyListsAreNoOps(): void
+    {
+        $t = Table::new()->withColumn(Column::new('A', 4))->withRow(['x']);
+        $this->assertSame(1, $t->withRows([])->rowCount());
+        $this->assertSame(1, $t->withColumns([])->colCount());
+        $this->assertSame($t->render(), $t->withRows([])->withColumns([])->render());
+    }
+
+    public function testWithRowsRefusesANonArrayElementNamingItsIndex(): void
+    {
+        $t = Table::new()->withColumn(Column::new('A', 4));
+        $this->expectException(\InvalidArgumentException::class);
+        $this->expectExceptionMessage('Row at withRows()[1] must be an array of values; string given');
+        $t->withRows([['ok'], 'nope']);
+    }
+
+    public function testWithRowsKeepsTheSingularDoorPerValueRefusals(): void
+    {
+        // FBX-S05's resource door rides the bulk path, and the refusal
+        // names the row that carried the bad element.
+        $t = Table::new()->withColumn(Column::new('A', 4));
+        $fh = fopen('php://memory', 'r');
+        try {
+            $t->withRows([['ok'], [$fh]]);
+            $this->fail('withRows() must refuse a resource at the door');
+        } catch (\InvalidArgumentException $e) {
+            $this->assertStringContainsString(
+                'column 0 must be a string or scalar; resource',
+                $e->getMessage()
+            );
+            $this->assertStringContainsString('withRows()[1]', $e->getMessage());
+        } finally {
+            fclose($fh);
+        }
+
+        $this->expectException(\InvalidArgumentException::class);
+        $this->expectExceptionMessage('withRows()[0]: Row value for column 0 must be a string or scalar; array given');
+        $t->withRows([[['nested']]]);
+    }
+
+    public function testWithRowsRefusesSurplusValuesNamingTheRow(): void
+    {
+        $t = Table::new()
+            ->withColumn(Column::new('A', 4))
+            ->withColumn(Column::new('B', 4));
+        $this->expectException(\InvalidArgumentException::class);
+        $this->expectExceptionMessage('withRows()[2] got 3 value(s) but the table has 2 column(s) (A, B)');
+        $t->withRows([['a', 'b'], ['c', 'd'], ['e', 'f', 'ghost']]);
+    }
+
+    public function testWithColumnsRefusesANonColumnElementNamingItsIndex(): void
+    {
+        $t = Table::new()->withColumn(Column::new('A', 4));
+        $this->expectException(\InvalidArgumentException::class);
+        $this->expectExceptionMessage('Column at withColumns()[1] must be a Column; string given');
+        $t->withColumns([Column::new('B', 4), 'not-a-column']);
+    }
+
+    public function testBulkRowBuildIsNotAChainOfSpreads(): void
+    {
+        // sugar-flexbox-010 perf leg, pinned loose as the seat asks: 10k
+        // rows land in ONE spread and settle once. The chained path
+        // copies the growing list per call (O(n²)); the bulk door
+        // measures single-digit ms here, so 1,000 ms is headroom by
+        // orders — this guards the shape, it is not a benchmark.
+        $rows = [];
+        for ($i = 0; $i < 10000; $i++) {
+            $rows[] = ['row' . $i, (string) (($i * 7) % 100000)];
+        }
+        $start = \hrtime(true);
+        $t = Table::new()
+            ->withColumns([Column::new('Name', 12), Column::new('N', 12)])
+            ->withRows($rows)
+            ->withSort(1, true);
+        $t->rowCount(); // one cold settle decorates the whole set
+        $ms = (int) ((\hrtime(true) - $start) / 1_000_000);
+        $this->assertSame(10000, $t->rowCount());
+        $this->assertLessThan(1000, $ms, "bulk 10k build+settle took {$ms} ms; the per-append spread is back");
+    }
 }

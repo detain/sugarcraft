@@ -511,8 +511,10 @@ $vp = Viewport::fromContent($document, width: 80, height: 20)
 <tr><td><code>static new(): self</code></td><td></td></tr>
 <tr><td><code>withColumn(Column $col): self</code></td><td>Returns a new Table with $col appended; receiver unchanged.</td></tr>
 <tr><td><code>addColumn(Column $col): self</code></td><td></td></tr>
+<tr><td><code>withColumns(array $columns): self</code></td><td>Bulk door: append every Column of $columns in ONE merged spread.</td></tr>
 <tr><td><code>withRow(array $values): self</code></td><td>Returns a new Table with one more row (values are matched to columns by index).</td></tr>
 <tr><td><code>addRow(array $values): self</code></td><td></td></tr>
+<tr><td><code>withRows(array $rows): self</code></td><td>Bulk door: append every row of $rows in ONE merged spread.</td></tr>
 <tr><td><code>withSort(int $colIndex, bool $ascending = true): self</code></td><td>Sort rows by column index.</td></tr>
 <tr><td><code>sortBy(int $colIndex, bool $ascending = true): self</code></td><td></td></tr>
 <tr><td><code>sortByNext(int $colIndex): self</code></td><td>Toggle sort direction on column, or start ascending if different column.</td></tr>

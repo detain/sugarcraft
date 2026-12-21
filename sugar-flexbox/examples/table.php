@@ -14,15 +14,19 @@ use SugarCraft\Flexbox\Flex\Align;
 use SugarCraft\Flexbox\Table\{Column, Table};
 
 $t = (new Table())
-    ->withColumn(Column::new('Name',    15))
-    ->withColumn(Column::new('Age',      5)->withAlign(Align::End))
-    ->withColumn(Column::new('City',    15))
-    ->withColumn(Column::new('Score',    6)->withAlign(Align::End))
-    ->withRow(['Alice',   30, 'New York',     95.5])
-    ->withRow(['Bob',     25, 'Los Angeles',  82.3])
-    ->withRow(['Carol',   35, 'Chicago',      91.0])
-    ->withRow(['Dave',    28, 'Houston',      77.8])
-    ->withRow(['Eve',     22, 'Phoenix',      88.2])
+    ->withColumns([
+        Column::new('Name',    15),
+        Column::new('Age',      5)->withAlign(Align::End),
+        Column::new('City',    15),
+        Column::new('Score',    6)->withAlign(Align::End),
+    ])
+    ->withRows([
+        ['Alice',   30, 'New York',     95.5],
+        ['Bob',     25, 'Los Angeles',  82.3],
+        ['Carol',   35, 'Chicago',      91.0],
+        ['Dave',    28, 'Houston',      77.8],
+        ['Eve',     22, 'Phoenix',      88.2],
+    ])
     ->withHeaderStyle('1;37');  // bold white
 
 echo "=== Table (sorted by Name, no filter) ===\n";

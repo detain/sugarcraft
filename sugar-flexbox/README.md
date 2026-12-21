@@ -287,18 +287,26 @@ echo $boxes->render(20, 1);
 
 Table and Column are immutable: every builder returns a NEW instance, so the
 result must be assigned (or chained) — calling a method for effect discards it.
+Builders come in two shapes: `withColumn()`/`withRow()` append one item, and
+`withColumns()`/`withRows()` take the whole set in ONE spread — prefer the
+bulk doors when the data is known up front (each chained singular append
+copies the growing list once per call).
 
 ```php
 use SugarCraft\Flexbox\Flex\Align;
 use SugarCraft\Flexbox\Table\{Table, Column};
 
 $table = Table::new()
-    ->withColumn(Column::new('Name', 20))
-    ->withColumn(Column::new('Age', 5)->withAlign(Align::End))
-    ->withColumn(Column::new('City', 15))
-    ->withRow(['Alice', '30', 'NYC'])
-    ->withRow(['Bob', '25', 'LA'])
-    ->withRow(['Carol', '35', 'Chicago']);
+    ->withColumns([
+        Column::new('Name', 20),
+        Column::new('Age', 5)->withAlign(Align::End),
+        Column::new('City', 15),
+    ])
+    ->withRows([
+        ['Alice', '30', 'NYC'],
+        ['Bob', '25', 'LA'],
+        ['Carol', '35', 'Chicago'],
+    ]);
 
 $sorted = $table->withSort(0);     // sort by Name column → new Table
 $filtered = $sorted->withFilter('ca'); // case-folded substring in ANY cell → keeps the Carol row (its "Chicago" city matches too)
