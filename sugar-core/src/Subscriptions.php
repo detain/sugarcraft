@@ -30,9 +30,10 @@ namespace SugarCraft\Core;
  * producer-side on `Cmd`: `Cmd::every` producers receive a
  * `DateTimeImmutable`, `Cmd::tick` producers receive nothing
  * ({@see TickRequest}). Rows handed to the constructor by hand skip the
- * withers entirely — a missing or misnamed params key (`seconds` /
- * `interval` / `signo`) is reported at arm time by the Program's
- * subscription pump, not at construction.
+ * withers entirely — the Program's subscription pump validates params
+ * at arm time, not at construction: a missing or misnamed `seconds`
+ * (Tick) or `signo` (Signal) throws, while a missing `interval` falls
+ * back to the per-type default (0.1s for Key, 1.0s for Custom).
  */
 final class Subscriptions
 {

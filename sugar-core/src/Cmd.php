@@ -47,9 +47,12 @@ final class Cmd
     /**
      * Combine several Cmds into one. The runtime explodes the batch into
      * independent dispatches: every member is queued up front and runs
-     * synchronously, in the order given, one per loop tick — no parallel
-     * execution. No member waits for another's follow-up work either;
-     * when ordering matters use {@see sequence()} instead.
+     * synchronously, in the order given, back-to-back on the next tick —
+     * no parallel execution. Ordering is already guaranteed (the
+     * future-tick queue is FIFO); what {@see sequence()} adds is a yield
+     * between steps — it spreads one member per loop tick so each Cmd's
+     * Msg reaches `update()` before the next Cmd starts, where a batch
+     * fires all members inside the same tick.
      * `null` entries are silently dropped so callers can write
      * `Cmd::batch($maybeCmd, $other)`.
      *

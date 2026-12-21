@@ -580,7 +580,7 @@ echo var_export($cmd !== null, true), "\n";</code></pre>
 <tr><td><code>static quit(): \Closure</code></td><td>Quit the program when executed.</td></tr>
 <tr><td><code>static suspend(): \Closure</code></td><td>Suspend the program (Ctrl-Z / SIGTSTP semantics). Tears down the terminal, re-raises SIGTSTP on the process group, and on SIGCONT restores the terminal and dispatches a <code>ResumeMsg</code>. Mirrors charmbracelet/bubbletea.Suspend.</td></tr>
 <tr><td><code>static interrupt(): \Closure</code></td><td>Quit cleanly with SIGINT-style &quot;interrupt&quot; semantics — same teardown path as Ctrl-C but distinguishable from a graceful <code>quit()</code> for downstream tooling. Mirrors <code>tea.Interrupt</code>.</td></tr>
-<tr><td><code>static batch(?\Closure ...$cmds): \Closure</code></td><td>Combine several Cmds into one. The runtime explodes the batch into independent dispatches: every member is queued up front and runs synchronously, in the order given, one per loop tick — no parallel execution. No member waits for another&#039;s follow-up work either; when ordering matters use sequence() instead. <code>null</code> entries are silently dropped so callers can write <code>Cmd::batch($maybeCmd, $other)</code>.</td></tr>
+<tr><td><code>static batch(?\Closure ...$cmds): \Closure</code></td><td>Combine several Cmds into one. The runtime explodes the batch into independent dispatches: every member is queued up front and runs synchronously, in the order given, back-to-back on the next tick — no parallel execution. Ordering is already guaranteed (the future-tick queue is FIFO); what sequence() adds is a yield between steps — it spreads one member per loop tick so each Cmd&#039;s Msg reaches <code>update()</code> before the next Cmd starts, where a batch fires all members inside the same tick. <code>null</code> entries are silently dropped so callers can write <code>Cmd::batch($maybeCmd, $other)</code>.</td></tr>
 <tr><td><code>static sequence(?\Closure ...$cmds): \Closure</code></td><td>Run Cmds strictly in order, one per loop tick: each returned Msg is dispatched (and processed by the model&#039;s <code>update()</code>) before the next Cmd starts, but the sequence does NOT complete inside this call — later steps land on later ticks. The ordering promise is SYNC-ONLY: a Cmd that resolves asynchronously (promise()) hands back an AsyncCmd sentinel, and the sequence holds for the sentinel&#039;s dispatch — which only arms the promise — not for the Msg it eventually resolves to. Use this when ordering matters — a <code>setForegroundColor()</code> should land before the colour-dependent render that follows it.</td></tr>
 <tr><td><code>static every(float $seconds, \Closure $produce): \Closure</code></td><td>Wall-clock-aligned periodic tick — shared per interval. Every <code>every($d, ...)</code> consumer with the same period rides ONE periodic timer chain aligned to wall-clock multiples of <code>$d</code> seconds, fanned out to each registered producer; re-registering the same produce closure keeps its existing seat (no stacking). A producer that returns <code>null</code> steps down — its deliveries stop and the timer tears itself down when the last consumer leaves. This synchronised cadence is the shipped contract.</td></tr>
 <tr><td><code>static send(Msg $msg): \Closure</code></td><td>Wrap a raw Msg in a Cmd so it can be returned from update() chains that need to inject a synchronous follow-up event.</td></tr>
@@ -962,7 +962,7 @@ echo var_export($cmd !== null, true), "\n";</code></pre>
 </tbody>
 </table>
 <h4 id="api-sugarcraft-core-sequencemsg"><code>SequenceMsg</code> <small>final class</small></h4>
-<p>Internal sentinel produced by Cmd::sequence(). The Program unpacks the inner Cmds and runs them strictly in order, one Cmd per loop tick — each Cmd&#039;s Msg is dispatched (and processed by <code>update()</code>) before the next Cmd starts, and the sequence never completes inside a single dispatch. Contrast with BatchMsg which runs Cmds concurrently.</p>
+<p>Internal sentinel produced by Cmd::sequence(). The Program unpacks the inner Cmds and runs them strictly in order, one Cmd per loop tick — each Cmd&#039;s Msg is dispatched (and processed by <code>update()</code>) before the next Cmd starts, and the sequence never completes inside a single dispatch. Contrast with BatchMsg, which is also ordered and not concurrent, but fires every member back-to-back on a single next tick instead of yielding between steps.</p>
 <table class="api-table">
 <thead><tr><th>Method</th><th>Summary</th></tr></thead>
 <tbody>
@@ -2463,7 +2463,7 @@ echo var_export($cmd !== null, true), "\n";</code></pre>
         <tr><td><code>set-window-title</code></td><td><code>Cmd::setWindowTitle()</code>, which sets the title with OSC 0 and 2.</td></tr>
         <tr><td><code>suspend</code></td><td><code>Cmd::suspend()</code>, and the <code>ResumeMsg</code> that follows SIGCONT.</td></tr>
         <tr><td><code>send-msg</code></td><td>A custom Msg dispatched with <code>Cmd::send()</code>.</td></tr>
-        <tr><td><code>sequence</code></td><td><code>Cmd::sequence()</code> runs commands in order; <code>Cmd::batch()</code> fires them together.</td></tr>
+        <tr><td><code>sequence</code></td><td><code>Cmd::sequence()</code> runs commands in order, one per tick; <code>Cmd::batch()</code> is also ordered but fires every member back-to-back on the next tick.</td></tr>
       </tbody>
     </table>
 
@@ -2508,7 +2508,7 @@ echo var_export($cmd !== null, true), "\n";</code></pre>
         <tr><td><code>tea.Msg</code>, <code>tea.Cmd</code></td><td><code>Msg</code>, <code>Cmd</code></td><td>A Cmd is a <code>\Closure</code> that returns <code>?Msg</code>.</td></tr>
         <tr><td><code>tea.Program</code></td><td><code>Program</code></td><td><code>run()</code> returns the final Model. Mirrors <code>Program.Wait</code> as <code>Program::wait()</code>.</td></tr>
         <tr><td><code>tea.View</code></td><td><code>View</code></td><td>Mirrors bubbletea.View.</td></tr>
-        <tr><td><code>tea.Batch</code></td><td><code>Cmd::batch()</code></td><td>Runs its commands together.</td></tr>
+        <tr><td><code>tea.Batch</code></td><td><code>Cmd::batch()</code></td><td>Runs its commands in order, back-to-back on the next tick.</td></tr>
         <tr><td><code>tea.Sequence</code></td><td><code>Cmd::sequence()</code></td><td>Mirrors bubbletea.Sequence.</td></tr>
         <tr><td><code>tea.Every</code></td><td><code>Cmd::every()</code></td><td>Mirrors bubbletea.Every.</td></tr>
         <tr><td><code>tea.Tick</code></td><td><code>Cmd::tick()</code>, <code>Cmd::cancellableTick()</code></td><td>The cancellable form returns a <code>TickHandle</code>.</td></tr>

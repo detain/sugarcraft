@@ -421,7 +421,7 @@ echo var_export($cmd !== null, true), "\n";</code></pre>
         <tr><td><code>set-window-title</code></td><td><code>Cmd::setWindowTitle()</code>, which sets the title with OSC 0 and 2.</td></tr>
         <tr><td><code>suspend</code></td><td><code>Cmd::suspend()</code>, and the <code>ResumeMsg</code> that follows SIGCONT.</td></tr>
         <tr><td><code>send-msg</code></td><td>A custom Msg dispatched with <code>Cmd::send()</code>.</td></tr>
-        <tr><td><code>sequence</code></td><td><code>Cmd::sequence()</code> runs commands in order; <code>Cmd::batch()</code> fires them together.</td></tr>
+        <tr><td><code>sequence</code></td><td><code>Cmd::sequence()</code> runs commands in order, one per tick; <code>Cmd::batch()</code> is also ordered but fires every member back-to-back on the next tick.</td></tr>
       </tbody>
     </table>
 
@@ -466,7 +466,7 @@ echo var_export($cmd !== null, true), "\n";</code></pre>
         <tr><td><code>tea.Msg</code>, <code>tea.Cmd</code></td><td><code>Msg</code>, <code>Cmd</code></td><td>A Cmd is a <code>\Closure</code> that returns <code>?Msg</code>.</td></tr>
         <tr><td><code>tea.Program</code></td><td><code>Program</code></td><td><code>run()</code> returns the final Model. Mirrors <code>Program.Wait</code> as <code>Program::wait()</code>.</td></tr>
         <tr><td><code>tea.View</code></td><td><code>View</code></td><td>Mirrors bubbletea.View.</td></tr>
-        <tr><td><code>tea.Batch</code></td><td><code>Cmd::batch()</code></td><td>Runs its commands together.</td></tr>
+        <tr><td><code>tea.Batch</code></td><td><code>Cmd::batch()</code></td><td>Runs its commands in order, back-to-back on the next tick.</td></tr>
         <tr><td><code>tea.Sequence</code></td><td><code>Cmd::sequence()</code></td><td>Mirrors bubbletea.Sequence.</td></tr>
         <tr><td><code>tea.Every</code></td><td><code>Cmd::every()</code></td><td>Mirrors bubbletea.Every.</td></tr>
         <tr><td><code>tea.Tick</code></td><td><code>Cmd::tick()</code>, <code>Cmd::cancellableTick()</code></td><td>The cancellable form returns a <code>TickHandle</code>.</td></tr>
