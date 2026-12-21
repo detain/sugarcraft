@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 /**
  * LPT (longest-processing-time) shard-manifest generator for scripts/parallel-tests.sh.
+ * Internal to scripts/parallel-tests.sh — not an entrypoint.
  *
  * Usage:
  *   php scripts/parallel-tests-make-shards.php <junit.xml|durations.tsv> <K> <outDir> [<lib>]

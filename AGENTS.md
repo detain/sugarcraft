@@ -15,6 +15,31 @@ PHP monorepo of 48 TUI libraries and 22 terminal apps. SugarCraft is a set of PH
 - `prompt_kit/` — harness-portable orchestration working set: `prompt_kit/CONTEXT.md` (accumulated project context), `prompt_kit/briefs/` (per-step agent briefs), `prompt_kit/findings/` (review reports), `prompt_kit/tools/` (`cmp.py`, `scan.php`, `tokencensus.php`, `treewide-roster.php`) — cite these paths, never a `/tmp` scratchpad
 - `CONTRIBUTING.md`, `CODE_OF_CONDUCT.md`, `SECURITY.md`, `codecov.yml`, `.php-cs-fixer.dist.php`
 
+## CI-seat tooling (`tools/` + `scripts/`)
+
+The repo-root guards below carry live CI seats but were named nowhere in this playbook. Every line cross-checks against the workflows: the seat is either a `run:` step or a `tools/tests/` guard that executes the tool, and the `tools/tests/` suite itself is the `tools-guards` job of `ci.yml`. Run that suite **from the repo root**, with the explicit bootstrap arg — it is a CWD-relative path and a run from inside `tools/` dies on it (`Cannot open bootstrap script`; CI's own step spells the same suite `phpunit --no-configuration --colors=never tools/tests/` under a pinned PHPUnit 10 PHAR, where each guard file requires `_bootstrap.php` itself):
+
+```sh
+phpunit --no-configuration --bootstrap tools/tests/_bootstrap.php tools/tests/
+```
+
+- `tools/check-root-rows.php` — pins the root-doc lib rows (README table, `docs/MATCHUPS.md`, the two catalogue pages) against the tracked seed corpus `prompt_kit/root-rows-seed.json`; seat: `ci.yml` `docs-generated` job.
+- `tools/check-plugin-deps.php` — the plugin libs must never reach into the `candy-code` host, by manifest or by symbol; seat: `ci.yml` `tools-guards` job.
+- `tools/check-one-type-per-file.php` — every PSR-4 file declares only the type its path names (Composer's autoloader cannot find anything else); seat: `ci.yml` `path-repo-check` job.
+- `tools/check-cross-file-test-types.php` — no test file uses a type declared inside another test file (serial phpunit works by luck, a ParaTest worker fails "class not found"); seat: `ci.yml` `path-repo-check` job.
+- `tools/check-lib-licenses.php` — every split package carries the root `LICENSE` verbatim; seat: `ci.yml` `path-repo-check` job.
+- `tools/gen-doc-pages.php` — renders the allow-listed `docs/*.md` sources into the chrome-bearing site pages; seat: `ci.yml` `narrative-docs` job, `--check` arm.
+- `tools/check-published-channel.php` — probes that the published channel (split repos, Packagist, the docs site) echoes repo bytes; seat: `sync-sugarcraft.yml` `channel-freshness` job, `--advisory` until owner gate OG-1 clears.
+- `tools/depth-score.php` — generator of `docs/plans/DEPTH-SCORES.md` (row in Source-of-truth above); seat: `tools/tests/DepthScoreDriftTest.php`, which regenerates from the commit named in that file's header, not from the checkout.
+- `tools/prune-low-rated-ansi.php` — retires ANSI art human review scored 0–1 across all three places a piece lives (`ansi/ansi.json`, the `.ansi` file, the README row); seat: `tools/tests/PruneLowRatedAnsiTest.php`.
+- `tools/ansi-view.php` — interactive TUI viewer/tagger over the `ansi/ansi.json` corpus, the human-side companion to `gen-ansi-readme.php` (it WRITES the ratings the prune tool consumes); seat: `tools/tests/AnsiViewTest.php`.
+- `tools/check-rename-residue.php` — hunts old-slug vocabulary an executed `tools/rename-lib.php` pass left in prose, changelogs and examples; seat: `tools/tests/CheckRenameResidueTest.php`.
+- `scripts/test-merge-clover.php` — seconds-fast self-check of `scripts/merge-clover.php` (a plain script, not a PHPUnit test); seat: `ci.yml` `coverage` job, run before the real merge of the sharded clovers.
+
+**`SUGARCRAFT_*_ROOT` overrides.** Five names redirect the root a tooling script resolves under: `SUGARCRAFT_CHECK_PATH_REPOS_ROOT` (`tools/check-path-repos.php`), `SUGARCRAFT_GEN_DOCS_ROOT` (`tools/gen-docs.php`, `tools/gen-ansi-readme.php`), `SUGARCRAFT_ANSI_ROOT` (`tools/ansi-view.php`, `tools/prune-low-rated-ansi.php`, `tools/gen-ansi-readme.php`), `SUGARCRAFT_RENAME_ROOT` (`tools/rename-lib.php`, `tools/check-rename-residue.php`) and `SUGARCRAFT_REFRESH_ROOT` (`scripts/refresh-deps.php`). `tools/tests/ToolsEnvRosterTest.php` polices the four `tools/` names in both directions — every variable a `tools/` script reads is named in its `--help`, and every `--help` name is read — and `scripts/` sits outside its population. The sanctioned scratch-tree idiom: point `SUGARCRAFT_GEN_DOCS_ROOT` at a copy, regenerate there, copy back only your slug's page.
+
+**Internal helpers.** `scripts/parallel-tests-make-shards.php`, `scripts/paratest-lpt-config.php` and `scripts/paratest-worker-prelude.php` are internal to `scripts/parallel-tests.sh` / `scripts/paratest.sh` respectively — not entrypoints; each says so in its own header.
+
 ## Naming
 
 `Candy-` runnable apps / CLI tools / games, `Sugar-` libraries (components, data, engines, primitives); the `Honey-` math/physics family was retired with the 2026-10 rename. Slug → kebab dir → composer pkg → namespace: `SugarMarkdown` → `sugar-markdown/` → `sugarcraft/sugar-markdown` → `SugarCraft\Markdown\` — the namespace is the descriptive suffix, so `sugar-core` → `SugarCraft\Core\` follows the rule like every other package. Foundation `sugar-forms` is the form-primitives base that `sugar-widgets` + `candy-scriptui` depend on.

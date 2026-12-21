@@ -6,6 +6,7 @@ declare(strict_types=1);
  * Write a phpunit config whose single <testsuite> lists every test file of a
  * lib longest-first, so ParaTest's one-file-at-a-time queue becomes
  * longest-processing-time (LPT) scheduling.
+ * Internal to scripts/paratest.sh — not an entrypoint.
  *
  * usage: php scripts/paratest-lpt-config.php <lib-dir> <durations|none> <out.xml> [--bootstrap=<abs path>]
  *

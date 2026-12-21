@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 /*
  * ParaTest 7.4.x worker loop with a private command channel.
+ * Internal to scripts/paratest.sh — not an entrypoint.
  *
  * Loaded into every worker by scripts/paratest.sh with
  *   --passthru-php="'-d' 'auto_prepend_file=<abs>/scripts/paratest-worker-prelude.php'"
