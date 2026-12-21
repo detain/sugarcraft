@@ -97,6 +97,11 @@ final class EditMatcher
             return null;
         }
 
+        // sugar-diff-011: the state the offsets are computed against is bound
+        // to the match, so applyTo() enforces the domain instead of trusting
+        // the caller to have stripped the same way match() did.
+        $bomPresent = IndentShift::hasBom($content);
+
         // Dated 2026-12-13: the BOM is stripped on both sides so matching is
         // always computed against the BODY — a model that echoes the U+FEFF
         // it saw on line 1 of a Read still matches, and a fuzzy stage's
@@ -129,7 +134,7 @@ final class EditMatcher
                 // endings. The fuzzy stages learn this from the matched
                 // block inside adapt(); a one-line old_string never shows
                 // them a `\r\n`, so the file itself is asked.
-                return new EditMatch(self::STAGE_EXACT, $old, IndentShift::inheritEndings($content, $new), $count);
+                return new EditMatch(self::STAGE_EXACT, $old, IndentShift::inheritEndings($content, $new), $count, bomPresent: $bomPresent);
             }
 
             $found = self::distinct($stage->find($content, $old, $new));
@@ -145,7 +150,7 @@ final class EditMatcher
             $candidate = $found[0];
             $matched = $candidate->matchedIn($content);
             if ($stage->name() !== self::STAGE_UNIFORM_INDENT && self::isDisproportionateMatch($old, $matched)) {
-                return self::disproportionate($stage->name(), $content, $old, $matched, $candidate, $new);
+                return self::disproportionate($stage->name(), $content, $old, $matched, $candidate, $new, $bomPresent);
             }
 
             return new EditMatch(
@@ -155,6 +160,7 @@ final class EditMatcher
                 1,
                 $stage->name() . ' match: ' . ($candidate->detail ?? 'old_string matched only after normalisation'),
                 $candidate->offset,
+                bomPresent: $bomPresent,
             );
         }
 
@@ -192,6 +198,7 @@ final class EditMatcher
                     self::listLines($lines, $total),
                 ),
                 $lines,
+                bomPresent: $bomPresent,
             );
         }
 
@@ -229,6 +236,7 @@ final class EditMatcher
         string $matched,
         MatchCandidate $candidate,
         string $new,
+        bool $bomPresent,
     ): EditMatch {
         $first = self::lineAt($content, $candidate->offset);
         $last = $first + substr_count(rtrim($matched, "\n"), "\n");
@@ -253,6 +261,7 @@ final class EditMatcher
                 strlen((string) preg_replace('/\s+/', '', $old)),
             ),
             [$first],
+            bomPresent: $bomPresent,
         );
     }
 

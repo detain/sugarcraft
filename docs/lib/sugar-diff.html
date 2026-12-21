@@ -412,10 +412,10 @@ foreach (SideBySideFormat::rows($diff) as $row) {
 <table class="api-table">
 <thead><tr><th>Method</th><th>Summary</th></tr></thead>
 <tbody>
-<tr><td><code>__construct(public string $stage, public string $oldString, public string $newString, public int $count, public ?string $note = null, public ?int $offset = null, public ?string $refusal = null, public array $lines = [])</code></td><td></td></tr>
+<tr><td><code>__construct(public string $stage, public string $oldString, public string $newString, public int $count, public ?string $note = null, public ?int $offset = null, public ?string $refusal = null, public array $lines = [], public bool $bomPresent = false)</code></td><td></td></tr>
 <tr><td><code>isExact(): bool</code></td><td></td></tr>
 <tr><td><code>isRefused(): bool</code></td><td></td></tr>
-<tr><td><code>applyTo(string $content): string</code></td><td>$content with this match applied: by value for an exact match (every occurrence — the caller has already enforced uniqueness or <code>replace_all</code>), at $offset for a fuzzy one.</td></tr>
+<tr><td><code>applyTo(string $content): string</code></td><td>$content with this match applied: by value for an exact match (every occurrence — the caller has already enforced uniqueness or <code>replace_all</code>), at $offset for a fuzzy one — in the BOM domain the match was made in, so a fuzzy match made against BOM-prefixed bytes re-applies to the stripped body and puts the mark back.</td></tr>
 </tbody>
 </table>
 <h4 id="api-sugarcraft-diff-edit-editmatcher"><code>EditMatcher</code> <small>final class</small></h4>

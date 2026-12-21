@@ -10,6 +10,7 @@ use SugarCraft\Diff\Edit\EditMatch;
 use SugarCraft\Diff\Edit\EditMatcher;
 use SugarCraft\Diff\Edit\ExactMatcher;
 use SugarCraft\Diff\Edit\IndentFlexibleMatcher;
+use SugarCraft\Diff\Edit\IndentShift;
 use SugarCraft\Diff\Edit\LineTrimmedMatcher;
 use SugarCraft\Diff\Edit\MatchStage;
 use SugarCraft\Diff\Edit\UnicodeNormalisedMatcher;
@@ -399,6 +400,166 @@ final class EditMatcherChainTest extends TestCase
         self::assertNotNull($single);
         self::assertSame(1, $single->count, 'a count-1 exact match applies correctly');
         self::assertSame("alpha\nCHANGED beta\nomega\n", $single->applyTo("alpha\nTARGET beta\nomega\n"));
+    }
+
+    /**
+     * sugar-diff-024: a refused match is evidence for the error message, not
+     * an edit. Before the guard, applyTo() fell into the by-value arm (the
+     * refusal carries no offset) and str_replaced the model's `old_string`
+     * over EVERY occurrence the matcher had just refused. The predicate and
+     * the guard behind it are pinned together.
+     */
+    public function testApplyToOnAnAmbiguousRefusalThrowsAndNamesTheKind(): void
+    {
+        $content = "  a();\n  b();\n    a();\n    b();\n";
+        $match = self::match($content, " a();\n b();", " x();\n y();");
+
+        self::assertTrue($match->isRefused(), 'the predicate still reports the refusal');
+
+        try {
+            $match->applyTo($content);
+            self::fail('applyTo() must refuse a refused match');
+        } catch (\LogicException $e) {
+            self::assertStringContainsString('refused ambiguity match', $e->getMessage(), 'the message names the refusal kind');
+            self::assertStringContainsString('it matches 2 places', $e->getMessage(), 'the refusal sentence rides along');
+        }
+    }
+
+    /** sugar-diff-024: the other refusal kind gets its own named throw. */
+    public function testApplyToOnADisproportionateRefusalThrowsAndNamesTheKind(): void
+    {
+        $old = implode("\n", ['begin', 'l1', 'l2', 'l3', 'l4', 'l5', 'l6', 'l7', 'end']);
+        $content = implode("\n", ['begin', 'l1', 'l2', 'l3', 'l4', 'l5', 'l6', 'l7', 'x1', 'x2', 'x3', 'end', '']);
+
+        $match = self::match($content, $old, 'replacement');
+        self::assertTrue($match->isRefused());
+
+        try {
+            $match->applyTo($content);
+            self::fail('applyTo() must refuse a refused match');
+        } catch (\LogicException $e) {
+            self::assertStringContainsString('refused disproportion match', $e->getMessage());
+            self::assertStringContainsString('too different to apply', $e->getMessage());
+        }
+    }
+
+    /**
+     * sugar-diff-011/018: the BOM domain is bound to the match. A fuzzy match
+     * made against BOM-prefixed bytes records the state, its offset is a
+     * position in the stripped body, and applyTo() hands back the RAW domain
+     * byte-exactly (mark preserved, edit at the proven place); the same chain
+     * run on BOM-less bytes stays byte-exact in its own domain.
+     */
+    public function testABomPrefixedFileMatchesInStrippedCoordsAndAppliesByteExactOnRaw(): void
+    {
+        $body = "x  =  1;\n";
+        $raw = IndentShift::BOM . $body;
+
+        $match = self::match($raw, 'x = 1;', 'x = 3;');
+        self::assertSame(EditMatcher::STAGE_WHITESPACE, $match->stage);
+        self::assertTrue($match->bomPresent, 'the matched domain is recorded on the match');
+        self::assertSame(0, $match->offset, 'the offset is in the stripped body, not counted past the mark');
+        self::assertSame(IndentShift::BOM . "x = 3;\n", $match->applyTo($raw));
+
+        $plain = self::match($body, 'x = 1;', 'x = 3;');
+        self::assertFalse($plain->bomPresent);
+        self::assertSame("x = 3;\n", $plain->applyTo($body));
+    }
+
+    /**
+     * sugar-diff-018 polarity: the BOM mark inside `old_string` (a model that
+     * echoed the U+FEFF it saw on line 1) is stripped for matching, and the
+     * recorded domain is the FILE's, not the old_string's.
+     */
+    public function testABomInsideOldStringMatchesWithTheFilesOwnDomain(): void
+    {
+        $noMark = "alpha\nTARGET beta\n";
+        $match = self::match($noMark, IndentShift::BOM . 'TARGET beta', 'CHANGED beta');
+        self::assertSame(EditMatcher::STAGE_EXACT, $match->stage);
+        self::assertSame('TARGET beta', $match->oldString, 'the mark is stripped from the model side too');
+        self::assertFalse($match->bomPresent, 'the file never carried a mark');
+        self::assertSame("alpha\nCHANGED beta\n", $match->applyTo($noMark));
+
+        $withMark = IndentShift::BOM . $noMark;
+        $marked = self::match($withMark, IndentShift::BOM . 'TARGET beta', 'CHANGED beta');
+        self::assertTrue($marked->bomPresent);
+        self::assertSame(IndentShift::BOM . "alpha\nCHANGED beta\n", $marked->applyTo($withMark));
+    }
+
+    /**
+     * sugar-diff-011: crossing the domain downward — a match made against
+     * BOM-prefixed bytes handed the stripped body — throws instead of
+     * silently placing the edit three bytes late.
+     */
+    public function testApplyToOnStrippedBytesForABomMatchThrows(): void
+    {
+        $body = "x  =  1;\n";
+        $match = self::match(IndentShift::BOM . $body, 'x = 1;', 'x = 3;');
+
+        try {
+            $match->applyTo($body);
+            self::fail('applyTo() must refuse bytes outside the matched BOM domain');
+        } catch (\LogicException $e) {
+            self::assertStringContainsString('made against BOM-prefixed bytes to BOM-less bytes', $e->getMessage());
+        }
+    }
+
+    /** sugar-diff-011: the same hazard upward, with the message mirrored. */
+    public function testApplyToOnBomPrefixedBytesForABomlessMatchThrows(): void
+    {
+        $body = "x  =  1;\n";
+        $match = self::match($body, 'x = 1;', 'x = 3;');
+
+        try {
+            $match->applyTo(IndentShift::BOM . $body);
+            self::fail('applyTo() must refuse bytes outside the matched BOM domain');
+        } catch (\LogicException $e) {
+            self::assertStringContainsString('made against BOM-less bytes to BOM-prefixed bytes', $e->getMessage());
+        }
+    }
+
+    /**
+     * sugar-diff-018: direct byte pins for the BOM helpers, in the mutation-
+     * pair style of the CRLF pins — each rule fires only on a LEADING mark.
+     */
+    public function testHasBomRecognisesOnlyTheLeadingMark(): void
+    {
+        self::assertTrue(IndentShift::hasBom(IndentShift::BOM . 'x'));
+        self::assertFalse(IndentShift::hasBom('x'));
+        self::assertFalse(IndentShift::hasBom(''));
+        self::assertFalse(IndentShift::hasBom('body' . IndentShift::BOM . 'tail'), 'a mid-file mark is content, not a mark');
+        self::assertFalse(IndentShift::hasBom("\xEF\xBB"), 'two of the three bytes are not a mark');
+    }
+
+    /** sugar-diff-018: stripBom's byte pins — only a leading mark is removed. */
+    public function testStripBomRemovesOnlyALeadingMark(): void
+    {
+        self::assertSame('body', IndentShift::stripBom(IndentShift::BOM . 'body'));
+        self::assertSame('body', IndentShift::stripBom('body'), 'a mark-less file is returned untouched');
+        self::assertSame('', IndentShift::stripBom(IndentShift::BOM));
+        self::assertSame('x' . IndentShift::BOM, IndentShift::stripBom('x' . IndentShift::BOM));
+    }
+
+    /**
+     * sugar-diff-018: inheritBom's polarity pair — it mirrors an existing
+     * mark, never doubles one, and a BOM-less file never gains a mark.
+     */
+    public function testInheritBomMirrorsAnExistingMarkAndNeverAddsOne(): void
+    {
+        self::assertSame(IndentShift::BOM . 'r', IndentShift::inheritBom(IndentShift::BOM . 'f', 'r'));
+        self::assertSame('r', IndentShift::inheritBom('f', 'r'), 'a BOM-less file never gains a mark');
+        self::assertSame(IndentShift::BOM . 'r', IndentShift::inheritBom(IndentShift::BOM . 'f', IndentShift::BOM . 'r'), 'doubling is corruption');
+        self::assertSame('r', IndentShift::inheritBom('', 'r'));
+    }
+
+    /**
+     * sugar-diff-018: the empty-old-string guard at the top of match() (and
+     * its BOM-only twin after the strip) — grep-proven unpinned before this.
+     */
+    public function testAnEmptyOldStringIsNeverAMatch(): void
+    {
+        self::assertNull(EditMatcher::new()->match("alpha\nbeta\n", '', 'new'));
+        self::assertNull(EditMatcher::new()->match("alpha\nbeta\n", IndentShift::BOM, 'new'), 'a BOM-only old_string strips to empty');
     }
 
 }
