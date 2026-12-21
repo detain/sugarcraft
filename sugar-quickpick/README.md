@@ -28,6 +28,24 @@ composer require sugarcraft/sugar-quickpick
 
 ## Requirements
 
+- **Four hard sibling packages** (all `sugarcraft/*`, all `dev-master` —
+  the stability note above applies to them too):
+  - **sugar-core** — cell-width maths (`Util\Width`, the composition
+    arithmetic the frame defends), the one-probe-per-frame `Tty` size
+    ladder `view()` reads, the escape/sanitizing helpers behind the
+    untrusted-text sweep, and the i18n registry (`I18n\Lang`) backing
+    the chrome catalogue.
+  - **sugar-fuzzy** — the `FuzzyMatcher` contract `withRanker()`
+    accepts for true subsequence scoring; the default substring filter
+    needs nothing from it.
+  - **sugar-mouse** — the zone-id vocabulary of the mouse row contract:
+    every id `rowZoneId()` mints is validated through `Mark::isValidId()`,
+    and pointer hosts wrap and hit-test their painted rows with
+    `Mark`/`Scan` (see *API — mouse rows* and *Wiring pointer input*
+    below).
+  - **sugar-style** — the `Border` and `Style` objects consumed by
+    `withBorder()`/`withStyle()`, and the shared `Bar\HelpBar` /
+    `Bar\StatusBar` primitives the package's own bars are modelled on.
 - **PHP 8.3+.** No hard extension floor. `sugarcraft/sugar-pty` is a
   *suggested* dependency: it supplies `SignalForwarder`, the automatic
   SIGWINCH installer used by `attachSigwinch()`, and it brings an
@@ -485,6 +503,86 @@ matching PSR-1 and the Model–Update–View render contract of `QuickPickHost::
 migrate: PHP resolves method names case-insensitively, so an existing
 `$h->View($bg)` call still binds here.
 
+## API — mouse rows
+
+The pointer contract, published since P2-10: the picker owns the
+**zone-id vocabulary** for its filter-result rows; the host marks the
+rows it paints and routes hits back. `view()` itself never emits zone
+markup — see the sentinel note below.
+
+```php
+// Zone-id prefix for one filter-result row. A hit whose id starts with
+// this prefix belongs to the picker; anything else is foreign.
+public const ROW_ZONE_PREFIX = 'quickpick:row:';
+
+// The zone id a host should attach to the row at FILTERED ordinal
+// $index. Shape: `quickpick:row:<epoch>:<index>` — <epoch> is the
+// generation of the filtered list. A negative $index throws
+// InvalidArgumentException. Ids are round-trip-only: mint them here,
+// hand them back to itemAtRowZoneId(); a host that parses the legs
+// itself is re-implementing the staleness rule.
+public function rowZoneId(int $index): string
+
+// Resolve a row hit back to the Item it targets, or null when the hit
+// is foreign, malformed, or STALE (the list changed since the frame
+// carrying the zone was painted). Accepts both shapes a host may hand
+// back: the bare id exactly as rowZoneId() mints it, and the
+// sentinel-wrapped opening tag as it sits raw in a frame
+// (Sentinel::OPEN . $id . Sentinel::CLOSE . …). Never throws.
+public function itemAtRowZoneId(string $zoneId): ?Item
+
+// Aim the cursor at the row the user clicked; selected() then answers
+// that item. $index is a filtered ordinal — the same leg you minted
+// with rowZoneId() — never a raw screen row, which would count header
+// and hint rows too. Throws InvalidArgumentException outside the
+// current filter result.
+public function clickRow(int $index): self
+```
+
+**Round-trip.** `rowZoneId($row)` at paint time → mark the row with the
+id → `itemAtRowZoneId($id)` at hit time. The id is a token exchanged
+between exactly those two calls; every minted id is validated through
+sugar-mouse's `Mark::isValidId()`, so the lib never mints an id its own
+scanner could not parse.
+
+**Host marks, not the lib.** The picker never wraps rows in zone
+sentinels inside `view()`: sugar-core's `Width` counts a lone sentinel
+as eight cells, so in-band tags would corrupt the grid the composition
+maths defends. The house pattern is sugar-overlay's `Veil`, which wraps
+zones at COMPOSITION time (`sugar-overlay` `Veil.php::renderVeilFrame`)
+— the host wraps its own painted rows the same way, and the picker's
+bytes stay sentinel-free.
+
+**Generation epoch (-018).** The `<epoch>` leg is the filtered list's
+generation. It bumps on every mutation that re-derives that list
+(`withItems`, `withFilterFn`, `withRanker`, `withAnchorBias`, `show()`
+without `preserve`, `type`, `backspace`, `clear`), so a captured id
+resolves only against the very list it was painted from — after a
+same-length list SWAP, a same-ordinal hit answers `null` instead of
+handing back the different item now sitting at that ordinal. Mutations
+that leave the filtered list alone (cursor moves, `withPrompt`,
+visibility, `show(preserve: true)`) never bump it, so ids stay live
+across ordinary repaints.
+
+**Throw/null polarity.** Id-shaped input — bytes arriving off the wire —
+is answered quietly: `itemAtRowZoneId()` returns `null` for foreign
+prefixes, junk, malformed tags, out-of-range ordinals and stale
+generations, because routing a stale hit is ordinary mouse-life.
+Index-shaped input — a number the host computed itself — is answered
+loudly: `rowZoneId()` throws on a negative index and `clickRow()`
+throws outside the current filter result. A host mis-deriving a row
+from a screen coordinate fails fast instead of selecting the wrong
+item.
+
+**Enter parity.** `clickRow($row)` is the mouse leg of the keyboard
+accept path: the returned clone's `selected()` answers the clicked Item
+exactly as a `cursorDown()` to that row would — read `selected()`, then
+`hide()`, the same sequence the keyboard table documents. Like every
+other mutation it is a fluent clone: bind it.
+
+For pointer, remote and switch-access hosts this vocabulary *is* the
+alternative-input path: selecting a row needs no keyboard event at all.
+
 ## Grouped rows
 
 The library never derives groups — only the host knows an item's section.
@@ -503,7 +601,8 @@ $pick = $pick
 
 Headers are display-only furniture: they label contiguous runs (a run that
 resumes after another label gets a fresh header), they never enter the
-cursor index or the `quickpick:row:<n>` mouse-zone vocabulary, and — the
+cursor index or the `quickpick:row:<epoch>:<index>` mouse-zone
+vocabulary (*API — mouse rows* above), and — the
 -003 guarantee — every header is COUNTED IN the row budget: the window
 walk pays for each header it emits, shrinks the item count so all emitted
 lines fit the budget, keeps the selected row painted (the window slides to
@@ -642,6 +741,67 @@ interface's `update(QuickPick $model, string $msg): array` — returning
 `[$host, $picker]` — expects exactly this forwarding —
 `$msg` strings are host-defined, nothing in this library decodes them.
 
+## Wiring pointer input
+
+Same split as the keyboard table above: QuickPick decodes no pointer
+events. Your loop hit-tests the frame you painted and forwards the
+result through the mouse row API (*API — mouse rows* above).
+
+> **The index-space trap (-019).** Zone ids key by **filtered row
+> index** — the position in `items()` after the current filter pass —
+> while `number()` (and the `$number` argument `withItemFormatter()`
+> receives) is the **item ordinal**, a 1-based display seed from the
+> full corpus. The two index spaces agree only while nothing is
+> filtered; once a filter narrows the list, a host that tags rows with
+> the formatter's `$number` silently clicks the wrong row. Tag with the
+> `foreach` key over `items()`, never with `$item->number()`.
+
+```php
+use SugarCraft\Mouse\Mark;
+use SugarCraft\Mouse\MouseEvent;
+use SugarCraft\Mouse\Scan;
+use SugarCraft\QuickPick\QuickPick;
+
+$h = QuickPick::new(['apple', 'banana', 'cherry', 'date'])->show();
+
+// Paint: tag each row you draw with the id minted for its FILTERED
+// index — the key of items() — never with $item->number().
+$ids = [];
+$frame = '';
+foreach ($h->items() as $row => $item) {
+    $ids[$row] = $h->rowZoneId($row);
+    $frame .= Mark::zone($ids[$row], $item->value()) . "\n";
+}
+
+// Hit: your event loop decoded a click; Scan::parse answers the painted
+// frame as id => Zone (1-based cols/rows).
+$event = MouseEvent::press(3, 2);   // (col, row) — the 'banana' row
+foreach (Scan::parse($frame) as $id => $zone) {
+    if (!$zone->inBounds($event)) {
+        continue;
+    }
+    if (($hit = $h->itemAtRowZoneId($id)) === null) {
+        continue;                    // stale or foreign hit — ignored quietly
+    }
+    $h = $h->clickRow((int) array_search($id, $ids, true));
+    echo $h->selected()?->value(), "\n";   // banana — Enter parity
+    $h = $h->hide();
+}
+```
+
+A host that hit-tests the raw frame itself, without running `Scan::parse`
+first, can hand the sentinel-wrapped opening tag straight to
+`itemAtRowZoneId()` — both shapes are accepted; the staleness check is
+the id's epoch leg, wherever the id came from.
+
+> **Owner row (the emit-zones alternative).** The lib could instead wrap
+> its own rows inside `view()` for clickability out of the box. That
+> would change the frame bytes every existing host renders — sentinels
+> in the output, and the eight-cell lone-sentinel width inside the
+> composition maths — so it is recorded as an **owner call, not taken
+> here**; the shipped default is docs-only: the host marks at
+> composition time, as above.
+
 ## SIGWINCH resize
 
 ```php
@@ -769,8 +929,8 @@ internals the engine kept private — the per-item match indices for
 highlighting (ssh-launcher's `matchesFromModel()`) — because that accessor
 does not exist yet; the gap is tracked as sugar-quickpick-063 (queued as its
 own step), and the mouse row-zone vocabulary (`rowZoneId()` /
-`itemAtRowZoneId()` / `clickRow()`, the `quickpick:row:` ids the Grouped rows
-section names) is the same story for pointer hosts. The visible-row budget
+`itemAtRowZoneId()` / `clickRow()`, the `quickpick:row:` ids documented under
+*API — mouse rows*) is the same story for pointer hosts. The visible-row budget
 for paging is the exception that closed: `visibleRows()` and `windowTop()`
 answer the band the frame actually paints (the same reservation math behind
 the `↕ showing a-b of n` marker), so a paging host steps by the query
