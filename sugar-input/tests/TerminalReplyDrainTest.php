@@ -443,11 +443,89 @@ final class TerminalReplyDrainTest extends TestCase
 
     public function testDcsXtversionReplyIsDrained(): void
     {
-        // Only the `ESC P >` introducer opens a DCS string (XTVERSION reply).
+        // The `ESC P >` introducer opens a DCS string (XTVERSION reply); the
+        // reply-shaped digit lead opens it too — legs below (sugar-input-005,
+        // sugar-input-STEP-05, 2026-12-21).
         $events = $this->decoder->decode("\x1bP>|xterm(371)\x1b\\");
         $this->assertCount(1, $events);
         $this->assertSame('>|xterm(371)', $events[0]->body);
         $this->assertStreamAlive();
+    }
+
+    public function testDcsDecrqssReplyIsDrained(): void
+    {
+        // DECRQSS answers (`ESC P 1 $ r …`) open the drain on the reply-shaped
+        // digit lead: one TerminalReplyEvent, zero keystrokes — today the frame
+        // surfaced as Alt+P plus printable spam (sugar-input-005).
+        $events = $this->decoder->decode("\x1bP1\$r0m\x1b\\");
+        $this->assertCount(1, $events);
+        $this->assertInstanceOf(TerminalReplyEvent::class, $events[0]);
+        $this->assertSame(TerminalReplyEvent::FAMILY_STRING, $events[0]->family);
+        $this->assertSame('1$r0m', $events[0]->body);
+        $this->assertSame("\x1bP1\$r0m\x1b\\", $events[0]->raw);
+        $this->assertSame(1, $this->decoder->drainedReplyCount());
+        $this->assertSame(0, $this->decoder->droppedUnknownCount());
+        $this->assertStreamAlive();
+    }
+
+    public function testDcsXtgettcapReplyIsDrained(): void
+    {
+        // XTGETTCAP answers (`ESC P 1 + q <hex> …`) are the other digit-shaped
+        // reply family (sugar-input-005).
+        $events = $this->decoder->decode("\x1bP1+q72\x1b\\");
+        $this->assertCount(1, $events);
+        $this->assertInstanceOf(TerminalReplyEvent::class, $events[0]);
+        $this->assertSame('1+q72', $events[0]->body);
+        $this->assertStreamAlive();
+    }
+
+    public function testChunkFinalEscPHeldInEagerModeJoinsTheReplyAcrossReads(): void
+    {
+        // Eager mode (the default) treats a chunk-final `ESC P` like a chunk-final
+        // `ESC [`: no progress, bufferRemainder — so a reply split across reads
+        // decodes identically to one read (sugar-input-031).
+        $split = new EscapeDecoder();
+        $this->assertSame([], $split->decode("\x1bP"));
+        $this->assertSame("\x1bP", $split->remainder());
+        $splitEvents = $split->decode(">x\x1b\\");
+
+        $oneRead = new EscapeDecoder();
+        $oneEvents = $oneRead->decode("\x1bP>x\x1b\\");
+
+        $this->assertSame(self::signatures($oneEvents), self::signatures($splitEvents));
+        $this->assertCount(1, $splitEvents);
+        $this->assertInstanceOf(TerminalReplyEvent::class, $splitEvents[0]);
+        $this->assertSame('>x', $splitEvents[0]->body);
+        $this->assertSame('', $split->remainder());
+
+        // The digit-shaped families stitch the same way.
+        $split = new EscapeDecoder();
+        $this->assertSame([], $split->decode("\x1bP"));
+        $splitEvents = $split->decode("1\$r0m\x1b\\");
+        $this->assertCount(1, $splitEvents);
+        $this->assertInstanceOf(TerminalReplyEvent::class, $splitEvents[0]);
+        $this->assertSame('1$r0m', $splitEvents[0]->body);
+    }
+
+    public function testChunkFinalEscPThenNonReplyLeadResurfacesAsWholeAltPChord(): void
+    {
+        // The hold delays the Alt+P chord by one read at most: a non-reply lead
+        // arriving next decodes exactly the one-read chord — Alt+P plus the byte,
+        // nothing swallowed (the defense the widened opener must not break).
+        $split = new EscapeDecoder();
+        $this->assertSame([], $split->decode("\x1bP"));
+        $splitEvents = $split->decode('q');
+
+        $oneRead = new EscapeDecoder();
+        $oneEvents = $oneRead->decode("\x1bPq");
+
+        $this->assertSame(self::signatures($oneEvents), self::signatures($splitEvents));
+        $this->assertCount(2, $splitEvents);
+        $this->assertInstanceOf(KeyEvent::class, $splitEvents[0]);
+        $this->assertSame('p', $splitEvents[0]->key);
+        $this->assertTrue($splitEvents[0]->modifiers->includes(KeyModifier::ALT));
+        $this->assertSame('q', $splitEvents[1]->key);
+        $this->assertSame('', $split->remainder());
     }
 
     public function testBareEscPIsAltPNotAStringStart(): void

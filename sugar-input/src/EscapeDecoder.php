@@ -574,7 +574,7 @@ final class EscapeDecoder
         }
 
         if ($introducer === ']' || $introducer === '_' || $introducer === '^'
-            || ($introducer === 'P' && $i + 2 < $len && $stream[$i + 2] === '>')) {
+            || ($introducer === 'P' && $i + 2 < $len && self::isReplyShapedDcsLead($stream[$i + 2]))) {
             // String sequence: the payload legs bound themselves at
             // MAX_STRING_LENGTH + MAX_STRING_ABANDON; never hand them more.
             $cap = self::MAX_STRING_LENGTH + self::MAX_STRING_ABANDON + 1;
@@ -592,6 +592,20 @@ final class EscapeDecoder
         }
 
         return min(8, $len - $i); // Alt / ESC ESC / UTF-8 lead: a few bytes is all
+    }
+
+    /**
+     * Does this byte, sitting directly after `ESC P`, introduce a terminal **reply**
+     * DCS? `>` is the XTVERSION family; a digit opens DECRQSS (`ESC P 1 $ r …`)
+     * and XTGETTCAP (`ESC P 1 + q …`). Any other lead is the user's Alt+P chord,
+     * not a reply. The empty string — `ESC P` at the chunk end — is not a lead
+     * either: the hold arm resolves that before this predicate is consulted.
+     * Shared by escapeViewLength's grammar bound and handleEscape's opener so the
+     * two arms cannot disagree on what a reply DCS looks like.
+     */
+    private static function isReplyShapedDcsLead(string $lead): bool
+    {
+        return $lead === '>' || ctype_digit($lead);
     }
 
     /**
@@ -694,23 +708,30 @@ final class EscapeDecoder
             ];
         }
 
-        // ESC P opens a DCS only when `>` follows: the XTVERSION reply (`ESC P > |`)
-        // is the one DCS a user never types, while a bare ESC P is the user's
-        // Alt+Shift+P. Opening a string on every ESC P swallowed all later input
-        // until BEL, ST or reset(). sugar-core's InputReader makes the same split.
-        if ($next === 'P' && strlen($stream) === 2 && $this->options->deferTrailingEscape) {
-            // A chunk ending on ESC P may be the head of that reply split across
-            // reads: hold it, and flushDeferredEscape() resolves it as Alt+P.
+        // ESC P opens a DCS when a reply-shaped lead follows: `>` is the XTVERSION
+        // family (`ESC P > |`), a digit the DECRQSS (`ESC P 1 $ r …`) and XTGETTCAP
+        // (`ESC P 1 + q …`) families — replies a user never types, while ESC P plus
+        // any other byte is the user's Alt+Shift+P chord. Opening a string on every
+        // ESC P swallowed all later input until BEL, ST or reset(). sugar-core's
+        // InputReader makes the same split.
+        if ($next === 'P' && strlen($stream) === 2) {
+            // A chunk ending on ESC P may be the head of one of those replies
+            // split across reads: hold it with the same no-progress law a chunk-
+            // final "ESC [" follows, so the next read stitches the lead onto the
+            // introducer. With deferTrailingEscape the app's idle timer resolves a
+            // never-followed hold as Alt+P (flushDeferredEscape()); in eager mode
+            // the chord resurfaces whole with the next keystroke.
             return ['events' => [], 'remaining' => $stream];
         }
 
         // ESC ] / ESC _ / ESC ^ — OSC / APC / PM string sequences, and ESC P only
-        // when it is the DCS reply introducer. A terminal answers color/capability
+        // when it is a DCS reply introducer. A terminal answers color/capability
         // queries (e.g. OSC 4 replies) on the **same** fd the user types on; these
         // payloads are replies, never keystrokes — drain them to their terminator
         // as a TerminalReplyEvent instead of leaking the body as Alt-key spam.
         // @see xterm ctlseqs — OSC/DCS/APC/PM framing with ST or BEL terminators.
-        if ($next === ']' || $next === '_' || $next === '^' || ($next === 'P' && substr($stream, 2, 1) === '>')) {
+        if ($next === ']' || $next === '_' || $next === '^'
+            || ($next === 'P' && self::isReplyShapedDcsLead(substr($stream, 2, 1)))) {
             return $this->handleStringStart($stream);
         }
 
@@ -2560,7 +2581,7 @@ final class EscapeDecoder
      * into the Escape key it (probably) was. Call from an application timer once
      * no more input arrives within the escape-timeout window; if the buffered
      * tail is exactly one ESC byte, clear it and return that KeyEvent. A held
-     * lone `ESC P` (no `>` followed) resolves the same way, to Alt+P.
+     * lone `ESC P` (no reply lead followed) resolves the same way, to Alt+P.
      *
      * A bare ESC also sits in the buffer while a bracketed paste is open (it is
      * the held-back prefix of a split end marker) — flushing there would invent
@@ -2575,8 +2596,8 @@ final class EscapeDecoder
             return [];
         }
         if ($this->remainder === "\x1bP") {
-            // A held ESC P that no `>` followed is the Alt+P key handleEscape would
-            // have emitted for it.
+            // A held ESC P that no reply lead (`>` or a digit) followed is the
+            // Alt+P key handleEscape would have emitted for it.
             $this->remainder = '';
 
             return [new KeyEvent($this->mapChar('P'), KeyModifier::alt(), "\x1bP")];
