@@ -392,8 +392,12 @@ belongs to the host, and the seams are:
   (faint composes onto the state colour rather than masking it, so a dimmed
   today keeps BOTH cues), and the range-edge underline — range start/end cells
   always receive an OR-ed underline so the endpoints stay distinguishable from
-  the magenta fill. None of these three is setter-controlled, so all three
-  survive a colourless build; green/cyan/yellow state colours alone do not.
+  the magenta fill. The faint and underline legs are hardcoded — no setter
+  reaches them — so both survive a colorless build untouched; the cursor's
+  reverse is the shipped default of a setter slot, so a host keeps that cue
+  attribute-only by re-pointing `withCursorStyle('7')`, not because the
+  attribute is unconfigurable (see the Monochrome bullet above).
+  Green/cyan/yellow state colours alone do not survive.
   Where even that is not enough, `withoutToday()` (see Today anchor) removes
   the marker outright rather than faking suppression.
 - **Blink.** Codes `5`/`6` decode but are discouraged (see Styling); hosts
