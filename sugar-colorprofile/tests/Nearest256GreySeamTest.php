@@ -25,9 +25,9 @@ use SugarCraft\Core\Util\ColorProfile as CoreProfile;
  * sugar-core cannot reference this library (the dependency runs the other
  * way: sugar-colorprofile requires sugar-core), so the pin lives here and
  * drives core through its PUBLIC path — Color::rgb() -> toFg(Ansi256), the
- * exact SGR a 256-colour terminal receives. This file discharges the §4.15
+ * exact SGR a 256-color terminal receives. This file discharges the §4.15
  * register row ("mint the seam when a consumer ever pins both paths") as a
- * measured boundary, not a claim: the census below fixes WHICH colours
+ * measured boundary, not a claim: the census below fixes WHICH colors
  * diverge and by how much, so either encoder moving without the other is a
  * red test instead of a silent drift.
  */
@@ -36,7 +36,7 @@ final class Nearest256GreySeamTest extends TestCase
     /** Exact step-3 census size: 86 values per axis. */
     private const CENSUS_SIZE = 636056;
 
-    /** Exact number of colours in that census where the encoders disagree. */
+    /** Exact number of colors in that census where the encoders disagree. */
     private const CENSUS_DIVERGED = 3803;
 
     /** Grey-ramp midpoints: 13, 23, ..., 233. */
@@ -55,7 +55,7 @@ final class Nearest256GreySeamTest extends TestCase
     {
         $sgr = CoreColor::rgb($r, $g, $b)->toFg(CoreProfile::Ansi256);
         if (!str_starts_with($sgr, "\x1b[38;5;") || !str_ends_with($sgr, 'm')) {
-            throw new \RuntimeException('core must emit a 256-colour fg SGR, got ' . json_encode($sgr));
+            throw new \RuntimeException('core must emit a 256-color fg SGR, got ' . json_encode($sgr));
         }
 
         return (int) substr($sgr, 7, -1);

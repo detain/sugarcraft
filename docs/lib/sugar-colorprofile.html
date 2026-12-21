@@ -317,7 +317,7 @@ $writer-&gt;write("\x1b[38;2;255;0;0mdisk low\x1b[0m\n");   // written with the 
 <table class="api-table">
 <thead><tr><th>Method</th><th>Summary</th></tr></thead>
 <tbody>
-<tr><td><code>__construct(int $r, int $g, int $b, int $a = 255)</code></td><td>The constructor is the ONE documented deliberate clamp in this class: quantisers and blend pipelines feed raw RGB runs and must not explode mid-frame (the one out-of-range policy otherwise is fail-loud on DECODER-shaped inputs — see self::ansi16Sgr() and self::fromAnsi256Index(), which throw).</td></tr>
+<tr><td><code>__construct(int $r, int $g, int $b, int $a = 255)</code></td><td>The constructor is the ONE documented deliberate clamp in this class: quantizers and blend pipelines feed raw RGB runs and must not explode mid-frame (the one out-of-range policy otherwise is fail-loud on DECODER-shaped inputs — see self::ansi16Sgr() and self::fromAnsi256Index(), which throw).</td></tr>
 <tr><td><code>static fromHex(int $hex, int $a = 255): self</code></td><td>Construct from a 24-bit hex integer (0xRRGGBB).</td></tr>
 <tr><td><code>static parse(string $hex, int $a = 255): self</code></td><td>Parse from CSS hex string (&quot;#rrggbb&quot; or &quot;#rgb&quot;).</td></tr>
 <tr><td><code>convert(ColorProfile $profile): self</code></td><td>Convert this color to the closest approximation representable in $profile.</td></tr>

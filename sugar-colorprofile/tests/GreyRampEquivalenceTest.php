@@ -68,7 +68,7 @@ final class GreyRampEquivalenceTest extends TestCase
     }
 
     /**
-     * Hand-computed midpoint pins (the shipped ±1 behaviour). Each pair
+     * Hand-computed midpoint pins (the shipped ±1 behavior). Each pair
      * of ramp levels is equidistant; the lower slot must win.
      *
      * @return array<string, array{array{int,int,int}, int}>

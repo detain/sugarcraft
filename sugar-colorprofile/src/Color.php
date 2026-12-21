@@ -23,7 +23,7 @@ final class Color
 
     /**
      * The constructor is the ONE documented deliberate clamp in this class:
-     * quantisers and blend pipelines feed raw RGB runs and must not explode
+     * quantizers and blend pipelines feed raw RGB runs and must not explode
      * mid-frame (the one out-of-range policy otherwise is fail-loud on
      * DECODER-shaped inputs — see {@see self::ansi16Sgr()} and
      * {@see self::fromAnsi256Index()}, which throw).
@@ -85,7 +85,7 @@ final class Color
      *
      * - TrueColor: returns the same instance (immutable — already at max fidelity)
      * - Ansi256:  rounds to the nearest 216-color cube or 24-step gray ramp
-     * - Ansi240:  same quantiser — it lands exclusively on slots 16-255 by
+     * - Ansi240:  same quantizer — it lands exclusively on slots 16-255 by
      *             construction, which IS the chafa INDEXED_240 promise)
      * - Ansi:     rounds to one of 16 standard terminal colors
      * - Ansi8:    rounds to one of the 8 basic terminal colors (slots 0-7)
@@ -147,7 +147,7 @@ final class Color
      * the writer-scope note below), so these values serve distance maths and
      * slot decoding alone. Within this
      * lib the 16-COLOR chain is exact — the SAME table feeds decode
-     * (fromAnsi256Index), quantise (toAnsi16Index) and render
+     * (fromAnsi256Index), quantize (toAnsi16Index) and render
      * (toAnsi16Foreground/toAnsi16Background) — so every slot 0-15 round-trips
      * back to its own index through it and no byte disagrees with another
      * 16-color API. Composing with the 256-COLOR path is, however, LOSSY by
@@ -196,8 +196,8 @@ final class Color
      *
      * Picks whichever of the two candidates is nearer in squared RGB, the
      * same rule sugar-core's Color::nearest256() uses, so the cube/gray
-     * overlap region is stable across the monorepo. Truecolor red maps to
-     * 196, not to the themeable basic slot 1: RGB is only ever quantised
+     * overlap region is stable across the monorepo. TrueColor red maps to
+     * 196, not to the themeable basic slot 1: RGB is only ever quantized
      * onto the fixed part of the palette (16-255).
      */
     public function toAnsi256Index(): int
@@ -394,7 +394,7 @@ final class Color
      * divergence is spelled out on the Fgbg leg below:
      * - TrueColor: 24-bit 38;2/48;2 reference RGB (the honest writers).
      * - Ansi256/Ansi240: 38;5/48;5 nearest index — toAnsi256Index() lands
-     *   exclusively in 16-255, mirroring emitColor's Ansi240 re-quantise leg
+     *   exclusively in 16-255, mirroring emitColor's Ansi240 re-quantize leg
      *   (a fresh Color has no wire slot to pass through).
      * - Ansi: 4-bit ansi16Sgr(toAnsi16Index()) — the terminal's theme paints
      *   the slot.
@@ -402,7 +402,7 @@ final class Color
      * - Fgbg: black-or-white only, decided by the SAME shared threshold
      *   toAscii()/isDark() read (perceivedBrightness vs 127.5): dark renders
      *   as 30/40, light as 37/47. Documented divergence from emitColor for
-     *   the light half: the wire path quantises pure white to brightWhite
+     *   the light half: the wire path quantizes pure white to brightWhite
      *   slot 15 (SGR 97/107); this door answers the rung's own basic pair —
      *   a Fgbg terminal has no bright slots to theme, so claiming one would
      *   lean on an attribute the rung does not have.

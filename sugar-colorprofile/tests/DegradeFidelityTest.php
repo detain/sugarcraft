@@ -39,7 +39,7 @@ final class DegradeFidelityTest extends TestCase
      * At ANSI256 every addressed slot is already exact: rewriting must be
      * the identity on `38;5;n`, `48;5;n` AND `58;5;n` for every n 0-255.
      * (Slot 9 is bright red on the user's terminal; decoding it to RGB and
-     * re-quantising onto the fixed cube is what turned it into 16 = black.)
+     * re-quantizing onto the fixed cube is what turned it into 16 = black.)
      */
     public function testEverySlotPassesThroughAtAnsi256(): void
     {
@@ -53,7 +53,7 @@ final class DegradeFidelityTest extends TestCase
     }
 
     /**
-     * At ANSI (16 colours) each basic slot 0-15 must degrade to its OWN
+     * At ANSI (16 colors) each basic slot 0-15 must degrade to its OWN
      * 4-bit SGR — the basic/bright split is exact for exact slot values,
      * never collapsed to black or shifted up a level.
      *
@@ -157,7 +157,7 @@ final class DegradeFidelityTest extends TestCase
     }
 
     // -------------------------------------------------------------------------
-    // Truecolor probes — hand-computed cube/grey selection
+    // TrueColor probes — hand-computed cube/grey selection
     // -------------------------------------------------------------------------
 
     /**
@@ -213,13 +213,13 @@ final class DegradeFidelityTest extends TestCase
     }
 
     // -------------------------------------------------------------------------
-    // Underline + underline colour
+    // Underline + underline color
     // -------------------------------------------------------------------------
 
     public function testUnderlineSurvivesAttributeBeforeColor(): void
     {
         // Pre-fix: the regex was anchored directly after CSI, so `\e[4;38;5;196m`
-        // was never rewritten at all — 196 leaked to a 16-colour terminal.
+        // was never rewritten at all — 196 leaked to a 16-color terminal.
         $p = self::palette(Profile::ANSI);
         $this->assertSame("\x1b[4;58;5;9m", $p->degrade("\x1b[4;58;2;255;0;0m"));
         $this->assertSame("\x1b[4;91m", $p->degrade("\x1b[4;38;5;196m"));
@@ -227,8 +227,8 @@ final class DegradeFidelityTest extends TestCase
 
     public function testUnderlineSurvivesColorBeforeAttribute(): void
     {
-        // Trailing parameters after the colour must be kept: rewriting the
-        // colour may not DELETE the underline sitting behind it.
+        // Trailing parameters after the color must be kept: rewriting the
+        // color may not DELETE the underline sitting behind it.
         $this->assertSame(
             "\x1b[38;5;196;4m",
             self::palette(Profile::ANSI256)->degrade("\x1b[38;5;196;4m"),
@@ -249,7 +249,7 @@ final class DegradeFidelityTest extends TestCase
 
     public function testUnderlineColorSlotPreservedAndBgFgDegradeTogether(): void
     {
-        // fg truecolor + bg slot + underline + underline colour in ONE list.
+        // fg truecolor + bg slot + underline + underline color in ONE list.
         $out = self::palette(Profile::ANSI)->degrade("\x1b[38;2;100;50;255;48;5;17;4;58;5;196m");
         // 100,50,255 → bright blue (94); slot 17 = (0,0,95) is nearer black
         // (d=9025) than blue (d=12100) → 40; underline and 58;5;9 survive verbatim.
@@ -274,7 +274,7 @@ final class DegradeFidelityTest extends TestCase
     }
 
     // -------------------------------------------------------------------------
-    // Non-colour SGR passthrough + ECMA-48 parameter groups
+    // Non-color SGR passthrough + ECMA-48 parameter groups
     // -------------------------------------------------------------------------
 
     public function testNonColourSgrParametersPassThroughUntouched(): void
@@ -344,7 +344,7 @@ final class DegradeFidelityTest extends TestCase
     // -------------------------------------------------------------------------
 
     /**
-     * ECMA-48 allows a colour-space id / tolerance ahead of the components
+     * ECMA-48 allows a color-space id / tolerance ahead of the components
      * (`38:2:cs:tol:r:g:b`); the components are always the LAST three
      * sub-parameters — reading them from the front shifts every channel.
      */
@@ -355,7 +355,7 @@ final class DegradeFidelityTest extends TestCase
         $this->assertSame("\x1b[91m", $p->degrade("\x1b[38:2:0:0:255:0:0m"));
         $this->assertSame("\x1b[92m", $p->degrade("\x1b[38:2:5:0:255:0m"));
         $this->assertSame("\x1b[91m", $p->degrade("\x1b[38;2:1;255;0;0m"));
-        // Semicolon continuation after a tolerance, underline-colour depth:
+        // Semicolon continuation after a tolerance, underline-color depth:
         $this->assertSame(
             "\x1b[58;5;9m",
             $p->degrade("\x1b[58;2:3;255;0;0m"),

@@ -21,7 +21,7 @@ sugar-colorprofile — terminal color profile detection and color degradation fo
 
 - **Detect terminal color profile** from environment variables and TTY info
 - **ColorProfile enum**: the color-depth vocabulary shared by every surface of
-  this library. It carries eight levels: `TrueColor` (24-bit), `Ansi256`
+  this library. It carries eight cases (levels): `TrueColor` (24-bit), `Ansi256`
   (256-color), `Ansi240` (fixed slots 16-255), `Ansi` (16-color), `Ansi8`
   (basic 8), `Fgbg` (two-color fg/bg), `Ascii` (colorless, decoration kept)
   and `NoTTY`. The former renderer-facing `Profile` enum is now a deprecated
@@ -143,7 +143,7 @@ collapses toward the nearest color the profile can actually render.
 | ColorProfile | Colors    | Description                                     | Detection emits? |
 |--------------|-----------|-------------------------------------------------|------------------|
 | TrueColor    | 16.7M     | Full 24-bit RGB (SGR 38;2, de-facto xterm)      | yes              |
-| Ansi256      | 256       | 216 cube + 24 gray + 16 standard                | yes              |
+| Ansi256      | 256       | 216 cube + 24 grey + 16 standard                | yes              |
 | Ansi240      | 240       | Fixed palette only — slots 16-255 (chafa INDEXED_240) | no — request-only |
 | Ansi         | 16        | Standard terminal colors                        | yes              |
 | Ansi8        | 8         | Basic ANSI, no bright variants                  | no — request-only |
@@ -335,7 +335,7 @@ use SugarCraft\ColorProfile\Palette;
 $color = new Color(100, 50, 255, 255);
 
 // Downsample to an explicit profile (static one-off shortcut)
-$ansi256 = Palette::toProfile($color, ColorProfile::Ansi256); // nearest cube/gray index
+$ansi256 = Palette::toProfile($color, ColorProfile::Ansi256); // nearest cube/grey index
 $ansi    = Palette::toProfile($color, ColorProfile::Ansi);    // nearest of the 16 slots
 
 echo $ansi256->toAnsi256Foreground(); // "\x1b[38;5;…m"
@@ -499,7 +499,7 @@ The matcher's 256-entry table is the canonical xterm palette, slot for slot:
 
 - slots 0-15 are the ANSI-16 set,
 - slots 16-231 are the 6×6×6 cube at channel levels 0/95/135/175/215/255, and
-- slots 232-255 are the `8+10n` gray ramp.
+- slots 232-255 are the `8+10n` grey ramp.
 
 All entries are derived from `Color::fromAnsi256Index()` and cross-pinned to
 sugar-core's decoder (`Ansi256TableParityTest`). Earlier versions shipped a
@@ -567,7 +567,7 @@ cap never applies to the exec argument. The binary is launched from a fixed abso
 
 ## ColorProfile enum
 
-`ColorProfile` is this library's color-depth vocabulary, shared by every surface of it: the detection chain speaks it, `Palette`/`ProfileWriter` degrade against it, and libs that need the raw profile value consume it directly (live roster, derived from `use SugarCraft\ColorProfile\` imports in the production `src/` trees of the monorepo — candy-code references the library in its own `tests/` only: sugar-log, sugar-image, sugar-spring, sugar-video, candy-mdview). `Profile` remains only as a deprecated `class_alias` facade over it. Five of the arms are detection-emittable (`TrueColor`/`Ansi256`/`Ansi`/`Ascii`/`NoTTY` — `Ascii` lands from a falsy `FORCE_COLOR` spelling, step 2 of the ladder); `Ansi240`, `Ansi8` and `Fgbg` are request-side vocabulary only.
+`ColorProfile` is this library's color-depth vocabulary, shared by every surface of it: the detection chain speaks it, `Palette`/`ProfileWriter` degrade against it, and libs that need the raw profile value consume it directly (live roster, derived from `use SugarCraft\ColorProfile\` imports in the production `src/` trees of the monorepo — candy-code references the library in its own `tests/` only: sugar-log, sugar-image, sugar-spring, sugar-video, candy-mdview). `Profile` remains only as a deprecated `class_alias` facade over it. Five of the cases are detection-emittable (`TrueColor`/`Ansi256`/`Ansi`/`Ascii`/`NoTTY` — `Ascii` lands from a falsy `FORCE_COLOR` spelling, step 2 of the ladder); `Ansi240`, `Ansi8` and `Fgbg` are request-side vocabulary only.
 
 ```php
 use SugarCraft\ColorProfile\ColorProfile;
@@ -579,7 +579,7 @@ $profile = Probe::colorProfile();
 // Human-readable label
 echo $profile->label(); // "TrueColor"
 
-// Request-side arms (Ansi240/Ansi8/Fgbg — detection never emits these):
+// Request-side cases (Ansi240/Ansi8/Fgbg — detection never emits these):
 $writer = ProfileWriter::wrap(STDOUT)->withProfile(ColorProfile::Ansi240); // never touch slots 0-15
 ```
 

@@ -31,7 +31,7 @@ echo "Original color: {$original->toHex()} (RGBA: {$original->r}, {$original->g}
 // encoder, so nothing here can silently drop a rung the way a hand-rolled
 // match used to — printing toAnsiForeground() for all of them would show
 // 38;2 everywhere and erase the whole degradation story: TrueColor keeps the
-// full RGB triple, the 256-color rungs re-index it, the 16/8-colour rungs
+// full RGB triple, the 256-color rungs re-index it, the 16/8-color rungs
 // collapse to SGR 30-37/90-97, Fgbg answers black-or-white, and the two
 // "no color" rungs emit nothing at all (degrade()/stripAnsi removes every
 // sequence).

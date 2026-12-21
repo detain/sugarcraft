@@ -114,7 +114,7 @@ final class NearestColor
      *             masqueraded as the immutable-setter convention; use
      *             {@see self::bestMatchWithError()} (the error-compensated
      *             palette lookup mirroring chafa chafa-palette.c:1160-1197).
-     *             This bridge is a same-behaviour passthrough — by-reference
+     *             This bridge is a same-behavior passthrough — by-reference
      *             feedback forwarding intact — pinned by
      *             NearestColorErrorCompensationTest and removable at 2.0.
      */
@@ -216,7 +216,7 @@ final class NearestColor
      * vector (the form chafa's dither loop prescribes verbatim), NOT an
      * immutable setter — CP-49 retired the old `withError` spelling, whose
      * `with` prefix read as the setter convention at a glance; a deprecated
-     * same-behaviour bridge keeps that name answering until 2.0.
+     * same-behavior bridge keeps that name answering until 2.0.
      *
      * @param ?array{0: float|int, 1: float|int, 2: float|int} $err in/out accumulator, list-shaped triple
      *

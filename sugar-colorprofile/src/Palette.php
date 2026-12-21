@@ -434,7 +434,7 @@ final class Palette
      * @param list<string> $groups
      * @param-out int      $consumed following groups taken by the spec
      *
-     * @return array{0:int,1:list<int>} [colourId (5|2), components]
+     * @return array{0:int,1:list<int>} [colorId (5|2), components]
      */
     private function parseSemicolonColor(array $groups, int $i, int &$consumed): ?array
     {
@@ -549,11 +549,11 @@ final class Palette
      *
      * At ANSI256 an in-range slot is already exactly addressable, so it is
      * passed through as the slot the theme picked — decoding to RGB and
-     * re-quantising could knock a themeable basic slot (0-15) onto the fixed
+     * re-quantizing could knock a themeable basic slot (0-15) onto the fixed
      * cube and strip the user's palette. At ANSI240 (chafa's
      * INDEXED_240) that mercy does not extend to slots 0-15: those vary with
      * the user's theme and the 240-color promise excludes them, so a
-     * `38;5;k` with k < 16 is decoded and re-quantised onto the fixed range
+     * `38;5;k` with k < 16 is decoded and re-quantized onto the fixed range
      * instead of passed through. 38/48 at 16-color depth collapse to
      * the 4-bit SGR; 58 keeps its introducer (underlines need a color id a
      * 4-bit code cannot carry) pinned to the nearest of the 16 palette slots.
@@ -568,7 +568,7 @@ final class Palette
         $slot = $kind === 5 ? $values[0] : null;
         // Wire slots arrive hostile (e.g. a stream saying 38;5;300) and the
         // decoder is fail-loud since CP-16 — degrade never crashes, so the
-        // quantise-to-the-ramp-end leg lives right here, once per emit.
+        // quantize-to-the-ramp-end leg lives right here, once per emit.
         $wireSlot = $slot === null ? 0 : min(255, max(0, $slot));
 
         if ($target === ColorProfile::Ansi256) {
@@ -586,7 +586,7 @@ final class Palette
                 return "{$intro};5;{$slot}";
             }
             // Below 16 there is no honest passthrough: decode the themeable
-            // slot to its reference RGB and re-quantise — toAnsi256Index()
+            // slot to its reference RGB and re-quantize — toAnsi256Index()
             // lands exclusively on the fixed 16-255 range.
             $color = $kind === 2
                 ? new Color($values[0], $values[1], $values[2])

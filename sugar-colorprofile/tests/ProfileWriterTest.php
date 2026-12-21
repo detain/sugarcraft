@@ -151,7 +151,7 @@ final class ProfileWriterTest extends TestCase
         $out = \stream_get_contents($mem);
         \fclose($mem);
 
-        // Slot 196 (255,0,0) is exactly xterm slot 9 — a bright colour must
+        // Slot 196 (255,0,0) is exactly xterm slot 9 — a bright color must
         // never collapse to black (the old basic-8 + luminance hack's failure).
         $this->assertSame("\x1b[91mred\x1b[0m", $out);
         $this->assertStringNotContainsString("\x1b[38;5;", $out);

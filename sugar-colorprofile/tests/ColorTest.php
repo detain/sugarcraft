@@ -387,7 +387,7 @@ final class ColorTest extends TestCase
      * byte-class flip (no existing golden covered it: the Ascii-rung tests
      * use 255,0,0 and 137/250 grays, both outside the band — verified by
      * suite-wide grep, this suite went green unchanged before this pin was
-     * added, so the flip is new behaviour answering a NEW assertion, not a
+     * added, so the flip is new behavior answering a NEW assertion, not a
      * re-pinned old one).
      */
     public function testAsciiRungAndIsDarkAgreeAtTheSharedBrightnessThreshold(): void

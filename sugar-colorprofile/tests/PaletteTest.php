@@ -135,7 +135,7 @@ final class PaletteTest extends TestCase
     {
         // FORCE_COLOR accepts the chalk/npm truthy words (any case) as
         // level 3 — previously intval('true')===0 forced the Ascii rung.
-        // Numeric passthrough stays byte-identical; unrecognised words are
+        // Numeric passthrough stays byte-identical; unrecognized words are
         // falsy and keep the level-0 (Ascii) rung.
         $table = [
             // truthy words → TrueColor

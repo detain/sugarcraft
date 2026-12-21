@@ -106,7 +106,7 @@ final class AsyncProbe
      * The old code spawned one child per call with no bound — a request loop
      * probing on every connection could fork unboundedly. At the cap, calls
      * degrade to the chain answer instead of queueing (the async leg is an
-     * optimisation, never a correctness requirement). Public because the
+     * optimization, never a correctness requirement). Public because the
      * README documents it as the fixed ceiling it is.
      */
     public const MAX_CONCURRENT_PROBES = 4;

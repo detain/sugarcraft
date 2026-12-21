@@ -14,11 +14,11 @@ use SugarCraft\ColorProfile\StandardColors;
  * canonical xterm-modern table.
  *
  * Both libraries publish the same 16-slot RGB table and both feed it to a
- * nearest-by-squared-RGB quantiser (palette {@see Color::toAnsi16Index()},
+ * nearest-by-squared-RGB quantizer (palette {@see Color::toAnsi16Index()},
  * core Color::nearestAnsi16()). Historically they drifted — palette shipped
  * xterm's abandoned pre-2009 blues (#0000CD / #0000FF) while core moved to
  * xterm 411's compiled-in defaults (blue2 #0000EE / rgb:5c/5c/ff #5C5CFF).
- * The split was behaviourally real: `#1e90ff` (dodgerblue) quantised to CYAN
+ * The split was behaviorally real: `#1e90ff` (dodgerblue) quantized to CYAN
  * (slot 6) in palette but bright blue (slot 12) in core.
  *
  * These assertions make any future silent divergence a test failure rather
@@ -61,8 +61,8 @@ final class Ansi16TableParityTest extends TestCase
 
     /**
      * `StandardColors` names the same slots the table defines; the two must
-     * agree or the human-facing colour set and the quantiser disagree. Pinning
-     * all 16 (not just the blues) so no named colour can silently drift from
+     * agree or the human-facing color set and the quantizer disagree. Pinning
+     * all 16 (not just the blues) so no named color can silently drift from
      * its slot.
      */
     public function testStandardColorsMatchTableSlots(): void
@@ -101,8 +101,8 @@ final class Ansi16TableParityTest extends TestCase
     }
 
     /**
-     * The heart of the fix: for each historically divergent colour, palette's
-     * quantiser must now agree with core's — and dodgerblue must NOT land on
+     * The heart of the fix: for each historically divergent color, palette's
+     * quantizer must now agree with core's — and dodgerblue must NOT land on
      * cyan (slot 6), the corruption the old table produced.
      */
     public function testQuantiserAgreesWithCoreOnDivergentProbes(): void
@@ -134,7 +134,7 @@ final class Ansi16TableParityTest extends TestCase
     public function testDodgerblueDoesNotDegradeToCyan(): void
     {
         $idx = Color::fromHex(0x1e90ff)->toAnsi16Index();
-        self::assertNotSame(6, $idx, 'dodgerblue must not quantise to cyan (slot 6)');
+        self::assertNotSame(6, $idx, 'dodgerblue must not quantize to cyan (slot 6)');
         self::assertSame(12, $idx, 'dodgerblue belongs to bright blue (slot 12) on the canonical table');
     }
 }
