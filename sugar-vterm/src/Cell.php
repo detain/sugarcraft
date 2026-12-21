@@ -38,11 +38,11 @@ use SugarCraft\Vterm\Sgr\Sgr;
 final readonly class Cell
 {
     /**
-     * Per-cell ceiling on accumulated zero-width combining marks
-     * (audit sugar-vterm-025). A hostile stream can flood marks onto one
-     * host cell, so both engines — the emulator's {@see withCombining()}
-     * ring and the renderer's mark-in-`char` append — share THIS one bound
-     * and silently drop overflow, mirroring how the reply/clipboard rings
+     * Per-cell ceiling on accumulated zero-width combining marks. A hostile
+     * stream can flood marks onto one host cell, so both engines — the
+     * emulator's {@see withCombining()} ring and the renderer's
+     * mark-in-`char` append — share THIS one bound and silently drop
+     * overflow, mirroring how the reply/clipboard rings
      * degrade under pressure. Held as a constant on the Cell because the
      * Cell is the storage the ceiling protects.
      */
@@ -63,9 +63,9 @@ final readonly class Cell
      * Held zero-width mark count — the codepoints of {@see $combining} on the
      * emulator path, the marks appended into {@see $char} on the renderer
      * path. Both engines' per-cell ceiling checks read THIS int instead of
-     * re-walking the stored string on every arriving mark (audit
-     * sugar-vterm-038/041); the walk happens once, on the new burst, or when
-     * a directly constructed cell supplies no count.
+     * re-walking the stored string on every arriving mark; the walk happens
+     * once, on the new burst, or when a directly constructed cell supplies
+     * no count.
      */
     public int $combiningCount;
 
@@ -81,7 +81,7 @@ final readonly class Cell
      * @param Hyperlink|null     $hyperlink   Active OSC 8 hyperlink.
      * @param string             $combining    Trailing zero-width marks for the base grapheme — the set is whatever sugar-core `Width::string` scores 0 (combining diacritics, variation selectors, joiners), not a fixed U+0300–U+036F range; capped at {@see self::MAX_COMBINING_PER_CELL} marks via {@see withCombining()}.
      * @param string|null        $grapheme     Emulator-named constructor of {@see $char}.
-     * @param int|null           $combiningCount Held-mark count for {@see $combining}; null counts the string once (audit sugar-vterm-038 carries the int on the hot path so no per-mark re-walk is needed).
+     * @param int|null           $combiningCount Held-mark count for {@see $combining}; null counts the string once, and the int is carried on the hot path so no per-mark re-walk is needed.
      */
     public function __construct(
         string $char = ' ',

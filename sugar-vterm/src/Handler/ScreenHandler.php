@@ -206,7 +206,7 @@ final class ScreenHandler implements SubparamsAwareHandler
      * (never truncate): matches the drop-oldest precedent and loses no
      * half records. A single entry larger than the budget may sit alone —
      * the bound is on accumulated backlog, and the parser's 64 KiB string
-     * ceiling already caps one payload's size in practice (sugar-vterm-084).
+     * ceiling already caps one payload's size in practice.
      */
     private const MAX_RING_BYTES = 2 * 1024 * 1024;
 
@@ -1005,7 +1005,7 @@ final class ScreenHandler implements SubparamsAwareHandler
         // (charmbracelet x/vt index() "always clears"; xterm too).
         $this->wrapPending = false;
         if ($this->cursor->row >= $this->scrollRegionBottom) {
-            // A one-row region is non-scrollable (sugar-vterm-032): xterm's
+            // A one-row region is non-scrollable: xterm's
             // scrollTToBottom requires top < bottom, so IND at the bottom
             // of a degenerate region leaves the cursor on the sole row
             // instead of evicting its content.
@@ -1187,9 +1187,8 @@ final class ScreenHandler implements SubparamsAwareHandler
 
     /**
      * Queue one reply, dropping the oldest past {@see self::MAX_REPLIES}
-     * entries or {@see self::MAX_RING_BYTES} resident bytes
-     * (sugar-vterm-048). Each eviction increments
-     * {@see self::replyOverflowCount()}.
+     * entries or {@see self::MAX_RING_BYTES} resident bytes. Each eviction
+     * increments {@see self::replyOverflowCount()}.
      */
     private function reply(string $bytes): void
     {
@@ -1210,7 +1209,7 @@ final class ScreenHandler implements SubparamsAwareHandler
 
     /**
      * Number of queued replies evicted by the ring ceilings — the
-     * overflow-detection seam for hosts that drain lazily (sugar-vterm-048).
+     * overflow-detection seam for hosts that drain lazily.
      */
     public function replyOverflowCount(): int
     {
@@ -1220,7 +1219,7 @@ final class ScreenHandler implements SubparamsAwareHandler
     /**
      * Append one entry to a capped event log, dropping the oldest past
      * {@see self::MAX_EVENTS} entries or {@see self::MAX_RING_BYTES}
-     * resident payload bytes (sugar-vterm-084). Mirrors {@see self::reply()}
+     * resident payload bytes. Mirrors {@see self::reply()}
      * for the two hostile-stream event lists so neither can grow without
      * bound; focus messages carry no payload, so the count cap alone binds
      * that log.
@@ -1930,7 +1929,7 @@ final class ScreenHandler implements SubparamsAwareHandler
      * scroll actually needs. A one-row region (top === bottom) is
      * non-scrollable: xterm's scrollTToBottom/scrollTToTop bail when
      * top >= bottom, so IND/RI/LF at the margin keep the cursor on the sole
-     * row instead of evicting it (sugar-vterm-032).
+     * row instead of evicting it.
      */
     private function regionIsScrollable(): bool
     {
@@ -2011,10 +2010,10 @@ final class ScreenHandler implements SubparamsAwareHandler
                 // row of) the new screen. A degenerate [r,r] clamp strands
                 // the cursor at the last row and freezes scrolling — every
                 // line fed past it silently destroyed the row's content
-                // (sugar-vterm-002: DECSTBM 20;23 + resize to 10 rows
-                // clamped to [9,9]). xterm resets the margins to full screen
-                // when the region cannot survive the resize; a sub-region
-                // that still fits keeps its clamp above.
+                // (DECSTBM 20;23 + resize to 10 rows clamped to [9,9]). xterm
+                // resets the margins to full screen when the region cannot
+                // survive the resize; a sub-region that still fits keeps its
+                // clamp above.
                 $this->scrollRegionTop = 0;
                 $this->scrollRegionBottom = $rows - 1;
             }

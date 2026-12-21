@@ -65,7 +65,7 @@ final class Terminal
     private int $scrollbackSize;
 
     /**
-     * The positional order is the {@see self::new()} order (sugar-vterm-010):
+     * The positional order is the {@see self::new()} order:
      * `scrollbackSize` sits third so the factory is a plain forwarder and
      * `new Terminal(80, 24, 5000)` means the same call as
      * `Terminal::new(80, 24, 5000)`. The two lists are pinned against each
@@ -254,9 +254,8 @@ final class Terminal
     }
 
     /**
-     * Replies evicted by the ring ceilings since construction
-     * (sugar-vterm-048): nonzero means answers were dropped before any
-     * drain saw them.
+     * Replies evicted by the ring ceilings since construction: nonzero means
+     * answers were dropped before any drain saw them.
      */
     public function replyOverflowCount(): int
     {

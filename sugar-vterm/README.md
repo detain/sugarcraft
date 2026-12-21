@@ -589,8 +589,8 @@ onto the single underline bit. Consumers that paint from the renderer's
 grid — candy-vcr's `TapeToGif` included — therefore draw faint, blinking
 and hidden text at full brightness). This subset is a deliberate
 modeling choice, not an oversight: extend the bitfield only when a real
-consumer needs faint/blink/hidden in rendered snapshots (sugar-vterm-091
-revisit note — recorded, no action):
+consumer needs faint/blink/hidden in rendered snapshots (a revisit note
+recorded here, no action):
 
 | SGR param | Effect |
 |-----------|--------|

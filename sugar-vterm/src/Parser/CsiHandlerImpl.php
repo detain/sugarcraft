@@ -204,11 +204,10 @@ final class CsiHandlerImpl implements CsiHandler
                 if ($prev->continuation) {
                     return;
                 }
-                // Per-cell combining ceiling (audit sugar-vterm-025): the
-                // renderer appends marks into the cell's display string, and
-                // the held-mark count rides on the cell's combiningCount int
-                // (audit sugar-vterm-038) — one increment per attach instead
-                // of re-walking the host string on every arriving mark.
+                // Per-cell combining ceiling: the renderer appends marks into
+                // the cell's display string, and the held-mark count rides on
+                // the cell's combiningCount int — one increment per attach
+                // instead of re-walking the host string on every arriving mark.
                 // Overflow is silently dropped, the shared
                 // Cell::MAX_COMBINING_PER_CELL bound the emulator's
                 // Cell::withCombining enforces on its own storage.
