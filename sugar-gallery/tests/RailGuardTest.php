@@ -126,11 +126,11 @@ final class RailGuardTest extends TestCase
     {
         T::setLocale('de');
         $frame = (new Rail('R', []))->render(40, true, 10, 2);
-        self::assertStringContainsString('(keine Einträge)', $frame, 'rail.empty must resolve through the locale');
+        self::assertStringContainsString('(keine Poster)', $frame, 'rail.empty must resolve through the locale');
 
         T::setLocale('ja');
         $frame = (new Rail('R', []))->render(40, true, 10, 2);
-        self::assertStringContainsString('(項目なし)', $frame);
+        self::assertStringContainsString('(ポスターなし)', $frame);
     }
 
     public function testTheEnglishEmptyStateKeepsItsTwoSpaceIndent(): void
@@ -138,7 +138,7 @@ final class RailGuardTest extends TestCase
         $frame = (new Rail('R', []))->render(40, true, 10, 2);
         $lines = explode("\n", $frame);
         self::assertStringStartsWith('  ', $lines[1], 'indent is structural, outside the translated value');
-        self::assertStringContainsString('(no items)', $lines[1]);
+        self::assertStringContainsString('(no posters)', $lines[1]);
     }
 
     public function testTheAmbiguousWidthRosterInTheReadmeMatchesTheRealGlyphs(): void

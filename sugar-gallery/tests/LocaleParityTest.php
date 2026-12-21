@@ -73,7 +73,7 @@ final class LocaleParityTest extends TestCase
             array_keys($en),
             'en.php is the key-set source of truth',
         );
-        self::assertSame('(no items)', $en['rail.empty']);
+        self::assertSame('(no posters)', $en['rail.empty']);
         self::assertSame('(unavailable)', $en['card.failed']);
         self::assertSame('(no posters)', $en['grid.empty']);
     }

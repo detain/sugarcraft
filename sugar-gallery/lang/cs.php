@@ -11,7 +11,7 @@
 declare(strict_types=1);
 
 return [
-    'rail.empty' => '(žádné položky)',
+    'rail.empty' => '(žádné plakáty)',
     'card.failed' => '(nedostupné)',
     'grid.empty' => '(žádné plakáty)',
 ];

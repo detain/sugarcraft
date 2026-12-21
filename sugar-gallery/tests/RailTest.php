@@ -19,7 +19,7 @@ final class RailTest extends TestCase
     protected function setUp(): void
     {
         // render() consults the T registry for the empty-state line; pin the
-        // locale so the '(no items)' assertions below do not follow the
+        // locale so the '(no posters)' assertions below do not follow the
         // runner's LANG environment.
         T::setLocale('en');
     }
@@ -179,7 +179,7 @@ final class RailTest extends TestCase
     public function testRenderEmptyRail(): void
     {
         $out = (new Rail('Empty'))->render(50, false, 10, 2);
-        self::assertStringContainsString('(no items)', $out);
+        self::assertStringContainsString('(no posters)', $out);
     }
 
     public function testIsEmpty(): void
@@ -600,7 +600,7 @@ final class RailTest extends TestCase
     public function testTheEmptyRailFramesAtTwoLinesForEveryPosterHeight(): void
     {
         // sugar-gallery-017: an empty rail paints the head line and the
-        // 'no items' note — nothing else. frameHeight() must say 2 BEFORE
+        // '(no posters)' note — nothing else. frameHeight() must say 2 BEFORE
         // the paint, or a diff-paint host reserves rows the frame never
         // fills. The declared poster height scales nothing here.
         $empty = new Rail('Browse', []);

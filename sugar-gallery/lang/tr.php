@@ -11,7 +11,7 @@
 declare(strict_types=1);
 
 return [
-    'rail.empty' => '(öğe yok)',
+    'rail.empty' => '(poster yok)',
     'card.failed' => '(kullanılamıyor)',
     'grid.empty' => '(poster yok)',
 ];

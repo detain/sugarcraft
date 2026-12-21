@@ -11,7 +11,7 @@
 declare(strict_types=1);
 
 return [
-    'rail.empty' => '(項目なし)',
+    'rail.empty' => '(ポスターなし)',
     'card.failed' => '(利用不可)',
     'grid.empty' => '(ポスターなし)',
 ];
