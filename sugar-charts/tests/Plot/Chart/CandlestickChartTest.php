@@ -291,6 +291,110 @@ $candles = [
         );
     }
 
+    /**
+     * CRITICAL-1 receipt (sugar-charts-STEP-04 round 1): rows are composed
+     * as plain cells with a colour side channel, so a row's escape count is
+     * bounded by its distinct colour runs — never by how many candles were
+     * drawn over it. The pre-fix take/drop splice doubled the row's escapes
+     * per overlapping candle (2^(n+1)-2), and the old 4-candle golden could
+     * not see it: 30 ESC on a row still looked "small". At n=16 the same
+     * fixture would have carried 131070 escapes on the fully overlapped row.
+     *
+     * The fixture alternates bullish/bearish candles whose wicks span the
+     * whole price range, so every chart row carries n colour transitions.
+     * The odd (bearish) candles have open != close yet project onto the
+     * same row (priceToY is an int projection), the only way the
+     * pre-existing inverted body range iterates — so the body splice site
+     * is pinned with a real body glyph, not just the wick site.
+     */
+    public function testEscapeCountStaysLinearInCandleCount(): void
+    {
+        ColorMode::use(ColorProfile::TrueColor);
+        try {
+            $totals = [];
+            foreach ([4, 8, 16] as $n) {
+                $rendered = $this->renderOverlappedChart($n);
+                WellFormedSgr::assert("CandlestickChart n=$n", $rendered);
+
+                // One open + one reset per colour run at most; each candle
+                // contributes at most one run to a row.
+                foreach (explode("\n", $rendered) as $line) {
+                    $this->assertLessThanOrEqual(
+                        2 * $n + 2,
+                        substr_count($line, "\x1b"),
+                        "row escape count must stay bounded by colour runs at n=$n",
+                    );
+                }
+                $totals[$n] = substr_count($rendered, "\x1b");
+            }
+
+            // Growth shape: doubling the candles may at most double the
+            // escapes (plus frame chrome). The 2^(n+1)-2 blow-up put
+            // esc(16) past 131k on one row alone against esc(4) ~ 114.
+            $this->assertLessThanOrEqual(2 * $totals[8] + 16, $totals[16], 'esc(16) within 2x esc(8)');
+            $this->assertLessThanOrEqual(2 * $totals[4] + 16, $totals[8], 'esc(8) within 2x esc(4)');
+
+            // The body splice site is actually exercised: bearish bodies
+            // (open != close projected to one row) paint '▓'.
+            $this->assertStringContainsString('▓', $this->renderOverlappedChart(16));
+        } finally {
+            ColorMode::resetForTesting();
+        }
+    }
+
+    /**
+     * maxCandles is honoured (it used to be threaded through every wither
+     * and silently ignored by render()): the chart draws the last N
+     * candles, so a 16-candle chart capped at 4 renders byte-identically
+     * to the 4-candle chart, and a cap of 0 paints no styled cell at all.
+     */
+    public function testMaxCandlesBoundsTheRenderedWindow(): void
+    {
+        ColorMode::use(ColorProfile::TrueColor);
+        try {
+            $plain = CandlestickChart::new();
+            $capped = new CandlestickChart(maxCandles: 4);
+            for ($i = 0; $i < 16; $i++) {
+                $candle = $i % 2 === 0
+                    ? new Candlestick(sprintf('c%02d', $i), 105.0, 115.0, 95.0, 105.0)
+                    : new Candlestick(sprintf('c%02d', $i), 106.0, 115.0, 95.0, 104.0);
+                if ($i < 4) {
+                    $plain = $plain->withCandle($candle);
+                }
+                $capped = $capped->withCandle($candle);
+            }
+            $this->assertSame(
+                $plain->setSize(50, 12)->render(),
+                $capped->setSize(50, 12)->render(),
+                'maxCandles renders the last N candles only',
+            );
+
+            $empty = (new CandlestickChart(maxCandles: 0))
+                ->addCandle('c0', 105.0, 115.0, 95.0, 105.0)
+                ->setSize(50, 12)
+                ->render();
+            $this->assertSame(0, substr_count($empty, "\x1b"), 'cap 0 paints no candle cells');
+        } finally {
+            ColorMode::resetForTesting();
+        }
+    }
+
+    /**
+     * n candles on a 50x12 frame, wicks spanning the full range, colours
+     * alternating per candle (see testEscapeCountStaysLinearInCandleCount
+     * for why the open/close pairings are chosen the way they are).
+     */
+    private function renderOverlappedChart(int $n): string
+    {
+        $chart = CandlestickChart::new();
+        for ($i = 0; $i < $n; $i++) {
+            $chart = $i % 2 === 0
+                ? $chart->addCandle(sprintf('c%02d', $i), 105.0, 115.0, 95.0, 105.0)
+                : $chart->addCandle(sprintf('c%02d', $i), 106.0, 115.0, 95.0, 104.0);
+        }
+        return $chart->setSize(50, 12)->render();
+    }
+
     private function renderReproFixture(): string
     {
         return CandlestickChart::new()

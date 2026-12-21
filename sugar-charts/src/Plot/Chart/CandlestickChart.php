@@ -6,7 +6,6 @@ namespace SugarCraft\Charts\Plot\Chart;
 
 use SugarCraft\Core\Util\Ansi;
 use SugarCraft\Core\Util\Color;
-use SugarCraft\Core\Util\Width;
 use SugarCraft\Charts\Plot\Foundation\ColorMode;
 
 /**
@@ -221,27 +220,53 @@ final class CandlestickChart implements \SugarCraft\Charts\Plot\Foundation\Sized
             }
         }
 
-        // Render candles
-        $candleCount = count($this->candles);
+        // Render candles. Every candle is composed onto a plain-cell grid
+        // with a per-cell colour side channel (the OHLC idiom), and each
+        // SGR run is emitted exactly once at output. The take/drop splice
+        // this replaces (Width::truncateAnsi + Width::dropAnsi per draw)
+        // re-emitted every escape already on the row: both helpers pass
+        // CSI/OSC sequences through regardless of the cell budget, so a
+        // row overlapped by n candles carried 2^(n+1)-2 escapes —
+        // exponential byte bloat, unbounded because nothing capped the
+        // candle loop. maxCandles (rolling window over the most recent
+        // candles) and the $x < $innerWidth plot-area clip bound it now.
+        $candles = $this->candles;
+        if ($this->maxCandles !== null) {
+            $cap = max(0, $this->maxCandles);
+            $total = count($candles);
+            if ($total > $cap) {
+                // offset by count, not -$cap: array_slice(-0) is slice(0).
+                $candles = array_slice($candles, $total - $cap);
+            }
+        }
+        $candleCount = count($candles);
         if ($candleCount === 0) {
             $result .= $v . str_repeat(' ', $chartWidth) . $v . "\n";
         } else {
             $candleWidth = max(1, intval(($chartWidth - $priceScaleWidth - 1) / $candleCount) - 1);
             $candleWidth = min(3, $candleWidth); // Cap width
+            $innerWidth = $chartWidth - $priceScaleWidth - 1;
 
-            // Build chart rows
-            $chartRows = [];
+            $bullishDefault = $this->bullishColor ?? Color::hex('#A6E3A1');
+            $bearishDefault = $this->bearishColor ?? Color::hex('#F38BA8');
+
+            // Build chart rows: plain cells only, colours live in
+            // $cellColors so splicing can never break a sequence.
+            $grid = [];
+            $cellColors = [];
             for ($i = 0; $i < $chartHeight; $i++) {
-                $chartRows[$i] = str_repeat(' ', $chartWidth - $priceScaleWidth - 1);
+                $grid[$i] = array_fill(0, $innerWidth, ' ');
+                $cellColors[$i] = array_fill(0, $innerWidth, null);
             }
 
-            foreach ($this->candles as $index => $candle) {
+            foreach ($candles as $index => $candle) {
                 $x = $index * ($candleWidth + 1);
+                if ($x >= $innerWidth) {
+                    continue; // starts beyond the plot area — paints nothing
+                }
 
                 $isBullish = $candle->isBullish();
-                $color = $candle->color ?? ($isBullish
-                    ? ($this->bullishColor ?? Color::hex('#A6E3A1'))
-                    : ($this->bearishColor ?? Color::hex('#F38BA8')));
+                $color = $candle->color ?? ($isBullish ? $bullishDefault : $bearishDefault);
 
                 // Calculate positions (Y coordinates)
                 $highY = $this->priceToY($candle->high, $chartHeight);
@@ -252,15 +277,9 @@ final class CandlestickChart implements \SugarCraft\Charts\Plot\Foundation\Sized
                 // Draw wick (vertical line from low to high)
                 for ($y = $lowY; $y <= $highY; $y++) {
                     $rowIndex = $chartHeight - 1 - $y;
-                    if ($rowIndex >= 0 && $rowIndex < $chartHeight && $x >= 0) {
-                        $wick = $color !== null ? $color->toFg(ColorMode::profile()) . '│' . Ansi::reset() : '│';
-                        // Cell-aware splice: substr_replace counted BYTES while
-                        // the row already carried SGR runs from earlier candles,
-                        // so the second splice landed inside `ESC[38;2;...m` and
-                        // split it (sugar-charts-004). take/drop cut on CELLS
-                        // and never break a sequence.
-                        $row = $chartRows[$rowIndex];
-                        $chartRows[$rowIndex] = Width::truncateAnsi($row, $x) . $wick . Width::dropAnsi($row, $x + 1);
+                    if ($rowIndex >= 0 && $rowIndex < $chartHeight) {
+                        $grid[$rowIndex][$x] = '│';
+                        $cellColors[$rowIndex][$x] = $color;
                     }
                 }
 
@@ -268,20 +287,42 @@ final class CandlestickChart implements \SugarCraft\Charts\Plot\Foundation\Sized
                 $bodyTop = min($openY, $closeY);
                 $bodyBottom = max($openY, $closeY);
                 $candleChar = $isBullish ? '█' : '▓';
-                $candleStr = $color !== null ? $color->toFg(ColorMode::profile()) . str_repeat($candleChar, $candleWidth) . Ansi::reset() : str_repeat($candleChar, $candleWidth);
 
                 for ($y = $bodyBottom; $y <= $bodyTop; $y++) {
                     $rowIndex = $chartHeight - 1 - $y;
-                    if ($rowIndex >= 0 && $rowIndex < $chartHeight && $x >= 0) {
-                        $row = $chartRows[$rowIndex];
-                        $chartRows[$rowIndex] = Width::truncateAnsi($row, $x) . $candleStr . Width::dropAnsi($row, $x + $candleWidth);
+                    if ($rowIndex >= 0 && $rowIndex < $chartHeight) {
+                        for ($col = $x; $col < $x + $candleWidth && $col < $innerWidth; $col++) {
+                            $grid[$rowIndex][$col] = $candleChar;
+                            $cellColors[$rowIndex][$col] = $color;
+                        }
                     }
                 }
             }
 
-            // Output chart rows with price scale
-            foreach ($chartRows as $row) {
-                $priceY = $this->maxPrice - (($this->maxPrice - $this->minPrice) * (array_search($row, $chartRows, true) ?? 0) / max(1, $chartHeight - 1));
+            // Output chart rows with price scale, splicing per-cell colours
+            // back in as runs (OHLC::render idiom) — one open + one reset per
+            // distinct run, so the escape count is linear in the row's colour
+            // runs, never in how often the row was drawn over.
+            foreach ($grid as $rowIndex => $cells) {
+                $row = '';
+                $currentColor = null;
+                foreach ($cells as $col => $cell) {
+                    $cellColor = $cellColors[$rowIndex][$col];
+                    if ($cellColor !== $currentColor) {
+                        if ($currentColor !== null) {
+                            $row .= Ansi::reset();
+                        }
+                        if ($cellColor !== null) {
+                            $row .= $cellColor->toFg(ColorMode::profile());
+                        }
+                        $currentColor = $cellColor;
+                    }
+                    $row .= $cell;
+                }
+                if ($currentColor !== null) {
+                    $row .= Ansi::reset();
+                }
+                $priceY = $this->maxPrice - (($this->maxPrice - $this->minPrice) * $rowIndex / max(1, $chartHeight - 1));
                 $priceLabel = sprintf('%6.2f', $priceY);
                 $result .= $v . $row . $v . $priceLabel . $v . "\n";
             }

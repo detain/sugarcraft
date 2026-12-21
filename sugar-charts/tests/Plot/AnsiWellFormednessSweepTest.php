@@ -6,6 +6,8 @@ namespace SugarCraft\Charts\Tests\Plot;
 
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
+use SugarCraft\Charts\Plot\Braille\DualSampleGraph;
+use SugarCraft\Charts\Plot\Canvas\Canvas;
 use SugarCraft\Charts\Plot\Chart\Area;
 use SugarCraft\Charts\Plot\Chart\AreaChart;
 use SugarCraft\Charts\Plot\Chart\Bar;
@@ -38,11 +40,22 @@ use SugarCraft\Charts\Plot\Chart\WaterfallBarType;
 use SugarCraft\Charts\Plot\Chart\WordCloud;
 use SugarCraft\Charts\Plot\Foundation\ColorMode;
 use SugarCraft\Charts\Plot\Graph\Graph;
+use SugarCraft\Charts\Plot\Plot;
 use SugarCraft\Charts\Tests\Support\WellFormedSgr;
+use SugarCraft\Core\Util\Color;
 use SugarCraft\Core\Util\ColorProfile;
 
 /**
- * Well-formedness sweep over EVERY Plot widget render (sugar-charts-004).
+ * Well-formedness sweep over every render-capable Plot widget
+ * (sugar-charts-004).
+ *
+ * The roster is the true one, 32 fixtures: all 28 `Plot\Chart\*` widgets,
+ * `Plot\Graph\Graph`, `Plot\Plot`, `Plot\Braille\DualSampleGraph` and
+ * `Plot\Canvas\Canvas`. The remaining render() owners under `src/Plot/`
+ * are plumbing, not widgets: `Foundation\Item` is the contract itself,
+ * and `Foundation\Buffer`, `Braille\BrailleCanvas` and
+ * `Output\RenderBar` are composition helpers exercised through the
+ * widget fixtures above.
  *
  * The Candlestick defect was invisible to width-only assertions: the row
  * stayed $N cells while its bytes carried split `ESC[38;2;...m` runs. This
@@ -100,6 +113,10 @@ final class AnsiWellFormednessSweepTest extends TestCase
                     ->setSize(50, 12)
                     ->render();
             }],
+            'Canvas' => [static fn(): string => Canvas::new(40, 8)
+                ->drawLine(0, 2, 39, '─', Color::hex('#89B4FA'))
+                ->setPixel(10, 4, '█', Color::hex('#F38BA8'), Color::hex('#45475A'))
+                ->render()],
             'Chart' => [static fn(): string => (new Chart([
                 new ChartDataPoint('Mon', 12.0),
                 new ChartDataPoint('Tue', 19.0),
@@ -113,6 +130,10 @@ final class AnsiWellFormednessSweepTest extends TestCase
                 ['label' => 'free', 'value' => 20.0],
             ])->setSize(24, 12)->render()],
             'DotMatrix' => [static fn(): string => DotMatrix::new('42%')->setSize(30, 8)->render()],
+            'DualSampleGraph' => [static fn(): string => DualSampleGraph::new(40, 6)
+                ->withData(4, 7, 2, 9, 6, 12, 8, 14, 10, 16, 9, 18)
+                ->withGradient([Color::rgb(243, 139, 168), Color::rgb(166, 227, 161)])
+                ->render()],
             'Funnel' => [static fn(): string => Funnel::sample()->setSize(40, 10)->render()],
             'FunnelChart' => [static fn(): string => FunnelChart::new([
                 ['label' => 'visitors', 'value' => 1200.0],
@@ -141,6 +162,9 @@ final class AnsiWellFormednessSweepTest extends TestCase
                 ->setSize(50, 12)
                 ->render()],
             'Partition' => [static fn(): string => Partition::sample()->setSize(44, 10)->render()],
+            'Plot' => [static fn(): string => Plot::new([12, 18, 15, 26, 22, 31, 28, 24, 30, 19], 40, 12)
+                ->withColor(Color::hex('#A6E3A1'))
+                ->render()],
             'Progress' => [static fn(): string => Progress::new(0.75)->setSize(40, 1)->render()],
             'ProgressRing' => [static fn(): string => ProgressRing::new(0.42)->setSize(9, 9)->render()],
             'RadarChart' => [static fn(): string => RadarChart::new(['cpu', 'mem', 'net', 'io', 'gpu'], [
