@@ -499,6 +499,57 @@ final class DatePickerStyleTest extends TestCase
         $this->assertNotSame($a, $b);
     }
 
+    public function testWithWeekNumberStyleReachesTheGutter(): void
+    {
+        // sdp-S36 / sugar-datepicker-004: the gutter used to be painted from
+        // a hardcoded sgrToBufferStyle('90') literal no setter could reach.
+        // The eighth slot keeps that default byte-identical (the goldens pin
+        // the same bytes) and now lets a host re-point the gutter.
+        $picker = $this->dp;
+
+        $this->assertStringContainsString(
+            "\x1b[0;38;2;127;127;127m",
+            $picker->view(30, true),
+            'the default week-gutter escape must stay byte-identical to the old hardcoded 90',
+        );
+
+        $repointed = $picker->withWeekNumberStyle('94');
+        $this->assertNotSame($picker, $repointed, 'withWeekNumberStyle must be fluent');
+
+        // 94 is bright blue — canonical ANSI16 slot 12 (#5C5CFF = 92;92;255),
+        // a triple no other shipped default paints, so its presence on the
+        // week-number cell proves the slot value reached the gutter.
+        $this->assertStringContainsString(
+            "\x1b[0;38;2;92;92;255m18 ",
+            $repointed->view(30, true),
+            'the configured style must paint the week-number gutter',
+        );
+    }
+
+    public function testWithWeekNumberStyleAppliesTheUniformRefusalLaw(): void
+    {
+        // sdp-S36: the new slot is not an exception to the accept set — the
+        // extended-colour, off-code, dangling-shape and escape-sequence
+        // refusals apply to it exactly as to the other seven setters. '0;2'
+        // (the README monochrome example's shape) is refused for its 0 leg:
+        // off-codes are a no-op setter for every slot.
+        foreach (['38;5;226', '48;2;10;20;30', '0;2', '1;;2', "\x1b[1m", '999'] as $shape) {
+            try {
+                $this->dp->withWeekNumberStyle($shape);
+                $this->fail("shape '{$shape}' must be refused by the week-number slot");
+            } catch (\InvalidArgumentException) {
+                $this->assertTrue(true);
+            }
+        }
+
+        // Positive half: an attribute-only monochrome code is accepted and
+        // reaches the gutter — the README's colourless-build guarantee now
+        // covers the eighth surface too.
+        $view = $this->dp->withWeekNumberStyle('2')->view(30, true);
+        $this->assertStringContainsString("\x1b[0;2m", $view,
+            'the faint re-point must land on the gutter');
+    }
+
     public function testCursorCaretIsVisibleOnEmptyLeadCell(): void
     {
         // D3: a cursor resting on an empty lead-in cell must still emit a

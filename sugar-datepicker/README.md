@@ -33,7 +33,7 @@ sugar-datepicker — an interactive date picker component for terminal UIs, for 
   into an optional `EventStore`
 - **Today highlight** — show the reference "today" distinctly; `withoutToday()`
   hides the marker outright, `withClockToday()` resumes wall-clock following
-- **Selected date and range styling** — seven SGR style setters, validated
+- **Selected date and range styling** — eight SGR style setters, validated
 - **Pure renderer** — outputs ANSI strings, no external TUI framework needed
 
 ## Related widgets
@@ -321,7 +321,7 @@ press-drag-release selection composes it from the public pieces —
 
 ## Styling
 
-Seven style setters accept bare SGR digit strings (e.g. `'7'`, `'1;31'`,
+Eight style setters accept bare SGR digit strings (e.g. `'7'`, `'1;31'`,
 `'4;35'`) up to `SGR_MAX_LEN` (32 characters). The accept set and the decoder
 are one enumerated truth (`SUPPORTED_SGR`): attributes `1`-`7` and `9`,
 foregrounds `30`-`37`/`90`-`97`, backgrounds `40`-`47`/`100`-`107`. Anything
@@ -341,7 +341,8 @@ $picker = $picker
     ->withSelectedStyle('1;32')
     ->withSelectedTodayStyle('1;33;44')
     ->withCursorStyle('7')
-    ->withRangeStyle('4;35');
+    ->withRangeStyle('4;35')
+    ->withWeekNumberStyle('1;94');
 ```
 
 Shipped defaults (the values a fresh picker renders with — the example above
@@ -356,10 +357,11 @@ deliberately overrides them):
 | `withSelectedTodayStyle` | `'1;33'`  | bold yellow     |
 | `withCursorStyle`      | `'7'`       | reverse video   |
 | `withRangeStyle`       | `'1;35'`    | bold magenta    |
+| `withWeekNumberStyle`  | `'90'`      | bright black    |
 
 There is no dedicated disabled-day style: every out-of-bounds day always
 receives the built-in faint composition, layered onto whichever style the
-chain above chose, and none of the seven setters influence it.
+chain above chose, and none of the eight setters influence it.
 
 ## Accessibility and terminal fallbacks
 
@@ -378,17 +380,20 @@ belongs to the host, and the seams are:
   announce state from the `Model` → `EventStore` `PickerEvent` stream and the
   polling accessors (`selectedDate()`, `isSelecting()`, …), never from the
   stripped `view()`.
-- **Monochrome at the source.** Because empty style strings are refused (see
-  Styling), a colourless build re-points every setter at attribute-only
-  codes, e.g.
+- **Monochrome at the source.** An empty style string is accepted and clears
+  a slot to the terminal's ambient colour — dropping every attribute cue with
+  it — so a colourless build re-points all eight setters at attribute-only
+  codes instead, e.g.
   `->withHeaderStyle('1')->withDayNameStyle('2')->withTodayStyle('1;4')`
   `->withSelectedStyle('3')->withSelectedTodayStyle('1;3')`
-  `->withCursorStyle('7')->withRangeStyle('9')` —
+  `->withCursorStyle('7')->withRangeStyle('9')->withWeekNumberStyle('2')` —
   bold / faint / italic / underline / reverse / crossed-out stay
-  distinguishable without any colour channel.
-- **Marginal contrast.** The shipped `90` bright-black day-name and week
-  styles are the lowest-contrast defaults; `37` or `97` are the suggested
-  alternates on dark themes. On a light-background terminal the mirror holds:
+  distinguishable without any colour channel. The week gutter is one of the
+  eight: since `withWeekNumberStyle()` its `90` default is a re-pointable
+  slot, not the hardcoded TrueColor escape it used to be.
+- **Marginal contrast.** The shipped `90` bright-black `withDayNameStyle` and
+  `withWeekNumberStyle` defaults are the lowest-contrast values; `37` or `97`
+  are the suggested alternates on dark themes. On a light-background terminal the mirror holds:
   the shipped bold-white `1;37` header default — and `37`/`97` state colours
   generally — vanishes against a pale background, so prefer `30`/`1;30` for
   the header and day names and avoid `37`/`97` for state cells there.

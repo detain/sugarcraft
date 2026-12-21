@@ -59,6 +59,7 @@
 <tr><td><code>withSelectedTodayStyle(string $s): self</code></td><td></td></tr>
 <tr><td><code>withCursorStyle(string $s): self</code></td><td></td></tr>
 <tr><td><code>withRangeStyle(string $s): self</code></td><td></td></tr>
+<tr><td><code>withWeekNumberStyle(string $s): self</code></td><td>Style for the ISO week-number gutter. The default <code>&#039;90&#039;</code> reproduces the literal the renderer hardcoded before this slot existed, so a picker that never calls this setter renders byte-identically.</td></tr>
 <tr><td><code>withWidth(int $width): self</code></td><td>Configure the render width used by view() and Model::view() whenever no explicit width argument is passed. The intent is stored as given — the renderer clamps into the visible band at draw time (a host sizing from a live terminal may set anything; it will never be rejected).</td></tr>
 <tr><td><code>withShowWeekNumbers(bool $show): self</code></td><td>Configure whether the ISO week-number column renders by default. As with withWidth(), this is the state-side default; an explicit view($width, $showWeekNumbers) argument still wins per call.</td></tr>
 </tbody>

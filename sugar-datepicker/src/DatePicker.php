@@ -171,6 +171,7 @@ final class DatePicker
     private string $selectedTodayStyle = '1;33';  // bold yellow
     private string $cursorStyle        = '7';     // reverse
     private string $rangeStyle         = '1;35';  // bold magenta (range highlight)
+    private string $weekNumberStyle    = '90';    // bright black (week gutter)
 
     // -------------------------------------------------------------------------
     // i18n helpers
@@ -1187,7 +1188,7 @@ final class DatePicker
             // day (a ghost week number over an all-blank row is meaningless).
             if ($showWeekNumbers && $this->weekRowHasDay($cells, $week)) {
                 $weekNum = $this->isoWeekNumber($week);
-                $this->placeStringAt($buffer, 0, $row, $weekNum, $this->sgrToBufferStyle('90'));
+                $this->placeStringAt($buffer, 0, $row, $weekNum, $this->sgrToBufferStyle($this->weekNumberStyle));
             }
 
             // Day cells — each day is a 2-char number centered in a 3-char cell
@@ -1314,6 +1315,20 @@ final class DatePicker
         self::assertSgr($s);
         $clone = clone $this;
         $clone->rangeStyle = $s;
+
+        return $clone;
+    }
+
+    /**
+     * Style for the ISO week-number gutter. The default `'90'` reproduces the
+     * literal the renderer hardcoded before this slot existed, so a picker
+     * that never calls this setter renders byte-identically.
+     */
+    public function withWeekNumberStyle(string $s): self
+    {
+        self::assertSgr($s);
+        $clone = clone $this;
+        $clone->weekNumberStyle = $s;
 
         return $clone;
     }
