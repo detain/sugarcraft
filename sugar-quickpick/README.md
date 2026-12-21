@@ -30,11 +30,11 @@ composer require sugarcraft/sugar-quickpick
 
 - **Four hard sibling packages** (all `sugarcraft/*`, all `dev-master` —
   the stability note above applies to them too):
-  - **sugar-core** — cell-width maths (`Util\Width`, the composition
+  - **sugar-core** — cell-width math (`Util\Width`, the composition
     arithmetic the frame defends), the one-probe-per-frame `Tty` size
     ladder `view()` reads, the escape/sanitizing helpers behind the
     untrusted-text sweep, and the i18n registry (`I18n\Lang`) backing
-    the chrome catalogue.
+    the chrome catalog.
   - **sugar-fuzzy** — the `FuzzyMatcher` contract `withRanker()`
     accepts for true subsequence scoring; the default substring filter
     needs nothing from it.
@@ -72,15 +72,15 @@ composer require sugarcraft/sugar-quickpick
   the cursor bullet (`● `) and
   the ordinal prefix are your `withItemFormatter`'s bytes — pick any ASCII
   if you must — while the chrome rows live in the lang
-  catalogue — `showing_range`, `no_matches`, `no_items`, `anchor_hidden`,
+  catalog — `showing_range`, `no_matches`, `no_items`, `anchor_hidden`,
   `anchor_hidden_inline` and `window_too_short` (`lang/en.php:19-24`),
   plus the glyph keys `filter_caret` and `filter_overflow` — measured
-  with `Width::of()` cell maths, and are not re-flowed for narrower
+  with `Width::of()` cell math, and are not re-flowed for narrower
   locales by the frame arithmetic. The `─` separator rule is NOT
-  catalogued: it is a hardcoded `str_repeat('─', …)` in `src/QuickPick.php`,
+  cataloged: it is a hardcoded `str_repeat('─', …)` in `src/QuickPick.php`,
   and a bordered frame repeats the host Border's own glyph instead —
   minting a `header_separator` lang key to make it locale-swappable is an
-  owner call, not taken here. The catalogue ships for the 17-file
+  owner call, not taken here. The catalog ships for the 17-file
   family (`ar cs de en es fr it ja ko nl pl pt-br pt ru tr zh-cn zh-tw` —
   the 16-locale core family plus `zh-tw`, the set sugar-toast,
   sugar-datepicker, sugar-readline and sugar-treelist also ship);
@@ -245,7 +245,7 @@ adoption is cross-target and is not done here.
 ```
 SugarCraft\QuickPick
 ├── QuickPick           — Fuzzy finder overlay (main class)
-├── Lang                — chrome text catalogue (lang/*.php — 17 locales: the 16-locale core family plus zh-tw, via the core i18n registry)
+├── Lang                — chrome text catalog (lang/*.php — 17 locales: the 16-locale core family plus zh-tw, via the core i18n registry)
 ├── Item                — Interface for filterable items
 ├── FilteredItem        — Numbered item implementation of Item
 ├── HelpBar             — Keyboard shortcut summary line
@@ -580,7 +580,7 @@ scanner could not parse.
 **Host marks, not the lib.** The picker never wraps rows in zone
 sentinels inside `view()`: sugar-core's `Width` counts a lone sentinel
 as eight cells, so in-band tags would corrupt the grid the composition
-maths defends. The house pattern is sugar-overlay's `Veil`, which wraps
+math defends. The house pattern is sugar-overlay's `Veil`, which wraps
 zones at COMPOSITION time (`sugar-overlay` `Veil.php::renderVeilFrame`)
 — the host wraps its own painted rows the same way, and the picker's
 bytes stay sentinel-free.
@@ -831,7 +831,7 @@ the id's epoch leg, wherever the id came from.
 > its own rows inside `view()` for clickability out of the box. That
 > would change the frame bytes every existing host renders — sentinels
 > in the output, and the eight-cell lone-sentinel width inside the
-> composition maths — so it is recorded as an **owner call, not taken
+> composition math — so it is recorded as an **owner call, not taken
 > here**; the shipped default is docs-only: the host marks at
 > composition time, as above.
 

@@ -14,7 +14,7 @@ use SugarCraft\Core\I18n\Lang as BaseLang;
  * {@see ../lang/en.php}. Covers the rendered chrome of the picker
  * (S-15/-013): the overflow marker, the two empty states, the anchor
  * hint, and the filter caret/overflow indicator. Leading two-space
- * indents are part of the catalogue — chrome rows pad from column 0.
+ * indents are part of the catalog — chrome rows pad from column 0.
  *
  * @extends BaseLang
  */

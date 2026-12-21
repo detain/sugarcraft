@@ -16,7 +16,7 @@ use SugarCraft\QuickPick\QuickPick;
  * the default (false) also keeps PARTIAL subsequence answers — 'editor'
  * (carrying t) and 'compiler' (carrying m, l) survived too, so the doc's
  * flagship contradicted its own prose. Both halves are pinned here: the
- * behaviour on the example's exact data, and the README's exact text.
+ * behavior on the example's exact data, and the README's exact text.
  */
 final class ReadmeExampleTest extends TestCase
 {

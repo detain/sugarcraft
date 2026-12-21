@@ -448,7 +448,7 @@ $stored = $history->entries(); // stored values — re-seed into QuickPick::new(
 <tr><td><code>withItemFormatter(\Closure $fn): self</code></td><td>Set the formatter for item display lines.</td></tr>
 <tr><td><code>withNumbered(bool $numbered = true): self</code></td><td>Turn the printed ordinals on or off (-073).</td></tr>
 <tr><td><code>withFilterFn(\Closure $fn): self</code></td><td></td></tr>
-<tr><td><code>withRanker(?FuzzyMatcher $matcher): self</code></td><td>Set (or clear, with null) a sugar-fuzzy ranker. When set, a non-empty filter text ranks items by descending fuzzy score (true subsequence match) instead of the default contiguous-substring/anchor filter, and match highlighting follows the scored indices. The custom filterFn still applies as a predicate. Pass null to restore the default substring behaviour.</td></tr>
+<tr><td><code>withRanker(?FuzzyMatcher $matcher): self</code></td><td>Set (or clear, with null) a sugar-fuzzy ranker. When set, a non-empty filter text ranks items by descending fuzzy score (true subsequence match) instead of the default contiguous-substring/anchor filter, and match highlighting follows the scored indices. The custom filterFn still applies as a predicate. Pass null to restore the default substring behavior.</td></tr>
 <tr><td><code>withAnchorBias(bool $on = true): self</code></td><td>Turn the anchor rule off (false) or back on (true, the default) — the escape hatch the finding sugar-quickpick-062 asked for.</td></tr>
 <tr><td><code>withBorder(?Border $border): self</code></td><td>Apply a border from sugar-style.</td></tr>
 <tr><td><code>withStyle(?Style $style): self</code></td><td>Apply a style from sugar-style.</td></tr>

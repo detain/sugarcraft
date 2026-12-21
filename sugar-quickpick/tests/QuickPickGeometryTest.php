@@ -216,13 +216,13 @@ final class QuickPickGeometryTest extends TestCase
     public function testNegativeWidthIsAutoAndWideWidthClampsToScreen(): void
     {
         // -027: setWindowWidth had zero validation — negatives happened to
-        // read as auto downstream but were never normalised, and an
+        // read as auto downstream but were never normalized, and an
         // over-cols width composed rows that wrapped the screen.
         $items = [new FilteredItem(1, 'apple')];
         $this->assertSame(
             $this->frame(QuickPick::new($items)->withWindowWidth(0), $items),
             $this->frame(QuickPick::new($items)->withWindowWidth(-7), $items),
-            'negative widths must normalise to auto (0)'
+            'negative widths must normalize to auto (0)'
         );
 
         $cols = (new \SugarCraft\Core\Util\Tty(\STDIN))->size()['cols'] ?: 80;

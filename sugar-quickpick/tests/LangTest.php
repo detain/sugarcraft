@@ -11,7 +11,7 @@ use PHPUnit\Framework\TestCase;
  * Pins for the chrome translation surface (S-15/-013).
  *
  * The geometry/composite suites already prove the rendered frame carries
- * these exact bytes; this file pins the catalogue itself: every key the
+ * these exact bytes; this file pins the catalog itself: every key the
  * chrome seats ask for exists, interpolates numerically, and keeps the
  * two-space indent that aligns it inside the frame.
  */
@@ -20,7 +20,7 @@ final class LangTest extends TestCase
     public function testShowingRangeRendersTheHistoricBytes(): void
     {
         // The pre-i18n seat was sprintf('  ↕ showing %d-%d of %d', …); the
-        // catalogue swap must be byte-invisible (goldens depend on it).
+        // catalog swap must be byte-invisible (goldens depend on it).
         $this->assertSame(
             '  ↕ showing 10-12 of 12',
             Lang::t('showing_range', ['from' => 10, 'to' => 12, 'total' => 12])
@@ -45,7 +45,7 @@ final class LangTest extends TestCase
     {
         // Single-cell caret; caret+ellipsis overflow pair. Both are measured
         // with Width::of() by the header clip, so a locale swap must keep
-        // the cell maths in mind — the EN bytes themselves are pinned here.
+        // the cell math in mind — the EN bytes themselves are pinned here.
         $this->assertSame('▏', Lang::t('filter_caret'));
         $this->assertSame('▏⋯', Lang::t('filter_overflow'));
     }

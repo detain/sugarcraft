@@ -7,7 +7,7 @@
  * glyphs need a UTF-8 capable terminal, and the marker/caret reserve their
  * display cells through Width::of(), so a locale that swaps a glyph for a
  * wider one must re-check the frame arithmetic. The English text here is
- * also the code's DEFAULT — hosts without another catalogue render exactly
+ * also the code's DEFAULT — hosts without another catalog render exactly
  * these bytes.
  *
  * @return array<string, string>

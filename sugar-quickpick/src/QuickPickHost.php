@@ -35,7 +35,7 @@ interface QuickPickHost
      * @param QuickPick $model  The current QuickPick state
      * @param string $msg     A host-defined event string (this library ships
      *                        no key decoder — names like "enter" below are
-     *                        the host's vocabulary, not recognised tokens)
+     *                        the host's vocabulary, not recognized tokens)
      * @return array{0: QuickPickHost, 1: QuickPick}
      *         [this host, the post-message QuickPick] — the picker is
      *         threaded out here, never smuggled through host state

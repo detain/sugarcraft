@@ -4,14 +4,14 @@
  * Arabic translations for sugar-quickpick.
  *
  * The glyph keys (filter_caret, filter_overflow) stay byte-identical to
- * the English catalogue on purpose: the frame arithmetic measures them
+ * the English catalog on purpose: the frame arithmetic measures them
  * with Width::of(), so a locale that swaps a glyph for a wider one must
  * re-check the header clip before it may diverge. Leading two-space
- * indents are part of the catalogue — chrome rows pad from column 0.
+ * indents are part of the catalog — chrome rows pad from column 0.
  *
  * Arabic is right-to-left: the chrome rows carry logical-order text and
  * rely on the terminal's bidi rendering. No RTL mirroring is attempted in
- * the catalogue itself — same decision the other libs' ar files ship.
+ * the catalog itself — same decision the other libs' ar files ship.
  *
  * @return array<string, string>
  */

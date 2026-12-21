@@ -10,7 +10,7 @@ use SugarCraft\Core\I18n\T;
 use SugarCraft\QuickPick\Lang;
 
 /**
- * Locale parity guard for the S-15 catalogue expansion (chrome i18n).
+ * Locale parity guard for the S-15 catalog expansion (chrome i18n).
  *
  * Mirrors the house precedent (sugar-colorprofile/tests/LangParityTest.php)
  * with the quickpick-specific laws added: the two glyph keys are FROZEN

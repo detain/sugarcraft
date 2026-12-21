@@ -445,7 +445,7 @@ final class QuickPickTest extends TestCase
 
         $lines = \explode("\n", $h->view(\str_repeat('.', 12)));
 
-        // Outer width honoured: content kept 10 cells, 2 for the side runes.
+        // Outer width honored: content kept 10 cells, 2 for the side runes.
         $this->assertSame('╭──────────╮', $lines[0]);
         $this->assertSame('╰──────────╯', $lines[\count($lines) - 1]);
         // N4: the header separator is a connected rule with T-junctions,
@@ -816,7 +816,7 @@ final class QuickPickTest extends TestCase
 
     public function testReplaceSegmentWithEmptyLine(): void
     {
-        // An empty background line must still honour the overlay column:
+        // An empty background line must still honor the overlay column:
         // the frame lands at $x, not at column 0 (S-01/-001). At x=0 the
         // replacement is emitted unchanged.
         $h = $this->makeQuickPick()->show();

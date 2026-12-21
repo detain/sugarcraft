@@ -29,7 +29,7 @@ use SugarCraft\Pty\SignalForwarder;
  *
  * Mirrors the state-and-rendering core of Genekkion/theHermit `list.Model`
  * (list/model.go: shown flag, dimensions, cursor, offset, items, filtered
- * view); the composition contract, bars, and i18n catalogue are native to
+ * view); the composition contract, bars, and i18n catalog are native to
  * sugar-quickpick. History persistence is NOT this lib's machinery — the
  * P2-10 merge moved the one surviving FileHistory into sugar-readline
  * (SugarCraft\Readline\History\FileHistory); hosts inject history values
@@ -498,7 +498,7 @@ final class QuickPick
     {
         $clone = clone $this;
         // -027: negatives used to reach view() verbatim; only `> 0` hid
-        // them. Normalise at the boundary so the field is always trusted
+        // them. Normalize at the boundary so the field is always trusted
         // downstream (0 = auto, positive = outer width).
         $clone->windowWidth = \max(0, $w);
         return $clone;
@@ -580,7 +580,7 @@ final class QuickPick
      * filter text ranks items by descending fuzzy score (true subsequence match)
      * instead of the default contiguous-substring/anchor filter, and match
      * highlighting follows the scored indices. The custom filterFn still applies
-     * as a predicate. Pass null to restore the default substring behaviour.
+     * as a predicate. Pass null to restore the default substring behavior.
      *
      * Coupling rule (-050): ranking and emphasis are separate switches. A
      * ranker alone REORDERS and scores — nothing is painted until a match
@@ -1005,7 +1005,7 @@ final class QuickPick
      * (thumbs-up + skin-tone modifier) takes two backspaces to clear, because
      * the modifier is its own codepoint and the matcher indexes it as one.
      *
-     * Cursor behaviour is deliberately asymmetric with type(): backspace
+     * Cursor behavior is deliberately asymmetric with type(): backspace
      * CLAMPS the cursor to the new list end (narrowing preserves your
      * place), while type() RESETS it to 0 (widening starts from the top).
      *
@@ -1272,8 +1272,8 @@ final class QuickPick
     private function filterChrome(): string
     {
         // S-15 (-013): the caret and the overflow indicator live in the lang
-        // catalogue as one glyph-substitutable unit. This is their single
-        // source — the header clip and the width maths both measure what
+        // catalog as one glyph-substitutable unit. This is their single
+        // source — the header clip and the width math both measure what
         // this returns, so a locale that swaps the caret re-flows correctly
         // for free.
         return $this->filterAtCap() ? Lang::t('filter_overflow') : Lang::t('filter_caret');
@@ -1417,7 +1417,7 @@ final class QuickPick
     /**
      * Render the QuickPick overlay and composite it over $backgroundView.
      *
-     * Named `view()` (lowercase) to honour the TEA/Bubble-Tea render contract
+     * Named `view()` (lowercase) to honor the TEA/Bubble-Tea render contract
      * this library ports, the sibling {@see QuickPickHost::view()} it is
      * handed to, and PSR-1's lowerCamelCase method rule. The rename is NOT
      * a break for callers:
@@ -1684,7 +1684,7 @@ final class QuickPick
             $lines[] = Width::padRight($filter !== '' ? Lang::t('no_matches') : Lang::t('no_items'), $winWidth);
             // -032: the anchor rule is documented, but a silent drop still
             // reads as "the search is broken". Say what the bias hid — on a
-            // drop, not on a rule. Catalogue-wrapped with the rest of the
+            // drop, not on a rule. Catalog-wrapped with the rest of the
             // chrome rows (S-15). With no items there is no overflow
             // marker to fold into, so the census keeps its own row — but
             // only while the budget still has it (-004: never in the slice
@@ -2519,7 +2519,7 @@ final class QuickPick
      * Slices by visible CELL columns via Width::truncateAnsi()/dropAnsi(),
      * never by grapheme count: the overlay carries ANSI styling whose escape
      * bytes are not columns, and grapheme cluster counts for emoji-with-
-     * modifier differ between PHP 8.3 and 8.4 ICU behaviour — grapheme_substr
+     * modifier differ between PHP 8.3 and 8.4 ICU behavior — grapheme_substr
      * on a styled string cut INSIDE the SGR sequence on 8.4.
      *
      * The replacement arrives pre-sized: buildOverlayLines() clips and pads
