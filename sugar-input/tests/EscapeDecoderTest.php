@@ -764,6 +764,43 @@ final class EscapeDecoderTest extends TestCase
         $this->assertCount(1, $events);
     }
 
+    public function testLegacySemicolonLegsRefuseOversizedRunsNotSaturate(): void
+    {
+        // SI-04: the digit law above owns the three legacy semicolon-parameter
+        // key legs too. Before it, "01;<20 nines>A" (int)-cast into a saturated
+        // modifier mask and surfaced as ArrowUp with mods=14 — a keystroke the
+        // wire never sent. Each refused frame is ONE counted drop, consumed
+        // through its final byte like every other refusal on these legs.
+        $before = $this->decoder->droppedUnknownCount();
+
+        // xterm modified keys: CSI 1 ; <mod> <final>, either field oversized.
+        $this->assertSame([], $this->decoder->decode("\x1b[01;" . str_repeat('9', 20) . 'A'));
+        $this->assertSame([], $this->decoder->decode("\x1b[" . str_repeat('9', 20) . ';5A'));
+        // modifyOtherKeys: CSI 27 ; <mod> ; <keysym> ~ — both fields gated.
+        $this->assertSame([], $this->decoder->decode("\x1b[27;" . str_repeat('9', 25) . ';13~'));
+        $this->assertSame([], $this->decoder->decode("\x1b[27;5;" . str_repeat('9', 25) . '~'));
+        // Numbered function keys: CSI <num> [ ; <mod> ] ~.
+        $this->assertSame([], $this->decoder->decode("\x1b[3;" . str_repeat('9', 25) . '~'));
+        $this->assertSame([], $this->decoder->decode("\x1b[" . str_repeat('9', 25) . ';5~'));
+        // A stranded THIRD ';' field is malformed on that leg whatever its
+        // digits — still exactly one drop, and no byte of it leaks as a key.
+        $this->assertSame([], $this->decoder->decode("\x1b[3;" . str_repeat('9', 25) . ';~'));
+
+        $this->assertSame($before + 7, $this->decoder->droppedUnknownCount());
+
+        // The law is a bound, not a ban: nine digits is representable and every
+        // ordinary frame on these legs still decodes.
+        $events = $this->decoder->decode("\x1b[1;2A");
+        $this->assertSame('ArrowUp', $events[0]->key);
+        $this->assertSame(KeyModifier::SHIFT, $events[0]->modifiers->value());
+        $events = $this->decoder->decode("\x1b[3;5~");
+        $this->assertSame('Delete', $events[0]->key);
+        $events = $this->decoder->decode("\x1b[27;5;97~");
+        $this->assertSame('a', $events[0]->key);
+        $events = $this->decoder->decode("\x1b[1;999999999A");
+        $this->assertSame('ArrowUp', $events[0]->key, '9 digits is inside the law');
+    }
+
     public function testKittyHostileFieldsAreRefusedAndCounted(): void
     {
         // SI-02: non-digit and oversized-parameter Kitty frames are counted

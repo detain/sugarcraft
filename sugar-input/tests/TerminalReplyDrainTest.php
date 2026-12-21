@@ -727,6 +727,36 @@ final class TerminalReplyDrainTest extends TestCase
         $this->assertStreamAlive();
     }
 
+    public function testOversizedDigitRunIsSkippedNotCoerced(): void
+    {
+        // SI-04: the drain seam shares the keystroke legs' digit law. Cast
+        // unchecked, the (int) of a 5000-digit run is 0 (measured) — the old
+        // drain handed the host a forged `params=[0]` DA1 parameter the wire
+        // never sent. The refusal is a SKIP, not a frame drop: a private-mode
+        // CSI is still a reply and must never reach the key legs.
+        $events = $this->decoder->decode("\x1b[?" . str_repeat('9', 5000) . 'c');
+        $this->assertCount(1, $events, 'the frame drains as one reply');
+        $this->assertSame(TerminalReplyEvent::FAMILY_DEVICE_ATTRIBUTES, $events[0]->family);
+        $this->assertSame([], $events[0]->params, 'unrepresentable run refused, never coerced to zero');
+        $this->assertSame(1, $events[0]->paramsDropped, 'and the skip is flagged on the event');
+        $this->assertTrue($events[0]->truncated, 'a 5002-byte frame passes the raw-retention cap');
+        $this->assertSame(1, $this->decoder->drainedReplyCount());
+        $this->assertSame(0, $this->decoder->droppedUnknownCount(), 'a skipped run is not a keystroke drop');
+
+        // Mixed frame: the representable params ride, the oversized run is
+        // flagged — the cap and the digit law share one counter honestly.
+        $mixed = $this->decoder->decode("\x1b[?12;" . str_repeat('9', 400) . ';34c');
+        $this->assertSame([12, 34], $mixed[0]->params);
+        $this->assertSame(1, $mixed[0]->paramsDropped);
+
+        // Nine digits is inside the law and materializes unchanged.
+        $nine = $this->decoder->decode("\x1b[?999999999c");
+        $this->assertSame([999999999], $nine[0]->params);
+        $this->assertSame(0, $nine[0]->paramsDropped);
+
+        $this->assertStreamAlive();
+    }
+
     public function testRetainedHeadCapLeavesOrdinaryFramesByteExactAndUnflagged(): void
     {
         // The cap sits above every legitimate reply: a 64-byte exactly-at-cap

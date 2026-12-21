@@ -888,11 +888,14 @@ final class EscapeDecoder
      * every run must be 1..$maxRun digits (or, when $allowEmpty, the empty
      * string — an omitted parameter is a legal zero per the Kitty grammar).
      *
-     * A run longer than $maxRun digits saturates an (int) cast toward
-     * PHP_INT_MAX — synthetic extremes the wire never means — so it is
-     * refused, never coerced. One helper gates the Kitty u-frame fields,
-     * the SGR 1006/1016 runs and the urxvt 1015 runs: three callers, one
-     * law, cannot drift.
+     * A run longer than $maxRun digits cannot survive an (int) cast as
+     * anything the wire means: 19 digits saturate at PHP_INT_MAX and a run
+     * past a few hundred collapses to 0 (both measured). So every numeric
+     * cast in this decoder is gated here first — the legacy SS3 span, the
+     * SGR 1006/1016 and urxvt 1015 mouse runs, the Kitty u-frame fields, the
+     * three legacy semicolon-parameter key legs (xterm modified keys,
+     * modifyOtherKeys, numbered function keys) and the drained-reply digit
+     * scan: eight callers, one law, cannot drift.
      *
      * @param list<string> $runs Digit runs of the frame's numeric fields
      */
@@ -1423,6 +1426,13 @@ final class EscapeDecoder
         // ("R" excluded: F3-with-modifier never wins against CPR ambiguity —
         // parameterized R is always drained as a cursor-position report above.)
         if (preg_match('/^(\d+)(?:;(\d+))?([A-DF-HJ-KP-T])$/', $seq, $m)) {
+            // The shared digit law, applied before either cast: "01;<20 nines>A"
+            // used to saturate the modifier field and mint a fabricated
+            // Alt+Ctrl+Meta ArrowUp (mods=14). Empty modifier field is the legal
+            // omitted parameter, so the default $allowEmpty form applies.
+            if (!$this->validateDigits([$m[1], $m[2] ?? ''])) {
+                return $this->dropUnknown($rest);
+            }
             $num = (int) $m[1];
             $modRaw = $m[2] === '' ? 1 : (int) $m[2];
             $finalKey = $m[3];
@@ -1477,6 +1487,12 @@ final class EscapeDecoder
         // produced by any ordinary keystroke, so decoding it is always safe.
         // @see xterm ctlseqs — "modifyOtherKeys".
         if (preg_match('/^27;(\d+);(\d+)~$/', $seq, $mk)) {
+            // Both fields are mandatory digits on this grammar, so the
+            // stricter form of the shared law applies: an oversized keysym or
+            // modifier field is one counted drop, never a cast.
+            if (!$this->validateDigits([$mk[1], $mk[2]], 9, false)) {
+                return $this->dropUnknown($rest);
+            }
             $mods = (int) $mk[1];
             if ($mods < 1) {
                 // The modifyOtherKeys modifier field is 1 + bitmask; 0 is
@@ -1513,6 +1529,12 @@ final class EscapeDecoder
         //      modified function keys under `modifyFunctionKeys` ("CSI number ;
         //      modifier ~" for the legacy numbered-key family).
         if (preg_match('/^(\d+)(?:;(\d+))?~$/', $seq, $m)) {
+            // Digit law before the cast: "3;<25 nines>~" is not a modifier,
+            // it is a saturated int wearing one. One counted drop, consumed
+            // through the final byte like every other refusal on this leg.
+            if (!$this->validateDigits([$m[1], $m[2] ?? ''])) {
+                return $this->dropUnknown($rest);
+            }
             $num = (int) $m[1];
 
             // The modifier field is 1 + the bitmask (same wire law as the
@@ -1793,8 +1815,9 @@ final class EscapeDecoder
      *
      * Bounded at this seam, not merely at chunk scale: the digit scan runs to
      * the true end of the sequence, but only the first MAX_PARAMS runs are
-     * materialized — the excess is counted without storing, so paramsDropped
-     * reports exactly how many parameters the wire carried beyond the cap.
+     * materialized, and a run that fails the shared digit law is skipped
+     * rather than coerced — paramsDropped reports exactly how many runs the
+     * wire carried that the event does not hold.
      * Raw keeps its first MAX_RAW_RETENTION bytes with truncated set —
      * honouring the class promise that no hostile whole-blob reply can key
      * retained memory off its size.
@@ -1807,12 +1830,20 @@ final class EscapeDecoder
         $dropped = 0;
         $offset = 0;
         while (preg_match('/\d+/', $seq, $run, PREG_OFFSET_CAPTURE, $offset) === 1) {
-            if (count($params) < TerminalReplyEvent::MAX_PARAMS) {
-                $params[] = (int) $run[0][0];
+            $digits = $run[0][0];
+            // The keystroke legs' digit law owns this seam too: a run past 9
+            // digits is refused, never (int)-cast. A refusal here is a SKIP
+            // rather than a frame drop — the sequence is still a reply, and a
+            // private-mode CSI must never reach the key legs — so it rides in
+            // paramsDropped. Cast unchecked, the same run is PHP_INT_MAX from
+            // 19 digits and 0 past a few hundred: a forged parameter the wire
+            // never sent.
+            if (count($params) < TerminalReplyEvent::MAX_PARAMS && $this->validateDigits([$digits])) {
+                $params[] = (int) $digits;
             } else {
                 $dropped++;
             }
-            $offset = $run[0][1] + strlen($run[0][0]);
+            $offset = $run[0][1] + strlen($digits);
         }
 
         $raw = "\x1b[" . $seq;
