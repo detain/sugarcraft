@@ -78,10 +78,18 @@ use SugarCraft\Metrics\Util;
  * another user.
  *
  * Atomicity: each flush() writes its body to a unique per-writer temp
- * file (`<path>.tmp.<pid>-<entropy>`), then `rename()`s it over `<path>`.
+ * file (`<path>.<pid>-<entropy>.tmp`), then `rename()`s it over `<path>`.
  * Concurrent writers never share the staging file and readers never see
  * a half-written body; simultaneous flushes resolve last-writer-wins,
  * which is the textfile-collector contract.
+ *
+ * One path per process (dated 2026-12-20): that win is scoped to one
+ * FILE, not to a process. Every flush() rewrites the whole body from
+ * one process's own accumulators, so each process MUST publish to its
+ * own path — two backends sharing one path erase each other's series
+ * between flushes, and a scraper sees only whichever process flushed
+ * last. One textfile per writer is the contract;
+ * `examples/ssh-server-with-metrics.php` is the shape (uniqid path).
  */
 final class PrometheusFileBackend implements Backend
 {
