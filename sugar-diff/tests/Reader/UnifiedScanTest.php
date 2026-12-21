@@ -8,6 +8,7 @@ use InvalidArgumentException;
 use PHPUnit\Framework\TestCase;
 use ReflectionClass;
 use SugarCraft\Diff\Diff;
+use SugarCraft\Diff\DiffOptions;
 use SugarCraft\Diff\Reader\ScanRowKind;
 use SugarCraft\Diff\Reader\ScannedLine;
 use SugarCraft\Diff\Reader\UnifiedScan;
@@ -571,5 +572,164 @@ final class UnifiedScanTest extends TestCase
         $this->assertSame([], $mismatched, 'scanner rows must keep fileHeader and kind in lockstep');
         $this->assertContains(true, $flags, 'the corpus must still emit header rows');
         $this->assertContains(false, $flags, 'the corpus must still emit non-header rows');
+    }
+    /**
+     * sugar-diff-012: the scanner classified `--- `/`+++ ` rows but handed
+     * back no label text — consumers hand-parsed the marker column with
+     * substr(6) (candy-code's CheckpointDiff). fileLabel() returns the
+     * pair, raw as emitted, from either member's index.
+     */
+    public function testFileLabelReturnsTheHeaderPairFromEitherMember(): void
+    {
+        $rows = [
+            'diff --git a/f b/f',
+            'index 123..456 100644',
+            '--- a/f',
+            '+++ b/f',
+            '@@ -1 +1 @@',
+            '-x',
+            '+y',
+        ];
+
+        $this->assertSame(['old' => 'a/f', 'new' => 'b/f'], UnifiedScan::fileLabel($rows, 2));
+        $this->assertSame(
+            ['old' => 'a/f', 'new' => 'b/f'],
+            UnifiedScan::fileLabel($rows, 3),
+            'either member of the pair answers the pair',
+        );
+        $this->assertNull(UnifiedScan::fileLabel($rows, 0), 'a diff --git row carries no label pair');
+        $this->assertNull(UnifiedScan::fileLabel($rows, 1), 'an index row carries no label pair');
+        $this->assertNull(UnifiedScan::fileLabel($rows, 4), 'a hunk header is not a label row');
+        $this->assertNull(UnifiedScan::fileLabel($rows, 5));
+        $this->assertNull(UnifiedScan::fileLabel($rows, 99), 'an out-of-range index recovers nothing');
+        $this->assertNull(UnifiedScan::fileLabel($rows, -1), 'a negative index recovers nothing');
+    }
+
+    /**
+     * sugar-diff-012: only what the WALK saw as a header pair makes a
+     * label pair — inside an open hunk the content reading wins (class
+     * docblock), and a half pair recovers nothing rather than fabricating
+     * the missing side.
+     */
+    public function testFileLabelRefusesHalfPairsAndInHunkLookalikes(): void
+    {
+        $this->assertNull(
+            UnifiedScan::fileLabel(['--- a/x', '@@ -1 +1 @@', '-y'], 0),
+            'a --- row with no following +++ row is half a pair',
+        );
+        $this->assertNull(
+            UnifiedScan::fileLabel(['@@ -1 +1 @@', '-y', '+++ b/x'], 2),
+            'a +++ row with no preceding --- row is half a pair',
+        );
+
+        $inHunk = [
+            '@@ -1,3 +1,3 @@',
+            ' ctx',
+            '--- users table',
+            '+++ i is the idiom',
+        ];
+        $this->assertNull(UnifiedScan::fileLabel($inHunk, 2), 'the SQL-comment delete labels nothing');
+        $this->assertNull(UnifiedScan::fileLabel($inHunk, 3), 'the ++ i insert labels nothing');
+    }
+
+    /**
+     * sugar-diff-012: the round trip — write, scan, fileLabel, labelPath —
+     * recovers the original paths for the plain prefixed pair, without any
+     * consumer touching the marker column.
+     */
+    public function testWriteScanLabelPathRecoversPlainPrefixedPaths(): void
+    {
+        $patch = Diff::compute("a\n", "b\n")->unified('old.txt', 'new.txt');
+
+        $label = UnifiedScan::fileLabel($patch, 0);
+        $this->assertNotNull($label);
+        $this->assertSame('a/old.txt', $label['old'], 'fileLabel hands back the raw emitted text, prefix intact');
+        $this->assertSame('b/new.txt', $label['new']);
+        $this->assertSame('old.txt', UnifiedScan::labelPath($label['old']));
+        $this->assertSame('new.txt', UnifiedScan::labelPath($label['new']));
+    }
+
+    /**
+     * sugar-diff-012: the `a//etc/passwd` absolute shape. The doubled
+     * slash is a prefix-ON artifact — named here, not fixed here; the
+     * recovery is exact, and withLabelPrefix(false) (sugar-diff-037) is
+     * the knob that never bakes the artifact in the first place.
+     */
+    public function testAbsolutePathRoundTripsAndThePrefixOffKnobAvoidsTheArtifact(): void
+    {
+        $patch = Diff::compute("a\n", "b\n")->unified('/etc/passwd');
+
+        $label = UnifiedScan::fileLabel($patch, 0);
+        $this->assertNotNull($label);
+        $this->assertSame('a//etc/passwd', $label['old'], 'the default policy doubles the slash in the LABEL');
+        $this->assertSame('/etc/passwd', UnifiedScan::labelPath($label['old']), 'recovery is still exact');
+        $this->assertSame('/etc/passwd', UnifiedScan::labelPath(UnifiedScan::fileLabel($patch, 1)['new']));
+
+        $bare = Diff::compute("a\n", "b\n", DiffOptions::new()->withLabelPrefix(false))->unified('/etc/passwd');
+        $this->assertStringStartsWith("--- /etc/passwd\n", $bare, 'prefix-off emits the artifact-free header');
+        $this->assertSame('/etc/passwd', UnifiedScan::labelPath(UnifiedScan::fileLabel($bare, 0)['old']));
+    }
+
+    /**
+     * sugar-diff-012: a control-byte label ships C-quoted —
+     * `--- "a/tab\tname"` — and was undecodable via the public API before
+     * this door. Now it round-trips through unquotePath (inside
+     * labelPath) back to the raw path byte.
+     */
+    public function testControlByteQuotedLabelRoundTripsThroughLabelPath(): void
+    {
+        $patch = Diff::compute("a\n", "b\n")->unified("tab\tname");
+
+        $label = UnifiedScan::fileLabel($patch, 0);
+        $this->assertNotNull($label);
+        $this->assertSame(
+            '"a/tab\\tname"',
+            $label['old'],
+            'the emitted label is the quoted form, prefix inside the quotes like live git',
+        );
+        $this->assertSame("tab\tname", UnifiedScan::labelPath($label['old']), 'the real tab byte comes back');
+    }
+
+    /**
+     * sugar-diff-012: /dev/null sides. labelPath returns the dev-null
+     * token unchanged — it is not a path but git's word for "this side has
+     * no file" (the creation/deletion envelope); "no path" means exactly
+     * this token, so a consumer compares against it rather than expecting
+     * null.
+     */
+    public function testDevNullSideRecoversTheTokenNotAPath(): void
+    {
+        $patch = Diff::compute('', "l1\n", DiffOptions::gitStyle())->unified('fresh.txt');
+
+        $label = UnifiedScan::fileLabel($patch, 0);
+        $this->assertNotNull($label);
+        $this->assertSame('/dev/null', $label['old']);
+        $this->assertSame('/dev/null', UnifiedScan::labelPath($label['old']), 'the token comes back intact');
+        $this->assertSame('fresh.txt', UnifiedScan::labelPath($label['new']));
+
+        $deleted = Diff::compute("l1\n", '', DiffOptions::gitStyle())->unified('gone.txt');
+        $pair = UnifiedScan::fileLabel($deleted, 1);
+        $this->assertNotNull($pair);
+        $this->assertSame('gone.txt', UnifiedScan::labelPath($pair['old']));
+        $this->assertSame('/dev/null', UnifiedScan::labelPath($pair['new']), 'the deletion mirror keeps the token');
+    }
+
+    /**
+     * sugar-diff-012: the scanner reports row text verbatim (class
+     * docblock — a list element may carry a newline), so fileLabel hands
+     * back whatever sits after the marker; labelPath then refuses to guess
+     * a path across a row boundary rather than inventing one from a shape
+     * no faithful writer emits.
+     */
+    public function testFileLabelHandsBackVerbatimTextAndLabelPathRefusesToGuess(): void
+    {
+        $rows = ["--- a/x\n+++ forged", '+++ b/y', '@@ -1 +1 @@', '-p', '+q'];
+
+        $label = UnifiedScan::fileLabel($rows, 0);
+        $this->assertNotNull($label, 'the pair verdict is about the two rows, not their label well-formedness');
+        $this->assertSame("a/x\n+++ forged", $label['old']);
+
+        $this->expectException(InvalidArgumentException::class);
+        UnifiedScan::labelPath($label['old']);
     }
 }

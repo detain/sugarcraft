@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace SugarCraft\Diff\Writer;
 
+use InvalidArgumentException;
 use SugarCraft\Diff\Diff;
 use SugarCraft\Diff\Hunk;
 use SugarCraft\Diff\Line;
@@ -191,6 +192,115 @@ final class UnifiedFormat
         }
 
         return '"' . $escaped . '"';
+    }
+
+    /**
+     * The byte-inverse of {@see self::quotePath()} — the reader-side door
+     * that recovers the original path from an emitted header label
+     * (sugar-diff-012). Two shapes are accepted, exactly the two quotePath
+     * can emit:
+     *
+     *  - the clean form: a label carrying no control byte, `"` or `\` —
+     *    the same predicate quotePath tests to pass a label through — is
+     *    returned byte-identical;
+     *  - the quoted form: `"` + body + `"`, whose body decodes the escapes
+     *    quotePath emits — `\b \t \n \v \f \r \" \\`, plus exactly three
+     *    octal digits `\NNN` for the remaining control bytes. Any
+     *    three-digit octal decodes (this writer only emits them for
+     *    bytes ≤ 0x1F and 0x7F; live git also escapes high bytes as
+     *    octals, and this door reads those too).
+     *
+     * Anything else is refused loudly: a label that opens a quote but
+     * never closes it, closes it early, ends on a dangling backslash, or
+     * carries an unknown or truncated escape is not a shape this writer
+     * produced, and guessing (the naive "trim the quotes" reading) hands
+     * the consumer a confidently wrong path. The lib's fail-closed floor
+     * is to refuse at the door rather than propagate a fabricated value.
+     *
+     * `unquotePath(quotePath($label)) === $label` for every label; the
+     * converse holds only on the clean arm, since a clean label is its own
+     * quoted form.
+     *
+     * @throws InvalidArgumentException when $label is neither shape
+     */
+    public static function unquotePath(string $label): string
+    {
+        if (preg_match('/[\x00-\x1F\x7F"\\\\]/', $label) !== 1) {
+            return $label;
+        }
+
+        $length = strlen($label);
+        if ($length < 2 || $label[0] !== '"' || $label[$length - 1] !== '"') {
+            throw new InvalidArgumentException(
+                'path label carries a quoting trigger but is not a well-formed quoted label;'
+                . ' the quoted form is an opening double quote, an escaped body, and a'
+                . ' closing double quote — refusing to guess a path from the remainder',
+            );
+        }
+
+        $out = '';
+        $i = 1;
+        $end = $length - 1;
+        while ($i < $end) {
+            $byte = $label[$i];
+
+            if ($byte === '"') {
+                throw new InvalidArgumentException(
+                    "path label closes its quote at byte {$i} but does not end there;"
+                    . ' an unescaped double quote cannot ride inside the quoted form',
+                );
+            }
+
+            if ($byte !== '\\') {
+                $out .= $byte;
+                $i++;
+                continue;
+            }
+
+            if ($i + 1 >= $end) {
+                throw new InvalidArgumentException(
+                    "path label ends on a dangling backslash at byte {$i}; every escape needs its body",
+                );
+            }
+
+            $next = $label[$i + 1];
+            $decoded = match ($next) {
+                'b' => "\x08",
+                't' => "\x09",
+                'n' => "\x0A",
+                'v' => "\x0B",
+                'f' => "\x0C",
+                'r' => "\x0D",
+                '"' => '"',
+                '\\' => '\\',
+                default => null,
+            };
+
+            if ($decoded !== null) {
+                $out .= $decoded;
+                $i += 2;
+                continue;
+            }
+
+            // Three octal digits, the only numeric escape shape — a short
+            // one is a corrupt remainder, not a truncatable number.
+            if (
+                $next >= '0' && $next <= '7'
+                && $i + 4 <= $end
+                && preg_match('/^[0-7]{3}$/', substr($label, $i + 1, 3)) === 1
+            ) {
+                $out .= chr(octdec(substr($label, $i + 1, 3)));
+                $i += 4;
+                continue;
+            }
+
+            throw new InvalidArgumentException(
+                "path label carries an unknown escape at byte {$i}; only \\b \\t \\n \\v \\f \\r"
+                . ' \\" \\\\ and three-digit octals are decodable',
+            );
+        }
+
+        return $out;
     }
 
     private static function renderHunk(Diff $diff, Hunk $hunk): string

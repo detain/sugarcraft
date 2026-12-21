@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace SugarCraft\Diff\Reader;
 
+use SugarCraft\Diff\Writer\UnifiedFormat;
 use SugarCraft\Diff\BoundaryGuard;
 
 /**
@@ -121,6 +122,114 @@ final class UnifiedScan
     public static function fileHeaders(string|array $diff): array
     {
         return self::classify($diff, false);
+    }
+
+    /**
+     * The raw label pair of the file header the row at `$index` belongs to
+     * — the text the walk already classifies but never handed back
+     * (sugar-diff-012): `['old' => ..., 'new' => ...]`, each side the text
+     * after its `--- `/`+++ ` marker exactly as emitted — still prefixed,
+     * still C-quoted. `$index` may be either member of the pair; the
+     * answer is the pair.
+     *
+     * The pairing honours the walk's own verdicts: only two consecutive
+     * rows the classifier saw as FileHeader — a `--- ` at `$i` and a `+++ `
+     * at `$i + 1` — make a pair. Inside an open hunk the content reading
+     * wins (class docblock), so an `--- users table` delete carries no
+     * label; a `diff `/`index ` header row carries no pair either; and a
+     * half pair recovers nothing rather than fabricating the missing side.
+     *
+     * Consumers hold the answer to "which file is this row in?" without
+     * hand-parsing the marker column (the `substr($row, 6)` shape
+     * `candy-code`'s `CheckpointDiff` carries today). Feed each side to
+     * {@see self::labelPath()} for the path it names.
+     *
+     * One full classification pass per call, header bools only — the same
+     * one-pass door {@see self::fileHeaders()} publishes (sugar-diff-025
+     * leg B); no `ScannedLine` is allocated for it.
+     *
+     * @param string|list<string> $diff raw unified-diff text or its rows
+     * @param int $index row index into the scan of $diff (rowsOf() alignment)
+     * @return ?array{old: string, new: string} null when the row is not
+     *              part of a `--- `/`+++ ` label pair
+     */
+    public static function fileLabel(string|array $diff, int $index): ?array
+    {
+        $rows = is_string($diff)
+            ? self::rowsOf($diff)
+            : BoundaryGuard::strings($diff, 'diff rows', 'unified scan input');
+
+        if (!isset($rows[$index])) {
+            return null;
+        }
+
+        $isHeader = self::fileHeaders($diff);
+
+        // Try $index as the `--- ` row, then as the `+++ ` row of the pair.
+        foreach ([$index, $index - 1] as $i) {
+            if ($i < 0 || !isset($rows[$i], $rows[$i + 1])) {
+                continue;
+            }
+
+            if (
+                ($isHeader[$i] ?? false)
+                && ($isHeader[$i + 1] ?? false)
+                && str_starts_with($rows[$i], '--- ')
+                && str_starts_with($rows[$i + 1], '+++ ')
+            ) {
+                return [
+                    'old' => substr($rows[$i], 4),
+                    'new' => substr($rows[$i + 1], 4),
+                ];
+            }
+        }
+
+        return null;
+    }
+
+    /**
+     * The path a {@see self::fileLabel()} side names — unquote first (the
+     * writer bakes the `a/`/`b/` prefix INSIDE the quotes, so quoting
+     * wraps the whole label), then drop one leading `a/` or `b/`, the
+     * prefix-on shape {@see \SugarCraft\Diff\Writer\UnifiedFormat::write()}
+     * emits by default (sugar-diff-012).
+     *
+     * `/dev/null` comes back unchanged: it is not a path but git's token
+     * for "this side has no file" — the creation/deletion envelope the
+     * writer emits under `withDevNullOnEmptySide()`. There is no path
+     * behind it to recover; a consumer that must tell the token from a
+     * path compares against it.
+     *
+     * Two limits inherited from the label grammar, not invented here:
+     *  - the default prefix-on policy renders an absolute path with a
+     *    doubled slash (`a/` + `/etc/passwd` = `a//etc/passwd`); the
+     *    recovery is still exact (`/etc/passwd`), and the artifact lives
+     *    in what the writer bakes — {@see \SugarCraft\Diff\DiffOptions::withLabelPrefix()}
+     *    is the knob that never emits it (sugar-diff-037).
+     *  - stripping is by shape, so a label written with the prefix OFF
+     *    whose path genuinely starts with `a/` or `b/` is
+     *    indistinguishable from a prefixed one. Callers who emit bare
+     *    paths under their own policy recover with
+     *    {@see \SugarCraft\Diff\Writer\UnifiedFormat::unquotePath()} alone.
+     *
+     * @throws InvalidArgumentException (through unquotePath) when the label
+     *                                  is not a shape the writer can emit
+     */
+    public static function labelPath(string $label): string
+    {
+        $path = UnifiedFormat::unquotePath($label);
+
+        if ($path === '/dev/null') {
+            return $path;
+        }
+
+        foreach (['a/', 'b/'] as $prefix) {
+            if (str_starts_with($path, $prefix)) {
+                return substr($path, 2);
+            }
+        }
+
+        return $path;
     }
 
     /**

@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace SugarCraft\Diff\Tests\Writer;
 
+use InvalidArgumentException;
 use PHPUnit\Framework\TestCase;
 use SugarCraft\Diff\Diff;
 use SugarCraft\Diff\DiffOptions;
@@ -432,6 +433,131 @@ final class UnifiedFormatTest extends TestCase
             ['--- a/g', '+++ b/g', '@@ -1 +1 @@', '-a', '+b'],
             $diff->unifiedRows('g'),
             'a different label re-renders instead of serving a stale cached row list',
+        );
+    }
+    /**
+     * sugar-diff-012: quotePath was private and had no inverse — a C-quoted
+     * header label was undecodable through the public API. unquotePath is
+     * the byte-inverse on the whole quoting corpus (the shapes pinned in
+     * UnifiedFormatQuotingTest, plus edge labels): write a path, read the
+     * emitted label back off the header row, unquote it, and the original
+     * path stands byte-for-byte.
+     */
+    public function testUnquotePathIsTheByteInverseOfQuotePathOnTheQuotingCorpus(): void
+    {
+        $diff = Diff::compute("a\n", "b\n");
+
+        // writeWithLabels() ships labels through quotePath verbatim (no
+        // prefix policy in the way), so the emitted label IS quotePath's
+        // answer and unquotePath must undo it exactly.
+        $corpus = [
+            "x\n+++ b/forged",
+            "\x1b[31mred",
+            "t\tab\x08c\x0bd\x0ce\r",
+            "\x7f\x07bell",
+            'q"u\ote',
+            'src/Thing.php',
+            "caf\xC3\xA9/na\xC3\xAFve.txt",
+            'w"ird.txt',
+            '/dev/null',
+            '"',
+            '\\',
+            "\x00nul",
+            '',
+        ];
+
+        foreach ($corpus as $path) {
+            $patch = UnifiedFormat::writeWithLabels($diff, $path, $path);
+            $emitted = substr(explode("\n", $patch)[0], 4);
+
+            $this->assertSame(
+                $path,
+                UnifiedFormat::unquotePath($emitted),
+                'unquotePath must invert the emitted label for ' . json_encode($path),
+            );
+        }
+    }
+
+    /**
+     * sugar-diff-012 (unquoted-quirk pair, arm one): a clean label passes
+     * quotePath unquoted, so unquotePath's clean arm must answer identity —
+     * and it never sees a quoted body by accident, because both doors test
+     * the same trigger predicate.
+     */
+    public function testCleanLabelsAreTheirOwnQuotedFormOnBothDoors(): void
+    {
+        foreach (['src/Thing.php', '/dev/null', "caf\xC3\xA9/na\xC3\xAFve.txt", 'a/b', ''] as $clean) {
+            $this->assertSame($clean, UnifiedFormat::unquotePath($clean), json_encode($clean));
+        }
+
+        $patch = UnifiedFormat::write(Diff::compute("a\n", "b\n"), 'src/Thing.php');
+        $this->assertStringStartsWith(
+            "--- a/src/Thing.php\n",
+            $patch,
+            'the writer emits the clean label unquoted, so the emitted label is its own inverse input',
+        );
+    }
+
+    /**
+     * sugar-diff-012 (unquoted-quirk pair, arm two): shapes quotePath can
+     * never emit are refused loudly, not trimmed into a plausible path.
+     * The naive door (strip quotes always / substr past the opener) would
+     * answer every one of these with a confidently wrong string — this pin
+     * is the mutation guard against that shortcut.
+     */
+    public function testMalformedQuoteShapesAreRefusedLoudly(): void
+    {
+        $malformed = [
+            '"' => 'a lone quote is neither form',
+            '"unclosed' => 'opens a quote, never closes it',
+            'ends"' => 'carries the trigger byte with no opening quote',
+            'a"b' => 'a raw quote mid-label — quotePath would have escaped it',
+            '"a"b"' => 'the quote closes early — an unescaped interior quote is impossible',
+            '"bad\q"' => 'unknown escape',
+            '"sh\12"' => 'two octal digits — a corrupt remainder, not a truncatable number',
+            '"trail\\' => 'dangling backslash at the end of the body',
+        ];
+
+        foreach ($malformed as $label => $why) {
+            try {
+                $got = UnifiedFormat::unquotePath($label);
+                $this->fail("{$why} must be refused; got " . var_export($got, true));
+            } catch (InvalidArgumentException) {
+                $this->addToAssertionCount(1);
+            }
+        }
+    }
+
+    /**
+     * sugar-diff-012: every escape arm the writer can emit decodes — the
+     * eight named C escapes, the three-octal-digit leg for the remaining
+     * control bytes, and (reading live git, which also octal-escapes high
+     * bytes this writer ships raw) the git-style \303\251 shape.
+     */
+    public function testUnquotePathDecodesEveryEscapeArmTheWriterEmits(): void
+    {
+        $this->assertSame('', UnifiedFormat::unquotePath('""'), 'the empty quoted label decodes to the empty path');
+        $this->assertSame('a', UnifiedFormat::unquotePath('"a"'));
+        $this->assertSame(
+            "b\x08\t\n\v\f\r\\\"e",
+            UnifiedFormat::unquotePath('"' . 'b' . '\b\t\n\v\f\r' . '\\\\' . '\\"' . 'e' . '"'),
+            'all eight named arms in one pass',
+        );
+
+        $all = '';
+        for ($byte = 0; $byte <= 0x1F; $byte++) {
+            $all .= chr($byte);
+        }
+        $all .= "\x7F";
+
+        $patch = UnifiedFormat::writeWithLabels(Diff::compute("a\n", "b\n"), $all, $all);
+        $emitted = substr(explode("\n", $patch)[0], 4);
+        $this->assertSame($all, UnifiedFormat::unquotePath($emitted), 'every control byte round-trips');
+
+        $this->assertSame(
+            "\xC3\xA9",
+            UnifiedFormat::unquotePath('"\303\251"'),
+            'git-style high-byte octals decode even though this writer ships those raw',
         );
     }
 }
