@@ -116,6 +116,43 @@ further guarantees:
   immediate path is logged through the same seam as `cancel()` — registration
   cannot surface what cancellation contains.
 
+### Source-side channels
+
+Beyond the hard flag, a source carries a polled mailbox surface for one
+long-running loop that checks in at its own boundaries: a soft stop, named
+cancel requests for the loop's running units, and a mid-turn steer queue.
+None of it fires a callback and none of it stops the loop by itself — the
+loop that polls the source decides; the source only records what was asked.
+
+- Soft boundary stop: `cancelSoft()` asks the work to stop at its next
+  boundary; `isSoftCancelled()` reads the ask. A hard `cancel()` subsumes
+  the soft channel — once the work is killed outright, every boundary is a
+  stop boundary — while `cancelSoft()` alone never marks the source
+  cancelled, so a hard cancel can still arrive and win.
+- Named unit cancels: `cancelTool($callId)` and `cancelAgent($agentId,
+  $callId)` queue a stop request for one running tool call or one running
+  delegated agent. Queue-once per id: a repeat request for the same id
+  costs nothing, and an empty id on either side is ignored. The loop drains
+  each queue with `takeToolCancels()` / `takeAgentCancels()` — oldest first
+  and exactly once, the take empties the queue; agent entries carry the
+  call id they were raised on, for reporting. `isToolCancelled($callId)` /
+  `isAgentCancelled($agentId)` stay true after the drain, so a stop raised
+  mid-step also covers the calls that step is about to launch.
+- Steer mailbox: `steer($text, $interrupt)` queues a mid-turn note and
+  returns its fresh id (`st_1`, `st_2`, … never reused), or `null` when
+  there is nothing to steer into — blank text, or a stop already asked for:
+  a note a winding-down turn will never reach is dropped rather than
+  silently ignored. `takeSteers()` drains in arrival order, exactly once;
+  the `$interrupt` flag rides the drained entry as a hint only the loop
+  interprets. The loop receipts delivery with `acknowledgeSteer($steerId,
+  $step)`, and `acknowledgedSteers()` maps each delivered id to the step
+  that answered it.
+
+The surface is shaped after a turn-polling agent loop — stop at a tool
+boundary, cancel one running call, steer the turn in flight — but any
+polled loop can use it. Every law above is pinned beside the class in
+`tests/CancellationSourcePatternTest.php`.
+
 ### Cancellation cookbook
 
 Unregistration exists and is the discipline every long-lived consumer needs:
@@ -500,7 +537,12 @@ echo $r->succeeded() ? "ok\n" : "failed\n";
 
 `Backoff::new($baseMs, $factor, $capMs)` is an immutable wait schedule (ceiling,
 optional full jitter via `withJitter()`, `serverHint()`, `withAttempts()`).
-`AsyncOps` forwards to the engines behind it:
+The per-attempt readout is `ceiling($n)` — the deterministic ceiling in ms
+after the n-th failure, 0 for n < 1 — and `forAttempt($n)`, the wait actually
+owed: the server hint when one is set, else the ceiling, drawn down by full
+jitter when enabled. `secondsForAttempt($n)` is the same answer in seconds —
+the unit the `Poll` and `PollingWatcher` ladders consume. `AsyncOps` forwards
+to the engines behind it:
 
 - `retryBounded(operation, shouldRetry, budgetMs, backoff)` → `Retry::bounded()`;
   blocking, result-driven, every wait clamped to the remaining budget.
