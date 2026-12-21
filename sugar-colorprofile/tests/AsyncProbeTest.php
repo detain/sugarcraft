@@ -533,6 +533,211 @@ final class AsyncProbeTest extends TestCase
         }
     }
 
+    public function testForcedReflectionExceptionAtTheSpawnCatchStillSettlesThePromise(): void
+    {
+        // cp-S10 (sugar-colorprofile-006): the spawn catch reads the vendor
+        // handle through reflection. If that read itself throws — a react/
+        // child-process bump that renamed the private $process — the
+        // exception must not escape colorProfile() synchronously. The caller
+        // contract is a settled promise, fail-open to the chain, exactly
+        // what the plain CP-14 start-throw arm gives.
+        Probe::resetForTesting();
+        $slots = new \ReflectionProperty(AsyncProbe::class, 'inFlight');
+        $slots->setValue(null, []);
+
+        $printer = \tempnam(\sys_get_temp_dir(), 'cp-s10-refl');
+        \file_put_contents($printer, "#!/bin/sh\nexec sleep 30\n");
+        \chmod($printer, 0755);
+        (new \ReflectionProperty(InfocmpBinary::class, 'path'))->setValue(null, $printer);
+
+        $_ENV['TERM'] = 'xterm-256color';
+        putenv('TERM=xterm-256color');
+
+        // Plant the vendor-rename scenario: the handle probe can no longer
+        // read the property and must default to "handle open".
+        (new \ReflectionProperty(AsyncProbe::class, 'handleProperty'))->setValue(null, 'renamedByAVendorBump');
+
+        try {
+            $resolved = null;
+            $threw = null;
+            try {
+                AsyncProbe::colorProfile(new ThrowingProbeLoop())->then(function (ColorProfile $p) use (&$resolved): void {
+                    $resolved = $p;
+                });
+            } catch (\Throwable $e) {
+                $threw = $e;
+            }
+
+            $this->assertNull($threw, 'a ReflectionException inside the spawn catch must not escape colorProfile()');
+            $this->assertSame(
+                ColorProfile::Ansi256,
+                $resolved,
+                'a forced ReflectionException still yields a settled-not-thrown promise',
+            );
+            $this->assertCount(0, $slots->getValue(), 'the failed spawn must release its cap slot');
+        } finally {
+            unset($_ENV['TERM']);
+            putenv('TERM');
+            Probe::resetForTesting();
+            @\unlink($printer);
+        }
+    }
+
+    public function testPlantedThrowInOnExitSettlesTheDeferredAndFreesTheSlot(): void
+    {
+        // cp-S10 (sugar-colorprofile-038): the $onExit dispatch runs inside
+        // react's exit handler on the embedding loop. A verdict closure that
+        // throws must still settle the deferred — with the fallback, not the
+        // honest verdict — and free the slot, never fatal Loop::run() or
+        // strand the caller on a promise whose slot is already gone. Driven
+        // straight through spawnInfocmp so the planted throw is the
+        // callback's own, not a synthetic host failure.
+        AsyncProbe::resetForTesting();
+        $slots = new \ReflectionProperty(AsyncProbe::class, 'inFlight');
+
+        $printer = \tempnam(\sys_get_temp_dir(), 'cp-s10-exit');
+        // Prints a TrueColor cap and exits 0: the honest verdict would be
+        // TrueColor plus a memo entry, so a fallback settle is observable.
+        \file_put_contents($printer, "#!/bin/sh\nprintf '\\tTc,\\n'\n");
+        \chmod($printer, 0755);
+
+        $_ENV['TERM'] = 'xterm-256color';
+        putenv('TERM=xterm-256color');
+
+        try {
+            $loop = new \React\EventLoop\StreamSelectLoop();
+            $deferred = new \React\Promise\Deferred();
+            $settled = 'pending';
+            $rejected = null;
+            $deferred->promise()->then(
+                static function (mixed $v) use (&$settled, $loop): void {
+                    $settled = $v;
+                    $loop->stop();
+                },
+                static function (\Throwable $e) use (&$rejected): void {
+                    $rejected = $e;
+                },
+            );
+
+            $spawned = (new \ReflectionMethod(AsyncProbe::class, 'spawnInfocmp'))->invoke(
+                null,
+                $loop,
+                $printer,
+                'xterm-256color',
+                $deferred,
+                static function (?int $exitCode, string $stdout): never {
+                    throw new \LogicException('planted onExit throw');
+                },
+                static function (): string {
+                    throw new \LogicException('the deadline arm must not answer a completed child');
+                },
+                static function (): string {
+                    return 'FALLBACK-SETTLE';
+                },
+            );
+            $this->assertTrue($spawned, 'the child launches: the throw is planted in the verdict callback, not the spawn');
+            $this->assertCount(1, $slots->getValue(), 'the slot is booked while the child is in flight');
+
+            $loop->addTimer(2.0, static function () use ($loop): void {
+                $loop->stop();
+            });
+            // Without the guard, the planted throw fatals right here.
+            $loop->run();
+
+            $this->assertSame('FALLBACK-SETTLE', $settled, 'the fallback settle answers where the callback threw');
+            $this->assertNull($rejected, 'the guard resolves the deferred, it never rejects it');
+            $this->assertSame([], $slots->getValue(), 'the slot is freed');
+            $this->assertSame(
+                [],
+                (new \ReflectionProperty(AsyncProbe::class, 'settledMemo'))->getValue(),
+                'the throwing verdict never reached memoWrite: it mints no entry',
+            );
+        } finally {
+            unset($_ENV['TERM']);
+            putenv('TERM');
+            @\unlink($printer);
+        }
+    }
+
+    public function testPlantedThrowInOnLadderSettlesTheDeferredAndFreesTheSlot(): void
+    {
+        // cp-S10 (sugar-colorprofile-038), ladder arm: the $onLadder dispatch
+        // runs inside the deadline timer callback. Same contract — a throwing
+        // verdict callback must settle the deferred with the fallback and
+        // free the slot, not fatal the loop. TERM-ignoring child, TERM rung
+        // at 1 s, grace deliberately past the stop so the KILL rung never
+        // fires inside the run.
+        AsyncProbe::resetForTesting();
+        $slots = new \ReflectionProperty(AsyncProbe::class, 'inFlight');
+
+        $script = \tempnam(\sys_get_temp_dir(), 'cp-s10-ladder');
+        \file_put_contents($script, "#!/bin/sh\ntrap '' TERM\nwhile :; do :; done\n");
+        \chmod($script, 0755);
+
+        $_ENV['TERM'] = 'xterm-256color';
+        putenv('TERM=xterm-256color');
+        AsyncProbe::setDeadlinesForTesting(1, 3);
+
+        $process = null;
+        try {
+            $loop = new \React\EventLoop\StreamSelectLoop();
+            $deferred = new \React\Promise\Deferred();
+            $settled = 'pending';
+            $deferred->promise()->then(static function (mixed $v) use (&$settled, $loop): void {
+                $settled = $v;
+                $loop->stop();
+            });
+
+            $spawned = (new \ReflectionMethod(AsyncProbe::class, 'spawnInfocmp'))->invoke(
+                null,
+                $loop,
+                $script,
+                'xterm-256color',
+                $deferred,
+                static function (?int $exitCode, string $stdout): string {
+                    throw new \LogicException('the exit arm must not answer a laddered child');
+                },
+                static function (): never {
+                    throw new \LogicException('planted onLadder throw');
+                },
+                static function (): string {
+                    return 'LADDER-FALLBACK';
+                },
+            );
+            $this->assertTrue($spawned);
+
+            $capture = $loop->addPeriodicTimer(0.05, static function () use ($loop, &$process, &$capture, $slots): void {
+                $inFlight = $slots->getValue();
+                if ($inFlight === []) {
+                    return;
+                }
+                $process = $inFlight[array_key_first($inFlight)]['process'];
+                $loop->cancelTimer($capture);
+            });
+            $loop->addTimer(2.5, static function () use ($loop): void {
+                $loop->stop();
+            });
+            // Without the guard, the planted throw fatals right here.
+            $loop->run();
+
+            $this->assertSame('LADDER-FALLBACK', $settled, 'the fallback settle answers where the deadline callback threw');
+            $this->assertSame([], $slots->getValue(), 'the slot is freed at the deadline rung');
+            $this->assertNotNull($process, 'the TERM-ignoring child must have been captured before the release');
+        } finally {
+            if ($process !== null && $process->isRunning()) {
+                $process->terminate(\defined('SIGKILL') ? \SIGKILL : 9);
+            }
+            if ($process !== null) {
+                $process->stdout?->close();
+                $process->stderr?->close();
+                $process->stdin?->close();
+            }
+            unset($_ENV['TERM']);
+            putenv('TERM');
+            @\unlink($script);
+        }
+    }
+
     public function testReclaimKillsAndReapsAbandonedChildrenAcrossCycles(): void
     {
         // CP-14 reclaim reap: terminate() alone strands a ZOMBIE — react/

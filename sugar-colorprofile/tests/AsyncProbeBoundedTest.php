@@ -104,6 +104,76 @@ final class AsyncProbeBoundedTest extends TestCase
         );
     }
 
+    public function testTheHandleProbeNamesTheVendorPropertyAndBothSitesRouteThroughTheGuard(): void
+    {
+        // cp-S10 (sugar-colorprofile-006): the two handle reads were raw
+        // reflection on react/child-process's PRIVATE $process — a vendor
+        // bump that renames it turned ReflectionException into a synchronous
+        // escape from spawnInfocmp() or a fatal inside Loop::run(). The guard
+        // defaults to "handle open" (the SIGKILL + proc_close below every
+        // site is the safety net), and THIS test is the vendor-bump alarm:
+        // property_exists reddens the moment the literal name stops being
+        // the vendor's, instead of the probe crashing at runtime.
+        $src = self::src();
+        self::assertTrue(
+            \property_exists(\React\ChildProcess\Process::class, 'process'),
+            'react/child-process renamed its private $process — update the literal the handle probe reads',
+        );
+        self::assertStringContainsString("private static string \$handleProperty = 'process';", $src, 'the guard names the vendor property literally');
+        self::assertStringContainsString('} catch (\ReflectionException) {', $src, 'the handle read sits under a ReflectionException guard');
+        self::assertStringNotContainsString(
+            "(new \\ReflectionProperty(\$process, 'process'))",
+            $src,
+            'no raw vendor-handle reflection may bypass the guard',
+        );
+        self::assertSame(
+            2,
+            \substr_count($src, 'self::childHandleOpen($process)'),
+            'the reap site and the spawn catch both route through the guard',
+        );
+    }
+
+    public function testHandleProbeDefaultsToOpenWhenThePropertyCannotBeRead(): void
+    {
+        // cp-S10 helper arm: a never-started Process carries a null handle
+        // (the probe says closed, nothing to kill); under a forced
+        // ReflectionException the same object must answer OPEN — the seat's
+        // safety-net ruling: a false kill on a dead child is a no-op, a
+        // false "dead" on a live child strands it.
+        $helper = new \ReflectionMethod(AsyncProbe::class, 'childHandleOpen');
+        $seam = new \ReflectionProperty(AsyncProbe::class, 'handleProperty');
+        $process = new \React\ChildProcess\Process('true');
+
+        try {
+            self::assertFalse($helper->invoke(null, $process), 'an unstarted child has no open handle');
+            $seam->setValue(null, 'renamedByAVendorBump');
+            self::assertTrue(
+                $helper->invoke(null, $process),
+                'a forced ReflectionException must default to handle-open',
+            );
+        } finally {
+            AsyncProbe::resetForTesting();
+        }
+    }
+
+    public function testSpawnDispatchesAreWrappedWithTheFallbackSettle(): void
+    {
+        // cp-S10 (sugar-colorprofile-038) shape needles: neither verdict
+        // callback may reach the deferred unwrapped, and both public doors
+        // must hand spawnInfocmp their documented fallback (chain answer for
+        // colorProfile(), null dump for report()).
+        $src = self::src();
+        self::assertStringContainsString('self::settleWithFallback($deferred, $onLadder, $fallback);', $src);
+        self::assertStringContainsString('self::settleWithFallback($deferred, $onExit, $fallback, $exitCode, $stdout);', $src);
+        self::assertStringNotContainsString('$deferred->resolve($onLadder())', $src, 'the ladder dispatch must not return to its unwrapped shape');
+        self::assertStringNotContainsString('$deferred->resolve($onExit(', $src, 'the exit dispatch must not return to its unwrapped shape');
+        self::assertSame(
+            2,
+            \substr_count($src, 'cp-S10: a verdict closure that throws'),
+            'both public doors hand spawnInfocmp a fallback',
+        );
+    }
+
     public function testChildStderrIsDrainedIntoABoundedBuffer(): void
     {
         // MT8: an unread stderr pipe lets a chatty infocmp block on a full
@@ -468,6 +538,88 @@ final class AsyncProbeBoundedTest extends TestCase
                 [],
                 (new \ReflectionProperty(AsyncProbe::class, 'settledMemo'))->getValue(),
                 'the late exit must not memoize the printed Tc line: a ladder-killed child mints no entry (CP-13)',
+            );
+        } finally {
+            if ($process !== null && $process->isRunning()) {
+                $process->terminate(\defined('SIGKILL') ? \SIGKILL : 9);
+            }
+            if ($process !== null) {
+                $process->stdout?->close();
+                $process->stderr?->close();
+                $process->stdin?->close();
+            }
+            AsyncProbe::resetForTesting();
+            $this->restoreEnv($saved);
+            unset($_ENV['TERM']);
+            \putenv('TERM');
+            @\unlink($path);
+        }
+    }
+
+    /**
+     * cp-S10 behavior pin (sugar-colorprofile-006): the handle read inside
+     * killAndReap — reached from the grace-timer callback — may not fatal
+     * inside Loop::run(). A TERM-ignoring child is driven through the real
+     * ladder with the vendor property renamed (the seam), so the grace KILL
+     * runs on a handle the probe cannot read and defaults OPEN: the SIGKILL
+     * + close/proc_close safety net still reaps the child and the embedding
+     * loop survives the rung.
+     */
+    public function testTheGraceKillSurvivesAForcedReflectionException(): void
+    {
+        if (PHP_OS_FAMILY === 'Windows') {
+            self::markTestSkipped('POSIX signal semantics (trap, SIGKILL) are not available here.');
+        }
+
+        $term = 'xterm-256color';
+        $saved = $this->armCleanEnv();
+        $_ENV['TERM'] = $term;
+        \putenv("TERM={$term}");
+        $path = $this->plantBinary("#!/bin/sh\ntrap '' TERM\nwhile :; do :; done\n");
+
+        $process = null;
+        $settled = null;
+
+        AsyncProbe::setDeadlinesForTesting(1, 1);
+        (new \ReflectionProperty(AsyncProbe::class, 'handleProperty'))->setValue(null, 'renamedByAVendorBump');
+        try {
+            $loop = new \React\EventLoop\StreamSelectLoop();
+            AsyncProbe::colorProfile($loop)->then(static function (\SugarCraft\ColorProfile\ColorProfile $p) use (&$settled): void {
+                $settled = $p;
+            });
+
+            $capture = $loop->addPeriodicTimer(0.05, static function () use ($loop, &$process, &$capture): void {
+                $slots = (new \ReflectionProperty(AsyncProbe::class, 'inFlight'))->getValue();
+                if ($slots === []) {
+                    return;
+                }
+                $process = $slots[array_key_first($slots)]['process'];
+                $loop->cancelTimer($capture);
+            });
+            $loop->addTimer(3.2, static function () use ($loop): void {
+                $loop->stop();
+            });
+            // Without the guard this run dies on the grace rung: the
+            // ReflectionException would escape the timer callback and take
+            // the embedding application's loop with it.
+            $loop->run();
+
+            self::assertNotNull($process, 'the slot must be capturable before the deadline releases it');
+            self::assertNotNull($settled, 'the deadline arm must settle the caller despite the unreadable handle');
+            self::assertSame(
+                \SugarCraft\ColorProfile\ColorProfile::Ansi256,
+                $settled,
+                'the chain answer stands, exactly as the readable-handle ladder gives it',
+            );
+            self::assertFalse($process->isRunning(), 'no live child survives the run');
+            self::assertNull(
+                (new \ReflectionProperty(\React\ChildProcess\Process::class, 'process'))->getValue($process),
+                'defaulting to handle-open must still kill AND reap: the vendor handle is gone',
+            );
+            self::assertSame(
+                [],
+                (new \ReflectionProperty(AsyncProbe::class, 'inFlight'))->getValue(),
+                'the slot table must drain',
             );
         } finally {
             if ($process !== null && $process->isRunning()) {

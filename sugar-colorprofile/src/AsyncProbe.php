@@ -171,13 +171,49 @@ final class AsyncProbe
         $process->stderr?->close();
         $process->stdin?->close();
 
-        if (\is_resource((new \ReflectionProperty($process, 'process'))->getValue($process))) {
+        if (self::childHandleOpen($process)) {
             // Handle still open: vendor never reached its canonical close
             // (the periodic branch on a loop that will not tick, or a child
             // still mid-death when the pipes went away). Reap here —
             // proc_close() inside close() blocks until the SIGKILLed child
             // is waited, so on return the /proc entry is gone.
             $process->close();
+        }
+    }
+
+    /**
+     * cp-S10 @internal test seam: the vendor property name
+     * {@see self::childHandleOpen()} reads on react/child-process's Process.
+     * Production is the literal 'process' — the same name the prose-pin in
+     * tests/AsyncProbeBoundedTest.php asserts with property_exists(), so a
+     * vendor bump that renames the property reddens that test instead of
+     * crashing the probe at runtime. Pins plant a bogus name to force the
+     * ReflectionException arm; {@see self::resetForTesting()} restores the
+     * shipped one.
+     */
+    private static string $handleProperty = 'process';
+
+    /**
+     * Whether the child's proc_open handle is still open (cp-S10,
+     * sugar-colorprofile-006).
+     *
+     * react/child-process keeps the handle in a PRIVATE $process, so reading
+     * it is a reflection call — and reflection throws ReflectionException
+     * once the property is gone (a vendor rename). Unguarded, that throw
+     * would die on the very child the caller is trying to clean up: at the
+     * spawn catch it escapes spawnInfocmp() synchronously, breaking the
+     * promise contract, and in the grace-timer rung it fatals inside the
+     * embedding application's Loop::run(). The guard answers "handle open"
+     * when it cannot read the handle: the SIGKILL + proc_close at every call
+     * site below is the safety net — killing a child that already died is a
+     * no-op, stranding one that lives is not.
+     */
+    private static function childHandleOpen(Process $process): bool
+    {
+        try {
+            return \is_resource((new \ReflectionProperty($process, self::$handleProperty))->getValue($process));
+        } catch (\ReflectionException) {
+            return true;
         }
     }
 
@@ -380,6 +416,11 @@ final class AsyncProbe
                 // call may retry (CP-13). The caller takes the chain answer.
                 return self::settleFromChain($chain);
             },
+            // cp-S10: a verdict closure that throws still settles — with the
+            // chain answer, exactly what the cap/no-binary arms give.
+            static function () use ($chain): ColorProfile {
+                return self::settleFromChain($chain);
+            },
         );
         if (!$spawned) {
             // A failed launch is transient (fork or fd pressure) and says
@@ -403,6 +444,9 @@ final class AsyncProbe
      *
      * @param \Closure(?int, string): mixed $onExit
      * @param \Closure(): mixed             $onLadder
+     * @param \Closure(): mixed             $fallback settles the deferred when
+     *              $onExit or $onLadder itself throws — the same answer the
+     *              no-spawn paths give (cp-S10)
      *
      * @return bool false when the child could not be launched: nothing stays
      *              booked and the caller settles from its own fallback
@@ -414,6 +458,7 @@ final class AsyncProbe
         Deferred $deferred,
         \Closure $onExit,
         \Closure $onLadder,
+        \Closure $fallback,
     ): bool {
         // NO WRAPPER TO SWALLOW THE LADDER (CP-28, sugar-colorprofile-029):
         // react v0.6 takes a command STRING (and its constructor contract
@@ -462,8 +507,18 @@ final class AsyncProbe
             // ladder listener ever attached to it. A spawn that never made
             // it past proc_open left no child — vendor stores the boolean
             // false in that case, so the handle is checked before signaling.
-            if ($process !== null && \is_resource((new \ReflectionProperty($process, 'process'))->getValue($process))) {
-                self::killAndReap($process);
+            if ($process !== null && self::childHandleOpen($process)) {
+                try {
+                    self::killAndReap($process);
+                } catch (\Throwable) {
+                    // Double-fault insurance only (cp-S10): the handle probe
+                    // already defaults to "open" when reflection cannot read
+                    // it, so what can still throw here is vendor's own
+                    // kill/close path on a child that never started (a false
+                    // handle under a renamed property). Nothing is live to
+                    // save; the contract of this block is that spawnInfocmp()
+                    // answers false, it never re-throws out of the catch.
+                }
             }
 
             return false;
@@ -501,14 +556,14 @@ final class AsyncProbe
         // infocmp can therefore never strand the promise OR the slot.
         $graceTimer = null;
         $laddered = false;
-        $timeoutTimer = $loop->addTimer(self::timeoutSeconds(), static function () use ($process, $loop, $deferred, $release, $onLadder, &$graceTimer, &$laddered): void {
+        $timeoutTimer = $loop->addTimer(self::timeoutSeconds(), static function () use ($process, $loop, $deferred, $release, $onLadder, $fallback, &$graceTimer, &$laddered): void {
             $laddered = true;
             $process->terminate();
             $graceTimer = $loop->addTimer(self::graceSeconds(), static function () use ($process): void {
                 self::killAndReap($process);
             });
             $release();
-            $deferred->resolve($onLadder());
+            self::settleWithFallback($deferred, $onLadder, $fallback);
         });
         $cancelLadder = static function () use ($loop, $timeoutTimer, &$graceTimer): void {
             $loop->cancelTimer($timeoutTimer);
@@ -524,7 +579,7 @@ final class AsyncProbe
         // $stdout must be captured BY REFERENCE: the accumulator is filled by
         // the data pump after this closure is built, and a by-value copy would
         // hand the exit handler the empty string it had at registration time.
-        $process->on('exit', function (?int $exitCode, ?int $signal = null) use ($deferred, &$stdout, &$laddered, $release, $cancelLadder, $onExit): void {
+        $process->on('exit', function (?int $exitCode, ?int $signal = null) use ($deferred, &$stdout, &$laddered, $release, $cancelLadder, $onExit, $fallback): void {
             $cancelLadder();
             $release();
             // The deadline rung already settled this verdict through $onLadder;
@@ -533,7 +588,7 @@ final class AsyncProbe
             if ($laddered) {
                 return;
             }
-            $deferred->resolve($onExit($exitCode, $stdout));
+            self::settleWithFallback($deferred, $onExit, $fallback, $exitCode, $stdout);
         });
 
         // There is deliberately no 'error' listener: react/child-process
@@ -543,6 +598,33 @@ final class AsyncProbe
         // cap slot there). The old block could not fire.
 
         return true;
+    }
+
+    /**
+     * Run one spawn callback and settle the deferred with its answer, falling
+     * back to $fallback when the callback itself throws (cp-S10,
+     * sugar-colorprofile-038).
+     *
+     * Both dispatch sites sit inside loop callbacks, so an unwrapped throw
+     * would do the two worst things this surface can do: fatal the embedding
+     * application's Loop::run(), and leave the deferred pending forever —
+     * the caller awaits a verdict whose slot has already been released. The
+     * fallback is the same answer the no-spawn paths give (chain profile,
+     * null dump), so a throwing verdict closure degrades the probe, never
+     * the host.
+     *
+     * @param \Closure(mixed...): mixed $fn
+     * @param \Closure(): mixed         $fallback
+     */
+    private static function settleWithFallback(Deferred $deferred, \Closure $fn, \Closure $fallback, mixed ...$args): void
+    {
+        try {
+            $value = $fn(...$args);
+        } catch (\Throwable) {
+            $value = $fallback();
+        }
+
+        $deferred->resolve($value);
     }
 
     /**
@@ -628,6 +710,11 @@ final class AsyncProbe
                 // later report may retry.
                 return null;
             },
+            // cp-S10: a verdict closure that throws replays as "no dump", the
+            // same fail-open the sync door gives.
+            static function (): ?string {
+                return null;
+            },
         );
         if (!$spawned) {
             // A failed launch is transient, so it mints no entry (CP-13).
@@ -668,6 +755,7 @@ final class AsyncProbe
         self::$settledDumps = [];
         self::$timeoutOverride = null;
         self::$graceOverride = null;
+        self::$handleProperty = 'process';
     }
 
     /**
