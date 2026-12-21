@@ -38,7 +38,7 @@ use SugarCraft\Core\Util\Sanitize;
  *
  * The guard is idempotent and byte-identical on ordinary printable strings,
  * so hosts that pass clean data (and hosts that style the result afterwards
- * via setItemFormatter — their SGR is applied AFTER this guard and survives)
+ * via withItemFormatter() — their SGR is applied AFTER this guard and survives)
  * see no change.
  */
 final class UntrustedText

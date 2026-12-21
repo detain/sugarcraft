@@ -433,7 +433,7 @@ $stored = $history->entries(); // stored values — re-seed into QuickPick::new(
 <table class="api-table">
 <thead><tr><th>Method</th><th>Summary</th></tr></thead>
 <tbody>
-<tr><td><code>__construct(array $items = [], ?\Closure $itemFormatter = null, ?\Closure $filterFn = null)</code></td><td>All three seeds are factory-reachable through new() as well (S-28/-056); the fluent path is the filterFn builder — withFilterFn() today, canonically withFilterFn() after the naming sweep (S-24).</td></tr>
+<tr><td><code>__construct(array $items = [], ?\Closure $itemFormatter = null, ?\Closure $filterFn = null)</code></td><td>All three seeds are factory-reachable through new() as well (S-28/-056); the fluent path is the withFilterFn() builder.</td></tr>
 <tr><td><code>static new(array $items = [], ?\Closure $itemFormatter = null, ?\Closure $filterFn = null): self</code></td><td></td></tr>
 <tr><td><code>withItems(array $items): self</code></td><td>Replace the item list.</td></tr>
 <tr><td><code>withPrompt(string $prompt): self</code></td><td></td></tr>

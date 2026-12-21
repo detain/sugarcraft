@@ -304,8 +304,7 @@ final class QuickPick
 
     /**
      * All three seeds are factory-reachable through {@see new()} as well
-     * (S-28/-056); the fluent path is the filterFn builder — withFilterFn()
-     * today, canonically withFilterFn() after the naming sweep (S-24).
+     * (S-28/-056); the fluent path is the withFilterFn() builder.
      *
      * @param array<array-key, string|Item> $items
      * @param \Closure(string $item, bool $isSelected, int $number = 0): string|null $itemFormatter
@@ -1269,10 +1268,6 @@ final class QuickPick
      * The chrome cell(s) drawn immediately after the filter text in the
      * header: `▏` is the end-of-filter caret, and while the filter sits at
      * the cap a `⋯` overflow indicator follows it.
-     *
-     * These two runes are HARDCODED here on purpose: the S-15 chrome-key
-     * pass wraps every drawn chrome string in the Lang lookup table and
-     * will pick them up at this one seat — until then they ship plain.
      */
     private function filterChrome(): string
     {

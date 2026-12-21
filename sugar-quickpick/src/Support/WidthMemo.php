@@ -10,7 +10,7 @@ namespace SugarCraft\QuickPick\Support;
  * QuickPick holds this by object handle, so a shallow `clone` shares exactly
  * one memo. That is sound because the computed width depends only on state
  * every width-affecting fluent setter invalidates (prompt, filter, items,
- * ranker, formatter, match style); a sibling that merely re-renders from a
+ * ranker, formatter); a sibling that merely re-renders from a
  * cleared memo re-derives the right answer, and one that renders from a
  * still-filled memo gets the same answer its twin measured. The practical
  * payoff is resize handling: the SIGWINCH handler invalidates the memo once
