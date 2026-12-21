@@ -45,6 +45,30 @@ final class PrometheusIncrementalRenderTest extends TestCase
         return $prop->getValue($b);
     }
 
+    /**
+     * @return array<string,array{0:string,1:string}>
+     */
+    private function splitMemoOf(PrometheusFileBackend $b): array
+    {
+        $prop = new \ReflectionProperty(PrometheusFileBackend::class, 'splitMemo');
+
+        return $prop->getValue($b);
+    }
+
+    private function structureVersionOf(PrometheusFileBackend $b): int
+    {
+        $prop = new \ReflectionProperty(PrometheusFileBackend::class, 'structureVersion');
+
+        return $prop->getValue($b);
+    }
+
+    private function validatedVersionOf(PrometheusFileBackend $b): int
+    {
+        $prop = new \ReflectionProperty(PrometheusFileBackend::class, 'validatedVersion');
+
+        return $prop->getValue($b);
+    }
+
     public function testExpositionIsPureAndPublishesTheSameBytes(): void
     {
         $b = new PrometheusFileBackend($this->path);
@@ -188,5 +212,170 @@ final class PrometheusIncrementalRenderTest extends TestCase
         $content = (string) file_get_contents($this->path);
         self::assertStringContainsString('pre 1', $content);
         self::assertStringContainsString('post 1', $content, 'a failed publish must not strand the dirty series');
+    }
+
+    /**
+     * sugar-metrics-014: the identity pass is a pure function of the store's
+     * structure, so a completed render stamps the structure it proved and a
+     * later value-only publish re-walks no identities at all.
+     */
+    public function testValueOnlyPublishLeavesTheStampedStructureAlone(): void
+    {
+        $b = new PrometheusFileBackend($this->path);
+        for ($i = 0; $i < 20; $i++) {
+            $b->counter('hits', 1.0, ['i' => (string) $i]);
+        }
+        $b->flush(); // render #1: the full integrity pass runs and stamps
+
+        $stamped = $this->structureVersionOf($b);
+        self::assertSame(
+            $stamped,
+            $this->validatedVersionOf($b),
+            'a completed render must stamp the structure it proved'
+        );
+
+        $b->counter('hits', 1.0, ['i' => '0']); // value-only: no new key
+        self::assertSame(
+            $stamped,
+            $this->structureVersionOf($b),
+            'a value-only emit must not advance the structure version'
+        );
+        $b->flush();
+        self::assertSame(
+            $stamped,
+            $this->validatedVersionOf($b),
+            'the gate stays shut across a value-only publish'
+        );
+
+        $b->gauge('fresh', 1.0); // structural: a new series
+        self::assertSame(
+            $stamped + 1,
+            $this->structureVersionOf($b),
+            'a new series must re-open the identity gate'
+        );
+        $b->flush();
+        self::assertSame(
+            $stamped + 1,
+            $this->validatedVersionOf($b),
+            'the render that rebuilt identity re-stamped the structure'
+        );
+    }
+
+    /**
+     * sugar-metrics-014: skipping the rebuild is only sound if the skipped
+     * refusals stay reachable. A declaration added AFTER a validated render
+     * contradicts the kind the data carries; the structure moved, so the pass
+     * runs again — and a render that throws must not stamp anything clean.
+     */
+    public function testStructuralChangeReopensTheGateAndARefusalNeverStampsItClean(): void
+    {
+        $b = new PrometheusFileBackend($this->path);
+        $b->counter('lat', 3.0);
+        self::assertStringContainsString('# TYPE lat counter', $b->exposition());
+
+        $b->describe(new Descriptor('lat', 'Latency', 'histogram'));
+        foreach ([1, 2] as $attempt) {
+            try {
+                $b->exposition();
+                self::fail("attempt {$attempt}: a mistyped ledger must keep refusing");
+            } catch (\RuntimeException $e) {
+                self::assertStringContainsString('cannot carry two kinds', $e->getMessage());
+            }
+        }
+        self::assertNotSame(
+            $this->structureVersionOf($b),
+            $this->validatedVersionOf($b),
+            'a refused render must leave the structure unvalidated'
+        );
+    }
+
+    /**
+     * sugar-metrics-014: the split memo rides the store, so it must be
+     * reclaimed with its series — a leak would grow one entry per
+     * evicted/removed key for the life of the process.
+     */
+    public function testSplitMemoIsReclaimedWithItsSeries(): void
+    {
+        $b = new PrometheusFileBackend($this->path, maxSeriesPerFamily: 2);
+        $b->counter('dup', 1.0, ['i' => '1']);
+        $b->counter('dup', 1.0, ['i' => '2']);
+        $b->flush();
+        self::assertCount(2, $this->splitMemoOf($b));
+
+        $b->counter('dup', 1.0, ['i' => '3']); // FIFO-evicts i=1
+        $memo = $this->splitMemoOf($b);
+        self::assertCount(2, $memo, 'the evicted series must leave no split entry behind');
+
+        $b->remove('dup', ['i' => '2']);
+        self::assertCount(1, $this->splitMemoOf($b), 'remove() must not leak a split entry');
+
+        $b->clear();
+        self::assertSame([], $this->splitMemoOf($b));
+    }
+
+    /**
+     * sugar-metrics-014: the store memo is a cache of a pure fold, never the
+     * source of the split — the emit loops keep their splitKey fallback. Forget
+     * one memo entry (the shape the kind-blind family index produces when it
+     * evicts a sibling kind's key) and the exposition must still render the
+     * same bytes with the gate shut.
+     */
+    public function testMissingSplitMemoEntryFallsBackToTheColdSplit(): void
+    {
+        $b = new PrometheusFileBackend($this->path);
+        $b->counter('hits', 1.0, ['r' => 'a']);
+        $b->gauge('temp', 2.5);
+        $b->flush();
+        $before = $b->exposition();
+
+        $prop = new \ReflectionProperty(PrometheusFileBackend::class, 'splitMemo');
+        $memo = $prop->getValue($b);
+        unset($memo[array_key_first($memo)]);
+        $prop->setValue($b, $memo);
+
+        self::assertSame(
+            $this->structureVersionOf($b),
+            $this->validatedVersionOf($b),
+            'the structure is unchanged, so the identity gate stays shut'
+        );
+        self::assertSame($before, $b->exposition(), 'a lost memo entry must fall back to splitKey');
+    }
+
+    /**
+     * sugar-metrics-044: the residue glob is a directory scan and a candidate
+     * ages only past the grace window, so it fires at first publish and on a
+     * cadence instead of inside every dirty flush — while still catching the
+     * planted residue the old per-flush sweep caught.
+     */
+    public function testResidueSweepFiresAtFirstPublishAndIsCadenceGated(): void
+    {
+        $cadence = (new \ReflectionClass(PrometheusFileBackend::class))
+            ->getConstant('RESIDUE_SWEEP_SECONDS');
+        self::assertIsInt($cadence);
+
+        $b = new PrometheusFileBackend($this->path);
+        $b->counter('hits', 1.0);
+        $b->flush(); // first publish: sweeps, and stamps the sweep time
+
+        $stale = $this->path . '.4242-99.tmp';
+        self::assertIsInt(file_put_contents($stale, 'planted'));
+        self::assertTrue(touch($stale, time() - 7200));
+
+        $b->counter('hits', 1.0);
+        $b->flush(); // inside the cadence window: no directory scan
+        self::assertFileExists(
+            $stale,
+            'a publish inside the sweep cadence must not re-scan the data directory'
+        );
+
+        // Age the last sweep past the cadence: the next publish reclaims.
+        $prop = new \ReflectionProperty(PrometheusFileBackend::class, 'lastResidueSweepAt');
+        $prop->setValue($b, $prop->getValue($b) - $cadence);
+        $b->counter('hits', 1.0);
+        $b->flush();
+        self::assertFileDoesNotExist(
+            $stale,
+            'the cadence-gated sweep must still catch residue past the grace window'
+        );
     }
 }

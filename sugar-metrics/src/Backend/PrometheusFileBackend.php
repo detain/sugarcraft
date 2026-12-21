@@ -70,9 +70,10 @@ use SugarCraft\Metrics\Util;
  * (best-effort) after it, and deletes the staging file on any failure,
  * so a returned success means a collector scraping now reads complete
  * bytes from disk. Staging names end in `.tmp` (the collector's
- * version-independent ignore rule) and every successful publish sweeps
- * crash-leaked residue of its own pattern past a grace window. The
- * publish mode is 0600 by default — chmod on the staging
+ * version-independent ignore rule) and a cadence-gated sweep (the first
+ * publish of an instance, then at most once per RESIDUE_SWEEP_SECONDS —
+ * sugar-metrics-044) reclaims crash-leaked residue of its own pattern past a
+ * grace window. The publish mode is 0600 by default — chmod on the staging
  * path (exclusive create) before the rename, so the process umask never decides exposure;
  * the `fileMode` constructor argument opens it up for a reader as
  * another user.
@@ -116,6 +117,15 @@ final class PrometheusFileBackend implements Backend
 
     /** Crash-leaked staging residue younger than this is left alone (sugar-metrics-055). */
     private const STAGING_GRACE_SECONDS = 3600;
+
+    /**
+     * sugar-metrics-044: minimum seconds between residue sweeps of the data
+     * directory. A residue candidate becomes eligible only after
+     * STAGING_GRACE_SECONDS, so a re-scan more frequent than that can never
+     * find anything a previous sweep would have missed — yet the glob itself
+     * is a directory walk, and it used to be paid inside EVERY dirty publish.
+     */
+    private const RESIDUE_SWEEP_SECONDS = 300;
 
     /**
      * Bytes that make a label value worth escaping (sugar-metrics-042):
@@ -176,6 +186,11 @@ final class PrometheusFileBackend implements Backend
     /** @var array<string,bool> Dirty flags per async-gauge key. */
     private array $dirtyAsyncGauges = [];
 
+    /** @var int Epoch seconds of the last residue sweep (sugar-metrics-044).
+     * 0 means "never", so the FIRST successful publish of an instance always
+     * sweeps — the shape that reclaims after a crash-killed writer. */
+    private int $lastResidueSweepAt = 0;
+
     /** @var array<string,bool> Tracks TYPE/HELP emitted per family within one flush() cycle. */
     private array $typeEmittedForFlush = [];
 
@@ -210,6 +225,27 @@ final class PrometheusFileBackend implements Backend
 
     /** @var array<string,array<string,true>> Insertion-ordered key index per sanitized family — makes the series cap O(1). */
     private array $familyKeys = [];
+
+    /**
+     * sugar-metrics-014: the exposition integrity pass is a pure function of
+     * the STRUCTURE (which storage keys are present, which descriptors are
+     * declared), never of the sample values. $structureVersion advances at
+     * every insert / reclaim / descriptor store; $validatedVersion records the
+     * structure the last collision-free render proved. Equal => render() skips
+     * the whole identity rebuild and re-walks nothing but the dirty series.
+     */
+    private int $structureVersion = 0;
+    private int $validatedVersion = -1;
+
+    /**
+     * sugar-metrics-014: storage key -> [family, labels] split memo kept on the
+     * store (splitKey is a pure function of the key), filled at insert in
+     * ensureSpace() and dropped with the series at reclaim, so a structure-clean
+     * render never re-splits the unchanged series. Aliased by $splits in render().
+     *
+     * @var array<string,array{0:string,1:string}>
+     */
+    private array $splitMemo = [];
 
     /**
      * @param string $path     Path to the Prometheus textfile.
@@ -449,14 +485,20 @@ final class PrometheusFileBackend implements Backend
      */
     private function ensureSpace(array &$accumulator, array &$dirty, string $key): void
     {
-        [$family] = self::splitKey($key);
+        // sugar-metrics-014: a new key is a STRUCTURE change. The split memo is
+        // filled at this — the only door that admits a new series — so a later
+        // value-only render re-splits nothing, and the version advances so the
+        // identity pass knows the collision set moved.
+        [$family, $labels] = self::splitKey($key);
+        $this->splitMemo[$key] = [$family, $labels];
+        $this->structureVersion++;
         if (!isset($this->familyKeys[$family])) {
             $this->familyKeys[$family] = [];
         }
         if (count($this->familyKeys[$family]) >= $this->maxSeriesPerFamily) {
             $oldest = array_key_first($this->familyKeys[$family]);
             if ($oldest !== null) {
-                unset($accumulator[$oldest], $dirty[$oldest], $this->rawFacts[$oldest], $this->renderCache[$oldest], $this->familyKeys[$family][$oldest]);
+                unset($accumulator[$oldest], $dirty[$oldest], $this->rawFacts[$oldest], $this->renderCache[$oldest], $this->splitMemo[$oldest], $this->familyKeys[$family][$oldest]);
             }
         }
         $this->familyKeys[$family][$key] = true;
@@ -579,8 +621,11 @@ final class PrometheusFileBackend implements Backend
         // that is used when emitting TYPE/HELP headers.
         $this->descriptors[$sanitized] = $descriptor;
         // A freshly declared family changes the exposition even with no
-        // samples, so it is dirty for the flush gate (sugar-metrics-024).
+        // samples, so it is dirty for the flush gate (sugar-metrics-024), and it
+        // is a STRUCTURE change for the descriptor-ledger cross-check the render
+        // integrity pass runs (sugar-metrics-014).
         $this->dirtyExposition = true;
+        $this->structureVersion++;
     }
 
     /**
@@ -598,19 +643,20 @@ final class PrometheusFileBackend implements Backend
     }
 
     /**
-     * Build the whole exposition body from the accumulators + descriptors.
-     * Shared by flush() and exposition() so the file surface and the scrape
-     * surface can never drift apart; per-series bytes are cached
-     * (renderCache) and only dirty or never-rendered series re-encode.
+     * Run the exposition integrity pass over the current structure and hand
+     * back the per-line duplicate-identity guard (sugar-metrics-014: lifted out
+     * of render() so the version gate can skip the whole walk — this is the
+     * lib's ONLY scanner, not a second one beside it). Every refusal is the
+     * same RuntimeException with the same message the fused walk raised, and
+     * the first collision in emission order still wins: the walk runs the
+     * checks in the order the emit loops consume them.
+     *
+     * @param array<string,array{0:string,1:string}> $splits storage key ->
+     *        [family, labels]; the store's split memo aliased in, so an
+     *        unchanged series is never re-split (MET-SPLITKEY 048).
      */
-    private function render(): string
+    private function integrityPass(array &$splits): \Closure
     {
-        $body = '';
-
-        // Reset per-render emission tracking.
-        $this->typeEmittedForFlush = [];
-        $this->descriptorEmittedForFlush = [];
-
         // Exposition integrity: a Prometheus text file may not carry the
         // same sample identity (line name + label set) twice, and one
         // duplicate makes node_exporter reject the ENTIRE file. Two races
@@ -624,13 +670,6 @@ final class PrometheusFileBackend implements Backend
         // base-name scan cannot: a histogram's derived `*_bucket`/`*_count`/
         // `*_sum` lines colliding with real families of that derived name.
         // Fail loud, publish nothing.
-        // MET-SPLITKEY (048): split every key exactly ONCE per flush — the
-        // guard scan and the emit loops share one local [$family, $labels]
-        // map instead of each paying their own strpos + two substr per
-        // series. The map is flush-scoped (accumulators can gain series
-        // between writes), and bytes are unchanged by construction: splitKey
-        // is a pure function of the key.
-        $splits = [];
         $nonHistogramKindNames = [];
         foreach ($this->counters as $key => $_) {
             $nonHistogramKindNames[($splits[$key] ??= self::splitKey($key))[0]] = 'counter';
@@ -722,7 +761,8 @@ final class PrometheusFileBackend implements Backend
             }
         }
         $seen = [];
-        $guard = static function (string $lineName, string $labels) use (&$seen): void {
+
+        return static function (string $lineName, string $labels) use (&$seen): void {
             $id = $lineName . "\1" . $labels;
             if (isset($seen[$id])) {
                 throw new \RuntimeException(Lang::t('prom.duplicate_series', [
@@ -732,6 +772,51 @@ final class PrometheusFileBackend implements Backend
             }
             $seen[$id] = true;
         };
+    }
+
+    /**
+     * Build the whole exposition body from the accumulators + descriptors.
+     * Shared by flush() and exposition() so the file surface and the scrape
+     * surface can never drift apart; per-series bytes are cached
+     * (renderCache) and only dirty or never-rendered series re-encode.
+     *
+     * sugar-metrics-014: the integrity pass (two-kinds name scan, descriptor
+     * ledger cross-check, duplicate-identity guard) is a pure function of the
+     * store's STRUCTURE — which storage keys are present under which kind, and
+     * which descriptors are declared — never of the sample values. It is
+     * version-gated: a render whose structure still matches the last validated
+     * one runs none of it and re-walks nothing but the dirty bytes.
+     */
+    private function render(): string
+    {
+        $body = '';
+
+        // Reset per-render emission tracking.
+        $this->typeEmittedForFlush = [];
+        $this->descriptorEmittedForFlush = [];
+
+        // Exposition integrity: a Prometheus text file may not carry the
+        // same sample identity (line name + label set) twice, and one
+        // duplicate makes node_exporter reject the ENTIRE file. Two races
+        // need guards with different reach — a name-vs-kind scan that runs
+        // before any byte is built, and the per-line duplicate guard that the
+        // emit loops feed. Both are pure functions of the store's structure
+        // (which keys are present under which kind, which descriptors are
+        // declared), so sugar-metrics-014 gates the WHOLE pass on a structure
+        // version: value-only publishes — the steady state of a high-
+        // cardinality process — re-walk no identities at all. Fail loud,
+        // publish nothing.
+        // MET-SPLITKEY (048): split every key exactly ONCE per flush — the
+        // guard scan and the emit loops share one local [$family, $labels]
+        // map instead of each paying their own strpos + two substr per
+        // series. sugar-metrics-014 moves that map onto the store: every key
+        // is split at its insert in ensureSpace() and dropped with the series
+        // at reclaim, so the shared map rides the instance and a render of
+        // unchanged series calls splitKey zero times. Bytes are unchanged by
+        // construction: splitKey is a pure function of the key.
+        $splits = $this->splitMemo;
+        $validate = $this->validatedVersion !== $this->structureVersion;
+        $guard = $validate ? $this->integrityPass($splits) : null;
 
         // The textfile is rewritten whole on every WRITE, so each series is
         // emitted exactly once from its accumulator (insertion order). P3-6
@@ -742,7 +827,9 @@ final class PrometheusFileBackend implements Backend
         // staging failure leaves the next flush retrying the rebuild.
         foreach ($this->counters as $key => $val) {
             [$name, $labels] = $splits[$key] ?? self::splitKey($key);
-            $guard($name, $labels);
+            if ($guard !== null) {
+                $guard($name, $labels);
+            }
             if (isset($this->dirtyCounters[$key]) || !isset($this->renderCache[$key])) {
                 $this->renderCache[$key] = $this->metricLine($name, $labels, $val);
             }
@@ -750,7 +837,9 @@ final class PrometheusFileBackend implements Backend
         }
         foreach ($this->upDownCounters as $key => $val) {
             [$name, $labels] = $splits[$key] ?? self::splitKey($key);
-            $guard($name, $labels);
+            if ($guard !== null) {
+                $guard($name, $labels);
+            }
             if (isset($this->dirtyUpDownCounters[$key]) || !isset($this->renderCache[$key])) {
                 $this->renderCache[$key] = $this->metricLine($name, $labels, $val);
             }
@@ -758,7 +847,9 @@ final class PrometheusFileBackend implements Backend
         }
         foreach ($this->asyncCounters as $key => $val) {
             [$name, $labels] = $splits[$key] ?? self::splitKey($key);
-            $guard($name, $labels);
+            if ($guard !== null) {
+                $guard($name, $labels);
+            }
             if (isset($this->dirtyAsyncCounters[$key]) || !isset($this->renderCache[$key])) {
                 $this->renderCache[$key] = $this->metricLine($name, $labels, $val);
             }
@@ -766,7 +857,9 @@ final class PrometheusFileBackend implements Backend
         }
         foreach ($this->asyncGauges as $key => $val) {
             [$name, $labels] = $splits[$key] ?? self::splitKey($key);
-            $guard($name, $labels);
+            if ($guard !== null) {
+                $guard($name, $labels);
+            }
             if (isset($this->dirtyAsyncGauges[$key]) || !isset($this->renderCache[$key])) {
                 $this->renderCache[$key] = $this->metricLine($name, $labels, $val);
             }
@@ -774,7 +867,9 @@ final class PrometheusFileBackend implements Backend
         }
         foreach ($this->gauges as $key => $val) {
             [$name, $labels] = $splits[$key] ?? self::splitKey($key);
-            $guard($name, $labels);
+            if ($guard !== null) {
+                $guard($name, $labels);
+            }
             if (isset($this->dirtyGauges[$key]) || !isset($this->renderCache[$key])) {
                 $this->renderCache[$key] = $this->metricLine($name, $labels, $val);
             }
@@ -782,20 +877,24 @@ final class PrometheusFileBackend implements Backend
         }
         foreach ($this->histograms as $key => $h) {
             [$name, $labels] = $splits[$key] ?? self::splitKey($key);
-            // The duplicate-series guards run on EVERY render - the guard set
-            // is about identities across the whole exposition, so cached
-            // bytes still participate in the collision scan.
-            foreach ($this->bucketKeys as $le) {
-                $guard($name . '_bucket', self::buildLabelAppended($labels, 'le', $le));
+            // The duplicate-series guards cover EVERY identity in the
+            // exposition — a cached series' derived `*_bucket` lines collide
+            // with a real `*_bucket` family exactly as a fresh one would — so
+            // they are hoisted to the structure-gated integrity pass rather
+            // than skipped for cached bytes (sugar-metrics-014).
+            if ($guard !== null) {
+                foreach ($this->bucketKeys as $le) {
+                    $guard($name . '_bucket', self::buildLabelAppended($labels, 'le', $le));
+                }
+                $guard($name . '_bucket', self::buildLabelAppended($labels, 'le', '+Inf'));
+                $guard($name . '_count', $labels);
+                $guard($name . '_sum', $labels);
             }
-            $guard($name . '_bucket', self::buildLabelAppended($labels, 'le', '+Inf'));
-            $guard($name . '_count', $labels);
-            $guard($name . '_sum', $labels);
             if (isset($this->dirtyHistograms[$key]) || !isset($this->renderCache[$key])) {
                 $block = '';
                 // Bucket lines carry a derived identity: the user `le` refusal
-                // in histogram() plus the duplicate-series guard above keep
-                // the derived family names from racing real metrics.
+                // in histogram() plus the duplicate-series guard keep the
+                // derived family names from racing real metrics.
                 foreach ($this->bucketKeys as $le) {
                     $bucketLabels = self::buildLabelAppended($labels, 'le', $le);
                     $block .= "{$name}_bucket" . $bucketLabels . ' ' . $h['buckets'][$le] . "\n";
@@ -813,13 +912,15 @@ final class PrometheusFileBackend implements Backend
             // Quantile lines carry a derived identity through the same
             // duplicate-series guard the histogram buckets use; the
             // reserved-`quantile` refusal in summary() keeps caller tags
-            // from racing them, and the pre-scan above keeps the family
-            // name from racing any other kind.
-            foreach (self::DEFAULT_QUANTILES as $q) {
-                $guard($name, self::buildLabelAppended($labels, 'quantile', self::quantileLabel($q)));
+            // from racing them, and the pre-scan in integrityPass() keeps
+            // the family name from racing any other kind.
+            if ($guard !== null) {
+                foreach (self::DEFAULT_QUANTILES as $q) {
+                    $guard($name, self::buildLabelAppended($labels, 'quantile', self::quantileLabel($q)));
+                }
+                $guard($name . '_count', $labels);
+                $guard($name . '_sum', $labels);
             }
-            $guard($name . '_count', $labels);
-            $guard($name . '_sum', $labels);
             if (isset($this->dirtySummaries[$key]) || !isset($this->renderCache[$key])) {
                 $block = '';
                 $quantiles = self::quantilesFrom($s['samples']);
@@ -845,6 +946,14 @@ final class PrometheusFileBackend implements Backend
             $body .= "# TYPE {$name} " . self::wireType($descriptor->type) . "\n";
         }
 
+        // sugar-metrics-014: stamp the structure this pass just proved clean —
+        // only on a COMPLETED render. A refusal above leaves the stamp on the
+        // previous structure, so the next render re-validates and refuses
+        // again: a wedged collision never becomes invisible because one
+        // render happened to skip the walk.
+        if ($validate) {
+            $this->validatedVersion = $this->structureVersion;
+        }
 
         return $body;
     }
@@ -891,8 +1000,9 @@ final class PrometheusFileBackend implements Backend
         //  * durability: fsync before the rename (bytes survive a crash
         //    between staging and publish), then best-effort fsync of the
         //    parent directory (the rename link itself survives power loss);
-        //  * residue: every successful publish sweeps stale files matching
-        //    this class's own staging pattern past a generous grace window —
+        //  * residue: a cadence-gated sweep (first publish, then at most once
+        //    per RESIDUE_SWEEP_SECONDS) reclaims stale files matching this
+        //    class's own staging pattern past a generous grace window —
         //    names are per-writer-unique and this class is the only writer,
         //    so a deleted stale cannot be a live flush in flight.
         $dir = dirname($this->path);
@@ -979,11 +1089,19 @@ final class PrometheusFileBackend implements Backend
         // Reclaim crash-leaked staging residue (a SIGKILL between create and
         // rename can leave one behind — possibly a COMPLETE body, which an
         // old collector without the .tmp rule would parse as a duplicate
-        // family and sink the whole textfile directory).
-        foreach (glob($this->path . '.*.tmp') ?: [] as $stale) {
-            $age = is_file($stale) ? @filemtime($stale) : false;
-            if ($age !== false && $age !== null && time() - $age > self::STAGING_GRACE_SECONDS) {
-                @unlink($stale);
+        // family and sink the whole textfile directory). sugar-metrics-044:
+        // the glob is a directory scan and nothing can age past the grace
+        // window between two publishes, so it now fires at first publish and
+        // on a cadence instead of inside every dirty flush. The window check
+        // uses the same $now the cadence was decided on.
+        $now = time();
+        if ($now - $this->lastResidueSweepAt >= self::RESIDUE_SWEEP_SECONDS) {
+            $this->lastResidueSweepAt = $now;
+            foreach (glob($this->path . '.*.tmp') ?: [] as $stale) {
+                $age = is_file($stale) ? @filemtime($stale) : false;
+                if ($age !== false && $age !== null && $now - $age > self::STAGING_GRACE_SECONDS) {
+                    @unlink($stale);
+                }
             }
         }
     }
@@ -1038,12 +1156,15 @@ final class PrometheusFileBackend implements Backend
             $this->asyncCounters[$key], $this->dirtyAsyncCounters[$key],
             $this->asyncGauges[$key], $this->dirtyAsyncGauges[$key],
             $this->renderCache[$key],
+            $this->splitMemo[$key],
         );
         $this->evictSideTables($key);
         // Reclaim changes what the next exposition must say (the series
         // disappears) — the per-key dirty unsets above are no longer
-        // sufficient for the flush gate (sugar-metrics-024).
+        // sufficient for the flush gate (sugar-metrics-024), and the identity
+        // collision set moved with the key (sugar-metrics-014).
         $this->dirtyExposition = true;
+        $this->structureVersion++;
     }
 
     /**
@@ -1082,6 +1203,11 @@ final class PrometheusFileBackend implements Backend
         $this->rawDescriptors = [];
         $this->familyKeys = [];
         $this->renderCache = [];
+        // sugar-metrics-014: the store is empty, so the split memo goes with it
+        // and the structure version steps off the validated one — the next render
+        // rebuilds identity from scratch.
+        $this->splitMemo = [];
+        $this->structureVersion++;
     }
 
     /**

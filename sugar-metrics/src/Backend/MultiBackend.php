@@ -159,6 +159,11 @@ final class MultiBackend implements Backend
      * lives the argument list. Zero behavior change: every verb byte-
      * delegates the same calls and throws to each child.
      *
+     * The remaining per-emit allocation is the positional args array itself
+     * (sugar-metrics-044, measured 2026-12-21): three zvals per emit on top of
+     * the child call, confirmed cheap against the fanout's own dispatch cost —
+     * note-only, the array stays.
+     *
      * @param string $op One of the self::OP_* discriminators.
      * @param list<mixed> $args Positional arguments for the child method.
      */

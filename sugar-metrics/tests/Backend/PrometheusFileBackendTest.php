@@ -951,24 +951,40 @@ final class PrometheusFileBackendTest extends TestCase
     // lish (x+ exclusivity under planted names).
 
     /**
-     * sugar-metrics-048 (re-aimed by P3-6's render extraction): the
-     * construction pass must split each key once, not twice. The guard scan
-     * and the emit loops share one render-scoped [$family, $labels] map;
-     * the split-reuse is an allocation contract invisible to the exposition
-     * bytes, so it is pinned structurally on the render() source — a
-     * no-seam exception in the sugar-metrics-038 sense (like the hrtime pin
-     * in RegistryTest), not a prose test: it asserts an allocation shape no
-     * public probe can observe. Re-introducing a per-pass splitKey — the
-     * shape this finding removed — goes red here.
+     * sugar-metrics-048 (re-aimed by P3-6's render extraction, then by
+     * sugar-metrics-014 / STEP-21): each key must be split ONCE, not once per
+     * pass. The 048 cure was a render-scoped local map; STEP-21 strengthens
+     * the very allocation contract it pins — splitKey is a pure function of
+     * the key, so the [$family, $labels] fold rides the store ($splitMemo),
+     * filled at the only door that admits a new series (ensureSpace()) and
+     * dropped with the series at reclaim, eviction and clear. That takes the
+     * per-publish re-split of unchanged cardinality out of the render
+     * altogether, which the flush-scoped map still paid on every value-only
+     * publish. The guard loops moved to integrityPass() with the hoist, so the
+     * probe reads render() AND integrityPass() as one body. Re-introducing a
+     * per-pass splitKey — the shape this finding removed — goes red here.
      */
     public function testFlushSplitsEachKeyOnceAndReusesAcrossBothPasses(): void
     {
-        $method = new \ReflectionMethod(PrometheusFileBackend::class, 'render');
-        $lines  = file((string) $method->getFileName());
+        $lines = file((string) (new \ReflectionMethod(PrometheusFileBackend::class, 'render'))->getFileName());
         self::assertIsArray($lines);
-        $body = implode('', array_slice($lines, $method->getStartLine() - 1, $method->getEndLine() - $method->getStartLine() + 1));
 
-        self::assertStringContainsString('$splits = [];', $body, 'the split map must be render-scoped, never a property memo');
+        $body = '';
+        foreach (['render', 'integrityPass'] as $method) {
+            $ref  = new \ReflectionMethod(PrometheusFileBackend::class, $method);
+            $body .= implode('', array_slice($lines, $ref->getStartLine() - 1, $ref->getEndLine() - $ref->getStartLine() + 1));
+        }
+
+        self::assertStringContainsString(
+            '$splits = $this->splitMemo;',
+            $body,
+            'the render must seed its split map from the store memo, not rebuild it per pass'
+        );
+        self::assertStringNotContainsString(
+            '$splits = [];',
+            $body,
+            'an empty per-render map re-splits every unchanged series — the cost STEP-21 removes'
+        );
         // BO #26 (2026-12-13): the summary kind joins the guard pass with
         // three split-map loops (familyKindNames histograms, familyKindNames
         // summaries, summaries-vs-clash) and the emit pass with one — the
