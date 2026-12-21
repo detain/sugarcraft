@@ -2486,6 +2486,8 @@ vendor/bin/phpunit</code></pre>
 <tr><td><code>__construct(array $options = [], array $selectedIndices = [], private readonly ?string $title = null)</code></td><td></td></tr>
 <tr><td><code>static new(array $options, ?string $title = null): self</code></td><td></td></tr>
 <tr><td><code>withSelectedIndices(array $indices): self</code></td><td></td></tr>
+<tr><td><code>withCursor(?int $index): self</code></td><td>Park the cursor on a row (focus), independently of what is checked. Null releases the park and the cursor rides its derived default again (the first selected row, else no cursor).</td></tr>
+<tr><td><code>withSelectionStyle(Style $style): self</code></td><td>Swap the emphasis VO painted on the cursor row (finding sugar-dashboard-125: selection emphasis was bare). Style::new() restores the pre-fix plain bytes.</td></tr>
 <tr><td><code>toggle(int $index): self</code></td><td></td></tr>
 <tr><td><code>setSize(int $width, int $height): static</code></td><td></td></tr>
 <tr><td><code>innerSize(): array</code></td><td></td></tr>
