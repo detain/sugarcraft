@@ -113,6 +113,42 @@ final class StyleBuilderTest extends TestCase
                 static fn (Style $s): Style => $s->fg('#ff0000')->fg(null)->bg('#00ff00')->bg(null)->underlineColor(null),
                 static fn (StyleBuilder $b): StyleBuilder => $b->setFg('#ff0000')->setFg(null)->setBg('#00ff00')->setBg(null)->setUnderlineColor(null),
             ],
+            'border shorthand arms' => [
+                static fn (Style $s): Style => $s->border(Border::rounded(), true, false),
+                static fn (StyleBuilder $b): StyleBuilder => $b->setBorder(Border::rounded(), true, false),
+            ],
+            'border four-side toggles' => [
+                static fn (Style $s): Style => $s->border(Border::double(), true, false, true, false),
+                static fn (StyleBuilder $b): StyleBuilder => $b->setBorder(Border::double(), true, false, true, false),
+            ],
+            'null removes the border, side flags kept' => [
+                static fn (Style $s): Style => $s->border(Border::rounded())->borderTop(false)->border(null),
+                static fn (StyleBuilder $b): StyleBuilder => $b->setBorder(Border::rounded())->setBorderTop(false)->setBorder(null),
+            ],
+            'border colors and clear' => [
+                static fn (Style $s): Style => $s->border(Border::rounded())->borderForeground(Color::hex('#ff0000'))
+                    ->borderBackground(Color::hex('#000080'))->borderBackground(null),
+                static fn (StyleBuilder $b): StyleBuilder => $b->setBorder(Border::rounded())->setBorderForeground(Color::hex('#ff0000'))
+                    ->setBorderBackground(Color::hex('#000080'))->setBorderBackground(null),
+            ],
+            'per-side border colors' => [
+                static fn (Style $s): Style => $s->borderTopForeground(Color::hex('#ff0000'))->borderRightBackground(Color::hex('#00ff00'))
+                    ->borderBottomForeground(Color::hex('#0000ff'))->borderLeftBackground(null),
+                static fn (StyleBuilder $b): StyleBuilder => $b->setBorderTopForeground(Color::hex('#ff0000'))->setBorderRightBackground(Color::hex('#00ff00'))
+                    ->setBorderBottomForeground(Color::hex('#0000ff'))->setBorderLeftBackground(null),
+            ],
+            'border foreground blend' => [
+                static fn (Style $s): Style => $s->borderForegroundBlend('#ff0000', '#0000ff'),
+                static fn (StyleBuilder $b): StyleBuilder => $b->setBorderForegroundBlend('#ff0000', '#0000ff'),
+            ],
+            'short aliases' => [
+                static fn (Style $s): Style => $s->on('#000080')->of('chain me')->dim()->pad(1, 2)->mg(3),
+                static fn (StyleBuilder $b): StyleBuilder => $b->on('#000080')->of('chain me')->dim()->pad(1, 2)->mg(3),
+            ],
+            'color names through the widened door' => [
+                static fn (Style $s): Style => $s->fg('white')->on('bright-red'),
+                static fn (StyleBuilder $b): StyleBuilder => $b->setFg('white')->on('bright-red'),
+            ],
             'last write wins across flags' => [
                 static fn (Style $s): Style => $s->bold()->bold(false)->italic()->faint(false)->faint(),
                 static fn (StyleBuilder $b): StyleBuilder => $b->setBold()->setBold(false)->setItalic()->setFaint(false)->setFaint(),
@@ -249,6 +285,70 @@ final class StyleBuilderTest extends TestCase
     {
         self::assertNotNull(self::catchMessage(static fn () => Style::new()->fg('navy')));
         self::assertNotNull(self::catchMessage(static fn () => Style::new()->builder()->setFg('navy')));
+    }
+
+    public function testBorderArityIsValidatedLikeTheSetter(): void
+    {
+        $viaSetter = self::catchMessage(static fn () => Style::new()->border(Border::rounded(), true, false, true));
+        $viaBuilder = self::catchMessage(static fn () => Style::new()->builder()->setBorder(Border::rounded(), true, false, true));
+
+        self::assertNotNull($viaSetter, 'a three-bool border refuses');
+        self::assertSame($viaSetter, $viaBuilder, 'the builder refuses with the same message');
+    }
+
+    public function testBlendBadStringIsValidatedLikeTheSetter(): void
+    {
+        $viaSetter = self::catchMessage(static fn () => Style::new()->borderForegroundBlend('navy', '#0000ff'));
+        $viaBuilder = self::catchMessage(static fn () => Style::new()->builder()->setBorderForegroundBlend('navy', '#0000ff'));
+
+        self::assertNotNull($viaSetter, 'a non-name blend endpoint refuses');
+        self::assertSame($viaSetter, $viaBuilder);
+    }
+
+    public function testFgAdoptsTheWidenedColourDoor(): void
+    {
+        // st-S05's widened string door reaches the builder: the sixteen ANSI
+        // names resolve to palette slots here exactly as on the Style leg.
+        $viaSetter = Style::new()->fg('white')->bg('bright-red');
+        $viaBuilder = Style::new()->builder()->setFg('white')->setBg('bright-red')->build();
+        self::assertSame($viaSetter->render('names'), $viaBuilder->render('names'));
+
+        $setterMessage = self::catchMessage(static fn () => Style::new()->fg('navy'));
+        $builderMessage = self::catchMessage(static fn () => Style::new()->builder()->setFg('navy'));
+        self::assertNotNull($setterMessage, 'a word that is neither hex nor a name still refuses');
+        self::assertSame($setterMessage, $builderMessage, 'with the house message');
+    }
+
+    public function testUnknownFluentMethodHintsTheBuilderTwin(): void
+    {
+        try {
+            Style::new()->builder()->bold();
+            self::fail('expected a BadMethodCallException naming setBold()');
+        } catch (\BadMethodCallException $e) {
+            self::assertStringContainsString('the builder spells this leg setBold()', $e->getMessage());
+        }
+    }
+
+    public function testUnknownStructuralMethodHintsBuildAndContinue(): void
+    {
+        foreach (['hyperlink', 'paddingTop', 'foregroundAdaptive'] as $leg) {
+            if (!method_exists(Style::class, $leg)) {
+                continue;
+            }
+            try {
+                Style::new()->builder()->{$leg}('x');
+                self::fail("expected a BadMethodCallException for {$leg}()");
+            } catch (\BadMethodCallException $e) {
+                self::assertStringContainsString('call build() and continue with Style::' . $leg . '()', $e->getMessage());
+            }
+        }
+    }
+
+    public function testUnknownMethodRefusesWithoutAHintTarget(): void
+    {
+        $this->expectException(\BadMethodCallException::class);
+        $this->expectExceptionMessage('StyleBuilder::frobnicateTheFlanges() does not exist.');
+        Style::new()->builder()->frobnicateTheFlanges();
     }
 
     /** @return array<string,mixed> the propsSet bookkeeping of a Style, keyed by prop */

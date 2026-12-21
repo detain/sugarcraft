@@ -18,19 +18,32 @@ use SugarCraft\Core\Util\ColorProfile;
  * the {@see Style} setter of the same name, and the equivalence is pinned by
  * tests/StyleBuilderTest.php.
  *
- * Covers the setters that take a plain value: colors, the boolean
+ * Covers the setters that take a plain value — colors, the boolean
  * attributes, underline shape and color, sizes and tab width, alignment,
  * color profile, padding and margin as whole shorthands, the padding and
- * margin glyphs and margin background, and the bound content. Three groups
- * stay on {@see Style}, and a chain that needs one calls build() and
- * continues there:
- *  - structural setters: border() and its side and color variants, the
- *    adaptive and complete colors, hyperlink() and transform();
- *  - the per-side padding and margin setters (paddingTop() and so on);
- *  - the short aliases on(), of(), dim(), pad() and mg().
+ * margin glyphs and margin background, and the bound content — plus the
+ * structural border cluster ({@see setBorder()} and its per-side, per-side
+ * colour and blend legs) and the short aliases {@see on()}, {@see of()},
+ * {@see dim()}, {@see pad()} and {@see mg()}.
  *
- * The setters are named set*, the non-immutable form the naming rule asks
- * for: a builder mutates its draft rather than returning a new value.
+ * Chosen shape for the structural legs (st-S25): the draft is a
+ * constructor-argument array, so the border setters write it directly with
+ * the same side expansion, count validation and propsSet ledger entries the
+ * {@see Style} border legs apply — the same mechanism every existing leg
+ * already uses. The delegate-onto-Style + re-store alternative would mint
+ * one Style per structural call (the allocation this class exists to avoid)
+ * and needs a private-property snapshot of the built draft. What still
+ * stays on {@see Style} is what no builder leg shadows: the adaptive and
+ * complete colors, hyperlink() and transform(), and the per-side padding
+ * and margin setters (paddingTop() and so on). A chain that needs one
+ * calls build() and continues there — calling such a leg on the builder
+ * throws a BadMethodCallException naming that route, as does any other
+ * unknown method (see {@see __call()}).
+ *
+ * The long setters are named set*, the non-immutable form the naming rule
+ * asks for: a builder mutates its draft rather than returning a new value.
+ * The five short aliases keep Style's exact spelling — the short name is
+ * the leg — and mutate the draft and return `$this` like every method here.
  *
  * MUTABLE BY DESIGN (exemption, dated 2026-11-17): the builder is a one-shot
  * draft owned by the chain that created it. Its setters write into the draft
@@ -135,6 +148,123 @@ final class StyleBuilder
     /** Color painted into the margin, or cleared with null. Mirrors {@see Style::marginBackground()}. */
     public function setMarginBackground(?Color $c): self { return $this->put('marginBg', $c); }
 
+    /**
+     * Apply a border, as {@see Style::border()} does. Sides follow the CSS
+     * shorthand: 0 bools light all four sides, 2 are top/bottom then
+     * left/right, 4 are per side; any other count refuses with the same
+     * message. `null` removes the border and leaves the side flags alone.
+     */
+    public function setBorder(?Border $b, bool ...$sides): self
+    {
+        if ($b === null) {
+            return $this->put('border', null);
+        }
+        $expanded = match (count($sides)) {
+            0 => [true, true, true, true],
+            2 => [$sides[0], $sides[1], $sides[0], $sides[1]],
+            4 => [$sides[0], $sides[1], $sides[2], $sides[3]],
+            default => throw new \InvalidArgumentException(
+                Lang::t('style.border_toggles_count', ['count' => count($sides)])
+            ),
+        };
+        $this->put('border', $b);
+        return $this->put('borderSides', $expanded);
+    }
+
+    /** Light or damp the top border side. Mirrors {@see Style::borderTop()}. */
+    public function setBorderTop(bool $on = true): self    { return $this->putBorderSide(0, $on); }
+    /** Light or damp the right border side. Mirrors {@see Style::borderRight()}. */
+    public function setBorderRight(bool $on = true): self  { return $this->putBorderSide(1, $on); }
+    /** Light or damp the bottom border side. Mirrors {@see Style::borderBottom()}. */
+    public function setBorderBottom(bool $on = true): self { return $this->putBorderSide(2, $on); }
+    /** Light or damp the left border side. Mirrors {@see Style::borderLeft()}. */
+    public function setBorderLeft(bool $on = true): self   { return $this->putBorderSide(3, $on); }
+
+    /** Border foreground colour, or cleared with null. Mirrors {@see Style::borderForeground()}. */
+    public function setBorderForeground(?Color $c): self { return $this->put('borderFg', $c); }
+
+    /** Border background colour, or cleared with null. Mirrors {@see Style::borderBackground()}. */
+    public function setBorderBackground(?Color $c): self { return $this->put('borderBg', $c); }
+
+    /**
+     * Border-foreground gradient: four blended per-side colours, the same
+     * t = 0 / 1/3 / 2/3 / 1 sampling {@see Style::borderForegroundBlend()}
+     * takes. Endpoints accept the same input shape as {@see setFg()} — a
+     * Color, a hex string or an ANSI colour name — bad strings refusing
+     * with the house message.
+     */
+    public function setBorderForegroundBlend(Color|string $start, Color|string $end): self
+    {
+        // asColor refuses bad strings with the house InvalidArgumentException
+        // (same path as setFg()); it returns null only for null input, which
+        // the non-nullable signature above excludes.
+        $start = self::asColor($start);
+        $end = self::asColor($end);
+        return $this->put('borderSideFg', [
+            $start->blend($end, 0.0),
+            $start->blend($end, 1.0 / 3.0),
+            $start->blend($end, 2.0 / 3.0),
+            $start->blend($end, 1.0),
+        ]);
+    }
+
+    /** Per-side border foreground, overriding {@see setBorderForeground()} for one side. */
+    public function setBorderTopForeground(?Color $c): self    { return $this->putBorderSideColor('borderSideFg', 0, $c); }
+    public function setBorderRightForeground(?Color $c): self  { return $this->putBorderSideColor('borderSideFg', 1, $c); }
+    public function setBorderBottomForeground(?Color $c): self { return $this->putBorderSideColor('borderSideFg', 2, $c); }
+    public function setBorderLeftForeground(?Color $c): self   { return $this->putBorderSideColor('borderSideFg', 3, $c); }
+
+    /** Per-side border background, overriding {@see setBorderBackground()} for one side. */
+    public function setBorderTopBackground(?Color $c): self    { return $this->putBorderSideColor('borderSideBg', 0, $c); }
+    public function setBorderRightBackground(?Color $c): self  { return $this->putBorderSideColor('borderSideBg', 1, $c); }
+    public function setBorderBottomBackground(?Color $c): self { return $this->putBorderSideColor('borderSideBg', 2, $c); }
+    public function setBorderLeftBackground(?Color $c): self   { return $this->putBorderSideColor('borderSideBg', 3, $c); }
+
+    /** Short alias for {@see setBg()}, English-shaped. Mirrors {@see Style::on()}. */
+    public function on(Color|string|null $c): self { return $this->setBg($c); }
+
+    /** Short alias for {@see setString()}. Mirrors {@see Style::of()}. */
+    public function of(string $content): self { return $this->setString($content); }
+
+    /** Alias for {@see setFaint()}. Mirrors {@see Style::dim()}. */
+    public function dim(bool $on = true): self { return $this->setFaint($on); }
+
+    /** Short alias for {@see setPadding()}. Mirrors {@see Style::pad()}. */
+    public function pad(int ...$sides): self { return $this->setPadding(...$sides); }
+
+    /** Short alias for {@see setMargin()}. Mirrors {@see Style::mg()}. */
+    public function mg(int ...$sides): self { return $this->setMargin(...$sides); }
+
+    /**
+     * Unknown-method hint (finding sugar-style-044): a fluent-chain method
+     * called on the builder refuses by naming the nearest fluent
+     * alternative — the builder's own spelling when one exists, otherwise
+     * the {@see Style} leg to continue on after build() — instead of the
+     * bare "method does not exist" a plain final class would give.
+     */
+    public function __call(string $name, array $arguments): never
+    {
+        $twin = 'set' . ucfirst($name);
+        if (method_exists(self::class, $twin)) {
+            // raw by dated exemption — see CALIBER ([exception:raw-throw-i18n])
+            throw new \BadMethodCallException(sprintf(
+                'StyleBuilder::%s() does not exist; the builder spells this leg %s().',
+                $name,
+                $twin,
+            ));
+        }
+        if (method_exists(Style::class, $name) && (new \ReflectionMethod(Style::class, $name))->isPublic()) {
+            // raw by dated exemption — see CALIBER ([exception:raw-throw-i18n])
+            throw new \BadMethodCallException(sprintf(
+                'StyleBuilder::%s() does not exist; call build() and continue with Style::%s().',
+                $name,
+                $name,
+            ));
+        }
+        // raw by dated exemption — see CALIBER ([exception:raw-throw-i18n])
+        throw new \BadMethodCallException(sprintf('StyleBuilder::%s() does not exist.', $name));
+    }
+
     /** Build the Style. The builder stays usable: the draft is copied, not consumed. */
     public function build(): Style
     {
@@ -155,6 +285,22 @@ final class StyleBuilder
         return $this->put($prop, $on);
     }
 
+    /** One side of the border on/off flags, as {@see Style::borderTop()} and siblings write it. */
+    private function putBorderSide(int $idx, bool $on): self
+    {
+        $sides = $this->args['borderSides'];
+        $sides[$idx] = $on;
+        return $this->put('borderSides', $sides);
+    }
+
+    /** One side of a per-side border colour array, as the Style side setters write it. */
+    private function putBorderSideColor(string $prop, int $idx, ?Color $c): self
+    {
+        $sides = $this->args[$prop];
+        $sides[$idx] = $c;
+        return $this->put($prop, $sides);
+    }
+
     /** A non-negative size setter, validated as {@see Style::width()} and its siblings are. */
     private function size(string $prop, ?int $value, string $message): self
     {
@@ -164,12 +310,25 @@ final class StyleBuilder
         return $this->put($prop, $value);
     }
 
-    /** Coerce a Color | hex string | null, as {@see Style::fg()} does. */
+    /**
+     * Coerce a Color | colour string | null, as {@see Style::asColor()}
+     * does since the widened door (st-S05): 3-/6-digit hex first, then the
+     * sixteen ANSI colour names through {@see NamedColors} as palette
+     * slots; a string that is neither throws with the house message.
+     */
     private static function asColor(Color|string|null $c): ?Color
     {
         if ($c === null || $c instanceof Color) {
             return $c;
         }
-        return Color::hex($c);
+        $hex = ltrim($c, '#');
+        if ((strlen($hex) === 3 || strlen($hex) === 6) && ctype_xdigit($hex)) {
+            return Color::hex($c);
+        }
+        $named = NamedColors::color($c);
+        if ($named !== null) {
+            return $named;
+        }
+        throw new \InvalidArgumentException(Lang::t('style.color_string_invalid', ['value' => $c]));
     }
 }

@@ -750,6 +750,28 @@ vendor/bin/phpunit</code></pre>
 <tr><td><code>setPaddingChar(string $char): self</code></td><td>Glyph that fills padding cells. Mirrors Style::paddingChar().</td></tr>
 <tr><td><code>setMarginChar(string $char): self</code></td><td>Glyph that fills margin cells. Mirrors Style::marginChar().</td></tr>
 <tr><td><code>setMarginBackground(?Color $c): self</code></td><td>Color painted into the margin, or cleared with null. Mirrors Style::marginBackground().</td></tr>
+<tr><td><code>setBorder(?Border $b, bool ...$sides): self</code></td><td>Apply a border, as Style::border() does. Sides follow the CSS shorthand: 0 bools light all four sides, 2 are top/bottom then left/right, 4 are per side; any other count refuses with the same message. <code>null</code> removes the border and leaves the side flags alone.</td></tr>
+<tr><td><code>setBorderTop(bool $on = true): self</code></td><td>Light or damp the top border side. Mirrors Style::borderTop().</td></tr>
+<tr><td><code>setBorderRight(bool $on = true): self</code></td><td>Light or damp the right border side. Mirrors Style::borderRight().</td></tr>
+<tr><td><code>setBorderBottom(bool $on = true): self</code></td><td>Light or damp the bottom border side. Mirrors Style::borderBottom().</td></tr>
+<tr><td><code>setBorderLeft(bool $on = true): self</code></td><td>Light or damp the left border side. Mirrors Style::borderLeft().</td></tr>
+<tr><td><code>setBorderForeground(?Color $c): self</code></td><td>Border foreground colour, or cleared with null. Mirrors Style::borderForeground().</td></tr>
+<tr><td><code>setBorderBackground(?Color $c): self</code></td><td>Border background colour, or cleared with null. Mirrors Style::borderBackground().</td></tr>
+<tr><td><code>setBorderForegroundBlend(Color|string $start, Color|string $end): self</code></td><td>Border-foreground gradient: four blended per-side colours, the same t = 0 / 1/3 / 2/3 / 1 sampling Style::borderForegroundBlend() takes. Endpoints accept the same input shape as setFg() — a Color, a hex string or an ANSI colour name — bad strings refusing with the house message.</td></tr>
+<tr><td><code>setBorderTopForeground(?Color $c): self</code></td><td>Per-side border foreground, overriding setBorderForeground() for one side.</td></tr>
+<tr><td><code>setBorderRightForeground(?Color $c): self</code></td><td></td></tr>
+<tr><td><code>setBorderBottomForeground(?Color $c): self</code></td><td></td></tr>
+<tr><td><code>setBorderLeftForeground(?Color $c): self</code></td><td></td></tr>
+<tr><td><code>setBorderTopBackground(?Color $c): self</code></td><td>Per-side border background, overriding setBorderBackground() for one side.</td></tr>
+<tr><td><code>setBorderRightBackground(?Color $c): self</code></td><td></td></tr>
+<tr><td><code>setBorderBottomBackground(?Color $c): self</code></td><td></td></tr>
+<tr><td><code>setBorderLeftBackground(?Color $c): self</code></td><td></td></tr>
+<tr><td><code>on(Color|string|null $c): self</code></td><td>Short alias for setBg(), English-shaped. Mirrors Style::on().</td></tr>
+<tr><td><code>of(string $content): self</code></td><td>Short alias for setString(). Mirrors Style::of().</td></tr>
+<tr><td><code>dim(bool $on = true): self</code></td><td>Alias for setFaint(). Mirrors Style::dim().</td></tr>
+<tr><td><code>pad(int ...$sides): self</code></td><td>Short alias for setPadding(). Mirrors Style::pad().</td></tr>
+<tr><td><code>mg(int ...$sides): self</code></td><td>Short alias for setMargin(). Mirrors Style::mg().</td></tr>
+<tr><td><code>__call(string $name, array $arguments): never</code></td><td>Unknown-method hint (finding sugar-style-044): a fluent-chain method called on the builder refuses by naming the nearest fluent alternative — the builder&#039;s own spelling when one exists, otherwise the Style leg to continue on after build() — instead of the bare &quot;method does not exist&quot; a plain final class would give.</td></tr>
 <tr><td><code>build(): Style</code></td><td>Build the Style. The builder stays usable: the draft is copied, not consumed.</td></tr>
 </tbody>
 </table>
