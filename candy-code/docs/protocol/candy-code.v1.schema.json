@@ -1386,6 +1386,9 @@
                 "ephemeral": {
                     "type": "boolean"
                 },
+                "pinned": {
+                    "type": "boolean"
+                },
                 "root": {
                     "type": "string",
                     "description": "Set by the serve gateway on a session another project root's workspace host answered for."
