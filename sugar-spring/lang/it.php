@@ -26,6 +26,7 @@ return [
     'spring.config_friction' => 'friction di SpringConfig deve essere > 0; una molla senza attrito oscilla per sempre e non si stabilizza mai; ottenuto {friction}',
     'spring.config_derived' => 'SpringConfig ha derivato una molla non convergente; ottenuto tension={tension}, friction={friction}, mass={mass}, angularFrequency={angularFrequency}, dampingRatio={dampingRatio}',
     'spring.chain_bad_stage' => 'la fase {index} di SpringChain deve essere [Spring, float, float, float]',
+    'spring.chain_bad_field' => 'la fase {index} di SpringChain deve essere [Spring, float, float, float]: {field} deve essere {expected}',
     'spring.chain_active_index' => 'activeIndex di SpringChain deve essere compreso tra 0 e il numero di fasi; ottenuto {activeIndex} con {count} fasi',
     'spring.collection_bad_spring' => 'SpringCollection necessita di un’istanza Spring per l’id "{id}"',
     'spring.collection_bad_value' => 'il valore {plane} per l’id "{id}" deve essere un numero finito in SpringCollection',

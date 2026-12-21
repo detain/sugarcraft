@@ -26,6 +26,7 @@ return [
     'spring.config_friction' => 'يجب أن تكون friction في SpringConfig أكبر من 0؛ نابض بلا احتكاك يتذبذب إلى الأبد ولا يهدأ أبدًا؛ المُدخل {friction}',
     'spring.config_derived' => 'استنتجت SpringConfig نابضًا غير متقارب؛ المُدخل tension={tension}, friction={friction}, mass={mass}, angularFrequency={angularFrequency}, dampingRatio={dampingRatio}',
     'spring.chain_bad_stage' => 'يجب أن تكون مرحلة SpringChain رقم {index} على الشكل [Spring, float, float, float]',
+    'spring.chain_bad_field' => 'يجب أن تكون مرحلة SpringChain رقم {index} على الشكل [Spring, float, float, float]: {field} يجب أن تكون {expected}',
     'spring.chain_active_index' => 'يجب أن يكون activeIndex في SpringChain بين 0 وعدد المراحل؛ المُدخل {activeIndex} مع {count} مرحلة',
     'spring.collection_bad_spring' => 'تحتاج SpringCollection إلى نسخة Spring للمُعرِّف "{id}"',
     'spring.collection_bad_value' => 'يجب أن تكون قيمة {plane} للمُعرِّف "{id}" في SpringCollection عددًا منتهيًا',

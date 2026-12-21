@@ -469,6 +469,26 @@ build the full stage list before the first `tick()`. The constructor accepts
 `[Spring, float, float, float]` stages and refuses malformed shapes and an
 out-of-range active index at the boundary.
 
+A stage is accepted through either of two arms: that positional tuple, which
+is unchanged, or a named `ChainStage` value object —
+`ChainStage::of(spring: $s, position: 0.0, velocity: 0.0, target: 100.0)`. The
+value object exists because position, velocity and target are all `float`: a
+transposed pair inside a tuple compiles, passes every guard and animates the
+wrong thing, while at the named door a misplaced value is a `TypeError` that
+names the parameter. Both arms land in the same storage, so a mixed list drives
+the identical frames. A malformed tuple is now refused by FIELD —
+`SpringChain stage 0 must be [Spring, float, float, float]: velocity must be
+float` — not only by index.
+
+Read the stage that is animating with `activeState()`: `position`, `velocity`
+and `target` together, or `null` once the chain is complete.
+`activeChainStage()` hands back the same thing as a `ChainStage`, spring
+included. Both follow the cursor, so a chain parked mid-run reports the stage
+it is on, not stage 0. `activeStage()` predates them and still answers with the
+active stage's INDEX. The public factory `SpringChain::new()` takes no starting
+index at all: the constructor's `$activeIndex` arm is an internal seam for the
+hand-off, not a door to begin a chain mid-run.
+
 ## SpringCollection
 
 Keep many named springs animating at once. Like every other type here,
@@ -679,12 +699,23 @@ any clamping.
   reduced-motion
   lookup — or the per-instance override — resolves to `true`.
 - **`SpringChain`** — `__construct($stages, int $activeIndex = 0)` /
-  `new($stages)` / `withStage(Spring, $pos, $vel, $target)` (build-time only;
+  `new($stages)` (no starting index — that arm is an internal seam) /
+  `withStage(Spring, $pos, $vel, $target)` (build-time only;
   returns a chain restarted at stage 0) / `tick(): self` (reassign or the run
-  never advances) / `currentPositions(): list<float>` / `isComplete(): bool` /
-  `activeStage(): int` / `const SETTLING_THRESHOLD = 5e-4`. Under reduced
+  never advances) / `currentPositions(): list<float>` /
+  `activeState(): ?array{position, velocity, target}` /
+  `activeChainStage(): ?ChainStage` / `isComplete(): bool` /
+  `activeStage(): int` (the active stage's index, not the stage itself) /
+  `const SETTLING_THRESHOLD = 5e-4`. Stages are accepted as
+  `[Spring, float, float, float]` tuples or as named `ChainStage` value
+  objects. Under reduced
   motion every stage snaps, but hand-offs still cost a tick (n stages carry
   their final positions after 2n−1 ticks and complete on tick 2n).
+- **`ChainStage`** — `__construct(Spring $spring, float $position, float $velocity, float $target)` /
+  static `of(spring:, position:, velocity:, target:)` /
+  `state(): array{position, velocity, target}`. All four fields are `readonly`;
+  the named door is there so the three adjacent floats cannot be transposed the
+  way a tuple literal's can.
 - **`SpringCollection`** — `__construct($springs, $positions, $velocities, $targets)` /
   `withSpring($id, Spring, $pos, $vel, $target)` / `without($id)` /
   `withTarget($id, $target)` (unknown ids refused, named in the error) /

@@ -26,6 +26,7 @@ return [
     'spring.config_friction' => 'friction в SpringConfig должен быть > 0; пружина без трения колеблется вечно и никогда не успокаивается; получено {friction}',
     'spring.config_derived' => 'SpringConfig вывел расходящуюся пружину; получено tension={tension}, friction={friction}, mass={mass}, angularFrequency={angularFrequency}, dampingRatio={dampingRatio}',
     'spring.chain_bad_stage' => 'этап {index} SpringChain должен быть [Spring, float, float, float]',
+    'spring.chain_bad_field' => 'этап {index} SpringChain должен быть [Spring, float, float, float]: {field} должен иметь тип {expected}',
     'spring.chain_active_index' => 'activeIndex SpringChain должен быть от 0 до числа этапов; получено {activeIndex} при {count} этапах',
     'spring.collection_bad_spring' => 'SpringCollection требует экземпляр Spring для id "{id}"',
     'spring.collection_bad_value' => 'значение {plane} для id "{id}" должно быть конечным числом в SpringCollection',

@@ -26,6 +26,7 @@ return [
     'spring.config_friction' => 'SpringConfig friction muss > 0 sein; eine reibungsfreie Feder schwingt ewig und setzt sich nie; erhalten: {friction}',
     'spring.config_derived' => 'SpringConfig hat eine nicht konvergierende Feder abgeleitet; erhalten: tension={tension}, friction={friction}, mass={mass}, angularFrequency={angularFrequency}, dampingRatio={dampingRatio}',
     'spring.chain_bad_stage' => 'SpringChain-Stufe {index} muss [Spring, float, float, float] sein',
+    'spring.chain_bad_field' => 'SpringChain-Stufe {index} muss [Spring, float, float, float] sein: {field} muss {expected} sein',
     'spring.chain_active_index' => 'SpringChain activeIndex muss zwischen 0 und der Stufenzahl liegen; erhalten: {activeIndex} bei {count} Stufen',
     'spring.collection_bad_spring' => 'SpringCollection benötigt eine Spring-Instanz für die ID "{id}"',
     'spring.collection_bad_value' => 'Der {plane}-Wert für die ID "{id}" muss in SpringCollection eine endliche Zahl sein',

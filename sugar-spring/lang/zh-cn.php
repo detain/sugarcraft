@@ -26,6 +26,7 @@ return [
     'spring.config_friction' => 'SpringConfig 的 friction 必须 > 0；无摩擦弹簧永远振荡且永不稳定；得到 {friction}',
     'spring.config_derived' => 'SpringConfig 导出了不收敛的弹簧；得到 tension={tension}, friction={friction}, mass={mass}, angularFrequency={angularFrequency}, dampingRatio={dampingRatio}',
     'spring.chain_bad_stage' => 'SpringChain 阶段 {index} 必须为 [Spring, float, float, float]',
+    'spring.chain_bad_field' => 'SpringChain 阶段 {index} 必须为 [Spring, float, float, float]：{field} 必须为 {expected}',
     'spring.chain_active_index' => 'SpringChain 的 activeIndex 必须介于 0 和阶段数之间；在 {count} 个阶段时得到 {activeIndex}',
     'spring.collection_bad_spring' => 'SpringCollection 需要为 id "{id}" 提供 Spring 实例',
     'spring.collection_bad_value' => 'SpringCollection 中 id "{id}" 的 {plane} 值必须是有限数',

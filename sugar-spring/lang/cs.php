@@ -26,6 +26,7 @@ return [
     'spring.config_friction' => 'friction v SpringConfig musí být > 0; pružina bez tření kmitá věčně a nikdy se neustálí; obdrženo {friction}',
     'spring.config_derived' => 'SpringConfig odvodil nekonvergující pružinu; obdrženo tension={tension}, friction={friction}, mass={mass}, angularFrequency={angularFrequency}, dampingRatio={dampingRatio}',
     'spring.chain_bad_stage' => 'fáze {index} SpringChain musí být [Spring, float, float, float]',
+    'spring.chain_bad_field' => 'fáze {index} SpringChain musí být [Spring, float, float, float]: {field} musí být {expected}',
     'spring.chain_active_index' => 'activeIndex SpringChain musí být mezi 0 a počtem fází; obdrženo {activeIndex} při {count} fázích',
     'spring.collection_bad_spring' => 'SpringCollection potřebuje instanci Spring pro id "{id}"',
     'spring.collection_bad_value' => 'hodnota {plane} pro id "{id}" musí být v SpringCollection konečné číslo',

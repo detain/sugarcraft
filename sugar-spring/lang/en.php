@@ -26,6 +26,7 @@ return [
     'spring.config_friction' => 'SpringConfig friction must be > 0; a frictionless spring oscillates forever and never settles; got {friction}',
     'spring.config_derived' => 'SpringConfig derived a non-converging spring; got tension={tension}, friction={friction}, mass={mass}, angularFrequency={angularFrequency}, dampingRatio={dampingRatio}',
     'spring.chain_bad_stage' => 'SpringChain stage {index} must be [Spring, float, float, float]',
+    'spring.chain_bad_field' => 'SpringChain stage {index} must be [Spring, float, float, float]: {field} must be {expected}',
     'spring.chain_active_index' => 'SpringChain activeIndex must be between 0 and the stage count; got {activeIndex} with {count} stages',
     'spring.collection_bad_spring' => 'SpringCollection needs a Spring instance for id "{id}"',
     'spring.collection_bad_value' => 'SpringCollection {plane} value for id "{id}" must be a finite number',

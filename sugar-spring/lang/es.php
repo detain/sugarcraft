@@ -26,6 +26,7 @@ return [
     'spring.config_friction' => 'friction de SpringConfig debe ser > 0; un resorte sin fricción oscila para siempre y nunca se estabiliza; se obtuvo {friction}',
     'spring.config_derived' => 'SpringConfig derivó un resorte que no converge; se obtuvo tension={tension}, friction={friction}, mass={mass}, angularFrequency={angularFrequency}, dampingRatio={dampingRatio}',
     'spring.chain_bad_stage' => 'la etapa {index} de SpringChain debe ser [Spring, float, float, float]',
+    'spring.chain_bad_field' => 'la etapa {index} de SpringChain debe ser [Spring, float, float, float]: {field} debe ser {expected}',
     'spring.chain_active_index' => 'activeIndex de SpringChain debe estar entre 0 y el número de etapas; se obtuvo {activeIndex} con {count} etapas',
     'spring.collection_bad_spring' => 'SpringCollection necesita una instancia de Spring para el id "{id}"',
     'spring.collection_bad_value' => 'el valor {plane} para el id "{id}" debe ser un número finito en SpringCollection',

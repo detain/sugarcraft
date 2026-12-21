@@ -11,6 +11,14 @@ namespace SugarCraft\Spring;
  * its target (settled). Useful for staggered animations where each stage must
  * complete before the next begins.
  *
+ * A stage is accepted in either of two arms: the positional
+ * `[Spring, position, velocity, target]` tuple this door has always taken, or
+ * a named {@see ChainStage} value object. The tuple arm is untouched — nothing
+ * migrates — and the value object exists because position, velocity and target
+ * are all `float`, so a transposed pair compiles, passes every guard and
+ * animates the wrong thing. Both arms land in the same normalized tuple
+ * storage, so the hot path is identical whichever way a stage was written.
+ *
  * Reduced motion (environment or per-spring override) is honored through the
  * stage springs themselves: under REDUCE_MOTION every stage snaps in one tick,
  * but the hand-off still costs its own tick — with n unsettled stages the
@@ -42,16 +50,30 @@ final class SpringChain
      */
     public const SETTLING_THRESHOLD = 0.0005;
 
+    /**
+     * The stage tuple's field names, in slot order — the words a refusal
+     * prints so a malformed stage is named by FIELD, not only by index.
+     */
+    private const STAGE_FIELDS = ['spring', 'position', 'velocity', 'target'];
+
     /** @var list<array{0: Spring, 1: float, 2: float, 3: float}> */
     private array $stages;
 
     private int $activeIndex = 0;
 
     /**
-     * @param list<array{0: Spring, 1: float, 2: float, 3: float}> $stages
-     * @param int $activeIndex Internal index for the active stage (used by tick())
+     * @param list<array{0: Spring, 1: float, 2: float, 3: float}|ChainStage> $stages
+     *        A stage is either the positional tuple or a {@see ChainStage};
+     *        both are normalized to the tuple form for storage.
+     * @param int $activeIndex Internal seam, not a public door: the index of
+     *        the stage to start on. The public factory {@see self::new()} takes
+     *        no index at all, so a chain built from outside always starts at
+     *        stage 0 and only tick() moves it. This arm exists for the class's
+     *        own carrier ({@see self::fromParsed()}) and for tests that pin a
+     *        mid-run hand-off; do not build production chains mid-chain here.
      *
-     * @throws \InvalidArgumentException on a malformed stage tuple or an
+     * @throws \InvalidArgumentException on a malformed stage — the message
+     *         names the offending field of the stage's index — or an
      *         activeIndex outside 0..count($stages) — parsed once here so
      *         tick() can trust the list.
      */
@@ -59,6 +81,11 @@ final class SpringChain
     {
         $parsed = [];
         foreach ($stages as $index => $stage) {
+            if ($stage instanceof ChainStage) {
+                $parsed[] = [$stage->spring, $stage->position, $stage->velocity, $stage->target];
+                continue;
+            }
+
             if (
                 !is_array($stage)
                 || count($stage) !== 4
@@ -66,12 +93,18 @@ final class SpringChain
                 || !array_key_exists(1, $stage)
                 || !array_key_exists(2, $stage)
                 || !array_key_exists(3, $stage)
-                || !$stage[0] instanceof Spring
-                || !is_numeric($stage[1])
-                || !is_numeric($stage[2])
-                || !is_numeric($stage[3])
             ) {
                 throw new \InvalidArgumentException(Lang::t('spring.chain_bad_stage', ['index' => (string) $index]));
+            }
+            foreach (self::STAGE_FIELDS as $slot => $field) {
+                if ($slot === 0 ? $stage[0] instanceof Spring : is_numeric($stage[$slot])) {
+                    continue;
+                }
+                throw new \InvalidArgumentException(Lang::t('spring.chain_bad_field', [
+                    'index' => (string) $index,
+                    'field' => $field,
+                    'expected' => $slot === 0 ? 'Spring' : 'float',
+                ]));
             }
             $parsed[] = [$stage[0], (float) $stage[1], (float) $stage[2], (float) $stage[3]];
         }
@@ -90,7 +123,10 @@ final class SpringChain
     /**
      * Build a chain from a spring and initial conditions for each stage.
      *
-     * @param list<array{0: Spring, 1:float, 2:float, 3:float}> $stages
+     * The only public build door, and it has no way to ask for a starting
+     * stage: what comes back always runs from stage 0.
+     *
+     * @param list<array{0: Spring, 1:float, 2:float, 3:float}|ChainStage> $stages
      */
     public static function new(array $stages): self
     {
@@ -194,6 +230,41 @@ final class SpringChain
             $positions[] = $pos;
         }
         return $positions;
+    }
+
+    /**
+     * The ACTIVE stage's full state: its position, velocity and target.
+     *
+     * `currentPositions()` answers "where is every stage"; this answers "what
+     * is the stage now animating actually doing" — the pair that the tuple
+     * door kept unreachable behind an index (finding 019).
+     *
+     * @return array{position: float, velocity: float, target: float}|null null
+     *         once the chain is complete: no stage is active any more.
+     */
+    public function activeState(): ?array
+    {
+        return $this->activeChainStage()?->state();
+    }
+
+    /**
+     * The ACTIVE stage as a {@see ChainStage} — its spring and its state —
+     * under whichever arm it was written.
+     *
+     * Note the distinction from {@see activeStage()}, which answers with the
+     * active stage's INDEX, not its contents.
+     *
+     * @return ChainStage|null null once the chain is complete.
+     */
+    public function activeChainStage(): ?ChainStage
+    {
+        if ($this->activeIndex >= count($this->stages)) {
+            return null;
+        }
+
+        [$spring, $pos, $vel, $target] = $this->stages[$this->activeIndex];
+
+        return new ChainStage($spring, $pos, $vel, $target);
     }
 
     /**

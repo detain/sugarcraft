@@ -26,6 +26,7 @@ return [
     'spring.config_friction' => 'SpringConfig의 friction은 0보다 커야 합니다. 마찰 없는 스프링은 영원히 진동하며 안정되지 않습니다. 입력값: {friction}',
     'spring.config_derived' => 'SpringConfig가 수렴하지 않는 스프링을 파생했습니다. 입력값: tension={tension}, friction={friction}, mass={mass}, angularFrequency={angularFrequency}, dampingRatio={dampingRatio}',
     'spring.chain_bad_stage' => 'SpringChain 단계 {index}는 [Spring, float, float, float]여야 합니다',
+    'spring.chain_bad_field' => 'SpringChain 단계 {index}는 [Spring, float, float, float]여야 합니다：{field} 값은 {expected}이어야 합니다',
     'spring.chain_active_index' => 'SpringChain의 activeIndex는 0과 단계 수 사이여야 합니다. {count}개 단계에서 입력값: {activeIndex}',
     'spring.collection_bad_spring' => 'SpringCollection에는 ID "{id}"에 대한 Spring 인스턴스가 필요합니다',
     'spring.collection_bad_value' => 'SpringCollection에서 ID "{id}"의 {plane} 값은 유한한 수여야 합니다',

@@ -26,6 +26,7 @@ return [
     'spring.config_friction' => 'friction w SpringConfig musi być > 0; sprężyna bez tarcia drży wiecznie i nigdy się nie wycisza; otrzymano {friction}',
     'spring.config_derived' => 'SpringConfig wywiódł sprężynę niezbieżną; otrzymano tension={tension}, friction={friction}, mass={mass}, angularFrequency={angularFrequency}, dampingRatio={dampingRatio}',
     'spring.chain_bad_stage' => 'etap {index} SpringChain musi być [Spring, float, float, float]',
+    'spring.chain_bad_field' => 'etap {index} SpringChain musi być [Spring, float, float, float]: {field} musi być typu {expected}',
     'spring.chain_active_index' => 'activeIndex SpringChain musi być między 0 a liczbą etapów; otrzymano {activeIndex} przy {count} etapach',
     'spring.collection_bad_spring' => 'SpringCollection wymaga instancji Spring dla identyfikatora "{id}"',
     'spring.collection_bad_value' => 'wartość {plane} dla identyfikatora "{id}" musi być liczbą skończoną w SpringCollection',

@@ -26,6 +26,7 @@ return [
     'spring.config_friction' => 'SpringConfig içinde friction > 0 olmalı; sürtünmesiz yay sonsuza dek salınır ve asla yatışmaz; alınan {friction}',
     'spring.config_derived' => 'SpringConfig yakınsamayan bir yay türetti; alınan tension={tension}, friction={friction}, mass={mass}, angularFrequency={angularFrequency}, dampingRatio={dampingRatio}',
     'spring.chain_bad_stage' => 'SpringChain aşaması {index} [Spring, float, float, float] olmalı',
+    'spring.chain_bad_field' => 'SpringChain aşaması {index} [Spring, float, float, float] olmalı: {field} değeri {expected} olmalı',
     'spring.chain_active_index' => 'SpringChain activeIndex 0 ile aşama sayısı arasında olmalı; {count} aşamada alınan {activeIndex}',
     'spring.collection_bad_spring' => 'SpringCollection, "{id}" kimliği için bir Spring örneğine ihtiyaç duyar',
     'spring.collection_bad_value' => 'SpringCollection içinde "{id}" kimliği için {plane} değeri sonlu bir sayı olmalı',

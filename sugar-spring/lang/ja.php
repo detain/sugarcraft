@@ -26,6 +26,7 @@ return [
     'spring.config_friction' => 'SpringConfig の friction は 0 より大である必要があります。摩擦のないばねは永遠に振動し、決して安定しません。取得値: {friction}',
     'spring.config_derived' => 'SpringConfig は発散するばねを導出しました。取得値: tension={tension}, friction={friction}, mass={mass}, angularFrequency={angularFrequency}, dampingRatio={dampingRatio}',
     'spring.chain_bad_stage' => 'SpringChain のステージ {index} は [Spring, float, float, float] でなければなりません',
+    'spring.chain_bad_field' => 'SpringChain のステージ {index} は [Spring, float, float, float] でなければなりません：{field} は {expected} である必要があります',
     'spring.chain_active_index' => 'SpringChain の activeIndex は 0 とステージ数の間である必要があります。{count} ステージで取得値: {activeIndex}',
     'spring.collection_bad_spring' => 'SpringCollection は ID "{id}" に対して Spring インスタンスを必要とします',
     'spring.collection_bad_value' => 'SpringCollection の ID "{id}" の {plane} 値は有限数でなければなりません',

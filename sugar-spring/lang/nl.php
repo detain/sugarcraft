@@ -26,6 +26,7 @@ return [
     'spring.config_friction' => 'friction van SpringConfig moet > 0 zijn; een wrijvingsloze veer oscilleert eeuwig en komt nooit tot rust; gekregen {friction}',
     'spring.config_derived' => 'SpringConfig heeft een niet-convergerende veer afgeleid; gekregen tension={tension}, friction={friction}, mass={mass}, angularFrequency={angularFrequency}, dampingRatio={dampingRatio}',
     'spring.chain_bad_stage' => 'fase {index} van SpringChain moet [Spring, float, float, float] zijn',
+    'spring.chain_bad_field' => 'fase {index} van SpringChain moet [Spring, float, float, float] zijn: {field} moet {expected} zijn',
     'spring.chain_active_index' => 'activeIndex van SpringChain moet tussen 0 en het aantal fasen liggen; gekregen {activeIndex} met {count} fasen',
     'spring.collection_bad_spring' => 'SpringCollection heeft een Spring-instantie nodig voor id "{id}"',
     'spring.collection_bad_value' => 'de {plane}-waarde voor id "{id}" moet een eindig getal zijn in SpringCollection',
