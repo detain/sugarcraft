@@ -204,6 +204,219 @@ final class Style
     }
 
     /**
+     * The key vocabulary {@see fromArray()} accepts — the consumer-proven
+     * set: the short spellings the in-lib {@see StyleParser} markup door
+     * and config writers use (`fg`, `bg`, `bold`, `underline`, `width`,
+     * `padding`, `margin`, `align`), the long aliases `foreground`/
+     * `background` that StyleParser and candy-scriptui's
+     * `--foreground`/`--background` flags repeat, and the `border` leg
+     * candy-scriptui's `--border` and candy-code's ThemeFile tokens
+     * prove. When one map carries both spellings of a slot, the later
+     * entry wins, exactly as it would in the fluent chain.
+     *
+     * @var list<string>
+     */
+    private const ARRAY_PROPS = [
+        'fg', 'foreground', 'bg', 'background', 'bold', 'underline',
+        'width', 'padding', 'margin', 'align', 'border',
+    ];
+
+    /**
+     * Build a Style from a key => value map — the shared parse seam for
+     * config- and flag-driven callers (finding sugar-style-011:
+     * candy-scriptui's StyleOptions/StyleBuilder and candy-code's
+     * ThemeFile each hand-carried a private copy of this vocabulary;
+     * this is the one door they can migrate to — consumer migration is
+     * outside this seam, the lib ships the door).
+     *
+     * Pure factory: builds through {@see new()} and the public fluent
+     * setters, so the immutability law holds and every slot lands in the
+     * {@see isSet()} ledger exactly as a hand-written chain would.
+     * Colour strings ride the same widened door as {@see fg()} —
+     * 3-/6-digit hex or one of the sixteen ANSI names, nothing else (the
+     * one colour-string policy, st-S05). Value shapes per key:
+     *
+     *  - `fg`/`foreground`, `bg`/`background`: a {@see Color}, a colour
+     *    string, or `null` to clear;
+     *  - `bold`, `underline`: `bool`;
+     *  - `width`: `int` (or its signed decimal string form), `null` to
+     *    clear, negative refused;
+     *  - `padding`, `margin`: `int`, a list of 1/2/4 `int` sides, or the
+     *    CSS shorthand string (`"1"`, `"1,2"`, `"1 2 3 4"`) — the same
+     *    count and non-negative law {@see padding()} runs;
+     *  - `align`: an {@see Align} or `left`/`center`/`right`
+     *    (case-insensitive);
+     *  - `border`: a {@see Border}, `null` to remove, or a preset name —
+     *    `normal`/`1`, `rounded`, `thick`, `double`, `block`, `ascii`,
+     *    `hidden`/`none`/`0` (candy-scriptui's proven `--border`
+     *    vocabulary).
+     *
+     * @param iterable<string, mixed> $props
+     * @throws \InvalidArgumentException on an unknown key (naming the key
+     *         and the accepted set) or on a value outside its key's shape
+     *         (colour strings refuse through the {@see fg()} door's own
+     *         remedy message).
+     */
+    public static function fromArray(iterable $props): self
+    {
+        $style = self::new();
+        foreach ($props as $key => $value) {
+            $style = self::applyArrayProp($style, (string) $key, $value);
+        }
+
+        return $style;
+    }
+
+    private static function applyArrayProp(self $style, string $key, mixed $value): self
+    {
+        return match ($key) {
+            'fg', 'foreground' => $style->fg(self::arrayColor($key, $value)),
+            'bg', 'background' => $style->bg(self::arrayColor($key, $value)),
+            'bold'             => $style->bold(self::arrayBool($key, $value)),
+            'underline'        => $style->underline(self::arrayBool($key, $value)),
+            'width'            => $style->width(self::arrayInt($key, $value)),
+            'padding'          => $style->padding(...self::arraySides($key, $value)),
+            'margin'           => $style->margin(...self::arraySides($key, $value)),
+            'align'            => $style->align(self::arrayAlign($key, $value)),
+            'border'           => $style->border(self::arrayBorder($key, $value)),
+            default            => throw new \InvalidArgumentException(
+                Lang::t('style.array_unknown_prop', [
+                    'key'      => $key,
+                    'accepted' => implode(', ', self::ARRAY_PROPS),
+                ]),
+            ),
+        };
+    }
+
+    /** The house refusal for a value outside its key's documented shape. */
+    private static function arrayBadValue(string $key, string $expected): \InvalidArgumentException
+    {
+        return new \InvalidArgumentException(
+            Lang::t('style.array_bad_value', ['key' => $key, 'expected' => $expected]),
+        );
+    }
+
+    /** @return Color|string|null the operand shape {@see fg()} already accepts */
+    private static function arrayColor(string $key, mixed $value): Color|string|null
+    {
+        if ($value === null || $value instanceof Color || is_string($value)) {
+            return $value;
+        }
+
+        throw self::arrayBadValue($key, 'a Color, a hex or ANSI-name colour string, or null to clear');
+    }
+
+    private static function arrayBool(string $key, mixed $value): bool
+    {
+        if (is_bool($value)) {
+            return $value;
+        }
+
+        throw self::arrayBadValue($key, 'a bool');
+    }
+
+    private static function arrayInt(string $key, mixed $value): ?int
+    {
+        if ($value === null || is_int($value)) {
+            return $value;
+        }
+        if (is_string($value) && preg_match('/^-?\d+$/', $value) === 1) {
+            return (int) $value;
+        }
+
+        throw self::arrayBadValue($key, 'an int, its decimal string form, or null to clear');
+    }
+
+    /**
+     * Normalise a padding/margin value to the int list {@see padding()}
+     * expands: a bare int, a list of ints, or the CSS shorthand string
+     * (token law mirrors candy-scriptui's proven parseSides; the 1/2/4
+     * count and non-negative law stays with the setter's own
+     * expandSides).
+     *
+     * @return list<int>
+     */
+    private static function arraySides(string $key, mixed $value): array
+    {
+        if (is_int($value)) {
+            return [$value];
+        }
+        if (is_string($value)) {
+            $parts = preg_split('/[\s,]+/', trim($value), -1, PREG_SPLIT_NO_EMPTY) ?: [];
+            $ints  = [];
+            foreach ($parts as $token) {
+                if (preg_match('/^-?\d+$/', $token) !== 1) {
+                    throw self::arrayBadValue($key, "an int, a list of ints, or a shorthand string like '1,2' (bad token '{$token}')");
+                }
+                $ints[] = (int) $token;
+            }
+            if ($ints === []) {
+                throw self::arrayBadValue($key, "a non-empty shorthand string like '1,2'");
+            }
+
+            return $ints;
+        }
+        if (is_array($value)) {
+            $ints = [];
+            foreach ($value as $side) {
+                if (!is_int($side)) {
+                    throw self::arrayBadValue($key, 'a list of ints, or a shorthand string like 1,2');
+                }
+                $ints[] = $side;
+            }
+
+            return $ints;
+        }
+
+        throw self::arrayBadValue($key, 'an int, a list of ints, or a shorthand string like 1,2');
+    }
+
+    private static function arrayAlign(string $key, mixed $value): Align
+    {
+        if ($value instanceof Align) {
+            return $value;
+        }
+        if (is_string($value)) {
+            $aligned = Align::tryFrom(strtolower($value));
+            if ($aligned !== null) {
+                return $aligned;
+            }
+        }
+
+        throw self::arrayBadValue($key, 'an Align or one of left, center, right');
+    }
+
+    /**
+     * Resolve the `border` leg: a Border passes through, null removes the
+     * border, and the preset vocabulary mirrors candy-scriptui's proven
+     * `--border` flag list (0/none/hidden share the no-border answer).
+     */
+    private static function arrayBorder(string $key, mixed $value): ?Border
+    {
+        if ($value === null || $value instanceof Border) {
+            return $value;
+        }
+        if (is_string($value)) {
+            $preset = match (strtolower(trim($value))) {
+                'normal', '1'         => Border::normal(),
+                'rounded'             => Border::rounded(),
+                'thick'               => Border::thick(),
+                'double'              => Border::double(),
+                'block'               => Border::block(),
+                'ascii'               => Border::ascii(),
+                'hidden', 'none', '0' => null,
+                default               => 'unknown',
+            };
+            if ($preset !== 'unknown') {
+                /** @var Border|null $preset */
+                return $preset;
+            }
+        }
+
+        throw self::arrayBadValue($key, 'a Border, one of normal, rounded, thick, double, block, ascii, hidden, none, or null to remove');
+    }
+
+    /**
      * Bind a default content string to the style. Calling
      * `render()` with no argument then renders this string. Mirrors
      * lipgloss's `SetString()`.
