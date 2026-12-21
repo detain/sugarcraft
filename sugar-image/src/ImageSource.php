@@ -1353,7 +1353,7 @@ final class ImageSource
      * Convert one sugar-animation frame to an RGBA PNG-backed {@see ImageSource}.
      *
      * The frame's packed pre-downsample canvas ({@see AnimationFrame::rgbaBytes()},
-     * sized by its own `rgbaWidth()/rgbaHeight()`) rides straight into `fromRgb()` —
+     * sized by its own `->rgbaWidth`/`->rgbaHeight` props) rides straight into `fromRgb()` —
      * the cell-grid re-walk that used to rebuild these bytes triple-traversed the
      * pixel data (canvas → cell arrays → string) and made the sibling's 100k-cell
      * budget this loader's ceiling for no added fidelity at the 1:1 grid this call
@@ -1362,7 +1362,7 @@ final class ImageSource
      */
     private static function gifFrameToImageSource(AnimationFrame $frame, int $maxPixels): self
     {
-        return self::fromRgb($frame->rgbaBytes(), $frame->rgbaWidth(), $frame->rgbaHeight(), true, $maxPixels);
+        return self::fromRgb($frame->rgbaBytes(), $frame->rgbaWidth, $frame->rgbaHeight, true, $maxPixels);
     }
 
     /**

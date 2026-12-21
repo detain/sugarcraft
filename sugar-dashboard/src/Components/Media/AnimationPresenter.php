@@ -157,7 +157,7 @@ final class AnimationPresenter
 
         $gif = GifEncoder::new()
             ->withDifferencing(false)
-            ->encode([GifFrame::new($frame->rgbaWidth(), $frame->rgbaHeight(), self::rgbTriplets($frame->rgbaBytes()), 0)]);
+            ->encode([GifFrame::new($frame->rgbaWidth, $frame->rgbaHeight, self::rgbTriplets($frame->rgbaBytes()), 0)]);
 
         return $graphics->render($gif, $imageId, $cellsX, $cellsY, $cellsW, $cellsH);
     }

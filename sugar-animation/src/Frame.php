@@ -39,19 +39,25 @@ final class Frame
      * @param list<list<array{0:int,1:int,2:int}|null>> $cells  null = transparent
      * @param int $delay  Centiseconds (1/100 s) from GIF Graphic Control Extension; 0 means no delay specified
      * @param int $disposal  Disposal method (0-3) from GIF89a Graphic Control Extension
-     * @param bool $transparent  Whether this frame has a transparent pixel
+     * @param bool $hasTransparentColor  Informational GCE metadata: the frame's
+     *                       Graphic Control Extension declares a transparent
+     *                       color. Paint truth stays the null cells in $cells —
+     *                       the renderer never consults this flag (044).
      * @param ?string $rgba  Packed RGBA bytes (row-major, 4 bytes per pixel) of the
      *                       PRE-DOWNSAMPLE composited canvas; null when the frame was
      *                       decoded without {@see Decoder::decodeBytes()}'s
      *                       `$withCanvasRgba` capture (E-07)
-     * @param int $rgbaWidth  Canvas width the `$rgba` buffer is sized for (0 without capture)
-     * @param int $rgbaHeight Canvas height the `$rgba` buffer is sized for (0 without capture)
+     * @param int $rgbaWidth  Canvas width the $rgba buffer is sized for (0 without capture)
+     * @param int $rgbaHeight Canvas height the $rgba buffer is sized for (0 without capture)
+     *                       The SA-V1 -030 method reach over these props was
+     *                       retired 2026-12-21 with sugar-animation-045; the
+     *                       promoted properties are the single reach.
      */
     private function __construct(
         public readonly array $cells,
         public readonly int $delay = 10,
         public readonly int $disposal = self::DISPOSAL_NONE,
-        public readonly bool $transparent = false,
+        public readonly bool $hasTransparentColor = false,
         public readonly ?string $rgba = null,
         public readonly int $rgbaWidth = 0,
         public readonly int $rgbaHeight = 0,
@@ -74,7 +80,7 @@ final class Frame
         array $cells,
         int $delay = 10,
         int $disposal = self::DISPOSAL_NONE,
-        bool $transparent = false,
+        bool $hasTransparentColor = false,
         ?string $rgba = null,
         int $rgbaWidth = 0,
         int $rgbaHeight = 0,
@@ -95,7 +101,7 @@ final class Frame
             ));
         }
 
-        return new self($cells, $delay, $disposal, $transparent, $rgba, $rgbaWidth, $rgbaHeight);
+        return new self($cells, $delay, $disposal, $hasTransparentColor, $rgba, $rgbaWidth, $rgbaHeight);
     }
 
     /**
@@ -108,7 +114,7 @@ final class Frame
 
     /**
      * The composited frame as packed RGBA bytes — row-major, 4 bytes per
-     * pixel, `rgbaWidth() × rgbaHeight()` pixels. This is the chicle-parity
+     * pixel, `->rgbaWidth × ->rgbaHeight` pixels. This is the chicle-parity
      * frame representation: lossless pixels, so a consumer can size its own
      * output at print time instead of inheriting this decoder's grid.
      *
@@ -127,26 +133,6 @@ final class Frame
         }
 
         return $this->rgba;
-    }
-
-    /**
-     * @deprecated SA-V1 -030: the promoted readonly properties (`->rgbaWidth`)
-     *             are the single reach convention. These methods predate them
-     *             and survive only because sugar-image's frozen consumer
-     *             (`ImageSource.php:1222`) still calls them; removal is a
-     *             filed rider once that seat moves to the property.
-     */
-    public function rgbaWidth(): int
-    {
-        return $this->rgbaWidth;
-    }
-
-    /**
-     * @deprecated same rider as {@see self::rgbaWidth()}.
-     */
-    public function rgbaHeight(): int
-    {
-        return $this->rgbaHeight;
     }
 
     public function width(): int

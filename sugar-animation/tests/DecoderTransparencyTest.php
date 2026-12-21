@@ -25,7 +25,27 @@ final class DecoderTransparencyTest extends TestCase
             $frames = Decoder::decode($path, 2, 2);
             $this->assertNotEmpty($frames);
             $f = $frames[0];
-            $this->assertTrue($f->transparent);
+            $this->assertTrue($f->hasTransparentColor);
+        } finally {
+            unlink($path);
+        }
+    }
+
+    /**
+     * 044 companion pin: a GCE without the transparent flag decodes to
+     * `hasTransparentColor === false` — the flag reports the GCE, not cells.
+     */
+    public function testDecoderReadsAbsentTransparencyAsFalse(): void
+    {
+        if (extension_loaded('gd') === false) {
+            $this->markTestSkipped('ext-gd not available');
+        }
+        $path = sys_get_temp_dir() . '/opaque-test-' . uniqid() . '.gif';
+        file_put_contents($path, $this->buildDisposableGif(Frame::DISPOSAL_NONE));
+        try {
+            $frames = Decoder::decode($path, 2, 2);
+            $this->assertNotEmpty($frames);
+            $this->assertFalse($frames[0]->hasTransparentColor);
         } finally {
             unlink($path);
         }

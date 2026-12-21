@@ -142,8 +142,8 @@ final class DecodeBytesParityTest extends TestCase
                 $frame->rgbaBytes(),
                 "frame $i: capture must equal the consumer-side reconstruction cell for cell",
             );
-            $this->assertSame(2, $frame->rgbaWidth());
-            $this->assertSame(2, $frame->rgbaHeight());
+            $this->assertSame(2, $frame->rgbaWidth);
+            $this->assertSame(2, $frame->rgbaHeight);
         }
 
         $this->assertFalse($legacy[0]->hasRgba(), 'the default path route must NOT arm the capture');
@@ -305,7 +305,7 @@ final class DecodeBytesParityTest extends TestCase
             'cells' => $f->cells,
             'delay' => $f->delay,
             'disposal' => $f->disposal,
-            'transparent' => $f->transparent,
+            'transparent' => $f->hasTransparentColor,
         ], $frames);
     }
 

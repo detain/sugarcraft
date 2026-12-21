@@ -81,11 +81,9 @@
 <table class="api-table">
 <thead><tr><th>Method</th><th>Summary</th></tr></thead>
 <tbody>
-<tr><td><code>static new(array $cells, int $delay = 10, int $disposal = self::DISPOSAL_NONE, bool $transparent = false, ?string $rgba = null, int $rgbaWidth = 0, int $rgbaHeight = 0): self</code></td><td>Mint a frame through the geometry door (SA-V1 -021): the optional RGBA triple must AGREE. The bare constructor let any caller pair a buffer with mismatched (or zero) dimensions, after which <code>hasRgba()</code> answered true for a lying geometry and every byte-length consumer inherited the lie. Bytes without dimensions, or dimensions without bytes, are the same contradiction read from the other side — both refuse at construction, so nothing downstream re-validates.</td></tr>
+<tr><td><code>static new(array $cells, int $delay = 10, int $disposal = self::DISPOSAL_NONE, bool $hasTransparentColor = false, ?string $rgba = null, int $rgbaWidth = 0, int $rgbaHeight = 0): self</code></td><td>Mint a frame through the geometry door (SA-V1 -021): the optional RGBA triple must AGREE. The bare constructor let any caller pair a buffer with mismatched (or zero) dimensions, after which <code>hasRgba()</code> answered true for a lying geometry and every byte-length consumer inherited the lie. Bytes without dimensions, or dimensions without bytes, are the same contradiction read from the other side — both refuse at construction, so nothing downstream re-validates.</td></tr>
 <tr><td><code>hasRgba(): bool</code></td><td>Whether this frame carries the full-canvas RGBA capture (E-07).</td></tr>
-<tr><td><code>rgbaBytes(): string</code></td><td>The composited frame as packed RGBA bytes — row-major, 4 bytes per pixel, <code>rgbaWidth() × rgbaHeight()</code> pixels. This is the chicle-parity frame representation: lossless pixels, so a consumer can size its own output at print time instead of inheriting this decoder&#039;s grid.</td></tr>
-<tr><td><code>rgbaWidth(): int</code></td><td></td></tr>
-<tr><td><code>rgbaHeight(): int</code></td><td></td></tr>
+<tr><td><code>rgbaBytes(): string</code></td><td>The composited frame as packed RGBA bytes — row-major, 4 bytes per pixel, <code>-&gt;rgbaWidth × -&gt;rgbaHeight</code> pixels. This is the chicle-parity frame representation: lossless pixels, so a consumer can size its own output at print time instead of inheriting this decoder&#039;s grid.</td></tr>
 <tr><td><code>width(): int</code></td><td></td></tr>
 <tr><td><code>height(): int</code></td><td></td></tr>
 </tbody>

@@ -619,7 +619,7 @@ final class Decoder
                     $sampler->resampleRect($canvas, $dirtyX0, $dirtyY0, $dirtyX1, $dirtyY1);
                 }
 
-                yield Frame::new($sampler->cells(), $info['delay'], $info['disposal'], $info['transparent'], $rgba, $capW, $capH);
+                yield Frame::new($sampler->cells(), $info['delay'], $info['disposal'], hasTransparentColor: $info['transparent'], rgba: $rgba, rgbaWidth: $capW, rgbaHeight: $capH);
                 $emitted++;
 
                 $prevInfo = $info;
@@ -1218,7 +1218,7 @@ final class Decoder
             $rows[] = $row;
         }
         imagedestroy($img);
-        return Frame::new($rows, $delay, $disposal, $transparent, $rgba, $rgbaWidth, $rgbaHeight);
+        return Frame::new($rows, $delay, $disposal, hasTransparentColor: $transparent, rgba: $rgba, rgbaWidth: $rgbaWidth, rgbaHeight: $rgbaHeight);
     }
 
     /**

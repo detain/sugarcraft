@@ -167,7 +167,7 @@ final class E11UpscaleFidelityTest extends TestCase
         foreach ($frames as $index => $frame) {
             $this->assertFalse($frame->hasRgba(), "resident frame $index carries a canvas RGBA capture — E-12 residency violation");
             // The packed buffer is genuinely absent, not merely flagged off:
-            // rgbaBytes() only answers for a captured frame. (rgbaWidth() is
+            // rgbaBytes() only answers for a captured frame. (the rgbaWidth prop is
             // the canvas the capture WOULD cover — non-zero by design — so the
             // residency claim is pinned through the buffer itself.)
             $captured = null;

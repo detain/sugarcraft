@@ -71,10 +71,6 @@ final class FrameTest extends TestCase
         $this->assertSame("\x00\x00\x00\xff", $f->rgbaBytes());
         $this->assertSame(1, $f->rgbaWidth);
         $this->assertSame(1, $f->rgbaHeight);
-        // The @deprecated method reach (frozen sugar-image consumer) still
-        // answers — removal is the filed rider, not this lane.
-        $this->assertSame(1, $f->rgbaWidth());
-        $this->assertSame(1, $f->rgbaHeight());
     }
 
     public function testBufferlessFrameMintsAtZeroGeometry(): void
@@ -83,5 +79,33 @@ final class FrameTest extends TestCase
         $this->assertFalse($f->hasRgba());
         $this->assertSame(0, $f->rgbaWidth);
         $this->assertSame(0, $f->rgbaHeight);
+    }
+
+    /**
+     * sugar-animation-044: the GCE transparency flag is informational
+     * metadata — renamed to `hasTransparentColor` so it can no longer read
+     * as "this frame is transparent". Paint truth stays the null cells;
+     * the old `transparent` name must not come back.
+     */
+    public function testTransparentColorFlagIsRenamedInformationalMetadata(): void
+    {
+        $f = Frame::new([[[0, 0, 0]]], hasTransparentColor: true);
+        $this->assertTrue($f->hasTransparentColor);
+        $this->assertFalse(Frame::new([[[0, 0, 0]]])->hasTransparentColor, 'default: no GCE transparency declared');
+        $this->assertFalse(property_exists(Frame::class, 'transparent'), 'the two-truths name must not return');
+    }
+
+    /**
+     * sugar-animation-045: the SA-V1 -030 deprecated method pair is retired
+     * now its last in-tree creditors ride the promoted props; the props stay
+     * the single reach.
+     */
+    public function testDeprecatedRgbaMethodReachIsRetired(): void
+    {
+        $this->assertFalse(method_exists(Frame::class, 'rgbaWidth'), 'rgbaWidth must be property-only');
+        $this->assertFalse(method_exists(Frame::class, 'rgbaHeight'), 'rgbaHeight must be property-only');
+        $f = Frame::new([[[0, 0, 0]]], 10, Frame::DISPOSAL_NONE, false, "\x00\x00\x00\xff", 1, 1);
+        $this->assertSame(1, $f->rgbaWidth);
+        $this->assertSame(1, $f->rgbaHeight);
     }
 }
