@@ -13,13 +13,16 @@ There is **no in-tree consumer yet** — the examples are the current integratio
 ## Install
 
 ```sh
-composer require sugarcraft/sugar-gallery
+composer require sugarcraft/sugar-gallery:^0.1
 ```
 
-> The package is pinned `dev-master` like every sugarcraft sibling — no stable
-> tags exist yet, so a plain `composer require` needs `"minimum-stability": "dev"`
-> with `"prefer-stable": true` in your root `composer.json` (or an explicit
-> `sugarcraft/sugar-gallery: dev-master` constraint).
+> A stable release exists — the first tagged release `0.1.0` is cut — so require
+> the library with a `^0.1` constraint. The library is pre-1.0, so the release
+> line is `0.x`: `^0.1` admits `0.1.x` and nothing later, and a `0.2` is a
+> separate opt-in. Pinning `dev-master` — what every sugarcraft sibling's own
+> manifest carries — still gets you the tip, and that is the constraint which
+> needs `"minimum-stability": "dev"` with `"prefer-stable": true` in your root
+> `composer.json`.
 
 The poster pipeline example and its integration tests render real images, so they
 pull [sugar-image](https://github.com/sugarcraft/sugar-image) in as a
@@ -193,11 +196,72 @@ and `count()` carry the arithmetic so callers stop re-deriving it. It is purely
 additive — `visibleRange()` still returns the raw pair.
 
 `PagedPosterGrid` layers page bookkeeping on top of a `PosterGrid` with zero
-I/O: it owns a `pageSize` (`::new()` clamps to at least one row-set), records
-which pages have landed, answers `pagesToFetch()` as the unfetched pages
-covering the visible window, splices a page's cards in at their absolute
-indices via `withLoadedPage($page, $cards)`, and prunes the loaded map — and
-the page records — outside a window with `prune()`.
+I/O: it owns a `pageSize` (`::new()` clamps it to at least one **cell** — a page
+is a run of item indices, so the floor is one index, not one row of tiles),
+records which pages have landed, answers `pagesToFetch($overscanPages)` as the
+unfetched pages covering the visible window, splices a page's cards in at their
+absolute indices via `withLoadedPage($page, $cards)`, and prunes the loaded map —
+and the page records — outside a window with `prune($window)`.
+
+The wrapper carries no navigation of its own, so `grid()` (read) and `withGrid()`
+(swap) are the only door back into the grid's surface — and they are a round-trip,
+not two unrelated methods:
+
+```php
+$paged = $paged->withGrid($paged->grid()->moveTo(2600));   // nav lives on the grid
+$page  = $paged->pageIndex();                              // the page under that cursor
+$want  = $paged->pagesToFetch(overscanPages: 1);           // what still has to land
+$have  = $paged->fetchedPages();                           // what is already flagged
+```
+
+Everything else it answers — `pageSize()`, `total()`, `loadedCount()`,
+`cursorIndex()`, `pageCount()`, `pageIndex()`, `window()`, `fetchedPages()` — is a
+pass-through or a page computation over that same grid.
+
+A swap reconciles the bookkeeping rather than stranding it: `withGrid()` keeps a
+page's flag only while the incoming grid still carries a record inside that page's
+span, so a shrink-swap re-asks for the pages whose cards went with the old span
+instead of answering `[]` forever over skeleton rows. A navigation swap carries its
+cards through untouched, so every flag survives it. The two blunt doors clear the
+bitmap outright, and they differ exactly as the grid's own pair does:
+
+| verb | grid level (`PosterGrid`) | wrapper level (`PagedPosterGrid`) |
+| --- | --- | --- |
+| `withReset($total)` | fresh result set — every cached card goes, cursor and scroll home to 0 | the grid's `withReset()` **plus** an empty page bitmap |
+| `withTotal($total)` | re-bound total — cached cards stay, the cursor clamps into range | the grid's `withTotal()` **plus** an empty page bitmap (the spans moved) |
+
+Neither verb is a `total()` setter, and retention is the whole difference between
+them: `Reset` throws the loaded cards away, `Total` keeps them.
+
+`withLoadedPage()` clamps a negative `$page` to page 0 before it splices, so
+`withLoadedPage(-3, $cards)` lands its cards at page 0's absolute offsets **and**
+records page 0 as fetched. That is a pinned bookkeeping contract, not
+request-validation: an underflowing host offset overwrites a real page and
+suppresses that page's refetch, so pass the page index you were asked for. A
+payload that splices nothing (empty, or only negative page-relative offsets) is
+not recorded as fetched, so a later retry can still land.
+
+### Two paging books — pick this one
+
+`PosterGrid` and `PagedPosterGrid` both answer "what must I fetch?", for two
+different transports. Pick by what your API is paginated in, not by which class
+you reached first:
+
+| | grid-level books | wrapper-level books (`PagedPosterGrid`) |
+| --- | --- | --- |
+| ask | `needsFetch($lastFetched, $overscanRows)` — is this one contiguous range covered? | `pagesToFetch($overscanPages)` — which fixed-size pages covering the window are unflagged? |
+| remember | one raw `[start, end]` pair *you* hold | a page-index bitmap the wrapper owns, readable with `fetchedPages()` |
+| load | `withItems([$absoluteIndex => $card, …])` | `withLoadedPage($page, $pageRelativeCards)` |
+| overscan unit | **rows** | **whole pages** (its `window()` still takes rows) |
+| forget | `withoutItemsOutside([$a, $b])` — cards only | `prune($window)` — cards *and* the page records, so a page whose last card was evicted re-enters `pagesToFetch()` |
+| reach for it when | your transport answers `limit`/`offset` ranges | your transport answers `page`/`perPage` numbers |
+
+The wrapper is not a superset of the grid: it exposes no nav, so a wrapper host
+moves the cursor through `grid()` / `withGrid()` (above). The two render doors are
+deliberately unlike each other too — `PosterGrid::render(bool $focused = true,
+?ZoneManager $zones = null)` defaults `focused`, while `Rail::render(int
+$railWidth, bool $focused, int|CardSize $cardWidth, …)` requires it as the second
+positional; the Rail section below states why.
 
 `PosterGrid::withCache()` lets an embedder inject its own `PosterCache`
 (`get`/`set`/`clear`) for the grid's box memo instead of sharing the
@@ -211,8 +275,10 @@ program already sees.
 ```php
 use SugarCraft\Gallery\Rail;
 
-$rail = Rail::new('Continue Watching', $cards);
-$rail = $rail->moveCursor(+1, Rail::perRow($railWidth, $cardWidth));
+// Store the layout once and the zero-arg move path derives its own window.
+$rail = Rail::new('Continue Watching', $cards)->withGeometry($railWidth, $cardWidth);
+$rail = $rail->moveCursor(+1);                                      // perRow from stored geometry
+$rail = $rail->moveCursor(+1, Rail::perRow($railWidth, $cardWidth));   // explicit perRow always wins
 echo $rail->render($railWidth, focused: true, cardWidth: 16, posterHeight: 9);
 ```
 
@@ -220,11 +286,40 @@ The heading (field: `title`) rides the **same** title guard as a card —
 `AnsiGuard::stripControls()`
 plus a rail-width clamp — and the empty state is localised
 (`Lang::t('rail.empty')`, see [Internationalisation](#internationalisation)).
-`moveCursor()` takes a *delta*. To restore an arbitrary `(cursor, scroll)` pair —
-e.g. returning to a remembered position — construct via `Rail::new(...)`: its
-third and fourth arguments are that pair. A stale pair is clamped on
-construction, not restored verbatim: the cursor lands inside the card list and
-the scroll at or below it (`[0, cursor]`). The rail composes card bodies
+`moveCursor()` takes a *delta* and an optional `$perRow`. With no `$perRow` it
+derives the row count from the layout the rail carries — stored by
+`withGeometry($railWidth, $cardWidth, $spacing)`, or handed to `Rail::new()` as its
+fifth argument — and an explicit `$perRow` always wins over the stored one. A rail
+with no stored layout and no `$perRow` argument fails loud: `InvalidArgumentException`
+naming both remedies. The grid's `left()` / `down()` never dead-ends this way, so
+either store the geometry once at construction or thread the number per call.
+
+Capture a position with the method pair; restore it with a construction:
+
+```php
+$cursor = $rail->cursorIndex();                                    // canonical reads, not the props
+$scroll = $rail->scrollIndex();
+$rail   = Rail::new($title, $freshCards, $cursor, $scroll);        // restore onto a fresh instance
+$rail   = Rail::new($title, $cards, 0, 0, [                        // or store the layout at construction
+    'railWidth' => $railWidth, 'cardWidth' => $cardWidth, 'spacing' => 2,
+]);
+```
+
+`cursorIndex()` / `scrollIndex()` are THE state surface — they match
+`PosterGrid::cursorIndex()` so generic host code can ask any viewport for its
+position the same way, and the public readonly `$cursor` / `$scroll` props carry
+the same numbers while standing `@internal`. Restore is never a chain:
+`withCursor()` clamps the cursor into the card list and pulls the scroll at or
+below it, and there is no `withScroll()`, so a saved `(cursor, scroll)` pair
+re-applies by constructing a fresh `Rail` over the card list you are returning to
+— capture happens at swap, re-application lands on the new instance. A stale pair
+is clamped on construction, not restored verbatim: the cursor lands inside the
+card list and the scroll at or below it (`[0, cursor]`). That fifth argument is
+validated at admission too: a partial, non-int or negative geometry tuple is
+refused by the constructor, naming the key, rather than surfacing later inside
+`moveCursor()`.
+
+The rail composes card bodies
 raw — the heading is swept, the joined cards are not — so if zones mark the
 same frame, run `render()`'s output through `AnsiGuard::stripSentinels()`
 before composing it.
@@ -234,9 +329,9 @@ before composing it.
 ```php
 use SugarCraft\Gallery\PosterCard;
 
-$card = new PosterCard(id: '42', title: 'The Matrix', posterUrl: $url);
-// (`PosterCard`'s constructor is public and its `::new()` mirrors it;
-//  `PosterGrid` has a *private* constructor — always build it via `PosterGrid::new(...)`.)
+$card = PosterCard::new(id: '42', title: 'The Matrix', posterUrl: $url);
+// (`PosterCard` and `PosterGrid` both have *private* constructors — always
+//  build them via `PosterCard::new(...)` / `PosterGrid::new(...)`.)
 $card = $card->withPoster($renderedAnsi);   // attach when the async render lands
 $card = $card->withProgress(0.6);           // optional continue-watching bar
 echo $card->render(focused: true, width: 16, posterHeight: 9);
@@ -468,29 +563,39 @@ entries the total shrank past do not count), `cursorIndex()`, `cursorRow()`,
 index is fetched), `isEmpty()`.
 Geometry: `columns()` = `max(1, intdiv(cols + hSpacing, cardWidth + hSpacing))`,
 `visibleRows()`, `totalRows()`, `cellHeight()` (= `posterHeight + 2`).
-Result set: `withReset($total)`, `withTotal($total)` (keeps cached cards, clamps the
-cursor), `withItem()` / `withItems()`, `withoutItemsOutside([$a, $b])`,
-`withViewport($cols, $rows)`.
-Window: `visibleRange($overscan)`, `visibleCards($overscan)`,
-`needsFetch($lastFetched, $overscan)`, `indicesNeedingPoster(...)` — all documented
+Result set: `withReset($total)` (fresh set — every cached card goes, cursor and
+scroll home to 0) vs `withTotal($total)` (re-bound total — cached cards stay, the
+cursor clamps into range); one argument, opposite retention, and neither is a
+plain `total()` setter. Plus `withItem()` / `withItems()`,
+`withoutItemsOutside([$a, $b])`, `withViewport($cols, $rows)`.
+Window: `visibleRange($overscanRows)`, `visibleCards($overscanRows)`,
+`needsFetch($lastFetched, $overscanRows)`, `indicesNeedingPoster(...)` — all documented
 above. Affordances: `positionText()` and `fitsViewport()` (explicit viewport, or
 the grid's own when called argument-free); the static
 `PosterGrid::emptyMessage()` returns the localised empty-grid notice.
 
 **Rail** — `withCards()` / `withCard()` (unknown id: silent no-op) /
-`withTitle()` / `withCursor()` (clamped into the card list),
-`moveCursor($delta, $perRow)` (scrolls minimally to keep the cursor in view),
-`focusedCard()`, `isEmpty()`, and the static layout helper
+`withTitle()` / `withCursor()` (clamped into the card list) /
+`withGeometry($railWidth, $cardWidth, $spacing = 2)` (store the layout so
+`moveCursor()` needs no `$perRow`), `moveCursor($delta, $perRow = null)` (scrolls
+minimally to keep the cursor in view; an explicit `$perRow` wins over stored
+geometry, and with neither the call throws), `cursorIndex()` / `scrollIndex()` (the
+canonical state reads — the public readonly props are the same numbers and stand
+`@internal`), `focusedCard()`, `isEmpty()`, and the static layout helper
 `Rail::perRow($railWidth, $cardWidth, $spacing)` (how many cards fit a row) and
 `Rail::frameHeight($posterHeight)` (how many lines `render()` emits — head, poster
 rows, title, plus a progress-bar row when ANY loaded card carries progress; a bar on
 an off-window card reserves a line the paint omits, so the bound is upper, never
-lower). `Rail::render()` takes `focused:` as a
+lower). `Rail::new($title, $cards, $cursor, $scroll, $geometry)` takes the restore
+pair as its third and fourth arguments and that same layout tuple as its optional
+fifth. `Rail::render()` takes `focused:` as a
 **required** argument — the asymmetry against `PosterGrid::render(bool $focused =
 true)` is deliberate (a rail in a media browser is usually *not* the focused pane
-and defaulting it lit up the wrong row in early apps). `Rail::render()` takes no
-zones manager — rails are painted chrome; only `PosterGrid::render(focused, $zones)`
-marks hit-test zones.
+and defaulting it lit up the wrong row in early apps). Both render doors take an
+optional `ZoneManager` last: `PosterGrid::render(focused, $zones)` marks
+`cell:<index>` per cell and `Rail::render(railWidth, focused, …, $zones)` marks
+`rail:<absolute index>` per visible row — absolute card indices, stable across
+scroll frames, and no zones at all on an empty rail.
 
 **PosterCard** — the unavailable state: `withFailed()` / `isFailed()` (renders
 `?` rows under the localised `card.failed` notice, counts as unfilled to
