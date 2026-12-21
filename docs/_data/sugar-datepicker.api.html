@@ -8,6 +8,7 @@
 <tbody>
 <tr><td><code>__construct(?\DateTimeImmutable $time = null)</code></td><td>Public constructor — kept as a house exception pending a v2 convergence on private ctors; the docs advertise <code>DatePicker::new()</code> as the entry point.</td></tr>
 <tr><td><code>static new(?\DateTimeImmutable $time = null): self</code></td><td></td></tr>
+<tr><td><code>static at(int $year, int $month, int $day = 1): self</code></td><td>Open the picker on an explicit calendar date — the positional-integer twin of <code>new(new DateTimeImmutable(...))</code> for hosts that hold year, month and day as DATA (a database row, a parsed user entry) rather than as a date object. The result views the resolved month with the cursor on the resolved day and carries NO selection: <code>at()</code> seeds the view, it does not select, so <code>selectedDate()</code> stays null until Enter applies the cursor date like it would on any freshly built picker.</td></tr>
 <tr><td><code>goToPreviousMonth(): self</code></td><td></td></tr>
 <tr><td><code>goToNextMonth(): self</code></td><td></td></tr>
 <tr><td><code>goToPreviousYear(): self</code></td><td></td></tr>

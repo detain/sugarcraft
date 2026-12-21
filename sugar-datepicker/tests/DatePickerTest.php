@@ -25,6 +25,108 @@ final class DatePickerTest extends TestCase
         $this->assertLessThanOrEqual(12, $dp->viewMonth());
     }
 
+    public function testAtOpensTheViewedMonthWithTheCursorOnThatDay(): void
+    {
+        $dp = DatePicker::at(2026, 5, 15);
+
+        $this->assertSame(5, $dp->viewMonth());
+        $this->assertSame(2026, $dp->viewYear());
+        $this->assertSame('2026-05-15', $dp->dateAtCursor()?->format('Y-m-d'));
+        // at() seeds the view; selection still takes an Enter.
+        $this->assertNull($dp->selectedDate());
+        $this->assertFalse($dp->isSelecting());
+    }
+
+    public function testAtDefaultsTheDayToTheFirstOfTheMonth(): void
+    {
+        $this->assertSame(
+            DatePicker::at(2026, 5, 1)->cursorIndex(),
+            DatePicker::at(2026, 5)->cursorIndex(),
+            'the omitted day must land on the 1st, not on an arbitrary cell'
+        );
+        $this->assertSame('2026-05-01', DatePicker::at(2026, 5)->dateAtCursor()?->format('Y-m-d'));
+    }
+
+    /**
+     * The normalisation law pinned in the at() docblock: an out-of-month day
+     * rolls through the calendar instead of clamping to the month edge, and the
+     * positional spelling reaches the SAME state as the date-object spelling of
+     * the same wall date. Swap the modify() for a clamp and this reddens.
+     */
+    public function testAtNormalizesAnOutOfMonthDayIntoTheAdjacentMonth(): void
+    {
+        $viaAt   = DatePicker::at(2026, 2, 30);
+        $viaDate = DatePicker::new(new \DateTimeImmutable('2026-02-30'));
+
+        $this->assertSame(3, $viaAt->viewMonth(), '2026-02-30 resolves to March, not a clamped February 28th');
+        $this->assertSame('2026-03-02', $viaAt->dateAtCursor()?->format('Y-m-d'));
+        $this->assertSame($viaDate->viewMonth(), $viaAt->viewMonth());
+        $this->assertSame($viaDate->cursorIndex(), $viaAt->cursorIndex());
+    }
+
+    public function testAtWalksBackwardsForADayBelowTheFirst(): void
+    {
+        $dp = DatePicker::at(2026, 3, 0);
+
+        $this->assertSame(2, $dp->viewMonth());
+        $this->assertSame('2026-02-28', $dp->dateAtCursor()?->format('Y-m-d'));
+    }
+
+    /**
+     * @return array<string, array{0: int}>
+     */
+    public static function badMonthProvider(): array
+    {
+        return ['zero' => [0], 'thirteen' => [13], 'negative' => [-1]];
+    }
+
+    /**
+     * Range-checked BEFORE the month is built: '2026-13-01' would otherwise
+     * parse as 2027-01-01 and hand back a wrong-but-plausible picker.
+     *
+     * @dataProvider badMonthProvider
+     */
+    public function testAtRejectsAMonthOutsideOneToTwelveNamingTheValue(int $month): void
+    {
+        $this->expectException(\InvalidArgumentException::class);
+        $this->expectExceptionMessage('Month must be in 1-12, got: ' . $month);
+
+        DatePicker::at(2026, $month);
+    }
+
+    /**
+     * @return array<string, array{0: int}>
+     */
+    public static function badYearProvider(): array
+    {
+        return ['past the ceiling' => [10000], 'year zero' => [0], 'negative' => [-5]];
+    }
+
+    /**
+     * Both edges of the representable window the view floor already uses
+     * (dp-32): year 10000 cannot round-trip the four-digit grid encode.
+     *
+     * @dataProvider badYearProvider
+     */
+    public function testAtRejectsAYearOutsideTheRepresentableWindowNamingTheValue(int $year): void
+    {
+        $this->expectException(\InvalidArgumentException::class);
+        $this->expectExceptionMessage($year . ' lies outside the representable calendar window');
+
+        DatePicker::at($year, 6);
+    }
+
+    public function testAtAcceptsBothEdgesOfTheRepresentableWindow(): void
+    {
+        $floor = DatePicker::at(1, 1, 1);
+        $this->assertSame(1, $floor->viewYear());
+        $this->assertSame(1, $floor->viewMonth());
+
+        $ceiling = DatePicker::at(9999, 12, 31);
+        $this->assertSame(9999, $ceiling->viewYear());
+        $this->assertSame('9999-12-31', $ceiling->dateAtCursor()?->format('Y-m-d'));
+    }
+
     public function testGoToPreviousMonth(): void
     {
         $dp = DatePicker::new(new \DateTimeImmutable('2026-05-15'))

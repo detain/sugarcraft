@@ -64,6 +64,11 @@ $picker = $picker->handleKey(DatePicker::KEY_ENTER);  // select the cursor date
 
 echo $picker->view();  // render the month grid
 $selected = $picker->selectedDate();  // 2026-05-01
+
+// The positional twin, for a date the host holds as parts (a database row, a
+// parsed entry) rather than as an object. Day defaults to the 1st; the picker
+// opens on that month with the cursor on that day and nothing selected.
+$picker = DatePicker::at(2026, 5, 15);
 ```
 
 Or drive it as a TEA model:
@@ -568,6 +573,17 @@ Beyond `DatePicker` itself, the shipped public classes are:
   `withWidth()`/`withShowWeekNumbers()` and every contract-driven render
   uses them; an explicit `picker()->view($width, $showWeekNumbers)` still
   wins per call (a null argument falls back to state either way).
+- **`DatePicker::at($year, $month, $day = 1)`** — the positional-integer factory,
+  the twin of `new(new DateTimeImmutable(...))` for a date held as data. It
+  returns a picker viewing the resolved month with the cursor on the resolved
+  day and **no selection** (`at()` seeds the view; Enter still applies it). Out
+  of range is split by kind: `$month` outside 1–12 and `$year` outside the
+  representable 0001–9999 window both throw, naming the offending value, because
+  either would otherwise parse into a wrong-but-plausible adjacent period; an
+  out-of-month `$day` is not an error and **normalizes** through the real
+  calendar exactly as PHP's own parser does — `at(2026, 2, 30)` opens March 2026
+  aimed at the 2nd, the same state `new()` reaches for `2026-02-30`, and
+  `at(2026, 3, 0)` walks back to February 28th.
 - **`DatePicker` accessors** — `minDate()`, `maxDate()`, `isRangeMode()`,
   `cursorIndex()`, `viewMonth()`, `viewYear()`, `dateAtCursor()`,
   `today()` (the resolved today anchor; see Today anchor),

@@ -100,7 +100,9 @@ final class InteractiveDemo implements CoreModel
     public static function new(): self
     {
         $store = EventStore::new(clock: static fn (): int => self::FIXED_CLOCK);
-        $picker = DatePicker::new(new DateTimeImmutable(self::SEED_DATE))
+        // at() takes the seed as parts (day defaults to the 1st), so the today
+        // anchor is the only DateTimeImmutable this demo builds.
+        $picker = DatePicker::at(2026, 5)
             ->withToday(new DateTimeImmutable(self::SEED_DATE));
 
         return new self(DatePickerModel::new(picker: $picker, store: $store), $store);

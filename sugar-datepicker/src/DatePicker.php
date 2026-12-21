@@ -218,6 +218,64 @@ final class DatePicker
         return new self($time);
     }
 
+    /**
+     * Open the picker on an explicit calendar date — the positional-integer
+     * twin of `new(new DateTimeImmutable(...))` for hosts that hold year,
+     * month and day as DATA (a database row, a parsed user entry) rather than
+     * as a date object. The result views the resolved month with the cursor on
+     * the resolved day and carries NO selection: `at()` seeds the view, it does
+     * not select, so `selectedDate()` stays null until Enter applies the cursor
+     * date like it would on any freshly built picker.
+     *
+     * Normalisation law for $day (sdp-S17): an out-of-month day rolls through
+     * the real calendar rather than being clamped to the month's edge, exactly
+     * as PHP's own parser resolves the same wall date — `at(2026, 2, 30)` opens
+     * March 2026 aimed at the 2nd, the very state the date-object spelling
+     * reaches for that identical date. The two spellings of one intent must not
+     * disagree, which is why this normalizes and does not clamp.
+     * A $day below 1 walks backwards under the same law (`at(2026, 3, 0)` is
+     * February 28th). A $day large enough to walk past December 9999 lands
+     * inside the window only after the constructor's own view floor pulls it
+     * back, and the cursor then falls to that month's first selectable day —
+     * the never-focus-invisible law the constructor already follows.
+     *
+     * $month and $year are validated BEFORE the month is built: an unvalidated
+     * month silently rolls into an adjacent period instead of failing loudly
+     * (`!Y-m-d` reads '2026-13-01' as 2027-01-01), and a year outside the
+     * 0001..9999 window cannot round-trip the strict four-digit grid encode the
+     * renderer depends on — the same dp-32 boundary `assertRepresentableBound()`
+     * holds the bounds setters to, stated here for the ints a caller passes in.
+     *
+     * @throws \InvalidArgumentException when $month is outside 1-12, or when
+     *         $year lies outside the representable calendar window. Both
+     *         messages name the offending value.
+     */
+    public static function at(int $year, int $month, int $day = 1): self
+    {
+        if ($month < 1 || $month > 12) {
+            throw new \InvalidArgumentException(
+                \sprintf('Month must be in 1-12, got: %d', $month)
+            );
+        }
+
+        $firstOfMonth = \DateTimeImmutable::createFromFormat(
+            '!Y-m-d', \sprintf('%04d-%02d-01', $year, $month)
+        );
+        // monthPos() is the window the view floor already uses, so the ceiling
+        // and the floor are checked against one source of truth instead of a
+        // second pair of literals; the false arm is the year 10000+ case the
+        // four-digit encode cannot represent.
+        if ($firstOfMonth === false
+            || self::monthPos($firstOfMonth) < self::VIEW_FLOOR_POS
+            || self::monthPos($firstOfMonth) > self::VIEW_CEILING_POS) {
+            throw new \InvalidArgumentException(
+                'year ' . $year . ' lies outside the representable calendar window 0001-01-01..9999-12-31'
+            );
+        }
+
+        return new self($firstOfMonth->modify(($day - 1) . ' days'));
+    }
+
     // -------------------------------------------------------------------------
     // Navigation
     // -------------------------------------------------------------------------
