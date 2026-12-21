@@ -516,25 +516,14 @@ final class Renderer
      * below the board's budget in either dimension — zero board painting,
      * zero spoilers, wrapped so it stays readable on the very terminal
      * that cannot host the game. Growing the window re-arms a
-     * WindowSizeMsg and the real frame returns at once. The cols leg
-     * leads when both fail: a terminal too narrow for the minefield is
-     * the harder constraint (no number of extra rows hosts a wrapped
-     * grid), and naming it is the one enlargement that fixes both.
+     * WindowSizeMsg and the real frame returns at once. The copy and its
+     * leg priority live in {@see Game::fitNotice()} — the same line the
+     * custom form answers an unpaintable submit with
+     * (candy-minesweeper-007).
      */
     private static function tooSmallNotice(Game $g): string
     {
-        if ($g->frameCols < $g->requiredCols()) {
-            $text = Lang::t('ui.fit_notice_cols', [
-                'need' => $g->requiredCols(),
-                'have' => $g->frameCols,
-            ]);
-        } else {
-            $text = Lang::t('ui.fit_notice', [
-                'need' => $g->requiredRows(),
-                'have' => $g->frameRows,
-            ]);
-        }
-        return implode("\n", Width::wrapWords($text, max(20, $g->frameCols))) . "\n";
+        return implode("\n", Width::wrapWords($g->fitNotice(), max(20, $g->frameCols))) . "\n";
     }
 
     /**

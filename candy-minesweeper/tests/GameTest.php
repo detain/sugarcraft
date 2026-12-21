@@ -8,6 +8,7 @@ use SugarCraft\Core\Cmd;
 use SugarCraft\Core\KeyType;
 use SugarCraft\Core\Msg\KeyMsg;
 use SugarCraft\Core\Msg\MouseClickMsg;
+use SugarCraft\Core\Msg\WindowSizeMsg;
 use SugarCraft\Core\Msg\MouseMsg;
 use SugarCraft\Core\MouseAction;
 use SugarCraft\Core\MouseButton;
@@ -1347,6 +1348,73 @@ final class GameTest extends TestCase
         // Any edit clears the blame line.
         $g = $press($g, KeyType::Backspace);
         $this->assertNull($g->form?->error, 'an edit answers the refusal');
+    }
+
+    public function testFormSubmitRefusesAnUnpaintableHeightInForm(): void
+    {
+        $press = static fn(Game $x, KeyType $t, string $rune = ''): Game => $x->update(new KeyMsg($t, $rune))[0];
+
+        // Accept leg: on the 24-row reference terminal a 16-tall board is
+        // the exact fit (height + border/status/spare 4 + the four legend
+        // lines unwrapped at 80 columns) — the fit arm must not bite.
+        $g = $press(self::picker(Game::start(5, 5, 3)), KeyType::Char, 'c');
+        $g = $press($g, KeyType::Enter);          // width → height
+        $g = $press($g, KeyType::Backspace);
+        $g = $press($g, KeyType::Char, '1');
+        $g = $press($g, KeyType::Char, '6');
+        $g = $press($g, KeyType::Enter);          // height → mines
+        $g = $press($g, KeyType::Enter);          // submit
+        $this->assertNull($g->form, 'the exact-fit height still starts');
+        $this->assertFalse($g->picking);
+        $this->assertSame(16, $g->board->height);
+
+        // Refuse leg: 25 tall needs 33 rows and the live frame has 24.
+        // Pre-candy-minesweeper-007 the submit started the board and the
+        // fit rules answered with a post-submit notice screen; now the
+        // existing translated fit error lands IN-FORM, digits kept.
+        $g = $press(self::picker(Game::start(5, 5, 3)), KeyType::Char, 'c');
+        $board = $g->board;
+        $g = $press($g, KeyType::Enter);
+        $g = $press($g, KeyType::Backspace);
+        $g = $press($g, KeyType::Char, '2');
+        $g = $press($g, KeyType::Char, '5');
+        $g = $press($g, KeyType::Enter);
+        $g = $press($g, KeyType::Enter);
+        $this->assertTrue($g->picking, 'an unpaintable shape never leaves the form');
+        $this->assertNotNull($g->form);
+        $this->assertSame(
+            Lang::t('ui.fit_notice', ['need' => 33, 'have' => 24]),
+            $g->form->error,
+            'the same translated fit copy the notice screen speaks',
+        );
+        $this->assertSame($board, $g->board, 'a refused submit starts nothing');
+        $this->assertStringContainsString('33', $g->view(), 'the refusal is on the form screen');
+    }
+
+    public function testFormSubmitRefusesAnUnpaintableWidthInForm(): void
+    {
+        // The cols leg (post-STEP-05): a validator-legal 50-wide board
+        // needs 54 frame columns (border + gutter) and a 40-column
+        // terminal cannot host it — the form names the cols leg, the
+        // harder constraint, instead of starting a board whose right
+        // columns would wrap and desync the mouse zones.
+        $press = static fn(Game $x, KeyType $t, string $rune = ''): Game => $x->update(new KeyMsg($t, $rune))[0];
+        $narrow = Game::start(5, 5, 3)->update(new WindowSizeMsg(40, 40))[0];
+        $g = $press(self::picker($narrow), KeyType::Char, 'c');
+        $board = $g->board;
+        $g = $press($g, KeyType::Backspace);
+        $g = $press($g, KeyType::Char, '5');
+        $g = $press($g, KeyType::Char, '0');
+        $g = $press($g, KeyType::Enter);          // width → height
+        $g = $press($g, KeyType::Enter);          // height → mines
+        $g = $press($g, KeyType::Enter);          // submit
+        $this->assertNotNull($g->form, 'the too-wide shape is refused in-form');
+        $this->assertTrue($g->picking);
+        $this->assertSame(
+            Lang::t('ui.fit_notice_cols', ['need' => 54, 'have' => 40]),
+            $g->form->error,
+        );
+        $this->assertSame($board, $g->board, 'a refused submit starts nothing');
     }
 
     public function testFormDigitCapsStopBeforeNonsenseAndNameTheRightAxis(): void

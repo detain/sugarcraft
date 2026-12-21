@@ -237,6 +237,31 @@ final class Game implements Model
             || $this->frameCols < $this->requiredCols();
     }
 
+    /**
+     * The translated fit refusal this game's live frame owes: the same
+     * copy the notice screen speaks, un-wrapped, so a caller can route it
+     * into its own surface. The cols leg leads when both fail: a terminal
+     * too narrow for the minefield is the harder constraint (no number of
+     * extra rows hosts a wrapped grid), and naming it is the one
+     * enlargement that fixes both (candy-minesweeper-005). The custom
+     * form answers an unpaintable submit with this line IN-FORM
+     * (candy-minesweeper-007).
+     */
+    public function fitNotice(): string
+    {
+        if ($this->frameCols < $this->requiredCols()) {
+            return Lang::t('ui.fit_notice_cols', [
+                'need' => $this->requiredCols(),
+                'have' => $this->frameCols,
+            ]);
+        }
+
+        return Lang::t('ui.fit_notice', [
+            'need' => $this->requiredRows(),
+            'have' => $this->frameRows,
+        ]);
+    }
+
     /** Seed the live viewport at boot (the runtime then owns updates). */
     public function withFrame(int $cols, int $rows): self
     {
@@ -556,6 +581,9 @@ final class Game implements Model
      * Enter/Tab advance — and on the mines field, submit. A refused
      * submit keeps every typed digit and shows the translated rule that
      * blamed it (the custom validator is the same law the CLI door uses).
+     * A shape that passes the sides law but the live terminal cannot
+     * paint is refused the same way, in-form, with the translated fit
+     * copy the notice screen would speak (candy-minesweeper-007).
      */
     private function onForm(KeyMsg $msg, string $char): self
     {
@@ -581,7 +609,20 @@ final class Game implements Model
                 return $this->mutate(['form' => $form->withError($e->getMessage())]);
             }
             // cols=width, rows=height: the bridge CustomForm documented.
-            return $this->startBoard($custom->cols, $custom->rows, $custom->mines);
+            $started = $this->startBoard($custom->cols, $custom->rows, $custom->mines);
+            if ($started->tooSmall()) {
+                // candy-minesweeper-007: the sides law above is necessary
+                // but not sufficient — a shape the LIVE terminal cannot
+                // paint is refused here, in-form, with the same translated
+                // fit copy the notice screen speaks. Pre-fix the submit
+                // landed on a board the fit rules then refused to paint:
+                // an error the player was never warned of inside the form
+                // that had just accepted it. The 50/50/999 gameplay caps
+                // stay the validator's alone; this leg only reads the
+                // terminal.
+                return $this->mutate(['form' => $form->withError($started->fitNotice())]);
+            }
+            return $started;
         }
         if ($msg->type === KeyType::Char && ctype_digit($char)) {
             return $this->mutate(['form' => $form->withDigit($char)]);
