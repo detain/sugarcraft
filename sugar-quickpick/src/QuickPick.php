@@ -851,9 +851,14 @@ final class QuickPick
 
     /**
      * Install a geometry provider for {@see ttySize()} (see the property for
-     * the semantics). Clone-returning like every other builder; the provider
-     * is shared state for the clone family only in the sense that every
-     * fluent clone carries the same closure handle.
+     * the semantics). The supported test/CI seam for scripted resizes — a
+     * new provider answer plus {@see invalidateAutoWidth()} stands in for a
+     * signal a harness cannot deliver, and the README says so (SIGWINCH
+     * resize). Any non-null provider replaces the sugar-core Tty ladder
+     * outright, so a production call deliberately stops the real probe.
+     * Clone-returning like every other builder; the provider is shared
+     * state for the clone family only in the sense that every fluent clone
+     * carries the same closure handle.
      */
     public function withTtySizeProvider(?\Closure $provider): self
     {

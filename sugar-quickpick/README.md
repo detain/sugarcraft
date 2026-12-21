@@ -80,7 +80,9 @@ composer require sugarcraft/sugar-quickpick
   family (`ar cs de en es fr it ja ko nl pl pt-br pt ru tr zh-cn zh-tw` —
   the sixteen-locale core family plus `zh-tw`, the set sugar-toast,
   sugar-datepicker, sugar-readline and sugar-treelist also ship);
-  `T::setLocale()`/`T::detect()` choose the chrome rows, `zh-tw` resolves
+  `\SugarCraft\Core\I18n\T::setLocale()`/`T::detect()` — the registry this
+  package's `SugarCraft\QuickPick\Lang` facade reads through — choose the
+  chrome rows, `zh-tw` resolves
   directly, and any other unresolved locale falls back through the base
   language to `en`.
   Translated rows keep the leading two-space indent and the
@@ -247,7 +249,8 @@ SugarCraft\QuickPick
 │   └── Visible         — show()/hide()/isVisible() shared by HelpBar/StatusBar
 └── Support
     ├── AnsiWalk        — escape-preserving codepoint walker (highlighting)
-    └── UntrustedText   — trust-boundary guard for rendered strings
+    ├── UntrustedText   — trust-boundary guard for rendered strings
+    └── WidthMemo       — shared auto-width holder (one cache across the clone family)
 ```
 
 The `examples/` directory in the repository is package-internal: it exists to
@@ -256,17 +259,18 @@ drive the VHS demo tapes and is not shipped as a runnable template.
 ## API — QuickPick factory
 
 ```php
-// Create with items (string[] or Item[])
-public static function new(array $items = [], ?\Closure $itemFormatter = null): self
+// Create with items (string[] or Item[]), an optional item formatter and an
+// optional custom filter predicate
+public static function new(array $items = [], ?\Closure $itemFormatter = null, ?\Closure $filterFn = null): self
 ```
 
-The raw constructor additionally accepts a third optional `?\Closure $filterFn`
-predicate — a way to seed a custom filter without a fluent call. `new()` does
-not expose it; `withFilterFn()` (configuration below) is the fluent path.
+All three seeds are factory-reachable through `new()`: the third parameter
+seeds a custom filter predicate without a fluent call. `withFilterFn()`
+(configuration below) is the canonical fluent path for that seed.
 
 ## API — QuickPick configuration (fluent setters)
 
-Every `set*()`/`with*()` below returns a **clone**; the receiver is never
+Every `with*()` below returns a **clone**; the receiver is never
 mutated. Bind the result (`$h = $h->withPrompt('> ');`) or the change is lost.
 
 ```php
@@ -408,8 +412,14 @@ public function withStatusBar(?StatusBar $statusBar): self
 // Register a callback invoked after SIGWINCH resize events (cols, rows)
 public function withOnResize(?\Closure $callback): self
 
-// Attach SIGWINCH handler via SignalForwarder::attachSigwinchToFd (requires ext-pcntl)
-public function attachSigwinch(): bool
+// Attach SIGWINCH handler via SignalForwarder::attachSigwinchToFd (requires ext-pcntl);
+// the optional $installer replaces the default pcntl delivery (demonstrated below)
+public function attachSigwinch(?callable $installer = null): bool
+
+// Replace the TTY geometry probe with a host-supplied size provider — the
+// supported test/CI seam for scripted resizes (see SIGWINCH resize below);
+// null restores the sugar-core Tty ladder
+public function withTtySizeProvider(?\Closure $provider): self
 ```
 
 > **Naming.** These builders are canonically `with*()` (house law: a
@@ -478,6 +488,7 @@ public function cursorBottom(): self
 public function isShown(): bool       // Whether overlay is visible
 public function cursor(): int        // Current 0-based cursor index
 public function filterText(): string // Current filter string
+public function numbered(): bool     // Whether rows carry printed ordinals (see withNumbered())
 public function selected(): ?Item   // Currently selected Item (or null)
 public function items(): array       // Filtered items (list<Item>)
 public function itemCount(): int      // Number of visible (filtered) items
@@ -831,6 +842,12 @@ $loop->addSignal(SIGWINCH, function () use (&$h): void {
     $h->invalidateAutoWidth();   // next view() re-measures from the terminal
 });
 ```
+
+A scripted resize in a test or CI harness needs no signal at all: point
+`withTtySizeProvider()` at a closure answering `{cols, rows}` and call
+`invalidateAutoWidth()` — the provider replaces the real Tty probe outright,
+so in production that swap is a deliberate choice, not an accident. Pass
+`null` to restore the sugar-core `Tty` ladder.
 
 The wired one: pass an installer callable. It receives the descriptor to
 watch, the geometry probe, and the composed handler (invalidation + your
