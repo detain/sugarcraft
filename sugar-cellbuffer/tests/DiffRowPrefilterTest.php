@@ -197,7 +197,12 @@ final class DiffRowPrefilterTest extends TestCase
         // 200x60 frame with a one-cell cursor blink per frame: the memo
         // makes untouched rows O(1) string compares. Direction-pinned with
         // margin (wall-clock ratios move with the machine; the ORDER and
-        // the size of the win do not).
+        // the size of the win do not). Both legs ride the interleaved
+        // best-of/retry idiom of
+        // BufferBuilderTest::testBuilderWriteTimeDoesNotScaleWithTheCanvas
+        // — a load burst inflating one window cannot redden the pin unless
+        // it repeats across every independent attempt, while a real
+        // prefilter regression inflates all of them.
         $w = 200;
         $h = 60;
         $base = Buffer::new($w, $h);
@@ -208,35 +213,65 @@ final class DiffRowPrefilterTest extends TestCase
             }
         }
 
-        $framesOn = 0.0;
-        $framesOff = 0.0;
-        foreach ([true, false] as $on) {
-            Buffer::setRowPrefilterEnabled($on);
-            $prev = $base;
-            for ($f = 0; $f < 20; $f++) {
-                $curr = $prev->withCellAt(($f * 7) % $w, $f % $h, $f % 2 === 0 ? $cell : Cell::new('.'));
-                $t0 = hrtime(true);
-                $curr->diff($prev);
-                $elapsed = (hrtime(true) - $t0) / 1e6;
-                if ($on) {
-                    $framesOn += $elapsed;
-                } else {
-                    $framesOff += $elapsed;
+        // One 20-frame chain through BOTH prefilter states inside the same
+        // window: a machine slowdown lands on ON and OFF together and
+        // cancels out of the ratio.
+        $pass = static function () use ($base, $w, $h, $cell): array {
+            $on = 0.0;
+            $off = 0.0;
+            foreach ([true, false] as $prefilter) {
+                Buffer::setRowPrefilterEnabled($prefilter);
+                $prev = $base;
+                for ($f = 0; $f < 20; $f++) {
+                    $curr = $prev->withCellAt(($f * 7) % $w, $f % $h, $f % 2 === 0 ? $cell : Cell::new('.'));
+                    $t0 = hrtime(true);
+                    $curr->diff($prev);
+                    $elapsed = (hrtime(true) - $t0) / 1e6;
+                    if ($prefilter) {
+                        $on += $elapsed;
+                    } else {
+                        $off += $elapsed;
+                    }
+                    $prev = $curr;
                 }
-                $prev = $curr;
+            }
+            Buffer::setRowPrefilterEnabled(true);
+
+            return [$on, $off];
+        };
+
+        // The absolute cap is the STEP-112 re-derivation of the old 15.0
+        // ceiling: re-derived at the tip 2026-12-21, best-of window
+        // ~0.36ms/frame against a ~15.3ms/frame cold walk, so 2.0 sits
+        // ~5.5x above the quiet-window best yet 7.6x below what a fully
+        // bypassed prefilter would pay.
+        $cap = 2.0;
+        for ($attempt = 1; $attempt <= 3; $attempt++) {
+            $bestOn = INF;
+            $bestOff = INF;
+            for ($round = 0; $round < 5; $round++) {
+                [$on, $off] = $pass();
+                $bestOn = min($bestOn, $on);
+                $bestOff = min($bestOff, $off);
+            }
+            if ($bestOn < $bestOff / 2 && $bestOn / 20 < $cap) {
+                break;
             }
         }
-        Buffer::setRowPrefilterEnabled(true);
 
         self::assertLessThan(
-            $framesOff / 2,
-            $framesOn,
-            sprintf('warm prefiltered diff (%0.1fms/20 frames) must beat half the cold walk (%0.1fms)', $framesOn, $framesOff),
+            $bestOff / 2,
+            $bestOn,
+            sprintf('warm prefiltered diff (%0.1fms/20 frames, attempt %d of 3) must beat half the cold walk (%0.1fms)', $bestOn, min($attempt, 3), $bestOff),
         );
 
-        // Disclosed measurement, per-row budget: 200x60 baseline ~17.3ms
-        // per frame target <8ms — see commit body for this run's figures.
-        self::assertLessThan(15.0, $framesOn / 20, 'absolute ceiling for the 20-frame warm diff average (ms)');
+        // Disclosed measurement, per-frame budget: post-STEP-112 best-of
+        // ~0.36ms/frame on 200x60 (was ~8ms pre-rework).
+        self::assertLessThan(
+            $cap,
+            $bestOn / 20,
+            sprintf('absolute ceiling for the 20-frame warm diff average (%0.3fms/frame, cap %0.1fms, attempt %d of 3)', $bestOn / 20, $cap, min($attempt, 3)),
+        );
     }
 
     /**
