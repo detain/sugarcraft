@@ -227,7 +227,11 @@ Three placement laws ride the same geometry:
 - **Boxes that cannot fit ellipsize with `…`.** On very narrow frames the drop
   clears the whole styled prefix — icon and the accessible severity word
   (`withAccessibleText()`) go together, with the line indent — and
-  message/action content degrades instead of vanishing.
+  message/action content degrades instead of vanishing. One carve-out: under
+  colour suppression a box too narrow for the icon keeps the bracketless
+  severity letter (`E`, one cell) beside the message — the zero-channel
+  retreat — and at an inner width of one cell even that letter goes, the
+  message owning the cell (see Accessibility).
 - **`Position::xOffset()` is honest about oversize.** Its right/centre arms go
   **negative** when a box is wider than the viewport; `view()` clamps with
   `max(0)`, and hosts calling the accessor directly must clamp the same way.
@@ -660,11 +664,18 @@ HOST CONTRACT:
 
 Environment policy: `REDUCE_MOTION`/`PREFERS_REDUCED_MOTION` drop blink and
 `NO_COLOR`/`CLICOLOR=0` drop every colour byte (gates and their deliberate
-non-spec-literal edges are spelled out in the Features list above). When the
-coloured icon is dropped by suppression, severity retreats to the plain
-`[E]`/`[W]`/`[I]`/`[S]` ASCII prefix — the meaning survives the channel loss
-(see Styled Alerts); the `Ascii` symbol set keeps icon, border and progress bar
-ASCII end-to-end. The other two sets assume UTF-8 output.
+non-spec-literal edges are spelled out in the Features list above).
+Suppression keeps the glyph: the icon rides the header plain, never replaced
+by a letter. The bracketed `[E]`/`[W]`/`[I]`/`[S]` prefixes belong to the
+`Ascii` symbol set only — that set keeps icon, border and progress bar ASCII
+end-to-end, the other two assume UTF-8 output. A single BRACKETLESS severity
+letter (`E`, one cell wide) exists only in frames too narrow for the icon AND
+only under colour suppression — the zero-channel retreat — and at an inner
+width of one cell even that letter goes: the message owns the cell outright,
+no severity channel surviving that floor. These ladder rungs are pinned by
+`tests/ToastMotionAndColorEnvTest.php:186-227`; with colour live the same
+narrow drop leaves severity on the border instead (see Stacking & The
+Frame).
 
 Deep stacks fold into a `+N hidden` row rather than occluding each other, but
 expiry reflow moves boxes, so accessibility-critical hosts should cap
