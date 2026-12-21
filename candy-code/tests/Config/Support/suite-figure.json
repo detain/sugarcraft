@@ -1,9 +1,9 @@
 {
-    "tests": 36005,
-    "assertions": 844530,
+    "tests": 36010,
+    "assertions": 844663,
     "failures": 2,
     "skipped": 11,
-    "measured_at": "2026-12-20",
+    "measured_at": "2026-12-21",
     "php": "8.3.38",
     "command": "bash scripts/paratest.sh --out <dir> (cwd=monorepo root, junit at <dir>/junit.xml, linked siblings, monorepo sandbox root)",
     "regenerate": "php tests/Config/Support/refresh-suite-figure.php <junit.xml> (cwd=candy-code) \u2014 then update the README headline from the same run"

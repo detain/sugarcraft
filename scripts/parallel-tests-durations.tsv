@@ -698,6 +698,7 @@ candy-code/tests/Cli/BootstrapUserConfigTest.php	0.825	19
 candy-code/tests/Providers/CodexIsolationTest.php	0.824	12
 candy-code/tests/Tools/BuiltIn/SkillWorkshopTest.php	0.822	8
 candy-code/tests/TerminalSizeFallbackIsolationTest.php	0.821	2
+candy-code/tests/Protocol/SessionSummaryPinnedTest.php	0.816	5
 candy-code/tests/Renderer/InputWrapTest.php	0.815	6
 candy-code/tests/Tools/BuiltIn/SkillToolForkTest.php	0.808	9
 candy-code/tests/Attachments/MentionIndexTest.php	0.801	23
