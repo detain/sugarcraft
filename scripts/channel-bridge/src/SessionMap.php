@@ -30,6 +30,26 @@ final class SessionMap
 
     private \PDO $db;
 
+    /**
+     * Per-SQL memoized prepared statements (tooling-050 / PERF-005).
+     *
+     * @var array<string, \PDOStatement>
+     */
+    private array $stmts = [];
+
+    /**
+     * The last (sessionId, key, ref) triple written, with its encoded bytes.
+     *
+     * The bridge re-stamps the reply address on every inbound even when the
+     * conversation has not moved; a repeated triple cannot encode differently,
+     * so the memo hands back the same bytes and skips the json_encode
+     * (tooling-050's second clause). The write itself still runs: `updated_at`
+     * must advance or pruneStale ages out a live reply address.
+     *
+     * @var array{0: string, 1: string, 2: array<array-key, mixed>, 3: string}|null
+     */
+    private ?array $lastRememberedRef = null;
+
     public function __construct(
         public readonly string $path,
     ) {
@@ -74,10 +94,40 @@ final class SessionMap
         $this->db = $db;
     }
 
+    /**
+     * Prepare on first use, reuse for the life of the object.
+     *
+     * WHY MEMOIZED STATEMENTS ARE SAFE HERE. The bridge is a single-process
+     * daemon and this class holds exactly ONE open SQLite connection for its
+     * lifetime (see the class docblock), so a statement prepared on it stays
+     * valid and re-executable forever, and the hot doors stop paying SQLite's
+     * parse+plan once per inbound message. ERRMODE_EXCEPTION makes prepare()
+     * throw rather than return false; the throw below only keeps the declared
+     * type honest — and it checks `false` explicitly rather than coalescing,
+     * because prepare() returns false (not null) on failure. The single-row
+     * read doors below closeCursor() after their fetch: a memoized statement
+     * left mid-cursor would pin the connection's WAL read snapshot between
+     * calls (stale reads of another connection's commits, stalled
+     * checkpoints) — the old per-call statements released that cursor at
+     * destruct, and closeCursor() keeps that semantics with the reuse.
+     */
+    private function stmt(string $sql): \PDOStatement
+    {
+        if (!isset($this->stmts[$sql])) {
+            $prepared = $this->db->prepare($sql);
+            if ($prepared === false) {
+                throw new \RuntimeException('statement prepare failed');
+            }
+            $this->stmts[$sql] = $prepared;
+        }
+
+        return $this->stmts[$sql];
+    }
+
     public function bind(string $key, string $sessionId, ?string $peerId = null): void
     {
         $now = \time();
-        $stmt = $this->db->prepare(
+        $stmt = $this->stmt(
             'INSERT INTO bindings (key, session_id, last_seq, peer_id, created_at, updated_at)
              VALUES (:key, :session, 0, :peer, :now, :now)
              ON CONFLICT(key) DO UPDATE SET session_id = excluded.session_id, updated_at = excluded.updated_at',
@@ -87,9 +137,10 @@ final class SessionMap
 
     public function sessionIdFor(string $key): ?string
     {
-        $stmt = $this->db->prepare('SELECT session_id FROM bindings WHERE key = :key');
+        $stmt = $this->stmt('SELECT session_id FROM bindings WHERE key = :key');
         $stmt->execute(['key' => $key]);
         $row = $stmt->fetch(\PDO::FETCH_ASSOC);
+        $stmt->closeCursor();
 
         return $row === false ? null : (string) $row['session_id'];
     }
@@ -107,9 +158,10 @@ final class SessionMap
 
     public function cursor(string $key): int
     {
-        $stmt = $this->db->prepare('SELECT last_seq FROM bindings WHERE key = :key');
+        $stmt = $this->stmt('SELECT last_seq FROM bindings WHERE key = :key');
         $stmt->execute(['key' => $key]);
         $row = $stmt->fetch(\PDO::FETCH_ASSOC);
+        $stmt->closeCursor();
 
         return $row === false ? 0 : (int) $row['last_seq'];
     }
@@ -120,7 +172,7 @@ final class SessionMap
      */
     public function noteSeq(string $key, int $seq): void
     {
-        $stmt = $this->db->prepare(
+        $stmt = $this->stmt(
             'UPDATE bindings SET last_seq = :seq, updated_at = :now WHERE key = :key AND last_seq < :seq_below',
         );
         $stmt->execute([
@@ -138,7 +190,7 @@ final class SessionMap
      */
     public function noteSeqForSession(string $sessionId, int $seq): void
     {
-        $stmt = $this->db->prepare(
+        $stmt = $this->stmt(
             'UPDATE bindings SET last_seq = :seq, updated_at = :now WHERE session_id = :session AND last_seq < :seq_below',
         );
         $stmt->execute([
@@ -151,29 +203,37 @@ final class SessionMap
 
     public function cursorForSession(string $sessionId): int
     {
-        $stmt = $this->db->prepare('SELECT MAX(last_seq) FROM bindings WHERE session_id = :session');
+        $stmt = $this->stmt('SELECT MAX(last_seq) FROM bindings WHERE session_id = :session');
         $stmt->execute(['session' => $sessionId]);
+        $max = $stmt->fetchColumn();
+        $stmt->closeCursor();
 
-        return (int) ($stmt->fetchColumn() ?: 0);
+        return (int) ($max ?: 0);
     }
 
     /** The most recent conversation a session answered to (outbound address). */
     public function rememberConversation(string $sessionId, string $key, array $ref): void
     {
-        $stmt = $this->db->prepare(
+        $memo = $this->lastRememberedRef;
+        if ($memo === null || $memo[0] !== $sessionId || $memo[1] !== $key || $memo[2] !== $ref) {
+            $memo = [$sessionId, $key, $ref, (string) \json_encode($ref, \JSON_THROW_ON_ERROR)];
+            $this->lastRememberedRef = $memo;
+        }
+        $stmt = $this->stmt(
             'INSERT INTO last_conversation (session_id, key, ref_json, updated_at)
              VALUES (:session, :key, :ref, :now)
              ON CONFLICT(session_id) DO UPDATE SET key = excluded.key, ref_json = excluded.ref_json, updated_at = excluded.updated_at',
         );
-        $stmt->execute(['session' => $sessionId, 'key' => $key, 'ref' => (string) \json_encode($ref, \JSON_THROW_ON_ERROR), 'now' => \time()]);
+        $stmt->execute(['session' => $sessionId, 'key' => $key, 'ref' => $memo[3], 'now' => \time()]);
     }
 
     /** @return array{key: string, ref: array<string, mixed>}|null */
     public function lastConversation(string $sessionId): ?array
     {
-        $stmt = $this->db->prepare('SELECT key, ref_json FROM last_conversation WHERE session_id = :session');
+        $stmt = $this->stmt('SELECT key, ref_json FROM last_conversation WHERE session_id = :session');
         $stmt->execute(['session' => $sessionId]);
         $row = $stmt->fetch(\PDO::FETCH_ASSOC);
+        $stmt->closeCursor();
         if ($row === false) {
             return null;
         }
@@ -189,7 +249,7 @@ final class SessionMap
     public function claimInbound(string $platform, string $inboundId): bool
     {
         $now = \time();
-        $stmt = $this->db->prepare(
+        $stmt = $this->stmt(
             'INSERT INTO seen_inbound (platform, inbound_id, seen_at) VALUES (:p, :i, :now)
              ON CONFLICT(platform, inbound_id) DO NOTHING',
         );
@@ -201,7 +261,7 @@ final class SessionMap
     /** Trim the dedupe ledger to $keep days so the sidecar stays bounded. */
     public function pruneSeen(int $days = 7): void
     {
-        $stmt = $this->db->prepare('DELETE FROM seen_inbound WHERE seen_at < :cutoff');
+        $stmt = $this->stmt('DELETE FROM seen_inbound WHERE seen_at < :cutoff');
         $stmt->execute(['cutoff' => \time() - $days * 86_400]);
     }
 
@@ -219,9 +279,9 @@ final class SessionMap
     public function pruneStale(int $days = self::BINDING_KEEP_DAYS): int
     {
         $cutoff = \time() - \max(1, $days) * 86_400;
-        $bindings = $this->db->prepare('DELETE FROM bindings WHERE updated_at < :cutoff');
+        $bindings = $this->stmt('DELETE FROM bindings WHERE updated_at < :cutoff');
         $bindings->execute(['cutoff' => $cutoff]);
-        $conversations = $this->db->prepare('DELETE FROM last_conversation WHERE updated_at < :cutoff');
+        $conversations = $this->stmt('DELETE FROM last_conversation WHERE updated_at < :cutoff');
         $conversations->execute(['cutoff' => $cutoff]);
 
         return $bindings->rowCount() + $conversations->rowCount();
@@ -230,7 +290,7 @@ final class SessionMap
     /** @return list<string> */
     public function bindingsOfSession(string $sessionId): array
     {
-        $stmt = $this->db->prepare('SELECT key FROM bindings WHERE session_id = :session');
+        $stmt = $this->stmt('SELECT key FROM bindings WHERE session_id = :session');
         $stmt->execute(['session' => $sessionId]);
 
         return \array_map(static fn (array $r): string => (string) $r['key'], $stmt->fetchAll(\PDO::FETCH_ASSOC));
@@ -238,7 +298,7 @@ final class SessionMap
 
     public function forget(string $key): void
     {
-        $stmt = $this->db->prepare('DELETE FROM bindings WHERE key = :key');
+        $stmt = $this->stmt('DELETE FROM bindings WHERE key = :key');
         $stmt->execute(['key' => $key]);
     }
 }

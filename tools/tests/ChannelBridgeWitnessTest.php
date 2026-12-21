@@ -44,7 +44,7 @@ declare(strict_types=1);
  * the routing-map arms go red; revert the dot-path resolver or the
  * empty-path refusal and the Config arms go red; move the state home back
  * into the worktree, drop the rotator's roll or the stale-binding prune,
- * and the STEP-21 state-hygiene arms go red.
+ * and the STEP-21 state-hygiene arms go red; put SessionMap's prepares back inline and the prepare-count arm goes red.
  *
  * ONE DOCUMENTED DEVIATION FROM THE SEAT. The seat text says the planted-bad
  * leg must "assert exit 2". The bundle has no exit 2 anywhere: selfcheck.php
@@ -904,6 +904,171 @@ final class ChannelBridgeWitnessTest extends TestCase
         self::assertSame($before, scandir($bundleDir), 'a bounded bridge run must add ZERO files to the bundle directory');
     }
 
+    // ── SessionMap: the hot doors, memoized prepares, the last-ref memo
+    // (tooling-STEP-42 / tooling-050 + PERF-005: the inbound path re-prepared
+    // every statement per message and re-encoded a reply address that had not
+    // moved. The table arm pins the sidecar state the doors leave behind — it
+    // passed byte-identical against the un-memoized class too, which is what
+    // makes it a semantics pin rather than a change pin; the count arm is the
+    // non-vacuity leg.)
+
+    public function testSessionMapHotDoorsLeaveThePinnedSidecarState(): void
+    {
+        if (!\extension_loaded('pdo_sqlite')) {
+            self::markTestSkipped('designed-skip: pdo_sqlite is not loaded on this box, and SessionMap is built on PDO sqlite');
+        }
+        $path = $this->tmpDir . '/hot-doors.sqlite';
+        $start = \time();
+        $map = new SessionMap($path);
+
+        // Scripted inbound traffic: a re-bind that must not rewrite the peer
+        // or the created stamp, two keys collapsing onto one session, replayed
+        // and out-of-order seqs, and a reply address that moves and comes back.
+        $map->bind('discord:default:c1', 's1', 'peer-1');
+        $map->bind('discord:default:c1', 's1', 'peer-not-rewritten');
+        $map->bind('msteams:acct:c2', 's1');
+        $map->bind('discord:default:c3', 's3');
+        $map->noteSeq('discord:default:c1', 5);
+        $map->noteSeq('discord:default:c1', 3);
+        $map->noteSeq('discord:default:c1', 5);
+        $map->noteSeqForSession('s1', 20);
+        $map->noteSeqForSession('s1', 10);
+        $map->rememberConversation('s1', 'discord:default:c1', ['channelId' => 'c1']);
+        $map->rememberConversation('s1', 'discord:default:c1', ['channelId' => 'c1']);
+        $map->rememberConversation('s1', 'discord:default:c1', ['channelId' => 'c1', 'threadId' => 't9']);
+        $map->rememberConversation('s1', 'msteams:acct:c2', ['conversationId' => '19:c2']);
+        $map->rememberConversation('s1', 'discord:default:c1', ['channelId' => 'c1']);
+        self::assertTrue($map->claimInbound('discord', 'm-1'));
+        self::assertFalse($map->claimInbound('discord', 'm-1'), 'the same platform id is deduped on re-delivery');
+        self::assertTrue($map->claimInbound('msteams', 'm-1'), 'the same id on another platform is another message');
+
+        // Read doors.
+        self::assertSame('s1', $map->sessionIdFor('discord:default:c1'));
+        self::assertSame('s3', $map->sessionIdFor('discord:default:c3'));
+        self::assertNull($map->sessionIdFor('discord:default:nope'));
+        self::assertSame(20, $map->cursor('discord:default:c1'), 'a lower or equal seq never walks a cursor backwards');
+        self::assertSame(20, $map->cursor('msteams:acct:c2'), 'noteSeqForSession moved every binding sharing the session');
+        self::assertSame(0, $map->cursor('discord:default:c3'));
+        self::assertSame(0, $map->cursor('discord:default:nope'), 'an unbound key reads cursor 0, never an error');
+        self::assertSame(20, $map->cursorForSession('s1'));
+        self::assertSame(0, $map->cursorForSession('s-none'));
+        self::assertSame(
+            ['key' => 'discord:default:c1', 'ref' => ['channelId' => 'c1']],
+            $map->lastConversation('s1'),
+            'the last write wins — the memo must not resurrect the earlier ref once the address came back',
+        );
+        self::assertNull($map->lastConversation('s-none'));
+        self::assertSame(
+            [
+                ['key' => 'discord:default:c1', 'sessionId' => 's1', 'lastSeq' => 20],
+                ['key' => 'discord:default:c3', 'sessionId' => 's3', 'lastSeq' => 0],
+                ['key' => 'msteams:acct:c2', 'sessionId' => 's1', 'lastSeq' => 20],
+            ],
+            $map->allBindings(),
+        );
+        self::assertSame(['discord:default:c1', 'msteams:acct:c2'], $map->bindingsOfSession('s1'));
+
+        // The sidecar itself, dumped on a second connection: exact bytes on
+        // every stable column, stamps only range-checked (the class takes no
+        // clock injection — same posture as the STEP-21 prune arm).
+        $fixture = new \PDO('sqlite:' . $path);
+        $fixture->setAttribute(\PDO::ATTR_DEFAULT_FETCH_MODE, \PDO::FETCH_ASSOC);
+        $end = \time();
+        $stamp = static function (array $row, string $column) use ($start, $end): string {
+            $value = (int) $row[$column];
+            self::assertGreaterThanOrEqual($start, $value, "{$column} predates the fixture");
+            self::assertLessThanOrEqual($end, $value, "{$column} postdates the fixture");
+
+            return '*';
+        };
+        $bindings = [];
+        foreach ($fixture->query('SELECT key, session_id, last_seq, peer_id, created_at, updated_at FROM bindings ORDER BY key')->fetchAll() as $row) {
+            $bindings[] = [
+                'key' => (string) $row['key'],
+                'session' => (string) $row['session_id'],
+                'seq' => (int) $row['last_seq'],
+                'peer' => $row['peer_id'] === null ? null : (string) $row['peer_id'],
+                'created' => $stamp($row, 'created_at'),
+                'updated' => $stamp($row, 'updated_at'),
+            ];
+        }
+        self::assertSame(
+            [
+                ['key' => 'discord:default:c1', 'session' => 's1', 'seq' => 20, 'peer' => 'peer-1', 'created' => '*', 'updated' => '*'],
+                ['key' => 'discord:default:c3', 'session' => 's3', 'seq' => 0, 'peer' => null, 'created' => '*', 'updated' => '*'],
+                ['key' => 'msteams:acct:c2', 'session' => 's1', 'seq' => 20, 'peer' => null, 'created' => '*', 'updated' => '*'],
+            ],
+            $bindings,
+            'the upsert rewrote session_id only: peer_id and created_at ride on from the first bind',
+        );
+        $conversations = [];
+        foreach ($fixture->query('SELECT session_id, key, ref_json, updated_at FROM last_conversation ORDER BY session_id')->fetchAll() as $row) {
+            $conversations[] = [
+                'session' => (string) $row['session_id'],
+                'key' => (string) $row['key'],
+                'ref_json' => (string) $row['ref_json'],
+                'updated' => $stamp($row, 'updated_at'),
+            ];
+        }
+        self::assertSame(
+            [
+                ['session' => 's1', 'key' => 'discord:default:c1', 'ref_json' => '{"channelId":"c1"}', 'updated' => '*'],
+            ],
+            $conversations,
+            'one reply address per session, the LAST ref encoded byte-exact',
+        );
+        $seen = [];
+        foreach ($fixture->query('SELECT platform, inbound_id, seen_at FROM seen_inbound ORDER BY platform, inbound_id')->fetchAll() as $row) {
+            $seen[] = [
+                'platform' => (string) $row['platform'],
+                'inbound_id' => (string) $row['inbound_id'],
+                'seen' => $stamp($row, 'seen_at'),
+            ];
+        }
+        self::assertSame(
+            [
+                ['platform' => 'discord', 'inbound_id' => 'm-1', 'seen' => '*'],
+                ['platform' => 'msteams', 'inbound_id' => 'm-1', 'seen' => '*'],
+            ],
+            $seen,
+            'the dedupe ledger holds one row per (platform, id) — the refused re-claim wrote nothing',
+        );
+
+        // A stored ref_json that is not an array still reads back as [] (the
+        // read door is unchanged by the memoization).
+        $fixture->exec("UPDATE last_conversation SET ref_json = 'not-json-at-all' WHERE session_id = 's1'");
+        unset($fixture);
+        self::assertSame(['key' => 'discord:default:c1', 'ref' => []], $map->lastConversation('s1'));
+    }
+
+    public function testTenMessagesPrepareEachStatementOnce(): void
+    {
+        if (!\extension_loaded('pdo_sqlite')) {
+            self::markTestSkipped('designed-skip: pdo_sqlite is not loaded on this box, and SessionMap is built on PDO sqlite');
+        }
+        $path = $this->tmpDir . '/prepare-count.sqlite';
+        $map = new SessionMap($path);
+        // The counter double rides the same file the real constructor created
+        // the schema on; swapping it into the private connection is the same
+        // reflection posture the chunk-chain arms take toward Bridge.
+        $counter = new SessionMapPrepareCountingPdo($path);
+        (new \ReflectionProperty(SessionMap::class, 'db'))->setValue($map, $counter);
+
+        for ($i = 0; $i < 10; $i++) {
+            $map->bind('discord:default:c1', 's1', 'peer-1');
+            self::assertSame('s1', $map->sessionIdFor('discord:default:c1'));
+            $map->noteSeq('discord:default:c1', $i + 1);
+            self::assertSame($i + 1, $map->cursor('discord:default:c1'));
+            $map->noteSeqForSession('s1', $i + 1);
+            self::assertSame($i + 1, $map->cursorForSession('s1'));
+            $map->rememberConversation('s1', 'discord:default:c1', ['channelId' => 'c1']);
+            self::assertNotNull($map->lastConversation('s1'));
+            self::assertTrue($map->claimInbound('discord', 'msg-' . $i));
+            self::assertSame(9, $counter->prepareCount, 'message ' . $i . ' must not re-prepare what the first message already prepared');
+        }
+        self::assertSame(9, $counter->prepareCount, 'ten messages through the nine hot doors must cost nine prepares, not ninety');
+    }
+
     // ── selfcheck.php: the subprocess polarity legs ──────────────────────
 
     public function testSelfcheckExitsZeroAgainstTheRealBundleFixtures(): void
@@ -1143,5 +1308,28 @@ final class BridgeLifecycleWitnessChannel implements ChannelInterface
 
     public function typing(array $ref): void
     {
+    }
+}
+
+/**
+ * Counter double for the prepare-count arm: a real connection to the same
+ * SQLite file that keeps score of every prepare() it is asked for.
+ * ONE FILE, ONE USER, same law as the witness channels above.
+ */
+final class SessionMapPrepareCountingPdo extends \PDO
+{
+    public int $prepareCount = 0;
+
+    public function __construct(string $path)
+    {
+        parent::__construct('sqlite:' . $path);
+        $this->setAttribute(\PDO::ATTR_ERRMODE, \PDO::ERRMODE_EXCEPTION);
+    }
+
+    public function prepare(string $query, array $options = []): \PDOStatement|false
+    {
+        $this->prepareCount++;
+
+        return parent::prepare($query, $options);
     }
 }
