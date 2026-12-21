@@ -10,7 +10,7 @@ use SugarCraft\Metrics\Registry;
 /**
  * An asynchronous instrument that reports a non-monotonic
  * instantaneous value. The supplied callback is invoked when
- * you call {@see observe()} — the library arms no collection
+ * you call {@see sample()} — the library arms no collection
  * timer of its own, so a periodic tick (or your scrape/mirror
  * loop) is what samples the external value.
  *
@@ -24,7 +24,7 @@ use SugarCraft\Metrics\Registry;
 final class AsyncGauge
 {
     /**
-     * @param \Closure(): float $callback Called by each observe() to obtain the sampled value.
+     * @param \Closure(): float $callback Called by each sample() to obtain the sampled value.
      * @param array<string,string>     $tags Static tags attached to this instrument.
      */
     /**
@@ -50,13 +50,17 @@ final class AsyncGauge
     /**
      * Sample the callback once and record the returned gauge reading.
      *
+     * sugar-metrics-017: the verb was `observe()`, which collided with the
+     * value-taking sync `Histogram::observe()`/`Summary::observe()`; the
+     * async collect verb is `sample()` now, with no alias.
+     *
      * Per-call tags merge over the instrument's static tags
      * (a same-key per-call value wins), so one instrument can
      * stamp observation-site detail without cloning.
      *
      * @param array<string,string> $tags
      */
-    public function observe(array $tags = []): void
+    public function sample(array $tags = []): void
     {
         $this->plumbDescriptor();
         $this->registry->asyncGauge(

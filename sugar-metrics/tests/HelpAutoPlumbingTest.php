@@ -113,7 +113,7 @@ final class HelpAutoPlumbingTest extends TestCase
     {
         $r = new Registry(new PrometheusFileBackend($this->path));
         $gc = $r->newAsyncCounter('gc_total', 'JVM garbage collection count', static fn (): float => 7.0);
-        $gc->observe();
+        $gc->sample();
         $r->backend()->flush();
 
         $content = (string) file_get_contents($this->path);

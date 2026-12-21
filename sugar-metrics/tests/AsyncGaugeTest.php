@@ -11,33 +11,33 @@ use PHPUnit\Framework\TestCase;
 
 final class AsyncGaugeTest extends TestCase
 {
-    public function testObserveCallsCallbackAndRecordsValue(): void
+    public function testSampleCallsCallbackAndRecordsValue(): void
     {
         $b = new InMemoryBackend();
         $r = new Registry($b);
         $gauge = new AsyncGauge($r, 'memory.rss', 'Resident set size in MB', fn() => 512.5);
-        $gauge->observe();
+        $gauge->sample();
         $this->assertSame(512.5, $b->asyncGaugeValue('memory.rss'));
     }
 
-    public function testObserveCanReportDifferingValues(): void
+    public function testSampleCanReportDifferingValues(): void
     {
         $b = new InMemoryBackend();
         $r = new Registry($b);
         $gauge = new AsyncGauge($r, 'cpu.usage', 'CPU usage %', fn() => 100.0);
-        $gauge->observe();
+        $gauge->sample();
         $this->assertSame(100.0, $b->asyncGaugeValue('cpu.usage'));
         $gauge = new AsyncGauge($r, 'cpu.usage', 'CPU usage %', fn() => 85.0);
-        $gauge->observe();
+        $gauge->sample();
         $this->assertSame(85.0, $b->asyncGaugeValue('cpu.usage'));
     }
 
-    public function testObserveWithTags(): void
+    public function testSampleWithTags(): void
     {
         $b = new InMemoryBackend();
         $r = new Registry($b);
         $gauge = new AsyncGauge($r, 'disk.usage', 'Disk usage %', fn() => 73.0, ['mount' => '/']);
-        $gauge->observe();
+        $gauge->sample();
         $this->assertSame(73.0, $b->asyncGaugeValue('disk.usage', ['mount' => '/']));
     }
 

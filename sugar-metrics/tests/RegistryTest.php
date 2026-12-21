@@ -135,16 +135,16 @@ final class RegistryTest extends TestCase
         $counter->add(-1);
         $this->assertSame(0.0, $b->upDownCounterValue('conns'));
 
-        // newAsyncCounter returns an AsyncCounter that observes via the callback.
+        // newAsyncCounter returns an AsyncCounter that samples via the callback.
         $asyncC = $r->newAsyncCounter('jvm_gc', 'JVM GC count', fn() => 5.0);
         $this->assertInstanceOf(AsyncCounter::class, $asyncC);
-        $asyncC->observe();
+        $asyncC->sample();
         $this->assertSame(5.0, $b->asyncCounterValue('jvm_gc'));
 
-        // newAsyncGauge returns an AsyncGauge that observes via the callback.
+        // newAsyncGauge returns an AsyncGauge that samples via the callback.
         $asyncG = $r->newAsyncGauge('heap_used', 'Heap memory used', fn() => 128.5);
         $this->assertInstanceOf(AsyncGauge::class, $asyncG);
-        $asyncG->observe();
+        $asyncG->sample();
         $this->assertSame(128.5, $b->asyncGaugeValue('heap_used'));
     }
 

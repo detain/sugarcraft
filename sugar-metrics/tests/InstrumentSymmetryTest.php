@@ -165,4 +165,86 @@ final class InstrumentSymmetryTest extends TestCase
         $hits->inc(1.0, ['200' => 'y']);
         $this->assertSame(1.0, $b->counterValue('m', ['5' => 'x', '200' => 'y']));
     }
+
+    /**
+     * sugar-metrics-017 (acceptance): the seven direct emit doors must all
+     * name their numeric parameter `$value`, so named-arg calls port
+     * identically across kinds. The one sanctioned asymmetry is pinned with
+     * the uniform shape: `counter()` keeps its 1.0 default (the documented
+     * KEEP decision, README "Instrument factory helpers"), every other kind
+     * requires the value.
+     */
+    public function testSevenEmitDoorsSpeakValueUniformly(): void
+    {
+        $seven = ['counter', 'gauge', 'histogram', 'summary', 'upDownCounter', 'asyncCounter', 'asyncGauge'];
+        foreach ($seven as $method) {
+            $params = (new \ReflectionMethod(Registry::class, $method))->getParameters();
+            $this->assertSame('name', $params[0]->getName(), $method . '() must take $name first');
+            $this->assertSame('value', $params[1]->getName(), $method . '() must name its numeric parameter $value');
+            $this->assertSame('float', (string) $params[1]->getType(), $method . '() value parameter must be float');
+            $this->assertSame('tags', $params[2]->getName(), $method . '() must take $tags last');
+            if ($method === 'counter') {
+                $this->assertTrue($params[1]->isDefaultValueAvailable(), 'counter() keeps the sanctioned 1.0 default');
+                $this->assertSame(1.0, $params[1]->getDefaultValue());
+            } else {
+                $this->assertFalse(
+                    $params[1]->isDefaultValueAvailable(),
+                    $method . '() must require $value — counter() is the only defaulted kind',
+                );
+            }
+        }
+    }
+
+    /**
+     * sugar-metrics-017 (acceptance): the reflection pin proven live — one
+     * named-arg shape works on every door, and the bare `counter(name:)`
+     * still means +1.
+     */
+    public function testNamedArgEmitsPortIdenticallyAcrossTheSevenDoors(): void
+    {
+        $b = new InMemoryBackend();
+        $r = new Registry($b);
+        $r->counter(name: 'c', value: 1.0, tags: ['k' => 'v']);
+        $r->gauge(name: 'g', value: 2.0);
+        $r->histogram(name: 'h', value: 3.0);
+        $r->summary(name: 's', value: 4.0);
+        $r->upDownCounter(name: 'u', value: 5.0);
+        $r->asyncCounter(name: 'ac', value: 6.0);
+        $r->asyncGauge(name: 'ag', value: 7.0);
+        $r->counter(name: 'bare'); // the sanctioned default: a bare emit is +1
+
+        $this->assertSame(1.0, $b->counterValue('c', ['k' => 'v']));
+        $this->assertSame(2.0, $b->gaugeValue('g'));
+        $this->assertSame([3.0], $b->histogramValues('h'));
+        $this->assertSame(5.0, $b->upDownCounterValue('u'));
+        $this->assertSame(6.0, $b->asyncCounterValue('ac'));
+        $this->assertSame(7.0, $b->asyncGaugeValue('ag'));
+        $this->assertSame(1.0, $b->counterValue('bare'));
+        $summaryRows = array_values(array_filter(
+            $b->snapshot(),
+            static fn (array $row): bool => $row['name'] === 's' && $row['kind'] === 'summary',
+        ));
+        $this->assertCount(1, $summaryRows);
+        $this->assertSame(4.0, $summaryRows[0]['value']);
+    }
+
+    /**
+     * sugar-metrics-017 (acceptance): `sample()` is the async collect verb
+     * and `observe()` is gone from the two async classes — the grep pin.
+     * The sync Histogram/Summary keep `observe()` (value-taking, honest),
+     * so the pin is per-file, not repo-wide.
+     */
+    public function testAsyncCollectVerbIsSampleAndObserveIsGone(): void
+    {
+        foreach (['AsyncCounter', 'AsyncGauge'] as $class) {
+            $fqn = 'SugarCraft\\Metrics\\Instrument\\' . $class;
+            $src = (string) file_get_contents(__DIR__ . '/../src/Instrument/' . $class . '.php');
+            $this->assertTrue(method_exists($fqn, 'sample'), $class . ' must expose sample()');
+            $this->assertFalse(method_exists($fqn, 'observe'), $class . ' must not keep observe()');
+            $this->assertStringNotContainsString('public function observe', $src, $class . ' must not declare observe()');
+            $this->assertStringNotContainsString('{@see observe()}', $src, $class . ' class docblock must point at sample()');
+        }
+        $this->assertTrue(method_exists('SugarCraft\\Metrics\\Instrument\\Histogram', 'observe'), 'sync Histogram keeps observe()');
+        $this->assertTrue(method_exists('SugarCraft\\Metrics\\Instrument\\Summary', 'observe'), 'sync Summary keeps observe()');
+    }
 }

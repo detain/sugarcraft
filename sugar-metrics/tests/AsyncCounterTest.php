@@ -11,33 +11,33 @@ use PHPUnit\Framework\TestCase;
 
 final class AsyncCounterTest extends TestCase
 {
-    public function testObserveCallsCallbackAndRecordsValue(): void
+    public function testSampleCallsCallbackAndRecordsValue(): void
     {
         $b = new InMemoryBackend();
         $r = new Registry($b);
         $counter = new AsyncCounter($r, 'db.pool.connections', 'Active DB connections', fn() => 42.0);
-        $counter->observe();
+        $counter->sample();
         $this->assertSame(42.0, $b->asyncCounterValue('db.pool.connections'));
     }
 
-    public function testObserveUpdatesValueOnSubsequentCalls(): void
+    public function testSampleUpdatesValueOnSubsequentCalls(): void
     {
         $b = new InMemoryBackend();
         $r = new Registry($b);
         $counter = new AsyncCounter($r, 'queue.size', 'Queue size', fn() => 10.0);
-        $counter->observe();
+        $counter->sample();
         $this->assertSame(10.0, $b->asyncCounterValue('queue.size'));
         $counter = new AsyncCounter($r, 'queue.size', 'Queue size', fn() => 25.0);
-        $counter->observe();
+        $counter->sample();
         $this->assertSame(25.0, $b->asyncCounterValue('queue.size'));
     }
 
-    public function testObserveWithTags(): void
+    public function testSampleWithTags(): void
     {
         $b = new InMemoryBackend();
         $r = new Registry($b);
         $counter = new AsyncCounter($r, 'gc.collections', 'GC runs', fn() => 5.0, ['generation' => 'gen0']);
-        $counter->observe();
+        $counter->sample();
         $this->assertSame(5.0, $b->asyncCounterValue('gc.collections', ['generation' => 'gen0']));
     }
 

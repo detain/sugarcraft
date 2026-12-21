@@ -689,8 +689,8 @@ final class ReviewFixPinsTest extends TestCase
         $b = new InMemoryBackend();
         $r = new Registry($b);
         $g = $r->newAsyncGauge('queue_depth', 'depth', fn(): float => 42.0, ['pool' => 'main']);
-        $g->observe();
-        $g->observe(['pool' => 'other', 'job' => 'nightly']);
+        $g->sample();
+        $g->sample(['pool' => 'other', 'job' => 'nightly']);
         $this->assertSame(42.0, $b->asyncGaugeValue('queue_depth', ['pool' => 'main']));
         $this->assertSame(
             42.0,

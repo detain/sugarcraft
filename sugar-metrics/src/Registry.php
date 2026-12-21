@@ -213,6 +213,19 @@ final class Registry
         $this->backend->describe($descriptor);
     }
 
+    /**
+     * Increment a monotonic counter.
+     *
+     * sugar-metrics-017 value-vocabulary law: every direct emit on this
+     * door names its numeric parameter `$value`. `counter()` is the one
+     * kind whose value is defaulted to 1.0 — the deliberate KEEP decision:
+     * a bare `counter('hits')` is a +1 increment, mirroring the instrument
+     * verb `Counter::inc($by = 1.0)`. The other six kinds have no honest
+     * default (a gauge/histogram/summary/up-down/async emit without a
+     * number is a bug, not a convenience), so they stay required.
+     *
+     * @param array<string,string> $tags
+     */
     public function counter(string $name, float $value = 1.0, array $tags = []): void
     {
         // A monotonic counter only accumulates: a negative add would drive
@@ -278,12 +291,16 @@ final class Registry
     /**
      * Add a positive or negative increment to a synchronous up-down counter.
      *
+     * sugar-metrics-017: this parameter was named `$amount`; every direct
+     * emit on this door now speaks `$value`, so named-arg calls port
+     * identically across all seven kinds.
+     *
      * @param array<string,string> $tags
      */
-    public function upDownCounter(string $name, float $amount, array $tags = []): void
+    public function upDownCounter(string $name, float $value, array $tags = []): void
     {
         $merged = $this->mergeTags($tags);
-        $this->backend->upDownCounter($name, $amount, $merged);
+        $this->backend->upDownCounter($name, $value, $merged);
         $this->trackCardinality($name, $merged, $tags === []);
     }
 
@@ -365,10 +382,10 @@ final class Registry
 
     /**
      * Factory: create a new AsyncCounter instrument. Nothing collects on a
-     * schedule — call $instrument->observe() yourself (typically from your
+     * schedule — call $instrument->sample() yourself (typically from your
      * own periodic tick or a shutdown hook) to sample the callback now.
      *
-     * @param \Closure(): float $callback Called on every observe() to obtain the current value.
+     * @param \Closure(): float $callback Called on every sample() to obtain the current value.
      * @param array<string,string> $tags Static tags attached to observations.
      */
     public function newAsyncCounter(string $name, string $help, \Closure $callback, array $tags = []): Instrument\AsyncCounter
@@ -378,10 +395,10 @@ final class Registry
 
     /**
      * Factory: create a new AsyncGauge instrument. Nothing collects on a
-     * schedule — call $instrument->observe() yourself to sample the
+     * schedule — call $instrument->sample() yourself to sample the
      * callback (an exporter's scrape cadence lives in the host, not here).
      *
-     * @param \Closure(): float $callback Called on every observe() to obtain the current value.
+     * @param \Closure(): float $callback Called on every sample() to obtain the current value.
      * @param array<string,string> $tags Static tags attached to observations.
      */
     public function newAsyncGauge(string $name, string $help, \Closure $callback, array $tags = []): Instrument\AsyncGauge

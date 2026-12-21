@@ -38,14 +38,14 @@ The `sugarcraft/sugar-ssh-server` hard requirement is by design and serves only 
 | Histogram        | Distribution of samples (latency, payload size). Negative samples are refused; the Prometheus backend emits 14 cumulative `le` buckets — the 11 classic client_golang boundaries extended with 25/50/100 — plus `+Inf`. |
 | Summary        | Quantile family (0.5/0.9/0.99) over a bounded reservoir; negative samples are legal. The Prometheus backend renders `quantile`/`_sum`/`_count` lines; StatsD observations ride the `\|h` token. |
 | UpDownCounter    | Synchronous counter that supports positive *and* negative increments — used for values that go up and down (active connections).     |
-| AsyncCounter     | Counter backed by a callback; call `observe()` (optionally with per-call tags) whenever you want the current external reading emitted.  |
-| AsyncGauge       | Gauge backed by a callback; call `observe($tags)` to emit an instantaneous external reading (memory, queue depth, pool size).          |
+| AsyncCounter     | Counter backed by a callback; call `sample()` (optionally with per-call tags) whenever you want the current external reading emitted.  |
+| AsyncGauge       | Gauge backed by a callback; call `sample($tags)` to emit an instantaneous external reading (memory, queue depth, pool size).          |
 
 A `Registry` is the application-facing facade; it forwards every emit to the configured `Backend`. Backends decide how to persist or forward. In this library a *tag* is a key/value pair attached to an emit; the Prometheus text format calls the same thing a *label* (`PrometheusFileBackend` translates).
 
 ## Instrument factory helpers
 
-The registry exposes dedicated factory methods that return instrument objects — useful when an instrument is held for repeated `inc()` / `set()` / `add()` / `observe()` calls. All seven kinds are holdable (sugar-metrics-021; `newSummary` joined the set with BO #26): the sync trio `newCounter` / `newGauge` / `newHistogram` mirror the `newUpDownCounter` shape, and the async pair takes a callback:
+The registry exposes dedicated factory methods that return instrument objects — useful when an instrument is held for repeated `inc()` / `set()` / `add()` / `observe()` / `sample()` calls. All seven kinds are holdable (sugar-metrics-021; `newSummary` joined the set with BO #26): the sync trio `newCounter` / `newGauge` / `newHistogram` mirror the `newUpDownCounter` shape, and the async pair takes a callback:
 
 ```php
 $reg = Registry::new($backend);
@@ -59,18 +59,18 @@ $connCounter->add(1);    // connection opened
 $connCounter->add(-1);   // connection closed
 ```
 
-Factory tags are *static instrument tags*: the `$tags` you pass to a factory ride on **every** `add()` / `observe()` from that instrument, and per-call tags merge on top (per-call wins on conflicts). `observe()` on the async instruments accepts an optional tag array for exactly that merge. The `$help` string is metadata carried by the instrument (`name()` / `help()`), and it auto-plumbs (sugar-metrics-006): the first `inc()` / `set()` / `add()` / `observe()` from an instrument with non-empty help registers a `Descriptor` for that name, so the `# HELP` lines in the Prometheus textfile arrive without a hand-written `register()` call. The skip arms: empty help, and names outside the exposition grammar (`Descriptor`'s constructor checks the RAW name and refuses dots — see *Names on the wire* below), keep help as pure metadata.
+Factory tags are *static instrument tags*: the `$tags` you pass to a factory ride on **every** `add()` / `observe()` / `sample()` from that instrument, and per-call tags merge on top (per-call wins on conflicts). `sample()` on the async instruments accepts an optional tag array for exactly that merge. The `$help` string is metadata carried by the instrument (`name()` / `help()`), and it auto-plumbs (sugar-metrics-006): the first `inc()` / `set()` / `add()` / `observe()` / `sample()` from an instrument with non-empty help registers a `Descriptor` for that name, so the `# HELP` lines in the Prometheus textfile arrive without a hand-written `register()` call. The skip arms: empty help, and names outside the exposition grammar (`Descriptor`'s constructor checks the RAW name and refuses dots — see *Names on the wire* below), keep help as pure metadata.
 
 Async instruments accept a callback that reads the external value each time you sample it:
 
 ```php
 $gcCount = $reg->newAsyncCounter('jvm.gc.count', 'JVM garbage collection count', fn() => $jvm->gcCount());
-$gcCount->observe();   // invokes the callback and emits the reading now — nothing sweeps automatically
+$gcCount->sample();    // invokes the callback and emits the reading now — nothing sweeps automatically
 $pool = $reg->newAsyncGauge('db.pool.size', 'Open database connections', fn() => $pdo->poolSize());
-$pool->observe(['shard' => 'eu']);   // static + per-call tags merge on this one sample
+$pool->sample(['shard' => 'eu']);    // static + per-call tags merge on this one sample
 ```
 
-Direct emits for every kind exist too — `$reg->upDownCounter()`, `$reg->asyncCounter()`, `$reg->asyncGauge()` take the value (and tags) inline without an instrument object. On the direct-emitting side, `counter()`'s value parameter defaults to `1.0` (calling it bare is a +1), and `upDownCounter()` names its numeric parameter `amount` where `counter()` names the same shape `value`.
+Direct emits for every kind exist too — `$reg->upDownCounter()`, `$reg->asyncCounter()`, `$reg->asyncGauge()` take the value (and tags) inline without an instrument object. All seven direct emits name their numeric parameter `$value` (sugar-metrics-017), so named-arg calls port identically across kinds; `counter()` is the one kind whose `$value` defaults to `1.0` — calling it bare is a +1, mirroring the instrument verb `Counter::inc($by = 1.0)` — while the other six require the number, since no honest default exists for them.
 
 ## Names on the wire
 
@@ -370,7 +370,23 @@ Feature-complete and in production use: all seven instrument kinds holdable (`ne
 
 ## Breaking changes
 
-**`MultiBackendException::getErrors()` → `errors()`.** The accessor now follows
+**Value vocabulary: `$value` on all seven direct emits, async `observe()` →
+`sample()` (2026-12).** The seven Registry emit doors now all name their
+numeric parameter `$value` — a named-arg call
+`upDownCounter(name: 'x', amount: 3)` must become `value: 3` (positional
+calls are unaffected). `counter()` keeps its `1.0` default as the single
+sanctioned default on this surface (a bare `counter('hits')` is a +1,
+mirroring `Counter::inc($by = 1.0)`); the other six kinds still require the
+number. The async collect verb `AsyncCounter::observe()` /
+`AsyncGauge::observe()` is renamed to `sample()` with no alias, so one verb
+no longer means "run the collector callback" on async objects while meaning
+"record a value" on the sync `Histogram`/`Summary` — the sync pair keeps
+`observe()`, honest for a value-taking call. A repo-wide grep found no
+consumer of the renamed surface outside sugar-metrics (candy-git-server uses
+only positional `inc()`), so the rename landed complete in one pass.
+
+**`MultiBackendException::getErrors()` → `errors()`.**
+ The accessor now follows
 the library's bare-accessor convention (no `get` prefix). A repo-wide grep
 found no call sites outside sugar-metrics itself, so the rename landed complete
 in one pass; external code still calling `getErrors()` must switch to
@@ -410,7 +426,8 @@ silent-loss behaviours; they are now loud:
 - `Registry::flush()` is public — long-lived textfile deployments should drive
   it (the library still never arms timers of its own).
 - `observe()` on `AsyncCounter`/`AsyncGauge` takes optional per-call tags
-  merged over the instrument's static tags.
+  merged over the instrument's static tags (the verb is `sample()` since the
+  2026-12 rename above).
 - SessionMetrics metrics renamed `wish.session.*` → `ssh.session.*` (the wish
   lineage name predated the 2026-10 rename); `InMemoryBackend` gained a
   `maxSeries` cap knob; `StatsdBackend` async counters emit absolute `|g`
