@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace SugarCraft\Dashboard\Components\Toast;
 
+use SugarCraft\Charts\Plot\Foundation\Theme;
 use SugarCraft\Core\Util\Color;
 use SugarCraft\Toast\Alert;
 use SugarCraft\Toast\Position as ToastPosition;
@@ -25,6 +26,13 @@ use SugarCraft\Toast\ToastType;
  * background/foreground/border colours (sugar-toast PR #1289) and the engine
  * composites the styled box, which this class trims to the box itself.
  *
+ * The palette is the one part of a toast a host restyles, so it sits behind a
+ * single seam: {@see self::colorsFor()} resolves a {@see Level} to its
+ * [background, foreground, border] triple, and every preset routes through it
+ * with an optional {@see Theme}. {@see withTheme()} is the same seam seen from
+ * an already-built toast. With no theme the resolver returns the historical
+ * literals byte for byte.
+ *
  * The public vocabulary — {@see Notification}, {@see Level},
  * {@see NoticePosition} — stays stable; only the rendered bytes change (the
  * engine draws its own severity icon and per-cell layout).
@@ -34,6 +42,36 @@ use SugarCraft\Toast\ToastType;
  */
 final class Toast implements \SugarCraft\Charts\Plot\Foundation\SizedItem
 {
+    /**
+     * Built-in severity palette: [background, foreground, border] hex per
+     * {@see Level}.
+     *
+     * Finding 136: the same four triples used to be spelled twice — once in
+     * the {@see self::fromNotification()} match arms and once in each string
+     * preset — so a themed host had to override eight literals rather than one
+     * table. This is that one table; {@see self::colorsFor()} reads it.
+     *
+     * Keyed by the {@see Level} string value (PHP array offsets take int and
+     * string, never an enum case), so a severity added to the enum without a
+     * row here surfaces as a missing-key warning rather than a silent default.
+     *
+     * @var array<string, array{0: string, 1: string, 2: string}>
+     */
+    private const PALETTE = [
+        'info'    => ['#1E3A5F', '#E5E7EB', '#3B82F6'],
+        'warning' => ['#451A03', '#FEF3C7', '#F59E0B'],
+        'error'   => ['#450A0A', '#FEE2E2', '#EF4444'],
+        'success' => ['#052E16', '#DCFCE7', '#22C55E'],
+    ];
+
+    /**
+     * Palette of the unseverityed {@see self::new()} preset, same shape as
+     * {@see self::PALETTE}: dark box, light text, muted border.
+     *
+     * @var array{0: string, 1: string, 2: string}
+     */
+    private const NEUTRAL_PALETTE = ['#1F2937', '#F9FAFB', '#374151'];
+
     private ?int $width = null;
     private ?int $height = null;
 
@@ -41,6 +79,14 @@ final class Toast implements \SugarCraft\Charts\Plot\Foundation\SizedItem
     private ?array $lineMemo = null;
     private ?int $memoWidth = null;
 
+    /**
+     * @param string $icon Caller's own body-prefix glyph. Deliberately NOT the
+     *                     severity icon — the engine paints that from `$type`
+     *                     — which is why this stays a constructor slot: it is
+     *                     the lever {@see withIcon()} pulls, and the reason
+     *                     finding 251 resolves on its "honor in the Alert"
+     *                     branch rather than by deletion.
+     */
     public function __construct(
         private readonly string $message,
         private readonly ?string $title = null,
@@ -58,73 +104,42 @@ final class Toast implements \SugarCraft\Charts\Plot\Foundation\SizedItem
      * Bridge a Notification DTO into a styled Toast.
      *
      * Maps the sugar-dashboard {@see Level} onto the sugar-toast {@see ToastType}
-     * (both share the same string values) and applies the per-level palette.
+     * (both share the same string values) and applies the per-level palette
+     * through the {@see self::colorsFor()} seam, so a themed host can restyle
+     * the queue's own toasts without rebuilding them.
      */
-    public static function fromNotification(Notification $notification): self
+    public static function fromNotification(Notification $notification, ?Theme $theme = null): self
     {
-        $type = self::typeForLevel($notification->level);
-
-        return match ($notification->level) {
-            Level::Info => new self(
-                message: $notification->message,
-                title: $notification->title,
-                backgroundColor: Color::hex('#1E3A5F'),
-                foregroundColor: Color::hex('#E5E7EB'),
-                borderColor: Color::hex('#3B82F6'),
-                icon: '',
-                maxWidth: 60,
-                type: $type,
-            ),
-            Level::Warning => new self(
-                message: $notification->message,
-                title: $notification->title,
-                backgroundColor: Color::hex('#451A03'),
-                foregroundColor: Color::hex('#FEF3C7'),
-                borderColor: Color::hex('#F59E0B'),
-                icon: '',
-                maxWidth: 60,
-                type: $type,
-            ),
-            Level::Error => new self(
-                message: $notification->message,
-                title: $notification->title,
-                backgroundColor: Color::hex('#450A0A'),
-                foregroundColor: Color::hex('#FEE2E2'),
-                borderColor: Color::hex('#EF4444'),
-                icon: '',
-                maxWidth: 60,
-                type: $type,
-            ),
-            Level::Success => new self(
-                message: $notification->message,
-                title: $notification->title,
-                backgroundColor: Color::hex('#052E16'),
-                foregroundColor: Color::hex('#DCFCE7'),
-                borderColor: Color::hex('#22C55E'),
-                icon: '',
-                maxWidth: 60,
-                type: $type,
-            ),
-        };
+        return self::build(
+            message: $notification->message,
+            title: $notification->title,
+            colors: self::colorsFor($notification->level, $theme),
+            type: self::typeForLevel($notification->level),
+        );
     }
 
     /**
      * Bridge a NotificationQueue, rendering its current head as a toast.
+     *
+     * The theme argument forwards to {@see fromNotification()}; a null theme
+     * keeps the built-in palette.
      */
-    public static function fromQueue(NotificationQueue $queue): ?self
+    public static function fromQueue(NotificationQueue $queue, ?Theme $theme = null): ?self
     {
         $current = $queue->current();
         if ($current === null) {
             return null;
         }
-        return self::fromNotification($current);
+        return self::fromNotification($current, $theme);
     }
 
     /**
      * Map a sugar-dashboard {@see Level} onto the sugar-toast {@see ToastType}.
      *
      * The two enums are string-backed with identical case values
-     * (info/warning/error/success), so the mapping is a value lookup.
+     * (info/warning/error/success), so the mapping is a value lookup — and it
+     * is total in both directions, which is what lets {@see withTheme()} read
+     * the severity back off an already-built toast.
      */
     public static function typeForLevel(Level $level): ToastType
     {
@@ -137,16 +152,12 @@ final class Toast implements \SugarCraft\Charts\Plot\Foundation\SizedItem
      * Default: dark background, white text. Rendered through the sugar-toast
      * engine, which draws the neutral Info severity icon.
      */
-    public static function new(string $message): self
+    public static function new(string $message, ?Theme $theme = null): self
     {
-        return new self(
+        return self::build(
             message: $message,
             title: null,
-            backgroundColor: Color::hex('#1F2937'),
-            foregroundColor: Color::hex('#F9FAFB'),
-            borderColor: Color::hex('#374151'),
-            icon: '',
-            maxWidth: 60,
+            colors: self::colorsFor(null, $theme),
             type: ToastType::Info,
         );
     }
@@ -154,16 +165,12 @@ final class Toast implements \SugarCraft\Charts\Plot\Foundation\SizedItem
     /**
      * Create an info-style toast.
      */
-    public static function info(string $message): self
+    public static function info(string $message, ?Theme $theme = null): self
     {
-        return new self(
+        return self::build(
             message: $message,
             title: null,
-            backgroundColor: Color::hex('#1E3A5F'),
-            foregroundColor: Color::hex('#E5E7EB'),
-            borderColor: Color::hex('#3B82F6'),
-            icon: '',
-            maxWidth: 60,
+            colors: self::colorsFor(Level::Info, $theme),
             type: ToastType::Info,
         );
     }
@@ -171,16 +178,12 @@ final class Toast implements \SugarCraft\Charts\Plot\Foundation\SizedItem
     /**
      * Create a success-style toast.
      */
-    public static function success(string $message): self
+    public static function success(string $message, ?Theme $theme = null): self
     {
-        return new self(
+        return self::build(
             message: $message,
             title: null,
-            backgroundColor: Color::hex('#052E16'),
-            foregroundColor: Color::hex('#DCFCE7'),
-            borderColor: Color::hex('#22C55E'),
-            icon: '',
-            maxWidth: 60,
+            colors: self::colorsFor(Level::Success, $theme),
             type: ToastType::Success,
         );
     }
@@ -188,16 +191,12 @@ final class Toast implements \SugarCraft\Charts\Plot\Foundation\SizedItem
     /**
      * Create a warning-style toast.
      */
-    public static function warning(string $message): self
+    public static function warning(string $message, ?Theme $theme = null): self
     {
-        return new self(
+        return self::build(
             message: $message,
             title: null,
-            backgroundColor: Color::hex('#451A03'),
-            foregroundColor: Color::hex('#FEF3C7'),
-            borderColor: Color::hex('#F59E0B'),
-            icon: '',
-            maxWidth: 60,
+            colors: self::colorsFor(Level::Warning, $theme),
             type: ToastType::Warning,
         );
     }
@@ -205,18 +204,78 @@ final class Toast implements \SugarCraft\Charts\Plot\Foundation\SizedItem
     /**
      * Create an error-style toast.
      */
-    public static function error(string $message): self
+    public static function error(string $message, ?Theme $theme = null): self
     {
-        return new self(
+        return self::build(
             message: $message,
             title: null,
-            backgroundColor: Color::hex('#450A0A'),
-            foregroundColor: Color::hex('#FEE2E2'),
-            borderColor: Color::hex('#EF4444'),
-            icon: '',
-            maxWidth: 60,
+            colors: self::colorsFor(Level::Error, $theme),
             type: ToastType::Error,
         );
+    }
+
+    /**
+     * The one place a preset becomes a toast, so the palette table above is
+     * read once per construction rather than re-listed per factory.
+     *
+     * @param array{0: Color, 1: Color, 2: Color} $colors [background, foreground, border]
+     */
+    private static function build(string $message, ?string $title, array $colors, ToastType $type): self
+    {
+        [$backgroundColor, $foregroundColor, $borderColor] = $colors;
+
+        return new self(
+            message: $message,
+            title: $title,
+            backgroundColor: $backgroundColor,
+            foregroundColor: $foregroundColor,
+            borderColor: $borderColor,
+            maxWidth: 60,
+            type: $type,
+        );
+    }
+
+    /**
+     * Resolve the box palette for a severity, theme-override aware.
+     *
+     * The no-theme leg returns exactly the historical hex literals, which is
+     * what keeps the shipped toast goldens byte-stable. The theme leg maps
+     * `background` to the box fill and `foreground` to the text, and picks the
+     * border from the slot that names the severity (primary for info, warning
+     * for warning, error for error, success for success) — so a themed toast
+     * keeps its severity signal in the edge colour instead of flattening every
+     * level to one accent.
+     *
+     * A null $level is the unseverityed {@see self::new()} preset, whose themed
+     * border is the theme's primary — the same answer {@see withTheme()} gives
+     * an Info toast, so no factory spells the mapping for itself.
+     *
+     * @return array{0: Color, 1: Color, 2: Color} [background, foreground, border]
+     */
+    private static function colorsFor(?Level $level, ?Theme $theme): array
+    {
+        if ($theme !== null) {
+            return [
+                $theme->background(),
+                $theme->foreground(),
+                match ($level) {
+                    null, Level::Info => $theme->primary(),
+                    Level::Warning => $theme->warning(),
+                    Level::Error => $theme->error(),
+                    Level::Success => $theme->success(),
+                },
+            ];
+        }
+
+        [$backgroundColor, $foregroundColor, $borderColor] = $level === null
+            ? self::NEUTRAL_PALETTE
+            : self::PALETTE[$level->value];
+
+        return [
+            Color::hex($backgroundColor),
+            Color::hex($foregroundColor),
+            Color::hex($borderColor),
+        ];
     }
 
     /**
@@ -446,6 +505,36 @@ final class Toast implements \SugarCraft\Charts\Plot\Foundation\SizedItem
             backgroundColor: $this->backgroundColor,
             foregroundColor: $this->foregroundColor,
             borderColor: $color,
+            icon: $this->icon,
+            maxWidth: $this->maxWidth,
+            type: $this->type,
+        );
+    }
+
+    /**
+     * Apply a theme to this toast.
+     *
+     * The seam every other themed widget in this library already ships
+     * (`Badge::withTheme`, `Card::withTheme`, `Panel::withTheme`, …); the toast
+     * presets were the one family frozen to their hex literals (finding 136).
+     * The severity is read back off `$this->type` — the two enums are
+     * value-matched both ways — so a themed `Toast::error()` keeps a red edge,
+     * now the theme's red, and only the colours change: message, title, icon,
+     * allocation and width cap are carried untouched.
+     */
+    public function withTheme(Theme $theme): self
+    {
+        [$backgroundColor, $foregroundColor, $borderColor] = self::colorsFor(
+            Level::from($this->type->value),
+            $theme,
+        );
+
+        return new self(
+            message: $this->message,
+            title: $this->title,
+            backgroundColor: $backgroundColor,
+            foregroundColor: $foregroundColor,
+            borderColor: $borderColor,
             icon: $this->icon,
             maxWidth: $this->maxWidth,
             type: $this->type,

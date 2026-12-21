@@ -359,4 +359,142 @@ final class NotificationQueueTest extends TestCase
         $this->assertTrue($empty->isEmpty());
         $this->assertFalse($withItem->isEmpty());
     }
+
+    // ═══════════════════════════════════════════════════════════════
+    // Total / rebinding / identity contract (finding 137)
+    // ═══════════════════════════════════════════════════════════════
+
+    /**
+     * The hazard the class docblock now names out loud: push() returns the new
+     * queue and never mutates the receiver, so a bare call discards the
+     * notification and nothing complains. Pinned as documented — this is the
+     * ONLY way a notification is ever lost here.
+     */
+    public function testPushWithoutRebindingDiscardsTheNotification(): void
+    {
+        $q = NotificationQueue::new();
+
+        $q->push(Notification::info('lost'));
+
+        $this->assertSame(0, $q->count());
+        $this->assertNull($q->current());
+        $this->assertTrue($q->isEmpty());
+        $this->assertSame(0, $q->historyCount());
+    }
+
+    /**
+     * Identity carries no content signal: every mutating operation hands back
+     * a fresh instance on both edges, so a host can never compare by `===` —
+     * nor rely on `dismiss()` returning the receiver when empty, which is what
+     * it used to do.
+     */
+    public function testDismissAlwaysReturnsAFreshInstance(): void
+    {
+        $empty = NotificationQueue::new();
+        $dismissedEmpty = $empty->dismiss();
+
+        $this->assertNotSame($empty, $dismissedEmpty, 'the empty edge returns a new queue, not the receiver');
+        $this->assertSame(0, $dismissedEmpty->count());
+        $this->assertSame(0, $dismissedEmpty->historyCount());
+
+        $full = $empty->push(Notification::info('a'));
+        $dismissedFull = $full->dismiss();
+
+        $this->assertNotSame($full, $dismissedFull);
+        $this->assertSame(0, $dismissedFull->count());
+        $this->assertSame(1, $dismissedFull->historyCount());
+
+        // The no-op edge is stable under repetition too: a second dismiss of
+        // an already-empty ring is still a new instance, still empty.
+        $again = $dismissedEmpty->dismiss();
+        $this->assertNotSame($dismissedEmpty, $again);
+        $this->assertEquals($dismissedEmpty, $again);
+    }
+
+    /**
+     * A push at capacity MOVES the oldest active item into history. While
+     * history has room, every notification ever pushed is still reachable —
+     * nothing is dropped silently between the rings.
+     */
+    public function testPushAtCapacityMovesTheOldestToHistoryRatherThanDroppingIt(): void
+    {
+        $q = NotificationQueue::new()->withMaxItems(3);
+
+        $pushed = [];
+        for ($i = 1; $i <= 9; $i++) {
+            $pushed[] = $note = Notification::info("n$i");
+            $q = $q->push($note);
+        }
+
+        $this->assertSame(3, $q->count());
+        $this->assertSame(6, $q->historyCount());
+
+        $reachable = array_merge($q->all(), $q->history());
+        $this->assertCount(9, $reachable);
+        foreach ($pushed as $note) {
+            $this->assertContains($note, $reachable, "a pushed notification is still in a ring: {$note->message}");
+        }
+
+        $this->assertSame(
+            ['n7', 'n8', 'n9'],
+            array_map(static fn (Notification $n): string => $n->message, $q->all()),
+        );
+        $this->assertSame(
+            ['n1', 'n2', 'n3', 'n4', 'n5', 'n6'],
+            array_map(static fn (Notification $n): string => $n->message, $q->history()),
+            'history keeps the demoted items oldest-first, in the order they left',
+        );
+    }
+
+    /**
+     * The one lossy edge, named in the class docblock: once history is full
+     * the OLDEST entry falls off the end, and nothing newer can.
+     */
+    public function testHistoryOverflowDropsOnlyTheOldestHistoryEntry(): void
+    {
+        $q = NotificationQueue::new()->withMaxItems(1)->withMaxHistory(2);
+
+        for ($i = 1; $i <= 5; $i++) {
+            $q = $q->push(Notification::info("m$i"));
+        }
+
+        $this->assertSame(
+            ['m5', 'm3', 'm4'],
+            array_map(
+                static fn (Notification $n): string => $n->message,
+                array_merge($q->all(), $q->history()),
+            ),
+            'm1 and m2 fell off the oldest end of history; nothing newer was lost',
+        );
+    }
+
+    /**
+     * Totality: every operation is defined on every reachable instance,
+     * including a queue that has never held anything. No read throws, no
+     * write partially applies, and the sub-unit caps clamp rather than reject.
+     */
+    public function testEveryOperationIsDefinedOnAnEmptyQueue(): void
+    {
+        $q = NotificationQueue::new();
+
+        $this->assertNull($q->current());
+        $this->assertSame([], $q->all());
+        $this->assertSame([], $q->history());
+        $this->assertSame([], $q->recent(5));
+        $this->assertSame(0, $q->count());
+        $this->assertSame(0, $q->historyCount());
+        $this->assertTrue($q->isEmpty());
+        $this->assertFalse($q->hasHistory());
+
+        $after = $q
+            ->dismiss()
+            ->dismiss()
+            ->withMaxItems(0)
+            ->withMaxHistory(-4)
+            ->push(Notification::info('first'));
+
+        $this->assertSame(1, $after->count());
+        $this->assertSame('first', $after->current()?->message);
+        $this->assertSame(0, $after->historyCount(), 'a dismiss against an empty ring moves nothing into history');
+    }
 }

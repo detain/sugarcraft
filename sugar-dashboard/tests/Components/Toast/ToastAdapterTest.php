@@ -9,6 +9,7 @@ use SugarCraft\Dashboard\Components\Toast\Level;
 use SugarCraft\Dashboard\Components\Toast\Notification;
 use SugarCraft\Dashboard\Components\Toast\NotificationQueue;
 use SugarCraft\Dashboard\Components\Toast\Toast;
+use SugarCraft\Charts\Plot\Foundation\Theme;
 use SugarCraft\Toast\ToastType;
 
 /**
@@ -145,5 +146,105 @@ final class ToastAdapterTest extends TestCase
         $this->assertSame('m', $n->message);
         $this->assertSame($expected, $n->level);
         $this->assertNull($n->title);
+    }
+
+    // ═══════════════════════════════════════════════════════════════
+    // Theme seam on the DTO bridge (finding 136)
+    // ═══════════════════════════════════════════════════════════════
+
+    public function testFromNotificationTakesTheThemeSeam(): void
+    {
+        $theme = Theme::dark();
+
+        $themed = Toast::fromNotification(new Notification('payload', Level::Warning), $theme)->render();
+
+        // Theme::dark(): warning #E0AF68 borders a warning, background
+        // #1A1B26 fills the box; the built-in amber #F59E0B and brown #451A03
+        // are gone rather than layered under.
+        $this->assertStringContainsString('38;2;224;175;104', $themed);
+        $this->assertStringContainsString('48;2;26;27;38', $themed);
+        $this->assertStringNotContainsString('38;2;245;158;11', $themed);
+        $this->assertStringNotContainsString('48;2;69;26;3', $themed);
+        $this->assertStringContainsString('payload', $themed);
+        $this->assertStringContainsString('⚠', $themed, 'the severity icon still comes from the engine');
+    }
+
+    public function testFromNotificationWithoutAThemeIsUnchanged(): void
+    {
+        $this->assertSame(
+            Toast::fromNotification(new Notification('payload', Level::Error))->render(),
+            Toast::fromNotification(new Notification('payload', Level::Error), null)->render(),
+        );
+    }
+
+    public function testFromQueueForwardsTheThemeToTheHeadToast(): void
+    {
+        $theme = Theme::dark();
+        $note = Notification::success('done');
+        $queue = NotificationQueue::new()->push($note);
+
+        $this->assertSame(
+            Toast::fromNotification($note, $theme)->render(),
+            Toast::fromQueue($queue, $theme)?->render(),
+            'the queue bridge is a pass-through, not a second palette',
+        );
+        $this->assertNull(Toast::fromQueue(NotificationQueue::new(), $theme), 'the empty edge still answers null');
+    }
+
+    /**
+     * The palette table is the ONE source of the built-in triples: each row
+     * must be exactly what the matching preset and the DTO bridge render, so
+     * the duplication finding 136 named (the same four triples spelled twice)
+     * cannot come back unnoticed.
+     */
+    public function testBuiltInPaletteTableIsWhatEveryPresetAndBridgeRenders(): void
+    {
+        $palette = (new \ReflectionClass(Toast::class))->getConstant('PALETTE');
+        $this->assertIsArray($palette);
+        $this->assertSame(
+            ['info', 'warning', 'error', 'success'],
+            array_map(static fn (Level $l): string => $l->value, Level::cases()),
+            'the enum spelling the palette table is keyed by',
+        );
+        $this->assertCount(4, $palette, 'a palette row with no severity behind it');
+
+        $presetFor = [
+            'info' => static fn (): Toast => Toast::info('payload'),
+            'warning' => static fn (): Toast => Toast::warning('payload'),
+            'error' => static fn (): Toast => Toast::error('payload'),
+            'success' => static fn (): Toast => Toast::success('payload'),
+        ];
+
+        foreach (Level::cases() as $level) {
+            $this->assertArrayHasKey($level->value, $palette, "every severity needs its own palette row: {$level->value}");
+            [$background, $foreground, $border] = $palette[$level->value];
+
+            $expected = [
+                '48;2;' . self::rgb($background),
+                '38;2;' . self::rgb($foreground),
+                '38;2;' . self::rgb($border),
+            ];
+
+            $fromPreset = $presetFor[$level->value]()->render();
+            $fromBridge = Toast::fromNotification(new Notification('payload', $level))->render();
+
+            foreach ($expected as $sgr) {
+                $this->assertStringContainsString($sgr, $fromPreset, "preset {$level->value} must render its palette row");
+                $this->assertStringContainsString($sgr, $fromBridge, "bridge {$level->value} must render its palette row");
+            }
+        }
+    }
+
+    /**
+     * `#rrggbb` to the packed 24-bit SGR triplet the renderer emits.
+     */
+    private static function rgb(string $hex): string
+    {
+        return sprintf(
+            '%d;%d;%d',
+            (int) hexdec(substr($hex, 1, 2)),
+            (int) hexdec(substr($hex, 3, 2)),
+            (int) hexdec(substr($hex, 5, 2)),
+        );
     }
 }

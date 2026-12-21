@@ -3474,7 +3474,7 @@ vendor/bin/phpunit</code></pre>
 <tbody>
 <tr><td><code>__construct(int $maxItems = 20, int $maxHistory = 50)</code></td><td></td></tr>
 <tr><td><code>static new(): self</code></td><td></td></tr>
-<tr><td><code>push(Notification $notification): self</code></td><td>Push a notification onto the items ring.</td></tr>
+<tr><td><code>push(Notification $notification): self</code></td><td>Push a notification onto the items ring and return the new queue.</td></tr>
 <tr><td><code>dismiss(): self</code></td><td>Dismiss the head of the items ring, moving it to history.</td></tr>
 <tr><td><code>current(): ?Notification</code></td><td>Return the head of the items ring, or null if empty.</td></tr>
 <tr><td><code>recent(int $n): array</code></td><td>Return the last $n notifications from history, newest-first.</td></tr>
@@ -3494,14 +3494,14 @@ vendor/bin/phpunit</code></pre>
 <thead><tr><th>Method</th><th>Summary</th></tr></thead>
 <tbody>
 <tr><td><code>__construct(private readonly string $message, private readonly ?string $title = null, private readonly ?Color $backgroundColor = null, private readonly ?Color $foregroundColor = null, private readonly ?Color $borderColor = null, private readonly string $icon = &#039;&#039;, private readonly int $maxWidth = 60, private readonly ToastType $type = ToastType::Info)</code></td><td></td></tr>
-<tr><td><code>static fromNotification(Notification $notification): self</code></td><td>Bridge a Notification DTO into a styled Toast.</td></tr>
-<tr><td><code>static fromQueue(NotificationQueue $queue): ?self</code></td><td>Bridge a NotificationQueue, rendering its current head as a toast.</td></tr>
+<tr><td><code>static fromNotification(Notification $notification, ?Theme $theme = null): self</code></td><td>Bridge a Notification DTO into a styled Toast.</td></tr>
+<tr><td><code>static fromQueue(NotificationQueue $queue, ?Theme $theme = null): ?self</code></td><td>Bridge a NotificationQueue, rendering its current head as a toast.</td></tr>
 <tr><td><code>static typeForLevel(Level $level): ToastType</code></td><td>Map a sugar-dashboard Level onto the sugar-toast ToastType.</td></tr>
-<tr><td><code>static new(string $message): self</code></td><td>Create a new toast with default styling.</td></tr>
-<tr><td><code>static info(string $message): self</code></td><td>Create an info-style toast.</td></tr>
-<tr><td><code>static success(string $message): self</code></td><td>Create a success-style toast.</td></tr>
-<tr><td><code>static warning(string $message): self</code></td><td>Create a warning-style toast.</td></tr>
-<tr><td><code>static error(string $message): self</code></td><td>Create an error-style toast.</td></tr>
+<tr><td><code>static new(string $message, ?Theme $theme = null): self</code></td><td>Create a new toast with default styling.</td></tr>
+<tr><td><code>static info(string $message, ?Theme $theme = null): self</code></td><td>Create an info-style toast.</td></tr>
+<tr><td><code>static success(string $message, ?Theme $theme = null): self</code></td><td>Create a success-style toast.</td></tr>
+<tr><td><code>static warning(string $message, ?Theme $theme = null): self</code></td><td>Create a warning-style toast.</td></tr>
+<tr><td><code>static error(string $message, ?Theme $theme = null): self</code></td><td>Create an error-style toast.</td></tr>
 <tr><td><code>setSize(int $width, int $height): \SugarCraft\Charts\Plot\Foundation\Sizer</code></td><td>Set the allocated dimensions for this toast.</td></tr>
 <tr><td><code>render(): string</code></td><td>Render the toast as a string via the sugar-toast engine.</td></tr>
 <tr><td><code>innerSize(): array</code></td><td>Calculate the natural dimensions of this toast.</td></tr>
@@ -3510,6 +3510,7 @@ vendor/bin/phpunit</code></pre>
 <tr><td><code>withBackgroundColor(?Color $color): self</code></td><td>Set the background color.</td></tr>
 <tr><td><code>withForegroundColor(?Color $color): self</code></td><td>Set the foreground (text) color.</td></tr>
 <tr><td><code>withBorderColor(?Color $color): self</code></td><td>Set the border color.</td></tr>
+<tr><td><code>withTheme(Theme $theme): self</code></td><td>Apply a theme to this toast.</td></tr>
 <tr><td><code>withIcon(string $icon): self</code></td><td>Set the icon.</td></tr>
 <tr><td><code>withMaxWidth(int $maxWidth): self</code></td><td>Set the maximum width.</td></tr>
 </tbody>

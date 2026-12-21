@@ -18,6 +18,35 @@ namespace SugarCraft\Dashboard\Components\Toast;
  * `count(history) <= maxHistory`) holds for every reachable instance:
  * caps are clamped to >= 1 at the constructor boundary and the
  * `with*()` setters trim the rings into any newly lowered cap.
+ *
+ * ## Totality, rebinding, identity (finding 137)
+ *
+ * **Total.** Every operation is defined for every input on every
+ * reachable instance: none throws, none partially applies, and the empty
+ * edges (`current()`, `recent()`, `history()`, `dismiss()` against a queue
+ * holding nothing) answer with a well-formed queue or an empty list rather
+ * than failing. Caps are the one input a caller can get wrong, and they are
+ * clamped to >= 1 instead of rejected.
+ *
+ * **Rebind the result.** The queue is immutable: `push()`, `dismiss()`,
+ * `withMaxItems()` and `withMaxHistory()` return a NEW instance and leave
+ * the receiver untouched. There is deliberately no in-place route, so the
+ * result must be bound — `$q = $q->push($n)`. Written bare, `$q->push($n)`
+ * is a no-op: the notification lands nowhere and nothing says so. That is
+ * the ONLY way a notification is ever lost here, and it is why the returned
+ * queue, never the receiver, is the queue.
+ *
+ * **Identity means nothing.** Every one of those operations hands back a
+ * fresh instance, including the no-op edge (`dismiss()` on an empty ring),
+ * so return-value identity carries no information about content and must
+ * not be used as such a test. Compare rings (`all()`, `history()`) or
+ * counts; never `===`.
+ *
+ * Nothing else is dropped silently: a push at capacity MOVES the oldest
+ * active item into history rather than discarding it, and the one lossy
+ * edge is history overflow, where the oldest history entry falls off the
+ * end — the sole notification that can vanish from both rings, and pinned
+ * as such by `testHistoryOverflowDropsOnlyTheOldestHistoryEntry`.
  */
 final class NotificationQueue
 {
@@ -55,10 +84,16 @@ final class NotificationQueue
     }
 
     /**
-     * Push a notification onto the items ring.
+     * Push a notification onto the items ring and return the new queue.
      *
-     * If items is at capacity, the oldest item is evicted to history
-     * as the new one joins.
+     * The receiver is never mutated: bind the result (`$q = $q->push($n)`)
+     * or the notification is discarded with no error to say so — the
+     * rebinding contract in the class docblock, pinned by
+     * `testPushWithoutRebindingDiscardsTheNotification`.
+     *
+     * At capacity the oldest active item is not dropped but MOVED into
+     * history as the new one joins, so an item only ever leaves `all()` by
+     * becoming part of `history()`.
      */
     public function push(Notification $notification): self
     {
@@ -72,16 +107,21 @@ final class NotificationQueue
     /**
      * Dismiss the head of the items ring, moving it to history.
      *
-     * Returns a new instance. If items is empty, returns same instance.
+     * Returns a new instance — always a fresh one, including against an
+     * empty ring, where the result is a queue equal to this one but not the
+     * same object. That uniformity is the identity contract: a caller cannot
+     * read content off instance identity, so `dismiss()` must not start a
+     * habit of relying on it.
      */
     public function dismiss(): self
     {
+        $clone = $this->mutate();
+
         $dismissed = $this->current();
         if ($dismissed === null) {
-            return $this;
+            return $clone;
         }
 
-        $clone = $this->mutate();
         array_shift($clone->items);
         $clone->history[] = $dismissed;
         $clone->trimHistoryToCap();
@@ -99,6 +139,10 @@ final class NotificationQueue
 
     /**
      * Return the last $n notifications from history, newest-first.
+     *
+     * Total in $n: anything at or below zero, and any $n larger than the
+     * ring, answer with the entries that exist rather than over- or
+     * under-reporting.
      *
      * @return list<Notification>
      */
@@ -219,6 +263,11 @@ final class NotificationQueue
 
     /**
      * Drop oldest history entries until the history cap holds.
+     *
+     * The only lossy route in the class; see the class docblock. Every
+     * entry it removes is the oldest one in the ring, so a caller that
+     * saturates history loses the stalest notifications first, never the
+     * newest.
      */
     private function trimHistoryToCap(): void
     {

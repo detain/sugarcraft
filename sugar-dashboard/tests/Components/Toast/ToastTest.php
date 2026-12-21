@@ -8,6 +8,7 @@ use SugarCraft\Dashboard\Components\Toast\Toast;
 use SugarCraft\Dashboard\Foundation\Item;
 use SugarCraft\Dashboard\Foundation\Sizer;
 use SugarCraft\Core\Util\Color;
+use SugarCraft\Charts\Plot\Foundation\Theme;
 use SugarCraft\Core\Util\Ansi;
 use PHPUnit\Framework\TestCase;
 
@@ -449,5 +450,151 @@ final class ToastTest extends TestCase
 
         // Should handle multi-line input gracefully
         $this->assertNotSame('', $rendered);
+    }
+
+    // ═══════════════════════════════════════════════════════════════
+    // Theme seam (finding 136): the presets are overridable, not frozen hex
+    // ═══════════════════════════════════════════════════════════════
+
+    /**
+     * @return iterable<string, array{0: callable(?Theme): Toast, 1: string, 2: string, 3: string}>
+     */
+    public static function provideThemedPresets(): iterable
+    {
+        // [factory, built-in box-fill SGR, built-in border SGR, Theme::dark() border SGR]
+        yield 'new'     => [static fn (?Theme $t): Toast => Toast::new('note', $t),     '48;2;31;41;55', '38;2;55;65;81',   '38;2;122;162;247'];
+        yield 'info'    => [static fn (?Theme $t): Toast => Toast::info('note', $t),    '48;2;30;58;95', '38;2;59;130;246', '38;2;122;162;247'];
+        yield 'success' => [static fn (?Theme $t): Toast => Toast::success('note', $t), '48;2;5;46;22',  '38;2;34;197;94',  '38;2;158;206;106'];
+        yield 'warning' => [static fn (?Theme $t): Toast => Toast::warning('note', $t), '48;2;69;26;3',  '38;2;245;158;11', '38;2;224;175;104'];
+        yield 'error'   => [static fn (?Theme $t): Toast => Toast::error('note', $t),   '48;2;69;10;10', '38;2;239;68;68',  '38;2;247;118;142'];
+    }
+
+    /**
+     * Every preset answers to a theme, and the severity keeps its own edge
+     * colour: the theme's warning slot themes a warning, not one flat accent.
+     *
+     * @dataProvider provideThemedPresets
+     *
+     * @param callable(?Theme): Toast $make
+     */
+    public function testEveryPresetIsThemeOverridable(
+        callable $make,
+        string $builtInFill,
+        string $builtInBorder,
+        string $themedBorder,
+    ): void {
+        $theme = Theme::dark();
+
+        $plain = $make(null)->render();
+        $this->assertStringContainsString($builtInFill, $plain, 'an un-themed preset keeps its built-in palette');
+        $this->assertStringContainsString($builtInBorder, $plain);
+
+        $themed = $make($theme)->render();
+        // Theme::dark(): background #1A1B26, foreground #C0CAF5.
+        $this->assertStringContainsString('48;2;26;27;38', $themed, 'theme background is the box fill');
+        $this->assertStringContainsString('38;2;192;202;245', $themed, 'theme foreground is the text colour');
+        $this->assertStringContainsString($themedBorder, $themed, 'border follows the theme slot for the severity');
+        $this->assertStringNotContainsString($builtInFill, $themed, 'the built-in fill is gone, not layered under the theme');
+        $this->assertStringNotContainsString($builtInBorder, $themed);
+        $this->assertStringContainsString('note', $themed, 'theming changes colours, never content');
+    }
+
+    /**
+     * The two seam routes are one seam: passing the theme to the factory and
+     * applying it afterwards must not be two code paths that can drift.
+     */
+    public function testThemeArgumentAndWithThemeAgreeByteForByte(): void
+    {
+        $theme = Theme::dracula();
+
+        $pairs = [
+            'new'     => [Toast::new('body', $theme), Toast::new('body')->withTheme($theme)],
+            'info'    => [Toast::info('body', $theme), Toast::info('body')->withTheme($theme)],
+            'success' => [Toast::success('body', $theme), Toast::success('body')->withTheme($theme)],
+            'warning' => [Toast::warning('body', $theme), Toast::warning('body')->withTheme($theme)],
+            'error'   => [Toast::error('body', $theme), Toast::error('body')->withTheme($theme)],
+        ];
+
+        foreach ($pairs as $preset => [$viaArgument, $viaWither]) {
+            $this->assertSame(
+                $viaWither->setSize(40, 0)->render(),
+                $viaArgument->setSize(40, 0)->render(),
+                "preset {$preset}: the factory argument and withTheme() are the same seam",
+            );
+        }
+    }
+
+    public function testWithThemeCarriesContentAndOnlyRestylesColours(): void
+    {
+        $toast = Toast::error('body text')
+            ->withTitle('Head')
+            ->withIcon('★')
+            ->withMaxWidth(30);
+
+        $themed = $toast->withTheme(Theme::dark())->setSize(30, 0);
+        $plain = $toast->setSize(30, 0);
+
+        $this->assertNotSame($toast, $themed);
+        $this->assertSame(
+            $plain->innerSize(),
+            $themed->innerSize(),
+            'theming is a colour change, not a layout change',
+        );
+
+        $rendered = $themed->render();
+        $this->assertStringContainsString('Head', $rendered);
+        $this->assertStringContainsString('body text', $rendered);
+        $this->assertStringContainsString('★', $rendered);
+        $this->assertStringContainsString('✖', $rendered, 'the engine severity icon is untouched by the theme');
+        // Theme::dark(): error #F7768E is the border of an error toast.
+        $this->assertStringContainsString('38;2;247;118;142', $rendered);
+        $this->assertStringNotContainsString('38;2;239;68;68', $rendered, 'the built-in error red is replaced');
+    }
+
+    public function testWithThemeIsIdempotentAndLeavesTheReceiverAlone(): void
+    {
+        $theme = Theme::oneDark();
+        $toast = Toast::info('stable');
+        $once = $toast->withTheme($theme);
+
+        $this->assertSame($once->render(), $once->withTheme($theme)->render());
+        $this->assertStringContainsString('38;2;59;130;246', $toast->render(), 'the un-themed receiver is unchanged');
+    }
+
+    // ═══════════════════════════════════════════════════════════════
+    // Icon constructor slot (finding 251): honoured, therefore not vestigial
+    // ═══════════════════════════════════════════════════════════════
+
+    /**
+     * The `icon` constructor slot is the storage behind withIcon(), and it
+     * reaches the wire: the engine paints its OWN severity icon from the type,
+     * so this is a second, caller-owned glyph. Pinned against the constructor
+     * directly, because "vestigial" is only true if the slot never lands in
+     * the render.
+     */
+    public function testIconConstructorSlotIsHonouredByTheRenderer(): void
+    {
+        $withIcon = new Toast(message: 'Body text', icon: '◆');
+        $withoutIcon = new Toast(message: 'Body text');
+
+        $this->assertStringContainsString('◆', $withIcon->render());
+        $this->assertStringNotContainsString('◆', $withoutIcon->render(), 'the glyph is the caller\'s, never a built-in');
+        $this->assertStringContainsString('ℹ', $withIcon->render(), 'the engine severity icon still draws alongside it');
+    }
+
+    public function testIconSurvivesEveryOtherWither(): void
+    {
+        $toast = Toast::new('Body')->withIcon('◆');
+
+        $carried = $toast
+            ->withTitle('Head')
+            ->withMessage('Other body')
+            ->withMaxWidth(42)
+            ->withBackgroundColor(Color::ansi(4))
+            ->withForegroundColor(Color::ansi(7))
+            ->withBorderColor(Color::ansi(6))
+            ->withTheme(Theme::dark());
+
+        $this->assertStringContainsString('◆', $carried->render(), 'no wither may drop the caller\'s icon');
     }
 }
