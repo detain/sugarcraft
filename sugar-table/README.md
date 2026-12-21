@@ -133,7 +133,7 @@ filters, selects or scrolls the rows.
 ```php
 Column::new($key, $title, $width)        // key, display title, fixed width
     ->withFlexibleWidth($share)          // weight when ColumnWidth::Flex splits leftover
-    ->withFlexWidth($share)              // same, under the upstream Go port name
+    ->withFlexWidth($share)              // same, named after upstream NewFlexColumn's flexFactor, so Go ports read 1:1
     ->withMaxWidth($max)                 // hard width ceiling, applied after flex distribution (content truncates with '…'; 0 = none)
     ->withStyle('1;34')                  // ANSI SGR style
     ->withFilterable()                   // opt into search/Filter scanning (see Global Search)
@@ -1403,8 +1403,11 @@ is presentation only: the TEA toggle checks the cursor row with or without
 
 ## Divergences from Upstream
 
-Everything Evertras/bubble-table offers in the areas below is ported except
-this list of deliberate gaps:
+Everything Evertras/bubble-table offers is ported except this list of
+deliberate gaps. The list is no longer scoped to particular areas
+(2026-12-21, sugar-table-STEP-26 / sugar-table-026): an absent upstream
+axis gets a dated row here, and the rows added then were verified
+against upstream `main` on that date.
 
 - **Sorting**: no `SortTypeAuto` time/date handling — dates sort as text or
   through a column `withSortFunc()` hook.
@@ -1419,6 +1422,24 @@ this list of deliberate gaps:
   `WithMinimumHeight` paging is not ported.
 - **Overflow**: `withMaxTotalWidth()` windows by declared widths, not by the
   solved (Flex/Percent/Content) widths.
+- **Key-map configurability** (dated 2026-12-21, verified against upstream
+  `main`): upstream routes keys inside `Update()` through a
+  host-configurable `KeyMap` (`WithKeyMap`/`DefaultKeyMap`); this port's
+  TEA routing (`TableKeyMap`) is a fixed vocabulary. A host that wants
+  private bindings dispatches the intent messages itself
+  (`ScrollByMsg`, `ClickRowMsg`, `ToggleCheckMsg`, …) from its own key
+  handling.
+- **Focus gating** (dated 2026-12-21, verified against upstream `main`):
+  upstream gates key handling on `Focused(true)` — its `update.go`
+  early-returns while unfocused; this port has no focus affordance,
+  `update()` consumes every mapped key unconditionally. Focus is the
+  host's to gate from the outside: the `null` pass-through for unmapped
+  keys is the seam.
+- **Table title** (dated 2026-12-21, verified against upstream `main`):
+  not a gap — a table-level title surface was checked for and found
+  ABSENT upstream (`options.go`/`model.go`/`keys.go`/`update.go` carry no
+  title field; per-column titles are ported). Recorded so the axis is
+  accounted for rather than silently skipped.
 
 ## Full API at a Glance
 
@@ -1507,7 +1528,7 @@ documented: this table is the completeness floor.
 | `scrollRight(): self` | Pan one scrollable column right; stops once the last column is the window's first (never scrolls past the data) and, with withMaxTotalWidth(), once nothing overflows on the right any more. |
 | `withRowSeparator(bool $v = true): self` | Draw a horizontal rule between data rows (OG-5 / ST-71), the same rule the header uses, never after the last row. |
 | `withStaticFooter(string $text): self` | Fixed footer text (OG-5 / ST-69) replacing the Page/Rows label. |
-| `const KEY_ARROW_UP = 'arrowUp'` | Key constants for scrollYForKey() and handleKey() — a sugar-table extension: upstream ships no key vocabulary (no input routing). |
+| `const KEY_ARROW_UP = 'arrowUp'` | Key constants for scrollYForKey() and handleKey() — a sugar-table extension: upstream routes keys inside its Update() through a configurable, focus-gated KeyMap, so it ships no standalone key-name roster for host-driven scroll helpers. |
 | `const KEY_ARROW_DOWN = 'arrowDown'` | — |
 | `const KEY_PAGE_UP = 'pageUp'` | — |
 | `const KEY_PAGE_DOWN = 'pageDown'` | — |

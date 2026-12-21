@@ -209,3 +209,18 @@ Auto-managed by [caliber](https://github.com/caliber-ai-org/ai-setup) — do not
 - **Default flips disclosed:** selected-row band is one reverse run across in-row rules (ST-59, table-basic/table-zebra goldens), zebra stripe suppressed under the cursor (ST-19), missing indicator default `'--'` (ST-60), over-subscribed Percent sets normalised to 100 (ST-61; `withStrictPercent()` throws instead). Re-baseline goldens by deleting the file and rerunning with `UPDATE_GOLDENS=1`.
 - **Checked rows** are a Row-identity set (like expansion), pruned by `withRows()`; the checkbox gutter is outside a `withWidth()` pin. `checked()` is the bare accessor (an `isChecked` would trip `BareAccessorEraTest`'s get/has/is roster).
 - **Key names** are case-folded in `scrollYForKey()`; `handleKey()` is the delegating alias of `handleScrollKey()` and carries no `@deprecated` tag (BareAccessorEraTest fails on any in src). sugar-input is a real `require` (it only needs sugar-core, so no cycle).
+
+- **[convention:mirrors-citation-unit]** sugar-table's `Mirrors` citation
+  unit is CLASS-level (declared 2026-12-21, sugar-table-STEP-26 /
+  sugar-table-040): every ported class carries the "Design antecedent:
+  Evertras/bubble-table" + `@see` block, and a per-method
+  `Mirrors Evertras/bubble-table.<Method>` cite is required only where the
+  Go name differs from the PHP spelling it documents (e.g.
+  `NewFlexColumn`'s `flexFactor` on `Column::withFlexWidth()`,
+  `SetCursor`/`HighlightedRow` on the selection surface). A method with no
+  upstream counterpart is marked a sugar-table extension instead of given
+  a cite — inventing Go names re-imports the phantom-cite defect the ST-54
+  sweep exists to kill. The full per-method census over ~80 public methods
+  stays deferred (no upstream API inventory on disk); AGENTS.md's "the
+  upstream is cited in every docblock" reads through this unit for this
+  lib.

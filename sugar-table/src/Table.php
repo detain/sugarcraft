@@ -1259,6 +1259,12 @@ final class Table implements Model
      * without truncation" while the renderer silently drew the normal
      * per-column clipped row instead).
      *
+     * Row expansion is a sugar-table extension: upstream has no
+     * row-expansion concept at all (PARITY-grepped against bubble-table
+     * main, v1.19 and v1.17; the upstream family citation the rendering
+     * helper for this surface once carried was phantom). Expansion keys
+     * on Row object identity, stable across sorting and filtering.
+     *
      * @param list<int> $indices 0-based row indices relative to the current page
      * @throws \OutOfBoundsException If any index is invalid for the current page
      */
@@ -1324,11 +1330,9 @@ final class Table implements Model
     }
 
     /**
-     * Expand affordance for a row — a sugar-table extension: upstream has
-     * no row-expansion concept at all (PARITY-grepped against bubble-table
-     * main, v1.19 and v1.17; the upstream family citation this docblock
-     * once carried was phantom). Identity check of a row object against
-     * the expanded set.
+     * Expand affordance for a row — identity check of a row object
+     * against the expanded set. The sugar-table-extension / PARITY note
+     * lives on the public surface, withExpandedRows() (sugar-table-060).
      *
      * @param Row $row The row object to check (identity-based, not index-based)
      * @return bool True if the row is currently expanded
@@ -1639,7 +1643,9 @@ final class Table implements Model
 
     /**
      * Key constants for scrollYForKey() and handleKey() — a sugar-table
-     * extension: upstream ships no key vocabulary (no input routing).
+     * extension: upstream routes keys inside its Update() through a
+     * configurable, focus-gated KeyMap, so it ships no standalone
+     * key-name roster for host-driven scroll helpers.
      *
 
      * Use these constants when calling the keyboard navigation helpers to ensure
@@ -1661,7 +1667,9 @@ final class Table implements Model
     /**
      * Return the new scrollY value for a given keyboard key.
      *
-     * sugar-table extension — upstream routes no terminal input.
+     * sugar-table extension — upstream routes keys inside its Update()
+     * through a configurable, focus-gated KeyMap; it exposes no
+     * standalone scroll door for hosts.
      *
      * Useful for integrating with an input library — call this on each keypress
      * and then apply the result via withScrollY():
@@ -1703,9 +1711,10 @@ final class Table implements Model
     /**
      * Return a new Table with scrollY adjusted for the given keyboard key.
      *
-     * sugar-table extension — upstream routes no terminal input; this and
-     * scrollYForKey() are the port's host-integration helpers (see the
-     * class docblock).
+     * sugar-table extension — upstream routes keys inside its Update()
+     * (configurable, focus-gated KeyMap) and exposes no host-facing
+     * scroll door; this and scrollYForKey() are the port's
+     * host-integration helpers (see the class docblock).
      *
      * Convenience wrapper around scrollYForKey() + withScrollY() for easy
      * keyboard navigation integration:
