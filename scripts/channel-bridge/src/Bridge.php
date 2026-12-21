@@ -383,11 +383,35 @@ final class Bridge
             }, fn (\Throwable $e) => $this->log->warn('follow_failed', ['session' => $sessionId, 'error' => $e->getMessage()]));
     }
 
+    /**
+     * One answer → the platform's messages, in the order the model wrote them.
+     *
+     * CHAINED, NOT FIRED. Each chunk used to be handed to the adapter on the
+     * same tick, so a two-part answer put two round-trips in flight at once
+     * and the channel rendered whichever one the platform accepted first —
+     * parts arriving 2 then 1 is a broken reply even when every piece landed.
+     * Link N+1 onto the settle of link N and the platform sees the sequence.
+     *
+     * The fail-soft arm stays INSIDE each link: a chunk the platform refuses
+     * warns and the next one still goes out. `$send` is wired to BOTH arms of
+     * `then()` because the inner warn cannot swallow a throw from `$send`
+     * itself (a channel that throws on the way in, an unwritable log file);
+     * ignoring that link would strand every chunk behind it, which is the one
+     * regression chaining could otherwise introduce.
+     */
     private function deliver(ChannelInterface $channel, array $ref, string $text): void
     {
+        $next = \React\Promise\resolve(null);
         foreach (OutboundChunker::split($this->safety->outbound($text), $channel->textChunkLimit(), $channel->maxLinesPerMessage()) as $chunk) {
-            $channel->deliver($ref, $chunk)->then(null, fn (\Throwable $e) => $this->log->warn('deliver_failed', ['error' => $e->getMessage()]));
+            $send = function () use ($channel, $ref, $chunk): PromiseInterface {
+                return $channel->deliver($ref, $chunk)
+                    ->then(null, fn (\Throwable $e) => $this->log->warn('deliver_failed', ['error' => $e->getMessage()]));
+            };
+            $next = $next->then($send, $send);
         }
+        // The chain's tail is a promise like any other, and fire-and-forget
+        // left no rejection unhandled: keep a handler on it too.
+        $next->then(null, fn (\Throwable $e) => $this->log->warn('deliver_failed', ['error' => $e->getMessage()]));
     }
 
     private function failWith(ChannelInterface $channel, array $ref, string $message): void

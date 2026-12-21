@@ -13,7 +13,10 @@ declare(strict_types=1);
  * it; before this file the ONLY witnesses for the bundle's shipped code were
  * the two targeted arms (ChannelBridgeJwtFetchBoundTest,
  * ChannelBridgeTeamsIngressHardeningTest) and the selfcheck script itself,
- * which CI does not run. The pure cells here are the trust floor (§6.4
+ * which CI does not run. The chunk-chain arms below are the one leg of this
+ * home that needs the promise library the bundle is written against, so they
+ * take the same designed skip the subprocess legs take wherever no vendor is
+ * installed. The pure cells here are the trust floor (§6.4
  * fence, §2.3 redaction), the platform budget law (§7.7 chunking) and the
  * session-binding grammar + bot-loop refusal (§9.1, §7.3) — the three the
  * later bridge steps extend, so this file is the witness HOME: later bridge
@@ -35,7 +38,9 @@ declare(strict_types=1);
  * redaction tables go red; drop the chunker's line or char ceiling check and
  * the budget tables go red; flip a dmScope rung or the bot-loop law and the
  * Keys tables go red; neuter a selfcheck fixture and the subprocess leg
- * goes red on the named FAIL line.
+ * goes red on the named FAIL line; put Bridge::deliver() back to its
+ * fire-and-forget loop (every chunk dispatched on the same tick) and the
+ * chunk-chain order arms go red.
  *
  * ONE DOCUMENTED DEVIATION FROM THE SEAT. The seat text says the planted-bad
  * leg must "assert exit 2". The bundle has no exit 2 anywhere: selfcheck.php
@@ -46,10 +51,15 @@ declare(strict_types=1);
 
 namespace SugarCraft\Tools\Tests;
 
+use ChannelBridge\Bridge;
+use ChannelBridge\ChannelInterface;
 use ChannelBridge\Keys;
+use ChannelBridge\Log;
 use ChannelBridge\OutboundChunker;
 use ChannelBridge\TextSafety;
 use PHPUnit\Framework\TestCase;
+use React\Promise\Deferred;
+use React\Promise\PromiseInterface;
 use SugarCraft\Code\Context\PromptFence;
 
 require_once __DIR__ . '/_bootstrap.php';
@@ -58,12 +68,18 @@ require_once __DIR__ . '/../../candy-code/src/Context/PromptFence.php';
 require_once __DIR__ . '/../../scripts/channel-bridge/src/TextSafety.php';
 require_once __DIR__ . '/../../scripts/channel-bridge/src/OutboundChunker.php';
 require_once __DIR__ . '/../../scripts/channel-bridge/src/Keys.php';
+require_once __DIR__ . '/../../scripts/channel-bridge/src/ChannelInterface.php';
+require_once __DIR__ . '/../../scripts/channel-bridge/src/Log.php';
+require_once __DIR__ . '/../../scripts/channel-bridge/src/Bridge.php';
 
 final class ChannelBridgeWitnessTest extends TestCase
 {
     use TmpTree;
 
     private const REPO_ROOT = __DIR__ . '/../../';
+
+    /** The Bridge the chunk-chain arms drive; assigned by {@see self::witnessBridge()}. */
+    private Bridge $bridge;
 
     protected function setUp(): void
     {
@@ -363,6 +379,154 @@ final class ChannelBridgeWitnessTest extends TestCase
         }
     }
 
+    // ── Bridge::deliver(): the chunk chain (tooling-010, tooling-005) ────
+
+    public function testTheNextChunkIsNotIssuedUntilThePreviousOneSettles(): void
+    {
+        $channel = $this->witnessBridge(1);
+
+        $this->deliverThroughBridge($channel, "first\nsecond");
+
+        self::assertSame(
+            ['first'],
+            $channel->sent,
+            'chunk 2 must wait for chunk 1 to settle: two round-trips in flight at once is the race that lets a two-part answer reach the platform 2 then 1',
+        );
+
+        $channel->accept(0);
+
+        self::assertSame(['first', 'second'], $channel->sent, 'arrival order must be the order the chunker produced');
+    }
+
+    public function testThreeChunksReachThePlatformOneSettledLinkAtATime(): void
+    {
+        $channel = $this->witnessBridge(1);
+
+        $this->deliverThroughBridge($channel, "a\nb\nc");
+
+        foreach ([0, 1, 2] as $i) {
+            self::assertCount($i + 1, $channel->sent, "chunk {$i} must be the only one in flight after {$i} settle(s)");
+            $channel->accept($i);
+        }
+
+        self::assertSame(['a', 'b', 'c'], $channel->sent);
+    }
+
+    public function testARefusedChunkWarnsAndNeverStrandsTheChunkBehindIt(): void
+    {
+        $channel = $this->witnessBridge(1);
+
+        $this->deliverThroughBridge($channel, "first\nsecond");
+        $channel->refuse(0, 'the platform refused the first part');
+
+        self::assertSame(
+            ['first', 'second'],
+            $channel->sent,
+            'the fail-soft law is per chunk: a dropped part warns, it does not cancel the rest of the answer',
+        );
+        self::assertSame(
+            ['the platform refused the first part'],
+            $this->warnedEvents('deliver_failed'),
+            'warn-and-continue must still be a warn, not a silence',
+        );
+    }
+
+    public function testASingleChunkReplyIsStillIssuedOnTheSpot(): void
+    {
+        $channel = $this->witnessBridge(17);
+
+        $this->deliverThroughBridge($channel, 'one part, no chain to wait on');
+
+        self::assertSame(['one part, no chain to wait on'], $channel->sent, 'chaining must not park the first chunk behind a tick nobody is waiting for');
+    }
+
+    public function testAnEmptyReplyIssuesNoChunkAndWritesNoLogLine(): void
+    {
+        $channel = $this->witnessBridge(17);
+
+        $this->deliverThroughBridge($channel, '   ');
+
+        self::assertSame([], $channel->sent, 'the chain head is a promise, not a message: it must never deliver anything of its own');
+        self::assertFileDoesNotExist($this->tmpDir . '/bridge.log', 'an inert reply must leave no log line behind');
+    }
+
+    /**
+     * A Bridge carrying only what `deliver()` reads, and the scripted channel
+     * it will be asked to feed.
+     */
+    private function witnessBridge(int $lineLimit): BridgeChunkWitnessChannel
+    {
+        $this->requireReactPromise();
+
+        $this->bridge = (new \ReflectionClass(Bridge::class))->newInstanceWithoutConstructor();
+        (new \ReflectionProperty(Bridge::class, 'log'))->setValue(
+            $this->bridge,
+            new Log($this->tmpDir . '/bridge.log', 'warn'),
+        );
+        (new \ReflectionProperty(Bridge::class, 'safety'))->setValue($this->bridge, new TextSafety());
+
+        return new BridgeChunkWitnessChannel(2000, $lineLimit);
+    }
+
+    /**
+     * Drive the shipped method rather than a copy of it.
+     *
+     * WHY REFLECTION. `deliver()` is the unit under change and it is private;
+     * the public doors that reach it (`inbound()`, the serve-event handler)
+     * first need a live ServeBridge, a SessionMap and an event loop, none of
+     * which the chunk ORDER depends on. The two properties the method reads
+     * are set directly on an instance built without the constructor.
+     */
+    private function deliverThroughBridge(BridgeChunkWitnessChannel $channel, string $text): void
+    {
+        (new \ReflectionMethod(Bridge::class, 'deliver'))->invoke($this->bridge, $channel, ['channelId' => 'c-1'], $text);
+    }
+
+    /**
+     * react/promise v3 settles a link synchronously, which is what lets these
+     * arms observe ORDER without driving an event loop; it is also the library
+     * the chain is built from, so no arm here can run where it is unloadable.
+     */
+    private function requireReactPromise(): void
+    {
+        if (\class_exists(Deferred::class)) {
+            return;
+        }
+        $autoload = self::REPO_ROOT . 'candy-code/vendor/autoload.php';
+        if (is_readable($autoload)) {
+            require_once $autoload;
+        }
+        if (!\class_exists(Deferred::class)) {
+            self::markTestSkipped('designed-skip: react/promise is not loadable on this box, and Bridge::deliver() chains through it (run `php scripts/refresh-deps.php --mode=linked`)');
+        }
+    }
+
+    /**
+     * The `error` field of every line the witness Bridge logged under one
+     * event name, oldest first.
+     *
+     * @return list<string>
+     */
+    private function warnedEvents(string $event): array
+    {
+        $path = $this->tmpDir . '/bridge.log';
+        if (!is_readable($path)) {
+            return [];
+        }
+        $seen = [];
+        foreach (explode("\n", rtrim((string) file_get_contents($path))) as $line) {
+            if ($line === '') {
+                continue;
+            }
+            $row = json_decode($line, true);
+            if (\is_array($row) && ($row['event'] ?? null) === $event) {
+                $seen[] = (string) ($row['error'] ?? '');
+            }
+        }
+
+        return $seen;
+    }
+
     // ── selfcheck.php: the subprocess polarity legs ──────────────────────
 
     public function testSelfcheckExitsZeroAgainstTheRealBundleFixtures(): void
@@ -481,5 +645,82 @@ final class ChannelBridgeWitnessTest extends TestCase
                 self::fail('could not copy ' . $target);
             }
         }
+    }
+}
+
+/**
+ * Scripted channel for the chunk-chain arms.
+ *
+ * WHAT MAKES THE ORDER OBSERVABLE. Every `deliver()` call is recorded and
+ * answered with a promise only the TEST settles, so "these two chunks were in
+ * flight at the same time" is a fact an arm reads off `$sent`, not something
+ * it infers from timing. Fire the chunks concurrently and the second name is
+ * already in `$sent` before the test has settled anything; chain them and it
+ * is not.
+ *
+ * ONE FILE, ONE USER: an extra type that a second test file needed would have
+ * to move out (the law `tools/check-cross-file-test-types.php` enforces for a
+ * lib's `tests/` root); this one is used by no file but its own.
+ */
+final class BridgeChunkWitnessChannel implements ChannelInterface
+{
+    /** @var list<string> the chunks, in the order deliver() was called for them */
+    public array $sent = [];
+
+    /** @var list<Deferred<string>> one per sent chunk, awaiting the test */
+    public array $open = [];
+
+    public function __construct(
+        private readonly int $chunkLimit,
+        private readonly int $lineLimit,
+    ) {
+    }
+
+    public function name(): string
+    {
+        return 'witness';
+    }
+
+    public function textChunkLimit(): int
+    {
+        return $this->chunkLimit;
+    }
+
+    public function maxLinesPerMessage(): int
+    {
+        return $this->lineLimit;
+    }
+
+    public function deliver(array $ref, string $chunk): PromiseInterface
+    {
+        $this->sent[] = $chunk;
+        $deferred = new Deferred();
+        $this->open[] = $deferred;
+
+        return $deferred->promise();
+    }
+
+    /** Hand back what a platform that ACCEPTED the chunk would have resolved with. */
+    public function accept(int $index): void
+    {
+        $this->open[$index]->resolve('msg-' . $index);
+    }
+
+    /** Throw what a platform that REFUSED the chunk would have rejected with. */
+    public function refuse(int $index, string $why): void
+    {
+        $this->open[$index]->reject(new \RuntimeException($why));
+    }
+
+    public function promptApproval(array $ref, string $sessionId, array $ask): void
+    {
+    }
+
+    public function retireApproval(string $askId, string $line): void
+    {
+    }
+
+    public function typing(array $ref): void
+    {
     }
 }
