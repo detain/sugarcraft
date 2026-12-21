@@ -14,13 +14,17 @@
 declare(strict_types=1);
 
 return [
-    // Day of week abbreviations (0=Sun, 1=Mon, ..., 6=Sat)
+    // Day of week abbreviations (0=Sun, 1=Mon, ..., 6=Sat). Every value is a
+    // CLDR-attested short form (sugar-datepicker-031): the 3-char abbreviated
+    // forms where CLDR ships them within the 3-col budget, and the 1-char
+    // narrow pattern for the rest — the other abbreviated forms (إثنين, ثلاثاء,
+    // ...) run 4-6 chars, and ad-hoc truncations are attested nowhere.
     'day.0' => 'أحد',
-    'day.1' => 'اثن',
-    'day.2' => 'ثلا',
-    'day.3' => 'أرب',
-    'day.4' => 'خمي',
-    'day.5' => 'جمع',
+    'day.1' => 'ن',
+    'day.2' => 'ث',
+    'day.3' => 'ر',
+    'day.4' => 'خ',
+    'day.5' => 'ج',
     'day.6' => 'سبت',
 
     // Month names (1=January, ..., 12=December)

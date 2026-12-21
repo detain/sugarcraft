@@ -352,7 +352,7 @@ final class LangCoverageTest extends TestCase
      * @var array<string, list<string>>
      */
     private const WEEKDAY_ROSTER = [
-        'ar' => ['أحد', 'اثن', 'ثلا', 'أرب', 'خمي', 'جمع', 'سبت'],
+        'ar' => ['أحد', 'ن', 'ث', 'ر', 'خ', 'ج', 'سبت'],
         'cs' => ['Ne', 'Po', 'Út', 'St', 'Čt', 'Pá', 'So'],
         'de' => ['So', 'Mo', 'Di', 'Mi', 'Do', 'Fr', 'Sa'],
         'en' => ['Su', 'Mo', 'Tu', 'We', 'Th', 'Fr', 'Sa'],
