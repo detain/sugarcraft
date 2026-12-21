@@ -361,6 +361,32 @@ final class TabsInteractiveTest extends TestCase
         $this->assertLessThanOrEqual($t->scrollEnd, 5);
     }
 
+    /**
+     * 036: reorder() is where the rebuild picks the new active index, and the
+     * old `(int) array_search` laundered an absent needle's false into `0` —
+     * silently activating the first tab against the docblock's "stays active"
+     * contract. Both public callers assert membership before reaching it, so
+     * the door is driven by reflection: an order that drops the active tab is
+     * refused out loud.
+     */
+    public function testReorderRefusesAnOrderThatDropsTheActiveTab(): void
+    {
+        $reorder = new \ReflectionMethod(Tabs::class, 'reorder');
+        $reorder->setAccessible(true);
+
+        try {
+            $reorder->invoke($this->plain(), [0, 2], 1);
+            $this->fail('an order that drops the active tab must be refused');
+        } catch (\InvalidArgumentException $e) {
+            $this->assertStringContainsString('active index 1', $e->getMessage());
+        }
+
+        // The same call with the needle present still rebuilds and follows it.
+        $moved = $reorder->invoke($this->plain()->withActive(1), [2, 0, 1], 1);
+        $this->assertSame(['Settings', 'Home', 'Inbox'], $moved->labels());
+        $this->assertSame(2, $moved->active());
+    }
+
     // ── (d) span API ─────────────────────────────────────────────────────────
 
     public function testSpansReportEachTabsCells(): void

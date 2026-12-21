@@ -1199,7 +1199,19 @@ final class Tabs implements Model
      * badges follow their tab, `$activeOld` (an old index) stays active,
      * and the scroll window follows it.
      *
+     * The needle must be present: an order that drops the active tab is a
+     * programming error, not a style choice. The old `(int) array_search`
+     * laundered the absent needle's `false` into `0` and silently activated
+     * the first tab — a wrong-selection the docblock's "stays active"
+     * contract forbade but nothing enforced (036). Both callers assert tab
+     * membership before reaching here, so this door is unreachable from the
+     * public surface; it stands guard for the next caller. The message is a
+     * literal, not a `Lang::t` key, because it names an internal invariant a
+     * host can never trigger — the same shape as the cross-widget tick
+     * `TypeError` in {@see Timer::update()}.
+     *
      * @param list<int> $order
+     * @throws \InvalidArgumentException when `$activeOld` is not a member of `$order`.
      */
     private function reorder(array $order, int $activeOld): self
     {
@@ -1211,7 +1223,14 @@ final class Tabs implements Model
                 $badges[$new] = $this->badges[$old];
             }
         }
-        $active = (int) array_search($activeOld, $order, true);
+        $active = array_search($activeOld, $order, true);
+        if ($active === false) {
+            throw new \InvalidArgumentException(sprintf(
+                'Tabs::reorder() needs the active index %d in the order [%s]; the rebuild would silently select the first tab',
+                $activeOld,
+                implode(', ', $order),
+            ));
+        }
         return $this->mutate(
             labels: $labels,
             badges: $badges,

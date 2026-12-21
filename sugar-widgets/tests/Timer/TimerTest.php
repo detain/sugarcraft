@@ -178,6 +178,60 @@ final class TimerTest extends TestCase
         Timer::new(1.0)->withInterval(0.0);
     }
 
+    /**
+     * 038: the wither must preserve every field it does not name. The pin
+     * enumerates the promoted constructor props instead of listing them, so a
+     * field added later that the carrier forgets goes red here rather than
+     * silently reverting to its default on the derived timer.
+     */
+    public function testWithIntervalCarriesEveryConstructorField(): void
+    {
+        [$src, ] = Timer::new(5.0, 1.0)->start();
+        [$src, ] = $src->update(new \SugarCraft\Widgets\Timer\TimerTick($src->id, 1));
+
+        $derived = $src->withInterval(0.25);
+
+        $this->assertSame(0.25, $derived->interval(), 'the named field is the one replaced');
+
+        $promoted = [];
+        foreach ((new \ReflectionMethod(Timer::class, '__construct'))->getParameters() as $param) {
+            if ($param->isPromoted() && $param->getName() !== 'interval') {
+                $promoted[] = $param->getName();
+            }
+        }
+        $this->assertNotEmpty($promoted);
+        foreach ($promoted as $field) {
+            $this->assertSame(
+                $src->$field,
+                $derived->$field,
+                "withInterval() must preserve \${$field} (038: route the wither through mutate())",
+            );
+        }
+        // id is not promoted but is the invariant that matters most: a copy
+        // keeps its source id, or in-flight ticks orphan (M12).
+        $this->assertSame($src->id, $derived->id);
+    }
+
+    /**
+     * 038 structural pin: `withInterval()` builds through the single
+     * construction carrier, not a hand-rolled replay of the six-field
+     * constructor (the replay is what let a field drift out of the wither).
+     */
+    public function testWithIntervalBuildsThroughTheMutateCarrier(): void
+    {
+        $src = (string) file_get_contents((new \ReflectionClass(Timer::class))->getFileName());
+        $this->assertSame(
+            1,
+            preg_match('/function withInterval\(.*?\n    \}/s', $src, $body),
+            'withInterval() must be found in the source',
+        );
+        $this->assertStringContainsString('$this->mutate([', $body[0]);
+        $this->assertStringNotContainsString('new self(', $body[0]);
+
+        $carrier = new \ReflectionMethod(Timer::class, 'mutate');
+        $this->assertTrue($carrier->isPrivate(), 'mutate() is the private carrier, not API');
+    }
+
     public function testInitReturnsNull(): void
     {
         $t = Timer::new(5.0);

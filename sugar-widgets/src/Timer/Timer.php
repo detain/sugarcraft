@@ -199,7 +199,39 @@ final class Timer implements Model
     public function withInterval(float $interval): self
     {
         self::checkInterval($interval);
-        return new self($this->remaining, $interval, $this->running, $this->timedOut, $this->id, $this->epoch);
+        return $this->mutate(['interval' => $interval]);
+    }
+
+    /**
+     * The construction carrier (038): the one place a derived Timer is built,
+     * so the wither names only what it changes instead of re-listing the
+     * six-field constructor — the shape the AGENTS `with*()` law asks for,
+     * after the precedent {@see \SugarCraft\Widgets\Key\Binding::mutate()}.
+     * Changes are keyed by field so a present key always wins even when its
+     * value is `0.0`/`false` (the legitimate timed-out and stopped states): a
+     * positional `?? $this->field` replay would carry the old value instead,
+     * the exact silent state-drop this carrier exists to prevent. `id` is
+     * never a change key — a copy keeps the source id, because re-minting it
+     * orphans every in-flight tick (the M12 routing invariant). Timer carries
+     * six positional inputs, below the seven-field floor where sugar-core's
+     * `Concerns\Mutable` splat becomes mandatory, so the carrier is
+     * class-local. Only the with*() surface routes here; the state-transition
+     * verbs (start/stop/reset/update) keep their hand-carried `new self(...)`
+     * — they are not withers, and threading them through would collide with
+     * SW-W10, which edits those same methods to add a `started` field.
+     *
+     * @param array{remaining?: float, interval?: float, running?: bool, timedOut?: bool, epoch?: int} $changes
+     */
+    private function mutate(array $changes): self
+    {
+        return new self(
+            $changes['remaining'] ?? $this->remaining,
+            $changes['interval'] ?? $this->interval,
+            $changes['running'] ?? $this->running,
+            $changes['timedOut'] ?? $this->timedOut,
+            $this->id,
+            $changes['epoch'] ?? $this->epoch,
+        );
     }
 
     private function tick(): \Closure
