@@ -166,7 +166,7 @@ cases `TrueColor`/`Ansi256`/`Ansi`/`Ascii`/`NoTTY` respectively; the numbered
 list below and the docblock are twins pinned by `LadderDriftTest` — see
 Maintenance):
 
-1. `CLICOLOR_FORCE=1` → TrueColor (overrides every env leg — and since CP-07 outranks the step-0 stream gate too)
+1. `CLICOLOR_FORCE` (set, non-empty, and not exactly `0` — the one grammar is the precedence-table row below) → TrueColor (overrides every env leg — and since CP-07 outranks the step-0 stream gate too)
 2. `FORCE_COLOR` (non-empty) → level: numeric 3+ → TrueColor (as do `true`/`yes`/`on` in any case), `2` → Ansi256, `1` → Ansi; every other spelling (`0`/`false`/`no`/`off`/…) → `Ascii` floor (colorless — color codes dropped, decoration kept)
 3. `NO_COLOR` (set and **non**-empty; `""` = unset — the NO_COLOR standard treats any present-and-not-empty value as "off" — content never matters) → the colorless `Ascii` rung — color codes dropped, decoration (`\x1b[1m`/`\x1b[4m`) kept; the explicit way to pin this same floor is in Color Degradation below
 4. `CLICOLOR=0` → `Ascii` (the colorless rung)
@@ -267,7 +267,10 @@ chain answer standing. Results are memoized per `TERM` for the process
 lifetime: a completed child (any exit code) and a recorded miss (an overrun or
 a signal kill on this sync door), so a long-lived consumer pays at most one
 child per terminal type. A failed launch is transient and mints no entry, so
-the next call may spawn again. `Probe::_reset()` drains the table in tests.
+the next call may spawn again. Recording a kill as a miss is the sync half of a
+deliberate CP-13 split — the async door memoizes only a child that ran to
+completion, and the consequence of that is stated with its own bounding
+paragraph below. `Probe::_reset()` drains the table in tests.
 
 ### Env-var precedence
 
@@ -275,7 +278,7 @@ The ladder's env legs, one table row per variable, in ladder order:
 
 | Env var | Ladder step | Effect |
 |---------|-------------|--------|
-| `CLICOLOR_FORCE=1` | 1 | force TrueColor past every other env variable, `NO_COLOR` included (since CP-07 the step-0 stream TTY gate yields to it too). Silently re-enables color over `NO_COLOR` — see the a11y caveat under this table |
+| `CLICOLOR_FORCE` | 1 | **set, non-empty, and not exactly `0`** → force TrueColor past every other env variable, `NO_COLOR` included (since CP-07 the step-0 stream TTY gate yields to it too). The grammar is owned by one rule, `Env::isForceValue()`: `false`/`yes`/`2` all force, only `0` declines, `""` = unset. Mirror the `FORCE_COLOR` row's negative-spelling list (`0`/`false`/`no`/`off` → `Ascii` floor) onto this leg and the contrast is the point: those same spellings FORCE here, so a shared CI image that exports `CLICOLOR_FORCE=false` is asking for 24-bit, not declining it. Silently re-enables color over `NO_COLOR` — see the a11y caveat under this table |
 | `FORCE_COLOR` | 2 | non-empty level override honored by **all** surfaces through the chain (like `CLICOLOR_FORCE` it outranks the step-0 gate since CP-07, colorless floor included): numeric 3+ → TrueColor (as do `true`/`yes`/`on` in any case), `2` → Ansi256, `1` → Ansi; every other spelling (`0`/`false`/`no`/`off`/…) lands on the `Ascii` floor — decoration kept, color codes dropped. Outranks `NO_COLOR` by design — see the a11y caveat under this table |
 | `NO_COLOR` | 3 | set to a **non-empty** value (`""` = unset — the NO_COLOR standard treats any present-and-not-empty value as "off" — content never matters) → the colorless `Ascii` rung / `NoColor` capability — color codes dropped, decoration (`\x1b[1m`/`\x1b[4m`) kept, the reading no-color.org itself states (color attributes only). Contrast: `NoTTY`'s full strip answers only hardware absence (the step-0 stream gate). Report surfaces still observe the `NoColor` capability for every suppression leg (`Probe::isNoColor()` names the `NO_COLOR` one) |
 | `CLICOLOR=0` | 4 | suppress color |
@@ -531,8 +534,22 @@ $profile = Probe::colorProfile(['NO_COLOR' => '1', 'TERM' => 'xterm-256color']);
 ### Trust boundary
 
 Detection's inputs are the env vars in the precedence table above — and,
-through phase 2, the terminfo database the `infocmp` child consults. The
-binary is launched from a fixed absolute-path roster, and every exec surface hands the child a minimal environment built in one place (`Probe\InfocmpBinary::childEnvironment()`: the queried `TERM` and a fixed `PATH` only). `TERMINFO`, `TERMINFO_DIRS` and `HOME` all steer `infocmp`'s lookup (a search path you can inspect with `infocmp -1 -D`), and inheriting them from a parent whose environment an attacker controls would hand that attacker the database; they are therefore never passed. The stripped child environment is the correct security default, but it also silently defeats the classic `tic`-compiled TrueColor entry living in `~/.terminfo`: the child's search will not find it, so export `COLORTERM=truecolor` instead — that rides the env ladder directly (step 7). What remains outside this library's reach is the database itself: an attacker who can write to the system terminfo directories still controls what the probe reports, so the name-position guard in `Probe\TerminfoParser` protects the *parse* from a hostile database but cannot vouch for the *source*. Treat every detection answer as a rendering hint, never as an authorization signal. A detected capability describes what the environment provides, not what this library guarantees: choosing a feature, granting trust, or selecting a transport on the basis of a `Tc`/`RGB`/`Sixel` answer opts into a promise the environment made — one this library cannot enforce.
+through phase 2, the terminfo database the `infocmp` child consults. Two byte
+bounds stand between a hostile `TERM` and those inputs, and they guard
+different paths. The **256-byte** `TERM_MAX_BYTES` clamp on
+`DetectionChain::term()` bounds the exec-argument path — that accessor is where
+`TERM` leaves the chain, and the env-anchored doors (`Probe`'s phase-2 leg,
+`AsyncProbe::colorProfile()`) pass the clamped string as the child's argv,
+export it as the child's `TERM` and key their memos on it. The clamp strips
+nothing and is not a shape check: `isSafeTermName()` is what keeps an
+option-shaped name off every exec path, and the report doors
+(`TerminalProbe`, `AsyncProbe::report()`) read `TERM` straight from the env, so
+there the shape gate is the only bound and the length clamp never applies. The
+**128-byte** `Env::sanitize` cap stated under the ladder guards the third path —
+env values interpolated into the `source` strings a report prints
+(`env:TERM=…`, `env:COLORTERM=…`, `env:TERM_PROGRAM=…`). The numbers differ
+because the paths do, and neither bound substitutes for the other: the sanitize
+cap never applies to the exec argument. The binary is launched from a fixed absolute-path roster, and every exec surface hands the child a minimal environment built in one place (`Probe\InfocmpBinary::childEnvironment()`: the queried `TERM` and a fixed `PATH` only). `TERMINFO`, `TERMINFO_DIRS` and `HOME` all steer `infocmp`'s lookup (a search path you can inspect with `infocmp -1 -D`), and inheriting them from a parent whose environment an attacker controls would hand that attacker the database; they are therefore never passed. The stripped child environment is the correct security default, but it also silently defeats the classic `tic`-compiled TrueColor entry living in `~/.terminfo`: the child's search will not find it, so export `COLORTERM=truecolor` instead — that rides the env ladder directly (step 7). What remains outside this library's reach is the database itself: an attacker who can write to the system terminfo directories still controls what the probe reports, so the name-position guard in `Probe\TerminfoParser` protects the *parse* from a hostile database but cannot vouch for the *source*. Treat every detection answer as a rendering hint, never as an authorization signal. A detected capability describes what the environment provides, not what this library guarantees: choosing a feature, granting trust, or selecting a transport on the basis of a `Tc`/`RGB`/`Sixel` answer opts into a promise the environment made — one this library cannot enforce.
 
 ## ColorProfile enum
 
@@ -625,7 +642,7 @@ SugarCraft\ColorProfile\
 ├── Palette         — instance detection over the chain + degrade/strip; adds the stream TTY gate and the describe()/comment() plain-language capability announcements
 ├── Probe           — static env-probe layer (colorProfile/isNoColor/isForceColor/reducedMotion/resetForTesting)
 ├── AsyncProbe      — ReactPHP child-process infocmp probe (bounded children, settles from the chain)
-├── Probe\TerminalProbe — phased capability report (env chain → terminfo → escape queries → fallbacks)
+├── Probe\TerminalProbe — phased capability report (env chain → terminfo → TERM_PROGRAM upgrade table → fallbacks)
 ├── Probe\Capability / Probe\ProbeReport / Probe\InfocmpBinary / Probe\TerminfoParser — capability enum, sourced report, resolved infocmp path, name-position terminfo parser
 ├── ColorMath       — sRGB→linear→XYZ (D65)→Lab conversion
 ├── DeltaE          — ΔE*₇₆ / ΔE*₉₄ / ΔE*₀₀ metrics
@@ -700,6 +717,11 @@ binary on PATH):
   `AsyncProbe::MAX_CONCURRENT_PROBES = 4` cap can never wedge, and abandoned
   probes leave neither zombies nor pipe fds behind.
 
+  The two doors memoize opposite verdicts, deliberately (CP-13): the sync door
+  records a deadline overrun or a signal kill as a memo miss, this one mints no
+  entry for either — so a wedged `infocmp` re-spawns a bounded child on every
+  async call, capped only by the 4-slot table above and never by a memo.
+
   Every async settle answers from the detection chain, with one carve-out:
   the TrueColor promotion read from a `Tc`-declaring child dump — which
   itself only runs on the Ansi and Ansi256 rungs and sees at most the capped
@@ -725,13 +747,16 @@ binary on PATH):
   `AsyncProbe` spawn ladder, slot cap and deadline with `colorProfile()`.
   Completed dumps are memoized per TERM (the cardinality ceiling is the same
   256 entries); a deadline overrun, a signal kill and a failed launch mint no
-  entry, and a signal-killed child replays as "no dump". Without a loop the
+  entry, and a signal-killed child replays as "no dump" — the async side of the
+  CP-13 divergence stated once in the bounding paragraph above. Without a loop the
   promise resolves in place through
   `TerminalProbe::run()`.
 
 ## Overriding detection
 
-- `CLICOLOR_FORCE=1` forces TrueColor past every other env variable — and
+- `CLICOLOR_FORCE` forces TrueColor past every other env variable (the grammar is
+  the `Env::isForceValue()` row of the precedence table above; `=1` is only one
+  of the spellings that force) — and
   since CP-07 past the step-0 stream TTY gate as well (upstream's
   `isatty() || forced()` parity): on a non-TTY stream the `Palette`/
   `ProfileWriter` answer keeps the forced rung. Non-forced rungs stay gated —
