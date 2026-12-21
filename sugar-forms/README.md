@@ -261,9 +261,9 @@ Form::groups(
 | Method | What it does |
 | ------ | ------------ |
 | `withTheme(Theme)` | Switch the colour palette. |
-| `withAccessible(bool)` | Render one `label: value` line for the focused field — for screen readers / dumb terminals. Echo-mode fields project their display characters via `displayValue()`; the stored secret is never read aloud. |
+| `withAccessible(bool)` | Render the focused field as one `label: value` line for screen readers / dumb terminals (a value carrying newlines folds each `LF` into ` · ` so the line stays one line). Alongside it the accessible view prints the group title/description and `Step X of Y` context, the focused field's `! error` row including settled async verdicts, async notices, a validating hint while an async round is in flight, and the `[submitted]` / `[aborted]` run-state line; the error-summary block stays out. Echo-mode fields project their display characters via `displayValue()`; the stored secret is never read aloud. |
 | `withShowHelp(bool)` | Toggles the multi-group `Step X of Y` indicator (view() consults it only alongside more-than-one group and the group's own help flag). It renders no footer: `keyBinds()` / `help()` compose host-facing binding rows that view() never draws. |
-| `withShowErrors(bool)` | False suppresses the inline `! error` row (and its `? ` help line) that every field with an active verdict prints in its `view()` — since that covers the whole selectable roster, not just the text surfaces, and the same row in the accessible view; the error summary block from `withErrorSummary()` is a separate composer and stays rendered. |
+| `withShowErrors(bool)` | False suppresses the inline `! error` row (and its `? ` help line) that every field with an active verdict prints in its `view()`, and the same row in the accessible view. Scope: the gate covers the whole selectable roster, not just the text surfaces. The error summary block from `withErrorSummary()` is a separate composer and stays rendered. |
 | `withWidth(int)`, `withHeight(int)` | Pin the rendered geometry. Width is a hard ceiling on every emitted line: it threads into the width-aware fields (Input/Text/NumberField/Select/MultiSelect/Slider/RadioPills — each keeps its own narrower budget where set), clips the form's own chrome, and clips the natural-width fields (Confirm, Note, Date, Color, FilePicker) as a safety net — they compose at their own width, but no line leaves `view()` over budget. Height is host-responsibility: the form never clips or paginates vertically; fields with a real height knob use the budget, and a host that needs a viewport wraps the output in `Viewport` (or its own window). |
 | `withTimeout(int $ms)` | Stores a wall-clock budget (ms) for the host runtime to consult; the `Form` model itself starts no timer. |
 | `withKeyMap(?FormKeyMap)` | Override the bindings for `Next` / `Prev` / `Submit` / `Abort` on a single form; the submit/abort gates live on the map itself (see Keyboard & wire shapes). |
@@ -350,9 +350,12 @@ slots are the plain styles the legacy code hard-coded); pick any other
 preset — or `Theme::plain()` for a zero-SGR render — and the body
 repaints. The accessibility
 mode flips the entire form to plain-text rendering — useful when you detect
-`NO_COLOR=1` or `TERM=dumb`. The accessible line is scoped to the focused
-field only — no group titles, no `Step X of Y` pagination, no error-summary
-block; runnable full-page shapes live under `examples/`.
+`NO_COLOR=1` or `TERM=dumb`. The accessible view is scoped to the focused
+field's line plus the `! error` row, the group title/description and
+`Step X of Y` context, async notices, the validating hint while an async
+round is in flight, and the `[submitted]` / `[aborted]` run-state line; the
+error-summary block stays out. Runnable full-page shapes live under
+`examples/`.
 
 #### Reduced motion (the caret)
 

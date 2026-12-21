@@ -206,10 +206,12 @@ final class Form implements Model
     }
 
     /**
-     * Toggle accessibility mode. When on, the Form's view() degrades
-     * to a single-line "label: value" plain-text rendering for the
-     * focused field — designed for screen readers / non-TUI contexts.
-     * Mirrors charmbracelet/huh.`WithAccessible`.
+     * Toggle accessibility mode. When on, the Form's view() degrades to
+     * plain-text rows: the focused field's one "label: value" line plus
+     * its verdict rows, the group title/description and Step-of-N
+     * context, the async notices, a validating line while a round is in
+     * flight, and the run-state line after submit/abort — designed for
+     * screen readers / non-TUI contexts. Mirrors charmbracelet/huh.`WithAccessible`.
      */
     public function withAccessible(bool $on = true): self
     {
@@ -886,28 +888,73 @@ final class Form implements Model
 
     /**
      * Plain-text fallback for screen readers / non-TUI contexts. Honest
-     * scope (m8): exactly one line for the FOCUSED field — no group titles,
-     * no "Step X of Y" pagination, no error-summary block; values that carry
-     * an echo mode (Input password/mask) project through the same display
-     * characters the TUI shows, never the stored secret. Programs
-     * that want the full page layout render the normal view(); see
-     * examples/ for runnable shapes.
+     * scope (m8, widened by sugar-forms-005): the FOCUSED field's one
+     * "label: value" line — a value carrying newlines folds each LF into
+     * " · " so the ONE-line contract holds (sugar-forms-051) — plus the
+     * group title/description and "Step X of Y" pagination the TUI view
+     * draws, the focused field's sync `! error` row and its settled async
+     * verdict, the form-level async notices, a validating line while an
+     * async round is in flight, and the run-state line after submit/abort.
+     * What stays out: the non-focused fields' rows and the error-summary
+     * block; values that carry an echo mode (Input password/mask) project
+     * through the same display characters the TUI shows, never the stored
+     * secret. Programs that want the full page layout render the normal
+     * view(); see examples/ for runnable shapes.
      */
     private function accessibleView(): string
     {
-        $field = $this->focusedField();
-        if ($field === null) {
-            return '';
+        $group = $this->groups[$this->groupIndex];
+        $rows  = [];
+        if ($group->title !== '') {
+            $rows[] = RenderSafe::clean($group->title);
         }
-        $title = $field->getTitle();
-        $value = $field instanceof Input
-            ? $field->displayValue()
-            : (self::coerceString($field->value()) ?? '');
-        $err   = $field->error();
-        $line  = $title === '' ? $value : ($title . ': ' . $value);
-        // (M8): titles/errors/values all reach a terminal surface.
-        $line = RenderSafe::clean($line);
-        return ($this->showErrors && $err !== null) ? $line . "\n! " . RenderSafe::clean($err) : $line;
+        if ($group->description !== '') {
+            $rows[] = RenderSafe::clean($group->description);
+        }
+        if (count($this->groups) > 1 && $this->showHelp && $group->showHelp) {
+            $rows[] = Lang::t('form.step_of', ['current' => $this->groupIndex + 1, 'total' => count($this->groups)]);
+        }
+        $field = $this->focusedField();
+        if ($field !== null) {
+            $title = $field->getTitle();
+            $value = $field instanceof Input
+                ? $field->displayValue()
+                : (self::coerceString($field->value()) ?? '');
+            $line  = $title === '' ? $value : ($title . ': ' . $value);
+            // (M8): titles/errors/values all reach a terminal surface.
+            // RenderSafe::clean deliberately spares LF, so a Text value
+            // carrying newlines would forge extra rows on this one-line
+            // surface — fold each LF into a visible separator.
+            $rows[] = strtr(RenderSafe::clean($line), ["\n" => ' · ']);
+            $err = $field->error();
+            if ($this->showErrors && $err !== null) {
+                $rows[] = '! ' . RenderSafe::clean($err);
+            }
+            // A settled async verdict on the focused field is its error row
+            // here too: the overlay is form-held state the field cannot
+            // know, and the accessible view used to drop it silently
+            // (sugar-forms-005). showErrors gates it exactly like the TUI
+            // composition.
+            $asyncVerdict = $this->asyncErrors[$field->key()] ?? null;
+            if ($this->showErrors && $asyncVerdict !== null && $asyncVerdict !== '') {
+                $rows[] = '! ' . RenderSafe::clean($asyncVerdict);
+            }
+        }
+        foreach ($this->asyncNotices as $notice) {
+            // A verdict the gate refused to block on is still TOLD —
+            // form-level, naming key, reason and verdict, as in view().
+            $rows[] = '! ' . RenderSafe::clean($notice);
+        }
+        if ($this->asyncValidating) {
+            $rows[] = Lang::t('form.validating');
+        }
+        if ($this->submitted) {
+            $rows[] = Lang::t('form.submitted');
+        } elseif ($this->aborted) {
+            $rows[] = Lang::t('form.aborted');
+        }
+
+        return implode("\n", $rows);
     }
 
     /**
