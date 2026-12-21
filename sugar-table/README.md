@@ -12,6 +12,44 @@
 
 sugar-table — a customizable data table component for PHP 8.3+ terminal UIs: programmatic row cursor, keyboard-driven scrolling, and per-cell styling. The TEA path (`update()`/`step()`) consumes key and wheel events directly, resolving them through `TableKeyMap` onto shared intents; raw clicks carry terminal-absolute coordinates, so the host hit-tests those and sends the row's `ClickRowMsg` (the imperative cursor + scroll API stays for hosts that prefer to wire events themselves).
 
+## Contents
+
+- [Features](#features)
+- [Install](#install)
+- [Quick Start](#quick-start)
+- [Where this fits](#where-this-fits)
+- [Columns](#columns)
+- [Rows](#rows)
+- [Navigation & Sorting](#navigation--sorting)
+- [Keyboard Navigation](#keyboard-navigation)
+- [TEA Update Path (Model)](#tea-update-path-model)
+- [Global Search](#global-search)
+- [Missing Data Indicator](#missing-data-indicator)
+- [Empty States](#empty-states)
+- [Pagination](#pagination)
+- [Viewport Virtualization](#viewport-virtualization)
+- [Frozen Columns](#frozen-columns)
+- [Horizontal Scroll](#horizontal-scroll)
+- [Column Visibility Toggle](#column-visibility-toggle)
+- [Column Width Computation](#column-width-computation)
+- [Keeping a Table Across Frames](#keeping-a-table-across-frames)
+- [Internationalization](#internationalization)
+- [Security & Untrusted Content](#security--untrusted-content)
+- [Accessibility](#accessibility)
+- [Border Styling](#border-styling)
+- [Cell Padding Control](#cell-padding-control)
+- [Multiline Rows](#multiline-rows)
+- [Row Expansion](#row-expansion)
+- [Multi-Row Selection (Checked Rows)](#multi-row-selection-checked-rows)
+- [Divergences from Upstream](#divergences-from-upstream)
+- [Full API at a Glance](#full-api-at-a-glance)
+- [Accessors](#accessors)
+- [Shared Foundations](#shared-foundations)
+- [Snapshot Tests](#snapshot-tests)
+- [License](#license)
+- [Credits & inspiration](#credits--inspiration)
+- [Naming (camelCase house API)](#naming-camelcase-house-api)
+
 ## Features
 
 - **Column definitions**: key (uniqueness is enforced at construction — a duplicate key in `fromColumns()`/`withColumns()` raises `InvalidArgumentException` naming it), title, width (fixed or flexible), optional style
@@ -28,11 +66,11 @@ sugar-table — a customizable data table component for PHP 8.3+ terminal UIs: p
 - **Pagination**: page size, page navigation, auto footer
 - **Sorting**: asc/desc, multi-column sort, numeric + string sort
 - **Filtering**: filter by column text
-- **Frozen columns**: pin a contiguous prefix of columns from the left; an index set outside that rule raises `InvalidArgumentException`
+- **Frozen columns**: pins a contiguous prefix of columns from the left; an index set outside that rule raises `InvalidArgumentException`
 - **Horizontal scroll**: max width with overflow, frozen columns stay visible
 - **Missing data indicator**: configurable placeholder for absent cells — the default `--` (a double hyphen, chosen over a lone `-` that collides with minus signs and host names) can still be replaced with `withMissingIndicator('(empty)')` for an unmistakable absent-cell signal
 - **Border styling**: `withBorder(Border $border)` — consume any `SugarCraft\Style\Border` family (normal/rounded/thick/double/block/ascii/hidden/markdownBorder) + `withBorderStyle(string $ansiStyle)` for ANSI color/styling on default border
-- **Borderless mode**: `withBorderless()` — render NO outer box (no top/bottom border rows, no left/right border columns; a single space separates columns) so the table composes inside another bordered shell (e.g. a sugar-panels content box) without a double border. A selected row's reverse-video highlight stays continuous across the column gaps
+- **Borderless mode**: `withBorderless()` — renders no outer box (no top/bottom border rows, no left/right border columns; a single space separates columns) so the table composes inside another bordered shell (e.g. a sugar-panels content box) without a double border. A selected row's reverse-video highlight stays continuous across the column gaps
 - **Width control**: `withWidth(int $cols)` pins the total render width;
   `ColumnWidth::Flex` columns split the leftover room by weight. Default
   `cellPadding` is 0 (flush) — chosen for width economy; `withCellPadding(1)`
@@ -47,7 +85,7 @@ sugar-table — a customizable data table component for PHP 8.3+ terminal UIs: p
 - **Render cost**: O(visible cells) per frame (flat-grid pass); the Content/Dynamic width calculation scans the full row set once per width memo — keep large datasets viewport-scoped and hold one `Table` across frames (see Keeping a Table Across Frames)
 - **Column width modes**: `ColumnWidth` enum — Fixed, Percent, Dynamic, Content, Flex
 - **Cell text wrapping**: `WrapMode` enum — None, WordWrap, Character
-- **Multi-line row rendering**: `withMultilineMode(bool $multiline)` — when enabled, rows expand to the maximum height of any cell; when disabled (default), cells are clamped to one line (backward compatible)
+- **Multiline row rendering**: `withMultilineMode(bool $multiline)` — when enabled, rows expand to the maximum height of any cell; when disabled (default), cells are clamped to one line (backward compatible)
 
 ## Install
 
@@ -110,10 +148,10 @@ Column::new($key, $title, $width)        // key, display title, fixed width
 `ColumnWidth` specifies how a column's width is computed at render time.
 The table computes actual widths in `computeColumnWidths($tableWidth)` and uses
 them consistently throughout rendering (header, data cells, separators).
-A `Fixed` width is expected to be a positive integer: `Column::new()` throws
-on a negative width (`InvalidArgumentException` naming the column — the
-constructor is the choke point every wither passes through), while 0 is legal
-and lays out an empty column.
+A `Fixed` width is a non-negative integer: `Column::new()` throws on a
+negative width (`InvalidArgumentException` naming the column — the constructor
+is the choke point every wither passes through) and accepts 0, which lays out
+an empty column.
 
 | Case        | Description                                              |
 |-------------|----------------------------------------------------------|
@@ -172,7 +210,7 @@ echo $t->view();  // pct takes 25% of the table width, id stays 5, the three
 
 | Case        | Description                                              |
 |-------------|----------------------------------------------------------|
-| `None`      | Truncate at column width, appending a trailing … (U+2026) |
+| `None`      | Truncate at the column width and append … (U+2026)     |
 | `WordWrap`  | Break at word boundaries                                  |
 | `Character` | Break at any character (grapheme) boundary, no padding on last line |
 
@@ -313,7 +351,7 @@ $t = $t->handleScrollKey(Table::KEY_END);         // scroll to bottom
 
 Each row above is the raw target `scrollYForKey()` computes. Applying it
 re-anchors the window to the cursor, so a parked cursor shortens the travel —
-see How It Works below.
+see "How It Works — Keyboard Navigation" below.
 
 ### scrollYForKey() — Raw Scroll Calculation
 
@@ -326,7 +364,7 @@ $t = $t->withScrollY($newScrollY);
 
 This is useful when you need the raw integer value for your own integration
 logic. The value is the uncoupled target: pass it back through `withScrollY()`
-and it is re-anchored so the cursor stays visible (see How It Works below).
+and it is re-anchored so the cursor stays visible (see "How It Works — Keyboard Navigation" below).
 
 ### handleScrollKey() — Convenience Wrapper
 
@@ -360,7 +398,7 @@ $t = $t->handleScrollKey($event);
 $t = $t->handleScrollKey(Table::KEY_PAGE_DOWN);
 ```
 
-### How It Works
+### How It Works — Keyboard Navigation
 
 - **Key mapping**: `scrollYForKey()` uses a `match` expression to map key names to scroll deltas
 - **Bounds clamping**: `scrollYForKey()` clamps its raw target to `0` at the top and `maxScrollY()` at the bottom
@@ -474,7 +512,7 @@ built-in match.
 Call `search()` to run one needle across the scanned columns at once: a row
 survives when ANY scanned column contains the text, case-insensitively, and
 it must also pass every active `filter()`. Which columns are scanned is the
-shared filterable gate — described once, under "How It Works" below.
+shared filterable gate — described once, under "How It Works — Global Search" below.
 
 ```php
 $t = Table::fromColumns([
@@ -493,7 +531,7 @@ $t = $t->search('');         // clears search (shows all rows)
 $t = $t->clearSearch();     // alias for search('')
 ```
 
-### How It Works
+### How It Works — Global Search
 
 - **Case-insensitive**: `search('ALICE')` matches `"alice"`, `"Alice"`, `"ALICE"`
 - **OR logic**: A row matches if **any** column contains the search text
@@ -626,10 +664,9 @@ $t = $t->withFooterType(FooterType::Both)
 echo $t->view();  // Footer: "Page 2 of 4  |  Showing 26 to 50 of 100 rows"
 ```
 
-Regardless of type, the footer row renders when `showFooter` is on — it is
-**by default**, so arming pagination (`withPageSize(n)` with `n > 0`) prints
-the footer with no opt-in (call `withShowFooter(false)` to silence it) — and
-only while pagination is active; with pagination off there is no footer at all.
+The footer row renders whenever pagination is active — with `withPageSize(n)`,
+`n > 0`, there is a footer. It is on by default; call `withShowFooter(false)` to
+silence it. With pagination off, no footer renders regardless of `showFooter`.
 
 The row count footer uses the `showing_rows` i18n key and updates automatically based on the current page and any active filters/searches.
 
@@ -665,7 +702,7 @@ $t = Table::fromColumns([...])
     ->withRows($bigDataset)
     ->withViewportHeight(15);          // show 15 rows at a time
 
-// The window follows the cursor (see How It Works under Keyboard
+// The window follows the cursor (see How It Works — Keyboard
 // Navigation): a bare withScrollY() past the parked cursor snaps back, so
 // deep travel starts by moving the cursor.
 $t = $t->withSelectedIndex(30)         // park the cursor at row 30...
@@ -708,7 +745,7 @@ $t = Table::fromColumns([
 echo $t->view();                       // ID and Name always visible
 ```
 
-### How It Works
+### How It Works — Frozen Columns
 
 - **Frozen columns** (specified by index — or by key with `withFrozenKeys()`, the audit-ST-24 companion) are always rendered, regardless of scroll position
 - **The frozen set must be a contiguous prefix starting at index 0.** `withFrozenCols([1])` or `[0, 2]` throws `InvalidArgumentException`, and frozen indices must stay disjoint from hidden ones. Consequence: to freeze non-adjacent columns, re-order them first or hide the columns in between
@@ -788,10 +825,10 @@ $t = $t->withMaxTotalWidth(40)      // columns + gaps budget; the rest sit off-s
 `scrollRight()` stops once nothing overflows; `scrollX()` reads the offset and
 `maxScrollX()` reports the right-most offset that stop condition reaches —
 without a width budget, the position where the last scrollable column is the
-window's first. Arrows are opt-in and replace one title cell of the header
-cell they sit on.
+window's first. Arrows are opt-in, and each arrow takes one character cell out
+of the header title it sits on.
 
-### How It Works
+### How It Works — Horizontal Scroll
 
 - **scrollX** skips `$offset` non-frozen columns from the left of the scrollable region
 - **Frozen columns** (if any) are always visible regardless of scrollX
@@ -848,7 +885,7 @@ echo $t->view();
 // Only ID, Name, City columns are rendered; Note column is hidden
 ```
 
-### How It Works
+### How It Works — Column Visibility Toggle
 
 - **Hidden columns are excluded from rendering** but still exist in the table
 - **Indices are validated loudly** — `withHiddenCols()` throws on a non-int entry (`Hidden column index must be int, got string`) and on an out-of-range index (`out of range (table has N columns)`); the silent-ignore behavior this bullet used to describe died with ST-13's unified validation
@@ -1133,7 +1170,7 @@ echo $t->view();
 //   "│    1│               Alice│            NYC│"
 ```
 
-### How It Works
+### How It Works — Cell Padding
 
 - **Padding** adds whitespace on the left and right sides of each cell's content
 - **Does not affect column width calculations** — the column width remains the same; padding is subtracted from the effective content width
@@ -1147,9 +1184,9 @@ $t = $t->withCellPadding(2)
         ->withMultilineMode(true);
 ```
 
-## Multi-line Rows
+## Multiline Rows
 
-Enable multi-line row rendering to display tall cell content that wraps within its column width:
+Enable multiline row rendering to display tall cell content that wraps within its column width:
 
 ```php
 use SugarCraft\Table\{Table, Column, Row, RowData, WrapMode};
@@ -1177,7 +1214,7 @@ $t = Table::fromColumns([
 echo $t->view();
 ```
 
-### How It Works
+### How It Works — Multiline Rows
 
 When `withMultilineMode(true)` is enabled:
 
@@ -1205,9 +1242,9 @@ Column::new('code', 'Code', 5)->withWrapMode(WrapMode::Character);
 ## Row Expansion
 
 Expand a row to render it as one full-width detail line spanning the table.
-The joined line is clipped to that span with an announcing trailing `…` — and
-only when the joined text cannot fit it; ordinary cells keep truncating at
-their own column widths:
+The joined line is clipped to the span, with a trailing `…` signalling the cut
+— and only when the joined text cannot fit it; ordinary cells keep truncating
+at their own column widths:
 
 ```php
 use SugarCraft\Table\{Table, Column, Row, RowData};
@@ -1257,21 +1294,18 @@ $t->isExpanded(0);   // true — row 0 is expanded
 $t->isExpanded(1);   // false — row 1 is not expanded
 ```
 
-### How It Works
+### How It Works — Row Expansion
 
 - **Full-width bypass**: an expanded row ignores the per-column widths — its cell
   texts join into ONE line spanning the table's full width (two-space gap between
   values); content longer than that span is still edge-clipped with a trailing …
   (U+2026). Row-level styling (row style, zebra, selection reverse) applies to the
   whole line; per-cell StyledCell styles do not.
-- **Row identity**: Expanded rows are tracked by object identity (`Row` instance),
-
-  not by index. `withRows()` prunes identities that leave the new data set (no stale-
-  object retention); note an equal-valued refresh builds new `Row` objects, so re-wrapping
-  identical data collapses an active expansion.
-
+- **Row identity**: Expanded rows are tracked by object identity (`Row` instance), not
+  by index. `withRows()` prunes identities that leave the new data set (no
+  stale-object retention); note an equal-valued refresh builds new `Row` objects, so
+  re-wrapping identical data collapses an active expansion.
 - **Pagination**: All expansion methods (`withExpandedRows`, `toggleExpanded`,
-
   `isExpanded`) use page-relative indices via `pagedRows()`
 
 ### Row Index Domains
@@ -1285,14 +1319,12 @@ is the classic off-by-one-page bug. Pick by call site:
 | **Page-relative** | `withExpandedRows()`, `toggleExpanded()`, `isExpanded()` | 0-based index into `pagedRows()` — the current page only. Validated against the live page; out-of-page indices throw `OutOfBoundsException`. Expansion itself is stored by `Row` object identity. |
 | **Render slot** | `withStyleFunc()` callback `$row` | Index within the rows rendered in this frame (window slot after paging and scrolling). Stable contract of the callback signature; do not confuse it with the cursor domain. |
 
-- **Multiline mode**: In `multilineMode=true`, expanded rows also bypass column
-
-  width constraints so all wrapped content is visible
+- **Multiline mode**: When multiline mode is on (`withMultilineMode(true)`),
+  expanded rows also bypass column width constraints so all wrapped content is
+  visible
 
 - **No content filtering**: Expansion does not filter or transform row data;
-
   it only controls rendering behavior (truncation vs full display)
-
 - **Fail fast**: Invalid indices throw `OutOfBoundsException`
 
 ```php
@@ -1309,7 +1341,7 @@ $t = $t->withPage(2);
 $t->isExpanded(0);   // false
 
 // The three index domains — cursor, expansion slots, styleFunc row — are
-// tabulated under Row Index Domains in Expanded Rows above.
+// tabulated under "Row Index Domains" above.
 ```
 
 ## Multi-Row Selection (Checked Rows)
@@ -1319,7 +1351,7 @@ independent of it and mirrors upstream's `Row.Selected` set:
 
 ```php
 $t = $t->withCheckMarks()                // '[ ]' / '[x]' gutter before the first column
-       ->toggleChecked();                // space-bar action: toggle the cursor row
+       ->toggleChecked();                // Space-key action: toggle the cursor row
 $t = $t->toggleChecked(4);               // or any row by page-global view index
 $t->checkedRows();                       // list<Row> in view order
 $t = $t->withAllRowsChecked()->withAllRowsUnchecked();
@@ -1527,15 +1559,20 @@ ride public `readonly` state (`$column->style`, `$column->width`,
 `$row->data`, `$cell->value`) or bare methods (`Table::columns()`,
 `Table::currentRow()`, `Table::scrollY()`, plus the query-state readouts
 `Table::sortColumns()`, `Table::activeFilters()`, `Table::searchText()`,
-`Table::totalWidth()` — audit ST-03, value copies, never live storage). The only public names carrying
-get/has/is vocabulary are ruled lookups, not property accessors:
-`RowData::get($key)` and `RowData::has($key)` are keyed map lookup and
-key-presence test (the fleet's single-word lookup vocabulary), and
-`Table::isExpanded($rowIndex)` is a page-indexed predicate with no bare
-accessor to duplicate, and `TableKeyMap::isIntent()` names the gate of the
-`resolve()` ingress — "intent" is the noun the map returns, so the bare form
-would read as the answer itself. Nothing in this lib carries a `@deprecated`
-accessor.
+`Table::totalWidth()` — audit ST-03, value copies, never live storage).
+
+The only public names carrying get/has/is vocabulary are adjudicated
+exceptions, not property accessors:
+
+- `RowData::get($key)` is a keyed map lookup — the fleet's single-word lookup
+  vocabulary.
+- `RowData::has($key)` is a key-presence test, the same single-word vocabulary.
+- `Table::isExpanded($rowIndex)` is a page-indexed predicate with no bare
+  accessor to duplicate.
+- `TableKeyMap::isIntent()` names the gate of `resolve()` — "intent" is the
+  noun the map returns, so the bare form would read as the answer itself.
+
+Nothing in this lib carries a `@deprecated` accessor.
 
 `tests/BareAccessorEraTest.php` fails closed if a `getFoo()` accessor is ever
 shipped here, if a keeper above disappears without a ruling, or if this list

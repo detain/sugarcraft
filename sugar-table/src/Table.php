@@ -35,7 +35,7 @@ namespace SugarCraft\Table;
  * with every wither that does not change what is measured. The supported
  * usage is therefore to hold ONE Table in application state and wither it
  * per frame; rebuilding from fromColumns() inside a render loop forfeits
- * that work (audit ST-33 — see README "Keeping a Table across frames").
+ * that work (audit ST-33 — see README "Keeping a Table Across Frames").
  *
  * Design antecedent: Evertras/bubble-table.
  *
