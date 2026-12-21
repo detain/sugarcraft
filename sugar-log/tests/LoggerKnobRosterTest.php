@@ -24,9 +24,9 @@ use SugarCraft\Log\Logger;
  * Bridging rules (both deliberate, both pinned here):
  *  - table stems alias onto ctor params: `withMinLevel()` drives the `level`
  *    param (the property is named minLevel), `withOutput()` drives `stream`;
- *  - `errorStreamAt` and `rotation` have no table row by design: the former
- *    rides as the second parameter of `withErrorStream()`, the latter is
- *    set-only (`setRotation()`) and is spelled as a named argument in the
+ *  - `errorStreamAt` has no table row by design; `rotation` has one since
+ *    sugar-log-STEP-08 (`withRotation()`/`setRotation()` survive together
+ *    under a dated exemption) and is also spelled as a named argument in the
  *    Error and Rotation fences — they stay covered through the named-argument
  *    surface and the documented exception list below;
  *  - `styles` is a table knob outside the ctor roster (a rendering-process
@@ -38,7 +38,9 @@ final class LoggerKnobRosterTest extends TestCase
     /** Table stems that intentionally name a ctor parameter differently. */
     private const STEM_ALIASES = ['minLevel' => 'level', 'output' => 'stream'];
 
-    /** Ctor knobs documented by named argument only — no table row by design. */
+    /** Ctor knobs carried through the named-argument surface: `errorStreamAt`
+     *    is table-less by design; `rotation` keeps its STEP-08 table row too,
+     *    and stays listed so its named-argument spelling stays pinned. */
     private const NAMED_ARG_ONLY = ['errorStreamAt', 'rotation'];
 
     /** README table knobs that intentionally live outside the ctor roster. */

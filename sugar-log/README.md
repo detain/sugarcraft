@@ -205,9 +205,10 @@ Most knobs have one spelling each, the clone form: there is no
 in-place `setPrefix()`, `setPartsOrder()`, `setOutput()`, `setErrorStream()`
 and `setTimeFormat()` twins are removed too. The remaining in-place setters —
 `setReportTimestamp()`, `setReportCaller()`, `setStyles()` and `setRotation()`
-— cover process-level reporting knobs. Rotation is the one knob that keeps
-both spellings: `withRotation()` is its clone form, and `setRotation()`
-installs a policy on a logger already shared by reference. To change a
+— cover process-level reporting knobs. Rotation and Styles are the two knobs
+that keep both spellings: `withRotation()` and `withStyles()` are their clone
+forms, and `setRotation()` installs a policy on a logger already shared by
+reference. To change a
 clone-only option on a logger that is already shared, install the child — for
 the facade, `Log::setLogger(Log::logger()->withMinLevel(Level::Debug))`.
 
