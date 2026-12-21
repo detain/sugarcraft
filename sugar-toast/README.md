@@ -216,14 +216,26 @@ never outgrows it. The fold-to-fit legs of these laws are pinned by
   `Enqueue` deliberately — its surplus drains only as timed alerts expire: with
   persistent alerts the queue never drains on its own.
 
-Three placement laws ride the same geometry:
+Four placement laws ride the same geometry:
 
 - **`view()` bounds the canvas before allocating it.** Each dimension must lie
   in `1..Toast::MAX_VIEWPORT_DIMENSION` (4 096 cells) and the product must fit
   `Toast::MAX_VIEWPORT_CELLS` (1 000 000 cells), or an
   `InvalidArgumentException` is thrown before any allocation — the frame is a
   real `width × height` cell grid, so bogus winsizes fail loud instead of
-  exhausting memory.
+  exhausting memory. The ceilings are re-checked on the DERIVED frame pair
+  too: the frame grows with the background's line count and with a single
+  over-tall box, so a 20k-line background string fails loud through the same
+  catchable door instead of allocating past the caps.
+- **The single-box growth rule.** Fold-to-fit arms for MULTI-box stacks only,
+  so ONE alert taller than the canvas GROWS the frame (a 42-row box on an
+  8-row viewport is the published behavior, not a defect): the box, not the
+  viewport, sets the height. `withMaxBoxHeight(?int $rows = null)` is the
+  opt-in ceiling: an over-tall box keeps its header rows and its tail is
+  replaced by one dim `+N hidden` fold row, so no single box outgrows
+  `$rows`; the clipped content still rides the Alert in `activeAlerts()` and
+  `history()`, and the default `null` keeps every existing frame
+  byte-identical.
 - **Boxes that cannot fit ellipsize with `…`.** On very narrow frames the drop
   clears the whole styled prefix — icon and the accessible severity word
   (`withAccessibleText()`) go together, with the line indent — and
@@ -304,6 +316,28 @@ and `push()` throw; call `clear()` first. The queue-editing doors do not
 check the flag — `removeAlert()`, `pruneExpired()`, `cancelAlert()` and
 `extendAlert()`/`extendAll()` operate on the emptied queue and no-op
 silently on a dismissed instance.
+
+### Expiry at a glance
+
+Five doors, one concept, three clock anchors. This table is the single truth
+every expiry docblock points at; where a door refuses a value, the refusal
+wording is shared (`Alert::EXPIRY_RULE` for absolute epochs,
+`Alert::TTL_RULE` for relative seconds).
+
+| Door | Clock anchor | Space | `null` means |
+|---|---|---|---|
+| `Toast::withDuration(?float)` | — (instance default) | relative seconds | no auto-dismiss — the default; queued alerts inherit nothing |
+| `alert()` / `progressToast()` `$expiresAt` | wall clock, read at the door | absolute epoch (`microtime(true)` space) | INHERIT `withDuration()` — NOT "never expires" |
+| `alert()` / `progressToast()` `$ttlSeconds` | the door resolves it | relative seconds, stored as an absolute epoch | knob not supplied; supplying BOTH knobs throws |
+| `Toast::push(Alert)` | push time | arms a deferred `Alert::withTtl()` lifetime; ttl beats duration | a plain alert with no expiry of its own inherits `withDuration()` — unless it carries the persistent sentinel |
+| `Alert::withExpiry(float)` | call time ("now") | relative, stored as an absolute epoch | — (no null form: finite seconds above 0) |
+| `Alert::withExtendedExpiry(float)` | call time | relative RESET, not a push-back | — |
+| `Alert::withTtl(float)` | push time (deferred) | relative, armed only when queued | — |
+| `Alert::withCancelledExpiry()` (deprecated alias `withoutExpiry()`) | — | persistent sentinel | never expires |
+
+Param order at the queueing doors: `$expiresAt` is the 3rd positional
+parameter and `$ttlSeconds` the 6th — they sit on either side of `$actions`
+and `$id`, not adjacent; prefer named arguments when either knob is set.
 
 ## Loop Integration
 
@@ -728,6 +762,7 @@ already over the new cap survive until the next push evicts them.
 | `->withAllowEscToClose(bool)` | Preference flag the host reads to decide Escape dismissal (the renderer handles no input) — see Accessibility |
 | `->withAccessibleText(bool $on = true)` | Opt-in text channel: severity word in the header + percentage on progress rows; default off keeps frames byte-identical — see Accessibility |
 | `->withHostZoneCarry(bool $on = true)` | Carry the host's U+E000..U+E001 zone markers through the composite; `off` blits opaque chrome — see Security & Trust Boundary |
+| `->withMaxBoxHeight(?int $rows = null)` | Opt-in ceiling for a single rendered box, in rows: header kept, tail folds to one `+N hidden` row; `null` = no ceiling (the published growth rule), `< 2` throws — see Stacking & The Frame |
 | `->withMaxConcurrent(?int $n)` | Cap concurrent alerts; `null` = unlimited, `< 1` throws — see Overflow & Concurrency |
 | `->withOverflow(Overflow)` | Strategy when the cap is reached — see Overflow & Concurrency |
 | `->withHistoryLimit(?int $n)` | History cap, oldest evicted first; default 100, `null` unbounded, `0` no-history, negatives throw — see History Log |
@@ -739,6 +774,7 @@ already over the new cap survive until the next push evicts them.
 | `->extendAlert(int $index, float $additionalSeconds): self` | Re-arm one queued alert's timer to N seconds from NOW (a reset, not a push-back) |
 | `->extendAll(float $additionalSeconds): self` | Re-arm every expiring alert's timer to N seconds from NOW |
 | `->allowEscToClose(): bool` | Read the Escape-dismiss preference flag (host consumes it) |
+| `->maxBoxHeight(): ?int` | Read the single-box row ceiling (`null` = no ceiling) — see Stacking & The Frame |
 | `->accessibleText(): bool` | Read the accessible-text preference flag |
 | `->error(string $message, ?float $expiresAt = null, ?array $actions = null, ?string $id = null, ?float $ttlSeconds = null)` | Convenience door for `ToastType::Error` — full `alert()` tail delegated verbatim |
 | `->warning(string $message, ?float $expiresAt = null, ?array $actions = null, ?string $id = null, ?float $ttlSeconds = null)` | Convenience door for `ToastType::Warning` — full `alert()` tail delegated verbatim |

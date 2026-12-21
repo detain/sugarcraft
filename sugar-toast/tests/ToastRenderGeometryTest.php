@@ -249,6 +249,64 @@ final class ToastRenderGeometryTest extends TestCase
         $this->assertSame(79, Width::string($rows[3]), 'the control fills the viewport exactly');
     }
 
+    public function testSingleOverTallBoxGrowsTheFrameByDefault(): void
+    {
+        // sugar-toast-006, the PUBLISHED growth rule: fold-to-fit arms for
+        // multi-box stacks only — one over-tall box GROWS the frame. Pinned
+        // as the default (maxBoxHeight null) byte-behavior the opt-in door
+        // must not silently replace.
+        $msg = \str_repeat('disk failure ', 60);
+        $rows = $this->clean(Toast::new(24)->alert(ToastType::Error, $msg)->view('', 24, 8));
+        $this->assertGreaterThan(8, \count($rows), 'an 8-row viewport emits a taller frame for one over-tall box (growth rule)');
+    }
+
+    public function testMaxBoxHeightCeilingsTheOverTallBox(): void
+    {
+        // sugar-toast-006: the opt-in ceiling keeps the header band and
+        // replaces the tail with ONE '+N hidden' fold row in the stack-fold
+        // grammar, so the frame stops at the ceiling.
+        $msg = \str_repeat('disk failure ', 60);
+        $toast = Toast::new(24)->withPosition(Position::TopLeft)->alert(ToastType::Error, $msg);
+        $grown = \count($this->clean($toast->view('', 24, 8)));
+        $rows = $this->clean($toast->withMaxBoxHeight(8)->view('', 24, 8));
+
+        $this->assertCount(8, $rows, 'the ceiling holds the frame at 8 rows');
+        $this->assertLessThan($grown, \count($rows));
+        $this->assertStringStartsWith('╭', $rows[0], 'the header band is kept');
+        $this->assertMatchesRegularExpression('/\+\d+ hidden/', $rows[7], 'the tail is one +N hidden fold row');
+        $this->assertSame($grown - 7, (int) preg_replace('/.*\+(\d+) hidden.*/', '$1', $rows[7]), 'N counts exactly the rows clipped away');
+    }
+
+    public function testMaxBoxHeightRefusesDegenerateCeilings(): void
+    {
+        // Fail-loud law: a clipped box is a kept row plus the fold row at
+        // minimum, so 1/0/negatives throw (the withMaxConcurrent idiom).
+        foreach ([1, 0, -3] as $rows) {
+            $thrown = null;
+            try {
+                Toast::new()->withMaxBoxHeight($rows);
+            } catch (\InvalidArgumentException $e) {
+                $thrown = $e->getMessage();
+            }
+            $this->assertNotNull($thrown, "ceiling {$rows} must be refused");
+            $this->assertStringContainsString('minimum ceiling is 2', $thrown);
+        }
+        $this->assertNull(Toast::new()->withMaxBoxHeight(null)->maxBoxHeight(), 'null = the documented default (no ceiling)');
+        $this->assertSame(2, Toast::new()->withMaxBoxHeight(2)->maxBoxHeight(), 'the edge ceiling 2 is accepted');
+    }
+
+    public function testPlaceBoxesTakesTheActiveAlertsListFromItsCaller(): void
+    {
+        // sugar-toast-031, structural pin (the $envCtx house idiom): the
+        // render path computes activeAlerts() ONCE per pass and threads the
+        // list in — placeBoxes() takes it as a REQUIRED parameter, so a
+        // second array_filter inside the pass is structurally impossible.
+        $params = (new \ReflectionMethod(Toast::class, 'placeBoxes'))->getParameters();
+        $this->assertCount(4, $params, 'placeBoxes(viewportWidth, budget, envCtx, active)');
+        $this->assertSame('active', $params[3]->getName());
+        $this->assertFalse($params[3]->isOptional(), 'the active list is a required thread-through, not an optional recompute');
+    }
+
     /**
      * @return list<string> stripped, padded box-top scan rows of one alert
      */

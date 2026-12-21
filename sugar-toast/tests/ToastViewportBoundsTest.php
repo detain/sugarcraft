@@ -141,6 +141,56 @@ final class ToastViewportBoundsTest extends TestCase
         $this->assertNotSame('', $out);
     }
 
+    public function testTallBackgroundFailsLoudInsteadOfAllocatingPastTheCaps(): void
+    {
+        // sugar-toast-007: guardViewport() checked only the INCOMING args,
+        // but the frame Buffer is sized by the DERIVED pair — contentHeight
+        // grows with the background's line count. 20k rows is past
+        // MAX_VIEWPORT_DIMENSION and, at width 80, past MAX_VIEWPORT_CELLS;
+        // it must fail loud (catchable) BEFORE allocating, the same law the
+        // incoming-args arms enforce.
+        $bg = \implode("\n", \array_fill(0, 20000, 'row'));
+        $toast = Toast::new(40)->alert(ToastType::Info, 'bounds');
+        $thrown = null;
+        try {
+            $toast->view($bg, 80, 24);
+        } catch (\InvalidArgumentException $e) {
+            $thrown = $e->getMessage();
+        }
+        $this->assertNotNull($thrown, 'a 20k-line background must be refused by the derived-pair check');
+        $this->assertStringContainsString('derived frame height 20000', $thrown);
+        $this->assertStringContainsString('1..4096', $thrown);
+    }
+
+    public function testDerivedFrameProductCapRefusalNamesTheCap(): void
+    {
+        // The product arm of the derived check: 4000 background lines ride
+        // under the per-dimension ceiling, but 4000x400 = 1 600 000 cells
+        // breaches MAX_VIEWPORT_CELLS — the cap must fire and name itself.
+        $bg = \implode("\n", \array_fill(0, 4000, 'row'));
+        $toast = Toast::new(40)->alert(ToastType::Info, 'bounds');
+        $thrown = null;
+        try {
+            $toast->view($bg, 400, 24);
+        } catch (\InvalidArgumentException $e) {
+            $thrown = $e->getMessage();
+        }
+        $this->assertNotNull($thrown, 'a 4000x400 derived frame must be refused by the product cap');
+        $this->assertStringContainsString('1000000-cell product cap', $thrown);
+        $this->assertStringContainsString('sugar-toast::MAX_VIEWPORT_CELLS', $thrown);
+    }
+
+    public function testDerivedFrameWithinBothCapsStillRenders(): void
+    {
+        // Positive control (no off-by-one wall): a 300-line background at
+        // width 40 is 12 000 cells — well inside both ceilings — and must
+        // still render at its full derived height.
+        $bg = \implode("\n", \array_fill(0, 300, 'row'));
+        $toast = Toast::new(40)->withPosition(Position::TopLeft)->alert(ToastType::Info, 'x');
+        $rows = \explode("\n", $toast->view($bg, 40, 24));
+        $this->assertSame(300, \count($rows), 'the frame keeps the background height when it fits the caps');
+    }
+
     public function testHitTestDoorsInheritTheGuard(): void
     {
         $toast = Toast::new(40)->alert(ToastType::Info, 'bounds');

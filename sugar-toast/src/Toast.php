@@ -49,7 +49,11 @@ final class Toast
      * loud with a descriptive InvalidArgumentException instead of allocating.
      * 4 096 sits two orders of magnitude above any shipped emulator; the
      * per-dimension arms alone still admitted 4095x4095 (~1.6e7 cells) before
-     * MAX_VIEWPORT_CELLS below bounded the product.
+     * MAX_VIEWPORT_CELLS below bounded the product. The frame this lib
+     * ALLOCATES is derived (background line count, stack height), so
+     * {@see guardFrame()} re-passes both ceilings on the derived
+     * (frameWidth, contentHeight) pair before Buffer::new — a tall
+     * background string fails loud through the same door (sugar-toast-007).
      */
     public const MAX_VIEWPORT_DIMENSION = 4096;
 
@@ -58,7 +62,8 @@ final class Toast
      * frame Buffer actually pays for. A ~1000x1000 grid is already far past
      * any terminal, yet a huge-but-thin winsize stays legitimate (4096x244
      * passes). Breaching the cap fails loud with the same throw-before-allocate
-     * InvalidArgumentException as the per-dimension ceilings.
+     * InvalidArgumentException as the per-dimension ceilings — on the
+     * derived frame pair too (see {@see guardFrame()}, sugar-toast-007).
      */
     public const MAX_VIEWPORT_CELLS = 1_000_000;
 
@@ -69,7 +74,7 @@ final class Toast
      * viewport was an amplifier for the (now-linear) renderer and for the
      * stack geometry. Over the cap the message truncates with a visible
      * ' …[truncated]' marker (leading space, ellipsis); the full text still
-     * rides the Alert into history(). 8192 cells ≈ 170 wrapped rows at the
+     * rides the Alert into history(). 8 192 cells ≈ 170 wrapped rows at the
      * default width — past any readable notification, far below any hostile
      * budget.
      */
@@ -97,6 +102,13 @@ final class Toast
     private Position $position = Position::TopLeft;
     private SymbolSet $symbols = SymbolSet::Unicode;
     private ?float $duration = null;  // seconds, null = no auto-dismiss
+
+    /**
+     * Vertical ceiling for a SINGLE rendered box, in rows — opt-in, see
+     * withMaxBoxHeight(). null = no ceiling: the published growth rule, one
+     * over-tall box GROWS the frame (fold-to-fit only arms for stacks).
+     */
+    private ?int $maxBoxHeight = null;
 
     /** Internal queue of active alerts. */
     private array $queue = [];
@@ -295,7 +307,9 @@ final class Toast
 
     /**
      * Auto-dismiss alerts after $duration seconds.
-     * Pass null to disable auto-dismiss.
+     * Pass null to disable auto-dismiss. This instance default is one leg of
+     * the expiry map — see the README table ("Expiry at a glance", under
+     * Persistent Alerts).
      *
      * The fail-fast counterpart of withMaxConcurrent()'s cap-below-1 and
      * withHistoryLimit()'s negative-argument refusals: a zero or negative
@@ -316,6 +330,44 @@ final class Toast
             );
         }
         return $this->mutate(['duration' => $seconds]);
+    }
+
+    /**
+     * Ceiling for a SINGLE rendered box, in rows (opt-in; null = no
+     * ceiling, which keeps every existing frame byte-identical).
+     *
+     * The published growth rule (README, Stacking & The Frame): fold-to-fit
+     * arms for MULTI-box stacks only, so one alert taller than the canvas
+     * GROWS the frame — the box, not the viewport, sets the height. This
+     * door budgets that single box instead: an over-tall box is clipped to
+     * the ceiling, keeping its top (header) rows, and its tail is replaced
+     * by one dim '+N hidden' fold row in the stack-fold grammar
+     * ({@see foldToFit()}), so the box ends exactly at the ceiling. The
+     * clipped rows leave the PAINTED surface only — the full message and
+     * any action buttons the clip buried still ride the Alert in
+     * activeAlerts()/history(); actionRects() are computed from the CLIPPED
+     * box, so hosts with clickable actions keep the ceiling above the
+     * button band.
+     *
+     * @throws \InvalidArgumentException when $rows is set below 2 — a
+     *         clipped box keeps at least one row plus the fold row, and a
+     *         0/negative ceiling would silence the alert it exists to size
+     */
+    public function withMaxBoxHeight(?int $rows = null): self
+    {
+        if ($rows !== null && $rows < 2) {
+            throw new \InvalidArgumentException(
+                'withMaxBoxHeight(): null = no ceiling (the published growth rule); a clipped box '
+                . "keeps at least one row plus the '+N hidden' fold row, so the minimum ceiling is 2 — got {$rows}"
+            );
+        }
+        return $this->mutate(['maxBoxHeight' => $rows]);
+    }
+
+    /** Returns the single-box row ceiling (see {@see withMaxBoxHeight()}). */
+    public function maxBoxHeight(): ?int
+    {
+        return $this->maxBoxHeight;
     }
 
     /**
@@ -461,6 +513,12 @@ final class Toast
     /**
      * Add an alert to the queue. Returns a new Toast instance.
      *
+     * Param order: the two expiry knobs are NOT adjacent — $expiresAt is the
+     * 3rd positional parameter and $ttlSeconds the 6th, with $actions and $id
+     * between them; call with named arguments when either knob is set. What
+     * each knob (and a null) means at every door is the README's consolidated
+     * expiry table ("Expiry at a glance", under Persistent Alerts).
+     *
      * If $expiresAt is provided, it overrides the configured duration; when it
      * is left null the alert INHERITS withDuration() — a null $expiresAt is
      * "use the default", not "never expire". For a persistent alert keep the
@@ -537,6 +595,10 @@ final class Toast
     /**
      * Add a progress toast — renders a progress bar beneath the message.
      *
+     * The expiry knobs carry alert()'s param order and laws verbatim — see
+     * the README expiry table ("Expiry at a glance", under Persistent
+     * Alerts).
+     *
      * @param float $progress  Value between 0.0 and 1.0 (clamped)
      * @param list<Action>|null $actions  Clickable action buttons to render beneath the progress bar
      * @param float|null $ttlSeconds  Relative lifetime resolved at this door;
@@ -594,6 +656,8 @@ final class Toast
      *
      * An alert carrying a relative lifetime ({@see Alert::withTtl()}) is armed
      * here: its clock starts now, and it takes precedence over withDuration().
+     * The full door × clock-anchor × space map is the README expiry table
+     * ("Expiry at a glance", under Persistent Alerts).
      *
      * @throws \LogicException when the toast has been dismissed — call clear() to resume
      */
@@ -1062,7 +1126,10 @@ final class Toast
      * @throws \InvalidArgumentException when either viewport dimension is
      *         outside 1..self::MAX_VIEWPORT_DIMENSION, or the product exceeds
      *         self::MAX_VIEWPORT_CELLS (fail-fast: the
-     *         frame allocates width*height cells eagerly)
+     *         frame allocates width*height cells eagerly). The same ceilings
+     *         are re-checked on the DERIVED frame pair (background lines,
+     *         stack height) before allocation — a background taller than the
+     *         caps throws too (sugar-toast-007).
      */
     public function view(string $background, int $viewportWidth = 80, int $viewportHeight = 24): string
     {
@@ -1127,12 +1194,16 @@ final class Toast
     public function compositeInto(Buffer $buffer): Buffer
     {
         $this->guardViewport($buffer->width(), $buffer->height());
-        if ($this->dismissed || $this->queue === [] || $this->activeAlerts() === []) {
+        if ($this->dismissed || $this->queue === []) {
+            return $buffer;
+        }
+        $active = $this->activeAlerts();
+        if ($active === []) {
             return $buffer;
         }
         $envCtx = [$this->coloursSuppressed(), $this->reducedMotionPreferred()];
 
-        return $this->blitBoxes($buffer, $this->placeBoxes($buffer->width(), $buffer->height(), $envCtx)['boxes']);
+        return $this->blitBoxes($buffer, $this->placeBoxes($buffer->width(), $buffer->height(), $envCtx, $active)['boxes']);
     }
 
     /**
@@ -1337,7 +1408,12 @@ final class Toast
         if ($this->dismissed || $this->queue === []) {
             return null;
         }
-        if ($this->activeAlerts() === []) {
+        // TST-LAYOUTPERF (sugar-toast-031, the $envCtx idiom below): ONE
+        // array_filter per render pass — the active list is computed here
+        // and threaded into placeBoxes(); each recomputation re-evaluated
+        // isExpired() (fresh clock reads) over the whole queue.
+        $active = $this->activeAlerts();
+        if ($active === []) {
             return null;
         }
 
@@ -1349,7 +1425,16 @@ final class Toast
         // the NEXT view() re-reads, so a host flipping NO_COLOR between frames
         // heals on the next frame exactly as before.
         $envCtx = [$this->coloursSuppressed(), $this->reducedMotionPreferred()];
-        $placed = $this->placeBoxes($viewportWidth, max(\count($bgLines), $viewportHeight), $envCtx);
+        $placed = $this->placeBoxes($viewportWidth, max(\count($bgLines), $viewportHeight), $envCtx, $active);
+
+        // TST-ALLOC (sugar-toast-007): guardViewport() above checked the
+        // INCOMING args, but the Buffer allocated here is sized by the
+        // DERIVED pair — contentHeight grows with the background's line
+        // count and with an over-tall single box. The pair re-passes both
+        // ceilings before anything is allocated: a 20k-line background
+        // fails loud (catchable) instead of outrunning the caps the class
+        // exists to enforce.
+        $this->guardFrame($placed['frameWidth'], $placed['contentHeight']);
 
         $viewport = Buffer::new($placed['frameWidth'], $placed['contentHeight']);
         $viewport = $this->fillViewportFromString($viewport, $bgLines, $envCtx);
@@ -1396,20 +1481,93 @@ final class Toast
     }
 
     /**
-     * Render each active alert to its box, fold the stack to the canvas
-     * budget, and place every box: the geometry {@see layout()} and
+     * The guardViewport() ceilings re-applied to the DERIVED frame pair.
+     *
+     * layout() allocates Buffer::new(frameWidth, contentHeight), and
+     * contentHeight is derived from the background's line count and the
+     * stack — dimensions no caller ever passed. A tall background string
+     * (a scrollback or file dump through view()) used to reach the
+     * allocation past both documented ceilings, the same amplification
+     * class MAX_VIEWPORT_* was written for (sugar-toast-007). Fails loud
+     * with the catchable InvalidArgumentException the ceilings promise,
+     * before any allocation. frameWidth is max(1, viewportWidth) and
+     * viewportWidth is already guarded, so only the height and product
+     * arms can bind here.
+     *
+     * @throws \InvalidArgumentException
+     */
+    private function guardFrame(int $frameWidth, int $contentHeight): void
+    {
+        if ($contentHeight > self::MAX_VIEWPORT_DIMENSION) {
+            throw new \InvalidArgumentException(\sprintf(
+                'derived frame height %d is outside the supported range 1..%d (sugar-toast::MAX_VIEWPORT_DIMENSION) — the frame grows with the background line count and with an over-tall single box; see withMaxBoxHeight() for the box leg',
+                $contentHeight,
+                self::MAX_VIEWPORT_DIMENSION
+            ));
+        }
+        if ($frameWidth * $contentHeight > self::MAX_VIEWPORT_CELLS) {
+            throw new \InvalidArgumentException(\sprintf(
+                'derived frame %dx%d (%d cells) exceeds the %d-cell product cap (sugar-toast::MAX_VIEWPORT_CELLS) — the frame is sized by the tallest of background lines, viewport height and stack',
+                $frameWidth,
+                $contentHeight,
+                $frameWidth * $contentHeight,
+                self::MAX_VIEWPORT_CELLS
+            ));
+        }
+    }
+
+    /**
+     * Clip an over-tall box to $rows: keep its top rows (the header band)
+     * and replace the buried tail with ONE dim '+N hidden' fold row in the
+     * stack-fold grammar ({@see foldToFit()}), so the result is exactly
+     * $rows tall. Reached only through withMaxBoxHeight(); the default
+     * (null) never calls this and every frame stays byte-identical.
+     *
+     * @param array{0:bool,1:bool} $envCtx
+     */
+    private function clipBoxToHeight(Buffer $box, int $rows, array $envCtx): Buffer
+    {
+        $width = $box->width();
+        $keep = max(1, $rows - 1);
+        $hidden = $box->height() - $keep;
+        $text = Width::truncateMiddle(Lang::t('hidden', ['count' => $hidden]), $width);
+        $line = "\x1b[2m" . Width::padRight($text, $width) . "\x1b[0m";
+        $foldCells = $this->scanLine($line, $width, false, $envCtx);
+        $blank = Cell::new();
+        $grid = [];
+        for ($row = 0; $row < $keep; $row++) {
+            for ($col = 0; $col < $width; $col++) {
+                $grid[] = $box->cellAt($col, $row);
+            }
+        }
+        for ($col = 0; $col < $width; $col++) {
+            $grid[] = $foldCells[$col] ?? $blank;
+        }
+        return Buffer::fromGrid($width, $keep + 1, $grid);
+    }
+
+    /**
+     * Render each active alert to its box (clipped to withMaxBoxHeight()
+     * when that ceiling is armed), fold the stack to the canvas budget, and
+     * place every box: the geometry {@see layout()} and
      * {@see compositeInto()} share. Callers have already checked that at
      * least one alert is active.
      *
      * @param array{0:bool,1:bool} $envCtx
+     * @param list<Alert> $active the live alerts, computed ONCE per pass by
+     *        the caller (sugar-toast-031 — required, so no second
+     *        array_filter can re-enter the render path)
      * @return array{boxes:list<array{alert:?Alert,buffer:Buffer,x:int,y:int,index:int,fold:int}>,frameWidth:int,contentHeight:int}
      */
-    private function placeBoxes(int $viewportWidth, int $budget, array $envCtx): array
+    private function placeBoxes(int $viewportWidth, int $budget, array $envCtx, array $active): array
     {
         $boxes = [];
         $stackHeight = 0;
-        foreach ($this->activeAlerts() as $index => $alert) {
+        foreach ($active as $index => $alert) {
             $box = $this->renderAlertToBuffer($alert, $viewportWidth, $envCtx);
+            if ($this->maxBoxHeight !== null && $box->height() > $this->maxBoxHeight) {
+                $box = $this->clipBoxToHeight($box, $this->maxBoxHeight, $envCtx);
+            }
             $boxes[] = ['alert' => $alert, 'buffer' => $box, 'x' => 0, 'y' => 0, 'index' => $index, 'fold' => 0];
             $stackHeight += $box->height();
         }
