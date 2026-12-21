@@ -71,10 +71,18 @@ final class MyersTest extends TestCase
         self::assertSame(3, $diff->removedLines());
         self::assertSame(3, $diff->addedLines());
         self::assertCount(2, $diff->hunks);
+        // sugar-diff-028: the exact per-hunk shape replaces the >=3 floor, so
+        // a placement rule change that splits this move across unequal hunks
+        // goes red instead of staying green. (6,3)/(3,6) is OUR engine's
+        // placement — 3 moved rows plus 3 context rows on the opposite side —
+        // not a GNU contract, so it is pinned the way the family's separate
+        // disclosure pin records tie placement: to be noticed, not to bind
+        // another tool (audit 2026-12-21).
+        $shapes = [];
         foreach ($diff->hunks as $hunk) {
-            self::assertGreaterThanOrEqual(3, $hunk->oldLines);
-            self::assertGreaterThanOrEqual(3, $hunk->newLines);
+            $shapes[] = [$hunk->oldLines, $hunk->newLines];
         }
+        self::assertSame([[6, 3], [3, 6]], $shapes);
     }
 
     public function test_scattered_edits_stay_minimal_where_the_default_engine_degrades(): void

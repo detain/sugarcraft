@@ -94,16 +94,23 @@ final class GnuTieApplyOracleTest extends TestCase
 
     private static function gnuHunkSection(string $before, string $after): string
     {
+        // sugar-diff-027: removeDir sat on the straight-line happy path, so
+        // any throw between the mkdir and it left the scratch dir behind
+        // (measured under an injected throw: 7 leaked dirs before, 0 now).
+        // try/finally mirrors this file's applyPatch().
         $dir = self::scratchDir();
-        file_put_contents($dir . '/b.txt', $before);
-        file_put_contents($dir . '/a.txt', $after);
 
-        $output = (string) shell_exec('cd ' . escapeshellarg($dir) . ' && ' . escapeshellarg(self::DIFF_BINARY) . ' -U3 b.txt a.txt');
-        self::removeDir($dir);
+        try {
+            file_put_contents($dir . '/b.txt', $before);
+            file_put_contents($dir . '/a.txt', $after);
 
-        $start = strpos($output, "\n@@");
+            $output = (string) shell_exec('cd ' . escapeshellarg($dir) . ' && ' . escapeshellarg(self::DIFF_BINARY) . ' -U3 b.txt a.txt');
+            $start = strpos($output, "\n@@");
 
-        return $start === false ? '' : substr($output, $start + 1);
+            return $start === false ? '' : substr($output, $start + 1);
+        } finally {
+            self::removeDir($dir);
+        }
     }
 
     private function applyPatch(string $originalBytes, string $patch): string

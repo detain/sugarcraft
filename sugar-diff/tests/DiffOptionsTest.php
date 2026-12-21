@@ -33,6 +33,8 @@ final class DiffOptionsTest extends TestCase
         $this->assertTrue($options->labelPrefix, 'the a//b/ bake is the published default (sugar-diff-037)');
         $this->assertSame(0, $options->oldOffset);
         $this->assertSame(0, $options->newOffset);
+        // sugar-diff-026: the engine knob was the one default this pin skipped.
+        $this->assertSame(DiffAlgorithm::Lcs, $options->algorithm, 'the bounded table is the published engine');
     }
 
     public function testOffsetsClampAtZero(): void
@@ -111,6 +113,7 @@ final class DiffOptionsTest extends TestCase
             'withOldOffset' => $base->withOldOffset(2),
             'withNewOffset' => $base->withNewOffset(3),
             'withMaxMyersCells' => $base->withMaxMyersCells(99),
+            'withAlgorithm' => $base->withAlgorithm(DiffAlgorithm::Myers),
         ];
 
         foreach ($cases as $name => $option) {
@@ -124,6 +127,11 @@ final class DiffOptionsTest extends TestCase
             $this->assertSame($name === 'withLabelPrefix' ? false : true, $option->labelPrefix);
             $this->assertSame($name === 'withOldOffset' ? 2 : 0, $option->oldOffset);
             $this->assertSame($name === 'withNewOffset' ? 3 : 0, $option->newOffset);
+            $this->assertSame(
+                $name === 'withAlgorithm' ? DiffAlgorithm::Myers : DiffAlgorithm::Lcs,
+                $option->algorithm,
+                $name,
+            );
         }
     }
 
