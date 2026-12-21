@@ -429,10 +429,14 @@ control byte survives to reach the screen, so hostile content can never
 smuggle a terminal escape sequence into a frame.
 Style strings (`FlexItem::withStyle()`, `Column::withStyle()`,
 `Table::withHeaderStyle()`, `Table::withCursorStyle()`) pass through one door:
-a legal SGR parameter string — codes 0..255 separated by single `;` — or the
-empty string/null for no style; anything else throws `InvalidArgumentException`
-naming the refused property, so the style knobs cannot be repurposed as an
-escape channel.
+a legal SGR parameter string — codes 0..255 separated by single `;` — passes
+byte-identical; the colon sub-param form (`38:5:N`, `38:2:[CS:]R:G:B`) is
+accepted and canonicalized to the semicolon spelling, with the colorspace id
+dropped (the grammar the renderer speaks carries no CS slot); the empty
+string or `null` clears the style — the doors coerce `null` to `''`, so
+`withStyle(null)` answers a no-style instance. Anything else throws
+`InvalidArgumentException` naming the refused property, so the style knobs
+cannot be repurposed as an escape channel.
 
 Viewport and Scrollbar are **trusted-input by design**: the Viewport splits
 your `setContent()` / `fromContent()` string on `\n` and renders the lines as given (the
@@ -568,7 +572,9 @@ The renderer's a11y posture, stated as contract rather than hope:
 - **Colour policy is the host's, not the library's.** Nothing here
   reads `NO_COLOR` or `TERM` — stripping is the terminal's (or the
   user's wrapper's) decision, and style strings you pass in are
-  validated SGR passed through *deliberately*, byte for byte. The
+  validated SGR passed through *deliberately*: the semicolon form lands
+  byte for byte, while the colon sub-param form canonicalizes to it
+  (colorspace id dropped — see the trust boundary). The
   examples print a fixed `1;37` style for illustration; your app should
   honour the same host policy its users set.
 - **Sticky header clamp is a content guarantee, not a layout quirk.**

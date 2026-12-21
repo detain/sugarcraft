@@ -492,9 +492,16 @@ final class Table
      */
     public function setCursor(int $rowIndex): self { return $this->withCursor($rowIndex); }
 
-    public function withCursorStyle(string $ansiStyle): self
+    /**
+     * SGR style painted over the cursor row. The semicolon form passes
+     * through byte-identical; the colon sub-param form canonicalizes at
+     * the shared Sgr door (colorspace id dropped). '' or null clears the
+     * style — null is coerced to '' at this door — so a host can drop a
+     * previously set cursor style without naming the empty string.
+     */
+    public function withCursorStyle(?string $ansiStyle): self
     {
-        return $this->mutate(['cursorStyle' => Sgr::normalize($ansiStyle, 'Table cursor style')]);
+        return $this->mutate(['cursorStyle' => Sgr::normalize($ansiStyle, 'Table cursor style') ?? '']);
     }
 
     /**
@@ -520,9 +527,15 @@ final class Table
         return $this->mutate(['cursorMarker' => \SugarCraft\Core\Util\Sanitize::untrusted($prefix)]);
     }
 
-    public function withHeaderStyle(string $ansiStyle): self
+    /**
+     * SGR style painted over the header titles. The semicolon form passes
+     * through byte-identical; the colon sub-param form canonicalizes at
+     * the shared Sgr door (colorspace id dropped). '' or null clears the
+     * style — null is coerced to '' at this door.
+     */
+    public function withHeaderStyle(?string $ansiStyle): self
     {
-        return $this->mutate(['headerStyle' => Sgr::normalize($ansiStyle, 'Table header style')]);
+        return $this->mutate(['headerStyle' => Sgr::normalize($ansiStyle, 'Table header style') ?? '']);
     }
 
     /**

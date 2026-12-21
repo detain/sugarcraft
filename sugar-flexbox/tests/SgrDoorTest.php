@@ -126,6 +126,48 @@ final class SgrDoorTest extends TestCase
         $this->assertSame(0, $t->rowCount());
     }
 
+    // ---- nullability contract (finding 009, FBX-S11 route b) ------------
+    // The four public doors accept null and COERCE it to the canonical ''
+    // no-style value, so the stored representation never splits into two
+    // spellings of "clear" and every consumer's `!== ''` guard still holds.
+
+    public function testNullClearsTheStyleAtTheFlexItemDoor(): void
+    {
+        $styled = FlexItem::new('x')->withStyle('1;31');
+        $this->assertSame('1;31', $styled->style);
+        $this->assertSame('', $styled->withStyle(null)->style, 'null coerces to the canonical empty style');
+    }
+
+    public function testNullClearsTheStyleAtTheColumnDoor(): void
+    {
+        $styled = Column::make('T', 5)->withStyle('1;31');
+        $this->assertSame('1;31', $styled->ansiStyle);
+        $this->assertSame('', $styled->withStyle(null)->ansiStyle);
+        $this->assertEquals($styled->withStyle(''), $styled->withStyle(null), "null and '' answer the same clear");
+    }
+
+    public function testNullClearsTheHeaderStyleAtTheTableDoor(): void
+    {
+        $table = Table::new()->addColumn(Column::new('H', 3))->addRow(['ab']);
+        $this->assertStringContainsString("\x1b[1;31m", $table->withHeaderStyle('1;31')->render());
+        $this->assertSame(
+            $table->render(),
+            $table->withHeaderStyle('1;31')->withHeaderStyle(null)->render(),
+            'a null header style clears the painted bytes back to the plain frame',
+        );
+    }
+
+    public function testNullClearsTheCursorStyleAtTheTableDoor(): void
+    {
+        $table = Table::new()->addColumn(Column::new('H', 3))->addRow(['ab'])->withCursor(0);
+        $this->assertStringContainsString("\x1b[1;31m", $table->withCursorStyle('1;31')->render());
+        $this->assertSame(
+            $table->render(),
+            $table->withCursorStyle('1;31')->withCursorStyle(null)->render(),
+            'a null cursor style clears the painted bytes back to the plain frame',
+        );
+    }
+
     public function testEverySurfaceAcceptsAndCanonicalizesTheColonForm(): void
     {
         // The door is the single ingress: whatever surface carries the

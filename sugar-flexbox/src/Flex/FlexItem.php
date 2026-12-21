@@ -164,10 +164,20 @@ final class FlexItem
         return $this->mutate(['basis' => $basis]);
     }
 
-    public function withStyle(string $ansiStyle): self
+    /**
+     * Set the SGR style applied to this item.
+     *
+     * The semicolon form (codes 0..255 joined by single ';') passes through
+     * byte-identical; the colon sub-param form (38:5:N, 38:2:[CS:]R:G:B)
+     * canonicalizes to ';' grammar at the shared door, colorspace id
+     * dropped. '' or null clears the style — null is coerced to '' so the
+     * stored no-style representation stays a single canonical value.
+     * Anything else throws InvalidArgumentException naming the knob.
+     */
+    public function withStyle(?string $ansiStyle): self
     {
         $style = Sgr::normalize($ansiStyle, 'FlexItem style');
-        return $this->mutate(['style' => $style]);
+        return $this->mutate(['style' => $style ?? '']);
     }
 
     /**

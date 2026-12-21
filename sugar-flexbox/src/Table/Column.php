@@ -171,27 +171,30 @@ final class Column
      * (the cursor style is painted OVER this one on a cursor row — see
      * Table::buildLines() — so the selected row stays visually dominant).
      *
-     * @param string $ansiStyle bare SGR parameter string: codes 0..255
-     *     joined by single ';' ('' clears the style). Everything else —
-     *     an ESC, a letter, an out-of-range or zero-padded code, a
-     *     doubled or trailing ';', a value above 255 — throws
-     *     InvalidArgumentException at this door (Sgr::normalize), which
-     *     also canonicalizes the colon sub-param form (38:5:N, 38:2:R:G:B)
-     *     to ';' grammar before storing, so the knob cannot be repurposed
-     *     as an escape channel and the frame parser never sees a colon.
+     * @param string|null $ansiStyle bare SGR parameter string: codes 0..255
+     *     joined by single ';' — that form passes through byte-identical.
+     *     '' or null clears the style (null is coerced to '' at this door).
+     *     The colon sub-param form (38:5:N, 38:2:[CS:]R:G:B) canonicalizes
+     *     to ';' grammar before storing, with the colorspace id dropped —
+     *     the ';' grammar the renderer speaks carries no CS slot.
+     *     Everything else — an ESC, a letter, an out-of-range or
+     *     zero-padded code, a doubled or trailing ';' — throws
+     *     InvalidArgumentException at this door (Sgr::normalize), so the
+     *     knob cannot be repurposed as an escape channel and the frame
+     *     parser never sees a colon.
      */
-    public function withStyle(string $ansiStyle): self
+    public function withStyle(?string $ansiStyle): self
     {
-        return $this->mutate(['ansiStyle' => Sgr::normalize($ansiStyle, 'Column style')]);
+        return $this->mutate(['ansiStyle' => Sgr::normalize($ansiStyle, 'Column style') ?? '']);
     }
 
     /**
      * Clear this column's cell style.
      *
      * @deprecated Transitional helper for the FBX-S11 route-b door
-     *             widening — `withStyle(null)` is the honest clear
-     *             verb once the doors accept null; until then
-     *             {@see self::withStyle()} with `''` is the same write.
+     *             widening — that widening landed, so `withStyle(null)`
+     *             is the honest clear verb and {@see self::withStyle()}
+     *             with `''` is the same write.
      *             REMOVED-IN: 2.0.0
      */
     public function clearStyle(): self { return $this->withStyle(''); }

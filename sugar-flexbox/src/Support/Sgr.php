@@ -11,8 +11,10 @@ namespace SugarCraft\Flexbox\Support;
  * `CSI <style> m` sequence, so a caller-supplied value containing an ESC,
  * an OSC/DCS introducer, or arbitrary letters could terminate the SGR early
  * and inject attacker-controlled terminal control sequences. Constrain the
- * input to 1-3 digit codes separated by ';' at the setter (empty string and
- * null = "no style" are still permitted).
+ * input at the setter to codes 0..255 separated by single ';' (plus the
+ * colon sub-param forms of 38/48, which canonicalize); empty string and
+ * null = "no style" are still permitted — the four public style doors
+ * take null too and coerce it to the canonical '' before storing.
  *
  * The door also CANONICALIZES grammar: the T.416/xterm colon sub-parameter
  * form (38:2:0:R:G:B / 38:5:N) is accepted but rewritten to the plain
@@ -44,9 +46,12 @@ final class Sgr
      * @param string|null $value   candidate style ('' or null = no style)
      * @param string      $property human-readable knob name for the message
      *
-     * @return string|null the same value when it was already canonical; the
-     *         colon grammar rewritten to ';' — callers MUST store THIS
-     *         return, not their argument
+     * @return string|null the semicolon form passes through byte-identical;
+     *         the colon grammar is rewritten to ';' with the colorspace id
+     *         dropped (the ';' grammar the renderer speaks carries no CS
+     *         slot) — callers MUST store THIS return, not their argument.
+     *         '' and null answer unchanged; the public style doors coerce
+     *         null to '' so a null caller clears the style.
      *
      * @throws \InvalidArgumentException when $value carries anything but
      *         SGR parameter codes 0..255 separated by single ';' (plus the

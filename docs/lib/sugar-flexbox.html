@@ -452,7 +452,7 @@ $vp = Viewport::fromContent($document, width: 80, height: 20)
 <tr><td><code>withContent(string $content): self</code></td><td></td></tr>
 <tr><td><code>withRatio(int $ratio): self</code></td><td></td></tr>
 <tr><td><code>withBasis(int $basis): self</code></td><td></td></tr>
-<tr><td><code>withStyle(string $ansiStyle): self</code></td><td></td></tr>
+<tr><td><code>withStyle(?string $ansiStyle): self</code></td><td>Set the SGR style applied to this item.</td></tr>
 <tr><td><code>withWidth(int $width): self</code></td><td>Alias of withBasis(): the fixed MAIN-AXIS reservation. The name is row-flavoured — in a column box this same value is the item&#039;s HEIGHT in cells, not its width — which makes it an orthographic trap (finding-065: direction-flipping names lie in half the modes).</td></tr>
 </tbody>
 </table>
@@ -492,7 +492,7 @@ $vp = Viewport::fromContent($document, width: 80, height: 20)
 <tr><td><code>static make(string $title, int $width): self</code></td><td></td></tr>
 <tr><td><code>withAlign(Align|string $align): self</code></td><td>Place cells of this column. The SHARED vocabulary is the Align enum (FBX-25) — the same cases FlexBox::withAlign() takes — and the legacy &#039;left&#039;/&#039;right&#039;/&#039;center&#039; strings still ride through a coercion at the door; they retire with 2.0.0. Anything outside both spellings throws (they used to fall through to &#039;left&#039; silently).</td></tr>
 <tr><td><code>static alignOf(Align|string $align): string</code></td><td>Resolve either alignment vocabulary to the renderer&#039;s padding string. Start/Center/End map onto left/center/right; Stretch is FlexBox sizing language with no cell meaning here and refuses.</td></tr>
-<tr><td><code>withStyle(string $ansiStyle): self</code></td><td>Set the SGR style applied to every data cell of this column at render (the cursor style is painted OVER this one on a cursor row — see Table::buildLines() — so the selected row stays visually dominant).</td></tr>
+<tr><td><code>withStyle(?string $ansiStyle): self</code></td><td>Set the SGR style applied to every data cell of this column at render (the cursor style is painted OVER this one on a cursor row — see Table::buildLines() — so the selected row stays visually dominant).</td></tr>
 <tr><td><code>clearStyle(): self</code></td><td>Clear this column&#039;s cell style.</td></tr>
 <tr><td><code>withFormatter(callable $fn): self</code></td><td>Attach a cell formatter: <code>fn(string $storedValue, int $rowIndex)</code> answering string or null (null keeps the raw value). The answer is checked at format time and a non-string return refuses with this column&#039;s title (FBX-35): an array would have silently became &#039;Array&#039; under the old cast and a plain object died a stack-trace away from the offending formatter.</td></tr>
 <tr><td><code>sorted(int $direction = 1, int $priority = 0): self</code></td><td>Author this column as a sort key. The direction is NORMALIZED to the header-arrow contract: &gt; 0 renders as +1 (ascending), &lt; 0 as -1 (descending), 0 clears the marker.</td></tr>
@@ -523,9 +523,9 @@ $vp = Viewport::fromContent($document, width: 80, height: 20)
 <tr><td><code>clearFilter(): self</code></td><td></td></tr>
 <tr><td><code>withCursor(int $rowIndex): self</code></td><td>Move the cursor to $rowIndex of the materialized view.</td></tr>
 <tr><td><code>setCursor(int $rowIndex): self</code></td><td></td></tr>
-<tr><td><code>withCursorStyle(string $ansiStyle): self</code></td><td></td></tr>
+<tr><td><code>withCursorStyle(?string $ansiStyle): self</code></td><td>SGR style painted over the cursor row. The semicolon form passes through byte-identical; the colon sub-param form canonicalizes at the shared Sgr door (colorspace id dropped). &#039;&#039; or null clears the style — null is coerced to &#039;&#039; at this door — so a host can drop a previously set cursor style without naming the empty string.</td></tr>
 <tr><td><code>withCursorMarker(string $prefix): self</code></td><td>Non-colour focus marker prepended to the cursor row&#039;s first cell.</td></tr>
-<tr><td><code>withHeaderStyle(string $ansiStyle): self</code></td><td></td></tr>
+<tr><td><code>withHeaderStyle(?string $ansiStyle): self</code></td><td>SGR style painted over the header titles. The semicolon form passes through byte-identical; the colon sub-param form canonicalizes at the shared Sgr door (colorspace id dropped). &#039;&#039; or null clears the style — null is coerced to &#039;&#039; at this door.</td></tr>
 <tr><td><code>withSeparator(string $s): self</code></td><td>Set the cell separator. The string is rendered raw between every pair of cells, so it is sanitized at ingress exactly like data cells: control sequences cannot ride the separator into the terminal (ruler jointing then measures the sanitized display width).</td></tr>
 <tr><td><code>withRulerChars(string $fill, string $joint): self</code></td><td>Theme the ruler&#039;s two runes: the horizontal fill and the column joint (default &#039;─&#039; / &#039;┬&#039;, byte-identical to every frame ever rendered). ASCII-themed tables mixed unicode rulers under ASCII separators until the ruler characters rode the same ingress as the separator: sanitized, and STRICTLY one cell — a multi-cell or zero-cell rune would desync the ruler line from the header width arithmetic that FBX-16/FBX-34 welded together, so the door refuses anything but a single-cell grapheme, loudly and by name.</td></tr>
 <tr><td><code>withEmptyText(?string $text): self</code></td><td>Paint a spanning row when a filter ate every row (FBX-41).</td></tr>
