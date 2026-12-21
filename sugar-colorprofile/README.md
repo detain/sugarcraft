@@ -15,6 +15,8 @@
 
 sugar-colorprofile — terminal color profile detection and color degradation for PHP 8.3+.
 
+> `CP-nn` = dated change-plan entries, safe to ignore while reading (the `Shape B` label at CP-05 is one of them).
+
 ## Features
 
 - **Detect terminal color profile** from environment variables and TTY info
@@ -45,14 +47,12 @@ composer require sugarcraft/sugar-colorprofile
 
 Requires PHP 8.3+ and the `ext-mbstring` extension — `Env::sanitize`'s
 UTF-8 sweep and the `TERM` cap run through `mb_convert_encoding` /
-`mb_strcut` unguarded, and until this was declared the dependency was
-satisfied only transitively via sugar-core while the text here claimed the
-opposite. The probes' optional `posix_*` calls remain feature-detected, and
-an absent/unreadable `infocmp` child degrades the phase-2 answer instead of
-failing. The package's direct dependencies are `sugarcraft/sugar-core`
-(foundational utilities) and the ReactPHP trio `react/event-loop`,
-`react/child-process`, `react/promise` — the last three back the
-`AsyncProbe` infocmp child.
+`mb_strcut` unguarded. The probes' optional `posix_*` calls remain
+feature-detected, and an absent/unreadable `infocmp` child degrades the
+phase-2 answer instead of failing. The package's direct dependencies are
+`sugarcraft/sugar-core` (foundational utilities) and the ReactPHP trio
+`react/event-loop`, `react/child-process`, `react/promise` — the last three
+back the `AsyncProbe` infocmp child.
 
 **Supported targets: POSIX terminals.** The phase-2 `infocmp` consult is
 POSIX-only by design — it queries the compiled terminfo database. The env
@@ -76,8 +76,9 @@ use SugarCraft\ColorProfile\Color;
 use SugarCraft\ColorProfile\Palette;
 use SugarCraft\ColorProfile\ProfileWriter;
 
-// Detect the terminal's color profile (hero idiom — pass a stream to gate on
-// its TTY-ness; a null stream means env-only detection — no TTY gate)
+// Detect the terminal's color profile (the headline idiom of this library —
+// pass a stream to gate on its TTY-ness; a null stream means env-only
+// detection — no TTY gate)
 $profile = Palette::detect(STDOUT);
 
 echo "Your terminal supports: {$profile->label()}\n";
@@ -148,7 +149,7 @@ and `Profile::ANSI` keep resolving through deprecated constant bridges.
 
 The color-depth answer comes from one canonical 14-step chain (`DetectionChain`) —
 canonical across every surface of this library; `sugar-core` carries a separate
-fork with its own ladder, see Fleet integration below.
+fork with its own ladder. See Fleet integration below.
 `Probe`, `Palette` and `Probe\TerminalProbe` all consult it, so the same
 environment never answers differently **at the env-ladder rung**. The surfaces
 can still arrive at different final answers, because each one may add phases
@@ -216,15 +217,15 @@ the two explicit force legs, `CLICOLOR_FORCE` or `FORCE_COLOR` (sources
 `Detect() = isatty() || forced()` parity: a PINNED color declaration outranks
 hardware absence). The bypass enumerates by SOURCE, not depth: a falsy
 `FORCE_COLOR` spelling is still the force machinery answering its colorless
-`Ascii` floor, so it crosses the gate colorless — no pipe ever sees color vomit
-through the seam. Capability answers (`COLORTERM`, `TERM_PROGRAM`,
+`Ascii` floor, so it crosses the gate colorless — no pipe ever receives raw
+color output through the seam. Capability answers (`COLORTERM`, `TERM_PROGRAM`,
 `GOOGLE_CLOUD_SHELL`, the `TERM` rungs) and suppressions (`NO_COLOR`,
 `CLICOLOR=0`, `TERM=dumb`) keep the gate: piping into a file stays
 decoration-safe by default. `NO_COLOR=1` with `CLICOLOR_FORCE=1` still lands
 on the force rung — step 1 outranks step 3 by the deliberate ordering above,
 and the gate no longer undoes it either.
 Measured: piped STDOUT with `FORCE_COLOR=3` now gives `Palette::detect(STDOUT)`
-→ `TrueColor`, at one with `Probe::colorProfile()` (before CP-07 the same
+→ `TrueColor`, matching `Probe::colorProfile()` (before CP-07 the same
 environment answered `NoTTY` — a fork-only divergence from the env-anchored
 surfaces). `ProfileWriter::wrap($stream, …)`
 inherits the gate because it delegates to `Palette::detect($stream, …)`, and a
@@ -247,7 +248,7 @@ the binary, `TERM` must pass one shared name-shape predicate
 characters real terminfo names use — so a value beginning with `-` never
 reaches infocmp: measured with `TERM=-D`, infocmp exits 0 and prints its
 terminfo search path to the probe's stdout, because quoting it still leaves it
-an *option* to the program. The env-anchored chain answer stands. `TerminalProbe` runs its
+as an *option* to the program. The env-anchored chain answer stands. `TerminalProbe` runs its
 terminfo phase more broadly: unless the env phase delivered a suppression
 decision (the `NoColor` capability — `NO_COLOR`, `CLICOLOR=0`, `TERM=dumb`) or
 the falsy-`FORCE_COLOR` `Ascii` floor, it queries the database even when the
@@ -290,7 +291,7 @@ The ladder's env legs, one table row per variable, in ladder order:
 | `GOOGLE_CLOUD_SHELL` | 10 | set to exactly `true` → TrueColor; any other value (`false` and `1` included) carries no 24-bit promise — CP-09 one-way tightening of the old set-and-non-empty grant |
 | `TMUX` / `STY` | 11 | set + base TERM begins `tmux*` → Ansi256, consulted **behind** `COLORTERM` — modern tmux may honestly forward truecolor (the screen/tmux split behind step 6, pinned by twin tests) |
 | `TERM` | 12-13 | ladder levels: `*-256color`/`xterm-kitty`/`xterm-ghostty` → Ansi256; `xterm*`/`screen*`/`tmux*` prefix → Ansi (all case-insensitive) |
-| `REDUCE_MOTION` / `PREFERS_REDUCED_MOTION` | — | non-empty and not `0/false/no/off` → `Probe::reducedMotion()` true (motion preference, outside the color ladder). Either variable on ⇒ reduced; one does not cancel the other — `REDUCE_MOTION=0` ahead of a positive `PREFERS_REDUCED_MOTION=1` does not mask it (accessibility bias, intentional, pinned by `ProbeTest`). No mainstream desktop exports either variable (unlike the no-color.org crowd), so apps bridging an OS-level setting should `putenv()` them |
+| `REDUCE_MOTION` / `PREFERS_REDUCED_MOTION` | — | non-empty and not `0/false/no/off` → `Probe::reducedMotion()` true (motion preference, outside the color ladder). Either variable on ⇒ reduced; one does not cancel the other — `REDUCE_MOTION=0` ahead of a positive `PREFERS_REDUCED_MOTION=1` does not mask it (accessibility bias, intentional, pinned by `ProbeTest`). No mainstream desktop exports either variable (unlike the no-color.org convention), so apps bridging an OS-level setting should `putenv()` them |
 
 **Accessibility caveat for the force rows.** An exported `FORCE_COLOR`/
 `CLICOLOR_FORCE` — from a shell alias, a dotfile, or a CI image — silently
@@ -379,7 +380,7 @@ strings, SS3, the enumerated Fe pairs (since CP-32 including `ESC Z`, `ESC %…`
 disappear — color and decoration together. **Consumer-facing caveat:
 assistive-tech exposure.** The full-strip rung is what a genuine pipe hands
 downstream, and a raw escape initiator that reaches a screen reader or braille
-display is an accessibility hazard, not an aesthetics one. `stripAnsi()` consumes
+display is an accessibility hazard, not an aesthetic one. `stripAnsi()` consumes
 well-formed sequences; a truncated introducer at end of input has no operand to
 match and stays. Consumers that pipe results onward to assistive tech may run a
 residual scrub over untrusted byte streams:
@@ -401,20 +402,20 @@ first four add no facts):
 
 - **Force variables outrank suppression by design.** `CLICOLOR_FORCE` and
   `FORCE_COLOR` silently re-enable color over `NO_COLOR` — the accessibility
-  caveat under the [env-var precedence](#env-var-precedence) table warns
+  caveat under the [Env-var precedence](#env-var-precedence) table warns
   about exactly this override.
 - **Suppression lands on the colorless rung.** Since CP-05 `NO_COLOR`,
   `CLICOLOR=0` and `TERM=dumb` answer `Ascii` (color codes dropped,
   decoration kept); `NoTTY` and its `stripAnsi()` full strip are reserved for
   hardware absence — the story and the pin-your-floor recipe live under
-  [Color Degradation](#color-degradation).
+  [Color degradation](#color-degradation).
 - **Residual escape fragments.** Output rewritten through the degradation
   path can carry a lone `ESC` from a truncated introducer; the
   consumer-facing caveat and the residual-scrub snippet sit under
-  [Color Degradation](#color-degradation) (CP-32).
+  [Color degradation](#color-degradation) (CP-32).
 - **Reduced motion.** `REDUCE_MOTION` / `PREFERS_REDUCED_MOTION` drive
   `Probe::reducedMotion()` with a deliberate one-way bias — see the
-  [env-var precedence](#env-var-precedence) row.
+  [Env-var precedence](#env-var-precedence) row.
 - **High contrast / background awareness (dated 2026-12-20,
   sugar-colorprofile-049).** Out of scope for the depth ladder by design: this
   library never reads `COLORFGBG` and issues no background query, and the fleet
@@ -479,7 +480,7 @@ The 256-entry and 16-entry palette Lab tables are memoized statically, and the
 memo is fingerprint-guarded against `StandardColors` reassignments, so the cache
 can never freeze a stale table. A warm CIEDE2000 search costs ~1 ms on a stock
 laptop. Recomputing the 256 sRGB→Lab conversions per search would add an
-estimated 40 % on top; that figure comes from the `NearestColor` header note,
+estimated 40% on top; that figure comes from the `NearestColor` header note,
 while `NearestColorTest` pins the absolute warm-search cost and the
 memoization itself, not the ratio.
 
@@ -487,12 +488,12 @@ The matcher's 256-entry table is the canonical xterm palette, slot for slot:
 
 - slots 0-15 are the ANSI-16 set,
 - slots 16-231 are the 6×6×6 cube at channel levels 0/95/135/175/215/255, and
-- slots 232-255 are the `8+10n` gray ramp —
+- slots 232-255 are the `8+10n` gray ramp.
 
-all derived from `Color::fromAnsi256Index()` and
-cross-pinned to sugar-core's decoder (`Ansi256TableParityTest`). Earlier
-versions shipped a private even-51-step cube; that table never matched a real
-terminal and is gone.
+All entries are derived from `Color::fromAnsi256Index()` and cross-pinned to
+sugar-core's decoder (`Ansi256TableParityTest`). Earlier versions shipped a
+private even-51-step cube; that table never matched a real terminal and is
+gone.
 
 ## Probe — static environment detection
 
@@ -620,7 +621,7 @@ data and must stay current while the ruling is pending).
 ## Maintenance
 
 **The ladder twins.** The numbered ladder above and the `DetectionChain`
-class docblock are maintained as a hand-copied pair — the README is prose,
+class docblock are maintained as a hand-copied pair — the README is prose;
 the docblock is the source the code comments quote. `tests/LadderDriftTest`
 re-derives both lists (step count, ascending numbering, per-step env-key and
 answer-rung vocabulary outside parentheses) and fails naming the side that
