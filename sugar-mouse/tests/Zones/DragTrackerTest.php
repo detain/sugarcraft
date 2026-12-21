@@ -532,4 +532,144 @@ final class DragTrackerTest extends TestCase
         [$tracker, $msg] = $tracker->update($this->press(2, 1));
         $this->assertInstanceOf(ZoneDragStartMsg::class, $msg);
     }
+
+    /**
+     * sugar-mouse-015: hasDragged() latches the "paint only from the first
+     * emitted ZoneDragMoveMsg" gate inside the tracker, so apps stop
+     * hand-rolling it. False after the start-Press, true after the first
+     * Move, reset on End — the three edges the predicate is defined by.
+     */
+    public function testHasDraggedFalseAfterStartPress(): void
+    {
+        $m = $this->buildManager();
+        $idle = new DragTracker($m);
+        $this->assertFalse($idle->hasDragged());
+
+        [$tracker, $msg] = $idle->update($this->press(2, 1));
+
+        $this->assertInstanceOf(ZoneDragStartMsg::class, $msg);
+        $this->assertFalse($tracker->hasDragged());
+    }
+
+    public function testHasDraggedTrueAfterFirstMoveMsg(): void
+    {
+        $m = $this->buildManager();
+        $tracker = new DragTracker($m);
+        [$tracker] = $tracker->update($this->press(2, 1));
+
+        [$tracker, $msg] = $tracker->update($this->move(6, 1));
+
+        $this->assertInstanceOf(ZoneDragMoveMsg::class, $msg);
+        $this->assertTrue($tracker->hasDragged());
+
+        // Later boundary crossings keep it true — it is a latch, not a pulse.
+        [$tracker, $msg] = $tracker->update($this->move(2, 1));
+        $this->assertInstanceOf(ZoneDragMoveMsg::class, $msg);
+        $this->assertTrue($tracker->hasDragged());
+    }
+
+    public function testHasDraggedResetsOnEnd(): void
+    {
+        $m = $this->buildManager();
+        $tracker = new DragTracker($m);
+        [$tracker] = $tracker->update($this->press(2, 1));
+        [$tracker] = $tracker->update($this->move(6, 1));
+        $this->assertTrue($tracker->hasDragged());
+
+        [$tracker, $msg] = $tracker->update($this->release(6, 1));
+
+        $this->assertInstanceOf(ZoneDragEndMsg::class, $msg);
+        $this->assertFalse($tracker->hasDragged());
+    }
+
+    /** The gesture the predicate exists for: a click never sets it. */
+    public function testHasDraggedFalseForZeroTravelClick(): void
+    {
+        $m = $this->buildManager();
+        $tracker = new DragTracker($m);
+        [$tracker, $start] = $tracker->update($this->press(2, 1));
+        $this->assertInstanceOf(ZoneDragStartMsg::class, $start);
+
+        [$tracker, $end] = $tracker->update($this->release(2, 1));
+
+        $this->assertInstanceOf(ZoneDragEndMsg::class, $end);
+        $this->assertFalse($tracker->hasDragged());
+    }
+
+    /**
+     * The latch follows emitted Move messages, not raw motion: same-zone
+     * motion and off-zone motion emit nothing and leave it down; the first
+     * boundary crossing raises it.
+     */
+    public function testHasDraggedTracksMoveMessagesNotRawMotion(): void
+    {
+        $m = $this->buildManager();
+        $tracker = new DragTracker($m);
+        [$tracker] = $tracker->update($this->press(2, 1));
+
+        [$tracker, $msg] = $tracker->update($this->move(3, 1)); // within zone A
+        $this->assertNull($msg);
+        $this->assertFalse($tracker->hasDragged());
+
+        [$tracker, $msg] = $tracker->update($this->move(50, 1)); // outside every zone
+        $this->assertNull($msg);
+        $this->assertNull($tracker->currentZoneId());
+        $this->assertFalse($tracker->hasDragged());
+
+        [$tracker, $msg] = $tracker->update($this->move(6, 1)); // into zone B: first Move
+        $this->assertInstanceOf(ZoneDragMoveMsg::class, $msg);
+        $this->assertTrue($tracker->hasDragged());
+    }
+
+    public function testHasDraggedCarriedByWithManager(): void
+    {
+        $m = $this->buildManager();
+        $tracker = new DragTracker($m);
+        [$tracker] = $tracker->update($this->press(2, 1));
+        [$tracker] = $tracker->update($this->move(6, 1));
+
+        $this->assertTrue($tracker->withManager($m)->hasDragged());
+    }
+
+    public function testHasDraggedResetByStealPress(): void
+    {
+        $m = $this->buildManager();
+        $tracker = new DragTracker($m);
+        [$tracker] = $tracker->update($this->press(2, 1));
+        [$tracker] = $tracker->update($this->move(6, 1));
+        $this->assertTrue($tracker->hasDragged());
+
+        [$tracker, $msg] = $tracker->update($this->press(2, 1, MouseButton::Right));
+
+        $this->assertInstanceOf(ZoneDragEndMsg::class, $msg);
+        $this->assertFalse($tracker->hasDragged());
+    }
+
+    /** The silent clear (origin vanished, release) resets it like any End. */
+    public function testHasDraggedResetBySilentClearOnRelease(): void
+    {
+        $m = $this->buildManager();
+        $tracker = new DragTracker($m);
+        [$tracker] = $tracker->update($this->press(2, 1));
+        [$tracker] = $tracker->update($this->move(6, 1));
+        $this->assertTrue($tracker->hasDragged());
+
+        $m->clear('a');
+        [$tracker, $msg] = $tracker->update($this->release(6, 1));
+
+        $this->assertNull($msg);
+        $this->assertFalse($tracker->hasDragged());
+    }
+
+    /** An id-only restore carries no gesture progress (see withZoneIds()). */
+    public function testHasDraggedFalseAfterIdOnlyRestore(): void
+    {
+        $m = $this->buildManager();
+        $tracker = new DragTracker($m);
+        [$tracker] = $tracker->update($this->press(2, 1));
+        [$tracker] = $tracker->update($this->move(6, 1));
+        $this->assertTrue($tracker->hasDragged());
+
+        $this->assertFalse($tracker->withZoneIds('a', 'b')->hasDragged());
+    }
 }

@@ -41,13 +41,16 @@ final class DragTracker
     /** @var ?MouseButton Button that started the drag; releases of other buttons are ignored. */
     private ?MouseButton $dragButton;
 
+    /** @var bool Whether the current drag has emitted its first ZoneDragMoveMsg. */
+    private bool $dragged;
+
     /**
      * House `::new()` factory - same signature as the public
      * constructor, which stays public for BC.
      */
-    public static function new(Manager $manager, ?string $originZoneId = null, ?string $currentZoneId = null, ?MouseButton $dragButton = null): self
+    public static function new(Manager $manager, ?string $originZoneId = null, ?string $currentZoneId = null, ?MouseButton $dragButton = null, bool $dragged = false): self
     {
-        return new self($manager, $originZoneId, $currentZoneId, $dragButton);
+        return new self($manager, $originZoneId, $currentZoneId, $dragButton, $dragged);
     }
 
     /**
@@ -56,16 +59,20 @@ final class DragTracker
      * @param ?string $currentZoneId Zone id mouse is currently in, null when not dragging.
      * @param ?MouseButton $dragButton Button that pressed to start the drag; null when
      *                                 not dragging (or when restoring an id-only snapshot).
+     * @param bool $dragged Whether the in-progress drag has already emitted its first
+     *                      {@see ZoneDragMoveMsg} (snapshot seam; see {@see self::hasDragged()}).
      */
     public function __construct(
         public readonly Manager $manager,
         ?string $originZoneId = null,
         ?string $currentZoneId = null,
         ?MouseButton $dragButton = null,
+        bool $dragged = false,
     ) {
         $this->originZoneId = $originZoneId;
         $this->currentZoneId = $currentZoneId;
         $this->dragButton = $dragButton;
+        $this->dragged = $dragged;
     }
 
     /**
@@ -126,8 +133,10 @@ final class DragTracker
      * drag zone is a Start immediately followed by an End — the honest shape
      * of the gesture, not a bug to threshold away. Apps that must not
      * flash a drag UI on a plain click gate their painting on the first
-     * {@see ZoneDragMoveMsg} (candy-code's selection controller does); an
-     * opt-in movement threshold is a ruling the lib has not taken.
+     * {@see ZoneDragMoveMsg} (candy-code's selection controller does) — the
+     * tracker now latches that gate for them: {@see self::hasDragged()}
+     * reports whether the current drag has emitted one yet; an opt-in
+     * movement threshold is a ruling the lib has not taken.
      *
      * Button identity: the Press records which button started the drag, and
      * a Release of a DIFFERENT button neither ends the drag nor clears state.
@@ -205,7 +214,7 @@ final class DragTracker
             if ($hit === null) {
                 // Dragged outside any zone — keep tracking with null current.
                 if ($this->currentZoneId !== null) {
-                    return [$this->mutate($this->originZoneId, null, $this->dragButton), null];
+                    return [$this->mutate($this->originZoneId, null, $this->dragButton, dragged: $this->dragged), null];
                 }
                 return [$this, null];
             }
@@ -218,7 +227,7 @@ final class DragTracker
             // Zone boundary crossing during drag: one call, one Move.
             $origin = $this->manager->get($this->originZoneId);
             if ($origin !== null) {
-                return [$this->mutate($this->originZoneId, $hit->id, $this->dragButton), new ZoneDragMoveMsg($origin, $hit)];
+                return [$this->mutate($this->originZoneId, $hit->id, $this->dragButton, dragged: true), new ZoneDragMoveMsg($origin, $hit)];
             }
 
             // Origin zone vanished from the registry mid-drag: the Motion
@@ -242,18 +251,36 @@ final class DragTracker
     }
 
     /**
+     * Whether the in-progress drag has already emitted its first
+     * {@see ZoneDragMoveMsg}: false from the start-Press until that Move,
+     * true from it on, reset when the drag ends. The predicate behind the
+     * "paint only after the first Move" gate — a zero-travel click (Start
+     * immediately followed by End) never sets it, so apps stop latching the
+     * message themselves. Motion that crosses no zone boundary emits no
+     * Move and does not set the flag; an id-only {@see self::withZoneIds()}
+     * restore carries no gesture progress and reports false until the next
+     * emitted Move.
+     */
+    public function hasDragged(): bool
+    {
+        return $this->dragged;
+    }
+
+    /**
      * Return a new tracker with a different manager.
      */
     public function withManager(Manager $manager): self
     {
-        return $this->mutate($this->originZoneId, $this->currentZoneId, $this->dragButton, $manager);
+        return $this->mutate($this->originZoneId, $this->currentZoneId, $this->dragButton, $manager, dragged: $this->dragged);
     }
 
     /**
      * Return a new tracker with specific zone ids.
      * Intended for state snapshot/restore. An id-only restore cannot
      * carry button identity, so releases are accepted from any button
-     * until the next Press re-arms the tracker.
+     * until the next Press re-arms the tracker; it carries no gesture
+     * progress either, so hasDragged() reports false until the next
+     * emitted Move.
      */
     public function withZoneIds(?string $origin, ?string $current): self
     {
@@ -265,9 +292,11 @@ final class DragTracker
      *
      * @param ?Manager $manager Override for the manager (null keeps the
      *                          current one — the seam behind withManager()).
+     * @param bool $dragged Gesture-progress latch; only the Move-emitting
+     *                      site raises it, every start/close/clear site resets it.
      */
-    private function mutate(?string $originZoneId, ?string $currentZoneId, ?MouseButton $dragButton, ?Manager $manager = null): self
+    private function mutate(?string $originZoneId, ?string $currentZoneId, ?MouseButton $dragButton, ?Manager $manager = null, bool $dragged = false): self
     {
-        return new self($manager ?? $this->manager, $originZoneId, $currentZoneId, $dragButton);
+        return new self($manager ?? $this->manager, $originZoneId, $currentZoneId, $dragButton, $dragged);
     }
 }

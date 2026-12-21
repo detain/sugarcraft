@@ -902,17 +902,21 @@ the same zone satisfies both state machines — `MultiClickTracker` counts it an
 `currentZone === originZone`. The Start firing on the Press itself means a
 plain click inside a zone flashes the drag UI for one event pair unless the
 app gates it. Paint drag effects only from the first emitted
-`ZoneDragMoveMsg` (candy-code's selection controller gates exactly this
-way). Neither tracker ships a travel threshold (bubblezone has none
-either); if a widget wants EITHER a click OR a drag per gesture, gate drag
-effects on a start/end box difference or on at least one emitted
-`ZoneDragMoveMsg`. An opt-in movement threshold is a lib ruling that has
-not been taken.
+`ZoneDragMoveMsg` — `hasDragged()` is the tracker's own latch of exactly
+that rule: false after the start-Press, true from the first emitted Move,
+reset when the drag ends (candy-code's selection controller hand-rolls
+this gate today). Neither tracker ships a travel threshold (bubblezone has
+none either); if a widget wants EITHER a click OR a drag per gesture, gate
+drag effects on a start/end box difference or on `hasDragged()`. An
+opt-in movement threshold is a lib ruling that has not been taken.
 
 **State accessors:**
 - `originZoneId()` / `originZone()` — zone the drag started from, or null
 - `currentZoneId()` / `currentZone()` — zone the cursor is in, or null
 - `dragButton()` — button that started the drag, or null
+- `hasDragged()` — whether the current drag has emitted its first
+  `ZoneDragMoveMsg` (false at start-Press, true after the first Move,
+  reset on End)
 - `withManager(Manager)` — rebind to a different manager (state carried)
 - `withZoneIds(?string $origin, ?string $current)` — restore from
   a serialized id snapshot (button identity is not carried by ids)

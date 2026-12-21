@@ -199,16 +199,17 @@
 <table class="api-table">
 <thead><tr><th>Method</th><th>Summary</th></tr></thead>
 <tbody>
-<tr><td><code>static new(Manager $manager, ?string $originZoneId = null, ?string $currentZoneId = null, ?MouseButton $dragButton = null): self</code></td><td>House <code>::new()</code> factory - same signature as the public constructor, which stays public for BC.</td></tr>
-<tr><td><code>__construct(public readonly Manager $manager, ?string $originZoneId = null, ?string $currentZoneId = null, ?MouseButton $dragButton = null)</code></td><td></td></tr>
+<tr><td><code>static new(Manager $manager, ?string $originZoneId = null, ?string $currentZoneId = null, ?MouseButton $dragButton = null, bool $dragged = false): self</code></td><td>House <code>::new()</code> factory - same signature as the public constructor, which stays public for BC.</td></tr>
+<tr><td><code>__construct(public readonly Manager $manager, ?string $originZoneId = null, ?string $currentZoneId = null, ?MouseButton $dragButton = null, bool $dragged = false)</code></td><td></td></tr>
 <tr><td><code>originZoneId(): ?string</code></td><td>Read-only accessor for the zone the drag started from. Returns null when no drag is in progress.</td></tr>
 <tr><td><code>currentZoneId(): ?string</code></td><td>Read-only accessor for the zone the mouse is currently in. Returns null when cursor is not inside any tracked zone.</td></tr>
 <tr><td><code>originZone(): ?Zone</code></td><td>Resolve the origin zone from the manager&#039;s registry. Returns null when not dragging or when the zone was removed.</td></tr>
 <tr><td><code>currentZone(): ?Zone</code></td><td>Resolve the current zone from the manager&#039;s registry. Returns null when cursor is not inside any tracked zone.</td></tr>
 <tr><td><code>update(MouseMsg $msg): array</code></td><td>Process a mouse event and detect drag state transitions.</td></tr>
 <tr><td><code>dragButton(): ?MouseButton</code></td><td>Read-only accessor for the button that started the current drag. Returns null when not dragging or when state came from an id-only self::withZoneIds() restore.</td></tr>
+<tr><td><code>hasDragged(): bool</code></td><td>Whether the in-progress drag has already emitted its first ZoneDragMoveMsg: false from the start-Press until that Move, true from it on, reset when the drag ends. The predicate behind the &quot;paint only after the first Move&quot; gate — a zero-travel click (Start immediately followed by End) never sets it, so apps stop latching the message themselves. Motion that crosses no zone boundary emits no Move and does not set the flag; an id-only self::withZoneIds() restore carries no gesture progress and reports false until the next emitted Move.</td></tr>
 <tr><td><code>withManager(Manager $manager): self</code></td><td>Return a new tracker with a different manager.</td></tr>
-<tr><td><code>withZoneIds(?string $origin, ?string $current): self</code></td><td>Return a new tracker with specific zone ids. Intended for state snapshot/restore. An id-only restore cannot carry button identity, so releases are accepted from any button until the next Press re-arms the tracker.</td></tr>
+<tr><td><code>withZoneIds(?string $origin, ?string $current): self</code></td><td>Return a new tracker with specific zone ids. Intended for state snapshot/restore. An id-only restore cannot carry button identity, so releases are accepted from any button until the next Press re-arms the tracker; it carries no gesture progress either, so hasDragged() reports false until the next emitted Move.</td></tr>
 </tbody>
 </table>
 <h4 id="api-sugarcraft-mouse-zones-manager"><code>Manager</code> <small>final class</small></h4>
