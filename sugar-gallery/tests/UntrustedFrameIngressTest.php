@@ -45,9 +45,6 @@ final class UntrustedFrameIngressTest extends TestCase
         ];
     }
 
-    /**
-     * @param array<string, array{0:int}> $provider
-     */
     public function testAnUnpaintableOverlayIdDegradesToSkeletonNeverThrows(): void
     {
         foreach (self::unpaintableIds() as $case => [$poison]) {

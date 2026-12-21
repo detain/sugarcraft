@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace SugarCraft\Gallery\Tests;
 
 use InvalidArgumentException;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 use ReflectionMethod;
 use SugarCraft\Core\Util\Color;
@@ -110,9 +111,7 @@ final class AnsiGuardTest extends TestCase
         ];
     }
 
-    /**
-     * @dataProvider wideTextProvider
-     */
+    #[DataProvider('wideTextProvider')]
     public function testWideUtf8IsNotMistakenForC1Controls(string $text): void
     {
         // The C1 range overlaps UTF-8 continuation bytes (果 is E6 9E 9C), so a
@@ -124,9 +123,7 @@ final class AnsiGuardTest extends TestCase
         self::assertSame($text, AnsiGuard::stripControls($text));
     }
 
-    /**
-     * @dataProvider wideTextProvider
-     */
+    #[DataProvider('wideTextProvider')]
     public function testWideUtf8SurvivesBeingStyled(string $text): void
     {
         $styled = "\e[1m" . $text . "\e[0m";
@@ -135,9 +132,7 @@ final class AnsiGuardTest extends TestCase
         self::assertSame($styled, AnsiGuard::sanitize($styled));
     }
 
-    /**
-     * @dataProvider safeProvider
-     */
+    #[DataProvider('safeProvider')]
     public function testAcceptsStylingAndText(string $ansi): void
     {
         self::assertTrue(AnsiGuard::isSafe($ansi), 'a safe title must be accepted');
@@ -146,9 +141,7 @@ final class AnsiGuardTest extends TestCase
         self::assertSame($ansi, AnsiGuard::sanitize($ansi), 'sanitising a safe string is a byte-preserving no-op');
     }
 
-    /**
-     * @dataProvider unsafeProvider
-     */
+    #[DataProvider('unsafeProvider')]
     public function testRejectsEveryOtherEscapeForm(string $ansi, string $why): void
     {
         self::assertFalse(AnsiGuard::isSafe($ansi), $why);
@@ -165,9 +158,7 @@ final class AnsiGuardTest extends TestCase
         self::assertMatchesRegularExpression('/offset \d+: \[[0-9A-F ]+/', $thrown->getMessage(), 'the message pinpoints the offending bytes');
     }
 
-    /**
-     * @dataProvider unsafeProvider
-     */
+    #[DataProvider('unsafeProvider')]
     public function testSanitizeStripsThePayloadAndKeepsTheRest(string $ansi, string $why): void
     {
         $clean = AnsiGuard::sanitize($ansi);
@@ -317,9 +308,7 @@ final class AnsiGuardTest extends TestCase
         self::assertStringContainsString("\xff", $stripped, 'the unknown byte is mojibake, not a control');
     }
 
-    /**
-     * @dataProvider unsafeProvider
-     */
+    #[DataProvider('unsafeProvider')]
     public function testStripControlsAlwaysProducesSomethingTheGuardAccepts(string $ansi, string $why): void
     {
         $plain = AnsiGuard::stripControls($ansi);
@@ -351,9 +340,7 @@ final class AnsiGuardTest extends TestCase
         return $runs->invoke(null, $ansi);
     }
 
-    /**
-     * @dataProvider wideTextProvider
-     */
+    #[DataProvider('wideTextProvider')]
     public function testWideTextSkipsTheSweepAndRoundTripsThroughRuns(string $text): void
     {
         self::assertFalse(self::gate()->invoke(null, $text), json_encode($text) . ' must not arm the scanner');
@@ -363,9 +350,7 @@ final class AnsiGuardTest extends TestCase
         self::assertSame($text, AnsiGuard::sanitize($text));
     }
 
-    /**
-     * @dataProvider unsafeProvider
-     */
+    #[DataProvider('unsafeProvider')]
     public function testEveryUnsafeInputStillArmsTheSweepGate(string $ansi, string $why): void
     {
         // The security floor: making the gate UTF-8-aware must not wave a single
