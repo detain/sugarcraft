@@ -167,7 +167,12 @@ final class Player implements Model
      * the `watch` seam through mutate() and starts clean at every door
      * that attaches a probe. The step tick-gate (`tickGate`, sa-S03 /
      * sugar-animation-011) is derived state in the same spirit: it rides
-     * mutate() and is set only by a playing step's re-arm.
+     * mutate() and is set only by a playing step's re-arm. The
+     * prefix-sum schedule table (`scheduleTable`, sa-S19 /
+     * sugar-animation-069) is derived state in the same spirit: a pure
+     * function of (frames, fixedFps) built once at the door, carried
+     * through mutate() so an arrival never rebuilds it, and dropped by
+     * the two setters that move those inputs.
      *
      * @param list<Frame> $frames
      * @param Preset|string $preset sugar-animation-001: the paint preset,
@@ -227,6 +232,9 @@ final class Player implements Model
      *             validation cannot be laundered through this door: the
      *             interval rides `$base`, where {@see self::new()} or
      *             {@see self::withWatch()} already refused a bad one.
+     *             The schedule table is no exception to the ride: it is
+     *             derived from `$base`'s (frames, fixedFps), so the memo
+     *             crosses the door unchanged (sa-S19, sugar-animation-069).
      *
      * @param ?\Closure():float $now E-09/E-03 clock seam: monotonic seconds;
      *        null (production) reads `hrtime(true) / 1e9`.
@@ -271,6 +279,9 @@ final class Player implements Model
             watch: $watch,
             elapsedCarried: $elapsedCarried,
             epochBasePos: $epochBasePos,
+            // sa-S19 (sugar-animation-069): the table rides the base's
+            // (frames, fixedFps) — same identity, same memo.
+            scheduleTable: $base->scheduleTable,
             // sugar-animation-026: the watch seam is fully specified by
             // the `watch` argument, and its failure history with it — a
             // restored probe starts on a fresh budget.
@@ -310,6 +321,10 @@ final class Player implements Model
         // step to the stepped-to frame's own deadline, inert once passed.
         // Derived state, threaded by mutate(); null = ungated.
         private readonly ?float $tickGate = null,
+        // sa-S19 (sugar-animation-069): the prefix-sum schedule table,
+        // derived from (frames, fixedFps) alone. Unpromoted: the body
+        // initializes it from the carried value or builds it once.
+        ?array $scheduleTable = null,
         // sugar-animation-026: consecutive probe throws at the last poll.
         // Public because a parked watchdog is worth nothing to a host that
         // cannot see WHY the polling stopped; the probe itself stays the
@@ -336,6 +351,11 @@ final class Player implements Model
                 'sugar-animation: Player start index ' . $this->index . ' out of range for ' . count($this->frames) . ' frame(s)',
             );
         }
+        // sa-S19 (sugar-animation-069): the table is a pure function of
+        // (frames, fixedFps) — carried by mutate() it survives every
+        // arrival; a null is a fresh identity or a door that moved the
+        // inputs, so it is built here, once.
+        $this->scheduleTable = $scheduleTable ?? $this->buildScheduleTable();
     }
 
     public function init(): ?\Closure
@@ -560,7 +580,8 @@ final class Player implements Model
         if ($clampedFrom !== null) {
             $fps = self::MAX_FPS;
         }
-        $next = $this->mutate(['fixedFps' => $fps, 'fixedFpsClampedFrom' => $clampedFrom]);
+        // sa-S19: the cadence is a schedule input — drop the carried table.
+        $next = $this->mutate(['fixedFps' => $fps, 'fixedFpsClampedFrom' => $clampedFrom, 'scheduleTable' => null]);
         if ($next->anchor === null) {
             return $next;
         }
@@ -697,6 +718,8 @@ final class Player implements Model
             'anchor' => null,
             'elapsedCarried' => $carried,
             'epochBasePos' => null,
+            // sa-S19: the frame stream is a schedule input — rebuild.
+            'scheduleTable' => null,
         ]);
     }
 
@@ -833,17 +856,37 @@ final class Player implements Model
     }
 
     /**
-     * SA-P6 (audit 059): per-instance prefix-sum memo. A Player is an
-     * immutable value — frames and cadence cannot move under a live
-     * instance — so cumulative() is a pure function of $this and pays at
-     * most once per instance (the force-advance leg reads it from both
-     * advanceSchedule and anchored). A WeakMap lets each table die with its
-     * Player, so the memo never pins a superseded schedule past its
-     * lifetime; per-tick garbage on the repaint path is what -059 named.
+     * SA-P6 (audit 059) / sa-S19 (sugar-animation-069): the prefix-sum
+     * schedule memo. A Player is an immutable value and the table is a
+     * pure function of (frames, fixedFps) alone — so it is built once at
+     * the door and carried through mutate() like anchor. The instance-
+     * keyed WeakMap this replaces paid "once per instance", but every
+     * automatic arrival mints a fresh instance, so the memo was cold on
+     * every tick; the force-advance leg, which reads the table from both
+     * advanceSchedule and anchored, now reads the same carried value.
+     * The table still dies with its Player chain — the value object owns
+     * it and the two doors that move (frames, fixedFps) drop it — so
+     * nothing pins a superseded schedule past its lifetime, the -059
+     * law the WeakMap was chosen to honour.
      *
-     * @var \WeakMap<self, list<float>>|null
+     * @var list<float>
      */
-    private static ?\WeakMap $scheduleTables = null;
+    private readonly array $scheduleTable;
+
+    /**
+     * sa-S19 (sugar-animation-069) test seam: total prefix-sum table
+     * builds since process start. The rebuild law is per (frames,
+     * fixedFps) identity, so a caller measures the DELTA across the
+     * sequence it pins.
+     *
+     * @internal
+     */
+    public static function scheduleTableBuildCount(): int
+    {
+        return self::$scheduleTableBuilds;
+    }
+
+    private static int $scheduleTableBuilds = 0;
 
     /**
      * Prefix sums C[0..n] of the frame periods; C[n] is one full cycle.
@@ -852,18 +895,24 @@ final class Player implements Model
      */
     private function cumulative(): array
     {
-        self::$scheduleTables ??= new \WeakMap();
-        $table = self::$scheduleTables[$this] ?? null;
-        if ($table !== null) {
-            return $table;
-        }
+        return $this->scheduleTable;
+    }
+
+    /**
+     * The one O(n) pass over the frame periods; the only builder of
+     * $scheduleTable, so the sa-S19 rebuild counter moves here alone.
+     *
+     * @return list<float>
+     */
+    private function buildScheduleTable(): array
+    {
+        self::$scheduleTableBuilds++;
 
         $c = [0.0];
         $n = count($this->frames);
         for ($i = 0; $i < $n; $i++) {
             $c[] = $c[$i] + $this->framePeriod($i);
         }
-        self::$scheduleTables[$this] = $c;
 
         return $c;
     }

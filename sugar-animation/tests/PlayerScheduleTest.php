@@ -376,14 +376,18 @@ final class PlayerScheduleTest extends TestCase
     }
 
     /**
-     * SA-P6 (audit 059): the prefix-sum table is memoised against the
-     * immutable instance (a WeakMap keyed by Player — the table dies with
-     * its Player), and each cadence variant carries its own table, never a
-     * stale read across a mutate.
+     * SA-P6 (audit 059) / sa-S19 (sugar-animation-069): the prefix-sum
+     * table is memoised against the (frames, fixedFps) identity, not the
+     * instance — policy mutates and automatic arrivals carry it, and only
+     * a cadence swap pays a rebuild. The instance-keyed WeakMap this
+     * replaces was cold on every tick because each arrival is a new $this.
      */
-    public function testCumulativeTableIsMemoisedPerInstance(): void
+    public function testCumulativeTableIsMemoisedAcrossArrivalInstances(): void
     {
+        $before = Player::scheduleTableBuildCount();
         $player = $this->scheduledPlayer([25, 50, 25, 100]);
+        $this->assertSame($before + 1, Player::scheduleTableBuildCount(), 'the construction door builds the table once');
+
         $read = static function (Player $p): array {
             $m = new \ReflectionMethod(Player::class, 'cumulative');
 
@@ -392,17 +396,54 @@ final class PlayerScheduleTest extends TestCase
 
         $table = $read($player);
         $this->assertSame([0.0, 0.25, 0.75, 1.0, 2.0], $table, 'the prefix sums of the disclosed lap holds');
-        $this->assertSame($table, $read($player), 'the second read serves the identical table');
+        $this->assertSame($before + 1, Player::scheduleTableBuildCount(), 'reads never rebuild');
 
-        $prop = new \ReflectionProperty(Player::class, 'scheduleTables');
-        $tables = $prop->getValue();
-        $this->assertInstanceOf(\WeakMap::class, $tables, 'the memo is a WeakMap — it never pins a dead Player');
-        $this->assertTrue(isset($tables[$player]), 'the table is memoised against the instance');
+        $bound = $player->withMaxSeconds(1.0);
+        $this->assertSame($table, $read($bound), 'a policy mutate carries the identical table');
+
+        $this->fakeNow = 0.25;
+        [$arrived, ] = $player->update(new TickMsg());
+        $this->assertSame(1, $arrived->index);
+        $this->assertSame($table, $read($arrived), 'the arrival instance reads the same table');
+        $this->assertSame($before + 1, Player::scheduleTableBuildCount(), 'an arrival rebuilds nothing');
 
         $sped = $player->withFixedFps(10.0);
-        $this->assertNotSame($table, $read($sped), 'a cadence swap computes its own table');
+        $this->assertSame($before + 2, Player::scheduleTableBuildCount(), 'a cadence swap is a new identity and builds its own table once');
         $this->assertSame([0.0, 0.1, 0.2, 0.30000000000000004, 0.4], $read($sped), 'four uniform 0.1 s periods');
-        $this->assertSame($table, $read($player), 'and the original instance keeps its own');
+        $this->assertSame($before + 2, Player::scheduleTableBuildCount(), 'reads on the new identity rebuild nothing');
+    }
+
+    /**
+     * sa-S19 (sugar-animation-069) acceptance probe: a 100-tick arrival
+     * burst rebuilds the prefix-sum table exactly once. Pre-fix the
+     * instance-keyed WeakMap was cold on every tick, so the O(n) table
+     * rebuilt 100 times over the same (frames, fixedFps) identity.
+     */
+    public function testAHundredTickArrivalBurstRebuildsTheScheduleTableOnce(): void
+    {
+        $before = Player::scheduleTableBuildCount();
+        $player = $this->scheduledPlayer([25, 50, 25, 100]);
+        $this->assertSame($before + 1, Player::scheduleTableBuildCount(), 'the door pays the single build');
+
+        $t = 0.25;
+        for ($tick = 0; $tick < 100; $tick++) {
+            $this->fakeNow = $t;
+            [$player, $cmd] = $player->update(new TickMsg());
+            $t += $this->armSeconds($cmd);
+        }
+        $this->assertSame(0, $player->index, 'one frame per exact-deadline tick: 100 arrivals walk 25 clean laps');
+        $this->assertSame($before + 1, Player::scheduleTableBuildCount(), 'the burst itself rebuilds nothing');
+
+        // The invalidation pin: the cadence door opens a new identity that
+        // pays its own single build, and its burst rebuilds nothing either.
+        $player = $player->withFixedFps(8.0);
+        $this->assertSame($before + 2, Player::scheduleTableBuildCount(), 'the cadence swap pays its own single build');
+        for ($tick = 0; $tick < 20; $tick++) {
+            $this->fakeNow = $t;
+            [$player, $cmd] = $player->update(new TickMsg());
+            $t += $this->armSeconds($cmd);
+        }
+        $this->assertSame($before + 2, Player::scheduleTableBuildCount(), 'the second identity\'s burst rebuilds nothing');
     }
 
     /**
