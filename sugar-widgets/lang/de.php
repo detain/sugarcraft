@@ -33,6 +33,7 @@ return [
     'tabs.close_tab' => 'Tab schließen',
     'timer.paused_tag' => 'pausiert',
     'timer.timeout_tag' => 'Zeit abgelaufen',
+    'timer.not_started_tag' => 'nicht gestartet',
     'stopwatch.not_started_tag' => 'nicht gestartet',
     'stopwatch.paused_tag' => 'pausiert',
     'key.bad_binding' => 'ungültige Tastenbelegung {key}: bitte kleinen Schlüsselnamen verwenden (ctrl+c, shift+tab, pageup, f5) oder ein druckbares Zeichen',

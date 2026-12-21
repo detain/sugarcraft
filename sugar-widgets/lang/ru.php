@@ -33,6 +33,7 @@ return [
     'tabs.close_tab' => 'закрыть вкладку',
     'timer.paused_tag' => 'приостановлено',
     'timer.timeout_tag' => 'время истекло',
+    'timer.not_started_tag' => 'не запущено',
     'stopwatch.not_started_tag' => 'не запущено',
     'stopwatch.paused_tag' => 'приостановлено',
     'key.bad_binding' => 'недопустимое сочетание клавиш {key}: используйте строчное имя клавиши (ctrl+c, shift+tab, pageup, f5) или один печатный символ',

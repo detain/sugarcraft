@@ -33,6 +33,7 @@ return [
     'tabs.close_tab' => 'fermer l\'onglet',
     'timer.paused_tag' => 'en pause',
     'timer.timeout_tag' => 'délai expiré',
+    'timer.not_started_tag' => 'non démarré',
     'stopwatch.not_started_tag' => 'non démarré',
     'stopwatch.paused_tag' => 'en pause',
     'key.bad_binding' => 'liaison de touches invalide {key} : utilisez un nom de touche en minuscules (ctrl+c, shift+tab, pageup, f5) ou un caractère imprimable',

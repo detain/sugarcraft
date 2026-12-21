@@ -33,6 +33,7 @@ return [
     'tabs.close_tab' => 'chiudi scheda',
     'timer.paused_tag' => 'in pausa',
     'timer.timeout_tag' => 'tempo scaduto',
+    'timer.not_started_tag' => 'non avviato',
     'stopwatch.not_started_tag' => 'non avviato',
     'stopwatch.paused_tag' => 'in pausa',
     'key.bad_binding' => 'associazione di tasti non valida {key}: usare un nome tasto minuscolo (ctrl+c, shift+tab, pageup, f5) oppure un singolo carattere stampabile',

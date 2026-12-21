@@ -33,6 +33,7 @@ return [
     'tabs.close_tab' => 'zavřít kartu',
     'timer.paused_tag' => 'pozastaveno',
     'timer.timeout_tag' => 'čas vypršel',
+    'timer.not_started_tag' => 'nezahájeno',
     'stopwatch.not_started_tag' => 'nezahájeno',
     'stopwatch.paused_tag' => 'pozastaveno',
     'key.bad_binding' => 'neplatná vazba klávesu {key}: použijte malý název klávesy (ctrl+c, shift+tab, pageup, f5) nebo jeden tisknutelný znak',

@@ -33,6 +33,7 @@ return [
     'tabs.close_tab' => 'zamknij kartę',
     'timer.paused_tag' => 'wstrzymane',
     'timer.timeout_tag' => 'przekroczono czas',
+    'timer.not_started_tag' => 'nie rozpoczęto',
     'stopwatch.not_started_tag' => 'nie rozpoczęto',
     'stopwatch.paused_tag' => 'wstrzymane',
     'key.bad_binding' => 'nieprawidłowe powiązanie klawiszy {key}: użyj małej nazwy klawisza (ctrl+c, shift+tab, pageup, f5) albo jednego znakowi drukowalnego',

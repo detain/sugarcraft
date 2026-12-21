@@ -33,6 +33,7 @@ return [
     'tabs.close_tab' => 'タブを閉じる',
     'timer.paused_tag' => '一時停止',
     'timer.timeout_tag' => 'タイムアウト',
+    'timer.not_started_tag' => '未開始',
     'stopwatch.not_started_tag' => '未開始',
     'stopwatch.paused_tag' => '一時停止',
     'key.bad_binding' => '無効なキーバインド {key}：小文字のキー名 (ctrl+c, shift+tab, pageup, f5) または印字可能文字1文字を使用してください',

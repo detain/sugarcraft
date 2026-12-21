@@ -26,9 +26,10 @@ final class TimerTest extends TestCase
         $this->assertSame(10.0, $t->remaining);
         $this->assertFalse($t->isRunning());
         $this->assertFalse($t->timedOut());
-        // Fresh-and-stopped renders the visible paused tag (W-19) — the
-        // RUNNING bytes are the zero-move contract, tested separately.
-        $this->assertSame("0:10 \x1b[2mpaused\x1b[0m", $t->view());
+        // Fresh-and-never-started renders the not-started tag (W-19/066) —
+        // the RUNNING bytes are the zero-move contract, tested separately.
+        $this->assertSame("0:10 \x1b[2mnot started\x1b[0m", $t->view());
+        $this->assertFalse($t->started, 'a fresh timer has never run (066)');
     }
 
     public function testStartReturnsTickCmd(): void
@@ -99,6 +100,7 @@ final class TimerTest extends TestCase
         $this->assertSame(10.0, $reset->remaining);
         $this->assertFalse($reset->isRunning());
         $this->assertFalse($reset->timedOut());
+        $this->assertFalse($reset->started, 'reset rewinds to the never-started state (066)');
     }
 
     public function testFormatHoursMinutesSeconds(): void
@@ -214,7 +216,7 @@ final class TimerTest extends TestCase
 
     /**
      * 038 structural pin: `withInterval()` builds through the single
-     * construction carrier, not a hand-rolled replay of the six-field
+     * construction carrier, not a hand-rolled replay of the seven-field
      * constructor (the replay is what let a field drift out of the wither).
      */
     public function testWithIntervalBuildsThroughTheMutateCarrier(): void
@@ -247,7 +249,7 @@ final class TimerTest extends TestCase
     public function testViewRendersRemainingTime(): void
     {
         $t = Timer::new(5.0);
-        $this->assertSame("0:05 \x1b[2mpaused\x1b[0m", $t->view());
+        $this->assertSame("0:05 \x1b[2mnot started\x1b[0m", $t->view());
     }
 
     // ─── finite guards + reset validation + negative format (008/063) ──
@@ -312,11 +314,16 @@ final class TimerTest extends TestCase
         // Running bytes are the zero-move contract: no tag, no dim SGR.
         $this->assertSame('', $running->stateLabel());
         $this->assertStringNotContainsString("\x1b[2m", $running->view());
-        $this->assertSame('paused', $fresh->stateLabel());
+        // 066: the three non-running states are three distinct labels.
+        $this->assertSame('not started', $fresh->stateLabel(), 'never-run is not paused');
+        $this->assertSame('paused', $running->stop()->stateLabel());
         $this->assertSame('timeout', $t->stateLabel());
-        $paused  = $fresh->view();
+        $never   = $fresh->view();
+        $paused  = $running->stop()->view();
         $timeout = $t->view();
+        $this->assertNotSame($never, $paused, 'not-started vs paused visible in the frame');
         $this->assertNotSame($paused, $timeout, 'paused vs timeout visible in the frame');
+        $this->assertStringContainsString(" \x1b[2mnot started\x1b[0m", $never);
         $this->assertStringContainsString(" \x1b[2mpaused\x1b[0m", $paused);
         $this->assertStringContainsString(" \x1b[2mtimeout\x1b[0m", $timeout);
         $this->assertStringEndsWith("timeout\x1b[0m", $timeout);
@@ -345,5 +352,63 @@ final class TimerTest extends TestCase
     {
         $this->expectException(\TypeError::class);
         Timer::new(5.0)->update(new \SugarCraft\Widgets\Stopwatch\StopwatchTick(0));
+    }
+
+    /**
+     * 029: `remaining()` is the honest accessor; `timeout()` and the
+     * property-restating `interval()` stay as deprecated BC aliases to 2.0.
+     */
+    public function testRemainingIsTheHonestAccessor(): void
+    {
+        $t = Timer::new(5.0, 0.5);
+        $this->assertSame(5.0, $t->remaining());
+        $this->assertSame($t->remaining, $t->remaining());
+        $this->assertSame($t->remaining(), $t->timeout(), 'the deprecated alias still answers');
+        $this->assertSame($t->interval, $t->interval(), 'the deprecated alias still answers');
+        [$next, ] = $t->start();
+        [$next, ] = $next->update(new TimerTick($next->id, $next->epoch));
+        $this->assertSame(4.5, $next->remaining(), 'remaining() tracks the countdown');
+    }
+
+    /**
+     * 066: `started` latches on start(), carries through stop() the way
+     * `timedOut` does, and clears on reset().
+     */
+    public function testStartedFlowsThroughStopAndReset(): void
+    {
+        $fresh = Timer::new(5.0, 1.0);
+        $this->assertFalse($fresh->started);
+        [$running, ] = $fresh->start();
+        $this->assertTrue($running->started);
+        $stopped = $running->stop();
+        $this->assertTrue($stopped->started, 'stop carries started, the way it carries timedOut');
+        $this->assertSame('paused', $stopped->stateLabel());
+        $this->assertFalse($stopped->reset(10.0)->started, 'reset rewinds the cycle');
+        $this->assertSame('not started', $stopped->reset(10.0)->stateLabel());
+    }
+
+    /**
+     * 066 acceptance: the resumed running frame is byte-identical to the
+     * first running frame — the started latch must not leak into view().
+     */
+    public function testResumedBytesMatchFirstRunningBytes(): void
+    {
+        [$running, ] = Timer::new(5.0, 1.0)->start();
+        [$resumed, ] = $running->stop()->start();
+        $this->assertSame($running->view(), $resumed->view());
+        $this->assertStringNotContainsString("\x1b[2m", $resumed->view());
+    }
+
+    /**
+     * A timed-out timer has run: `started` stays true under stop() and the
+     * timeout tag keeps winning the label ladder.
+     */
+    public function testTimeoutKeepsStartedLatch(): void
+    {
+        [$t, ] = Timer::new(1.0, 1.0)->start();
+        [$fired, ] = $t->update(new TimerTick($t->id, $t->epoch));
+        $this->assertTrue($fired->started);
+        $this->assertTrue($fired->timedOut());
+        $this->assertSame('timeout', $fired->stop()->stateLabel(), 'timeout outranks paused under stop()');
     }
 }

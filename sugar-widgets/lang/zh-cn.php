@@ -33,6 +33,7 @@ return [
     'tabs.close_tab' => '关闭标签页',
     'timer.paused_tag' => '已暂停',
     'timer.timeout_tag' => '超时',
+    'timer.not_started_tag' => '未开始',
     'stopwatch.not_started_tag' => '未开始',
     'stopwatch.paused_tag' => '已暂停',
     'key.bad_binding' => '无效的按键绑定 {key}：请使用小写按键名 (ctrl+c, shift+tab, pageup, f5) 或单个可打印字符',

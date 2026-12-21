@@ -33,6 +33,7 @@ return [
     'tabs.close_tab' => 'sekmeyi kapat',
     'timer.paused_tag' => 'duraklatıldı',
     'timer.timeout_tag' => 'zaman aşımı',
+    'timer.not_started_tag' => 'başlatılmadı',
     'stopwatch.not_started_tag' => 'başlatılmadı',
     'stopwatch.paused_tag' => 'duraklatıldı',
     'key.bad_binding' => 'geçersiz tuş bağı {key}: küçük harfli tuş adı (ctrl+c, shift+tab, pageup, f5) veya tek yazılabilir karakter kullanın',

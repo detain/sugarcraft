@@ -33,6 +33,7 @@ return [
     'tabs.close_tab' => 'cerrar pestaña',
     'timer.paused_tag' => 'en pausa',
     'timer.timeout_tag' => 'tiempo agotado',
+    'timer.not_started_tag' => 'sin iniciar',
     'stopwatch.not_started_tag' => 'sin iniciar',
     'stopwatch.paused_tag' => 'en pausa',
     'key.bad_binding' => 'combinación de teclas no válida {key}: use un nombre de tecla en minúsculas (ctrl+c, shift+tab, pageup, f5) o un carácter imprimible',

@@ -33,6 +33,7 @@ return [
     'tabs.close_tab' => 'close tab',
     'timer.paused_tag' => 'paused',
     'timer.timeout_tag' => 'timeout',
+    'timer.not_started_tag' => 'not started',
     'stopwatch.not_started_tag' => 'not started',
     'stopwatch.paused_tag' => 'paused',
     'key.bad_binding' => 'invalid key binding "{key}": use a lowercase key name (ctrl+c, shift+tab, pageup, f5) or a single printable character',

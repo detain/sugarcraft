@@ -33,6 +33,7 @@ return [
     'tabs.close_tab' => 'إغلاق التبويب',
     'timer.paused_tag' => 'متوقف',
     'timer.timeout_tag' => 'انتهى الوقت',
+    'timer.not_started_tag' => 'لم يبدأ',
     'stopwatch.not_started_tag' => 'لم يبدأ',
     'stopwatch.paused_tag' => 'متوقف',
     'key.bad_binding' => 'ربط المفاتيح غير صالح "{key}": استخدم اسم مفتاح بأحرف صغيرة (ctrl+c، shift+tab، pageup، f5) أو حرفاً واحداً قابلاً للطباعة',
