@@ -705,10 +705,26 @@ final class TerminalReplyDrainTest extends TestCase
         $this->assertTrue($events[0]->truncated, 'a clipped head is flagged, never silent');
         $this->assertCount(TerminalReplyEvent::MAX_PARAMS, $events[0]->params);
         $this->assertSame(12, $events[0]->params[0]);
-        $this->assertSame(1, $events[0]->paramsDropped, 'scan bound proves the wire ran past the cap');
+        $this->assertSame(19969, $events[0]->paramsDropped, 'the scan runs to the true end: every run past the cap is counted');
         $this->assertSame(1, $this->decoder->drainedReplyCount());
         $this->assertSame(0, $this->decoder->droppedUnknownCount());
         $this->assertSame('', $this->decoder->remainder());
+    }
+
+    public function testHundredRunReplyCountsTheExactParamExcess(): void
+    {
+        // S11: the drain seam now scans to the true sequence end, so the event
+        // promise — "how many parameters the wire carried beyond MAX_PARAMS" —
+        // holds here too, not only when a caller hands over the whole list.
+        $frame = "\x1b[?" . implode(';', array_fill(0, 100, '9')) . 'c';
+        $events = $this->decoder->decode($frame);
+        $this->assertCount(1, $events);
+        $this->assertSame(TerminalReplyEvent::FAMILY_DEVICE_ATTRIBUTES, $events[0]->family);
+        $this->assertCount(TerminalReplyEvent::MAX_PARAMS, $events[0]->params, 'only the head is materialized');
+        $this->assertSame(array_fill(0, TerminalReplyEvent::MAX_PARAMS, 9), $events[0]->params);
+        $this->assertSame(68, $events[0]->paramsDropped);
+        $this->assertTrue($events[0]->truncated, 'a 203-byte frame passes the raw-retention cap');
+        $this->assertStreamAlive();
     }
 
     public function testRetainedHeadCapLeavesOrdinaryFramesByteExactAndUnflagged(): void

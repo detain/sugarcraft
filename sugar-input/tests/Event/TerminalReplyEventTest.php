@@ -35,6 +35,35 @@ final class TerminalReplyEventTest extends TestCase
         $this->assertSame(8, $event->paramsDropped);
     }
 
+    public function testCountedExcessBeyondTheListAddsToTheDrop(): void
+    {
+        // The decoder materializes only MAX_PARAMS runs and hands the rest of
+        // the wire as a counted excess; the event must report the whole.
+        $event = new TerminalReplyEvent(
+            TerminalReplyEvent::FAMILY_WINDOW_REPORT,
+            range(1, TerminalReplyEvent::MAX_PARAMS),
+            paramsDropped: 68,
+        );
+
+        $this->assertSame(68, $event->paramsDropped);
+        $this->assertCount(TerminalReplyEvent::MAX_PARAMS, $event->params);
+    }
+
+    public function testListExcessAndCountedExcessAdd(): void
+    {
+        $event = new TerminalReplyEvent(TerminalReplyEvent::FAMILY_CSI_PRIVATE, range(1, 40), paramsDropped: 5);
+
+        $this->assertSame(13, $event->paramsDropped);
+        $this->assertCount(TerminalReplyEvent::MAX_PARAMS, $event->params);
+    }
+
+    public function testNegativeCountedExcessThrows(): void
+    {
+        $this->expectException(\InvalidArgumentException::class);
+
+        new TerminalReplyEvent(TerminalReplyEvent::FAMILY_DSR_STATUS, [], paramsDropped: -1);
+    }
+
     public function testEmptyParametersAreLegal(): void
     {
         $event = new TerminalReplyEvent(TerminalReplyEvent::FAMILY_KITTY_FLAGS, [], "\x1b[?u");

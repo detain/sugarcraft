@@ -108,6 +108,13 @@ final readonly class TerminalReplyEvent implements Event
      *                                 or when a drained CSI reply frame passed the
      *                                 decoder's raw-retention cap and only its head
      *                                 rides on the event.
+     * @param int           $paramsDropped Runs beyond {@see MAX_PARAMS} the caller
+     *                                 counted on the wire but did not materialize
+     *                                 in $params — the decoder scans to the true
+     *                                 sequence end and stores only the head. Added
+     *                                 to the excess $params itself carries; a
+     *                                 negative count is invented arithmetic and
+     *                                 throws.
      */
     public function __construct(
         public string $family,
@@ -115,6 +122,7 @@ final readonly class TerminalReplyEvent implements Event
         public string $raw = '',
         public string $body = '',
         public bool $truncated = false,
+        int $paramsDropped = 0,
     ) {
         // Parse-don't-validate at the boundary: an unknown family means the
         // caller invented vocabulary the decoder roster does not model — the
@@ -127,7 +135,11 @@ final readonly class TerminalReplyEvent implements Event
             ));
         }
 
-        $this->paramsDropped = max(0, count($params) - self::MAX_PARAMS);
+        if ($paramsDropped < 0) {
+            throw new \InvalidArgumentException('Terminal reply paramsDropped must not be negative.');
+        }
+
+        $this->paramsDropped = max(0, count($params) - self::MAX_PARAMS) + $paramsDropped;
         $this->params = $this->paramsDropped > 0
             ? array_slice($params, 0, self::MAX_PARAMS)
             : $params;
