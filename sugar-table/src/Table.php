@@ -59,6 +59,7 @@ use SugarCraft\Mouse\Zones\MsgZoneInBounds;
 use SugarCraft\Core\Util\Color;
 use SugarCraft\Core\Util\Width;
 use SugarCraft\Style\Border;
+use SugarCraft\Style\Style as TextStyle;
 use SugarCraft\Table\Lang;
 
 final class Table implements Model
@@ -649,10 +650,16 @@ final class Table implements Model
         return $clone;
     }
 
-    public function withBaseStyle(string $ansiStyle): self
+    /**
+     * Base SGR style painted under every cell. Accepts the same shapes as
+     * the styleFunc funnel: an SGR string, a CellBuffer Style or a
+     * declarative SugarCraft\Style\Style. An empty string means no base
+     * style (the default).
+     */
+    public function withBaseStyle(string|Style|TextStyle $ansiStyle): self
     {
         $clone = clone $this;
-        $clone->baseStyle = $ansiStyle;
+        $clone->baseStyle = $this->normalizeStyleResult($ansiStyle, -1, -1);
         return $clone;
     }
 
@@ -673,11 +680,16 @@ final class Table implements Model
         return $clone;
     }
 
-    /** Apply an ANSI SGR style string to the default border (e.g. "1;32" for bold green). */
-    public function withBorderStyle(string $ansiStyle): self
+    /**
+     * Apply an ANSI SGR style to the default border (e.g. "1;32" for bold
+     * green). Accepts the same shapes as the styleFunc funnel: an SGR
+     * string, a CellBuffer Style or a declarative SugarCraft\Style\Style.
+     * An empty string leaves the border unstyled (the default).
+     */
+    public function withBorderStyle(string|Style|TextStyle $ansiStyle): self
     {
         $clone = clone $this;
-        $clone->borderStyle = $ansiStyle;
+        $clone->borderStyle = $this->normalizeStyleResult($ansiStyle, -1, -1);
         return $clone;
     }
 
@@ -919,7 +931,7 @@ final class Table implements Model
      * CellBuffer Style or a declarative SugarCraft\Style\Style. An empty
      * string clears the stripe.
      */
-    public function withZebraStyleEven(string|Style|\SugarCraft\Style\Style $style): self
+    public function withZebraStyleEven(string|Style|TextStyle $style): self
     {
         $clone = clone $this;
         $clone->zebraStyleEven = $this->normalizeStyleResult($style, -1, -1);
@@ -927,17 +939,22 @@ final class Table implements Model
     }
 
     /** Style of the ODD zebra stripe (default none); see {@see withZebraStyleEven()}. */
-    public function withZebraStyleOdd(string|Style|\SugarCraft\Style\Style $style): self
+    public function withZebraStyleOdd(string|Style|TextStyle $style): self
     {
         $clone = clone $this;
         $clone->zebraStyleOdd = $this->normalizeStyleResult($style, -1, -1);
         return $clone;
     }
 
-    public function withHeaderStyle(string $s): self
+    /**
+     * Header row style (default "1;37"). Accepts the same shapes as the
+     * styleFunc funnel: an SGR string, a CellBuffer Style or a declarative
+     * SugarCraft\Style\Style. An empty string clears the style.
+     */
+    public function withHeaderStyle(string|Style|TextStyle $s): self
     {
         $clone = clone $this;
-        $clone->headerStyle = $s;
+        $clone->headerStyle = $this->normalizeStyleResult($s, -1, -1);
         return $clone;
     }
 
@@ -4130,7 +4147,7 @@ final class Table implements Model
             return $this->styleToAnsi($result);
         }
 
-        if ($result instanceof \SugarCraft\Style\Style) {
+        if ($result instanceof TextStyle) {
             // render('') exposes the per-attribute opening sequences and a
             // trailing reset; keep every attribute sequence and drop only
             // whole-sequence resets — digit 0 is a legitimate payload value

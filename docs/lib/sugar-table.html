@@ -491,9 +491,9 @@ echo $table-&gt;scrollY(), PHP_EOL;          // 26</code></pre>
 <tr><td><code>withCheckMarks(string $unchecked = &#039;[ ]&#039;, string $checked = &#039;[x]&#039;): self</code></td><td>Show a checkbox gutter before the first column: <code>$unchecked</code> / <code>$checked</code> are the per-row marks (default &#039;[ ]&#039; / &#039;[x]&#039;). The gutter is the wider mark plus one gap cell and sits OUTSIDE withWidth()&#039;s column span. Mirrors Evertras/bubble-table.WithSelectedText.</td></tr>
 <tr><td><code>withoutCheckMarks(): self</code></td><td>Remove the checkbox gutter (the checked set itself is kept).</td></tr>
 <tr><td><code>withColumns(array $columns): self</code></td><td>Replace all columns with a new set.</td></tr>
-<tr><td><code>withBaseStyle(string $ansiStyle): self</code></td><td></td></tr>
+<tr><td><code>withBaseStyle(string|Style|TextStyle $ansiStyle): self</code></td><td>Base SGR style painted under every cell. Accepts the same shapes as the styleFunc funnel: an SGR string, a CellBuffer Style or a declarative SugarCraft\Style\Style. An empty string means no base style (the default).</td></tr>
 <tr><td><code>withMissingIndicator(string|StyledCell $s): self</code></td><td>Set the placeholder that paints any cell whose value is missing (raw null or StyledCell(null) — one no-value law).</td></tr>
-<tr><td><code>withBorderStyle(string $ansiStyle): self</code></td><td>Apply an ANSI SGR style string to the default border (e.g. &quot;1;32&quot; for bold green).</td></tr>
+<tr><td><code>withBorderStyle(string|Style|TextStyle $ansiStyle): self</code></td><td>Apply an ANSI SGR style to the default border (e.g. &quot;1;32&quot; for bold green). Accepts the same shapes as the styleFunc funnel: an SGR string, a CellBuffer Style or a declarative SugarCraft\Style\Style. An empty string leaves the border unstyled (the default).</td></tr>
 <tr><td><code>withSelectable(bool $v = true): self</code></td><td></td></tr>
 <tr><td><code>withPageSize(int $n): self</code></td><td>Rows per page. $n &lt;= 0 disables pagination entirely — the whole view renders as one frame and the footer disappears (the negative value is stored verbatim; every page read is gated on &gt; 0, so it behaves as off). Positive sizes re-anchor the current page and cursor via gotoPage(). Policy pointer: README &quot;Numeric setters: coercion vs throw&quot;.</td></tr>
 <tr><td><code>withPage(int $n): self</code></td><td>Navigate to a page, clamped to the valid range, and park the cursor on that page&#039;s first row (audit finding #9: an out-of-range page used to leak — a negative page made array_slice count from the END).</td></tr>
@@ -507,9 +507,9 @@ echo $table-&gt;scrollY(), PHP_EOL;          // 26</code></pre>
 <tr><td><code>withScrollY(int $offset): self</code></td><td></td></tr>
 <tr><td><code>scrollY(): int</code></td><td></td></tr>
 <tr><td><code>withZebra(bool $v = true): self</code></td><td></td></tr>
-<tr><td><code>withZebraStyleEven(string|Style|\SugarCraft\Style\Style $style): self</code></td><td>Style of the EVEN zebra stripe (default black on light-gray, &#039;30;47&#039;). Accepts the same shapes as the styleFunc funnel: an SGR string, a CellBuffer Style or a declarative SugarCraft\Style\Style. An empty string clears the stripe.</td></tr>
-<tr><td><code>withZebraStyleOdd(string|Style|\SugarCraft\Style\Style $style): self</code></td><td>Style of the ODD zebra stripe (default none); see withZebraStyleEven().</td></tr>
-<tr><td><code>withHeaderStyle(string $s): self</code></td><td></td></tr>
+<tr><td><code>withZebraStyleEven(string|Style|TextStyle $style): self</code></td><td>Style of the EVEN zebra stripe (default black on light-gray, &#039;30;47&#039;). Accepts the same shapes as the styleFunc funnel: an SGR string, a CellBuffer Style or a declarative SugarCraft\Style\Style. An empty string clears the stripe.</td></tr>
+<tr><td><code>withZebraStyleOdd(string|Style|TextStyle $style): self</code></td><td>Style of the ODD zebra stripe (default none); see withZebraStyleEven().</td></tr>
+<tr><td><code>withHeaderStyle(string|Style|TextStyle $s): self</code></td><td>Header row style (default &quot;1;37&quot;). Accepts the same shapes as the styleFunc funnel: an SGR string, a CellBuffer Style or a declarative SugarCraft\Style\Style. An empty string clears the style.</td></tr>
 <tr><td><code>withShowHeader(bool $v): self</code></td><td></td></tr>
 <tr><td><code>withShowFooter(bool $v): self</code></td><td></td></tr>
 <tr><td><code>withFooterType(FooterType $type): self</code></td><td>Set the footer display type.</td></tr>

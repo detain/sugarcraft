@@ -69,7 +69,7 @@ sugar-table — a customizable data table component for PHP 8.3+ terminal UIs: p
 - **Frozen columns**: pins a contiguous prefix of columns from the left; an index set outside that rule raises `InvalidArgumentException`
 - **Horizontal scroll**: max width with overflow, frozen columns stay visible
 - **Missing data indicator**: configurable placeholder for absent cells — the default `--` (a double hyphen, chosen over a lone `-` that collides with minus signs and host names) can still be replaced with `withMissingIndicator('(empty)')` for an unmistakable absent-cell signal
-- **Border styling**: `withBorder(Border $border)` — consume any `SugarCraft\Style\Border` family (normal/rounded/thick/double/block/ascii/hidden/markdownBorder) + `withBorderStyle(string $ansiStyle)` for ANSI color/styling on default border
+- **Border styling**: `withBorder(Border $border)` — consume any `SugarCraft\Style\Border` family (normal/rounded/thick/double/block/ascii/hidden/markdownBorder) + `withBorderStyle(string|Style|TextStyle $ansiStyle)` for ANSI color/styling on default border
 - **Borderless mode**: `withBorderless()` — renders no outer box (no top/bottom border rows, no left/right border columns; a single space separates columns) so the table composes inside another bordered shell (e.g. a sugar-panels content box) without a double border. A selected row's reverse-video highlight stays continuous across the column gaps
 - **Width control**: `withWidth(int $cols)` pins the total render width;
   `ColumnWidth::Flex` columns split the leftover room by weight. Default
@@ -1035,12 +1035,18 @@ data cannot emit escape sequences:
   human reads.
 - Style channels are parse-restricted: SGR strings given to `withStyle`,
   `withHeaderStyle` or a `StyleFunc` are parsed into a structured attribute set
-  (canonicalized to 24-bit at render), never echoed as raw bytes.
+  (canonicalized to 24-bit at render), never echoed as raw bytes. The funnel
+  behind `withBaseStyle`, `withBorderStyle`, `withHeaderStyle`, the zebra
+  setters and the `StyleFunc` return refuses any string that is not bare
+  semicolon-separated SGR parameters, and a `StyledCell` style is gated at
+  construction to the bytes `[0-9;:]` — a raw ESC or any other byte throws
+  naming itself.
 
 This is terminal-injection defense, not HTML escaping — the output is ANSI for
 a terminal. One bypass is deliberate: casting a `StyledCell` to string emits
-its raw value wrapped in its SGR codes **unsanitized** (see the string-cast
-warning under Rows); render untrusted content only through `view()`. Pinned by
+its raw value wrapped in its SGR codes **unsanitized** (the style bytes are
+construction-gated, the value is not — see the string-cast warning under
+Rows); render untrusted content only through `view()`. Pinned by
 `tests/TableSanitizeTest.php`; see also the fleet-wide
 [`docs/TRUST-BOUNDARY.md`](https://github.com/detain/sugarcraft/blob/master/docs/TRUST-BOUNDARY.md).
 
@@ -1398,9 +1404,9 @@ in this README is still documented — this table is the completeness floor.
 | `static fromColumns(array $columns): self` | — |
 | `withRows(array $rows): self` | Replace the whole row set in ONE bulk copy. |
 | `withColumns(array $columns): self` | Replace all columns with a new set. |
-| `withBaseStyle(string $ansiStyle): self` | — |
+| `withBaseStyle(string\|Style\|TextStyle $ansiStyle): self` | — |
 | `withMissingIndicator(StyledCell\|string $s): self` | Set the placeholder that paints any cell whose value is missing |
-| `withBorderStyle(string $ansiStyle): self` | — |
+| `withBorderStyle(string\|Style\|TextStyle $ansiStyle): self` | — |
 | `withSelectable(bool $v = true): self` | — |
 | `withPageSize(int $n): self` | Rows per page. $n <= 0 disables pagination entirely — the whole view |
 | `withPage(int $n): self` | Navigate to a page, clamped to the valid range, and park the cursor on |
@@ -1414,9 +1420,9 @@ in this README is still documented — this table is the completeness floor.
 | `withScrollY(int $offset): self` | — |
 | `scrollY(): int` | — |
 | `withZebra(bool $v = true): self` | — |
-| `withZebraStyleEven(string\|Style\|Style $style): self` | Even stripe style (default `30;47`) |
-| `withZebraStyleOdd(string\|Style\|Style $style): self` | Odd stripe style (default none) |
-| `withHeaderStyle(string $s): self` | — |
+| `withZebraStyleEven(string\|Style\|TextStyle $style): self` | Even stripe style (default `30;47`) |
+| `withZebraStyleOdd(string\|Style\|TextStyle $style): self` | Odd stripe style (default none) |
+| `withHeaderStyle(string\|Style\|TextStyle $s): self` | — |
 | `withShowHeader(bool $v): self` | — |
 | `withShowFooter(bool $v): self` | — |
 | `withFooterType(FooterType $type): self` | Set the footer display type. |
