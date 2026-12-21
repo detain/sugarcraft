@@ -233,7 +233,7 @@ echo Layout::joinVertical(Position::LEFT, $banner, $table);</code></pre>
       <div class="feature"><strong>List + Tree</strong><span>Bulleted lists and ASCII trees with custom enumerators.</span></div>
       <div class="feature"><strong>Layout</strong><span><code>joinHorizontal</code>, <code>joinVertical</code>, <code>place</code>, plus the ratatui-style constraint solver (<code>Layout\Layout::vertical([...])-&gt;split()</code>) and <code>RegionBridge</code> for handing rectangles between sugar-constraints and sugar-cellbuffer.</span></div>
       <div class="feature"><strong>Canvas</strong><span>Multi-layer compositor. Z-ordered overlays merged by a cell-aware row splice (no alpha blending — upper cells replace lower ones), ideal for modals + tooltips.</span></div>
-      <div class="feature"><strong>Theme</strong><span>Single source of truth (SSOT) color palette. 10 named factories (dark/light/dracula/tokyoNight/oneDark/githubDark/solarized*/ansi/adaptive). 13 color slots (foreground/background/primary/secondary/accent/muted/error/warning/success/info/border/separator/cursor). All <code>with*()</code> setters return a new Theme. <code>adaptive()</code> reads <code>$COLORFGBG</code>: any numeric slot (0-255) in the last field decides light vs dark by luminance (e.g. 7/15 light, 0/8 dark); unset, non-numeric or out-of-range falls back to dark.</span></div>
+      <div class="feature"><strong>Theme</strong><span>Single source of truth (SSOT) color palette. 10 named factories (dark/light/dracula/tokyoNight/oneDark/githubDark/solarized*/ansi/adaptive). 13 color slots (foreground/background/primary/secondary/accent/muted/error/warning/success/info/border/separator/cursor). All <code>with*()</code> setters return a new Theme. <code>adaptive()</code> reads <code>$COLORFGBG</code>: the last field is a numeric xterm-256 index (0-255) and that index's default luminance decides light vs dark (e.g. 7/15 light, 0/8 dark); unset, non-numeric or out-of-range falls back to dark.</span></div>
       <div class="feature"><strong>Embedded titles + seams</strong><span>btop-style box titles: <code>Border::withEmbeddedTitle()</code> brackets text in junctions (<code>╭─┐cpu┌────┐12:00┌───────╮</code>) on any of six anchors; <code>Border::seam()</code> picks the <code>┬ ┴ ├ ┤ ┼</code> rune where an internal divider meets the frame, preserving the border family.</span></div>
       <div class="feature"><strong>Color degradation</strong><span>A Style carries a <code>ColorProfile</code> and <code>render()</code> downsamples to it, as charmbracelet/colorprofile's Writer does: TrueColor → 38;2, Ansi256 → 38;5, Ansi → 30..37/90..97, <code>Ascii</code> (what <code>NO_COLOR</code> selects) drops color but keeps bold/italic/underline and OSC 8 links, and <code>NoTty</code> strips every escape — including ones carried in by pre-styled content, a <code>transform()</code> or a border title — while padding, borders and alignment stay. Tier rewrites apply to RGB colors; palette-slot colors (<code>Color::ansi(n)</code>) always emit their 30..37/90..97 form at every tier.</span></div>
       <div class="feature"><strong>Underline truth</strong><span>Sub-style shapes ride the numeric SGR <code>4:N</code> form emitted only alongside <code>underline()</code> — terminals that ignore <code>4:N</code> typically draw no underline at all (no plain SGR 4 companion is sent). SGR <code>58</code> has no 4-bit spelling, so at the <code>Ansi</code> tier the underline color is applied through the foreground attribute instead — it recolors the glyphs rather than tinting the rule.</span></div>
@@ -286,7 +286,7 @@ echo Border::normal()-&gt;seam(left: true, right: true, up: false, down: true); 
 <tr><td>Style</td><td>padding(...$sides)</td><td>Add padding (1, 2, or 4 values — CSS-style shorthand)</td></tr>
 <tr><td>Style</td><td>render(content)</td><td>Render styled content</td></tr>
 <tr><td>Border</td><td>normal(), rounded(), thick(), double(), block(), outerHalfBlock(), innerHalfBlock(), ascii(), hidden(), markdownBorder()</td><td>All ten border style presets</td></tr>
-<tr><td>Border</td><td>withEmbeddedTitle(text, ?anchor, ?open, ?close)</td><td>btop-style title cut into the edge (<code>╭─┐cpu┌──╮</code>); left/right inset one rune, center uses btop's clock formula, overflow shrinks with <code>…</code></td></tr>
+<tr><td>Border</td><td>withEmbeddedTitle(text, ?anchor, ?open, ?close)</td><td>btop-style title cut into the edge (<code>╭─┐cpu┌──╮</code>); left/right inset one rune, center uses btop's clock formula (its opening junction lands <code>floor(run/2) - floor(len/2)</code> runes into the edge, one cell right of true center on even/even sizes), overflow shrinks with <code>…</code></td></tr>
 <tr><td>Border</td><td>embedJunctions(bool $bottom = false)</td><td>Default <code>[open, close]</code> junction pair from the border's own corners (rounded arcs squared off)</td></tr>
 <tr><td>Border</td><td>seam(left, right, up, down)</td><td>Junction rune where a divider meets the frame (<code>┬ ┴ ├ ┤ ┼</code>), in the border's own family</td></tr>
 <tr><td>Border</td><td>titles(): array</td><td>Configured border titles (getTitles() remains as a deprecated alias); over-long titles are truncated to the edge</td></tr>
@@ -309,7 +309,7 @@ echo Border::normal()-&gt;seam(left: true, right: true, up: false, down: true); 
     </ul>
 
     <h3 id="theming" style="margin-top: 32px;">Theming</h3>
-    <p><code>Theme</code> is the palette shared by the SugarCraft libraries, with 13 color slots. It has ten named factories: <code>dark()</code>, <code>light()</code>, <code>dracula()</code>, <code>tokyoNight()</code>, <code>oneDark()</code>, <code>githubDark()</code>, <code>solarizedDark()</code>, <code>solarizedLight()</code>, <code>ansi()</code> and <code>adaptive()</code>. Each slot setter, such as <code>withPrimary()</code>, returns a new <code>Theme</code>.</p>
+    <p><code>Theme</code> is the palette shared by the SugarCraft libraries, with 13 color slots. It has 10 named factories: <code>dark()</code>, <code>light()</code>, <code>dracula()</code>, <code>tokyoNight()</code>, <code>oneDark()</code>, <code>githubDark()</code>, <code>solarizedDark()</code>, <code>solarizedLight()</code>, <code>ansi()</code> and <code>adaptive()</code>. Each slot setter, such as <code>withPrimary()</code>, returns a new <code>Theme</code>.</p>
     <pre class="code"><code class="language-php">use SugarCraft\Core\Util\Color;
 use SugarCraft\Style\Theme;
 
@@ -1312,7 +1312,7 @@ $table = Table::new()
 <section class="section" style="background: var(--card); border-block: 1px solid var(--line);">
     <div class="container">
         <h2 id="demos">Demos.</h2>
-        <p class="lede">VHS-recorded GIF demos of the library's headline examples. Regenerated automatically on every push that touches the source. One example ships without a GIF: <code>examples/styled-text.php</code>.</p>
+        <p class="lede">VHS-recorded GIF demos of the library's headline examples. Regenerated automatically on every push that touches the source.</p>
         <div class="demo-grid">
             <div class="demo-card">
                 <img loading="lazy" src="https://raw.githubusercontent.com/detain/sugarcraft/master/sugar-style/.vhs/style.gif" alt="Foreground, background, bold, italic, underline, strikethrough, and adaptive color on headline text" onerror="this.parentElement.style.display='none'">
@@ -1345,7 +1345,7 @@ $table = Table::new()
                 <span class="demo-caption">Multi-panel layout joined horizontally + vertically.</span>
             </div>
             <div class="demo-card">
-                <img loading="lazy" src="https://raw.githubusercontent.com/detain/sugarcraft/master/sugar-style/.vhs/constraint-dashboard.gif" alt="Three panes resized live by Length, Min, Max, and Percentage constraints" onerror="this.parentElement.style.display='none'">
+                <img loading="lazy" src="https://raw.githubusercontent.com/detain/sugarcraft/master/sugar-style/.vhs/constraint-dashboard.gif" alt="Panels sized live by Length, Min, Max, and Percentage constraints" onerror="this.parentElement.style.display='none'">
                 <h3 id="constraints">Constraints</h3>
                 <span class="demo-caption">Constraint-based layout driving a 3-pane dashboard.</span>
             </div>

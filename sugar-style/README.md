@@ -39,10 +39,13 @@ echo Style::new()
 ```
 
 `fg` / `bg` / `on` / `pad` / `mg` / `of` are short-form ergonomic aliases.
-The string color form is **hex-only** (it routes through `Color::hex`):
-`fg('white')` / `on('red')` throw — pass `Color` instances built with
-`Color::parse('white')`, or use color names inside `[...]` markup
-(`[bg:red]`), which accepts names.
+The string color form takes a 3- or 6-digit hex value (`#f0a`, `#ff5f87`,
+with or without the `#`) **or** one of the sixteen ANSI color names:
+`fg('white')` and `on('red')` resolve through `NamedColors` onto palette
+*SLOTS*, so they emit SGR 37 / 41 and defer to the user's own theme
+instead of baking an absolute RGB. A string that is neither form throws an
+`InvalidArgumentException` naming both accepted shapes. `Color::parse()`
+and `[...]` markup (`[bg:red]`) read the same names.
 The full-length names work identically — `fg`→`foreground`, `bg` and
 `on`→`background`, `pad`→`padding`, `mg`→`margin`, `of`→`setString` (six
 short forms over five full-length names); pick whichever reads better at
@@ -70,6 +73,16 @@ stating plainly: this lib's `Table` is the lipgloss-style cell-collection
 convenience builder — the separate `sugar-table` package is the
 interactive table widget. They are not the same thing and neither
 requires the other.
+
+One install side effect belongs in a consumer's head: this package
+requires `sugarcraft/sugar-colorprofile`, and sugar-core's
+`Util\ColorProfile` hands its environment ladder to that package's
+`DetectionChain` whenever it is installed (a `class_exists` guard —
+sugar-core cannot require sugar-colorprofile without a cycle). Without
+sugar-colorprofile there is no negotiation at all and a terminal answers
+`Ascii` whatever `$TERM` or `COLORTERM` say, so installing sugar-style
+arms real color detection for every sugar-core consumer in the tree, not
+only for this lib's own `Renderer`.
 
 ## Layout helpers
 
@@ -354,14 +367,17 @@ echo Tree::new()
   See [Adaptive and complete colors](#adaptive-and-complete-colors--store-then-collapse)
   for a runnable store-then-collapse example.
 - **`LightDark`** — pick helper for dark-bg vs light-bg color schemes.
-- **`Layout`** (package-level) — `place`, `placeHorizontal`, `placeVertical`,
-  `joinHorizontal`, `joinVertical`, `joinHorizontalWithSpacing`,
-  `joinVerticalWithSpacing`, `joinHorizontalWithDivider`,
-  `joinVerticalWithDivider`, `tile`, `clipHead`, `clipTail`, `clipWidth`,
-  `width`, `height`, `size` (all plain-string
-  layout primitives from lipgloss). The lowercase spellings are canonical;
-  capitalized calls resolve identically per the case-insensitivity note
-  under **Layout helpers**.
+- **`Layout`** (package-level) — plain-string layout primitives of two
+  ancestries. From lipgloss's package level: `place`, `placeHorizontal`,
+  `placeVertical`, `joinHorizontal`, `joinVertical`, `width`, `height`,
+  `size`. Fleet additions with no upstream twin: the spacing pair
+  `joinHorizontalWithSpacing` / `joinVerticalWithSpacing` (the
+  `docs/research/libraries/sugar-style-research.md` §4 gap-analysis item
+  this port closed), the divider pair `joinHorizontalWithDivider` /
+  `joinVerticalWithDivider`, and `tile`, `clipHead`, `clipTail`,
+  `clipWidth`.
+  The lowercase spellings are canonical; capitalized calls resolve
+  identically per the case-insensitivity note under **Layout helpers**.
 - **`Position`** — `TOP / LEFT / CENTER / RIGHT / BOTTOM` floats for layout
   anchors (start/center/end values: `TOP` names *start* for vertical joins,
   `LEFT` for horizontal — the five anchors are three distinct values).
@@ -522,8 +538,12 @@ $pick  = $r->lightDark();                        // Closure(Color $light, Color 
 
 Each `Style` owns a `colorProfile()` setter too — the renderer is
 just a convenience wrapper. `Renderer::fromEnvironment()` calls
-`ColorProfile::detect()` for you (consults `NO_COLOR`,
-`CLICOLOR_FORCE`, `TERM_PROGRAM`, etc.). The profile is bound **at
+`ColorProfile::detectTerminal()` for you (consults `NO_COLOR`,
+`CLICOLOR_FORCE`, `TERM_PROGRAM`, etc.) — the terminal-aware sibling of
+`detect()`, which layers on the dumb-terminal veto: an unforced
+`TERM=dumb` answers `NoTty` (every escape stripped) where a plain
+`detect()` answers `Ascii` (color off, decoration kept), so no SGR
+reaches a terminal that cannot honor it. The profile is bound **at
 construction** (`Style::new()` reads the ambient default once — it never
 re-detects), and the `with*()` chain passes the instance's own profile
 through untouched; only `colorProfile()` — or a `resolveProfile()`
@@ -1174,9 +1194,10 @@ EXCEPTION paragraph.
 cd sugar-style && composer install && vendor/bin/phpunit
 ```
 
-The suite is around 1,000 tests and over 3,400 assertions, green at the
-2026-11-03 docs-fidelity lane close (cited figure is a point-in-time
-measurement, not a live-pinned number).
+The suite is around 1,375 tests and over 5,500 assertions, green at the
+2026-12-21 claim-truth pass, where the figure was re-derived live with
+`vendor/bin/phpunit` (cited figure is a point-in-time measurement, not a
+live-pinned number).
 
 ## Demos
 
