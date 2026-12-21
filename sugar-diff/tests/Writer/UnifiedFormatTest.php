@@ -281,4 +281,52 @@ final class UnifiedFormatTest extends TestCase
 
         $this->assertSame($windowed->hunkText(), implode("\n", $rows) . "\n");
     }
+
+    /**
+     * sugar-diff-036: the row writer agrees with the text writer row for
+     * row across the GNU parity corpus — explode-equivalent output with no
+     * trailing-'' phantom row — and Diff::unifiedRows() rides the same split.
+     */
+    public function testWriteRowsEqualsTheExplodeOfTheTextWriterOnTheGnuCorpus(): void
+    {
+        $cases = require __DIR__ . '/../fixtures/gnu-hunk-headers.php';
+
+        foreach ($cases as $name => $case) {
+            $diff = Diff::compute($case['old'], $case['new'], DiffOptions::new()->withContextLines($case['context']));
+
+            $rows = UnifiedFormat::writeRows($diff, 'f');
+
+            $this->assertSame(
+                explode("\n", rtrim(UnifiedFormat::write($diff, 'f'), "\n")),
+                $rows,
+                "writeRows() must equal the explode of write(): {$name}",
+            );
+            $this->assertNotSame('', $rows[count($rows) - 1], "no trailing-'' phantom row: {$name}");
+            $this->assertSame($rows, $diff->unifiedRows('f'), "unifiedRows() rides the same split: {$name}");
+        }
+    }
+
+    public function testRowWritersYieldNoRowsForEqualSides(): void
+    {
+        $same = Diff::compute("a\n", "a\n");
+
+        $this->assertSame([], UnifiedFormat::writeRows($same, 'f'), 'equal sides emit no rows, mirroring the empty string');
+        $this->assertSame([], $same->unifiedRows('f'));
+    }
+
+    public function testUnifiedRowsIsKeyedByItsLabelsLikeTheStringMemo(): void
+    {
+        $diff = Diff::compute("a\n", "b\n");
+
+        $this->assertSame(
+            ['--- a/f', '+++ b/f', '@@ -1 +1 @@', '-a', '+b'],
+            $diff->unifiedRows('f'),
+            'one entry per physical row, terminators consumed by the split',
+        );
+        $this->assertSame(
+            ['--- a/g', '+++ b/g', '@@ -1 +1 @@', '-a', '+b'],
+            $diff->unifiedRows('g'),
+            'a different label re-renders instead of serving a stale cached row list',
+        );
+    }
 }

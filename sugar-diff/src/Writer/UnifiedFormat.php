@@ -57,6 +57,22 @@ final class UnifiedFormat
     }
 
     /**
+     * The full patch as ROWS — {@see self::write()} split on the newlines it
+     * emitted: one entry per physical row, no trailing-'' phantom row, and
+     * [] for equal sides (the writer's "no change" shape). Line-oriented
+     * consumers get the row vocabulary the readers already speak without
+     * re-exploding the string themselves (sugar-diff-036).
+     *
+     * @return list<string>
+     */
+    public static function writeRows(Diff $diff, string $oldPath, ?string $newPath = null): array
+    {
+        $text = self::write($diff, $oldPath, $newPath);
+
+        return $text === '' ? [] : explode("\n", rtrim($text, "\n"));
+    }
+
+    /**
      * The same full patch text with CALLER-SUPPLIED header labels — the
      * additive entry for consumers (candy-code's diff window) that hand the
      * header their own file-ish names and must not go back to string

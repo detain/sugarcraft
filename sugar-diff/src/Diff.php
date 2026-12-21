@@ -92,6 +92,15 @@ final class Diff
     /** @var ?string the newPath $unifiedCache was rendered for (null stays distinct from empty) */
     private ?string $unifiedCacheNew = null;
 
+    /** @var ?list<string> memoized row split for the lazy unifiedRows() accessor */
+    private ?array $unifiedRowsCache = null;
+
+    /** @var ?string the oldPath $unifiedRowsCache was split for */
+    private ?string $unifiedRowsCacheOld = null;
+
+    /** @var ?string the newPath $unifiedRowsCache was split for (null stays distinct from empty) */
+    private ?string $unifiedRowsCacheNew = null;
+
     /**
      * Diff two sides. A `string` input is counted the way `git diff` counts
      * lines — a trailing newline terminates the last line rather than adding
@@ -239,6 +248,26 @@ final class Diff
         }
 
         return $this->unifiedCache;
+    }
+
+    /**
+     * {@see self::unified()} as rows: the patch text split on the newlines
+     * it emitted — one entry per physical row, no trailing-'' phantom, []
+     * for equal sides — memoized per label pair on top of the unified()
+     * render cache (sugar-diff-036).
+     *
+     * @return list<string>
+     */
+    public function unifiedRows(string $oldPath, ?string $newPath = null): array
+    {
+        if ($this->unifiedRowsCache === null || $this->unifiedRowsCacheOld !== $oldPath || $this->unifiedRowsCacheNew !== $newPath) {
+            $text = $this->unified($oldPath, $newPath);
+            $this->unifiedRowsCache = $text === '' ? [] : explode("\n", rtrim($text, "\n"));
+            $this->unifiedRowsCacheOld = $oldPath;
+            $this->unifiedRowsCacheNew = $newPath;
+        }
+
+        return $this->unifiedRowsCache;
     }
 
     /**
