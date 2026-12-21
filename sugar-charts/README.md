@@ -589,6 +589,32 @@ above: each one is a sized widget (`setSize()` then `render()` onto a
 (composition, not inheritance). `Charts\Plot\Chart\Chart` does not replace
 `Charts\Chart\Chart`; consumers pick the shape that fits.
 
+### Which family? — the decision rule
+
+Four names appear twice in this library — `Chart`, `Heatmap`, `Sparkline` and
+`Bar` — once among the `view()` renderers above, once among the `render()`
+widgets below. Neither spelling is an alias of the other, and no rename is
+planned: it would break every consumer of both families to settle a
+documentation-grade ambiguity. Pick by the door you paint through.
+
+| You are building… | Use | Paint door |
+|---|---|---|
+| a one-shot terminal chart you `echo` — a report, CLI output, one string of ANSI | `Charts\Chart\Chart` and the Components table above (`Charts\BarChart\*`, `Charts\LineChart\*`, `Charts\Heatmap\*`, `Charts\Sparkline\*`, …) | `view(): string` — the object paints itself in one call; no size negotiation |
+| a sized dashboard widget with thresholds and color ramps that lives in a grid | `Charts\Plot\Chart\*` and the rest of `Charts\Plot\**` below | `setSize()` then `render(): string` — the widget reports `innerSize()` so its container can place it |
+
+The four collisions, resolved:
+
+| Family 1 (`view()`) | Family 2 (`render()`) | How they differ |
+|---|---|---|
+| `Charts\Chart\Chart` | `Charts\Plot\Chart\Chart` | the chrome base (title / legend / axis and data labels, via `ChartExtras`) behind the one-shot renderers — `Charts\LineChart\LineChart` extends it, `Charts\BarChart\BarChart` composes the same body — vs a concrete bar/line widget with axes, grid and value labels |
+| `Charts\Heatmap\Heatmap` | `Charts\Plot\Chart\Heatmap` | a value→color grid drawn on a `Charts\Canvas\Canvas`, gradient resolved through a `ColorProfile`, vs a heat tile with a legend and per-row / per-column labels |
+| `Charts\Sparkline\Sparkline` | `Charts\Plot\Chart\Sparkline` | data list at construction, one row of block-bar glyphs, vs **width** at construction with data arriving by `push()` / `pushAll()` into a `Plot\RingBuffer` |
+| `Charts\BarChart\Bar` | `Charts\Plot\Chart\Bar` | one labeled value (`label`, `value`) that a `BarChart` draws — a DTO, not a widget — vs a horizontal status-bar widget (content, colors, alignment, borders) |
+
+Each of those eight classes carries a reciprocal `@see` naming its twin and
+the door it answers, so an editor that landed you on the wrong one is one
+click from the right one.
+
 Paths in this table mirror the sugar-dashboard spelling: `X` below means
 `SugarCraft\Charts\Plot\Chart\X`, `Plot\X` means `SugarCraft\Charts\Plot\X`,
 `Foundation\X` means `SugarCraft\Charts\Plot\Foundation\X`, and

@@ -23,6 +23,13 @@ use SugarCraft\Charts\Plot\RingBuffer;
  *   SparklineBar   first arg = DATA (list<float>); bar blocks, width via withWidth()
  *   SparklineArea  first arg = DATA (list<float>); line + fill
  *   SparkArea      first arg = VALUES (list<float>); minimal area, no width arg
+ *
+ * Family 2 of the two same-named chart families: the sized-widget
+ * `render()` door, `setSize()` first (README.md, "Which family?").
+ *
+ * @see \SugarCraft\Charts\Sparkline\Sparkline Same-named twin: the one-shot `view()`
+ *      sparkline, which takes its DATA list at construction instead of a
+ *      width.
  */
 final class Sparkline implements \SugarCraft\Charts\Plot\Foundation\SizedItem
 {

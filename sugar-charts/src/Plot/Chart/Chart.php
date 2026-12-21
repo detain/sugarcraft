@@ -20,6 +20,15 @@ use SugarCraft\Charts\Plot\Foundation\ColorMode;
  *
  * Mirrors chart rendering from bubbletea/spinner but adapted to PHP
  * with wither-style immutable setters.
+ *
+ * Family root of the lib's SECOND family — the sized-widget `render()`
+ * door: `setSize()` first, then `render()`, which emits one whole frame,
+ * and `innerSize()` reports the intrinsic size a dashboard grid places.
+ * The one-shot renderers of `Charts\Chart\**` answer `view()` instead;
+ * README.md's "Which family?" rule box picks between the two.
+ *
+ * @see \SugarCraft\Charts\Chart\Chart Same-named twin: the abstract `view()` chrome
+ *      base behind the one-shot renderers.
  */
 final class Chart implements \SugarCraft\Charts\Plot\Foundation\SizedItem
 {

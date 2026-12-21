@@ -33,6 +33,13 @@ use SugarCraft\Style\Style;
  * If the configured {@see $width} exceeds `count($data)` the line is
  * left-padded with the empty glyph; if it's smaller, only the *last*
  * `width` points are shown — a natural fit for live time-series feeds.
+ *
+ * Family 1 of the two same-named chart families: the one-shot `view()`
+ * door, no size negotiation (README.md, "Which family?").
+ *
+ * @see \SugarCraft\Charts\Plot\Chart\Sparkline Same-named twin: the sized ring-buffer
+ *      sparkline, painted through `render()` after `setSize()` — and note
+ *      that its constructor's first argument is the WIDTH, not the data.
  */
 final class Sparkline
 {

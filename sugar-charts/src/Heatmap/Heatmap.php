@@ -37,6 +37,12 @@ use SugarCraft\Style\Style;
  * The grid's first row sits at the **top** of the rendered output. Pass
  * an explicit {@see $width}/{@see $height} to clip / pad; otherwise the
  * canvas mirrors the grid dimensions.
+ *
+ * Family 1 of the two same-named chart families: the one-shot `view()`
+ * door, no size negotiation (README.md, "Which family?").
+ *
+ * @see \SugarCraft\Charts\Plot\Chart\Heatmap Same-named twin: the sized heat tile,
+ *      painted through `render()` after `setSize()`.
  */
 final class Heatmap
 {

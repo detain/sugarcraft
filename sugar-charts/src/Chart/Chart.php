@@ -25,6 +25,15 @@ use SugarCraft\Style\Theme;
  * The `view()` method will then composite the chart with legend,
  * title, and labels through the shared ChartExtras compositor —
  * the same body the BarChart/Scatter/OHLC renderers use.
+ *
+ * Family root of the lib's FIRST family — the one-shot `view()` door: a
+ * renderer paints itself into one ANSI string, with no size negotiation.
+ * The `Charts\Plot\**` widgets are the second family and answer `render()`
+ * after `setSize()` instead. README.md's "Which family?" rule box picks
+ * between them; the two families share four class names and no lineage.
+ *
+ * @see \SugarCraft\Charts\Plot\Chart\Chart Same-named twin: the sized bar/line
+ *      dashboard widget, painted through `render()`.
  */
 abstract class Chart implements ChromeAccessors
 {

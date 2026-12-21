@@ -15,6 +15,12 @@ use SugarCraft\Charts\Plot\Foundation\ColorMode;
  * Supports custom color gradients and cell sizing.
  *
  * Mirrors heat map visualization concepts adapted to PHP with wither-style immutable setters.
+ *
+ * Family 2 of the two same-named chart families: the sized-widget
+ * `render()` door, `setSize()` first (README.md, "Which family?").
+ *
+ * @see \SugarCraft\Charts\Heatmap\Heatmap Same-named twin: the one-shot `view()`
+ *      heatmap drawn onto a `Charts\Canvas\Canvas`.
  */
 final class Heatmap implements \SugarCraft\Charts\Plot\Foundation\SizedItem
 {

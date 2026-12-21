@@ -23,6 +23,12 @@ use SugarCraft\Charts\Support\UntrustedText;
  *
  * Mirrors the bar concept from bubble-termbox/lipgloss but adapted
  * to PHP with wither-style immutable setters.
+ *
+ * Family 2 of the two same-named chart families: the sized-widget
+ * `render()` door, `setSize()` first (README.md, "Which family?").
+ *
+ * @see \SugarCraft\Charts\BarChart\Bar Same-named twin: the single labeled value a
+ *      `BarChart` draws through its `view()` — a DTO, not a widget.
  */
 final class Bar implements \SugarCraft\Charts\Plot\Foundation\SizedItem
 {

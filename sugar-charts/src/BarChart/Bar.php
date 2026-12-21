@@ -9,6 +9,13 @@ use SugarCraft\Charts\Support\UntrustedText;
 
 /**
  * One labeled value for a {@see BarChart}.
+ *
+ * Family 1 of the two same-named chart families: this is a value object,
+ * painted by its `BarChart` through the one-shot `view()` door, never
+ * through a widget `render()` (README.md, "Which family?").
+ *
+ * @see \SugarCraft\Charts\Plot\Chart\Bar Same-named twin: the sized horizontal status
+ *      bar widget, painted through `render()` after `setSize()`.
  */
 final class Bar
 {
