@@ -151,6 +151,8 @@ final class SkipRosterCensusTest extends TestCase
         self::TEST_NAMESPACE . 'AnimationTimingParityTest::testDecoderKeepsInheritPreviousSemanticsUnfloored'                                => self::FAMILY_GD,
         self::TEST_NAMESPACE . 'DecodeBytesParityTest::testCanvasRgbaEqualsLegacyCellGridAtOneToOne'                                          => self::FAMILY_GD,
         self::TEST_NAMESPACE . 'DecodeBytesParityTest::testDefaultBytesRouteCarriesNoCapture'                                                 => self::FAMILY_GD,
+        self::TEST_NAMESPACE . 'DecodeBytesParityTest::testEncoderRoundTripCarriesDelaysAndLoopPolicy'                                            => self::FAMILY_GD,
+        self::TEST_NAMESPACE . 'DecodeBytesParityTest::testEncoderRoundTripPreservesFrameCountAndDimensions'                                      => self::FAMILY_GD,
         self::TEST_NAMESPACE . 'DecodeBytesParityTest::testGatesThrowBeforeIteration'                                                         => self::FAMILY_GD,
         self::TEST_NAMESPACE . 'DecodeBytesParityTest::testMultiFrameRoutesAgree'                                                             => self::FAMILY_GD,
         self::TEST_NAMESPACE . 'DecodeBytesParityTest::testStaticGifRoutesAgree'                                                              => self::FAMILY_GD,
@@ -321,7 +323,7 @@ final class SkipRosterCensusTest extends TestCase
     public function testTheGdGateMovesOnlyItsOwnFamilyInBothPolarities(): void
     {
         $gdKeys = array_keys(array_filter(self::EXPECTED, static fn (string $f): bool => $f === self::FAMILY_GD));
-        self::assertCount(71, $gdKeys, 'the gd family shrank or grew without this pin moving');
+        self::assertCount(73, $gdKeys, 'the gd family shrank or grew without this pin moving');
 
         $degraded = self::expectedForEnvironment(['gd' => true, 'tty' => false, 'pty' => false, 'corpus' => false, 'goldens' => false]);
         self::assertEqualsCanonicalizing($gdKeys, $degraded, 'a gd-less shape must roster exactly the gd family');

@@ -5,10 +5,27 @@ declare(strict_types=1);
 namespace SugarCraft\Animation;
 
 /**
- * Decode a GIF — from disk via {@see self::decode()} or in-memory via
+ * Decode a GIF — from disk via {@see self::decodeFile()} or in-memory via
  * {@see self::decodeBytes()} (E-07) — into {@see Frame}s, using ext-gd's
  * `imagecreatefromstring()` for in-memory single-frame extraction and
  * a hand-rolled GIF89a parser for per-frame timing.
+ *
+ * ## Which entry point (sugar-animation-016)
+ *
+ * Four public doors over ONE walk, two ingress shapes × two result shapes.
+ * Pick by what you hold and what you need:
+ *
+ * | You hold       | You need                                            | Call |
+ * |----------------|-----------------------------------------------------|------|
+ * | a path on disk | the whole animation as one value: frames, loop plays, stop reason | {@see self::decodeFile()} — the canonical file door |
+ * | a path on disk | a bare `list<Frame>` (legacy shape)                 | {@see self::decode()} — `@deprecated`, see its docblock |
+ * | bytes in memory | frames streamed lazily, one at a time              | {@see self::decodeBytes()} — the canonical bytes door |
+ * | bytes in memory | the whole animation as one value                   | {@see self::decodeBytesWithMeta()} |
+ *
+ * The doors are defined in terms of each other, never re-implemented:
+ * `decodeFile()` is `decodeBytesWithMeta()` over the bytes `readFile()`
+ * audited, and the deprecated `decode()` is `iterator_to_array()` over
+ * `decodeBytes()` — DecodeBytesParityTest pins those equalities.
  *
  * Parses the GIF Logical Screen Descriptor and Global Color Table (GCT)
  * from the header, then walks the frame stream to:
@@ -208,6 +225,20 @@ final class Decoder
     /**
      * Decode a GIF file on disk into a list of {@see Frame}s.
      *
+     * @deprecated sugar-animation-016 (2026-12-21): the legacy shape — a
+     *             bare `list<Frame>` from path ingress — cannot carry the
+     *             loop policy or the walk's stop reason, so it reads as a
+     *             peer of {@see self::decodeFile()} while being strictly
+     *             less of an answer. The replacement is
+     *             {@see self::decodeFile()} for path ingress (call
+     *             `->frames()` for the identical list) or
+     *             {@see self::decodeBytes()} for bytes you already hold;
+     *             the class docblock carries the decision table. Behavior
+     *             is FROZEN — this stays defined as read-then-decodeBytes
+     *             and DecodeBytesParityTest keeps pinning the parity until
+     *             removal, scheduled for 1.0.0, the pre-1.0 grace ending
+     *             at that release.
+     *
      * Path ingress is the legacy shape (E-07): the file is read once here and
      * every frame then arrives through {@see self::decodeBytes()}, so this
      * method and its bytes sibling share exactly one walk and the parity
@@ -226,7 +257,9 @@ final class Decoder
     /**
      * The canonical file decode as a single value (SA-G1 -006): frames,
      * loop policy, and the walk's stop reason, captured where the truth
-     * lives instead of re-guessed by every consumer.
+     * lives instead of re-guessed by every consumer. This is the file door
+     * the class-level decision table names canonical (sugar-animation-016)
+     * — the flagship example and the README headline both run through it.
      *
      * Same ritual {@see self::decode()} already runs — one bounded read,
      * one walk — and the loop count rides the header walk as its byproduct
@@ -243,7 +276,7 @@ final class Decoder
 
     /**
      * Read a GIF file on disk into bytes for {@see self::decodeBytes()} and
-     * {@see self::loopCount()} — the ingress half of {@see self::decode()}
+     * {@see self::loopCount()} — the ingress half of {@see self::decodeFile()}
      * exposed so a host can read once and feed both the frame stream and the
      * loop-count inspection without a second open of the path.
      */
@@ -432,7 +465,7 @@ final class Decoder
     /**
      * Decode in-memory GIF bytes into a stream of {@see Frame}s (E-07).
      *
-     * The bytes-ingress twin of {@see self::decode()} — no filesystem is
+     * The bytes-ingress twin of {@see self::decodeFile()} — no filesystem is
      * touched, so a caller that read the container through its own bounded,
      * single-descriptor ingress (sugar-image's `readBoundedRegularFile`) can
      * hand the very bytes it audited straight in. That closes the cross-open

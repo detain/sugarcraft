@@ -8,6 +8,8 @@ use PHPUnit\Framework\TestCase;
 use SugarCraft\Animation\DecodedAnimation;
 use SugarCraft\Animation\Decoder;
 use SugarCraft\Animation\Frame;
+use SugarCraft\Animation\GifEncoder;
+use SugarCraft\Animation\GifFrame;
 
 /**
  * E-07: the bytes-ingress seam must be exactly as faithful as the path it
@@ -394,5 +396,61 @@ final class DecodeBytesParityTest extends TestCase
             }
         }
         return $out;
+    }
+
+    /**
+     * @testdox GifEncoder bytes round-trip through decodeFile: same frame count, same source dimensions (sa-S07 -050)
+     *
+     * The flagship example now BUILDS its demo GIF with the encoder it used
+     * to hand-splice around (sugar-animation-050), so the encode-then-
+     * decodeFile round trip is the example's load-bearing path and earns a
+     * pin of its own: three frames in, three frames out, and the logical
+     * screen the encoder wrote is the screen a reader sees.
+     */
+    public function testEncoderRoundTripPreservesFrameCountAndDimensions(): void
+    {
+        $this->requireGd();
+
+        $gif = GifEncoder::new()->encode([
+            GifFrame::new(12, 8, array_fill(0, 96, 0xFF0000), 200),
+            GifFrame::new(12, 8, array_fill(0, 96, 0x00FF00), 200),
+            GifFrame::new(12, 8, array_fill(0, 96, 0x0000FF), 200),
+        ]);
+
+        $this->assertSame(['width' => 12, 'height' => 8], Decoder::peekDimensions($gif));
+
+        $decoded = Decoder::decodeFile($this->pathFor($gif), cellsW: 4, cellsH: 4)->frames();
+
+        $this->assertCount(3, $decoded);
+        foreach ($decoded as $frame) {
+            $this->assertSame(4, $frame->width());
+            $this->assertSame(4, $frame->height());
+        }
+    }
+
+    /**
+     * @testdox the encode-to-decodeFile round trip carries per-frame delays and the infinite loop policy (sa-S07 -050)
+     *
+     * The two observables the old hand-spliced GCE and NETSCAPE blocks
+     * carried by hand — 200/120 ms delays and loop-forever — must survive
+     * the encoder's own spelling of them, or the example rewrite moved a
+     * promise rather than a representation.
+     */
+    public function testEncoderRoundTripCarriesDelaysAndLoopPolicy(): void
+    {
+        $this->requireGd();
+
+        $gif = GifEncoder::new()->encode([
+            GifFrame::new(6, 4, array_fill(0, 24, 0x102030), 200),
+            GifFrame::new(6, 4, array_fill(0, 24, 0x405060), 120),
+        ]);
+
+        $animation = Decoder::decodeFile($this->pathFor($gif), cellsW: 3, cellsH: 2);
+
+        $this->assertNull($animation->loopPlays());
+        $this->assertSame(
+            [20, 12],
+            array_map(static fn (Frame $f): int => $f->delay, $animation->frames()),
+        );
     }
 }

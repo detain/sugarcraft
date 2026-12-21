@@ -46,13 +46,26 @@ use SugarCraft\Animation\Player;
 use SugarCraft\Core\Program;
 use SugarCraft\Core\ProgramOptions;
 
-$frames = Decoder::decode('my-animation.gif', cellsW: 60, cellsH: 18);
-$player = Player::new($frames);
+$animation = Decoder::decodeFile('my-animation.gif', cellsW: 60, cellsH: 18);
+$player = Player::new($animation->frames());
 
 (new Program($player, new ProgramOptions(useAltScreen: true)))->run();
 ```
 
-This needs `ext-gd` and a terminal: without a controlling terminal (stdout not a TTY) a run like this is headless-only — it decodes but cannot play — exactly the disclosure `examples/play.php` prints in (it reports the frame count and exits instead of launching the UI). Size `cellsW`/`cellsH` to your surface: the grid is fixed at decode time, resizing clips, it never re-scales.
+This needs `ext-gd` and a terminal: without a controlling terminal (stdout not a TTY) a run like this is headless-only — it decodes but cannot play — exactly the disclosure `examples/play.php` prints in (it reports the frame count and exits instead of launching the UI). Size `cellsW`/`cellsH` to your surface: the grid is fixed at decode time, resizing clips, it never re-scales. `examples/play.php` models the adaptive shape of that sizing: `Renderer::adaptiveSize(reservedRows: 1)` queries the TTY once and its rows/cols answer both the decode grid and the render budget — on a non-TTY stdout it answers the documented `FALLBACK_ROWS` x `FALLBACK_COLS` box (23x80) instead of throwing.
+
+### Which entry point
+
+Four public doors over one walk, two ingress shapes x two result shapes (sugar-animation-016):
+
+| Door | Ingress | Returns | Status |
+|------|---------|---------|--------|
+| `Decoder::decodeFile($path, cellsW:, cellsH:)` | path | `DecodedAnimation` — `frames()`, `loopPlays()`, `truncated()`, `stopReason()` | **modern** — the canonical file entry |
+| `Decoder::decodeBytes($bytes, cellsW:, cellsH:)` | bytes | `Generator<Frame>`, streamed lazily | **modern** — the canonical bytes entry |
+| `Decoder::decodeBytesWithMeta($bytes, cellsW:, cellsH:)` | bytes | `DecodedAnimation` | **modern** — the value twin of `decodeFile()` |
+| `Decoder::decode($path, cellsW:, cellsH:)` | path | bare `list<Frame>` | **legacy** — `@deprecated` (2026-12-21), removal at 1.0.0; use `decodeFile()` and `->frames()` |
+
+The doors are defined in terms of each other, never re-implemented: `decodeFile()` is `decodeBytesWithMeta()` over the bytes `readFile()` audited, and `decode()` is `iterator_to_array()` over `decodeBytes()` — `DecodeBytesParityTest` pins those equalities.
 
 ## Requirements
 
@@ -115,7 +128,7 @@ if ($art !== null && $art->isAnimated()) {
 }
 ```
 
-Caveat: parsed cells keep C0 control bytes that were not part of an escape sequence as literal glyph data — echoing `$cell->glyph` raw replays them to your terminal (an audible nuisance at best, cursor/log injection at worst). `sgrText()` is the safe reconstruction: it re-emits only the canonical SGR runs and the glyphs. For a self-contained GIF run, `php examples/play.php` generates a tiny synthetic animated GIF and plays it end-to-end through both presets.
+Caveat: parsed cells keep C0 control bytes that were not part of an escape sequence as literal glyph data — echoing `$cell->glyph` raw replays them to your terminal (an audible nuisance at best, cursor/log injection at worst). `sgrText()` is the safe reconstruction: it re-emits only the canonical SGR runs and the glyphs. For a self-contained GIF run, `php examples/play.php` builds a tiny synthetic animated GIF with the library's own `GifEncoder`, decodes it through the canonical `Decoder::decodeFile()` on a `Renderer::adaptiveSize()` grid, and plays it end-to-end through both presets.
 
 ## GIF encoding (GifEncoder / GifFrame)
 
@@ -163,13 +176,13 @@ The decoder is hand-rolled over the GIF89a byte stream — it never loads the wh
 4. Reassemble a minimal single-frame GIF payload in memory and pass it to `imagecreatefromstring()`.
 5. Area-average downsample the resulting `GdImage` to the requested cell grid, skipping fully transparent pixels in the average.
 
-The caps — 256 frames, a 2,000,000-pixel logical screen, a 100,000-cell output grid, and their joint product `Decoder::MAX_TOTAL_CELLS` (2,000,000 cell-samples per decode: grid × frames, so a full-cap 256-frame stream cannot multiply into multi-GB residency) — bound decoding, compositing, and the cost of `decode()`'s eager collect; the header walk also fails loud (`decoder.too_many_frames`) once a stream carries more than 512 frame descriptors, so a flood never pays its full allocation before the cap bites. Worst-case wall time scales with source pixels × frames inside those caps, so hosts guarding latency should wrap the call. On top of the caps, the file entry points (`Decoder::readFile()`, `Decoder::decode()`, `AnsiArt::fromFile()` — and with it `ArtLibrary`) read at most `Decoder::MAX_INPUT_BYTES` (64 MiB) **+ 1 byte** and refuse on the length actually seen — the gate *is* the bounded read, so a file growing mid-read cannot slip a check-then-read gap and a stat that cannot express the size fails closed rather than open. Bytes you hand in yourself — `Decoder::decodeBytes()`, `AnsiArt::fromString()` — are already resident, but the same ceiling is enforced before the walk, so the line can never be steered around. `AnsiArt::fromString()` additionally holds a document-wide cell budget `AnsiArt::MAX_CELLS` (200,000 cells, counted across every row of every frame, refused mid-walk): .ansi bytes expand into retained cell objects, so the budget is what keeps a small expanding input from becoming a multi-GB grid.
+The caps — 256 frames, a 2,000,000-pixel logical screen, a 100,000-cell output grid, and their joint product `Decoder::MAX_TOTAL_CELLS` (2,000,000 cell-samples per decode: grid × frames, so a full-cap 256-frame stream cannot multiply into multi-GB residency) — bound decoding, compositing, and the cost of `decode()`'s eager collect; the header walk also fails loud (`decoder.too_many_frames`) once a stream carries more than 512 frame descriptors, so a flood never pays its full allocation before the cap bites. Worst-case wall time scales with source pixels × frames inside those caps, so hosts guarding latency should wrap the call. On top of the caps, the file entry points (`Decoder::readFile()`, `Decoder::decodeFile()` and the deprecated `Decoder::decode()`, `AnsiArt::fromFile()` — and with it `ArtLibrary`) read at most `Decoder::MAX_INPUT_BYTES` (64 MiB) **+ 1 byte** and refuse on the length actually seen — the gate *is* the bounded read, so a file growing mid-read cannot slip a check-then-read gap and a stat that cannot express the size fails closed rather than open. Bytes you hand in yourself — `Decoder::decodeBytes()`, `AnsiArt::fromString()` — are already resident, but the same ceiling is enforced before the walk, so the line can never be steered around. `AnsiArt::fromString()` additionally holds a document-wide cell budget `AnsiArt::MAX_CELLS` (200,000 cells, counted across every row of every frame, refused mid-walk): .ansi bytes expand into retained cell objects, so the budget is what keeps a small expanding input from becoming a multi-GB grid.
 
 ## Architecture
 
 | File              | Role                                                                                                  |
 |-------------------|------------------------------------------------------------------------------------------------------|
-| `Decoder`         | Reads the GIF, extracts per-frame GCE delay + disposal + transparency + local color table + image left/top offset, hands each frame to GD via `imagecreatefromstring()`, area-average downsamples the composited canvas to a cell grid, returns a list of `Frame` objects. Compositing handles DISPOSAL_NONE/KEEP (0/1) to leave the canvas, DISPOSAL_BACKGROUND (2) to clear the prior rect, and DISPOSAL_PREVIOUS (3) to restore a canvas snapshot. `loopCount()` inspects the NETSCAPE2.0/ANIMEXTS1.0 loop extension with libnsgif semantics normalized to total playthroughs (raw 0 = infinite, raw N = N+1; no extension = infinite), and `readFile()` exposes the one-read ingress so hosts feed frames and loop inspection from the same audited bytes. `decodeFile()` seals the whole canonical ritual — frames, loop plays, and the walk's stop reason — into a `DecodedAnimation`. |
+| `Decoder`         | Reads the GIF, extracts per-frame GCE delay + disposal + transparency + local color table + image left/top offset, hands each frame to GD via `imagecreatefromstring()`, area-average downsamples the composited canvas to a cell grid, returns a list of `Frame` objects. Compositing handles DISPOSAL_NONE/KEEP (0/1) to leave the canvas, DISPOSAL_BACKGROUND (2) to clear the prior rect, and DISPOSAL_PREVIOUS (3) to restore a canvas snapshot. `loopCount()` inspects the NETSCAPE2.0/ANIMEXTS1.0 loop extension with libnsgif semantics normalized to total playthroughs (raw 0 = infinite, raw N = N+1; no extension = infinite), and `readFile()` exposes the one-read ingress so hosts feed frames and loop inspection from the same audited bytes. `decodeFile()` seals the whole canonical ritual — frames, loop plays, and the walk's stop reason — into a `DecodedAnimation`. `decode()` is the legacy path door (`@deprecated` 2026-12-21, sugar-animation-016): same walk, bare `list<Frame>`; the Which entry point table names the modern doors. |
 | `DecodedAnimation`| Value object of one completed walk (`SA-G1`): `frames()`, `loopPlays()` (`null` = forever, same normalization as `loopCount()`, read from the same bytes), `truncated()` and `stopReason()` (`frame-cap` / `undecodable-frame`). Budget refusals stay exceptions — the value only ever describes a walk that ran. Reaching the 256-frame ceiling reports truncation even for an exactly-256 file: the heuristic is stated, not hidden. |
 | `Frame`           | Pure value — 2-D RGB grid in cell coordinates with per-frame `$delay` (centiseconds), `$disposal` method (0–3), and `$hasTransparentColor` flag (informational GCE metadata — null cells are the paint truth); optional full-canvas RGBA carried alongside. |
 | `Renderer`        | ANSI emitter. Two presets: `solid` (24-bit background-colored spaces) or `density` (luminance ramp with 24-bit foreground). Sizing vocabulary: `Renderer::new()` renders unbounded, `Renderer::new()->withSize($rows, $cols)` fixes the budget, and `Renderer::adaptiveSize(reservedRows:)` queries the TTY via `PosixBackend::queryWinsize(1)` so the art is clipped to the viewport — on a non-TTY stdout (pipe, cron, CI) it answers the documented `Renderer::FALLBACK_ROWS` x `Renderer::FALLBACK_COLS` box (23x80) instead of throwing, so `app \| less` degrades instead of dying. `renderFrame()` bounds output to the rows/cols it is given — resize clips, it never re-scales. |
