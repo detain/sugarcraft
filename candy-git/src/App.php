@@ -836,7 +836,8 @@ final class App implements Model
         if ($msg->type === KeyType::Tab) {
             // Shift-Tab reaches this arm as KeyType::Tab with the shift flag
             // set (sugar-core InputReader decodes CSI Z exactly that way).
-            return [$this->withPane($msg->shift ? $this->pane->previous() : $this->pane->next()), null];
+            // candy-git-STEP-11: the cycle skips panes the frame hides.
+            return [$this->cyclePane($msg->shift), null];
         }
         if ($msg->type === KeyType::Char && $msg->rune === 'R') {
             return $this->refreshAsync();
@@ -1112,6 +1113,51 @@ final class App implements Model
             return PHP_INT_MAX;
         }
         return $inner <= 1 ? 0 : $inner - max(1, intdiv($inner, 2));
+    }
+
+    /**
+     * Body rows the given pane gets at the current size. The one accessor
+     * behind the collapse law, so nothing inside the App can disagree with the
+     * Renderer about whether a pane is on screen: zero rows means the pane is
+     * hidden whole, one or more means it paints (candy-git-STEP-11). The three
+     * per-pane budgets stay the public surface the Renderer reads.
+     */
+    private function bodyRowsFor(Pane $pane): int
+    {
+        return match ($pane) {
+            Pane::Status   => $this->statusBodyRows(),
+            Pane::Branches => $this->branchesBodyRows(),
+            Pane::Log      => $this->logBodyRows(),
+        };
+    }
+
+    /**
+     * candy-git-STEP-11 (candy-git-011): the collapse law, applied to FOCUS as
+     * well as to paint. A pane whose body budget is zero is suppressed whole —
+     * Renderer::statusPane/branchesPane/logPane each return '' before a single
+     * border row — so handing it focus put the keyboard behind rows the user
+     * could not see: the three floors come in at different heights (status
+     * paints from area 3, branches from 5, log from 6), so on the probe
+     * fixture Tab parked on the hidden branches pane at h<=8 — where Space
+     * checks a branch out and D deletes one — and on the hidden log pane at
+     * h<=10, whose Enter opens a commit-details card for a row that was never
+     * on screen. Tab and Shift-Tab now step to the next pane that actually
+     * paints; when no pane can paint (h<=6) there is nothing to switch to and
+     * focus stays put. The ring itself is untouched — a sized frame with every
+     * pane visible (h=11 up) and an unsized terminal (null height, PHP_INT_MAX
+     * budgets) cycle exactly as they did before.
+     */
+    private function cyclePane(bool $backwards): self
+    {
+        $target = $this->pane;
+        for ($i = 0, $panes = count(Pane::cases()); $i < $panes; $i++) {
+            $target = $backwards ? $target->previous() : $target->next();
+            if ($this->bodyRowsFor($target) > 0) {
+                return $this->withPane($target);
+            }
+        }
+
+        return $this;
     }
 
     /**
@@ -1682,12 +1728,7 @@ final class App implements Model
      */
     private function pageStep(Pane $pane): int
     {
-        $rows = match ($pane) {
-            Pane::Status   => $this->statusBodyRows(),
-            Pane::Branches => $this->branchesBodyRows(),
-            Pane::Log      => $this->logBodyRows(),
-        };
-        return max(1, min($rows, 1000000) - 2);
+        return max(1, min($this->bodyRowsFor($pane), 1000000) - 2);
     }
 
     /** Arms a destructive action: the stored key is answered by a matching repeat press, and the amber notice lane shows the request for as long as the arm lives. The repeat-press gate is a real sugar-widgets Confirm armed with the trigger key alone (DISC-GIT-1); non-Char triggers carry the identity gate without a widget. */

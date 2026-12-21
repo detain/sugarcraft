@@ -646,4 +646,178 @@ final class HeightBudgetTest extends TestCase
             log: self::logRows(15), width: 80, height: $height,
             interactiveRebase: new InteractiveRebase($commits, cursor: 0, selectingN: false));
     }
+
+    // ---------------------------------------------------------------- uniform collapse law
+
+    /** The three budgets as one row, so a test can ask the law about a pane. */
+    private static function rowsFor(App $app, Pane $pane): int
+    {
+        return match ($pane) {
+            Pane::Status   => $app->statusBodyRows(),
+            Pane::Branches => $app->branchesBodyRows(),
+            Pane::Log      => $app->logBodyRows(),
+        };
+    }
+
+    /**
+     * The documented shape of the collapse on this fixture, h=3..15.
+     *
+     * status takes the left column whole (3 chrome rows + body); the right
+     * column pays 4 border rows up front for the stacked pair and splits what
+     * is left, so branches appears one step later than status and log one step
+     * later than branches. Nothing above these figures is chosen freely — each
+     * row is what the shipped floors compute, written down here so a drift in
+     * one pane's floor reddens a named height instead of a frame nobody reads.
+     *
+     * @return array<string, array{int, int, int, int}>
+     */
+    public static function collapseShapeProvider(): array
+    {
+        return [
+            'h=3 all hidden'          => [3, 0, 0, 0],
+            'h=4 all hidden'          => [4, 0, 0, 0],
+            'h=5 all hidden'          => [5, 0, 0, 0],
+            'h=6 all hidden'          => [6, 0, 0, 0],
+            'h=7 status only'         => [7, 1, 0, 0],
+            'h=8 status only'         => [8, 2, 0, 0],
+            'h=9 log yields to pair'  => [9, 3, 1, 0],
+            'h=10 log yields to pair' => [10, 3, 1, 0],
+            'h=11 every pane paints'  => [11, 4, 1, 1],
+            'h=12 every pane paints'  => [12, 5, 1, 2],
+            'h=13 every pane paints'  => [13, 6, 2, 2],
+            'h=14 every pane paints'  => [14, 7, 2, 3],
+            'h=15 every pane paints'  => [15, 8, 3, 3],
+        ];
+    }
+
+    /**
+     * candy-git-STEP-11 (candy-git-011): ONE collapse law, three panes. A pane
+     * is painted exactly when its body budget is >= 1 row — the frame title
+     * goes with the body and never survives it — and it is a Tab/Shift-Tab
+     * focus target under that same condition. Pre-fix the two halves disagreed:
+     * the Renderer already hid a zero-body pane whole (candy-git-033) while the
+     * ring still walked into it, so focus could sit on a pane that shipped no
+     * rows at all.
+     */
+    #[DataProvider('collapseShapeProvider')]
+    public function testTheCollapseLawIsUniformAcrossPaintAndFocus(
+        int $height,
+        int $statusRows,
+        int $branchRows,
+        int $logRows,
+    ): void {
+        $app = $this->sizedApp($height);
+        self::assertSame(
+            [$statusRows, $branchRows, $logRows],
+            [$app->statusBodyRows(), $app->branchesBodyRows(), $app->logBodyRows()],
+            "h={$height}: the documented body budgets"
+        );
+
+        $view = $app->view();
+        foreach (Pane::cases() as $pane) {
+            self::assertSame(
+                self::rowsFor($app, $pane) > 0,
+                str_contains($view, ' ' . $pane->value . ' '),
+                "h={$height}: the {$pane->value} frame title must ride its body budget exactly"
+            );
+        }
+
+        $anyPainted = ($statusRows + $branchRows + $logRows) > 0;
+        foreach (Pane::cases() as $from) {
+            $start  = $this->sizedApp($height, $from);
+            $painted = array_filter(Pane::cases(), static fn (Pane $p): bool => self::rowsFor($start, $p) > 0);
+            foreach ([false, true] as $backwards) {
+                [$moved, ] = $start->update(new KeyMsg(KeyType::Tab, shift: $backwards));
+                $key = ($backwards ? 'Shift-Tab' : 'Tab') . " from {$from->value}";
+                if ($painted === []) {
+                    self::assertFalse($anyPainted, 'the all-hidden floor must agree with the budgets');
+                    self::assertSame($from, $moved->pane, "h={$height}: nothing paints, so {$key} has nowhere to go");
+                    continue;
+                }
+
+                self::assertGreaterThan(
+                    0,
+                    self::rowsFor($moved, $moved->pane),
+                    "h={$height}: {$key} must land on a pane the frame actually paints"
+                );
+                if (self::rowsFor($start, $from) > 0 && count($painted) > 1) {
+                    self::assertNotSame($from, $moved->pane, "h={$height}: {$key} still moves between painted panes");
+                }
+            }
+        }
+    }
+
+    /**
+     * The hazard the finding names, pinned at the frames that carried it. At
+     * h=7 only status paints, and one Tab used to park focus on the hidden
+     * branches pane — where Space runs `git checkout` and D runs `git branch -D`
+     * against rows the terminal never showed. At h=9 the log pane is the hidden
+     * one, so both directions must step over it.
+     */
+    public function testTabNeverHandsTheKeyboardToAnInvisiblePane(): void
+    {
+        $app = $this->sizedApp(7);
+        self::assertSame(0, $app->branchesBodyRows(), 'branches is hidden at h=7');
+        [$tabbed, ] = $app->update(new KeyMsg(KeyType::Tab, ''));
+        self::assertSame(Pane::Status, $tabbed->pane, 'status is the only painted pane, so it keeps focus');
+        [$shifted, ] = $app->update(new KeyMsg(KeyType::Tab, shift: true));
+        self::assertSame(Pane::Status, $shifted->pane, 'and so does Shift-Tab');
+
+        $app = $this->sizedApp(9);
+        self::assertSame(0, $app->logBodyRows(), 'the log pane is hidden at h=9');
+        [$one, ] = $app->update(new KeyMsg(KeyType::Tab, ''));
+        self::assertSame(Pane::Branches, $one->pane, 'status -> branches still cycles');
+        [$two, ] = $one->update(new KeyMsg(KeyType::Tab, ''));
+        self::assertSame(Pane::Status, $two->pane, 'Tab steps over the hidden log back to status');
+        [$back, ] = $app->update(new KeyMsg(KeyType::Tab, shift: true));
+        self::assertSame(Pane::Branches, $back->pane, 'Shift-Tab steps over the hidden log the other way');
+    }
+
+    /**
+     * The tall regime ships the same bytes as before the collapse law reached
+     * focus, and so does the unsized first frame: the law only removes focus
+     * stops the frame had already hidden. Captured against the pre-change tree
+     * (frame at h=24, then the panes visited and every frame they rendered
+     * across a six-press Tab walk at h=24 and h=40 and a three-press forward
+     * and back walk on an unsized terminal). Zero-golden by design — no new
+     * fixture file, because nothing above the collapse class moved.
+     */
+    public function testTheTallTerminalStillShipsThePreChangeBytes(): void
+    {
+        $view = $this->sizedApp(24)->view();
+        self::assertSame(24, self::frameRows($view), 'the h=24 frame still ships 24 rows');
+        self::assertSame(5190, strlen($view), 'and the same byte count');
+        self::assertSame(
+            'aa9c7ca6a838fede2da949ac1d173e46c1d330d49fddbef2fbb785ae27a37fae',
+            hash('sha256', $view),
+            'the h=24 frame is byte-identical to the pre-change capture'
+        );
+
+        $transcript = '';
+        foreach ([24, 40] as $height) {
+            $app = $this->sizedApp($height);
+            for ($i = 0; $i < 6; $i++) {
+                [$app, ] = $app->update(new KeyMsg(KeyType::Tab, ''));
+                $transcript .= $height . '|' . $app->pane->value . '|' . $app->view();
+            }
+        }
+        $git  = new FixtureGit(self::statusRows(20), self::branchRows(15), self::logRows(15));
+        $open = new App($git, status: self::statusRows(20), branches: self::branchRows(15),
+            log: self::logRows(15), width: 80);
+        $transcript .= 'null|' . $open->pane->value;
+        for ($i = 0; $i < 3; $i++) {
+            [$open, ] = $open->update(new KeyMsg(KeyType::Tab, ''));
+            $transcript .= '>' . $open->pane->value . '|' . $open->view();
+        }
+        for ($i = 0; $i < 3; $i++) {
+            [$open, ] = $open->update(new KeyMsg(KeyType::Tab, shift: true));
+            $transcript .= '<' . $open->pane->value . '|' . $open->view();
+        }
+        self::assertSame(126179, strlen($transcript));
+        self::assertSame(
+            '452e1ada1d69fc9f7817e2e7334414a07ba032c44ba3750bd906521111db0f96',
+            hash('sha256', $transcript),
+            'the tall and unsized cycle transcript is byte-identical to the pre-change capture'
+        );
+    }
 }
