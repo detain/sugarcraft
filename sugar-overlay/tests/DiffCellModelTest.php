@@ -9,6 +9,7 @@ use SugarCraft\Core\Util\Width;
 use SugarCraft\Mouse\Mark;
 use SugarCraft\Style\Border;
 use SugarCraft\Overlay\Animation\AnimationKind;
+use SugarCraft\Overlay\DiffOutcome;
 use SugarCraft\Overlay\Position;
 use SugarCraft\Overlay\RenderSession;
 use SugarCraft\Overlay\Veil;
@@ -197,15 +198,21 @@ final class DiffCellModelTest extends TestCase
         $session = new RenderSession();
         $factory = static fn (string $o, int $w, int $h) => \SugarCraft\CellBuffer\Buffer::fromString($o, $w, $h);
 
-        $session->rememberFull("frame one", 9, 1, );
+        $session->rememberFull("frame one", 9, 1);
         $session->diff("frame two", 9, 1, $factory);
         $session->rememberFull("frame two", 9, 1);
         // rememberFull after a diff armed justClearedFrame; reset must drop it.
         $session->reset();
 
-        $session->diff("frame three", 9, 1, $factory); // primes previous state
+        // SO-29: a cold diff() answers ColdPrime and mutates nothing, so it
+        // can neither re-arm nor consume any flag on the way past reset().
+        $this->assertSame(DiffOutcome::ColdPrime, $session->diff("frame three", 9, 1, $factory)->outcome);
+        // Take the fresh-session truth once...
+        $this->assertTrue($session->beginFullFrame(9, 1), 'a reset() session is fresh: a full frame is owed');
+        // ...then prime the next frame and check no stale grant comes back.
+        $session->rememberFull("frame three", 9, 1);
         $this->assertFalse(
-            $session->shouldEmitFull(9, 1),
+            $session->beginFullFrame(9, 1),
             'a reset() session must not hand out a stale one-shot full-frame grant',
         );
     }

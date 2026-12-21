@@ -1443,6 +1443,10 @@ final class Veil
      * A zero-area frame has no cells to diff, so it is emitted as-is and the
      * session is reset — the next non-empty frame must be emitted full, since
      * whatever the terminal shows no longer matches the remembered frame.
+     *
+     * The beginFullFrame() gate above takes every ColdPrime and grant-armed
+     * answer first, so the diff() below only ever reports the Delta case;
+     * its bytes are what composite() returns (sugar-overlay-018).
      */
     private function emitFrame(string $fullOutput, int $width, int $height): string
     {
@@ -1452,7 +1456,7 @@ final class Veil
             return $fullOutput;
         }
 
-        if ($this->session->shouldEmitFull($width, $height)) {
+        if ($this->session->beginFullFrame($width, $height)) {
             $this->session->rememberFull($fullOutput, $width, $height);
             return $fullOutput;
         }
@@ -1466,7 +1470,7 @@ final class Veil
             // Cell is immutable, so the session may rebuild unchanged rows
             // from the previous Buffer instead of re-walking their clusters.
             $this->rowFactory ??= fn (string $line, int $w): array => $this->paintRow($line, $w),
-        );
+        )->bytes;
     }
 
     /**

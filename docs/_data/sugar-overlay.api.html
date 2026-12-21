@@ -10,6 +10,21 @@
 <tr><td><code>static fromArray(array $frame): self</code></td><td>Compatibility adapter for the legacy array shape returned by Animation\Slide::apply() (public since 1.x — the shape stays until the 2.0 flip, this wraps it at the consumer).</td></tr>
 </tbody>
 </table>
+<h4 id="api-sugarcraft-overlay-diffoutcome"><code>DiffOutcome</code> <small>enum</small></h4>
+<p>Which kind of emission RenderSession::diff() decided to hand back.</p>
+<p>Cases: <code>Full</code> · <code>Delta</code> · <code>ColdPrime</code></p>
+<p>PHP also provides <code>cases()</code>.</p>
+<h4 id="api-sugarcraft-overlay-diffresult"><code>DiffResult</code> <small>final class</small></h4>
+<p>Typed return of RenderSession::diff(): what to emit, and how.</p>
+<table class="api-table">
+<thead><tr><th>Method</th><th>Summary</th></tr></thead>
+<tbody>
+<tr><td><code>__construct(public readonly DiffOutcome $outcome, public readonly string $bytes)</code></td><td></td></tr>
+<tr><td><code>static full(string $frame): self</code></td><td></td></tr>
+<tr><td><code>static delta(string $bytes): self</code></td><td></td></tr>
+<tr><td><code>static coldPrime(): self</code></td><td></td></tr>
+</tbody>
+</table>
 <h4 id="api-sugarcraft-overlay-dimmode"><code>DimMode</code> <small>enum</small></h4>
 <p>How a Veil scrim dims the backdrop it sits on.</p>
 <p>Cases: <code>Foreground</code> · <code>Blend</code> · <code>Reverse</code> · <code>None</code></p>
@@ -78,10 +93,12 @@
 <thead><tr><th>Method</th><th>Summary</th></tr></thead>
 <tbody>
 <tr><td><code>__construct()</code></td><td></td></tr>
-<tr><td><code>shouldEmitFull(int $width, int $height): bool</code></td><td>Returns true when there is no prior output or the dimensions differ, meaning the next composite must emit a full frame.</td></tr>
+<tr><td><code>isFullPending(int $width, int $height): bool</code></td><td>Pure probe: would the full-frame gate answer true right now?</td></tr>
+<tr><td><code>beginFullFrame(int $width, int $height): bool</code></td><td>Consuming gate: answers the same question as self::isFullPending() and TAKES the answer — a true here consumes the one-shot rememberFull() grant, and a dimension change clears diffWasCalled because the full path is about to be taken. Call it exactly once per frame, immediately before choosing the full emission; for a non-mutating look use isFullPending().</td></tr>
+<tr><td><code>shouldEmitFull(int $width, int $height): bool</code></td><td></td></tr>
 <tr><td><code>rememberFull(string $output, int $width, int $height): void</code></td><td>Remember a full-frame output string and clear the diff buffer (used when emitting a full frame or after a resize).</td></tr>
 <tr><td><code>lastFullFrame(): ?string</code></td><td>The FULL frame behind the most recent emission, or null if nothing has been painted through this session yet.</td></tr>
-<tr><td><code>diff(string $output, int $width, int $height, callable $bufferFactory, ?callable $rowFactory = null): string</code></td><td>Build diff delta between the given full output and the remembered previous output.</td></tr>
+<tr><td><code>diff(string $output, int $width, int $height, callable $bufferFactory, ?callable $rowFactory = null): DiffResult</code></td><td>Diff the given full output against the remembered frame and return the typed emission contract (sugar-overlay-018).</td></tr>
 <tr><td><code>reset(): void</code></td><td>Reset all session state, forcing the next composite to emit a full frame.</td></tr>
 </tbody>
 </table>

@@ -10,6 +10,7 @@ use ReflectionProperty;
 use SugarCraft\CellBuffer\Buffer;
 use SugarCraft\Core\Util\Width;
 use SugarCraft\Overlay\Cluster;
+use SugarCraft\Overlay\DiffOutcome;
 use SugarCraft\Overlay\Position;
 use SugarCraft\Overlay\RenderSession;
 use SugarCraft\Overlay\Veil;
@@ -112,9 +113,13 @@ final class RenderSessionRowReuseTest extends TestCase
         $probe   = Veil::new();
         $ref     = new ReflectionMethod(Veil::class, 'bufferFromOutput');
         $factory = fn (string $out, int $w, int $h): Buffer => $ref->invoke($probe, $out, $w, $h);
-        $seqs['seqSession'][] = $session->diff('first frame', 20, 1, $factory);
-        $seqs['seqSession'][] = $session->diff('second frame', 20, 1, $factory);
-        $seqs['seqSession'][] = $session->diff('second frame', 20, 1, $factory);
+        // SO-29: a cold diff() answers ColdPrime and paints nothing, so the
+        // driver primes explicitly — the three emissions are byte-identical
+        // to what the pre-step string contract produced for this sequence.
+        $seqs['seqSession'][] = $session->diff('first frame', 20, 1, $factory)->bytes;
+        $session->rememberFull('first frame', 20, 1);
+        $seqs['seqSession'][] = $session->diff('second frame', 20, 1, $factory)->bytes;
+        $seqs['seqSession'][] = $session->diff('second frame', 20, 1, $factory)->bytes;
 
         return $seqs;
     }
@@ -129,11 +134,15 @@ final class RenderSessionRowReuseTest extends TestCase
 
         $frame = "alpha row one\nbeta row two\ngamma row three";
 
-        // Cold prime (no factory runs) and the FIRST steady frame, which
-        // lazily builds the previous Buffer from previousOutput — that one
-        // whole-frame walk is the remembered-frame bootstrap, not per-frame
-        // work. The discriminator measures what a WARM steady frame adds.
-        $session->diff($frame, 16, 3, $factory, $rowFactory);
+        // Cold prime (SO-29: answers ColdPrime, runs no factory, remembers
+        // nothing), then the driver's explicit prime and the FIRST steady
+        // frame, which lazily builds the previous Buffer from
+        // previousOutput — that one whole-frame walk is the remembered-frame
+        // bootstrap, not per-frame work. The discriminator measures what a
+        // WARM steady frame adds.
+        $this->assertSame(DiffOutcome::ColdPrime, $session->diff($frame, 16, 3, $factory, $rowFactory)->outcome, 'the cold prime runs no tokenizer at all');
+        $this->assertSame(['rows' => 0, 'clusters' => 0, 'frames' => 0], $counts);
+        $session->rememberFull($frame, 16, 3);
         $session->diff($frame, 16, 3, $factory, $rowFactory);
         $bootstrap = $counts;
         $this->assertGreaterThan(0, $bootstrap['clusters'], 'the bootstrap rebuild did walk the remembered frame');
@@ -156,8 +165,9 @@ final class RenderSessionRowReuseTest extends TestCase
 
         // Warm the session: prime a, then the first delta (which bootstraps
         // the previous Buffer wholesale).
-        $session->diff($a, 16, 4, $factory, $rowFactory);
+        $this->assertSame(DiffOutcome::ColdPrime, $session->diff($a, 16, 4, $factory, $rowFactory)->outcome);
         $this->assertSame($counts, ['rows' => 0, 'clusters' => 0, 'frames' => 0], 'the cold prime runs no tokenizer at all');
+        $session->rememberFull($a, 16, 4);
         $session->diff($b, 16, 4, $factory, $rowFactory);
         $this->assertSame(2, $counts['rows'], 'the first delta tokenizes exactly the two changed rows');
         $warm = $counts;
@@ -190,10 +200,16 @@ final class RenderSessionRowReuseTest extends TestCase
         $a = "line one\nline two";
         $b = "line 1ne\nline two";
 
-        $this->assertSame('', $session->diff($a, 10, 2, $factory), 'cold prime');
+        $cold = $session->diff($a, 10, 2, $factory);
+        $this->assertSame(DiffOutcome::ColdPrime, $cold->outcome, 'cold prime');
+        $this->assertSame('', $cold->bytes);
+        $session->rememberFull($a, 10, 2); // the typed contract: the driver primes explicitly
         $delta = $session->diff($b, 10, 2, $factory);
-        $this->assertNotSame('', $delta);
-        $this->assertSame('', $session->diff($b, 10, 2, $factory), 'steady legacy delta ships zero bytes (MM03)');
+        $this->assertSame(DiffOutcome::Delta, $delta->outcome);
+        $this->assertNotSame('', $delta->bytes);
+        $steady = $session->diff($b, 10, 2, $factory);
+        $this->assertSame(DiffOutcome::Delta, $steady->outcome);
+        $this->assertSame('', $steady->bytes, 'steady legacy delta ships zero bytes (MM03)');
     }
 
     // ─── The reuse IS the previous instances, not a value lookalike ─────────
@@ -211,7 +227,8 @@ final class RenderSessionRowReuseTest extends TestCase
         $b  = "row zero\nROW ONE\nrow two";
         $b2 = "row zero\nROW Two\nrow two";
 
-        $session->diff($a, 12, 3, $factory, $rowFactory);   // cold prime
+        $session->diff($a, 12, 3, $factory, $rowFactory);   // cold prime (SO-29: ColdPrime, no state)
+        $session->rememberFull($a, 12, 3);                  // explicit driver prime
         $session->diff($b, 12, 3, $factory, $rowFactory);   // warm: previousFrame = buf(b)
         $prev = $this->previousFrameOf($session);
         $this->assertInstanceOf(Buffer::class, $prev, 'the first delta left the frame remembered');
@@ -241,7 +258,8 @@ final class RenderSessionRowReuseTest extends TestCase
         [$factory, $rowFactory] = $this->instrumentedFactories($counts);
 
         $frame = "same bytes\nagain and again";
-        $session->diff($frame, 16, 2, $factory, $rowFactory); // prime
+        $session->diff($frame, 16, 2, $factory, $rowFactory); // cold prime (ColdPrime)
+        $session->rememberFull($frame, 16, 2);                // explicit driver prime
         $session->diff($frame, 16, 2, $factory, $rowFactory); // first steady: bootstrap
         $first = $this->previousFrameOf($session);
         $this->assertInstanceOf(Buffer::class, $first);
@@ -262,10 +280,11 @@ final class RenderSessionRowReuseTest extends TestCase
         $factory    = fn (string $out, int $w, int $h): Buffer => $ref->invoke($probe, $out, $w, $h);
         $rowFactory = fn (string $line, int $w): array => $paint->invoke($probe, $line, $w);
 
-        $session->diff("ab\ncd", 2, 2, $factory, $rowFactory);      // prime
+        $session->diff("ab\ncd", 2, 2, $factory, $rowFactory);      // cold prime (SO-29: ColdPrime)
+        $session->rememberFull("ab\ncd", 2, 2);                     // explicit driver prime
         $session->diff("ab\nce", 2, 2, $factory, $rowFactory);      // delta builds a 2x2 previousFrame
         $this->expectException(\InvalidArgumentException::class);
-        $session->diff("ab\ncd\ndd", 3, 3, $factory, $rowFactory);  // dims changed behind shouldEmitFull
+        $session->diff("ab\ncd\ndd", 3, 3, $factory, $rowFactory);  // dims changed behind beginFullFrame
     }
 
     /**

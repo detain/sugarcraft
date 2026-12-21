@@ -633,17 +633,29 @@ any frame whose canvas dimensions changed) is emitted in FULL and
 remembered; later frames at the same dimensions are compared against the
 remembered output and emitted as a **diff** — a frame-open home anchor
 (`\e[1;1H`) plus cursor-move sequences touching only changed cells. An
-unchanged re-composite emits only that anchor: the sugar-cellbuffer
-`DiffEncoder` frames every encoded output with the same unconditional
-home-CUP open, so "nothing changed" is anchor-only, never zero bytes.
+unchanged re-composite emits nothing at all: the sugar-cellbuffer
+`DiffEncoder` MM03 contract encodes the empty op list to zero bytes, and
+the home-CUP anchor rides NON-EMPTY streams only.
 
-Direct session drivers get one extra cold-start rule: the first
-`RenderSession::diff()` call returns the empty string — the frame is
-remembered but never emitted. Print your own initial full frame (from
-`lastFullFrame()`) or gate emission on `shouldEmitFull()` first, or frame
-one stays invisible and the screen desyncs silently. Later deltas are
-diffed against the rebuilt frame one, so a cell frame one painted and a
-later frame leaves blank is properly erased.
+Direct session drivers get one extra cold-start rule, now carried by the
+type: `RenderSession::diff()` returns a `DiffResult` whose `outcome` is
+`Full`, `Delta` or `ColdPrime`. A fresh session has no baseline, so its
+`diff()` answers **`ColdPrime`** — nothing painted, nothing remembered,
+the session left untouched; prime it with `rememberFull()` (or take the
+`beginFullFrame()` gate) and print your own initial full frame, or frame
+one stays invisible and the screen desyncs silently. Deltas are then
+diffed against the remembered frame one, so a cell frame one painted and
+a later frame leaves blank is properly erased. `Full` and `Delta` bytes
+are always safe to paint — a no-change `Delta` ships zero bytes and
+painting nothing is exactly right. If a `rememberFull()` grant is still
+armed when `diff()` is called — the driver skipped the gate — `diff()`
+honours it and answers **`Full`** with the whole frame, already
+remembered. The gate itself is split in two: `isFullPending()` is a pure
+probe (probing it twice always returns the same answer; a debug call can
+never burn the one-shot grant), `beginFullFrame()` is the consuming door
+(call it once per frame, right before choosing the full path). The old
+side-effecting `shouldEmitFull()` remains as a deprecated consuming alias
+that emits an `E_USER_DEPRECATED` notice.
 
 That is bandwidth-correct for a terminal redraw loop and surprising in a
 demo: to force a full frame, use a fresh `Veil::new()`, call
@@ -717,7 +729,7 @@ $bg = str_repeat("..............................\n", 3);
 $veil = Veil::new();
 
 echo $veil->composite('[dialog v1]', $bg, Position::CENTER, Position::CENTER) . "\n";
-// First paint: the full frame (the cold prime prints, per the rule above).
+// First paint: the full frame (the gate routes it whole, per the rule above).
 echo $veil->composite('[dialog v2]', $bg, Position::CENTER, Position::CENTER) . "\n";
 // Second paint: a diff — anchor plus the changed cells only.
 
@@ -981,11 +993,20 @@ Owns no terminal: it answers *what to emit*, `sugar-cellbuffer` encodes it.
 | Method | Description |
 |---|---|
 | `new RenderSession()` | pristine session (first frame is always full) |
-| `shouldEmitFull(int $width, int $height): bool` | whether the next frame must be emitted whole (geometry changed or nothing remembered) |
+| `isFullPending(int $width, int $height): bool` | pure probe: would the gate say "emit whole" right now (nothing remembered, geometry changed, or an armed grant)? Probing never changes the answer |
+| `beginFullFrame(int $width, int $height): bool` | consuming gate: the same answer, taken — call once per frame |
+| `shouldEmitFull(int $width, int $height): bool` | **deprecated** consuming alias of `beginFullFrame()` (`E_USER_DEPRECATED`) |
 | `rememberFull(string $output, int $width, int $height): void` | store a full frame as the diff baseline |
 | `lastFullFrame(): ?string` | the stored frame (`null` until first remember) |
-| `diff(string $output, int $width, int $height, callable $bufferFactory): string` | diff bytes from the remembered frame to `$output` (a no-change diff still carries the frame-open anchor) |
+| `diff(string $output, int $width, int $height, callable $bufferFactory, ?callable $rowFactory = null): DiffResult` | typed emission: `Full`/`Delta` bytes are safe to paint; `ColdPrime` means no baseline — the call painted and remembered nothing (a no-change `Delta` ships zero bytes, MM03) |
 | `reset(): void` | forget everything (next emit is full) |
+
+### DiffResult
+
+The typed return of `RenderSession::diff()` (sugar-overlay-018): a
+`DiffOutcome` case — `Full`, `Delta` or `ColdPrime` — beside the `bytes`
+to emit with it (`''` on `ColdPrime`). `Veil::composite()` unwraps the
+bytes itself; only direct session drivers match on the outcome.
 
 ### MarkedFrame
 
