@@ -340,7 +340,8 @@ handler layer that the parser drives.
 | `AnsiParser\Parser\Action` | sugar-ansi-parser | Enum of the parser's per-event actions: `None`, `Clear`, `Collect`, `Prefix`, `Dispatch`, `Execute`, `Start`, `Put`, `Param`, `Print`. |
 | `AnsiParser\Parser\Transitions` | sugar-ansi-parser | Static transition table — `(state, byte) → (action, next_state)`. |
 | `AnsiParser\Parser\Handler` | sugar-ansi-parser | The contract the parser drives. |
-| `AnsiParser\Parser\CsiHandler` | sugar-ansi-parser | CSI dispatch contract — `printable`, `cuu`/`cud`/`cuf`/`cub`, `cup`/`hvp`, `sgr`, `ed`/`el`, `decset`/`decrst`, `decstbm`, `tbc`, `cht`/`cbt`, `cr`/`lf`, `su`/`sd`, `il`/`dl`, `ich`/`dch`, `rep`, `scosc`/`scorc`, `gridRows`/`gridCols` — 29 members, matching `sugar-ansi-parser/src/Parser/CsiHandler.php`. |
+| `AnsiParser\Parser\CsiHandler` | sugar-ansi-parser | CSI dispatch contract — `printable`, `cuu`/`cud`/`cuf`/`cub`, `cup`/`hvp`, `sgr`, `ed`/`el`, `decset`/`decrst`, `decstbm`, `tbc`, `cht`/`cbt`, `cr`/`lf`, `su`/`sd`, `il`/`dl`, `ich`/`dch`, `rep`, `scosc`/`scorc` — 27 members, matching `sugar-ansi-parser/src/Parser/CsiHandler.php`. |
+| `AnsiParser\Parser\GridAwareCsiHandler` | sugar-ansi-parser | Optional capability extending `CsiHandler` — `gridRows`/`gridCols`, matching `sugar-ansi-parser/src/Parser/GridAwareCsiHandler.php`. A grid-backed sink reports its geometry; the DECSTBM no-bottom default reads it, and a sink without a grid never has to fake one. |
 | `AnsiParser\Parser\OscHandler` | sugar-ansi-parser | OSC dispatch contract — `title`, `hyperlink`. |
 | `AnsiParser\Parser\HandlerAdapter` | sugar-ansi-parser | Glue that wires `CsiHandler` + `OscHandler` into a single `Handler` for the parser. |
 | `Parser\CsiHandlerImpl` | sugar-vterm | Default CSI handler used by the root `Terminal` renderer path. |
