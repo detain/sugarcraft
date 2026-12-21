@@ -5,7 +5,7 @@ declare(strict_types=1);
 /**
  * Style — show the headline text-styling primitives: foreground,
  * background, bold, italic, underline, strikethrough, plus
- * adaptive colour.
+ * adaptive color.
  *
  *   php examples/style.php
  */

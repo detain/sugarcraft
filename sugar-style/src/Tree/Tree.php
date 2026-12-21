@@ -39,7 +39,7 @@ use SugarCraft\Style\Style;
  *  - {@see indenter()} replaces the continuation prefixes ("│   " /
  *    "    ") for tighter or wider indentation.
  *  - {@see rootStyle()} / {@see itemStyle()} / {@see enumeratorStyle()}
- *    apply lipgloss-style colour overrides on root / leaves / connectors.
+ *    apply lipgloss-style color overrides on root / leaves / connectors.
  *  - {@see hide()} suppresses the root from rendering — useful when
  *    composing trees as siblings under a parent root.
  */

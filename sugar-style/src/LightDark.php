@@ -7,7 +7,7 @@ namespace SugarCraft\Style;
 use SugarCraft\Core\Util\Color;
 
 /**
- * Tiny convenience for picking one of two colours based on whether the
+ * Tiny convenience for picking one of two colors based on whether the
  * terminal background is dark. Mirrors lipgloss v2's `LightDark`
  * helper.
  *

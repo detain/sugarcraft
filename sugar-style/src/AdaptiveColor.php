@@ -7,7 +7,7 @@ namespace SugarCraft\Style;
 use SugarCraft\Core\Util\Color;
 
 /**
- * A pair of colours that resolve to one based on the active terminal
+ * A pair of colors that resolve to one based on the active terminal
  * background. Mirrors lipgloss v2's `AdaptiveColor`.
  *
  * Use with {@see Style::foregroundAdaptive()} /
@@ -18,9 +18,9 @@ use SugarCraft\Core\Util\Color;
  * dark-vs-light answer is ambient, and rendering with an uncollapsed
  * pair throws.
  *
- * The "light" colour is meant for terminals with a *light* background
- * (so it's the darker, contrasting colour); the "dark" colour is for
- * dark backgrounds (so it's the lighter, contrasting colour).
+ * The "light" color is meant for terminals with a *light* background
+ * (so it's the darker, contrasting color); the "dark" color is for
+ * dark backgrounds (so it's the lighter, contrasting color).
  */
 final class AdaptiveColor
 {
@@ -30,7 +30,7 @@ final class AdaptiveColor
     ) {}
 
     /**
-     * Pick the colour appropriate for the current background. Pass the
+     * Pick the color appropriate for the current background. Pass the
      * value of {@see \SugarCraft\Core\Msg\BackgroundColorMsg::isDark()}
      * (or any other dark-background detector).
      */

@@ -126,7 +126,7 @@ final class Style
     /**
      * Memoized content-independent border SGR bundle — the opening/closing
      * escape for each side (top/right/bottom/left) plus the title escape,
-     * resolved from the border colours + profile only. Same immutability
+     * resolved from the border colors + profile only. Same immutability
      * guarantee as {@see $contentSgrMemo}.
      *
      * @var array{string,string,string,string,string,string,string,string,string,string}|null
@@ -134,14 +134,14 @@ final class Style
     private ?array $borderSgrMemo = null;
 
     /**
-     * Process-ambient default colour profile consulted by {@see new()}.
+     * Process-ambient default color profile consulted by {@see new()}.
      * `null` — the resting state — keeps the historical TrueColor default
      * byte-for-byte for every library that never negotiates one. A host
      * application that has resolved its terminal's real capability (the
      * NO_COLOR / CLICOLOR / CLICOLOR_FORCE / TERM=dumb family) calls
      * {@see setDefaultProfile()} once at startup so every Style minted
      * afterwards renders within that capability instead of emitting
-     * escapes the terminal cannot honour.
+     * escapes the terminal cannot honor.
      */
     private static ?ColorProfile $defaultProfile = null;
 
@@ -232,11 +232,11 @@ final class Style
      * Pure factory: builds through {@see new()} and the public fluent
      * setters, so the immutability law holds and every slot lands in the
      * {@see isSet()} ledger exactly as a hand-written chain would.
-     * Colour strings ride the same widened door as {@see fg()} —
+     * Color strings ride the same widened door as {@see fg()} —
      * 3-/6-digit hex or one of the sixteen ANSI names, nothing else (the
-     * one colour-string policy, st-S05). Value shapes per key:
+     * one color-string policy, st-S05). Value shapes per key:
      *
-     *  - `fg`/`foreground`, `bg`/`background`: a {@see Color}, a colour
+     *  - `fg`/`foreground`, `bg`/`background`: a {@see Color}, a color
      *    string, or `null` to clear;
      *  - `bold`, `underline`: `bool`;
      *  - `width`: `int` (or its signed decimal string form), `null` to
@@ -254,7 +254,7 @@ final class Style
      * @param iterable<string, mixed> $props
      * @throws \InvalidArgumentException on an unknown key (naming the key
      *         and the accepted set) or on a value outside its key's shape
-     *         (colour strings refuse through the {@see fg()} door's own
+     *         (color strings refuse through the {@see fg()} door's own
      *         remedy message).
      */
     public static function fromArray(iterable $props): self
@@ -303,7 +303,7 @@ final class Style
             return $value;
         }
 
-        throw self::arrayBadValue($key, 'a Color, a hex or ANSI-name colour string, or null to clear');
+        throw self::arrayBadValue($key, 'a Color, a hex or ANSI-name color string, or null to clear');
     }
 
     private static function arrayBool(string $key, mixed $value): bool
@@ -430,14 +430,14 @@ final class Style
     public function value(): ?string { return $this->boundString; }
 
     /**
-     * Coloured underline, separate from the foreground colour. Mirrors
+     * Colored underline, separate from the foreground color. Mirrors
      * lipgloss's `UnderlineColor`. Emits SGR `58;...` (xterm-256
      * extension) when underlining is active. Accepts the same input
      * shape as {@see fg()} — a `Color`, a 3-/6-digit hex string, an ANSI
-     * colour name, or `null` to clear; a bad string refuses with the shared
+     * color name, or `null` to clear; a bad string refuses with the shared
      * `InvalidArgumentException` path, not a TypeError.
      * Tier caveat: SGR 58 has no 4-bit form, so at the Ansi profile the
-     * colour falls back to the FOREGROUND slot and recolours the glyphs
+     * color falls back to the FOREGROUND slot and recolors the glyphs
      * themselves (`Color::toUnderline()`), rather than tinting the line.
      */
     public function underlineColor(Color|string|null $c): self
@@ -527,10 +527,10 @@ final class Style
 
     // ---------------------------------------------------------------------
     // Short-form ergonomic aliases (DX sugar — same semantics as the long
-    // upstream-mirroring names above, but accept colour strings directly
+    // upstream-mirroring names above, but accept color strings directly
     // so you can write $s->fg('#ff5')->on('blue') without wrapping in
-    // Color::hex(). The string leg takes a 3-/6-digit hex colour or a
-    // colour name: the sixteen ANSI names resolve through the shared
+    // Color::hex(). The string leg takes a 3-/6-digit hex color or a
+    // color name: the sixteen ANSI names resolve through the shared
     // NamedColors table to a palette SLOT (the finding-023 ruling both
     // markup parsers follow); wider CSS names such as 'navy' throw
     // InvalidArgumentException with a remedy naming the accepted forms.
@@ -539,11 +539,11 @@ final class Style
 
     /**
      * Short alias for {@see foreground()}. Accepts a {@see Color}, a hex
-     * string (e.g. `'#ff5'`), one of the sixteen ANSI colour names (e.g.
+     * string (e.g. `'#ff5'`), one of the sixteen ANSI color names (e.g.
      * `'white'`, `'bright-red'`), or null to clear.
      *
      * @throws \InvalidArgumentException when a string is neither a 3- or
-     *         6-digit hex colour nor one of the sixteen ANSI colour names.
+     *         6-digit hex color nor one of the sixteen ANSI color names.
      */
     public function fg(Color|string|null $c): self { return $this->foreground(self::asColor($c)); }
 
@@ -552,7 +552,7 @@ final class Style
 
     /**
      * Reads naturally in chains: `$s->fg('#ffffff')->on('#0000ff')`. Same
-     * as {@see bg()} (hex string, colour name, {@see Color} or null) but
+     * as {@see bg()} (hex string, color name, {@see Color} or null) but
      * English-shaped.
      */
     public function on(Color|string|null $c): self { return $this->background(self::asColor($c)); }
@@ -565,7 +565,7 @@ final class Style
     public function of(string $content): self { return $this->setString($content); }
 
     /**
-     * Coerce a Color | colour string | null into a `?Color` for the
+     * Coerce a Color | color string | null into a `?Color` for the
      * long-form setters. Hex first (`'#ff5'`, `'ff5500'`), then the
      * sixteen ANSI names through {@see NamedColors} — as palette SLOTS,
      * so `fg('white')` emits SGR 37 and defers to the user's own theme
@@ -598,7 +598,7 @@ final class Style
      * `LogicException`. Until the ritual runs, an explicit
      * `foreground` slot wins.
      *
-     * Accepts a {@see Color} or a hex/colour-name string per operand,
+     * Accepts a {@see Color} or a hex/color-name string per operand,
      * coerced through the same {@see fg()} door. Mirrors lipgloss v2's `AdaptiveColor`
      * field; assign a pre-built pair through
      * {@see withAdaptiveForeground()} instead.
@@ -640,7 +640,7 @@ final class Style
      * instead (named arguments there keep the tier semantics attached to
      * each value, which is what makes positional misorder invisible).
      *
-     * Accepts a {@see Color} or a hex/colour-name string per tier through
+     * Accepts a {@see Color} or a hex/color-name string per tier through
      * the same {@see fg()} door — a mis-ordered int leg is refused by the type.
      */
     public function foregroundComplete(Color|string $trueColor, Color|string $ansi256, Color|string $ansi): self
@@ -781,9 +781,9 @@ final class Style
     }
 
     /**
-     * Collapse any complete-colour fg/bg slots into concrete
-     * `foreground` / `background` based on the style's current colour
-     * profile. Explicit concrete colours win, matching lipgloss
+     * Collapse any complete-color fg/bg slots into concrete
+     * `foreground` / `background` based on the style's current color
+     * profile. Explicit concrete colors win, matching lipgloss
      * precedence. render() collapses complete slots on its own, so this
      * is only needed to materialise (or re-materialise after a
      * `colorProfile()` change) the pick for inspection — the adaptive
@@ -940,8 +940,8 @@ final class Style
     }
 
     /**
-     * Set the colour painted into the margin area (outside the border).
-     * Defaults to no colour; useful for full-width status bars.
+     * Set the color painted into the margin area (outside the border).
+     * Defaults to no color; useful for full-width status bars.
      */
     public function marginBackground(?Color $c): self
     {
@@ -1186,16 +1186,16 @@ final class Style
 
     /**
      * Border-foreground gradient — pre-blends `$start` and `$end` and
-     * sets distinct per-side colours on top, right, bottom, left so
-     * the rendered border fades from one colour to the other when
+     * sets distinct per-side colors on top, right, bottom, left so
+     * the rendered border fades from one color to the other when
      * traversed clockwise from the top edge.
      *
      * Mirrors lipgloss `BorderForegroundBlend(start, end)`. The blend
      * picks four points along the gradient (t=0 / 0.33 / 0.66 / 1.0)
-     * to seed the four sides — terminals see flat colour per side, but
+     * to seed the four sides — terminals see flat color per side, but
      * the eye reads it as a gradient. Both endpoints accept the same
      * input shape as {@see fg()} — a `Color`, a 3-/6-digit hex string or
-     * an ANSI colour name, bad strings refusing with
+     * an ANSI color name, bad strings refusing with
      * `InvalidArgumentException`. Pair with
      * {@see borderTopForeground()} et al. when you need finer control.
      */
@@ -1216,7 +1216,7 @@ final class Style
     }
 
     /**
-     * Per-side border foreground colours. Each setter overrides the
+     * Per-side border foreground colors. Each setter overrides the
      * default `borderForeground()` for that one side; pass `null` to
      * clear the override and fall back to the default.
      */
@@ -1271,8 +1271,8 @@ final class Style
     /**
      * Set the terminal capability the render targets. Mirrors what
      * charmbracelet/colorprofile's Writer does to lipgloss output:
-     * `TrueColor`/`Ansi256`/`Ansi` re-quantise colours to the tier;
-     * `Ascii` drops colour but keeps text attributes (bold, underline, …)
+     * `TrueColor`/`Ansi256`/`Ansi` re-quantise colors to the tier;
+     * `Ascii` drops color but keeps text attributes (bold, underline, …)
      * and OSC 8 hyperlinks; `NoTty` emits no escape sequence at all —
      * including any carried in by pre-styled content — keeping only the
      * plain-text layout.
@@ -1539,7 +1539,7 @@ final class Style
         return $this->with(inline: false)->withUnsetProp('inline');
     }
 
-    /** Drop the margin background colour. */
+    /** Drop the margin background color. */
     public function unsetMarginBackground(): self
     {
         return $this->with(marginBg: null, marginBgSet: true)->withUnsetProp('marginBg');
@@ -1685,7 +1685,7 @@ final class Style
      *   width, height, maxWidth, maxHeight, border, borderFg, borderBg,
      *   marginBg, transform — apply only when $other holds a non-null
      *   value. `$other->foreground(null)` therefore does NOT clear the
-     *   receiver's colour; use {@see unsetForeground()} for that. A zero
+     *   receiver's color; use {@see unsetForeground()} for that. A zero
      *   (e.g. `height(0)`) is a value and IS applied.
      * - Every other prop (booleans, alignment, padding/margin arrays,
      *   border sides, profile, hyperlink, …) applies whenever $other
@@ -1790,7 +1790,7 @@ final class Style
             // isset-probed slot whose setter accepts null), so it needs the
             // same skip: an explicit `underlineColor(null)` on the patcher
             // must not carry its sentinel over, or a later inherit() would
-            // mistake the receiver's surviving colour for an explicit
+            // mistake the receiver's surviving color for an explicit
             // child-set and refuse the parent's.
             'underlineColor' => $mergedUnderlineColor === null,
         ];
@@ -2054,7 +2054,7 @@ final class Style
         // content, a transform() callback or a border title. Layout
         // (padding, borders, alignment, margins) is kept, so the plain text
         // lines up exactly as the styled render did. `Ascii` deliberately
-        // does NOT take this path: upstream drops only colour there and
+        // does NOT take this path: upstream drops only color there and
         // keeps text attributes and hyperlinks.
         if ($this->profile === ColorProfile::NoTty) {
             return Ansi::strip($rendered);
@@ -2271,7 +2271,7 @@ final class Style
         $b = $this->border;
         [$top, $right, $bottom, $left] = $sides;
 
-        // Per-side + title border colours depend only on this immutable
+        // Per-side + title border colors depend only on this immutable
         // style's border attributes + profile (never on the content), so
         // they are resolved once and cached — the former inline
         // per-side-closure computation ran on every render.
@@ -2287,7 +2287,7 @@ final class Style
         $titles = $b->titles();
 
         // A title closes with a full SGR reset (its own, or one embedded in
-        // pre-styled title text), which would also cancel the edge's colour
+        // pre-styled title text), which would also cancel the edge's color
         // for the runes after it — so each title re-opens its edge's SGR.
         $out = [];
         if ($top) {
@@ -2365,7 +2365,7 @@ final class Style
     /**
      * Lay a horizontal border edge out to exactly `$contentWidth` cells
      * between its corners. Left and right titles claim space first (in that
-     * order); the center title is centred in what remains, and any space no
+     * order); the center title is centered in what remains, and any space no
      * title uses is filled with `$fill`. Every plain title is truncated with
      * {@see Width::truncateAnsi} so its SGR survives, and a title that gets
      * no space at all is dropped rather than overflowing the corner.
@@ -2420,7 +2420,7 @@ final class Style
             $middle = '';
         } elseif ($centerTitle !== '' && self::anyEmbedded($centerList)) {
             // btop update_clock: the opening junction lands at
-            // floor(run/2) - floor(textLen/2) into the FULL run (btop centres
+            // floor(run/2) - floor(textLen/2) into the FULL run (btop centers
             // on the box, not on what a corner title leaves). The whole
             // group is measured as one span. Only when that would overlap a
             // left/right title does it fall back to the leftover space.
@@ -2571,7 +2571,7 @@ final class Style
         // Adaptive slots need an ambient light-vs-dark answer that
         // render() cannot see, so a populated-but-unresolved pair is
         // programmer error — refuse loudly (any profile, any
-        // destination) instead of silently painting colourless. The
+        // destination) instead of silently painting colorless. The
         // complete-tier slots below are self-contained and collapse
         // themselves — the auto-collapse-vs-throw split is deliberate
         // (Finding 001): the adaptive axis must be collapsed first, via
@@ -2595,10 +2595,10 @@ final class Style
         if ($bg === null && $this->bgComplete !== null && !isset($this->propsSet['bg'])) {
             $bg = $this->bgComplete->pick($this->profile);
         }
-        // Text attributes survive every profile down to `Ascii` (colour is
-        // dropped per-colour by Color::toFg()/toBg()), but a NoTty
+        // Text attributes survive every profile down to `Ascii` (color is
+        // dropped per-color by Color::toFg()/toBg()), but a NoTty
         // destination gets no escape sequence at all — colorprofile strips
-        // the whole SGR stream there, not just its colours.
+        // the whole SGR stream there, not just its colors.
         if ($this->profile === ColorProfile::NoTty) {
             return $this->contentSgrMemo = '';
         }
@@ -2636,9 +2636,9 @@ final class Style
         if ($bg !== null) {
             $sgr .= $bg->toBg($this->profile);
         }
-        // SGR 58: coloured underline (xterm-256 extension). Only emit
-        // when underline is on AND a colour is explicitly set, so plain
-        // underline keeps its default terminal colour.
+        // SGR 58: colored underline (xterm-256 extension). Only emit
+        // when underline is on AND a color is explicitly set, so plain
+        // underline keeps its default terminal color.
         if ($this->underline && $this->underlineColor !== null) {
             $sgr .= $this->underlineColor->toUnderline($this->profile);
         }
@@ -2648,16 +2648,16 @@ final class Style
     /**
      * Content-independent border SGR bundle, memoized per immutable
      * instance. Resolves each side's opening/closing escape (applying any
-     * per-side colour override on top of the default border fg/bg), plus the
+     * per-side color override on top of the default border fg/bg), plus the
      * opening/closing escape for titles on the top edge and on the bottom
-     * edge. Depends only on the border colours + profile, so the per-frame
+     * edge. Depends only on the border colors + profile, so the per-frame
      * render loop no longer re-derives these on every applyBorder() call.
      *
      * Titles are laid into the top and bottom border lines, so a title takes
-     * the colour of the edge it is written on, using the very same
+     * the color of the edge it is written on, using the very same
      * side-override-then-default fallback as that edge. Reading only the
      * global `borderFg` here — the previous shape — left a title unstyled
-     * whenever the caller coloured just that edge.
+     * whenever the caller colored just that edge.
      *
      * @return array{0:string,1:string,2:string,3:string,4:string,5:string,6:string,7:string,8:string,9:string,10:string,11:string}
      *         top, right, bottom, left (open/close each), then top-title and
@@ -2682,7 +2682,7 @@ final class Style
         [$bottomSgr, $bottomReset] = $side(2);
         [$leftSgr,   $leftReset]   = $side(3);
 
-        // A title is painted onto an edge, so it inherits that edge's colour
+        // A title is painted onto an edge, so it inherits that edge's color
         // through the same fallback the edge itself uses. Anchors are only
         // ever top or bottom, hence only sides 0 and 2 are consulted.
         $titleFg = function (int $sideIdx): array {

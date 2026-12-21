@@ -32,7 +32,7 @@ use SugarCraft\Constraints\Region as ConstraintsRegion;
  * guards against negatives in its constructor. Converting a negative-origin
  * buffer Region via {@see toConstraints()} therefore throws
  * \InvalidArgumentException from sugar-constraints's own guard — that is the
- * correct behaviour, not something the bridge should paper over.
+ * correct behavior, not something the bridge should paper over.
  */
 final class RegionBridge
 {

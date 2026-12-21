@@ -7,7 +7,7 @@ namespace SugarCraft\Style;
 /**
  * Position constants for {@see Layout::place()}. Match lipgloss's
  * `Top` / `Bottom` / `Left` / `Right` / `Center` floats: 0.0 anchors
- * to the start, 1.0 anchors to the end, 0.5 centres.
+ * to the start, 1.0 anchors to the end, 0.5 centers.
  */
 final class Position
 {

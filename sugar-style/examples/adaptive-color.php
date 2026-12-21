@@ -3,9 +3,9 @@
 declare(strict_types=1);
 
 /**
- * Adaptive colour — the store-then-collapse ritual on both axes.
+ * Adaptive color — the store-then-collapse ritual on both axes.
  *
- *   php examples/adaptive-colour.php
+ *   php examples/adaptive-color.php
  */
 
 require __DIR__ . '/../vendor/autoload.php';
@@ -23,7 +23,7 @@ $cool = Color::rgb(0, 200, 200);
 echo Style::new()
     ->foregroundAdaptive($warm, $cool)
     ->resolveAdaptive(isDark: false)
-    ->of('the light-scheme colour')
+    ->of('the light-scheme color')
     ->render() . "\n";
 
 try {
@@ -32,14 +32,14 @@ try {
     echo 'refused: ' . $e->getMessage() . "\n";
 }
 
-// Tier axis: the complete triple is self-contained (the colour profile
+// Tier axis: the complete triple is self-contained (the color profile
 // lives on the style), so render() collapses it by itself — and
 // resolveProfile() materialises the same pick when you want the concrete
 // slot set for inspection or further merging.
 echo Style::new()
     ->colorProfile(ColorProfile::Ansi)
     ->foregroundComplete(Color::rgb(0, 0, 200), Color::ansi256(21), Color::ansi(4))
-    ->of('the 16-colour tier pick')
+    ->of('the 16-color tier pick')
     ->render() . "\n";
 
 echo Style::new()

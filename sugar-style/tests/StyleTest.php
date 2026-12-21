@@ -2428,9 +2428,9 @@ final class StyleTest extends TestCase
             Style::new()->on('navy');
             $this->fail('on("navy") must throw — navy is outside the sixteen ANSI names');
         } catch (\InvalidArgumentException $e) {
-            $this->assertStringContainsString("invalid colour 'navy'", $e->getMessage());
+            $this->assertStringContainsString("invalid color 'navy'", $e->getMessage());
             $this->assertStringContainsString('hex string', $e->getMessage());
-            $this->assertStringContainsString('ANSI colour names', $e->getMessage());
+            $this->assertStringContainsString('ANSI color names', $e->getMessage());
         }
     }
 }

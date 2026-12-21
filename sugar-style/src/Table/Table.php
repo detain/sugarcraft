@@ -135,7 +135,7 @@ final class Table
      * wrapped in `Style::render()` before alignment / border join.
      *
      * Mirrors lipgloss's `StyleFunc(row, col) => Style`. Use this for
-     * stripe colouring, conditional highlight on a "winner" row, etc.
+     * stripe coloring, conditional highlight on a "winner" row, etc.
      *
      * @param ?\Closure(int $row, int $col): Style $fn  pass null to clear
      */
@@ -226,7 +226,7 @@ final class Table
      * {@see Width::truncateAnsi} so the grid never misaligns; an empty
      * list renders as one blank line.
      *
-     * For lipgloss-equivalent behaviour:
+     * For lipgloss-equivalent behavior:
      * `->wrap(fn(string $cell, int $w) => explode("\n", Width::wrapAnsi($cell, $w)))`.
      * A one-parameter closure is accepted too (PHP ignores the extra
      * width argument).

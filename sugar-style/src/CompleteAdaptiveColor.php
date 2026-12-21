@@ -15,7 +15,7 @@ use SugarCraft\Core\Util\ColorProfile;
  *
  * Use when you want both axes of control: pick the dark-background
  * triple if the terminal background is dark, then pick the right
- * tier within that triple based on the active colour profile.
+ * tier within that triple based on the active color profile.
  */
 final class CompleteAdaptiveColor
 {

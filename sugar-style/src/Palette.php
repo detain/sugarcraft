@@ -7,11 +7,11 @@ namespace SugarCraft\Style;
 use SugarCraft\Core\Util\Color;
 
 /**
- * Named ANSI colour constants and colour helpers — the lipgloss equivalents
+ * Named ANSI color constants and color helpers — the lipgloss equivalents
  * of `lipgloss.Black`, `lipgloss.Red`, …, `lipgloss.BrightWhite` plus the
  * `lipgloss.HasDarkBackground()` top-level helper.
  *
- * Each colour factory returns a fresh {@see Color} value. This is a thin
+ * Each color factory returns a fresh {@see Color} value. This is a thin
  * convenience wrapper so callers don't need to remember the 16 ANSI indices;
  * use `Color::rgb()` / `Color::hex()` / `Color::hsl()` for everything else.
  * Positioning notes (finding 051): the real polarity signal arrives through
@@ -65,7 +65,7 @@ final class Palette
     }
 
     /**
-     * All 16 named ANSI colours in ANSI index order. Useful for theme
+     * All 16 named ANSI colors in ANSI index order. Useful for theme
      * preview tables and for iteration tests.
      *
      * @return list<Color>

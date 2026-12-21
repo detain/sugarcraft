@@ -249,7 +249,7 @@ final class Border
      *  - Right anchors mirror that (`┌─╮`).
      *  - Center anchors place the opening junction at
      *    `floor(run/2) - floor(len/2)` edge runes into the run — btop's
-     *    clock formula, which leans one cell right of true centre on
+     *    clock formula, which leans one cell right of true center on
      *    even/even sizes; kept byte-faithful on purpose.
      *  - Adjacent embeds on one anchor are glued by one edge rune
      *    (`┐a┌─┐b┌`), so a left title + right clock is two anchors.
@@ -257,7 +257,7 @@ final class Border
      *    (btop `uresize`); an embed with no room for one text cell plus
      *    both junctions is dropped and the edge stays a plain run.
      *
-     * The text is painted verbatim inside the edge's title colour — pass
+     * The text is painted verbatim inside the edge's title color — pass
      * pre-styled text (e.g. a bold Style render) for btop's bold titles.
      *
      * Erasing a stale, wider embed when the text shrinks (btop's

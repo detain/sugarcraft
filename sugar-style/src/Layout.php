@@ -15,7 +15,7 @@ use SugarCraft\Core\Util\Width as WidthUtil;
  *  - {@see place()}, {@see placeHorizontal()}, {@see placeVertical()}
  *    position content within a fixed outer rectangle
  *  - {@see width()}, {@see height()}, {@see size()} measure rendered
- *    blocks (cell width / line count) so callers can centre, align,
+ *    blocks (cell width / line count) so callers can center, align,
  *    or pad based on actual rendered dimensions.
  *
  * All functions assume the input strings are already-rendered blocks
@@ -421,7 +421,7 @@ final class Layout
      * and `$vPos` are 0.0-1.0 anchors (use the {@see Position}
      * constants). The fill character defaults to a space; passing a
      * styled blank (e.g. `Style::new()->background(...)->render(' ')`)
-     * lets the surrounding area carry a colour.
+     * lets the surrounding area carry a color.
      *
      * Mirrors `lipgloss.Place(width, height, hPos, vPos, str, opts...)`.
      */

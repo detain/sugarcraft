@@ -23,7 +23,7 @@ use SugarCraft\Core\Util\ColorProfile;
  * color profile, padding and margin as whole shorthands, the padding and
  * margin glyphs and margin background, and the bound content — plus the
  * structural border cluster ({@see setBorder()} and its per-side, per-side
- * colour and blend legs) and the short aliases {@see on()}, {@see of()},
+ * color and blend legs) and the short aliases {@see on()}, {@see of()},
  * {@see dim()}, {@see pad()} and {@see mg()}.
  *
  * Chosen shape for the structural legs (st-S25): the draft is a
@@ -180,17 +180,17 @@ final class StyleBuilder
     /** Light or damp the left border side. Mirrors {@see Style::borderLeft()}. */
     public function setBorderLeft(bool $on = true): self   { return $this->putBorderSide(3, $on); }
 
-    /** Border foreground colour, or cleared with null. Mirrors {@see Style::borderForeground()}. */
+    /** Border foreground color, or cleared with null. Mirrors {@see Style::borderForeground()}. */
     public function setBorderForeground(?Color $c): self { return $this->put('borderFg', $c); }
 
-    /** Border background colour, or cleared with null. Mirrors {@see Style::borderBackground()}. */
+    /** Border background color, or cleared with null. Mirrors {@see Style::borderBackground()}. */
     public function setBorderBackground(?Color $c): self { return $this->put('borderBg', $c); }
 
     /**
-     * Border-foreground gradient: four blended per-side colours, the same
+     * Border-foreground gradient: four blended per-side colors, the same
      * t = 0 / 1/3 / 2/3 / 1 sampling {@see Style::borderForegroundBlend()}
      * takes. Endpoints accept the same input shape as {@see setFg()} — a
-     * Color, a hex string or an ANSI colour name — bad strings refusing
+     * Color, a hex string or an ANSI color name — bad strings refusing
      * with the house message.
      */
     public function setBorderForegroundBlend(Color|string $start, Color|string $end): self
@@ -293,7 +293,7 @@ final class StyleBuilder
         return $this->put('borderSides', $sides);
     }
 
-    /** One side of a per-side border colour array, as the Style side setters write it. */
+    /** One side of a per-side border color array, as the Style side setters write it. */
     private function putBorderSideColor(string $prop, int $idx, ?Color $c): self
     {
         $sides = $this->args[$prop];
@@ -311,9 +311,9 @@ final class StyleBuilder
     }
 
     /**
-     * Coerce a Color | colour string | null, as {@see Style::asColor()}
+     * Coerce a Color | color string | null, as {@see Style::asColor()}
      * does since the widened door (st-S05): 3-/6-digit hex first, then the
-     * sixteen ANSI colour names through {@see NamedColors} as palette
+     * sixteen ANSI color names through {@see NamedColors} as palette
      * slots; a string that is neither throws with the house message.
      */
     private static function asColor(Color|string|null $c): ?Color

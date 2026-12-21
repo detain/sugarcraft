@@ -26,7 +26,7 @@ use SugarCraft\Core\Util\ColorProfile;
  * // Hand a Style the renderer's profile in one call.
  * $bold = $r->newStyle()->bold()->render('hi');
  *
- * // Branch a colour pick on dark background:
+ * // Branch a color pick on dark background:
  * $col  = ($r->lightDark())($lightCol, $darkCol);
  * ```
  */
@@ -147,7 +147,7 @@ final class Renderer
      * {@see ColorProfile::detectTerminal()}, memoised per process and per
      * distinct environment fingerprint ({@see self::$environmentMemo}). The
      * dumb-terminal veto matters here: `TERM=dumb` answers NoTty, so no SGR
-     * reaches a terminal that cannot honour it, as before P1-10a. The
+     * reaches a terminal that cannot honor it, as before P1-10a. The
      * dark-background flag stays at its default (true) since that's not
      * detectable without an OSC 11 round trip — toggle it explicitly via
      * {@see withHasDarkBackground()} once the program has the answer.
@@ -169,7 +169,7 @@ final class Renderer
     /**
      * Drop every memoised environment detection. Same seam shape as
      * {@see \SugarCraft\Style\Layout\SolverFactory::resetEnvironmentResolutionForTesting()},
-     * separate statics — tests that flip colour variables call this to
+     * separate statics — tests that flip color variables call this to
      * start from a cold memo.
      */
     public static function resetEnvironmentMemoForTesting(): void
@@ -233,7 +233,7 @@ final class Renderer
         return $touched;
     }
 
-    /** Override the color profile (downsamples colours when rendering). */
+    /** Override the color profile (downsamples colors when rendering). */
     public function withColorProfile(ColorProfile $p): self
     {
         return new self($p, $this->hasDarkBackground);

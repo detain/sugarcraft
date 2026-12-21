@@ -216,7 +216,7 @@ final class Markup
     }
 
     /**
-     * Look up a colour name, returning its palette-slot Color or null.
+     * Look up a color name, returning its palette-slot Color or null.
      *
      * The lookup is the shared {@see NamedColors} table both parsers use
      * (finding 023): a name is a slot, not an absolute RGB, so the user's

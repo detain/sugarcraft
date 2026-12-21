@@ -170,10 +170,10 @@ final class DocumentationFidelityTest extends TestCase
         self::assertStringNotContainsString('58;', $rendered, 'no SGR 58 exists at the 16-colour tier');
 
         $readme = self::flattened(dirname(__DIR__) . '/README.md');
-        self::assertStringContainsString('recolours the glyphs', $readme);
+        self::assertStringContainsString('recolors the glyphs', $readme);
 
         $styleSource = self::flattened(dirname(__DIR__) . '/src/Style.php');
-        self::assertStringContainsString('recolours the glyphs', $styleSource);
+        self::assertStringContainsString('recolors the glyphs', $styleSource);
     }
 
     public function testDefaultProfileIsDocumentedAsProcessGlobalWhereItIsDeclared(): void
@@ -430,7 +430,7 @@ final class DocumentationFidelityTest extends TestCase
         self::assertSame(ColorProfile::TrueColor, ColorProfile::detect(['NO_COLOR' => '1', 'CLICOLOR_FORCE' => '1']), 'force outranks NO_COLOR: the chain reads NO_COLOR as a passive preference');
 
         $readme = self::flattened(dirname(__DIR__) . '/README.md');
-        self::assertStringContainsString('is honoured', $readme, 'the env roster must state CLICOLOR is consulted');
+        self::assertStringContainsString('is honored', $readme, 'the env roster must state CLICOLOR is consulted');
         self::assertStringNotContainsString('deliberately **not** consulted', $readme);
     }
 
@@ -451,7 +451,7 @@ final class DocumentationFidelityTest extends TestCase
     public function testTrustAndSanitisationSectionHasAReadmeHome(): void
     {
         $readme = self::flattened(dirname(__DIR__) . '/README.md');
-        self::assertStringContainsString('## Trust and sanitisation', $readme);
+        self::assertStringContainsString('## Trust and sanitization', $readme);
         self::assertStringContainsString('Sanitize::untrustedForMarkedFrames', $readme);
         self::assertStringContainsString('never collapsed', $readme, 'the \\r handling contract is stated');
     }

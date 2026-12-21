@@ -21,7 +21,7 @@ namespace SugarCraft\Style;
  *
  * These helpers do *no* ANSI escape emission — pass already-styled strings
  * (e.g. the result of `Style::new()->bold(true)->render('hi')`) when you
- * want colour.
+ * want color.
  */
 final class Output
 {

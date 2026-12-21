@@ -9,7 +9,7 @@ use SugarCraft\Core\Util\Palettes;
 
 /**
  * Canonical theme palette — the single source of truth for terminal
- * colour schemes across SugarCraft consumer libs.
+ * color schemes across SugarCraft consumer libs.
  *
  * Mirrors charmbracelet/lipgloss.Theme.
  */
@@ -57,19 +57,19 @@ final class Theme
     }
 
     /**
-     * @param Color $foreground  Primary text colour
-     * @param Color $background  Canvas colour
-     * @param Color $primary     Main interactive / brand colour
-     * @param Color $secondary   Supporting colour
-     * @param Color $accent      Accent colour; defaults to $primary in basic themes, distinct in richer named themes
-     * @param Color $muted       Muted colour; defaults to $secondary in basic themes, distinct in richer named themes
+     * @param Color $foreground  Primary text color
+     * @param Color $background  Canvas color
+     * @param Color $primary     Main interactive / brand color
+     * @param Color $secondary   Supporting color
+     * @param Color $accent      Accent color; defaults to $primary in basic themes, distinct in richer named themes
+     * @param Color $muted       Muted color; defaults to $secondary in basic themes, distinct in richer named themes
      * @param Color $error      Error / danger state
      * @param Color $warning    Warning state
      * @param Color $success    Positive / confirmation state
      * @param Color $info       Informational / neutral state
-     * @param Color $border     Border / divider colour
+     * @param Color $border     Border / divider color
      * @param Color $separator  Row / column separator (lighter than border)
-     * @param Color $cursor     Caret / pointer colour
+     * @param Color $cursor     Caret / pointer color
      * @param array<string,Style> $styles Role name → Style bindings (semantic roles, lipgloss Theme.StyleFunc family; default empty)
      * @return self
      */
@@ -244,7 +244,7 @@ final class Theme
 
     /**
      * Mirrors charmbracelet/lipgloss.Theme.solarizedDark().
-     * Based on the Solarized colour palette (Ethan Schoonover).
+     * Based on the Solarized color palette (Ethan Schoonover).
      */
     public static function solarizedDark(): self
     {
@@ -272,7 +272,7 @@ final class Theme
 
     /**
      * Mirrors charmbracelet/lipgloss.Theme.solarizedLight().
-     * Based on the Solarized colour palette (Ethan Schoonover).
+     * Based on the Solarized color palette (Ethan Schoonover).
      */
     public static function solarizedLight(): self
     {
@@ -299,7 +299,7 @@ final class Theme
     }
 
     /**
-     * Terminal-default 8-colour ANSI theme. Mirrors
+     * Terminal-default 8-color ANSI theme. Mirrors
      * charmbracelet/lipgloss.Theme.ansi().
      */
     public static function ansi(): self
@@ -347,7 +347,7 @@ final class Theme
      * is always the LAST field. It is an xterm-256 palette index; the
      * theme is light when that slot's default RGB is light (luminance
      * >= 0.5 via {@see Color::isDark()}), so white (7, 15) and pale
-     * 256-colour slots (e.g. 255) read light, while black (0) and
+     * 256-color slots (e.g. 255) read light, while black (0) and
      * bright-black (8, a dark grey) read dark. An empty, non-numeric
      * (e.g. `default`) or out-of-range (> 255) background falls back
      * to dark, as does a value with no `;` at all.
@@ -456,7 +456,7 @@ final class Theme
      * update (finding 037). Here a new field costs exactly one `??=`
      * row of this method.
      *
-     * @param array<string, Color> $overrides slot name => replacement colour
+     * @param array<string, Color> $overrides slot name => replacement color
      */
     private function with(array $overrides): self
     {
@@ -479,7 +479,7 @@ final class Theme
     }
 
     /**
-     * Returns a new Theme with the foreground colour replaced.
+     * Returns a new Theme with the foreground color replaced.
      * @return self
      */
     public function withForeground(Color $foreground): self
@@ -488,7 +488,7 @@ final class Theme
     }
 
     /**
-     * Returns a new Theme with the background colour replaced.
+     * Returns a new Theme with the background color replaced.
      * @return self
      */
     public function withBackground(Color $background): self
@@ -497,7 +497,7 @@ final class Theme
     }
 
     /**
-     * Returns a new Theme with the primary colour replaced.
+     * Returns a new Theme with the primary color replaced.
      * @return self
      */
     public function withPrimary(Color $primary): self
@@ -506,7 +506,7 @@ final class Theme
     }
 
     /**
-     * Returns a new Theme with the secondary colour replaced.
+     * Returns a new Theme with the secondary color replaced.
      * @return self
      */
     public function withSecondary(Color $secondary): self
@@ -515,7 +515,7 @@ final class Theme
     }
 
     /**
-     * Returns a new Theme with the accent colour replaced.
+     * Returns a new Theme with the accent color replaced.
      * @return self
      */
     public function withAccent(Color $accent): self
@@ -524,7 +524,7 @@ final class Theme
     }
 
     /**
-     * Returns a new Theme with the muted colour replaced.
+     * Returns a new Theme with the muted color replaced.
      * @return self
      */
     public function withMuted(Color $muted): self
@@ -533,7 +533,7 @@ final class Theme
     }
 
     /**
-     * Returns a new Theme with the error colour replaced.
+     * Returns a new Theme with the error color replaced.
      * @return self
      */
     public function withError(Color $error): self
@@ -542,7 +542,7 @@ final class Theme
     }
 
     /**
-     * Returns a new Theme with the warning colour replaced.
+     * Returns a new Theme with the warning color replaced.
      * @return self
      */
     public function withWarning(Color $warning): self
@@ -551,7 +551,7 @@ final class Theme
     }
 
     /**
-     * Returns a new Theme with the success colour replaced.
+     * Returns a new Theme with the success color replaced.
      * @return self
      */
     public function withSuccess(Color $success): self
@@ -560,7 +560,7 @@ final class Theme
     }
 
     /**
-     * Returns a new Theme with the info colour replaced.
+     * Returns a new Theme with the info color replaced.
      * @return self
      */
     public function withInfo(Color $info): self
@@ -569,7 +569,7 @@ final class Theme
     }
 
     /**
-     * Returns a new Theme with the border colour replaced.
+     * Returns a new Theme with the border color replaced.
      * @return self
      */
     public function withBorder(Color $border): self
@@ -578,7 +578,7 @@ final class Theme
     }
 
     /**
-     * Returns a new Theme with the separator colour replaced.
+     * Returns a new Theme with the separator color replaced.
      * @return self
      */
     public function withSeparator(Color $separator): self
@@ -587,7 +587,7 @@ final class Theme
     }
 
     /**
-     * Returns a new Theme with the cursor colour replaced.
+     * Returns a new Theme with the cursor color replaced.
      * @return self
      */
     public function withCursor(Color $cursor): self

@@ -15,7 +15,7 @@ use SugarCraft\Core\Util\Color;
  * ANSI16_RGB roster — finding 023). Names now resolve through
  * {@see Color::ansi()} slots instead of absolute RGB: the user's own
  * palette (Xresources, tmux, macOS Terminal themes) wins the final
- * colour at every tier, including TrueColor, where an absolute
+ * color at every tier, including TrueColor, where an absolute
  * `38;2;r;g;b` byte overrides exactly that. The xterm-ANSI16 *values*
  * the slots still carry are sugar-core's dated owner ruling — untouched
  * here; only the routing changes.
@@ -49,7 +49,7 @@ final class NamedColors
     ];
 
     /**
-     * Resolve a colour name to its palette-slot Color, or null when the
+     * Resolve a color name to its palette-slot Color, or null when the
      * word is not one of the sixteen (callers then keep their own
      * hex/unknown handling).
      */

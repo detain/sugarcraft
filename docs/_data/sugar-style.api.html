@@ -2,12 +2,12 @@
 <p>Only methods declared in <code>sugar-style/src</code>, or inherited from a parent declared there, are listed. A type that extends a class outside that tree, such as <code>\RuntimeException</code>, does not show the methods of that class.</p>
 <h3>SugarCraft\Style</h3>
 <h4 id="api-sugarcraft-style-adaptivecolor"><code>AdaptiveColor</code> <small>final class</small></h4>
-<p>A pair of colours that resolve to one based on the active terminal background. Mirrors lipgloss v2&#039;s <code>AdaptiveColor</code>.</p>
+<p>A pair of colors that resolve to one based on the active terminal background. Mirrors lipgloss v2&#039;s <code>AdaptiveColor</code>.</p>
 <table class="api-table">
 <thead><tr><th>Method</th><th>Summary</th></tr></thead>
 <tbody>
 <tr><td><code>__construct(public readonly Color $light, public readonly Color $dark)</code></td><td></td></tr>
-<tr><td><code>pick(bool $isDark): Color</code></td><td>Pick the colour appropriate for the current background. Pass the value of \SugarCraft\Core\Msg\BackgroundColorMsg::isDark() (or any other dark-background detector).</td></tr>
+<tr><td><code>pick(bool $isDark): Color</code></td><td>Pick the color appropriate for the current background. Pass the value of \SugarCraft\Core\Msg\BackgroundColorMsg::isDark() (or any other dark-background detector).</td></tr>
 </tbody>
 </table>
 <h4 id="api-sugarcraft-style-align"><code>Align</code> <small>enum</small></h4>
@@ -68,7 +68,7 @@
 </tbody>
 </table>
 <h4 id="api-sugarcraft-style-completecolor"><code>CompleteColor</code> <small>final class</small></h4>
-<p>Profile-aware colour triple. Lets the designer pick the *exact* colour to use at each capability tier, rather than relying on runtime quantization from a single TrueColor value. Mirrors lipgloss v2&#039;s <code>CompleteColor</code>.</p>
+<p>Profile-aware color triple. Lets the designer pick the *exact* color to use at each capability tier, rather than relying on runtime quantization from a single TrueColor value. Mirrors lipgloss v2&#039;s <code>CompleteColor</code>.</p>
 <table class="api-table">
 <thead><tr><th>Method</th><th>Summary</th></tr></thead>
 <tbody>
@@ -120,13 +120,13 @@
 <tr><td><code>static clipHead(string $block, int $rows): string</code></td><td>Keep at most <code>$rows</code> lines from the top of <code>$block</code>.</td></tr>
 <tr><td><code>static clipTail(string $block, int $rows): string</code></td><td>Keep at most <code>$rows</code> lines from the bottom of <code>$block</code>.</td></tr>
 <tr><td><code>static clipWidth(string $block, int $cols, string $ellipsis = &#039;&#039;): string</code></td><td>Keep at most <code>$cols</code> visible cells of every line. The cut is ANSI-aware (escapes carry no width, a trailing reset survives) and lands on a grapheme boundary. With <code>$ellipsis</code> set an overlong line keeps <code>$cols - width(ellipsis)</code> cells and gains the ellipsis.</td></tr>
-<tr><td><code>static place(int $width, int $height, float $hPos, float $vPos, string $block, string $fill = &#039; &#039;): string</code></td><td>Position <code>$block</code> within a <code>$width × $height</code> rectangle. <code>$hPos</code> and <code>$vPos</code> are 0.0-1.0 anchors (use the Position constants). The fill character defaults to a space; passing a styled blank (e.g. <code>Style::new()-&gt;background(...)-&gt;render(&#039; &#039;)</code>) lets the surrounding area carry a colour.</td></tr>
+<tr><td><code>static place(int $width, int $height, float $hPos, float $vPos, string $block, string $fill = &#039; &#039;): string</code></td><td>Position <code>$block</code> within a <code>$width × $height</code> rectangle. <code>$hPos</code> and <code>$vPos</code> are 0.0-1.0 anchors (use the Position constants). The fill character defaults to a space; passing a styled blank (e.g. <code>Style::new()-&gt;background(...)-&gt;render(&#039; &#039;)</code>) lets the surrounding area carry a color.</td></tr>
 <tr><td><code>static placeHorizontal(int $width, float $pos, string $block, string $fill = &#039; &#039;): string</code></td><td>Position horizontally only — pads each line in <code>$block</code> to <code>$width</code> with <code>$fill</code>, anchored per <code>$pos</code>. No vertical change.</td></tr>
 <tr><td><code>static placeVertical(int $height, float $pos, string $block, string $fill = &#039; &#039;): string</code></td><td>Position vertically only — pads <code>$block</code> above/below to reach <code>$height</code> rows, anchored per <code>$pos</code>. Each blank row is <code>width($block)</code> cells wide.</td></tr>
 </tbody>
 </table>
 <h4 id="api-sugarcraft-style-lightdark"><code>LightDark</code> <small>final class</small></h4>
-<p>Tiny convenience for picking one of two colours based on whether the terminal background is dark. Mirrors lipgloss v2&#039;s <code>LightDark</code> helper.</p>
+<p>Tiny convenience for picking one of two colors based on whether the terminal background is dark. Mirrors lipgloss v2&#039;s <code>LightDark</code> helper.</p>
 <table class="api-table">
 <thead><tr><th>Method</th><th>Summary</th></tr></thead>
 <tbody>
@@ -155,7 +155,7 @@
 </tbody>
 </table>
 <h4 id="api-sugarcraft-style-palette"><code>Palette</code> <small>final class</small></h4>
-<p>Named ANSI colour constants and colour helpers — the lipgloss equivalents of <code>lipgloss.Black</code>, <code>lipgloss.Red</code>, …, <code>lipgloss.BrightWhite</code> plus the <code>lipgloss.HasDarkBackground()</code> top-level helper.</p>
+<p>Named ANSI color constants and color helpers — the lipgloss equivalents of <code>lipgloss.Black</code>, <code>lipgloss.Red</code>, …, <code>lipgloss.BrightWhite</code> plus the <code>lipgloss.HasDarkBackground()</code> top-level helper.</p>
 <table class="api-table">
 <thead><tr><th>Method</th><th>Summary</th></tr></thead>
 <tbody>
@@ -177,20 +177,20 @@
 <tr><td><code>static brightWhite(): Color</code></td><td></td></tr>
 <tr><td><code>static gray(): Color</code></td><td>Alias for <code>brightBlack()</code> — the canonical &quot;muted&quot; palette slot.</td></tr>
 <tr><td><code>static hasDarkBackground(?Color $background): ?bool</code></td><td>lipgloss-style top-level helper: given a known background Color (typically obtained via a SugarCraft terminal-query response), report whether it&#039;s dark enough to want light foregrounds.</td></tr>
-<tr><td><code>static all(): array</code></td><td>All 16 named ANSI colours in ANSI index order. Useful for theme preview tables and for iteration tests.</td></tr>
+<tr><td><code>static all(): array</code></td><td>All 16 named ANSI colors in ANSI index order. Useful for theme preview tables and for iteration tests.</td></tr>
 </tbody>
 </table>
 <h4 id="api-sugarcraft-style-position"><code>Position</code> <small>final class</small></h4>
-<p>Position constants for Layout::place(). Match lipgloss&#039;s <code>Top</code> / <code>Bottom</code> / <code>Left</code> / <code>Right</code> / <code>Center</code> floats: 0.0 anchors to the start, 1.0 anchors to the end, 0.5 centres.</p>
+<p>Position constants for Layout::place(). Match lipgloss&#039;s <code>Top</code> / <code>Bottom</code> / <code>Left</code> / <code>Right</code> / <code>Center</code> floats: 0.0 anchors to the start, 1.0 anchors to the end, 0.5 centers.</p>
 <h4 id="api-sugarcraft-style-renderer"><code>Renderer</code> <small>final class</small></h4>
 <p>Per-writer rendering context. Mirrors lipgloss&#039;s <code>Renderer</code> — a small value object that bundles a ColorProfile and a &quot;dark background&quot; flag so callers can branch on those without threading them through every Style construction.</p>
 <table class="api-table">
 <thead><tr><th>Method</th><th>Summary</th></tr></thead>
 <tbody>
 <tr><td><code>static new(): self</code></td><td>Default renderer: TrueColor profile, dark background. Convenience for the common case (most modern terminals).</td></tr>
-<tr><td><code>static fromEnvironment(): self</code></td><td>Auto-detect the color profile from the environment via ColorProfile::detectTerminal(), memoised per process and per distinct environment fingerprint (self::$environmentMemo). The dumb-terminal veto matters here: <code>TERM=dumb</code> answers NoTty, so no SGR reaches a terminal that cannot honour it, as before P1-10a. The dark-background flag stays at its default (true) since that&#039;s not detectable without an OSC 11 round trip — toggle it explicitly via withHasDarkBackground() once the program has the answer.</td></tr>
-<tr><td><code>static resetEnvironmentMemoForTesting(): void</code></td><td>Drop every memoised environment detection. Same seam shape as \SugarCraft\Style\Layout\SolverFactory::resetEnvironmentResolutionForTesting(), separate statics — tests that flip colour variables call this to start from a cold memo.</td></tr>
-<tr><td><code>withColorProfile(ColorProfile $p): self</code></td><td>Override the color profile (downsamples colours when rendering).</td></tr>
+<tr><td><code>static fromEnvironment(): self</code></td><td>Auto-detect the color profile from the environment via ColorProfile::detectTerminal(), memoised per process and per distinct environment fingerprint (self::$environmentMemo). The dumb-terminal veto matters here: <code>TERM=dumb</code> answers NoTty, so no SGR reaches a terminal that cannot honor it, as before P1-10a. The dark-background flag stays at its default (true) since that&#039;s not detectable without an OSC 11 round trip — toggle it explicitly via withHasDarkBackground() once the program has the answer.</td></tr>
+<tr><td><code>static resetEnvironmentMemoForTesting(): void</code></td><td>Drop every memoised environment detection. Same seam shape as \SugarCraft\Style\Layout\SolverFactory::resetEnvironmentResolutionForTesting(), separate statics — tests that flip color variables call this to start from a cold memo.</td></tr>
+<tr><td><code>withColorProfile(ColorProfile $p): self</code></td><td>Override the color profile (downsamples colors when rendering).</td></tr>
 <tr><td><code>withHasDarkBackground(bool $isDark): self</code></td><td>Override the dark-background flag. Bubble Tea programs set this from a <code>BackgroundColorMsg::isDark()</code> reply on startup; for non-interactive output, leave at the default.</td></tr>
 <tr><td><code>newStyle(): Style</code></td><td>Create a fresh Style pre-configured with this renderer&#039;s color profile. Equivalent to <code>Style::new()-&gt;colorProfile($p)</code>.</td></tr>
 <tr><td><code>styleFor(string $key, callable $build): Style</code></td><td>Memoised style build: run $build once per key on this renderer and hand out the identical immutable Style on every later call — the mechanical seam behind the README&#039;s &quot;build once, render many&quot; rule (finding 006). The memo is bounded by self::STYLE_MEMO_CAP with oldest-entry eviction.</td></tr>
@@ -211,7 +211,7 @@
 <tr><td><code>static fromArray(iterable $props): self</code></td><td>Build a Style from a key =&gt; value map — the shared parse seam for config- and flag-driven callers (finding sugar-style-011: candy-scriptui&#039;s StyleOptions/StyleBuilder and candy-code&#039;s ThemeFile each hand-carried a private copy of this vocabulary; this is the one door they can migrate to — consumer migration is outside this seam, the lib ships the door).</td></tr>
 <tr><td><code>setString(string $content): self</code></td><td>Bind a default content string to the style. Calling <code>render()</code> with no argument then renders this string. Mirrors lipgloss&#039;s <code>SetString()</code>.</td></tr>
 <tr><td><code>value(): ?string</code></td><td>Bound default content (set via setString() / of()), or null.</td></tr>
-<tr><td><code>underlineColor(Color|string|null $c): self</code></td><td>Coloured underline, separate from the foreground colour. Mirrors lipgloss&#039;s <code>UnderlineColor</code>. Emits SGR <code>58;...</code> (xterm-256 extension) when underlining is active. Accepts the same input shape as fg() — a <code>Color</code>, a 3-/6-digit hex string, an ANSI colour name, or <code>null</code> to clear; a bad string refuses with the shared <code>InvalidArgumentException</code> path, not a TypeError. Tier caveat: SGR 58 has no 4-bit form, so at the Ansi profile the colour falls back to the FOREGROUND slot and recolours the glyphs themselves (<code>Color::toUnderline()</code>), rather than tinting the line.</td></tr>
+<tr><td><code>underlineColor(Color|string|null $c): self</code></td><td>Colored underline, separate from the foreground color. Mirrors lipgloss&#039;s <code>UnderlineColor</code>. Emits SGR <code>58;...</code> (xterm-256 extension) when underlining is active. Accepts the same input shape as fg() — a <code>Color</code>, a 3-/6-digit hex string, an ANSI color name, or <code>null</code> to clear; a bad string refuses with the shared <code>InvalidArgumentException</code> path, not a TypeError. Tier caveat: SGR 58 has no 4-bit form, so at the Ansi profile the color falls back to the FOREGROUND slot and recolors the glyphs themselves (<code>Color::toUnderline()</code>), rather than tinting the line.</td></tr>
 <tr><td><code>getUnderlineColor(): ?Color</code></td><td>Underline color (SGR 58), or null when default.</td></tr>
 <tr><td><code>underlineStyle(UnderlineStyle $style): self</code></td><td>Underline-line shape (single / double / curly / dotted / dashed), emitted as the SGR <code>4:N</code> sub-parameter. A non-None shape also switches <code>underline()</code> on (an explicit later <code>underline(false)</code> still wins; None leaves the flag alone), so the shape never silently renders nothing. The wire form is unchanged (ruled): only <code>4:N</code>, no plain SGR 4 companion. Terminals that understand SGR <code>4:N</code> render the styled underline; terminals that don&#039;t typically ignore the extended form and render no underline at all, since no plain SGR 4 companion is emitted. Mirrors lipgloss <code>UnderlineStyle</code>.</td></tr>
 <tr><td><code>getUnderlineStyle(): UnderlineStyle</code></td><td>Underline shape (single / double / curly / dotted / dashed / none).</td></tr>
@@ -221,9 +221,9 @@
 <tr><td><code>getMarginChar(): string</code></td><td>Glyph used to fill margin cells (default <code>&#039; &#039;</code>).</td></tr>
 <tr><td><code>foreground(?Color $c): self</code></td><td>Set the foreground color. Pass null to clear (no SGR emitted).</td></tr>
 <tr><td><code>background(?Color $c): self</code></td><td>Set the background color. Pass null to clear.</td></tr>
-<tr><td><code>fg(Color|string|null $c): self</code></td><td>Short alias for foreground(). Accepts a Color, a hex string (e.g. <code>&#039;#ff5&#039;</code>), one of the sixteen ANSI colour names (e.g. <code>&#039;white&#039;</code>, <code>&#039;bright-red&#039;</code>), or null to clear.</td></tr>
+<tr><td><code>fg(Color|string|null $c): self</code></td><td>Short alias for foreground(). Accepts a Color, a hex string (e.g. <code>&#039;#ff5&#039;</code>), one of the sixteen ANSI color names (e.g. <code>&#039;white&#039;</code>, <code>&#039;bright-red&#039;</code>), or null to clear.</td></tr>
 <tr><td><code>bg(Color|string|null $c): self</code></td><td>Short alias for background(). Same input shape as fg().</td></tr>
-<tr><td><code>on(Color|string|null $c): self</code></td><td>Reads naturally in chains: <code>$s-&gt;fg(&#039;#ffffff&#039;)-&gt;on(&#039;#0000ff&#039;)</code>. Same as bg() (hex string, colour name, Color or null) but English-shaped.</td></tr>
+<tr><td><code>on(Color|string|null $c): self</code></td><td>Reads naturally in chains: <code>$s-&gt;fg(&#039;#ffffff&#039;)-&gt;on(&#039;#0000ff&#039;)</code>. Same as bg() (hex string, color name, Color or null) but English-shaped.</td></tr>
 <tr><td><code>of(string $content): self</code></td><td>Short alias for setString() — bind a default content string. After <code>-&gt;of(&#039;hello&#039;)</code>, <code>render()</code> with no argument uses that string.</td></tr>
 <tr><td><code>foregroundAdaptive(Color|string $light, Color|string $dark): self</code></td><td>Store a foreground pair for resolveAdaptive() to collapse: $light for terminals with a light background, $dark for terminals with a dark one. render() never consults the pair — the light-vs-dark answer is ambient knowledge the style does not have — and rendering with the pair still uncollapsed throws a <code>LogicException</code>. Until the ritual runs, an explicit <code>foreground</code> slot wins.</td></tr>
 <tr><td><code>backgroundAdaptive(Color|string $light, Color|string $dark): self</code></td><td>Store a background pair for resolveAdaptive() to collapse — the background twin of foregroundAdaptive(): same per-operand coercion through the bg() door, same fail-fast contract while the pair is uncollapsed. Assign a pre-built pair through withAdaptiveBackground() instead.</td></tr>
@@ -235,7 +235,7 @@
 <tr><td><code>withCompleteForeground(CompleteColor $triple): self</code></td><td>Feed a pre-built CompleteColor triple into the complete foreground slot — the value-object twin of foregroundComplete(), byte-identical downstream. Construct with named arguments to keep each tier bound to its value.</td></tr>
 <tr><td><code>withCompleteBackground(CompleteColor $triple): self</code></td><td>Value-object twin of backgroundComplete().</td></tr>
 <tr><td><code>resolveAdaptive(bool $isDark): self</code></td><td>Collapse any adaptive fg/bg slots into concrete <code>foreground</code> / <code>background</code> based on the supplied dark-background flag (typically the value of \SugarCraft\Core\Msg\BackgroundColorMsg::isDark()).</td></tr>
-<tr><td><code>resolveProfile(): self</code></td><td>Collapse any complete-colour fg/bg slots into concrete <code>foreground</code> / <code>background</code> based on the style&#039;s current colour profile. Explicit concrete colours win, matching lipgloss precedence. render() collapses complete slots on its own, so this is only needed to materialise (or re-materialise after a <code>colorProfile()</code> change) the pick for inspection — the adaptive axis has no automatic path and must come through resolveAdaptive().</td></tr>
+<tr><td><code>resolveProfile(): self</code></td><td>Collapse any complete-color fg/bg slots into concrete <code>foreground</code> / <code>background</code> based on the style&#039;s current color profile. Explicit concrete colors win, matching lipgloss precedence. render() collapses complete slots on its own, so this is only needed to materialise (or re-materialise after a <code>colorProfile()</code> change) the pick for inspection — the adaptive axis has no automatic path and must come through resolveAdaptive().</td></tr>
 <tr><td><code>bold(bool $on = true): self</code></td><td>Toggle bold (SGR 1).</td></tr>
 <tr><td><code>italic(bool $on = true): self</code></td><td>Toggle italic (SGR 3).</td></tr>
 <tr><td><code>underline(bool $on = true): self</code></td><td>Toggle underline (SGR 4). See underlineStyle() / underlineColor() for sub-options.</td></tr>
@@ -265,7 +265,7 @@
 <tr><td><code>maxHeight(?int $h): self</code></td><td>Cap rendered height to <code>$h</code> rows (truncate excess). Unlike height(), doesn&#039;t pad shorter content. Mirrors <code>MaxHeight</code>.</td></tr>
 <tr><td><code>inline(bool $on = true): self</code></td><td>Force the rendered output onto a single line. Newlines in content are replaced with spaces; padding-top/bottom and margin-top/bottom collapse to zero. Mirrors lipgloss&#039;s <code>Inline()</code>.</td></tr>
 <tr><td><code>wordWrap(bool $on = true): self</code></td><td>Word-wrap content to width() instead of truncating it. Opt-in: the default keeps width()&#039;s truncation, which existing consumers and the README rely on. Breaks fall on whitespace where the line allows, a word wider than the budget is broken across lines, and SGR styling carries across each break (Width::wrapAnsi()). Without a width() this is a no-op: there is no budget to wrap to. Under inline() it is also a no-op: inline() promises one line, so width() truncation applies instead.</td></tr>
-<tr><td><code>marginBackground(?Color $c): self</code></td><td>Set the colour painted into the margin area (outside the border). Defaults to no colour; useful for full-width status bars.</td></tr>
+<tr><td><code>marginBackground(?Color $c): self</code></td><td>Set the color painted into the margin area (outside the border). Defaults to no color; useful for full-width status bars.</td></tr>
 <tr><td><code>colorWhitespace(bool $on = true): self</code></td><td>Toggle whether the style&#039;s SGR (background, reverse, underline, …) extends over whitespace the style itself adds — padding cells, the alignment fill of a width()/align() box, and height() filler rows. With <code>false</code> only the content is styled. Mirrors lipgloss&#039;s <code>ColorWhitespace</code>. Defaults to true.</td></tr>
 <tr><td><code>hyperlink(string $url, string $id = &#039;&#039;): self</code></td><td>Wrap rendered output in an OSC 8 hyperlink envelope so terminals that support it render the styled text as a clickable link. Mirrors lipgloss v2&#039;s <code>Hyperlink()</code> setter.</td></tr>
 <tr><td><code>getHyperlink(): ?string</code></td><td>Currently-set hyperlink target, or null if unset.</td></tr>
@@ -281,8 +281,8 @@
 <tr><td><code>borderLeft(bool $on = true): self</code></td><td></td></tr>
 <tr><td><code>borderForeground(?Color $c): self</code></td><td></td></tr>
 <tr><td><code>borderBackground(?Color $c): self</code></td><td></td></tr>
-<tr><td><code>borderForegroundBlend(Color|string $start, Color|string $end): self</code></td><td>Border-foreground gradient — pre-blends <code>$start</code> and <code>$end</code> and sets distinct per-side colours on top, right, bottom, left so the rendered border fades from one colour to the other when traversed clockwise from the top edge.</td></tr>
-<tr><td><code>borderTopForeground(?Color $c): self</code></td><td>Per-side border foreground colours. Each setter overrides the default <code>borderForeground()</code> for that one side; pass <code>null</code> to clear the override and fall back to the default.</td></tr>
+<tr><td><code>borderForegroundBlend(Color|string $start, Color|string $end): self</code></td><td>Border-foreground gradient — pre-blends <code>$start</code> and <code>$end</code> and sets distinct per-side colors on top, right, bottom, left so the rendered border fades from one color to the other when traversed clockwise from the top edge.</td></tr>
+<tr><td><code>borderTopForeground(?Color $c): self</code></td><td>Per-side border foreground colors. Each setter overrides the default <code>borderForeground()</code> for that one side; pass <code>null</code> to clear the override and fall back to the default.</td></tr>
 <tr><td><code>borderRightForeground(?Color $c): self</code></td><td></td></tr>
 <tr><td><code>borderBottomForeground(?Color $c): self</code></td><td></td></tr>
 <tr><td><code>borderLeftForeground(?Color $c): self</code></td><td></td></tr>
@@ -290,7 +290,7 @@
 <tr><td><code>borderRightBackground(?Color $c): self</code></td><td></td></tr>
 <tr><td><code>borderBottomBackground(?Color $c): self</code></td><td></td></tr>
 <tr><td><code>borderLeftBackground(?Color $c): self</code></td><td></td></tr>
-<tr><td><code>colorProfile(ColorProfile $p): self</code></td><td>Set the terminal capability the render targets. Mirrors what charmbracelet/colorprofile&#039;s Writer does to lipgloss output: <code>TrueColor</code>/<code>Ansi256</code>/<code>Ansi</code> re-quantise colours to the tier; <code>Ascii</code> drops colour but keeps text attributes (bold, underline, …) and OSC 8 hyperlinks; <code>NoTty</code> emits no escape sequence at all — including any carried in by pre-styled content — keeping only the plain-text layout.</td></tr>
+<tr><td><code>colorProfile(ColorProfile $p): self</code></td><td>Set the terminal capability the render targets. Mirrors what charmbracelet/colorprofile&#039;s Writer does to lipgloss output: <code>TrueColor</code>/<code>Ansi256</code>/<code>Ansi</code> re-quantise colors to the tier; <code>Ascii</code> drops color but keeps text attributes (bold, underline, …) and OSC 8 hyperlinks; <code>NoTty</code> emits no escape sequence at all — including any carried in by pre-styled content — keeping only the plain-text layout.</td></tr>
 <tr><td><code>getForeground(): ?Color</code></td><td>Legal exception (owner ruling 2026-10-24): the bare name foreground() is the fluent setter foreground(?Color $c): self, so this getForeground() read keeps its get* prefix permanently.</td></tr>
 <tr><td><code>getBackground(): ?Color</code></td><td>Legal exception (owner ruling 2026-10-24): the bare name background() is the fluent setter background(?Color $c): self, so this getBackground() read keeps its get* prefix permanently.</td></tr>
 <tr><td><code>isBold(): bool</code></td><td></td></tr>
@@ -354,7 +354,7 @@
 <tr><td><code>unsetAlign(): self</code></td><td>Reset horizontal alignment to Align::Left.</td></tr>
 <tr><td><code>unsetVerticalAlign(): self</code></td><td>Reset vertical alignment to VAlign::Top.</td></tr>
 <tr><td><code>unsetInline(): self</code></td><td>Drop inline mode.</td></tr>
-<tr><td><code>unsetMarginBackground(): self</code></td><td>Drop the margin background colour.</td></tr>
+<tr><td><code>unsetMarginBackground(): self</code></td><td>Drop the margin background color.</td></tr>
 <tr><td><code>unsetColorWhitespace(): self</code></td><td>Reset colorWhitespace to the default (true).</td></tr>
 <tr><td><code>unsetBorderTop(): self</code></td><td>Per-side border-side disablers. Each one flips the matching <code>borderSides</code> slot back to false without touching the other three sides or the border characters themselves. Mirror lipgloss&#039;s <code>UnsetBorderTop</code> / <code>UnsetBorderRight</code> / <code>UnsetBorderBottom</code> / <code>UnsetBorderLeft</code>.</td></tr>
 <tr><td><code>unsetBorderRight(): self</code></td><td></td></tr>
@@ -416,9 +416,9 @@
 <tr><td><code>setBorderRight(bool $on = true): self</code></td><td>Light or damp the right border side. Mirrors Style::borderRight().</td></tr>
 <tr><td><code>setBorderBottom(bool $on = true): self</code></td><td>Light or damp the bottom border side. Mirrors Style::borderBottom().</td></tr>
 <tr><td><code>setBorderLeft(bool $on = true): self</code></td><td>Light or damp the left border side. Mirrors Style::borderLeft().</td></tr>
-<tr><td><code>setBorderForeground(?Color $c): self</code></td><td>Border foreground colour, or cleared with null. Mirrors Style::borderForeground().</td></tr>
-<tr><td><code>setBorderBackground(?Color $c): self</code></td><td>Border background colour, or cleared with null. Mirrors Style::borderBackground().</td></tr>
-<tr><td><code>setBorderForegroundBlend(Color|string $start, Color|string $end): self</code></td><td>Border-foreground gradient: four blended per-side colours, the same t = 0 / 1/3 / 2/3 / 1 sampling Style::borderForegroundBlend() takes. Endpoints accept the same input shape as setFg() — a Color, a hex string or an ANSI colour name — bad strings refusing with the house message.</td></tr>
+<tr><td><code>setBorderForeground(?Color $c): self</code></td><td>Border foreground color, or cleared with null. Mirrors Style::borderForeground().</td></tr>
+<tr><td><code>setBorderBackground(?Color $c): self</code></td><td>Border background color, or cleared with null. Mirrors Style::borderBackground().</td></tr>
+<tr><td><code>setBorderForegroundBlend(Color|string $start, Color|string $end): self</code></td><td>Border-foreground gradient: four blended per-side colors, the same t = 0 / 1/3 / 2/3 / 1 sampling Style::borderForegroundBlend() takes. Endpoints accept the same input shape as setFg() — a Color, a hex string or an ANSI color name — bad strings refusing with the house message.</td></tr>
 <tr><td><code>setBorderTopForeground(?Color $c): self</code></td><td>Per-side border foreground, overriding setBorderForeground() for one side.</td></tr>
 <tr><td><code>setBorderRightForeground(?Color $c): self</code></td><td></td></tr>
 <tr><td><code>setBorderBottomForeground(?Color $c): self</code></td><td></td></tr>
@@ -445,7 +445,7 @@
 </tbody>
 </table>
 <h4 id="api-sugarcraft-style-theme"><code>Theme</code> <small>final class</small></h4>
-<p>Canonical theme palette — the single source of truth for terminal colour schemes across SugarCraft consumer libs.</p>
+<p>Canonical theme palette — the single source of truth for terminal color schemes across SugarCraft consumer libs.</p>
 <table class="api-table">
 <thead><tr><th>Method</th><th>Summary</th></tr></thead>
 <tbody>
@@ -456,27 +456,27 @@
 <tr><td><code>static tokyoNight(): self</code></td><td>Mirrors charmbracelet/lipgloss.Theme.tokyoNight().</td></tr>
 <tr><td><code>static oneDark(): self</code></td><td>Mirrors charmbracelet/lipgloss.Theme.oneDark().</td></tr>
 <tr><td><code>static githubDark(): self</code></td><td>Mirrors charmbracelet/lipgloss.Theme.githubDark().</td></tr>
-<tr><td><code>static solarizedDark(): self</code></td><td>Mirrors charmbracelet/lipgloss.Theme.solarizedDark(). Based on the Solarized colour palette (Ethan Schoonover).</td></tr>
-<tr><td><code>static solarizedLight(): self</code></td><td>Mirrors charmbracelet/lipgloss.Theme.solarizedLight(). Based on the Solarized colour palette (Ethan Schoonover).</td></tr>
-<tr><td><code>static ansi(): self</code></td><td>Terminal-default 8-colour ANSI theme. Mirrors charmbracelet/lipgloss.Theme.ansi().</td></tr>
+<tr><td><code>static solarizedDark(): self</code></td><td>Mirrors charmbracelet/lipgloss.Theme.solarizedDark(). Based on the Solarized color palette (Ethan Schoonover).</td></tr>
+<tr><td><code>static solarizedLight(): self</code></td><td>Mirrors charmbracelet/lipgloss.Theme.solarizedLight(). Based on the Solarized color palette (Ethan Schoonover).</td></tr>
+<tr><td><code>static ansi(): self</code></td><td>Terminal-default 8-color ANSI theme. Mirrors charmbracelet/lipgloss.Theme.ansi().</td></tr>
 <tr><td><code>static for(bool $isDark): self</code></td><td>Pick the matching member of the built-in dark/light pair from a known polarity. The injectable seam adaptive() cannot accept — callers that already know the background (an OSC-11 probe, a host setting, a stored user preference) resolve the theme without re-reading the environment.</td></tr>
 <tr><td><code>static adaptive(bool $fallbackDark = true): self</code></td><td>Auto-detect theme from the <code>COLORFGBG</code> environment variable. Falls back to dark when the variable is absent or unparseable.</td></tr>
 <tr><td><code>static catalog(): array</code></td><td>Enumerate the names of all built-in theme factories.</td></tr>
 <tr><td><code>style(string $role): ?Style</code></td><td>The Style bound to a semantic role, or null when the theme defines no binding for it. Mirrors charmbracelet/lipgloss&#039;s Theme.StyleFunc (whose (Style, bool) tuple collapses to the nullable read here).</td></tr>
 <tr><td><code>withStyle(string $role, ?Style $style): self</code></td><td>Returns a new Theme with one role binding replaced — or removed when $style is null. The registry rides the private copy door, so no wither can drop it: the lesson of finding 037 applied to the 14th field itself (finding 003).</td></tr>
-<tr><td><code>withForeground(Color $foreground): self</code></td><td>Returns a new Theme with the foreground colour replaced.</td></tr>
-<tr><td><code>withBackground(Color $background): self</code></td><td>Returns a new Theme with the background colour replaced.</td></tr>
-<tr><td><code>withPrimary(Color $primary): self</code></td><td>Returns a new Theme with the primary colour replaced.</td></tr>
-<tr><td><code>withSecondary(Color $secondary): self</code></td><td>Returns a new Theme with the secondary colour replaced.</td></tr>
-<tr><td><code>withAccent(Color $accent): self</code></td><td>Returns a new Theme with the accent colour replaced.</td></tr>
-<tr><td><code>withMuted(Color $muted): self</code></td><td>Returns a new Theme with the muted colour replaced.</td></tr>
-<tr><td><code>withError(Color $error): self</code></td><td>Returns a new Theme with the error colour replaced.</td></tr>
-<tr><td><code>withWarning(Color $warning): self</code></td><td>Returns a new Theme with the warning colour replaced.</td></tr>
-<tr><td><code>withSuccess(Color $success): self</code></td><td>Returns a new Theme with the success colour replaced.</td></tr>
-<tr><td><code>withInfo(Color $info): self</code></td><td>Returns a new Theme with the info colour replaced.</td></tr>
-<tr><td><code>withBorder(Color $border): self</code></td><td>Returns a new Theme with the border colour replaced.</td></tr>
-<tr><td><code>withSeparator(Color $separator): self</code></td><td>Returns a new Theme with the separator colour replaced.</td></tr>
-<tr><td><code>withCursor(Color $cursor): self</code></td><td>Returns a new Theme with the cursor colour replaced.</td></tr>
+<tr><td><code>withForeground(Color $foreground): self</code></td><td>Returns a new Theme with the foreground color replaced.</td></tr>
+<tr><td><code>withBackground(Color $background): self</code></td><td>Returns a new Theme with the background color replaced.</td></tr>
+<tr><td><code>withPrimary(Color $primary): self</code></td><td>Returns a new Theme with the primary color replaced.</td></tr>
+<tr><td><code>withSecondary(Color $secondary): self</code></td><td>Returns a new Theme with the secondary color replaced.</td></tr>
+<tr><td><code>withAccent(Color $accent): self</code></td><td>Returns a new Theme with the accent color replaced.</td></tr>
+<tr><td><code>withMuted(Color $muted): self</code></td><td>Returns a new Theme with the muted color replaced.</td></tr>
+<tr><td><code>withError(Color $error): self</code></td><td>Returns a new Theme with the error color replaced.</td></tr>
+<tr><td><code>withWarning(Color $warning): self</code></td><td>Returns a new Theme with the warning color replaced.</td></tr>
+<tr><td><code>withSuccess(Color $success): self</code></td><td>Returns a new Theme with the success color replaced.</td></tr>
+<tr><td><code>withInfo(Color $info): self</code></td><td>Returns a new Theme with the info color replaced.</td></tr>
+<tr><td><code>withBorder(Color $border): self</code></td><td>Returns a new Theme with the border color replaced.</td></tr>
+<tr><td><code>withSeparator(Color $separator): self</code></td><td>Returns a new Theme with the separator color replaced.</td></tr>
+<tr><td><code>withCursor(Color $cursor): self</code></td><td>Returns a new Theme with the cursor color replaced.</td></tr>
 </tbody>
 </table>
 <h4 id="api-sugarcraft-style-titleplacement"><code>TitlePlacement</code> <small>enum</small></h4>
@@ -556,7 +556,7 @@
 <tr><td><code>addRight(Segment|string ...$segments): self</code></td><td>Append to the right group.</td></tr>
 <tr><td><code>separator(string $separator): self</code></td><td>Separator inserted between segments within a single group.</td></tr>
 <tr><td><code>width(?int $width): self</code></td><td>Fixed target width in cells. The bar fills (pads) up to the width and caps (truncates) longer content. Pass null for natural (auto) width.</td></tr>
-<tr><td><code>style(?Style $style): self</code></td><td>Bar-wide base style — colours the fill and any un-styled text. Null clears it.</td></tr>
+<tr><td><code>style(?Style $style): self</code></td><td>Bar-wide base style — colors the fill and any un-styled text. Null clears it.</td></tr>
 <tr><td><code>caps(string $left, string $right): self</code></td><td>Edge caps (borders) placed outside the segment groups.</td></tr>
 <tr><td><code>fillChar(string $char): self</code></td><td>Glyph used to fill the gaps between groups (default <code>&#039; &#039;</code>).</td></tr>
 <tr><td><code>visible(bool $on = true): self</code></td><td>Toggle visibility — a hidden bar renders to the empty string.</td></tr>

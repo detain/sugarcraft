@@ -39,9 +39,9 @@ echo Style::new()
 ```
 
 `fg` / `bg` / `on` / `pad` / `mg` / `of` are short-form ergonomic aliases.
-The string colour form is **hex-only** (it routes through `Color::hex`):
+The string color form is **hex-only** (it routes through `Color::hex`):
 `fg('white')` / `on('red')` throw — pass `Color` instances built with
-`Color::parse('white')`, or use colour names inside `[...]` markup
+`Color::parse('white')`, or use color names inside `[...]` markup
 (`[bg:red]`), which accepts names.
 The full-length names work identically — `fg`→`foreground`, `bg` and
 `on`→`background`, `pad`→`padding`, `mg`→`margin`, `of`→`setString` (six
@@ -165,7 +165,7 @@ $cols = Layout::horizontal([
 
 Available constraints:
 
-| Constraint | Behaviour |
+| Constraint | Behavior |
 |---|---|
 | `Constraint::length($n)` | Fixed character-cell count |
 | `Constraint::min($n)` | At least `$n` cells; takes more if space is available |
@@ -283,11 +283,11 @@ echo Tree::new()
 
 ## Public API
 
-- **`Theme`** — the canonical colour palette: 10 named factories (`dark()` / `light()` / `dracula()` / `tokyoNight()` / `oneDark()` / `githubDark()` / `solarizedDark()` / `solarizedLight()` / `ansi()` / `adaptive()`) and 13 colour slots (`foreground` / `background` / `primary` / `secondary` / `accent` / `muted` / `error` / `warning` / `success` / `info` / `border` / `separator` / `cursor`). Every `with*($color)` setter returns a new `Theme`, and `Theme::catalog()` enumerates the factory names as a `list<string>` for programmatic discovery. A known polarity picks its palette through `Theme::for(bool $isDark)` without reading the environment, `adaptive()`'s optional `fallbackDark` knob chooses the no-signal fallback, and a semantic role is bound with `withStyle($role, $style)` and read back through `style($role)` (null when unbound) — see [Theme — canonical colour palette](#theme--canonical-colour-palette) below for the full `accent`/`muted` slot semantics, the single source of truth (SSOT) for theming across consumer libs.
+- **`Theme`** — the canonical color palette: 10 named factories (`dark()` / `light()` / `dracula()` / `tokyoNight()` / `oneDark()` / `githubDark()` / `solarizedDark()` / `solarizedLight()` / `ansi()` / `adaptive()`) and 13 color slots (`foreground` / `background` / `primary` / `secondary` / `accent` / `muted` / `error` / `warning` / `success` / `info` / `border` / `separator` / `cursor`). Every `with*($color)` setter returns a new `Theme`, and `Theme::catalog()` enumerates the factory names as a `list<string>` for programmatic discovery. A known polarity picks its palette through `Theme::for(bool $isDark)` without reading the environment, `adaptive()`'s optional `fallbackDark` knob chooses the no-signal fallback, and a semantic role is bound with `withStyle($role, $style)` and read back through `style($role)` (null when unbound) — see [Theme — canonical color palette](#theme--canonical-color-palette) below for the full `accent`/`muted` slot semantics, the single source of truth (SSOT) for theming across consumer libs.
 - **`Style`** — the immutable value object. Style is the fleet's legacy
   builder: its setters are bare-named (`bold()`, `fg()`, `width()`) rather
   than `with*()`-prefixed, yet each returns a **new** `Style`. One exception
-  was ruled in 2026-11: the four colour-slot value-object setters
+  was ruled in 2026-11: the four color-slot value-object setters
   (`withAdaptiveForeground` / `withAdaptiveBackground` /
   `withCompleteForeground` / `withCompleteBackground`) take an
   `AdaptiveColor`/`CompleteColor` object — the `with*` prefix marks them as
@@ -302,14 +302,14 @@ echo Tree::new()
   private 63-positional-parameter `with()` choke; `inherit()`/`patch()` mint the merged instance directly
   (`new self(...)`, `src/Style.php:1013`/`:1176`) — the memo-reset consequence
   holds either way (fresh instance). Props covered: fg/bg/border
-  colours (incl. per-side), bold/italic/underline/strikethrough/faint/blink/
+  colors (incl. per-side), bold/italic/underline/strikethrough/faint/blink/
   rapidBlink/reverse/overline/invisible, padding/margin (1/2/4-arg shorthand
   + per-side) with `paddingChar()`/`marginChar()` fill glyphs, width/height,
   maxWidth/maxHeight, align (Align/VAlign), inline, transform, tabWidth,
   marginBackground, colorWhitespace, wordWrap (opt-in, see below). Plus `copy()` (shallow clone),
   `inherit($parent)` (unset-only merge), and
   `patch($other)` (incremental merge — only props set in $other are applied;
-  a null colour/width/border in $other is skipped, not a clear).
+  a null color/width/border in $other is skipped, not a clear).
   Bare-named methods exist because PHP cannot overload by arity: the short
   forms (`fg`, `bg`, `pad`, `mg`, `of`) are aliases of the long forms
   (`foreground`, …) — the same rationale upstream lipgloss gives for its
@@ -326,14 +326,14 @@ echo Tree::new()
 - **`Border\BorderGradientBlend`** — `fromColors(Color ...$colors)` accepts 1–5
   colors and returns a blend whose `sides(): list<Color>` (top / right / bottom /
   left) are interpolated around the perimeter. No setter takes the blend
-  object: apply its four colours via the per-side
+  object: apply its four colors via the per-side
   `Style::borderTopForeground()` / `borderRightForeground()` /
   `borderBottomForeground()` / `borderLeftForeground()`.
-  `Style::borderForegroundBlend($start, $end)` is a two-colour shorthand
+  `Style::borderForegroundBlend($start, $end)` is a two-color shorthand
   that builds the same perimeter interpolation internally.
 - **`AdaptiveColor` / `CompleteColor` / `CompleteAdaptiveColor`** — value
   holders carrying per-profile (TrueColor / 256 / Ansi) and dark-vs-light
-  colour choices. `Style` really does ship slots for them:
+  color choices. `Style` really does ship slots for them:
   `foregroundAdaptive()` / `backgroundAdaptive()` store a scheme pair,
   `foregroundComplete()` / `backgroundComplete()` store a per-tier trio,
   and `resolveAdaptive(bool $isDark)` / `resolveProfile()` collapse the
@@ -348,12 +348,12 @@ echo Tree::new()
   rendering with an uncollapsed *adaptive* pair throws `LogicException`
   naming the slot and the fix. Keep the axes straight:
   `Renderer::resolveAdaptive(AdaptiveColor): Color` is the dark-vs-light
-  *scheme* pick, while `Style::resolveProfile()` is the colour-depth
+  *scheme* pick, while `Style::resolveProfile()` is the color-depth
   *tier* pick; `$c = ($r->lightDark())($light, $dark)` is a closure form
   of the scheme pick (`lightDark()` returns a `Closure(Color $light, Color $dark): Color`).
-  See [Adaptive and complete colours](#adaptive-and-complete-colours--store-then-collapse)
+  See [Adaptive and complete colors](#adaptive-and-complete-colors--store-then-collapse)
   for a runnable store-then-collapse example.
-- **`LightDark`** — pick helper for dark-bg vs light-bg colour schemes.
+- **`LightDark`** — pick helper for dark-bg vs light-bg color schemes.
 - **`Layout`** (package-level) — `place`, `placeHorizontal`, `placeVertical`,
   `joinHorizontal`, `joinVertical`, `joinHorizontalWithSpacing`,
   `joinVerticalWithSpacing`, `joinHorizontalWithDivider`,
@@ -405,7 +405,7 @@ echo Tree::new()
   `Palette::Red()` still resolves: it is a method call, and only the
   lowercase names are declared (same case-insensitivity note as under
   **Layout helpers**). `Palette::hasDarkBackground(?Color $background)`
-  answers `true`/`false` for a *given* background colour and returns `null`
+  answers `true`/`false` for a *given* background color and returns `null`
   when you pass `null` (meaning “unknown — don't switch schemes”); it does
   not probe the terminal by itself — it is a thin forward to
   `Color::isDark()`, while the real detection rides sugar-core's
@@ -420,7 +420,7 @@ echo Tree::new()
 - **`Hsl`** — CSS-style HSL factory: `Hsl::color($h, $s, $l)` (hue 0-360,
   saturation/lightness 0-100) and `Hsl::parse('hsl(200,80%,50%)')` for
   string input. Note the scale split with `Color::hsl()`, whose `s`/`l`
-  take fractions 0-1 — see [HSL colour factory](#hsl-colour-factory) below.
+  take fractions 0-1 — see [HSL color factory](#hsl-color-factory) below.
 - **`Markup`** — Rich-style `[tag]text[/]` parser returning `list<Cell>`.
   Distinct from `StyleParser` (which uses `[text](fg:red,bold)` syntax).
   Supports color names, fg:/bg: shortcuts, and bold/dim/italic/
@@ -431,7 +431,7 @@ echo Tree::new()
 - **`StyleParser`** — `StyleParser::parse($input, $defaultStyle)` for the
   termui-style `[text](fg:red,bg:blue,bold)` inline form, returning
   `list<Cell>` (port of sugar-dashboard's inline parser). Both parameters
-  are required; there is no one-argument form. Malformed-colour polarity:
+  are required; there is no one-argument form. Malformed-color polarity:
   a `#`-prefixed value that fails to parse **throws** (it routes through
   `Color::hex`), while an unknown bare word is dropped and ignored.
 - **`Cell`** — one styled grapheme produced by `Markup`/`StyleParser`.
@@ -462,10 +462,10 @@ echo StatusBar::new()
 
 Trap: a bar-wide background `style()` and per-segment styles can be
 combined, but a per-segment style that ends in an SGR reset interrupts the
-bar background from that segment on — the two modes (bar-wide colour vs
-per-segment colour) are normally used one at a time.
+bar background from that segment on — the two modes (bar-wide color vs
+per-segment color) are normally used one at a time.
 
-### Adaptive and complete colours — store then collapse
+### Adaptive and complete colors — store then collapse
 
 `render()` reads only the concrete `Color` slots. A stored *complete*
 triple is collapsed automatically against the style's own
@@ -498,14 +498,14 @@ echo Style::new()
     ->colorProfile(ColorProfile::Ansi)
     ->foregroundComplete(Color::rgb(0, 0, 200), Color::ansi256(21), Color::ansi(4))
     ->resolveProfile()
-    ->of('blue at the 16-colour tier')
+    ->of('blue at the 16-color tier')
     ->render() . "\n";
 ```
 
 ## Custom Renderer & color-profile
 
-`Style\Renderer` bundles a colour profile + a dark-background
-flag so you can branch behaviour without threading the values
+`Style\Renderer` bundles a color profile + a dark-background
+flag so you can branch behavior without threading the values
 through every `Style` call:
 
 ```php
@@ -514,7 +514,7 @@ use SugarCraft\Core\Util\ColorProfile;
 use SugarCraft\Style\Renderer;
 
 $r     = Renderer::new()
-    ->withColorProfile(ColorProfile::Ansi256)   // forced 256-colour
+    ->withColorProfile(ColorProfile::Ansi256)   // forced 256-color
     ->withHasDarkBackground(false);              // light terminal
 $style = $r->newStyle()->bold()->foreground(Color::hex('#ff5f87'));
 $pick  = $r->lightDark();                        // Closure(Color $light, Color $dark): Color
@@ -548,7 +548,7 @@ detection into style creation. Pass `null` to restore TrueColor.
 use SugarCraft\Core\Util\ColorProfile;
 use SugarCraft\Style\Style;
 
-Style::setDefaultProfile(ColorProfile::Ansi256); // everything after is 256-colour
+Style::setDefaultProfile(ColorProfile::Ansi256); // everything after is 256-color
 Style::setDefaultProfile(null);                    // back to TrueColor
 $was = Style::defaultProfile();                     // read what is in force
 ```
@@ -612,13 +612,13 @@ move.
 Named ANSI slots live on `Style\Palette`: the lowercase factories
 `Palette::red()` … `Palette::brightWhite()` (16 slots + a `gray()` alias),
 each returning a `Color`. `Palette::hasDarkBackground($bg)` answers
-`$bg->isDark()` for a *given* background colour and returns `?bool` — pass
+`$bg->isDark()` for a *given* background color and returns `?bool` — pass
 `null` when the terminal's background is unknown and it returns `null`
 (“don't switch schemes”); it performs no terminal probing.
 
-## HSL colour factory
+## HSL color factory
 
-`Style\Hsl` provides CSS-style HSL colour construction:
+`Style\Hsl` provides CSS-style HSL color construction:
 
 ```php
 use SugarCraft\Style\Hsl;
@@ -651,7 +651,7 @@ $cells = Markup::parse('[red]error: [bold]oops[/][/]', Style::new());
 $cells = Markup::parse('[fg:blue bg:yellow]blue on yellow[/]', Style::new());
 ```
 
-Supported tags: colour names (black, red, green, yellow, blue,
+Supported tags: color names (black, red, green, yellow, blue,
 magenta, cyan, white, bright-\*), bold, dim, italic, underline,
 reverse, strikethrough, fg:color, bg:color.
 
@@ -695,9 +695,9 @@ value while a set child slot keeps its own. `unset*()` clears the ledger
 slot again, so an un-set prop falls back to the parent on the next
 inherit. This matches lipgloss's "explicit wins" inheritance rule.
 
-## Theme — canonical colour palette
+## Theme — canonical color palette
 
-`Theme` is the single source of truth for terminal colour schemes
+`Theme` is the single source of truth for terminal color schemes
 across SugarCraft consumer libs.
 
 ```php
@@ -716,11 +716,11 @@ $theme = Theme::adaptive();
 // Enumerate every built-in theme name programmatically
 $names = Theme::catalog(); // ['dark', 'light', 'dracula', …, 'adaptive']
 
-// Override one or more colours (all with*() return new Theme)
+// Override one or more colors (all with*() return new Theme)
 $custom = $dark->withPrimary(Color::hex('#ff5f87'))
                 ->withError(Color::ansi(1));
 
-// Read colours — slots are Color objects (use toHex() to print them)
+// Read colors — slots are Color objects (use toHex() to print them)
 echo $custom->primary->toHex();      // #ff5f87
 echo $custom->foreground->toHex();   // #c5c9d4 — kept from dark()
 ```
@@ -737,17 +737,17 @@ Available factories:
 | `Theme::githubDark()` | GitHub Dark |
 | `Theme::solarizedDark()` | Solarized Dark |
 | `Theme::solarizedLight()` | Solarized Light |
-| `Theme::ansi()` | Terminal ANSI 8-colour |
+| `Theme::ansi()` | Terminal ANSI 8-color |
 | `Theme::adaptive()` | Auto-detect via `COLORFGBG` env var |
 
-All themes expose 13 colour slots: `foreground`, `background`,
+All themes expose 13 color slots: `foreground`, `background`,
 `primary`, `secondary`, `accent`/`muted`, `error`, `warning`, `success`,
 `info`, `border`, `separator`, `cursor`.
 
 Slot semantics for `accent`/`muted`: they fall back to `primary`/`secondary`
 only in `dark()`. In `light()`, `accent` equals `primary` but `muted` is its
 own grey (`#6b7280`, while `secondary` is green `#10b981`), and in `ansi()`
-both slots are distinct palette colours (primary cyan `#00cdcd` vs accent
+both slots are distinct palette colors (primary cyan `#00cdcd` vs accent
 magenta `#cd00cd`; secondary green `#00cd00` vs muted grey `#7f7f7f`). Every
 richer named theme (dracula, tokyoNight, oneDark, githubDark,
 solarizedDark/Light) sets them explicitly; consumers must NOT assume
@@ -759,7 +759,7 @@ solarizedDark/Light) sets them explicitly; consumers must NOT assume
 helpers from lipgloss's package level:
 
 - `Layout::width($s)` — visible cell width of a (possibly
-  ANSI-coloured, multibyte) string.
+  ANSI-colored, multibyte) string.
 - `Layout::height($s)` — number of `\n`-separated lines.
 - `Layout::size($s)` — `[width, height]` tuple.
 
@@ -767,7 +767,7 @@ helpers from lipgloss's package level:
 functions per the case-insensitivity note under **Layout helpers** — only
 the lowercase names are declared.)
 
-All three strip ANSI escapes before measuring, honour East-Asian
+All three strip ANSI escapes before measuring, honor East-Asian
 wide cells, and round the same way `Style::render()` does — so
 you can `Layout::width($style->render('xx'))` to budget a
 component's footprint reliably.
@@ -831,14 +831,14 @@ Placement follows btop exactly:
 - Left anchors sit one edge rune in from the corner (`╭─┐`); right anchors
   mirror it (`┌─╮`).
 - Center anchors open at `floor(run/2) - floor(len/2)` into the full edge
-  (btop's clock formula — one cell right of true centre on even/even sizes,
+  (btop's clock formula — one cell right of true center on even/even sizes,
   kept on purpose), falling back to the leftover space only when that would
   overlap a corner title.
 - Several embeds on one anchor are glued by one edge rune (`┘mem└─┘disk└`).
 - Overflow shrinks the text with a trailing `…`; an embed with no room for
   one text cell plus both junctions is dropped and the edge stays plain.
 - An empty `$text` is a no-op; the text is painted verbatim inside the
-  edge's title colour, so pass pre-styled text for bold titles.
+  edge's title color, so pass pre-styled text for bold titles.
 - `$open` / `$close` override the junctions and must each be exactly one
   cell wide (`\InvalidArgumentException` otherwise).
 
@@ -865,52 +865,52 @@ Two-arm turns return the corners as-is (rounded keeps its arcs), a
 single arm degrades to the straight edge rune on that axis, and no arms
 is a blank cell.
 
-## Graceful colour degradation
+## Graceful color degradation
 
 A `Style` carries a `ColorProfile` (TrueColor / Ansi256 / Ansi /
-Ascii / NoTty). `render()` downsamples every colour to that tier before
+Ascii / NoTty). `render()` downsamples every color to that tier before
 emit, matching the degradation a color-profile writer applies:
 
 ```
 TrueColor  → SGR 38;2;R;G;B  (24-bit)
 Ansi256    → SGR 38;5;N      (xterm-256 nearest match)
 Ansi       → SGR 30..37 / 90..97  (named slots)
-Ascii      → no colour; bold/italic/underline/… and OSC 8 links kept
+Ascii      → no color; bold/italic/underline/… and OSC 8 links kept
 NoTty      → no escape sequence at all (clean text, layout kept)
 ```
 
-The tier rewrites apply to RGB colours; palette-slot colours
+The tier rewrites apply to RGB colors; palette-slot colors
 (`Color::ansi(n)`) always emit their `30..37`/`90..97` form at every
 tier — measured at TrueColor, `Color::ansi(13)` still emits `ESC[95m`.
 Re-checked end-to-end against the full TrueColor → Ansi256 → Ansi →
 Ascii → NoTty ladder during the 2026-11 documentation pass; every
 mapping above holds at every adjacent pair.
 
-`Ascii` (what `NO_COLOR` selects) forbids colour, not emphasis, so text
+`Ascii` (what `NO_COLOR` selects) forbids color, not emphasis, so text
 attributes and hyperlinks survive. `NoTty` means the output is not a
 terminal: the whole render — including
 escapes carried in by pre-styled content, a `transform()` callback or a
 border title — is stripped, while padding, borders and alignment stay.
 
-One measured exception to "underline colour tints the underline": SGR `58`
+One measured exception to "underline color tints the underline": SGR `58`
 has no 4-bit palette spelling, so at the `Ansi` tier `underlineColor()`
-falls back to the *foreground* slot and recolours the glyphs —
+falls back to the *foreground* slot and recolors the glyphs —
 `Style::new()->colorProfile(ColorProfile::Ansi)->underline()->underlineColor(Color::hex('#ff0000'))->of('x')->render()`
 emits `ESC[4m ESC[91m x ESC[0m` (bright-red text, plain underline). At
-TrueColor/Ansi256 the `58;2;…`/`58;5;…` underline colour is emitted as
-documented and the text keeps its own colour.
+TrueColor/Ansi256 the `58;2;…`/`58;5;…` underline color is emitted as
+documented and the text keeps its own color.
 
 Use `Style::colorProfile(ColorProfile::Ansi)` for a forced
 downgrade or `Renderer::fromEnvironment()` to auto-detect from
 `NO_COLOR` / `CLICOLOR` / `CLICOLOR_FORCE` / `FORCE_COLOR` / `TERM` /
 `COLORTERM` / `TERM_PROGRAM` / `WT_SESSION` / CI markers. `CLICOLOR=0`
-(the BSD-family colour opt-out) is honoured: it downgrades to `Ascii`,
+(the BSD-family color opt-out) is honored: it downgrades to `Ascii`,
 ranked below `NO_COLOR`, the two force variables, the non-tty check and
 `TERM=dumb`, but above the `TERM`/`COLORTERM` capability reads.
 `CLICOLOR=1` asserts no extra capability — detection still reads
 `TERM`/`COLORTERM` behind it.
 
-## Trust and sanitisation
+## Trust and sanitization
 
 `sugar-style` is a **renderer, not a sanitizer** — by fleet design it never
 strips hostile bytes from the content it wraps:
@@ -930,7 +930,7 @@ strips hostile bytes from the content it wraps:
   under the outer style.
 
 Untrusted strings (tool output, prompts, file names) must be sanitized
-**before** being styled, at the consumer boundary — the fleet law, honoured
+**before** being styled, at the consumer boundary — the fleet law, honored
 by e.g. sugar-navstack (`NavStack` / `Breadcrumb`), sugar-overlay (`Veil`),
 sugar-gallery, sugar-quickpick and sugar-readline, which route ingress
 through `Sanitize::untrusted()` / `Sanitize::untrustedForMarkedFrames()`.
@@ -939,7 +939,7 @@ verbatim (e.g. `Color::hex` echoes the bad string into
 `invalid hex color: {hex}`) — treat caught throw text as untrusted if you
 render it.
 
-## Internationalisation
+## Internationalization
 
 User-facing runtime messages are translated through the core `T`
 lookup (`SugarCraft\Core\I18n\T`; exact match → base language → `en` →
@@ -955,7 +955,7 @@ then `style.hyperlink_id_delimiter`, `style.markup_depth`,
 `style.write_invalid_stream`, `style.write_short`,
 `style.color_string_invalid`, `style.array_unknown_prop`,
 `style.array_bad_value`; plus `table.width_nonneg` and `tree.offset_nonneg`.
-`style.color_string_invalid` (added with the named-colour string doors) and the
+`style.color_string_invalid` (added with the named-color string doors) and the
 two `Style::fromArray()` refusals `style.array_unknown_prop` /
 `style.array_bad_value` ship in `en.php` only — the other 15 locales still
 carry 17 keys, so the mirror is asymmetric for these three; the exact → base →
@@ -971,19 +971,19 @@ Layout section above).
 
 ## Accessibility
 
-Colour alone must never carry meaning (WCAG 1.4.1): pair colour-coded
+Color alone must never carry meaning (WCAG 1.4.1): pair color-coded
 state with text, an icon+label, or structure. For constrained displays
 this library offers honest degradation paths — `ColorProfile::Ascii`
 (`NO_COLOR`) drops the palette but keeps text attributes emitting, and
 OSC 8 hyperlinks survive it, so emphasis- and link-based affordances
 still read. (`Theme::ansi()` is not one of these paths: it only changes
-which palette slots colours resolve to — it neither drops nor keeps
+which palette slots colors resolve to — it neither drops nor keeps
 attributes and never touches links.) `ColorProfile::NoTty` strips every
 escape yet preserves padding, borders and alignment, so a piped capture
 keeps the document's visual structure. Border *styles* (rounded vs
 double vs thick) are decorative: never encode a state distinction in the
-border family alone — combine it with a title or colour slot. Adaptive
-colours (`AdaptiveColor` / `Theme::adaptive()`) track dark-vs-light
+border family alone — combine it with a title or color slot. Adaptive
+colors (`AdaptiveColor` / `Theme::adaptive()`) track dark-vs-light
 terminals so foreground/background contrast doesn't silently invert on
 scheme change — but `Theme::adaptive()`'s tracking is a heuristic: it
 reads `$COLORFGBG` only, and an unset, non-numeric or out-of-range last
@@ -1005,7 +1005,7 @@ stripes with *italic* and keeps faint as decoration only).
 The attribute-carrying claims in this section were re-checked across
 every degradation tier during the 2026-11 documentation pass: what
 holds at TrueColor holds unchanged at Ansi256, Ansi, and Ascii, with
-NoTty the only tier where colour and emphasis both leave the picture.
+NoTty the only tier where color and emphasis both leave the picture.
 
 ## Word wrap, frame sizes and the chain builder
 
@@ -1202,7 +1202,7 @@ measurement, not a live-pinned number).
 
 ### Style
 
-![Foreground, background, bold, italic, underline, strikethrough, and adaptive colour on headline text](.vhs/style.gif)
+![Foreground, background, bold, italic, underline, strikethrough, and adaptive color on headline text](.vhs/style.gif)
 
 ### Styled text
 

@@ -8,8 +8,8 @@ use SugarCraft\Core\Util\Color;
 use SugarCraft\Core\Util\ColorProfile;
 
 /**
- * Profile-aware colour triple. Lets the designer pick the *exact*
- * colour to use at each capability tier, rather than relying on
+ * Profile-aware color triple. Lets the designer pick the *exact*
+ * color to use at each capability tier, rather than relying on
  * runtime quantization from a single TrueColor value. Mirrors
  * lipgloss v2's `CompleteColor`.
  *
@@ -17,7 +17,7 @@ use SugarCraft\Core\Util\ColorProfile;
  * {@see Style::backgroundComplete()}, or build once and assign through
  * {@see Style::withCompleteForeground()} /
  * {@see Style::withCompleteBackground()}: the style's own {@see ColorProfile}
- * picks one of the three colours — automatically at render, or up front
+ * picks one of the three colors — automatically at render, or up front
  * through {@see Style::resolveProfile()}.
  *
  * For terminals reporting `Ascii` / `NoTty`, the ANSI fallback is

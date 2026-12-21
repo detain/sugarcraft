@@ -19,7 +19,7 @@ use SugarCraft\Style\Style;
  *  - three positioned groups (left / center / right), each a list of
  *    {@see Segment}s joined by a configurable {@see separator()};
  *  - per-segment {@see Style} theming (crush) *or* one bar-wide base
- *    {@see style()} that colours the fill and any un-styled text (dash);
+ *    {@see style()} that colors the fill and any un-styled text (dash);
  *  - a fixed target {@see width()} that both fills (spacer padding to the
  *    width) and caps (truncates overflow), with left/right edge {@see caps()};
  *  - a natural (width-less) mode that simply concatenates the groups.
@@ -31,8 +31,8 @@ use SugarCraft\Style\Style;
  *
  * Combining a bar-wide background {@see style()} with per-segment styles is
  * supported, but a per-segment style that emits an SGR reset will interrupt
- * the bar background at that point — the two consumer modes (bar-wide colour
- * vs. per-segment colour) are normally used one at a time.
+ * the bar background at that point — the two consumer modes (bar-wide color
+ * vs. per-segment color) are normally used one at a time.
  *
  * Immutable + fluent — every setter returns a new instance via {@see mutate()}.
  */
@@ -125,7 +125,7 @@ final class StatusBar
         return $this->mutate(['width' => $width]);
     }
 
-    /** Bar-wide base style — colours the fill and any un-styled text. Null clears it. */
+    /** Bar-wide base style — colors the fill and any un-styled text. Null clears it. */
     public function style(?Style $style): self
     {
         return $this->mutate(['style' => $style]);
