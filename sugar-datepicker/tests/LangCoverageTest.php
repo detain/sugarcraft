@@ -325,4 +325,154 @@ final class LangCoverageTest extends TestCase
             \SugarCraft\Core\I18n\T::overrideNamespace('datepicker', __DIR__ . '/../lang');
         }
     }
+
+    // ------------------------------------------------------------------
+    // sugar-datepicker-018: the VALUE side of the locale contract
+    // ------------------------------------------------------------------
+
+    /**
+     * Expected `day.0`–`day.6` values for every shipped locale, Sunday-first.
+     *
+     * WHY THE STRUCTURAL GATE IS NOT ENOUGH. `contractViolations()` checks keys,
+     * value widths, header tokens and key ORDER — a locale can satisfy all of
+     * that and still mislabel every column of the grid, because the renderer
+     * maps a weekday index straight to a column and never asks whether the name
+     * at that index is the right one. That is exactly how `fr` shipped a
+     * Monday-first row and `nl` shipped `Zo` twice with `Di` absent while both
+     * stayed green (sugar-datepicker-001/-002). This table is the value-side
+     * half of the same contract: each row is that locale's CLDR abbreviated
+     * weekday set in the 2–3-column style the cell budget allows (CLDR `dim.` →
+     * `Di`, `mercredi` → `Me`, `zondag` → `Zo`), seated POSITIONALLY with index
+     * 0 = Sunday, as `lang/en.php`'s own contract docblock demands.
+     *
+     * Re-translating a catalog means editing its row in the same commit;
+     * `testWeekdayRosterCoversEveryShippedLocale` stops a new `lang/<code>.php`
+     * from arriving without one.
+     *
+     * @var array<string, list<string>>
+     */
+    private const WEEKDAY_ROSTER = [
+        'ar' => ['أحد', 'اثن', 'ثلا', 'أرب', 'خمي', 'جمع', 'سبت'],
+        'cs' => ['Ne', 'Po', 'Út', 'St', 'Čt', 'Pá', 'So'],
+        'de' => ['So', 'Mo', 'Di', 'Mi', 'Do', 'Fr', 'Sa'],
+        'en' => ['Su', 'Mo', 'Tu', 'We', 'Th', 'Fr', 'Sa'],
+        'es' => ['Do', 'Lu', 'Ma', 'Mi', 'Ju', 'Vi', 'Sá'],
+        'fr' => ['Di', 'Lu', 'Ma', 'Me', 'Je', 'Ve', 'Sa'],
+        'it' => ['Do', 'Lu', 'Ma', 'Me', 'Gi', 'Ve', 'Sa'],
+        'ja' => ['日', '月', '火', '水', '木', '金', '土'],
+        'ko' => ['일', '월', '화', '수', '목', '금', '토'],
+        'nl' => ['Zo', 'Ma', 'Di', 'Wo', 'Do', 'Vr', 'Za'],
+        'pl' => ['Nd', 'Pn', 'Wt', 'Śr', 'Cz', 'Pt', 'So'],
+        'pt-br' => ['Dom', 'Seg', 'Ter', 'Qua', 'Qui', 'Sex', 'Sáb'],
+        'pt' => ['Dom', 'Seg', 'Ter', 'Qua', 'Qui', 'Sex', 'Sáb'],
+        'ru' => ['Вс', 'Пн', 'Вт', 'Ср', 'Чт', 'Пт', 'Сб'],
+        'tr' => ['Paz', 'Pzt', 'Sal', 'Çar', 'Per', 'Cum', 'Cmt'],
+        'zh-cn' => ['日', '一', '二', '三', '四', '五', '六'],
+        'zh-tw' => ['日', '一', '二', '三', '四', '五', '六'],
+    ];
+
+    /**
+     * @return array<string, array{string}> one case per rostered locale
+     */
+    public static function weekdayRosterProvider(): array
+    {
+        $cases = [];
+        foreach (\array_keys(self::WEEKDAY_ROSTER) as $locale) {
+            $cases[$locale] = [$locale];
+        }
+
+        return $cases;
+    }
+
+    /**
+     * The `day.0`–`day.6` value row in positional order ('' for a missing key,
+     * so a gap shows up in the diff instead of as an unrelated null error).
+     *
+     * @param array<string, mixed> $t
+     *
+     * @return list<string>
+     */
+    private static function dayValues(array $t): array
+    {
+        $values = [];
+        for ($i = 0; $i <= 6; $i++) {
+            $values[] = (string) ($t["day.{$i}"] ?? '');
+        }
+
+        return $values;
+    }
+
+    #[\PHPUnit\Framework\Attributes\DataProvider('weekdayRosterProvider')]
+    public function testShippedWeekdayValuesMatchTheSundayFirstRoster(string $locale): void
+    {
+        $translations = require __DIR__ . "/../lang/{$locale}.php";
+        \assert(\is_array($translations));
+
+        $this->assertSame(
+            self::WEEKDAY_ROSTER[$locale],
+            self::dayValues($translations),
+            "lang/{$locale}.php: day.0..day.6 must be the Sunday-first value row — index 0 is that locale's Sunday name. A rotated, duplicated or stale name fits every width and key budget, so only this arm sees it.",
+        );
+    }
+
+    public function testWeekdayRosterCoversEveryShippedLocale(): void
+    {
+        $shipped = [];
+        foreach (\glob(__DIR__ . '/../lang/*.php') ?: [] as $file) {
+            $shipped[] = \basename($file, '.php');
+        }
+        $roster = \array_keys(self::WEEKDAY_ROSTER);
+        \sort($shipped);
+        \sort($roster);
+
+        $this->assertSame(
+            $shipped,
+            $roster,
+            'every lang/*.php needs a WEEKDAY_ROSTER row, and the roster must not name a locale that no longer ships',
+        );
+    }
+
+    public function testRosterRowsAreSevenDistinctNames(): void
+    {
+        // The table cannot be the pin if it repeats a name — a duplicated value
+        // inside one row is the nl -002 shape, and it has to fail here first.
+        foreach (self::WEEKDAY_ROSTER as $locale => $row) {
+            $this->assertCount(7, $row, "WEEKDAY_ROSTER['{$locale}'] must hold seven values");
+            $this->assertCount(
+                7,
+                \array_unique($row),
+                "WEEKDAY_ROSTER['{$locale}'] repeats a day name: no locale's week labels one column twice",
+            );
+        }
+    }
+
+    public function testSundayFirstSpotAnchorsPinFrAndNl(): void
+    {
+        // Named anchors for the two repaired blocks, spelled out independently
+        // of the table. fr day.0 is dimanche (Sunday) — the Monday-first row
+        // that shipped under -001 had lundi there — and nl day.2 is dinsdag,
+        // the name -002 dropped from a block that repeated zondag.
+        $fr = require __DIR__ . '/../lang/fr.php';
+        $nl = require __DIR__ . '/../lang/nl.php';
+        \assert(\is_array($fr) && \is_array($nl));
+
+        $this->assertSame('Di', $fr['day.0'], 'fr day.0 must be dimanche, the Sunday name, not lundi');
+        $this->assertSame('Sa', $fr['day.6'], 'fr day.6 must be samedi, the Saturday name');
+        $this->assertSame('Di', $nl['day.2'], "nl day.2 must be dinsdag: Sunday-first makes index 2 Tuesday");
+        $this->assertSame('Zo', $nl['day.0'], 'nl day.0 must be zondag, the Sunday name');
+    }
+
+    public function testKnownGoodLocaleCanaries(): void
+    {
+        // Two locales pinned inline, outside the table: if WEEKDAY_ROSTER is
+        // ever rewritten wholesale to match corrupted catalogs, these still
+        // bite. en is the lookup ladder's source of truth; de is the Monday-
+        // first culture whose Sunday-first seating is easiest to get wrong.
+        $en = require __DIR__ . '/../lang/en.php';
+        $de = require __DIR__ . '/../lang/de.php';
+        \assert(\is_array($en) && \is_array($de));
+
+        $this->assertSame(['Su', 'Mo', 'Tu', 'We', 'Th', 'Fr', 'Sa'], self::dayValues($en));
+        $this->assertSame(['So', 'Mo', 'Di', 'Mi', 'Do', 'Fr', 'Sa'], self::dayValues($de));
+    }
 }

@@ -633,11 +633,15 @@ lookup ladder is exact → base → `en` → raw, so a new locale is just anothe
 merely English — is machine-checked by `LangCoverageTest`, which closes the
 ladder hole where a missing or partial locale file could hide behind the
 English fallback: its glob walk over the real files goes red instead. The
-budgets ride the same gate: `day.*` values
-fit the 3-column cell budget (an oversized name is clipped to its own slot at
-render time, never overwriting the next column), `month.*` fit the 16-column
-header budget (the natural 21-wide floor minus the year slot), and the
-`day.0`–`day.6` positional Sunday-first order is pinned.
+check is a value-side one, not only a structural one: every locale's
+`day.0`–`day.6` values must match a pinned Sunday-first roster row, index 0
+being that locale's own Sunday name, so a translated file that seats the week
+Monday-first or repeats a name goes red even though every key and width stays
+in budget. The budgets ride the same gate: `day.*` values fit the 3-column cell
+budget (an oversized name is clipped to its own slot at render time, never
+overwriting the next column), `month.*` fit the 16-column header budget (the
+natural 21-wide floor minus the year slot), and the `day.0`–`day.6` positional
+Sunday-first order is pinned.
 
 The keys are POSITIONAL, and there is no week-start knob: `day.0` labels the
 leftmost column, `day.6` the rightmost, Sunday-first — translating the file
