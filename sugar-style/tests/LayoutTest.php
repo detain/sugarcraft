@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace SugarCraft\Style\Tests;
 
+use SugarCraft\Core\Util\Width;
 use SugarCraft\Style\Layout;
 use SugarCraft\Style\Position;
 use PHPUnit\Framework\TestCase;
@@ -205,5 +206,54 @@ final class LayoutTest extends TestCase
         // When content is taller than target, it should be returned unchanged
         $out = Layout::placeVertical(2, Position::CENTER, "a\nb\nc");
         $this->assertSame("a\nb\nc", $out);
+    }
+
+    /**
+     * Finding 053 pin: tile() derives the tiled width arithmetically
+     * ($unitW * $repeat) instead of re-walking its own str_repeat output.
+     * That is only sound because cell widths compose under repetition —
+     * escapes carry zero width and every copy contributes the same
+     * clusters. Pin the composition argument rather than assume it: on a
+     * probe grid that includes escape-heavy units (SGR, truecolor,
+     * OSC 8 hyperlinks, ZWJ family, flag sequences, combining accents,
+     * wide CJK), tile() must stay byte-identical to the full-walk
+     * reference on every cell.
+     */
+    public function testTileArithmeticWidthMatchesFullWalkOnProbeGrid(): void
+    {
+        $units = [
+            '-', 'ab', '-=', 'え', '中', '─', "e\u{0301}",
+            "\u{1F468}\u{200D}\u{1F469}\u{200D}\u{1F467}",
+            "\u{1F1EF}\u{1F1F5}",
+            "\u{1F468}\u{200D}",
+            "\x1b[31m─\x1b[0m",
+            "\x1b[1;32m==\x1b[m",
+            "\x1b[44m \x1b[0m",
+            "\x1b[31mr\x1b[0m\x1b[32mg\x1b[0m",
+            "\x1b]8;;http://example.com\x07link\x1b]8;;\x07",
+            "\x1b[7m 中 \x1b[27m",
+            "\x1b[38;2;10;20;30m\u{1F468}\u{200D}\u{1F469}\u{200D}\u{1F467}\x1b[0m─",
+        ];
+        foreach ($units as $unit) {
+            $unitW = Width::string($unit);
+            for ($width = 0; $width <= 40; $width++) {
+                $walked = '';
+                if ($width > 0 && $unitW > 0) {
+                    $out = str_repeat($unit, intdiv($width + $unitW - 1, $unitW));
+                    $walked = Width::string($out) > $width
+                        ? Width::truncateAnsi($out, $width)
+                        : $out;
+                }
+                $this->assertSame(
+                    $walked,
+                    Layout::tile($unit, $width),
+                    sprintf(
+                        'tile(%s, %d) diverged from the full-walk reference',
+                        addcslashes($unit, "\x00..\x1f"),
+                        $width,
+                    ),
+                );
+            }
+        }
     }
 }

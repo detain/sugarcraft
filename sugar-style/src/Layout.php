@@ -233,6 +233,32 @@ final class Layout
     }
 
     /**
+     * Split one block into lines and measure each line exactly once —
+     * the shared [lines, width] helper behind place() and placeVertical()
+     * (finding 052: both exploded the block twice, once inside
+     * {@see width()} and again for the paste loop). Returns
+     * [lines, per-line widths, block width]; the block width is the
+     * widest line, matching {@see width()} — including the 0-width
+     * single empty line an empty string yields.
+     *
+     * @return array{list<string>, list<int>, int}
+     */
+    private static function scanBlock(string $block): array
+    {
+        $lines = explode("\n", $block);
+        $lineW = [];
+        $width = 0;
+        foreach ($lines as $line) {
+            $w = WidthUtil::string($line);
+            $lineW[] = $w;
+            if ($w > $width) {
+                $width = $w;
+            }
+        }
+        return [$lines, $lineW, $width];
+    }
+
+    /**
      * Split every block into lines and measure each line exactly once
      * (finding 031). Returns [lines, per-line widths, per-block widths]
      * as parallel lists; the block width is the widest line, matching
@@ -248,16 +274,7 @@ final class Layout
         $lineW = [];
         $blockW = [];
         foreach ($blocks as $b) {
-            $bl = explode("\n", $b);
-            $width = 0;
-            $ws = [];
-            foreach ($bl as $line) {
-                $w = WidthUtil::string($line);
-                $ws[] = $w;
-                if ($w > $width) {
-                    $width = $w;
-                }
-            }
+            [$bl, $ws, $width] = self::scanBlock($b);
             $lines[] = $bl;
             $lineW[] = $ws;
             $blockW[] = $width;
@@ -348,8 +365,15 @@ final class Layout
         if ($width <= 0 || $unitW <= 0) {
             return '';
         }
-        $out = str_repeat($unit, intdiv($width + $unitW - 1, $unitW));
-        return WidthUtil::string($out) > $width ? WidthUtil::truncateAnsi($out, $width) : $out;
+        // Finding 053: cell widths compose under repetition — escapes
+        // carry zero width and every copy contributes the same clusters —
+        // so the product is exact and only the cut needs the walk. The
+        // composition argument is pinned, not assumed, by
+        // LayoutTest::testTileArithmeticWidthMatchesFullWalkOnProbeGrid.
+        $repeat = intdiv($width + $unitW - 1, $unitW);
+        $tiledW = $unitW * $repeat;
+        $out = str_repeat($unit, $repeat);
+        return $tiledW > $width ? WidthUtil::truncateAnsi($out, $width) : $out;
     }
 
     /** Keep at most `$rows` lines from the top of `$block`. */
@@ -411,16 +435,18 @@ final class Layout
     ): string {
         $hPos = max(0.0, min(1.0, $hPos));
         $vPos = max(0.0, min(1.0, $vPos));
-        $blockW = self::width($block);
-        $blockH = self::height($block);
-
-        $lines = $block === '' ? [''] : explode("\n", $block);
+        // Decision (finding 026): the dead $blockW = self::width($block)
+        // walk is deleted, not consumed by a no-truncate fast path —
+        // place() only pads and never truncates, so a block-width guard
+        // would branch on a value with nothing to skip. One explode and
+        // one per-line walk via scanBlock (finding 052).
+        [$lines, $lineW] = self::scanBlock($block);
+        $blockH = count($lines);
 
         // Horizontal placement first: pad each line to $width.
         $padded = [];
-        foreach ($lines as $line) {
-            $w = WidthUtil::string($line);
-            $extra = $width - $w;
+        foreach ($lines as $i => $line) {
+            $extra = $width - $lineW[$i];
             if ($extra <= 0) {
                 $padded[] = $line;
                 continue;
@@ -476,9 +502,10 @@ final class Layout
     public static function placeVertical(int $height, float $pos, string $block, string $fill = ' '): string
     {
         $pos = max(0.0, min(1.0, $pos));
-        $blockH = self::height($block);
-        $blockW = self::width($block);
-        $extra = $height - $blockH;
+        // One explode shared by the width walk and the paste (finding 052);
+        // the line count replaces the separate height() walk.
+        [$lines, , $blockW] = self::scanBlock($block);
+        $extra = $height - count($lines);
         if ($extra <= 0) {
             return $block;
         }
@@ -487,7 +514,7 @@ final class Layout
         $blank = str_repeat($fill, $blockW);
         $rows = array_merge(
             array_fill(0, $top, $blank),
-            $block === '' ? [''] : explode("\n", $block),
+            $lines,
             array_fill(0, $bottom, $blank),
         );
         return implode("\n", $rows);
