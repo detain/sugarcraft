@@ -414,8 +414,15 @@ final class StatsdBackend implements Backend
      * are not legal in Prometheus names and meaningless in names on this
      * wire, so every well-formed emission stays byte-identical. Tag
      * positions keep braces raw (harmless inside the `#k:v` grammar).
+     *
+     * Public (sugar-metrics-016): the StatsD leg's answer to the question
+     * the Prometheus leg answers with its own `wireName()` — and the two
+     * answers DIFFER on purpose (`a:b` reaches the file backend raw and
+     * folds here; dots survive here and fold there).
+     * `Registry::exposedName()` forwards here, so a caller learns the
+     * spelling without sending a packet. Pure and side-effect-free.
      */
-    private static function wireName(string $name): string
+    public static function wireName(string $name): string
     {
         return \str_replace([':', '{', '}'], '_', self::wireToken($name));
     }

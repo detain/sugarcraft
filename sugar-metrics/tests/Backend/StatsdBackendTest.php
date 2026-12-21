@@ -516,4 +516,25 @@ final class StatsdBackendTest extends TestCase
         $readme = (string) file_get_contents(dirname(__DIR__, 2) . '/README.md');
         $this->assertStringContainsString('gethostbyname()', $readme);
     }
+    /**
+     * sugar-metrics-016: `wireName()` is public, and it is the answer to
+     * "what does this name become on the wire?" — pinning it against an
+     * actual emitted packet keeps the introspection honest (the method and
+     * the emit path must not drift apart).
+     */
+    public function testWireNameIsThePublicWireSpelling(): void
+    {
+        $this->assertSame('a_b', StatsdBackend::wireName('a:b'), 'the colon is the value separator and folds');
+        $this->assertSame('http.requests', StatsdBackend::wireName('http.requests'), 'dots are idiomatic and survive');
+        $this->assertSame('_sc_dead.mans.switch_', StatsdBackend::wireName('_sc{dead.mans.switch}'), 'braces fold so the service-check prefix cannot be forged; dots survive on this leg');
+
+        $sock = fopen('php://memory', 'w+');
+        $b = new StatsdBackend(existingSocket: $sock);
+        $b->counter('a:b', 1.0);
+        $b->flush();
+        rewind($sock);
+        $payload = (string) stream_get_contents($sock);
+        fclose($sock);
+        $this->assertSame(StatsdBackend::wireName('a:b') . ':1|c', $payload, 'the answered spelling is the emitted spelling');
+    }
 }

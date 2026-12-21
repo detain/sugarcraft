@@ -73,6 +73,7 @@
 <tr><td><code>time(string $name, array $tags = []): callable</code></td><td>Start an elapsed-time timer. Returns a closure — when invoked, it records the elapsed seconds as a histogram under <code>$name</code>. The pair reads the monotonic clock (<code>hrtime()</code>), not wall time: a system clock step (NTP correction, manual set) can never turn a duration negative in a <code>finally</code> arm that rethrows.</td></tr>
 <tr><td><code>withTags(array $tags): self</code></td><td>Returns a child registry whose every emit is pre-tagged with <code>$tags</code> (merged on top of the existing defaults).</td></tr>
 <tr><td><code>backend(): Backend</code></td><td></td></tr>
+<tr><td><code>exposedName(string $name): string</code></td><td>The name <code>$name</code> reaches THIS registry&#039;s backend under — per-backend truth, asked without emitting (sugar-metrics-016).</td></tr>
 <tr><td><code>cardinality(string $name): int</code></td><td>Number of unique label-value combinations currently tracked for <code>$name</code>.</td></tr>
 <tr><td><code>deleteLabelValues(string $name, array $tags = []): void</code></td><td>Drop one label-combination entry from the cardinality tracker.</td></tr>
 <tr><td><code>remove(string $name, array $tags = []): void</code></td><td>Remove a specific metric series from the backend and the cardinality cache. Useful for long-running processes or testing cleanup. Backends that keep no retained state (StatsD, JSON stream) treat the removal as a no-op; the tracker entry is always dropped.</td></tr>
@@ -205,6 +206,7 @@
 <tr><td><code>flush(): void</code></td><td></td></tr>
 <tr><td><code>remove(string $name, array $tags = []): void</code></td><td>Drop one accumulated series (name + label set) from the backend&#039;s in-memory state, plus its collision-detector records and family index entry. The storage key is derived exactly like the write path, so this reclaims what counter()/gauge()/histogram()/... stored — including the Registry&#039;s cardinality-eviction forward, which arrives with the merged tag set. The next flush() simply no longer emits the removed series; the textfile itself is rewritten whole on every flush, so no stale line survives. remove() consults the same collision record the write path keeps: a call whose raw (name, tags) is NOT the identity recorded under that folded key would reach through the fold and silently wipe an innocent twin, so it is refused exactly like a colliding write; the honest reclaim drops the record with the series, freeing the fold for the twin to claim later.</td></tr>
 <tr><td><code>clear(): void</code></td><td>Reset the backend: forget every accumulated series, dirty flag, collision record, family index entry, and registered descriptor. The next flush() writes an empty textfile (the file itself is not unlinked — deleting the target from under a watching node_exporter is a deployment decision, not a metrics-library one).</td></tr>
+<tr><td><code>static wireName(string $name): string</code></td><td>The exposition name a raw metric name arrives at: sanitize it to Prometheus&#039;s allowed charset <code>[a-zA-Z_:][a-zA-Z0-9_:]*</code>, replacing illegal chars with <code>_</code> and prefixing with <code>_</code> if the first character is a digit.</td></tr>
 </tbody>
 </table>
 <h4 id="api-sugarcraft-metrics-backend-statsdbackend"><code>StatsdBackend</code> <small>final class</small></h4>
@@ -226,6 +228,7 @@
 <tr><td><code>flush(): void</code></td><td></td></tr>
 <tr><td><code>remove(string $name, array $tags = []): void</code></td><td>StatsD is fire-and-forget; metrics cannot be removed once sent.</td></tr>
 <tr><td><code>clear(): void</code></td><td>StatsD is fire-and-forget; the only retained state is the bounded per-token fold cache (sugar-metrics-015), dropped here with the call.</td></tr>
+<tr><td><code>static wireName(string $name): string</code></td><td>Flatten a metric NAME. On top of the general wire-token sweep, the name may not contain <code>:</code> — that byte separates the name from the value in <code>{name}:{value}|{kind}</code>, so a colon inside a hostile name makes a first-colon collector re-key the packet (splitting <code>ev_il:x_steal</code> misparses the value). Colons are legal in Prometheus recording-rule names, so this is a wire-format rule, not a charset rule; the file backend keeps colons.</td></tr>
 </tbody>
 </table>
 <h3>SugarCraft\Metrics\Instrument</h3>

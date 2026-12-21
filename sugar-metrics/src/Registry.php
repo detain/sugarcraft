@@ -9,6 +9,8 @@ use SugarCraft\Metrics\Instrument\AsyncGauge;
 use SugarCraft\Metrics\Instrument\UpDownCounter;
 use SugarCraft\Metrics\Backend\InMemoryBackend;
 use SugarCraft\Metrics\Backend\JsonStreamBackend;
+use SugarCraft\Metrics\Backend\PrometheusFileBackend;
+use SugarCraft\Metrics\Backend\StatsdBackend;
 
 /**
  * Mirrors charmbracelet/promwish Registry (NewRegistry / MustRegister
@@ -477,6 +479,41 @@ final class Registry
     public function backend(): Backend
     {
         return $this->backend;
+    }
+
+    /**
+     * The name `$name` reaches THIS registry's backend under — per-backend
+     * truth, asked without emitting (sugar-metrics-016).
+     *
+     * The folds are per-dialect, so no single spelling is "the" exposed
+     * name: `a:b` rides the Prometheus textfile raw (a colon is legal in a
+     * Prometheus name) and arrives at StatsD as `a_b` (there the colon is
+     * the value separator), while `http.requests` is the reverse — dots
+     * survive on StatsD and fold to `_` on the textfile. Before this method
+     * the only way to learn the answer was to emit a sample and read the
+     * wire back, which is the manual-fold dance the README used to document
+     * (and which `PrometheusFileBackend`'s untagged collision guard refuses
+     * for exactly that reason — the folded descriptor raw and the dotted
+     * emit raw are two distinct identities to it).
+     *
+     * A backend that performs no fold of its own answers with the name
+     * unchanged, because that IS its truth: `InMemoryBackend` and
+     * `JsonStreamBackend` carry the raw name on their line, and
+     * `MultiBackend` forwards names verbatim and lets each child fold them
+     * (ask a registry over the child for a per-dialect answer). A
+     * third-party `Backend` is treated the same way — the interface
+     * promises no fold, so none is assumed. Asking never emits, never
+     * allocates a series and never touches the cardinality budget.
+     */
+    public function exposedName(string $name): string
+    {
+        if ($this->backend instanceof PrometheusFileBackend) {
+            return PrometheusFileBackend::wireName($name);
+        }
+        if ($this->backend instanceof StatsdBackend) {
+            return StatsdBackend::wireName($name);
+        }
+        return $name;
     }
 
     /**

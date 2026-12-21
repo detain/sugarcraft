@@ -7,6 +7,7 @@ namespace SugarCraft\Metrics\Tests;
 use SugarCraft\Metrics\Backend\InMemoryBackend;
 use SugarCraft\Metrics\Backend\JsonStreamBackend;
 use SugarCraft\Metrics\Backend\PrometheusFileBackend;
+use SugarCraft\Metrics\Backend\StatsdBackend;
 use SugarCraft\Metrics\Descriptor;
 use SugarCraft\Metrics\Instrument\AsyncCounter;
 use SugarCraft\Metrics\Instrument\AsyncGauge;
@@ -551,5 +552,45 @@ final class RegistryTest extends TestCase
         $this->assertSame(1.0, $b->counterValue('m', ['_ok' => 'v', 'a1' => 'v', '200' => 'v']));
         $this->expectException(\InvalidArgumentException::class);
         $r->counter('m', 1.0, ['a:b' => 'v']);
+    }
+
+    /**
+     * sugar-metrics-016: one name has one answer PER BACKEND, and the
+     * answer must be askable without emitting. The two shipped folds
+     * disagree on purpose — the colon is legal in a Prometheus name and is
+     * StatsD's value separator, while dots are idiomatic on StatsD and
+     * illegal in a Prometheus name — so `a:b` and `http.requests` are the
+     * pair that pins each leg against the other.
+     */
+    public function testExposedNameAnswersPerBackendWithoutEmitting(): void
+    {
+        $promPath = tempnam(sys_get_temp_dir(), 'metrics-exposed');
+        $this->assertIsString($promPath);
+        $prom = new PrometheusFileBackend($promPath);
+        $rp = Registry::new($prom);
+        $this->assertSame('a:b', $rp->exposedName('a:b'), 'the textfile leg keeps colons');
+        $this->assertSame('http_requests', $rp->exposedName('http.requests'), 'the textfile leg folds dots');
+        $this->assertSame('_1st', $rp->exposedName('1st'), 'a digit-first name takes the underscore prefix');
+        $this->assertSame('', $prom->exposition(), 'asking must not create a series');
+
+        $sock = fopen('php://memory', 'w+');
+        $this->assertIsResource($sock);
+        $rs = Registry::new(new StatsdBackend(existingSocket: $sock));
+        $this->assertSame('a_b', $rs->exposedName('a:b'), 'the StatsD leg folds the colon');
+        $this->assertSame('http.requests', $rs->exposedName('http.requests'), 'the StatsD leg keeps dots');
+        rewind($sock);
+        $this->assertSame('', (string) stream_get_contents($sock), 'asking must not send a packet');
+        fclose($sock);
+
+        // A backend with no fold of its own answers with the name unchanged
+        // — that IS its truth (InMemory and JsonStream carry the raw name).
+        $this->assertSame(
+            'http.requests',
+            Registry::inMemory()->exposedName('http.requests'),
+        );
+        unset($prom);
+        if (is_file($promPath)) {
+            unlink($promPath);
+        }
     }
 }

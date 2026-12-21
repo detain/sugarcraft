@@ -522,7 +522,7 @@ final class PrometheusFileBackend implements Backend
     public function describe(Descriptor $descriptor): void
     {
         $raw       = $descriptor->name;
-        $sanitized = self::sanitizeName($raw);
+        $sanitized = self::wireName($raw);
         // Internal assertion (MET-DESCRIBE, 001): a valid Prometheus name is
         // a fold fixed point, so after the Descriptor gate and the Registry
         // door this leg is unreachable — kept because the class docblock
@@ -1163,7 +1163,7 @@ final class PrometheusFileBackend implements Backend
     /**
      * Pure (name, tags) → storage key, shared by the guarded write path
      * and remove() so both derive the identical key. The NUL separator
-     * cannot collide with the label block: sanitizeName cannot emit NUL.
+     * cannot collide with the label block: wireName cannot emit NUL.
      *
      * @param array<string,string> $tags
      */
@@ -1180,7 +1180,7 @@ final class PrometheusFileBackend implements Backend
         // the stale-memo class entirely. clear() drops the caches with
         // the ledger; growth is bounded by distinct names / label keys,
         // the same axes the exposition ledger already retains per family.
-        $sanitized = $this->nameTokens[$name] ??= self::sanitizeName($name);
+        $sanitized = $this->nameTokens[$name] ??= self::wireName($name);
         // sugar-metrics-054: a name or label key that sanitizes to '' would
         // publish `# TYPE  counter` / ` 5` — node_exporter rejects the ENTIRE
         // file on that parse error, and rewrite-whole-on-flush makes the
@@ -1233,7 +1233,7 @@ final class PrometheusFileBackend implements Backend
      */
     private static function sanitizeFold(string $name, array $tags): string
     {
-        $folded = self::sanitizeName($name);
+        $folded = self::wireName($name);
         if ($tags === []) {
             return $folded;
         }
@@ -1259,16 +1259,24 @@ final class PrometheusFileBackend implements Backend
     }
 
     /**
-     * Sanitize a metric name to match Prometheus's allowed charset
-     * `[a-zA-Z_:][a-zA-Z0-9_:]*`. Replaces illegal chars with `_` and
-     * prefixes with `_` if the first character is a digit.
+     * The exposition name a raw metric name arrives at: sanitize it to
+     * Prometheus's allowed charset `[a-zA-Z_:][a-zA-Z0-9_:]*`, replacing
+     * illegal chars with `_` and prefixing with `_` if the first character
+     * is a digit.
+     *
+     * Public (sugar-metrics-016): this is the answer to "what name does
+     * `http.requests` actually reach the scrape under?" — the fold the
+     * README used to make callers re-derive by hand. `Registry::exposedName()`
+     * forwards here and `Descriptor::newFromEmitName()` folds through here,
+     * so the exposition spelling has exactly one implementation. Pure and
+     * side-effect-free: asking never emits.
      *
      * The fold is many-to-one by design (`a.b` and `a-b` both land on
      * `a_b`); the ambiguity is handled by the collision detector in
      * key(), which refuses the second distinct raw rather than merging
      * it into the first series' slot.
      */
-    private static function sanitizeName(string $name): string
+    public static function wireName(string $name): string
     {
         $s = preg_replace('/[^a-zA-Z0-9_:]/', '_', $name);
         if ($s === null) {
@@ -1285,7 +1293,7 @@ final class PrometheusFileBackend implements Backend
      * Sanitize a label key to match Prometheus's allowed charset
      * `[a-zA-Z_][a-zA-Z0-9_]*`. Replaces illegal chars with `_` and
      * prefixes with `_` if the first character is a digit. Many-to-one
-     * like sanitizeName(); folded-key collisions are refused at key().
+     * like wireName(); folded-key collisions are refused at key().
      */
     private static function sanitizeKey(string $key): string
     {

@@ -1364,4 +1364,23 @@ final class PrometheusFileBackendTest extends TestCase
         ));
         self::assertStringNotContainsString("sprintf('%.6", $code, 'a bare locale-aware sprintf must not return to fmt() (comment lines exempt — the -INF doctrine note cites it)');
     }
+    /**
+     * sugar-metrics-016: `wireName()` is the public spelling of the fold the
+     * emit path applies — asking it must answer the same bytes the
+     * exposition later shows, without emitting anything.
+     */
+    public function testWireNameIsThePublicExpositionSpelling(): void
+    {
+        $this->assertSame('a_b', PrometheusFileBackend::wireName('a-b'));
+        $this->assertSame('a:b', PrometheusFileBackend::wireName('a:b'), 'colons are legal Prometheus name bytes');
+        $this->assertSame('ssh_session_connect', PrometheusFileBackend::wireName('ssh.session.connect'));
+        $this->assertSame('_7up', PrometheusFileBackend::wireName('7up'), 'a digit-first fold takes the underscore prefix');
+
+        // The fold the method answers with is the fold the emit path uses.
+        $b = new PrometheusFileBackend($this->path);
+        $r = Registry::new($b);
+        $r->counter('ssh.session.connect', 1.0);
+        $this->assertSame('ssh_session_connect', $r->exposedName('ssh.session.connect'));
+        $this->assertStringContainsString("ssh_session_connect 1\n", $b->exposition());
+    }
 }
