@@ -7,7 +7,7 @@ namespace SugarCraft\Pty;
 use SugarCraft\Pty\Contract\MasterPty;
 use SugarCraft\Pty\Contract\PtyPair;
 use SugarCraft\Pty\Contract\PtySystem;
-use SugarCraft\Pty\Exception\PoolExhaustedException;
+use SugarCraft\Pty\Exception\LimiterExhaustedException;
 use SugarCraft\Pty\Posix\PosixMasterPty;
 
 /**
@@ -22,7 +22,7 @@ use SugarCraft\Pty\Posix\PosixMasterPty;
  * {@see Libc::lib()}, so there is no per-open cdef cost to amortize.
  * What `PtyLimiter` adds is back-pressure: callers cannot exceed
  * {@see $maxSize} concurrent pairs, surfacing pressure as a typed
- * {@see PoolExhaustedException} instead of an unbounded /dev/ptmx
+ * {@see LimiterExhaustedException} instead of an unbounded /dev/ptmx
  * exhaustion at the kernel level.
  *
  * `acquire()` opens a fresh pair through the underlying {@see PtySystem}
@@ -101,7 +101,7 @@ final class PtyLimiter
     /**
      * Open a fresh PTY pair and reserve a slot in the pool.
      *
-     * @throws PoolExhaustedException when {@see $maxSize} sessions are
+     * @throws LimiterExhaustedException when {@see $maxSize} sessions are
      *                                already in flight.
      * @throws PtyException           when the underlying system rejects
      *                                the open.
@@ -110,7 +110,7 @@ final class PtyLimiter
     {
         $this->sweepDead();
         if (\count($this->inFlight) >= $this->maxSize) {
-            throw PoolExhaustedException::atCapacity($this->maxSize);
+            throw LimiterExhaustedException::atCapacity($this->maxSize);
         }
         $pair = $this->system->open($cols, $rows);
         $master = $pair->master();
@@ -243,7 +243,7 @@ final class PtyLimiter
      * only emptied AFTER the loop. The caller who caught the throw
      * therefore found a pool still counting pairs that no longer had any
      * route to `release()`: the next `acquire()` answered
-     * `PoolExhaustedException` for the life of the process.
+     * `LimiterExhaustedException` for the life of the process.
      *
      * The shape is the one `release()` already follows: unset the slot
      * BEFORE the close (the invariant the `closeOrphanedMaster()` docblock

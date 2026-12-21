@@ -7,7 +7,7 @@ namespace SugarCraft\Pty\Tests;
 use PHPUnit\Framework\TestCase;
 use SugarCraft\Pty\Contract\PtyPair;
 use SugarCraft\Pty\Contract\PtySystem;
-use SugarCraft\Pty\Exception\PoolExhaustedException;
+use SugarCraft\Pty\Exception\LimiterExhaustedException;
 use SugarCraft\Pty\Exception\UnsupportedPlatformException;
 use SugarCraft\Pty\Posix\PosixPtySystem;
 use SugarCraft\Pty\PtyException;
@@ -120,7 +120,7 @@ final class PtyLimiterTest extends TestCase
         try {
             $pool->acquire();
             $this->fail('third acquire should have thrown');
-        } catch (PoolExhaustedException $e) {
+        } catch (LimiterExhaustedException $e) {
             $this->assertStringContainsString('PtyLimiter exhausted', $e->getMessage());
             $this->assertStringContainsString('2 sessions', $e->getMessage());
         }
@@ -203,7 +203,7 @@ final class PtyLimiterTest extends TestCase
      * later sessions were never closed, and `$this->inFlight = []` —
      * which sat AFTER the loop — never ran, so the pool kept counting all
      * three slots and every later `acquire()` answered
-     * PoolExhaustedException for the life of the process.
+     * LimiterExhaustedException for the life of the process.
      *
      * Pinned cure: throw AFTER the sweep, as one combined PtyException.
      * Logging instead was refused and the reason is pinned in the drain()
@@ -342,7 +342,7 @@ final class PtyLimiterTest extends TestCase
         $b = $pool->acquire();
 
         try {
-            $this->expectException(PoolExhaustedException::class);
+            $this->expectException(LimiterExhaustedException::class);
             $pool->acquire();
         } finally {
             $pool->release($a);

@@ -371,6 +371,11 @@ itself, or one split by a read that ends exactly on the cap, is kept as written.
 
 Formerly named `PtyPool`: it was renamed because it pools nothing —
 every `acquire()` opens a fresh pair — and only limits how many are open.
+The rename shipped with its residue on 2026-12-21: the exhaustion type is now
+`LimiterExhaustedException`, and the old `PoolExhaustedException` spelling stays
+loadable for one release cycle as a dated deprecated `class_alias` — the very
+same class, so an existing `catch (PoolExhaustedException)` still catches what
+`acquire()` throws. It goes when that window closes.
 
 `new(?PtySystem = null, int $maxSize = self::DEFAULT_MAX_SIZE)` —
 `DEFAULT_MAX_SIZE` is 50 and a `maxSize < 1` throws
@@ -382,7 +387,9 @@ opens a *fresh* pair (PTY pairs are 1:1 with their slave path and
 cannot be reused once a child has been spawned against the slave —
 and `open()` costs tens of microseconds anyway once the FFI bindings
 are warm in the process — a cold factory build is dearer), throwing
-`PoolExhaustedException` past the cap; `release(PtyPair)` closes the
+`LimiterExhaustedException` past the cap
+(the old `PoolExhaustedException` name resolves to this same class until the
+alias window closes); `release(PtyPair)` closes the
 master and frees the slot; `inFlight()` / `available()` /
 `totalAcquired()` report; `drain()` closes every outstanding pair.
 In-flight slots are weak references, so a pair abandoned *without*

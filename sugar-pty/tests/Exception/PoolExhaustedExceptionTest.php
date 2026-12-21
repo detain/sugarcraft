@@ -5,69 +5,62 @@ declare(strict_types=1);
 namespace SugarCraft\Pty\Tests\Exception;
 
 use PHPUnit\Framework\TestCase;
+use SugarCraft\Pty\Exception\LimiterExhaustedException;
 use SugarCraft\Pty\Exception\PoolExhaustedException;
-use SugarCraft\Pty\PtyException;
 
+/**
+ * Façade-law smoke test for the dated alias: sugar-pty-031 renamed the
+ * limiter's exhaustion type to {@see LimiterExhaustedException} on
+ * 2026-12-21 and left {@see PoolExhaustedException} as a deprecated
+ * `class_alias` for one release cycle. Per the project's façade/alias law
+ * this file pins ONLY the alias resolution — the behaviour itself is
+ * covered by LimiterExhaustedExceptionTest and PtyLimiterTest, and copying
+ * it under the old name would re-test identical code.
+ *
+ * This is also the ONLY test file that may name the old FQN: when the shim
+ * is removed at the end of the window, deleting this file is the whole
+ * cleanup, and no other suite goes "class not found".
+ */
 final class PoolExhaustedExceptionTest extends TestCase
 {
-    public function testExtendsPtyException(): void
+    public function testAliasResolvesToTheRenamedClass(): void
     {
-        $e = new PoolExhaustedException('pool exhausted');
-        $this->assertInstanceOf(PtyException::class, $e);
+        $this->assertTrue(
+            class_exists(PoolExhaustedException::class),
+            'the deprecated FQN must stay autoloadable through the rename window',
+        );
+
+        // ReflectionClass::getName() on an alias reports the ORIGINAL class,
+        // so this fails if the shim ever points at a look-alike instead of
+        // the very same type.
+        $this->assertSame(
+            LimiterExhaustedException::class,
+            (new \ReflectionClass(PoolExhaustedException::class))->getName(),
+            'PoolExhaustedException must BE LimiterExhaustedException, not a copy of it',
+        );
     }
 
-    public function testAtCapacityMessageIncludesMaxSize(): void
+    public function testThrownCanonicalTypeIsCaughtUnderTheOldName(): void
     {
-        $e = PoolExhaustedException::atCapacity(10);
-        $this->assertStringContainsString('10', $e->getMessage());
-        $this->assertStringContainsString('exhausted', $e->getMessage());
-    }
-
-    public function testAtCapacityMessageIncludesCurrentCount(): void
-    {
-        $e = PoolExhaustedException::atCapacity(5);
-        $this->assertStringContainsString('5 sessions', $e->getMessage());
-    }
-
-    public function testAtCapacityZeroMaxSize(): void
-    {
-        $e = PoolExhaustedException::atCapacity(0);
-        $this->assertStringContainsString('0', $e->getMessage());
-    }
-
-    public function testAtCapacityLargeMaxSize(): void
-    {
-        $e = PoolExhaustedException::atCapacity(1000);
-        $this->assertStringContainsString('1000', $e->getMessage());
-    }
-
-    public function testMessageIsHumanReadable(): void
-    {
-        $e = PoolExhaustedException::atCapacity(50);
-        $this->assertStringContainsString('PtyLimiter', $e->getMessage());
-        $this->assertStringContainsString('release', $e->getMessage());
-    }
-
-    public function testCanBeCaughtAsPtyException(): void
-    {
-        $thrown = false;
+        $caught = null;
         try {
-            throw PoolExhaustedException::atCapacity(5);
-        } catch (PtyException $e) {
-            $thrown = true;
-            $this->assertInstanceOf(PoolExhaustedException::class, $e);
+            throw LimiterExhaustedException::atCapacity(3);
+        } catch (PoolExhaustedException $e) {
+            $caught = $e;
         }
-        $this->assertTrue($thrown);
+
+        // The catch-side half of the BC contract, and the reason the shim is
+        // a class_alias rather than a subclass of the new name: an existing
+        // `catch (PoolExhaustedException)` around acquire() keeps working.
+        $this->assertInstanceOf(LimiterExhaustedException::class, $caught);
+        $this->assertStringContainsString('3 sessions', $caught->getMessage());
     }
 
-    public function testCanBeCaughtAsRuntimeException(): void
+    public function testFactoryCalledThroughTheOldNameReturnsTheCanonicalType(): void
     {
-        $thrown = false;
-        try {
-            throw PoolExhaustedException::atCapacity(5);
-        } catch (\RuntimeException $e) {
-            $thrown = true;
-        }
-        $this->assertTrue($thrown);
+        $e = PoolExhaustedException::atCapacity(7);
+
+        $this->assertInstanceOf(LimiterExhaustedException::class, $e);
+        $this->assertSame(LimiterExhaustedException::class, $e::class);
     }
 }

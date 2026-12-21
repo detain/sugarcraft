@@ -613,8 +613,8 @@ $pair-&gt;master()-&gt;write("\x03");  // Ctrl+C → SIGINT to the child</code><
 <tr><td><code>static forEof(float $timeoutSec, string $buffer): self</code></td><td></td></tr>
 </tbody>
 </table>
-<h4 id="api-sugarcraft-pty-exception-poolexhaustedexception"><code>PoolExhaustedException</code> <small>final class</small></h4>
-<p>Raised when \SugarCraft\Pty\PtyLimiter::acquire() is called while the pool is at capacity. Extends PtyException so callers already catching the generic sugar-pty type don&#039;t miss the back-pressure signal.</p>
+<h4 id="api-sugarcraft-pty-exception-limiterexhaustedexception"><code>LimiterExhaustedException</code> <small>final class</small></h4>
+<p>Raised when \SugarCraft\Pty\PtyLimiter::acquire() is called while the limiter is at capacity. Extends PtyException so callers already catching the generic sugar-pty type don&#039;t miss the back-pressure signal.</p>
 <table class="api-table">
 <thead><tr><th>Method</th><th>Summary</th></tr></thead>
 <tbody>
