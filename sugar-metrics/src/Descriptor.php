@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace SugarCraft\Metrics;
 
+use SugarCraft\Metrics\Backend\PrometheusFileBackend;
+
 /**
  * Registration DTO for metric descriptors.
  *
@@ -46,6 +48,50 @@ final class Descriptor
     public static function new(string $name, string $help, string $type, array $labelKeys = []): self
     {
         return new self($name, $help, $type, $labelKeys);
+    }
+
+    /**
+     * Register-ready descriptor built FROM an emit name (sugar-metrics-016):
+     * fold `$name` the way the exposition folds it, then hand the result to
+     * the constructor. The name a `Descriptor` declares is therefore, by
+     * construction, the name the samples arrive under — the caller no longer
+     * re-derives `ssh_session_connect` from `ssh.session.connect` by hand,
+     * which is the dance that let a registration and its emissions
+     * disagree silently.
+     *
+     * The fold is `PrometheusFileBackend::wireName()` — the one
+     * implementation `Registry::exposedName()` answers with too — because a
+     * descriptor's whole job is the `# TYPE`/`# HELP` lines of the Prometheus
+     * textfile exposition, so its name must be that dialect's spelling; a
+     * second copy of the fold is how two spellings start disagreeing. The
+     * StatsD leg folds differently (`a:b` → `a_b` there, dots survive; the
+     * reverse on the file leg) and has no descriptor channel at all — ask
+     * `exposedName()` per backend for that answer. The import is deliberate
+     * layering: a root-namespace DTO reaching a shipped backend for the
+     * fold is cheaper than a duplicated fold, and `Registry` already names
+     * concrete backends for its own factories.
+     *
+     * Validation is the S03 grammar (`isValidName()`) through the
+     * constructor door, run on the FOLDED name — the name that actually
+     * rides the exposition line, not the caller's spelling of it. The fold
+     * maps onto the charset by construction (`ssh.session` → `ssh_session`,
+     * `7up` → `_7up`), so what is left for the grammar to refuse is the name
+     * that folds to nothing (the empty string) — and the help, type and
+     * label-key doors run unchanged on the arguments as passed.
+     *
+     * One asymmetry to know about: emit an UNTAGGED `ssh.session.connect`,
+     * then register this descriptor, and `PrometheusFileBackend` refuses —
+     * its collision guard keys raw identities per family, so the folded
+     * descriptor looks like an impostor of the dotted emit. Register before
+     * the first sample, or emit the folded spelling (what `SessionMetrics`
+     * does since this step). The refusal is loud, never silent.
+     *
+     * @param non-empty-string       $help
+     * @param list<non-empty-string> $labelKeys
+     */
+    public static function newFromEmitName(string $name, string $help, string $type, array $labelKeys = []): self
+    {
+        return self::new(PrometheusFileBackend::wireName($name), $help, $type, $labelKeys);
     }
 
     /**

@@ -593,4 +593,74 @@ final class RegistryTest extends TestCase
             unlink($promPath);
         }
     }
+    /**
+     * sugar-metrics-016 acceptance pin: a counter emitted under a raw name
+     * and a descriptor registered from the SAME raw name can no longer
+     * disagree — the set of families the exposition publishes (the fold set)
+     * is exactly the set of names registered, and each carries its TYPE/HELP.
+     * Before `newFromEmitName()` the caller had to hand-fold the dots (the
+     * README's dance), and a hand-fold that missed produced a TYPE line for a
+     * family nobody emitted next to a bare sample line for the one that was.
+     */
+    public function testFoldedRegistrationAndEmissionsPublishOneNameSet(): void
+    {
+        $path = tempnam(sys_get_temp_dir(), 'metrics-foldset');
+        $this->assertIsString($path);
+        $b = new PrometheusFileBackend($path);
+        $r = Registry::new($b);
+
+        $emitNames = ['a:b', 'http.requests', 'ssh.session.connect'];
+        foreach ($emitNames as $n) {
+            $r->register(Descriptor::newFromEmitName($n, 'help for ' . $n, 'counter', ['user']));
+        }
+        foreach ($emitNames as $n) {
+            $r->counter($n, 1.0, ['user' => 'alice']);
+        }
+
+        $exposition = $b->exposition();
+        preg_match_all('/^# TYPE (\S+) /m', $exposition, $typeLines);
+        $published = $typeLines[1];
+        sort($published);
+
+        $registered = array_map(
+            static fn(string $n): string => $r->exposedName($n),
+            $emitNames,
+        );
+        sort($registered);
+
+        $this->assertSame($registered, $published, 'the fold set must equal the registered set');
+        $this->assertSame(
+            ['a:b', 'http_requests', 'ssh_session_connect'],
+            $published,
+            'the colon survives the exposition fold while dots do not',
+        );
+        foreach ($emitNames as $n) {
+            $this->assertStringContainsString('# HELP ' . $r->exposedName($n) . ' help for ' . $n, $exposition);
+            $this->assertStringContainsString($r->exposedName($n) . '{user="alice"} 1', $exposition);
+        }
+        unset($b);
+        if (is_file($path)) {
+            unlink($path);
+        }
+    }
+
+    /**
+     * The loud half of the same law: an UNTAGGED dotted emit claims the
+     * folded family under its RAW spelling, so a folded descriptor registered
+     * afterwards is an impostor to the backend's collision guard and
+     * `register()` refuses. The disagreement is never silent in either
+     * direction — and registering first, or emitting the folded spelling
+     * (what `SessionMetrics` does), is the way to keep the pair green.
+     */
+    public function testFoldedDescriptorAfterUntaggedDottedEmitRefusesLoudly(): void
+    {
+        $path = tempnam(sys_get_temp_dir(), 'metrics-foldclash');
+        $this->assertIsString($path);
+        $b = new PrometheusFileBackend($path);
+        $r = Registry::new($b);
+        $r->counter('ssh.session.connect', 1.0);
+        $this->expectException(\RuntimeException::class);
+        $this->expectExceptionMessage('sanitize to the same metric name');
+        $r->register(Descriptor::newFromEmitName('ssh.session.connect', 'h', 'counter'));
+    }
 }

@@ -93,4 +93,66 @@ final class DescriptorTest extends TestCase
         $d = Descriptor::new('m', 'h', 'counter', ['a', 'b']);
         $this->assertSame(['a', 'b'], $d->labelKeys);
     }
+    /**
+     * sugar-metrics-016: the emit name is folded to the exposition spelling,
+     * so a registration cannot silently name a different family than the
+     * samples it describes. `a:b` is the case that proves the fold is the
+     * EXPOSITION's and not a universal one — the colon is a legal Prometheus
+     * name byte (fixed point here) and StatsD's value separator (folded
+     * there), and the descriptor speaks only the former.
+     */
+    public function testNewFromEmitNameFoldsToTheExpositionSpelling(): void
+    {
+        $this->assertSame(
+            'ssh_session_connect',
+            Descriptor::newFromEmitName('ssh.session.connect', 'h', 'counter')->name,
+            'dots fold on the exposition leg',
+        );
+        $this->assertSame('a_b', Descriptor::newFromEmitName('a-b', 'h', 'counter')->name);
+        $this->assertSame('a:b', Descriptor::newFromEmitName('a:b', 'h', 'counter')->name, 'colons are a fixed point here');
+        $this->assertSame('_7up', Descriptor::newFromEmitName('7up', 'h', 'counter')->name, 'a digit-first fold takes the prefix');
+        $this->assertSame(
+            'ssh_session_connect',
+            Descriptor::newFromEmitName('ssh_session_connect', 'h', 'counter')->name,
+            'an already-folded name is its own answer — the fold is idempotent on the exposition charset',
+        );
+    }
+
+    /**
+     * The fold lands IN the charset rather than being checked against it:
+     * control bytes fold like every other illegal rune, which is the
+     * exposition's own truth (`PrometheusFileBackend` would publish those
+     * bytes under the same folded name). The grammar's remaining bite is the
+     * name that folds to nothing — and the help/type/label doors run
+     * unchanged on the arguments as passed.
+     */
+    public function testNewFromEmitNameFoldsHostileBytesIntoTheCharset(): void
+    {
+        $this->assertSame('a__', Descriptor::newFromEmitName("a\x01\x02", 'h', 'counter')->name);
+        $this->expectException(\InvalidArgumentException::class);
+        $this->expectExceptionMessage('descriptor name must not be empty');
+        Descriptor::newFromEmitName('', 'h', 'counter');
+    }
+
+    public function testNewFromEmitNameRunsTheOtherCtorDoorsUnchanged(): void
+    {
+        $this->expectException(\InvalidArgumentException::class);
+        $this->expectExceptionMessage('descriptor type must be one of');
+        Descriptor::newFromEmitName('http.requests', 'h', 'not-a-kind');
+    }
+
+    public function testNewFromEmitNameRefusesDuplicateLabelKeys(): void
+    {
+        $this->expectException(\InvalidArgumentException::class);
+        $this->expectExceptionMessage('duplicates: a');
+        Descriptor::newFromEmitName('http.requests', 'h', 'counter', ['a', 'a']);
+    }
+
+    public function testNewFromEmitNameCarriesHelpTypeAndLabelKeysUnchanged(): void
+    {
+        $d = Descriptor::newFromEmitName('http.requests', 'Seconds per request', 'histogram', ['user', 'term']);
+        $this->assertSame('Seconds per request', $d->help);
+        $this->assertSame('histogram', $d->type);
+        $this->assertSame(['user', 'term'], $d->labelKeys);
+    }
 }

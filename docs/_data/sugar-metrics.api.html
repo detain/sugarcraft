@@ -24,6 +24,7 @@
 <thead><tr><th>Method</th><th>Summary</th></tr></thead>
 <tbody>
 <tr><td><code>static new(string $name, string $help, string $type, array $labelKeys = []): self</code></td><td>House-idiom factory (sugar-metrics-014): <code>Descriptor::new(name:, help:, type:)</code>.</td></tr>
+<tr><td><code>static newFromEmitName(string $name, string $help, string $type, array $labelKeys = []): self</code></td><td>Register-ready descriptor built FROM an emit name (sugar-metrics-016): fold <code>$name</code> the way the exposition folds it, then hand the result to the constructor. The name a <code>Descriptor</code> declares is therefore, by construction, the name the samples arrive under — the caller no longer re-derives <code>ssh_session_connect</code> from <code>ssh.session.connect</code> by hand, which is the dance that let a registration and its emissions disagree silently.</td></tr>
 <tr><td><code>static isValidName(string $name): bool</code></td><td>Single source of truth for the metric-name grammar (sugar-metrics-054).</td></tr>
 <tr><td><code>static isValidLabelKey(string $key): bool</code></td><td>Single source of truth for the label-name grammar (sugar-metrics-003).</td></tr>
 <tr><td><code>__construct(public readonly string $name, public readonly string $help, public readonly string $type, public readonly array $labelKeys = [])</code></td><td></td></tr>
