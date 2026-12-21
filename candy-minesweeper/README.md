@@ -70,7 +70,7 @@ Every form accepts the same options (spelled with the checkout path — substitu
 
 Library use and worked wiring ship as a runnable example: `php examples/play.php`.
 
-The phar is published under the `candy-minesweeper/latest` release tag; its real sidecar set is `candy-minesweeper.phar.sha256`, `candy-minesweeper.phar.sha256.sig`, `candy-minesweeper.phar.minisig` and `candy-minesweeper.phar.minisig.sha256` — the command that works today is `sha256sum -c candy-minesweeper.phar.sha256` (minisig verification ships wired for the self-updating apps only; this app carries no pinned key). **The phar channels are currently FROZEN:** the live `candy-minesweeper/latest` artifact is the build at `f1c90bb34` (2026-11-04), and the 2026-11-05 sibling-pin wave blocks new publish builds fleet-wide; the versioned `v*` release train shares the same wall. Until the fleet cure lands, the Composer paths above are the only fresh channel. After the cure, builds additionally carry `…phar.commit` and `…phar.pins.json` provenance sidecars, and note that the dev matrix publishes push-AFFECTED apps — not literally every push.
+The phar is published under the `candy-minesweeper/latest` release tag; its real sidecar set is `candy-minesweeper.phar.sha256`, `candy-minesweeper.phar.sha256.sig`, `candy-minesweeper.phar.minisig` and `candy-minesweeper.phar.minisig.sha256` — the command that works today is `sha256sum -c candy-minesweeper.phar.sha256` (minisig verification ships wired for the self-updating apps only; this app carries no pinned key). **The phar channels are currently FROZEN:** the live `candy-minesweeper/latest` artifact is the build at `f1c90bb34` (2026-11-04), and new publish builds have been blocked fleet-wide since 2026-11-05; the versioned `v*` release train shares the same blockage. Until that blockage is cured, the Composer paths above are the only fresh channel. Once it is cured, builds additionally carry `…phar.commit` and `…phar.pins.json` provenance sidecars, and note that the dev matrix publishes push-AFFECTED apps — not literally every push.
 
 ## Arguments
 
@@ -113,10 +113,10 @@ The pre-rename variable `CANDY_MINES_STATS` is still read, with a deprecation wa
 
 **Mouse rows have keyboard twins.** Left-click reveals exactly as `Space`/`Enter` does, right-click walks the same `f` cycle (flag → `?` → clear), and middle-click / double-left-click chord exactly as `c` does — the pointers are a shortcut, not a second control surface, so a host that never delivers mouse rows (see the mouse-mode note below) costs the player nothing but the shortcut.
 
-A plain launch plays the classic 10×10/12 board without a pre-launch picker
-(owner ruling G5-b): the first frame stays one keypress away on any working
-terminal, while every other shape — presets and a custom digit form — is one
-`n` away, live or after the banner, with no shell round-trip.
+A plain launch plays the classic 10×10/12 board without a pre-launch picker:
+the first frame stays one keypress away on any working terminal, while every
+other shape — presets and a custom digit form — is one `n` away, live or
+after the banner, with no shell round-trip.
 
 **Question marks** (the third marker): `f` walks a cycle — flag → `?` → clear —
 and the right-click walks it with the keyboard. `?` is your own memo that "I
@@ -143,7 +143,7 @@ of the editor-reach set steer nothing.
 Quitting is never silently lossy: the first `q`/`Esc` on a live board whose
 mines are not yet in the savegame slot sets a confirm toast — a second press
 quits, any other move clears it. Finished boards and unspoiled ones exit on the
-first press, and `Ctrl+C` keeps its instant terminal exit (candy-minesweeper-019).
+first press, and `Ctrl+C` keeps its instant terminal exit.
 
 Flag placement follows the classic rulebook: once the flags equal the mine
 count, another flag is refused (un-flagging stays free, and the room an
@@ -209,7 +209,7 @@ Pure-state classes plus the runtime Model, renderer, UI helper, and persistence:
 | `DifficultyStats`       | Atomic JSON persistence wrapper — delegates to sugar-core `AtomicJsonFile` (flock sidecar, temp + `fsync` + rename) |
 | `Lang`                  | i18n facade — `Lang::t($key, $params)` over sugar-core's `T`, the lookup the Language section rides |
 | `TickMsg`               | The 1 Hz clock tick message the status timer subscribes to                                        |
-| `vendor/sugarcraft/sugar-releases/src/PharVersion.php` | Resolves the version stamp (P3-8c: the hand-copied `src/Support/Version.php` retired onto the shared class): the phar's embedded `metadata['version']` when running from a phar (release `x.y.z` or an honest `dev-<sha>`/`dev-build` stamp), falling back to the compiled `CURRENT`; the same grammar `tools/build-phar.php` validates every stamp against. |
+| `vendor/sugarcraft/sugar-releases/src/PharVersion.php` | Resolves the version stamp (the hand-copied `src/Support/Version.php` retired onto this shared class): the phar's embedded `metadata['version']` when running from a phar (release `x.y.z` or an honest `dev-<sha>`/`dev-build` stamp), falling back to the compiled `CURRENT`; the same grammar `tools/build-phar.php` validates every stamp against. |
 | `Ui/CustomDifficulty`   | Validated custom board dimensions — rows (2–50), cols (2–50), mines (1 to rows×cols−9), and a minimum 10-cell area rule that refuses sub-10 boards (2×2 … 3×3) by name before any mine logic. Error messages name the violated bound. Throws i18n-aware `InvalidArgumentException` on constraint violation. |
 | `Renderer`              | Pure view function. SugarStyle `Style` + `Border::rounded()`                                   |
 
@@ -217,7 +217,7 @@ The `Game` model carries the law behind its terse row: the sub-second timer (`mi
 
 The first reveal is always safe — mines are placed only after click 1. The normal rule excludes the clicked cell and its whole 3×3 neighborhood, so the player gets a non-trivial flood-fill on every game; at edges and corners the zone truncates to the cells that exist on the board — 6 or 4 guaranteed-safe cells instead of 9. The fallback rule covers dense boards that cannot afford the full exclusion: only the clicked cell itself is kept mine-free (its neighbors may hold mines), and every requested mine is still placed so win detection stays reachable. Falling into the fallback takes more mines than any CLI or picker game can carry — the −9 cap on custom mine counts always leaves room for the full safe zone — so this is a library-only regime for hand-built boards.
 
-**Chord click** (`c` / middle-click): when a revealed number has exactly the right number of flagged neighbors, chording reveals the neighbors your flags say are clear — the flagged cells stay flagged, and if any of those flags is wrong the chord detonates on it. This follows the classic left+right simultaneous press, tightened against its go-sweep transcription in three ways: the flags must match the number **exactly** (the antecedent swept at `adjFlags >= adjMines`, so over-flagging still fired the sweep — here an over-flagged number is refused with the same toast as an under-flagged one), a revealed zero is not chordable (the antecedent swept at `0 >= 0`, but a zero's flood already cleared its ring, so a chord there could only fake a move), and the chord lives on `c`/middle-click/double-left-click — re-pressing Space/Enter on a satisfied number is a pure no-op here, not the antecedent's re-sweep. **Double-click** (msw-29): two left presses on the same revealed number within ~300 ms chord — the middle-click gesture for trackpads, most macOS terminals and touch, where a middle button does not reliably exist. The first press still resolves immediately (reveal, or the no-op it always was), so the primary action pays no latency; the window measures from press to press, and the keyboard `c` remains the deterministic path.
+**Chord click** (`c` / middle-click): when a revealed number has exactly the right number of flagged neighbors, chording reveals the neighbors your flags say are clear — the flagged cells stay flagged, and if any of those flags is wrong the chord detonates on it. This follows the classic left+right simultaneous press, tightened against its go-sweep transcription in three ways: the flags must match the number **exactly** (the antecedent swept at `adjFlags >= adjMines`, so over-flagging still fired the sweep — here an over-flagged number is refused with the same toast as an under-flagged one), a revealed zero is not chordable (the antecedent swept at `0 >= 0`, but a zero's flood already cleared its ring, so a chord there could only fake a move), and the chord lives on `c`/middle-click/double-left-click — re-pressing Space/Enter on a satisfied number is a pure no-op here, not the antecedent's re-sweep. **Double-click**: two left presses on the same revealed number within ~300 ms chord — the middle-click gesture for trackpads, most macOS terminals and touch, where a middle button does not reliably exist. The first press still resolves immediately (reveal, or the no-op it always was), so the primary action pays no latency; the window measures from press to press, and the keyboard `c` remains the deterministic path.
 
 **O(1) win detection**: `Board::isWon()` compares `revealedCount` (the number of non-mine cells revealed) against `width × height − mineCount`. Win detection is constant-time regardless of board size — no full-grid scan on every move.
 
@@ -235,7 +235,7 @@ The first reveal is always safe — mines are placed only after click 1. The nor
 
 ## Shared foundations
 
-The minefield renderer builds output via [sugar-cellbuffer](https://github.com/detain/sugarcraft/tree/master/sugar-cellbuffer), and mouse hit-testing via [sugar-mouse](https://github.com/detain/sugarcraft/tree/master/sugar-mouse): the frame sent to the terminal is deliberately built UNMARKED (zone sentinels would leak onto screen and inflate the box), and a throwaway marked copy of the same layout — each cell tagged with `Mark::zone("cell:$row:$col", $glyph)` — feeds `Scanner::hit($x, $y)` so a click maps directly to a cell address. `Renderer::resolveClick()` decodes that hit into `[col, row]`. Snapshot tests via [sugar-testing](https://github.com/detain/sugarcraft/tree/master/sugar-testing) pin canonical game states (first-click safe area, cascade reveal, win overlay). The custom-board form's per-field digit law rides [sugar-forms](https://github.com/detain/sugarcraft/tree/master/sugar-forms) `Validator\Pattern` objects — the shared form vocabulary owns the typing rules (`{1,2}`/`{1,2}`/`{1,3}` digit shapes derived from `CustomForm::MAX_DIGITS`) while the minesweeper renderer keeps its own compact chrome (P4-3b fold).
+The minefield renderer builds output via [sugar-cellbuffer](https://github.com/detain/sugarcraft/tree/master/sugar-cellbuffer), and mouse hit-testing via [sugar-mouse](https://github.com/detain/sugarcraft/tree/master/sugar-mouse): the frame sent to the terminal is deliberately built UNMARKED (zone sentinels would leak onto screen and inflate the box), and a throwaway marked copy of the same layout — each cell tagged with `Mark::zone("cell:$row:$col", $glyph)` — feeds `Scanner::hit($x, $y)` so a click maps directly to a cell address. `Renderer::resolveClick()` decodes that hit into `[col, row]`. Snapshot tests via [sugar-testing](https://github.com/detain/sugarcraft/tree/master/sugar-testing) pin canonical game states (first-click safe area, cascade reveal, win overlay). The custom-board form's per-field digit law rides [sugar-forms](https://github.com/detain/sugarcraft/tree/master/sugar-forms) `Validator\Pattern` objects — the shared form vocabulary owns the typing rules (`{1,2}`/`{1,2}`/`{1,3}` digit shapes derived from `CustomForm::MAX_DIGITS`) while the minesweeper renderer keeps its own compact chrome.
 
 ## Test
 
