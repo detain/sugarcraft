@@ -370,16 +370,17 @@ final class Player implements Model
         // watchInterval can no longer bypass withWatch()'s validation by
         // constructing around it. Same contract, same refusal voice.
         if (!$this->watchInterval instanceof \Closure && $this->watchInterval !== null && (!\is_finite($this->watchInterval) || $this->watchInterval <= 0.0)) {
-            throw new \InvalidArgumentException('sugar-animation: Player::new() requires a positive finite poll interval (seconds) or null, got ' . $this->watchInterval . '.');
+            throw new \InvalidArgumentException(Lang::t('player.poll_interval', ['method' => 'new', 'value' => (string) $this->watchInterval]));
         }
         // Fail fast: a Player that cannot display its start frame is a wiring
         // bug at construction time, not a state to carry into update()/view().
         // Empty frames with index 0 stay legal — init()/view() handle them.
         $inRange = $this->frames === [] ? $this->index === 0 : ($this->index >= 0 && $this->index < count($this->frames));
         if ($inRange === false) {
-            throw new \InvalidArgumentException(
-                'sugar-animation: Player start index ' . $this->index . ' out of range for ' . count($this->frames) . ' frame(s)',
-            );
+            throw new \InvalidArgumentException(Lang::t('player.start_index', [
+                'index' => (string) $this->index,
+                'count' => (string) count($this->frames),
+            ]));
         }
         // sa-S19 (sugar-animation-069): the table is a pure function of
         // (frames, fixedFps) — carried by mutate() it survives every
@@ -602,9 +603,7 @@ final class Player implements Model
     public function withFixedFps(float $fps): self
     {
         if (!is_finite($fps) || $fps <= 0.0) {
-            throw new \InvalidArgumentException(
-                'sugar-animation: Player::withFixedFps() requires a positive finite fps, got ' . var_export($fps, true),
-            );
+            throw new \InvalidArgumentException(Lang::t('player.fixed_fps', ['value' => var_export($fps, true)]));
         }
         $clampedFrom = $fps > self::MAX_FPS ? $fps : null;
         if ($clampedFrom !== null) {
@@ -631,9 +630,7 @@ final class Player implements Model
     public function withMaxSeconds(float $seconds): self
     {
         if (!is_finite($seconds) || $seconds <= 0.0) {
-            throw new \InvalidArgumentException(
-                'sugar-animation: Player::withMaxSeconds() requires a positive finite number of seconds, got ' . var_export($seconds, true),
-            );
+            throw new \InvalidArgumentException(Lang::t('player.max_seconds', ['value' => var_export($seconds, true)]));
         }
         return $this->mutate(['maxSeconds' => $seconds]);
     }
@@ -649,9 +646,7 @@ final class Player implements Model
     public function withLoops(?int $plays): self
     {
         if ($plays !== null && $plays < 1) {
-            throw new \InvalidArgumentException(
-                'sugar-animation: Player::withLoops() requires null or a play count >= 1, got ' . $plays,
-            );
+            throw new \InvalidArgumentException(Lang::t('player.loops', ['value' => (string) $plays]));
         }
 
         return $this->mutate(['loops' => $plays]);
@@ -801,7 +796,7 @@ final class Player implements Model
     public function withWatch(\Closure $probe, float|\Closure|null $pollSeconds = null): self
     {
         if (!$pollSeconds instanceof \Closure && $pollSeconds !== null && (!\is_finite($pollSeconds) || $pollSeconds <= 0.0)) {
-            throw new \InvalidArgumentException("sugar-animation: Player::withWatch() requires a positive finite poll interval (seconds) or null, got {$pollSeconds}.");
+            throw new \InvalidArgumentException(Lang::t('player.poll_interval', ['method' => 'withWatch', 'value' => (string) $pollSeconds]));
         }
 
         return $this->mutate(['watch' => $probe, 'watchInterval' => $pollSeconds, 'watchFailures' => 0]);
@@ -1217,7 +1212,7 @@ final class Player implements Model
         if ($cadence instanceof \Closure) {
             $seconds = $cadence();
             if (!\is_float($seconds) || !\is_finite($seconds) || $seconds <= 0.0) {
-                throw new \InvalidArgumentException('sugar-animation: Player::withWatch() requires a positive finite poll interval (seconds) or null; the delay closure returned ' . \var_export($seconds, true) . '.');
+                throw new \InvalidArgumentException(Lang::t('player.poll_delay', ['value' => \var_export($seconds, true)]));
             }
 
             return Cmd::tick($seconds, static fn (): Msg => new WatchMsg());

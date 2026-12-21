@@ -41,7 +41,7 @@ final class ArtLoop
     public static function new(int $frameCount, float $frameSeconds = 0.1, float $pauseSeconds = 2.5): self
     {
         if ($frameCount < 1) {
-            throw new InvalidArgumentException("ArtLoop: frameCount must be >= 1, got {$frameCount}");
+            throw new InvalidArgumentException(Lang::t('artloop.frame_count', ['value' => (string) $frameCount]));
         }
         self::guardDuration($frameSeconds, 'frameSeconds');
         self::guardDuration($pauseSeconds, 'pauseSeconds');
@@ -51,10 +51,10 @@ final class ArtLoop
         // in frameAt().
         $cycle = $frameCount * $frameSeconds + $pauseSeconds;
         if (!is_finite($cycle)) {
-            throw new InvalidArgumentException("ArtLoop: cycle overflows to a non-finite duration (frameCount × frameSeconds + pauseSeconds = {$cycle})");
+            throw new InvalidArgumentException(Lang::t('artloop.cycle_overflow', ['cycle' => (string) $cycle]));
         }
         if ($cycle <= 0.0) {
-            throw new InvalidArgumentException('ArtLoop: cycle would never advance (frameSeconds and pauseSeconds both zero)');
+            throw new InvalidArgumentException(Lang::t('artloop.cycle_stalled'));
         }
 
         return new self($frameCount, $frameSeconds, $pauseSeconds);
@@ -82,10 +82,10 @@ final class ArtLoop
     public function frameAt(float $elapsedSeconds): int
     {
         if (!is_finite($elapsedSeconds)) {
-            throw new InvalidArgumentException("ArtLoop: elapsedSeconds must be finite, got {$elapsedSeconds}");
+            throw new InvalidArgumentException(Lang::t('artloop.elapsed_finite', ['value' => (string) $elapsedSeconds]));
         }
         if ($elapsedSeconds < 0.0) {
-            throw new InvalidArgumentException("ArtLoop: elapsedSeconds must be >= 0, got {$elapsedSeconds}");
+            throw new InvalidArgumentException(Lang::t('artloop.elapsed_negative', ['value' => (string) $elapsedSeconds]));
         }
 
         $position = fmod($elapsedSeconds, $this->cycleSeconds());
@@ -102,10 +102,10 @@ final class ArtLoop
     private static function guardDuration(float $seconds, string $name): void
     {
         if (!is_finite($seconds)) {
-            throw new InvalidArgumentException("ArtLoop: {$name} must be finite, got {$seconds}");
+            throw new InvalidArgumentException(Lang::t('artloop.duration_finite', ['name' => $name, 'value' => (string) $seconds]));
         }
         if ($seconds < 0.0) {
-            throw new InvalidArgumentException("ArtLoop: {$name} must be >= 0, got {$seconds}");
+            throw new InvalidArgumentException(Lang::t('artloop.duration_negative', ['name' => $name, 'value' => (string) $seconds]));
         }
     }
 }

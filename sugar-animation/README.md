@@ -97,7 +97,7 @@ The library is config-free by default — `Player::new()` and `init()` never rea
 
 ## Localization
 
-Refusal and decode errors route through sugar-core `Lang` in the `sugar-animation: …` voice, with translations shipped for every locale in `lang/` (see the repo's `LOCALES.md`). The Player's one-line status overlay is localized too — counter, preset name, playback state and the hint tail all ride `Lang` keys (`player.*`), which `LangTest`'s key-parity census keeps present in every locale; the only locale-independent parts are the literal key names the overlay advertises (`space`, `d`, `q`) and the clamp itself.
+Host-facing refusals and decode errors route through sugar-core `Lang` in the single `sugar-animation: …` voice, with translations shipped for every locale in `lang/` (see the repo's `LOCALES.md`). The line is drawn by audience, not by exception class: developer-facing programmer-error asserts — the `LogicException`s in `Frame.php` (canvas-capture misuse) — stay raw English, because they name a call-site bug a human reads in a stack trace, not a message a terminal shows a user. The Player's one-line status overlay is localized too — counter, preset name, playback state and the hint tail all ride `Lang` keys (`player.*`), which `LangTest`'s key-parity census keeps present in every locale. What is locale-invariant is the key BINDING: `Space` pauses, `d` cycles presets and `q` quits in every locale, and `d` and `q` ride the hint literally in all 16 catalogs — but the space-key label itself is localized (`スペース`, `Пробел`, `Leertaste`, … in 15 of 16; only English keeps `space`). The width clamp itself never moves.
 
 ## ANSI art playback (AnsiArt / ArtLibrary / ArtLoop)
 

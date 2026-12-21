@@ -52,7 +52,7 @@ final class ArtLibrary
     private static function requireDepthTag(string $depthTag): void
     {
         if (!isset(self::DEPTH_CASCADE[$depthTag])) {
-            throw new InvalidArgumentException("ArtLibrary: unknown depth tag '{$depthTag}' (expected tc|256|16)");
+            throw new InvalidArgumentException(Lang::t('artlibrary.unknown_depth', ['tag' => $depthTag]));
         }
     }
 
@@ -293,7 +293,7 @@ final class ArtLibrary
         $rng ??= static fn (int $n): int => random_int(0, $n - 1);
         $index = $rng(count($candidates));
         if (!is_int($index) || $index < 0 || $index >= count($candidates)) {
-            throw new InvalidArgumentException('ArtLibrary: rng must return an int in 0..' . (count($candidates) - 1));
+            throw new InvalidArgumentException(Lang::t('artlibrary.rng_range', ['max' => (string) (count($candidates) - 1)]));
         }
 
         return $candidates[$index];

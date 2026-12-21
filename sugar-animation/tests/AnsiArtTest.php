@@ -524,7 +524,7 @@ final class AnsiArtTest extends TestCase
         } catch (RuntimeException $e) {
             $growth = memory_get_usage() - $before;
             self::assertSame(
-                'sugar-animation: .ansi input too large (maximum ' . AnsiArt::MAX_CELLS . ')',
+                'sugar-animation: too many cells (maximum ' . AnsiArt::MAX_CELLS . ' cells)',
                 $e->getMessage(),
             );
             // The 200k-cell refusal costs well under a fifth of the 1.24 GB
@@ -582,7 +582,7 @@ final class AnsiArtTest extends TestCase
             self::fail('expected the cell budget to refuse the oversized run');
         } catch (RuntimeException $e) {
             self::assertSame(
-                'sugar-animation: .ansi input too large (maximum ' . AnsiArt::MAX_CELLS . ')',
+                'sugar-animation: too many cells (maximum ' . AnsiArt::MAX_CELLS . ' cells)',
                 $e->getMessage(),
             );
             $growth = memory_get_peak_usage(true) - $baseline;
@@ -597,7 +597,8 @@ final class AnsiArtTest extends TestCase
     /**
      * SA-A1 (-021): the door screen counts UTF-8 codepoints, not bytes — a
      * multi-byte document inside the budget parses, and one past it meets
-     * the same refusal. A byte screen would falsely refuse the first.
+     * the cell-budget refusal (SA-S14: its own key, cells named as cells).
+     * A byte screen would falsely refuse the first.
      */
     public function testTheDoorScreenCountsCodepointsNotBytes(): void
     {
@@ -606,7 +607,7 @@ final class AnsiArtTest extends TestCase
 
         $this->expectException(RuntimeException::class);
         $this->expectExceptionMessage(
-            'sugar-animation: .ansi input too large (maximum ' . AnsiArt::MAX_CELLS . ')'
+            'sugar-animation: too many cells (maximum ' . AnsiArt::MAX_CELLS . ' cells)'
         );
         AnsiArt::fromString(str_repeat("\u{00E9}", AnsiArt::MAX_CELLS + 1));
     }

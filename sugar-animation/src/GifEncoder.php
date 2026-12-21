@@ -107,10 +107,10 @@ final class GifEncoder
     public function withLoops(int $loops): self
     {
         if ($loops < 0) {
-            throw new \InvalidArgumentException("sugar-animation: GifEncoder::withLoops() requires a non-negative loop count (0 = infinite), got {$loops}.");
+            throw new \InvalidArgumentException(Lang::t('gifencoder.loops_negative', ['value' => (string) $loops]));
         }
         if ($loops > self::MAX_TICKS) {
-            throw new \InvalidArgumentException('sugar-animation: GifEncoder::withLoops() requires a loop count no greater than ' . self::MAX_TICKS . " (the NETSCAPE field is 16-bit; 0 = infinite), got {$loops}.");
+            throw new \InvalidArgumentException(Lang::t('gifencoder.loops_max', ['max' => (string) self::MAX_TICKS, 'value' => (string) $loops]));
         }
 
         return $this->mutate($loops, $this->differencing);
@@ -159,21 +159,20 @@ final class GifEncoder
             $frames = iterator_to_array($frames, false);
         }
         if ($frames === []) {
-            throw new \RuntimeException('sugar-animation: GifEncoder::encode() requires at least one frame.');
+            throw new \RuntimeException(Lang::t('gifencoder.no_frames'));
         }
 
         $width = $frames[0]->width;
         $height = $frames[0]->height;
         foreach ($frames as $index => $frame) {
             if ($frame->width !== $width || $frame->height !== $height) {
-                throw new \RuntimeException(sprintf(
-                    'sugar-animation: GifEncoder::encode() frame %d is %dx%d, but every frame must match the first frame (%dx%d).',
-                    $index,
-                    $frame->width,
-                    $frame->height,
-                    $width,
-                    $height,
-                ));
+                throw new \RuntimeException(Lang::t('gifencoder.frame_mismatch', [
+                    'index' => (string) $index,
+                    'width' => (string) $frame->width,
+                    'height' => (string) $frame->height,
+                    'first' => (string) $width,
+                    'second' => (string) $height,
+                ]));
             }
         }
 

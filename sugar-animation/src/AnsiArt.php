@@ -156,7 +156,7 @@ final class AnsiArt
     public static function fromString(string $bytes): self
     {
         if ($bytes === '') {
-            throw new InvalidArgumentException('AnsiArt: empty byte string, nothing to parse');
+            throw new InvalidArgumentException(Lang::t('ansiart.empty'));
         }
 
         // SA-A1 (-014): the caps the class README promises for bytes handed
@@ -174,7 +174,7 @@ final class AnsiArt
 
         $chunks = preg_split(self::FRAME_SPLIT, $clean);
         if ($chunks === false) {
-            throw new InvalidArgumentException('AnsiArt: frame split failed (PCRE error)');
+            throw new InvalidArgumentException(Lang::t('ansiart.split_failed'));
         }
 
         $frames = [];
@@ -223,16 +223,22 @@ final class AnsiArt
         // width === 0 means every surviving row was blank: rows exist, but
         // there is no artwork — treat as garbage rather than an empty canvas.
         if ($frames === [] || $width === 0) {
-            throw new InvalidArgumentException('AnsiArt: no renderable cells found in byte string');
+            throw new InvalidArgumentException(Lang::t('ansiart.no_renderable'));
         }
 
         return new self($frames, $width, count($frames[0]));
     }
 
-    /** SA-A1 (-014): the one voice both parse caps refuse with. */
+    /**
+     * SA-A1 (-014): the cell-budget refusal. SA-S14 (-047): its own key —
+     * the bytes ceiling refuses with a humanBytes figure under
+     * ansiart.too_large, and a bare "maximum 200000" in that voice read as
+     * a byte figure no size on disk could match. Cells are counted, named,
+     * and refused with the unit they are measured in.
+     */
     private static function cellBudgetExceeded(): RuntimeException
     {
-        return new RuntimeException(Lang::t('ansiart.too_large', ['max' => (string) self::MAX_CELLS]));
+        return new RuntimeException(Lang::t('ansiart.too_many_cells', ['max' => (string) self::MAX_CELLS]));
     }
 
     /**
@@ -304,7 +310,13 @@ final class AnsiArt
     public function frameCells(int $frame): array
     {
         if ($frame < 0 || $frame >= count($this->frames)) {
-            throw new OutOfRangeException("AnsiArt: frame {$frame} out of range 0.." . (count($this->frames) - 1));
+            // SA-S14 (-006): the one out-of-range path a host's frame
+            // stepping can drive an end user into (candy-gifview steps past
+            // frameCells()) — localized like every other refusal.
+            throw new OutOfRangeException(Lang::t('ansiart.frame_out_of_range', [
+                'frame' => (string) $frame,
+                'max' => (string) (count($this->frames) - 1),
+            ]));
         }
 
         return $this->frames[$frame];
