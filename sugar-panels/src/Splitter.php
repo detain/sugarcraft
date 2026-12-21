@@ -386,9 +386,19 @@ final class Splitter
      * whose panes are weighted by their sizes, so SugarPanels gives each pane
      * exactly its cells when the tree is rendered at the splitter's span. A
      * pane's own flex weight is cleared and its min* along the axis becomes
-     * its size, capped by the matching max* so a claim cannot re-inflate past
-     * the slot (the splitter owns that axis). Before bounds are known the
-     * panes are returned unweighted.
+     * its size, capped by the matching max* so a wider slot cannot re-inflate
+     * the pane past its partition (the splitter owns that axis). Before bounds
+     * are known the panes are returned unweighted.
+     *
+     * Node's exact-size door (withWidth()/withHeight(), sp-S04) is available
+     * but deliberately not taken here (dated 2026-12-21): a splitter size is
+     * a SLOT — it includes the seam column withDivider() reserves through a
+     * one-cell pane margin — while an exact claim speaks of the painted box
+     * and rides outside the margin. Threading claims would hand every pane
+     * with a seam margin one cell more than fit() partitioned, shifting the
+     * divider byte for byte; the slot arithmetic stays where the splitter
+     * owns it. Pinned by tests/SplitterTest.php (the seam byte rows) and
+     * tests/ExactSizeClaimTest.php (the panes carry no claim).
      *
      * With {@see withDivider()} live, every pane but the last also carries a
      * one-cell trailing margin and the container carries a border set built from
@@ -403,6 +413,9 @@ final class Splitter
         if ($this->sizes !== []) {
             foreach ($panes as $i => $pane) {
                 $pane = $pane->withFlex(0);
+                // min*+max*, not withWidth()/withHeight(): sizes are slots,
+                // claims are boxes inside the margin — see the node() docblock
+                // for the dated why (sp-S04).
                 $panes[$i] = $this->isHorizontal()
                     ? $pane->withMinWidth($this->sizes[$i])->withMaxWidth($this->sizes[$i])
                     : $pane->withMinHeight($this->sizes[$i])->withMaxHeight($this->sizes[$i]);

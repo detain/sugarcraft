@@ -40,6 +40,16 @@ final class Node
     public readonly int $maxWidth;
     public readonly int $minHeight;
     public readonly int $maxHeight;
+    /**
+     * Exact width claim: the painted box — frame and padding included — is
+     * exactly this many columns. The claim is authoritative on the horizontal
+     * axis: it overrides this node's own `min*`/`max*` there and wins over
+     * flex (see {@see self::withWidth()}). 0 = no claim, the same none-value
+     * the `max*` family uses.
+     */
+    public readonly int $width;
+    /** Vertical counterpart of {@see $width}: the exact row claim, 0 = none. */
+    public readonly int $height;
     /** Flex/grow weight: 0 = fixed (sized by its natural content, floored by min*, plus padding+border), >0 = fills leftover space by weight. */
     public readonly int $flex;
     public readonly int $padding;
@@ -114,6 +124,8 @@ final class Node
         bool $focused = false,
         ?Border $focusBorderStyle = null,
         ?Style $focusStyle = null,
+        int $width = 0,
+        int $height = 0,
     ) {
         $this->kind        = $kind;
         // Every string that can reach the grid enters through this choke point
@@ -140,6 +152,8 @@ final class Node
         $this->focused          = $focused;
         $this->focusBorderStyle = $focusBorderStyle;
         $this->focusStyle       = $focusStyle;
+        $this->width            = $width;
+        $this->height           = $height;
     }
 
     // -------------------------------------------------------------------------
@@ -257,6 +271,36 @@ final class Node
     public function withMaxHeight(int $h): self
     {
         return $this->mutate(maxHeight: \max(0, $h));
+    }
+
+    /**
+     * Claim an exact width: the painted box — frame and padding included — is
+     * exactly $cells columns. The claim overrides this node's own `min*`/`max*`
+     * on that axis and wins over {@see withFlex()} there: a claimed node is
+     * laid out as a fixed child at its claim and the siblings share what is
+     * left. Margin rides outside the claim, as with `max*`, so the footprint
+     * totalWidth() reports is width + marginWidth(). Negative values clamp to
+     * 0 and 0 releases the claim — a hint is a hint, nothing throws; when the
+     * span cannot honor the claim the layout keeps its cells like any fixed
+     * child and the viewport clips the painted frame.
+     *
+     * Mirrors the explicit width field of treilik/bubbleboxer's Node (the port
+     * previously expressed no absolute claim; sp-S04 closes that gap).
+     */
+    public function withWidth(int $cells): self
+    {
+        // Clamp negatives to 0 — 0 is "no claim", mirroring withMaxWidth().
+        return $this->mutate(width: \max(0, $cells));
+    }
+
+    /**
+     * Claim an exact height: the vertical counterpart of
+     * {@see withWidth()} — same authority on its axis, same margin frame, same
+     * clamp-not-throw polarity.
+     */
+    public function withHeight(int $cells): self
+    {
+        return $this->mutate(height: \max(0, $cells));
     }
 
     /**
@@ -498,6 +542,13 @@ final class Node
         $marginW = $this->marginWidth();
         $frame   = $this->border && !$noFrames;
 
+        // An exact claim IS the box: it replaces the natural-size walk, the
+        // min* floor and the max* cap on this axis (see withWidth()). Margin
+        // rides outside, as it does for every cap.
+        if ($this->width > 0) {
+            return $this->width + $marginW;
+        }
+
         if ($this->isLeaf()) {
             // A leaf's natural size IS its content: the widest visible line, with
             // the SGR runs that ride the text stripped first because they cost no
@@ -562,6 +613,11 @@ final class Node
         // vertical footprint includes its own top+bottom margin.
         $marginH = $this->marginHeight();
         $frame   = $this->border && !$noFrames;
+
+        // Exact height claim wins on this axis; see computeWidth().
+        if ($this->height > 0) {
+            return $this->height + $marginH;
+        }
 
         if ($this->isLeaf()) {
             // See totalWidth(): a leaf's natural height is the number of lines its
@@ -695,6 +751,8 @@ final class Node
         bool $focusBorderStyleSet = false,
         ?Style $focusStyle = null,
         bool $focusStyleSet = false,
+        ?int $width = null,
+        ?int $height = null,
     ): self {
         return new self(
             $this->kind,
@@ -722,6 +780,8 @@ final class Node
             $focused        ?? $this->focused,
             $focusBorderStyleSet ? $focusBorderStyle : $this->focusBorderStyle,
             $focusStyleSet ? $focusStyle : $this->focusStyle,
+            $width           ?? $this->width,
+            $height          ?? $this->height,
         );
     }
 }

@@ -854,14 +854,25 @@ final class SugarPanels
      * full-size frame around narrower text, and a vertical stack ignored the
      * width cap entirely.
      *
+     * An exact width/height claim (Node::withWidth()/withHeight()) is
+     * authoritative over max* on its axis and likewise only ever shrinks the
+     * region — so a span too tight to honor the claim clips the painted frame
+     * instead of throwing.
+     *
      * @return array{0: int, 1: int} The capped [width, height].
      */
     private function capRegion(Node $node, int $w, int $h): array
     {
-        if ($node->maxWidth > 0 && $node->maxWidth < $w) {
+        if ($node->width > 0) {
+            // The claim is authoritative on this axis: it replaces the
+            // max* cap, not a tighter second cap stacked under it.
+            $w = \min($w, $node->width);
+        } elseif ($node->maxWidth > 0 && $node->maxWidth < $w) {
             $w = $node->maxWidth;
         }
-        if ($node->maxHeight > 0 && $node->maxHeight < $h) {
+        if ($node->height > 0) {
+            $h = \min($h, $node->height);
+        } elseif ($node->maxHeight > 0 && $node->maxHeight < $h) {
             $h = $node->maxHeight;
         }
 
@@ -993,13 +1004,20 @@ final class SugarPanels
 
         // Flex children grow to fill the leftover after fixed siblings; without
         // any flex child, fall back to distributing width by minWidth weights.
-        if ($this->hasFlex($children)) {
+        // An exact width claim wins on this axis in either regime: the claimant
+        // enters as a fixed child at Length(claim + margin) — its flex weight
+        // (flex regime) or min* weight (legacy fallback) is not consulted —
+        // and the unclaimed siblings share what is left.
+        $byWeight = !$this->hasFlex($children);
+        if (!$byWeight || $this->hasExactWidth($children)) {
             // Single-pass: build bases and flexes arrays together
             $bases = [];
             $flexes = [];
             foreach ($children as $c) {
                 $bases[] = $c->totalWidth();
-                $flexes[] = $c->flex;
+                $flexes[] = $c->width > 0
+                    ? 0
+                    : ($byWeight ? ($c->minWidth > 0 ? $c->minWidth : 1) : $c->flex);
             }
             $offsets = $this->distributeFlex($availableW, $bases, $flexes, $sp, $b);
         } else {
@@ -1017,7 +1035,13 @@ final class SugarPanels
             $ow = $i === $n - 1
                 ? $w - $b - $offsets[$i]
                 : $offsets[$i + 1] - $offsets[$i] - $sp;
-            if ($child->maxWidth > 0) {
+            if ($child->width > 0) {
+                // The exact claim pins the box: a slot wider than the claim
+                // never re-inflates it. The claim rides the child's TOTAL
+                // footprint (claim + margin), the same allowance the max* cap
+                // below uses (PB-PANELS-34), and replaces it on this axis.
+                $ow = \min($ow, $child->width + $child->marginWidth());
+            } elseif ($child->maxWidth > 0) {
                 // The cap rides the child's TOTAL claim (maxWidth + margin):
                 // renderNode() insets the child's margin from this region
                 // before the child's own cap applies, so capping at bare
@@ -1084,14 +1108,19 @@ final class SugarPanels
 
         // Flex children grow to fill the leftover after fixed siblings; without
         // any flex child, fall back to distributing height by minHeight weights
-        // (the historical 1/3-style split).
-        if ($this->hasFlex($children)) {
+        // (the historical 1/3-style split). An exact height claim wins on this
+        // axis in either regime, mirroring renderHorizontal(): the claimant is
+        // fixed at Length(claim + margin) and the siblings share the rest.
+        $byWeight = !$this->hasFlex($children);
+        if (!$byWeight || $this->hasExactHeight($children)) {
             // Single-pass: build bases and flexes arrays together
             $bases = [];
             $flexes = [];
             foreach ($children as $c) {
                 $bases[] = $c->totalHeight();
-                $flexes[] = $c->flex;
+                $flexes[] = $c->height > 0
+                    ? 0
+                    : ($byWeight ? ($c->minHeight > 0 ? $c->minHeight : 1) : $c->flex);
             }
             $offsets = $this->distributeFlex($availableH, $bases, $flexes, $sp, $b);
         } else {
@@ -1105,7 +1134,11 @@ final class SugarPanels
             $oh = $i === $n - 1
                 ? $h - $b - $offsets[$i]
                 : $offsets[$i + 1] - $offsets[$i] - $sp;
-            if ($child->maxHeight > 0) {
+            if ($child->height > 0) {
+                // Exact row claim pins the stacked box and replaces max* on
+                // this axis (see the horizontal site).
+                $oh = \min($oh, $child->height + $child->marginHeight());
+            } elseif ($child->maxHeight > 0) {
                 // Margin allowance per PB-PANELS-34; see the horizontal site
                 // for why the cap rides the child's TOTAL claim.
                 $oh = \min($oh, $child->maxHeight + $child->marginHeight());
@@ -1114,7 +1147,11 @@ final class SugarPanels
             // layout used to honor maxWidth, so the same setter silently meant
             // 'row height' in a vertical stack and 'box width' anywhere else.
             $ow = $availableW;
-            if ($child->maxWidth > 0) {
+            if ($child->width > 0) {
+                // The width claim pins a stacked box's columns too — the same
+                // door maxWidth already threads here, with the same authority.
+                $ow = \min($ow, $child->width + $child->marginWidth());
+            } elseif ($child->maxWidth > 0) {
                 $ow = \min($ow, $child->maxWidth + $child->marginWidth());
             }
 
@@ -2160,6 +2197,37 @@ final class SugarPanels
     {
         foreach ($children as $c) {
             if ($c->flex > 0) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    /**
+     * Whether any child carries an exact width claim (see Node::withWidth()).
+     * Claims route the layout through distributeFlex() even without flex
+     * children, so a claimant is fixed at Length(claim + margin) instead of
+     * being re-split by the legacy min* weight fallback.
+     *
+     * @param list<Node> $children
+     */
+    private function hasExactWidth(array $children): bool
+    {
+        foreach ($children as $c) {
+            if ($c->width > 0) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    /** Vertical counterpart of hasExactWidth() (see Node::withHeight()). */
+    private function hasExactHeight(array $children): bool
+    {
+        foreach ($children as $c) {
+            if ($c->height > 0) {
                 return true;
             }
         }

@@ -18,6 +18,8 @@
 <tr><td><code>withMaxWidth(int $w): self</code></td><td></td></tr>
 <tr><td><code>withMinHeight(int $h): self</code></td><td></td></tr>
 <tr><td><code>withMaxHeight(int $h): self</code></td><td></td></tr>
+<tr><td><code>withWidth(int $cells): self</code></td><td>Claim an exact width: the painted box — frame and padding included — is exactly $cells columns. The claim overrides this node&#039;s own <code>min*</code>/<code>max*</code> on that axis and wins over withFlex() there: a claimed node is laid out as a fixed child at its claim and the siblings share what is left. Margin rides outside the claim, as with <code>max*</code>, so the footprint totalWidth() reports is width + marginWidth(). Negative values clamp to 0 and 0 releases the claim — a hint is a hint, nothing throws; when the span cannot honor the claim the layout keeps its cells like any fixed child and the viewport clips the painted frame.</td></tr>
+<tr><td><code>withHeight(int $cells): self</code></td><td>Claim an exact height: the vertical counterpart of withWidth() — same authority on its axis, same margin frame, same clamp-not-throw polarity.</td></tr>
 <tr><td><code>withFlex(int $weight): self</code></td><td>Mark this child as flexible: in a horizontal/vertical parent it grows to fill the space left after the fixed (non-flex) siblings take their natural size, sharing that leftover with other flex children in proportion to the weight. A weight of 0 means the child is fixed (non-flex).</td></tr>
 <tr><td><code>withGrow(): self</code></td><td>Shorthand for withFlex(1): this child fills the leftover space.</td></tr>
 <tr><td><code>withPadding(int $cells): self</code></td><td>Inner inset around painted content. Applies to leaf nodes only; a container ignores it — its children fill the box.</td></tr>
@@ -70,7 +72,7 @@
 <tr><td><code>dividerPositions(): array</code></td><td>Screen column (row) of each divider, in order.</td></tr>
 <tr><td><code>isDragging(): bool</code></td><td></td></tr>
 <tr><td><code>update(Msg $msg): array</code></td><td>Drive divider drag from mouse messages.</td></tr>
-<tr><td><code>node(): Node</code></td><td>The layout tree for the current sizes: a frameless, spacing-0 container whose panes are weighted by their sizes, so SugarPanels gives each pane exactly its cells when the tree is rendered at the splitter&#039;s span. A pane&#039;s own flex weight is cleared and its min* along the axis becomes its size, capped by the matching max* so a claim cannot re-inflate past the slot (the splitter owns that axis). Before bounds are known the panes are returned unweighted.</td></tr>
+<tr><td><code>node(): Node</code></td><td>The layout tree for the current sizes: a frameless, spacing-0 container whose panes are weighted by their sizes, so SugarPanels gives each pane exactly its cells when the tree is rendered at the splitter&#039;s span. A pane&#039;s own flex weight is cleared and its min* along the axis becomes its size, capped by the matching max* so a wider slot cannot re-inflate the pane past its partition (the splitter owns that axis). Before bounds are known the panes are returned unweighted.</td></tr>
 </tbody>
 </table>
 <h4 id="api-sugarcraft-panels-sugarpanels"><code>SugarPanels</code> <small>final class</small></h4>
