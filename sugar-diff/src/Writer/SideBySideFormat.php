@@ -126,18 +126,15 @@ final class SideBySideFormat
                 continue;
             }
 
-            $kind = match ($scan->kind) {
-                ScanRowKind::Insert => LineKind::Insert,
-                ScanRowKind::Delete => LineKind::Delete,
-                ScanRowKind::Context => LineKind::Equal,
-                // The isContentRow() boundary above admits exactly these
-                // three; anything else reaching here is a roster drift —
-                // fail loud instead of silently rendering it as context
-                // (sugar-diff-015).
-                default => throw new \LogicException(
-                    'unmapped ScanRowKind reached the side-by-side pairing walk: ' . $scan->kind->name,
-                ),
-            };
+            // The mapping table lives on the scan vocabulary itself
+            // (sugar-diff-034); null is a row the LineKind vocabulary has no
+            // word for. The isContentRow() boundary above admits exactly the
+            // three mapped kinds, so anything reaching this arm is a roster
+            // drift — fail loud instead of silently rendering it as context
+            // (sugar-diff-015).
+            $kind = $scan->kind->toLineKind() ?? throw new \LogicException(
+                'unmapped ScanRowKind reached the side-by-side pairing walk: ' . $scan->kind->name,
+            );
 
             $text = $rawRows[$index];
             $run[] = new Line(

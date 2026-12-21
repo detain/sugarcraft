@@ -534,6 +534,7 @@ foreach (SideBySideFormat::rows($diff) as $row) {
 <thead><tr><th>Method</th><th>Summary</th></tr></thead>
 <tbody>
 <tr><td><code>isContentRow(): bool</code></td><td>Any row a pairing renderer may place in a run (vs decoration/corruption).</td></tr>
+<tr><td><code>toLineKind(): ?LineKind</code></td><td>The LineKind a content row speaks, or null for rows the LineKind vocabulary has no word for (headers, annotations, prose, corruption). This is the one ScanRowKind-&gt;LineKind mapping table: pairing consumers delegate here instead of re-deriving the match per call site (sugar-diff-034). The bridge carries no <code>&#039;-&#039;</code>/<code>&#039;+&#039;</code>/<code>&#039; &#039;</code> literals by design — the marker column stays owned by exactly one method per vocabulary pair, LineKind::marker() for LineKind rows.</td></tr>
 </tbody>
 </table>
 <h4 id="api-sugarcraft-diff-reader-scannedline"><code>ScannedLine</code> <small>final class</small></h4>

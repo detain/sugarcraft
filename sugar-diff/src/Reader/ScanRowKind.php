@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace SugarCraft\Diff\Reader;
 
+use SugarCraft\Diff\LineKind;
+
 /**
  * What kind of row a scanned line of a unified diff is — the discriminator
  * that lets a viewer tell real content from decoration instead of re-sniffing
@@ -38,5 +40,24 @@ enum ScanRowKind
     public function isContentRow(): bool
     {
         return $this === self::Context || $this === self::Insert || $this === self::Delete;
+    }
+
+    /**
+     * The {@see LineKind} a content row speaks, or null for rows the LineKind
+     * vocabulary has no word for (headers, annotations, prose, corruption).
+     * This is the one ScanRowKind->LineKind mapping table: pairing consumers
+     * delegate here instead of re-deriving the match per call site
+     * (sugar-diff-034). The bridge carries no `'-'`/`'+'`/`' '` literals by
+     * design — the marker column stays owned by exactly one method per
+     * vocabulary pair, {@see LineKind::marker()} for LineKind rows.
+     */
+    public function toLineKind(): ?LineKind
+    {
+        return match ($this) {
+            self::Context => LineKind::Equal,
+            self::Insert => LineKind::Insert,
+            self::Delete => LineKind::Delete,
+            default => null,
+        };
     }
 }
