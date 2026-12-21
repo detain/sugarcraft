@@ -6,8 +6,10 @@ namespace SugarCraft\TreeList\Tests;
 
 use PHPUnit\Framework\Attributes\DataProvider;
 use SugarCraft\Core\I18n\T;
+use SugarCraft\Core\KeyType;
+use SugarCraft\Core\Msg\KeyMsg;
 use SugarCraft\Core\Util\Width;
-use SugarCraft\TreeList\{DefaultPrefixer, DefaultSuffixer, FilterState, FuzzyMatch, Lang, Model, PageUnit, Prefixer, ScoringProfile, StringItem, Suffixer};
+use SugarCraft\TreeList\{DefaultPrefixer, DefaultSuffixer, FilterState, FuzzyMatch, KeyMap, Lang, Model, PageUnit, Prefixer, ScoringProfile, StringItem, Suffixer};
 use SugarCraft\TreeList\Tests\Support\RowDeltaAssertions;
 use PHPUnit\Framework\TestCase;
 
@@ -4215,4 +4217,107 @@ final class ModelTest extends TestCase
         return [\md5($capOne), \md5($plumbing)];
     }
 
+    // -- handleKey / withKeyMap (sugar-treelist-013) ---------------------------------
+
+    /** Eight items, cursor parked at index 2, default viewport 80x24. */
+    private function keyMappedModel(): Model
+    {
+        return $this->model
+            ->withKeyMap(KeyMap::new())
+            ->withItemsFromArray(['a', 'b', 'c', 'd', 'e', 'f', 'g', 'h'])
+            ->withCursor(2);
+    }
+
+    #[DataProvider('handleKeyDefaultRoutes')]
+    public function testHandleKeyRoutesEachDefaultBinding(KeyMsg $msg, int $expectedCursor): void
+    {
+        $moved = $this->keyMappedModel()->handleKey($msg);
+
+        $this->assertSame($expectedCursor, $moved->cursorIndex());
+    }
+
+    /** @return iterable<string, array{KeyMsg, int}> */
+    public static function handleKeyDefaultRoutes(): iterable
+    {
+        yield 'up'        => [new KeyMsg(KeyType::Up), 1];
+        yield 'k'         => [new KeyMsg(KeyType::Char, rune: 'k'), 1];
+        yield 'down'      => [new KeyMsg(KeyType::Down), 3];
+        yield 'j'         => [new KeyMsg(KeyType::Char, rune: 'j'), 3];
+        yield 'pageup'    => [new KeyMsg(KeyType::PageUp), 0];
+        yield 'pagedown'  => [new KeyMsg(KeyType::PageDown), 7];
+        yield 'g'         => [new KeyMsg(KeyType::Char, rune: 'g'), 0];
+        yield 'G'         => [new KeyMsg(KeyType::Char, rune: 'G'), 7];
+    }
+
+    public function testHandleKeyOnUnknownKeyReturnsModelUnchanged(): void
+    {
+        $model = $this->keyMappedModel();
+
+        $this->assertSame($model, $model->handleKey(new KeyMsg(KeyType::Char, rune: 'x')));
+    }
+
+    public function testHandleKeyWithoutKeyMapIsInert(): void
+    {
+        // The map is opt-in: an uninstalled map means every key is unknown.
+        $model = $this->model->withItemsFromArray(['a', 'b', 'c']);
+
+        $this->assertNull($model->keyMap());
+        $this->assertSame($model, $model->handleKey(new KeyMsg(KeyType::Char, rune: 'j')));
+    }
+
+    public function testHandleKeyDisabledBindingPassesThrough(): void
+    {
+        $model = $this->keyMappedModel()
+            ->withKeyMap(KeyMap::new()->withoutKeys('cursorDown'));
+
+        $this->assertSame($model, $model->handleKey(new KeyMsg(KeyType::Char, rune: 'j')));
+        $this->assertSame($model, $model->handleKey(new KeyMsg(KeyType::Down)));
+        // The rest of the map still routes.
+        $this->assertSame(1, $model->handleKey(new KeyMsg(KeyType::Char, rune: 'k'))->cursorIndex());
+    }
+
+    public function testHandleKeyCustomRebindWins(): void
+    {
+        $model = $this->keyMappedModel()
+            ->withKeyMap(KeyMap::new()->withKeys('pageUp', 'u'));
+
+        $this->assertSame(0, $model->handleKey(new KeyMsg(KeyType::Char, rune: 'u'))->cursorIndex());
+        // Replacement, not append: the default pageup key no longer fires.
+        $this->assertSame($model, $model->handleKey(new KeyMsg(KeyType::PageUp)));
+    }
+
+    public function testHandleKeyHonoursPageUnitRows(): void
+    {
+        // handleKey rides the existing page doors, so the PageUnit knob
+        // keeps deciding what a page budgets (sugar-treelist-011).
+        $model = $this->keyMappedModel()->withPageUnit(PageUnit::rows);
+
+        $this->assertSame(0, $model->handleKey(new KeyMsg(KeyType::PageUp))->cursorIndex());
+        $this->assertSame(7, $model->handleKey(new KeyMsg(KeyType::PageDown))->cursorIndex());
+    }
+
+    public function testHandleKeyReturnsNewInstanceAndLeavesReceiverAlone(): void
+    {
+        $model = $this->keyMappedModel();
+
+        $moved = $model->handleKey(new KeyMsg(KeyType::Char, rune: 'j'));
+
+        $this->assertNotSame($model, $moved);
+        $this->assertSame(2, $model->cursorIndex());
+        $this->assertSame(3, $moved->cursorIndex());
+    }
+
+    public function testWithKeyMapInstallsReadsBackAndRemoves(): void
+    {
+        $map = KeyMap::new();
+        $model = $this->model->withKeyMap($map);
+
+        $this->assertSame($map, $model->keyMap());
+        // Rebind = install a changed map; the old one stays untouched.
+        $rebound = $model->withKeyMap($map->withoutKeys('cursorUp'));
+        $this->assertSame($map, $model->keyMap());
+        $this->assertSame(['up', 'k'], $map->keys('cursorUp'));
+        $this->assertSame([], $rebound->keyMap()->keys('cursorUp'));
+        $this->assertNull($model->withKeyMap(null)->keyMap());
+    }
 }

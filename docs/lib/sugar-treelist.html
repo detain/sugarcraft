@@ -251,7 +251,7 @@ foreach ($hits as [$item, $score]) {
 }</code></pre>
 
     <h3 id="move-the-cursor-from-host-key-events" style="margin-top: 24px;">Move the cursor from host key events</h3>
-    <p>The library binds no keys. Map your framework's key names onto the cursor methods in the host. Every movement saturates at the list ends, so a page or end jump never wraps and never overflows.</p>
+    <p>The library binds no keys by default. Map your framework's key names onto the cursor methods in the host, or install the optional <code>KeyMap</code> VO and let <code>handleKey()</code> do the mapping (sugar-treelist-013). Every movement saturates at the list ends, so a page or end jump never wraps and never overflows.</p>
     <pre class="code"><code class="language-php">use SugarCraft\TreeList\Model;
 
 function onKey(Model $list, string $key): Model
@@ -382,6 +382,20 @@ if (!$model->isEmpty()) {
 <tr><td><code>matchGenerator(string $query, array $items, int $minScore = 1, ?int $limit = null): \Generator</code></td><td>Streaming form of self::match() — yields the same ranked pairs.</td></tr>
 </tbody>
 </table>
+<h4 id="api-sugarcraft-treelist-keymap"><code>KeyMap</code> <small>final class</small></h4>
+<p>Optional cursor key map — the value object behind Model::handleKey().</p>
+<table class="api-table">
+<thead><tr><th>Method</th><th>Summary</th></tr></thead>
+<tbody>
+<tr><td><code>static new(): self</code></td><td>The upstream-shaped default map: j/k/arrows move, pgup/pgdn page, g/G jump to the ends. All six actions enabled.</td></tr>
+<tr><td><code>keys(string $action): array</code></td><td>The canonical keys $action answers to, empty when it is disabled.</td></tr>
+<tr><td><code>isEnabled(string $action): bool</code></td><td>True while $action answers to at least one key.</td></tr>
+<tr><td><code>withKeys(string $action, string ...$keys): self</code></td><td>Rebind $action to exactly these keys — replacement, not append: an override means &quot;this action answers to exactly these keys now&quot;, the same shape sugar-core&#039;s <code>KeyBindings::withOverride()</code> documents. Passing no keys disables the action, exactly as self::withoutKeys().</td></tr>
+<tr><td><code>withoutKeys(string $action): self</code></td><td>Disable $action: its binding list goes empty, so no key message can ever fire it and Model::handleKey() passes the model through untouched for those keys.</td></tr>
+<tr><td><code>matches(string $action, KeyMsg $msg): bool</code></td><td>True when $msg fires $action: the message has the shape of a press (never a Kitty auto-release or auto-repeat), carries no blocking modifier, and its token is one of the action&#039;s bindings. A disabled action never fires.</td></tr>
+<tr><td><code>actionFor(KeyMsg $msg): ?string</code></td><td>The first action, in self::ACTIONS order, that $msg fires — or null when nothing matches (an unknown key, a disabled action, a blocked modifier, a release/repeat event).</td></tr>
+</tbody>
+</table>
 <h4 id="api-sugarcraft-treelist-lang"><code>Lang</code> <small>final class</small></h4>
 <p>Per-library translation facade for sugar-treelist.</p>
 <h4 id="api-sugarcraft-treelist-model"><code>Model</code> <small>final class</small></h4>
@@ -414,6 +428,7 @@ if (!$model->isEmpty()) {
 <tr><td><code>filterState(): ?FilterState</code></td><td></td></tr>
 <tr><td><code>filterQuery(): ?string</code></td><td>The query installed by self::withFuzzyFilter(), or null when nothing is filtering or the active filter was hand-wired through self::withFilterFn() (a predicate has no query to name). Keeps the empty frame&#039;s no-matches echo honest (sugar-treelist-018).</td></tr>
 <tr><td><code>logger(): ?LoggerInterface</code></td><td></td></tr>
+<tr><td><code>keyMap(): ?KeyMap</code></td><td></td></tr>
 <tr><td><code>withLessFunc(?\Closure $fn): self</code></td><td>Install the comparison used by withSorted().</td></tr>
 <tr><td><code>setLessFunc(?\Closure $fn): self</code></td><td></td></tr>
 <tr><td><code>withEqualsFunc(?\Closure $fn): self</code></td><td>Install the comparison used by find().</td></tr>
@@ -469,6 +484,8 @@ if (!$model->isEmpty()) {
 <tr><td><code>cursorToStart(): self</code></td><td></td></tr>
 <tr><td><code>withCursorToEnd(): self</code></td><td>Move cursor to the last item.</td></tr>
 <tr><td><code>cursorToEnd(): self</code></td><td></td></tr>
+<tr><td><code>withKeyMap(?KeyMap $keyMap): self</code></td><td>Install (or rebind, or remove) the cursor key map that self::handleKey() reads (sugar-treelist-013).</td></tr>
+<tr><td><code>handleKey(KeyMsg $msg): self</code></td><td>Translate one key press through the installed KeyMap into a cursor move — the boilerplate killer behind sugar-treelist-013.</td></tr>
 <tr><td><code>itemAt(int $index): \Stringable</code></td><td>Return the item value at the given index.</td></tr>
 <tr><td><code>tryItemAt(int $index): ?\Stringable</code></td><td>Return the item value at the given index, or null if out of range.</td></tr>
 <tr><td><code>isEmpty(): bool</code></td><td></td></tr>
@@ -543,7 +560,7 @@ if (!$model->isEmpty()) {
 </table>
 
     <h3 id="keys-and-input" style="margin-top: 40px;">Keys and input</h3>
-    <p>The library binds no keys, by design. Up, Down, PageUp, PageDown, Home and End map to the cursor methods in your host, as the Tasks section shows. Filter text comes from a text box you own, which passes its contents to <code>withFuzzyFilter()</code> or <code>withFilterFn()</code>. A <code>v</code>-style chord from <code>bubbles/list</code> is left outside the port.</p>
+    <p>The library binds no keys by default, by design. Up, Down, PageUp, PageDown, Home and End map to the cursor methods in your host, as the Tasks section shows. Since sugar-treelist-013 (2026-12-21) the cursor half of that mapping can ride the optional <code>KeyMap</code> VO (defaults <code>up</code>/<code>k</code>, <code>down</code>/<code>j</code>, <code>pgup</code>, <code>pgdn</code>, <code>g</code>, <code>G</code>; rebind and disable at its <code>with*()</code> doors) installed with <code>withKeyMap()</code> and translated by <code>handleKey()</code> — the full <code>Update</code> loop still stays host-side. Filter text comes from a text box you own, which passes its contents to <code>withFuzzyFilter()</code> or <code>withFilterFn()</code>. A <code>v</code>-style chord from <code>bubbles/list</code> is left outside the port.</p>
 
     <h3 id="theming-and-styling" style="margin-top: 40px;">Theming and styling</h3>
     <p>Styles come from the caller. <code>withLineStyle()</code> and <code>withCurrentStyle()</code> take SGR parameters such as <code>1;3</code>, not full escape sequences. Each value passes through a sanitize-then-reject gate: a stray leading escape is trimmed, and anything that is not a parameter list is refused. The glyph knobs on <code>DefaultPrefixer</code> and <code>DefaultSuffixer</code> refuse control bytes when they are set.</p>

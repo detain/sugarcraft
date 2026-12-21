@@ -28,6 +28,7 @@ sugar-treelist — a PHP port of the `charmbracelet/bubbles/list` rendering surf
 - **Fuzzy matching** — `FuzzyMatch` scores candidates by delegating to sugar-fuzzy's `SmithWatermanMatcher` (SSOT — see [Deprecation & delegation](#deprecation--delegation))
 - **Filter state machine** — `withFilterFn()` / `withoutFilter()` with `FilterState` enum tracking (unfiltered / filtering; `filterState()` returns `null` on a never-filtered model — `withoutFilter()` on an already-unfiltered one is a zero-clone no-op that establishes no state, sugar-treelist-036); a filter is a live view, mutations project through it. `withFuzzyFilter()` / `withoutFuzzyFilter()` are the fuzzy search door over the same machinery
 - **Delta rendering** — `view()` emits a full frame first, then repaints only the rows that changed; `resetPreviousFrame()` forces a repaint and `renderFrame()` skips the bookkeeping entirely (see [Delta rendering](#delta-rendering))
+- **Optional cursor key map** — the `KeyMap` VO (defaults `up`/`k`, `down`/`j`, `pgup`, `pgdn`, `g`, `G`) plus `Model::handleKey(KeyMsg)` replace the switch every TEA host hand-rolls; rebind/disable at the VO doors, adoption optional, the loop stays host-side (see [Key map](#key-map), sugar-treelist-013)
 
 ## What this lib does NOT port
 
@@ -58,14 +59,20 @@ UI machinery this renderer deliberately leaves to the host:
   a fluent clone-returning leg).
 
 The gaps are correct-by-thesis: `bubbles/list` is a full `tea.Model` with
-input handling baked in, while sugar-treelist is the rendering half — key
-binding stays outside by design (see
+input handling baked in, while sugar-treelist is the rendering half — the
+loop stays outside by design. Dated flip (sugar-treelist-013, 2026-12-21):
+the cursor key-map **VO** is now ported — `KeyMap` + `Model::handleKey()`
+(see [Key map](#key-map)) — while the full `Update` loop is still
+host-side: the map translates keys the host hands it and never owns the
+queue. The rest of this list stays as written (see
 [Cursor & navigation API](#cursor--navigation-api)).
 
 ## Where it fits / what to use instead
 
 sugar-treelist is a **stand-alone renderer**: it owns no event loop, binds no
-keys, and carries **zero in-repo dependents** — measured across this monorepo,
+keys by default (an optional [`KeyMap`](#key-map) can carry the cursor
+chords, but the host still decodes and hands over each key), and carries
+**zero in-repo dependents** — measured across this monorepo,
 nothing outside `sugar-treelist/` requires it or imports its namespace (the
 root manifest's entry is monorepo wiring, not a consumer). Its one sibling edge
 points the other way: the fuzzy leg delegates to sugar-fuzzy, reciprocally
@@ -122,6 +129,46 @@ $model = Model::tree()
 echo $model->view();
 // Renders the list with a ╭ ├ ╰ box-drawing gutter, 1-based line numbers, and > cursor marker
 ```
+
+Navigating that list from the host's key loop is where the boilerplate
+lives. The counter-example — the switch every TEA host re-implements:
+
+```php
+use SugarCraft\Core\Msg\KeyMsg;
+use SugarCraft\TreeList\Model;
+
+function update(Model $list, KeyMsg $msg): Model
+{
+    return match ($msg->string()) {
+        'up', 'k'   => $list->withCursorUp(),
+        'down', 'j' => $list->withCursorDown(),
+        'pageup'    => $list->withCursorPageUp(),
+        'pagedown'  => $list->withCursorPageDown(),
+        'g'         => $list->withCursorToStart(),
+        'G'         => $list->withCursorToEnd(),
+        default     => $list,
+    };
+}
+```
+
+The optional `KeyMap` VO carries that table as data, so the switch
+collapses to one door (sugar-treelist-013):
+
+```php
+use SugarCraft\TreeList\{KeyMap, Model};
+
+$list = $list->withKeyMap(KeyMap::new()); // up/k, down/j, pgup, pgdn, g/G
+
+function update(Model $list, KeyMsg $msg): Model
+{
+    return $list->handleKey($msg); // routes the cursor keys; any other key returns $list unchanged
+}
+```
+
+Nothing loop-like enters the lib either way: `handleKey()` translates the
+`KeyMsg` the host already decoded, calls the same `withCursor*()` doors,
+and returns a Model — no Msg dispatch, no `Cmd` (see
+[Key map](#key-map) for rebinding, disabling and the matching rule).
 
 ### Naming: `with*` everywhere
 
@@ -780,9 +827,10 @@ English in every locale — prefer the `try*` doors on any localized surface).
 ## Cursor & navigation API
 
 Beyond the fluent setters shown above, the navigation surface is (the lib
-binds **no keys** — it is a renderer: the host maps Up/Down/PageUp/PageDown/
-Home/End, and `v`/`v`-style letter chords are `bubbles/list` baggage this
-port leaves outside):
+binds **no keys by default** — it is a renderer: the host maps Up/Down/
+PageUp/PageDown/Home/End or installs the optional [`KeyMap`](#key-map) and
+lets `handleKey()` do the mapping, and `v`/`v`-style letter chords are
+`bubbles/list` baggage this port leaves outside):
 
 - `withCursor(int $index)` — clamped to `0..count-1` (an out-of-range value lands on the nearest end; the setter always returns a fresh clone).
 - `withCursorUp(int $n = 1)`/`withCursorDown(int $n = 1)` and the page helpers `withCursorPageUp(int $pages = 1)`/`withCursorPageDown(int $pages = 1)` — movement **saturates** at the list ends (`withCursorDown(PHP_INT_MAX)` lands on the last item, never wraps or overflows). By default a page spans `height` **items**, not displayed lines — a list of multi-line items pages visually faster. `withCursorToStart()`/`withCursorToEnd()` jump to the ends.
@@ -793,6 +841,54 @@ port leaves outside):
 - `view()` — full frame or row delta as described above. Together with `resetPreviousFrame()` it is one of only two members that mutate in place: `view()` updates the render memo, `resetPreviousFrame()` (void) drops it, which is why the immutability contract is scoped to item/configuration data. Unlike `lines()`, `view()` raises no refusal of its own — an empty list and a zero viewport each resolve to their own localized prose frame before `lines()` is reached — but it is not throw-free: an `\Error` (so a `\TypeError` too) escaping the frame build is a programmer error, logged as a last resort and **re-thrown** with its trace intact. Any other `Throwable` drops the memo and degrades to a prose frame, and what that frame says turns on one shipped discriminator, the private `Model::PROSE_REFUSAL_CODE` exception code: a refusal this library tagged with it (`list.no_content_width` is the only one today) is this lib's own frame copy and is painted verbatim, while anything else — a host callable's developer-facing text above all — is replaced by the neutral `list.render_failed` sentence and its real message goes to the logger, never to the screen. Either way the prose runs `Model::sweepForFrame` (the marked-frames sanitize plus the CR→LF fold), so a failure surfaces as readable text, never as a live escape channel; line breaks the message itself carries stay breaks. Install a `LoggerInterface` with `withLogger()` to receive a degraded failure at `warning` level; the deprecated `view(?LoggerInterface)` parameter still works and still overrides the carried logger at the call (sugar-treelist-043 — the parameter goes away in 2.0.0, `view()` does not). `lines()` keeps the opposite polarity and throws.
 - `renderFrame()` — the PURE full-frame door: `view()` minus the delta memo (sugar-treelist-012). Every call returns the bytes a cold `view()` paints (the newline-joined rows for a list, the absolute CUP+EL stream for a prose frame, the swept message alone where there is no row to address), and none of `previousRows`/`prevWidth`/`prevHeight` is read or written — so the answer never depends on what was rendered before it, and the call never primes the delta path for the `view()` that follows. Same sink law as `view()`: an `\Error` escaping the frame build is logged and re-thrown with its trace, any other `Throwable` degrades to a prose frame. It takes no logger parameter, so the failure reports through the one `withLogger()` carried.
 
+## Key map
+
+`sugar-treelist` binds no keys by itself — but it now ships the table a
+host would otherwise hand-roll (sugar-treelist-013). `KeyMap` is an
+immutable value object over the six cursor actions, and
+`Model::handleKey(KeyMsg)` reads the installed map and routes hits through
+the same `withCursor*()` doors shown above.
+
+| Action | Default keys | Door `handleKey()` calls |
+| --- | --- | --- |
+| `cursorUp` | `up`, `k` | `withCursorUp()` |
+| `cursorDown` | `down`, `j` | `withCursorDown()` |
+| `pageUp` | `pgup` (stored canonical `pageup`) | `withCursorPageUp()` |
+| `pageDown` | `pgdn` (stored canonical `pagedown`) | `withCursorPageDown()` |
+| `first` | `g` | `withCursorToStart()` |
+| `last` | `G` | `withCursorToEnd()` |
+
+- **Optional by construction.** A model carries no map until
+  `withKeyMap(KeyMap::new())` installs one; `keyMap()` reads the slot back
+  and `handleKey()` on an unmapped model is the identity. Adoption needs
+  no consumer changes and forces none — the finding's constraint.
+- **Rebind and disable at the VO doors.** `withKeys($action, ...$keys)`
+  replaces one action's bindings (pass none to disable it);
+  `withoutKeys($action)` disables; re-install the changed map with
+  `withKeyMap()` (every `with*()` returns a new instance — the receiver is
+  never touched). Unknown actions and inexpressible keys throw
+  `InvalidArgumentException` at the door; the page doors keep honouring
+  `withPageUnit()`, so a `pageUp` hit pages in whichever unit the model
+  runs.
+- **Matching is bare keys, case-aware.** A printable rune keeps its case
+  (`g` → first, `G` → last); named keys match their `KeyType` value; the
+  `esc`/`pgup`/`pgdn` shorthands resolve to canonical tokens at the door,
+  and a lone space folds to `space`. `ctrl`/`alt` block every binding and
+  `shift` blocks named keys — over a printable rune the case already
+  carries the shift. Kitty auto-releases and auto-repeats never fire, so
+  one held key cannot run the cursor away.
+- **Disabled bindings pass through.** `KeyMap::new()->withoutKeys('cursorDown')`
+  makes `j`/`down` unknown keys: `handleKey()` returns the model unchanged
+  and the host stays free to bind them to something else.
+- **Modifier chords are host-side.** The cursor map binds bare keys only;
+  `withKeys('pageDown', 'ctrl+d')` throws. Map chords in the host's own
+  switch (or a sugar-core `KeyBindings` registry) and call the cursor
+  doors directly.
+- **The loop stays host-side.** The map is data plus a pure matcher — no
+  message dispatch, no `Cmd`, no queue. The filter/accept/quit half of
+  upstream `list.KeyMap` (and the full `Update` loop) belongs to the host,
+  exactly as [What this lib does NOT port](#what-this-lib-does-not-port)
+  still says for everything beyond the cursor chords.
 ## Localisation
 
 Seven strings are live `Lang::t()` lookups across the 17 shipped

@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace SugarCraft\TreeList;
 
 use Psr\Log\LoggerInterface;
+use SugarCraft\Core\Msg\KeyMsg;
 use SugarCraft\Core\Util\Ansi;
 use SugarCraft\Core\Util\Sanitize;
 use SugarCraft\Core\Util\Width;
@@ -212,6 +213,15 @@ final class Model
      * null IS the meaning here, so no paired $XSet sentinel rides it.
      */
     private ?LoggerInterface $logger = null;
+
+    /**
+     * The optional cursor key map behind {@see self::handleKey()}
+     * (sugar-treelist-013). Installed via {@see self::withKeyMap()}; null
+     * means "no map: handleKey() translates nothing". The map is opt-in and
+     * null is itself the meaning, so no paired $XSet sentinel rides it — the
+     * same law as $logger above.
+     */
+    private ?KeyMap $keyMap = null;
 
     // -------------------------------------------------------------------------
     // Internal state
@@ -446,6 +456,8 @@ final class Model
     public function filterQuery(): ?string { return $this->filterQuery; }
 
     public function logger(): ?LoggerInterface { return $this->logger; }
+
+    public function keyMap(): ?KeyMap { return $this->keyMap; }
 
     /**
      * Install the comparison used by {@see withSorted()}.
@@ -1528,6 +1540,52 @@ final class Model
      *             REMOVED-IN: 2.0.0
      */
     public function cursorToEnd(): self { return $this->withCursorToEnd(); }
+
+    /**
+     * Install (or rebind, or remove) the cursor key map that
+     * {@see self::handleKey()} reads (sugar-treelist-013).
+     *
+     * The optional half of the finding: a TEA host used to hand-roll the
+     * KeyMsg -> withCursorUp()/withCursorDown()/... switch; a {@see KeyMap}
+     * carries that table as data instead. Adoption is opt-in — a model with
+     * no map installed keeps handleKey() inert, and nothing about rendering
+     * changes. Rebinding and disabling go through the VO's own doors
+     * (`$map->withKeys('pageUp', 'u')`, `$map->withoutKeys('last')`)
+     * re-installed here; null removes the map (null is the meaning — see the
+     * field note on $keyMap).
+     */
+    public function withKeyMap(?KeyMap $keyMap): self
+    {
+        return $this->mutate(fn($m) => $m->keyMap = $keyMap);
+    }
+
+    /**
+     * Translate one key press through the installed {@see KeyMap} into a
+     * cursor move — the boilerplate killer behind sugar-treelist-013.
+     *
+     * The cursor-moving actions route through the existing doors:
+     * `cursorUp`/`cursorDown` to withCursorUp()/withCursorDown(),
+     * `pageUp`/`pageDown` to withCursorPageUp()/withCursorPageDown() (so the
+     * PageUnit knob keeps deciding what a page budgets), and `first`/`last`
+     * to withCursorToStart()/withCursorToEnd(). Anything the map does not
+     * fire — an unknown key, a disabled action, a blocked modifier, a Kitty
+     * release/repeat, or no map at all — returns the model unchanged, the
+     * same instance when nothing moved: this is a lookup, not a queue. The
+     * lib stays loop-free — handleKey() consumes the KeyMsg the host already
+     * decoded, returns a Model, dispatches no Msg and carries no Cmd.
+     */
+    public function handleKey(KeyMsg $msg): self
+    {
+        return match ($this->keyMap?->actionFor($msg)) {
+            'cursorUp'   => $this->withCursorUp(),
+            'cursorDown' => $this->withCursorDown(),
+            'pageUp'     => $this->withCursorPageUp(),
+            'pageDown'   => $this->withCursorPageDown(),
+            'first'      => $this->withCursorToStart(),
+            'last'       => $this->withCursorToEnd(),
+            default      => $this,
+        };
+    }
 
     /**
      * Return the item value at the given index.

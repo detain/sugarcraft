@@ -56,7 +56,7 @@ foreach ($hits as [$item, $score]) {
 }</code></pre>
 
     <h3 style="margin-top: 24px;">Move the cursor from host key events</h3>
-    <p>The library binds no keys. Map your framework's key names onto the cursor methods in the host. Every movement saturates at the list ends, so a page or end jump never wraps and never overflows.</p>
+    <p>The library binds no keys by default. Map your framework's key names onto the cursor methods in the host, or install the optional <code>KeyMap</code> VO and let <code>handleKey()</code> do the mapping (sugar-treelist-013). Every movement saturates at the list ends, so a page or end jump never wraps and never overflows.</p>
     <pre class="code"><code class="language-php">use SugarCraft\TreeList\Model;
 
 function onKey(Model $list, string $key): Model
@@ -150,7 +150,7 @@ if (!$model->isEmpty()) {
 </table>
 
     <h3 style="margin-top: 40px;">Keys and input</h3>
-    <p>The library binds no keys, by design. Up, Down, PageUp, PageDown, Home and End map to the cursor methods in your host, as the Tasks section shows. Filter text comes from a text box you own, which passes its contents to <code>withFuzzyFilter()</code> or <code>withFilterFn()</code>. A <code>v</code>-style chord from <code>bubbles/list</code> is left outside the port.</p>
+    <p>The library binds no keys by default, by design. Up, Down, PageUp, PageDown, Home and End map to the cursor methods in your host, as the Tasks section shows. Since sugar-treelist-013 (2026-12-21) the cursor half of that mapping can ride the optional <code>KeyMap</code> VO (defaults <code>up</code>/<code>k</code>, <code>down</code>/<code>j</code>, <code>pgup</code>, <code>pgdn</code>, <code>g</code>, <code>G</code>; rebind and disable at its <code>with*()</code> doors) installed with <code>withKeyMap()</code> and translated by <code>handleKey()</code> — the full <code>Update</code> loop still stays host-side. Filter text comes from a text box you own, which passes its contents to <code>withFuzzyFilter()</code> or <code>withFilterFn()</code>. A <code>v</code>-style chord from <code>bubbles/list</code> is left outside the port.</p>
 
     <h3 style="margin-top: 40px;">Theming and styling</h3>
     <p>Styles come from the caller. <code>withLineStyle()</code> and <code>withCurrentStyle()</code> take SGR parameters such as <code>1;3</code>, not full escape sequences. Each value passes through a sanitize-then-reject gate: a stray leading escape is trimmed, and anything that is not a parameter list is refused. The glyph knobs on <code>DefaultPrefixer</code> and <code>DefaultSuffixer</code> refuse control bytes when they are set.</p>
