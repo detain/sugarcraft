@@ -930,7 +930,11 @@ final class LogReaderTest extends TestCase
     /**
      * The hostile file the finding describes: one oversized line with no
      * newline after it, pointed at by a TUI that tails it. Bounded here
-     * means the record is the cap long and the read never held the line.
+     * means the record is the cap long and the read never peaked above the
+     * cap. The probe is the peak usage since the last reset, not what the
+     * call leaves held: the multi-chunk carry a neutered clip would build
+     * is freed again before tail() returns, so only the peak sees it
+     * [sugar-log-033].
      */
     public function testOneOversizedUnterminatedLineYieldsABoundedStringNotAMemoryGrab(): void
     {
@@ -938,18 +942,20 @@ final class LogReaderTest extends TestCase
         $reader = LogReader::new($path)->withMaxLineBytes(4_096);
 
         \gc_collect_cycles();
-        $before = \memory_get_usage();
+        $baseline = \memory_get_usage(true);
+        \memory_reset_peak_usage();
         $records = $reader->tail(1);
-        $held = \memory_get_usage() - $before;
+        $peak = \memory_get_peak_usage(true) - $baseline;
         $this->assertSame(\str_repeat('X', 4_096), $records[0]->line);
-        $this->assertLessThan(1_000_000, $held, "a capped read held {$held} bytes for a 4 MB line");
+        $this->assertLessThan(1_000_000, $peak, "a capped read peaked {$peak} bytes over baseline for a 4 MB line");
 
         unset($records);
         \gc_collect_cycles();
-        $before = \memory_get_usage();
+        $baseline = \memory_get_usage(true);
+        \memory_reset_peak_usage();
         $whole = LogReader::new($path)->tail(1);
-        $uncapped = \memory_get_usage() - $before;
+        $uncappedPeak = \memory_get_peak_usage(true) - $baseline;
         $this->assertSame(4 * 1024 * 1024, \strlen($whole[0]->line), 'the default is the grab the cap closes');
-        $this->assertGreaterThan($held, $uncapped);
+        $this->assertGreaterThan($peak, $uncappedPeak, "the uncapped read peaked at {$uncappedPeak} bytes, no grab over the capped {$peak}");
     }
 }

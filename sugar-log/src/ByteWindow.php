@@ -13,10 +13,13 @@ namespace SugarCraft\Log;
  * This reads only a window at the end of the file: the last
  * {@see $firstBytes} bytes first, and, while the window does not meet its
  * {@see $boundary}, a window {@see $growth} times as long, until it does or
- * reaches the file start. The growth has no cap, so the read is not
- * bounded: a single line longer than the window is read in full, because
- * no shorter window begins on a whole line, and a file with no newline
- * near its end is read whole. The lines
+ * reaches the file start. A line is read whole by default, so with no cap
+ * nothing bounds the read: the growth has none, a single line longer than
+ * the window is read in full because no shorter window begins on a whole
+ * line, and a file with no newline near its end is read whole.
+ * {@see LogReader::withMaxLineBytes()} closes that [sugar-log-033]: a
+ * capped reader stops the window one first window plus the cap from the
+ * end. The lines
  * answered are the last $n complete lines inside the window, however many
  * fewer than $n that is.
  *

@@ -18,7 +18,9 @@ namespace SugarCraft\Log;
  * answers for an in-flight write. The byte-window mode,
  * `LogReader::tailWindow($n, ByteWindow::new())`, is the read that drops
  * the torn line and reads a growing window at the end of the file the way
- * that reader does (unbounded for a line longer than the window); with Raw it
+ * that reader does (with no cap, unbounded for a line longer than the
+ * window; {@see LogReader::withMaxLineBytes()} closes that
+ * [sugar-log-033]); with Raw it
  * takes the same lines that reader takes from one file.
  *
  * Original SugarCraft read side: charmbracelet/log has no reader.
