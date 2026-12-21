@@ -95,8 +95,14 @@ final class DiskCache
      *     instead of the first pixel that warmed the entry; sixel blobs
      *     cached under v7 can encode all three defects, so every prior entry
      *     is retired rather than selectively re-keyed.
+     * v9: key() length-frames every hashed field (finding 005) — the bare
+     *     pipe join let a url containing '|' splice into a neighbouring
+     *     tuple's shape, so wrong-geometry bytes could cross-serve; framing
+     *     moves the digest of EVERY tuple, so all v8-era entries retire
+     *     with it (intended invalidation — a re-framed store cannot mix
+     *     framed and unframed keys).
      */
-    private const FORMAT_VERSION = 8;
+    private const FORMAT_VERSION = 9;
 
     /**
      * @param string $dir         Directory that holds the cache entries
@@ -105,9 +111,11 @@ final class DiskCache
      *                            evicted after each write once exceeded.
      * @param int    $maxBytes    Byte budget for the stored entries; the
      *                            sweep (see EVICT_DEBOUNCE_FACTOR) trims the
-     *                            oldest back under it, and get() refuses to
-     *                            read any single entry above it (finding 013).
-     *                            Defaults to the lib's MAX_BYTES law.
+     *                            oldest back under it, get() refuses to
+     *                            read any single entry above it (finding
+     *                            013), and put() refuses to store one
+     *                            (finding 007). Defaults to the lib's
+     *                            MAX_BYTES law.
      * @throws \InvalidArgumentException  if $maxEntries is below 1 or
      *                            $maxBytes is below 1
      */
@@ -156,10 +164,24 @@ final class DiskCache
      * {@see FORMAT_VERSION} — everything that changes the encoded bytes — into a
      * stable hash. Bumping the format version retires every prior entry so a
      * renderer fix can never serve stale, wrongly-encoded bytes.
+     *
+     * Every field is length-prefixed (finding 005): the protocol leg is
+     * multi-part BY DESIGN (Mosaic splices scale, config fingerprint and
+     * opt-mask into it with '|') and unix filenames may contain '|', so a
+     * bare pipe join lets one tuple splice into another's shape — url
+     * '/x|80|24' at 1x2/kitty hashed identically to url '/x' at
+     * 80x24/protocol '1|2|kitty', and the cache cross-served
+     * wrong-geometry bytes. A '<len>:' prefix makes each segment
+     * self-delimiting: no field content can shift a boundary.
      */
     public static function key(string $url, int $width, int $height, string $protocol): string
     {
-        return sha1($url . '|' . $width . '|' . $height . '|' . $protocol . '|v' . self::FORMAT_VERSION);
+        $framed = '';
+        foreach ([$url, (string) $width, (string) $height, $protocol, 'v' . self::FORMAT_VERSION] as $field) {
+            $framed .= strlen($field) . ':' . $field;
+        }
+
+        return sha1($framed);
     }
 
     /** Whether an entry exists for the key (does not affect LRU order). */
@@ -176,7 +198,10 @@ final class DiskCache
      * the store must not slurp them either — and the directory as a whole is
      * swept back under budget by put(). Such an entry is never touched, so
      * it carries the oldest mtime in the house and ages out of LRU first:
-     * the miss is self-healing, not a permanent orphan.
+     * the miss is self-healing, not a permanent orphan. The read itself is
+     * capped at maxBytes+1 (finding 073): the stat is a snapshot, and an
+     * entry that grows between the stat and the read is refused on the
+     * capped length, never slurped past the ceiling.
      *
      * A hit touches the entry so it counts as recently used for eviction —
      * coarsely: an entry written or touched within the last minute is NOT
@@ -198,8 +223,17 @@ final class DiskCache
             return null; // over the single-entry ceiling — treat as a miss
         }
 
-        $bytes = @file_get_contents($path);
-        if ($bytes === false) {
+        $fh = @fopen($path, 'rb');
+        if ($fh === false) {
+            return null;
+        }
+
+        // Capped read (finding 073): maxBytes+1 is the most this door can
+        // return, and the extra byte is only the witness that says "the
+        // entry grew past the ceiling under us" — refuse it as a miss.
+        $bytes = @stream_get_contents($fh, $this->maxBytes + 1);
+        @fclose($fh);
+        if ($bytes === false || strlen($bytes) > $this->maxBytes) {
             return null;
         }
 
@@ -213,6 +247,16 @@ final class DiskCache
     /**
      * Store a value for the key, then evict the oldest entries if over cap.
      *
+     * A value larger than $maxBytes is refused as a clean no-op (finding
+     * 007): get() can never serve it, so temp-writing, fsyncing and
+     * renaming it would only churn the disk and leave an unservable entry
+     * applying byte pressure until the sweep evicts OTHER entries in its
+     * place. The refusal lands before ensureDir(), so it leaves no trace
+     * at all and the caller's read stays a miss — the store self-heals.
+     * (The no-op arm, not throw: Mosaic::poster() caches best-effort, and
+     * a routine oversized encode must degrade to uncached rendering, not
+     * break the render path.)
+     *
      * The write is atomic AND durable: bytes land in an exclusive-create
      * temp file (0600, fsynced) that is renamed into place, so readers never
      * observe a partial entry and a power loss never reveals a renamed hole.
@@ -221,6 +265,10 @@ final class DiskCache
      */
     public function put(string $key, string $value): void
     {
+        if (strlen($value) > $this->maxBytes) {
+            return; // over the single-entry ceiling — refuse, do not churn
+        }
+
         $this->ensureDir();
 
         $path = $this->path($key);
@@ -374,11 +422,14 @@ final class DiskCache
     /**
      * Remove temp files orphaned by a process that died between the
      * exclusive create and rename(). A live write occupies its temp file for microseconds, so any
-     * `mc-*` older than the grace window is certainly abandoned.
+     * `mc-*` older than the grace window is certainly abandoned. The cutoff
+     * rides the {@see now()} seam (finding 083) like every other freshness
+     * judgement in this class, so a pinned test clock ages entries — and
+     * their orphaned temps — by virtual seconds deterministically.
      */
     private function sweepStaleTemp(): void
     {
-        $cutoff = time() - self::TEMP_GRACE_SECONDS;
+        $cutoff = self::now() - self::TEMP_GRACE_SECONDS;
         foreach ($this->tempFiles() as $tmp) {
             if ($this->mtime($tmp) < $cutoff) {
                 @unlink($tmp);

@@ -598,4 +598,191 @@ final class DiskCacheTest extends TestCase
         $this->assertStringContainsString('fsync(', $body, 'the rename must not outpace the data');
         $this->assertStringContainsString('chmod($tmp, 0o600)', $body, 'entry mode lands before bytes');
     }
+
+    // --- si-S04 (findings 005+007+073+083): key length framing, put
+    // single-entry ceiling, capped read, clock-seamed sweep ---
+
+    public function testKeyFieldsAreLengthFramedAgainstPipeSplice(): void
+    {
+        // Finding 005: unframed pipe-joining let a url containing '|' splice
+        // into another tuple's shape — ('/x|80|24',1,2,'kitty') hashed EQUAL
+        // to ('/x',80,24,'1|2|kitty') on the pre-framing tree (mutation arm:
+        // drop the framing and the first assert reddens). The seat's
+        // as-written pair is pinned too, and framing must not cost
+        // determinism.
+        $this->assertNotSame(
+            DiskCache::key('/x|80|24', 1, 2, 'kitty'),
+            DiskCache::key('/x', 80, 24, '1|2|kitty'),
+            'a pipe inside the url must not splice into the width/height legs',
+        );
+        $this->assertNotSame(
+            DiskCache::key('/x|80|24', 1, 2, 'kitty'),
+            DiskCache::key('/x', 80, 24, 'kitty|1|2|kitty'),
+        );
+        $this->assertSame(
+            DiskCache::key('/x|80|24', 1, 2, 'kitty'),
+            DiskCache::key('/x|80|24', 1, 2, 'kitty'),
+            'framing is deterministic',
+        );
+    }
+
+    public function testPutRefusesOversizedValueAsCleanNoOp(): void
+    {
+        // Finding 007: a value get() could never serve must not be
+        // temp-written, fsynced and renamed. Boundary both sides: exactly
+        // maxBytes stores, maxBytes+1 is refused outright.
+        $cache = new DiskCache($this->dir, 512, 32);
+        $cache->put('edge', str_repeat('y', 32));
+
+        $cache->put('big', str_repeat('x', 33));
+
+        $this->assertSame(str_repeat('y', 32), $cache->get('edge'), 'at the ceiling put still stores');
+        $this->assertFalse($cache->has('big'), 'the oversized write is a no-op');
+        $this->assertNull($cache->get('big'), 'and the read stays a miss');
+        $this->assertSame(1, $cache->count(), 'nothing landed — no entry, no sweep churn');
+        $this->assertSame([], glob($this->dir . '/mc-*') ?: [], 'no temp litter beside the target');
+    }
+
+    public function testPutRefusalLeavesNoTraceInAnUncreatedDirectory(): void
+    {
+        // The refusal precedes ensureDir(): an oversized write into a cache
+        // whose directory does not exist yet must not mint one.
+        $cache = new DiskCache($this->dir, 512, 32);
+
+        $cache->put('big', str_repeat('x', 64));
+
+        $this->assertDirectoryDoesNotExist($this->dir);
+    }
+
+    public function testGetOrComputeServesOversizedValueUncachedWithoutStoreChurn(): void
+    {
+        // The no-op arm's contract: the caller still gets its bytes — the
+        // cache degrades to uncached service, it does not swallow or reject
+        // the render (Mosaic::poster() caches best-effort on this path).
+        $cache = new DiskCache($this->dir, 512, 32);
+
+        $value = $cache->getOrCompute('big', static fn (): string => str_repeat('x', 40));
+
+        $this->assertSame(str_repeat('x', 40), $value);
+        $this->assertSame(0, $cache->count(), 'the store kept nothing unservable');
+        $this->assertNull($cache->get('big'));
+    }
+
+    public function testGetRefusesAnEntryThatGrewPastTheCeilingUnderUs(): void
+    {
+        // Finding 073's TOCTOU, simulated exactly: the stat sees a 1-byte
+        // file (the size passes the ceiling), the stream answers bloated
+        // (what the entry became before the read). The capped read returns
+        // at most maxBytes+1 and get() refuses it as a miss — the pre-fix
+        // uncapped file_get_contents() served the whole blob (mutation arm).
+        $cache = new DiskCache(GrowableCacheStream::register(), 512, 32);
+
+        $this->assertNull($cache->get('grown'), 'a file grown past the ceiling between stat and read is never served');
+    }
+
+    public function testGetShapePinIsCappedStreamRead(): void
+    {
+        // The ceiling on the READ is structural — no real-file test can grow
+        // an entry between the two syscalls — so the shape is pinned in the
+        // guard-by-grep idiom (cf. testPutShapePin above).
+        $file = (new \ReflectionClass(DiskCache::class))->getFileName();
+        $src  = (string) file_get_contents($file);
+        $start = (int) strpos($src, 'public function get(');
+        $body  = substr($src, $start, (int) strpos(substr($src, $start), "\n    }"));
+
+        $this->assertNotFalse($start);
+        $this->assertStringNotContainsString('@file_get_contents(', $body, 'the uncapped slurp is dead on this door (call form; prose may name it)');
+        $this->assertStringContainsString('stream_get_contents($fh, $this->maxBytes + 1)', $body, 'the read is capped at ceiling+1');
+    }
+
+    public function testSweepStaleTempAgesThroughTheClockSeam(): void
+    {
+        // Finding 083: the sweep's cutoff must ride overrideClock like every
+        // other freshness judgement in the class. Frozen at a 1970s virtual
+        // now, a temp stamped 31 virtual seconds old is certainly abandoned
+        // and one at exactly the grace boundary is still in flight — while
+        // REAL wall time would call both ancient (mutation arm: a bare
+        // time() cutoff reddens the boundary assert).
+        $cache = new DiskCache($this->dir);
+        $cache->put('seed', 'v');
+
+        $virtualNow = 1_000_000;
+        $stale = $this->dir . '/mc-stale.tmp';
+        $edge  = $this->dir . '/mc-edge.tmp';
+        file_put_contents($stale, 'orphan');
+        file_put_contents($edge, 'boundary');
+        touch($stale, $virtualNow - 31);
+        touch($edge, $virtualNow - 30);
+
+        DiskCache::overrideClock(static fn (): int => $virtualNow);
+        $cache->put('again', 'v2');
+
+        $this->assertFileDoesNotExist($stale, 'past the virtual grace window the orphan is reaped');
+        $this->assertFileExists($edge, 'at the virtual grace boundary the temp is still in flight');
+    }
+}
+
+/**
+ * Stream-wrapper fixture for the finding-073 TOCTOU pin: url_stat() always
+ * reports a 1-byte regular file — the size the stat caught — while the
+ * stream answers with a bloated payload — what the entry became before the
+ * read. Declared in, and used by, this file only (the house rule for
+ * test-local helper types; cf. check-cross-file-test-types.php).
+ */
+final class GrowableCacheStream
+{
+    public static int $served = 0;
+
+    /** Required by the user-space stream-wrapper contract. */
+    public $context;
+
+    /** Register the protocol (idempotent per process) and answer the cache dir. */
+    public static function register(): string
+    {
+        self::$served = 0;
+        if (!in_array('growcache', stream_get_wrappers(), true)) {
+            stream_wrapper_register('growcache', self::class);
+        }
+
+        return 'growcache://s04';
+    }
+
+    /**
+     * The stat shape: size 1 at index 6, fresh mtimes at 7..9 so the LRU
+     * touch branch stays quiet.
+     *
+     * @return array<int, int>
+     */
+    public function url_stat(string $path, int $flags): array
+    {
+        $now = time();
+
+        return [0, 0, 0o100644, 1, 0, 0, 1, $now, $now, $now, 0, 0];
+    }
+
+    public function stream_open(string $path, string $mode, int $options, ?string &$opened_path): bool
+    {
+        return true;
+    }
+
+    public function stream_read(int $count): string
+    {
+        $chunk = str_repeat('x', min($count, 1000 - self::$served));
+        self::$served += strlen($chunk);
+
+        return $chunk;
+    }
+
+    public function stream_eof(): bool
+    {
+        return self::$served >= 1000;
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    public function stream_stat(): array
+    {
+        return [];
+    }
 }

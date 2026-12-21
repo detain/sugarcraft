@@ -185,14 +185,14 @@ final class DiskCacheKeyTest extends TestCase
         );
     }
 
-    public function testFormatVersionRetiresPreCanonicalSixelBlobs(): void
+    public function testFormatVersionRetiresEveryPreFramingEntry(): void
     {
         $version = (new ReflectionClass(DiskCache::class))->getConstant('FORMAT_VERSION');
 
         $this->assertSame(
-            8,
+            9,
             $version,
-            'v8 retires v7 sixel blobs (broken Stucki kernel, first-wins memo, fingerprint-less key)',
+            'v9 retires every v8-era entry: key() length-frames each hashed field (finding 005), so the digest of even a well-formed tuple moves — intended invalidation, not churn',
         );
     }
 
