@@ -3878,6 +3878,19 @@
 <tr><td><code>execute(Key $key): \SugarCraft\Charts\Plot\Foundation\Item</code></td><td>Execute the action with the given key.</td></tr>
 </tbody>
 </table>
+<h4 id="api-sugarcraft-dashboard-keys-keycatalog"><code>KeyCatalog</code> <small>final class</small></h4>
+<p>An instance-scoped catalog of key bindings.</p>
+<table class="api-table">
+<thead><tr><th>Method</th><th>Summary</th></tr></thead>
+<tbody>
+<tr><td><code>register(KeyIdentifier $id, Key $key, string $description, string $category = &#039;general&#039;): void</code></td><td>Register a key binding.</td></tr>
+<tr><td><code>get(KeyIdentifier|string $id): ?KeyMeta</code></td><td>Get a binding by ID.</td></tr>
+<tr><td><code>byCategory(string $category): array</code></td><td>Get all bindings for a category.</td></tr>
+<tr><td><code>categories(): array</code></td><td>Get all registered categories.</td></tr>
+<tr><td><code>match(Key $key): ?KeyMeta</code></td><td>Check if a key matches any registered binding.</td></tr>
+<tr><td><code>reset(): void</code></td><td>Clear this catalog back to empty.</td></tr>
+</tbody>
+</table>
 <h4 id="api-sugarcraft-dashboard-keys-keyidentifier"><code>KeyIdentifier</code> <small>final class</small></h4>
 <p>Unique identifier for a key binding.</p>
 <table class="api-table">
@@ -3925,16 +3938,17 @@
 </tbody>
 </table>
 <h4 id="api-sugarcraft-dashboard-keys-keyregistry"><code>KeyRegistry</code> <small>final class</small></h4>
-<p>Central registry for key bindings.</p>
+<p>Process-wide static facade over a shared KeyCatalog.</p>
 <table class="api-table">
 <thead><tr><th>Method</th><th>Summary</th></tr></thead>
 <tbody>
-<tr><td><code>static register(KeyIdentifier $id, Key $key, string $description, string $category = &#039;general&#039;): void</code></td><td>Register a key binding.</td></tr>
-<tr><td><code>static get(KeyIdentifier|string $id): ?KeyMeta</code></td><td>Get a binding by ID.</td></tr>
-<tr><td><code>static byCategory(string $category): array</code></td><td>Get all bindings for a category.</td></tr>
-<tr><td><code>static categories(): array</code></td><td>Get all registered categories.</td></tr>
-<tr><td><code>static match(Key $key): ?KeyMeta</code></td><td>Check if a key matches any registered binding.</td></tr>
-<tr><td><code>static reset(): void</code></td><td>Reset the registry (useful for testing).</td></tr>
+<tr><td><code>static shared(): KeyCatalog</code></td><td>The catalog the static facade reads and writes. Hosts that want the one-table posture explicitly — or want to hand the registry to code that speaks instances — pass this object around.</td></tr>
+<tr><td><code>static register(KeyIdentifier $id, Key $key, string $description, string $category = &#039;general&#039;): void</code></td><td>Register a key binding on the shared catalog.</td></tr>
+<tr><td><code>static get(KeyIdentifier|string $id): ?KeyMeta</code></td><td>Get a binding by ID from the shared catalog.</td></tr>
+<tr><td><code>static byCategory(string $category): array</code></td><td>Get all bindings for a category of the shared catalog.</td></tr>
+<tr><td><code>static categories(): array</code></td><td>Get all registered categories of the shared catalog.</td></tr>
+<tr><td><code>static match(Key $key): ?KeyMeta</code></td><td>Check if a key matches any binding in the shared catalog.</td></tr>
+<tr><td><code>static reset(): void</code></td><td>Reset the shared catalog (useful for testing).</td></tr>
 </tbody>
 </table>
 <h4 id="api-sugarcraft-dashboard-keys-mousechords"><code>MouseChords</code> <small>final class</small></h4>

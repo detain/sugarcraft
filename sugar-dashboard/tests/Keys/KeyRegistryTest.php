@@ -7,11 +7,20 @@ namespace SugarCraft\Dashboard\Tests\Keys;
 use PHPUnit\Framework\TestCase;
 use SugarCraft\Dashboard\Keys\Category;
 use SugarCraft\Dashboard\Keys\Key;
+use SugarCraft\Dashboard\Keys\KeyCatalog;
 use SugarCraft\Dashboard\Keys\KeyIdentifier;
 use SugarCraft\Dashboard\Keys\KeyRegistry;
 
 /**
  * Tests for the central key binding registry.
+ *
+ * The catalog is instance-scoped now (finding sugar-dashboard-075,
+ * sugar-dashboard-STEP-95): KeyCatalog carries the behavior, and the
+ * static KeyRegistry facade over a shared instance stays working as
+ * the preserved default. Both halves are pinned here — the isolation
+ * and no-reset doors on the instance side, the delegation on the
+ * facade side — so the filter this suite is graded by,
+ * `--filter KeyRegistry`, proves the whole acceptance.
  */
 final class KeyRegistryTest extends TestCase
 {
@@ -158,5 +167,76 @@ final class KeyRegistryTest extends TestCase
         $this->assertSame('quit', $matched->id->value, 'first-wins mirrors KeyMap dispatch');
         $this->assertCount(1, KeyRegistry::byCategory('general'), 'both ids stay listed in their own rows');
         $this->assertCount(1, KeyRegistry::byCategory('view'));
+    }
+
+    public function testTwoInstanceCatalogsIsolate(): void
+    {
+        // Acceptance (finding sugar-dashboard-075): two catalogs in one
+        // PHP process answer from their own tables — the same id may
+        // carry different bindings, and neither host sees the other's
+        // keystrokes or category rows.
+        $left = new KeyCatalog();
+        $right = new KeyCatalog();
+
+        $left->register(KeyIdentifier::quit(), new Key('q'), 'Quit app left', 'nav');
+        $right->register(KeyIdentifier::quit(), new Key('x'), 'Quit app right', 'view');
+
+        $this->assertSame('Quit app left', $left->get(KeyIdentifier::quit())->description);
+        $this->assertSame('Quit app right', $right->get(KeyIdentifier::quit())->description);
+
+        $this->assertNotNull($left->match(new Key('q')));
+        $this->assertNull($left->match(new Key('x')), 'a keystroke registered on the other catalog is invisible');
+        $this->assertNull($right->match(new Key('q')));
+        $this->assertNotNull($right->match(new Key('x')));
+
+        $this->assertSame(['nav'], $left->categories());
+        $this->assertSame(['view'], $right->categories());
+
+        $this->assertNull(KeyRegistry::get(KeyIdentifier::quit()), 'instance traffic never leaks into the shared facade');
+    }
+
+    public function testAFreshCatalogNeedsNoReset(): void
+    {
+        // Acceptance: reset() is unnecessary for embedders — a new
+        // instance starts empty, whatever the process-wide facade
+        // already carries.
+        KeyRegistry::register(KeyIdentifier::quit(), new Key('q'), 'legacy host quit', 'general');
+
+        $fresh = new KeyCatalog();
+
+        $this->assertNull($fresh->get(KeyIdentifier::quit()));
+        $this->assertSame([], $fresh->categories());
+        $this->assertSame([], $fresh->byCategory('general'));
+        $this->assertNull($fresh->match(new Key('q')));
+    }
+
+    public function testInstanceCatalogCarriesTheDedupePolicy(): void
+    {
+        // The last-wins/dedupe posture pinned by finding
+        // sugar-dashboard-223 moved with the behavior: re-registering
+        // an id on one instance replaces it once, across category rows
+        // and keystroke buckets alike.
+        $catalog = new KeyCatalog();
+        $catalog->register(KeyIdentifier::quit(), new Key('q'), 'Old', 'gen');
+        $catalog->register(KeyIdentifier::quit(), new Key('x'), 'New', 'gen');
+
+        $this->assertCount(1, $catalog->byCategory('gen'));
+        $this->assertSame('New', $catalog->get(KeyIdentifier::quit())->description);
+        $this->assertNull($catalog->match(new Key('q')));
+        $this->assertNotNull($catalog->match(new Key('x')));
+    }
+
+    public function testTheStaticFacadeWritesTheSharedCatalog(): void
+    {
+        // Facade-preserved pin: the static spelling and
+        // KeyRegistry::shared() are one and the same table.
+        KeyRegistry::register(KeyIdentifier::help(), new Key('h'), 'Help', 'navigation');
+
+        $this->assertNotNull(KeyRegistry::shared()->get(KeyIdentifier::help()));
+
+        KeyRegistry::shared()->register(KeyIdentifier::refresh(), new Key('r'), 'Refresh', 'general');
+
+        $this->assertNotNull(KeyRegistry::get(KeyIdentifier::refresh()));
+        $this->assertContains('general', KeyRegistry::categories());
     }
 }

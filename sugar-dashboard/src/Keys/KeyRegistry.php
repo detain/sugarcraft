@@ -4,147 +4,113 @@ declare(strict_types=1);
 
 namespace SugarCraft\Dashboard\Keys;
 
-use SugarCraft\Dashboard\Keys\Key;
-
 /**
- * Central registry for key bindings.
+ * Process-wide static facade over a shared {@see KeyCatalog}.
  *
- * Provides a single source of truth for key-to-action mappings
- * across the application. Used for status bar display, help modals,
- * and global shortcut handling.
- *
- * Catalog policies (finding sugar-dashboard-223), decided and pinned:
- * re-registering an id REPLACES its binding — the last registration wins
- * — and the id stays exactly once in its category row and once in each
- * keystroke bucket, so the catalogs cannot accumulate shadow rows. Two
- * different ids sharing one keystroke is legal (context-dependent
- * dispatch, the same posture sugar-core's KeyBindings takes); match()
- * answers the FIRST of them, mirroring KeyMap's first-wins routing.
+ * The catalog itself is instance-scoped now (finding sugar-dashboard-075):
+ * embedders mint one {@see KeyCatalog} per UI, so two hosts in one PHP
+ * process no longer share one table and a fresh catalog needs no reset.
+ * This facade keeps the old static spelling working as the default
+ * surface over {@see self::shared()}; its mutators carry a dated
+ * deprecation of the process-wide posture, and the read doors stay as
+ * the preserved facade.
  *
  * Mirrors the teautils KeyRegistry pattern.
  */
 final class KeyRegistry
 {
-    /** @var array<string, KeyMeta> */
-    private static array $bindings = [];
-
-    /** @var array<string, list<string>> */
-    private static array $byCategory = [];
+    private static ?KeyCatalog $shared = null;
 
     /**
-     * Per-keystroke bucket: normalized Key::toString() spelling => ids
-     * registered for it, in registration order. This is the index match()
-     * consults instead of scanning every binding per keystroke.
-     *
-     * @var array<string, list<string>>
+     * The catalog the static facade reads and writes. Hosts that want
+     * the one-table posture explicitly — or want to hand the registry
+     * to code that speaks instances — pass this object around.
      */
-    private static array $byKeystroke = [];
+    public static function shared(): KeyCatalog
+    {
+        return self::$shared ??= new KeyCatalog();
+    }
 
     /**
-     * Register a key binding.
+     * Register a key binding on the shared catalog.
      *
      * @param KeyIdentifier $id Unique identifier for this binding
      * @param Key $key Key combination
      * @param string $description Human-readable description
      * @param string $category Category (e.g., 'navigation', 'editing')
+     *
+     * @deprecated 2026-12-21 (sugar-dashboard-STEP-95, finding
+     *             sugar-dashboard-075) — process-wide mutability is the
+     *             defect: every UI, sub-session and test in the PHP
+     *             process shares this table, and isolation required
+     *             remembering reset(). Register on an instance-scoped
+     *             catalog instead: `new KeyCatalog()` for a per-UI
+     *             roster, or {@see self::shared()} to keep the
+     *             one-table posture honestly. Same-behaviour
+     *             delegation, pinned by KeyRegistryTest and removable
+     *             one release after this lands. Docblock-only notice,
+     *             no runtime E_USER_DEPRECATED (the house in-lib
+     *             window precedent).
      */
     public static function register(KeyIdentifier $id, Key $key, string $description, string $category = 'general'): void
     {
-        $previous = self::$bindings[$id->value] ?? null;
-        if ($previous !== null) {
-            // Last-wins replace (documented policy): the stale index legs
-            // go first so the id appears once in its category row and once
-            // per keystroke bucket, never twice.
-            self::unindex($previous);
-        }
-
-        $meta = new KeyMeta($id, $key, $description, $category);
-        self::$bindings[$id->value] = $meta;
-
-        self::$byCategory[$category][] = $id->value;
-        self::$byKeystroke[$key->toString()][] = $id->value;
+        self::shared()->register($id, $key, $description, $category);
     }
 
     /**
-     * Drop one binding's id from the category and keystroke indexes,
-     * pruning rows that go empty so categories() never lists a ghost.
-     */
-    private static function unindex(KeyMeta $meta): void
-    {
-        $row = $meta->category;
-        self::$byCategory[$row] = array_values(array_filter(
-            self::$byCategory[$row] ?? [],
-            fn(string $id) => $id !== $meta->id->value,
-        ));
-        if (self::$byCategory[$row] === []) {
-            unset(self::$byCategory[$row]);
-        }
-
-        $stroke = $meta->key->toString();
-        self::$byKeystroke[$stroke] = array_values(array_filter(
-            self::$byKeystroke[$stroke] ?? [],
-            fn(string $id) => $id !== $meta->id->value,
-        ));
-        if (self::$byKeystroke[$stroke] === []) {
-            unset(self::$byKeystroke[$stroke]);
-        }
-    }
-
-    /**
-     * Get a binding by ID.
+     * Get a binding by ID from the shared catalog.
      */
     public static function get(KeyIdentifier|string $id): ?KeyMeta
     {
-        $idValue = $id instanceof KeyIdentifier ? $id->value : $id;
-        return self::$bindings[$idValue] ?? null;
+        return self::shared()->get($id);
     }
 
     /**
-     * Get all bindings for a category.
+     * Get all bindings for a category of the shared catalog.
      *
      * @return list<KeyMeta>
      */
     public static function byCategory(string $category): array
     {
-        $ids = self::$byCategory[$category] ?? [];
-        return array_map(fn($id) => self::$bindings[$id], $ids);
+        return self::shared()->byCategory($category);
     }
 
     /**
-     * Get all registered categories.
+     * Get all registered categories of the shared catalog.
      *
      * @return list<string>
      */
     public static function categories(): array
     {
-        return array_keys(self::$byCategory);
+        return self::shared()->categories();
     }
 
     /**
-     * Check if a key matches any registered binding.
+     * Check if a key matches any binding in the shared catalog.
      *
-     * O(1) base-key bucket lookup (finding sugar-dashboard-223): the old
-     * scan walked every binding per keystroke and compared raw base
-     * spellings, so a roster registered as Key('Tab') silently missed a
-     * decoded KeyMsg carrying 'tab'. Key::toString() is the normalized
-     * display grammar both sides canonize through — the same string the
-     * hints print — and the first id in the bucket answers, mirroring
-     * KeyMap's documented first-wins routing.
+     * The first id in the normalized keystroke bucket answers,
+     * mirroring KeyMap's first-wins routing — see
+     * {@see KeyCatalog::match()}.
      */
     public static function match(Key $key): ?KeyMeta
     {
-        $ids = self::$byKeystroke[$key->toString()] ?? [];
-
-        return $ids === [] ? null : self::$bindings[$ids[0]];
+        return self::shared()->match($key);
     }
 
     /**
-     * Reset the registry (useful for testing).
+     * Reset the shared catalog (useful for testing).
+     *
+     * @deprecated 2026-12-21 (sugar-dashboard-STEP-95, finding
+     *             sugar-dashboard-075) — the process-wide reset() this
+     *             needs is exactly the defect; embedders get an empty
+     *             catalog by constructing a `new KeyCatalog()`, not by
+     *             clearing a shared one. This door clears
+     *             {@see self::shared()} for legacy hosts and tests that
+     *             reuse the facade, and is removable one release after
+     *             this lands.
      */
     public static function reset(): void
     {
-        self::$bindings = [];
-        self::$byCategory = [];
-        self::$byKeystroke = [];
+        self::shared()->reset();
     }
 }
