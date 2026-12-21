@@ -561,6 +561,16 @@ records meeting every condition. Field values compare by their written form,
 so `withField('n', 42)` matches the JSON `42` and the logfmt `"42"` alike.
 Reader and filter are immutable: every `with*()` returns a new instance.
 
+On a platform whose `stat` reports no inode (FAT-family volumes) or no mode
+type bits (legacy Windows stat, some network filesystems), a zero reads as
+*unknown*, never as *equal* (2026-12-20, sugar-log-STEP-10): `follow()` lets
+the fingerprint and size continuity alone vouch for cursor validity, a
+zero-inode cursor is never matched to a rotated generation, a zero-bits
+`lstat` falls through to the post-open file check instead of refusing the
+read, and a `LogTailWindow` whose path exists but cannot be opened announces
+a `[sugar-log] log tail unreadable:` notice on STDERR before answering its
+`[[], 0]`.
+
 ```php
 use SugarCraft\Log\Formatter\JsonFormatter;
 use SugarCraft\Log\Level;

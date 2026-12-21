@@ -48,11 +48,26 @@ final readonly class LogReader
     /** Bytes of the file's head, and of the bytes before a cursor, that a {@see LogCursor} fingerprints. */
     public const FINGERPRINT_BYTES = 256;
 
+    /**
+     * The $stat*Filter fields are the [sugar-log-025] test seams: each is an
+     * `array -> array` filter over the real call's answer at one read site,
+     * so the stat regimes these readers must survive — FAT-family volumes
+     * that report no inode, legacy Windows stat and some network
+     * filesystems that report no mode type bits — are pinned on Linux. They
+     * stay private and null for every public path through the class; tests
+     * install them through the class-scoped mutate() (the
+     * {@see PanicFormatter} constructor-seam pattern). A false lstat
+     * (nothing at the path) never reaches a filter: absence is the real
+     * answer, not a platform gap.
+     */
     private function __construct(
         public string $path,
         public LogFormat $format,
         public PartsOrder $partsOrder,
         public LineMode $lineMode = LineMode::Trimmed,
+        private ?\Closure $lstatFilter = null,
+        private ?\Closure $statFilter = null,
+        private ?\Closure $fstatFilter = null,
     ) {
     }
 
@@ -269,6 +284,11 @@ final readonly class LogReader
      * is a record and counts toward $n and $limit, and every line keeps the
      * carriage return before its newline.
      *
+     * On a platform whose stat reports no inode, zero reads as unknown,
+     * never as equal [sugar-log-025]: cursor validity then rests on the
+     * fingerprint and size continuity alone, and a zero-inode cursor is
+     * never matched to a rotated generation.
+     *
      * @throws \InvalidArgumentException When $n or $limit is negative.
      * @throws \RuntimeException         When the path exists but is not a readable regular file.
      */
@@ -285,7 +305,7 @@ final readonly class LogReader
         }
 
         try {
-            $stat = \fstat($handle);
+            $stat = $this->fstat($handle);
             $inode = (int) ($stat['ino'] ?? 0);
             $end = self::lineEnd($handle, (int) ($stat['size'] ?? 0));
             $cursor = new LogCursor($end, $inode, self::fingerprint($handle, $end));
@@ -295,8 +315,12 @@ final readonly class LogReader
             // head and line ending there. A file truncated in place and
             // regrown past the offset keeps its inode and length, so only
             // the fingerprint catches it. Anything else starts over from
-            // the tail.
-            if ($from !== null && $from->inode === $inode && $from->offset <= $end
+            // the tail. Zero is unknown, not equal [sugar-log-025]: where
+            // the file's inode reads 0 the equality test would pass for
+            // every file, so it counts only when $inode is known and the
+            // fingerprint plus size continuity carry the verdict alone.
+            if ($from !== null && ($inode === 0 || $from->inode === $inode)
+                && $from->offset <= $end
                 && $from->fingerprint === self::fingerprint($handle, $from->offset)) {
                 return new LogChunk($this->forwards($handle, $from->offset, $end, $filter, $limit), $cursor, false);
             }
@@ -367,10 +391,16 @@ final readonly class LogReader
     /**
      * The generation path whose inode matches $inode, or null when none of
      * `.1`, `.2`, … exists with it (the scan stops at the first missing one,
-     * which is where the Logger's keep ceiling lives).
+     * which is where the Logger's keep ceiling lives). A $inode of 0 — the
+     * unknown an inode-less platform leaves in a cursor — matches no
+     * generation and returns null at once [sugar-log-025].
      */
     private function generationHolding(int $inode): ?string
     {
+        if ($inode === 0) {
+            return null;
+        }
+
         for ($i = 1;; ++$i) {
             $generation = Rotator::generationPath($this->path, $i);
             \clearstatcache(true, $generation);
@@ -379,7 +409,7 @@ final readonly class LogReader
                 return null;
             }
 
-            if ((int) (\stat($generation)['ino'] ?? 0) === $inode) {
+            if ((int) ($this->stat($generation)['ino'] ?? 0) === $inode) {
                 return $generation;
             }
         }
@@ -411,7 +441,9 @@ final readonly class LogReader
      * opened. The handle is checked again, so a directory swapped in between
      * the check and the open is caught; a symlink to a regular file swapped
      * in inside that window is not, since fopen() has no O_NOFOLLOW (the
-     * residual race {@see LogTailWindow} accepts too).
+     * residual race {@see LogTailWindow} accepts too). All-zero mode type
+     * bits read as unknown, not as "not a regular file": the open is then
+     * attempted and judged by the post-fopen check alone [sugar-log-025].
      *
      * @return resource|null null when nothing exists at the path
      *
@@ -420,11 +452,12 @@ final readonly class LogReader
     private function openNoFollow(): mixed
     {
         \clearstatcache(true, $this->path);
-        $stat = @\lstat($this->path);
+        $stat = $this->lstat($this->path);
         if ($stat === false) {
             return null;
         }
-        $handle = ((int) $stat['mode'] & 0o170000) === 0o100000 ? @\fopen($this->path, 'rb') : false;
+        $type = (int) $stat['mode'] & 0o170000;
+        $handle = ($type === 0 || $type === 0o100000) ? @\fopen($this->path, 'rb') : false;
         if ($handle !== false && ((int) (\fstat($handle)['mode'] ?? 0) & 0o170000) !== 0o100000) {
             \fclose($handle);
             $handle = false;
@@ -633,6 +666,38 @@ final readonly class LogReader
         // [SL-034] The loop lives once, in the shared helper, so every
         // buffered reader in the library answers short reads the same way.
         return \SugarCraft\Log\Support\ExactRead::read($handle, $length);
+    }
+
+    /**
+     * @return array<string, mixed>|false
+     */
+    private function lstat(string $path): array|false
+    {
+        $stat = @\lstat($path);
+
+        return $stat === false || $this->lstatFilter === null ? $stat : ($this->lstatFilter)($stat);
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    private function stat(string $path): array
+    {
+        $stat = \stat($path) ?? [];
+
+        return $this->statFilter === null ? $stat : ($this->statFilter)($stat);
+    }
+
+    /**
+     * @param resource $handle
+     *
+     * @return array<string, mixed>
+     */
+    private function fstat(mixed $handle): array
+    {
+        $stat = \fstat($handle) ?? [];
+
+        return $this->fstatFilter === null ? $stat : ($this->fstatFilter)($stat);
     }
 
     private function parse(string $line): LogRecord

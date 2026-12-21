@@ -9,6 +9,7 @@ use SugarCraft\Log\LogTailWindow;
 use SugarCraft\Log\Support\ExactRead;
 use SugarCraft\Log\Tests\Support\CountingReadStream;
 use SugarCraft\Log\Tests\Support\ShortReadStream;
+use SugarCraft\Log\Tests\Support\StderrNoticeCapture;
 
 /**
  * Pins the rules LogTailWindow shares with candy-code's server log tail
@@ -480,6 +481,74 @@ final class LogTailWindowTest extends TestCase
             }
             self::assertSame($expected, $lines, "window content at {$bytes} bytes");
         }
+    }
+
+    /**
+     * [sugar-log-025] Install a filter on the tail window's private lstat
+     * seam (class-scoped mutate() — the PanicFormatterTest constructor-seam
+     * pattern), so the mode-bit-less stat regime is pinned on Linux.
+     */
+    private static function seamed(LogTailWindow $tail, \Closure $lstatFilter): LogTailWindow
+    {
+        return \Closure::bind(
+            static fn (LogTailWindow $t): LogTailWindow => $t->mutate(['lstatFilter' => $lstatFilter]),
+            null,
+            LogTailWindow::class,
+        )($tail);
+    }
+
+    public function testZeroModeBitsFallThroughToTheHandleCheck(): void
+    {
+        $path = $this->file('modeless.log', "a\nb\n");
+        $tail = self::seamed(
+            LogTailWindow::new($path),
+            static fn (array $stat): array => ['mode' => (int) $stat['mode'] & ~0o170000] + $stat,
+        );
+
+        self::assertSame([['a', 'b'], 4], $tail->lines(10), 'a blind lstat must not answer the silent cannot-open contract');
+    }
+
+    public function testUnreadableTailIsAnnouncedOnStderr(): void
+    {
+        $path = $this->file('locked.log', "secret\n");
+        \chmod($path, 0000);
+        \clearstatcache(true, $path);
+        if (\is_readable($path)) {
+            self::markTestSkipped('This user can read a mode 0000 file (root), so the open cannot fail.');
+        }
+
+        $childPath = \var_export($path, true);
+        $result = StderrNoticeCapture::run(<<<PHP
+            echo json_encode(SugarCraft\Log\LogTailWindow::new({$childPath})->lines(10));
+            PHP);
+        \chmod($path, 0600);
+
+        self::assertSame(0, $result['exitCode']);
+        self::assertSame('[[],0]', $result['stdout'], 'the documented cannot-open answer is unchanged');
+        self::assertSame(
+            1,
+            StderrNoticeCapture::lineCount($result['stderr']),
+            'the silently-empty arm is never silent: exactly one notice line, got ' . $result['stderr'],
+        );
+        self::assertStringContainsString('[sugar-log] log tail unreadable:', $result['stderr']);
+        self::assertStringContainsString($path, $result['stderr']);
+    }
+
+    public function testEmptyAndMissingTailsStaySilent(): void
+    {
+        $empty = $this->file('s-empty.log', '');
+        $missing = $this->dir . '/s-absent.log';
+        $childEmpty = \var_export($empty, true);
+        $childMissing = \var_export($missing, true);
+
+        $result = StderrNoticeCapture::run(<<<PHP
+            echo json_encode(SugarCraft\Log\LogTailWindow::new({$childEmpty})->lines(10)), PHP_EOL;
+            echo json_encode(SugarCraft\Log\LogTailWindow::new({$childMissing})->lines(10)), PHP_EOL;
+            PHP);
+
+        self::assertSame(0, $result['exitCode']);
+        self::assertSame("[[],0]\n[[],0]\n", $result['stdout']);
+        self::assertSame('', $result['stderr'], 'a log nobody has written yet is an answer, not a fault — no notice');
     }
 
     /**

@@ -8,6 +8,7 @@ use PHPUnit\Framework\TestCase;
 use SugarCraft\Log\Formatter\JsonFormatter;
 use SugarCraft\Log\Formatter\LogfmtFormatter;
 use SugarCraft\Log\Formatter\TextFormatter;
+use SugarCraft\Log\ByteWindow;
 use SugarCraft\Log\Level;
 use SugarCraft\Log\LineMode;
 use SugarCraft\Log\LogCursor;
@@ -682,5 +683,135 @@ final class LogReaderTest extends TestCase
         $second = $reader->follow($first->cursor, 2);
         $this->assertTrue($second->fresh);
         $this->assertSame(['INF short'], self::lines($second->records));
+    }
+
+    /**
+     * [sugar-log-025] Install filters on the reader's private stat seams:
+     * the unknown-inode and unknown-mode regimes are platform gaps Linux
+     * does not reproduce natively, so they are pinned through the
+     * constructor fields (class-scoped mutate() — the PanicFormatterTest
+     * constructor-seam pattern).
+     *
+     * @param array<string, \Closure> $filters
+     */
+    private static function seamed(LogReader $reader, array $filters): LogReader
+    {
+        return \Closure::bind(
+            static fn (LogReader $r): LogReader => $r->mutate($filters),
+            null,
+            LogReader::class,
+        )($reader);
+    }
+
+    /** Drop the reported inode to 0, the way a FAT-family volume reads. */
+    private static function noInode(): \Closure
+    {
+        return static fn (array $stat): array => ['ino' => 0] + $stat;
+    }
+
+    /** Clear the mode type bits, the way a blind legacy stat reads. */
+    private static function noModeType(): \Closure
+    {
+        return static fn (array $stat): array => ['mode' => (int) $stat['mode'] & ~0o170000] + $stat;
+    }
+
+    public function testFollowResumesOnFingerprintAndSizeWhenThePlatformReportsNoInode(): void
+    {
+        $path = $this->file('blind.log', "INF a\nINF b\n");
+        $reader = LogReader::new($path);
+        $cursor = $reader->follow(null, 5)->cursor;
+        $this->assertNotNull($cursor);
+        $this->assertNotSame(0, $cursor->inode, 'Linux reports the inode; the seam hides it');
+
+        $blind = self::seamed($reader, ['fstatFilter' => self::noInode()]);
+        \file_put_contents($path, "INF c\n", \FILE_APPEND);
+
+        $next = $blind->follow($cursor, 5);
+        $this->assertFalse($next->fresh, 'an unknown inode never breaks continuity the fingerprint and size still vouch for');
+        $this->assertSame(['INF c'], self::lines($next->records));
+        $this->assertSame(0, $next->cursor?->inode, 'the cursor handed on carries the unknown');
+    }
+
+    public function testFollowRestartsOnAnInodeBlindPlatformWhenTheBytesBeforeTheCursorMoved(): void
+    {
+        // copytruncate on a platform that reports no inode: with zero read
+        // as *equal* the old test `0 === 0` passed for every file, so the
+        // fingerprint plus size continuity is the only thing left carrying
+        // the verdict — and it must.
+        $path = $this->file('blind2.log', "INF a\nINF b\n");
+        $reader = self::seamed(LogReader::new($path), ['fstatFilter' => self::noInode()]);
+        $cursor = $reader->follow(null, 5)->cursor;
+        $this->assertSame(0, $cursor?->inode);
+
+        $handle = \fopen($path, 'r+');
+        $this->assertNotFalse($handle);
+        \ftruncate($handle, 0);
+        \fwrite($handle, "INF x\nINF y\n");
+        \fclose($handle);
+        \clearstatcache(true, $path);
+
+        $rewritten = $reader->follow($cursor, 5);
+        $this->assertTrue($rewritten->fresh, 'zero is unknown, not equal: the changed bytes before the cursor decide');
+        $this->assertSame(['INF x', 'INF y'], self::lines($rewritten->records));
+    }
+
+    public function testZeroInodeCursorResumesBlindAndRestartsOnAKnownInode(): void
+    {
+        $path = $this->file('blind3.log', "INF a\nINF b\n");
+        $reader = LogReader::new($path);
+        $cursor = $reader->follow(null, 5)->cursor;
+        // A cursor as taken on an inode-less platform: same offset, same
+        // fingerprint, inode unknown.
+        $zero = new LogCursor($cursor->offset, 0, $cursor->fingerprint);
+
+        $blind = self::seamed($reader, ['fstatFilter' => self::noInode()]);
+        \file_put_contents($path, "INF c\n", \FILE_APPEND);
+        $resumed = $blind->follow($zero, 5);
+        $this->assertFalse($resumed->fresh, 'both-zero falls to the fingerprint plus size continuity, which holds');
+        $this->assertSame(['INF c'], self::lines($resumed->records));
+
+        \file_put_contents($path, "INF d\n", \FILE_APPEND);
+        $mixed = $reader->follow($zero, 5);
+        $this->assertTrue($mixed->fresh, 'a known file inode cannot be matched against an unknown cursor one: start over');
+        $this->assertSame(['INF a', 'INF b', 'INF c', 'INF d'], self::lines($mixed->records));
+    }
+
+    public function testZeroInodeCursorIsNeverMatchedToARotatedGeneration(): void
+    {
+        // The finding's mis-read: after a non-rotation replacement with a
+        // stale `.1` present, a zero cursor inode must not be matched to
+        // the first generation whose inode also reads 0 — that is an
+        // unrelated lineage served as the cursor's own history.
+        $path = $this->file('gen.log', "INF new-file\n");
+        $this->file('gen.log.1', "INF old-lineage-a\nINF old-lineage-b\n");
+        $reader = LogReader::new($path);
+        $cursor = new LogCursor(4, 0, \str_repeat('f', 32));
+
+        $blind = self::seamed($reader, ['statFilter' => self::noInode()]);
+        $chunk = $blind->follow($cursor, 5);
+        $this->assertTrue($chunk->fresh, 'an unknown cursor inode matches no generation');
+        $this->assertSame(['INF new-file'], self::lines($chunk->records));
+    }
+
+    public function testTailWindowFallsThroughToTheHandleCheckWhenLstatReportsNoModeBits(): void
+    {
+        $path = $this->file('modeless.log', "INF a\nINF b\n");
+        $reader = self::seamed(LogReader::new($path), ['lstatFilter' => self::noModeType()]);
+
+        $tail = $reader->tailWindow(5, ByteWindow::new());
+
+        $this->assertSame(['INF a', 'INF b'], self::lines($tail->records), 'zero type bits are unknown, not \'not a regular file\'');
+    }
+
+    public function testTailWindowStillRefusesAPositivelyKnownNonRegularMode(): void
+    {
+        $path = $this->file('fifoish.log', "INF a\n");
+        $reader = self::seamed(LogReader::new($path), [
+            'lstatFilter' => static fn (array $stat): array
+                => ['mode' => ((int) $stat['mode'] & ~0o170000) | 0o010000] + $stat,
+        ]);
+
+        $this->expectException(\RuntimeException::class);
+        $reader->tailWindow(5, ByteWindow::new());
     }
 }

@@ -4,6 +4,9 @@ declare(strict_types=1);
 
 namespace SugarCraft\Log;
 
+use SugarCraft\Core\Util\Sanitize;
+use SugarCraft\Log\Support\Stdio;
+
 /**
  * Raw line tail of a file through a fixed byte window:
  * `[$lines, $offset] = LogTailWindow::new($path)->lines(100)`.
@@ -37,7 +40,10 @@ namespace SugarCraft\Log;
  *   stream that truly runs out truncates it [SL-034].
  * - A path that cannot be opened (missing, unreadable, or not a regular
  *   file) answers no lines and offset 0, never an error: a log nobody has
- *   written yet is an answer.
+ *   written yet is an answer. One that exists but cannot be read answers
+ *   the same way but is never silent about it: a `[sugar-log] log tail
+ *   unreadable:` notice goes to STDERR first, so the empty answer cannot
+ *   hide a broken tail, while a missing path stays silent [sugar-log-025].
  * - A symlink at the path is refused the same way, even one pointing at a
  *   regular file: the shape is checked with lstat, never stat, so the tail
  *   is never followed out of the directory that holds the log.
@@ -59,10 +65,20 @@ final readonly class LogTailWindow
     /** Default window: how far back from the end of the file {@see lines()} reads. */
     public const WINDOW_BYTES = 256 * 1024;
 
+    /**
+     * The $lstatFilter field is the [sugar-log-025] test seam: an
+     * `array -> array` filter over the real lstat answer in {@see open()},
+     * so the mode-bit-less stat regime (legacy Windows stat, some network
+     * filesystems) is pinned on Linux. It stays private and null for every
+     * public path through the class; tests install it through the
+     * class-scoped mutate() (the {@see PanicFormatter} constructor-seam
+     * pattern). A false lstat never reaches it: absence is the real answer.
+     */
     private function __construct(
         public string $path,
         public int $windowBytes,
         public int $maxGenerations = \PHP_INT_MAX,
+        private ?\Closure $lstatFilter = null,
     ) {
     }
 
@@ -215,29 +231,73 @@ final readonly class LogTailWindow
      * inside that window is not: PHP's fopen() has no O_NOFOLLOW, and it
      * blocks on a fifo before the handle check runs. That residual race is
      * accepted, since it needs a racing writer in a directory the same user
-     * already owns.
+     * already owns. All-zero mode type bits read as unknown, not as "not a
+     * regular file": the open is then attempted and judged by the post-fopen
+     * check alone, so a platform whose lstat reports no mode still answers
+     * its lines instead of the silent cannot-open contract forever
+     * [sugar-log-025]. Every refusal of a path that exists is announced on
+     * STDERR before the null; a missing path is not.
      *
      * @return resource|null
      */
     private function open(string $path): mixed
     {
         \clearstatcache(true, $path);
-        $stat = @\lstat($path);
-        if ($stat === false || ((int) $stat['mode'] & 0o170000) !== 0o100000) {
+        $stat = $this->lstat($path);
+        if ($stat === false) {
+            return null;
+        }
+        $type = (int) $stat['mode'] & 0o170000;
+        if ($type !== 0 && $type !== 0o100000) {
+            self::announceUnreadable($path);
+
             return null;
         }
         $handle = @\fopen($path, 'rb');
         if ($handle === false) {
+            self::announceUnreadable($path);
+
             return null;
         }
         $mode = (int) (\fstat($handle)['mode'] ?? 0);
         if (($mode & 0o170000) !== 0o100000) {
             \fclose($handle);
+            self::announceUnreadable($path);
 
             return null;
         }
 
         return $handle;
+    }
+
+    /**
+     * @return array<string, mixed>|false
+     */
+    private function lstat(string $path): array|false
+    {
+        $stat = @\lstat($path);
+
+        return $stat === false || $this->lstatFilter === null ? $stat : ($this->lstatFilter)($stat);
+    }
+
+    /**
+     * Announce a tail that exists but cannot be read on STDERR — the
+     * deliberately no-catalog notice channel of this library, the same
+     * shape as Logger's write, reopen and rotation failures: the answer to
+     * the caller stays the documented `[[], 0]`, but the silently-empty arm
+     * must not pass a broken tail off as a log nobody has written
+     * [sugar-log-025]. The path is swept so a hostile name cannot forge
+     * extra notice lines.
+     */
+    private static function announceUnreadable(string $path): void
+    {
+        $stderr = Stdio::err();
+        if ($stderr === null) {
+            return;
+        }
+
+        $safe = \str_replace(["\n", "\r", "\t"], ' ', Sanitize::untrusted($path));
+        @\fwrite($stderr, '[sugar-log] log tail unreadable: \'' . $safe . '\' (no lines, offset 0)' . "\n");
     }
 
     /**
