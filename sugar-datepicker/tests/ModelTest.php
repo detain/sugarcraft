@@ -385,7 +385,7 @@ final class ModelTest extends TestCase
     public static function printableNonStealProvider(): array
     {
         $cases = [];
-        foreach (['h', 'j', 'k', 'l', 't', ' ', 'H', 'Q'] as $rune) {
+        foreach (['h', 'j', 'k', 'l', 't', 'y', 'u', ' ', 'H', 'Q'] as $rune) {
             foreach (['ctrl', 'alt', 'shift'] as $chord) {
                 $cases["{$rune}+{$chord}"] = [$rune, $chord];
             }
@@ -410,6 +410,67 @@ final class ModelTest extends TestCase
 
         $this->assertSame($before, self::stateFingerprint($next->picker()),
             "'{$rune}' under '{$chord}' belongs to the host");
+    }
+
+    // -----------------------------------------------------------------
+    // sdp-S15: year navigation arms (y/u) through the Model.
+    // -----------------------------------------------------------------
+
+    public function testYearArmsStepTheViewByOneYear(): void
+    {
+        $store = new EventStore();
+        $model = Model::new(new \DateTimeImmutable('2026-05-15'), store: $store);
+        $this->assertSame(19, $model->picker()->cursorIndex(), 'seed aims the 15th');
+
+        [$next, $cmd] = $model->update(new KeyMsg(KeyType::Char, rune: 'u'));
+        $this->assertNull($cmd);
+        $this->assertSame(2027, $next->picker()->viewYear(), 'u steps one year forward');
+        $this->assertSame(5, $next->picker()->viewMonth(), 'only the year moves');
+        $this->assertSame('2027-05-14', $next->picker()->dateAtCursor()?->format('Y-m-d'),
+            'the cursor keeps its grid cell across the step (stepView law)');
+        $this->assertSame([PickerEvent::MONTH_CHANGED], array_column($store->release(), 'type'),
+            'the year step announces through the same view-move channel as PageUp/PageDown');
+
+        [$back, ] = $model->update(new KeyMsg(KeyType::Char, rune: 'y'));
+        $this->assertSame(2025, $back->picker()->viewYear(), 'y steps one year back');
+        $this->assertSame('2025-05-16', $back->picker()->dateAtCursor()?->format('Y-m-d'));
+
+        $roundTrip = $model
+            ->update(new KeyMsg(KeyType::Char, rune: 'u'))[0]
+            ->update(new KeyMsg(KeyType::Char, rune: 'y'))[0];
+        $this->assertSame('2026-05-15', $roundTrip->picker()->dateAtCursor()?->format('Y-m-d'),
+            'u then y lands the seed cell back');
+    }
+
+    public function testYearArmsLandOnLeapDayLaw(): void
+    {
+        // February 29 has no counterpart in a 28-day February: stepping out
+        // of the leap year clamps the cursor onto the target month's last
+        // cell (or keeps the cell where it exists), and stepping back into
+        // the leap year restores the 29th only while the cell survived.
+        $model = Model::new(new \DateTimeImmutable('2024-02-29'));
+        $this->assertSame('2024-02-29', $model->picker()->dateAtCursor()?->format('Y-m-d'),
+            'seed sanity: cursor rests on the leap day');
+
+        $prev = $model->update(new KeyMsg(KeyType::Char, rune: 'y'))[0];
+        $this->assertSame(2023, $prev->picker()->viewYear());
+        $this->assertSame('2023-02-28', $prev->picker()->dateAtCursor()?->format('Y-m-d'),
+            'the 29th backs into a short February and lands on its last day');
+
+        $forth = $model->update(new KeyMsg(KeyType::Char, rune: 'u'))[0];
+        $this->assertSame(2025, $forth->picker()->viewYear());
+        $this->assertSame('2025-02-27', $forth->picker()->dateAtCursor()?->format('Y-m-d'),
+            'the grid cell survives the step; its 2025 date is the 27th');
+        $this->assertSame('2024-02-29',
+            $forth->update(new KeyMsg(KeyType::Char, rune: 'y'))[0]
+                ->picker()->dateAtCursor()?->format('Y-m-d'),
+            'the clamp never ran, so stepping back into 2024 restores the 29th');
+
+        $leap = Model::new(new \DateTimeImmutable('2028-02-29'));
+        $this->assertSame('2027-02-28',
+            $leap->update(new KeyMsg(KeyType::Char, rune: 'y'))[0]
+                ->picker()->dateAtCursor()?->format('Y-m-d'),
+            '2028 rides the same landing law');
     }
 
     public function testUnboundRunesStayInert(): void
@@ -1026,11 +1087,11 @@ final class ModelTest extends TestCase
         $this->assertNull($model->picker()->rangeEnd());
     }
 
-    public function testKeymapShipsFourteenRowsIncludingMouse(): void
+    public function testKeymapShipsSixteenRowsIncludingMouse(): void
     {
         $rows = Model::keymap();
 
-        $this->assertCount(14, $rows);
+        $this->assertCount(16, $rows);
         $keys = array_column($rows, 'keys');
         $this->assertSame($keys, array_values(array_unique($keys)));
         $this->assertSame('Left click', end($keys));

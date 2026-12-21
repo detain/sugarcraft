@@ -47,6 +47,8 @@ final class Model implements \SugarCraft\Core\Model
         ['keys' => 'Enter', 'action' => 'Select day under cursor, or arm or complete a range leg'],
         ['keys' => 'Space', 'action' => 'Toggle selection without moving (single mode only)'],
         ['keys' => 'Escape', 'action' => 'Clear selection / cancel range'],
+        ['keys' => 'y', 'action' => 'Year back'],
+        ['keys' => 'u', 'action' => 'Year forward'],
         ['keys' => 'Left click', 'action' => 'Aim the cursor at the clicked day and select it (range-aware)'],
     ];
 
@@ -105,7 +107,9 @@ final class Model implements \SugarCraft\Core\Model
      * days — see handleKey() dp-11 contract). dp-36 routes upstream's
      * printable affordances through the same table: bare lowercase h/j/k/l
      * move the cursor, t jumps to today, and space (own KeyType or Char
-     * rune) toggles the selection as a no-move Enter in single mode.
+     * rune) toggles the selection as a no-move Enter in single mode. sdp-S15
+     * adds the year arms: bare y steps the view one year back, u one year
+     * forward — the PageUp/PageDown stepView law, twelve months at a time.
      * Records events to the EventStore when one is injected — and this is the
      * ONLY recording channel: {@see DatePicker::handleKey()} is the non-TEA
      * imperative surface and records nothing by design (see {@see PickerEvent}).
@@ -229,6 +233,11 @@ final class Model implements \SugarCraft\Core\Model
             $msg->type === KeyType::Char && !$chorded && $msg->rune === 'k' => $picker->moveCursorUp(),
             $msg->type === KeyType::Char && !$chorded && $msg->rune === 'l' => $picker->moveCursorRight(),
             $msg->type === KeyType::Char && !$chorded && $msg->rune === 't' => $picker->goToToday(),
+            // sdp-S15: year arms, same dp-36 printable policy — bare lowercase
+            // runes only, never under a chord. They step the view twelve
+            // months through the same stepView clamp as PageUp/PageDown.
+            $msg->type === KeyType::Char && !$chorded && $msg->rune === 'y' => $picker->goToPreviousYear(),
+            $msg->type === KeyType::Char && !$chorded && $msg->rune === 'u' => $picker->goToNextYear(),
             self::isToggleSpace($msg) && !$chorded && !$picker->isRangeMode() => $picker->toggleSelection(),
             $msg->type === KeyType::PageUp   && !$chorded => $picker->goToPreviousMonth(),
             $msg->type === KeyType::PageDown && !$chorded => $picker->goToNextMonth(),
@@ -386,8 +395,9 @@ final class Model implements \SugarCraft\Core\Model
     /**
      * Expose the wrapped picker for direct inspection by callers that
      * prefer the imperative API — including month/year navigation reached
-     * through `goToNextMonth()` and friends, which have no dedicated key
-     * beyond PageUp/PageDown.
+     * through `goToNextMonth()` and friends. The keyboard covers one-step
+     * months (PageUp/PageDown) and one-step years (y/u); every larger jump
+     * is only reachable through these methods.
      */
     public function picker(): DatePicker
     {

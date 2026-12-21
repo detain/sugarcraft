@@ -162,8 +162,9 @@ $date = $picker->hitTest(0, 0); // the header row is chrome, so null</code></pre
 <tr><td>Vim-style cursor moves</td><td>none (Model only)</td><td>bare <code>h</code>, <code>j</code>, <code>k</code>, <code>l</code> runes</td></tr>
 <tr><td>Jump to today</td><td>none (Model only)</td><td>bare <code>t</code> rune</td></tr>
 <tr><td>Toggle the selection without moving</td><td>none (Model only)</td><td><code>space</code>, in single mode</td></tr>
+<tr><td>Previous or next year</td><td>none (Model only)</td><td>bare <code>y</code> (back), <code>u</code> (forward) runes</td></tr>
 </table>
-    <p style="margin-top: 12px;">Year jumps are programmatic only, through <code>goToPreviousYear()</code> and <code>goToNextYear()</code>. Through <code>Model</code>, the action keys and the letter bindings are reserved to the host under any chord. Ctrl, Alt or Shift held means the key is ignored, so a Shift+Enter newline in a chat host is never hijacked. The six navigation keys act with or without a chord.</p>
+    <p style="margin-top: 12px;">Year jumps step one year on the bare <code>y</code>/<code>u</code> runes through <code>Model</code>, or any distance through <code>goToPreviousYear()</code> and <code>goToNextYear()</code>. Through <code>Model</code>, the action keys and the letter bindings are reserved to the host under any chord. Ctrl, Alt or Shift held means the key is ignored, so a Shift+Enter newline in a chat host is never hijacked. The six navigation keys act with or without a chord.</p>
 
     <h3 style="margin-top: 40px;">Theming and styling</h3>
     <p>Nine setters take bare SGR parameter strings such as <code>1;36</code>, up to 32 characters. The accepted set is attributes 1 to 7 and 9, foregrounds 30 to 37 and 90 to 97, and backgrounds 40 to 47 and 100 to 107. Anything else is refused and the offending code is named, which includes escape sequences, the extended-color introducers 38 and 48, and the reset codes. Blink codes 5 and 6 are accepted but discouraged.</p>

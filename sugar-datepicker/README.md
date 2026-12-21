@@ -17,8 +17,9 @@ sugar-datepicker — an interactive date picker component for terminal UIs, for 
 
 ## Features
 
-- **Month/year navigation** — programmatic `GoTo*` steps, and `PageUp`/`PageDown`
-  month steps driven through the `Model`; the view window is clamped to the
+- **Month/year navigation** — programmatic `GoTo*` steps, `PageUp`/`PageDown`
+  month steps and `y`/`u` year steps driven through the `Model`; the view
+  window is clamped to the
   calendar floor (January 0001) and to optional `min`/`max` bounds
 - **Keyboard handling** — `handleKey()` for arrow keys, Home/End, Enter to
   select, Esc to clear (works in both single and range modes)
@@ -443,11 +444,11 @@ channels' vocabularies, in one table (dp-10, printables added by dp-36):
 | Vim-style cursor moves | — (Model channel only) | bare lowercase runes `h`/`j`/`k`/`l` on `KeyType::Char` |
 | Jump to today | — (Model channel only) | bare rune `t` on `KeyType::Char` |
 | Toggle selection (no-move Enter) | — (Model channel only) | `space` — `KeyType::Space` or `KeyType::Char` with `rune=' '`; single mode only |
-| Year jump | programmatic only: `goToPreviousYear()`, `goToNextYear()` | — |
+| Year back / forward | — (Model channel only) | bare lowercase runes `y`/`u` on `KeyType::Char` |
 | Day selection (mouse, P2-11); range mode: second click completes, third restarts | — (no wire spelling) | `MouseClickMsg` with `MouseButton::Left` |
 
 The same vocabulary ships as machine-readable rows via `Model::keymap()` —
-keys label plus English action, fourteen rows including the mouse line; hosts
+keys label plus English action, sixteen rows including the mouse line; hosts
 render their own localized help surface, and the grid bytes never change (help
 stays host UI).
 
@@ -476,13 +477,14 @@ Home and End land on the first/last
 **selectable** day of the viewed month: the jump scans past dimmed
 min/max-violating days, and a whole month outside the window leaves the cursor
 in place. Chord policy: through the `Model`, the action keys Enter,
-Escape, PageUp, PageDown and the printable bindings h/j/k/l/t/space are
+Escape, PageUp, PageDown and the printable bindings h/j/k/l/t/y/u/space are
 host-reserved under ANY chord — Ctrl, Alt or Shift held — so a chat host's
 Shift+Enter newline (or a terminal's Ctrl+L) is never hijacked, and a shifted
 'H' is not silently a left arrow either. The arrows
 and Home/End are the deliberate terminal-compatibility exception: they act bare
-and chorded alike. `PageUp`/`PageDown` step one month on both channels; larger
-jumps between months and years go through the `goTo*()` methods.
+and chorded alike. `PageUp`/`PageDown` step one month on both channels;
+`y`/`u` step one year through the `Model`, and larger jumps between months
+and years go through the `goTo*()` methods.
 
 ## Events
 
