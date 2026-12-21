@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace SugarCraft\QuickPick\Support;
 
 use SugarCraft\Core\Util\Ansi;
+use SugarCraft\Core\Util\Width;
 
 /**
  * Escape-aware walk over a terminal string.
@@ -16,21 +17,26 @@ use SugarCraft\Core\Util\Ansi;
  * stripped all escapes, rebuilt the row from plain runes, and thereby
  * cannibalised any SGR the formatter had applied.
  *
- * The tokenizer is a linear byte scan; UTF-8 codepoint widths are derived
- * from the lead byte, and a lead byte only CLAIMS bytes that are genuine
- * 0x80..0xBF continuations — when the promised trail is not there, the lead
- * emits as its own piece and the following ASCII survives as the next one
- * (-042: an unvalidated `0xC3` used to swallow the byte behind it, silently
- * shifting every later match index by one). Stray continuation bytes are one
- * byte each. Render ingress repairs invalid UTF-8 via
- * {@see UntrustedText::guard()} beforehand, so these arms are the belt to
- * that suspenders: a host formatter closing over raw disk bytes can still
- * reach this walker unguarded.
+ * The tokenizer is a linear byte scan; TEXT pieces are grapheme clusters,
+ * split with sugar-core's {@see Width::nextCluster()} (006): a ZWJ family,
+ * a regional-indicator flag pair or a base-plus-combining-mark sequence
+ * emits as ONE piece, so a painter can never see a boundary inside them.
+ * Invalid UTF-8 keeps every -042 guarantee: a lead byte only CLAIMS bytes
+ * that are genuine 0x80..0xBF continuations — when the promised trail is
+ * not there, the lead emits as its own piece and the following ASCII
+ * survives as the next one (an unvalidated `0xC3` used to swallow the byte
+ * behind it, silently shifting every later match index by one). ICU's
+ * answer is accepted only when it IS the input's own bytes at that
+ * offset, so a malformed fragment still walks as its maximal subpart, one
+ * piece. Stray continuation bytes are one byte each. Render ingress
+ * repairs invalid UTF-8 via {@see UntrustedText::guard()} beforehand, so
+ * these arms are the belt to that suspenders: a host formatter closing
+ * over raw disk bytes can still reach this walker unguarded.
  *
  * Piece lists are memoized per string (-070): `paint()` ran once per styled
- * row per frame and each call re-split the whole row into per-codepoint
- * pieces. The cache is bounded with oldest-drop, and every public answer is
- * byte-identical with or without a hit.
+ * row per frame and each call re-split the whole row. The cache is bounded
+ * with oldest-drop, and every public answer is byte-identical with or
+ * without a hit.
  */
 final class AnsiWalk
 {
@@ -41,7 +47,7 @@ final class AnsiWalk
     private static array $pieceCache = [];
 
     /**
-     * Split a string into escape pieces and single-codepoint text pieces.
+     * Split a string into escape pieces and grapheme-cluster text pieces.
      *
      * @return list<array{escape: bool, text: string}>
      */
@@ -75,16 +81,23 @@ final class AnsiWalk
                 $i = $end;
                 continue;
             }
-            $size = self::codepointSize($text, $i, $len);
-            $out[] = ['escape' => false, 'text' => \substr($text, $i, $size)];
-            $i += $size;
+            // 006: cluster-atomic walk. nextCluster() returns at least one
+            // byte and never reaches past a control byte, so this advances
+            // strictly and an ESC always starts its own piece next round.
+            $cluster = Width::nextCluster($text, $i);
+            $out[] = ['escape' => false, 'text' => $cluster];
+            $i += \strlen($cluster);
         }
 
         return $out;
     }
 
     /**
-     * The display codepoints of $text, control sequences excluded.
+     * The display clusters of $text, control sequences excluded.
+     *
+     * Single-codepoint clusters are indistinguishable from the codepoints
+     * they contain; only multi-codepoint clusters (marks, ZWJ sequences,
+     * flag pairs) group up (006).
      *
      * @return list<string>
      */
@@ -107,12 +120,21 @@ final class AnsiWalk
 
     /**
      * Re-emit $text with $style ... {@see Ansi::reset()} wrapped around the
-     * matched display codepoints.
+     * matched display content.
      *
      * Escape pieces pass through verbatim and interrupt a styled run (the
      * run is closed before and re-opened after the escape) so a highlighted
      * row can never clobber the consumer's own SGR by leaving an unterminated
      * sequence open across it.
+     *
+     * $matchedSet is keyed by DISPLAY CODEPOINT index — the mb_strpos/
+     * mb_strlen space the callers compute offsets in — but painting is
+     * cluster-ATOMIC (006): a cluster is styled when ANY of its codepoints
+     * is matched, and the style wraps the whole cluster. The snap to
+     * grapheme bounds happens here, at the piece walk, so no escape byte
+     * can ever land between a base and its combining mark, inside a ZWJ
+     * family, or between the regional indicators of a flag; each cluster
+     * is style-uniform — either fully highlighted or fully plain.
      *
      * @param array<int, bool> $matchedSet keyed by display-codepoint index
      */
@@ -131,7 +153,14 @@ final class AnsiWalk
                 $result .= $piece['text'];
                 continue;
             }
-            $isMatched = isset($matchedSet[$charIndex]);
+            $cluster = $piece['text'];
+            // Single-byte pieces are one codepoint by construction; only
+            // multi-byte clusters pay the mb_strlen.
+            $cps = \strlen($cluster) === 1 ? 1 : \mb_strlen($cluster, 'UTF-8');
+            $isMatched = false;
+            for ($k = 0; $k < $cps && !$isMatched; $k++) {
+                $isMatched = isset($matchedSet[$charIndex + $k]);
+            }
             if ($isMatched && !$inStyle) {
                 $result .= $style;
                 $inStyle = true;
@@ -139,8 +168,8 @@ final class AnsiWalk
                 $result .= Ansi::reset();
                 $inStyle = false;
             }
-            $result .= $piece['text'];
-            $charIndex++;
+            $result .= $cluster;
+            $charIndex += $cps;
         }
 
         if ($inStyle) {
@@ -148,44 +177,6 @@ final class AnsiWalk
         }
 
         return $result;
-    }
-
-    /**
-     * Actual UTF-8 sequence length from the lead byte at $i, validated
-     * against the continuation bytes present (1 for stray/invalid leads).
-     *
-     * -042: the former version returned the EXPECTED width from the lead
-     * alone, so a truncated multibyte swallowed the following ASCII. Now
-     * each promised continuation is checked for the 0x80..0xBF shape; on a
-     * bad byte, the lead emits as its own one-byte piece and the scan
-     * resumes at the offending byte.
-     */
-    private static function codepointSize(string $text, int $i, int $len): int
-    {
-        $lead = \ord($text[$i]);
-        if ($lead < 0x80) {
-            return 1;
-        }
-        if ($lead >= 0xC2 && $lead <= 0xDF) {
-            $expected = 2;
-        } elseif ($lead >= 0xE0 && $lead <= 0xEF) {
-            $expected = 3;
-        } elseif ($lead >= 0xF0 && $lead <= 0xF4) {
-            $expected = 4;
-        } else {
-            return 1; // stray continuation or invalid lead (0x80..0xC1, 0xF5..0xFF)
-        }
-
-        $size = 1;
-        while ($size < $expected) {
-            $j      = $i + $size;
-            $byte   = $j < $len ? \ord($text[$j]) : -1;
-            if ($byte < 0x80 || $byte > 0xBF) {
-                break; // bad/truncated continuation — emit the lead alone
-            }
-            $size++;
-        }
-        return $size;
     }
 
     /**

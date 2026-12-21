@@ -2369,29 +2369,39 @@ final class QuickPick
      * unstyled rather than painting offsets computed against a different
      * string. When no carried answer exists — a ranker that stayed silent for
      * this candidate — the row is re-emitted unchanged, host styling included.
+     *
+     * The indices map onto EVERY occurrence of the raw value in the row,
+     * each with its own display-codepoint shift (008) — the same
+     * all-occurrence shape the substring path paints, so a formatter that
+     * embeds the value twice emphasises both copies identically under
+     * either filter mode and the -060 contract reads the same on both.
      */
     private function highlightFuzzy(string $formatted, string $guarded, string $raw, Item $item): string
     {
-        if ($guarded !== $raw || !isset($this->rankedHits[$item])) {
+        if ($guarded !== $raw || $raw === '' || !isset($this->rankedHits[$item])) {
             return $formatted;
         }
 
-        $occurrence = \mb_strpos($formatted, $raw, 0, 'UTF-8');
-        if ($occurrence === false) {
-            return $formatted;
-        }
-
-        $shift = \mb_strlen(
-            AnsiWalk::plain(\mb_substr($formatted, 0, $occurrence, 'UTF-8')),
-            'UTF-8'
-        );
-
+        $indices = $this->rankedHits[$item];
+        $rawLen  = \mb_strlen($raw, 'UTF-8');
         $matched = [];
-        foreach ($this->rankedHits[$item] as $index) {
-            $matched[$shift + $index] = true;
+
+        // Non-overlapping forward scan over the occurrences of the raw
+        // value, exactly the substring path's walk (008); the empty-value
+        // guard above keeps mb_strpos's zero-length-needle 0 from spinning.
+        $search = 0;
+        while (($occurrence = \mb_strpos($formatted, $raw, $search, 'UTF-8')) !== false) {
+            $shift = \mb_strlen(
+                AnsiWalk::plain(\mb_substr($formatted, 0, $occurrence, 'UTF-8')),
+                'UTF-8'
+            );
+            foreach ($indices as $index) {
+                $matched[$shift + $index] = true;
+            }
+            $search = $occurrence + $rawLen;
         }
 
-        return AnsiWalk::paint($formatted, $matched, $this->matchStyle);
+        return $matched === [] ? $formatted : AnsiWalk::paint($formatted, $matched, $this->matchStyle);
     }
 
     /**

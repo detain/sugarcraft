@@ -545,10 +545,10 @@ $stored = $history->entries(); // stored values — re-seed into QuickPick::new(
 <table class="api-table">
 <thead><tr><th>Method</th><th>Summary</th></tr></thead>
 <tbody>
-<tr><td><code>static pieces(string $text): array</code></td><td>Split a string into escape pieces and single-codepoint text pieces.</td></tr>
-<tr><td><code>static chars(string $text): array</code></td><td>The display codepoints of $text, control sequences excluded.</td></tr>
+<tr><td><code>static pieces(string $text): array</code></td><td>Split a string into escape pieces and grapheme-cluster text pieces.</td></tr>
+<tr><td><code>static chars(string $text): array</code></td><td>The display clusters of $text, control sequences excluded.</td></tr>
 <tr><td><code>static plain(string $text): string</code></td><td>The display text of $string with all control sequences stripped.</td></tr>
-<tr><td><code>static paint(string $text, array $matchedSet, string $style): string</code></td><td>Re-emit $text with $style ... Ansi::reset() wrapped around the matched display codepoints.</td></tr>
+<tr><td><code>static paint(string $text, array $matchedSet, string $style): string</code></td><td>Re-emit $text with $style ... Ansi::reset() wrapped around the matched display content.</td></tr>
 </tbody>
 </table>
 <h4 id="api-sugarcraft-quickpick-support-resizeslot"><code>ResizeSlot</code> <small>final class</small></h4>

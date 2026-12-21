@@ -174,4 +174,50 @@ final class AnsiWalkTest extends TestCase
         self::assertStringEndsWith("\x1b[0m", $painted);
         self::assertSame('tail', AnsiWalk::plain($painted));
     }
+
+    public function testPiecesGroupGraphemeClustersIntoSinglePieces(): void
+    {
+        // 006: the text walk is cluster-atomic — a ZWJ family, a regional-
+        // indicator flag pair and a base+combining-mark sequence each emit
+        // as ONE piece, so a painter never sees a boundary inside them.
+        $family = "\u{1F468}\u{200D}\u{1F469}\u{200D}\u{1F467}";
+        self::assertSame(
+            [['escape' => false, 'text' => $family]],
+            AnsiWalk::pieces($family),
+        );
+        self::assertSame(
+            [['escape' => false, 'text' => "\u{1F1FA}\u{1F1F8}"]],
+            AnsiWalk::pieces("\u{1F1FA}\u{1F1F8}"),
+        );
+        self::assertSame(
+            [['escape' => false, 'text' => "e\u{0301}"], ['escape' => false, 'text' => 'x']],
+            AnsiWalk::pieces("e\u{0301}x"),
+        );
+    }
+
+    public function testPaintSnapsPartialClusterMatchesToTheWholeCluster(): void
+    {
+        // 006: the matched set stays codepoint-keyed, but a cluster styles
+        // as one unit — a hit on the SECOND codepoint (the combining mark,
+        // the trailing regional indicator) opens the style before the base
+        // and resets after the last member, so no escape byte lands inside.
+        $comb = "e\u{0301}";
+        self::assertSame("\x1b[33m" . $comb . "\x1b[0m", AnsiWalk::paint($comb, [1 => true], "\x1b[33m"));
+        $flag = "\u{1F1FA}\u{1F1F8}";
+        self::assertSame("\x1b[33m" . $flag . "\x1b[0m", AnsiWalk::paint($flag, [1 => true], "\x1b[33m"));
+    }
+
+    public function testPaintZwjFamilyIsOneUniformRun(): void
+    {
+        // 006 mutation pin: neuter the cluster snap (style exactly the
+        // matched codepoint) and this reddens — the family must carry one
+        // open/reset pair around all five of its codepoints.
+        $family = "\u{1F468}\u{200D}\u{1F469}\u{200D}\u{1F467}";
+        $painted = AnsiWalk::paint($family, [2 => true], "\x1b[33m");
+
+        self::assertSame("\x1b[33m" . $family . "\x1b[0m", $painted);
+        $body = \substr($painted, 5, -4);
+        self::assertSame($family, $body, 'the cluster body must be untouched bytes');
+        self::assertStringNotContainsString("\x1b", $body, 'no escape byte may sit inside a cluster');
+    }
 }
