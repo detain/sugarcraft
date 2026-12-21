@@ -179,6 +179,15 @@ final class SugarPanels
      * {@see distributeFlex()} byte-for-byte. Immutable + stateless → shared.
      */
     private readonly GreedySolver $flexSolver;
+    /**
+     * The cached default solver {@see distribute()} derives its min-share instance
+     * from. The reserve frame ($spacing, $borderPad) is per-call input, so the
+     * configured solver cannot itself be one shared instance — but
+     * {@see GreedySolver::new()} is a pure default factory, so the base is cached
+     * once and withMinShare() is derived off it per call. Same law as
+     * $flexSolver: immutable + stateless → shared.
+     */
+    private readonly GreedySolver $distributeBase;
 
     /**
      * Create a new SugarPanels instance — the canonical door (mirrors the house
@@ -207,6 +216,7 @@ final class SugarPanels
     {
         $this->sgrPrefixCache = new \WeakMap();
         $this->flexSolver = GreedySolver::compat();
+        $this->distributeBase = GreedySolver::new();
     }
 
     // -------------------------------------------------------------------------
@@ -803,7 +813,9 @@ final class SugarPanels
      */
     private function renderNode(Node $node, int $x, int $y, int $w, int $h, array &$ops, bool $noFrames = false): void
     {
-        if ($w <= 0 || $h <= 0) return;
+        if ($w <= 0 || $h <= 0) {
+            return;
+        }
 
         // Apply margin as outer inset (shifts the region inward)
         [$mt, $mr, $mb, $ml] = $node->margin;
@@ -811,7 +823,9 @@ final class SugarPanels
         $y += $mt;
         $w -= $ml + $mr;
         $h -= $mt + $mb;
-        if ($w <= 0 || $h <= 0) return;
+        if ($w <= 0 || $h <= 0) {
+            return;
+        }
 
         switch ($node->kind) {
             case Node::LEAF:
@@ -882,7 +896,7 @@ final class SugarPanels
      */
     private function paintLeaf(Node $node, int $x, int $y, int $w, int $h, array &$cells, bool $noFrames): void
     {
-        $b = ($node->border === true && $noFrames === false) ? 1 : 0;
+        $b = ($node->border && !$noFrames) ? 1 : 0;
         $p = $node->padding;
 
         $cx = $x + $b;          // content left
@@ -899,7 +913,9 @@ final class SugarPanels
             $this->drawBorder($node, $x, $y, $w, $h, $cells);
         }
 
-        if ($cw <= 0 || $ch <= 0) return;
+        if ($cw <= 0 || $ch <= 0) {
+            return;
+        }
 
         // Clamp padding when it would consume the entire content axis. Without
         // this, a tiny viewport with non-zero padding zeroes out content area
@@ -912,7 +928,9 @@ final class SugarPanels
         $pcw = $cw - $padH * 2;
         $pch = $ch - $padV * 2;
 
-        if ($pcw <= 0 || $pch <= 0) return;
+        if ($pcw <= 0 || $pch <= 0) {
+            return;
+        }
 
         if ($node->cells !== null) {
             $this->placeCells($node->cells, $pcx, $pcy, $pcw, $pch, $node->scrollOffset, $cells);
@@ -948,7 +966,7 @@ final class SugarPanels
 
         [$w, $h] = $this->capRegion($node, $w, $h);
 
-        $b  = ($node->border === true && $noFrames === false) ? 1 : 0;
+        $b  = ($node->border && !$noFrames) ? 1 : 0;
         $sp = $node->spacing;
 
         $availableW = $w - $b * 2;
@@ -963,13 +981,17 @@ final class SugarPanels
             $ops[] = ['t' => 'frame', 'node' => $node, 'x' => $x, 'y' => $y, 'w' => $w, 'h' => $h];
         }
 
-        if ($n === 0) return;
+        if ($n === 0) {
+            return;
+        }
 
-        if ($availableW <= 0 || $availableH <= 0) return;
+        if ($availableW <= 0 || $availableH <= 0) {
+            return;
+        }
 
         // Flex children grow to fill the leftover after fixed siblings; without
         // any flex child, fall back to distributing width by minWidth weights.
-        if ($this->hasFlex($children) === true) {
+        if ($this->hasFlex($children)) {
             // Single-pass: build bases and flexes arrays together
             $bases = [];
             $flexes = [];
@@ -979,7 +1001,7 @@ final class SugarPanels
             }
             $offsets = $this->distributeFlex($availableW, $bases, $flexes, $sp, $b);
         } else {
-            $weights = \array_map(fn(Node $c) => $c->minWidth > 0 ? $c->minWidth : 1, $children);
+            $weights = \array_map(fn (Node $c) => $c->minWidth > 0 ? $c->minWidth : 1, $children);
             $offsets = $this->distribute($availableW, $weights, $sp, $b);
         }
 
@@ -1008,7 +1030,7 @@ final class SugarPanels
             // column when there is no gap to put it in. Skipped for a frameless
             // subtree; inside a painted column the divider itself declines to
             // overwrite whatever is already on screen — see drawVLine().
-            if ($i < $n - 1 && $sp === 0 && $noFrames === false) {
+            if ($i < $n - 1 && $sp === 0 && !$noFrames) {
                 $ops[] = ['t' => 'v', 'glyph' => "\x1b[0m" . ($node->borderStyle ?? Border::rounded())->left, 'x' => $x + $offsets[$i + 1] - 1, 'y' => $y + $b, 'w' => 1, 'h' => $availableH];
             }
         }
@@ -1035,7 +1057,7 @@ final class SugarPanels
 
         [$w, $h] = $this->capRegion($node, $w, $h);
 
-        $b  = ($node->border === true && $noFrames === false) ? 1 : 0;
+        $b  = ($node->border && !$noFrames) ? 1 : 0;
         $sp = $node->spacing;
 
         $availableW = $w - $b * 2;
@@ -1048,14 +1070,18 @@ final class SugarPanels
             $ops[] = ['t' => 'frame', 'node' => $node, 'x' => $x, 'y' => $y, 'w' => $w, 'h' => $h];
         }
 
-        if ($n === 0) return;
+        if ($n === 0) {
+            return;
+        }
 
-        if ($availableW <= 0 || $availableH <= 0) return;
+        if ($availableW <= 0 || $availableH <= 0) {
+            return;
+        }
 
         // Flex children grow to fill the leftover after fixed siblings; without
         // any flex child, fall back to distributing height by minHeight weights
         // (the historical 1/3-style split).
-        if ($this->hasFlex($children) === true) {
+        if ($this->hasFlex($children)) {
             // Single-pass: build bases and flexes arrays together
             $bases = [];
             $flexes = [];
@@ -1065,7 +1091,7 @@ final class SugarPanels
             }
             $offsets = $this->distributeFlex($availableH, $bases, $flexes, $sp, $b);
         } else {
-            $weights = \array_map(fn(Node $c) => $c->minHeight > 0 ? $c->minHeight : 1, $children);
+            $weights = \array_map(fn (Node $c) => $c->minHeight > 0 ? $c->minHeight : 1, $children);
             $offsets = $this->distribute($availableH, $weights, $sp, $b);
         }
 
@@ -1101,7 +1127,7 @@ final class SugarPanels
             // unfinished rule (sugar-panels-020). drawVLine()/drawHLine()'s
             // all-or-nothing dividerSpanIsFree() check still stands the seam down
             // whole wherever the wider span would run over an occupied cell.
-            if ($i < $n - 1 && $sp === 0 && $noFrames === false) {
+            if ($i < $n - 1 && $sp === 0 && !$noFrames) {
                 $ops[] = ['t' => 'h', 'glyph' => "\x1b[0m" . ($node->borderStyle ?? Border::rounded())->top, 'x' => $x + $b, 'y' => $y + $offsets[$i + 1] - 1, 'w' => $availableW, 'h' => 1];
             }
         }
@@ -1118,7 +1144,9 @@ final class SugarPanels
      */
     private function renderNoBorder(Node $node, int $x, int $y, int $w, int $h, array &$ops): void
     {
-        if ($node->children === []) return;
+        if ($node->children === []) {
+            return;
+        }
         $this->renderNode($node->children[0], $x, $y, $w, $h, $ops, true);
     }
 
@@ -1136,7 +1164,9 @@ final class SugarPanels
      */
     private function renderContent(string $text, int $x, int $y, int $w, int $h, array &$cells, ?Style $style = null, ?Align $alignH = null, ?VAlign $alignV = null, int $scroll = 0): void
     {
-        if ($w <= 0 || $h <= 0) return;
+        if ($w <= 0 || $h <= 0) {
+            return;
+        }
 
         $wrapped = $this->wordWrap($text, $w);
         // The offset clamps to the last full page: scrolling past the end shows
@@ -1164,7 +1194,9 @@ final class SugarPanels
 
         foreach ($linesToRender as $lineIdx => $line) {
             $lineY = $y + $topPad + $lineIdx;
-            if ($lineY >= \count($cells)) break;
+            if ($lineY >= \count($cells)) {
+                break;
+            }
 
             // Apply horizontal alignment: compute left pad and reduce effective width
             $leftPad = 0;
@@ -1388,7 +1420,7 @@ final class SugarPanels
         // The line's own trailing escapes (e.g. an SGR reset) ride on the last
         // cell when the whole line fit; if we truncated mid-line they belonged to
         // clipped cells and are dropped (reset safety below still closes the span).
-        if ($truncated === false && $trailing !== '' && $lastCol >= 0) {
+        if (!$truncated && $trailing !== '' && $lastCol >= 0) {
             $this->appendCell($x + $lastCol, $y, $trailing, $cells);
             $styleOpen = $this->sgrLeavesStyleOpen($trailing, $styleOpen);
         }
@@ -1494,8 +1526,12 @@ final class SugarPanels
                     break; // ESC cancels; $j sits ON it so the run excludes it and it rescans fresh
                 }
                 $j++;
-                if ($c >= 0x40 && $c <= 0x7e) break; // final byte closes the CSI
-                if ($c === 0x18 || $c === 0x1a) break; // CAN/SUB cancel inclusive (ECMA-48 §5.4)
+                if ($c >= 0x40 && $c <= 0x7e) {
+                    break;
+                } // final byte closes the CSI
+                if ($c === 0x18 || $c === 0x1a) {
+                    break;
+                } // CAN/SUB cancel inclusive (ECMA-48 §5.4)
             }
             return \substr($s, $i, $j - $i);
         }
@@ -1549,7 +1585,7 @@ final class SugarPanels
         if ($hasGrapheme === null) {
             $hasGrapheme = \function_exists('grapheme_extract');
         }
-        if ($hasGrapheme === true) {
+        if ($hasGrapheme) {
             $next    = 0;
             $cluster = \grapheme_extract($s, 1, \GRAPHEME_EXTR_COUNT, $i, $next);
             if (\is_string($cluster) && $cluster !== '') {
@@ -1620,7 +1656,9 @@ final class SugarPanels
      */
     private function wordWrap(string $text, int $width): array
     {
-        if ($width <= 0) return [''];
+        if ($width <= 0) {
+            return [''];
+        }
 
         $result = [];
         foreach (\explode("\n", $text) as $paragraphLine) {
@@ -1746,7 +1784,9 @@ final class SugarPanels
      */
     private function drawBorder(Node $node, int $x, int $y, int $w, int $h, array &$cells): void
     {
-        if ($w < 2 || $h < 2) return;
+        if ($w < 2 || $h < 2) {
+            return;
+        }
 
         $border = $this->frameBorder($node);
         $title  = $node->title;
@@ -1758,21 +1798,21 @@ final class SugarPanels
         $g = static fn (string $glyph): string => $pen === '' ? $glyph : $pen . $glyph . "\x1b[0m";
 
         // Corners
-        $this->setChar($x,           $y,           $g($border->topLeft),     $cells);
-        $this->setChar($x + $w - 1,  $y,           $g($border->topRight),    $cells);
-        $this->setChar($x,           $y + $h - 1,  $g($border->bottomLeft),  $cells);
-        $this->setChar($x + $w - 1,  $y + $h - 1,  $g($border->bottomRight), $cells);
+        $this->setChar($x, $y, $g($border->topLeft), $cells);
+        $this->setChar($x + $w - 1, $y, $g($border->topRight), $cells);
+        $this->setChar($x, $y + $h - 1, $g($border->bottomLeft), $cells);
+        $this->setChar($x + $w - 1, $y + $h - 1, $g($border->bottomRight), $cells);
 
         // Top/bottom edges
         for ($i = 1; $i < $w - 1; $i++) {
-            $this->setChar($x + $i, $y,           $g($border->top),    $cells);
-            $this->setChar($x + $i, $y + $h - 1,  $g($border->bottom), $cells);
+            $this->setChar($x + $i, $y, $g($border->top), $cells);
+            $this->setChar($x + $i, $y + $h - 1, $g($border->bottom), $cells);
         }
 
         // Left/right edges
         for ($j = 1; $j < $h - 1; $j++) {
-            $this->setChar($x,           $y + $j, $g($border->left),  $cells);
-            $this->setChar($x + $w - 1,  $y + $j, $g($border->right), $cells);
+            $this->setChar($x, $y + $j, $g($border->left), $cells);
+            $this->setChar($x + $w - 1, $y + $j, $g($border->right), $cells);
         }
 
         // Title: overlay on top border row, clipped to available interior width.
@@ -1815,7 +1855,9 @@ final class SugarPanels
                     continue;
                 }
 
-                if ($col + $gw > $maxTitleLen) break;
+                if ($col + $gw > $maxTitleLen) {
+                    break;
+                }
                 // A title cell is a payload like any other cell: the pending carry is
                 // folded in ahead of the base, and a single cluster can still ride with
                 // thousands of combining marks. The border row is not exempt from the
@@ -1838,7 +1880,7 @@ final class SugarPanels
             // content path closes its spans the same way.
             if ($lastCell >= 0) {
                 $openAfterTrailing = $trailing !== '' ? $this->sgrLeavesStyleOpen($trailing, $styleOpen) : $styleOpen;
-                if ($openAfterTrailing === true) {
+                if ($openAfterTrailing) {
                     $this->appendCell($lastCell, $y, "\x1b[0m", $cells);
                 }
             }
@@ -1976,8 +2018,12 @@ final class SugarPanels
      */
     private function setChar(int $x, int $y, string $char, array &$cells): void
     {
-        if ($y < 0 || $y >= \count($cells)) return;
-        if ($x < 0 || $x >= \count($cells[$y])) return;
+        if ($y < 0 || $y >= \count($cells)) {
+            return;
+        }
+        if ($x < 0 || $x >= \count($cells[$y])) {
+            return;
+        }
         $cells[$y][$x] = $char;
     }
 
@@ -1991,8 +2037,12 @@ final class SugarPanels
      */
     private function appendCell(int $x, int $y, string $extra, array &$cells): void
     {
-        if ($y < 0 || $y >= \count($cells)) return;
-        if ($x < 0 || $x >= \count($cells[$y])) return;
+        if ($y < 0 || $y >= \count($cells)) {
+            return;
+        }
+        if ($x < 0 || $x >= \count($cells[$y])) {
+            return;
+        }
         $cells[$y][$x] .= $extra;
     }
 
@@ -2078,7 +2128,7 @@ final class SugarPanels
         // to 0 (round(weight/total * negativeSpan) <= 0), yielding offsets of
         // borderPad + i*spacing — a span of 0 reproduces exactly those all-zero
         // shares, so the clamp is byte-identical (matches distributeFlex()).
-        $regions = GreedySolver::new()
+        $regions = $this->distributeBase
             ->withMinShare(1, $spacing, $borderPad)
             ->solve(
                 new ConstraintsRegion(0, 0, \max(0, $contentSpan), 1),

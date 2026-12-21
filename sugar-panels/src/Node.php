@@ -253,7 +253,7 @@ final class Node
         // When enabling the border, use rounded chars as default if no
         // borderStyle is set.  When disabling, leave borderStyle untouched —
         // it can still be composed via withBorderStyle() later.
-        $borderStyle = $show === true
+        $borderStyle = $show
             ? ($this->borderStyle ?? Border::rounded())
             : $this->borderStyle;
         return $this->mutate(border: $show, borderStyle: $borderStyle, borderStyleSet: true);
@@ -445,7 +445,7 @@ final class Node
         // width PLUS its left+right margin. Omitting it makes margined children
         // under-claim, so the flex solver overlaps or clips them.
         $marginW = $this->marginWidth();
-        $frame   = $this->border === true && $noFrames === false;
+        $frame   = $this->border && !$noFrames;
 
         if ($this->isLeaf()) {
             // A leaf's natural size IS its content: the widest visible line, with
@@ -455,8 +455,12 @@ final class Node
             // and starved its own text, which rendered the README's own dashboard
             // pattern blank.
             $inner = \max($this->minWidth, $this->naturalContentWidth());
-            if ($this->padding > 0) $inner += $this->padding * 2;
-            if ($frame) $inner += 2;
+            if ($this->padding > 0) {
+                $inner += $this->padding * 2;
+            }
+            if ($frame) {
+                $inner += 2;
+            }
 
             return self::capped($inner, $this->maxWidth) + $marginW;
         }
@@ -469,7 +473,7 @@ final class Node
         // so summing there was a wasted full subtree traversal (it already
         // re-walks the children for the max).
         if ($this->isHorizontal()) {
-            $childWidths = \array_sum(\array_map(fn(Node $c) => $c->measureWidth($childNoFrames), $this->children));
+            $childWidths = \array_sum(\array_map(fn (Node $c) => $c->measureWidth($childNoFrames), $this->children));
             $gaps = \max(0, \count($this->children) - 1) * $this->spacing;
 
             return self::capped($childWidths + $gaps + ($frame ? 2 : 0), $this->maxWidth) + $marginW;
@@ -484,7 +488,7 @@ final class Node
         // `max(...$oneChild)` would pass a bare int, and PHP only accepts a
         // single value when it is an array — so a one-child stack (which is what
         // noBorder() builds) crashed the basis instead of claiming its width.
-        $childWidths = \array_map(fn(Node $c) => $c->measureWidth($childNoFrames), $this->children);
+        $childWidths = \array_map(fn (Node $c) => $c->measureWidth($childNoFrames), $this->children);
         $maxChild = $childWidths === [] ? 0 : \max($childWidths);
 
         return self::capped($maxChild + ($frame ? 2 : 0), $this->maxWidth) + $marginW;
@@ -498,15 +502,19 @@ final class Node
         // See totalWidth(): the renderer insets by margin, so a node's real
         // vertical footprint includes its own top+bottom margin.
         $marginH = $this->marginHeight();
-        $frame   = $this->border === true && $noFrames === false;
+        $frame   = $this->border && !$noFrames;
 
         if ($this->isLeaf()) {
             // See totalWidth(): a leaf's natural height is the number of lines its
             // content carries (unwrapped — the renderer word-wraps only what the
             // region it was given cannot hold), with min* as a floor.
             $inner = \max($this->minHeight, $this->naturalContentLines());
-            if ($this->padding > 0) $inner += $this->padding * 2;
-            if ($frame) $inner += 2;
+            if ($this->padding > 0) {
+                $inner += $this->padding * 2;
+            }
+            if ($frame) {
+                $inner += 2;
+            }
 
             return self::capped($inner, $this->maxHeight) + $marginH;
         }
@@ -514,7 +522,7 @@ final class Node
         $childNoFrames = $noFrames || $this->kind === self::NOBORDER;
 
         if ($this->isVertical()) {
-            $childHeights = \array_sum(\array_map(fn(Node $c) => $c->measureHeight($childNoFrames), $this->children));
+            $childHeights = \array_sum(\array_map(fn (Node $c) => $c->measureHeight($childNoFrames), $this->children));
             $gaps = \max(0, \count($this->children) - 1) * $this->spacing;
 
             return self::capped($childHeights + $gaps + ($frame ? 2 : 0), $this->maxHeight) + $marginH;
@@ -522,7 +530,7 @@ final class Node
 
         // HORIZONTAL: use max child height (collected as an array for the same
         // one-child reason as totalWidth()).
-        $childHeights = \array_map(fn(Node $c) => $c->measureHeight($childNoFrames), $this->children);
+        $childHeights = \array_map(fn (Node $c) => $c->measureHeight($childNoFrames), $this->children);
         $maxChild = $childHeights === [] ? 0 : \max($childHeights);
 
         return self::capped($maxChild + ($frame ? 2 : 0), $this->maxHeight) + $marginH;
@@ -543,8 +551,12 @@ final class Node
     /** Widest visible line of a leaf's content; 0 for an empty leaf. */
     private function naturalContentWidth(): int
     {
-        if ($this->cells !== null) return $this->cells->width();
-        if ($this->content === '') return 0;
+        if ($this->cells !== null) {
+            return $this->cells->width();
+        }
+        if ($this->content === '') {
+            return 0;
+        }
 
         $widest = 0;
         foreach (\explode("\n", $this->content) as $line) {
@@ -552,7 +564,9 @@ final class Node
             // a glyph costs no columns; Width::string then counts grapheme cells
             // (an East Asian glyph charges 2, exactly as the painter lays it).
             $width = Width::string(Ansi::strip($line));
-            if ($width > $widest) $widest = $width;
+            if ($width > $widest) {
+                $widest = $width;
+            }
         }
 
         return $widest;
@@ -561,7 +575,9 @@ final class Node
     /** Line count of a leaf's content, before any renderer word-wrap; 0 when empty. */
     private function naturalContentLines(): int
     {
-        if ($this->cells !== null) return $this->cells->height();
+        if ($this->cells !== null) {
+            return $this->cells->height();
+        }
 
         return $this->content === '' ? 0 : \count(\explode("\n", $this->content));
     }
@@ -626,17 +642,17 @@ final class Node
             $border ?? $this->border,
             $spacing     ?? $this->spacing,
             $borderStyleSet ? $borderStyle : $this->borderStyle,
-            $styleSet      ? $style        : $this->style,
-            $titleSet      ? (string) $title : $this->title,
-            $marginSet     ? $margin : $this->margin,
-            $alignHSet      ? $alignH     : $this->alignH,
-            $alignVSet      ? $alignV     : $this->alignV,
+            $styleSet ? $style : $this->style,
+            $titleSet ? (string) $title : $this->title,
+            $marginSet ? $margin : $this->margin,
+            $alignHSet ? $alignH : $this->alignH,
+            $alignVSet ? $alignV : $this->alignV,
             $flex           ?? $this->flex,
-            $cellsSet       ? $cells : $this->cells,
+            $cellsSet ? $cells : $this->cells,
             $scrollOffset   ?? $this->scrollOffset,
             $focused        ?? $this->focused,
             $focusBorderStyleSet ? $focusBorderStyle : $this->focusBorderStyle,
-            $focusStyleSet  ? $focusStyle : $this->focusStyle,
+            $focusStyleSet ? $focusStyle : $this->focusStyle,
         );
     }
 }
