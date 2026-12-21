@@ -348,4 +348,160 @@ final class GifEncoderTest extends TestCase
         $this->assertNotSame($differenced, $chained);
         $this->assertLessThan(\strlen($chained), \strlen($differenced));
     }
+
+    /**
+     * sugar-animation-022(a): the bucket-mapped palette snap must assign the
+     * SAME palette index as the brute-force nearest-survivor scan it
+     * replaced. The reference below is a literal copy of that old walk; an
+     * LCG-dense raster (stable ints, no mt_rand host drift) puts thousands
+     * of colors past the 256 survivors, and the two maps must agree key for
+     * key in insertion order. The corpus goldens pin the <=256-color regime
+     * unmoved; this pins the snapped regime cannot move either.
+     */
+    public function testTheBoundedSnapAssignsExactlyWhatBruteForceScanningAssigned(): void
+    {
+        $build = new \ReflectionMethod(GifEncoder::class, 'buildPalette');
+        $snap = new \ReflectionMethod(GifEncoder::class, 'mapToPalette');
+
+        // Shape 1: a dense, uniform raster — the LCG's HIGH bits, since the
+        // low bits of a mod-2^31 LCG cluster and would exercise only one
+        // corner of the bucket cube.
+        $state = 0x12345;
+        $counts = [];
+        for ($i = 0; $i < 4096; $i++) {
+            $state = ($state * 1103515245 + 12345) & 0x7FFFFFFF;
+            $rgb = ($state >> 8) & 0xFFFFFF;
+            $counts[$rgb] = ($counts[$rgb] ?? 0) + 1;
+        }
+        $this->assertGreaterThan(256, \count($counts), 'the raster must put colors past the palette');
+        $palette = $build->invoke(null, $counts);
+        $map = $snap->invoke(null, $counts, $palette);
+        $this->assertCount(256, $palette);
+        $this->assertSame(
+            self::bruteForceMap($counts, $palette),
+            $map,
+            'the bounded snap diverged from the brute-force assignment on a dense raster',
+        );
+        $this->assertGreaterThan(3000, \count($map), 'every observed color is mapped');
+
+        // Shape 2: the clustered geometry that empty-cube walks die on —
+        // every survivor in the dark slab (r, g < 16, b = 0), every dropped
+        // color in the far bright corner. The floor test must still find the
+        // exact nearest survivor for all of them.
+        $clustered = [];
+        for ($r = 0; $r < 16; $r++) {
+            for ($g = 0; $g < 16; $g++) {
+                $clustered[($r << 16) | ($g << 8)] = 10;
+            }
+        }
+        for ($i = 0; $i < 512; $i++) {
+            $clustered[0xF0F000 | ($i << 4)] = 1;
+        }
+        $palette2 = $build->invoke(null, $clustered);
+        $map2 = $snap->invoke(null, $clustered, $palette2);
+        $this->assertSame(
+            self::bruteForceMap($clustered, $palette2),
+            $map2,
+            'the bounded snap diverged from the brute-force assignment on a clustered raster',
+        );
+    }
+
+    /**
+     * The pre-022 walk, kept verbatim as the pin's reference: nearest
+     * survivor by squared RGB distance, palette visited in index order,
+     * strict improvements only — so ties land on the lowest index.
+     *
+     * @param array<int,int> $counts  rgb24 => occurrences
+     * @param list<int>      $palette
+     *
+     * @return array<int,int> rgb24 => palette index
+     */
+    private static function bruteForceMap(array $counts, array $palette): array
+    {
+        $expected = [];
+        foreach ($palette as $idx => $rgb) {
+            $expected[$rgb] = $idx;
+        }
+        foreach (array_keys($counts) as $rgb) {
+            if (isset($expected[$rgb])) {
+                continue;
+            }
+            $best = 0;
+            $bestDistance = -1;
+            foreach ($palette as $idx => $candidate) {
+                $dr = (($rgb >> 16) & 0xFF) - (($candidate >> 16) & 0xFF);
+                $dg = (($rgb >> 8) & 0xFF) - (($candidate >> 8) & 0xFF);
+                $db = ($rgb & 0xFF) - ($candidate & 0xFF);
+                $distance = $dr * $dr + $dg * $dg + $db * $db;
+                if ($bestDistance === -1 || $distance < $bestDistance) {
+                    $bestDistance = $distance;
+                    $best = $idx;
+                }
+            }
+            $expected[$rgb] = $best;
+        }
+
+        return $expected;
+    }
+
+    /**
+     * sugar-animation-022(a): the bucket walk visits colors in bucket order,
+     * not palette-index order, so the tie rule ("nearest, ties to the lowest
+     * index") needs its own pin. The dropped 0x404040 (count 1) sits EXACTLY
+     * as far from survivor 0x004040 as from survivor 0x804040 — 64 levels on
+     * the red channel each, and 0x404040's own bucket ring reaches both only
+     * at ring 8 — while every other survivor is strictly farther. The
+     * lower-index survivor must win, as the old in-order scan had it.
+     */
+    public function testASnappedTieGoesToTheLowestPaletteIndex(): void
+    {
+        $counts = [0x404040 => 1];
+        foreach (range(1, 254) as $i) {
+            $counts[$i << 16] = 10;
+        }
+        $counts[0x004040] = 10;
+        $counts[0x804040] = 10;
+
+        $build = new \ReflectionMethod(GifEncoder::class, 'buildPalette');
+        $snap = new \ReflectionMethod(GifEncoder::class, 'mapToPalette');
+        $palette = $build->invoke(null, $counts);
+        $map = $snap->invoke(null, $counts, $palette);
+
+        $this->assertCount(256, $palette);
+        $this->assertArrayNotHasKey(0x404040, array_flip($palette), 'the count-1 color must be the dropped one');
+        $indexLow = array_search(0x004040, $palette, true);
+        $indexHigh = array_search(0x804040, $palette, true);
+        $this->assertLessThan($indexHigh, $indexLow, '0x004040 sorts before 0x804040 (count tie, RGB ASC)');
+        $this->assertSame($indexLow, $map[0x404040], 'an equidistant snap must take the lowest index');
+    }
+
+    /**
+     * sugar-animation-022(c): the encode-side budget refuses loud at the
+     * frame door. The stand-in array is one pixel for a 2000x1001 raster —
+     * if the door did not run on the AREA first, the refusal would name a
+     * count mismatch instead, so the message is the proof of the order.
+     */
+    public function testGifFrameRefusesRastersAboveTheEncodePixelBudget(): void
+    {
+        try {
+            GifFrame::new(2000, 1001, [0x0A141E]);
+            $this->fail('the area door must refuse before the pixel-count check');
+        } catch (\InvalidArgumentException $e) {
+            $this->assertStringContainsString('encode budget', $e->getMessage());
+            $this->assertStringContainsString('2000x1001', $e->getMessage());
+            $this->assertStringContainsString('2000000', $e->getMessage());
+        }
+    }
+
+    /**
+     * sugar-animation-022(c): the boundary itself is legal — a raster of
+     * exactly MAX_ENCODE_PIXELS pixels passes the door (the strict-greater
+     * edge, same spelling as the decoder's screen cap).
+     */
+    public function testGifFrameAcceptsExactlyTheEncodePixelBudget(): void
+    {
+        $frame = GifFrame::new(2000, 1000, array_fill(0, 2_000_000, 0x0A141E));
+        $this->assertSame(GifEncoder::MAX_ENCODE_PIXELS, $frame->width * $frame->height);
+        $this->assertCount(2_000_000, $frame->pixels);
+    }
 }

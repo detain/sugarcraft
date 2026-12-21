@@ -54,6 +54,21 @@ final class GifFrame
         if ($width > self::MAX_DIMENSION || $height > self::MAX_DIMENSION) {
             throw new \InvalidArgumentException('sugar-animation: GifFrame requires dimensions no greater than ' . self::MAX_DIMENSION . " (the GIF size fields are 16-bit), got {$width}x{$height}.");
         }
+        // Encode-side budget (sugar-animation-022(c)): the mirror of
+        // Decoder::MAX_TOTAL_PIXELS — the writer refuses to build a logical
+        // screen its own decoder would refuse to play. The door runs on the
+        // AREA before the pixel walk below, so an oversized raster is turned
+        // away without paying the per-pixel validation.
+        $area = $width * $height;
+        if ($area > GifEncoder::MAX_ENCODE_PIXELS) {
+            throw new \InvalidArgumentException(sprintf(
+                'sugar-animation: GifFrame raster %dx%d (%d pixels) exceeds the encode budget of %d pixels.',
+                $width,
+                $height,
+                $area,
+                GifEncoder::MAX_ENCODE_PIXELS,
+            ));
+        }
         if ($delayMs < 0) {
             throw new \InvalidArgumentException("sugar-animation: GifFrame requires a non-negative delayMs, got {$delayMs}.");
         }

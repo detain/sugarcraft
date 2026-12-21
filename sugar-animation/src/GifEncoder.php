@@ -61,6 +61,24 @@ final class GifEncoder
 
     private const MAX_COLORS = 256;
 
+    /**
+     * Encode-side input budget, stated next to the decoder caps it mirrors:
+     * {@see Decoder::MAX_TOTAL_PIXELS} refuses to PLAY a logical screen above
+     * 2,000,000 pixels, so the writer refuses to BUILD one — the encoder can
+     * never ship a file its own decoder turns away. A raster above the line
+     * is refused loud at the {@see GifFrame::new()} door, the only frame
+     * ingress (fromGdImage() folds into it), so encode() never receives one.
+     * The 16-bit dimension doors alone still admitted a 65535x65535 header
+     * (~4.3 gigapixels) to every walk behind them; this bounds the encoder's
+     * per-frame legs — histogram, palette snap, changedRect, indexBytes, each
+     * O(width x height) — to a disclosed number.
+     *
+     * sugar-animation-022(c) decision-in-commit: the seat's default door,
+     * taken per the owner decision doctrine (finish the budget, refuse loud);
+     * the value mirrors the decoder screen cap so read and write agree.
+     */
+    public const MAX_ENCODE_PIXELS = 2_000_000;
+
     private int $loops = 0;
 
     private bool $differencing = true;
@@ -123,6 +141,11 @@ final class GifEncoder
      * The logical screen is frame 0's size; every later frame must match it
      * (there is no canvas resize inside a GIF stream).
      *
+     * Encode-side budget: every frame carries at most
+     * {@see self::MAX_ENCODE_PIXELS} pixels — the {@see GifFrame::new()} door
+     * refuses above it, so an over-budget raster never reaches this walk
+     * (the mirror of {@see Decoder::MAX_TOTAL_PIXELS} on the read side).
+     *
      * @param iterable<GifFrame> $frames
      */
     public function encode(iterable $frames): string
@@ -170,9 +193,19 @@ final class GifEncoder
             // Differencing compares these post-snap rasters, never the raw
             // pixels: a raw-unchanged pixel whose snap changed between the
             // per-frame palettes has to ride the rect or it goes stale.
-            $displayed = \count($counts) <= \count($palette)
-                ? $frame->pixels
-                : \array_map(static fn (int $rgb): int => $palette[$map[$rgb]], $frame->pixels);
+            //
+            // sugar-animation-022(b): the snap leg was array_map over a
+            // closure allocated per frame; hoisted to a foreach so the
+            // callback dispatch is not paid per pixel. Same values, same
+            // bytes — the corpus goldens pin it.
+            if (\count($counts) <= \count($palette)) {
+                $displayed = $frame->pixels;
+            } else {
+                $displayed = [];
+                foreach ($frame->pixels as $rgb) {
+                    $displayed[] = $palette[$map[$rgb]];
+                }
+            }
 
             // The rect to transmit: the changed bounding box against the
             // previously DISPLAYED raster (frame i-1's post-snap pixels — the
@@ -244,8 +277,17 @@ final class GifEncoder
      *
      * Kept colors map exactly; dropped ones (frames with > 256 unique
      * colors) snap to the nearest palette entry by squared RGB distance,
-     * ties resolved to the lowest index by iterating the palette in order.
-     * Pure PHP, so the mapping is host-independent like the palette itself.
+     * ties resolved to the lowest index. The scan is bounded by a 15-bit
+     * bucket map (sugar-animation-022(a)): the palette is bucketed by its
+     * top five bits per channel, a query measures its own bucket first, and
+     * every other occupied bucket is skipped once the closest color it COULD
+     * hold is strictly farther than the best found — equal floors are still
+     * scanned, so a tie still reaches the lowest-index survivor and the snap
+     * assigns the SAME index the full 256-entry brute-force scan assigned
+     * (pinned in GifEncoderTest against a copy of that walk, on both a dense
+     * and a clustered raster). The dropped-colors leg stops costing a full
+     * palette scan per color. Pure PHP, so the mapping is host-independent
+     * like the palette itself.
      *
      * @param array<int,int>     $counts  rgb24 => occurrences
      * @param list<int>          $palette
@@ -261,6 +303,21 @@ final class GifEncoder
         if (count($counts) <= count($palette)) {
             return $map;
         }
+
+        // Bucket the palette by (r >> 3, g >> 3, b >> 3) — a 15-bit key.
+        // Entries append in palette-index order; $occupied lists the buckets
+        // that actually hold palette colors (at most 256 of the 32768), so a
+        // query never walks empty cube.
+        $buckets = [];
+        foreach ($palette as $idx => $rgb) {
+            $key = ((($rgb >> 19) & 0x1F) << 10) | ((($rgb >> 11) & 0x1F) << 5) | (($rgb >> 3) & 0x1F);
+            $buckets[$key][] = [$idx, $rgb];
+        }
+        $occupied = [];
+        foreach (array_keys($buckets) as $key) {
+            $occupied[] = [$key, ($key >> 10) & 0x1F, ($key >> 5) & 0x1F, $key & 0x1F];
+        }
+
         foreach (array_keys($counts) as $rgb) {
             if (isset($map[$rgb])) {
                 continue;
@@ -268,18 +325,63 @@ final class GifEncoder
             $r = ($rgb >> 16) & 0xFF;
             $g = ($rgb >> 8) & 0xFF;
             $b = $rgb & 0xFF;
-            $best = 0;
+            $br = $r >> 3;
+            $bg = $g >> 3;
+            $bb = $b >> 3;
+            $best = -1;
             $bestDistance = -1;
-            foreach ($palette as $idx => $candidate) {
-                $dr = $r - (($candidate >> 16) & 0xFF);
-                $dg = $g - (($candidate >> 8) & 0xFF);
-                $db = $b - ($candidate & 0xFF);
+
+            // Own bucket first: on a dense raster the nearest survivor
+            // usually lives here, and the distance it sets arms the floor
+            // test that prunes the rest of the occupied list.
+            $ownKey = ($br << 10) | ($bg << 5) | $bb;
+            foreach ($buckets[$ownKey] ?? [] as $entry) {
+                $dr = $r - (($entry[1] >> 16) & 0xFF);
+                $dg = $g - (($entry[1] >> 8) & 0xFF);
+                $db = $b - ($entry[1] & 0xFF);
                 $distance = $dr * $dr + $dg * $dg + $db * $db;
                 if ($bestDistance === -1 || $distance < $bestDistance) {
                     $bestDistance = $distance;
-                    $best = $idx;
+                    $best = $entry[0];
                 }
             }
+
+            foreach ($occupied as [$key, $kr, $kg, $kb]) {
+                if ($key === $ownKey) {
+                    continue;
+                }
+                // Closest color this bucket could hold: buckets span 8
+                // levels, so a channel offset of d >= 1 is never nearer than
+                // 8d - 7. A bucket whose floor EXCEEDS the best can neither
+                // beat nor tie it; equal floors are still scanned, because a
+                // tie must reach the lowest-index survivor.
+                $fr = abs($kr - $br);
+                $fg = abs($kg - $bg);
+                $fb = abs($kb - $bb);
+                $floor = ($fr > 0 ? (8 * $fr - 7) * (8 * $fr - 7) : 0)
+                    + ($fg > 0 ? (8 * $fg - 7) * (8 * $fg - 7) : 0)
+                    + ($fb > 0 ? (8 * $fb - 7) * (8 * $fb - 7) : 0);
+                if ($bestDistance !== -1 && $floor > $bestDistance) {
+                    continue;
+                }
+                foreach ($buckets[$key] as $entry) {
+                    $dr = $r - (($entry[1] >> 16) & 0xFF);
+                    $dg = $g - (($entry[1] >> 8) & 0xFF);
+                    $db = $b - ($entry[1] & 0xFF);
+                    $distance = $dr * $dr + $dg * $dg + $db * $db;
+                    // The brute-force walk visited the palette in index
+                    // order and kept strict improvements, so ties went to the
+                    // lowest index; this walk visits buckets, so the tie rule
+                    // is explicit.
+                    if ($bestDistance === -1
+                        || $distance < $bestDistance
+                        || ($distance === $bestDistance && $entry[0] < $best)) {
+                        $best = $entry[0];
+                        $bestDistance = $distance;
+                    }
+                }
+            }
+
             $map[$rgb] = $best;
         }
 
