@@ -190,4 +190,17 @@ final class MouseEventTest extends TestCase
         $release = new MouseEvent(1, 2, MouseEvent::BUTTON_RELEASE, MouseEvent::ACTION_RELEASE, KeyModifier::none());
         $this->assertNull($release->scrollDirection());
     }
+
+    public function testCoordinateLawIsCarriedByTheConstantsNotTheCtor(): void
+    {
+        // The wire refusal (counted drop) lives in EscapeDecoder; the value
+        // object carries the law's numbers and deliberately stays lenient
+        // for direct callers, who use 0 as an out-of-frame miss sentinel
+        // (sugar-readline routes clicks above the painted region).
+        self::assertSame(1, MouseEvent::MIN_COORD);
+        self::assertSame(65535, MouseEvent::MAX_COORD);
+
+        $event = new MouseEvent(5, 0, MouseEvent::BUTTON_LEFT, MouseEvent::ACTION_PRESS, KeyModifier::none());
+        self::assertSame(0, $event->y, 'the ctor must not throw on 0 — the parse boundary enforces the law');
+    }
 }

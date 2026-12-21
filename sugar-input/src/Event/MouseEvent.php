@@ -49,8 +49,26 @@ final readonly class MouseEvent implements Event
     const ACTION_SCROLL  = 'scroll';
 
     /**
-     * @param int          $x         Column (1-based, matches terminal coordinates)
-     * @param int          $y         Row (1-based)
+     * The coordinate law for wire-minted events: columns and rows are
+     * 1-based, and a frame whose x or y falls outside 1..65535 is refused
+     * as a counted drop — never floored, never clamped into an event. SGR
+     * and urxvt-1015 digit runs saturate toward PHP_INT_MAX past the 9th
+     * digit, and the X10 payload byte 0x20 de-biases to column 0; both are
+     * forgeries, not positions. The law is enforced at the parse boundary
+     * (EscapeDecoder::mouseFromButtonCode consults these constants), not in
+     * the constructor, because direct callers legitimately carry 0 as an
+     * out-of-frame miss sentinel (sugar-readline routes clicks above the
+     * painted region) — a throw here would fold that sentinel into a crash.
+     */
+    const MIN_COORD = 1;
+    const MAX_COORD = 65535;
+
+    /**
+     * @param int          $x         Column (1-based, matches terminal coordinates;
+     *                                wire frames breaking the MIN_COORD..MAX_COORD
+     *                                law arrive as a counted drop, never as an
+     *                                event — see the constants)
+     * @param int          $y         Row (1-based; same coordinate law)
      * @param int          $button    Button index (0=left, 1=middle, 2=right;
      *                                3 = X10 release code) or normalized wheel
      *                                code 96-99 (see the scroll factories)

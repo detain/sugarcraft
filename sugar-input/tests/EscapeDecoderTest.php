@@ -3309,4 +3309,87 @@ final class EscapeDecoderTest extends TestCase
         $this->assertCount(1, $events);
         $this->assertSame(MouseEvent::ACTION_RELEASE, $events[0]->action);
     }
+
+    public function testSgrMouseRefusesZeroCoordinates(): void
+    {
+        // SI-07 coordinate law: a complete, numeric frame whose x/y read 0
+        // is a forged click at row/column zero — refused as one counted
+        // drop, never minted as an event.
+        $before = $this->decoder->droppedUnknownCount();
+
+        $this->assertSame([], $this->decoder->decode("\x1b[<0;0;0M"));
+        $this->assertSame($before + 1, $this->decoder->droppedUnknownCount());
+
+        // Either axis alone breaks the law.
+        $this->assertSame([], $this->decoder->decode("\x1b[<0;1;0M"));
+        $this->assertSame([], $this->decoder->decode("\x1b[<0;0;1M"));
+        $this->assertSame($before + 3, $this->decoder->droppedUnknownCount());
+
+        // The wheel factories mint through the same site — no (0,0) scroll.
+        $this->assertSame([], $this->decoder->decode("\x1b[<64;0;0M"));
+        $this->assertSame($before + 4, $this->decoder->droppedUnknownCount());
+
+        // Consumed through the final byte: a following keystroke survives.
+        $events = $this->decoder->decode("\x1b[<0;0;0MA");
+        $this->assertSame($before + 5, $this->decoder->droppedUnknownCount());
+        $this->assertCount(1, $events);
+        $this->assertInstanceOf(KeyEvent::class, $events[0]);
+        $this->assertSame('A', $events[0]->key);
+    }
+
+    public function testSgrMouseRefusesCoordinatesAboveTheCeiling(): void
+    {
+        // A 9-digit run passes the digit law but names no terminal grid; the
+        // coordinate ceiling catches what the digit count lets through.
+        $before = $this->decoder->droppedUnknownCount();
+
+        $this->assertSame([], $this->decoder->decode("\x1b[<0;999999999;999999999M"));
+        $this->assertSame($before + 1, $this->decoder->droppedUnknownCount());
+
+        $this->assertSame([], $this->decoder->decode("\x1b[<0;65536;1M"));
+        $this->assertSame($before + 2, $this->decoder->droppedUnknownCount());
+
+        // The ceiling itself is a plausible real coordinate — accepted,
+        // uncounted.
+        $events = $this->decoder->decode("\x1b[<0;65535;65535M");
+        $this->assertCount(1, $events);
+        $this->assertSame(65535, $events[0]->x);
+        $this->assertSame(65535, $events[0]->y);
+        $this->assertSame($before + 2, $this->decoder->droppedUnknownCount());
+    }
+
+    public function testX10MouseRefusesColumnZeroCoordinates(): void
+    {
+        // The payload byte 0x20 de-biases to coordinate 0 — the press at
+        // column 0 must stop as one counted drop, with the whole payload
+        // consumed (STEP-06's consume-then-resync) so the next report
+        // decodes clean.
+        $before = $this->decoder->droppedUnknownCount();
+
+        $events = $this->decoder->decode("\x1b[M" . chr(32) . chr(32) . chr(32) . "\x1b[M" . chr(32) . chr(35) . chr(37));
+        $this->assertSame($before + 1, $this->decoder->droppedUnknownCount());
+        $this->assertCount(1, $events);
+        $this->assertInstanceOf(MouseEvent::class, $events[0]);
+        $this->assertSame(3, $events[0]->x);
+        $this->assertSame(5, $events[0]->y);
+    }
+
+    public function testUrxvtMouse1015RefusesOutOfRangeCoordinates(): void
+    {
+        // Same law on the numeric twin: zero below, ceiling above.
+        $before = $this->decoder->droppedUnknownCount();
+
+        $this->assertSame([], $this->decoder->decode("\x1b[32;0;0M"));
+        $this->assertSame($before + 1, $this->decoder->droppedUnknownCount());
+
+        $this->assertSame([], $this->decoder->decode("\x1b[32;999999999;1M"));
+        $this->assertSame([], $this->decoder->decode("\x1b[32;1;65536M"));
+        $this->assertSame($before + 3, $this->decoder->droppedUnknownCount());
+
+        $events = $this->decoder->decode("\x1b[32;65535;65535M");
+        $this->assertCount(1, $events);
+        $this->assertSame(65535, $events[0]->x);
+        $this->assertSame(65535, $events[0]->y);
+        $this->assertSame($before + 3, $this->decoder->droppedUnknownCount());
+    }
 }

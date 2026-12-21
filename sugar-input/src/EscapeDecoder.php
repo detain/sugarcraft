@@ -962,6 +962,14 @@ final class EscapeDecoder
         $x = explode(':', $x)[0];
         $y = explode(':', $y)[0];
         $event = $this->mouseFromButtonCode((int) $btnRaw, (int) $x, (int) $y, $isReleaseChar, false);
+        if ($event === null) {
+            // Complete and numeric, but the coordinates break the law — one
+            // counted drop, consumed through the final byte like every other
+            // refusal on this leg.
+            $this->droppedUnknownCount++;
+
+            return ['events' => [], 'remaining' => $remaining];
+        }
 
         return ['events' => [$event], 'remaining' => $remaining];
     }
@@ -1027,6 +1035,14 @@ final class EscapeDecoder
 
         // X10 encodes release as button code & 3 === 3 (no separate final byte).
         $event = $this->mouseFromButtonCode($buttonCode, $x, $y, false, true);
+        if ($event === null) {
+            // Payload byte 0x20 de-biases to coordinate 0 — a press at
+            // column 0 is refused like every other broken frame: whole
+            // payload consumed, one counted drop, stream stays in sync.
+            $this->droppedUnknownCount++;
+
+            return ['events' => [], 'remaining' => $rest];
+        }
 
         return ['events' => [$event], 'remaining' => $rest];
     }
@@ -1096,9 +1112,24 @@ final class EscapeDecoder
      * @param bool $x10ButtonSpace  the frame carries X10 button-space codes
      *                              (mode 1000 raw, or urxvt 1015 numeric) —
      *                              only these fold bits 0-1 == 3 into release
+     * @return MouseEvent|null null when the coordinates break the
+     *                         MouseEvent::MIN_COORD..MAX_COORD law — the
+     *                         calling leg tallies one counted drop and
+     *                         emits no event
      */
-    private function mouseFromButtonCode(int $code, int $x, int $y, bool $isReleaseChar, bool $x10ButtonSpace): MouseEvent
+    private function mouseFromButtonCode(int $code, int $x, int $y, bool $isReleaseChar, bool $x10ButtonSpace): ?MouseEvent
     {
+        // One coordinate law for all three mouse legs (SGR 1006/1016, urxvt
+        // 1015, X10): a column or row outside 1..65535 is a forged or
+        // saturated frame — the X10 payload byte 0x20 de-biases to column 0,
+        // an SGR/urxvt digit run saturates toward PHP_INT_MAX — and it must
+        // never mint an event. The check sits ahead of every branch, wheel
+        // factories included, so no leg can drift from the law.
+        if ($x < MouseEvent::MIN_COORD || $x > MouseEvent::MAX_COORD
+            || $y < MouseEvent::MIN_COORD || $y > MouseEvent::MAX_COORD) {
+            return null;
+        }
+
         $modifiers = KeyModifier::fromSgrMouse(($code >> 2) & 0x07);
 
         // xterm's bit-7 fold: 128/129 are the horizontal wheel pair sent in
@@ -1569,9 +1600,14 @@ final class EscapeDecoder
             $code -= 32;
         }
 
+        // 1015 carries the X10 button space (release is bits 3), not SGR.
+        $event = $this->mouseFromButtonCode($code, (int) $parts[1], (int) $parts[2], false, true);
+        if ($event === null) {
+            return $this->dropUnknown($rest);
+        }
+
         return [
-            // 1015 carries the X10 button space (release is bits 3), not SGR.
-            'events' => [$this->mouseFromButtonCode($code, (int) $parts[1], (int) $parts[2], false, true)],
+            'events' => [$event],
             'remaining' => $rest,
         ];
     }
