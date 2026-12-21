@@ -40,8 +40,9 @@ final class BufferBuilder
      *
      * @param ?list<Cell> $seed flat grid of exactly width*height cells, index = $row*$width + $col; null paints a blank canvas
      *
-     * @throws \InvalidArgumentException on non-positive dimensions, a seed of
-     *         the wrong size, a keyed array, or a seed entry that is not a Cell
+     * @throws \InvalidArgumentException on non-positive dimensions, a product
+     *         above {@see Buffer::MAX_GRID_CELLS}, a seed of the wrong size,
+     *         a keyed array, or a seed entry that is not a Cell
      *         (the floor fromGrid() enforces at the wrap, so a giant build
      *         never discovers its canvas was void)
      */
@@ -55,8 +56,8 @@ final class BufferBuilder
                 "BufferBuilder dimensions must be positive (got {$width}x{$height})"
             );
         }
-
         if ($seed === null) {
+            self::assertWithinGridCap($width, $height);
             $this->grid = array_fill(0, $width * $height, Cell::blank());
 
             return;
@@ -68,6 +69,7 @@ final class BufferBuilder
                 "BufferBuilder grid must contain exactly {$expected} cells ({$width}x{$height}), got " . count($seed)
             );
         }
+        self::assertWithinGridCap($width, $height);
         if (!array_is_list($seed)) {
             throw new \InvalidArgumentException(
                 'BufferBuilder grid must be a list (row-major keys 0..width*height-1)'
@@ -81,6 +83,26 @@ final class BufferBuilder
             }
         }
         $this->grid = $seed;
+    }
+
+    /**
+     * MM15 / sugar-cellbuffer-023: dimensions must not mint an unbounded
+     * canvas. The refusal lands before every allocation of ours — the
+     * blank fill on the seedless branch, the list/type walk on the seeded
+     * one — while a mismatched seed keeps its own named size refusal
+     * (the Codex P2 regression this door pins). Buffer::builder(),
+     * toBuilder() and Buffer::fromStyledText() all route through here.
+     */
+    private static function assertWithinGridCap(int $width, int $height): void
+    {
+        if ($width * $height > Buffer::MAX_GRID_CELLS) {
+            throw new \InvalidArgumentException(sprintf(
+                'BufferBuilder::__construct() grid of %dx%d exceeds the %d-cell MAX_GRID_CELLS safety cap.',
+                $width,
+                $height,
+                Buffer::MAX_GRID_CELLS,
+            ));
+        }
     }
 
     /**

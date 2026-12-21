@@ -65,6 +65,9 @@ final class Buffer implements \JsonSerializable
 
     /**
      * Default factory — creates a width×height grid of blank cells.
+     *
+     * @throws \InvalidArgumentException when either dimension is non-positive
+     *         or the grid exceeds {@see self::MAX_GRID_CELLS}.
      */
     public static function new(int $width, int $height): self
     {
@@ -72,6 +75,16 @@ final class Buffer implements \JsonSerializable
             throw new \InvalidArgumentException(
                 "Buffer dimensions must be positive (got {$width}x{$height})"
             );
+        }
+        // MM15 / sugar-cellbuffer-023: refuse before array_fill mints the
+        // grid — dimensions must not be an unbounded allocation multiplier.
+        if ($width * $height > self::MAX_GRID_CELLS) {
+            throw new \InvalidArgumentException(sprintf(
+                'Buffer::new() grid of %dx%d exceeds the %d-cell MAX_GRID_CELLS safety cap.',
+                $width,
+                $height,
+                self::MAX_GRID_CELLS,
+            ));
         }
         $size = $width * $height;
         $blank = Cell::new();
@@ -553,7 +566,8 @@ final class Buffer implements \JsonSerializable
      *
      * @param list<Cell> $grid Flat grid of exactly width*height cells, index = $row*$width + $col.
      *
-     * @throws \InvalidArgumentException when dimensions are non-positive,
+     * @throws \InvalidArgumentException when dimensions are non-positive or
+     *                                   exceed {@see self::MAX_GRID_CELLS},
      *                                   $grid does not contain exactly
      *                                   width*height cells, the grid is not
      *                                   a list, or any entry is not a Cell.
@@ -570,6 +584,18 @@ final class Buffer implements \JsonSerializable
             throw new \InvalidArgumentException(
                 "Buffer grid must contain exactly {$expected} cells ({$width}x{$height}), got " . count($grid)
             );
+        }
+        // MM15 / sugar-cellbuffer-023: the named dimensions cap rides after
+        // the O(1) count refusal and before the list/type walk — an
+        // oversized grid is refused by name without touching every entry
+        // of it, and a mismatched one stays named as the size error.
+        if ($expected > self::MAX_GRID_CELLS) {
+            throw new \InvalidArgumentException(sprintf(
+                'Buffer::fromGrid() grid of %dx%d exceeds the %d-cell MAX_GRID_CELLS safety cap.',
+                $width,
+                $height,
+                self::MAX_GRID_CELLS,
+            ));
         }
         if (!array_is_list($grid)) {
             throw new \InvalidArgumentException(
@@ -822,6 +848,18 @@ final class Buffer implements \JsonSerializable
 
         return $this->mutate(['grid' => $grid], $clip === null ? [] : range($clip->origin()->row(), $clip->bottom()));
     }
+
+    /**
+     * Upper bound on the cells a grid constructor may mint. The three
+     * dimension-driven allocation doors — {@see new()}, {@see fromGrid()}
+     * and {@see BufferBuilder::__construct()} — refuse a width×height
+     * product above it before touching memory, so a hostile or buggy
+     * caller cannot use dimensions as an unbounded allocation multiplier
+     * (MM15 / sugar-cellbuffer-023). Same fail-fast shape as
+     * {@see self::MAX_COPY_CELLS}, the region-side precedent this cap
+     * pairs with; the cap counts cells, not bytes.
+     */
+    public const MAX_GRID_CELLS = 10_000_000;
 
     /**
      * Upper bound on the cells a single {@see copy()} may extract. The copy
