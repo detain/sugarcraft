@@ -46,7 +46,8 @@ use SugarCraft\Style\Style;
  * with the opt-in modes below it also depends on the options, the closed
  * state ({@see isClosed()} drops the bar brackets and every cursor mark) and
  * the hover preview ({@see preview()} draws one more level), so a host that
- * caches a frame keys it on all of them, and on the disabled style below.
+ * caches a frame keys it on all of them, on the disabled style, and on
+ * the width budget below.
  *
  * Immutable: every `with*()` and {@see update()} returns a new instance
  * through `mutate()` from sugar-core `Concerns\Mutable`; a key that changes
@@ -111,6 +112,7 @@ final class Menu implements Model
         public readonly bool $closed,
         public readonly bool $previewing,
         ?Style $disabledStyle = null,
+        public readonly int $width = 0,
     ) {
         $this->disabledStyle = $disabledStyle ?? Style::new()->dim();
     }
@@ -210,9 +212,23 @@ final class Menu implements Model
             $first = 0;
         }
 
+        // W-35/061: 0 is unbounded (every default frame byte-identical);
+        // over a positive budget the cells left after the dropdown bar offset
+        // and the inter-column gaps are shared equally between the drawn
+        // levels, so each column is truncated to its per-column share and a
+        // narrow cascade signals its overflow instead of overrunning the
+        // host's frame. A cascade too narrow to give every column a cell
+        // still draws one `…` per column — the signal survives the degenerate
+        // case even though the frame then exceeds the budget.
+        $columns = count($levels) - $first;
+        $share = 0;
+        if ($this->width > 0 && $columns > 0) {
+            $share = max(1, intdiv(max(0, $this->width - $x) - ($columns - 1), $columns));
+        }
+
         for ($depth = $first, $n = count($levels); $depth < $n; $depth++) {
             $marked = $closed ? -1 : ($path[$depth] ?? -1);
-            $cells = $this->cells($levels[$depth], $marked);
+            $cells = $this->cells($levels[$depth], $marked, $share);
             $width = 0;
             foreach ($cells as $row => $cell) {
                 $line = $rows[$y + $row] ?? '';
@@ -326,6 +342,27 @@ final class Menu implements Model
     public function withDropdown(bool $dropdown = true): self
     {
         return $this->mutate(['dropdown' => $dropdown]);
+    }
+
+    /**
+     * Budget the drawn columns to this many cells in total (061). `0` —
+     * the default — is unbounded (the W-35 law): every frame renders exactly
+     * as it did before the budget existed. Over a positive budget each open
+     * level's cells are truncated to the level's share of the cells left
+     * after the dropdown bar offset and the inter-column gaps, and a cell
+     * that loses text ends with the lib's `…` scroll-mark glyph, so a
+     * narrow cascade signals its overflow instead of being cut off silently
+     * by the host's frame. The cursor mark and check column ride at the
+     * head of every cell, so they survive the clip before the marker does;
+     * the dropdown bar line itself is not budgeted. A negative width
+     * throws.
+     */
+    public function withWidth(int $cells): self
+    {
+        if ($cells < 0) {
+            throw new \InvalidArgumentException('menu width must be >= 0');
+        }
+        return $this->mutate(['width' => $cells]);
     }
 
     /**
@@ -488,12 +525,15 @@ final class Menu implements Model
      * One drawn cell per row of a level: the cursor mark, the check column
      * of a toggle, the label and the branch arrow; a separator is a rule as
      * wide as the level's widest label, and a disabled row is drawn in the
-     * disabled style (W-15).
+     * disabled style (W-15). A positive $share (the width budget's per-column
+     * share, 061) clips every composed cell to the share with `…` counted in
+     * the budget; the clip rides before the disabled style so the style
+     * bytes stay zero-width for the column math.
      *
      * @param list<MenuItem> $level
      * @return array<int, string>
      */
-    private function cells(array $level, int $marked): array
+    private function cells(array $level, int $marked, int $share): array
     {
         $cells = [];
         $width = 0;
@@ -511,6 +551,9 @@ final class Menu implements Model
         foreach ($level as $i => $item) {
             $cell = ($i === $marked ? self::MARK : self::NO_MARK)
                 . ($cells[$i] ?? str_repeat(self::RULE, max(1, $width)));
+            if ($share > 0) {
+                $cell = Width::clipCells($cell, $share);
+            }
             // W-15: styled after composition so the column math above stays
             // exact — style bytes are zero-width, the reset ends the row.
             if (!$item->enabled && !$item->isSeparator()) {

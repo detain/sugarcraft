@@ -10,6 +10,7 @@ use SugarCraft\Core\KeyType;
 use SugarCraft\Core\Msg\KeyMsg;
 use SugarCraft\Core\Msg\KeyReleaseMsg;
 use SugarCraft\Core\Msg\WindowSizeMsg;
+use SugarCraft\Core\Util\Width;
 use SugarCraft\Style\Style;
 use SugarCraft\Widgets\Menu\Menu;
 use SugarCraft\Widgets\Menu\MenuCursor;
@@ -447,5 +448,93 @@ final class MenuTest extends TestCase
         $m = Menu::new([MenuItem::new('On', 'on'), MenuItem::new('Off', 'off')->withEnabled(false)])
             ->withDropdown();
         self::assertSame('[On]' . Style::new()->dim()->render(' Off '), $m->view(), 'the bar carries the same muting');
+    }
+
+    /** The fixture cascade opened three levels deep: File > Open > Recent. */
+    private static function cascaded(): Menu
+    {
+        [$m] = self::feed(self::menu()->openAt(0), [KeyType::Down, KeyType::Right]);
+        return $m;
+    }
+
+    public function testWidthDefaultsToUnboundedAndZeroIsByteIdentical(): void
+    {
+        $m = self::cascaded();
+        self::assertSame(
+            "> File ▸   New\n  Edit ▸ > Open ▸ > Recent\n  About    Quit     Browse",
+            $m->view(),
+        );
+        self::assertSame($m->view(), $m->withWidth(0)->view(), 'an explicit 0 is the unbounded default (the 0-sentinel law)');
+        self::assertSame(0, $m->width);
+    }
+
+    public function testOverWideLabelsAreTruncatedToPerColumnSharesWithMarker(): void
+    {
+        $view = self::cascaded()->withWidth(24)->view();
+        self::assertSame(
+            "> File…   New\n  Edit… > Open… > Rece…\n  About   Quit    Brow…",
+            $view,
+            'three columns share 24 minus the two gaps as 7-cell shares; a clipped cell ends with the scroll-mark ellipsis',
+        );
+        foreach (explode("\n", $view) as $line) {
+            self::assertLessThanOrEqual(24, Width::string($line));
+        }
+    }
+
+    public function testNarrowCascadeSignalsOverflow(): void
+    {
+        $view = self::cascaded()->withWidth(16)->view();
+        self::assertSame("> F…   N…\n  E… > O… > R…\n  A…   Q…   B…", $view);
+        self::assertStringContainsString('…', $view, 'every column marks its truncation instead of overrunning the frame');
+    }
+
+    public function testABudgetTheFrameAlreadyFitsRendersByteIdentical(): void
+    {
+        $m = self::cascaded();
+        self::assertSame($m->view(), $m->withWidth(30)->view(), 'share 9 with the two gaps is exactly the unbounded frame');
+    }
+
+    public function testDropdownCascadeIsBudgetedFromItsBarOffset(): void
+    {
+        $m = self::menu()->withDropdown()->openAt(1);
+        self::assertSame($m->view(), $m->withWidth(14)->view(), 'the Edit dropdown hangs at bar cell 6; its 7-cell column fits the 14-cell budget');
+        self::assertSame(
+            " File [Edit] About\n      > …\n        …",
+            $m->withWidth(9)->view(),
+            'the budget left after the bar offset collapses the column to marker cells; the bar line itself is not budgeted',
+        );
+    }
+
+    public function testClippedCellsKeepLeadingColumnsAndMarkRules(): void
+    {
+        $m = Menu::new([MenuItem::new('Filefile', 'f'), MenuItem::separator(), MenuItem::new('Ed', 'e')])->withWidth(6);
+        self::assertSame("> Fil…\n  ───…\n  Ed", $m->view(), 'the rule clips like any cell in the column');
+        $t = Menu::new([MenuItem::toggle('Documents', 'd', true)])->withWidth(8)->view();
+        self::assertSame('> ✓ Doc…', $t, 'the check column rides the head and survives the clip');
+    }
+
+    public function testClippedDisabledRowsKeepTheirMuting(): void
+    {
+        $m = Menu::new([MenuItem::new('Documents', 'd')->withEnabled(false)])->withWidth(6);
+        self::assertSame(
+            Style::new()->dim()->render('> Doc…'),
+            $m->view(),
+            'the clip rides before the disabled style, so the muting still wraps the whole cell (W-15)',
+        );
+    }
+
+    public function testNegativeWidthThrows(): void
+    {
+        $this->expectException(\InvalidArgumentException::class);
+        self::menu()->withWidth(-1);
+    }
+
+    public function testWithWidthIsImmutable(): void
+    {
+        $m = self::menu();
+        $b = $m->withWidth(20);
+        self::assertNotSame($m, $b);
+        self::assertSame(0, $m->width);
+        self::assertSame(20, $b->width);
     }
 }

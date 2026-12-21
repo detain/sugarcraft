@@ -244,12 +244,17 @@ has no disclosure; antecedent: HTML `<details>`).
 
 - `Disclosure::new($title, $body)`, `withOpen()` / `toggle()` / `withTitle()` /
   `withBody()` / `withIndicators($open, $closed)` (`▾`/`▸` by default) /
-  `withIndent()` / `withTitleStyle()` / `withFocusedStyle()`; starts closed and
-  blurred.
+  `withIndent()` / `withWidth()` / `withTitleStyle()` / `withFocusedStyle()`;
+  starts closed and blurred.
 - The title is sanitized to one line; the body keeps its SGR, but every other
   escape, C0 control and C1 introducer is removed (as `Sanitize::untrusted()`
   does) and zone sentinels are stripped, so model or tool output is safe to pass
   as the body.
+- `withWidth($cells)` budgets the open body: `0` (default) renders every line
+  verbatim; a positive width leaves `cells - indent` cells per line and slices
+  longer ones through `Width::truncateAnsi()` — SGR-aware, so a styled body
+  keeps its colors — with a `…` tail where text was dropped. The header is
+  never budgeted, and a negative width throws.
 - `DisclosureToggledMsg` arrives via a Cmd when a key changes the state.
 
 #### `Disclosure\CollapsibleList`
@@ -309,6 +314,11 @@ original (bubbles has no menu).
 - The default layout draws each open level as a column beside its parent row;
   `withDropdown()` draws the root as a one-line bar and the open cascade as a
   dropdown under its bar item. Labels are sanitized to one line.
+- `withWidth($cells)` budgets the drawn columns: `0` (default) renders them
+  unbounded; over the budget each open level's cells are truncated to that
+  level's share of the columns, and a cell that loses text ends with `…`, so a
+  narrow cascade signals its overflow instead of overrunning the host's frame.
+  The dropdown bar line itself is not budgeted, and a negative width throws.
 - Row kinds: `MenuItem::separator()` (drawn as a rule) and
   `MenuItem::toggle($label, $id, $checked)` (drawn with a check column), plus
   `withEnabled(false)`; a separator or disabled row is never opened or chosen.
@@ -592,6 +602,8 @@ surface below applies it next to its setter and is pinned by
 | `TextEdit::view(limit)` | `<= 0` = unlimited cells |
 | `Progress::withWidth()` | bar collapses to its label text only |
 | `Help::withWidth()` | no cap on either view (the width clamp is idle at `0`) |
+| `Menu::withWidth()` | unbounded — every column renders full, no truncation or marker |
+| `Disclosure::withWidth()` | unbounded — open body lines render verbatim |
 
 ### Verb return-shape parity
 

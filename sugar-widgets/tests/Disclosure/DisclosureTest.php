@@ -227,4 +227,65 @@ final class DisclosureTest extends TestCase
             self::assertNull($cmd, $key->string());
         }
     }
+
+    public function testWidthDefaultsToUnboundedAndZeroIsByteIdentical(): void
+    {
+        $d = Disclosure::new('Diff', str_repeat('x', 60) . "\nshort line")->withOpen(true);
+        self::assertSame(
+            "▾ Diff\n  " . str_repeat('x', 60) . "\n  short line",
+            $d->view(),
+        );
+        self::assertSame($d->view(), $d->withWidth(0)->view(), 'an explicit 0 is the unbounded default (the 0-sentinel law)');
+        self::assertSame(0, $d->width);
+    }
+
+    public function testOverWideBodyLinesAreSlicedToTheBudgetWithMarker(): void
+    {
+        $d = Disclosure::new('Diff', str_repeat('x', 60) . "\nshort line\n\nlast")->withOpen(true)->withWidth(20);
+        self::assertSame(
+            "▾ Diff\n  " . str_repeat('x', 17) . "…\n  short line\n\n  last",
+            $d->view(),
+            'indent 2 + 17 content + the … marker is the 20-cell budget; short and blank lines ride on untouched',
+        );
+    }
+
+    public function testTheSliceIsSgrAware(): void
+    {
+        $body = "\x1b[31m" . str_repeat('y', 40) . "\x1b[0m tail";
+        $d = Disclosure::new('D', $body)->withOpen(true)->withWidth(10);
+        self::assertSame(
+            "▾ D\n  \x1b[31m" . str_repeat('y', 7) . "\x1b[0m…",
+            $d->view(),
+            'colors survive the cut and the harvested reset ends the row before the marker rides on',
+        );
+    }
+
+    public function testAnIndentThatExhaustsTheBudgetEmptiesTheBody(): void
+    {
+        $d = Disclosure::new('D', 'hello')->withOpen(true)->withWidth(2);
+        self::assertSame("▾ D\n", $d->view(), 'width minus indent is 0: body lines render empty, never padded');
+    }
+
+    public function testWidthNeverTouchesTheHeaderOrTheClosedFrame(): void
+    {
+        $d = Disclosure::new('Diff', 'body')->withWidth(3);
+        self::assertSame('▸ Diff', $d->view(), 'closed renders the header only, budget or no budget');
+        self::assertSame("▾ Diff\n  …", $d->withOpen(true)->view(), 'the header is never budgeted; the body line is');
+        self::assertSame("▾ Diff\n  body", $d->withWidth(10)->withOpen(true)->view(), 'a body inside the budget is byte-identical to the unbounded frame');
+    }
+
+    public function testNegativeWidthThrows(): void
+    {
+        $this->expectException(\InvalidArgumentException::class);
+        Disclosure::new('T')->withWidth(-1);
+    }
+
+    public function testWithWidthIsImmutable(): void
+    {
+        $d = Disclosure::new('T', 'body');
+        $b = $d->withWidth(20);
+        self::assertNotSame($d, $b);
+        self::assertSame(0, $d->width);
+        self::assertSame(20, $b->width);
+    }
 }

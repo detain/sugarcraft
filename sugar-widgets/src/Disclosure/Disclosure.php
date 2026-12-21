@@ -13,6 +13,7 @@ use SugarCraft\Core\Msg\KeyMsg;
 use SugarCraft\Core\Msg\KeyReleaseMsg;
 use SugarCraft\Core\Subscriptions;
 use SugarCraft\Core\Util\Sanitize;
+use SugarCraft\Core\Util\Width;
 use SugarCraft\Style\Style;
 
 /**
@@ -34,13 +35,15 @@ use SugarCraft\Style\Style;
  * escape, C0 control and C1 introducer is removed as `Sanitize::untrusted()`
  * removes it, and it is stripped of zone sentinels for the same reason as the
  * title, so model or tool output is safe to pass as the body. Line endings in
- * the body are normalized to `\n`.
+ * the body are normalized to `\n`. {@see withWidth()} budgets the open body:
+ * `0` (default) renders every line verbatim, a positive width slices each
+ * line to the cells left after the indent with a `…` tail.
  *
  * Several items under one cursor live in {@see CollapsibleList}.
  *
  * Immutable: every `with*()`, {@see toggle()}, {@see focus()} and
  * {@see blur()} returns a new instance through `mutate()` from sugar-core
- * `Concerns\Mutable` (nine carried fields).
+ * `Concerns\Mutable` (ten carried fields).
  *
  * Original SugarCraft work: charmbracelet/bubbles has no disclosure
  * component, so there is no upstream Mirrors citation (the antecedent is
@@ -69,6 +72,7 @@ final class Disclosure implements Model
         public readonly string $openGlyph,
         public readonly string $closedGlyph,
         public readonly int $indent,
+        public readonly int $width = 0,
     ) {
     }
 
@@ -84,6 +88,7 @@ final class Disclosure implements Model
             openGlyph: self::OPEN_GLYPH,
             closedGlyph: self::CLOSED_GLYPH,
             indent: self::INDENT,
+            width: 0,
         );
     }
 
@@ -142,9 +147,30 @@ final class Disclosure implements Model
             return $header;
         }
         $pad = str_repeat(' ', $this->indent);
+        // W-35/067: `width 0` is unbounded — the default frame renders every
+        // line verbatim. A positive budget leaves `width - indent` cells of
+        // content per line; the slice runs through Width::truncateAnsi() so a
+        // styled body keeps its SGR (the harvested reset ends the row before
+        // the `…` marker rides on), and a body the indent alone exhausts
+        // renders empty rather than trailing pad spaces.
+        $clip = $this->width > 0 ? max(0, $this->width - $this->indent) : null;
         $lines = array_map(
-            // Blank lines stay empty so the body carries no trailing spaces.
-            static fn (string $line): string => $line === '' ? '' : $pad . $line,
+            static function (string $line) use ($pad, $clip): string {
+                // Blank lines stay empty so the body carries no trailing spaces.
+                if ($line === '') {
+                    return '';
+                }
+                if ($clip === null) {
+                    return $pad . $line;
+                }
+                if ($clip === 0) {
+                    return '';
+                }
+                if (Width::string($line) > $clip) {
+                    $line = Width::truncateAnsi($line, $clip - Width::string(Width::ELLIPSIS)) . Width::ELLIPSIS;
+                }
+                return $pad . $line;
+            },
             explode("\n", $this->body),
         );
         return $header . "\n" . implode("\n", $lines);
@@ -236,6 +262,25 @@ final class Disclosure implements Model
     public function withIndent(int $indent): self
     {
         return $this->mutate(['indent' => max(0, $indent)]);
+    }
+
+    /**
+     * Budget the open body to this many cells (067). `0` — the default —
+     * is unbounded (the W-35 law): body lines render verbatim, byte-identical
+     * to the frame that predates the budget. A positive width leaves every
+     * body line `width - indent` cells of content after the indent; a longer
+     * line is sliced there through `Width::truncateAnsi()` — SGR-aware, so a
+     * pre-styled body (a rendered Markdown block, a diff) keeps its colors —
+     * and ends with the lib's `…` marker where text was dropped. The header
+     * is never budgeted, and when the indent alone exhausts the width, body
+     * lines render empty. A negative width throws.
+     */
+    public function withWidth(int $cells): self
+    {
+        if ($cells < 0) {
+            throw new \InvalidArgumentException('disclosure width must be >= 0');
+        }
+        return $this->mutate(['width' => $cells]);
     }
 
     private static function isRune(KeyMsg $msg, string $rune): bool
