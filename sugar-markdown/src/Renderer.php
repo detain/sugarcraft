@@ -989,6 +989,12 @@ final class Renderer
      * corpora probe exactly this). Only for trusted input where controls
      * are the payload (e.g. re-emitting captured ANSI art).
      *
+     * This is the canonical door for the sanitize flag:
+     * {@see withSanitize()} is its documented alias and delegates here,
+     * so the pair can never disagree. Chaining the two spellings is
+     * last-call-wins — the final call answers the flag, with no merge of
+     * the two intents and no silent reversal of an earlier call.
+     *
      * Raw HTML nodes and link/image URLs stay control-stripped regardless
      * of this flag — those channels emit source bytes verbatim, so the
      * door is never re-opened on the always-hardened edges.
@@ -1001,13 +1007,16 @@ final class Renderer
     /**
      * Strip C0 / ESC control bytes from source-derived text before
      * emitting it — the safe default. Documented alias of
-     * {@see withRawControlChars()} read the other way: pass `false` and
-     * you are asking for raw ESC/CSI/OSC re-entry, so prefer the loud
-     * name at the call site when you genuinely mean it.
+     * {@see withRawControlChars()} read the other way: the body
+     * delegates, so `withSanitize($on)` is exactly
+     * `withRawControlChars(!$on)` and the two spellings can never drift
+     * apart. Pass `false` and you are asking for raw ESC/CSI/OSC
+     * re-entry, so prefer the loud name at the call site when you
+     * genuinely mean it.
      */
     public function withSanitize(bool $on = true): self
     {
-        return $this->mutate(sanitize: $on);
+        return $this->withRawControlChars(!$on);
     }
 
     // Short-form alias.
@@ -1075,6 +1084,10 @@ final class Renderer
     public function styleSheet(?StyleSheet $sheet): self
     {
         return $this->withStyleSheet($sheet);
+    }
+    public function folds(array $headingIds): self
+    {
+        return $this->withFolds($headingIds);
     }
 
     /**

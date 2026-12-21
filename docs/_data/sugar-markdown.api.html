@@ -64,7 +64,7 @@
 <tr><td><code>withStandardStyle(string $name): self</code></td><td>Pick a stock theme by name. Mirrors charmbracelet/glamour.WithStandardStyle. Accepts every name Theme::byName() recognises (the roster is Theme::names(), alias spellings included); unknown names throw <code>InvalidArgumentException</code> listing the valid ones.</td></tr>
 <tr><td><code>withEmoji(bool $on = true): self</code></td><td>Expand <code>:smile:</code>-style emoji shortcodes in rendered text, AFTER parsing: code spans, fenced code and link destinations keep the source bytes (M1). Default off; on, every <code>:shortcode:</code> token in text rewrites through the built-in map. Unknown shortcodes pass through verbatim. Stream and render channels stay byte-identical because the substitution is byte-local to a text run.</td></tr>
 <tr><td><code>withRawControlChars(bool $on = true): self</code></td><td>The LOUD flag for the control-byte sweep: raw source controls pass through untouched, so every text byte of the document re-opens the ESC / CSI / OSC path to the terminal — a code span may inject an OSC-8 hyperlink or a window-title bait verbatim (FUZZ-03: hostile corpora probe exactly this). Only for trusted input where controls are the payload (e.g. re-emitting captured ANSI art).</td></tr>
-<tr><td><code>withSanitize(bool $on = true): self</code></td><td>Strip C0 / ESC control bytes from source-derived text before emitting it — the safe default. Documented alias of withRawControlChars() read the other way: pass <code>false</code> and you are asking for raw ESC/CSI/OSC re-entry, so prefer the loud name at the call site when you genuinely mean it.</td></tr>
+<tr><td><code>withSanitize(bool $on = true): self</code></td><td>Strip C0 / ESC control bytes from source-derived text before emitting it — the safe default. Documented alias of withRawControlChars() read the other way: the body delegates, so <code>withSanitize($on)</code> is exactly <code>withRawControlChars(!$on)</code> and the two spellings can never drift apart. Pass <code>false</code> and you are asking for raw ESC/CSI/OSC re-entry, so prefer the loud name at the call site when you genuinely mean it.</td></tr>
 <tr><td><code>rawControlChars(bool $on = true): self</code></td><td></td></tr>
 <tr><td><code>sanitize(bool $on = true): self</code></td><td></td></tr>
 <tr><td><code>theme(Theme $theme): self</code></td><td></td></tr>
@@ -80,6 +80,7 @@
 <tr><td><code>emoji(bool $on = true): self</code></td><td></td></tr>
 <tr><td><code>standardStyle(string $name): self</code></td><td></td></tr>
 <tr><td><code>styleSheet(?StyleSheet $sheet): self</code></td><td></td></tr>
+<tr><td><code>folds(array $headingIds): self</code></td><td></td></tr>
 <tr><td><code>render(string $markdown): string</code></td><td>Render a whole Markdown document to composed ANSI bytes.</td></tr>
 </tbody>
 </table>

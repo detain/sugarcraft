@@ -287,7 +287,7 @@ if ($markdown === null) {
 <tr><td><code>stream(iterable $chunks): Generator</code> / <code>renderSection()</code> / <code>defersStreaming(): bool</code></td><td>Section-by-section output for a chunked input / render one section / whether the streaming regime buffers</td></tr>
 <tr><td><code>write(string $markdown, mixed $output = STDOUT): int</code> / <code>writer(StreamSink $sink): Writer</code></td><td>Write a document to a stream resource / the push-side writer for a sink</td></tr>
 <tr><td><code>withTheme()</code> / <code>withWordWrap(?int)</code> / <code>withHyperlinks(bool)</code> / <code>withBaseURL()</code> / <code>withTableWrap()</code> / <code>withInlineTableLinks()</code> / <code>withTableColumnBudget()</code> / <code>withFenceColumnBudget()</code> / <code>withLineNumbers()</code> / <code>withPreservedNewLines()</code> / <code>withEmoji()</code> / <code>withSanitize()</code> / <code>withRawControlChars()</code> / <code>withStandardStyle(string)</code> / <code>withStyleSheet()</code></td><td>Immutable option setters. Each one also has a short alias without the <code>with</code> prefix, such as <code>hyperlinks(false)</code>. <code>withStandardStyle()</code> throws, naming <code>Theme::names()</code>, on an unknown name</td></tr>
-<tr><td><code>withFolds(array)</code></td><td>Immutable option setter for the folded heading IDs. It has no short alias, so there is no <code>folds()</code> method; call <code>withFolds()</code></td></tr>
+<tr><td><code>withFolds(array)</code></td><td>Immutable option setter for the folded heading IDs. Short alias: <code>folds()</code></td></tr>
 <tr><td><code>Renderer::headingId(string $text): string</code></td><td>The fold ID for a heading's rendered text</td></tr>
 </table>
 
@@ -400,7 +400,7 @@ if ($markdown === null) {
 <tr><td><code>withStandardStyle(string $name): self</code></td><td>Pick a stock theme by name. Mirrors charmbracelet/glamour.WithStandardStyle. Accepts every name Theme::byName() recognises (the roster is Theme::names(), alias spellings included); unknown names throw <code>InvalidArgumentException</code> listing the valid ones.</td></tr>
 <tr><td><code>withEmoji(bool $on = true): self</code></td><td>Expand <code>:smile:</code>-style emoji shortcodes in rendered text, AFTER parsing: code spans, fenced code and link destinations keep the source bytes (M1). Default off; on, every <code>:shortcode:</code> token in text rewrites through the built-in map. Unknown shortcodes pass through verbatim. Stream and render channels stay byte-identical because the substitution is byte-local to a text run.</td></tr>
 <tr><td><code>withRawControlChars(bool $on = true): self</code></td><td>The LOUD flag for the control-byte sweep: raw source controls pass through untouched, so every text byte of the document re-opens the ESC / CSI / OSC path to the terminal — a code span may inject an OSC-8 hyperlink or a window-title bait verbatim (FUZZ-03: hostile corpora probe exactly this). Only for trusted input where controls are the payload (e.g. re-emitting captured ANSI art).</td></tr>
-<tr><td><code>withSanitize(bool $on = true): self</code></td><td>Strip C0 / ESC control bytes from source-derived text before emitting it — the safe default. Documented alias of withRawControlChars() read the other way: pass <code>false</code> and you are asking for raw ESC/CSI/OSC re-entry, so prefer the loud name at the call site when you genuinely mean it.</td></tr>
+<tr><td><code>withSanitize(bool $on = true): self</code></td><td>Strip C0 / ESC control bytes from source-derived text before emitting it — the safe default. Documented alias of withRawControlChars() read the other way: the body delegates, so <code>withSanitize($on)</code> is exactly <code>withRawControlChars(!$on)</code> and the two spellings can never drift apart. Pass <code>false</code> and you are asking for raw ESC/CSI/OSC re-entry, so prefer the loud name at the call site when you genuinely mean it.</td></tr>
 <tr><td><code>rawControlChars(bool $on = true): self</code></td><td></td></tr>
 <tr><td><code>sanitize(bool $on = true): self</code></td><td></td></tr>
 <tr><td><code>theme(Theme $theme): self</code></td><td></td></tr>
@@ -416,6 +416,7 @@ if ($markdown === null) {
 <tr><td><code>emoji(bool $on = true): self</code></td><td></td></tr>
 <tr><td><code>standardStyle(string $name): self</code></td><td></td></tr>
 <tr><td><code>styleSheet(?StyleSheet $sheet): self</code></td><td></td></tr>
+<tr><td><code>folds(array $headingIds): self</code></td><td></td></tr>
 <tr><td><code>render(string $markdown): string</code></td><td>Render a whole Markdown document to composed ANSI bytes.</td></tr>
 </tbody>
 </table>

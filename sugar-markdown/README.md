@@ -24,14 +24,31 @@ composer require sugarcraft/sugar-markdown
 ```
 
 > Every `with*()` builder on the `Renderer` has a short-form method
-> alias: `theme` / `sanitize` / `rawControlChars` / `wordWrap` /
-> `lineNumbers` / `hyperlinks` / `baseURL` /
-> `tableWrap` / `inlineTableLinks` / `tableColumnBudget` /
-> `fenceColumnBudget` / `preservedNewLines` / `emoji` / `standardStyle` /
-> `styleSheet`. The long-form `with*` names still work — pick whichever
-> reads better at the call site. These are builder-method names, not
-> constructor spellings: positional construction takes the parameter
-> names listed under “API at a glance” below.
+> alias. One option carries three names — the public readonly property
+> you read after construction, the `with*()` builder, and the short
+> alias — and they do not always spell alike:
+>
+> | readonly property | `with*()` builder | short alias |
+> | --- | --- | --- |
+> | `$theme` | `withTheme()` / `withStandardStyle()` | `theme()` / `standardStyle()` |
+> | `$wrapWidth` | `withWordWrap()` | `wordWrap()` |
+> | `$emitHyperlinks` | `withHyperlinks()` | `hyperlinks()` |
+> | `$baseUrl` | `withBaseURL()` | `baseURL()` |
+> | `$tableWrap` | `withTableWrap()` | `tableWrap()` |
+> | `$inlineTableLinks` | `withInlineTableLinks()` | `inlineTableLinks()` |
+> | `$tableColumnBudget` | `withTableColumnBudget()` | `tableColumnBudget()` |
+> | `$preservedNewLines` | `withPreservedNewLines()` | `preservedNewLines()` |
+> | `$expandEmoji` | `withEmoji()` | `emoji()` |
+> | `$sanitize` | `withRawControlChars()` — canonical door; `withSanitize()` — documented alias | `rawControlChars()` / `sanitize()` |
+> | `$fenceColumnBudget` | `withFenceColumnBudget()` | `fenceColumnBudget()` |
+> | — (private, no readback) | `withStyleSheet()` | `styleSheet()` |
+> | `$lineNumbers` | `withLineNumbers()` | `lineNumbers()` |
+> | `$folds` | `withFolds()` | `folds()` |
+>
+> The long-form `with*` names still work — pick whichever reads better
+> at the call site. These are builder-method names, not constructor
+> spellings: positional construction takes the parameter names listed
+> under “API at a glance” below.
 
 ## Quickstart
 

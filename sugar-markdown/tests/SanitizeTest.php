@@ -310,4 +310,37 @@ final class SanitizeTest extends TestCase
         $raw = Renderer::plain()->withRawControlChars(true)->render($md);
         $this->assertStringContainsString("\x1b]2;pwned\x07", $raw, 'the opt-out ships the escape verbatim (documented residual)');
     }
+
+    /**
+     * SM-S10 (sugar-markdown-016) pin: the two spellings are one door.
+     * withSanitize() delegates to withRawControlChars(), so chaining
+     * either answers the public readonly $sanitize flag last-call-wins —
+     * never a merge, never a silent reversal of the earlier call.
+     */
+    public function testChainingTheDoorsAnswersTheSanitizeFlagLastCallWins(): void
+    {
+        $this->assertTrue(
+            Renderer::plain()->withRawControlChars(true)->withSanitize(true)->sanitize,
+            'withSanitize(true) is the last call: sanitizing wins over the earlier raw',
+        );
+        $this->assertFalse(
+            Renderer::plain()->withSanitize(true)->withRawControlChars(true)->sanitize,
+            'withRawControlChars(true) is the last call: raw wins over the earlier sanitize',
+        );
+        $this->assertFalse(
+            Renderer::plain()->withRawControlChars(false)->withSanitize(false)->sanitize,
+            'read the other way, the alias still answers last',
+        );
+        $this->assertTrue(
+            Renderer::plain()->withSanitize(false)->withRawControlChars(false)->sanitize,
+            'and so does the loud name',
+        );
+        foreach ([true, false] as $on) {
+            $this->assertSame(
+                Renderer::plain()->withSanitize($on)->sanitize,
+                Renderer::plain()->withRawControlChars(!$on)->sanitize,
+                'withSanitize($on) is exactly withRawControlChars(!$on) on the flag',
+            );
+        }
+    }
 }

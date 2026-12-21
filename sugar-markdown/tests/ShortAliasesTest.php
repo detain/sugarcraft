@@ -72,6 +72,7 @@ final class ShortAliasesTest extends TestCase
         yield 'raw-control-chars' => ['withRawControlChars', 'rawControlChars', true, "hi\x1b[31mred\x1b[0m\n"];
         yield 'line-numbers' => ['withLineNumbers', 'lineNumbers', true, "```php\n\$a = 1;\n```\n"];
         yield 'style-sheet' => ['withStyleSheet', 'styleSheet', StyleSheet::base(), self::SAMPLE];
+        yield 'folds' => ['withFolds', 'folds', ['usage'], "# Usage\n\nhidden body\n\n# Next\n\nvisible body\n"];
     }
 
     /**
@@ -84,5 +85,27 @@ final class ShortAliasesTest extends TestCase
         $longOut  = (new Renderer(Theme::plain()))->{$long}($arg)->withWordWrap(30)->render($md);
         $shortOut = (new Renderer(Theme::plain()))->{$short}($arg)->withWordWrap(30)->render($md);
         $this->assertSame($longOut, $shortOut, "alias {$short}() diverges from {$long}()");
+    }
+
+    /**
+     * sugar-markdown-020 pin: the README's "Every `with*()` builder has a
+     * short-form alias" quantifier is load-bearing. A builder added
+     * without its alias fails here instead of silently overclaiming the
+     * README roster and the site's setter row.
+     */
+    public function testEveryWitherHasItsShortFormAlias(): void
+    {
+        $missing = [];
+        foreach ((new \ReflectionClass(Renderer::class))->getMethods(\ReflectionMethod::IS_PUBLIC) as $method) {
+            $name = $method->getName();
+            if ($method->isStatic() || !str_starts_with($name, 'with')) {
+                continue;
+            }
+            $alias = lcfirst(substr($name, 4));
+            if (!method_exists(Renderer::class, $alias)) {
+                $missing[] = "{$name}() has no {$alias}()";
+            }
+        }
+        $this->assertSame([], $missing, 'a with*() builder lacks its short-form alias');
     }
 }
