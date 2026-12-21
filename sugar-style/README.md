@@ -15,7 +15,6 @@
 
 > The badges and demo GIFs above point at the **monorepo host** (`github.com/detain/sugarcraft`), where CI runs; the package itself is published standalone as `sugarcraft/sugar-style` on Packagist (its split-repo host is `github.com/sugarcraft/sugar-style`, the target of the composer/support/homepage links). Two hosts by design — the link kinds are not interchangeable.
 
-
 ![An animated multi-panel terminal dashboard built with the layout helpers](.vhs/dashboard.gif)
 
 **SugarStyle** — declarative styling and layout for terminal UIs. Requires PHP 8.3+.
@@ -208,8 +207,8 @@ See `examples/constraint-dashboard.php` for a full 3-pane dashboard demo.
 
 Each `solve()` call constructs a fresh solver instance (the layout layer is
 stateless); the `SUGARCRAFT_LAYOUT_SOLVER` environment decision itself is
-read once per process and cached — see “The layout-solver environment
-gate” below.
+read once per process and cached — see "The layout-solver environment
+gate" below.
 
 ### The layout-solver environment gate
 
@@ -296,24 +295,37 @@ echo Tree::new()
 
 ## Public API
 
-- **`Theme`** — the canonical color palette: 10 named factories (`dark()` / `light()` / `dracula()` / `tokyoNight()` / `oneDark()` / `githubDark()` / `solarizedDark()` / `solarizedLight()` / `ansi()` / `adaptive()`) and 13 color slots (`foreground` / `background` / `primary` / `secondary` / `accent` / `muted` / `error` / `warning` / `success` / `info` / `border` / `separator` / `cursor`). Every `with*($color)` setter returns a new `Theme`, and `Theme::catalog()` enumerates the factory names as a `list<string>` for programmatic discovery. A known polarity picks its palette through `Theme::for(bool $isDark)` without reading the environment, `adaptive()`'s optional `fallbackDark` knob chooses the no-signal fallback, and a semantic role is bound with `withStyle($role, $style)` and read back through `style($role)` (null when unbound) — see [Theme — canonical color palette](#theme--canonical-color-palette) below for the full `accent`/`muted` slot semantics, the single source of truth (SSOT) for theming across consumer libs.
+- **`Theme`** — the canonical color palette and the single source of truth
+  (SSOT) for theming across consumer libs.
+  - 10 named factories (`dark()` / `light()` / `dracula()` / `tokyoNight()` /
+    `oneDark()` / `githubDark()` / `solarizedDark()` / `solarizedLight()` /
+    `ansi()` / `adaptive()`); `Theme::catalog()` enumerates the factory names
+    as a `list<string>` for programmatic discovery.
+  - 13 color slots (`foreground` / `background` / `primary` / `secondary` /
+    `accent` / `muted` / `error` / `warning` / `success` / `info` / `border` /
+    `separator` / `cursor`); every `with*($color)` setter returns a new
+    `Theme`.
+  - A known polarity picks its palette through `Theme::for(bool $isDark)`
+    without reading the environment; `adaptive()`'s optional `fallbackDark`
+    knob chooses the no-signal fallback.
+  - A semantic role is bound with `withStyle($role, $style)` and read back
+    through `style($role)` (null when unbound).
+  - See [Theme — canonical color palette](#theme--canonical-color-palette)
+    below for the full `accent`/`muted` slot semantics.
 - **`Style`** — the immutable value object. Style is the fleet's legacy
   builder: its setters are bare-named (`bold()`, `fg()`, `width()`) rather
-  than `with*()`-prefixed, yet each returns a **new** `Style`. One exception
-  was ruled in 2026-11: the four color-slot value-object setters
+  than `with*()`-prefixed, yet each returns a **new** `Style`. The naming
+  exception is the four color-slot value-object setters
   (`withAdaptiveForeground` / `withAdaptiveBackground` /
-  `withCompleteForeground` / `withCompleteBackground`) take an
+  `withCompleteForeground` / `withCompleteBackground`): they take an
   `AdaptiveColor`/`CompleteColor` object — the `with*` prefix marks them as
-  VO-carrying builders beside their bare positional twins. A fifth
-  `with*()` joined in 2026-12 (st-S08): `withAdaptiveFrom(Renderer)`
-  stores nothing — it collapses the stored adaptive pairs through the
-  renderer's ambient authority. Measured
-  2026-12: 78 fluent setters, 5 `with*()` methods, 34 getters (`get*` /
-  `is*`), 31 `unset*()`. Re-derive with reflection over non-static public
-  methods (return-`self` = setter; `get*`/`is*` = getter; `unset*` =
-  unsetter). Every fluent setter routes through the
-  private 63-positional-parameter `with()` choke; `inherit()`/`patch()` mint the merged instance directly
-  (`new self(...)`, `src/Style.php:1013`/`:1176`) — the memo-reset consequence
+  VO-carrying builders beside their bare positional twins. A fifth,
+  `withAdaptiveFrom(Renderer)`, stores nothing — it collapses the stored
+  adaptive pairs through the renderer's ambient authority. Census:
+  78 fluent setters, 5 `with*()` methods, 34 getters (`get*` /
+  `is*`), 31 `unset*()`. Every fluent setter routes through the
+  private 63-positional-parameter `with()` choke; `inherit()`/`patch()` mint
+  the merged instance directly (`new self(...)`) — the memo-reset consequence
   holds either way (fresh instance). Props covered: fg/bg/border
   colors (incl. per-side), bold/italic/underline/strikethrough/faint/blink/
   rapidBlink/reverse/overline/invisible, padding/margin (1/2/4-arg shorthand
@@ -379,8 +391,15 @@ echo Tree::new()
   The lowercase spellings are canonical; capitalized calls resolve
   identically per the case-insensitivity note under **Layout helpers**.
 - **`Position`** — `TOP / LEFT / CENTER / RIGHT / BOTTOM` floats for layout
-  anchors (start/center/end values: `TOP` names *start* for vertical joins,
-  `LEFT` for horizontal — the five anchors are three distinct values).
+  anchors. The five names carry three distinct values, and what each names
+  is axis-relative:
+
+  | Anchor | Float | Vertical joins | Horizontal joins |
+  |---|---|---|---|
+  | `TOP` / `LEFT` | `0.0` | start | start |
+  | `CENTER` | `0.5` | center | center |
+  | `BOTTOM` / `RIGHT` | `1.0` | end | end |
+
 - **`Layout`** (sub-namespace) — ratatui-inspired constraint solver — the
   second of the lib's two `Layout` classes (the package-level one above is
   the primitive facade; this one is imported as
@@ -402,7 +421,7 @@ echo Tree::new()
   int $colWidth): list<string>)` (every returned line renders; a wrapped row
   spans several physical lines; `wrap(null)` clears wrapping).
 - **`Table\Data`** — row-reader interface (`rows` / `columns` /
-  `at($r, $c)`). Default impl `Table\StringData::fromMatrix(iterable)`.
+  `at($r, $c)`). Default implementation: `Table\StringData::fromMatrix(iterable)`.
 - **`Output`** — top-level `print` / `println` / `sprint` / `printf` /
   `fprint($stream, …)` (style-agnostic). The styled twins live on `Style`:
   `sprint(...)` joins its arguments with single spaces (a deliberate
@@ -416,18 +435,19 @@ echo Tree::new()
   `resolveAdaptive(AdaptiveColor)` / `fromEnvironment()`.
 - **`Palette`** — the ANSI 16-slot palette as lowercase static factories
   (`Palette::red()`, `Palette::brightWhite()`, … plus a `gray()` alias and
-  `Palette::all(): list<Color>`) returning `Color` instances — there are no
-  `Palette::Red`-style *constants*, though a capitalized *call* such as
-  `Palette::Red()` still resolves: it is a method call, and only the
-  lowercase names are declared (same case-insensitivity note as under
-  **Layout helpers**). `Palette::hasDarkBackground(?Color $background)`
-  answers `true`/`false` for a *given* background color and returns `null`
-  when you pass `null` (meaning “unknown — don't switch schemes”); it does
-  not probe the terminal by itself — it is a thin forward to
-  `Color::isDark()`, while the real detection rides sugar-core's
-  `BackgroundColorMsg::isDark()` plus the `COLORFGBG` read in
-  `Theme::adaptive()`, and the named theme rosters live in sugar-core's
-  `Util\Palettes`.
+  `Palette::all(): list<Color>`) returning `Color` instances.
+  - There are no `Palette::Red`-style *constants*, though a capitalized
+    *call* such as `Palette::Red()` still resolves: it is a method call,
+    and only the lowercase names are declared (same case-insensitivity
+    note as under **Layout helpers**).
+  - `Palette::hasDarkBackground(?Color $background)` answers `true`/`false`
+    for a *given* background color and returns `null` when you pass `null`
+    (meaning "unknown — don't switch schemes").
+  - It does not probe the terminal by itself — it is a thin forward to
+    `Color::isDark()`. The real detection rides sugar-core's
+    `BackgroundColorMsg::isDark()` plus the `COLORFGBG` read in
+    `Theme::adaptive()`, and the named theme rosters live in sugar-core's
+    `Util\Palettes`.
 - **`UnderlineStyle`** — enum (None / Single / Double / Curly /
   Dotted / Dashed) for SGR `4:N` sub-style emit. `Style::underlineStyle()`
   with a non-None shape also switches `underline()` on (a later
@@ -634,7 +654,7 @@ Named ANSI slots live on `Style\Palette`: the lowercase factories
 each returning a `Color`. `Palette::hasDarkBackground($bg)` answers
 `$bg->isDark()` for a *given* background color and returns `?bool` — pass
 `null` when the terminal's background is unknown and it returns `null`
-(“don't switch schemes”); it performs no terminal probing.
+("don't switch schemes"); it performs no terminal probing.
 
 ## HSL color factory
 
@@ -680,8 +700,8 @@ reverse, strikethrough, fg:color, bg:color.
 `Style::hyperlink($url, $id = '')` wraps the rendered output in
 OSC 8 escapes — `\x1b]8;;URL\x1b\\` (with the `id=…` parameter segment
 inserted only when `$id` is non-empty) and the no-op closing sequence —
-so modern terminals turn it into a clickable link, while the rest strip
-the sequences and fall through to plain text. URL and id pass through OSC
+so modern terminals turn it into a clickable link, while terminals that
+lack OSC 8 support strip the sequences and fall through to plain text. URL and id pass through OSC
 control-byte stripping, so host-supplied values cannot inject a second
 hyperlink envelope. Parameter-splitting is a separate matter: a `;` in the id
 would open a new OSC parameter and could relocate the destination, so
@@ -708,7 +728,7 @@ moments you want a known checkpoint to branch from.
 explicitly set — attribute props (`bold` / `italic` / `underline` /
 `strike` / `faint` / `blink` / `reverse`, `fg` / `bg`, `borderFg` /
 `borderBg`, …) *and* layout props (`width` / `height` / `padding` /
-`margin` / `border` / `borderSides` / alignment). “Explicit wins”: a prop
+`margin` / `border` / `borderSides` / alignment). "Explicit wins": a prop
 counts as child-owned only once its setter has been called, tracked via a
 per-instance `propsSet` ledger, so an unset child slot takes the parent's
 value while a set child slot keeps its own. `unset*()` clears the ledger
@@ -1019,7 +1039,7 @@ pairs against the WCAG AA floors — 4.5:1 for text, 3:1 for non-text
 items such as borders and icons.
 
 Emitting an attribute is not the same as using it safely, and three
-need care. SGR `5`/`6` (`blink()` / `rapidBlink()`) fail WCAG 2.2.2
+attributes need care. SGR `5`/`6` (`blink()` / `rapidBlink()`) fail WCAG 2.2.2
 (pause, stop, hide) and 2.3.1 (three flashes): a terminal cannot offer
 the user a way to pause or stop them, and rapid blink is strictly worse
 — treat both as content you cannot deliver accessibly. SGR `8`
@@ -1075,7 +1095,7 @@ and `verticalPadding()`, `horizontalMargin()` and `verticalMargin()`, and
 `horizontalBorderSize()` and `verticalBorderSize()`. The other two,
 `horizontalFrameSize()` and `verticalFrameSize()`, total the three parts
 on their axis. Vertical padding and margin are zero under `inline()`, as
-`render()` zeroes them there, and the border counts one cell per enabled
+`render()` zeroes them there, and the border adds one cell per enabled
 side (zero without a `border()`).
 
 ```php
@@ -1181,16 +1201,16 @@ lib — the bare name was free in both cases, so each legacy `get*` name
 survives as a one-line deprecated forwarder. Nothing was removed and no
 call site broke: existing callers keep compiling through the forwarders.
 
-**Call this now:**
+**Preferred spellings:**
 
 | legacy read (kept as deprecated forwarder) | canonical bare read |
 | --- | --- |
 | `getDefaultProfile()` (static ambient read) | `defaultProfile()` — the `setDefaultProfile()` write keeps its name; no bare slot collided |
 | `getBorderSides()` | `Style::borderSides()` |
 
-**Removal:** both forwarders carry `REMOVED-IN: 2.0.0`. Outside that
-window, `Border::getTitles()` already delegated to the bare `titles()`
-accessor before this era and stays as found.
+**Removal:** both forwarders carry `REMOVED-IN: 2.0.0`. Separately,
+`Border::getTitles()` already delegated to the bare `titles()` accessor
+before this era and stays as found.
 
 ### Exceptions — the 31 setter-blocked reads
 
