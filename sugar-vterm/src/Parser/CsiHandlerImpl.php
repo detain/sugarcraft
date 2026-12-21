@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace SugarCraft\Vterm\Parser;
 
-use SugarCraft\AnsiParser\Parser\CsiHandler;
+use SugarCraft\AnsiParser\Parser\GridAwareCsiHandler;
 use SugarCraft\Core\Util\Width;
 use SugarCraft\Vterm\Cell;
 use SugarCraft\Vterm\Buffer\Buffer;
@@ -18,12 +18,14 @@ use SugarCraft\Vterm\Theme;
  * CSI handler for the vcr renderer path.
  *
  * Mutates Buffer + Cursor directly in response to CSI dispatches.
- * Implements sugar-ansi-parser's {@see \SugarCraft\AnsiParser\Parser\CsiHandler} — the
- * shared parser dispatches completed sequences here via HandlerAdapter.
+ * Implements sugar-ansi-parser's {@see GridAwareCsiHandler} — the grid-aware
+ * form of its `CsiHandler` contract, because the DECSTBM no-bottom default
+ * reads this sink's live height (finding sugar-ansi-parser-028). The shared
+ * parser dispatches completed sequences here via HandlerAdapter.
  *
  * Mirrors charmbracelet/x/vt CSI dispatcher (simplified for renderer use).
  */
-final class CsiHandlerImpl implements CsiHandler
+final class CsiHandlerImpl implements GridAwareCsiHandler
 {
     private int $scrollTop = 0;
     private int $scrollBottom;

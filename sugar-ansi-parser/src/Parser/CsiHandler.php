@@ -12,6 +12,11 @@ namespace SugarCraft\AnsiParser\Parser;
  * representation. Implementations translate completed CSI sequences
  * into state mutations appropriate for their context.
  *
+ * Geometry is NOT part of this contract: a sink that fronts a real cell
+ * grid opts into {@see GridAwareCsiHandler} (finding sugar-ansi-parser-028),
+ * so a pure colorizer never has to fabricate a row/column count to satisfy
+ * the type.
+ *
  * Loosely modeled on charmbracelet/x/vt's per-final single-value function
  * types — those are struct fields there, not interfaces (finding 004); the
  * typed-method interface shape is lib-original.
@@ -198,14 +203,4 @@ interface CsiHandler
      * SCORC — SCO Restore Cursor (CSI `u`). Restore the saved cursor position.
      */
     public function scorc(): void;
-
-    /**
-     * Number of rows in the cell grid (used as bottom-margin default).
-     */
-    public function gridRows(): int;
-
-    /**
-     * Number of columns in the cell grid.
-     */
-    public function gridCols(): int;
 }

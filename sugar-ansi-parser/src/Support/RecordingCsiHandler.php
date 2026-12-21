@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace SugarCraft\AnsiParser\Support;
 
 use SugarCraft\AnsiParser\Parser\CsiHandler;
+use SugarCraft\AnsiParser\Parser\GridAwareCsiHandler;
 
 /**
  * A recording {@see CsiHandler} test double that ships in `src/` so any
@@ -19,8 +20,8 @@ use SugarCraft\AnsiParser\Parser\CsiHandler;
  * (`gridRows`/`gridCols`) are recorded too: this is a spy, and "which
  * geometry did the adapter fall back to" is part of the observable truth.
  *
- * Being `final implements CsiHandler` is the acceptance story: interface
- * growth breaks this class AT COMPILE TIME, which is precisely how the
+ * Being `final implements GridAwareCsiHandler` is the acceptance story:
+ * interface growth breaks this class AT COMPILE TIME, which is precisely how the
  * hand-rolled anonymous doubles used to drift silently — a consumer double
  * that never learned a new interface method simply returned its default
  * while tests stayed green.
@@ -41,7 +42,7 @@ use SugarCraft\AnsiParser\Parser\CsiHandler;
  * Lib-original — charmbracelet ships no recording handler; upstream tests
  * hand-roll per-case function fields.
  */
-final class RecordingCsiHandler implements CsiHandler
+final class RecordingCsiHandler implements GridAwareCsiHandler
 {
     /** Retention ceiling vterm's ring docs; the recommended `maxRows:` value. */
     public const MAX_ROWS = 100_000;

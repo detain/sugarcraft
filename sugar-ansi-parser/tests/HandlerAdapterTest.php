@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace SugarCraft\AnsiParser\Tests;
 
-use SugarCraft\AnsiParser\Parser\CsiHandler;
+use SugarCraft\AnsiParser\Parser\GridAwareCsiHandler;
 use SugarCraft\AnsiParser\Parser\HandlerAdapter;
 use SugarCraft\AnsiParser\Parser\NullHandler;
 use SugarCraft\AnsiParser\Parser\OscHandler;
@@ -15,14 +15,17 @@ use PHPUnit\Framework\TestCase;
 
 final class HandlerAdapterTest extends TestCase
 {
-    private CsiHandler $csi;
+    private GridAwareCsiHandler $csi;
     private OscHandler $osc;
     private HandlerAdapter $adapter;
     private Parser $parser;
 
     protected function setUp(): void
     {
-        $this->csi = $this->createMock(CsiHandler::class);
+        // Grid-aware on purpose: the DECSTBM no-bottom leg probes gridRows()
+        // only through the capability (finding sugar-ansi-parser-028); the
+        // plain-sink half of that branch is pinned in GridAwareDispatchTest.
+        $this->csi = $this->createMock(GridAwareCsiHandler::class);
         $this->osc = $this->createMock(OscHandler::class);
         // NullHandler fallback keeps this file's streams off the
         // sugar-ansi-parser-032 drop notice: every never() pin here is

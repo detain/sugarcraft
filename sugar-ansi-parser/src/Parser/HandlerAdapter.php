@@ -12,6 +12,12 @@ namespace SugarCraft\AnsiParser\Parser;
  * printRun() loops its per-char leg, so parser-level run collapsing never
  * changes what the CsiHandler side observes (one printable() per rune).
  *
+ * The DECSTBM no-bottom leg resolves the {@see GridAwareCsiHandler}
+ * capability by instanceof (finding sugar-ansi-parser-028): a grid-aware
+ * sink is asked for its live height, a plain {@see CsiHandler} sink is
+ * dispatched with {@see self::DEFAULT_GRID_ROWS} instead of a query it does
+ * not answer.
+ *
  * Translates parse events into handler method calls. The adapter is a
  * DELIBERATE SIEVE: `CsiHandler` covers the renderer's working CSI set and
  * the OSC subset for titles/hyperlinks, so ESC sequences, DCS, SOS/PM/APC
@@ -39,6 +45,16 @@ namespace SugarCraft\AnsiParser\Parser;
  */
 final class HandlerAdapter implements BulkPrintHandler
 {
+    /**
+     * DECSTBM bottom default handed to a sink that is NOT a
+     * {@see GridAwareCsiHandler} (finding sugar-ansi-parser-028): 24 rows,
+     * the height a fresh sugar-vterm `Terminal::new()` reports (80x24), so a
+     * geometry-less sink observes the same number a default-sized grid would
+     * have answered before the capability split. Grid-aware sinks — every
+     * real one — keep their live `gridRows()` answer.
+     */
+    public const DEFAULT_GRID_ROWS = 24;
+
     /**
      * Construction-site note for finding sugar-ansi-parser-007: the three-
      * argument shape is the safe one, but the `$fallback` stays optional for
@@ -194,7 +210,13 @@ final class HandlerAdapter implements BulkPrintHandler
             'r' => $prefix === 0 && $intermediate === 0
                 ? $this->csi->decstbm(
                     $p0 === -1 ? 1 : $p0,
-                    $p1 === -1 ? $this->csi->gridRows() : $p1,
+                    // DECSTBM's no-bottom default is the live grid height
+                    // only for a grid-aware sink (finding sugar-ansi-parser-028);
+                    // a plain CsiHandler owns no grid and gets the documented
+                    // default instead — never a method it does not declare.
+                    $p1 === -1
+                        ? ($this->csi instanceof GridAwareCsiHandler ? $this->csi->gridRows() : self::DEFAULT_GRID_ROWS)
+                        : $p1,
                 )
                 : $this->unconsumedCsi($final, $params, $prefix, $intermediate),
             'h' => $this->dispatchModes($params, $prefix, set: true),

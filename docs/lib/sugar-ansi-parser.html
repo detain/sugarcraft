@@ -287,7 +287,8 @@ if ($file !== null &amp;&amp; $file-&gt;isFile()) {
 <tr><td>Handler::printChar()</td><td>printChar(string $rune), execute(int $byte), csiDispatch(), escDispatch(), oscDispatch(), dcsDispatch(), sosPmApcDispatch()</td><td>The seven-method event interface. Every parser event reaches a consumer through these methods.</td></tr>
 <tr><td>BulkPrintHandler::printRun()</td><td>printRun(string $run): void</td><td>Optional capability. A contiguous run of printable ASCII arrives as one call instead of one per byte.</td></tr>
 <tr><td>SubparamsAwareHandler::setSubparams()</td><td>setSubparams(array $subparams): void</td><td>Optional capability. Receives the colon flags immediately before each CSI or DCS dispatch.</td></tr>
-<tr><td>CsiHandler::printable()</td><td>29 public methods, for example printable(), cuu(), cud(), sgr(), decset(), decrst(), gridRows(), gridCols()</td><td>The renderer-shaped CSI interface that <code>HandlerAdapter</code> calls.</td></tr>
+<tr><td>CsiHandler::printable()</td><td>27 public methods, for example printable(), cuu(), cud(), sgr(), decset(), decrst()</td><td>The renderer-shaped CSI interface that <code>HandlerAdapter</code> calls.</td></tr>
+<tr><td>GridAwareCsiHandler::gridRows()</td><td>gridRows(): int, gridCols(): int</td><td>Optional capability extending <code>CsiHandler</code>. A grid-backed sink reports its geometry; the DECSTBM no-bottom default reads it, and a sink without a grid never has to fake one.</td></tr>
 <tr><td>OscHandler::title()</td><td>title(string $title): void, hyperlink(string $uri, string $id): void</td><td>Window title and OSC 8 hyperlink events.</td></tr>
 <tr><td>HandlerAdapter::__construct()</td><td>__construct(CsiHandler $csi, OscHandler $osc, ?Handler $fallback = null)</td><td>Bridges parser events onto the CSI and OSC interfaces and sends the rest to the optional fallback.</td></tr>
 <tr><td>HandlerAdapter::wired()</td><td>wired(CsiHandler $csi, OscHandler $osc, Handler $fallback): self</td><td>Named constructor that requires a fallback.</td></tr>
@@ -480,8 +481,6 @@ if ($file !== null &amp;&amp; $file-&gt;isFile()) {
 <tr><td><code>rep(int $count = 1): void</code></td><td>REP — Repeat (CSI <code>b</code>). Repeat the last printed graphic character $count times.</td></tr>
 <tr><td><code>scosc(): void</code></td><td>SCOSC — SCO Save Cursor (CSI <code>s</code>). Save the current cursor position.</td></tr>
 <tr><td><code>scorc(): void</code></td><td>SCORC — SCO Restore Cursor (CSI <code>u</code>). Restore the saved cursor position.</td></tr>
-<tr><td><code>gridRows(): int</code></td><td>Number of rows in the cell grid (used as bottom-margin default).</td></tr>
-<tr><td><code>gridCols(): int</code></td><td>Number of columns in the cell grid.</td></tr>
 </tbody>
 </table>
 <h4 id="api-sugarcraft-ansiparser-parser-debughandler"><code>DebugHandler</code> <small>final class</small></h4>
@@ -501,6 +500,42 @@ if ($file !== null &amp;&amp; $file-&gt;isFile()) {
 <tr><td><code>sosPmApcDispatch(string|SosPmApcKind $kind, string $data): void</code></td><td></td></tr>
 <tr><td><code>resetLog(): void</code></td><td>Forget everything: empty the log and zero the drop counter (the snapshot-and-clear the unbounded warning used to demand by hand).</td></tr>
 <tr><td><code>filter(string $type): array</code></td><td>Return only the entries of a given type.</td></tr>
+</tbody>
+</table>
+<h4 id="api-sugarcraft-ansiparser-parser-gridawarecsihandler"><code>GridAwareCsiHandler</code> <small>interface</small></h4>
+<p>Opt-in capability: a CsiHandler that fronts a real cell grid reports its geometry, so parser-side legs that need it can ask (finding sugar-ansi-parser-028).</p>
+<table class="api-table">
+<thead><tr><th>Method</th><th>Summary</th></tr></thead>
+<tbody>
+<tr><td><code>gridRows(): int</code></td><td>Number of rows in the cell grid (used as bottom-margin default).</td></tr>
+<tr><td><code>gridCols(): int</code></td><td>Number of columns in the cell grid.</td></tr>
+<tr><td><code>printable(string $rune): void</code></td><td>Print one character to the current cell.</td></tr>
+<tr><td><code>cuu(int $count): void</code></td><td>Cursor Up — move cursor up $count rows.</td></tr>
+<tr><td><code>cud(int $count): void</code></td><td>Cursor Down — move cursor down $count rows.</td></tr>
+<tr><td><code>cuf(int $count): void</code></td><td>Cursor Forward — move cursor right $count columns.</td></tr>
+<tr><td><code>cub(int $count): void</code></td><td>Cursor Back — move cursor left $count columns.</td></tr>
+<tr><td><code>cup(int $row, int $col): void</code></td><td>Cursor Position — move cursor to $row, $col (1-indexed).</td></tr>
+<tr><td><code>hvp(int $row, int $col): void</code></td><td>HVP — Horizontal and Vertical Position. Move cursor to $row, $col (1-indexed). Semantically identical to CUP; kept as a distinct method because upstream treats CSI <code>f</code> and CSI <code>H</code> as separate control functions.</td></tr>
+<tr><td><code>sgr(array $params): void</code></td><td>Select Graphic Rendition — set text attributes from $params.</td></tr>
+<tr><td><code>ed(int $mode): void</code></td><td>Erase Display — clear screen regions.</td></tr>
+<tr><td><code>el(int $mode): void</code></td><td>Erase Line — clear line regions.</td></tr>
+<tr><td><code>decset(int $mode, int $prefix): void</code></td><td>DECSET — DEC private mode set (prefix byte 0x3C-0x3F, e.g. &#039;?&#039;).</td></tr>
+<tr><td><code>decrst(int $mode, int $prefix): void</code></td><td>DECRST — DEC private mode reset.</td></tr>
+<tr><td><code>decstbm(int $top, int $bottom): void</code></td><td>DECSTBM — set top and bottom scroll region margins.</td></tr>
+<tr><td><code>tbc(int $mode): void</code></td><td>TBC — tab clear.</td></tr>
+<tr><td><code>cht(int $count = 1): void</code></td><td>CHT — Cursor Horizontal Tab. Moves the cursor forward $count tab stops.</td></tr>
+<tr><td><code>cbt(int $count = 1): void</code></td><td>CBT — Cursor Backward Tab. Moves the cursor back $count tab stops.</td></tr>
+<tr><td><code>cr(): void</code></td><td>CR — carriage return. Move the cursor to column 0 (row unchanged).</td></tr>
+<tr><td><code>lf(): void</code></td><td>LF — line feed. Advance the cursor down one row, scrolling the scroll region when already at the bottom margin.</td></tr>
+<tr><td><code>su(int $count = 1): void</code></td><td>SU — Scroll Up (CSI <code>S</code>). Scroll the scroll region up $count lines, introducing blank lines at the bottom.</td></tr>
+<tr><td><code>sd(int $count = 1): void</code></td><td>SD — Scroll Down (CSI <code>T</code>). Scroll the scroll region down $count lines, introducing blank lines at the top.</td></tr>
+<tr><td><code>il(int $count = 1): void</code></td><td>IL — Insert Line (CSI <code>L</code>). Insert $count blank lines at the cursor row, shifting existing lines down within the scroll region.</td></tr>
+<tr><td><code>dl(int $count = 1): void</code></td><td>DL — Delete Line (CSI <code>M</code>). Delete $count lines at the cursor row, shifting lines below up within the scroll region.</td></tr>
+<tr><td><code>ich(int $count = 1): void</code></td><td>ICH — Insert Character (CSI <code>@</code>). Insert $count blank cells at the cursor, shifting the rest of the line right.</td></tr>
+<tr><td><code>dch(int $count = 1): void</code></td><td>DCH — Delete Character (CSI <code>P</code>). Delete $count cells at the cursor, shifting the rest of the line left.</td></tr>
+<tr><td><code>rep(int $count = 1): void</code></td><td>REP — Repeat (CSI <code>b</code>). Repeat the last printed graphic character $count times.</td></tr>
+<tr><td><code>scosc(): void</code></td><td>SCOSC — SCO Save Cursor (CSI <code>s</code>). Save the current cursor position.</td></tr>
+<tr><td><code>scorc(): void</code></td><td>SCORC — SCO Restore Cursor (CSI <code>u</code>). Restore the saved cursor position.</td></tr>
 </tbody>
 </table>
 <h4 id="api-sugarcraft-ansiparser-parser-handler"><code>Handler</code> <small>interface</small></h4>

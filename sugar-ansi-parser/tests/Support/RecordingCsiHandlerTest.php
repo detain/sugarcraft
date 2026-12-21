@@ -8,6 +8,7 @@ use PHPUnit\Framework\TestCase;
 use ReflectionClass;
 use ReflectionMethod;
 use SugarCraft\AnsiParser\Parser\CsiHandler;
+use SugarCraft\AnsiParser\Parser\GridAwareCsiHandler;
 use SugarCraft\AnsiParser\Support\RecordingCsiHandler;
 
 /**
@@ -169,9 +170,12 @@ final class RecordingCsiHandlerTest extends TestCase
 
     public function testRosterCoversEveryInterfaceMethod(): void
     {
-        // The compile-time guarantee (final class implements CsiHandler)
-        // breaks THIS roster pin too, so a future interface addition forces
-        // a deliberate update here rather than silent default-return drift.
+        // The compile-time guarantee (final class implements
+        // GridAwareCsiHandler, which extends CsiHandler) breaks THIS roster
+        // pin too, so a future interface addition forces a deliberate
+        // update here rather than silent default-return drift. The geometry
+        // pair lives on the capability side ever since finding
+        // sugar-ansi-parser-028, so it is pinned against its own interface.
         $interface = array_map(
             static fn (object $m): string => $m->getName(),
             (new ReflectionClass(CsiHandler::class))->getMethods()
@@ -180,11 +184,24 @@ final class RecordingCsiHandlerTest extends TestCase
 
         $expected = [
             'cbt', 'cht', 'cr', 'cub', 'cud', 'cuf', 'cup', 'cuu', 'dch',
-            'decrst', 'decset', 'decstbm', 'dl', 'ed', 'el', 'gridCols', 'gridRows',
+            'decrst', 'decset', 'decstbm', 'dl', 'ed', 'el',
             'hvp', 'ich', 'il', 'lf', 'printable', 'rep', 'scorc', 'scosc', 'sd',
             'sgr', 'su', 'tbc',
         ];
         $this->assertSame($expected, $interface);
+
+        // getMethods() on an interface also lists the inherited contract, so
+        // the capability's OWN surface is filtered to its declaring class.
+        $capability = array_map(
+            static fn (object $m): string => $m->getName(),
+            array_filter(
+                (new ReflectionClass(GridAwareCsiHandler::class))->getMethods(),
+                static fn (object $m): bool => $m->getDeclaringClass()->getName() === GridAwareCsiHandler::class,
+            ),
+        );
+        sort($capability);
+        $this->assertSame(['gridCols', 'gridRows'], $capability);
+        $this->assertInstanceOf(GridAwareCsiHandler::class, new RecordingCsiHandler());
 
         $classMethods = array_map(
             static fn (object $m): string => $m->getName(),
