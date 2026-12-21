@@ -12,7 +12,7 @@
 
 > Formerly published as `sugarcraft/candy-log` (renamed 2026-10). <!-- @rename-keep -->
 
-sugar-log — a minimal, colorful leveled logging library for PHP 8.3+.
+sugar-log is a minimal, colorful leveled logging library for PHP 8.3+.
 
 ## Features
 
@@ -23,12 +23,12 @@ sugar-log — a minimal, colorful leveled logging library for PHP 8.3+.
 - **Sub-loggers** — `with([...])` creates a child logger with persistent fields (a channel analogue: give each subsystem its own `withPrefix()`/`with()` child)
 - **Per-field styling** — the `Styles` instance property `values` maps individual field names to their styles; `keys` styles the generic key and value roles
 - **Threshold-friendly levels** — integer values (-4/0/4/8/12, charmbracelet/log-aligned deltas — not RFC 5424 severities) for easy threshold filtering
-- **stdlog adapter** — `StandardLogAdapter` offers a Go-style call pattern (`print`/`printLn`/`fatal`/`panic`) over a sugar-log logger — a shape, not an interface: it implements no external contract (see [Stdlog adapter](#stdlog-adapter))
+- **stdlog adapter** — `StandardLogAdapter` offers a Go-style call pattern (`print()`/`printLn()`/`fatal()`/`panic()`) over a sugar-log logger — a shape, not an interface: it implements no external contract (see [Stdlog adapter](#stdlog-adapter))
 - **PSR-3 bridge** — `PsrBridge` implements `Psr\Log\LoggerInterface`; the eight severity methods never throw (a failed write lands as an internal notice, not an exception), while `log()` rejects unknown level strings by throwing an `InvalidArgumentException`, as PSR-3 itself prescribes
 - **Record integrity** — colliding context keys are namespaced (`ctx_`), logfmt values escape `\` and `"`, control bytes are neutralized (see [Record integrity](#record-integrity))
 - **Error-stream routing** — optional second stream for severe records (threshold defaults to `Error`) while keeping all other output on `STDOUT`
 - **Hook system** — register callbacks per log level via `HookRegistry::onLevel()` — fired via `PsrBridge` (direct `Logger` calls never dispatch hooks)
-- **Configurable log-part ordering** — `PartsOrder` DTO controls which parts appear and in what sequence
+- **Configurable log parts ordering** — `PartsOrder` DTO controls which parts appear and in what sequence
 - **Read side** — `LogReader` tails a JSON, logfmt or text log from its end without loading the file, and `LogFilter` keeps records by level and field (see [Reading logs](#reading-logs)); `LogViewer` is a TEA model that shows them and follows the file through Cmd ticks (see [Viewing logs](#viewing-logs))
 
 ## Install
@@ -49,7 +49,7 @@ composer require sugarcraft/sugar-log
 use SugarCraft\Log\Logger;
 use SugarCraft\Log\Level;
 
-$log = Logger::new(level: Level::Debug); // default threshold is Info; Debug opts in
+$log = Logger::new(level: Level::Debug); // default threshold is Info; Debug must be opted into with level: Level::Debug
 $log->debug('preheat cycle', ['stage' => 1]);
 $log->info('Starting oven', ['degree' => 375]);
 $log->warn('Almost ready', ['batch' => 2]);
@@ -76,8 +76,8 @@ use SugarCraft\Log\Logger;
 Level::Debug->value; // -4
 Level::Info->value;  //  0
 Level::Warn->value;  //  4
-Level::Error->value;  //  8
-Level::Fatal->value;  // 12
+Level::Error->value; //  8
+Level::Fatal->value; // 12
 
 $log = Logger::new(); // threshold: Info
 $log->info('info message');
@@ -90,7 +90,7 @@ try {
     // the port's stop-signal: Go's log.Fatal would exit(1) right here
 }
 
-$log->print('always prints'); // bypasses the level FILTER — the label still renders
+$log->print('always prints'); // bypasses the level filter — the label still renders
 ```
 
 ## Formatted helpers
@@ -124,7 +124,7 @@ parameter.
 
 ## Static facade
 
-`Log` is a process-shared façade over one lazily-created default `Logger` — the
+`Log` is a process-shared facade over one lazily-created default `Logger` — the
 package-level function style of charmbracelet/log:
 
 ```php
@@ -134,8 +134,8 @@ Log::info('baking started', ['temp' => 375]);
 Log::warn('timer almost up');
 Log::error('power cut');
 // The shared logger's threshold is Info, so Log::debug('...') is dropped
-// until it is lowered by installing a child with the new threshold:
-// Log::setLogger(Log::logger()->withMinLevel(Level::Debug));
+// until you lower it — install a child logger with the new threshold:
+// Log::withMinLevel(Level::Debug);
 
 try {
     Log::fatal('out of flour'); // writes, then throws RuntimeException
@@ -144,22 +144,27 @@ try {
 }
 
 $fh = fopen('php://stderr', 'w');
-Log::setLogger(Log::logger()->withOutput($fh)); // install a child on the facade
+Log::withOutput($fh); // install a child on the facade
 // The swapped-in destination is process-lifetime state — the shared logger
 // keeps $fh until it is re-pointed, so closing the handle here would leave
 // every later Log:: call writing to a dead resource. Tear down by re-pointing
 // first, then close:
-// Log::setLogger(Log::logger()->withOutput(STDERR));
+// Log::withOutput(STDERR);
 // fclose($fh);
 ```
 
-Swap the shared logger wholesale with `Log::setLogger(Logger::new(...))`, and
+Replace the shared logger wholesale with `Log::setLogger(Logger::new(...))`, and
 `Log::reset()` returns to the lazily-created default.
 
 The five severity helpers have formatted twins — `Log::debugf()`,
 `Log::infof()`, `Log::warnf()`, `Log::errorf()`, `Log::fatalf()` — with the
 same sprintf semantics as the `Logger` `*f()` helpers (`fatalf` writes the
-line, then throws). `Log::installPanicHandler()` is undone by
+line, then throws). `Log::print()` is the always-emitting helper the threshold
+never drops: it writes an `Info` record bypassing the min-level filter,
+mirroring `Logger::print()` — and there is deliberately no `Log::printf()`
+twin. `Log::withMinLevel()` and `Log::withOutput()` are the one-call facade
+forms of `Log::setLogger(Log::logger()->with…())`: each installs the
+derived child on the facade and returns it. `Log::installPanicHandler()` is undone by
 `Log::removePanicHandler()`, which restores whatever exception handling
 existed before the first install.
 
@@ -184,7 +189,7 @@ $baker->info('Batch started'); // also has user + session
 
 Knobs come in up to two forms: `with*()` returns a modified **clone**
 (the original is untouched — safe to derive shared loggers from it), while
-`set*()` mutates the instance in place. Where both exist they apply identical
+`set*()` mutates the instance in place. Where both exist, they apply identical
 validation.
 
 | Knob | Clone | In place |
@@ -199,23 +204,23 @@ validation.
 | Error stream | `withErrorStream(mixed, ?Level)` | — |
 | Timestamps | — | `setReportTimestamp(bool)` |
 | Caller info | — | `setReportCaller(bool)` |
-| Styles | — | `setStyles(Styles)` |
+| Styles | `withStyles(Styles)` | `setStyles(Styles)` |
 | Rotation | `withRotation(Rotator)` | `setRotation(Rotator)` |
 
-Most knobs have one spelling each, the clone form: there is no
+Most knobs have one form each, the clone form: there is no
 `setFormatter()` or `setMinLevel()`, and since 2026-12-10 the
 in-place `setPrefix()`, `setPartsOrder()`, `setOutput()`, `setErrorStream()`
 and `setTimeFormat()` twins are removed too. The remaining in-place setters —
 `setReportTimestamp()`, `setReportCaller()`, `setStyles()` and `setRotation()`
 — cover process-level reporting knobs. Rotation and Styles are the two knobs
-that keep both spellings: `withRotation()` and `withStyles()` are their clone
+that keep both forms: `withRotation()` and `withStyles()` are their clone
 forms, and `setRotation()` installs a policy on a logger already shared by
 reference. To change a
-clone-only option on a logger that is already shared, install the child — for
-the facade, `Log::setLogger(Log::logger()->withMinLevel(Level::Debug))`.
+clone-only option on a logger that is already shared, install the child — on
+the facade the one-call `Log::withMinLevel(Level::Debug)` does exactly that.
 
 When `withFormatter()` receives a plain `TextFormatter`, the
-logger's timestamp/caller settings are preserved into the adopted formatter
+logger's timestamp/caller settings are carried over to the adopted formatter
 (other formatter types are taken as-is).
 
 ## Formatters
@@ -235,9 +240,9 @@ $log = Logger::new(formatter: new TextFormatter());   // human line (the default
 argument, `$timeFormat` — a `DateTime` format string; it defaults to
 `DateTimeInterface::ATOM` because machine parsers pin timestamps to that
 shape, so change it deliberately, not casually. A `TextFormatter` line's
-timestamp defaults to `Y/m/d H:i:s` — full date, then time (the sample output
-below shows that default).
-Mid-process changes exist too: `withTimeFormat()` (the only spelling
+timestamp defaults to `Y/m/d H:i:s` — full date, then time, where upstream's
+default is `time.Kitchen` (the sample output below shows that default).
+Changes that apply mid-process exist too: `withTimeFormat()` (the only form
 since 2026-12-10) re-seeds a live `TextFormatter` through its non-mutating
 setter (class and every other option preserved); `Json`/`Logfmt` keep the format they resolved at
 construction. Inside a **text** line,
@@ -249,7 +254,7 @@ associative keys not shown — use JSON or logfmt when key names matter.
 `Formatter` is a single method — `format(Level, string, array, DateTimeImmutable, ?string $caller, ?string $prefix): string` — and you own the entire rendered line: label, layout, escaping and terminator. Three rules are safety-critical:
 
 - The terminator must be a **bare `\n`** — `Logger::emit()` writes your bytes untouched, so `PHP_EOL` would bake CRLF into shared logs (the interface docblock carries the same contract).
-- Fold context keys through `RecordKeys::claim()`, which namespaces reserved names, empty keys and repeats to a `ctx_…` spelling.
+- Fold context keys through `RecordKeys::claim()`, which namespaces reserved names, empty keys and repeats to a `ctx_…` name.
 - The `PartsOrder` honor contract applies to `TextFormatter` only — a custom formatter's part order is whatever `format()` emits.
 
 ```php
@@ -295,10 +300,11 @@ different layers decide that — they read different variables:
 
 In short: `NO_COLOR` is honored at construction (and at panic-handler
 install, which re-probes), never inside the per-write gate. A standalone
-`new TextFormatter(useColors: true)` still emits SGR by contract — the gate
-lives in the `Logger`, not in the formatter.
+`new TextFormatter(useColors: true)` still emits SGR (ANSI color escape) by
+contract — the gate lives in the `Logger`, not in the formatter.
 
-Override level styles via `Logger::styles()`:
+Override level styles via `Logger::setStyles()` (read the current set with
+`Logger::styles()`):
 
 > **Style ownership:** a logger built without styles owns an independent
 > snapshot, so mutating `Logger::styles()` changes that logger only. The
@@ -352,13 +358,21 @@ $log->setStyles($styles);
 
 ### High-contrast environments
 
-This port's level palette deliberately diverges from charmbracelet/log:
-upstream paints the levels purple-63/green-86/yellow-192/red-204/magenta-134,
-while the shipped defaults here re-tune to bright-black-8/blue-4/yellow-3/
-bold-red-1/white-on-bold-red-7 for terminal legibility — expect a silent
-visual break when migrating charm setups. The shipped defaults put `Debug`, the caller tag and generic keys on
-bright-black — roughly 2.5-3:1 against the default background, marginal for
-long reading sessions. Labels always carry text (color is never the only
+This port's level palette deliberately diverges from charmbracelet/log —
+expect a silent visual break when migrating charm setups. The shipped
+defaults retune the five levels for terminal legibility:
+
+| Level | Upstream | Here |
+|---|---|---|
+| Debug | purple-63 | bright-black-8 |
+| Info | green-86 | blue-4 |
+| Warn | yellow-192 | yellow-3 |
+| Error | red-204 | bold-red-1 |
+| Fatal | magenta-134 | white-on-bold-red-7 |
+
+The same defaults put `Debug`, the caller tag and generic keys on bright-black
+— roughly 2.5–3:1 against the default background, marginal for long reading
+sessions. Labels always carry text (color is never the only
 channel), but where contrast matters, override the roles explicitly:
 
 ```php
@@ -378,7 +392,7 @@ $log->setStyles($styles);
 ```
 
 Panic reports are not covered by these styles: the default `PanicFormatter::pretty()`
-also paints the backtrace and footer in bright-black (ansi 8), and no `Styles`
+also paints the backtrace and footer in bright-black (ANSI 8), and no `Styles`
 override reaches it. To keep a panic report high-contrast — in practice, ANSI-free —
 pass an explicit formatter: `Log::installPanicHandler(PanicFormatter::plain())`. The
 `pretty()`/`plain()` factories are the public surface; there is no per-role style knob.
@@ -388,6 +402,10 @@ using `keys['key']`; setting `keys['value']` (or a per-field `values[$key]`)
 renders key and value as separate styled segments around a bare `=`.
 
 ### Level text alignment
+
+Text lines carry `Level::shortLabel()`'s three-character tokens
+(`DBG`/`INF`/`WRN`/`ERR`/`FTL`), which replace upstream's `ToUpper` +
+`MaxWidth(4)` clipping of the full level name (2026-12-21).
 
 `Styles::padLevelText($label)` right-pads a level label to 5 characters for
 column-aligned log output (the formatter pads the short labels it renders):
@@ -466,8 +484,9 @@ notice on STDERR — including a sanitized single-line copy of the dropped
 record itself (control bytes swept, line breaks flattened, but payload text
 readable, so a secret carried in a record's message surfaces on STDERR when
 its intended destination fails). File streams are buffered by PHP — call
-`$log->flush()` before hard-exit paths (SIGKILL, `posix_kill`, `exit()` under
-a fatal framework) so nothing still in the buffer is lost.
+`$log->flush()` before hard-exit paths (SIGKILL, `posix_kill`, `exit()` paths
+inside frameworks that intercept fatals) so nothing still in the buffer is
+lost.
 
 Write-side contract (2026-12-15, sugar-log-STEP-05): a resource must be opened
 writable at assignment (read-mode handles are refused with an
@@ -496,7 +515,7 @@ $log = Logger::new(
 
 The policy can also be installed after construction: `withRotation($rotator)`
 returns a child carrying it, and `setRotation($rotator)` installs it in place —
-the spelling to use on a logger already shared by reference.
+the form to use on a logger already shared by reference.
 
 The bound is checked before each record is written: a file at or past
 `maxBytes` is rotated first, so the finished generation may overshoot the
@@ -505,8 +524,8 @@ newest rotated copy is always `path.1`, older ones shift down (`.1` becomes
 `.2`, …), and everything past `keep` is dropped. `keep: 0` truncates the file
 in place instead of renaming, so no generation is ever kept. Rotation applies
 only to streams the Logger opened from a path string — a caller-managed
-resource is written untouched, because closing and reopening someone else's
-handle would be a lie. A rotation that fails (unreadable directory, refused
+resource is written untouched, because closing and reopening it would violate
+the caller's ownership of the handle. A rotation that fails (unreadable directory, refused
 rename) is announced as a `[sugar-log] log rotation failed:` notice on STDERR
 and never throws; the file simply keeps growing until it can be rotated.
 
@@ -553,7 +572,12 @@ Untrusted data can never forge or reshape a record:
 ## Reading logs
 
 `LogReader::new($path, $format)->tail($n)` returns the last `$n` records as
-`LogRecord` values, oldest first. It reads backwards from the end of the file
+`LogRecord` values, oldest first (`LogReader::json($path)` and
+`LogReader::logfmt($path)` are its named presets; when the file's extension
+should pick the format, `LogFormat::inferFromPath($path)` answers `Json` for
+`.json`, `Logfmt` for `.logfmt`, and `null` for anything else — a `.log`
+extension names no shape — so `LogFormat::inferFromPath($p) ?? LogFormat::Text`
+coalesces a default). It reads backwards from the end of the file
 in fixed chunks, so tailing a large log costs the lines asked for, not the
 file size; `tail($n, $filter)` returns the last `$n` records a `LogFilter`
 keeps, reading back as far as it takes to find them. `follow($cursor, $n,
@@ -577,14 +601,17 @@ the text formatter writes (`WRN`), with any color stripped first; it is
 looked for wherever the writer's `PartsOrder` puts the level part; and when
 the logger used a non-default order such as `PartsOrder::messageFirst()`,
 pass that same order as the third parameter of `LogReader::new()`, or via
-`withPartsOrder()`. Blank lines are not records, a file nobody has written
-yet has none, and a line the format cannot parse comes back with a null
+`withPartsOrder()`. Blank lines are not records; a file nobody has written
+yet has none; a line the format cannot parse comes back with a null
 level and the raw line as its message.
 
 `LogFilter::new()->withMinLevel($level)->withField($key, $value)` keeps the
 records meeting every condition. Field values compare by their written form,
 so `withField('n', 42)` matches the JSON `42` and the logfmt `"42"` alike.
 Reader and filter are immutable: every `with*()` returns a new instance.
+`withMaxLineBytes($bytes)` bounds the read against a hostile file: no line is
+read as longer than `$bytes` — a longer line comes back as its first bytes.
+Unset (the default), one unfinished line costs its full length.
 
 On a platform whose `stat` reports no inode (FAT-family volumes) or no mode
 type bits (legacy Windows stat, some network filesystems), a zero reads as
@@ -622,10 +649,13 @@ Rotation is understood on the read side too — see [Rotation](#rotation):
 oldest line of the current file when it holds fewer lines than asked, and
 `follow()` notices a file renamed to `.1` and serves the rest of that
 generation together with the current file as one continuous chunk.
+`tailWindow()` is single-file by default; `withGenerations($max)` lets a window
+read that comes back short of its count fill the remainder from at most `$max`
+rotated generations — the current file first, and `.1` never opened when that
+tail already fills the count.
 
-The reader drops every carriage return at the end of a line, before its
-newline, and skips blank and whitespace-only lines by default
-(`LineMode::Trimmed`). The raw-line mode,
+The reader strips a trailing CR before the LF and skips blank and
+whitespace-only lines by default (`LineMode::Trimmed`). The raw-line mode,
 `withLineMode(LineMode::Raw)`, is the opt-in for a reader that must return
 the lines exactly as written: every line keeps its carriage return, and a
 whitespace-only line is a record that counts toward `tail()`'s `$n` and
@@ -697,7 +727,7 @@ unlink($path);
 ```
 
 `LogTailWindow::new($path)->lines($n)` is the raw-line tail for a surface
-that hands lines on unparsed: it returns `[$lines, $offset]`, the last `$n`
+that passes lines through unparsed: it returns `[$lines, $offset]`, the last `$n`
 lines as written and the file's size, read through the same handle. It never
 reads more than the last `LogTailWindow::WINDOW_BYTES` (256 KiB; change it
 with `withWindowBytes()`), and when the file is longer than the window, the
@@ -725,16 +755,17 @@ unlink($path);
 `LogViewer::new($reader, $filter)` is a sugar-core `Model` that shows the
 newest records of a log through a `LogFilter` and follows the file as it
 grows. The file is only read inside Cmds: `init()` reads at once and
-starts the viewer's one follow chain, a `Cmd::tick` every `withInterval()`
+starts the viewer's single follow chain, a `Cmd::tick` every `withInterval()`
 seconds (`tick()`) that reads when the viewer follows and only waits
 when it does not. `refresh()` is a one-off read beside the chain and never
 starts a second one. Reads go through the filter: the first takes the last
-`withTailSize()` records the filter keeps, scanning back through the file as
-far as it takes, so a filter for rare errors finds them far from the end.
+`tailSize` records (set via `withTailSize()`) the filter keeps, scanning back
+through the file as far as it takes, so a filter for rare errors finds them
+far from the end.
 Every later read resumes where the one before stopped and appends every
 matching record written since, so a burst within one interval and the lines
 written while the viewer was paused all show, repeated identical lines
-included. The viewer holds at most `withMaxRecords()` records (10,000 by
+included. The viewer holds at most `maxRecords` records (10,000 by
 default), dropping the oldest. A line still missing its newline waits for it;
 a truncated or replaced file, `withReader()`, `withFilter()` and a failed read
 all start over from the tail. The filter also applies at render time, so a
@@ -795,7 +826,7 @@ use SugarCraft\Log\PanicFormatter;
 // Install a panic handler that catches uncaught exceptions and fatal errors,
 // restores the terminal from altscreen mode, and prints a panic report —
 // styled only when STDERR is a color-capable terminal at install time (or
-// CLICOLOR_FORCE set to any non-empty value other than 0), plain ANSI-free
+// CLICOLOR_FORCE is set to any non-empty value other than 0), plain ANSI-free
 // text otherwise.
 Log::installPanicHandler();
 
@@ -834,7 +865,7 @@ The panic handler catches uncaught exceptions and fatal PHP errors (`E_ERROR`, `
   they are from frames and locals under one policy — exact-substring
   matching on raw bytes (case-folded on Windows, where path case carries no
   meaning) before the control sweep, compared against both the configured
-  spelling and its `realpath` when that path resolves, with empty entries
+  form and its `realpath` when that path resolves, with empty entries
   ignored.
 - **Install and report shape:** re-installing replaces the previous
   sugar-log handler instead of stacking; frames render as `?:?` when no
@@ -854,7 +885,7 @@ use SugarCraft\Log\Logger;
 use SugarCraft\Log\PsrBridge;
 use Psr\Log\LogLevel;
 
-$logger = new Logger();
+$logger = Logger::new();
 $psr = new PsrBridge($logger);
 
 // All PSR-3 methods available
@@ -892,7 +923,7 @@ use SugarCraft\Log\Level;
 use SugarCraft\Log\Hook\HookRegistry;
 use SugarCraft\Log\PsrBridge;
 
-$logger = new Logger();
+$logger = Logger::new();
 $hooks = new HookRegistry();
 
 // Register a callback for all Warn-and-above entries
@@ -912,7 +943,7 @@ $hooks->remove($id);
 $hooks->fire(Level::Warn, 'warning', 'Something is off', []);
 ```
 
-`HookRegistry::onLevel(Level, callable)` returns a registration ID. `HookRegistry::fire(Level, psrLevel, message, context)` dispatches to all handlers whose minimum level is met, and `remove($id)` unregisters a handler (unknown ids are ignored).
+`HookRegistry::onLevel(Level, callable)` returns a registration ID. `HookRegistry::fire(Level, string, string, array)` dispatches to all handlers whose minimum level is met, and `remove(int)` unregisters a handler (unknown ids are ignored).
 
 The `Hook` interface is also available for structured implementations:
 
@@ -933,7 +964,7 @@ Structured implementations register through `HookRegistry::addHook(Level, Hook):
 
 ## Parts order
 
-`PartsOrder` is a config DTO that controls which log-parts appear and in what sequence when formatting. It ships with three named presets:
+`PartsOrder` is a config DTO that controls which log parts appear and in what sequence when formatting. It ships with three named presets:
 
 ```php
 use SugarCraft\Log\PartsOrder;
@@ -956,7 +987,7 @@ $order->has(PartsOrder::PART_CALLER); // false for syslog(), true for new()
 
 Named part constants: `PART_TIMESTAMP`, `PART_LEVEL`, `PART_PREFIX`, `PART_CALLER`, `PART_MESSAGE`, `PART_FIELDS`.
 The constructor rejects unknown or duplicated parts with an `InvalidArgumentException`
-naming the offenders — a typo'd `'msg'` would otherwise silently delete the
+naming the offenders — a typoed `'msg'` would otherwise silently delete the
 message from every rendered line. `PartsOrder` is honored only by
 `TextFormatter`; JSON and logfmt ignore it (a JSON object has no member order,
 a logfmt record is fixed-shape).
@@ -1019,7 +1050,7 @@ bypasses the `minLevel` filter exactly like `Logger::print()`; with a level
 above `Info` forced, `print()` goes through the filter like any ordinary
 call at that level.
 
-Go separates panic (recoverable unwind) from Fatal (`exit(2)`); in this port
+Go separates panic (recoverable unwind) from Fatal (`exit(1)`); in this port
 the exit *is* a throw, so `fatal()` and `panic()` (and their `*f` twins)
 write the same FTL record and throw the same `FatalLoggedException` — a
 `RuntimeException` — which is precisely why catch-and-recover works here.
@@ -1038,9 +1069,14 @@ time=2026-11-03T07:15:04+00:00 level=INFO msg="Starting oven" prefix=bakery degr
 
 Thrown messages are translated through `sugar-core`'s `Lang` lookup in `en`
 plus 15 locales (exact → base → `en` → raw). The translated family is the
-error messages: those thrown by `Logger`, `PsrBridge` and `PartsOrder`
-(`logger.invalid_stream`, `logger.unopenable_stream`, `psrbridge.not_string`,
-`psrbridge.unknown_level`, `parts.unknown`, `parts.duplicate`), the
+error messages: those thrown by `Logger`, `PsrBridge`, `PartsOrder`,
+`LogReader`, `LogTailWindow`, `ByteWindow`, `LogViewer` and `Rotator`
+(`logger.invalid_stream`, `logger.unopenable_stream`,
+`logger.unwritable_stream`, `logger.unwritable_path`, `psrbridge.not_string`,
+`psrbridge.unknown_level`, `parts.unknown`, `parts.duplicate`,
+`reader.negative_count`, `reader.unreadable`, `rotator.negative_keep`,
+`rotator.non_positive_bytes`, `rotator.rotate_failed`, `viewer.not_positive`,
+`window.growth_too_small`), the
 `logger.fatal` message, and the `log.fatal_*` fatal error-type names `Log`
 renders. Log content — level labels, timestamps, field text — is never
 translated. Selection is the **host

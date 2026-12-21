@@ -8,6 +8,11 @@ use Psr\Log\LogLevel;
 
 /**
  * Log level enum — mirrors charmbracelet/log levels.
+ *
+ * `shortLabel()`'s three-character tokens (DBG/INF/WRN/ERR/FTL) replace
+ * upstream's `ToUpper` + `MaxWidth(4)` clipping of the full level name
+ * (2026-12-21) — the README's "Level text alignment" section carries the
+ * same divergence for readers.
  */
 enum Level: int
 {
