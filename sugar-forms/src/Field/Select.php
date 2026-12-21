@@ -311,13 +311,20 @@ final class Select implements \SugarCraft\Forms\Field, \SugarCraft\Forms\Hydrata
      * update() was called on, so an already-handed-out instance never
      * changes underneath its holder.
      *
+     * This is the single arm door, so it is also where the list's
+     * sugar-forms-STEP-19 (sugar-forms-015) searching row is armed: a new
+     * flight is pending by definition here, and the frame must say
+     * `list.searching` instead of lying with `list.no_matches` while the
+     * provider round-trip is in flight. The ready handler clears it when the
+     * matching generation settles.
+     *
      * @internal
      */
     public function withPendingAsyncCancellation(CancellationSource $cancellationSource): self
     {
         return $this->carryNonCtorState(new self(
             key:                       $this->key,
-            list:                      $this->list,
+            list:                      $this->list->withSearching(true),
             title:                     $this->title,
             description:               $this->description,
             fuzzyCandidates:           $this->fuzzyCandidates,
@@ -383,7 +390,10 @@ final class Select implements \SugarCraft\Forms\Field, \SugarCraft\Forms\Hydrata
                 static fn(string $o) => new StringItem($o),
                 $msg->suggestions,
             );
-            $next = $this->mutate(list: $this->list->withItems($items));
+            // sugar-forms-STEP-19 (sugar-forms-015): the generation this
+            // field armed has settled — the empty row goes back to telling
+            // the truth (list.no_matches / list.no_items).
+            $next = $this->mutate(list: $this->list->withItems($items)->withSearching(false));
             return [$next, null];
         }
 

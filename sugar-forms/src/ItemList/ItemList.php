@@ -84,6 +84,17 @@ final class ItemList implements Model
          * {@see withVisibleLines()}.
          */
         public readonly int $visibleLines = 0,
+        /**
+         * sugar-forms-STEP-19 (sugar-forms-015): an external search/fetch is
+         * in flight. While true, the empty-list branch renders the distinct
+         * `list.searching` row instead of `list.no_matches` / `list.no_items`
+         * — "No matches." mid-flight lies (an empty result and a pending
+         * one paint the same frame). Select arms it through
+         * {@see \SugarCraft\Forms\Field\Select::withPendingAsyncCancellation()}
+         * and clears it when the matching generation settles; standalone
+         * hosts drive it with {@see withSearching()}.
+         */
+        public readonly bool $searching = false,
     ) {}
 
     /**
@@ -251,7 +262,12 @@ final class ItemList implements Model
             // The empty-list rows were the last raw
             // Chrome literals in this widget (the catalogue already
             // carried its throws); en bytes unchanged.
-            $lines[] = $this->filterText !== '' ? Lang::t('list.no_matches') : Lang::t('list.no_items');
+            // sugar-forms-STEP-19 (sugar-forms-015): a pending fetch is a
+            // third, distinct empty state — it must not borrow either
+            // settled row.
+            $lines[] = $this->searching
+                ? Lang::t('list.searching')
+                : ($this->filterText !== '' ? Lang::t('list.no_matches') : Lang::t('list.no_items'));
             if ($this->showStatusBar && ($status = $this->status()) !== '') {
                 $lines[] = $status;
             }
@@ -663,6 +679,16 @@ final class ItemList implements Model
         return $this->mutate(hasMore: $on);
     }
 
+    /**
+     * sugar-forms-STEP-19 (sugar-forms-015): arm/disarm the searching row.
+     * Display state only — the widget never fetches; the host (or Select's
+     * async door) owns the flight's lifetime.
+     */
+    public function withSearching(bool $on): self
+    {
+        return $this->mutate(searching: $on);
+    }
+
     /** Whether the host declared more pages beyond the loaded ones. */
     public function hasMore(): bool
     {
@@ -907,6 +933,7 @@ final class ItemList implements Model
         ?bool $keepFilter = null,
         ?bool $hasMore = null,
         ?int $visibleLines = null,
+        ?bool $searching = null,
     ): self {
         return new self(
             items:                  $items                  ?? $this->items,
@@ -931,6 +958,7 @@ final class ItemList implements Model
             keepFilter:             $keepFilter             ?? $this->keepFilter,
             hasMore:                $hasMore                ?? $this->hasMore,
             visibleLines:           $visibleLines           ?? $this->visibleLines,
+            searching:              $searching              ?? $this->searching,
         );
     }
 

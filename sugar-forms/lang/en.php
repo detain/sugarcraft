@@ -52,6 +52,10 @@ return [
     'form.aborted' => '[aborted]',
     'list.no_matches' => 'No matches.',
     'list.no_items' => 'No items.',
+    // sugar-forms-STEP-19 (sugar-forms-015): the async-fetch busy row — while a
+    // Select suggestions flight is in flight the empty list says this instead of
+    // lying with list.no_matches. English-only catalog law: en.php only.
+    'list.searching' => 'Searching…',
     // SF-33: keyBinds() action labels and the fixed paging / Enter rows.
     // The keys column of the four map-derived rows stays the physical key
     // spelling (Tab, Enter, ...) — those are not language.
