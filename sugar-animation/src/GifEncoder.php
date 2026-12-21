@@ -182,6 +182,11 @@ final class GifEncoder
      * Whether the GD-backed frame source is usable on this host. Encoding
      * from {@see GifFrame::new()} needs no GD at all; this mirrors the
      * lineage's availability probe.
+     *
+     * sugar-animation-063 (2026-12-21) doc decision: documented public
+     * probe, not @internal — hosts feature-gate {@see GifFrame::fromGdImage()}
+     * through it before building a canvas, and it is folded into the
+     * README encoder paragraph.
      */
     public static function isAvailable(): bool
     {

@@ -215,6 +215,18 @@ final class Renderer
     }
 
     /**
+     * The row budget art is clipped to, or null when this renderer is
+     * unconstrained — the symmetric partner of {@see self::cols()}
+     * (sugar-animation-043): both budgets readable through bare accessors
+     * after every construction route, no reflection needed to see the
+     * row limit.
+     */
+    public function rows(): ?int
+    {
+        return $this->adaptiveRows;
+    }
+
+    /**
      * Shared unconstrained instance for {@see self::render()}. The renderer
      * is immutable and carries no per-call state, so allocating one per
      * frame was pure churn (SA-P3-2 allocation cut).
@@ -223,7 +235,17 @@ final class Renderer
 
     /**
      * Static-compatible render — delegates to a zero-sized (unconstrained) instance.
-     * Preserved for backward compatibility; new code should use {@see self::new()}->renderFrame().
+     *
+     * @deprecated sugar-animation-042 (2026-12-21): the receiver-less door
+     *             mutates a shared static singleton behind an otherwise
+     *             immutable class, and IDEs/phpstan cannot tell it apart
+     *             from live API. The replacement is
+     *             {@see self::new()}->renderFrame() (or
+     *             {@see self::withSize()} for a bounded canvas); zero
+     *             in-tree callers outside this lib's own tests, so removal
+     *             is scheduled for 1.0.0 — the pre-1.0 grace ends at that
+     *             release. This lib's tests keep driving the door behind
+     *             the marker until it goes.
      */
     public static function render(Frame $f, Preset|string $preset = self::PRESET_SOLID): string
     {
@@ -317,14 +339,5 @@ final class Renderer
         }
         // Solid: just a space (color is already set by the active SGR).
         return ' ';
-    }
-
-    /**
-     * Emit a transparent-cell placeholder (resets bg so the terminal
-     * background shows through).
-     */
-    private function transparent(): string
-    {
-        return self::TRANSPARENT_CELL; // Reset to default background.
     }
 }

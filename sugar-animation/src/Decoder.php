@@ -97,6 +97,11 @@ final class Decoder
      * Render a byte count the way the refusal messages promise: "64 MiB",
      * not "67108864 bytes" (SA-D1, -053). Binary units, up to two decimals
      * with trailing zeros trimmed.
+     *
+     * sugar-animation-063 (2026-12-21) doc decision: documented public
+     * helper, not @internal — hosts formatting their own size refusals
+     * should reuse this exact voice, and the README "Public helpers" table
+     * row is its discoverable surface.
      */
     public static function humanBytes(int $bytes): string
     {

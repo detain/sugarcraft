@@ -156,7 +156,8 @@
 <tr><td><code>static new(): self</code></td><td>Return a fresh Renderer with no adaptive sizing (default).</td></tr>
 <tr><td><code>withSize(int $rows, int $cols): self</code></td><td>Fix the render budget to an explicit rows x cols.</td></tr>
 <tr><td><code>cols(): ?int</code></td><td>The column budget art and overlays are clipped to, or null when this renderer is unconstrained (the Player clamps its status overlay against exactly this budget — one source of truth per surface, so the overlay can never lie about the width the art got).</td></tr>
-<tr><td><code>static render(Frame $f, Preset|string $preset = self::PRESET_SOLID): string</code></td><td>Static-compatible render — delegates to a zero-sized (unconstrained) instance. Preserved for backward compatibility; new code should use self::new()-&gt;renderFrame().</td></tr>
+<tr><td><code>rows(): ?int</code></td><td>The row budget art is clipped to, or null when this renderer is unconstrained — the symmetric partner of self::cols() (sugar-animation-043): both budgets readable through bare accessors after every construction route, no reflection needed to see the row limit.</td></tr>
+<tr><td><code>static render(Frame $f, Preset|string $preset = self::PRESET_SOLID): string</code></td><td>Static-compatible render — delegates to a zero-sized (unconstrained) instance.</td></tr>
 <tr><td><code>renderFrame(Frame $f, Preset|string $preset = self::PRESET_SOLID): string</code></td><td>Render a frame. When adaptive dimensions are set (via adaptiveSize() or withSize()), the output grid is clamped to fit within them.</td></tr>
 </tbody>
 </table>

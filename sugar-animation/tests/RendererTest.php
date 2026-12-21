@@ -158,4 +158,72 @@ final class RendererTest extends TestCase
             );
         }
     }
+
+    /**
+     * sugar-animation-043: rows() and cols() are the symmetric bare
+     * accessor pair — both budgets readable through public API after every
+     * construction route (unbounded, fixed, @internal alias, adaptive),
+     * so no host needs reflection to see the row limit.
+     */
+    public function testRowsAndColsAreReadableAfterEveryConstructionRoute(): void
+    {
+        $unbounded = Renderer::new();
+        $this->assertNull($unbounded->rows(), 'unbounded route: row budget is null');
+        $this->assertNull($unbounded->cols(), 'unbounded route: column budget is null');
+
+        $fixed = Renderer::new()->withSize(2, 5);
+        $this->assertSame(2, $fixed->rows(), 'withSize route: row budget reads back');
+        $this->assertSame(5, $fixed->cols(), 'withSize route: column budget reads back');
+
+        $alias = Renderer::withConstraints(3, 7);
+        $this->assertSame(3, $alias->rows(), 'internal-alias route: same door, same pair');
+        $this->assertSame(7, $alias->cols(), 'internal-alias route: same door, same pair');
+
+        // The adaptive route: on a non-TTY stdout (CI, pipe) it answers the
+        // documented fallback box; on a live TTY it answers the ioctl size.
+        // Either leg must expose an int row budget — that is the accessor
+        // pair, not the query.
+        $adaptive = Renderer::adaptiveSize();
+        if (\posix_isatty(STDOUT)) {
+            $this->assertIsInt($adaptive->rows(), 'TTY route: queried row budget readable');
+        } else {
+            $this->assertSame(
+                Renderer::FALLBACK_ROWS,
+                $adaptive->rows(),
+                'non-TTY route: row budget is the documented fallback',
+            );
+        }
+        $this->assertIsInt($adaptive->cols(), 'adaptive route: column budget readable');
+    }
+
+    /**
+     * sugar-animation-042/-063: the legacy static door carries a dated
+     * @deprecated naming the replacement; its tests above keep running
+     * behind the marker until the 1.0.0 removal.
+     */
+    public function testStaticRenderCarriesTheDatedDeprecationMarker(): void
+    {
+        $doc = (string) (new \ReflectionMethod(Renderer::class, 'render'))->getDocComment();
+        $this->assertStringContainsString('@deprecated', $doc);
+        $this->assertStringContainsString('sugar-animation-042', $doc);
+        $this->assertStringContainsString('renderFrame', $doc, 'the marker names the replacement');
+    }
+
+    /**
+     * sugar-animation-027: the dead private transparent() had zero callers
+     * (renderFrame inlines TRANSPARENT_CELL), so it is deleted — and the
+     * emitter's transparent-cell bytes stay pinned here and by the
+     * density-3x3 golden (null cell in the middle of the grid).
+     */
+    public function testDeadTransparentMethodIsGoneAndEmitterStillResetsTheBackground(): void
+    {
+        $this->assertFalse(
+            method_exists(Renderer::class, 'transparent'),
+            'the dead private seam must not come back',
+        );
+
+        $f = Frame::new([[[255, 0, 0], null, [255, 0, 0]]]);
+        $out = Renderer::new()->renderFrame($f, Renderer::PRESET_SOLID);
+        $this->assertStringContainsString("\033[49m ", $out, 'transparent cell still emits the reset+space');
+    }
 }

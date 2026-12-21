@@ -149,6 +149,9 @@ $gif = GifEncoder::new()
 
 Per-frame transparency is intentionally not emitted (every GCE says
 "opaque"), mirroring the lineage; alpha is stripped at the frame door.
+`GifEncoder::isAvailable()` answers whether the GD-backed frame source
+(`GifFrame::fromGdImage()`) is usable on this host; the writer itself never
+needs GD — frames built with `GifFrame::new()` encode without ext-gd.
 
 ## Implementation notes
 
@@ -177,6 +180,17 @@ The caps — 256 frames, a 2,000,000-pixel logical screen, a 100,000-cell output
 | `GifEncoder`      | Pure-PHP GIF89a writer (`SA-P3-2`): `GifEncoder::new()->withLoops($n)->encode($frames)` returns the complete byte stream — header without GCT, per-frame GCE + descriptor + 256-entry LCT + 8-bit LZW. Dirty-rect differencing ships only the changed bounding box per frame (zero-change frames keep a 1×1 rect so delays survive); `withDifferencing(false)` is the full-frame reference mode. Palette quantization is count DESC / RGB ASC with nearest-neighbour snapping (ties lowest index) — host-invariant, golden-pinned. |
 | `GifFrame`        | Value object for one encoder input: row-major 0xRRGGBB pixels + `delayMs`. `fromGdImage()` reads the whole raster in one bulk pass; `new()` takes flat pixels so encoding works without ext-gd. |
 | `PixelRows`       | `@internal` bulk raster reader via `imagebmp()` (bottom-up + stride undone) — truecolor images come back as 24-bit rows matching the masked `imagecolorat()` value byte-for-byte, and palette images come back as one index byte per pixel, the same integer `imagecolorat()` returns for them; color-table resolution is lazy via `imagecolorsforindex()` inside `colors()`, which is what the color-hungry paths need, while index-keyed paths consume `indexRows()` directly; alpha-carrying canvas paths keep their per-pixel loops on purpose. |
+
+### Public helpers
+
+The three public helpers that were previously discoverable only from source
+(sugar-animation-063), with their decided shape:
+
+| Helper | Decision | Contract |
+|---|---|---|
+| `Decoder::humanBytes(int): string` | documented (public) | Renders a byte count in the refusal-message voice — "64 MiB", not "67108864 bytes": binary units, up to two decimals with trailing zeros trimmed. Hosts formatting their own size errors should reuse it. |
+| `Renderer::render(Frame, preset): string` | `@deprecated` (2026-12-21) | Legacy receiver-less door over a shared unconstrained instance; the replacement is `Renderer::new()->renderFrame($frame, $preset)`. Zero callers in-tree outside this lib's own tests; removal scheduled for 1.0.0. |
+| `GifEncoder::isAvailable(): bool` | documented (public) | GD probe for the `GifFrame::fromGdImage()` frame source (folded into the encoder paragraph above); pure-PHP encoding via `GifFrame::new()` needs no GD. |
 
 ## Test
 
