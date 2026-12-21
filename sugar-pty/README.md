@@ -56,6 +56,28 @@ update` can swap in-tree symlinks for those copies — restore the linked
 development wiring with `php ../scripts/refresh-deps.php --mode=linked`
 (`--status` reports which mode each lib is in).
 
+### Runtime requirements
+
+Beyond the install above, three runtime facts are not carried by
+`composer require` and cannot be probed from `composer.json`:
+
+- **PHP 8.3+ with `ext-ffi`** is the floor; `ext-pcntl` and `ext-posix`
+  are optional (see above).
+- **Windows ConPTY needs PHP 8.4 or newer.** The kernel32 FFI binding is
+  gated on `ConPtyApi::MIN_PHP_VERSION_ID = 80400`:
+  `Kernel32ConPty::supported()` reports the refusal on an older PHP
+  instead of letting the first binding attempt fail. The same probe
+  requires `kernel32.dll` to export `CreatePseudoConsole` — the Windows
+  10 1809 floor.
+- **`stty(1)` is an external binary the lib shells out to** on two
+  fallback paths. `TermiosFactory::open()` selects `SttyTermios` when
+  ext-ffi is unavailable (the target fd is handed to `stty` as the
+  child's stdin), and `SizeIoctl` runs `stty -f /dev/fd/<n>` to set or
+  read the window size when the Darwin fixed-arg ioctl cdef fails —
+  macOS 15 libSystem has no `tcsetwinsize`/`tcgetwinsize` yet, so the
+  shell-out is the fix. The primary FFI paths need no external binary;
+  only these fallbacks do.
+
 ## Quickstart
 
 Contract-first — resolve the backend through the factory so tests can
@@ -1025,13 +1047,25 @@ reason (not just the first one per process), and
 
 ## Shared foundations
 
-sugar-pty builds on sugar-input for input decoding; output escape-sequence
-inspection is consumer-side, not a sugar-pty dependency:
+sugar-pty builds on sugar-core for shared primitives and sugar-input for
+input decoding; output escape-sequence inspection is consumer-side, not a
+sugar-pty dependency:
 
+- **[sugar-core](https://github.com/detain/sugarcraft/tree/master/sugar-core)** — consumed at three named sites in `src/`. `PumpOptions::withRecorder()` (`src/PumpOptions.php`) types the pump recorder on sugar-core's `SugarCraft\Core\Recorder` interface — the concrete recorder ships with candy-vcr, the interface type ships with sugar-core. `SignalForwarder::attachSigwinch()` documents its `$sizeProvider` as a thin wrapper over sugar-core's `Util\Tty` instance `size()` — `(new Tty(STDIN))->size()`. `TerminationPolicy` (`src/TerminationPolicy.php`) runs sugar-core's `Util\Proc\BoundedShutdown`: `escalate()` / `escalateAsync()` carry the terminate-then-kill ladder, and its grace constants are the policy defaults.
 - **[sugar-input](https://github.com/detain/sugarcraft/tree/master/sugar-input)** — `EscapeDecoder` consumes raw bytes from the PTY master and emits keyboard/mouse/osc events. The pty-read loop feeds `MasterPty::read()` chunks through this
 lib's `PtyInputDecoder`, which drives `EscapeDecoder`; there is no
 private arrow-key or Ctrl-key buffering.
 - **[sugar-ansi-parser](https://github.com/detain/sugarcraft/tree/master/sugar-ansi-parser)** — no longer a sugar-pty dependency (2026-12-11: the require was pruned as unreferenced by `src/`). `Parser` remains the canonical ANSI output-inspection layer in the ecosystem; consumers that need cursor-position reports, SGR state, or OSC strings depend on `sugarcraft/sugar-ansi-parser` themselves rather than through this package. PTY output that only needs pass-through to the terminal skips the parser entirely.
+
+## Used by
+
+Twelve sibling packages require this lib (re-derived from the fleet's
+composer manifests — the manifests are the oracle, not this list):
+
+- **Runtime requires:** `candy-ansi-inspect`, `candy-code`,
+  `candy-scriptui`, `candy-vcr`, `sugar-core`, `sugar-ssh-server`.
+- **Dev requires** (test harnesses): `candy-files`, `candy-gifview`,
+  `candy-top`, `sugar-animation`, `sugar-dashboard`, `sugar-quickpick`.
 
 ## Security and trust boundaries
 
