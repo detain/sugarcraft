@@ -20,33 +20,61 @@ use SugarCraft\Pty\Contract\Child;
  */
 final class ExecRunnerTest extends TestCase
 {
-    /** @return callable(list<string>): array{0: object, 1: object} */
-    private static function fakeSession(array $script, int $status): callable
+    /**
+     * The pump's scripted world. `read()` answers with the script in order and
+     * `''` once it runs out, so no test can hang the pump on it; a `null`
+     * entry is a scripted quiet tick — "no data this poll" — which is the
+     * branch where the child's liveness answer decides whether the pump keeps
+     * waiting or ends. The child reports `exited()` from the poll count: with
+     * `$exitAfterReads` it is gone only once the session has been polled that
+     * many times; without it the double keeps its historical always-exited
+     * shape. `$witness` is the test's read-back handle on the timeout each
+     * poll was handed and how often liveness was consulted.
+     *
+     * @param list<string|null> $script
+     * @param int|null          $exitAfterReads
+     * @param \stdClass|null    $witness
+     *
+     * @return callable(list<string>): array{0: object, 1: object}
+     */
+    private static function fakeSession(array $script, int $status, ?int $exitAfterReads = null, ?\stdClass $witness = null): callable
     {
-        return static function (array $cmd) use ($script, $status): array {
-            $session = new class ($script) {
-                /** @param list<string> $chunks */
-                public function __construct(private array $chunks)
+        return static function (array $cmd) use ($script, $status, $exitAfterReads, $witness): array {
+            $witness ??= new \stdClass();
+            $witness->polls = [];
+            $witness->exitedCalls = 0;
+            $session = new class ($script, $witness) {
+                /** @param list<string|null> $chunks */
+                public function __construct(private array $chunks, private \stdClass $witness)
                 {
                 }
 
                 public function read(int $len, ?float $timeout): ?string
                 {
-                    return array_shift($this->chunks) ?? '';
+                    $this->witness->polls[] = $timeout;
+                    if ($this->chunks === []) {
+                        return ''; // exhausted script: EOF, never a hanging null
+                    }
+                    return array_shift($this->chunks);
                 }
 
                 public function close(): void
                 {
                 }
             };
-            $child = new class ($status) {
-                public function __construct(private int $status)
-                {
+            $child = new class ($status, $witness, $exitAfterReads) {
+                public function __construct(
+                    private int $status,
+                    private \stdClass $witness,
+                    private ?int $exitAfterReads,
+                ) {
                 }
 
                 public function exited(): bool
                 {
-                    return true;
+                    $this->witness->exitedCalls++;
+                    return $this->exitAfterReads === null
+                        || count($this->witness->polls) >= $this->exitAfterReads;
                 }
 
                 public function wait(): int
@@ -56,7 +84,8 @@ final class ExecRunnerTest extends TestCase
 
                 public function kill(int $signal): void
                 {
-                    // Never reached: this child is always already gone.
+                    // Never reached: this child exits on its own inside the
+                    // scripted polls, so the ladder is never armed.
                     TestCase::fail('a child that has exited must not be terminated');
                 }
             };
@@ -210,6 +239,78 @@ final class ExecRunnerTest extends TestCase
             ['ESC[1m  SGR bold', 'dim-startx', 'ESC[0m  SGR reset', 'ESC[31m  SGR foreground red'],
             $lines,
         );
+    }
+
+    /**
+     * audit 014, the quiet-vs-gone distinction the old double could not
+     * script: a `null` read means "no data this poll", and only the child's
+     * liveness answer decides whether the pump keeps waiting or ends. A live
+     * child must survive a quiet tick — its later output is still polled for,
+     * on the blocking timeout, not left to the zero-bound drain — and the
+     * first quiet tick that finds the child gone ends the pump. Reviewer
+     * mutation: deleting the `exited()` probe in ExecRunner's quiet branch
+     * (quiet becomes an unconditional break) turns the recorded poll sequence
+     * and the liveness-consult count red — the run stops polling before the
+     * child ever had the chance to exit.
+     */
+    public function testQuietTickOnALiveChildKeepsPollingUntilTheExitEdge(): void
+    {
+        $witness = new \stdClass();
+        $lines = [];
+        $code = ExecRunner::run(
+            ['sh', '-c', 'sleep 0.1; printf late'],
+            static function (string $line) use (&$lines): void {
+                $lines[] = $line;
+            },
+            self::fakeSession([null, "late\x1b[0m", null, ''], 5, exitAfterReads: 2, witness: $witness),
+        );
+
+        $this->assertSame(5, $code, 'the run ends on the child\'s own exit, not on the deadline');
+        $this->assertSame(['late', 'ESC[0m  SGR reset'], $lines);
+        // Quiet (alive), data, quiet (gone) — three polls handed the blocking
+        // timeout — then one zero-bound drain read of the scripted EOF.
+        $this->assertSame(
+            [ExecRunner::POLL_TIMEOUT_SEC, ExecRunner::POLL_TIMEOUT_SEC, ExecRunner::POLL_TIMEOUT_SEC, 0.0],
+            $witness->polls,
+            'late output is polled for, not drained past a premature break',
+        );
+        $this->assertSame(4, $witness->exitedCalls, 'two quiet ticks probed liveness; awaitExit and reap add the other two');
+    }
+
+    /**
+     * audit 014's other arm: the pump ends on a quiet tick that found the
+     * child gone, yet bytes printed between the last poll and the exit
+     * observation still sit in the master buffer — the post-exit zero-bound
+     * drain is what reports them, and its own null arm ends it. Reviewer
+     * mutation: with quiet becoming an unconditional break, this run never
+     * reaches the buffered chunk — the drain hits the scripted null first —
+     * and the reported lines go empty.
+     */
+    public function testBytesBufferedBehindAQuietExitAreDrainedOnTheZeroBound(): void
+    {
+        $witness = new \stdClass();
+        $lines = [];
+        $code = ExecRunner::run(
+            ['sh', '-c', 'printf buffered'],
+            static function (string $line) use (&$lines): void {
+                $lines[] = $line;
+            },
+            self::fakeSession([null, null, "buffered\x1b[0m", null], 9, exitAfterReads: 2, witness: $witness),
+        );
+
+        $this->assertSame(9, $code);
+        $this->assertSame(
+            ['buffered', 'ESC[0m  SGR reset'],
+            $lines,
+            'the drain reports what the exit edge left buffered',
+        );
+        // Two quiet polls until the exit edge ends the pump, then the drain's
+        // zero-bound reads: the buffered chunk, then the null that stops it.
+        $this->assertSame(
+            [ExecRunner::POLL_TIMEOUT_SEC, ExecRunner::POLL_TIMEOUT_SEC, 0.0, 0.0],
+            $witness->polls,
+        );
+        $this->assertSame(4, $witness->exitedCalls);
     }
 
     public function testCommandThatPrintsNothingReportsNothingAndKeepsTheStatus(): void
