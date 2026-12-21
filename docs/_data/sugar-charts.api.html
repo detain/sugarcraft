@@ -977,7 +977,7 @@
 <table class="api-table">
 <thead><tr><th>Method</th><th>Summary</th></tr></thead>
 <tbody>
-<tr><td><code>__construct(public string $label, public float $value, public ?float $y0 = null)</code></td><td></td></tr>
+<tr><td><code>__construct(string $label, public float $value, public ?float $y0 = null)</code></td><td></td></tr>
 </tbody>
 </table>
 <h4 id="api-sugarcraft-charts-plot-chart-axislabelformatter"><code>AxisLabelFormatter</code> <small>trait</small></h4>
@@ -987,7 +987,7 @@
 <table class="api-table">
 <thead><tr><th>Method</th><th>Summary</th></tr></thead>
 <tbody>
-<tr><td><code>__construct(private readonly string $content = &#039;&#039;, private readonly ?Color $foreground = null, private readonly ?Color $background = null, private readonly HAlign $align = HAlign::Left, private readonly string $leftBorder = &#039;&#039;, private readonly string $rightBorder = &#039;&#039;)</code></td><td></td></tr>
+<tr><td><code>__construct(string $content = &#039;&#039;, private readonly ?Color $foreground = null, private readonly ?Color $background = null, private readonly HAlign $align = HAlign::Left, string $leftBorder = &#039;&#039;, string $rightBorder = &#039;&#039;)</code></td><td></td></tr>
 <tr><td><code>static new(string $content = &#039;&#039;): self</code></td><td>Create a new bar with default styling.</td></tr>
 <tr><td><code>static themed(string $content, \SugarCraft\Charts\Plot\Foundation\Theme $theme, ?HAlign $align = null): self</code></td><td>Create a bar styled from a Theme&#039;s foreground/background pair.</td></tr>
 <tr><td><code>setSize(int $width, int $height): \SugarCraft\Charts\Plot\Foundation\Sizer</code></td><td>Set the allocated dimensions for this bar.</td></tr>
@@ -1031,7 +1031,7 @@
 <table class="api-table">
 <thead><tr><th>Method</th><th>Summary</th></tr></thead>
 <tbody>
-<tr><td><code>__construct(public readonly string $label, public readonly float $x, public readonly float $y, public readonly float $size, public readonly ?Color $color = null, public readonly ?string $category = null)</code></td><td></td></tr>
+<tr><td><code>__construct(string $label, public readonly float $x, public readonly float $y, public readonly float $size, public readonly ?Color $color = null, ?string $category = null)</code></td><td></td></tr>
 <tr><td><code>withColor(?Color $color): self</code></td><td>Create a copy with a different color.</td></tr>
 </tbody>
 </table>
@@ -1039,7 +1039,7 @@
 <table class="api-table">
 <thead><tr><th>Method</th><th>Summary</th></tr></thead>
 <tbody>
-<tr><td><code>__construct(public readonly string $label, public readonly float $open, public readonly float $high, public readonly float $low, public readonly float $close, public readonly ?Color $color = null)</code></td><td></td></tr>
+<tr><td><code>__construct(string $label, public readonly float $open, public readonly float $high, public readonly float $low, public readonly float $close, public readonly ?Color $color = null)</code></td><td></td></tr>
 <tr><td><code>static bullish(string $label, float $open, float $high, float $low, float $close): self</code></td><td></td></tr>
 <tr><td><code>static bearish(string $label, float $open, float $high, float $low, float $close): self</code></td><td></td></tr>
 <tr><td><code>isBullish(): bool</code></td><td></td></tr>
@@ -1207,7 +1207,7 @@
 <table class="api-table">
 <thead><tr><th>Method</th><th>Summary</th></tr></thead>
 <tbody>
-<tr><td><code>__construct(public string $label, public float $value, public ?Color $color = null)</code></td><td></td></tr>
+<tr><td><code>__construct(string $label, public float $value, public ?Color $color = null)</code></td><td></td></tr>
 <tr><td><code>withColor(?Color $color): self</code></td><td>Create a copy with a different color.</td></tr>
 </tbody>
 </table>
@@ -1234,7 +1234,7 @@
 <table class="api-table">
 <thead><tr><th>Method</th><th>Summary</th></tr></thead>
 <tbody>
-<tr><td><code>__construct(private readonly float $value = 0.0, private readonly float $min = 0.0, private readonly float $max = 100.0, private readonly ?Color $color = null, private readonly bool $showValue = true, private readonly bool $showLabel = false, private readonly ?string $label = null, private readonly string $format = &#039;value&#039;)</code></td><td></td></tr>
+<tr><td><code>__construct(private readonly float $value = 0.0, private readonly float $min = 0.0, private readonly float $max = 100.0, private readonly ?Color $color = null, private readonly bool $showValue = true, private readonly bool $showLabel = false, ?string $label = null, private readonly string $format = &#039;value&#039;)</code></td><td></td></tr>
 <tr><td><code>static new(float $value = 0.0, float $min = 0.0, float $max = 100.0): self</code></td><td>Create a new gauge chart.</td></tr>
 <tr><td><code>static percent(float $value): self</code></td><td>Create a percentage gauge (0-100%).</td></tr>
 <tr><td><code>static cpu(float $usage): self</code></td><td>Create a CPU-style gauge.</td></tr>
@@ -1293,7 +1293,7 @@
 <table class="api-table">
 <thead><tr><th>Method</th><th>Summary</th></tr></thead>
 <tbody>
-<tr><td><code>__construct(private readonly array $data, private readonly ?array $rowLabels = null, private readonly ?array $columnLabels = null, private readonly ?Color $lowColor = null, private readonly ?Color $highColor = null, private readonly string $scale = &#039;sequential&#039;, private readonly bool $showLabels = true, private readonly int $cellWidth = 1, private readonly int $cellHeight = 1)</code></td><td></td></tr>
+<tr><td><code>__construct(private readonly array $data, ?array $rowLabels = null, ?array $columnLabels = null, private readonly ?Color $lowColor = null, private readonly ?Color $highColor = null, private readonly string $scale = &#039;sequential&#039;, private readonly bool $showLabels = true, private readonly int $cellWidth = 1, private readonly int $cellHeight = 1)</code></td><td></td></tr>
 <tr><td><code>static new(array $data): self</code></td><td>Create a new heatmap.</td></tr>
 <tr><td><code>static sample(int $rows = 5, int $cols = 7): self</code></td><td>Create a sample heatmap for demonstration.</td></tr>
 <tr><td><code>setSize(int $width, int $height): \SugarCraft\Charts\Plot\Foundation\Sizer</code></td><td>Set the allocated dimensions for this heatmap.</td></tr>
@@ -1474,7 +1474,7 @@
 <table class="api-table">
 <thead><tr><th>Method</th><th>Summary</th></tr></thead>
 <tbody>
-<tr><td><code>__construct(private readonly array $labels, private readonly array $series, private readonly int $size = 20, private readonly int $gridLines = 4, private readonly float $maxValue = 1.0, private readonly bool $showLabels = true, private readonly bool $showGrid = true, private readonly bool $showDots = true)</code></td><td></td></tr>
+<tr><td><code>__construct(array $labels, array $series, private readonly int $size = 20, private readonly int $gridLines = 4, private readonly float $maxValue = 1.0, private readonly bool $showLabels = true, private readonly bool $showGrid = true, private readonly bool $showDots = true)</code></td><td></td></tr>
 <tr><td><code>static new(array $labels, array $series): self</code></td><td>Create a new radar chart.</td></tr>
 <tr><td><code>setSize(int $width, int $height): \SugarCraft\Charts\Plot\Foundation\Sizer</code></td><td>Set the allocated dimensions for this chart.</td></tr>
 <tr><td><code>innerSize(): array</code></td><td>Calculate the natural dimensions of this radar chart.</td></tr>
@@ -1548,7 +1548,7 @@
 <table class="api-table">
 <thead><tr><th>Method</th><th>Summary</th></tr></thead>
 <tbody>
-<tr><td><code>__construct(array $data = [], private readonly ?int $widthConstraint = null, private readonly int $height = 8, private readonly bool $showValues = false, private readonly ?Color $color = null, private readonly ?Color $maxColor = null, private readonly ?Color $minColor = null, private readonly bool $showBarGaps = true, private readonly string $separator = &#039; &#039;)</code></td><td></td></tr>
+<tr><td><code>__construct(array $data = [], private readonly ?int $widthConstraint = null, private readonly int $height = 8, private readonly bool $showValues = false, private readonly ?Color $color = null, private readonly ?Color $maxColor = null, private readonly ?Color $minColor = null, private readonly bool $showBarGaps = true, string $separator = &#039; &#039;)</code></td><td></td></tr>
 <tr><td><code>static new(array $data = []): self</code></td><td>Create a new bar sparkline with default styling.</td></tr>
 <tr><td><code>setSize(int $width, int $height): \SugarCraft\Charts\Plot\Foundation\Sizer</code></td><td>Set the allocated dimensions for this sparkline.</td></tr>
 <tr><td><code>render(): string</code></td><td>Render the bar sparkline as a string.</td></tr>
@@ -1599,7 +1599,7 @@
 <table class="api-table">
 <thead><tr><th>Method</th><th>Summary</th></tr></thead>
 <tbody>
-<tr><td><code>__construct(public readonly string $label, public readonly float $value, public readonly WaterfallBarType $type = WaterfallBarType::Positive, public readonly ?Color $color = null)</code></td><td></td></tr>
+<tr><td><code>__construct(string $label, public readonly float $value, public readonly WaterfallBarType $type = WaterfallBarType::Positive, public readonly ?Color $color = null)</code></td><td></td></tr>
 <tr><td><code>static positive(string $label, float $value): self</code></td><td></td></tr>
 <tr><td><code>static negative(string $label, float $value): self</code></td><td></td></tr>
 <tr><td><code>static total(string $label, float $value): self</code></td><td></td></tr>

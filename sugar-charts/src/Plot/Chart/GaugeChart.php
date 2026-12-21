@@ -7,6 +7,7 @@ namespace SugarCraft\Charts\Plot\Chart;
 use SugarCraft\Core\Util\Ansi;
 use SugarCraft\Core\Util\Color;
 use SugarCraft\Charts\Plot\Foundation\ColorMode;
+use SugarCraft\Charts\Support\UntrustedText;
 
 /**
  * A gauge chart component for displaying a single value within a range.
@@ -24,6 +25,7 @@ final class GaugeChart implements \SugarCraft\Charts\Plot\Foundation\SizedItem
 {
     private ?int $width = null;
     private ?int $height = null;
+    private readonly ?string $label;
 
     public function __construct(
         private readonly float $value = 0.0,
@@ -32,9 +34,13 @@ final class GaugeChart implements \SugarCraft\Charts\Plot\Foundation\SizedItem
         private readonly ?Color $color = null,
         private readonly bool $showValue = true,
         private readonly bool $showLabel = false,
-        private readonly ?string $label = null,
+        ?string $label = null,
         private readonly string $format = 'value',
-    ) {}
+    ) {
+        // SC-HH02: the constructor is the single choke — every wither rebuilds
+        // through `new self`, so the label is swept here exactly once.
+        $this->label = $label === null ? null : UntrustedText::guard($label);
+    }
 
     /**
      * Create a new gauge chart.

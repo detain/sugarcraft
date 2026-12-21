@@ -8,6 +8,7 @@ use SugarCraft\Core\Util\Ansi;
 use SugarCraft\Core\Util\Color;
 use SugarCraft\Charts\Plot\Foundation\ColorMode;
 use SugarCraft\Charts\Plot\Output\Truncate;
+use SugarCraft\Charts\Support\UntrustedText;
 
 /**
  * A heatmap component for displaying data intensity in a grid format.
@@ -33,6 +34,11 @@ final class HeatMapChart implements \SugarCraft\Charts\Plot\Foundation\SizedItem
      */
     private const HEAT_BLOCKS = ['░', '▒', '▓', '█'];
 
+    /** @var list<string>|null */
+    private readonly ?array $rowLabels;
+    /** @var list<string>|null */
+    private readonly ?array $columnLabels;
+
     public function __construct(
         /**
          * 2D array of values [row][col] = value.
@@ -42,18 +48,22 @@ final class HeatMapChart implements \SugarCraft\Charts\Plot\Foundation\SizedItem
         /**
          * @param list<string>|null $rowLabels
          */
-        private readonly ?array $rowLabels = null,
+        ?array $rowLabels = null,
         /**
          * @param list<string>|null $columnLabels
          */
-        private readonly ?array $columnLabels = null,
+        ?array $columnLabels = null,
         private readonly ?Color $lowColor = null,
         private readonly ?Color $highColor = null,
         private readonly string $scale = 'sequential',
         private readonly bool $showLabels = true,
         private readonly int $cellWidth = 1,
         private readonly int $cellHeight = 1,
-    ) {}
+    ) {
+        // SC-HH02: single choke — every wither rebuilds through `new self`.
+        $this->rowLabels = $rowLabels === null ? null : array_map(UntrustedText::guard(...), array_values($rowLabels));
+        $this->columnLabels = $columnLabels === null ? null : array_map(UntrustedText::guard(...), array_values($columnLabels));
+    }
 
     /**
      * Create a new heatmap.

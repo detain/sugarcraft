@@ -10,6 +10,7 @@ use SugarCraft\Core\Msg;
 use SugarCraft\Core\Msg\KeyMsg;
 use SugarCraft\Core\Subscriptions;
 use SugarCraft\Core\View;
+use SugarCraft\Charts\Support\UntrustedText;
 
 use function implode;
 use function max;
@@ -48,15 +49,21 @@ final class InteractiveChart implements Model
 
     public readonly int $cursor;
 
+    /** @var list<string> */
+    public readonly array $labels;
+
     /** @param list<string> $labels */
     private function __construct(
         public readonly object $chart,
         int $count,
         int $cursor = 0,
-        public readonly array $labels = [],
+        array $labels = [],
     ) {
         // Non-promoted so the normalisation below is the single initialization
         // (PHP forbids re-assigning an already-promoted readonly property).
+        // SC-HH02: the entry label at the cursor is painted raw into view()
+        // (:104-108); sweep every label at this single choke.
+        $this->labels = array_map(UntrustedText::guard(...), array_values($labels));
         $this->count = max(0, $count);
         $this->cursor = $this->count === 0 ? 0 : max(0, min($cursor, $this->count - 1));
     }

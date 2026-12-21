@@ -6,6 +6,7 @@ namespace SugarCraft\Charts\Plot\Chart;
 
 use SugarCraft\Core\Util\Ansi;
 use SugarCraft\Core\Util\Color;
+use SugarCraft\Charts\Support\UntrustedText;
 use SugarCraft\Charts\Plot\Foundation\ColorMode;
 
 /**
@@ -30,16 +31,32 @@ final class RadarChart implements \SugarCraft\Charts\Plot\Foundation\SizedItem
      * @param list<string> $labels The axis labels
      * @param list<array{label: string, values: list<float>, color: Color|null}> $series
      */
+    /** @var list<string> */
+    private readonly array $labels;
+    /** @var list<array{label: string, values: list<float>, color: Color|null}> */
+    private readonly array $series;
+
     public function __construct(
-        private readonly array $labels,
-        private readonly array $series,
+        array $labels,
+        array $series,
         private readonly int $size = 20,
         private readonly int $gridLines = 4,
         private readonly float $maxValue = 1.0,
         private readonly bool $showLabels = true,
         private readonly bool $showGrid = true,
         private readonly bool $showDots = true,
-    ) {}
+    ) {
+        // SC-HH02: single choke — new()/the withers rebuild through `new self`.
+        // Axis labels and each series name are caller-supplied text.
+        $this->labels = array_map(UntrustedText::guard(...), array_values($labels));
+        $this->series = array_map(
+            static function (array $s): array {
+                $s['label'] = UntrustedText::guard($s['label']);
+                return $s;
+            },
+            array_values($series),
+        );
+    }
 
     /**
      * Create a new radar chart.

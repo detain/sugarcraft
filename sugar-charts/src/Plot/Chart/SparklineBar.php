@@ -7,6 +7,7 @@ namespace SugarCraft\Charts\Plot\Chart;
 use SugarCraft\Core\Util\Ansi;
 use SugarCraft\Core\Util\Color;
 use SugarCraft\Charts\Plot\Foundation\ColorMode;
+use SugarCraft\Charts\Support\UntrustedText;
 
 /**
  * A bar-style sparkline chart component.
@@ -36,6 +37,8 @@ final class SparklineBar implements \SugarCraft\Charts\Plot\Foundation\SizedItem
     /** @var list<float> */
     private array $data;
 
+    private readonly string $separator;
+
     public function __construct(
         array $data = [],
         private readonly ?int $widthConstraint = null,
@@ -45,9 +48,12 @@ final class SparklineBar implements \SugarCraft\Charts\Plot\Foundation\SizedItem
         private readonly ?Color $maxColor = null,
         private readonly ?Color $minColor = null,
         private readonly bool $showBarGaps = true,
-        private readonly string $separator = ' ',
+        string $separator = ' ',
     ) {
         $this->data = $data;
+        // SC-HH02: the separator is painted between every bar; the ctor is the
+        // single choke — every wither rebuilds through `new self`.
+        $this->separator = UntrustedText::guard($separator);
     }
 
     /**

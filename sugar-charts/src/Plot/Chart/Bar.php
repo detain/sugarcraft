@@ -10,6 +10,7 @@ use SugarCraft\Core\Util\Width;
 use SugarCraft\Charts\Plot\Output\Truncate;
 use SugarCraft\Charts\Plot\Layout\HAlign;
 use SugarCraft\Charts\Plot\Foundation\ColorMode;
+use SugarCraft\Charts\Support\UntrustedText;
 
 /**
  * A horizontal status bar component.
@@ -28,14 +29,23 @@ final class Bar implements \SugarCraft\Charts\Plot\Foundation\SizedItem
     private ?int $width = null;
     private ?int $height = null;
 
+    private readonly string $content;
+    private readonly string $leftBorder;
+    private readonly string $rightBorder;
+
     public function __construct(
-        private readonly string $content = '',
+        string $content = '',
         private readonly ?Color $foreground = null,
         private readonly ?Color $background = null,
         private readonly HAlign $align = HAlign::Left,
-        private readonly string $leftBorder = '',
-        private readonly string $rightBorder = '',
-    ) {}
+        string $leftBorder = '',
+        string $rightBorder = '',
+    ) {
+        // SC-HH02: single choke — every wither rebuilds through `new self`.
+        $this->content = UntrustedText::guard($content);
+        $this->leftBorder = UntrustedText::guard($leftBorder);
+        $this->rightBorder = UntrustedText::guard($rightBorder);
+    }
 
     /**
      * Create a new bar with default styling.

@@ -8,6 +8,7 @@ use SugarCraft\Core\Util\Ansi;
 use SugarCraft\Core\Util\Color;
 use SugarCraft\Charts\Plot\Gradient101;
 use SugarCraft\Charts\Plot\Foundation\ColorMode;
+use SugarCraft\Charts\Support\UntrustedText;
 
 /**
  * An analog-style meter/gauge component.
@@ -375,6 +376,10 @@ final class Meter implements \SugarCraft\Charts\Plot\Foundation\SizedItem
      */
     public function withGlyph(string $glyph = '■'): self
     {
+        // SC-HH02: the glyph is the only user-owned string Meter paints; sweep
+        // it at this single ingress (guard is idempotent, byte-identical on a
+        // clean glyph) before the emptiness door so an all-escape glyph throws.
+        $glyph = UntrustedText::guard($glyph);
         if ($glyph === '') {
             throw new \InvalidArgumentException('Meter glyph must not be empty');
         }

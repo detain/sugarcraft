@@ -7,14 +7,39 @@ namespace SugarCraft\Charts\Tests\Plot;
 use PHPUnit\Framework\TestCase;
 use SugarCraft\Core\Util\Color;
 use SugarCraft\Core\Util\Width;
+use SugarCraft\Charts\Histogram\HistogramChart;
+use SugarCraft\Charts\Interactive\InteractiveChart;
+use SugarCraft\Charts\Plot\Chart\Area;
+use SugarCraft\Charts\Plot\Chart\AreaPoint;
+use SugarCraft\Charts\Plot\Chart\Bar;
+use SugarCraft\Charts\Plot\Chart\Bubble;
+use SugarCraft\Charts\Plot\Chart\BubblePoint;
+use SugarCraft\Charts\Plot\Chart\Candlestick;
+use SugarCraft\Charts\Plot\Chart\CandlestickChart;
 use SugarCraft\Charts\Plot\Chart\Donut;
 use SugarCraft\Charts\Plot\Chart\DotMatrix;
+use SugarCraft\Charts\Plot\Chart\Funnel;
+use SugarCraft\Charts\Plot\Chart\FunnelStage;
+use SugarCraft\Charts\Plot\Chart\GaugeChart;
+use SugarCraft\Charts\Plot\Chart\GaugeCircle;
 use SugarCraft\Charts\Plot\Chart\GaugeWithDetail;
+use SugarCraft\Charts\Plot\Chart\Heatmap;
+use SugarCraft\Charts\Plot\Chart\HeatMapChart;
+use SugarCraft\Charts\Plot\Chart\Meter;
 use SugarCraft\Charts\Plot\Chart\Partition;
 use SugarCraft\Charts\Plot\Chart\PartitionSegment;
 use SugarCraft\Charts\Plot\Chart\Progress;
+use SugarCraft\Charts\Plot\Chart\ProgressRing;
+use SugarCraft\Charts\Plot\Chart\RadarChart;
+use SugarCraft\Charts\Plot\Chart\SparkArea;
+use SugarCraft\Charts\Plot\Chart\Sparkline;
+use SugarCraft\Charts\Plot\Chart\SparklineArea;
+use SugarCraft\Charts\Plot\Chart\SparklineBar;
+use SugarCraft\Charts\Plot\Chart\Waterfall;
+use SugarCraft\Charts\Plot\Chart\WaterfallItem;
 use SugarCraft\Charts\Plot\Chart\WordCloud;
 use SugarCraft\Charts\Plot\Graph\Graph;
+use SugarCraft\Charts\Support\UntrustedText;
 
 /**
  * Legend/label data is attacker-adjacent (series names come from files,
@@ -25,11 +50,90 @@ use SugarCraft\Charts\Plot\Graph\Graph;
  *
  * Cell budgeting rides along (same finding family): wide CJK glyphs cost
  * CELLS, not codepoints - rows must hold their allocation exactly.
+ *
+ * SC-HH02 (sugar-charts-002) widens the sweep from the already-guarded
+ * family-1/Donut set to the whole family-2 renderer surface: every shipped
+ * Plot/Chart renderer plus InteractiveChart and HistogramChart. Each string
+ * ingress is sanitized at its single choke (a value-object constructor or the
+ * chart constructor/wither-rebuild) and pinned here; the guard-roster census
+ * test re-derives which files actually call the guard and fails if the code
+ * and the roster diverge in either direction.
  */
 final class PlotLabelInjectionTest extends TestCase
 {
     /** Screen clear + OSC palette/title steal + printable witness. */
-    private const PAYLOAD = "\x1b[2J\x1b]0;PWN\x07EVIL";
+    private const PAYLOAD = "\x1b[2J\x1b]0;PWN\x07WIT";
+
+    /**
+     * Every family-2 renderer the seat's site set names (relative to src/).
+     *
+     * @var list<string>
+     */
+    private const SITE_SET = [
+        'Plot/Chart/Funnel.php',
+        'Plot/Chart/FunnelStage.php',
+        'Plot/Chart/Waterfall.php',
+        'Plot/Chart/HeatMapChart.php',
+        'Plot/Chart/Heatmap.php',
+        'Plot/Chart/Meter.php',
+        'Plot/Chart/GaugeChart.php',
+        'Plot/Chart/GaugeCircle.php',
+        'Plot/Chart/RadarChart.php',
+        'Plot/Chart/Bubble.php',
+        'Plot/Chart/Candlestick.php',
+        'Plot/Chart/Area.php',
+        'Plot/Chart/Bar.php',
+        'Plot/Chart/Sparkline.php',
+        'Plot/Chart/SparklineArea.php',
+        'Plot/Chart/SparklineBar.php',
+        'Plot/Chart/SparkArea.php',
+        'Plot/Chart/ProgressRing.php',
+        'Interactive/InteractiveChart.php',
+        'Histogram/HistogramChart.php',
+    ];
+
+    /**
+     * The site-set files that sanitize their own user text (call the guard).
+     * The rest forward to a value-object choke or expose no text surface at
+     * all — both legs are pinned below so the roster stays falsifiable.
+     *
+     * @var list<string>
+     */
+    private const GUARD_ROSTER = [
+        'Plot/Chart/Bar.php',
+        'Plot/Chart/Candlestick.php',
+        'Plot/Chart/FunnelStage.php',
+        'Plot/Chart/GaugeChart.php',
+        'Plot/Chart/HeatMapChart.php',
+        'Plot/Chart/Meter.php',
+        'Plot/Chart/RadarChart.php',
+        'Plot/Chart/SparklineBar.php',
+        'Histogram/HistogramChart.php',
+        'Interactive/InteractiveChart.php',
+    ];
+
+    /**
+     * Site-set renderers whose label ingress is a value object outside the
+     * set: the forwarder must NOT guard (the choke is once, downstream).
+     *
+     * @var array<string,string> forwarder basename => value-object basename
+     */
+    private const CHOKE_FORWARD = [
+        'Funnel' => 'FunnelStage',
+        'Waterfall' => 'WaterfallItem',
+        'Bubble' => 'BubblePoint',
+        'Area' => 'AreaPoint',
+    ];
+
+    /**
+     * Renderers that expose no user-text ingress today (numeric data only).
+     * They carry a render-cleanliness floor, not a label-injection pin.
+     *
+     * @var list<string>
+     */
+    private const TEXTLESS = ['Heatmap', 'GaugeCircle', 'Sparkline', 'SparklineArea', 'SparkArea', 'ProgressRing'];
+
+    // ── family-1 / already-guarded set (pre-existing pins) ──────────────
 
     public function testGraphAxisLabelsNeverReachTheFrameAsEscapes(): void
     {
@@ -41,7 +145,7 @@ final class PlotLabelInjectionTest extends TestCase
 
         $this->assertStringNotContainsString("\x1b[2J", $render);
         $this->assertStringNotContainsString("\x1b]0;PWN\x07", $render);
-        $this->assertStringContainsString('aEVIL', $render, 'sanitized text stays visible');
+        $this->assertStringContainsString('aWIT', $render, 'sanitized text stays visible');
     }
 
     public function testDonutCenterTextIsEscapedFreeAndRowExact(): void
@@ -162,5 +266,264 @@ final class PlotLabelInjectionTest extends TestCase
         $grown->render();
         $grown->render();
         $this->assertSame(2, $counter->getStaticPropertyValue('renderBuilds') - $before, 'a style change rebuilds once');
+    }
+
+    // ── SC-HH02: family-2 renderers that paint their swept text ─────────
+
+    public function testFunnelStageLabelIsSweptAndNeverPaintsEscapes(): void
+    {
+        // The seat's named acceptance probe: the stage label rides straight
+        // into the funnel frame.
+        $render = Funnel::new()->addStage(self::PAYLOAD, 100)->render();
+
+        $this->assertStringNotContainsString("\x1b[2J", $render);
+        $this->assertStringNotContainsString("\x1b]0;PWN\x07", $render);
+        $this->assertStringContainsString('WIT', $render, 'the swept witness still paints');
+    }
+
+    public function testHeatMapChartLabelsAreSweptAndNeverPaintEscapes(): void
+    {
+        $render = HeatMapChart::new([[1.0, 0.5]])
+            ->withRowLabels([self::PAYLOAD])
+            ->withColumnLabels([self::PAYLOAD])
+            ->render();
+
+        $this->assertStringNotContainsString("\x1b[2J", $render);
+        $this->assertStringNotContainsString("\x1b]0;PWN\x07", $render);
+        $this->assertStringContainsString('WIT', $render);
+    }
+
+    public function testBubblePointLabelIsSweptAndNeverPaintsEscapes(): void
+    {
+        $render = Bubble::new()->addPoint(self::PAYLOAD, 1.0, 1.0, 5.0)->withShowLabels(true)->render();
+
+        $this->assertStringNotContainsString("\x1b[2J", $render);
+        $this->assertStringNotContainsString("\x1b]0;PWN\x07", $render);
+        $this->assertStringContainsString('WIT', $render);
+    }
+
+    public function testAreaPointLabelIsSweptAndNeverPaintsEscapes(): void
+    {
+        $render = Area::new()->addPoint(self::PAYLOAD, 5.0)->render();
+
+        $this->assertStringNotContainsString("\x1b[2J", $render);
+        $this->assertStringNotContainsString("\x1b]0;PWN\x07", $render);
+        $this->assertStringContainsString('WIT', $render);
+    }
+
+    public function testBarContentAndBordersAreSweptAndPaintedClean(): void
+    {
+        $render = Bar::new(self::PAYLOAD)->withBorders(self::PAYLOAD, self::PAYLOAD)->setSize(40, 1)->render();
+
+        $this->assertStringNotContainsString("\x1b[2J", $render);
+        $this->assertStringNotContainsString("\x1b]0;PWN\x07", $render);
+        $this->assertStringContainsString('WIT', $render);
+    }
+
+    public function testSparklineBarSeparatorIsSweptAndNeverPaintsEscapes(): void
+    {
+        $render = SparklineBar::new([1.0, 2.0, 3.0])->withSeparator(self::PAYLOAD)->render();
+
+        $this->assertStringNotContainsString("\x1b[2J", $render);
+        $this->assertStringNotContainsString("\x1b]0;PWN\x07", $render);
+        $this->assertStringContainsString('WIT', $render);
+    }
+
+    public function testInteractiveChartEntryLabelsAreSweptAndNeverPaintEscapes(): void
+    {
+        $model = new class {
+            public function view(): string
+            {
+                return 'body';
+            }
+        };
+
+        $view = InteractiveChart::new($model, 1, [self::PAYLOAD], 0)->view();
+
+        $this->assertStringNotContainsString("\x1b[2J", $view);
+        $this->assertStringNotContainsString("\x1b]0;PWN\x07", $view);
+        $this->assertStringContainsString('WIT', $view);
+    }
+
+    public function testHistogramChartTitleIsSweptAndNeverPaintsEscapes(): void
+    {
+        $view = HistogramChart::new([1, 2, 3, 4, 5])->withTitle(self::PAYLOAD)->view();
+
+        $this->assertStringNotContainsString("\x1b[2J", $view);
+        $this->assertStringNotContainsString("\x1b]0;PWN\x07", $view);
+        $this->assertStringContainsString('WIT', $view);
+    }
+
+    // ── SC-HH02: value-object choke — stored text is swept at construction ─
+
+    public function testFunnelStageStoresSweptLabel(): void
+    {
+        $this->assertSame('WIT', (new FunnelStage(self::PAYLOAD, 10.0))->label);
+    }
+
+    public function testWaterfallItemStoresSweptLabelAndChartRendersClean(): void
+    {
+        $this->assertSame('WIT', (new WaterfallItem(self::PAYLOAD, 10.0))->label);
+
+        $chart = Waterfall::new()->addItem(self::PAYLOAD, 100.0)->setSize(60, 12);
+        $render = $chart->render();
+        $this->assertStringNotContainsString("\x1b[2J", $render);
+        $this->assertStringNotContainsString("\x1b]0;PWN\x07", $render);
+    }
+
+    public function testBubblePointSweepsLabelAndCategory(): void
+    {
+        $point = new BubblePoint(self::PAYLOAD, 1.0, 2.0, 3.0, null, self::PAYLOAD);
+
+        $this->assertSame('WIT', $point->label);
+        $this->assertSame('WIT', $point->category);
+    }
+
+    public function testAreaPointStoresSweptLabel(): void
+    {
+        $this->assertSame('WIT', (new AreaPoint(self::PAYLOAD, 5.0))->label);
+    }
+
+    public function testCandlestickSweepsLabelAndChartRendersClean(): void
+    {
+        $this->assertSame('WIT', (new Candlestick(self::PAYLOAD, 1.0, 2.0, 0.5, 1.5))->label);
+
+        $render = CandlestickChart::new()->addCandle(self::PAYLOAD, 1.0, 2.0, 0.5, 1.5)->render();
+        $this->assertStringNotContainsString("\x1b[2J", $render);
+        $this->assertStringNotContainsString("\x1b]0;PWN\x07", $render);
+    }
+
+    public function testMeterGlyphIsSweptAtTheWitherChoke(): void
+    {
+        $meter = Meter::new(0.5)->withGlyph(self::PAYLOAD);
+
+        $this->assertSame('WIT', $meter->glyph());
+        $render = $meter->render();
+        $this->assertStringNotContainsString("\x1b[2J", $render);
+        $this->assertStringNotContainsString("\x1b]0;PWN\x07", $render);
+    }
+
+    public function testGaugeChartLabelIsSweptAtTheConstructorChoke(): void
+    {
+        $gauge = new GaugeChart(value: 50.0, showLabel: true, label: self::PAYLOAD);
+
+        // GaugeChart does not paint the label today, but the field is
+        // attacker-adjacent: it must already be swept in storage.
+        $this->assertSame('WIT', $this->readProp($gauge, 'label'));
+        $this->assertStringNotContainsString("\x1b[2J", $gauge->render());
+    }
+
+    public function testRadarChartLabelsAndSeriesAreSweptAtTheConstructorChoke(): void
+    {
+        $radar = RadarChart::new(
+            [self::PAYLOAD, 'B'],
+            [['label' => self::PAYLOAD, 'values' => [0.4, 0.6], 'color' => null]],
+        );
+
+        $this->assertSame(['WIT', 'B'], $this->readProp($radar, 'labels'));
+        $series = $this->readProp($radar, 'series');
+        $this->assertSame('WIT', $series[0]['label']);
+
+        $render = $radar->render();
+        $this->assertStringNotContainsString("\x1b[2J", $render);
+        $this->assertStringNotContainsString("\x1b]0;PWN\x07", $render);
+    }
+
+    // ── SC-HH02: text-less renderers — a render-cleanliness floor ────────
+
+    public function testTextlessRenderersExposeNoUserTextAndPaintNoRawEscapes(): void
+    {
+        // Heatmap, GaugeCircle, Sparkline, SparklineArea, SparkArea and
+        // ProgressRing take numeric data only — there is no string ingress to
+        // sanitize today. This floor fails if one ever ships without a guard:
+        // each render must be non-empty (it painted) and free of the payload's
+        // control bytes.
+        $surfaces = [
+            'Heatmap' => Heatmap::new([[0.1, 0.9], [0.5, 0.7]])->render(),
+            'GaugeCircle' => GaugeCircle::new(0.5)->render(),
+            'Sparkline' => Sparkline::new(10)->pushAll([1.0, 2.0, 3.0])->render(),
+            'SparklineArea' => SparklineArea::new([1.0, 2.0, 3.0])->render(),
+            'SparkArea' => SparkArea::new([1.0, 2.0, 3.0])->render(),
+            'ProgressRing' => ProgressRing::new(0.5)->render(),
+        ];
+
+        foreach ($surfaces as $name => $render) {
+            $this->assertNotSame('', $render, "{$name} painted nothing — the floor would be vacuous");
+            $this->assertStringNotContainsString("\x1b[2J", $render, "{$name} leaked a raw screen clear");
+            $this->assertStringNotContainsString("\x1b]0;PWN\x07", $render, "{$name} leaked an OSC title steal");
+        }
+    }
+
+    // ── SC-HH02: guard-roster census ─────────────────────────────────────
+
+    public function testGuardRosterMatchesTheSanitizeCensusScan(): void
+    {
+        $guardRe = '/UntrustedText::guard(?:Items)?\(/';
+
+        $found = [];
+        foreach (self::SITE_SET as $rel) {
+            $src = (string) file_get_contents(self::libRoot() . '/src/' . $rel);
+            if (preg_match($guardRe, $src) === 1) {
+                $found[] = $rel;
+            }
+        }
+
+        $expected = self::GUARD_ROSTER;
+        $foundSorted = $found;
+        sort($foundSorted);
+        sort($expected);
+
+        $this->assertSame(
+            $expected,
+            $foundSorted,
+            'the family-2 guard census diverged from the roster the seat pins'
+        );
+    }
+
+    public function testForwardingRenderersGuardOnceDownstreamNotTwice(): void
+    {
+        // Funnel/Waterfall/Bubble/Area forward their label to a value object;
+        // the sweep must live in exactly one place — the value-object ctor —
+        // so the forwarder itself carries no guard call.
+        foreach (self::CHOKE_FORWARD as $forwarder => $choke) {
+            $fwd = (string) file_get_contents(self::libRoot() . '/src/Plot/Chart/' . $forwarder . '.php');
+            $this->assertDoesNotMatchRegularExpression(
+                '/UntrustedText::guard/',
+                $fwd,
+                "{$forwarder} double-guards a label its {$choke} choke already swept"
+            );
+
+            $obj = (string) file_get_contents(self::libRoot() . '/src/Plot/Chart/' . $choke . '.php');
+            $this->assertMatchesRegularExpression(
+                '/UntrustedText::guard/',
+                $obj,
+                "{$choke} lost the single ingress guard for {$forwarder} labels"
+            );
+        }
+    }
+
+    public function testGuardIsIdempotentOnCleanText(): void
+    {
+        // The sweep must be byte-identical on ordinary labels so hosts passing
+        // clean data (and the roundtrip pins across the suite) see no change.
+        foreach (['Visitors', '売上', 'groupA', 'AAPL'] as $clean) {
+            $this->assertSame($clean, UntrustedText::guard($clean));
+            $this->assertSame(UntrustedText::guard($clean), UntrustedText::guard(UntrustedText::guard($clean)));
+        }
+    }
+
+    // ── helpers ───────────────────────────────────────────────────────────
+
+    private static function libRoot(): string
+    {
+        return dirname(__DIR__, 2);
+    }
+
+    private function readProp(object $obj, string $name): mixed
+    {
+        $ref = new \ReflectionProperty($obj, $name);
+        $ref->setAccessible(true);
+
+        return $ref->getValue($obj);
     }
 }

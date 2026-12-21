@@ -19,6 +19,7 @@ use function sqrt;
 
 use SugarCraft\Charts\Lang;
 use SugarCraft\Charts\Support\Finite;
+use SugarCraft\Charts\Support\UntrustedText;
 use SugarCraft\Charts\Support\MemoizesRender;
 
 /**
@@ -47,6 +48,8 @@ final class HistogramChart
 {
     use MemoizesRender;
 
+    public readonly ?string $title;
+
     /** @param list<int|float> $samples */
     private function __construct(
         public readonly array $samples = [],
@@ -55,8 +58,10 @@ final class HistogramChart
         public readonly array $binEdges = [],
         public readonly int $width = 40,
         public readonly int $height = 10,
-        public readonly ?string $title = null,
+        ?string $title = null,
     ) {
+        // SC-HH02: single choke — every wither rebuilds through `new self`.
+        $this->title = $title === null ? null : UntrustedText::guard($title);
         if ($width < 0 || $height < 0) {
             throw new InvalidArgumentException(Lang::t('chart.dim_nonneg'));
         }
