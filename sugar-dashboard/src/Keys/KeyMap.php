@@ -21,6 +21,15 @@ namespace SugarCraft\Dashboard\Keys;
  * mistake is visible in the developer's log, not silently invisible inside
  * a running PTY.
  *
+ * Key grammar (finding sugar-dashboard-074): on(), off() and has() speak
+ * one chord string — modifiers ride in front of the base key as
+ * '[ctrl+][alt+][shift+]<base>', case-insensitive — or name their
+ * modifiers as arguments: on('n', $fn, alt: true). The positional triple
+ * on('n', $fn, false, true) is deprecated: its order mistakes are
+ * uncatchable at the call site, and a fourth modifier would break every
+ * call site written against it. Chord words and named flags union, so
+ * on('ctrl+n', $fn, alt: true) is Ctrl+Alt+N.
+ *
  * Mirrors keymap handling from bubble-keymap but adapted
  * to PHP with wither-style immutable setters.
  */
@@ -98,10 +107,18 @@ final class KeyMap implements \SugarCraft\Charts\Plot\Foundation\SizedItem
      * announced via error_log so a typo-collision is diagnosable instead
      * of a silent unreachable entry (documented first-wins policy).
      *
+     * $key takes either the bare base key or the chord-string form
+     * 'ctrl+alt+n'; $ctrl/$alt/$shift are the named-argument spelling
+     * (on('n', $fn, alt: true) — the preferred explicit form) and the
+     * deprecated positional triple. Passing a modifier the grammar does
+     * not know ('ctr+n') throws instead of registering a combination no
+     * decoded KeyMsg can ever spell.
+     *
      * @param callable(Key): \SugarCraft\Charts\Plot\Foundation\Item $action
      */
     public function on(string $key, callable $action, bool $ctrl = false, bool $alt = false, bool $shift = false): self
     {
+        [$key, $ctrl, $alt, $shift] = self::parseChord($key, $ctrl, $alt, $shift);
         $clone = clone $this;
         $keyObj = new Key($key, $ctrl, $alt, $shift);
         $keyString = $keyObj->toString();
@@ -137,10 +154,13 @@ final class KeyMap implements \SugarCraft\Charts\Plot\Foundation\SizedItem
     }
 
     /**
-     * Remove an action by key combination.
+     * Remove an action by key combination. Accepts the same chord-string
+     * and named-argument grammar as on(); off('ctrl+n') clears what
+     * on('ctrl+n') registered.
      */
     public function off(string $key, bool $ctrl = false, bool $alt = false, bool $shift = false): self
     {
+        [$key, $ctrl, $alt, $shift] = self::parseChord($key, $ctrl, $alt, $shift);
         $clone = clone $this;
         $keyObj = new Key($key, $ctrl, $alt, $shift);
         $keyString = $keyObj->toString();
@@ -187,10 +207,12 @@ final class KeyMap implements \SugarCraft\Charts\Plot\Foundation\SizedItem
     }
 
     /**
-     * Check if a key combination is registered.
+     * Check if a key combination is registered. Accepts the same
+     * chord-string and named-argument grammar as on().
      */
     public function has(string $key, bool $ctrl = false, bool $alt = false, bool $shift = false): bool
     {
+        [$key, $ctrl, $alt, $shift] = self::parseChord($key, $ctrl, $alt, $shift);
         $keyObj = new Key($key, $ctrl, $alt, $shift);
         $keyString = $keyObj->toString();
         return isset($this->actions[$keyString]) && $this->actions[$keyString] !== [];
@@ -212,6 +234,47 @@ final class KeyMap implements \SugarCraft\Charts\Plot\Foundation\SizedItem
     public function hasGlobalActions(): bool
     {
         return $this->globalActions !== [];
+    }
+
+    /**
+     * Split a binding chord into base key and modifier flags.
+     *
+     * Leading 'ctrl+', 'alt+' and 'shift+' words (any case) peel off in
+     * front of the base and union with the named flags. The base is what
+     * remains, so the '+' key stays reachable: 'ctrl++' peels to Ctrl+'+'.
+     * Anything else left holding a '+' ('ctr+n', '+n') names a modifier
+     * the grammar does not know and refuses loudly — registering it would
+     * store a bucket no decoded KeyMsg can spell, the silent-miss class
+     * finding sugar-dashboard-074 was about.
+     *
+     * @return array{0: string, 1: bool, 2: bool, 3: bool} [base, ctrl, alt, shift]
+     */
+    private static function parseChord(string $chord, bool $ctrl, bool $alt, bool $shift): array
+    {
+        $base = $chord;
+        $chordCtrl = $chordAlt = $chordShift = false;
+
+        while (preg_match('/^(ctrl|alt|shift)\+(.*)$/i', $base, $peeled) === 1) {
+            match (strtolower($peeled[1])) {
+                'ctrl' => $chordCtrl = true,
+                'alt' => $chordAlt = true,
+                'shift' => $chordShift = true,
+            };
+            $base = $peeled[2];
+        }
+
+        if ($base === '') {
+            throw new \InvalidArgumentException("Key chord '{$chord}' names no base key.");
+        }
+
+        if ($base !== '+' && str_contains($base, '+')) {
+            throw new \InvalidArgumentException(
+                "Key chord '{$chord}' carries an unknown modifier before '{$base}';"
+                . " expected '[ctrl+][alt+][shift+]<base>'.",
+            );
+        }
+
+        return [$base, $ctrl || $chordCtrl, $alt || $chordAlt, $shift || $chordShift];
     }
 
     // ─── Withers ──────────────────────────────────────────────────

@@ -205,6 +205,79 @@ final class KeyMapTest extends TestCase
         $this->assertNotContains('C', $keys); // Ctrl+C registered, not plain C
     }
 
+    // ─── Key grammar (finding sugar-dashboard-074) ────────────────
+
+    public function testNamedArgsFormRegistersAndDispatches(): void
+    {
+        $km = KeyMap::new($this->makeContent())
+            ->on('n', fn(Key $k) => $this->makeContent(), alt: true);
+
+        $this->assertTrue($km->has('n', alt: true));
+        $this->assertFalse($km->has('n'));
+
+        [, $handled] = $km->handle(new Key('n', alt: true));
+        $this->assertTrue($handled);
+        [, $missed] = $km->handle(new Key('n'));
+        $this->assertFalse($missed, 'named-args chords stay chord-exact');
+    }
+
+    public function testChordStringFormLandsOnTheSameBucketAsNamedArgs(): void
+    {
+        $chord = KeyMap::new($this->makeContent())->on('ctrl+alt+n', fn(Key $k) => $this->makeContent());
+        $named = KeyMap::new($this->makeContent())->on('n', fn(Key $k) => $this->makeContent(), ctrl: true, alt: true);
+
+        $this->assertTrue($chord->has('n', ctrl: true, alt: true));
+        $this->assertSame($named->registeredKeys(), $chord->registeredKeys(), 'both grammars canonize to one spelling');
+
+        [, $handled] = $chord->handle(new Key('n', ctrl: true, alt: true));
+        $this->assertTrue($handled, 'the chord string fires — it used to store a dead CTRL+ALT+N bucket');
+    }
+
+    public function testChordWordsAndNamedFlagsUnion(): void
+    {
+        $km = KeyMap::new($this->makeContent())->on('ctrl+n', fn(Key $k) => $this->makeContent(), alt: true);
+
+        $this->assertSame(['Ctrl+Alt+N'], $km->registeredKeys());
+    }
+
+    public function testChordFormIsCaseInsensitiveAndKeepsThePlusKeyReachable(): void
+    {
+        $km = KeyMap::new($this->makeContent())
+            ->on('CTRL+SHIFT+Tab', fn(Key $k) => $this->makeContent())
+            ->on('ctrl++', fn(Key $k) => $this->makeContent());
+
+        $this->assertTrue($km->has('ctrl+shift+tab'));
+        [, $handled] = $km->handle(new Key('Tab', ctrl: true, shift: true));
+        $this->assertTrue($handled);
+
+        [, $plus] = $km->handle(new Key('+', ctrl: true));
+        $this->assertTrue($plus, "'ctrl++' is Ctrl+'+', not a malformed chord");
+        $this->assertTrue($km->has('+', ctrl: true));
+    }
+
+    public function testOffAndHasSpeakTheChordGrammarToo(): void
+    {
+        $km = KeyMap::new($this->makeContent())->on('alt+m', fn(Key $k) => $this->makeContent());
+
+        $this->assertTrue($km->has('alt+m'));
+        $this->assertFalse($km->off('alt+m')->has('alt+m'));
+    }
+
+    public function testMalformedChordsRefuseAtTheRegistrationBoundary(): void
+    {
+        $km = KeyMap::new($this->makeContent());
+        $refused = 0;
+        foreach (['ctrl+', 'ctr+n', '+n', 'shift+'] as $chord) {
+            try {
+                $km->on($chord, fn(Key $k) => $this->makeContent());
+            } catch (\InvalidArgumentException) {
+                $refused++;
+            }
+        }
+
+        $this->assertSame(4, $refused, 'a chord the grammar cannot parse must throw, never register a dead bucket');
+    }
+
     public function testSetSizeReturnsSizer(): void
     {
         $km = KeyMap::new($this->makeContent());

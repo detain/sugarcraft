@@ -110,4 +110,53 @@ final class KeyRegistryTest extends TestCase
         $meta = KeyRegistry::get(KeyIdentifier::quit());
         $this->assertSame('New', $meta->description);
     }
+
+    public function testReRegisteringAnIdDoesNotDuplicateItsCategoryRow(): void
+    {
+        // Finding sugar-dashboard-223's dedupe policy, decided: the last
+        // registration wins and the id is listed EXACTLY ONCE — the old
+        // register() appended a second row per re-registration.
+        KeyRegistry::register(KeyIdentifier::quit(), new Key('q'), 'Old', 'gen');
+        KeyRegistry::register(KeyIdentifier::quit(), new Key('x'), 'New', 'gen');
+
+        $row = KeyRegistry::byCategory('gen');
+        $this->assertCount(1, $row);
+        $this->assertSame('New', $row[0]->description);
+    }
+
+    public function testReRegisteringMovesTheIdBetweenCategoriesAndBuckets(): void
+    {
+        KeyRegistry::register(KeyIdentifier::quit(), new Key('q'), 'Quit', 'nav');
+        KeyRegistry::register(KeyIdentifier::quit(), new Key('x'), 'Quit rebound', 'general');
+
+        $this->assertSame([], KeyRegistry::byCategory('nav'), 'a vacated category row prunes');
+        $this->assertNotContains('nav', KeyRegistry::categories(), 'categories() never lists a ghost row');
+        $this->assertCount(1, KeyRegistry::byCategory('general'));
+        $this->assertNull(KeyRegistry::match(new Key('q')), 'the stale keystroke leg is dropped');
+        $this->assertNotNull(KeyRegistry::match(new Key('x')));
+    }
+
+    public function testMatchAnswersTheBaseKeyBucketNotARawSpelling(): void
+    {
+        // Finding sugar-dashboard-223's index: match() consults the
+        // normalized Key::toString() bucket, so a roster stored as 'Tab'
+        // and a decoded KeyMsg spelling 'tab' land on one keystroke.
+        KeyRegistry::register(KeyIdentifier::focusNext(), new Key('Tab'), 'cycle panels', 'navigation');
+
+        $matched = KeyRegistry::match(new Key('tab'));
+        $this->assertNotNull($matched, "'tab' and 'Tab' are one keystroke");
+        $this->assertSame(KeyIdentifier::focusNext()->value, $matched->id->value);
+    }
+
+    public function testTwoIdsOnOneKeystrokeAnswerFirstRegistered(): void
+    {
+        KeyRegistry::register(KeyIdentifier::quit(), new Key('g'), 'global quit', 'general');
+        KeyRegistry::register(KeyIdentifier::refresh(), new Key('g'), 'context refresh', 'view');
+
+        $matched = KeyRegistry::match(new Key('g'));
+        $this->assertNotNull($matched);
+        $this->assertSame('quit', $matched->id->value, 'first-wins mirrors KeyMap dispatch');
+        $this->assertCount(1, KeyRegistry::byCategory('general'), 'both ids stay listed in their own rows');
+        $this->assertCount(1, KeyRegistry::byCategory('view'));
+    }
 }

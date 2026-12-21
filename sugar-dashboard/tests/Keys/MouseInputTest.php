@@ -133,6 +133,24 @@ final class MouseInputTest extends TestCase
         self::assertSame($model, $same);
     }
 
+    public function testAMouseChordCarriesTheHelpVerbTheHintPrints(): void
+    {
+        // The printed '?' hint's verb is routable from the mouse surface:
+        // binding a gesture to 'help' dispatches through the very same
+        // table the keyboard chord uses — the advertised help affordance
+        // has a real binding behind it (finding sugar-dashboard-218 cure;
+        // no DEFAULT gesture owns 'help' on purpose, see MouseChords).
+        $model = InputModel::new()->withMouseActions(['MouseRight' => 'help']);
+
+        [$shown, $effect] = $model->handle(new MouseClickMsg(2, 3, MouseButton::Right, MouseAction::Press));
+
+        self::assertSame(InputAction::ShowHelp, $effect);
+        self::assertTrue($shown->helpVisible());
+
+        [, $keyLeg] = $shown->handle(new \SugarCraft\Core\Msg\KeyMsg(\SugarCraft\Core\KeyType::Char, '?'));
+        self::assertSame(InputAction::HideHelp, $keyLeg, 'mouse-opened help answers the printed ? affordance');
+    }
+
     public function testRemappingRefusesUnknownChords(): void
     {
         $this->expectException(InvalidArgumentException::class);

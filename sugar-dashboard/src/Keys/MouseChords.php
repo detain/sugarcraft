@@ -26,6 +26,14 @@ use SugarCraft\Core\MouseButton;
  * The default map mirrors the arrow-key conventions the roster already uses:
  * the wheel scrolls the focus ring, a left click cycles it forward, a right
  * click opens the palette, and a middle click refreshes.
+ *
+ * The roster's 'help' verb — the one the printed '?' hint advertises — is
+ * reachable from any bound gesture: InputModel::withMouseActions() accepts
+ * 'help' as a routing target, so a host that wants a mouse-opened help
+ * sheet binds one (MouseInputTest pins the route). No default gesture owns
+ * it, because every untokenized-or-null mouse event here is release- or
+ * motion-shaped: it fires after every click and would advertise a help
+ * sheet that pops open on ordinary use.
  */
 final class MouseChords
 {

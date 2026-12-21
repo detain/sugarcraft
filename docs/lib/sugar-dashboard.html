@@ -4438,9 +4438,9 @@ vendor/bin/phpunit</code></pre>
 <tr><td><code>innerSize(): array</code></td><td>Get the dimensions of the managed content.</td></tr>
 <tr><td><code>on(string $key, callable $action, bool $ctrl = false, bool $alt = false, bool $shift = false): self</code></td><td>Register an action for a key combination.</td></tr>
 <tr><td><code>onAny(callable $action): self</code></td><td>Register a global action that fires on any key.</td></tr>
-<tr><td><code>off(string $key, bool $ctrl = false, bool $alt = false, bool $shift = false): self</code></td><td>Remove an action by key combination.</td></tr>
+<tr><td><code>off(string $key, bool $ctrl = false, bool $alt = false, bool $shift = false): self</code></td><td>Remove an action by key combination. Accepts the same chord-string and named-argument grammar as on(); off(&#039;ctrl+n&#039;) clears what on(&#039;ctrl+n&#039;) registered.</td></tr>
 <tr><td><code>handle(Key $key): array</code></td><td>Handle a key event and return the new state.</td></tr>
-<tr><td><code>has(string $key, bool $ctrl = false, bool $alt = false, bool $shift = false): bool</code></td><td>Check if a key combination is registered.</td></tr>
+<tr><td><code>has(string $key, bool $ctrl = false, bool $alt = false, bool $shift = false): bool</code></td><td>Check if a key combination is registered. Accepts the same chord-string and named-argument grammar as on().</td></tr>
 <tr><td><code>registeredKeys(): array</code></td><td>Get all registered key combinations.</td></tr>
 <tr><td><code>hasGlobalActions(): bool</code></td><td>Check if any global actions are registered.</td></tr>
 <tr><td><code>withContent(\SugarCraft\Charts\Plot\Foundation\Item $content): self</code></td><td>Set new content.</td></tr>
