@@ -758,6 +758,7 @@ php bin/candy-vcr render-batch -r -j 4 -o out/ demos/</code></pre>
 <table class="api-table">
 <thead><tr><th>Method</th><th>Summary</th></tr></thead>
 <tbody>
+<tr><td><code>__construct(private readonly mixed $noticeStream = null)</code></td><td>Build the importer, optionally pointing its fallback notices elsewhere.</td></tr>
 <tr><td><code>read(string $path): Cassette</code></td><td>Read an asciinema cast file and return a Cassette.</td></tr>
 </tbody>
 </table>
@@ -1183,6 +1184,14 @@ php bin/candy-vcr render-batch -r -j 4 -o out/ demos/</code></pre>
 <tbody>
 <tr><td><code>static lines(string $path, string $failureMessage): \Generator</code></td><td>Stream the lines of a plain file.</td></tr>
 <tr><td><code>static gzLines(string $path, string $failureMessage, int $maxExpandedBytes): \Generator</code></td><td>Stream the lines of a gzip file, with a ceiling on the TOTAL DECOMPRESSED bytes (the amplification guard shared with the old whole-buffer reader: a few KB of gzip can expand to gigabytes, and the door must die with a named error, not with the process).</td></tr>
+</tbody>
+</table>
+<h4 id="api-sugarcraft-vcr-support-notices"><code>Notices</code> <small>final class</small></h4>
+<p>The library&#039;s one stderr voice for non-fatal fallback notices.</p>
+<table class="api-table">
+<thead><tr><th>Method</th><th>Summary</th></tr></thead>
+<tbody>
+<tr><td><code>static warn(string $surface, string $message, mixed $stream = null): void</code></td><td>Write one <code>candy-vcr &lt;surface&gt;: warning: &lt;message&gt;</code> line.</td></tr>
 </tbody>
 </table>
 <h4 id="api-sugarcraft-vcr-support-objectmap"><code>ObjectMap</code> <small>final class</small></h4>

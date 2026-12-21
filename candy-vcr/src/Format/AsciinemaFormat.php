@@ -8,6 +8,7 @@ use SugarCraft\Vcr\Cassette;
 use SugarCraft\Vcr\CassetteHeader;
 use SugarCraft\Vcr\Event;
 use SugarCraft\Vcr\EventKind;
+use SugarCraft\Vcr\Support\Notices;
 use SugarCraft\Vcr\Support\Scalars;
 
 /**
@@ -38,6 +39,19 @@ use SugarCraft\Vcr\Support\Scalars;
  */
 final class AsciinemaFormat
 {
+    /**
+     * Build the importer, optionally pointing its fallback notices elsewhere.
+     *
+     * @param resource|null $noticeStream Sink for the malformed-row fallback
+     *        notice of {@see Notices::warn()}. Omit it (every shipped caller
+     *        does) and the notice goes to the process STDERR; a memory
+     *        handle is the pin's seam.
+     */
+    public function __construct(
+        private readonly mixed $noticeStream = null,
+    ) {
+    }
+
     /**
      * Read an asciinema cast file and return a Cassette.
      *
@@ -84,10 +98,23 @@ final class AsciinemaFormat
             // Read events
             $events = [];
             $relativeTime = 0.0;
+            $lineNo = 1;
+            $dropped = 0;
+            $firstDroppedAt = 0;
 
             while (($line = fgets($handle)) !== false) {
+                $lineNo++;
                 $decoded = json_decode($line, true);
                 if (!is_array($decoded) || count($decoded) < 2) {
+                    // A blank line is whitespace, not a lost row — the
+                    // sibling decoders skip it too (LineIo counts it, the
+                    // formats ignore it), so it earns no notice either.
+                    if (trim($line) !== '') {
+                        $dropped++;
+                        if ($firstDroppedAt === 0) {
+                            $firstDroppedAt = $lineNo;
+                        }
+                    }
                     continue;
                 }
                 // Parse -> add offset -> THEN decide emit: a timestamped row
@@ -100,6 +127,18 @@ final class AsciinemaFormat
                 if ($event !== null) {
                     $events[] = $event;
                 }
+            }
+
+            // The drop stays a drop — refusing to replay a whole cast over
+            // one torn row is the wrong trade — but it is no longer silent:
+            // one notice names the file, the count and the first line that
+            // could not be read (finding candy-vcr-018).
+            if ($dropped > 0) {
+                Notices::warn(
+                    'asciinema',
+                    "{$path}: skipped {$dropped} malformed event line(s) (first on line {$firstDroppedAt}); the cast replays without them",
+                    $this->noticeStream,
+                );
             }
 
             return new Cassette(

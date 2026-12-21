@@ -9,6 +9,7 @@ use SugarCraft\Vcr\Cassette;
 use SugarCraft\Vcr\CassetteHeader;
 use SugarCraft\Vcr\EventKind;
 use SugarCraft\Vcr\Format\AsciinemaFormat;
+use SugarCraft\Vcr\Tests\Support\Stream;
 
 /**
  * @covers \SugarCraft\Vcr\Format\AsciinemaFormat
@@ -294,6 +295,63 @@ final class AsciinemaFormatTest extends TestCase
             $this->assertLessThanOrEqual($baseline + 1, $after, 'failed loads must not stack descriptors');
         } finally {
             @unlink($path);
+        }
+    }
+
+    public function testMalformedEventLineFallsBackLoudlyInsteadOfVanishing(): void
+    {
+        // candy-vcr-018: a torn row used to `continue` out of the read loop
+        // in silence — the cast replayed short and named nothing. The skip
+        // stays (one bad row must not cost the whole session), but it now
+        // says what it dropped and where.
+        $sink = Stream::memory();
+        $format = new AsciinemaFormat($sink);
+        $path = $this->writeCastFile([
+            '{"version": 2, "width": 80, "height": 24}',
+            '[1.0, "o", "first"]',
+            '[2.0, "o"',
+            '[0.5, "o", "third"]',
+        ]);
+
+        try {
+            $cassette = $format->read($path);
+
+            $this->assertSame(2, $cassette->eventCount(), 'the rows that decoded still replay');
+            rewind($sink);
+            $notice = (string) stream_get_contents($sink);
+            $this->assertStringContainsString('candy-vcr asciinema: warning:', $notice);
+            $this->assertStringContainsString($path, $notice, 'the notice names the offending file');
+            $this->assertStringContainsString('skipped 1 malformed event line(s) (first on line 3)', $notice);
+            $this->assertStringContainsString('the cast replays without them', $notice, 'the notice states the fallback');
+        } finally {
+            @unlink($path);
+            fclose($sink);
+        }
+    }
+
+    public function testBlankLineIsNotCorruptionAndRaisesNoNotice(): void
+    {
+        // The notice is for data lost to a corrupt row. Whitespace decodes to
+        // nothing anywhere in this library (LineIo counts blank lines, the
+        // formats skip them) and must not cry wolf on every padded file.
+        $sink = Stream::memory();
+        $format = new AsciinemaFormat($sink);
+        $path = $this->writeCastFile([
+            '{"version": 2, "width": 80, "height": 24}',
+            '[1.0, "o", "a"]',
+            '',
+            '[1.0, "o", "b"]',
+        ]);
+
+        try {
+            $cassette = $format->read($path);
+
+            $this->assertSame(2, $cassette->eventCount());
+            rewind($sink);
+            $this->assertSame('', (string) stream_get_contents($sink), 'a blank line is not a lost row');
+        } finally {
+            @unlink($path);
+            fclose($sink);
         }
     }
 

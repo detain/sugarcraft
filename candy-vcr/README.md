@@ -28,6 +28,7 @@ equality via [sugar-vterm](https://github.com/sugarcraft/sugar-vterm), with byte
 - [Frame renderer](#frame-renderer) — Renderer / FrameStream / FrameDedup
 - [Frame rasterizer](#frame-rasterizer) — GdRasterizer / ImagickRasterizer / Glyphs / FontLoader
 - [GIF encoder](#gif-encoder) — FfmpegGifEncoder / PhpGifEncoder / TapeToGif
+- [Bounded waits](#bounded-waits) — every wall-clock bound the code enforces, and what happens when one fires
 - [Limitations](#limitations) — memory · seeking · clip export · exec timing · redaction
 - [Examples](#examples) — record / replay / mouse encodings / [Assertion classes](#assertion-classes) / Msg serializers
 - [Visual regression goldens](#visual-regression-goldens) · [Snapshot tests](#snapshot-tests)
@@ -148,6 +149,26 @@ first event line (line 2 of the file; line 1 is the header): a `dt` field
 selects `RelativeFormat`, anything else selects `JsonlFormat`. Anything else
 throws `\InvalidArgumentException`.
 
+**Corrupt input.** A malformed line is a loud event, never a silent one. The
+JSONL codecs (`JsonlFormat`, `RelativeFormat`) throw a `RuntimeException` that
+names the line number, with one deliberate exception: the torn-tail contract —
+a final line cut by a `kill -9` (the file ends without a newline) is dropped so
+the session recorded before it stays replayable. `AsciinemaFormat` refuses an
+unreadable header outright but keeps a cast whose *rows* are corrupt, because
+one torn line is not worth the whole recording — and the keep is announced: the
+read ends with a single notice on stderr naming the file, how many rows were
+dropped and the first line that could not be read, e.g.
+
+```
+candy-vcr asciinema: warning: /tmp/session.cast: skipped 2 malformed event line(s) (first on line 3); the cast replays without them
+```
+
+`Player::open()` guesses the format from line 2 and defaults to `JsonlFormat`
+when that line cannot be decoded — a guess that changes the replay clock, so it
+says so too (`candy-vcr player: warning: <path>: first event line is not
+decodable JSON; defaulting to the jsonl reader`). Blank lines are whitespace,
+not corruption, and raise nothing anywhere.
+
 **Tape vs cassette.** A `.tape` file (the VHS DSL) is compiled
 **through** the Lexer → Parser → Compiler pipeline before it becomes a
 Cassette — the on-disk format is source code, not serialized events.
@@ -257,7 +278,10 @@ Event lines carry delta-accumulated (relative) timestamps in **both**
 versions — each line records the seconds since the previous event, which the
 importer re-accumulates into absolute `t` values. The importer converts `o`
 (stdout) events to output events, `i` (stdin) events to input events, and `x`
-(exit) events to quit events.
+(exit) events to quit events. A row that decodes to neither — a truncated line,
+or a JSON value that is not a `[time, type, data]` array — is skipped rather
+than fatalising the import, and the skip is reported on stderr; see
+[Corrupt input](#cassette-formats).
 
 ## PHP API
 
@@ -270,7 +294,7 @@ The core types in `SugarCraft\Vcr\`:
 | `Event` | One recorded line. Fields: `t: float`, `kind: EventKind`, payload `array`. |
 | `EventKind` | Enum: `Resize`, `Input`, `Output`, `Quit`, `Snapshot`, `Hide`, `Show`. |
 | `Recorder` | Record-side. Construct via `Recorder::open($path, ?CassetteHeader $header = null)` — the cassette file is created and tightened to `0600` (owner-only) because cassettes can embed secrets; the header's `timestampMode` decides absolute vs relative. Methods: `withFormat(Format)` (confirms only — throws when the header is not relative), `withHook(Hook)`, `withIdleTrim($threshold, $compressedMax=0.5)`, `recordResize($cols, $rows)`, `recordInputBytes($bytes)`, `recordOutput($bytes)`, `recordQuit()`, `close()`, `captureWriteErrors(): int` (count of failed write/flush attempts — a non-zero total means the cassette is silently incomplete). Helpers `defaultHeader($cols, $rows, $runtime)`, `hooks(): HookRegistry` — `hookErrors(): list<string>` reports the `afterCapture()` hooks that threw during capture (recorded, never swallowed; the `record` command prints them as warnings). Env filtering is `RecordCommand::filteredHostEnv()` — see the [record options](#recording-commands). |
-| `Player` | Replay-side. Factories: `Player::open($path)` (a `.gz` name is routed straight to `CompressedJsonlFormat` without sniffing; any other name content-sniffs the first event line (line 2 of the file; line 1 is the header) — a `dt` field selects `RelativeFormat`, otherwise `JsonlFormat`, so for non-`.gz` names the extension is not consulted), `Player::loadAny($path)` (extension + content sniff via `CassetteLoader`, accepts `.tape` sources). Methods: `withIdleTrim(?float)`, `play(programFactory, ?assertion, speed, ?serializerRegistry, ?timeoutSeconds, skipFirstResize, ?matcher, ?idleThresholdSeconds, useRawTimestamps)`. Constants `SPEED_INSTANT`, `SPEED_REALTIME`, `INSTANT_YIELD_SECONDS`. |
+| `Player` | Replay-side. Factories: `Player::open($path)` (a `.gz` name is routed straight to `CompressedJsonlFormat` without sniffing; any other name content-sniffs the first event line (line 2 of the file; line 1 is the header) — a `dt` field selects `RelativeFormat`, otherwise `JsonlFormat`, so for non-`.gz` names the extension is not consulted — an undecodable first event line takes that last branch as a *fallback* and says so with a `candy-vcr player: warning:` line on stderr), `Player::loadAny($path)` (extension + content sniff via `CassetteLoader`, accepts `.tape` sources). Methods: `withIdleTrim(?float)`, `play(programFactory, ?assertion, speed, ?serializerRegistry, ?timeoutSeconds, skipFirstResize, ?matcher, ?idleThresholdSeconds, useRawTimestamps)`. Constants `SPEED_INSTANT`, `SPEED_REALTIME`, `INSTANT_YIELD_SECONDS`. |
 | `Format\Format` (interface) | `write(Cassette, $path)`, `read($path): Cassette`, `encode(Cassette): string`, `decode(string): Cassette`. Implementations: `JsonlFormat` (default), `CompressedJsonlFormat`, `RelativeFormat`, `YamlFormat`. `AsciinemaFormat` is a read-only importer with `read()` only and implements nothing. |
 | `Format\CassetteLoader` | `load($path): Cassette` — auto-detects cassette vs tape source. `isTape($path): bool` — exposes the sniff. |
 | `ReplayResult` | DTO returned by `Player::play()`. `$ok: bool`, `$diff: string` (empty when `ok`; the assertion diff otherwise), `$eventCount`, `$inputCount`, `$resizeCount`, `$outputCount`, `$quitCount`, `$programQuitCleanly: bool`, `$undecodedInputCount` (input events whose `msg` envelope had no registered decoder and were skipped — `diffSummary()` prints it when non-zero); helper `diffSummary(): string`. |
@@ -1028,6 +1052,25 @@ The last frame is listed twice to give it a display duration (the entry before i
 **Two-pass palette:** `palettegen=stats_mode=diff` computes an optimal 256-color palette by analysing frame-to-frame pixel differences. `paletteuse=dither=bayer:bayer_scale=5` applies the palette with ordered dithering. This produces significantly better quality than single-pass GIF encoding.
 
 **Requirements:** `ffmpeg` must be in `$PATH` for `FfmpegGifEncoder`. The `symfony/process` package is required as a runtime dependency.
+
+## Bounded waits
+
+Every wall-clock bound the code actually enforces, and what happens when one
+fires. There is no `--timeout` option on any verb and no 120-second ladder
+anywhere in the tool — this is the real surface, and the long render legs stay
+long on purpose rather than being laundered into a fake ceiling.
+
+| Wait | Where | Bound | On overrun |
+|------|-------|-------|------------|
+| ffmpeg GIF render | `Encode/FfmpegGifEncoder::encode()` — `Process::setTimeout(300)` | 300 s | Symfony kills ffmpeg, the non-zero exit becomes a `RuntimeException` naming the exit code and ffmpeg's own stderr; the atomic rename never runs, so no half-written GIF lands at the output path |
+| ffmpeg availability probe | `Encode/FfmpegGifEncoder::detectAvailability()` — `setTimeout(5)` | 5 s | the binary is marked unavailable, and the render that follows fails loudly: `encode()` throws a `RuntimeException` naming the fix (`--encoder=php`, or another `GifEncoder` implementation for API callers). A slow probe never quietly swaps the encoder mid-run |
+| `Player::play()` loop cap | `Player::play(..., ?timeoutSeconds)` | whatever the caller passes, else `max(5.0, cassette duration + 5.0)` — a 5 s floor above the tape's own length | the cap timer stops the loop; the replay finishes with whatever the program had written and the `ReplayResult` says so (`$programQuitCleanly` false, diff names the shortfall) — a hung program fails the run, it never hangs it |
+| exec-mode frame drain | `Render/FrameStream::drainExec()` | one frame interval (`1/fps`) | the frame stops reading and the render advances, so an endlessly-chatty child cannot hang a frame; the cost is that its output is cut at the frame boundary (see [Limitations](#limitations)) |
+| realtime replay pacing belt | `Cli/ReplayCommand::MAX_SLEEP_SECONDS` | 300 s per inter-event gap | the delta is clamped before it is slept, so a corrupted multi-hour gap costs five minutes of wall clock instead of the gap; the sleep is sliced at `SLEEP_SLICE_SECONDS` (0.1 s) so a pending signal still lands mid-wait |
+| record child exit grace | `Cli/RecordCommand::LIVE_CHILD_EXIT_GRACE_SEC` | 2.0 s | SIGTERM, then 10 ms polls for the grace window, then SIGKILL, then reap — a wedged child cannot wedge the recorder |
+| Windows record-loop read | `Cli/WindowsRecordLoop::READ_TIMEOUT_SECONDS` | 0.02 s | nothing: it is a poll slice, not a deadline. The loop re-checks child liveness and keeps pumping |
+| Windows post-exit drain | `Cli/WindowsRecordLoop::EXIT_DRAIN_SECONDS` / `EXIT_QUIET_SECONDS` | 0.5 s ceiling, ends early after 0.1 s of quiet | output that arrives after the window is lost — the child is already gone and the recorder has to return its code |
+| `render-batch` worker | `Cli/RenderBatchCommand` — `Process::setTimeout(0)` | **none, by design** | nothing kills it. `0` is Symfony's "unbounded", and the pool may not cut a tape off earlier than the serial `render-tape` path it mirrors, which has no deadline either. A tape that needs 40 minutes in the pool needs 40 minutes serially |
 
 ## Limitations
 

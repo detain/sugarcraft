@@ -19,6 +19,7 @@ use SugarCraft\Vcr\Cassette;
 use SugarCraft\Vcr\CassetteHeader;
 use SugarCraft\Vcr\Event;
 use SugarCraft\Vcr\EventKind;
+use SugarCraft\Vcr\Format\JsonlFormat;
 use SugarCraft\Vcr\Player;
 use SugarCraft\Vcr\Recorder;
 use SugarCraft\Vcr\Tests\Support\ConvergedFrameProbe;
@@ -62,6 +63,35 @@ final class PlayerTest extends TestCase
             $this->assertSame(2, $player->cassette->eventCount());
         } finally {
             @unlink($path);
+        }
+    }
+
+    public function testDetectFormatFallsBackLoudlyWhenTheSniffCannotRead(): void
+    {
+        // candy-vcr-018: an undecodable first event line picked JsonlFormat
+        // in silence, so a relative cassette mangled at line 2 was read as
+        // absolute and replayed at the wrong pace with nothing naming the
+        // file. The default is still kept — the guess is the kindest thing
+        // the sniffer can do — but it now says which reader it settled for.
+        $path = tempnam(sys_get_temp_dir(), 'cv-sniff-');
+        $this->assertNotFalse($path);
+        $sink = Stream::memory();
+        try {
+            file_put_contents($path, "{\"v\":1}\nnot json at all\n{\"t\":1.0,\"k\":\"o\",\"b\":\"x\"}\n");
+
+            $detect = new \ReflectionMethod(Player::class, 'detectFormat');
+            /** @var \SugarCraft\Vcr\Format\Format $format */
+            $format = $detect->invoke(null, $path, $sink);
+
+            $this->assertInstanceOf(JsonlFormat::class, $format, 'the default is kept, no throw');
+            rewind($sink);
+            $notice = (string) stream_get_contents($sink);
+            $this->assertStringContainsString('candy-vcr player: warning:', $notice);
+            $this->assertStringContainsString($path, $notice, 'the notice names the offending file');
+            $this->assertStringContainsString('defaulting to the jsonl reader', $notice, 'the notice states the fallback');
+        } finally {
+            @unlink($path);
+            fclose($sink);
         }
     }
 

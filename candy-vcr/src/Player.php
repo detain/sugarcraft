@@ -19,6 +19,7 @@ use SugarCraft\Vcr\Input\MouseModeTracker;
 use SugarCraft\Vcr\Input\MouseReplayDecoder;
 use SugarCraft\Vcr\Matcher\EventMatcher;
 use SugarCraft\Vcr\Msg\Registry;
+use SugarCraft\Vcr\Support\Notices;
 use SugarCraft\Vcr\Support\Scalars;
 
 /**
@@ -130,8 +131,12 @@ final class Player
     /**
      * Detect which format to use by examining the first event line.
      * RelativeFormat uses `dt` field; JsonlFormat uses `t` field.
+     *
+     * @param resource|null $noticeStream Sink for the fallback notice of
+     *        {@see Notices::warn()} — null (what every shipped caller passes)
+     *        writes to the process STDERR.
      */
-    private static function detectFormat(string $path): Format
+    private static function detectFormat(string $path, mixed $noticeStream = null): Format
     {
         // The sniff below reads raw bytes; a gzipped cassette is binary
         // until decompressed, so the extension is the only honest tell.
@@ -160,7 +165,20 @@ final class Player
 
             $data = json_decode($eventLine, true);
             if (!is_array($data)) {
-                // Can't detect, default to JsonlFormat
+                // Can't detect, default to JsonlFormat — but say so. The
+                // guess used to cost the caller its whole timeline in silence:
+                // a relative-timestamp cassette whose first event line had
+                // been mangled was read as absolute jsonl and replayed at the
+                // wrong pace with nothing naming the file (finding
+                // candy-vcr-018). A blank line is not a mangled one, so only
+                // real corruption earns the notice.
+                if (trim($eventLine) !== '') {
+                    Notices::warn(
+                        'player',
+                        "{$path}: first event line is not decodable JSON; defaulting to the jsonl reader",
+                        $noticeStream,
+                    );
+                }
                 return new JsonlFormat();
             }
 
