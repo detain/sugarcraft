@@ -59,19 +59,6 @@ final class RenderSession
     private bool $diffWasCalled = false;
 
     /**
-     * One encoder per session instead of one per frame. encode() resets all
-     * cursor/style/link state at entry (sugar-cellbuffer DiffEncoder), so a
-     * reused instance emits byte-identical output while skipping a fresh
-     * allocation on every diff.
-     */
-    private DiffEncoder $encoder;
-
-    public function __construct()
-    {
-        $this->encoder = new DiffEncoder();
-    }
-
-    /**
      * Pure probe: would the full-frame gate answer true right now?
      *
      * True when there is no prior output or the dimensions differ (or a
@@ -313,7 +300,7 @@ final class RenderSession
         $this->previousFrame = $current;
         $this->previousOutput = $output;
 
-        return DiffResult::delta($this->encoder->encode($ops));
+        return DiffResult::delta(DiffEncoder::encodeAll($ops));
     }
 
     /**

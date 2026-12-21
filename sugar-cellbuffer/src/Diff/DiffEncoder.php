@@ -68,6 +68,28 @@ final class DiffEncoder
     private const HOME_CUP = "\x1b[1;1H";
 
     /**
+     * One-shot static entry: encode a whole op list in a single call without
+     * minting an encoder at the call site (HH05 / sugar-cellbuffer-014).
+     *
+     * Four frame loops (sugar-charts, sugar-flexbox, sugar-overlay,
+     * sugar-panels) hand-rolled `new DiffEncoder()` + encode() per frame
+     * because that was the only public shape — but encode() resets all state
+     * at entry, so the per-frame mint bought nothing a reused instance would
+     * not already do. This entry collapses the pair into one call; it
+     * delegates to the instance path, so its bytes are identical by
+     * construction, pinned across the op battery in DiffEncoderTest.
+     *
+     * A session encoding many frames may still hold one instance and reuse
+     * it ({@see self::encode()}); both shapes emit the same stream.
+     *
+     * @param list<DiffOp> $ops
+     */
+    public static function encodeAll(array $ops): string
+    {
+        return (new self())->encode($ops);
+    }
+
+    /**
      * Encode a list of DiffOps to a raw ANSI byte string.
      *
      * Every NON-EMPTY frame starts with a home CUP: consumers return

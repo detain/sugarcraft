@@ -427,8 +427,7 @@ final class SugarPanels
         $this->previousFrame = $current;
         $this->previousCellList = $list;
 
-        $encoder = new DiffEncoder();
-        $delta = $encoder->encode($diffOps);
+        $delta = DiffEncoder::encodeAll($diffOps);
 
         // The encoder opens every stream with its own home anchor; this frame
         // already homes with HOME (above). Peel the redundant prologue so a

@@ -694,4 +694,52 @@ final class DiffEncoderTest extends TestCase
             self::assertTrue($buf->cellAt($col, 1)->equals(Cell::blank()));
         }
     }
+
+    // ─── Static one-shot entry (sugar-cellbuffer-014 / HH05) ─────────────
+
+    public function testTheStaticOneShotEntryIsByteIdenticalToTheInstancePath(): void
+    {
+        // HH05: the migrated consumers call DiffEncoder::encodeAll() where
+        // they used to mint a fresh encoder per frame — the bytes on the
+        // wire must not move. The battery walks every op type, the MM03
+        // empty list, the anchor-only no-op stream, styled and linked
+        // paints, and both RepeatGate arms.
+        $pen = new Style(fg: 0xFF0000, attrs: Style::ATTR_BOLD);
+        $link = new Hyperlink('https://example.com', 'hh05');
+
+        $battery = [
+            'empty list (MM03 silence)' => [],
+            'origin-only paint' => [new SetCellOp([Cell::new('X')])],
+            'anchor-only no-op stream' => [new MoveCursorOp(0, 0)],
+            'styled cell with reset epilogue' => [new SetCellOp([Cell::new('X', $pen)])],
+            'hyperlink open and close' => [
+                new SetHyperlinkOp($link),
+                new SetCellOp([Cell::new('L', null, $link)]),
+                new SetHyperlinkOp(null),
+            ],
+            'erase run under settled pen' => [new MoveCursorOp(2, 1), new EraseRunOp(3)],
+            'repeat run below the gate (literal arm)' => [new SetCellOp([Cell::new('x')]), new RepeatRunOp('x', 3)],
+            'repeat run above the gate (REP arm)' => [new SetCellOp([Cell::new('x')]), new RepeatRunOp('x', 9)],
+            'redundant style ops skip to one transition' => [
+                new SetStyleOp($pen),
+                new SetStyleOp($pen),
+                new SetCellOp([Cell::new('Y', $pen)]),
+            ],
+        ];
+
+        foreach ($battery as $label => $ops) {
+            $this->assertSame(
+                (new DiffEncoder())->encode($ops),
+                DiffEncoder::encodeAll($ops),
+                "static entry diverged from the instance path: {$label}",
+            );
+        }
+
+        // One leg pinned to literal bytes so the battery cannot pass on a
+        // both-wrong refactor: anchor, SGR transition, glyph, reset epilogue.
+        $this->assertSame(
+            "\x1b[1;1H\x1b[0;38;2;255;0;0;1mX\x1b[0m",
+            DiffEncoder::encodeAll([new SetCellOp([Cell::new('X', $pen)])]),
+        );
+    }
 }

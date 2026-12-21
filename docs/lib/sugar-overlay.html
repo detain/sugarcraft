@@ -441,7 +441,6 @@ echo $stack-&gt;compositeAll($baseView);</code></pre>
 <table class="api-table">
 <thead><tr><th>Method</th><th>Summary</th></tr></thead>
 <tbody>
-<tr><td><code>__construct()</code></td><td></td></tr>
 <tr><td><code>isFullPending(int $width, int $height): bool</code></td><td>Pure probe: would the full-frame gate answer true right now?</td></tr>
 <tr><td><code>beginFullFrame(int $width, int $height): bool</code></td><td>Consuming gate: answers the same question as self::isFullPending() and TAKES the answer — a true here consumes the one-shot rememberFull() grant, and a dimension change clears diffWasCalled because the full path is about to be taken. Call it exactly once per frame, immediately before choosing the full emission; for a non-mutating look use isFullPending().</td></tr>
 <tr><td><code>shouldEmitFull(int $width, int $height): bool</code></td><td></td></tr>

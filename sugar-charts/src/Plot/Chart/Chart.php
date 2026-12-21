@@ -208,8 +208,7 @@ final class Chart implements \SugarCraft\Charts\Plot\Foundation\SizedItem
         $currentFrame = $this->bufferFromOutput($output, $diffWidth, $diffHeight);
         $ops = $currentFrame->diff($context->previousFrame);
 
-        $encoder = new DiffEncoder();
-        return [$encoder->encode($ops), new ChartRenderContext(
+        return [DiffEncoder::encodeAll($ops), new ChartRenderContext(
             previousFrame: $currentFrame,
             prevWidth: $diffWidth,
             prevHeight: $diffHeight
