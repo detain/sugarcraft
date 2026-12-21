@@ -532,6 +532,7 @@ vendor/bin/phpunit</code></pre>
 <tr><td><code>withColorProfile(ColorProfile $p): self</code></td><td>Override the color profile (downsamples colours when rendering).</td></tr>
 <tr><td><code>withHasDarkBackground(bool $isDark): self</code></td><td>Override the dark-background flag. Bubble Tea programs set this from a <code>BackgroundColorMsg::isDark()</code> reply on startup; for non-interactive output, leave at the default.</td></tr>
 <tr><td><code>newStyle(): Style</code></td><td>Create a fresh Style pre-configured with this renderer&#039;s color profile. Equivalent to <code>Style::new()-&gt;colorProfile($p)</code>.</td></tr>
+<tr><td><code>styleFor(string $key, callable $build): Style</code></td><td>Memoised style build: run $build once per key on this renderer and hand out the identical immutable Style on every later call — the mechanical seam behind the README&#039;s &quot;build once, render many&quot; rule (finding 006). The memo is bounded by self::STYLE_MEMO_CAP with oldest-entry eviction.</td></tr>
 <tr><td><code>lightDark(): \Closure</code></td><td>Bind this renderer&#039;s <code>hasDarkBackground</code> to a LightDark picker. Equivalent to <code>LightDark::picker($r-&gt;hasDarkBackground)</code>.</td></tr>
 <tr><td><code>resolveAdaptive(AdaptiveColor $color): \SugarCraft\Core\Util\Color</code></td><td>Resolve an AdaptiveColor with this renderer&#039;s dark-bg flag. Mirrors lipgloss <code>Renderer.HasDarkBackground</code> + adaptive pick.</td></tr>
 </tbody>

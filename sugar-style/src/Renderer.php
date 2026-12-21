@@ -102,6 +102,32 @@ final class Renderer
     /** @var string|null full fingerprint computed when the fast slot was last filled */
     private static ?string $fastFingerprint = null;
 
+    /**
+     * Cap on {@see self::$styleMemo} entries (finding 006, st-S10): the key
+     * is caller-chosen, so a long-lived renderer must not grow the memo
+     * forever. On overflow the OLDEST entry is dropped rather than the whole
+     * memo cleared (the {@see self::ENVIRONMENT_MEMO_CAP} shape): style keys
+     * are a working set, and a hot render loop has just started using the
+     * newest keys — evicting the coldest entry keeps that set warm. Either
+     * way eviction only ever costs a re-build.
+     */
+    private const STYLE_MEMO_CAP = 32;
+
+    /**
+     * Per-renderer keyed style memo behind {@see styleFor()} ("build once,
+     * render many", finding 006). Instance state, not a static: a derived
+     * renderer ({@see withColorProfile()}/{@see withHasDarkBackground()})
+     * starts with an empty memo, so a Style built under one profile can
+     * never be served to another — the cross-profile staleness the rejected
+     * `Style::cache()` static alternative risked (Phase-5 row
+     * D:sugar-style:sugar-style-STEP-10, resolved Renderer-carried). Same
+     * internal-cache-on-an-immutable-value-object shape as {@see Style}'s
+     * own render memo.
+     *
+     * @var array<string, Style>
+     */
+    private array $styleMemo = [];
+
     private function __construct(
         public readonly ColorProfile $colorProfile,
         public readonly bool $hasDarkBackground,
@@ -230,6 +256,33 @@ final class Renderer
     public function newStyle(): Style
     {
         return Style::new()->colorProfile($this->colorProfile);
+    }
+
+    /**
+     * Memoised style build: run {@see $build} once per key on this renderer
+     * and hand out the identical immutable {@see Style} on every later call
+     * — the mechanical seam behind the README's "build once, render many"
+     * rule (finding 006). The memo is bounded by
+     * {@see self::STYLE_MEMO_CAP} with oldest-entry eviction.
+     *
+     * Keys are per-renderer: {@see fromEnvironment()} hands out
+     * process-shared instances, so callers reaching for a private key space
+     * derive their own renderer ({@see new()} or a {@see withColorProfile()}
+     * copy) instead of minting one shared key from two components.
+     *
+     * @param callable(): Style $build
+     */
+    public function styleFor(string $key, callable $build): Style
+    {
+        if (isset($this->styleMemo[$key])) {
+            return $this->styleMemo[$key];
+        }
+
+        if (count($this->styleMemo) >= self::STYLE_MEMO_CAP) {
+            unset($this->styleMemo[array_key_first($this->styleMemo)]);
+        }
+
+        return $this->styleMemo[$key] = $build();
     }
 
     /**
