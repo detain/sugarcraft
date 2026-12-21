@@ -2142,6 +2142,124 @@ final class EscapeDecoderTest extends TestCase
         $this->assertSame('A', $events[0]->key);
     }
 
+    // ─── Paste counters: the direct-end clip (sugar-input-033) ──────────────
+
+    public function testDirectEndPasteCountsTheClip(): void
+    {
+        // The terminator rode in on the same pass as the bytes that crossed the
+        // cap, so the paste closed on handlePastePass()'s direct-end branch and
+        // never reached the cap-hit announce. The clip PasteEvent applies was
+        // invisible there: discardedPasteBytes() read 0 for a paste that lost
+        // 499,990 bytes.
+        $decoder = new EscapeDecoder();
+        $this->assertSame([], $decoder->decode("\x1b[200~" . str_repeat('x', PasteEvent::MAX_SIZE - 10)));
+
+        $events = $decoder->decode(str_repeat('y', 500000) . "\x1b[201~");
+        $this->assertCount(1, $events);
+        $this->assertInstanceOf(PasteEvent::class, $events[0]);
+        $this->assertTrue($events[0]->truncated);
+        $this->assertSame(PasteEvent::MAX_SIZE, strlen($events[0]->content));
+        $this->assertSame(500000 - 10, $decoder->discardedPasteBytes(), 'the direct-end clip is counted');
+    }
+
+    public function testSingleReadPasteCountsTheClip(): void
+    {
+        // The other direct-end site: start and terminator in one read, so
+        // finishPastePass() closes the episode without ever arming the overflow
+        // discard state. Same ledger, same law.
+        $decoder = new EscapeDecoder();
+        $events = $decoder->decode("\x1b[200~" . str_repeat('z', PasteEvent::MAX_SIZE + 1234) . "\x1b[201~");
+        $this->assertCount(1, $events);
+        $this->assertInstanceOf(PasteEvent::class, $events[0]);
+        $this->assertTrue($events[0]->truncated);
+        $this->assertSame(1234, $decoder->discardedPasteBytes());
+    }
+
+    public function testDiscardedPasteBytesIsInvariantAcrossReadChunking(): void
+    {
+        // Split-cap-then-terminator pin: one body, one terminator, two ways for
+        // the reads to fall. The total must not move with the boundaries — it
+        // did (499,990 against 0) while only the overflow branch counted.
+        $body = str_repeat('x', PasteEvent::MAX_SIZE - 10) . str_repeat('y', 500000);
+        $head = substr($body, 0, PasteEvent::MAX_SIZE - 10);
+        $rest = substr($body, PasteEvent::MAX_SIZE - 10);
+
+        $samePass = new EscapeDecoder();
+        $samePass->decode("\x1b[200~");
+        $samePass->decode($head);
+        $events = $samePass->decode($rest . "\x1b[201~");
+        $this->assertCount(1, $events);
+        $this->assertTrue($events[0]->truncated);
+
+        $laterPass = new EscapeDecoder();
+        $laterPass->decode("\x1b[200~");
+        $laterPass->decode($head);
+        $events = $laterPass->decode($rest);
+        $this->assertCount(1, $events, 'the cap crossing announces once, at the cap');
+        $this->assertTrue($events[0]->truncated);
+        $this->assertSame([], $laterPass->decode("\x1b[201~"), 'the terminator closes quietly');
+
+        $this->assertSame(strlen($body) - PasteEvent::MAX_SIZE, $samePass->discardedPasteBytes());
+        $this->assertSame(
+            $laterPass->discardedPasteBytes(),
+            $samePass->discardedPasteBytes(),
+            'the discard ledger does not move with read boundaries',
+        );
+    }
+
+    public function testIntactPasteCountsNoDiscardedBytes(): void
+    {
+        // The clip law is max(0, …): a paste that fits leaves the ledger at zero
+        // instead of going negative.
+        $decoder = new EscapeDecoder();
+        $events = $decoder->decode("\x1b[200~short\x1b[201~");
+        $this->assertCount(1, $events);
+        $this->assertFalse($events[0]->truncated);
+        $this->assertSame(0, $decoder->discardedPasteBytes());
+        $this->assertSame(0, $decoder->droppedUnknownCount());
+    }
+
+    // ─── Paste counters: the boundary wipe (sugar-input-037) ────────────────
+
+    public function testPasteStartOrphanWipeIsACountedDrop(): void
+    {
+        // A paste-start marker is a resynchronisation boundary that throws away
+        // an incomplete escape fragment buffered before it. The stray 201~
+        // marker counts its own silent consumption; a fragment deleted on this
+        // boundary is the same kind of loss and is counted the same way — one
+        // drop per stranded fragment, not one per byte.
+        $decoder = new EscapeDecoder();
+        $decoder->decode("\x1b[");
+        $this->assertSame("\x1b[", $decoder->remainder());
+        $before = $decoder->droppedUnknownCount();
+
+        $events = $decoder->decode("\x1b[200~abc\x1b[201~");
+        $this->assertCount(1, $events);
+        $this->assertSame('', $decoder->remainder(), 'the orphan fragment is still wiped');
+        $this->assertSame($before + 1, $decoder->droppedUnknownCount(), 'and the wipe is one counted drop');
+
+        // A longer fragment is still ONE drop.
+        $longer = new EscapeDecoder();
+        $longer->decode("\x1b[3;5");
+        $this->assertSame("\x1b[3;5", $longer->remainder());
+        $beforeLonger = $longer->droppedUnknownCount();
+        $longer->decode("\x1b[200~abc\x1b[201~");
+        $this->assertSame($beforeLonger + 1, $longer->droppedUnknownCount());
+
+        // The boundary is not a drop source when there is nothing to wipe: a
+        // clean paste-start must never inflate the counter.
+        $clean = new EscapeDecoder();
+        $clean->decode("\x1b[200~abc\x1b[201~");
+        $this->assertSame(0, $clean->droppedUnknownCount(), 'no orphan, no count');
+
+        // Nor twice for one fragment: the wipe empties the buffer.
+        $repeat = new EscapeDecoder();
+        $repeat->decode("\x1b[");
+        $repeat->decode("\x1b[200~abc\x1b[201~");
+        $after = $repeat->droppedUnknownCount();
+        $repeat->decode("\x1b[200~def\x1b[201~");
+        $this->assertSame($after, $repeat->droppedUnknownCount(), 'a boundary with nothing to drop counts nothing');
+    }
     public function testSequenceDiscardStateSurvivesAndIsClearedByReset(): void
     {
         $decoder = new EscapeDecoder();

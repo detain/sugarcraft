@@ -176,7 +176,11 @@ final class EscapeDecoder
     /** True while bytes are swallowed until an overflowed sequence's final byte */
     private bool $discardUntilSequenceEnd = false;
 
-    /** Paste-body bytes swallowed past the cap while awaiting the real 201~ terminator */
+    /**
+     * Paste-body bytes dropped past the cap: the clip on a paste that ends in
+     * the same pass it crossed, plus every byte swallowed while an open episode
+     * awaits its real 201~ terminator.
+     */
     private int $discardedPasteBytes = 0;
 
     /** Whether we are mid OSC/DCS/APC/PM string (payload accumulates in $stringBuffer) */
@@ -197,7 +201,10 @@ final class EscapeDecoder
     /** Terminal replies drained into TerminalReplyEvent, zeroed by reset() */
     private int $drainedReplyCount = 0;
 
-    /** Complete-but-unrecognized sequences consumed silently, zeroed by reset() */
+    /**
+     * Sequences consumed with no event — unrecognized, filtered, or stranded by
+     * a resynchronization boundary — zeroed by reset().
+     */
     private int $droppedUnknownCount = 0;
 
     /** Protocol toggles gating mouse / Kitty / focus / paste parsing. */
@@ -286,7 +293,12 @@ final class EscapeDecoder
                 // incomplete escape fragment (e.g. a stale "ESC [" from before
                 // the paste) into $this->remainder, and that fragment must
                 // never stitch onto the first post-paste keystroke — the same
-                // drop-the-orphan law the stray paste-**end** handling follows.
+                // drop-the-orphan law the stray paste-**end** handling follows,
+                // and the same counter law: an orphan actually thrown away on
+                // this boundary is one counted drop, not a silent one.
+                if ($this->remainder !== '') {
+                    $this->droppedUnknownCount++;
+                }
                 $this->remainder = '';
 
                 $this->pasteBuffer = '';
@@ -1543,6 +1555,11 @@ final class EscapeDecoder
         }
 
         $pasteContent = $this->pasteBuffer . substr($stream, 0, $pasteEndPos);
+        // The clip PasteEvent::truncate() is about to apply is counted here too:
+        // a terminator riding in the same pass as the bytes that cross the cap
+        // must not make the overshoot invisible. Same law as absorbPasteBytes(),
+        // so discardedPasteBytes() no longer depends on where the reads fell.
+        $this->discardedPasteBytes += max(0, strlen($pasteContent) - PasteEvent::MAX_SIZE);
         $this->pasteBuffer = '';
         $this->inPaste = false;
 
@@ -1577,6 +1594,10 @@ final class EscapeDecoder
         }
 
         $pasteContent = $this->pasteBuffer . substr($afterStart, 0, $pasteEndPos);
+        // Counted clip — see the direct-end branch of handlePastePass(): a paste
+        // whose terminator arrives in the very pass that opened it is truncated
+        // by the same law and must land in the same ledger.
+        $this->discardedPasteBytes += max(0, strlen($pasteContent) - PasteEvent::MAX_SIZE);
         $this->pasteBuffer = '';
         $this->inPaste = false;
 
@@ -2310,9 +2331,11 @@ final class EscapeDecoder
     }
 
     /**
-     * Count of complete-but-unrecognized sequences consumed with no event
-     * (unknown CSI finals, malformed runs, unknown Kitty key codes) since the
-     * last reset(); reset() clears it along with the state.
+     * Count of sequences consumed with no event since the last reset():
+     * complete-but-unrecognized frames (unknown CSI finals, malformed runs,
+     * unknown Kitty key codes), recognized-but-filtered frames, and an
+     * incomplete escape fragment stranded by the resynchronization a
+     * paste-start marker forces. reset() clears it along with the state.
      */
     public function droppedUnknownCount(): int
     {
@@ -2320,9 +2343,12 @@ final class EscapeDecoder
     }
 
     /**
-     * Bytes of paste body swallowed past the 1 MiB cap while waiting for the
-     * paste's real 201~ terminator (the truncated PasteEvent announce fires
-     * once, at the cap). A forged paste that never sends the terminator keeps
+     * Bytes of paste body dropped past the 1 MiB cap: the clip applied to a
+     * truncated PasteEvent announce (which fires once, at the cap or at the
+     * terminator, whichever the paste closes on first) plus every byte
+     * swallowed while the open episode waits for its real 201~ terminator.
+     * Both legs follow one law, so the total is independent of where the read
+     * boundaries fell. A forged paste that never sends the terminator keeps
      * discarding — this counter grows monotonically and is the visible proof
      * the tail became nothing rather than keys. reset() clears it along with
      * the state.

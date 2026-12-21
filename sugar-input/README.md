@@ -227,8 +227,9 @@ locale resolution follows sugar-core's `I18n\Lang` — English-only today: the
 key resolves through sugar-core's fallback and lands on `en`). The remaining body is
 **then discarded** — counted by `discardedPasteBytes()` — until the real
 `CSI 201 ~` terminator arrives. The overshoot past the cap in the read that crosses
-it is counted too, except when that same read carries the terminator: such a paste
-is truncated with no overshoot count. Overflow bytes are never re-decoded as
+it is counted too, and so is the clip on a paste whose terminator arrives in the
+very read that crossed the cap: every byte a truncated `PasteEvent` lost is in the
+ledger, whichever pass closed the paste. Overflow bytes are never re-decoded as
 keystrokes: an injected 1 MiB+ paste can end up commanding your input loop,
 so the cap's force-close must consume, not reinterpret. If the terminator
 never comes (an aborted or forged paste), the open episode simply stays
@@ -413,7 +414,7 @@ Three counters on `EscapeDecoder` tell the silent paths apart:
 ```php
 $decoder->drainedReplyCount();    // replies recognized and surfaced as TerminalReplyEvent
 $decoder->droppedUnknownCount();  // sequences consumed or refused with no event (including overflowed CSI)
-$decoder->discardedPasteBytes();  // paste body bytes dropped past the 1 MiB cap (same-read overshoot excepted)
+$decoder->discardedPasteBytes();  // paste body bytes dropped past the 1 MiB cap
 ```
 
 A rising `drainedReplyCount()` is normal terminal chatter; a rising
@@ -424,7 +425,9 @@ finals, malformed or non-numeric mouse reports, and Kitty `u`-frames carrying an
 unnamed codepoint (a control-range number such as `11u`, or a lone surrogate).
 It **also** covers recognized-but-filtered frames — a Kitty event frame when the
 progressive protocol is disabled, a disabled family's mouse report, or a stray
-`CSI 201~` paste-end marker with no paste open. What never lands in this counter
+`CSI 201~` paste-end marker with no paste open, and the incomplete escape fragment
+a `CSI 200~` paste-start marker deletes when it resynchronizes the parser — one
+counted drop per stranded fragment, not one per byte. What never lands in this counter
 is a complete `?`- or `>`-prefixed private report: those drain as
 `TerminalReplyEvent`s. So a non-zero count does not necessarily mean this
 terminal sends frames the decoder fails to model. An incomplete sequence whose
@@ -441,9 +444,10 @@ than the cap that arrives in a single read is parsed whole and is not refused fo
 its length: a recognized one drains or decodes as usual, while an unrecognized final
 is still counted once in `droppedUnknownCount()`.
 `discardedPasteBytes()` is the paste-only counter and never moves for a
-sequence. It leaves out the overshoot of a paste that crosses the cap and ends in
-the same read, so its total can differ with read chunking. `reset()` zeroes all
-counters along with the buffers.
+sequence. It counts every byte a truncated paste lost — the overshoot past
+the cap wherever the read that carries it falls — so one paste body totals
+the same however the driver chunked it. `reset()` zeroes all counters along
+with the buffers.
 
 ### Deferred trailing escape (opt-in)
 
@@ -510,13 +514,12 @@ field as hostile bytes:
   authenticity boundary between "typed" and "pasted".
 - **Caps never reinterpret.** A sequence that overflows its cap is refused
   with one counted drop (`droppedUnknownCount()`); paste bytes past the cap
-  are discarded and counted by `discardedPasteBytes()` — the paste-only
-  counter, with the same-read overshoot excepted (see Observability). Neither
-  is ever pushed back into the stream for a second parse: an oversized CSI
-  cannot surface as synthesized keys, and an oversized paste body cannot
-  masquerade as keystrokes after its announce. The exception is an
-  unterminated OSC/DCS past its abandon budget: a single read that carries
-  more than the budget can still decode part of its tail as keys.
+  are discarded and counted by `discardedPasteBytes()` — the paste-only counter
+  (see Observability). Neither is ever pushed back into the stream for a second
+  parse: an oversized CSI cannot surface as synthesized keys, and an oversized
+  paste body cannot masquerade as keystrokes after its announce. The exception
+  is an unterminated OSC/DCS past its abandon budget: a single read that
+  carries more than the budget can still decode part of its tail as keys.
 - The fleet's private-use-area arena (zone sentinels U+E000/U+E001 and the
   image-marker block from U+E002) passes through decoding byte-identical — a
   hostile paste can forge marker bytes. Frame-marked composites should sweep
