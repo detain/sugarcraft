@@ -303,4 +303,24 @@ final class SparklineTest extends TestCase
         $this->assertNotSame('', $rendered);
         $this->assertMatchesRegularExpression('/[▁▂▃▄▅▆▇█]/', $rendered);
     }
+
+    /**
+     * SC-DD02: `setSize()` and `withHeight()` both wrote a private
+     * `$sizerHeight` twin that nothing ever read, so a sizer's height
+     * allocation vanished and `innerSize()` went on reporting the
+     * construction-time height. Both setters now land on the one store
+     * `innerSize()` answers from.
+     */
+    public function testHeightAllocationLandsOnTheStoreInnerSizeAnswersFrom(): void
+    {
+        $sparkline = Sparkline::new(10)->push(10.0)->push(20.0);
+
+        $this->assertSame([12, 4], $sparkline->setSize(12, 4)->innerSize());
+        $this->assertSame([10, 5], $sparkline->withHeight(5)->innerSize());
+        $this->assertSame(
+            [12, 1],
+            $sparkline->setSize(12, 0)->innerSize(),
+            'a zero height clamps to one row rather than erasing the series',
+        );
+    }
 }

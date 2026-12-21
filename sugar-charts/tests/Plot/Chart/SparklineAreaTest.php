@@ -51,4 +51,21 @@ final class SparklineAreaTest extends TestCase
             'a wider constraint upsamples the series through the constraint leg'
         );
     }
+
+    /**
+     * SC-DD02: the height half of `setSize()` wrote a write-only twin; the
+     * allocation now reaches the readonly `height` the renderer and
+     * `innerSize()` read.
+     */
+    public function testSizerHeightAllocationReachesTheLiveHeightStore(): void
+    {
+        $area = SparklineArea::new([1.0, 2.0, 3.0]);
+
+        $this->assertSame([9, 5], $area->setSize(9, 5)->innerSize());
+        $this->assertSame(
+            [9, 3],
+            $area->setSize(9, 3)->innerSize(),
+            'the default height stays the default when the sizer asks for it',
+        );
+    }
 }

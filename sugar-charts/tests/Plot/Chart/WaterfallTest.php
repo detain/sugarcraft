@@ -146,4 +146,39 @@ $items = [
 
         return -1;
     }
+
+    /**
+     * SC-DD02: `maxItems` arrived through the constructor and was written but
+     * never read, so a long series painted past its window. The cap now
+     * windows the bars; the axis keeps spanning the full data set.
+     */
+    public function testMaxItemsWindowsThePaintedBars(): void
+    {
+        $items = [
+            WaterfallItem::positive('aaa', 100.0),
+            WaterfallItem::positive('bbb', 100.0),
+            WaterfallItem::negative('ccc', -100.0),
+            WaterfallItem::positive('ddd', 100.0),
+            WaterfallItem::positive('eee', 100.0),
+        ];
+
+        // The label column paints at most one label per row, so the pin rides
+        // the last item's label: uncapped, all five items are in the frame and
+        // 'eee' still gets a slot; capped at two, no item past 'bbb' exists.
+        $full = Waterfall::new()->withItems($items)->setSize(70, 15)->render();
+        $this->assertStringContainsString('eee', $full, 'the uncapped frame reaches the last item');
+
+        $capped = (new Waterfall(maxItems: 2))->withItems($items)->setSize(70, 15)->render();
+        $this->assertStringContainsString('aaa', $capped);
+        $this->assertStringContainsString('bbb', $capped);
+        foreach (['ccc', 'ddd', 'eee'] as $label) {
+            $this->assertStringNotContainsString($label, $capped, "maxItems=2 must not paint $label");
+        }
+
+        $lines = explode("\n", $capped);
+        $this->assertCount(15, $lines, 'the capped frame still fills the declared rows');
+        foreach ($lines as $i => $line) {
+            $this->assertSame(70, Width::string($line), "capped physical line $i");
+        }
+    }
 }

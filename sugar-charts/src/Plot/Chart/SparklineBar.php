@@ -32,7 +32,6 @@ final class SparklineBar implements \SugarCraft\Charts\Plot\Foundation\SizedItem
     use SparklineScaling;
 
     private ?int $width = null;
-    private ?int $sizerHeight = null;
 
     /** @var list<float> */
     private array $data;
@@ -81,9 +80,10 @@ final class SparklineBar implements \SugarCraft\Charts\Plot\Foundation\SizedItem
      */
     public function setSize(int $width, int $height): \SugarCraft\Charts\Plot\Foundation\Sizer
     {
-        $clone = clone $this;
+        // See SparklineArea::setSize() — one live height store, rebuilt through
+        // the wither because `height` is readonly.
+        $clone = $this->withHeight($height);
         $clone->width = $width;
-        $clone->sizerHeight = $height;
         return $clone;
     }
 

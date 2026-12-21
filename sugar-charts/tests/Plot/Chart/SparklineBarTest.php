@@ -50,4 +50,18 @@ final class SparklineBarTest extends TestCase
             'a wider constraint upsamples the series'
         );
     }
+
+    /**
+     * SC-DD02: `setSize()` used to drop its height argument into a
+     * write-only `$sizerHeight`; the bar series now reports the allocated
+     * height through `innerSize()`.
+     */
+    public function testSizerHeightAllocationReachesTheLiveHeightStore(): void
+    {
+        $bar = SparklineBar::new([1.0, 2.0, 3.0]);
+
+        // width 3 with the default one-cell gap separator between bars.
+        $this->assertSame([5, 6], $bar->setSize(3, 6)->innerSize());
+        $this->assertSame([5, 8], $bar->setSize(3, 8)->innerSize());
+    }
 }

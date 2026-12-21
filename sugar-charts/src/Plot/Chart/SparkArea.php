@@ -31,7 +31,6 @@ use SugarCraft\Charts\Plot\Foundation\ColorMode;
 final class SparkArea implements \SugarCraft\Charts\Plot\Foundation\SizedItem
 {
     private ?int $width = null;
-    private ?int $height = null;
 
     public function __construct(
         private readonly array $values,
@@ -62,9 +61,10 @@ final class SparkArea implements \SugarCraft\Charts\Plot\Foundation\SizedItem
      */
     public function setSize(int $width, int $height): \SugarCraft\Charts\Plot\Foundation\Sizer
     {
-        $clone = clone $this;
+        // See SparklineArea::setSize() — the allocation lands on `chartHeight`,
+        // the store render() reads, not on a write-only twin.
+        $clone = $this->withHeight($height);
         $clone->width = $width;
-        $clone->height = $height;
         return $clone;
     }
 

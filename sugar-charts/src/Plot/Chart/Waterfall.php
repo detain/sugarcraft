@@ -239,7 +239,8 @@ final class Waterfall implements \SugarCraft\Charts\Plot\Foundation\SizedItem
         // One vertical slot per item: [lo, hi] value extent, fill glyph and
         // truncated label, plus the running total that ends the item (the
         // connector anchor between it and the next bar).
-        $barCount = count($this->items);
+        $bars_visible = $this->visibleItems();
+        $barCount = count($bars_visible);
         $slotWidth = max(1, intdiv($barAreaWidth, max(1, $barCount)));
         $barWidth = max(1, $slotWidth - 1);
         $span = max(0.01, $maxValue - $minValue);
@@ -249,7 +250,7 @@ final class Waterfall implements \SugarCraft\Charts\Plot\Foundation\SizedItem
         /** @var list<int> $connectorRows boundary index => data row, -1 when no connector */
         $connectorRows = [];
         $runningTotal = 0.0;
-        foreach ($this->items as $index => $item) {
+        foreach ($bars_visible as $index => $item) {
             $isAbsolute = $item->type === WaterfallBarType::Total || $item->type === WaterfallBarType::Subtotal;
             $start = $isAbsolute ? 0.0 : $runningTotal;
             $runningTotal = $isAbsolute ? $item->value : $runningTotal + $item->value;
@@ -324,9 +325,30 @@ final class Waterfall implements \SugarCraft\Charts\Plot\Foundation\SizedItem
     public function innerSize(): array
     {
         $width = $this->width ?? 70;
-        $height = $this->height ?? max(10, count($this->items) + 5);
+        $height = $this->height ?? max(10, count($this->visibleItems()) + 5);
 
         return [$width, $height];
+    }
+
+    /**
+     * The items the frame paints: the data list cut to `maxItems` when a cap
+     * was configured.
+     *
+     * SC-DD02: `maxItems` arrived through the constructor and the mirror
+     * builder and was written but never read, so a long series spilled past
+     * the bar area instead of being windowed. The axis range still spans the
+     * full data set — a window that rescaled its own axis would make the
+     * capped chart lie about the values it does show.
+     *
+     * @return list<WaterfallItem>
+     */
+    private function visibleItems(): array
+    {
+        if ($this->maxItems === null) {
+            return $this->items;
+        }
+
+        return array_slice($this->items, 0, max(0, $this->maxItems));
     }
 
     // ─── Withers ──────────────────────────────────────────────────

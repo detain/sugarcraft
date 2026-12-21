@@ -34,7 +34,6 @@ use SugarCraft\Charts\Plot\RingBuffer;
 final class Sparkline implements \SugarCraft\Charts\Plot\Foundation\SizedItem
 {
     private ?int $width = null;
-    private ?int $sizerHeight = null;
 
     /**
      * Unicode block characters for 8-step vertical scaling.
@@ -110,7 +109,7 @@ final class Sparkline implements \SugarCraft\Charts\Plot\Foundation\SizedItem
     {
         $clone = clone $this;
         $clone->width = $width;
-        $clone->sizerHeight = $height;
+        $clone->height = max(1, $height);
         return $clone;
     }
 
@@ -253,7 +252,7 @@ final class Sparkline implements \SugarCraft\Charts\Plot\Foundation\SizedItem
     public function withHeight(int $height): self
     {
         $clone = clone $this;
-        $clone->sizerHeight = max(1, $height);
+        $clone->height = max(1, $height);
         return $clone;
     }
 

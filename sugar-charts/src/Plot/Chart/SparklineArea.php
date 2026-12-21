@@ -31,7 +31,6 @@ final class SparklineArea implements \SugarCraft\Charts\Plot\Foundation\SizedIte
     use SparklineScaling;
 
     private ?int $width = null;
-    private ?int $sizerHeight = null;
 
     /** @var list<float> */
     private array $data;
@@ -98,9 +97,12 @@ final class SparklineArea implements \SugarCraft\Charts\Plot\Foundation\SizedIte
      */
     public function setSize(int $width, int $height): \SugarCraft\Charts\Plot\Foundation\Sizer
     {
-        $clone = clone $this;
+        // The height allocation rides the one live store: `height` is a
+        // readonly promoted property, so the wither's rebuild is the only
+        // honest route to it. A separate `$sizerHeight` twin was written here
+        // and read by nothing (SC-DD02).
+        $clone = $this->withHeight($height);
         $clone->width = $width;
-        $clone->sizerHeight = $height;
         return $clone;
     }
 
