@@ -1220,6 +1220,14 @@ final class Veil
      * frame ships; {@see place()} — the stack's internal door, where a
      * contentless dim layer is the documented idiom, not a mistake — stays
      * silent.
+ *
+     * THE RETENTION CONTRACT (sugar-overlay-005): composite() only emits a
+     * diff because THIS veil remembers the last frame — the RenderSession and
+     * the SegmentMemo ride the instance. A new instance re-tokenizes the world:
+     * it has no remembered frame, so its first paint is always full
+     * and its backdrop is re-segmented from scratch. Hold one veil (or one
+     * OverlayDriver) across paints; minting a fresh Veil per frame is correct
+     * but pays the whole undimmed frame every tick.
      *
      * @param string    $foreground  The overlay content (e.g. a modal). TRUST BOUNDARY: passed through verbatim — forged zone sentinels / OSC 8 links inside it become REAL zones and links (see withContent()).
      * @param string    $background   The base content. TRUST BOUNDARY: equally attacker-reachable — forged sentinels or links in the BACKDROP mint real zones and links too (the same zero-assumption walk paints it); sweep untrusted backdrop text before compositing.

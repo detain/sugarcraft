@@ -747,6 +747,47 @@ no zone markers), and anything derived from the model veil — a
 `withContent()` variant per tick — renders through the SAME delta chain,
 which is the point: one remembered frame, one screen.
 
+### Holding your veil
+
+The rule above — the session rides in the model — has a door that makes it
+the easy shape: `OverlayDriver`. It holds ONE `Veil` (and through it one
+`RenderSession` and one `SegmentMemo`) for its whole life, so the retention
+the diff machinery exists to give you actually survives from tick to tick.
+The contract is one sentence: **a new instance re-tokenizes the world.**
+Mint a `Veil::new()` per frame and every paint primes a full emit and
+re-segments the backdrop from scratch — correct, but you pay the whole
+undimmed frame every tick. Hold one driver and the second paint of unchanged
+content ships zero bytes and re-walks zero rows.
+
+```php
+<?php
+use SugarCraft\Overlay\{OverlayDriver, Veil};
+
+$bg = str_repeat("..............................\n", 3);
+
+// Hold ONE driver across ticks; it owns the veil, its RenderSession and its
+// SegmentMemo, so the second paint of the same content re-walks nothing.
+$driver = OverlayDriver::new(Veil::new()->withBackdrop(50));
+
+echo $driver->render('[dialog v1]', $bg) . "\n";  // first paint: the full frame
+echo $driver->render('[dialog v1]', $bg) . "\n";  // identical re-paint: an empty delta
+echo $driver->render('[dialog v2]', $bg) . "\n";  // changed content: a diff
+
+$driver->resize();  // a child process owned stdout — resync
+echo $driver->render('[dialog v2]', $bg) . "\n";  // next paint comes out full again
+```
+
+Configure the veil you want at `OverlayDriver::new()` (backdrop, border,
+placement) and vary the CONTENT per `render()` call — that is the axis a
+resident modal moves on each tick. To hit-test on the diffing path, scan
+`lastScannableFrame()` (the remembered full frame), never the delta
+`render()` returns. For an appearance change mid-flight, derive a clone off
+`veil()` (`->withBackdrop(...)`): every `with*()` clone shares the same
+session and memo, so the retention survives the swap. candy-code's three
+composite sites still news a veil per paint (safe-but-heavy); rewriting them
+to a resident driver is a consumer change tracked outside this library's
+group.
+
 ## Security — Untrusted Content
 
 The compositor is marker-sensitive: U+E000/U+E001 zone sentinels become
@@ -1000,6 +1041,22 @@ Owns no terminal: it answers *what to emit*, `sugar-cellbuffer` encodes it.
 | `lastFullFrame(): ?string` | the stored frame (`null` until first remember) |
 | `diff(string $output, int $width, int $height, callable $bufferFactory, ?callable $rowFactory = null): DiffResult` | typed emission: `Full`/`Delta` bytes are safe to paint; `ColdPrime` means no baseline — the call painted and remembered nothing (a no-change `Delta` ships zero bytes, MM03) |
 | `reset(): void` | forget everything (next emit is full) |
+
+### OverlayDriver
+
+The session-owning resident driver (sugar-overlay-005): hold one across paints
+so the `RenderSession` and `SegmentMemo` retention survives — a new instance
+re-tokenizes the world. The mutable companion to the immutable `Veil`: no
+`with*()` setters, configure the veil at `new()` and vary the content per
+`render()`.
+
+| Method | Description |
+|---|---|
+| `OverlayDriver::new(?Veil $veil = null): self` | resident driver over a configured veil (default `Veil::new()`) |
+| `render(string $foreground, string $background): string` | composite one frame through the held veil (first paint full, later paints the cell diff; unchanged content ships zero bytes) |
+| `lastScannableFrame(): ?string` | the remembered FULL frame to feed `Veil::scan()` — a delta carries no zone markers |
+| `resize(): void` | forget the remembered frame so the next `render()` resynchronises full (the WindowSizeMsg / child-owned-stdout handler) |
+| `veil(): Veil` | the veil this driver owns — `scan()`/`hit()` it after `render()` |
 
 ### DiffResult
 

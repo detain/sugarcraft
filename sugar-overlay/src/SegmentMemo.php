@@ -16,6 +16,13 @@ namespace SugarCraft\Overlay;
  * it through mutate() and rebuild() (including withoutSession(), so the
  * per-layer clones a stack pass makes still hit it).
  *
+ * THE RETENTION CONTRACT (sugar-overlay-005): the memo only pays when it is
+ * held. A new instance carries a cold memo, so a new instance re-tokenizes the world
+ * — every backdrop and foreground gets re-segmented from scratch.
+ * Keep one veil (or one OverlayDriver) across paints and unchanged text is
+ * segmented once; mint a fresh instance per frame and the whole walk runs
+ * again every tick.
+ *
  * @internal
  */
 final class SegmentMemo

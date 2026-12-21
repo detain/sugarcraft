@@ -401,6 +401,18 @@ echo $stack-&gt;compositeAll($baseView);</code></pre>
 <tr><td><code>count(): int</code></td><td></td></tr>
 </tbody>
 </table>
+<h4 id="api-sugarcraft-overlay-overlaydriver"><code>OverlayDriver</code> <small>final class</small></h4>
+<p>Session-owning resident overlay driver — the place render state LIVES.</p>
+<table class="api-table">
+<thead><tr><th>Method</th><th>Summary</th></tr></thead>
+<tbody>
+<tr><td><code>static new(?Veil $veil = null): self</code></td><td>A resident driver over $veil, or a default Veil::new() when none is given. Pass the veil already configured (backdrop, border, placement) — the driver keeps that one instance and its render state for its whole life.</td></tr>
+<tr><td><code>render(string $foreground, string $background): string</code></td><td>Composite $foreground over $background through the held veil, at the veil&#039;s own Veil::placement().</td></tr>
+<tr><td><code>lastScannableFrame(): ?string</code></td><td>The FULL frame behind the most recent self::render(), or null if nothing has painted yet.</td></tr>
+<tr><td><code>resize(): void</code></td><td>Forget the remembered frame so the next self::render() comes out full — the WindowSizeMsg / &quot;the screen changed underneath&quot; handler.</td></tr>
+<tr><td><code>veil(): Veil</code></td><td>The veil this driver owns — scan()/hit() it after self::render().</td></tr>
+</tbody>
+</table>
 <h4 id="api-sugarcraft-overlay-placement"><code>Placement</code> <small>final class</small></h4>
 <p>Where an overlay lands on its canvas: a vertical and a horizontal anchor plus a cell offset.</p>
 <table class="api-table">
