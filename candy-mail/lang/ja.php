@@ -101,7 +101,7 @@ return [
     'cli.mailgun_domain_required' => 'Mailgun トランスポートには送信ドメインが必要です: CANDY_MAIL_MAILGUN_DOMAIN を設定してください',
     'cli.render_mailgun_divergence' => '注意: --render は SMTP の MIME エンベロープをプレビューします。設定されたトランスポートは Mailgun で、代わりにマルチパートフォームを送信します。以下のバイト列は実際に送信されるものではありません。',
     'cli.mailgun_ignored_inputs' => '注意: Mailgun トランスポートが選択されたため、SMTP 向けの入力 {inputs} は無視されます (Mailgun は接続 10 秒 / 転送 30 秒の固定の予算を使います)。',
-    'tui.title' => 'candy-mail - 作成',
+    'tui.title' => 'CandyMail - 作成',
     'tui.field.from' => '差出人',
     'tui.field.to' => '宛先',
     'tui.field.cc' => 'Cc',

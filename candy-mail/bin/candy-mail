@@ -1057,7 +1057,7 @@ Usage:
 
   Arguments after a bare -- are positional recipients, used only when no
   --to flag appears; mixing --to with positionals drops the positionals.
-  Address values may carry a display name - `Name <a@b>` - and the address
+  Address values may carry a display name — `Name <a@b>` — and the address
   inside the angle brackets must pass the envelope grammar: mis-shaped
   forms are refused, not repaired.
 
@@ -1111,7 +1111,7 @@ Environment variables:
   CANDY_MAIL_SMTP_TIMEOUT          Wire timeout seconds (same bounds as --timeout)
   CANDY_MAIL_FROM                  Default sender address
   CANDY_MAIL_SIGNATURE             Appended to the plain-text body (dropped
-                                   for HTML-only mail - put it in --html)
+                                   for HTML-only mail — put it in --html)
 
 Examples:
   {$bin} --from me@example.com --to you@example.com --subject "Hello"

@@ -101,7 +101,7 @@ return [
     'cli.mailgun_domain_required' => 'نقل Mailgun يحتاج إلى نطاق إرسال: اضبط CANDY_MAIL_MAILGUN_DOMAIN',
     'cli.render_mailgun_divergence' => 'ملاحظة: يعرض --render مغلف MIME الخاص بـ SMTP؛ أما النقل المضبوط لديك فهو Mailgun الذي يرسل نموذجًا متعدد الأجزاء بدلًا من ذلك. البايتات أدناه ليست ما يُرسل فعليًا.',
     'cli.mailgun_ignored_inputs' => 'ملاحظة: اختير نقل Mailgun، لذا تُتجاهل مدخلات SMTP {inputs} (يستخدم Mailgun ميزانيته الثابتة الخاصة: 10 ثوانٍ للاتصال / 30 ثانية للنقل).',
-    'tui.title' => 'candy-mail - إنشاء رسالة',
+    'tui.title' => 'CandyMail - إنشاء رسالة',
     'tui.field.from' => 'من',
     'tui.field.to' => 'إلى',
     'tui.field.cc' => 'نسخة',

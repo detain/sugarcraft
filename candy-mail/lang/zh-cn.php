@@ -101,7 +101,7 @@ return [
     'cli.mailgun_domain_required' => 'Mailgun 传输需要发送域名：请设置 CANDY_MAIL_MAILGUN_DOMAIN',
     'cli.render_mailgun_divergence' => '注意：--render 预览的是 SMTP MIME 信封；您配置的传输是 Mailgun，它改为提交 multipart 表单。下面的字节并非实际发送的内容。',
     'cli.mailgun_ignored_inputs' => '注意：已选择 Mailgun 传输，因此 SMTP 专用输入 {inputs} 将被忽略（Mailgun 使用自己固定的预算：连接 10 秒 / 传输 30 秒）。',
-    'tui.title' => 'candy-mail - 撰写',
+    'tui.title' => 'CandyMail - 撰写',
     'tui.field.from' => '发件人',
     'tui.field.to' => '收件人',
     'tui.field.cc' => '抄送',

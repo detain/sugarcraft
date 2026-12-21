@@ -101,7 +101,7 @@ return [
     'cli.mailgun_domain_required' => 'Mailgun taşıyıcısı bir gönderim alan adı gerektirir: CANDY_MAIL_MAILGUN_DOMAIN ayarlayın',
     'cli.render_mailgun_divergence' => 'Not: --render SMTP MIME zarfını önizler; yapılandırılmış taşıyıcınız Mailgun olup bunun yerine çok parçalı bir form gönderir. Aşağıdaki baytlar gönderilenle aynı değildir.',
     'cli.mailgun_ignored_inputs' => 'Not: Mailgun taşıyıcısı seçildi, bu nedenle SMTP kapsamlı girdiler {inputs} yok sayılır (Mailgun kendi sabit 10 sn bağlantı / 30 sn aktarım bütçesini kullanır).',
-    'tui.title' => 'candy-mail - yaz',
+    'tui.title' => 'CandyMail - yaz',
     'tui.field.from' => 'Kimden',
     'tui.field.to' => 'Kime',
     'tui.field.cc' => 'Bilgi',

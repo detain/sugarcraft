@@ -108,7 +108,7 @@ return [
     'cli.mailgun_domain_required' => 'Der Mailgun-Transport benötigt eine Absenderdomain: setzen Sie CANDY_MAIL_MAILGUN_DOMAIN',
     'cli.render_mailgun_divergence' => 'Hinweis: --render zeigt den SMTP-MIME-Umschlag; Ihr konfigurierter Transport ist Mailgun, das stattdessen ein Multipart-Formular sendet. Die folgenden Bytes werden so nicht verschickt.',
     'cli.mailgun_ignored_inputs' => 'Hinweis: Der Mailgun-Transport wurde gewählt, daher werden die SMTP-Eingaben {inputs} ignoriert (Mailgun hat sein eigenes festes Budget von 10 s Verbindung / 30 s Übertragung).',
-    'tui.title' => 'candy-mail - Verfassen',
+    'tui.title' => 'CandyMail - Verfassen',
     'tui.field.from' => 'Von',
     'tui.field.to' => 'An',
     'tui.field.cc' => 'Cc',

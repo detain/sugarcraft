@@ -101,7 +101,7 @@ return [
     'cli.mailgun_domain_required' => 'Транспорту Mailgun нужен домен отправки: задайте CANDY_MAIL_MAILGUN_DOMAIN',
     'cli.render_mailgun_divergence' => 'Примечание: --render показывает MIME-конверт SMTP; настроенный транспорт - Mailgun, который вместо этого отправляет форму multipart. Байты ниже не совпадают с отправляемыми.',
     'cli.mailgun_ignored_inputs' => 'Примечание: выбран транспорт Mailgun, поэтому параметры, относящиеся к SMTP, {inputs} игнорируются (у Mailgun собственный фиксированный бюджет: 10 с на соединение / 30 с на передачу).',
-    'tui.title' => 'candy-mail - новое письмо',
+    'tui.title' => 'CandyMail - новое письмо',
     'tui.field.from' => 'От',
     'tui.field.to' => 'Кому',
     'tui.field.cc' => 'Копия',

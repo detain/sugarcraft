@@ -108,7 +108,7 @@ return [
     'cli.mailgun_domain_required' => 'El transporte de Mailgun necesita un dominio de envío: defina CANDY_MAIL_MAILGUN_DOMAIN',
     'cli.render_mailgun_divergence' => 'Nota: --render muestra el sobre MIME de SMTP; su transporte configurado es Mailgun, que envía un formulario multipart en su lugar. Los bytes de abajo no son los que se envían.',
     'cli.mailgun_ignored_inputs' => 'Nota: se eligió el transporte de Mailgun, por lo que las entradas propias de SMTP {inputs} se ignoran (Mailgun mantiene su propio presupuesto fijo de 10 s de conexión / 30 s de transferencia).',
-    'tui.title' => 'candy-mail - redactar',
+    'tui.title' => 'CandyMail - redactar',
     'tui.field.from' => 'De',
     'tui.field.to' => 'Para',
     'tui.field.cc' => 'Cc',

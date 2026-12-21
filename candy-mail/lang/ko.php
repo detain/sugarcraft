@@ -101,7 +101,7 @@ return [
     'cli.mailgun_domain_required' => 'Mailgun 전송에는 발신 도메인이 필요합니다: CANDY_MAIL_MAILGUN_DOMAIN을 설정하세요',
     'cli.render_mailgun_divergence' => '참고: --render는 SMTP MIME 봉투를 미리 보여 줍니다. 설정된 전송은 Mailgun이며 대신 멀티파트 폼을 보냅니다. 아래 바이트는 실제로 전송되는 내용과 다릅니다.',
     'cli.mailgun_ignored_inputs' => '참고: Mailgun 전송이 선택되어 SMTP 전용 입력 {inputs}은(는) 무시됩니다 (Mailgun은 자체 고정 예산인 연결 10초 / 전송 30초를 사용합니다).',
-    'tui.title' => 'candy-mail - 작성',
+    'tui.title' => 'CandyMail - 작성',
     'tui.field.from' => '보내는 사람',
     'tui.field.to' => '받는 사람',
     'tui.field.cc' => '참조',

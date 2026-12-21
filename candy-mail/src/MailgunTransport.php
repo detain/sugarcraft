@@ -20,7 +20,7 @@ use SugarCraft\Async\CancellationToken;
  * in __debugInfo().
  *
  * SugarCraft-only transport: charmbracelet/pop speaks SMTP only, so there is
- * no upstream surface this mirrors - the contract is the Mailgun API reference.
+ * no upstream surface this mirrors — the contract is the Mailgun API reference.
  *
  * @see https://documentation.mailgun.com/docs/mailgun/api-reference/send/mailgun/messages
  */
@@ -43,7 +43,7 @@ final class MailgunTransport implements Transport
      *                        CANDY_MAIL_MAILGUN_API_KEY in explicitly).
      * @param string $domain  The sending domain registered with Mailgun
      *                        (it names the URL path, so the grammar is strict).
-     * @param string $region  'us' (default) or 'eu' - the EU region lives on a
+     * @param string $region  'us' (default) or 'eu' — the EU region lives on a
      *                        different host and an account is bound to one.
      * @param string $baseUrl TEST-ONLY endpoint seam, same stance as
      *                        {@see ResendTransport}: empty keeps the regional
@@ -167,7 +167,7 @@ final class MailgunTransport implements Transport
     }
 
     /**
-     * @throws \RuntimeException always - the key must not ride a cache/session
+     * @throws \RuntimeException always — the key must not ride a cache/session
      */
     public function __serialize(): array
     {

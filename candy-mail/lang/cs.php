@@ -101,7 +101,7 @@ return [
     'cli.mailgun_domain_required' => 'Transport Mailgun vyžaduje odesílací doménu: nastavte CANDY_MAIL_MAILGUN_DOMAIN',
     'cli.render_mailgun_divergence' => 'Poznámka: --render ukazuje obálku MIME protokolu SMTP; nastavený transport je Mailgun, který místo toho odesílá formulář multipart. Bajty níže nejsou to, co se odešle.',
     'cli.mailgun_ignored_inputs' => 'Poznámka: byl zvolen transport Mailgun, proto jsou vstupy specifické pro SMTP {inputs} ignorovány (Mailgun má vlastní pevný rozpočet 10 s na připojení / 30 s na přenos).',
-    'tui.title' => 'candy-mail - psaní zprávy',
+    'tui.title' => 'CandyMail - psaní zprávy',
     'tui.field.from' => 'Od',
     'tui.field.to' => 'Komu',
     'tui.field.cc' => 'Kopie',
