@@ -7,6 +7,7 @@ namespace SugarCraft\Markdown\Tests;
 use SugarCraft\Core\Util\Color;
 use SugarCraft\Core\Util\Palettes;
 use SugarCraft\Markdown\Renderer;
+use SugarCraft\Markdown\StyleGuide;
 use SugarCraft\Markdown\Theme;
 use SugarCraft\Style\Style;
 use PHPUnit\Framework\TestCase;
@@ -470,7 +471,8 @@ final class ThemeTest extends TestCase
     }
 
     /**
-     * SM-S13: fromFile carries an optional byte ceiling. The stat probe
+     * SM-S13: fromFile carries a byte ceiling (a default since
+     * sugar-markdown-051). The stat probe
      * refuses before materialising; the post-read recount guards the
      * stat/read race. The refusal names the cap.
      */
@@ -503,6 +505,120 @@ final class ThemeTest extends TestCase
         } finally {
             @unlink($path);
         }
+    }
+
+    /**
+     * sugar-markdown-051: the ceiling is not opt-in. Omitting $maxBytes
+     * rides the shipped StyleGuide::MAX_CONFIG_BYTES door, so an
+     * over-cap path refuses by name before its bytes are materialised —
+     * the symmetry StyleGuide::fromFile has always had. A sparse file
+     * reports its size without writing the bytes, pinning the stat leg;
+     * the refusal is a RuntimeException, not the decoder's
+     * InvalidArgumentException, so reaching the decoder fails this test.
+     */
+    public function testFromFileDefaultCeilingRefusesAnOversizedPayload(): void
+    {
+        $path = tempnam(sys_get_temp_dir(), 'smdcap');
+        $this->assertIsString($path);
+        $handle = fopen($path, 'wb');
+        $this->assertIsResource($handle);
+        ftruncate($handle, StyleGuide::MAX_CONFIG_BYTES + 1);
+        fclose($handle);
+
+        $caught = null;
+        try {
+            Theme::fromFile($path);
+        } catch (\RuntimeException $e) {
+            $caught = $e;
+        } finally {
+            @unlink($path);
+        }
+
+        $this->assertNotNull($caught, 'an oversized theme file must be refused by the default ceiling');
+        $this->assertStringContainsString('byte ceiling', $caught->getMessage());
+        $this->assertStringContainsString((string) StyleGuide::MAX_CONFIG_BYTES, $caught->getMessage());
+    }
+
+    /**
+     * sugar-markdown-051's other leg: an explicit null stays the
+     * unbounded opt-out, so the omitted and null paths are observably
+     * different — a null-capped oversized read materialises and lands
+     * in the decoder instead of refusing on size.
+     */
+    public function testFromFileNullMaxBytesOptsOutOfTheCeiling(): void
+    {
+        $path = tempnam(sys_get_temp_dir(), 'smdnull');
+        $this->assertIsString($path);
+        $handle = fopen($path, 'wb');
+        $this->assertIsResource($handle);
+        ftruncate($handle, StyleGuide::MAX_CONFIG_BYTES + 1);
+        fclose($handle);
+
+        $caught = null;
+        try {
+            Theme::fromFile($path, null);
+        } catch (\Throwable $e) {
+            $caught = $e;
+        } finally {
+            @unlink($path);
+        }
+
+        $this->assertInstanceOf(
+            \InvalidArgumentException::class,
+            $caught,
+            'an explicit null ceiling must reach the decoder, not the size refusal',
+        );
+    }
+
+    /**
+     * sugar-markdown-014: the deprecated alias used to drop the ceiling
+     * argument — a caller who knew only the legacy name silently lost
+     * the guard. It now forwards, so a forwarded cap refuses through
+     * fromJson exactly as through fromFile.
+     */
+    public function testFromJsonHonoursTheForwardedCeiling(): void
+    {
+        $path = tempnam(sys_get_temp_dir(), 'smdfwd');
+        $this->assertIsString($path);
+        try {
+            file_put_contents($path, '{"bold":{"bold":true}}');
+            $this->assertInstanceOf(Theme::class, Theme::fromJson($path, 4096));
+            try {
+                Theme::fromJson($path, 4);
+                $this->fail('a forwarded over-cap ceiling must throw through the alias');
+            } catch (\RuntimeException $e) {
+                $this->assertStringContainsString('4', $e->getMessage());
+            }
+        } finally {
+            @unlink($path);
+        }
+    }
+
+    /**
+     * sugar-markdown-014's default leg: the alias rides the same
+     * shipped ceiling as fromFile, so an omitted $maxBytes refuses the
+     * oversized payload by name through the legacy door too.
+     */
+    public function testFromJsonDefaultCeilingRefusesAnOversizedPayload(): void
+    {
+        $path = tempnam(sys_get_temp_dir(), 'smdjcap');
+        $this->assertIsString($path);
+        $handle = fopen($path, 'wb');
+        $this->assertIsResource($handle);
+        ftruncate($handle, StyleGuide::MAX_CONFIG_BYTES + 1);
+        fclose($handle);
+
+        $caught = null;
+        try {
+            Theme::fromJson($path);
+        } catch (\RuntimeException $e) {
+            $caught = $e;
+        } finally {
+            @unlink($path);
+        }
+
+        $this->assertNotNull($caught, 'the alias must carry the default ceiling too');
+        $this->assertStringContainsString((string) StyleGuide::MAX_CONFIG_BYTES, $caught->getMessage());
     }
 
     public function testDocumentDecorationSaturatesAtTheSharedCap(): void

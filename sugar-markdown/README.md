@@ -89,7 +89,8 @@ with no theme lands on `ansi()`. One-line parity path:
 `new Renderer(Theme::dark())`.
 
 Custom JSON theme (`Theme::fromFile($path)` reads the same JSON from a
-file, optionally under a byte ceiling; `fromJsonString()` takes it inline):
+file under a byte ceiling — `StyleGuide::MAX_CONFIG_BYTES` (1 MB) by
+default, `null` to lift it; `fromJsonString()` takes it inline):
 
 ```php
 use SugarCraft\Markdown\{Renderer, Theme};
@@ -124,8 +125,10 @@ else stays addressable through `element()` / `chroma()`, nothing is
 silently lost.
 
 **Exceptions — lenient keys, strict values.** `Theme::fromFile($path,
-?int $maxBytes = null)` throws `RuntimeException` on an unreadable file
-or one exceeding the byte ceiling; `Theme::fromJsonString($json)`
+?int $maxBytes = StyleGuide::MAX_CONFIG_BYTES)` throws `RuntimeException`
+on an unreadable file or one exceeding the byte ceiling — the cap applies
+by default, exactly as in `StyleGuide::fromFile`, and only an explicit
+`null` lifts it; `Theme::fromJsonString($json)`
 throws `InvalidArgumentException` on malformed JSON or a non-object
 payload. Inside a well-formed object the reader is lenient about what
 it does not understand: unknown keys are ignored, slots the document
@@ -580,7 +583,12 @@ handed out stays valid after its entry is evicted.
 
 `Theme::catalog()` returns every named theme the package ships, keyed by slug:
 the stock roster (`Theme::names()`) and the bundled glamour-style files
-`solarized`, `monokai` and `github`. Each entry is loaded once. Use
+`solarized`, `monokai` and `github`. Each entry is loaded once, through
+the guarded door: `Theme::fromFile($path)` enforces the
+`StyleGuide::MAX_CONFIG_BYTES` ceiling by default (an explicit `null`
+lifts it), so a consumer loading its own theme file should call it —
+the deprecated `Theme::fromJson($path, $maxBytes)` alias forwards the
+same ceiling — instead of re-implementing a size-guarded read. Use
 `Theme::catalogByName($name)` for a loose lookup: case, hyphens, underscores
 and spaces are ignored, so `Tokyo-Night` and `tokyonight` name the same theme.
 It returns `null` for anything else. CLI aliases such as `no` are not part of

@@ -987,7 +987,7 @@ final class Theme
     }
 
     /**
-     * Load a theme from a JSON file, optionally bounded by $maxBytes.
+     * Load a theme from a JSON file under a byte ceiling.
      * The JSON shape is one object per element, each carrying a subset of
      * `foreground` / `background` (hex `#rrggbb` or `ansi:N` or
      * `ansi256:N`) and the standard boolean attribute flags (`bold`,
@@ -996,10 +996,14 @@ final class Theme
      * WCAG 2.2.2 reasons (README ## Accessibility).
      * Missing elements default to the plain Style.
      *
-     * $maxBytes is the hostile-workspace guard: a stat probe refuses an
-     * over-cap file before its bytes are materialised, and the read byte
-     * count is checked again after (a swap or race between the two must
-     * not smuggle a bigger payload). The refusal names the cap.
+     * $maxBytes is the hostile-workspace guard and defaults to the
+     * shipped {@see StyleGuide::MAX_CONFIG_BYTES} ceiling — the cap
+     * {@see StyleGuide::fromFile()} has always enforced — so it cannot
+     * be forgotten at the call site; an explicit `null` is the opt-out.
+     * A stat probe refuses an over-cap file before its bytes are
+     * materialised, and the read byte count is checked again after (a
+     * swap or race between the two must not smuggle a bigger payload).
+     * The refusal names the cap.
      *
      * The read failure contract mirrors {@see StyleGuide::fromFile()}: a
      * non-file path, or a read that warned, raises `RuntimeException`
@@ -1016,7 +1020,7 @@ final class Theme
      * @throws \RuntimeException when the file cannot be read or exceeds $maxBytes
      * @throws \InvalidArgumentException when its contents are not a JSON object
      */
-    public static function fromFile(string $path, ?int $maxBytes = null): self
+    public static function fromFile(string $path, ?int $maxBytes = StyleGuide::MAX_CONFIG_BYTES): self
     {
         if (!is_file($path)) {
             throw new \RuntimeException(Lang::t('theme.read_failed', ['path' => $path]));
@@ -1052,12 +1056,14 @@ final class Theme
     }
 
     /**
-     * @deprecated Prefer {@see fromFile()} — it names the file contract and
-     *     carries the optional byte ceiling. This alias forwards unchanged.
+     * @deprecated Prefer {@see fromFile()} — it names the file contract.
+     *     This alias forwards unchanged, byte ceiling included: the same
+     *     `$maxBytes` (default {@see StyleGuide::MAX_CONFIG_BYTES}) rides
+     *     through to the guarded door.
      */
-    public static function fromJson(string $path): self
+    public static function fromJson(string $path, ?int $maxBytes = StyleGuide::MAX_CONFIG_BYTES): self
     {
-        return self::fromFile($path);
+        return self::fromFile($path, $maxBytes);
     }
 
     /**
