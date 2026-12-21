@@ -34,6 +34,7 @@ return array (
   'history.temp_create_failed' => 'не удалось создать временный файл для перезаписи истории в {dir}',
   'history.temp_lock_failed' => 'не удалось заблокировать временный файл перезаписи истории: {path}',
   'history.temp_open_failed' => 'не удалось открыть временный файл перезаписи истории: {path}',
+    'history.tempdir_invalid' => 'каталог временных файлов истории отсутствует или недоступен для записи: {dir}',
   'multiselect.hint' => '[мультивыбор] выбрано: {count}',
   'multiselect.hint_max' => '[мультивыбор] выбрано: {count} (макс {max})',
   'multiselect.hint_min' => '[мультивыбор] выбрано: {count} (мин {min})',

@@ -34,6 +34,7 @@ return array (
   'history.temp_create_failed' => 'não foi possível criar o arquivo temporário para reescrever o histórico em {dir}',
   'history.temp_lock_failed' => 'não foi possível travar o arquivo temporário de reescrita do histórico: {path}',
   'history.temp_open_failed' => 'não foi possível abrir o arquivo temporário de reescrita do histórico: {path}',
+    'history.tempdir_invalid' => 'o diretório temporário do histórico não existe ou não permite gravação: {dir}',
   'multiselect.hint' => '[seleção múltipla] selecionados: {count}',
   'multiselect.hint_max' => '[seleção múltipla] selecionados: {count} (máx {max})',
   'multiselect.hint_min' => '[seleção múltipla] selecionados: {count} (mín {min})',

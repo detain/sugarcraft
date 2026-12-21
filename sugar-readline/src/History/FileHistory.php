@@ -115,6 +115,14 @@ final class FileHistory extends InMemoryHistory
      */
     private const FORMAT_HEADER = '#sugar-readline-history/v2';
 
+    /**
+     * Retained-entry cap a store starts with when the caller names none
+     * (finding 052): the shell-history norm, so the append-only file of
+     * secrets is bounded by default. 0 still means unlimited — but only as
+     * an explicit opt-in the caller pays for knowingly.
+     */
+    public const DEFAULT_MAX_HISTORY = 1000;
+
     private string $filePath;
     private string $tempDir;
     private bool $deferWrites;
@@ -125,7 +133,9 @@ final class FileHistory extends InMemoryHistory
     /**
      * Resident membership set mirroring $this->history exactly (finding 062):
      * $entry => true for every retained line. load(), push() and clear() all
-     * keep it in step through pushResident(), including maxHistory eviction —
+     * keep it in step through pushResident(), and the trimToCap() override
+     * keeps it in step through cap trims (finding 018), including maxHistory
+     * eviction —
      * the same law the loader's local set already followed, now resident so
      * the per-push membership test is O(1) instead of an in_array() scan.
      *
@@ -151,9 +161,17 @@ final class FileHistory extends InMemoryHistory
 
     /**
      * @param string $filePath    Path to the history file.  Created automatically if absent.
-     * @param int    $maxHistory  Maximum number of entries to retain. 0 = unlimited;
-     *                            negative throws (fail-fast, finding 032).
-     * @param string $tempDir     Directory for temporary files during atomic writes.
+     * @param int    $maxHistory  Maximum number of entries to retain. The default
+     *                            is the shell-history norm (1000, finding 052);
+     *                            0 = unlimited — the caller then opts into a file
+     *                            that grows forever; negative throws (fail-fast,
+     *                            finding 032).
+     * @param string $tempDir     Directory for temporary files during atomic
+     *                            writes. Must exist and be writable; a missing or
+     *                            unwritable directory throws (finding 019 —
+     *                            tempnam() would otherwise silently fall back to
+     *                            the system temp dir and degrade every atomic swap
+     *                            to the non-atomic cross-filesystem copy rung).
      * @param bool   $deferWrites When true, push() only queues the entry in memory;
      *                            disk I/O happens in one batched atomic write on
      *                            flush() (called automatically on destruct).
@@ -174,10 +192,15 @@ final class FileHistory extends InMemoryHistory
      * middle parameters are defaults of different types, so a swap
      * compiles and misbehaves silently; prefer named arguments. baseDir is
      * the TAIL parameter added by P2-10; positional callers are unaffected.
+     *
+     * @throws \InvalidArgumentException When the cap is negative, the path
+     *                                    escapes a given $baseDir, or the
+     *                                    resolved tempDir is not a usable
+     *                                    directory.
      */
     public function __construct(
         string $filePath,
-        int $maxHistory = 0,
+        int $maxHistory = self::DEFAULT_MAX_HISTORY,
         string $tempDir = '',
         bool $deferWrites = false,
         ?string $baseDir = null,
@@ -203,6 +226,18 @@ final class FileHistory extends InMemoryHistory
         if (!self::protectContent($this->filePath)) {
             throw new \RuntimeException('sugar-readline: ' . Lang::t('history.chmod_failed', ['path' => $this->filePath]));
         }
+        // Finding 019: PHP tempnam() silently falls back to the system temp
+        // directory when its argument is missing or unwritable — every swap
+        // would then stage cross-filesystem, the rename would EXDEV-fail, and
+        // the write path would degrade permanently to the non-atomic copy
+        // rung, with secret history bytes briefly landing outside the private
+        // dir. The README's same-filesystem advice is only law if an unusable
+        // tempDir is refused here, loudly. Runs after the create/chmod arms
+        // so a missing file parent keeps its established create_failed
+        // taxonomy.
+        if (!\is_dir($this->tempDir) || !\is_writable($this->tempDir)) {
+            throw new \InvalidArgumentException('sugar-readline: ' . Lang::t('history.tempdir_invalid', ['dir' => $this->tempDir]));
+        }
         $this->load();
     }
 
@@ -227,7 +262,7 @@ final class FileHistory extends InMemoryHistory
      */
     public static function tryOpen(
         string $filePath,
-        int $maxHistory = 0,
+        int $maxHistory = self::DEFAULT_MAX_HISTORY,
         string $tempDir = '',
         bool $deferWrites = false,
         ?string $baseDir = null,
@@ -507,7 +542,10 @@ final class FileHistory extends InMemoryHistory
      * 063): when the rewrite throws, the cap, the resident list and the
      * cursor all stay exactly as they were. Growing the cap never rewrites
      * the file — an oversized cap has nothing to bound, and the ordinary
-     * eviction rhythm picks up from there.
+     * eviction rhythm picks up from there. The trim that follows mirrors the
+     * resident dedup set (finding 018): a line the shrink evicted can be
+     * re-run and re-appended exactly like a line the ordinary eviction
+     * rhythm dropped.
      *
      * @throws \InvalidArgumentException When the cap is negative.
      */
@@ -572,6 +610,28 @@ final class FileHistory extends InMemoryHistory
         }
 
         return null;
+    }
+
+    /**
+     * Mirror the resident set through every cap trim (finding 018).
+     *
+     * The inherited trim slices $this->history and never touches $this->seen,
+     * which broke the set-mirror law (finding 062) exactly on the
+     * setMaxHistory SHRINK arm: re-running an evicted line was then silently
+     * skipped by push()'s inMemoryContains() guard, so the line could neither
+     * re-enter the live window nor reach disk. Dropping the over-cap tail
+     * from the mirror BEFORE the slice keeps the two equal at every step —
+     * O(evicted), not a full rebuild, so the ordinary push rhythm stays O(1)
+     * (the same law the loader's set already followed).
+     */
+    protected function trimToCap(): void
+    {
+        if ($this->maxHistory > 0 && \count($this->history) > $this->maxHistory) {
+            foreach (\array_slice($this->history, $this->maxHistory) as $dropped) {
+                unset($this->seen[$dropped]);
+            }
+        }
+        parent::trimToCap();
     }
 
     /**

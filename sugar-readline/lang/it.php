@@ -34,6 +34,7 @@ return array (
   'history.temp_create_failed' => 'impossibile creare il file temporaneo per la riscrittura della cronologia in {dir}',
   'history.temp_lock_failed' => 'impossibile bloccare il file temporaneo di riscrittura della cronologia: {path}',
   'history.temp_open_failed' => 'impossibile aprire il file temporaneo di riscrittura della cronologia: {path}',
+    'history.tempdir_invalid' => 'la directory temporanea della cronologia non esiste o non è scrivibile: {dir}',
   'multiselect.hint' => '[selezione multipla] selezionati: {count}',
   'multiselect.hint_max' => '[selezione multipla] selezionati: {count} (max {max})',
   'multiselect.hint_min' => '[selezione multipla] selezionati: {count} (min {min})',

@@ -34,6 +34,7 @@ return array (
   'history.temp_create_failed' => '无法在 {dir} 中创建用于重写历史的临时文件',
   'history.temp_lock_failed' => '无法锁定历史重写临时文件: {path}',
   'history.temp_open_failed' => '无法打开历史重写临时文件: {path}',
+    'history.tempdir_invalid' => '历史临时目录不存在或不可写: {dir}',
   'multiselect.hint' => '[多选] 已选：{count}',
   'multiselect.hint_max' => '[多选] 已选：{count}（最多 {max}）',
   'multiselect.hint_min' => '[多选] 已选：{count}（最少 {min}）',

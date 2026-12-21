@@ -34,6 +34,7 @@ return array (
   'history.temp_create_failed' => 'kan tijdelijk bestand voor herschrijven geschiedenis niet aanmaken in {dir}',
   'history.temp_lock_failed' => 'kan tijdelijk bestand voor herschrijven geschiedenis niet vergrendelen: {path}',
   'history.temp_open_failed' => 'kan tijdelijk bestand voor herschrijven geschiedenis niet openen: {path}',
+    'history.tempdir_invalid' => 'tijdelijke map voor geschiedenis ontbreekt of is niet schrijfbaar: {dir}',
   'multiselect.hint' => '[multi-select] geselecteerd: {count}',
   'multiselect.hint_max' => '[multi-select] geselecteerd: {count} (max {max})',
   'multiselect.hint_min' => '[multi-select] geselecteerd: {count} (min {min})',

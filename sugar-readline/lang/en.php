@@ -50,6 +50,7 @@ return [
     'history.temp_create_failed' => 'cannot create temp file for history rewrite in {dir}',
     'history.temp_lock_failed' => 'cannot lock temp file for history rewrite: {path}',
     'history.temp_open_failed' => 'cannot open temp file for history rewrite: {path}',
+    'history.tempdir_invalid' => 'history temp directory is missing or not writable: {dir}',
 
     // MultiSelectPrompt hint row — one whole sentence per min/max
     // combination so word order stays the locale's own.

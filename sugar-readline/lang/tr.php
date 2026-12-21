@@ -34,6 +34,7 @@ return array (
   'history.temp_create_failed' => 'geçmişi yeniden yazmak için {dir} içinde geçici dosya oluşturulamıyor',
   'history.temp_lock_failed' => 'geçmiş yeniden yazma geçici dosyası kilitlenemiyor: {path}',
   'history.temp_open_failed' => 'geçmiş yeniden yazma geçici dosyası açılamıyor: {path}',
+    'history.tempdir_invalid' => 'geçmiş için geçici dizin yok veya yazılabilir değil: {dir}',
   'multiselect.hint' => '[çoklu seçim] seçili: {count}',
   'multiselect.hint_max' => '[çoklu seçim] seçili: {count} (en çok {max})',
   'multiselect.hint_min' => '[çoklu seçim] seçili: {count} (en az {min})',

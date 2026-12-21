@@ -34,6 +34,7 @@ return array (
   'history.temp_create_failed' => 'لا يمكن إنشاء ملف مؤقت لإعادة كتابة السجل في {dir}',
   'history.temp_lock_failed' => 'لا يمكن قفل الملف المؤقت لإعادة كتابة السجل: {path}',
   'history.temp_open_failed' => 'لا يمكن فتح الملف المؤقت لإعادة كتابة السجل: {path}',
+    'history.tempdir_invalid' => 'دليل التخزين المؤقت للسجل غير موجود أو لا يمكن الكتابة إليه: {dir}',
   'multiselect.hint' => '[تحديد متعدد] محدد: {count}',
   'multiselect.hint_max' => '[تحديد متعدد] محدد: {count} (أقصى {max})',
   'multiselect.hint_min' => '[تحديد متعدد] محدد: {count} (أدنى {min})',

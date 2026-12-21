@@ -34,6 +34,7 @@ return array (
   'history.temp_create_failed' => '히스토리 다시 쓰기를 위한 임시 파일을 {dir}에 만들 수 없습니다',
   'history.temp_lock_failed' => '히스토리 다시 쓰기 임시 파일을 잠글 수 없습니다: {path}',
   'history.temp_open_failed' => '히스토리 다시 쓰기 임시 파일을 열 수 없습니다: {path}',
+    'history.tempdir_invalid' => '기록 임시 디렉터리가 없거나 쓸 수 없습니다: {dir}',
   'multiselect.hint' => '[다중 선택] 선택됨: {count}',
   'multiselect.hint_max' => '[다중 선택] 선택됨: {count} (최대 {max})',
   'multiselect.hint_min' => '[다중 선택] 선택됨: {count} (최소 {min})',

@@ -69,7 +69,10 @@ final class FileHistoryShortWriteTest extends TestCase
 
     public function testDeferredBatchSurvivesAFailedFlushAndRetriesClean(): void
     {
-        $history = new FileHistory($this->path, deferWrites: true);
+        // Explicit unlimited: the append fast-path the seam replaces only
+        // carries a deferred batch when no cap routes the flush through the
+        // bounded merge rewrite (sr-S13 flipped the default cap).
+        $history = new FileHistory($this->path, 0, deferWrites: true);
         $history->push('q1');
         $history->push('q2');
 

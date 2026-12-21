@@ -34,6 +34,7 @@ return array (
   'history.temp_create_failed' => '履歴書き換え用の一時ファイルを {dir} に作成できません',
   'history.temp_lock_failed' => '履歴書き換え用の一時ファイルをロックできません: {path}',
   'history.temp_open_failed' => '履歴書き換え用の一時ファイルを開けません: {path}',
+    'history.tempdir_invalid' => '履歴用一時ディレクトリが存在しないか、書き込みできません: {dir}',
   'multiselect.hint' => '[複数選択] 選択数: {count}',
   'multiselect.hint_max' => '[複数選択] 選択数: {count} (最大 {max})',
   'multiselect.hint_min' => '[複数選択] 選択数: {count} (最小 {min})',

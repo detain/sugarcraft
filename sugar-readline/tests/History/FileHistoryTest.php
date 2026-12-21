@@ -724,4 +724,61 @@ final class FileHistoryTest extends TestCase
         $this->assertTrue($threw, 'writes must re-check the symlink under the lock');
         $this->assertSame("innocent\n", file_get_contents($victim));
     }
+
+    /**
+     * Finding 019: PHP tempnam() silently falls back to the system temp dir
+     * when its argument is missing or unwritable — every atomic swap would
+     * stage cross-filesystem, EXDEV-fail the rename, and the write path
+     * would degrade permanently to the non-atomic copy rung. The ctor now
+     * refuses an unusable tempDir loudly at construction.
+     */
+    public function testCtorRefusesMissingTempDir(): void
+    {
+        $this->expectException(\InvalidArgumentException::class);
+        $this->expectExceptionMessage('temp directory');
+        new FileHistory($this->historyFile, 0, $this->tmpDir . '/nope');
+    }
+
+    public function testCtorRefusesUnwritableTempDir(): void
+    {
+        if (!\function_exists('posix_geteuid') || \posix_geteuid() === 0) {
+            $this->markTestSkipped('root ignores directory permission bits');
+        }
+        $locked = $this->tmpDir . '/locked';
+        mkdir($locked, 0500);
+        try {
+            $this->expectException(\InvalidArgumentException::class);
+            new FileHistory($this->historyFile, 0, $locked);
+        } finally {
+            chmod($locked, 0700);
+            rmdir($locked);
+        }
+    }
+
+    /** The graceful-degradation arm turns the same refusal into a null. */
+    public function testTryOpenDeclinesUnusableTempDir(): void
+    {
+        $history = @FileHistory::tryOpen($this->historyFile, 0, $this->tmpDir . '/nope');
+        $this->assertNull($history);
+        $this->assertFileExists($this->historyFile, 'the file arm passed before the tempDir refusal');
+    }
+
+    /**
+     * The capped rung of a deferred flush is the bounded merge rewrite, not
+     * the unlimited append fast-path — with the shell-history default cap
+     * (sr-S13) every capped store now takes this arm at flush time.
+     */
+    public function testCappedDeferredFlushTakesTheBoundedRewrite(): void
+    {
+        $h = new FileHistory($this->historyFile, 2, deferWrites: true);
+        $h->push('a');
+        $h->push('b');
+        $h->push('c');
+        self::assertSame('', (string) file_get_contents($this->historyFile), 'deferred: nothing written yet');
+
+        $h->flush();
+
+        self::assertSame("#sugar-readline-history/v2\nb\nc\n", (string) file_get_contents($this->historyFile));
+        self::assertSame(['c', 'b'], $h->entries());
+    }
 }

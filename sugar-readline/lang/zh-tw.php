@@ -34,6 +34,7 @@ return array (
   'history.temp_create_failed' => '無法在 {dir} 中建立用於重寫歷史的暫存檔案',
   'history.temp_lock_failed' => '無法鎖定歷史重寫暫存檔案: {path}',
   'history.temp_open_failed' => '無法開啟歷史重寫暫存檔案: {path}',
+    'history.tempdir_invalid' => '歷史暫存目錄不存在或不可寫入: {dir}',
   'multiselect.hint' => '[多選] 已選：{count}',
   'multiselect.hint_max' => '[多選] 已選：{count}（最多 {max}）',
   'multiselect.hint_min' => '[多選] 已選：{count}（最少 {min}）',

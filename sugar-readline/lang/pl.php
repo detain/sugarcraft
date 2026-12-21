@@ -34,6 +34,7 @@ return array (
   'history.temp_create_failed' => 'nie można utworzyć pliku tymczasowego do przepisania historii w {dir}',
   'history.temp_lock_failed' => 'nie można zablokować pliku tymczasowego przepisywania historii: {path}',
   'history.temp_open_failed' => 'nie można otworzyć pliku tymczasowego przepisywania historii: {path}',
+    'history.tempdir_invalid' => 'katalog tymczasowy historii nie istnieje lub nie jest zapisywalny: {dir}',
   'multiselect.hint' => '[wybór wielokrotny] zaznaczono: {count}',
   'multiselect.hint_max' => '[wybór wielokrotny] zaznaczono: {count} (max {max})',
   'multiselect.hint_min' => '[wybór wielokrotny] zaznaczono: {count} (min {min})',

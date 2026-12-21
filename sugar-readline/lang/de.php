@@ -34,6 +34,7 @@ return array (
   'history.temp_create_failed' => 'Temporäre Datei für History-Umschreiben kann in {dir} nicht erstellt werden',
   'history.temp_lock_failed' => 'Temporäre Datei für History-Umschreiben kann nicht gesperrt werden: {path}',
   'history.temp_open_failed' => 'Temporäre Datei für History-Umschreiben kann nicht geöffnet werden: {path}',
+    'history.tempdir_invalid' => 'Temporäres Verzeichnis für den Verlauf fehlt oder ist nicht beschreibbar: {dir}',
   'multiselect.hint' => '[Mehrfachauswahl] ausgewählt: {count}',
   'multiselect.hint_max' => '[Mehrfachauswahl] ausgewählt: {count} (max {max})',
   'multiselect.hint_min' => '[Mehrfachauswahl] ausgewählt: {count} (min {min})',

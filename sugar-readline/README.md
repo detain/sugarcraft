@@ -611,16 +611,24 @@ Prompts start with **no** history attached: navigation and Ctrl+R do nothing
 until you pass a store via `withHistory()`. `InMemoryHistory` keeps entries
 for the process lifetime; `FileHistory` persists them across processes.
 `new FileHistory($filePath, $maxHistory, $tempDir, $deferWrites)` takes the
-file to persist to, an entry cap (`0` = unlimited), the directory for
-rewrite temp files, and a flag deferring writes to batch `flush()` (the
+file to persist to, an entry cap (default: `FileHistory::DEFAULT_MAX_HISTORY`
+— the shell-history norm of 1000 entries; `0` = unlimited, see the warning
+below), the directory for rewrite temp files, and a flag deferring writes to
+batch `flush()` (the
 paragraphs below spell out the durability contract): the file is created
 (or tightened, if it exists) at mode `0600`, loaded on construction, and
 flushed at the latest on destruction. With `$deferWrites = true`, pushes
 queue in memory until `flush()` batch-writes them — queued entries are lost
 if the process dies before any flush runs (e.g. SIGKILL), so call `flush()`
-at each submit if the history must survive a hard kill. Pass a `$maxHistory` and
-the cap bounds the **file** too: bounded stores rewrite the whole file on
-each push, merging anything another process appended in between.
+at each submit if the history must survive a hard kill. Any cap — the default
+or one you pass — bounds the **file** too: a bounded store keeps the file within
+2x the cap, rewriting it whole (merging anything another process appended in
+between) once the file has grown a whole eviction window past the cap.
+
+**Warning:** `0` means unlimited: the append-only history file then grows
+forever (the bounded read window caps a single row, not the total) and every
+open re-reads the whole file. That is why the default is the shell-history
+norm of 1000 entries — the unlimited shape is an explicit opt-in.
 
 Two write-path prerequisites: every store call stages a temp file beside the
 history and renames it over the target, so the history **directory** must be
@@ -629,7 +637,11 @@ boundary where the staging directory and the target live on different
 filesystems — the first append throws `RuntimeException` rather than leaving a
 partial file. The `$tempDir`
 argument overrides where that temp file is staged (default: `dirname($path)`)
-— point it inside the history's own filesystem when `/tmp` is elsewhere. And
+— point it inside the history's own filesystem when `/tmp` is elsewhere. A
+`$tempDir` that does not exist or cannot be written is refused at construction
+with `InvalidArgumentException`: PHP's `tempnam()` would otherwise silently
+fall back to the system temp dir, and every swap would degrade to the
+cross-filesystem copy rung described below. And
 the sidecar `<path>.lock` persists by design: it is never written to (only
 its inode is `flock`ed) and never unlinked, because an unlink/rename rotation
 would reintroduce the very race the lock closes.
@@ -957,19 +969,20 @@ goes red.
 | `InMemoryHistory::entries()` / `count()` | newest-first view |
 | `InMemoryHistory::search()` | incremental search from a position in a `SearchDirection` |
 | `InMemoryHistory::reset()` / `clear()` | cursor rewind / wipe |
-| `FileHistory::__construct()` | `(string $filePath, int $maxHistory = 0, string $tempDir = '', bool $deferWrites = false, ?string $baseDir = null)`; refuses symlinks and un-tightenable files loudly; a `baseDir` confines the path to that jail before anything is touched |
+| `FileHistory::__construct()` | `(string $filePath, int $maxHistory = self::DEFAULT_MAX_HISTORY, string $tempDir = '', bool $deferWrites = false, ?string $baseDir = null)`; refuses symlinks, un-tightenable files and a missing/unwritable `tempDir` loudly; a `baseDir` confines the path to that jail before anything is touched |
 | `FileHistory::tryOpen()` | graceful-degradation entry: returns null instead of throwing when file history is unavailable |
 | `FileHistory::path()` | the history file location |
 | `FileHistory::droppedOversizedLines()` | rows the last load() pass dropped for exceeding `READ_CHUNK_BYTES` — surfaced, never silent |
 | `FileHistory::armWriteSeamForTests()` | test seam replacing the append fast-path `fwrite`; returns the byte count to report, `null` restores the real write (mirrors the rename seam) |
 | `READ_CHUNK_BYTES` | the bounded read window `load()` uses; a row that fills the window without a newline is drained whole, dropped, and counted |
 | `FileHistory::push()` | persist-then-swap append |
-| `FileHistory::setMaxHistory()` | live cap; shrinking commits a bounded rewrite before memory follows |
+| `FileHistory::setMaxHistory()` | live cap; shrinking commits a bounded rewrite before memory follows and mirrors the resident dedup set, so an evicted line can be re-run and re-appended |
 | `FileHistory::flush()` | drains the deferred queue; throws loudly on refusal |
 | `FileHistory::clear()` | file + memory + queue, atomically |
 | `FileHistory::__destruct()` | auto-flush best effort; queued entries are lost at exit (README Note) |
 | `FileHistory::__clone()` | clones never re-flush the original's queue |
 | `FileHistory::FORMAT_HEADER` | the optional `#sugar-readline-history/v2` first line |
+| `FileHistory::DEFAULT_MAX_HISTORY` | the shell-history norm (1000) the constructor caps with when the caller names none — `0` remains the explicit unlimited opt-in |
 | `FileHistory::armRenameSeamForTests()` | `@internal` swap-ladder test seam |
 | `SearchDirection::Reverse` / `SearchDirection::Forward` | the two walk directions (`cases()`/`from()`/`tryFrom()` are the standard enum API) |
 | `SearchHit::new()` | the search result pair |

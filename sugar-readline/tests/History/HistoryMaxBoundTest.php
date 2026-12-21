@@ -300,4 +300,79 @@ final class HistoryMaxBoundTest extends TestCase
             clearstatcache();
         }
     }
+
+    /**
+     * Finding 018: the setMaxHistory shrink arm sliced the history window
+     * but left the dropped lines in the resident dedup set, so re-running an
+     * evicted line was silently skipped by push()'s inMemoryContains()
+     * guard — it neither re-entered the window nor reached disk. The
+     * trimToCap() override mirrors the set through the shrink.
+     */
+    public function testShrinkThenReRunEvictedLineLandsAtTailAndReachesDisk(): void
+    {
+        [$path, $dir] = $this->scopedDir();
+        $history = new FileHistory($path, 3, $dir);
+        foreach (['a', 'b', 'c'] as $entry) {
+            $history->push($entry);                  // newest-first: c, b, a
+        }
+
+        $history->setMaxHistory(2);                  // the shrink evicts 'a'
+        self::assertSame(['c', 'b'], $history->entries());
+
+        $history->push('a');                         // the re-run must be admitted
+
+        self::assertSame(
+            ['a', 'c'],
+            $history->entries(),
+            'the re-run lands newest-first and evicts the old tail'
+        );
+        // And it reaches DISK as the newest (tail) line of the file.
+        $bytes = (string) \file_get_contents($path);
+        self::assertStringEndsWith("c\na\n", $bytes, 'the re-run appended at the file tail');
+        $fresh = new FileHistory($path, 100, $dir);
+        self::assertSame(['a', 'c', 'b'], $fresh->entries(), 'a fresh reader sees the re-run');
+    }
+
+    /**
+     * The set-mirror law (finding 062) restated as a pin: after a shrink the
+     * resident set must equal the live window exactly — no ghost entries
+     * left behind by the trim.
+     */
+    public function testShrinkRebuildsTheResidentMirrorOfHistory(): void
+    {
+        [$path, $dir] = $this->scopedDir();
+        $history = new FileHistory($path, 5, $dir);
+        foreach (['one', 'two', 'three', 'four', 'five', 'six'] as $entry) {
+            $history->push($entry);                  // cap evicts 'one' on the way
+        }
+        $history->setMaxHistory(2);                  // shrink evicts 'four', 'three', 'two'
+
+        $seenProp = new \ReflectionProperty(FileHistory::class, 'seen');
+        $seenProp->setAccessible(true);
+        $seen = \array_keys($seenProp->getValue($history));
+        $want = $history->entries();
+        \sort($seen);
+        \sort($want);
+        self::assertSame($want, $seen, 'the resident set must equal the live window after a shrink');
+    }
+
+    /**
+     * Finding 052 (sr-S13 flip): the FileHistory default cap is the
+     * shell-history norm, not unlimited — the append-only file of secrets
+     * must not grow forever just because the caller passed nothing. Explicit
+     * 0 remains the informed unlimited opt-in.
+     */
+    public function testFileHistoryDefaultsToTheShellHistoryNorm(): void
+    {
+        [$path, $dir] = $this->scopedDir();
+        $capProp = new \ReflectionProperty(InMemoryHistory::class, 'maxHistory');
+        $capProp->setAccessible(true);
+
+        $history = new FileHistory($path, tempDir: $dir);
+        self::assertSame(FileHistory::DEFAULT_MAX_HISTORY, $capProp->getValue($history));
+        self::assertSame(1000, FileHistory::DEFAULT_MAX_HISTORY, 'the norm is the documented 1000');
+
+        $explicit = new FileHistory($path, 0, $dir);
+        self::assertSame(0, $capProp->getValue($explicit), '0 still means explicit unlimited');
+    }
 }

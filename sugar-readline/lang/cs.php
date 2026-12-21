@@ -34,6 +34,7 @@ return array (
   'history.temp_create_failed' => 'nelze vytvořit dočasný soubor pro přepsání historie v {dir}',
   'history.temp_lock_failed' => 'nelze uzamknout dočasný soubor přepisu historie: {path}',
   'history.temp_open_failed' => 'nelze otevřít dočasný soubor přepisu historie: {path}',
+    'history.tempdir_invalid' => 'adresář dočasné historie neexistuje nebo nelze do něj zapisovat: {dir}',
   'multiselect.hint' => '[více položek] vybráno: {count}',
   'multiselect.hint_max' => '[více položek] vybráno: {count} (max {max})',
   'multiselect.hint_min' => '[více položek] vybráno: {count} (min {min})',
