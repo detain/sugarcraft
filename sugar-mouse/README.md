@@ -563,7 +563,9 @@ recorded against that package, and nothing in this lib waits on the answer.
 **Mode lifecycle.** This lib never touches the TTY, so it cannot undo what
 it never wrote: whoever enables `1000`/`1002`/`1003`/`1006` owns the
 disable on every exit path — including crashes (a `register_shutdown` hook
-or the frame runner's `finally`). A leaked `?1003` streams every mouse move
+or the frame runner's `finally`); `examples/zones-list-default.php` shows
+the pairing — enable bytes written up front, the off-bytes sibling in a
+`finally` that survives an uncaught throw. A leaked `?1003` streams every mouse move
 into the session for its remaining lifetime, a continuous byte flood that
 hits assistive tech hardest (Orca and brltty users cannot wave it away).
 Interop floor: `1002`/`1003` are the xterm family (Konsole ships no 1003,
@@ -662,7 +664,9 @@ rendering stays clickable until something replaces it under the same id,
 `clear($id)` removes it, or `close()` wipes the registry. So re-scan every
 frame you want authoritative, and clear ids you retire —
 `idsAbsentFromFrame($seen)` turns a frame's painted-id list into exactly the
-ids to drop. Use `allInBounds($msg)`
+ids to drop — `examples/zones-list-default.php` runs that prune in a frame
+loop and shows the ghost zone stop answering clicks one frame later.
+Use `allInBounds($msg)`
 for the full
 stack (smallest first) and `zoneAt($col, $row)` to hit-test cells without a
 mouse message (scroll wheel landed here, tooltip anchor, etc.).
@@ -1019,7 +1023,9 @@ moment the second press lands — a later third press emits
 receiving `DoubleClickMsg`, schedule the word action only after the
 remaining interval elapses with no third press (or hold word selection
 until the window closes). The counter itself stays immediate-delivery;
-an opt-in `deferDoubleClick` was declined in favor of this recipe.
+an opt-in `deferDoubleClick` was declined in favor of this recipe; its
+copyable minimum — pending action, deadline, cancel path — is worked in
+`examples/zones-deferred-double.php`.
 Button identity is part of the streak key, so a left-click followed by a
 quick right-click inside a word is a click plus a context menu, never a
 spurious word selection — the button change restarts the count at 1.
@@ -1153,7 +1159,7 @@ the Zones rows answer "what does the app-facing manager and its trackers do".
 | `Manager` | `scan(output, ?width = null)` | Merge-record zones into the registry (re-recorded ids replace, absent ids persist; a `newPrefix()` manager skips ids outside its prefix, an un-prefixed (`new()`) manager records every id), strip markers, clamp columns to `?width` |
 | `Manager` | `anyInBounds(mouseMsg)` | Return the innermost zone under the mouse |
 | `Manager` | `get(name)` | Get zone by name |
-| `Manager` | `motionTrackingAnsi(bool)` | Return paired CSI 1003+1006 enable / LIFO disable sequence (bytes only, emits nothing; formerly the `setMotionTracking` setter) |
+| `Manager` | `motionTrackingAnsi(bool)` | Return paired CSI 1003+1006 enable (`\x1b[?1003h\x1b[?1006h`) / LIFO off-bytes sibling (`\x1b[?1006l\x1b[?1003l`) — bytes only, emits nothing; formerly the `setMotionTracking` setter |
 | `Manager` | `clickTrackingAnsi(bool)` | Return paired CSI 1000+1006 enable / LIFO disable sequence for press / release / wheel (bytes only, emits nothing — `?1000h` never ships alone, since nothing here decodes the legacy form) |
 | `Manager` | `allInBounds(mouseMsg)` | Every covering zone, smallest area first |
 | `Manager` | `zoneAt(col, row)` | Cell hit-test without a mouse message |
@@ -1206,8 +1212,14 @@ Runnable, self-explanatory files under `examples/` (after
 - `zones-buttons.php` — a button row through `Manager::newUnprefixed()`,
   marking, scanning and resolving clicks to zone ids.
 - `zones-list-default.php` — a selectable list: one manager, per-row
-  marked items, click-to-focus resolution, plus a scripted keyboard twin
+  marked items, click-to-focus resolution, the `idsAbsentFromFrame()`
+  prune that retires a scrolled-off row's ghost zone, and the click-mode
+  enable/off pairing in a `finally` — plus a scripted keyboard twin
   driving the same cursor with Down/Enter.
+- `zones-deferred-double.php` — the "Thinking twice" deferral recipe as
+  a runnable state machine: hold the word action a double earns, revoke
+  it if a third press lands, fire it when the window closes (scripted
+  clock, deterministic output).
 - `zones-nested-components.php` — two `Manager::newPrefix()` managers
   (left/right panes) keeping identically-named ids from shadowing each
   other.
