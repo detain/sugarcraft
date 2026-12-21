@@ -248,7 +248,7 @@ SugarCraft\QuickPick
 ├── Concerns
 │   └── Visible         — show()/hide()/isVisible() shared by HelpBar/StatusBar
 └── Support
-    ├── AnsiWalk        — escape-preserving codepoint walker (highlighting)
+    ├── AnsiWalk        — escape-preserving grapheme-cluster walker (highlighting)
     ├── UntrustedText   — trust-boundary guard for rendered strings
     └── WidthMemo       — shared auto-width holder (one cache across the clone family)
 ```
