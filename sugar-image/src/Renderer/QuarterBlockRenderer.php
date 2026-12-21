@@ -5,9 +5,8 @@ declare(strict_types=1);
 namespace SugarCraft\Image\Renderer;
 
 use SugarCraft\Core\Util\ColorUtil;
-use SugarCraft\Image\Concerns\ForceTrueColor;
+use SugarCraft\Image\DecodedImageCache;
 use SugarCraft\Image\ImageSource;
-use SugarCraft\Image\Lang;
 use SugarCraft\Image\PixelGrid;
 use SugarCraft\Image\Symbol\CanvasMode;
 use SugarCraft\Image\Support\OutputOptimizer;
@@ -142,17 +141,13 @@ final class QuarterBlockRenderer implements Renderer, AcceptsOptimization, Confi
     {
         $effectiveHeight = $this->prepareRender($image, $width, $height);
 
-        $img = @imagecreatefromstring($image->bytes);
-        if ($img === false) {
-            throw new \RuntimeException(Lang::t('renderer.gd_load_failed'));
-        }
-        ForceTrueColor::convert($img);
+        // The shared decode lives in DecodedImageCache (rank 71/76): the
+        // quarter tier paints cell fallbacks too, so a repaint of the same
+        // bytes is a hit rather than a second full inflate. Read-only use —
+        // PixelGrid::fromGdQuarter writes its own scaled canvas.
+        $img = DecodedImageCache::gd($image);
 
-        try {
-            $grid = PixelGrid::fromGdQuarter($img, $width, $effectiveHeight);
-        } finally {
-            imagedestroy($img);
-        }
+        $grid = PixelGrid::fromGdQuarter($img, $width, $effectiveHeight);
 
         $pen = new OutputOptimizer(repeatCells: $this->emitsRepeatCells());
         $lines = [];

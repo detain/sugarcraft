@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace SugarCraft\Image\Tests\Renderer;
 
 use PHPUnit\Framework\TestCase;
+use SugarCraft\Image\DecodedImageCache;
 use SugarCraft\Image\ImageSource;
 use SugarCraft\Image\Mosaic;
 use SugarCraft\Image\Renderer\QuarterBlockRenderer;
@@ -326,5 +327,21 @@ final class QuarterBlockRendererTest extends TestCase
         imagedestroy($gd);
 
         return $source;
+    }
+
+    public function testTheDecodeIsSharedAcrossRepaints(): void
+    {
+        // Rank 76 (008): the quarter tier is a cell-fallback painter, so the
+        // same source re-enters render() on every repaint. reset() after
+        // intake so the count is this render's own, not the process's.
+        $image = ImageSource::fromFile(__DIR__ . '/../../tests/fixtures/4x4_qb.png');
+        DecodedImageCache::reset();
+
+        $first = $this->renderer->render($image, 4, 4);
+        $this->assertSame(1, DecodedImageCache::misses(), 'the first render decodes once');
+
+        $second = $this->renderer->render($image, 4, 4);
+        $this->assertSame(1, DecodedImageCache::misses(), 'the repaint of identical bytes is a cache hit');
+        $this->assertSame($first, $second, 'the shared handle answers with the same glyph bytes');
     }
 }

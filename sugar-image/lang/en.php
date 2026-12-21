@@ -54,7 +54,6 @@ return [
     // Renderer (generic)
     'renderer.invalid_width'  => 'Width must be positive, got {width}',
     'renderer.invalid_height' => 'Height must be positive, got {height}',
-    'renderer.gd_load_failed' => 'GD failed to load image',
     'renderer.gd_resize_failed' => 'GD failed to resize the image',
     'renderer.gd_encode_failed' => 'GD failed to re-encode the image as PNG',
     'renderer.gd_unavailable'   => 'ext-gd is unavailable and no raw RGBA buffer was supplied',

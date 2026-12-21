@@ -5,11 +5,10 @@ declare(strict_types=1);
 namespace SugarCraft\Image\Renderer;
 
 use SugarCraft\Core\Util\ColorUtil;
-use SugarCraft\Image\Concerns\ForceTrueColor;
 use SugarCraft\Image\Concerns\OptimizationCarrierTrait;
 use SugarCraft\Image\Concerns\RenderValidationTrait;
+use SugarCraft\Image\DecodedImageCache;
 use SugarCraft\Image\ImageSource;
-use SugarCraft\Image\Lang;
 use SugarCraft\Image\Symbol\CanvasMode;
 use SugarCraft\Image\Symbol\SymbolDef;
 use SugarCraft\Image\Symbol\SymbolMap;
@@ -228,18 +227,23 @@ final class SymbolMapRenderer implements Renderer, AcceptsOptimization, ConfigFi
     {
         $effectiveHeight = $this->prepareRender($image, $width, $height);
 
-        $img = @imagecreatefromstring($image->bytes);
-        if ($img === false) {
-            throw new \RuntimeException(Lang::t('renderer.gd_load_failed'));
-        }
-        ForceTrueColor::convert($img);
-        imagesavealpha($img, true);
+        // The shared decode lives in DecodedImageCache (rank 71/76): the
+        // symbols tier resamples into its own canvas, so the handle is only
+        // ever read here and the cache owns its lifetime.
+        //
+        // The imagesavealpha($img, true) this site used to carry is gone
+        // deliberately, and dropping it moves no bytes: savealpha is an
+        // ENCODE flag (it decides whether imagepng()/imagegif() write the
+        // alpha channel), while resampleCanvas() reads the source through
+        // imagecopyresampled(), which is governed by the DESTINATION's
+        // blending — set on its own fresh canvas there. Measured: the same
+        // pixel grid with the flag on and off. On a SHARED handle the call
+        // was never a no-op for the process, it was poisoning: it flipped the
+        // flag for every later reader of those bytes, including the
+        // PNG-encoding consumers this contract exists to protect.
+        $img = DecodedImageCache::gd($image);
 
-        try {
-            $canvas = $this->resampleCanvas($img, $width, $effectiveHeight);
-        } finally {
-            imagedestroy($img);
-        }
+        $canvas = $this->resampleCanvas($img, $width, $effectiveHeight);
 
         // (finding 004 streaming law) The cell bands are consumed
         // strictly row by row — paint, wide trial, emit — so exactly one

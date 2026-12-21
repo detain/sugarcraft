@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace SugarCraft\Image\Concerns;
 
 use SugarCraft\Image\Codec\RawRgba;
+use SugarCraft\Image\DecodedImageCache;
 use SugarCraft\Image\ImageSource;
 use SugarCraft\Image\Lang;
 use SugarCraft\Image\Support\GdAvailability;
@@ -45,16 +46,14 @@ trait ResolvesRawPixelsTrait
             throw new \RuntimeException(Lang::t('renderer.gd_unavailable'));
         }
 
-        $src = @imagecreatefromstring($image->bytes);
-        if ($src === false) {
-            throw new \RuntimeException(Lang::t('renderer.gd_load_failed'));
-        }
-        ForceTrueColor::convert($src);
+        // The shared decode lives in DecodedImageCache (rank 71/76): the raw
+        // RGBA ingest walks the same pixels a repaint needs again, and
+        // RawRgba::fromGdImage only ever reads. The GdAvailability door above
+        // stays: the cache hand-rolls its own @-suppressed decode, so a
+        // GD-less runtime must still get the translated refusal rather than an
+        // undefined-function fatal.
+        $src = DecodedImageCache::gd($image);
 
-        try {
-            return RawRgba::fromGdImage($src);
-        } finally {
-            imagedestroy($src);
-        }
+        return RawRgba::fromGdImage($src);
     }
 }

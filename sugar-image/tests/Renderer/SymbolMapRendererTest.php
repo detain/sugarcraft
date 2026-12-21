@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace SugarCraft\Image\Tests\Renderer;
 
 use PHPUnit\Framework\TestCase;
+use SugarCraft\Image\DecodedImageCache;
 use SugarCraft\Image\ImageSource;
 use SugarCraft\Image\Renderer\SymbolMapRenderer;
 use SugarCraft\Image\Symbol\CanvasMode;
@@ -286,5 +287,53 @@ final class SymbolMapRendererTest extends TestCase
 
         $qb = sha1((new SymbolMapRenderer())->withCanvasMode(CanvasMode::Ansi16)->render(ImageSource::fromFile(self::QB), 2));
         $this->assertSame('cc398cef512541661624003e8c4fb3aa6cbad3f7', $qb);
+    }
+
+    public function testTheDecodeIsSharedAcrossRepaints(): void
+    {
+        // Rank 76 (008): the symbols tier resamples the whole source per
+        // frame, so a still pane paid a full inflate every repaint. reset()
+        // after intake so the count is this render's own, not the process's.
+        $image = ImageSource::fromFile(self::QB);
+        DecodedImageCache::reset();
+
+        $first = (new SymbolMapRenderer())->render($image, 4);
+        $this->assertSame(1, DecodedImageCache::misses(), 'the first render decodes once');
+
+        $second = (new SymbolMapRenderer())->render($image, 4);
+        $this->assertSame(1, DecodedImageCache::misses(), 'the repaint of identical bytes is a cache hit');
+        $this->assertSame($first, $second, 'the shared handle answers with the same frozen bytes');
+    }
+
+    public function testARenderLeavesTheSharedHandleEncodeClean(): void
+    {
+        // Rank 81's contract aimed at this site's own history: the tier used
+        // to call imagesavealpha() on the handle it borrowed. That flag is
+        // invisible to its own resample (which is governed by the canvas it
+        // writes) but visible to the NEXT reader of the same bytes — an
+        // encoder writes the alpha channel only when it is set — so it
+        // poisoned the shared decode. A render must hand back the handle
+        // exactly as the cache stored it.
+        $image = ImageSource::fromFile(self::QB);
+        DecodedImageCache::reset();
+
+        $before = self::encodePng(DecodedImageCache::gd($image));
+        (new SymbolMapRenderer())->render($image, 4);
+
+        $this->assertSame(1, DecodedImageCache::misses(), 'the render read the handle the cache holds');
+        $this->assertSame(
+            $before,
+            self::encodePng(DecodedImageCache::gd($image)),
+            'a render must not mutate the shared handle a later reader depends on',
+        );
+    }
+
+    /** The handle's own PNG encoding — the observable that a savealpha flip moves. */
+    private static function encodePng(\GdImage $image): string
+    {
+        ob_start();
+        imagepng($image);
+
+        return (string) ob_get_clean();
     }
 }

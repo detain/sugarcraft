@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace SugarCraft\Image\Tests\Renderer;
 
 use PHPUnit\Framework\TestCase;
+use SugarCraft\Image\DecodedImageCache;
 use SugarCraft\Image\Dither;
 use SugarCraft\Image\ImageSource;
 use SugarCraft\Image\Renderer\AsciiColorMode;
@@ -211,5 +212,23 @@ final class AsciiRendererTest extends TestCase
             (new AsciiRenderer(AsciiColorMode::Mono, 'X|serpentine=1'))->configFingerprint(),
             'no ramp byte may reach the segment grammar',
         );
+    }
+
+    public function testTheDecodeIsSharedAcrossRepaints(): void
+    {
+        // Rank 76 (008): the ASCII ramp resamples the source to one pixel per
+        // cell on every call, so a still pane re-inflated per repaint. reset()
+        // after intake so the count is this render's own, not the process's.
+        $image = $this->fixture();
+        self::assertGreaterThan(0, $image->width);
+        DecodedImageCache::reset();
+
+        $renderer = new AsciiRenderer();
+        $first = $renderer->render($image, 4, 2);
+        self::assertSame(1, DecodedImageCache::misses(), 'the first render decodes once');
+
+        $second = $renderer->render($image, 4, 2);
+        self::assertSame(1, DecodedImageCache::misses(), 'the repaint of identical bytes is a cache hit');
+        self::assertSame($first, $second, 'the shared handle answers with the same ramp bytes');
     }
 }

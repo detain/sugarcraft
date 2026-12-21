@@ -4,7 +4,6 @@ declare(strict_types=1);
 
 namespace SugarCraft\Image;
 
-use SugarCraft\Image\Concerns\ForceTrueColor;
 use SugarCraft\Image\Renderer\AsciiColorMode;
 use SugarCraft\Image\Renderer\AsciiRenderer;
 use SugarCraft\Image\Renderer\AcceptsOptimization;
@@ -966,15 +965,13 @@ final class Mosaic implements IncrementalRenderer
         $padX    = intdiv($cellW - $image->width, 2);
         $padY    = intdiv($canvasH - $image->height, 2);
 
-        $src = @imagecreatefromstring($image->bytes);
-        if ($src === false) {
-            throw new \RuntimeException(Lang::t('image_source.gd_load_failed_from_string'));
-        }
-        ForceTrueColor::convert($src);
+        // The shared decode lives in DecodedImageCache (rank 71/76): the pad
+        // copies OUT of the handle into a canvas this method created, so
+        // nothing paints into the shared image and nothing here destroys it.
+        $src = DecodedImageCache::gd($image);
 
         $canvas = imagecreatetruecolor($cellW, $canvasH);
         if ($canvas === false) {
-            imagedestroy($src);
             throw new \RuntimeException(Lang::t('image_source.gd_create_failed'));
         }
 
@@ -985,13 +982,11 @@ final class Mosaic implements IncrementalRenderer
         imagealphablending($canvas, false);
         $blank = imagecolorallocatealpha($canvas, 0, 0, 0, 127);
         if ($blank === false || imagefill($canvas, 0, 0, $blank) === false) {
-            imagedestroy($src);
             imagedestroy($canvas);
             throw new \RuntimeException(Lang::t('image_source.gd_create_failed'));
         }
 
         imagecopy($canvas, $src, $padX, $padY, 0, 0, $image->width, $image->height);
-        imagedestroy($src);
 
         try {
             // PNG is mandatory regardless of the source container: JPEG cannot

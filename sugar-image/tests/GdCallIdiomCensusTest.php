@@ -32,6 +32,13 @@ use SugarCraft\Image\PixelGrid;
  * repaint. Three direct sites folded in, so the anti-vacuity floor was
  * re-derived from twelve seen sites to nine; the per-site law above is
  * unchanged, and the cache's own site still rides it.
+ *
+ * 2026-12-21 (sugar-image-STEP-07, finding 008): the four text-tier renderers,
+ * Mosaic's pad canvas and the shared raw-pixel resolve folded their six
+ * hand-rolled sites into the same cache, so the floor was re-derived from nine
+ * seen sites to three. What is left is the cache's own door plus the two intake
+ * steps that have no ImageSource to key on ({@see \SugarCraft\Image\PixelGrid}
+ * and {@see \SugarCraft\Image\ImageSource}) — the per-site law is unchanged.
  */
 final class GdCallIdiomCensusTest extends TestCase
 {
@@ -59,12 +66,12 @@ final class GdCallIdiomCensusTest extends TestCase
             }
         }
 
-        // Floor re-derived 2026-12-15 (sugar-image-STEP-08): the render paths
-        // folded three hand-rolled sites into the shared decode cache, so
-        // nine live sites remain to see. Still anti-vacuous — a census that
-        // sees nothing (or a new un-suppressed site that drops out of view)
-        // goes red here, not green.
-        $this->assertGreaterThan(8, $checked, 'the census must actually see the decode sites');
+        // Floor re-derived 2026-12-21 (sugar-image-STEP-07): the text tiers and
+        // the shared resolve folded six more hand-rolled sites into the cache, so
+        // three live sites remain to see. Still anti-vacuous — a census that sees
+        // nothing (or a new un-suppressed site that drops out of view) goes red
+        // here, not green.
+        $this->assertGreaterThan(2, $checked, 'the census must actually see the decode sites');
     }
 
     public function testPaletteConversionIsOnlyEverCalledByTheSharedDoor(): void

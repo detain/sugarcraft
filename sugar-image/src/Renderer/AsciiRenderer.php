@@ -5,7 +5,7 @@ declare(strict_types=1);
 namespace SugarCraft\Image\Renderer;
 
 use SugarCraft\Core\Util\ColorUtil;
-use SugarCraft\Image\Concerns\ForceTrueColor;
+use SugarCraft\Image\DecodedImageCache;
 use SugarCraft\Image\Dither;
 use SugarCraft\Image\Dither\Ditherer;
 use SugarCraft\Image\ImageSource;
@@ -156,16 +156,14 @@ final class AsciiRenderer implements Renderer, AcceptsOptimization, ConfigFinger
     {
         $effectiveHeight = $this->prepareRender($image, $width, $height);
 
-        $src = @imagecreatefromstring($image->bytes);
-        if ($src === false) {
-            throw new \RuntimeException(Lang::t('renderer.gd_load_failed'));
-        }
-        ForceTrueColor::convert($src);
+        // The shared decode lives in DecodedImageCache (rank 71/76): the
+        // ASCII ramp samples one pixel per cell out of a resample it draws
+        // itself, so the shared handle is only ever read here.
+        $src = DecodedImageCache::gd($image);
 
         // One pixel per cell: resample to exactly width × effectiveHeight.
         $scaled = imagecreatetruecolor($width, $effectiveHeight);
         if ($scaled === false) {
-            imagedestroy($src);
             throw new \RuntimeException(Lang::t('renderer.gd_resize_failed'));
         }
         imagecopyresampled(
@@ -174,7 +172,6 @@ final class AsciiRenderer implements Renderer, AcceptsOptimization, ConfigFinger
             $width, $effectiveHeight,
             imagesx($src), imagesy($src),
         );
-        imagedestroy($src);
 
         $rampMax = strlen($this->ramp) - 1;
         $pen = new OutputOptimizer(repeatCells: $this->emitsRepeatCells());

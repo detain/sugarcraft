@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace SugarCraft\Image\Tests;
 
 use PHPUnit\Framework\TestCase;
+use SugarCraft\Image\DecodedImageCache;
 use SugarCraft\Image\ImageSource;
 use SugarCraft\Image\Mosaic;
 use SugarCraft\Image\Renderer\HalfBlockRenderer;
@@ -134,5 +135,21 @@ final class HalfBlockRendererTest extends TestCase
         $directOut  = (new HalfBlockRenderer())->render($image, 4, 2);
 
         $this->assertSame($directOut, $mosaicOut);
+    }
+
+    public function testTheDecodeIsSharedAcrossRepaints(): void
+    {
+        // Rank 76 (008): a still half-block pane repaints the same bytes on
+        // every TUI tick. reset() after intake so the count is this render's
+        // own, not the process's.
+        $image = ImageSource::fromFile(__DIR__ . '/fixtures/4x2.png');
+        DecodedImageCache::reset();
+
+        $first = $this->renderer->render($image, 4, 2);
+        $this->assertSame(1, DecodedImageCache::misses(), 'the first render decodes once');
+
+        $second = $this->renderer->render($image, 4, 2);
+        $this->assertSame(1, DecodedImageCache::misses(), 'the repaint of identical bytes is a cache hit');
+        $this->assertSame($first, $second, 'the shared handle answers with the same cell bytes');
     }
 }

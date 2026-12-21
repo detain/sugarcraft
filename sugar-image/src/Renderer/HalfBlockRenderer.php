@@ -4,9 +4,8 @@ declare(strict_types=1);
 
 namespace SugarCraft\Image\Renderer;
 
-use SugarCraft\Image\Concerns\ForceTrueColor;
+use SugarCraft\Image\DecodedImageCache;
 use SugarCraft\Image\ImageSource;
-use SugarCraft\Image\Lang;
 use SugarCraft\Image\PixelGrid;
 use SugarCraft\Image\Support\OutputOptimizer;
 
@@ -65,18 +64,15 @@ final class HalfBlockRenderer implements Renderer, IncrementalRenderer, AcceptsO
     {
         $effectiveHeight = $this->prepareRender($image, $width, $height);
 
-        // Load the GD image.
-        $img = @imagecreatefromstring($image->bytes);
-        if ($img === false) {
-            throw new \RuntimeException(Lang::t('renderer.gd_load_failed'));
-        }
-        ForceTrueColor::convert($img);
+        // The shared decode lives in DecodedImageCache (rank 71/76): the
+        // half-block tier is a cell-fallback painter, so a host ticking a
+        // still pane re-enters here with byte-identical sources every frame,
+        // and the cache answers with the handle it already inflated —
+        // truecolour applied at the store. Read-only use: PixelGrid::fromGd
+        // draws onto its own canvas, and the cache owns the handle's lifetime.
+        $img = DecodedImageCache::gd($image);
 
-        try {
-            $grid = PixelGrid::fromGd($img, $width, $effectiveHeight);
-        } finally {
-            imagedestroy($img);
-        }
+        $grid = PixelGrid::fromGd($img, $width, $effectiveHeight);
 
         $pen = new OutputOptimizer(repeatCells: $this->emitsRepeatCells());
         $first = true;

@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace SugarCraft\Image\Tests;
 
 use PHPUnit\Framework\TestCase;
+use SugarCraft\Image\DecodedImageCache;
 use SugarCraft\Image\ImageSource;
 use SugarCraft\Image\Renderer\KittyRenderer;
 use SugarCraft\Image\Support\GdAvailability;
@@ -139,5 +140,22 @@ final class KittyUncompressedTest extends TestCase
         // 15×50 geometry needs a matching ImageSource; the container bytes
         // are irrelevant on the explicit-buffer leg.
         return new ImageSource($bytes, 'image/png', $w, $h);
+    }
+
+    public function testTheDecodeIngressReadsTheSharedHandleAcrossRepaints(): void
+    {
+        // Rank 76 (008): the raw-RGBA ingress used to hand-roll its own decode
+        // and reap it, so a repeated f=32 transmission of the same source
+        // re-inflated every time. reset() after intake so the count is this
+        // transmission's own, not the process's.
+        $source = $this->pngSource();
+        DecodedImageCache::reset();
+
+        $first = $this->renderer->renderUncompressed($source, 8, 4);
+        self::assertSame(1, DecodedImageCache::misses(), 'the decode ingress inflates once');
+
+        $second = $this->renderer->renderUncompressed($source, 8, 4);
+        self::assertSame(1, DecodedImageCache::misses(), 'the repaint of identical bytes is a cache hit');
+        self::assertSame($first, $second, 'the shared handle answers with the same payload');
     }
 }

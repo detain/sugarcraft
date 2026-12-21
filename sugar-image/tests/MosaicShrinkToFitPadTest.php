@@ -6,6 +6,7 @@ namespace SugarCraft\Image\Tests;
 
 use PHPUnit\Framework\TestCase;
 use SugarCraft\Image\Capability;
+use SugarCraft\Image\DecodedImageCache;
 use SugarCraft\Image\ImageSource;
 use SugarCraft\Image\Mosaic;
 use SugarCraft\Image\Renderer\QuarterBlockRenderer;
@@ -203,5 +204,29 @@ final class MosaicShrinkToFitPadTest extends TestCase
             $src,
             'quarter tier must keep the documented bypass',
         );
+    }
+
+    public function testARefusedUpscaleRepaintAddsNoDecode(): void
+    {
+        // Rank 76 (008): the pad canvas used to hand-roll its own decode of
+        // the source and destroy it, so every repaint of the same refused
+        // upscale paid a fresh full inflate. It acquires through the shared
+        // cache now; the pad's own re-encode is content-keyed too, so the
+        // second render of the same bytes adds nothing to decode.
+        $mosaic = Mosaic::halfBlock()->withScale(Scale::ShrinkToFit);
+        $image  = $this->solidRed(40, 40);
+        DecodedImageCache::reset();
+
+        $first      = $mosaic->render($image, 80, 80);
+        $afterFirst = DecodedImageCache::misses();
+        self::assertGreaterThan(0, $afterFirst, 'the first render must actually decode');
+
+        $second = $mosaic->render($image, 80, 80);
+        self::assertSame(
+            $afterFirst,
+            DecodedImageCache::misses(),
+            'the repaint of identical bytes adds no decode',
+        );
+        self::assertSame($first, $second, 'the pad and its render are byte-identical across repaints');
     }
 }
