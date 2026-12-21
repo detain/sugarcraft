@@ -192,7 +192,7 @@ while (!$decoder-&gt;isEof()) {
     <ul>
       <li><strong>Windows ConPTY caveats.</strong> The <code>Windows\ConPtySystem</code> backend needs Windows 10 1809+ and PHP 8.4+ with ext-ffi. The pseudo console is not a PTY: there is no controlling terminal, every signal collapses to one job terminate, and <code>stream()</code> and <code>fd()</code> throw. Poll <code>read($len, $timeout)</code> instead.</li>
       <li><strong><code>ffi.enable=0</code> disables FFI.</strong> Without FFI, sugar-pty throws <code>PtyException: Failed to load libc</code>. Where a fallback exists (stty termios, stty macOS size reads, <code>proc_get_status</code> polling) it is used transparently. See the troubleshooting entry above.</li>
-      <li><strong>BSD and Solaris are best-effort.</strong> The FreeBSD constants are value-correct from public headers but CI never exercises them, so treat that leg as field-tested only. Other unmapped families throw at the constant lookup rather than guessing Linux numbers.</li>
+      <li><strong>BSD is best-effort; Solaris is refused.</strong> BSD is accepted by <code>PtySystemFactory::forPlatform()</code> and routes to the same <code>PosixPtySystem</code> path; the FreeBSD constants are value-correct from public headers but CI never exercises them, so treat that leg as field-tested only. Solaris is refused at factory entry by name (sugar-pty-006), and every other unmapped family throws at the constant lookup rather than guessing Linux numbers.</li>
     </ul>
 
     <h2 style="margin-top: 40px;">Changelog and versioning</h2>
