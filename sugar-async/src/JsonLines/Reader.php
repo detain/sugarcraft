@@ -7,7 +7,7 @@ namespace SugarCraft\Async\JsonLines;
 /**
  * Incremental newline splitter for JSON-Lines / NDJSON streams.
  *
- * Moved out of sugar-mcp-client (plan P3-10): framing readers are async
+ * Moved out of sugar-mcp-client in 2026-12: framing readers are async
  * vocabulary, not MCP vocabulary, and more than one transport needs them.
  * The encode half of the pair stays with the client.
  *

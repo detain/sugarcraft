@@ -10,7 +10,7 @@ use SugarCraft\Async\PollingWatcher;
 use SugarCraft\Async\SynchronousLoop;
 
 /**
- * Behavioral pins for the ASYNC-FW stat-polling watcher: baseline polarity,
+ * Behavioral pins for the stat-polling watcher: baseline polarity,
  * burst coalescing, appearance/disappearance edges, inode-leg detection,
  * disposal laws, and the manual-mode seam. Every test drives deterministic
  * generations through tick() or a SynchronousLoop — never a sleeping real

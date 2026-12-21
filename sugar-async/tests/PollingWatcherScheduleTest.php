@@ -9,7 +9,7 @@ use SugarCraft\Async\PollingWatcher;
 use SugarCraft\Async\SynchronousLoop;
 
 /**
- * Schedule pins for the ASYNC-FW watcher: the bounded [min, max] growth,
+ * Schedule pins for the stat-polling watcher: the bounded [min, max] growth,
  * the reset-on-change law, and the constructor edges. The load-bearing
  * pins drive the REAL loop-arming path through SynchronousLoop with a
  * recording sleeper — the observed interval walk IS the backoff contract,

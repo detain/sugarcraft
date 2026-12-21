@@ -16,7 +16,7 @@ namespace SugarCraft\Async;
  * Original work: there is no charmbracelet upstream this mirrors; the
  * vocabulary follows this library's own Debounced/Poll/Backoff idiom.
  *
- * Extension seam (ASYNC-FW): sugar-async carries no FFI — sugar-core owns
+ * Extension seam: sugar-async carries no FFI — sugar-core owns
  * the FFI layer — and no inotify binding exists anywhere in this repo
  * today, so the shipped implementation is {@see PollingWatcher} (stat with
  * bounded backoff). When a sugar-core inotify binding lands, an

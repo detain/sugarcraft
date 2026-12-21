@@ -10,9 +10,9 @@ use React\EventLoop\TimerInterface;
 
 /**
  * A stat-polling file watcher with a BOUNDED exponential backoff that
- * resets on change — the ASYNC-FW primitive of the CONCURRENCY-PLAN.
+ * resets on change.
  *
- * The plan authorizes "stat or inotify with backoff" as an OR; sugar-async
+ * The design authorizes "stat or inotify with backoff" as an OR; sugar-async
  * carries no FFI (sugar-core owns that layer) and no inotify binding exists
  * in this repo today, so the polling leg ships and the inotify leg is the
  * documented seam in {@see Watcher}. The polling schedule REUSES this
@@ -30,8 +30,8 @@ use React\EventLoop\TimerInterface;
  * already ships in {@see Poll} and {@see Backoff}).
  *
  * The per-path fingerprint is [device, inode, mtime, size], read under a
- * SCOPED clearstatcache() drop for the one path being polled (finding 091
- * law: a hot poll must never pay a global cache flush). The inode/device
+ * SCOPED clearstatcache() drop for the one path being polled (a hot poll
+ * must never pay a global cache flush). The inode/device
  * legs matter because an atomic rename-onto-target replace keeps mtime and
  * size identical in the same clock tick — stat alone would miss the exact
  * write class a config re-publish produces. Absence fingerprints as null:
@@ -263,7 +263,7 @@ final class PollingWatcher implements Watcher
     /**
      * [device, inode, mtime, size] for a present file, null for anything
      * stat cannot see (absent, unreadable, non-regular). The cache drop is
-     * SCOPED to this path — the finding 091 law.
+     * SCOPED to this path — a hot poll must never flush the global cache.
      *
      * @return array{0:int,1:int,2:int,3:int}|null
      */

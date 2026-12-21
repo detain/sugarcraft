@@ -19,8 +19,7 @@ namespace SugarCraft\Async;
  * of it stops the loop by itself — a loop that polls the source decides at its
  * own boundary, which is why the state lives beside the hard flag rather than
  * in a caller-side wrapper. The pattern is shaped after a turn-polling agent
- * loop: the boundary stop is roadmap 1.C-4, the named unit cancel is 1.C-4b
- * and P-E1, and the steer mailbox is 1.C-3.
+ * loop.
  *
  * See {@see Cancellable} for the family's canonical upstream citation.
  */
@@ -139,7 +138,7 @@ final class CancellationSource implements Cancellable
     }
 
     /**
-     * Asks the work to stop AT A BOUNDARY (roadmap 1.C-4): the polling loop
+     * Asks the work to stop AT A BOUNDARY: the polling loop
      * sees it through isSoftCancelled() and settles its turn between tool
      * calls. It fires no callback and it does not mark the source cancelled —
      * if the loop never comes back to a boundary, a hard cancel() still can.
@@ -160,7 +159,7 @@ final class CancellationSource implements Cancellable
     }
 
     /**
-     * Asks the loop to cancel ONE RUNNING TOOL call (roadmap 1.C-4b): the
+     * Asks the loop to cancel ONE RUNNING TOOL call: the
      * polling loop drains it through takeToolCancels() and settles that call
      * as cancelled; the rest of the turn continues. Queue-once by id: a repeat
      * request for the same call costs nothing. An empty id is ignored — there
@@ -201,7 +200,7 @@ final class CancellationSource implements Cancellable
     }
 
     /**
-     * Asks the loop to stop ONE RUNNING AGENT mid-turn (roadmap P-E1): the
+     * Asks the loop to stop ONE RUNNING AGENT mid-turn: the
      * polling loop drains it through takeAgentCancels() and terminates that
      * worker. Queue-once by agent id; the call id rides the request for
      * reporting only. An empty id on either side is ignored.
@@ -238,7 +237,7 @@ final class CancellationSource implements Cancellable
     }
 
     /**
-     * Queues a steering note for the turn already in flight (roadmap 1.C-3):
+     * Queues a steering note for the turn already in flight:
      * the polling loop drains it through takeSteers() and delivers it to the
      * work at a step boundary, where it comes back as a delivery receipt.
      * Returns the steer id, or null when there is nothing to steer into —
