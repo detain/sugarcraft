@@ -1935,6 +1935,11 @@ final class EscapeDecoder
 
     /**
      * Map a raw character byte to a key name for Alt-modified keys.
+     *
+     * Mirrors the {@see self::decodeControlChar()} naming law: every byte in
+     * 0x00-0x1f (0x1b aside, which handleEscape() resolves as Alt+Escape)
+     * answers with a roster name, never the raw byte, so the ESC-prefixed and
+     * bare forms of one key share one vocabulary.
      */
     private function mapChar(string $byte): string
     {
@@ -1961,6 +1966,28 @@ final class EscapeDecoder
         // family answer with the same roster word (SI-21, m12 law).
         if ($ord === 0x08) {
             return 'Backspace';
+        }
+
+        // SI-03: the ESC-prefixed leg carries decodeControlChar's ASCII law, so
+        // one byte answers with one roster name on both wires. 0x01-0x1a pair the
+        // lowercase letters (chr(byte + 0x60)) and 0x1C-0x1F (FS/GS/RS/US) pair
+        // their punctuation twins from the 0x40 block (chr(byte + 0x40)); NUL has
+        // no letter to pair and keeps the conventional `Space` label, the same
+        // Ctrl+Space keypress that produces the byte on the bare wire. Only the
+        // modifier differs, and it differs because the prefix says so: the bare
+        // leg carries Ctrl, ESC-prefix means Alt. The 0x09/0x0a/0x0d legs above
+        // already return the words the bare law gives them and 0x08 keeps its
+        // pinned Alt+Backspace lineage, so the ranges below never see them.
+        // Without this, ESC+SOH surfaced key="\x01" while a bare SOH surfaced
+        // key='a' — a raw control byte reaching a host as a key name.
+        if ($ord === 0x00) {
+            return 'Space';
+        }
+        if ($ord >= 0x01 && $ord <= 0x1a) {
+            return chr($ord + 0x60);
+        }
+        if ($ord >= 0x1c && $ord <= 0x1f) {
+            return chr($ord + 0x40);
         }
 
         if ($ord >= 97 && $ord <= 122) {

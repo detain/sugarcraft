@@ -1506,6 +1506,85 @@ final class EscapeDecoderTest extends TestCase
         $this->assertTrue($bare->modifiers->includes(KeyModifier::CTRL));
     }
 
+    public function testEscPrefixedControlBytesShareTheBareWireNames(): void
+    {
+        // SI-03 (covers 003): decodeControlChar's ASCII law now governs the
+        // ESC-prefixed leg too. One byte answers with one key NAME on both
+        // wires, and the prefix only swaps the modifier it means — Ctrl on the
+        // bare leg, Alt on the prefixed one. Before this, ESC+SOH surfaced the
+        // raw U+0001 as the key name while a bare SOH surfaced 'a'.
+        $expect = [];
+        foreach (range(0x00, 0x1f) as $ord) {
+            $expect[$ord] = match (true) {
+                $ord === 0x00 => 'Space',   // Ctrl+Space types NUL
+                $ord === 0x09 => 'Tab',
+                $ord === 0x0a, $ord === 0x0d => 'Enter',
+                $ord === 0x1b => 'Escape',  // ESC ESC is Alt+Escape
+                $ord >= 0x01 && $ord <= 0x1a => chr($ord + 0x60),
+                $ord >= 0x1c && $ord <= 0x1f => chr($ord + 0x40),
+            };
+        }
+
+        foreach ($expect as $ord => $name) {
+            $bareEvents = (new EscapeDecoder())->decode(chr($ord));
+            $altEvents = (new EscapeDecoder())->decode("\x1b" . chr($ord));
+            $this->assertCount(1, $bareEvents, sprintf('0x%02x bare', $ord));
+            $this->assertCount(1, $altEvents, sprintf('ESC+0x%02x', $ord));
+            $bare = $bareEvents[0];
+            $alt = $altEvents[0];
+
+            $this->assertSame($name, $bare->key, sprintf('bare 0x%02x', $ord));
+            $this->assertSame(chr($ord), $bare->raw, sprintf('bare 0x%02x raw', $ord));
+            // The one deliberate exception in the block, pinned above: the
+            // ESC-prefixed form of 0x08 means Alt+Backspace and joins the 0x7f
+            // lineage's roster word, while the bare byte stays the Ctrl+letter
+            // carrier. Asserted as the exception rather than skipped, so the
+            // sweep still covers all 31 bytes.
+            if ($ord === 0x08) {
+                $this->assertSame('Backspace', $alt->key, 'ESC+0x08 keeps the Alt+BS lineage');
+            } else {
+                $this->assertSame($bare->key, $alt->key, sprintf('0x%02x names one word on both wires', $ord));
+            }
+            $this->assertNotSame(chr($ord), $alt->key, sprintf('ESC+0x%02x must not surface the raw byte', $ord));
+            $this->assertSame("\x1b" . chr($ord), $alt->raw, sprintf('ESC+0x%02x raw keeps the wire', $ord));
+            $this->assertTrue($alt->modifiers->includes(KeyModifier::ALT), sprintf('ESC+0x%02x is Alt', $ord));
+
+            $bareCarriesCtrl = !in_array($ord, [0x09, 0x0a, 0x0d, 0x1b], true);
+            $this->assertSame(
+                $bareCarriesCtrl,
+                $bare->modifiers->includes(KeyModifier::CTRL),
+                sprintf('bare 0x%02x Ctrl carrier', $ord)
+            );
+        }
+    }
+
+    public function testEscPrefixedControlSweepCarriesTheAsciLawRangeByRange(): void
+    {
+        // Range pins for the carriers the law pairs, stated per range so a
+        // regression in one leg names itself: NUL's Space pairing, the
+        // 0x01-0x1a letter block, and the 0x1C-0x1F punctuation twins.
+        $cases = [
+            "\x1b\x00" => 'Space',
+            "\x1b\x01" => 'a',   // the acceptance shape
+            "\x1b\x07" => 'g',
+            "\x1b\x0b" => 'k',
+            "\x1b\x0c" => 'l',
+            "\x1b\x1a" => 'z',
+            "\x1b\x1c" => '\\',
+            "\x1b\x1d" => ']',
+            "\x1b\x1e" => '^',
+            "\x1b\x1f" => '_',
+        ];
+
+        foreach ($cases as $wire => $name) {
+            $events = (new EscapeDecoder())->decode($wire);
+            $this->assertCount(1, $events, $wire);
+            $this->assertSame($name, $events[0]->key, $wire);
+            $this->assertTrue($events[0]->modifiers->includes(KeyModifier::ALT), $wire);
+            $this->assertSame($wire, $events[0]->raw, $wire);
+        }
+    }
+
     public function testTripleEscapeDecodesAltEscapeThenArrowNotPhantomBrackets(): void
     {
         // M12 evidence pin: xterm delivers Alt+ArrowRight as ESC ESC then

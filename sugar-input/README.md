@@ -271,10 +271,15 @@ intact in `raw`. Alt-modified presses of the symbolic control keys share it:
 `ESC` + `0x09`/`0x0A`/`0x0D`/`0x7F`/`0x08` decode as
 `Tab`/`Enter`/`Enter`/`Backspace`/`Backspace`
 (with Alt), never raw bytes — if your code matched on `"\r"`, match on
-`'Enter'` with Alt instead. Under Alt a key name is the byte
-itself — letters keep their character (uppercase arrives lower-cased), and
-every other byte stays raw: Alt + `0x01` is the raw `"\x01"` with Alt, not the
-`a` a Ctrl press produces.
+`'Enter'` with Alt instead. The rest of the 0x00–0x1F block follows the same
+law: under Alt a key name is the name the bare wire already gives that byte —
+letters keep their character (uppercase arrives lower-cased), `0x01`–`0x1A`
+pair the lowercase letters, `0x1C`–`0x1F` pair `\`, `]`, `^`, `_`, and NUL
+pairs `Space` — so Alt + `0x01` is key `a` with Alt, never the raw `"\x01"`.
+Only the modifier differs, because the prefix is what says so: the bare leg
+carries Ctrl, the ESC prefix means Alt. The block's one deliberate exception is
+`0x08`, whose Alt form is `Backspace` (the `0x7F` lineage's word) while the
+bare byte stays the Ctrl+`h` carrier.
 
 ### Key names (the complete vocabulary)
 
