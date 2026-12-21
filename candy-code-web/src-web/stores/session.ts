@@ -4,6 +4,7 @@ import { SeqCursor } from '../protocol/cursor'
 import { SNAPSHOT_PAGE_LIMIT } from '../protocol/client'
 import type { EventEnvelope, MethodResult, PermissionMode, Subscription } from '../protocol/generated'
 import { ProtocolError } from '../protocol/jsonrpc'
+import { t } from '../lib/i18n'
 import { respondNotice } from '../lib/respondNotice'
 import type { PastedDocument, PastedImage } from '../lib/paste'
 import { useConnectionStore } from './connection'
@@ -45,6 +46,14 @@ function setup(sessionId: string) {
    *  that keeps fallback keys unique across pages. */
   const loadingOlder = ref(false)
   const olderError = ref<string | null>(null)
+  /**
+   * ccweb-parity-014: the web copy of a `permission_mode_refused` refusal —
+   * the server (SessionMethods::admittedMode) rejects a mode its launch
+   * config does not admit (the --allow-bypass gate). The kind existed
+   * server-side only; the select now re-pins to the previous mode and this
+   * notice says why. null = no refusal standing.
+   */
+  const modeNotice = ref<string | null>(null)
   let olderOrdinal = 0
   /** G4-C contract: the drop the pending fresh resubscribe must report — the
    *  notice is re-appended after a snapshot replaces the transcript.
@@ -367,8 +376,21 @@ function setup(sessionId: string) {
   }
 
   async function setMode(permissionMode: PermissionMode): Promise<void> {
-    const result = await connection.request('session.setMode', { sessionId, permissionMode })
-    state.permissionMode = result.permissionMode
+    try {
+      const result = await connection.request('session.setMode', { sessionId, permissionMode })
+      state.permissionMode = result.permissionMode
+      modeNotice.value = null
+    } catch (failure) {
+      // ccweb-parity-014: the launch-time refusal is not a transient error —
+      // the mode stays what it was and the chrome says why (the select
+      // re-pins in StatusBar). Every other kind keeps falling through to the
+      // caller's error banner, exactly as before this branch existed.
+      if (failure instanceof ProtocolError && failure.kind === 'permission_mode_refused') {
+        modeNotice.value = t('web.chrome.status.mode_refused', { mode: permissionMode })
+        return
+      }
+      throw failure
+    }
   }
 
   /**
@@ -457,6 +479,7 @@ function setup(sessionId: string) {
     loadOlder,
     loadingOlder,
     olderError,
+    modeNotice,
     loadFullOutput,
     loadCommands,
     /** Test seam: feed one event as if the connection routed it. */

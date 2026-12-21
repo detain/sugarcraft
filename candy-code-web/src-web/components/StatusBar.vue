@@ -16,6 +16,12 @@ const props = defineProps<{
   summary?: SessionSummary
   contextPct: number | null
   connection: string
+  /**
+   * ccweb-parity-014: the session store's copy for a standing
+   * `permission_mode_refused` refusal (null = none). The pane owns the
+   * session store; the chrome renders what it hands down.
+   */
+  modeNotice?: string | null
 }>()
 const emit = defineEmits<{ setMode: [mode: PermissionMode]; runCommand: [text: string] }>()
 
@@ -110,6 +116,21 @@ function pickAgent(event: Event): void {
   // The C-WEB-1.b pending-pick law: the element repaints only when the
   // summary actually moves.
   select.value = currentAgent.value
+}
+
+/**
+ * ccweb-parity-014: the mode select's own pending-pick leg. A
+ * `permission_mode_refused` refusal (the server was not launched with
+ * --allow-bypass) leaves `state.permissionMode` on the previous mode, and a
+ * bound :value that never moved means Vue repaints nothing — the element
+ * would advertise the mode the server refused. Pull the DOM back to the
+ * state's mode; the select repaints when the state moves (the acceptance,
+ * or another client's `session.updated`).
+ */
+function pickMode(event: Event): void {
+  const select = event.target as HTMLSelectElement
+  emit('setMode', select.value as PermissionMode)
+  select.value = props.state.permissionMode ?? 'default'
 }
 
 /**
@@ -284,7 +305,7 @@ const prLinkable = computed(() => /^https?:\/\//i.test(props.summary?.pr?.url ??
     >{{ t('web.chrome.status.compact') }}</button>
     <label v-if="canSetMode" class="item">
       <span class="sr-only">{{ t('web.chrome.status.mode_aria') }}</span>
-      <select :value="state.permissionMode ?? 'default'" data-testid="mode-select" @change="emit('setMode', ($event.target as HTMLSelectElement).value as PermissionMode)">
+      <select :value="state.permissionMode ?? 'default'" data-testid="mode-select" @change="pickMode">
         <option v-for="mode in MODES" :key="mode" :value="mode">{{ t('web.chrome.status.mode', { mode }) }}</option>
       </select>
     </label>
@@ -294,6 +315,13 @@ const prLinkable = computed(() => /^https?:\/\//i.test(props.summary?.pr?.url ??
     <span v-else class="item mode" data-testid="mode-state">{{
       t('web.chrome.status.mode', { mode: state.permissionMode ?? 'default' })
     }}</span>
+    <!-- ccweb-parity-014: the refusal's copy, a sibling of the select — the
+         notice is chrome text (t()-rendered from the host catalogue) and it
+         names the launch-time gate, so it belongs beside the control it
+         explains, not in the transcript. It rides AFTER the v-else read-out
+         on purpose: a v-if between the label and the span would hijack the
+         span's v-else pairing. -->
+    <span v-if="modeNotice" class="item mode-refused" role="alert" data-testid="mode-refused-notice">{{ modeNotice }}</span>
     <span class="item conn">{{ connection }}</span>
     <!-- STEP-31: the announcement is a sibling of the state span, never the
          visible span itself — the busy leg of statusText re-renders every

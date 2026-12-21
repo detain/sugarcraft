@@ -220,6 +220,7 @@ export const WEB_STRINGS_EN: Record<string, string> = {
     "web.chrome.status.idle": "idle",
     "web.chrome.status.mode": "mode: {mode}",
     "web.chrome.status.mode_aria": "Permission mode",
+    "web.chrome.status.mode_refused": "{mode} answers every permission question without asking; this server was not started with --allow-bypass, so the mode stays refused.",
     "web.chrome.status.model": "Model",
     "web.chrome.status.model_default": "default model",
     "web.chrome.status.pr_title": "PR #{number} ({state}) — CI: {checks}",

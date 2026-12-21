@@ -374,7 +374,7 @@ async function fetchOlderTranscript(): Promise<string | null> {
         @send="send"
         @stop="stop"
       />
-      <StatusBar :state="state" :summary="summary" :context-pct="session.contextPct" :connection="connection.statusLabel" @set-mode="setMode" @run-command="runCommand" />
+      <StatusBar :state="state" :summary="summary" :context-pct="session.contextPct" :connection="connection.statusLabel" :mode-notice="session.modeNotice" @set-mode="setMode" @run-command="runCommand" />
     </div>
   </section>
 </template>
