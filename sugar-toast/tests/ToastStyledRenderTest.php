@@ -444,6 +444,55 @@ final class ToastStyledRenderTest extends TestCase
         $this->assertStringStartsWith("\x1b[0;38;2;59;130;246m+", $rows[0]);
     }
 
+    // ─── SGR output-shape pin: O(rows), never O(cells) (finding 049) ────
+
+    public function testStyledFrameSgrEscapesScaleWithRowsNotCells(): void
+    {
+        // sugar-toast-049 (st-S34): the styled frame must emit SGR runs
+        // per row, never per cell. Measured at the tip: a fully styled
+        // 60-row x 70-col frame carries 239 escapes - 4 per content row,
+        // 7 on the bold title row, 2 on each border row. The ceiling
+        // 4*rows + 16 keeps that constant honest: legit evolution (an
+        // extra run somewhere) survives, a per-cell renderer (~68 escapes
+        // per row) reddens instantly. This lib-side pin is the guard that
+        // lets sugar-dashboard drop its consumer-side coalesceSgr() pass.
+        $lines = [];
+        for ($i = 1; $i <= 57; $i++) {
+            $lines[] = \sprintf('row %02d alpha bravo charlie delta echo', $i);
+        }
+        $alert = (new Alert(ToastType::Info, \implode("\n", $lines)))
+            ->withTitle('Styled header')
+            ->withBackgroundColor(Color::hex(self::BG))
+            ->withForegroundColor(Color::hex(self::FG))
+            ->withBorderColor(Color::hex(self::BORDER));
+
+        $background = \str_repeat("background line\n", 62);
+        $toast = Toast::new(68)
+            ->withPosition(Position::TopLeft)
+            ->push($alert);
+
+        $out = $toast->view($background, 70, 62);
+        $frame = $toast->frame($background, 70, 62);
+        $this->assertNotNull($frame, 'the styled alert must render a frame');
+        $rows = \count($frame->boxLines());
+        $this->assertSame(60, $rows, 'the pin measures a 60-row frame');
+
+        $escapes = (int) \preg_match_all('/\x1b\[[0-9;]*m/', $out);
+        $this->assertLessThanOrEqual(
+            4 * $rows + 16,
+            $escapes,
+            'SGR output shape must scale with rows, not cells',
+        );
+        // The ceiling must not go vacuous: every row still carries style
+        // runs, so a renderer that silently dropped the styling (and with
+        // it the escapes) cannot pass on the max arm alone.
+        $this->assertGreaterThanOrEqual(
+            $rows,
+            $escapes,
+            'the frame stays fully styled',
+        );
+    }
+
     /** The text between the first and second box wall of a content row. */
     private function innerCells(string $row): ?string
     {
