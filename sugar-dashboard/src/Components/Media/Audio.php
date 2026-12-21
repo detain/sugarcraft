@@ -34,17 +34,22 @@ final class Audio implements \SugarCraft\Charts\Plot\Foundation\SizedItem
     private bool $isPlaying = false;
     private int $volume = 75;
 
+    /**
+     * The ten style fields are plain promoted privates, not readonly: the
+     * wither family below is clone-based, and PHP forbids re-initialising a
+     * readonly property on a copy.
+     */
     public function __construct(
-        private readonly ?int $maxLength = null,
-        private readonly bool $showWaveform = true,
-        private readonly WaveformStyle $waveformStyle = WaveformStyle::Bars,
-        private readonly ?Color $waveformColor = null,
-        private readonly ?Color $progressColor = null,
-        private readonly ?Color $trackColor = null,
-        private readonly ?Color $textColor = null,
-        private readonly ?string $title = null,
-        private readonly ?string $artist = null,
-        private readonly string $style = 'rounded',
+        private ?int $maxLength = null,
+        private bool $showWaveform = true,
+        private WaveformStyle $waveformStyle = WaveformStyle::Bars,
+        private ?Color $waveformColor = null,
+        private ?Color $progressColor = null,
+        private ?Color $trackColor = null,
+        private ?Color $textColor = null,
+        private ?string $title = null,
+        private ?string $artist = null,
+        private string $style = 'rounded',
     ) {}
 
     /**
@@ -322,24 +327,25 @@ final class Audio implements \SugarCraft\Charts\Plot\Foundation\SizedItem
     }
 
     // ─── Withers ──────────────────────────────────────────────────
+    //
+    // D1 (finding sugar-dashboard-031): the eight style withers rebuilt via
+    // `new self(...)`, which re-ran the constructor and silently reset the
+    // seven playback fields that live outside its signature — waveform data,
+    // position, duration, playing, volume, and the setSize allocation. They
+    // are clone-based now, like the playback withers above, so a now-playing
+    // chain survives every style change.
 
+    /**
+     * Set the waveform style.
+     */
     /**
      * Set the waveform style.
      */
     public function withWaveformStyle(WaveformStyle $style): self
     {
-        return new self(
-            maxLength: $this->maxLength,
-            showWaveform: $this->showWaveform,
-            waveformStyle: $style,
-            waveformColor: $this->waveformColor,
-            progressColor: $this->progressColor,
-            trackColor: $this->trackColor,
-            textColor: $this->textColor,
-            title: $this->title,
-            artist: $this->artist,
-            style: $this->style,
-        );
+        $clone = clone $this;
+        $clone->waveformStyle = $style;
+        return $clone;
     }
 
     /**
@@ -347,18 +353,9 @@ final class Audio implements \SugarCraft\Charts\Plot\Foundation\SizedItem
      */
     public function withWaveformColor(?Color $color): self
     {
-        return new self(
-            maxLength: $this->maxLength,
-            showWaveform: $this->showWaveform,
-            waveformStyle: $this->waveformStyle,
-            waveformColor: $color,
-            progressColor: $this->progressColor,
-            trackColor: $this->trackColor,
-            textColor: $this->textColor,
-            title: $this->title,
-            artist: $this->artist,
-            style: $this->style,
-        );
+        $clone = clone $this;
+        $clone->waveformColor = $color;
+        return $clone;
     }
 
     /**
@@ -366,18 +363,9 @@ final class Audio implements \SugarCraft\Charts\Plot\Foundation\SizedItem
      */
     public function withProgressColor(?Color $color): self
     {
-        return new self(
-            maxLength: $this->maxLength,
-            showWaveform: $this->showWaveform,
-            waveformStyle: $this->waveformStyle,
-            waveformColor: $this->waveformColor,
-            progressColor: $color,
-            trackColor: $this->trackColor,
-            textColor: $this->textColor,
-            title: $this->title,
-            artist: $this->artist,
-            style: $this->style,
-        );
+        $clone = clone $this;
+        $clone->progressColor = $color;
+        return $clone;
     }
 
     /**
@@ -385,18 +373,9 @@ final class Audio implements \SugarCraft\Charts\Plot\Foundation\SizedItem
      */
     public function withTrackColor(?Color $color): self
     {
-        return new self(
-            maxLength: $this->maxLength,
-            showWaveform: $this->showWaveform,
-            waveformStyle: $this->waveformStyle,
-            waveformColor: $this->waveformColor,
-            progressColor: $this->progressColor,
-            trackColor: $color,
-            textColor: $this->textColor,
-            title: $this->title,
-            artist: $this->artist,
-            style: $this->style,
-        );
+        $clone = clone $this;
+        $clone->trackColor = $color;
+        return $clone;
     }
 
     /**
@@ -404,18 +383,9 @@ final class Audio implements \SugarCraft\Charts\Plot\Foundation\SizedItem
      */
     public function withTextColor(?Color $color): self
     {
-        return new self(
-            maxLength: $this->maxLength,
-            showWaveform: $this->showWaveform,
-            waveformStyle: $this->waveformStyle,
-            waveformColor: $this->waveformColor,
-            progressColor: $this->progressColor,
-            trackColor: $this->trackColor,
-            textColor: $color,
-            title: $this->title,
-            artist: $this->artist,
-            style: $this->style,
-        );
+        $clone = clone $this;
+        $clone->textColor = $color;
+        return $clone;
     }
 
     /**
@@ -423,18 +393,9 @@ final class Audio implements \SugarCraft\Charts\Plot\Foundation\SizedItem
      */
     public function withTitle(?string $title): self
     {
-        return new self(
-            maxLength: $this->maxLength,
-            showWaveform: $this->showWaveform,
-            waveformStyle: $this->waveformStyle,
-            waveformColor: $this->waveformColor,
-            progressColor: $this->progressColor,
-            trackColor: $this->trackColor,
-            textColor: $this->textColor,
-            title: $title,
-            artist: $this->artist,
-            style: $this->style,
-        );
+        $clone = clone $this;
+        $clone->title = $title;
+        return $clone;
     }
 
     /**
@@ -442,18 +403,9 @@ final class Audio implements \SugarCraft\Charts\Plot\Foundation\SizedItem
      */
     public function withArtist(?string $artist): self
     {
-        return new self(
-            maxLength: $this->maxLength,
-            showWaveform: $this->showWaveform,
-            waveformStyle: $this->waveformStyle,
-            waveformColor: $this->waveformColor,
-            progressColor: $this->progressColor,
-            trackColor: $this->trackColor,
-            textColor: $this->textColor,
-            title: $this->title,
-            artist: $artist,
-            style: $this->style,
-        );
+        $clone = clone $this;
+        $clone->artist = $artist;
+        return $clone;
     }
 
     /**
@@ -461,17 +413,9 @@ final class Audio implements \SugarCraft\Charts\Plot\Foundation\SizedItem
      */
     public function withStyle(string $style): self
     {
-        return new self(
-            maxLength: $this->maxLength,
-            showWaveform: $this->showWaveform,
-            waveformStyle: $this->waveformStyle,
-            waveformColor: $this->waveformColor,
-            progressColor: $this->progressColor,
-            trackColor: $this->trackColor,
-            textColor: $this->textColor,
-            title: $this->title,
-            artist: $this->artist,
-            style: $style,
-        );
+        $clone = clone $this;
+        $clone->style = $style;
+        return $clone;
     }
 }
+

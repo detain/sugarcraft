@@ -6,10 +6,63 @@ namespace SugarCraft\Dashboard\Tests\Components\Media;
 
 use PHPUnit\Framework\TestCase;
 use SugarCraft\Dashboard\Components\Media\Audio;
+use SugarCraft\Core\Util\Color;
 use SugarCraft\Dashboard\Components\Media\WaveformStyle;
 
+/**
+ * D-36 (finding sugar-dashboard-031): the eight style withers rebuilt via
+ * `new self(...)`, resetting the seven playback fields that live outside the
+ * constructor signature — one withStyle after a now-playing chain dropped the
+ * track back to 0:00 / 3:00, paused, at default volume, with no waveform.
+ * The withers are clone-based now; these pins byte-pin the whole render across
+ * the style sweep so the chain cannot regress.
+ */
 final class AudioTest extends TestCase
 {
+    private const BASELINE = <<<'TXT'
+╭──────────────────────────────────────────────────────────╮
+│Unknown Track - Unknown Artist                 2:00 / 4:00│
+│▂▁▂▁▁                                           │
+│⏸ 🔉━───                                      │
+╰──────────────────────────────────────────────────────────╯
+TXT;
+
+    private const LINE_STYLE_RENDER = <<<'TXT'
+╭──────────────────────────────────────────────────────────╮
+│Unknown Track - Unknown Artist                 2:00 / 4:00│
+│●··●·                                              │
+│⏸ 🔉━───                                      │
+╰──────────────────────────────────────────────────────────╯
+TXT;
+
+    private const TITLED_RENDER = <<<'TXT'
+╭──────────────────────────────────────────────────────────╮
+│Neon Highway - Unknown Artist                  2:00 / 4:00│
+│▂▁▂▁▁                                           │
+│⏸ 🔉━───                                      │
+╰──────────────────────────────────────────────────────────╯
+TXT;
+
+    private const ARTISTED_RENDER = <<<'TXT'
+╭──────────────────────────────────────────────────────────╮
+│Unknown Track - The Curb                       2:00 / 4:00│
+│▂▁▂▁▁                                           │
+│⏸ 🔉━───                                      │
+╰──────────────────────────────────────────────────────────╯
+TXT;
+
+    private const DOUBLED_RENDER = <<<'TXT'
+╔══════════════════════════════════════════════════════════╗
+║Unknown Track - Unknown Artist                 2:00 / 4:00║
+║▂▁▂▁▁                                           ║
+║⏸ 🔉━───                                      ║
+╚══════════════════════════════════════════════════════════╝
+TXT;
+
+    private const BLOCKS_WAVEFORM_ROW = <<<'TXT'
+│███████                                     │
+TXT;
+
     public function testNewCreatesDefaultInstance(): void
     {
         $audio = Audio::new();
@@ -104,5 +157,55 @@ final class AudioTest extends TestCase
         $audio = Audio::new()->setSize(5, 5);
         $rendered = $audio->render();
         $this->assertSame('', $rendered);
+    }
+
+    /**
+     * The now-playing chain: sized player, mid-track, waveform loaded,
+     * playing, volume 40. Every style wither must carry all of it.
+     */
+    private static function nowPlaying(): Audio
+    {
+        return Audio::new()
+            ->withDuration(240)
+            ->withPosition(120)
+            ->withPlaying(true)
+            ->withVolume(40)
+            ->withWaveformData([0.9, 0.4, 0.7, 0.2, 0.5])
+            ->setSize(60, 6);
+    }
+
+    public function testNowPlayingChainIsBytePinned(): void
+    {
+        $this->assertSame(self::BASELINE, self::nowPlaying()->render());
+    }
+
+    public function testStyleWithersCarryTheNowPlayingChain(): void
+    {
+        $chain = self::nowPlaying();
+        $red = Color::hex('#FF0000');
+
+        $cases = [
+            'withWaveformStyle' => [$chain->withWaveformStyle(WaveformStyle::Line), self::LINE_STYLE_RENDER],
+            'withWaveformColor' => [$chain->withWaveformColor($red), self::BASELINE],
+            'withProgressColor' => [$chain->withProgressColor($red), self::BASELINE],
+            'withTrackColor' => [$chain->withTrackColor($red), self::BASELINE],
+            'withTextColor' => [$chain->withTextColor($red), self::BASELINE],
+            'withTitle' => [$chain->withTitle('Neon Highway'), self::TITLED_RENDER],
+            'withArtist' => [$chain->withArtist('The Curb'), self::ARTISTED_RENDER],
+            'withStyle' => [$chain->withStyle('double'), self::DOUBLED_RENDER],
+        ];
+
+        foreach ($cases as $label => [$carried, $expected]) {
+            $this->assertSame($expected, $carried->render(), "$label dropped the now-playing chain");
+            $this->assertSame([60, 6], $carried->innerSize(), "$label dropped the setSize allocation");
+        }
+    }
+
+    public function testWaveformStyleBlocksCarriesWaveformData(): void
+    {
+        // Seven block cells from the carried waveform data (2+1+2+1+1); had
+        // the wither reset the data, this row would be a progress bar.
+        $row = explode("\n", self::nowPlaying()->withWaveformStyle(WaveformStyle::Blocks)->render())[2];
+        $this->assertSame(self::BLOCKS_WAVEFORM_ROW, $row);
     }
 }

@@ -1509,7 +1509,7 @@
 <table class="api-table">
 <thead><tr><th>Method</th><th>Summary</th></tr></thead>
 <tbody>
-<tr><td><code>__construct(private readonly ?int $maxLength = null, private readonly bool $showWaveform = true, private readonly WaveformStyle $waveformStyle = WaveformStyle::Bars, private readonly ?Color $waveformColor = null, private readonly ?Color $progressColor = null, private readonly ?Color $trackColor = null, private readonly ?Color $textColor = null, private readonly ?string $title = null, private readonly ?string $artist = null, private readonly string $style = &#039;rounded&#039;)</code></td><td></td></tr>
+<tr><td><code>__construct(private ?int $maxLength = null, private bool $showWaveform = true, private WaveformStyle $waveformStyle = WaveformStyle::Bars, private ?Color $waveformColor = null, private ?Color $progressColor = null, private ?Color $trackColor = null, private ?Color $textColor = null, private ?string $title = null, private ?string $artist = null, private string $style = &#039;rounded&#039;)</code></td><td>The ten style fields are plain promoted privates, not readonly: the wither family below is clone-based, and PHP forbids re-initialising a readonly property on a copy.</td></tr>
 <tr><td><code>static new(): self</code></td><td>Create a new audio player with default styling.</td></tr>
 <tr><td><code>setSize(int $width, int $height): \SugarCraft\Charts\Plot\Foundation\Sizer</code></td><td>Set the allocated dimensions for this audio player.</td></tr>
 <tr><td><code>withWaveformData(array $data): self</code></td><td>Set the waveform data for visualization.</td></tr>
