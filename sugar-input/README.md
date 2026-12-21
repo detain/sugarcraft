@@ -8,13 +8,13 @@ New here? Read [Quickstart](#quickstart), then [Terminal replies](#terminal-repl
 
 ## Overview
 
-`sugar-input` is the missing input layer for SugarCraft — it decodes raw TTY bytes into structured `Event` objects that programs can switch on. It handles:
+`sugar-input` is the fleet's byte-level input decoder — it decodes raw TTY bytes into structured `Event` objects that programs can switch on. It is one of two input stacks in SugarCraft: `sugar-readline`, `sugar-pty` and `sugar-table` build on it, while sugar-core's `InputReader` is the sibling path every sugar-core `Program` runs (see [Two decoders in the fleet](#two-decoders-in-the-fleet)). It handles:
 
 - **Plain ASCII keys** — letters, digits, punctuation, control codes (the 0x7F byte **is** `Backspace` — one raw code, no escape sequence)
 - **Legacy escape sequences** — F1–F24, arrow keys, Home/End/PgUp/PgDn, Insert, Delete, Tab, Enter, Escape, Backtab (`CSI Z`) — including the **modified** numbered-key family `CSI number ; modifier ~` that terminals really emit: modified forms like `3;2~` (Shift+Delete) and `21;5~` (Ctrl+F10) ship in common terminfo entries, so `3;5~` decodes as Ctrl+Delete rather than vanishing
 - **Kitty keyboard protocol** — event frames `CSI code ; mods u` (the `mods` field is the spec's `1 + bitmask`, so a bare press carries `;1` — release via the legacy `0x20` flag or the spec `:event-type` sub-param; event type 2, auto-repeat, deliberately decodes as an ordinary press with `isRepeat` set). Codepoints follow the spec's private-use layout: `57344`–`57454` carry the functional keys (arrows at `57350`–`57353`, the keypad block from `57399`), and codes below `57344` in `u` frames are **text** codepoints — legacy tilde numbers like `11u` are counted drops, not F1. On release the key name gains the `Release` prefix (see [Key names](#key-names-the-complete-vocabulary))
 - **xterm modifyOtherKeys** — wrapped keys `CSI 27 ; mods ; keysym ~`, so a modified key with no dedicated sequence is told apart from a plain press
-- **Application keypad (DECKPAM)** — SS3 `ESC O p..y` (digits), `Ol` (decimal), `Om` (minus), `OM` (`Enter`)
+- **Application keypad (DECKPAM)** — SS3 `ESC O p..y` (digits), `Ol` (decimal), `Om` (minus), `OM` (`Enter`), and `Oj`/`Ok`/`On`/`Oo` (multiply/add/separator/divide)
 - **SGR mouse 1006 / 1016** — press, release, drag, and scroll (including horizontal wheel) with modifier support (`CSI < b ; x ; y M|m`); 1016 (pixels) frames carry colon sub-parameters and arrive byte-compatible with 1006 — the decoder keeps the first integer of each field, which for 1016 is a **pixel** coordinate. A stateless decoder cannot convert, so `x`/`y` are whatever the reporting mode measures; a host that enabled 1016 knows its own units. Non-numeric mouse parameters are refused, never cast to phantom origin clicks
 - **urxvt mouse 1015** — `CSI b ; x ; y M` decimal reports (no `<` introducer, so it never collides with 1006)
 - **X10 mouse** — `CSI M` three-byte compressed reports (mode 1000), not printable-key spam; payload bytes outside the printable 7-bit range `0x20..0x7E` are refused with one counted drop — DEL (`0x7F`) included, and likewise the UTF-8 mode-1005 coordinate extension (`≥ 0x80`), which is deliberately not modelled and would otherwise surface forged high-button clicks. A refused frame is still **consumed whole** — all three payload fields, each one byte or one complete UTF-8 codepoint per the mode-1005 law — before the decoder resyncs, so no byte of a broken report leaks as a phantom key
@@ -65,6 +65,13 @@ the stranded partial with `$driver->escapeDecoder()->reset()` (which clears the
 remainder and lets `isEof()` answer true) or exit on a grace period of
 EOF-idle polls.
 
+Two failure channels to plan for: `read()` throws `RuntimeException` on a hard
+`stream_select` failure — the stream cannot be polled, so decide whether your
+loop treats it as fatal input loss or catches it at a supervisor boundary —
+and on the POSIX leg construction throws rather than accept a stream it could
+not make non-blocking, because its first read would park the loop (see
+[Platforms](#platforms)).
+
 To watch the decoder work on a scripted byte stream, run
 `php examples/decode.php` — it feeds labeled frames (plain keys, legacy and
 Kitty arrows, a Kitty release, modifyOtherKeys, SGR 1016 pixels, a forged
@@ -93,9 +100,11 @@ tag exists.
 - `ext-pcntl` (+ `ext-posix` to self-signal in tests) for
   `SignalResizeDriver`; without pcntl, `arm()` returns `false` and detection
   stays off — never a silent half-start.
-- A `tput` binary on `PATH` for the resize driver's dimension probes. When
-  terminfo cannot be resolved, the probe fails soft and dimensions keep their
-  last known value (80×24 until a real answer arrives).
+- No required external binary for the resize driver's dimension probes: the
+  shipped ladder is ioctl-first (sugar-core's `Tty`, fork-free) and consults
+  `tput` only as a last resort when the tty cannot answer at all. When nothing
+  can answer, the probe fails soft and dimensions keep their last known value
+  (80×24 until a real answer arrives).
 - `evenement`, `react/stream` and `react/event-loop` are hard requires
   (declared): `ReactInputDriver` emits through `evenement` and reads on a
   `React\Stream\ReadableStreamInterface` — create your own stream over the
@@ -156,7 +165,7 @@ code-side truth until it does.
 
 ```php
 $decoder = new EscapeDecoder();                                // pure decoder
-$decoder = new EscapeDecoder(new EscapeDecoderOptions(...));   // filtered
+$decoder = new EscapeDecoder(new EscapeDecoderOptions(enableKitty: false));  // filtered
 
 // Decode a byte buffer — returns zero or more Events, buffers partial sequences
 $events = $decoder->decode($bytes);
@@ -164,7 +173,7 @@ $events = $decoder->decode($bytes);
 // Get unconsumed remainder after decode()
 $remainder = $decoder->remainder();
 
-// Resolve a held lone ESC when deferTrailingEscape is on (else [])
+// Resolve a held lone ESC (or a held ESC P as Alt+P) when deferTrailingEscape is on (else [])
 $events = $decoder->flushDeferredEscape();
 
 // Observability counters (all zeroed by reset())
@@ -189,7 +198,10 @@ are the recommended ceiling for latency, not for safety.
 Feature groups toggle through `EscapeDecoderOptions` — five `public readonly`
 bools (`enableKitty`, `enableFocus`, `enablePaste`, `enableMouse`,
 `deferTrailingEscape`); a disabled family's frames become counted drops, so
-construct the mix you want (named arguments make that a one-liner).
+construct the mix you want (named arguments make that a one-liner). An
+existing carrier derives through the immutable `with*()` family —
+`withMouse()`, `withKitty()`, `withFocus()`, `withPaste()`,
+`withTrailingEscapeDeferral()` — each returning a new instance.
 
 ### Input drivers
 
@@ -197,7 +209,7 @@ construct the mix you want (named arguments make that a one-liner).
 |---|---|---|
 | `StreamInputDriver` | any readable stream resource (e.g. `STDIN`) | Non-blocking by contract: on the POSIX leg it takes over the stream's blocking flag on construction and restores it in `__destruct` (the Windows legs never switch it — see [Platforms](#platforms)); anything that is not a resource is refused at the constructor.<br>Each `read()` pulls at most two 8192-byte chunks (a partial frame is retried once) through the internal `EscapeDecoder` and returns events one at a time in order.<br>`isEof()` distinguishes "input ended" from `read()`'s shared idle-`null`.<br>`hasPending()` reports buffered events or a partial sequence.<br>`escapeDecoder()` exposes the owned decoder for `reset()`, `flushDeferredEscape()` and the counters. |
 | `ReactInputDriver` | a `React\Stream\ReadableStreamInterface` | **pushes** events by `emit('data', Event)` — it is not an `InputDriver`. `isReadable()` follows React's contract (`true` until the stream closes, not "bytes pending"); `pause()` defers emission — already-buffered events flush on `resume()`. Incoming chunks are sliced at 8192 bytes (`MAX_CHUNK_SIZE`) with a lone-trailing-`ESC` carry law so a boundary can never split a sequence's escape byte from its params. `pipe()` forwards the **raw** byte stream, not events — the React "data" event name means one event per emit here, not per chunk. `escapeDecoder()` exposes the owned decoder. |
-| `SignalResizeDriver` | `SIGWINCH` | The production producer of `ResizeEvent`. Construction is side-effect free; `arm(): bool` is opt-in: it joins a weak-map fan-out, installs the process-wide handler, enables `pcntl_async_signals()`, probes current dimensions through `tput cols`/`tput lines` (capability names are refused before any shell-out unless they are a well-formed terminfo name, and stay quoted even after validation), and returns `false` where pcntl is absent.<br>The handler itself only sets a per-instance flag — dimension probes run lazily in `read()`, so a resize-drag storm costs one probe pair, not 2×N forks from signal context.<br>`disarm(): bool` reverses the last `arm()`: when the final armed driver leaves, the SIGWINCH disposition is handed back (see the one-disposition law below). |
+| `SignalResizeDriver` | `SIGWINCH` | The production producer of `ResizeEvent`. Construction is side-effect free; `arm(): bool` is opt-in: it joins a weak-map fan-out, installs the process-wide handler, enables `pcntl_async_signals()`, probes current dimensions through sugar-core's `Tty` ioctl first, fork-free, and falls back to `tput cols`/`tput lines` only when the tty cannot answer (capability names are refused before any shell-out unless they are a well-formed terminfo name, and stay quoted even after validation), and returns `false` where pcntl is absent.<br>The handler itself only sets a per-instance flag — dimension probes run lazily in `read()`, so a resize-drag storm costs one probe pair, not 2×N forks from signal context.<br>`disarm(): bool` reverses the last `arm()`: when the final armed driver leaves, the SIGWINCH disposition is handed back (see the one-disposition law below). |
 
 One-disposition law: a process holds exactly one `SIGWINCH` handler and
 `arm()` takes it. Installing your own `pcntl_signal(SIGWINCH, …)` after an
@@ -211,12 +223,16 @@ constructors:
 ```php
 use React\EventLoop\Loop;                    // react/event-loop
 use React\Stream\ReadableResourceStream;     // react/stream
+use SugarCraft\Input\Driver\ReactInputDriver;
+use SugarCraft\Input\Event;
 
 $driver = new ReactInputDriver(new ReadableResourceStream(STDIN, Loop::get()));
 $driver->on('data', static function (Event $event): void { /* one decoded event per emit */ });
 ```
 
 ```php
+use SugarCraft\Input\Driver\SignalResizeDriver;
+
 $resize = new SignalResizeDriver();  // side-effect free, no arguments in production
 if ($resize->arm()) {                 // false without ext-pcntl: degrade, don't crash
     // poll $resize->read() from your loop tick; it returns the fresh dimensions
@@ -283,7 +299,7 @@ never re-surfaced as its own event.
 | `MouseEvent` | Fields: `x`, `y`, `button`, `action`, `modifiers`.<br>`action` is `press`/`release`/`drag`/`scroll` (refused at the constructor otherwise).<br>`button` is 0/1/2 for left/middle/right press-drag-release.<br>X10/urxvt-1015 releases report button 3 (`MouseEvent::BUTTON_RELEASE`); SGR releases keep the real button and come from the final `m` — an SGR `M` frame with button bits 3 is button-less motion (`drag`), never a release — so match releases on `action`, not the button index.<br>Scroll steps report 96 = scroll-up (wire code 64), 97 = scroll-down (wire code 65), 98 = scroll-left (wire code 66), 99 = scroll-right (wire code 67).<br>`x`/`y` are the units the reporting mode measures: cells under 1000/1006, pixels under 1016. |
 | `FocusEvent` | `gained`, `raw` (`?string` — the `CSI I`/`CSI O` frame; null on host-synthesized events) |
 | `PasteEvent` | `content`, `truncated`, `truncationNotice(): ?string` |
-| `ResizeEvent` | `cols`, `rows` — produced by `SignalResizeDriver` (see [Input drivers](#input-drivers)) |
+| `ResizeEvent` | `cols`, `rows` — both must be >= 1, refused at the constructor otherwise — produced by `SignalResizeDriver` (see [Input drivers](#input-drivers)) |
 | `TerminalReplyEvent` | `family`, `params` (head-clamped to `MAX_PARAMS`, overflow counted in `paramsDropped`), `raw`, `body`, `truncated` |
 
 Every event class is also host-constructable: the named factories
@@ -353,7 +369,13 @@ Modifier state arrives **on events** — read it from
 if ($event->modifiers->includes(KeyModifier::CTRL)) { /* ... */ }
 $event->modifiers->value(); // the underlying bitmask, for caching/comparison
 $event->modifiers->equals($other); // exact equality between two KeyModifier values
+$restored = KeyModifier::fromMask($event->modifiers->value()); // the round-trip partner of value()
 ```
+
+`fromMask()` rebuilds a `KeyModifier` from a cached `value()` int — the
+round-trip partner of `value()` for hosts that persist masks. A mask carrying
+bits outside the defined union is refused with an `InvalidArgumentException`,
+never silently truncated.
 
 The constants `SHIFT`(1), `ALT`(2), `CTRL`(4), `META`(8), `SUPER`(16),
 `HYPER`(32) (plus `CAPS_LOCK`(64), `NUM_LOCK`(128)) are internal **storage
@@ -414,6 +436,10 @@ surfaces it as a `TerminalReplyEvent`:
 | `mode-report` | `CSI ? mode ; status $ y` (public `CSI mode ; status $ y` too) | DECRPM mode report |
 | `csi-private` | any other complete `CSI ? …` / `CSI > …` | private-mode sequence, drained |
 | `string` | `OSC / DCS / APC / PM … ST/BEL` | string replies (color reports, termcap, tmux echo); `body` + `truncated` carry the payload |
+
+The roster is public: `TerminalReplyEvent::FAMILIES` lists every family the
+decoder can emit, and `$event->is(TerminalReplyEvent::FAMILY_CURSOR_POSITION)`
+checks one without comparing the `family` string by hand.
 
 Hosts that ignore `TerminalReplyEvent` lose nothing — the bytes are consumed
 either way, so the input stream stays in sync. Hosts that do care (terminal
@@ -495,6 +521,28 @@ the cap wherever the read that carries it falls — so one paste body totals
 the same however the driver chunked it. `reset()` zeroes all counters along
 with the buffers.
 
+### When bytes are refused
+
+Every silent path has a counter, and a host that never reads them tells its
+user nothing when keystrokes vanish. Poll at teardown or on a slow tick and
+name the family in one line:
+
+```php
+$unknown = $decoder->droppedUnknownCount();
+$paste   = $decoder->discardedPasteBytes();
+if ($unknown > 0 || $paste > 0) {
+    $notice = $paste > 0
+        ? "input: {$unknown} refused sequence(s), {$paste} paste byte(s) past the cap discarded"
+        : "input: {$unknown} refused sequence(s)";
+    // surface $notice to your log or status line — never echo it raw
+}
+```
+
+A rising `drainedReplyCount()` is normal terminal chatter, not a fault; the
+other two are the ones that say bytes the user sent never reached your match
+arms. `reset()` zeroes all three, so a notice that must survive a decoder
+recycle has to be latched by the host, not re-read from a reset decoder.
+
 ### Deferred trailing escape (opt-in)
 
 By default a chunk that ends on a bare `ESC` resolves to an `Escape` key
@@ -515,8 +563,11 @@ $events = $decoder->flushDeferredEscape(); // timeout → [Escape] if one is pen
 ```
 
 `flushDeferredEscape()` returns `[Escape]` and clears the buffer when the
-pending remainder is exactly one `ESC` and no paste or string episode is open,
-and `[]` otherwise — call it from an input-idle timer. (A paste body that ends
+pending remainder is exactly one `ESC` and no paste or string episode is open.
+One further remainder is productive: exactly `ESC P` flushes an **Alt+P**
+`KeyEvent` — the Alt-prefixed `P` the eager path would have emitted, which no
+reply lead (`>` or a digit) followed — under the same paste/string guard.
+Everything else returns `[]`; call it from an input-idle timer. (A paste body that ends
 on a lone `ESC` leaves the same one-byte remainder as its held-back split end
 marker; flushing there would invent an Escape and strand the paste, so the
 guard is load-bearing.) Caveat: with the option on, a deferred `ESC` followed
@@ -595,8 +646,8 @@ The fleet-wide contract lives in
 
 ## Two decoders in the fleet
 
-`sugar-input` is the byte-level decoder that `sugar-readline`, `sugar-pty` and
-the input-facing apps consume. The fleet's other lineage is sugar-core's
+`sugar-input` is the byte-level decoder that `sugar-readline`, `sugar-pty`,
+`sugar-table` and the input-facing apps consume. The fleet's other lineage is sugar-core's
 `InputReader`: a stateful byte-stream parser that every sugar-core `Program`
 runs on its stdin path — `candy-code` included, which carries no reader of its
 own. The two are **not** guaranteed to agree on every
