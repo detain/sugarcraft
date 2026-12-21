@@ -296,8 +296,8 @@ final class WorkerPoolLifetimeTest extends TestCase
         );
         $this->assertSame(
             1,
-            preg_match('/@proc_terminate\(\$process, self::SIGCONT\);\s*@proc_terminate\(\$process, self::SIGKILL\);/', $src),
-            'the KILL rung must wake a group-stopped child before it kills',
+            preg_match('/@proc_terminate\(\$process, \\\\defined\(\'SIGCONT\'\) \? \\\\SIGCONT : self::SIGCONT\);\s*@proc_terminate\(\$process, self::SIGKILL\);/', $src),
+            'the KILL rung must wake a group-stopped child with the platform-resolved SIGCONT before it kills',
         );
         $this->assertSame(
             2,

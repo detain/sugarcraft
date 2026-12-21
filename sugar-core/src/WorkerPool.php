@@ -115,7 +115,7 @@ final class WorkerPool
      */
     public const DEFAULT_MAX_OUTSTANDING_JOBS = 1024;
 
-    /** Literal signal numbers: sugar-core does not require ext-pcntl and proc_terminate() takes the number directly. 18 is SIGCONT on every POSIX platform this ladder runs on (Linux, macOS and the BSDs agree on it); Windows proc_terminate() ignores the number and terminates outright, exactly as it already does for 15 and 9. */
+    /** Literal signal numbers: sugar-core does not require ext-pcntl and proc_terminate() takes the number directly. 9 and 15 are the same everywhere, but SIGCONT is not: 18 is the Linux x86/arm value ONLY — Darwin/BSD call SIGCONT 19 and SIGTSTP 18, so a hardcoded 18 would STOP a child instead of waking it there. The send site resolves \SIGCONT from ext-pcntl when it is loaded (CI's macOS cell loads it) and falls back to this literal only when it is not. Windows proc_terminate() ignores the number and terminates outright, exactly as it already does for 15 and 9. */
     private const SIGTERM = 15;
     private const SIGCONT = 18;
     private const SIGKILL = 9;
@@ -1271,7 +1271,7 @@ PHP;
                 // first puts every rung back in reach; if the woken child
                 // STILL survives the KILL, the final allExited answers false
                 // and the callers take the skip-close give-up.
-                @proc_terminate($process, self::SIGCONT);
+                @proc_terminate($process, \defined('SIGCONT') ? \SIGCONT : self::SIGCONT);
                 @proc_terminate($process, self::SIGKILL);
             }
         }
