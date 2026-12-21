@@ -1,8 +1,8 @@
 <p class="lede" style="margin-top: 28px;">Browse-row widgets for media terminal UIs: a 2-D virtualized <strong>PosterGrid</strong> for large libraries, a horizontal <strong>Rail</strong> browse strip (carousel) for browse rows, and a single <strong>PosterCard</strong> tile. The grid is <em>sparse</em> — it knows the total item count up front but holds only the cards that have been fetched, keyed by their <strong>absolute index</strong>, so a 50,000-item library renders as cheaply as a 50-item one; missing indices draw as skeletons and only the rows inside the viewport are ever rendered. Paging is owner-driven: after every cursor move the owner reads <code>visibleRange()</code> (the absolute-index window now on screen — the terminal analogue of the web grid's <code>need-range</code> event) and splices the covering page back in with <code>withItems()</code>. The widgets are <strong>renderer-agnostic</strong>: a card holds <em>already-rendered</em> poster bytes (produce them however you like, e.g. <a href="sugar-image.html">sugar-image</a>), so this lib pulls in no image decoder. Original SugarCraft component — inspired by terminal list/viewport UX and web media-grid browsing.</p>
 
     <h3 style="margin-top: 32px;">Install</h3>
-    <pre class="code"><code class="language-shell">composer require sugarcraft/sugar-gallery</code></pre>
-    <p style="margin-top: 8px;">No tagged releases ship yet — Packagist serves the <code>dev-master</code> branch only, so require it as <code>sugarcraft/sugar-gallery:dev-master</code>; on a default-<code>stable</code> project a bare <code>sugarcraft/sugar-gallery</code> request does not resolve.</p>
+    <pre class="code"><code class="language-shell">composer require sugarcraft/sugar-gallery:^0.1</code></pre>
+    <p style="margin-top: 8px;">A stable release exists — the first tagged release <code>0.1.0</code> is cut — so require the library with a <code>^0.1</code> constraint.</p>
 
     <h3 id="quickstart" style="margin-top: 32px;">Quickstart</h3>
     <pre class="code"><code class="language-php">use SugarCraft\Gallery\PosterCard;
@@ -56,7 +56,7 @@ if ($grid->needsFetch($lastFetched, overscanRows: 1)) {   // the shipped gate
 // Async poster arrived for one cell?
 $grid = $grid->withItem($index, $card->withPoster($ansi));</code></pre>
 
-    <p>Render the visible rows (the cursor shows only when the grid is focused — and on a skeleton cell the <code>▸</code> runs down <em>every</em> poster row, a whole-tile ghost, by design; an empty grid renders <code>''</code> so the owner paints its own empty-state). <strong>Frame geometry.</strong> A frame is <code>min(visibleRows(), totalRows() - scrollRow())</code> cell rows tall — <code>rows * cellHeight() + (rows - 1) * vSpacing()</code> lines by <code>columns() * cardWidth() + (columns() - 1) * hSpacing()</code> cells, joined with <code>\n</code> and no trailing newline; the bottom page can be shorter than the window and an empty grid emits zero rows, so a line-diff painter must clear the leftover tail of its reserved box when the page shrinks — stale ghost cards otherwise sit exactly where the user scrolled. Pass a <a href="sugar-mouse.html">sugar-mouse</a> <code>Manager</code> to make each cell mouse-clickable — wrapped as zone id <code>cell:&lt;index&gt;</code>. Six chrome glyphs matter at narrow layouts, and they split four-and-two. Two are width-neutral and stay put: focus <code>▸</code> <code>U+25B8</code> (the <em>small</em> triangular right, not the ambiguous <code>▶</code> <code>U+25B6</code>) and skeleton shade <code>░</code> <code>U+2591</code>. The other four are East-Asian-Ambiguous — the rail bullets <code>●</code> <code>U+25CF</code> and <code>○</code> <code>U+25CB</code>, the bar’s filled leg <code>▓</code> <code>U+2593</code>, and truncation <code>…</code> <code>U+2026</code>; most terminals draw them single-cell, but a user’s ambiguous-width setting can widen them by a cell.</p>
+    <p>Render the visible rows (the cursor shows only when the grid is focused — and on a skeleton cell the <code>▸</code> runs down <em>every</em> poster row, a whole-tile ghost, by design; an empty grid renders <code>''</code> so the owner paints its own empty-state). <strong>Frame geometry.</strong> A frame is <code>min(visibleRows(), totalRows() - scrollRow())</code> cell rows tall — <code>rows * cellHeight() + (rows - 1) * vSpacing()</code> lines by <code>columns() * cardWidth() + (columns() - 1) * hSpacing()</code> cells, joined with <code>\n</code> and no trailing newline; the bottom page can be shorter than the window and an empty grid emits zero rows, so a line-diff painter must clear the leftover tail of its reserved box when the page shrinks — stale ghost cards otherwise sit exactly where the user scrolled. Pass a <a href="sugar-mouse.html">sugar-mouse</a> <code>Manager</code> to make each cell mouse-clickable — wrapped as zone id <code>cell:&lt;index&gt;</code>. Six chrome glyphs matter at narrow layouts, and they split four-and-two. Two are width-neutral and stay put: focus <code>▸</code> <code>U+25B8</code> (the <em>small</em> triangular right, not the ambiguous <code>▶</code> <code>U+25B6</code>) and skeleton shade <code>░</code> <code>U+2591</code>. The other four are East-Asian-Ambiguous — the rail bullets <code>●</code> <code>U+25CF</code> and <code>○</code> <code>U+25CB</code>, the bar's filled leg <code>▓</code> <code>U+2593</code>, and truncation <code>…</code> <code>U+2026</code>; most terminals draw them single-cell, but a user's ambiguous-width setting can widen them by a cell.</p>
 
     <p>Paint a focused frame, then scan the zone markers out of it:</p>
     <pre class="code"><code class="language-php">echo $grid->render(focused: true);
@@ -88,7 +88,7 @@ echo $card->render(focused: true, width: 16, posterHeight: 9);</code></pre>
     <h3 style="margin-top: 32px;">Behavior</h3>
     <div class="feature-grid">
       <div class="feature"><strong>Sparse & absolute-indexed</strong><span>The grid knows the <code>total()</code> up front but holds only fetched cards keyed by absolute index; indices with no card yet render as <code>░</code> skeleton placeholders.</span></div>
-      <div class="feature"><strong>Failed is a state, not silence</strong><span>A cell whose last fetch failed is marked with <code>withFailed()</code>: it falls back to the plain skeleton and <code>hasPoster()</code> stays false, so a retry policy re-queues it. An empty grid renders nothing — <code>emptyMessage()</code> hands the owner the localized sentence to paint instead.</span></div>
+      <div class="feature"><strong>Failed is a state, not silence</strong><span>A cell whose last fetch failed is marked with <code>withFailed()</code>: it renders <code>?</code> rows under the localized <code>card.failed</code> notice — a state distinct from the loading skeleton — while <code>hasPoster()</code> stays false, so a retry policy re-queues it. An empty grid renders nothing — <code>emptyMessage()</code> hands the owner the localized sentence to paint instead.</span></div>
       <div class="feature"><strong>2-D virtualization</strong><span>Only the rows inside the viewport are ever rendered, so a 50,000-item library costs the same to draw as a 50-item one.</span></div>
       <div class="feature"><strong>Owner-driven paging</strong><span><code>visibleRange(overscanRows)</code> returns the absolute-index window on screen (with optional prefetch overscan) — the terminal analogue of the web grid's <code>need-range</code> event; the owner fetches and splices via <code>withItems()</code>.</span></div>
       <div class="feature"><strong>Clamped navigation</strong><span><code>left/right/up/down/pageUp/pageDown/home/end/moveTo</code> all clamp into range and scroll the minimum needed to keep the cursor's row visible.</span></div>
@@ -124,68 +124,6 @@ echo $card->render(focused: true, width: 16, posterHeight: 9);</code></pre>
 
     <p style="margin-top: 48px;"><a href="../#quickstart" class="btn btn-primary">Try the quickstart →</a></p>
 
-    <h3 style="margin-top: 32px;">API reference</h3>
-<table class="api-table">
-<tr><th>Class</th><th>Method</th><th>Description</th></tr>
-<tr><td>CardSize</td><td>static new(int $width, int $height, int $hSpacing = 2, int $vSpacing = 1): self</td><td>One clamped size value (width ≥ 4, height ≥ 1, gutters ≥ 0) accepted by PosterGrid::new/withCardSize, Rail::render/perRow/frameHeight and PosterCard::render alongside the int signatures</td></tr>
-<tr><td>PosterGrid</td><td>static new(int|CardSize $cardWidth, ?int $posterHeight = null, int $hSpacing = 2, int $vSpacing = 1): self</td><td>A new empty grid with the given card geometry</td></tr>
-<tr><td>PosterGrid</td><td>withReset(int $total): self</td><td>Begin a fresh result set — drop cached cards, return the cursor to the top</td></tr>
-<tr><td>PosterGrid</td><td>withTotal(int $total): self</td><td>Update the known total without dropping cards, clamping the cursor</td></tr>
-<tr><td>PosterGrid</td><td>withItems(array $items): self</td><td>Splice a page of cards in at their absolute indices (new cards win)</td></tr>
-<tr><td>PosterGrid</td><td>withItem(int $index, PosterCard $card): self</td><td>Set/replace a single card by absolute index (e.g. an async poster)</td></tr>
-<tr><td>PosterGrid</td><td>withViewport(int $cols, int $rows): self</td><td>Resize the rendered area, re-clamping scroll to keep the cursor visible</td></tr>
-<tr><td>PosterGrid</td><td>left/right/up/down(): self</td><td>Move the cursor one cell, clamped and kept on screen</td></tr>
-<tr><td>PosterGrid</td><td>pageUp/pageDown(): self</td><td>Move the cursor one viewport of rows</td></tr>
-<tr><td>PosterGrid</td><td>home/end(): self</td><td>Jump the cursor to the first / last item</td></tr>
-<tr><td>PosterGrid</td><td>moveTo(int $index): self</td><td>Jump the cursor to an absolute index (e.g. an A–Z offset), clamped</td></tr>
-<tr><td>PosterGrid</td><td>visibleRange(int $overscanRows = 0): array</td><td>The inclusive [start, end] absolute-index window on screen — the need-range; [0, -1] when empty</td></tr>
-<tr><td>PosterGrid</td><td>visibleCards(int $overscanRows = 0): array</td><td>The loaded cards inside the window, keyed by absolute index — skeletons absent, order ascending</td></tr>
-<tr><td>PosterGrid</td><td>indicesNeedingPoster(int $overscanRows = 0, ?callable $isFillable = null, ?callable $isCached = null): array</td><td>Which cells to queue an async poster for — the renderer-agnostic half of the fill loop; what counts as sourceable or already cached arrives as callbacks</td></tr>
-<tr><td>PosterGrid</td><td>needsFetch(?array $lastFetched, int $overscanRows = 0): bool</td><td>Whether the visible window reaches past the range already fetched</td></tr>
-<tr><td>PosterGrid</td><td>withoutItemsOutside(array $range): self</td><td>Drop the art of cells outside the live window, so a long scroll does not hold every poster ever rendered</td></tr>
-<tr><td>PosterGrid</td><td>columns/visibleRows/totalRows/cellHeight(): int</td><td>Derived geometry of the current layout</td></tr>
-<tr><td>PosterGrid</td><td>total/loadedCount/cursorIndex/cursorRow/scrollRow(): int</td><td>Counts and cursor/scroll position accessors</td></tr>
-<tr><td>PosterGrid</td><td>item(int $index): ?PosterCard</td><td>The card at an absolute index, or null when not loaded</td></tr>
-<tr><td>PosterGrid</td><td>cursorCard(): ?PosterCard</td><td>The card under the cursor, or null</td></tr>
-<tr><td>PosterGrid</td><td>isEmpty(): bool</td><td>Whether the grid has no items</td></tr>
-<tr><td>PosterGrid</td><td>render(bool $focused = true, ?SugarCraft\Mouse\Zones\Manager $zones = null): string</td><td>Render the visible rows; cursor shown only when focused; optional sugar-mouse cell marking; <code>''</code> when the grid is empty</td></tr>
-<tr><td>PosterGrid</td><td>positionText(): string</td><td>The grid's position readout — <code>"  (3/12)"</code>, or <code>''</code> for an empty grid; the grid frame is deliberately chrome-free, so the composing screen places this string where it belongs</td></tr>
-<tr><td>PosterGrid</td><td>fitsViewport(?int $cols = null, ?int $rows = null): bool</td><td>Whether the cell geometry actually fits a viewport — <code>columns()</code> and <code>visibleRows()</code> floor at one, so a sub-cell viewport renders yet silently lies about what is visible; defaults to the grid's own current viewport</td></tr>
-<tr><td>PosterGrid</td><td>static emptyMessage(): string</td><td>The localized empty-grid notice (lang key <code>grid.empty</code>) — <code>render()</code> itself stays silent on an empty grid, so this is the seam for an owner-painted message; resolves live, honoring a mid-session locale switch</td></tr>
-<tr><td>PosterGrid</td><td>static clearBoxCache(): int</td><td>Drop the shared boxed-cell memo, returning how many entries were cleared — purely an optimization, never changes a single rendered byte</td></tr>
-<tr><td>Rail</td><td>__construct(string $title, array $cards = [], int $cursor = 0, int $scroll = 0)</td><td>A horizontal browse strip of PosterCards with a title, cursor, and scroll offset; a stale pair is clamped, not restored verbatim</td></tr>
-<tr><td>Rail</td><td>static new(string $title, array $cards = [], int $cursor = 0, int $scroll = 0): self</td><td>Canonical factory — mirrors the public constructor</td></tr>
-<tr><td>Rail</td><td>withCards(array $cards): self</td><td>Replace the card list, clamping cursor/scroll into range</td></tr>
-<tr><td>Rail</td><td>withCard(PosterCard $card): self</td><td>Replace a single card by id (e.g. when its poster finishes loading)</td></tr>
-<tr><td>Rail</td><td>withTitle(string $title): self</td><td>Return a copy with a different title (immutable+fluent)</td></tr>
-<tr><td>Rail</td><td>withCursor(int $cursor): self</td><td>Return a copy with a different cursor, clamped to [0, count-1]; scroll clamps to at most the cursor so the card stays visible</td></tr>
-<tr><td>Rail</td><td>focusedCard(): ?PosterCard</td><td>The card under the cursor, or null</td></tr>
-<tr><td>Rail</td><td>isEmpty(): bool</td><td>Whether the rail has no cards</td></tr>
-<tr><td>Rail</td><td>moveCursor(int $delta, int $perRow): self</td><td>Move the cursor by $delta, scrolling so it stays visible</td></tr>
-<tr><td>Rail</td><td>static perRow(int $railWidth, int $cardWidth, int $spacing = 2): int</td><td>How many cards of $cardWidth fit in $railWidth at $spacing gap</td></tr>
-<tr><td>Rail</td><td>frameHeight(int $posterHeight): int</td><td>Lines <code>render()</code> will emit — head, poster rows, title, plus a bar row when any loaded card carries progress (conservative upper bound)</td></tr>
-<tr><td>Rail</td><td>render(int $railWidth, bool $focused, int $cardWidth, int $posterHeight, int $spacing = 2): string</td><td>Render the title plus the visible slice of cards; the heading is control-stripped and both header lines clamped to $railWidth</td></tr>
-<tr><td>PosterCard</td><td>__construct(string $id, string $title, ?string $posterUrl = null, ?float $progress = null, ?string $poster = null, ?string $styledTitle = null, ?string $posterImage = null, ?int $imageId = null, bool $failed = false)</td><td>One tile: poster area, title, optional progress bar, and the failed-fetch flag</td></tr>
-<tr><td>PosterCard</td><td>static new(string $id, string $title, ?string $posterUrl = null, ?float $progress = null, ?string $poster = null, ?string $styledTitle = null, ?string $posterImage = null, ?int $imageId = null, bool $failed = false): self</td><td>Canonical factory — mirrors the public constructor</td></tr>
-<tr><td>PosterCard</td><td>withPoster(string $ansi): self</td><td>Attach the rendered ANSI poster (e.g. when an async render resolves) — emitted verbatim, the caller is the trust boundary</td></tr>
-<tr><td>PosterCard</td><td>withSafePoster(string $ansi): self</td><td>Attach poster bytes through the AnsiGuard sweep row-by-row — colors and block glyphs stay byte-identical, every control sequence goes</td></tr>
-<tr><td>PosterCard</td><td>withImage(string $bytes, int $id): self</td><td>Attach an overlay fill (sixel / kitty / iterm2): the card draws only the marker cell, the runtime paints the art over it</td></tr>
-<tr><td>PosterCard</td><td>withStyledTitle(string $ansi, bool $assertSafe = false): self</td><td>A pre-styled title, emitted verbatim — ANSI-aware truncated with the same ellipsis the plain path shows — the caller is the trust boundary; $assertSafe guards the bytes first and throws on anything but SGR</td></tr>
-<tr><td>PosterCard</td><td>withSafeStyledTitle(string $ansi): self</td><td>The coercing setter: keep the SGR, drop every other escape — and keep the plain title when only styling and ASCII blank space survive (`trim` semantics; a non-breaking space is text)</td></tr>
-<tr><td>PosterCard</td><td>static assertSafeAnsi(string $ansi): string</td><td>Return the styled title or throw — the same guard, standalone</td></tr>
-<tr><td>PosterCard</td><td>withProgress(?float $progress): self</td><td>Set (or clear) the continue-watching progress bar — draws the exact <code>(NN%)</code> label when the row has room; a narrow row drops the label and its unfilled leg shares the skeleton&#39;s <code>░</code> glyph, so guaranteed readouts come from the host</td></tr>
-<tr><td>PosterCard</td><td>withFailed(bool $failed = true): self</td><td>Mark the cell's last fetch as failed (clear with <code>withFailed(false)</code>) — the cell falls back to the plain skeleton and <code>hasPoster()</code> reports it unfilled so a retry policy still re-queues it; attaching real art afterwards does NOT clear the flag, pass <code>withFailed(false)</code> alongside the fill</td></tr>
-<tr><td>PosterCard</td><td>isFailed(): bool</td><td>Whether the last fetch for this cell failed</td></tr>
-<tr><td>PosterCard</td><td>hasPoster(): bool</td><td>Whether art will actually paint here — inline text or a marker-addressed overlay</td></tr>
-<tr><td>PosterCard</td><td>render(bool $focused, int $width, int $posterHeight): string</td><td>Render a fixed-$width block: poster (or placeholder) rows, a title row, and a progress row when set</td></tr>
-<tr><td>PosterCard</td><td>static clearFitCache(): int</td><td>Drop the shared fitted-body memo, returning how many entries were cleared — purely an optimization, never changes a single output byte</td></tr>
-<tr><td>AnsiGuard</td><td>static assertSafe(string $ansi): string</td><td>Return $ansi when it carries only SGR styling and printable text, else throw with the byte offset and hex of the offender</td></tr>
-<tr><td>AnsiGuard</td><td>static isSafe(string $ansi): bool</td><td>The same question without the exception</td></tr>
-<tr><td>AnsiGuard</td><td>static sanitize(string $ansi): string</td><td>Drop every non-SGR escape and control byte, keeping styling and text — color may be lost; a cursor move never will be</td></tr>
-<tr><td>AnsiGuard</td><td>static stripControls(string $text): string</td><td>Drop escapes and styling alike — what a plain, untrusted title is rendered through (card title <em>and</em> Rail heading)</td></tr>
-<tr><td>AnsiGuard</td><td>static stripSentinels(string $text): string</td><td>Surgically drop forged <code>U+E000/U+E001</code> zone sentinels (delegates to sugar-core <code>Sanitize::stripZoneSentinels()</code>) — anything handed to a zone-marking <code>Manager</code> must pass this sweep first; legitimate <code>U+E002</code>-and-up image markers survive untouched</td></tr>
-<tr><td>Lang</td><td>static t(string $key, array $params = []): string</td><td>i18n facade over the 16-locale <code>lang/</code> family — three keys today: <code>rail.empty</code> (the Rail heading's empty-state line), <code>card.failed</code> (a PosterCard in the failed-fetch state) and <code>grid.empty</code> (the empty PosterGrid message)</td></tr>
-</table>
         <!-- api-reference:generated -->
 
     <h3 style="margin-top: 40px;">Configuration and options</h3>
@@ -244,7 +182,7 @@ vendor/bin/phpunit</code></pre>
 <table class="api-table">
 <tr><th scope="col">Web or terminal idiom</th><th scope="col">SugarCraft</th><th scope="col">Notes</th></tr>
 <tr><td>need-range event (web media grid)</td><td><code>visibleRange()</code> with <code>needsFetch()</code>, then <code>withItems()</code></td><td>The owner fetches the covering page and splices it in at its absolute index.</td></tr>
-<tr><td>Loading placeholders</td><td>Skeleton cells, <code>withFailed()</code></td><td>A failed cell falls back to the skeleton, so a retry policy can re-queue it.</td></tr>
+<tr><td>Loading placeholders</td><td>Skeleton cells, <code>withFailed()</code></td><td>A failed cell paints the localized <code>card.failed</code> notice over <code>?</code> fill rows — not the loading skeleton — so a retry policy can re-queue it.</td></tr>
 <tr><td>Clickable tiles</td><td>sugar-mouse zones <code>cell:&lt;index&gt;</code></td><td>Opt-in. Nothing is marked unless a manager is passed.</td></tr>
 </table>
 
@@ -252,7 +190,7 @@ vendor/bin/phpunit</code></pre>
     <p>The grid, the rail and the card are immutable values. Only the visible rows are rendered, so drawing cost depends on the viewport and not on the item count. Rendered cells are memoized in a process-wide cache. When the cache reaches its cap, the oldest half is dropped, and a dropped key simply recomputes to identical bytes. Poster bytes come in already rendered, and the library never decodes an image itself.</p>
 
     <h3 style="margin-top: 40px;">Changelog and versioning</h3>
-    <p>The library is pre-1.0, so consume <code>dev-master</code>. Behavior changes that alter a rendered frame are pinned by the test suite.</p>
+    <p>The library is pre-1.0 — the release line is <code>0.x</code>, so consume <code>^0.1</code>. Behavior changes that alter a rendered frame are pinned by the test suite.</p>
 
   </div>
 </section>
