@@ -684,10 +684,13 @@ it to `0`..`maxScrollY()` and then re-anchors it so the cursor stays visible.
 column in `withMultilineMode(true)` an `n`-row viewport can paint many more
 than `n` lines. `renderedLineCount()` reports how many lines the frame
 actually paints (border, header, wrapped rows, footer; 0 when nothing
-renders), and `withMaxLines(int $lines)` budgets the data region by lines
-instead: whole rows are kept while their cumulative height fits, the rest are
-truncated (never split), at least one row always renders, and the cursor row
-is kept on-screen. `0` (default) means no budget.
+renders). `withMaxLines(int $lines)` budgets the data region by lines
+instead. Whole rows are kept while their cumulative height fits; the rest
+are truncated, never split. At least one row always renders, and the cursor
+row is always kept on-screen. Keeping the cursor wins over the budget: when
+the cursor row alone is taller than `$lines`, the data region renders at
+exactly that row's height — the frame overshoots the budget and the host
+clips. `0` (default) means no budget.
 
 ## Frozen Columns
 

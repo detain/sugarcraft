@@ -77,4 +77,36 @@ final class TableLineBudgetTest extends TestCase
     {
         $this->assertSame(0, $this->wrapped()->withMaxLines(-4)->maxLines());
     }
+
+    public function testOverTallCursorRowOvershootsBudgetAndHostClips(): void
+    {
+        $data = [
+            Row::new(RowData::from(['d' => '00ABCDEFGHI'])),
+            Row::new(RowData::from(['d' => '01ABCDEFGHI'])),
+            Row::new(RowData::from(['d' => '02ABCDEFGHI'])),
+            Row::new(RowData::from(['d' => '03ABCDEFGHIJKLMNOPQRSTUV'])),
+            Row::new(RowData::from(['d' => '04ABCDEFGHI'])),
+        ];
+        $t = Table::fromColumns([Column::new('d', 'D', 6)->withWrapMode(WrapMode::Character)])
+            ->withRows($data)
+            ->withMultilineMode(true)
+            ->withSelectable(true)
+            ->withMaxLines(3)
+            ->withSelectedIndex(3);
+
+        $view = $t->view();
+        // Cursor protection wins over the budget: the 4-line cursor row
+        // renders whole inside a 3-line budget, alone in the data region —
+        // frame == row height, and the host clips the overshoot.
+        foreach (['03ABCD', 'EFGHIJ', 'KLMNOP', 'QRSTUV'] as $fragment) {
+            $this->assertStringContainsString($fragment, $view);
+        }
+        foreach (['00A', '01A', '02A', '04A'] as $absent) {
+            $this->assertStringNotContainsString($absent, $view);
+        }
+        // Chrome (top border + header + separator + bottom border) + 4 row
+        // lines: the data region is the cursor row's height, not maxLines.
+        $this->assertSame(8, $t->renderedLineCount());
+        $this->assertSame(8, \substr_count($view, "\n") + 1);
+    }
 }

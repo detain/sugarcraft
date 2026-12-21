@@ -850,13 +850,17 @@ final class Table implements Model
     /**
      * Line budget for the data region (OG-3 / ST-20). `withViewportHeight()`
      * counts ROWS, so under WordWrap a 2-row viewport can paint nine lines;
-     * a line-budgeted host sets this instead (or as well): whole rows are
-     * kept while their cumulative height fits `$lines`, the rest are
-     * truncated, never split. At least one row always renders, and a row
-     * that would be cut off while it is the cursor row pulls the window
-     * forward so the highlight stays on-screen. 0 (default) = no budget;
-     * negatives clamp to 0. Header, footer and borders sit outside it.
-     * Mirrors evertras/bubble-table WithTargetHeight (line-based paging).
+     * a line-budgeted host sets this instead (or as well). Whole rows are
+     * kept while their cumulative height fits `$lines`; the rest are
+     * truncated, never split. At least one row always renders, and the
+     * cursor row is always kept on-screen. Keeping the cursor wins over
+     * the budget: when the cursor row alone is taller than `$lines` the
+     * data region renders at exactly that row's height and the host
+     * clips. 0 (default) = no budget; negatives clamp to 0. Header,
+     * footer and borders sit outside it. Related to, but divergent from,
+     * upstream evertras/bubble-table WithTargetHeight: budgets lines
+     * within a row-counted page — see README "Divergences from Upstream"
+     * (Paging).
      */
     public function withMaxLines(int $lines): self
     {
@@ -3224,6 +3228,12 @@ final class Table implements Model
 
     /**
      * Apply the withMaxLines() budget to the already viewport-sliced rows.
+     *
+     * Contract: the window's first row is admitted unconditionally, so
+     * cursor protection wins over the line budget — an over-tall cursor
+     * row leaves the data region at exactly that row's height (frame
+     * overshoots maxLines by cursor height - maxLines) for the host to
+     * clip. Pinned by TableLineBudgetTest.
      *
      * @param list<Row> $rows
      * @param array<int,int> $rowHeights empty outside multiline mode (1 line per row)
