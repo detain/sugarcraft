@@ -904,18 +904,24 @@ final class EdgeCaseTest extends TestCase
     public function testHasFlexEmptyChildrenReturnsFalse(): void
     {
         // hasFlex() iterates over an empty array and returns false. A childless
-        // container is NOT blank though: it owns a frame, and the empty case used
-        // to bail out before the border was drawn — the 'still shows its frame'
-        // promise only held for children that collapse, never for an empty list.
-        $framed = self::body($this->panels->render(Node::horizontal(), 10, 3));
+        // container is NOT blank when it is framed: it owns a frame, and the
+        // empty case used to bail out before the border was drawn — the 'still
+        // shows its frame' promise only held for children that collapse, never
+        // for an empty list. Since the sp-S02 default flip the frame is asked
+        // for, not inherited from the factory.
+        $framed = self::body($this->panels->render(Node::horizontal()->withBorder(true), 10, 3));
         $rows = \explode("\n", $framed);
         $this->assertCount(3, $rows);
         $this->assertSame('╭────────╮', Ansi::strip($rows[0]));
         $this->assertSame('│        │', Ansi::strip($rows[1]));
         $this->assertSame('╰────────╯', Ansi::strip($rows[2]));
 
-        // The same container with the frame switched off paints no frame at all.
-        $flat = self::body($this->panels->render(Node::horizontal()->withBorder(false), 10, 3));
+        // The factory default ships the same container frameless: no frame and
+        // no rule anywhere (the sp-S02 polarity). Fresh renderer on purpose —
+        // on the $this->panels instance above this render would be a delta
+        // against the framed frame, and the removal paints blanks that pass
+        // the scan even when the default carries a frame.
+        $flat = self::body(SugarPanels::new()->render(Node::horizontal(), 10, 3));
         $this->assertStringNotContainsString('╭', Ansi::strip($flat));
         $this->assertStringNotContainsString('│', Ansi::strip($flat));
     }
@@ -1229,11 +1235,12 @@ final class EdgeCaseTest extends TestCase
         $stack = $this->panels->vertical($this->panels->leaf('solo-content'));
         $row = $this->panels->horizontal($this->panels->leaf('only'));
 
-        // Borders default ON, so each wrapper adds its own frame to the child's.
-        $this->assertSame(16, $stack->totalWidth());
-        $this->assertSame(5, $stack->totalHeight());
-        $this->assertSame(8, $row->totalWidth());
-        $this->assertSame(5, $row->totalHeight());
+        // sp-S02: containers ship frameless, so a wrapper contributes no frame
+        // of its own — the footprint is exactly the bordered child's.
+        $this->assertSame(14, $stack->totalWidth());
+        $this->assertSame(3, $stack->totalHeight());
+        $this->assertSame(6, $row->totalWidth());
+        $this->assertSame(3, $row->totalHeight());
 
         $this->assertStringContainsString('solo-content', self::body($this->panels->render($stack, 20, 5)));
     }

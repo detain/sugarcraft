@@ -95,17 +95,19 @@ never renderer-dependent.
 That prints (protocol and styling stripped — see *Frame protocol*):
 
 ```text
+╭──────────────────╮╭──────────────────╮
+│Left panel        ││Right panel       │
+╰──────────────────╯╰──────────────────╯
 ╭──────────────────────────────────────╮
-│──────────────────────────────────────│
-│╭────────────────────────────────────╮│
-│╰────────────────────────────────────╯│
 ╰──────────────────────────────────────╯
 ```
 
-Every node is bordered **by default**, including containers — so a nested layout
-paints a frame at each level, and at five rows the inner boxes are squeezed to
-nothing. Containers are usually scaffolding, so turn their frames off, and give
-the viewport enough rows to hold what you asked for:
+Leaves are bordered **by default**; containers — `horizontal()` and
+`vertical()` — ship **frameless**, so a nested layout paints one frame per box
+you decorated, not one per level. At five rows the bottom bar is still squeezed
+to its border rows: give the viewport enough rows to hold what you asked for,
+and switch a leaf's frame off with `withBorder(false)` when it is scaffolding
+too:
 
 ```php
 use SugarCraft\Panels\SugarPanels;
@@ -116,9 +118,9 @@ $layout = $panels->vertical(
     $panels->horizontal(
         $panels->leaf("Left panel"),
         $panels->leaf("Right panel"),
-    )->withBorder(false)->withGrow(),
+    )->withGrow(),
     $panels->leaf("Bottom bar")->withBorder(false),
-)->withBorder(false);
+);
 
 echo $panels->render($layout, 60, 7);
 ```
@@ -196,7 +198,7 @@ $sized = $panels->leaf('Panel')
     ->withMinHeight(5)
     ->withMaxHeight(40)
     ->withPadding(1)              // inner padding
-    ->withBorder(true)            // show box border (this is also the default)
+    ->withBorder(true)            // show box border (the leaf default; containers ship frameless)
     ->withSpacing(1);             // gap between children
 
 // No-border (flat) layout: frames and dividers inside the subtree are dropped
@@ -353,14 +355,14 @@ and the panes stay recoverable through the divider on their other side.
 | Method | Description |
 |--------|-------------|
 | `Node::leaf(string\|Buffer)` | Static leaf constructor: text, or pre-built cells (`Buffer`) |
-| `Node::horizontal(Node ...)` | Static horizontal constructor |
-| `Node::vertical(Node ...)` | Static vertical constructor |
+| `Node::horizontal(Node ...)` | Static horizontal constructor — frameless by default |
+| `Node::vertical(Node ...)` | Static vertical constructor — frameless by default |
 | `Node::noBorder(Node)` | Static no-border constructor |
 | `$node->totalWidth()` / `totalHeight()` | Footprint the node claims: natural content, floored by `min*`, capped by `max*`, plus padding, frame and margin |
 | `->withMinWidth(int)` / `->withMinHeight(int)` | Floor for the natural size. That floor enters the flex path through fixed children's bases; a grown child gets only its weighted share, its `min*` is not applied, and `totalWidth()` / `totalHeight()` over-claim for grown children; in the legacy equal-split fallback, a `min*` acts as a proportional **weight**, not a floor |
 | `->withMaxWidth(int)` / `->withMaxHeight(int)` | Cap on the node's painted footprint (frame + padding + content). `0` means no cap. Margin rides **outside** the cap: the claimed footprint is cap + margin, and `totalWidth()` / `totalHeight()` say so |
 | `->withPadding(int)` | Inner padding (cells) — leaf nodes only; ignored on containers |
-| `->withBorder(bool)` | Show/hide **this node's own** frame — **on by default** for leaves and containers; the chosen style survives a `false → true` round-trip (contrast `noBorder()`, which flattens a whole subtree) |
+| `->withBorder(bool)` | Show/hide **this node's own** frame — **on by default** for leaves, **off** for `horizontal()`/`vertical()` containers (the sp-S02 flip); the chosen style survives a `false → true` round-trip (contrast `noBorder()`, which flattens a whole subtree) |
 | `->withSpacing(int)` | Gap between children (cells). At `0` the divider shares the previous child's boundary, and it declines to overwrite a glyph that is already painted; at spacing ≥ 1 no rule is drawn — use a dedicated divider child (e.g. 1-cell `Node::leaf('')`) |
 | `->withContent(string)` | Replace leaf content (new node) — a container paints its children, so content stored there is inert |
 | `->withFlex(int)` | Fill leftover space by weight (0 = fixed, natural size) |

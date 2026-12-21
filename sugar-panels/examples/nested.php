@@ -28,7 +28,7 @@ $layout = $panels->vertical(
         )->withBorder(true)->withMinWidth(12),
         // Content area
         Node::leaf("Content area\n\nThis is the main\ncontent panel.")->withBorder(true)->withMinWidth(30),
-    )->withMinHeight(10),
+    )->withMinHeight(10)->withBorder(true),
     // Footer bar
     Node::leaf(' Press Ctrl+C to quit ')->withBorder(true)->withMinWidth(40)->withMinHeight(3),
 )->withBorder(true);

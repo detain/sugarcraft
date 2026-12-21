@@ -88,3 +88,8 @@ preserving the boundary between the layout engine and the styling system.
 **Anti-pattern:** Splitting a line per-codepoint and writing each byte into its own cell — every escape byte (`\e`, `[`, `7`, `m`) steals a column, so styled bodies mis-width and clip, and a clipped reverse-video span loses its reset and bleeds color into the border / next row.
 **Reset safety:** track SGR open/closed across the placed escapes (skip the params of `38/48;5;n` and `38/48;2;r;g;b` color selectors so a color index of `0` isn't read as a reset) and emit a trailing reset on the last placed cell whenever a span is left open — by an unbalanced source or by width truncation. A redundant reset is harmless; a missing one bleeds.
 **Source:** 2026-06 ANSI-aware content placement work.
+
+### 2026-12-21 — container-border-default-flip
+**Pattern:** `Node::horizontal()` / `Node::vertical()` construct with `border: false` (sp-S02, sugar-panels-007); the private ctor default stays `true` and `Node::leaf()` keeps it. Containers are scaffolding — a wrapper's own frame around already-bordered children drew a second box nobody asked for, and the measures charged two columns for it. A consumer that wants a wrapper frame calls `withBorder(true)` explicitly (examples/nested.php migrated in the same commit).
+**Anti-pattern:** Treating the ctor's `true` as the shipped container polarity — post-flip `Node::vertical()->border` is false while the ctor default reads true; the factory value is the contract.
+**Source:** sugar-panels review sp-S02, landed 2026-12-21.

@@ -76,6 +76,33 @@ final class SugarPanelsTest extends TestCase
         $this->assertFalse($n->border);
     }
 
+    /**
+     * sp-S02 (sugar-panels-007): the container factories ship frameless — a
+     * wrapper's own box around already-bordered children was a frame nobody
+     * asked for — while leaves keep the bordered default. The $panels->
+     * mirrors are sugar over the statics, so both spellings must answer the
+     * same polarity; a drift here would mean the two doors build different
+     * trees.
+     */
+    public function testContainerFactoriesShipFramelessAndTheMirrorsAnswerIdentically(): void
+    {
+        $this->assertFalse(Node::vertical(Node::leaf('a'))->border, 'vertical() ships with no own frame');
+        $this->assertFalse(Node::horizontal(Node::leaf('a'))->border, 'horizontal() ships with no own frame');
+        $this->assertTrue(Node::leaf('x')->border, 'the leaf default is unchanged');
+
+        $this->assertSame(
+            Node::vertical(Node::leaf('a'))->border,
+            $this->panels->vertical(Node::leaf('a'))->border,
+            'the $panels->vertical() mirror answers identically to the static',
+        );
+        $this->assertSame(
+            Node::horizontal(Node::leaf('a'))->border,
+            $this->panels->horizontal(Node::leaf('a'))->border,
+            'the $panels->horizontal() mirror answers identically to the static',
+        );
+        $this->assertTrue($this->panels->leaf('x')->border, 'the leaf mirror keeps the bordered default too');
+    }
+
     public function testNodeWithSpacing(): void
     {
         $n = Node::horizontal(Node::leaf('a'), Node::leaf('b'))->withSpacing(2);

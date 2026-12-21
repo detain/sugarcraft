@@ -162,12 +162,16 @@ final class Node
 
     public static function horizontal(Node ...$children): self
     {
-        return new self(self::HORIZONTAL, '', $children);
+        // Containers ship frameless: the border default belongs to leaves, and
+        // a row/column wrapper painting its own box around already-bordered
+        // children drew a second frame the caller never asked for (sp-S02).
+        return new self(self::HORIZONTAL, '', $children, border: false);
     }
 
     public static function vertical(Node ...$children): self
     {
-        return new self(self::VERTICAL, '', $children);
+        // Frameless by default for the same reason as horizontal().
+        return new self(self::VERTICAL, '', $children, border: false);
     }
 
     /**

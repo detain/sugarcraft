@@ -222,29 +222,35 @@ final class FramingAndSeparatorsTest extends TestCase
             $panels->leaf('Bottom bar'),
         );
         $rows = $this->rows($panels->render($nested, 40, 5));
+        // sp-S02: the containers ship frameless, so the sketch paints one
+        // frame per user-decorated box — the two leaf panels side by side and
+        // the bottom bar's frame, squeezed to its border rows at five rows.
         $this->assertSame([
+            '╭──────────────────╮╭──────────────────╮',
+            '│Left panel        ││Right panel       │',
+            '╰──────────────────╯╰──────────────────╯',
             '╭──────────────────────────────────────╮',
-            '│──────────────────────────────────────│',
-            '│╭────────────────────────────────────╮│',
-            '│╰────────────────────────────────────╯│',
             '╰──────────────────────────────────────╯',
         ], $rows, 'the Quick Start sketch is a promise');
 
         $fresh = SugarPanels::new();
+        // Mirrors the README's second Quick Start fence after the sp-S02 flip:
+        // the containers need no explicit withBorder(false) — frameless is the
+        // default — and only the bottom bar's leaf frame is switched off.
         $flat = $fresh->vertical(
-            $fresh->horizontal($fresh->leaf('Left panel'), $fresh->leaf('Right panel'))->withBorder(false),
+            $fresh->horizontal($fresh->leaf('Left panel'), $fresh->leaf('Right panel'))->withGrow(),
             $fresh->leaf('Bottom bar')->withBorder(false),
-        )->withBorder(false);
+        );
         $rows = $this->rows($fresh->render($flat, 60, 7));
         $this->assertSame([
             '╭────────────────────────────╮╭────────────────────────────╮',
             '│Left panel                  ││Right panel                 │',
             '│                            ││                            │',
+            '│                            ││                            │',
+            '│                            ││                            │',
             '╰────────────────────────────╯╰────────────────────────────╯',
             'Bottom bar',
-            '',
-            '',
-        ], $rows, 'the flattened Quick Start sketch is a promise (rows carry the viewport height)');
+        ], $rows, 'the flattened Quick Start sketch is a promise (the grown row flexes to six of the seven)');
 
         $third = SugarPanels::new();
         $dashboard = $third->horizontal(

@@ -519,9 +519,10 @@ final class AnsiPlacementTest extends TestCase
     public function testUnterminatedRunDoesNotSwallowTheRestOfThePhysicalRow(): void
     {
         // The finding's scenario: a truncated introducer in one pane, with the
-        // box's own border and a neighboring pane sitting AFTER it in the same
+        // row divider and a neighboring pane sitting AFTER it in the same
         // physical row. Unclosed, the emulator eats every one of those bytes
-        // while the grid believes them painted.
+        // while the grid believes them painted. Since the sp-S02 default flip
+        // the container ships frameless, so this row is the frame's first.
         $bad  = "\x1b]8;;http://unterminated";
         $tree = Node::horizontal(
             Node::leaf("L $bad")->withBorder(false),
@@ -540,9 +541,9 @@ final class AnsiPlacementTest extends TestCase
         $this->assertStringContainsString('RIGHT', $tail, 'the neighboring pane is emitted after the ST');
 
         // And the physical row reads as the grid claims it: 24 cells wide.
-        $row1 = self::rowsOf($raw, strip: true)[1];
-        $this->assertSame(24, Width::string($row1), 'row 1 must be the viewport width in cells');
-        $this->assertSame('│L         │RIGHT      │', $row1);
+        $row0 = self::rowsOf($raw, strip: true)[0];
+        $this->assertSame(24, Width::string($row0), 'row 0 must be the viewport width in cells');
+        $this->assertSame('L          │RIGHT       ', $row0);
     }
 
     public function testRecoveryHoldsOnDeltaFramesAndLeavesNoGhostCells(): void
