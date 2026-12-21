@@ -42,7 +42,9 @@ use SugarCraft\Log\Formatter\TextFormatter;
  * asked, and follow() notices a rename-to-`.1` — a cursor whose inode now
  * lives in a generation is served the rest of that generation and the whole
  * current file in one non-fresh chunk. A file truncated in place is still a
- * fresh restart; the fingerprint catches it.
+ * fresh restart; the fingerprint catches it. The byte-window mode is
+ * single-file until {@see withGenerations()} gives tailWindow() the same
+ * walk under a cap [sugar-log-024].
  *
  * Original SugarCraft read side: charmbracelet/log has no reader.
  */
@@ -72,6 +74,7 @@ final readonly class LogReader
         public PartsOrder $partsOrder,
         public LineMode $lineMode = LineMode::Trimmed,
         public ?int $maxLineBytes = null,
+        public int $generations = 0,
         private ?\Closure $lstatFilter = null,
         private ?\Closure $statFilter = null,
         private ?\Closure $fstatFilter = null,
@@ -164,6 +167,31 @@ final readonly class LogReader
         }
 
         return $this->mutate(['maxLineBytes' => $bytes]);
+    }
+
+    /**
+     * Walk back through at most $max rotated generations (`path.1`,
+     * `path.2`, …) when {@see tailWindow()} comes back short of its count
+     * [sugar-log-024]: the current file first, the remainder of the count
+     * filled from each generation in turn, oldest first — the fill rule
+     * {@see tail()} has always applied and the loop candy-code's audit log
+     * reader hand-rolls today — and `.1` never opened when the current
+     * file's tail already fills the count. Default 0 leaves tailWindow()
+     * single-file, its behavior before this knob. {@see tail()} and
+     * {@see follow()} are untouched by it: their SL-ROT-1 walk is bounded by
+     * the keep ceiling, not by this number.
+     *
+     * @throws \InvalidArgumentException When $max is negative.
+     */
+    public function withGenerations(int $max): self
+    {
+        if ($max < 0) {
+            throw new \InvalidArgumentException(
+                Lang::t('reader.negative_count', ['count' => (string) $max]),
+            );
+        }
+
+        return $this->mutate(['generations' => $max]);
     }
 
     /**
@@ -276,6 +304,14 @@ final readonly class LogReader
      * reader cannot answer unreadable on every throw. A missing file is no
      * records, not unreadable, in both.
      *
+     * With {@see withGenerations()} set, a read that comes back short of $n
+     * fills its remainder from the rotated generations — `path.1`, then
+     * `path.2`, … — oldest first, the way {@see tail()} walks them, stopping
+     * at the cap or at the first generation that is missing or unreadable.
+     * The window is per file, so a generation cut by its own window leaves
+     * lines behind there just as the current file does, and $start keeps
+     * describing the current file alone.
+     *
      * @throws \InvalidArgumentException When $n is negative.
      * @throws \RuntimeException         When something other than a readable regular file is at the path, a symlink included whenever the mode type bits are known.
      */
@@ -288,7 +324,41 @@ final readonly class LogReader
         if ($handle === null) {
             return new WindowTail([], 0);
         }
+        $tail = $this->windowFrom($handle, $n, $window);
 
+        // [sugar-log-024] Short of $n, the lines the current file's window
+        // cannot hold may live in the rotated generations. Same oldest-first
+        // fill as tail(): `.1` supplies the remainder — and is never opened
+        // when the tail already fills $n — `.2` supplies what `.1` could
+        // not, and the walk stops at the cap, at the first missing
+        // generation (the keep ceiling), or at one that cannot be read, the
+        // way tail() stops at a generation backwardsFrom() cannot open. A
+        // window cut at the current file leaves older lines behind there
+        // too, and filling from `.1` anyway is what the audit log reader's
+        // hand-rolled loop has always done with the same two files; $start
+        // keeps describing the current file alone.
+        for ($i = 1; $i <= $this->generations && \count($tail->records) < $n; ++$i) {
+            $older = $this->generationWindow(Rotator::generationPath($this->path, $i), $n - \count($tail->records), $window);
+
+            if ($older === null) {
+                break;
+            }
+
+            $tail = new WindowTail([...$older->records, ...$tail->records], $tail->start);
+        }
+
+        return $tail;
+    }
+
+    /**
+     * The windowed read of one open file: tailWindow()'s single-file body,
+     * shared by the current file and every generation the walk opens. Takes
+     * ownership of $handle and closes it.
+     *
+     * @param resource $handle
+     */
+    private function windowFrom(mixed $handle, int $n, ByteWindow $window): WindowTail
+    {
         try {
             $size = (int) (\fstat($handle)['size'] ?? 0);
             $start = $this->windowStart($handle, $size, $window);
@@ -319,6 +389,34 @@ final readonly class LogReader
         }
 
         return new WindowTail(\array_reverse($newestFirst), $start);
+    }
+
+    /**
+     * The windowed read of one rotated generation, or null when nothing a
+     * window can be read over is at $path. The shape check is the current
+     * file's no-follow one, so a symlinked generation ends the walk instead
+     * of being followed; unlike the current file, nothing here throws — an
+     * unreadable generation is the walk's stop signal, not a failed read.
+     */
+    private function generationWindow(string $path, int $n, ByteWindow $window): ?WindowTail
+    {
+        \clearstatcache(true, $path);
+        $stat = @\lstat($path);
+        if ($stat === false) {
+            return null;
+        }
+        $type = (int) $stat['mode'] & 0o170000;
+        $handle = ($type === 0 || $type === 0o100000) ? @\fopen($path, 'rb') : false;
+        if ($handle === false) {
+            return null;
+        }
+        if (((int) (\fstat($handle)['mode'] ?? 0) & 0o170000) !== 0o100000) {
+            \fclose($handle);
+
+            return null;
+        }
+
+        return $this->windowFrom($handle, $n, $window);
     }
 
     /**

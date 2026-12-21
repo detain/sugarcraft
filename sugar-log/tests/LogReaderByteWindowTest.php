@@ -151,6 +151,138 @@ final class LogReaderByteWindowTest extends TestCase
         self::assertCount(200, LogReader::new($current)->withLineMode(LineMode::Raw)->tail(200));
     }
 
+    /**
+     * [sugar-log-024] The knob is off by default: with a rotated generation
+     * on disk, the read is still the single file it always was.
+     */
+    public function testTheDefaultWindowReadIgnoresTheRotatedGeneration(): void
+    {
+        $this->file('walk.log.1', "o1\no2\no3\n");
+        $current = $this->file('walk.log', "c1\nc2\n");
+
+        $tail = LogReader::new($current)->withLineMode(LineMode::Raw)->tailWindow(5, ByteWindow::new());
+
+        self::assertSame(['c1', 'c2'], self::lines($tail->records));
+        self::assertSame(0, $tail->start);
+        self::assertFalse($tail->cut());
+    }
+
+    /**
+     * The fill rule tail() applies, now honored by the window mode: the
+     * current file first, the remainder of the count from `.1`, oldest
+     * first across the join.
+     */
+    public function testGenerationsFillTheRemainderFromTheRotatedGeneration(): void
+    {
+        $this->file('fill.log.1', "o1\no2\no3\n");
+        $current = $this->file('fill.log', "c1\nc2\n");
+        $reader = LogReader::new($current)->withLineMode(LineMode::Raw)->withGenerations(1);
+
+        self::assertSame(['o2', 'o3', 'c1', 'c2'], self::lines($reader->tailWindow(4, ByteWindow::new())->records));
+        self::assertSame(['o1', 'o2', 'o3', 'c1', 'c2'], self::lines($reader->tailWindow(5, ByteWindow::new())->records));
+        // The same answer tail() gives for the same two files.
+        self::assertSame(
+            self::lines(LogReader::new($current)->withLineMode(LineMode::Raw)->tail(5)),
+            self::lines($reader->tailWindow(5, ByteWindow::new())->records),
+        );
+    }
+
+    /**
+     * The other half of the audit reader's loop: when the current file's
+     * tail already fills the count, `.1` is never opened at all. The
+     * counting stream proves the open, not just the answer.
+     */
+    public function testTheRotatedGenerationIsNeverOpenedWhenTheTailFillsTheCount(): void
+    {
+        $this->file('full.log.1', "o1\no2\no3\n");
+        $current = $this->file('full.log', "c1\nc2\nc3\n");
+        CountingReadStream::register();
+
+        $tail = LogReader::new(CountingReadStream::PROTOCOL . '://' . $current)
+            ->withLineMode(LineMode::Raw)
+            ->withGenerations(1)
+            ->tailWindow(3, ByteWindow::new());
+
+        self::assertSame(['c1', 'c2', 'c3'], self::lines($tail->records));
+        self::assertSame(\strlen("c1\nc2\nc3\n"), CountingReadStream::$bytesRead, 'the rotated file cost no bytes');
+    }
+
+    /**
+     * The cap is a ceiling on generations walked, and the walk still stops
+     * at a gap: a generation whose predecessor is gone is not contiguous
+     * history — the keep-ceiling law tail() pins.
+     */
+    public function testTheWalkStopsAtTheCapAndAtAGap(): void
+    {
+        $this->file('cap.log.1', "a1\n");
+        $this->file('cap.log.2', "a2\n");
+        $current = $this->file('cap.log', "c1\n");
+        $reader = LogReader::new($current)->withLineMode(LineMode::Raw);
+
+        self::assertSame(
+            ['a1', 'c1'],
+            self::lines($reader->withGenerations(1)->tailWindow(5, ByteWindow::new())->records),
+        );
+        self::assertSame(
+            ['a2', 'a1', 'c1'],
+            self::lines($reader->withGenerations(2)->tailWindow(5, ByteWindow::new())->records),
+        );
+
+        // `.1` gone: `.2` is never reached.
+        $this->assertTrue(\unlink($this->dir . '/cap.log.1'));
+        self::assertSame(
+            ['c1'],
+            self::lines($reader->withGenerations(2)->tailWindow(5, ByteWindow::new())->records),
+        );
+    }
+
+    /**
+     * The audit case the knob exists for: the pinned 300-records window
+     * answers 64 rows and a cut, and with the walk on the same two files it
+     * answers the 65 rows AuditLogReader's hand-rolled loop answers today.
+     */
+    public function testTheWalkReproducesTheAuditLogReaderComposition(): void
+    {
+        $body = '';
+        for ($i = 1; $i <= 300; $i++) {
+            $body .= self::record(\sprintf('s-%03d', $i), 1024);
+        }
+        $current = $this->file('audit.log', $body);
+        $this->file('audit.log.1', "[2026-10-28 08:00:00] s-old Read r => done\n");
+
+        $tail = LogReader::new($current)
+            ->withLineMode(LineMode::Raw)
+            ->withGenerations(1)
+            ->tailWindow(200, ByteWindow::new());
+
+        $expected = ['s-old'];
+        for ($i = 237; $i <= 300; $i++) {
+            $expected[] = \sprintf('s-%03d', $i);
+        }
+        self::assertSame($expected, \array_map(self::session(...), self::lines($tail->records)));
+        self::assertSame(300 * 1024 - 65_536, $tail->start);
+        self::assertTrue($tail->cut());
+    }
+
+    /**
+     * The walk keeps the mode's no-follow law: a generation that is not a
+     * plain regular file stops it — the link is not followed, and nothing
+     * throws the way the current file's refusal would.
+     */
+    public function testASymlinkedGenerationStopsTheWalkWithoutThrowing(): void
+    {
+        $target = $this->file('elsewhere.log', "x1\n");
+        $current = $this->file('sym.log', "c1\n");
+        $this->assertTrue(\symlink($target, $this->dir . '/sym.log.1'));
+
+        $tail = LogReader::new($current)
+            ->withLineMode(LineMode::Raw)
+            ->withGenerations(1)
+            ->tailWindow(5, ByteWindow::new());
+
+        self::assertSame(['c1'], self::lines($tail->records));
+    }
+
     public function testTheReadIsBoundedByTheWindowNotTheFile(): void
     {
         $body = '';

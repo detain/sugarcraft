@@ -877,6 +877,46 @@ final class LogReaderTest extends TestCase
         }
     }
 
+    /**
+     * [sugar-log-024] The generation knob is additive: a reader out of
+     * `new()` walks nothing, which is the shape tailWindow() had before, and
+     * tail()'s own SL-ROT-1 walk is untouched by the number either way.
+     */
+    public function testGenerationsDefaultsToZeroUntilItIsSet(): void
+    {
+        $this->file('genoff.log.1', "INF old\n");
+        $path = $this->file('genoff.log', "INF a\n");
+        $reader = LogReader::new($path);
+
+        $this->assertSame(0, $reader->generations);
+        $this->assertSame(['INF a'], self::lines($reader->tailWindow(5, ByteWindow::new())->records));
+        $this->assertSame(['INF old', 'INF a'], self::lines($reader->tail(4)), 'the knob not set does not cap tail()');
+        $this->assertSame(['INF old', 'INF a'], self::lines($reader->withGenerations(1)->tail(4)), 'nor does setting it');
+    }
+
+    public function testWithGenerationsReturnsANewReaderAndLeavesTheOriginal(): void
+    {
+        $reader = LogReader::new('/a.log');
+
+        $walking = $reader->withGenerations(3);
+
+        $this->assertNotSame($reader, $walking);
+        $this->assertSame(0, $reader->generations, 'withGenerations must not touch the original');
+        $this->assertSame(3, $walking->generations);
+        $this->assertSame('/a.log', $walking->path);
+        $this->assertSame(3, $walking->withPath('/b.log')->generations, 'other withers keep the cap');
+    }
+
+    public function testGenerationsMustNotBeNegative(): void
+    {
+        try {
+            LogReader::new('/a.log')->withGenerations(-1);
+            $this->fail('withGenerations(-1) should throw');
+        } catch (\InvalidArgumentException $e) {
+            $this->assertStringContainsString('-1', $e->getMessage());
+        }
+    }
+
     public function testTailCutsAnOverlongLineToItsFirstBytes(): void
     {
         $long = \str_repeat('T', 4_000);
