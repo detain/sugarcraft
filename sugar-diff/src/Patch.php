@@ -47,17 +47,23 @@ final class Patch
     /**
      * Parse a raw unified diff (string or pre-split list of lines).
      *
-     * A single trailing newline is not a line of the diff; a trailing
-     * empty element in list input is dropped the same way, so both shapes
-     * of the same bytes parse identically. Content rows are the unified
+     * A single trailing newline is not a line of the diff, and at most
+     * one trailing empty element is dropped — the same exactly-one pop
+     * {@see Reader\UnifiedScan::rowsOf()} applies — so both shapes of the
+     * same bytes parse identically and an empty elided-context row at EOF
+     * survives. Content rows are the unified
      * prefixes (' ', '+', '-' and the blank-line shorthand for elided
      * context); a '\' row is the no-newline annotation and consumes no
      * budget, matching what {@see Reader\UnifiedScan} declares.
      */
     public static function fromRaw(string|array $lines): self
     {
-        $rows = \is_string($lines) ? self::split($lines) : $lines;
-        while ($rows !== [] && $rows[\count($rows) - 1] === '') {
+        $rows = \is_string($lines) ? \explode("\n", $lines) : $lines;
+        // At most one trailing '' is dropped: the artifact of the final
+        // newline, exactly the single pop Reader\UnifiedScan::rowsOf()
+        // does. An empty row before it is real elided context (the
+        // blank-line shorthand) and must survive.
+        if ($rows !== [] && $rows[\count($rows) - 1] === '') {
             \array_pop($rows);
         }
 
@@ -229,18 +235,6 @@ final class Patch
         }
 
         return $out;
-    }
-
-    /**
-     * @return list<string>
-     */
-    private static function split(string $text): array
-    {
-        if (\str_ends_with($text, "\n")) {
-            $text = \substr($text, 0, -1);
-        }
-
-        return $text === '' ? [] : \explode("\n", $text);
     }
 
     /**

@@ -205,4 +205,36 @@ final class PatchTest extends TestCase
         self::assertTrue($patch->truncated());
         self::assertSame([0], $patch->truncatedHunks());
     }
+
+    public function testElidedContextRowAtEofRoundTripsWhole(): void
+    {
+        // GNU-historical shape: the empty row is elided context at EOF,
+        // and the final newline's single pop must not eat it.
+        $raw = "@@ -1,2 +1,2 @@\n \n\n";
+
+        $patch = Patch::fromRaw($raw);
+
+        self::assertSame(1, $patch->hunks());
+        self::assertFalse($patch->truncated());
+        self::assertSame($raw, $patch->toPatch());
+    }
+
+    public function testOnlyOneTrailingEmptyRowIsDropped(): void
+    {
+        $raw = "@@ -1,3 +1,3 @@\n a\n \n\n";
+
+        $patch = Patch::fromRaw($raw);
+
+        self::assertSame(1, $patch->hunks());
+        self::assertFalse($patch->truncated());
+        self::assertSame($raw, $patch->toPatch());
+    }
+
+    public function testListInputDropsOneTrailingEmptyElement(): void
+    {
+        $patch = Patch::fromRaw(['@@ -1 +1 @@', '-a', '+A', '']);
+
+        self::assertFalse($patch->truncated());
+        self::assertSame("@@ -1 +1 @@\n-a\n+A\n", $patch->toPatch());
+    }
 }
