@@ -107,7 +107,7 @@ final class UserTrustTest extends TestCase
     public function testDefaultModeIsOffAndFailsClosed(): void
     {
         // No trust config at all → default 'off'.
-        $server = $this->makeServer('listen_addr: ":0"');
+        $server = $this->makeServer('public_url: "http://127.0.0.1"');
 
         $this->assertNull(
             $this->resolveTrustedUser($server, ['X-CandyGitServer-User' => 'alice'], '127.0.0.1')

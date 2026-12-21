@@ -113,7 +113,7 @@ at startup. Every served request spawns bounded, reaped `git` children.
   passwords, expiring proxy-token minting), `help`, `version`
 
 **What does not exist:** any TUI (there is no terminal UI of any kind); a
-listener on `:23231`/`:23232`/`:9418` by default (`serve --http` binds only
+listener on `:23232`/`:9418` by default (`serve --http` binds only
 the address you pass it); a git-daemon transport that completes fetches
 (advertisement only) or takes pushes (refused by design); an embedded SSH
 server of its own (the shipped `serve --ssh` dispatcher rides *your* sshd —
@@ -249,27 +249,30 @@ stderr because it authenticates nothing.
 Create `config.yaml` in your data directory (`candy-git-server init`
 emits a skeleton). The census below is authoritative: which keys
 `Config` actually parses, and which shipped code path consults each
-one. Keys marked dead are accepted and held on the `Config` object for
-the host wiring that would use them — reading them today changes
-nothing.
+one. GS-004 deleted the knobs that were parsed but consumed by nothing
+(`ssh.*`, `lfs.ssh_enabled`, `http.listen_addr`) instead of holding
+them for a wiring that never landed: a leftover entry is now silently
+ignored, exactly like `db:`.
 
 | Key | Parsed by `Config` | Consumed by |
 |---|---|---|
 | `name` | yes | the example script only — identity string |
 | `log_format` | yes | the HTTP access-log line shape: `text` (default, daemon-style) or `json` (one JSON object per line); off-roster values refuse at load, an explicitly empty value falls back to `text` |
-| `ssh.listen_addr`, `ssh.public_url`, `ssh.key_path`, `ssh.client_key_path`, `ssh.max_timeout`, `ssh.idle_timeout` | yes | **dead** (`serve --ssh` reads none of them — the absent embedded listener would use them; identity and key arrive via sshd's `SSH_USER`/`SSH_AUTH_INFO_0`) |
 | `git.listen_addr` | yes | `GitDaemon::serve()`/`serveAsync()` bind |
 | `git.max_timeout` | yes | smart-HTTP stateless git-child deadline |
 | `git.idle_timeout` | yes | `GitDaemon` idle connection timer |
 | `git.max_connections` | yes | `GitDaemon` capacity (newcomers refused past the cap — established transfers are never evicted) |
 | `git.allow_anonymous_read` | yes | the anonymous-read lever (default off) |
-| `http.listen_addr` | yes | **flags only** — `serve --http` binds `--http-host`/`--http-port`, never this key |
+| `git.mirror_allow_git_protocol` | yes | `Jobs\MirrorPuller`'s opt-in to pull mirrors over unauthenticated `git://` (default off; a pull under it warns on stderr) |
 | `http.public_url` | yes | LFS batch hrefs |
 | `http.tls_key_path`, `http.tls_cert_path` | yes | validation only — either one set refuses at load (`config.tls_not_supported`); the lib never terminates TLS |
 | `http.max_pack_bytes` | yes | the single request-body cap (pack POST + LFS object PUT) |
 | `http.user_trust_mode`, `http.trusted_proxies`, `http.auth_secret` | yes | header identity trust modes (see HTTP Smart Protocol below and Deployment → Trust modes); `trusted_proxies` accepts exact IPv4/IPv6 addresses or CIDR ranges, given as a YAML list or a comma-separated string |
+| `http.token_max_ttl` | yes | proxy-token TTL ceiling, enforced at BOTH mint (the CLI refuses past it) and verify |
+| `http.auth_max_attempts`, `http.auth_refill_seconds` | yes | the `AuthAttemptBudget` failed-proof burst and bucket refill behind the 429-before-bcrypt gate |
+| `http.worker_per_request` | yes | `serve --http` fork-per-connection posture; off (or no `ext-pcntl`) degrades to the serial loop and the bin names it on stderr |
+| `http.worker_max_workers`, `http.worker_ceiling_seconds` | yes | the `WorkerFork` pool `serve --http` builds: concurrent-worker cap and wedged-worker deadline |
 | `lfs.enabled` | yes | the LFS route gate |
-| `lfs.ssh_enabled` | yes | **dead** |
 | `jobs.mirror_pull` | yes | `Jobs\MirrorPuller` schedule |
 | `stats.listen_addr` | yes | `StatsServer` bind (hostless `:PORT` resolves to loopback) |
 | `stats.persist_path` | yes | opt-in counter history file; empty (default) = volatile, zeroed on every restart |
@@ -282,7 +285,6 @@ git:
   listen_addr: ":9418"           # GitDaemon bind (class-level daemon)
   allow_anonymous_read: false    # anonymous-read lever, default off
 http:
-  listen_addr: ":23232"          # parsed; serve --http uses its CLI flags
   public_url: "http://localhost:23232"
   max_pack_bytes: 268435456
 lfs:
@@ -781,14 +783,14 @@ batch hrefs never downgrade a client to cleartext.
 ### Ports
 
 The defaults are `23232` for `serve --http` (`--http-port`), `23233`
-for `stats.listen_addr`, `23231` inside the (currently dead) `ssh.*`
-scaffold, and `9418` for `git.listen_addr`. The 232xx trio is deliberate,
+for `stats.listen_addr`, and `9418` for `git.listen_addr`. GS-004
+deleted the dead `ssh.*` scaffold that held the `23231` slot — nothing
+binds or defaults to it any more. The 232xx pair is deliberate,
 not an accident of copy-paste: upstream soft-serve uses `8022`/`8080`,
 which read like privileged-era ports but are not — and a PHP server
 dropping privileges does better with defaults that cannot collide with
 anything a host already runs. Do not copy upstream tutorials' port
-numbers verbatim; here `23231` is the SSH slot and `23232` the HTTP
-slot.
+numbers verbatim; here `23232` is the HTTP slot.
 
 ### systemd
 
@@ -916,18 +918,21 @@ everywhere, and the extension manifest. What remains open:
    dispatcher ships and its sshd wiring recipe (and account key
    provisioning through `user add`/`user key`) is documented in the SSH
    Access section above; what does not ship is a listener of our own —
-   nothing binds `:23231`, no `ssh.*` config key is consulted, the repo
-   hosts no sshd, and an interactive shell request (no
-   `SSH_ORIGINAL_COMMAND`) is refused rather than served.
+   nothing binds an SSH port (GS-004 deleted the dead `ssh.*` config
+   scaffold that was its only trace), the repo hosts no sshd, and an
+   interactive shell request (no `SSH_ORIGINAL_COMMAND`) is refused
+   rather than served.
 3. **No process manager.** `serve --http` is one foreground process:
    `Jobs\MirrorPuller` has no built-in host (call `runOnce()` from cron
    or `attach()` to your loop), and `StatsServer` does not start with the
    listener.
-4. **Dead config keys.** Every `ssh.*` key and `lfs.ssh_enabled` are
-   parsed but read by nothing; `name` reaches only
-   the example script; `http.listen_addr` is parsed but `serve --http`
-   binds from its CLI flags alone; a `db:` block is not even parsed —
-   `Config` has no database concept. The Configuration table above is
+4. **Keys held without a server-side reader.** GS-004 deleted the dead
+   set — every `ssh.*` key, `lfs.ssh_enabled`, and `http.listen_addr` —
+   so a leftover entry in an older `config.yaml` is now ignored, exactly
+   like the unparsed `db:` block (`Config` has no database concept).
+   What remains parsed-but-server-unread is `name` alone: an identity
+   string that reaches the example script and whatever host wiring
+   displays it. The Configuration table above is
    the authoritative census. Live keys worth knowing:
    `log_format` (HTTP access-log shape, `text` or `json`),
    `git.allow_anonymous_read` (default false), `git.max_timeout`

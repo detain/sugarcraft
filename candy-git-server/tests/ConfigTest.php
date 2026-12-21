@@ -87,16 +87,6 @@ final class ConfigTest extends TestCase
         Config::load($configPath);
     }
 
-    public function testFromDefaultsSshConfig(): void
-    {
-        $c = Config::fromDefaults();
-
-        $this->assertSame(':23231', $c->sshListenAddr);
-        $this->assertSame('ssh://localhost:23231', $c->sshPublicUrl);
-        $this->assertSame(0, $c->sshMaxTimeout);
-        $this->assertSame(120, $c->sshIdleTimeout);
-    }
-
     public function testFromDefaultsGitConfig(): void
     {
         $c = Config::fromDefaults();
@@ -111,7 +101,6 @@ final class ConfigTest extends TestCase
     {
         $c = Config::fromDefaults();
 
-        $this->assertSame(':23232', $c->httpListenAddr);
         $this->assertSame('http://localhost:23232', $c->httpPublicUrl);
     }
 
@@ -120,7 +109,6 @@ final class ConfigTest extends TestCase
         $c = Config::fromDefaults();
 
         $this->assertTrue($c->lfsEnabled);
-        $this->assertFalse($c->lfsSshEnabled);
     }
 
     public function testFromDefaultsJobsConfig(): void
@@ -161,13 +149,15 @@ final class ConfigTest extends TestCase
         // Deliberate 7.7 adjustment: an unquoted `:8080` in a YAML flow
         // map parses as int 8080 under symfony/yaml, so listen addrs
         // must be quoted (the README always showed them quoted).
+        // GS-004 moved the subject from http.listen_addr (deleted) to
+        // git.listen_addr, which GitDaemon really binds.
         $configPath = $this->tmpDir . '/nopack.yaml';
-        file_put_contents($configPath, "name: NoPackTest\nhttp: { listen_addr: \":8080\" }\n");
+        file_put_contents($configPath, "name: NoPackTest\ngit: { listen_addr: \":8080\" }\n");
 
         $c = Config::load($configPath);
 
         $this->assertNull($c->maxPackBytes);
-        $this->assertSame(':8080', $c->httpListenAddr);
+        $this->assertSame(':8080', $c->gitListenAddr);
     }
 
     // -------------------------------------------------------------------------
@@ -215,7 +205,7 @@ final class ConfigTest extends TestCase
     public function testHttpTokenMaxTtlDefaultsToThirtyDays(): void
     {
         $configPath = $this->tmpDir . '/ttl-default.yaml';
-        \file_put_contents($configPath, "http: { listen_addr: \":0\" }\n");
+        \file_put_contents($configPath, "name: ttl-default\n");
 
         $this->assertSame(2_592_000, Config::load($configPath)->httpTokenMaxTtl);
     }
@@ -320,8 +310,8 @@ final class ConfigTest extends TestCase
         $this->assertStringContainsString('integer', $e->getMessage());
 
         $this->assertStringContainsString('git.max_connections', $this->captureThrows('git: { max_connections: -2 }')->getMessage());
-        $this->assertStringContainsString('ssh.idle_timeout', $this->captureThrows('ssh: { idle_timeout: 1.5 }')->getMessage());
-        $this->assertStringContainsString('ssh.max_timeout', $this->captureThrows('ssh: { max_timeout: "1e9" }')->getMessage());
+        $this->assertStringContainsString('git.idle_timeout', $this->captureThrows('git: { idle_timeout: 1.5 }')->getMessage());
+        $this->assertStringContainsString('http.auth_max_attempts', $this->captureThrows('http: { auth_max_attempts: "1e9" }')->getMessage());
 
         // Digit strings ARE accepted (YAML quoting heritage), in range.
         $c = Config::load($this->writeBool('git: { max_timeout: "45" }'));
@@ -485,11 +475,11 @@ YAML;
     public function testLoadWithInlineMap(): void
     {
         $configPath = $this->tmpDir . '/config.yaml';
-        file_put_contents($configPath, "ssh:\n key_path: ssh/key\n");
+        file_put_contents($configPath, "git:\n listen_addr: \":9419\"\n");
 
         $c = Config::load($configPath);
 
-        $this->assertStringContainsString('ssh', $c->sshKeyPath);
+        $this->assertSame(':9419', $c->gitListenAddr);
     }
 
     public function testLoadWithInlineList(): void
@@ -514,18 +504,14 @@ YAML;
         $configPath = $this->tmpDir . '/nested.yaml';
         $yaml = <<<YAML
 name: NestedTest
-ssh:
-  listen_addr: ":2222"
-  idle_timeout: 300
 git:
   listen_addr: ":9419"
   max_connections: 16
 http:
-  listen_addr: ":8080"
+  public_url: "http://localhost:8080"
   max_pack_bytes: 2097152
 lfs:
   enabled: false
-  ssh_enabled: true
 jobs:
   mirror_pull: "@every 8h"
 stats:
@@ -536,14 +522,11 @@ YAML;
         $c = Config::load($configPath);
 
         $this->assertSame('NestedTest', $c->name);
-        $this->assertSame(':2222', $c->sshListenAddr);
-        $this->assertSame(300, $c->sshIdleTimeout);
         $this->assertSame(':9419', $c->gitListenAddr);
         $this->assertSame(16, $c->gitMaxConnections);
-        $this->assertSame(':8080', $c->httpListenAddr);
+        $this->assertSame('http://localhost:8080', $c->httpPublicUrl);
         $this->assertSame(2097152, $c->maxPackBytes);
         $this->assertFalse($c->lfsEnabled);
-        $this->assertTrue($c->lfsSshEnabled);
         $this->assertSame('@every 8h', $c->mirrorPullSchedule);
         $this->assertSame(':9999', $c->statsListenAddr);
     }
@@ -578,7 +561,7 @@ YAML;
         $c = Config::load($configPath);
 
         $this->assertSame('CandyGitServer', $c->name);
-        $this->assertSame(':23231', $c->sshListenAddr);
+        $this->assertSame(':9418', $c->gitListenAddr);
     }
 
     public function testLfsPathIsPureAndEnsureCarriesTheMode(): void
@@ -726,20 +709,26 @@ YAML;
 
     public function testResolvePathAbsoluteStaysAbsolute(): void
     {
-        // Cannot test via nested YAML, but resolvePath logic is tested via fromDefaults
-        $c = Config::fromDefaults();
+        // GS-004 moved the probe from the deleted ssh.key_path default to
+        // stats.persist_path — the one key that still reaches resolvePath
+        // with a non-empty configured value.
+        $configPath = $this->tmpDir . '/abspath.yaml';
+        file_put_contents($configPath, "stats:\n  persist_path: /var/lib/candy-git-server/stats.json\n");
 
-        // The default path is relative, not absolute
-        $this->assertStringContainsString('ssh', $c->sshKeyPath);
+        $c = Config::load($configPath);
+
+        $this->assertSame('/var/lib/candy-git-server/stats.json', $c->statsPersistPath);
     }
 
     public function testResolvePathRelativeIsMadeAbsolute(): void
     {
-        // Cannot test via nested YAML, but resolvePath logic is tested via fromDefaults
-        $c = Config::fromDefaults();
+        // A relative persist_path resolves against the config's directory.
+        $configPath = $this->tmpDir . '/relpath.yaml';
+        file_put_contents($configPath, "stats:\n  persist_path: stats/state.json\n");
 
-        // The default path is relative, gets resolved against dataPath
-        $this->assertStringContainsString('ssh', $c->sshKeyPath);
+        $c = Config::load($configPath);
+
+        $this->assertSame($this->tmpDir . '/stats/state.json', $c->statsPersistPath);
     }
 
     // -------------------------------------------------------------------------
@@ -753,15 +742,54 @@ YAML;
 
         $c = Config::load($configPath);
 
-        // SSH should have defaults
-        $this->assertSame(':23231', $c->sshListenAddr);
-        $this->assertSame('ssh://localhost:23231', $c->sshPublicUrl);
         // Git should have defaults
         $this->assertSame(':9418', $c->gitListenAddr);
         $this->assertSame(32, $c->gitMaxConnections);
         // HTTP should have defaults
-        $this->assertSame(':23232', $c->httpListenAddr);
+        $this->assertSame('http://localhost:23232', $c->httpPublicUrl);
         // LFS should have defaults
         $this->assertTrue($c->lfsEnabled);
+    }
+
+    /**
+     * GS-004: the dead set (ssh.*, http.listen_addr, lfs.ssh_enabled) is
+     * deleted, not held. A config.yaml written against an older release
+     * still carries those entries — they must load cleanly and change
+     * nothing, exactly like the unparsed db: block. The properties are
+     * gone, so a host cannot accidentally read a value nothing wrote.
+     */
+    public function testDeletedDeadKeysLoadQuietlyAndAreIgnored(): void
+    {
+        $configPath = $this->tmpDir . '/legacy.yaml';
+        $yaml = <<<YAML
+name: LegacyHost
+ssh:
+  listen_addr: ":2222"
+  public_url: "ssh://localhost:2222"
+  key_path: ssh/soft_serve_host
+  client_key_path: ssh/soft_serve_client
+  max_timeout: 60
+  idle_timeout: 300
+http:
+  listen_addr: ":8080"
+lfs:
+  ssh_enabled: true
+YAML;
+        file_put_contents($configPath, $yaml);
+
+        $c = Config::load($configPath);
+
+        foreach (['sshListenAddr', 'sshPublicUrl', 'sshKeyPath', 'sshClientKeyPath',
+            'sshMaxTimeout', 'sshIdleTimeout', 'httpListenAddr', 'lfsSshEnabled'] as $gone) {
+            $this->assertFalse(
+                property_exists($c, $gone),
+                "GS-004 deleted the dead knob \$config->{$gone} — it must not come back held-for-wiring"
+            );
+        }
+
+        // Ignored means ignored: the leftovers move no live default.
+        $this->assertSame(':9418', $c->gitListenAddr);
+        $this->assertSame('http://localhost:23232', $c->httpPublicUrl);
+        $this->assertTrue($c->lfsEnabled, 'lfs.ssh_enabled must not leak into lfs.enabled');
     }
 }

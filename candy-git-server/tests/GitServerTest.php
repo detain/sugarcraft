@@ -15,9 +15,8 @@ final class GitServerTest extends TestCase
     {
         $c = Config::fromDefaults();
         $this->assertSame('CandyGitServer', $c->name);
-        $this->assertSame(':23231', $c->sshListenAddr);
         $this->assertSame(':9418', $c->gitListenAddr);
-        $this->assertSame(':23232', $c->httpListenAddr);
+        $this->assertSame('http://localhost:23232', $c->httpPublicUrl);
         $this->assertTrue($c->lfsEnabled);
     }
 

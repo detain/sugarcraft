@@ -103,12 +103,14 @@ final class DocAccuracySweepTest extends TestCase
             'bin/candy-git-server'    => $this->binSource,
         ];
 
+        $relics = 0;
         foreach ($sources as $label => $source) {
             $lines = \explode("\n", $source);
             foreach ($lines as $index => $line) {
                 if (\strpos($line, 'soft_serve') === false) {
                     continue;
                 }
+                $relics++;
                 $windowStart = \max(0, $index - 12);
                 $window      = \implode("\n", \array_slice($lines, $windowStart, $index - $windowStart + 1));
                 $this->assertStringContainsString(
@@ -118,5 +120,18 @@ final class DocAccuracySweepTest extends TestCase
                 );
             }
         }
+
+        // GS-004 deleted the ssh.* keys, and with them the last
+        // soft_serve_* relic in Config/bin — the dated-keep existed only
+        // to protect the ssh.key_path/client_key_path defaults from a
+        // silent orphaning, and those defaults are gone. The census is
+        // pinned at zero so the guard cannot rot into silence: a relic
+        // coming back must come back under a marker AND force this
+        // figure to be re-derived.
+        $this->assertSame(
+            0,
+            $relics,
+            'soft_serve relic census in Config/bin has been zero since GS-004 — a returning relic must carry its @rename-keep marker and update this figure'
+        );
     }
 }

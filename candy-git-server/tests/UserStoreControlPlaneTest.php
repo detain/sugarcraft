@@ -339,7 +339,7 @@ final class UserStoreControlPlaneTest extends TestCase
      */
     public function testUserTokenRefusalNamesTheParsedConfigKeyNotADeadOne(): void
     {
-        \file_put_contents($this->tmpDir . '/config.yaml', "http:\n  listen_addr: \":0\"\n");
+        \file_put_contents($this->tmpDir . '/config.yaml', "http:\n  auth_secret: \"\"\n");
         $r = $this->runBin(['user', 'token', 'alice'], ['CANDY_GIT_SERVER_DATA_PATH' => $this->tmpDir]);
         $this->assertSame(1, $r['rc']);
         $this->assertStringContainsString('http.auth_secret', $r['err']);

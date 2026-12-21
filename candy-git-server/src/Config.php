@@ -22,14 +22,6 @@ final class Config
     public readonly string $name;
     public readonly string $logFormat;
 
-    /** SSH server config. */
-    public readonly string $sshListenAddr;
-    public readonly string $sshPublicUrl;
-    public readonly string $sshKeyPath;
-    public readonly string $sshClientKeyPath;
-    public readonly int $sshMaxTimeout;
-    public readonly int $sshIdleTimeout;
-
     /** Git daemon config. */
     public readonly string $gitListenAddr;
     public readonly int $gitMaxTimeout;
@@ -54,7 +46,6 @@ final class Config
     public readonly bool $allowAnonymousRead;
 
     /** HTTP server config. */
-    public readonly string $httpListenAddr;
     public readonly string $httpPublicUrl;
 
     /**
@@ -137,7 +128,6 @@ final class Config
 
     /** Git LFS. */
     public readonly bool $lfsEnabled;
-    public readonly bool $lfsSshEnabled;
 
     /** Mirror job schedule: `@every <duration>` or an `@hourly`-family alias; a full cron expression throws at load (Schedule). */
     public readonly string $mirrorPullSchedule;
@@ -194,19 +184,6 @@ final class Config
         $data = [
             'name'     => 'CandyGitServer',
             'log_format' => 'text',
-            'ssh'      => [
-                'listen_addr'      => ':23231',
-                'public_url'       => 'ssh://localhost:23231',
-                // @rename-keep 2026-11-13 (094): the soft_serve_* default key
-                // paths are deliberate relics — renaming them would silently
-                // orphan host/client keys already written at those paths,
-                // while ssh.key_path overrides per install. init emits these
-                // names into config.yaml for exactly that compatibility.
-                'key_path'         => 'ssh/soft_serve_host',
-                'client_key_path'  => 'ssh/soft_serve_client',
-                'max_timeout'      => 0,
-                'idle_timeout'     => 120,
-            ],
             'git'      => [
                 'listen_addr'          => ':9418',
                 'max_timeout'          => 0,
@@ -215,15 +192,11 @@ final class Config
                 'allow_anonymous_read' => false,
             ],
             'http'     => [
-                'listen_addr'     => ':23232',
                 'public_url'      => 'http://localhost:23232',
                 'tls_key_path'    => '',
                 'tls_cert_path'   => '',
             ],
-            'lfs'      => [
-                'enabled'     => true,
-                'ssh_enabled' => false,
-            ],
+            'lfs'      => ['enabled' => true],
             'jobs'     => ['mirror_pull' => '@every 10m'],
             'stats'    => ['listen_addr' => ':23233'],
         ];
@@ -248,16 +221,14 @@ final class Config
         // the shape nobody configured.
         $this->logFormat = LogSafety::normalizeFormat((string) ($data['log_format'] ?? LogSafety::DEFAULT_FORMAT));
 
-        $ssh = $data['ssh'] ?? [];
-        $this->sshListenAddr    = (string) ($ssh['listen_addr'] ?? ':23231');
-        $this->sshPublicUrl     = (string) ($ssh['public_url'] ?? "ssh://localhost:23231");
-        // @rename-keep 2026-11-13 (094): soft_serve_* fallbacks mirror the
-        // dated-keep defaults above (relic paths protect issued keys).
-        $this->sshKeyPath       = $this->resolvePath((string) ($ssh['key_path'] ?? 'ssh/soft_serve_host'), $dataPath);
-        $this->sshClientKeyPath = $this->resolvePath((string) ($ssh['client_key_path'] ?? 'ssh/soft_serve_client'), $dataPath);
-        $this->sshMaxTimeout    = self::parseInt('ssh.max_timeout', $ssh['max_timeout'] ?? null, 0, 0);
-        $this->sshIdleTimeout   = self::parseInt('ssh.idle_timeout', $ssh['idle_timeout'] ?? null, 120, 0);
-
+        // GS-004: the ssh.* keys, http.listen_addr and lfs.ssh_enabled were
+        // parsed, held on the object and consulted by no shipped code path —
+        // the census advertised them dead. Deleted rather than re-welded:
+        // serve --ssh rides the host sshd (identity arrives via
+        // SSH_USER/SSH_AUTH_INFO_0), serve --http binds its CLI flags, and
+        // no LFS-over-SSH transfer path exists. A leftover entry in an
+        // operator's config.yaml is now silently ignored, exactly like the
+        // unparsed db: block.
         $git = $data['git'] ?? [];
         $this->gitListenAddr     = (string) ($git['listen_addr'] ?? ':9418');
         $this->gitMaxTimeout     = self::parseInt('git.max_timeout', $git['max_timeout'] ?? null, 0, 0);
@@ -267,7 +238,6 @@ final class Config
         $this->mirrorAllowGitProtocol = self::parseBool('git.mirror_allow_git_protocol', $git['mirror_allow_git_protocol'] ?? null, false);
 
         $http = $data['http'] ?? [];
-        $this->httpListenAddr = (string) ($http['listen_addr'] ?? ':23232');
         $this->httpPublicUrl  = (string) ($http['public_url'] ?? 'http://localhost:23232');
         $this->tlsKeyPath     = $this->resolvePath((string) ($http['tls_key_path'] ?? ''), $dataPath);
         $this->tlsCertPath    = $this->resolvePath((string) ($http['tls_cert_path'] ?? ''), $dataPath);
@@ -306,7 +276,6 @@ final class Config
 
         $lfs = $data['lfs'] ?? [];
         $this->lfsEnabled   = self::parseBool('lfs.enabled', $lfs['enabled'] ?? null, true);
-        $this->lfsSshEnabled = self::parseBool('lfs.ssh_enabled', $lfs['ssh_enabled'] ?? null, false);
 
         $jobs = $data['jobs'] ?? [];
         $this->mirrorPullSchedule = (string) ($jobs['mirror_pull'] ?? '@every 10m');
