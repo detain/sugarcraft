@@ -6,7 +6,6 @@ namespace SugarCraft\Image\Tests;
 
 use PHPUnit\Framework\TestCase;
 use React\EventLoop\Loop;
-use React\Promise\PromiseInterface;
 use ReflectionMethod;
 use SugarCraft\Image\Capability;
 use SugarCraft\Image\DiskCache;
@@ -18,6 +17,7 @@ use SugarCraft\Image\Renderer\AsciiRenderer;
 use SugarCraft\Image\Renderer\IncrementalRenderer;
 use SugarCraft\Image\Renderer\Renderer;
 use SugarCraft\Image\Scale;
+use SugarCraft\Image\Tests\Support\AwaitsPromise;
 use SugarCraft\Image\Tests\Support\LoopbackHttpServer;
 
 /**
@@ -28,6 +28,9 @@ use SugarCraft\Image\Tests\Support\LoopbackHttpServer;
  */
 final class MosaicPosterTest extends TestCase
 {
+
+    use AwaitsPromise;
+
     private string $cacheDir;
     private ?LoopbackHttpServer $server = null;
     private string $serverDir = '';
@@ -295,7 +298,7 @@ final class MosaicPosterTest extends TestCase
         $url    = "http://127.0.0.1:{$this->port}/poster.png";
         $key    = DiskCache::key($url, 8, 4, 'kitty|Fill');
 
-        $out = $this->await($mosaic->posterAsync($url, 8, 4, $cache, ['127.0.0.1']));
+        $out = $this->awaitPromise($mosaic->posterAsync($url, 8, 4, $cache, ['127.0.0.1']));
 
         $this->assertIsString($out);
         $this->assertNotSame('', $out);
@@ -319,7 +322,7 @@ final class MosaicPosterTest extends TestCase
         $url    = "http://127.0.0.1:{$this->port}/poster.png";
 
         $sync  = $mosaic->poster($url, 8, 4, null, ['127.0.0.1']);
-        $async = $this->await($mosaic->posterAsync($url, 8, 4, null, ['127.0.0.1']));
+        $async = $this->awaitPromise($mosaic->posterAsync($url, 8, 4, null, ['127.0.0.1']));
 
         $this->assertNotSame('', $async);
         $this->assertSame($sync, $async);
@@ -408,7 +411,7 @@ final class MosaicPosterTest extends TestCase
         };
         Loop::futureTick($probe);
 
-        $out = $this->await($promise);
+        $out = $this->awaitPromise($promise);
 
         $this->assertSame('row0row1row2', $out);
         $this->assertNotContains('sync', $log, 'posterAsync must not take the synchronous render path');
@@ -625,47 +628,5 @@ final class MosaicPosterTest extends TestCase
             $this->markTestSkipped('Could not start a local php -S server.');
         }
         $this->port = $this->server->port();
-    }
-
-    /** Run the loop until $promise settles (or a safety timeout fires). */
-    private function await(PromiseInterface $promise, float $timeout = 5.0): mixed
-    {
-        $resolved = null;
-        $rejected = null;
-        $settled  = false;
-
-        $promise->then(
-            function ($value) use (&$resolved, &$settled): void {
-                $resolved = $value;
-                $settled  = true;
-                Loop::stop();
-            },
-            function ($reason) use (&$rejected, &$settled): void {
-                $rejected = $reason;
-                $settled  = true;
-                Loop::stop();
-            },
-        );
-
-        $timer = Loop::addTimer($timeout, static fn () => Loop::stop());
-        Loop::run();
-        Loop::cancelTimer($timer);
-
-        if (!$settled) {
-            throw new \RuntimeException('Promise did not settle within timeout');
-        }
-        if ($rejected !== null) {
-            throw $rejected;
-        }
-
-        return $resolved;
-    }
-
-    /** Let already-queued rejections settle without expecting a resolution. */
-    private function awaitIdle(float $timeout = 1.0): void
-    {
-        $timer = Loop::addTimer($timeout, static fn () => Loop::stop());
-        Loop::run();
-        Loop::cancelTimer($timer);
     }
 }

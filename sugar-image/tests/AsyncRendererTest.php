@@ -17,34 +17,12 @@ use SugarCraft\Image\PacedAsyncRenderer;
 use SugarCraft\Image\Renderer\IncrementalRenderer;
 use SugarCraft\Image\Renderer\Renderer;
 use SugarCraft\Image\SyncAsyncRenderer;
+use SugarCraft\Image\Tests\Support\AwaitsPromise;
 
 final class AsyncRendererTest extends TestCase
 {
-    /** Await a promise by running the event loop until it resolves. */
-    private function awaitPromise(PromiseInterface $promise): mixed
-    {
-        $result = null;
-        $rejected = null;
 
-        $promise->then(
-            function ($v) use (&$result) {
-                $result = $v;
-                Loop::stop();
-            },
-            function ($e) use (&$rejected) {
-                $rejected = $e;
-                Loop::stop();
-            },
-        );
-
-        Loop::run();
-
-        if ($rejected !== null) {
-            throw $rejected;
-        }
-
-        return $result;
-    }
+    use AwaitsPromise;
 
     public function testRenderAsyncResolvesWithBytes(): void
     {

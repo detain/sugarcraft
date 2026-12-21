@@ -6,7 +6,6 @@ namespace SugarCraft\Image\Tests;
 
 use PHPUnit\Framework\TestCase;
 use React\EventLoop\Loop;
-use React\Promise\PromiseInterface;
 use SugarCraft\Image\Capability;
 use SugarCraft\Image\Deadline;
 use SugarCraft\Image\ImageSource;
@@ -17,6 +16,7 @@ use SugarCraft\Image\Renderer\IncrementalRenderer;
 use SugarCraft\Image\Renderer\KittyRenderer;
 use SugarCraft\Image\Renderer\SixelRenderer;
 use SugarCraft\Image\Renderer\SixelRows;
+use SugarCraft\Image\Tests\Support\AwaitsPromise;
 
 /**
  * — The paced async pump: bytes must match the one-shot render exactly
@@ -25,30 +25,8 @@ use SugarCraft\Image\Renderer\SixelRows;
  */
 final class PacedAsyncRendererTest extends TestCase
 {
-    private function awaitPromise(PromiseInterface $promise): mixed
-    {
-        $result = null;
-        $rejected = null;
 
-        $promise->then(
-            function ($v) use (&$result) {
-                $result = $v;
-                Loop::stop();
-            },
-            function ($e) use (&$rejected) {
-                $rejected = $e;
-                Loop::stop();
-            },
-        );
-
-        Loop::run();
-
-        if ($rejected !== null) {
-            throw $rejected;
-        }
-
-        return $result;
-    }
+    use AwaitsPromise;
 
     /** A mosaic over a bare renderer with the default box — render() forwards 1:1. */
     private function mosaicOver(\SugarCraft\Image\Renderer\Renderer $renderer): Mosaic

@@ -6,12 +6,12 @@ namespace SugarCraft\Image\Tests;
 
 use PHPUnit\Framework\TestCase;
 use Psr\Http\Message\ServerRequestInterface;
-use React\EventLoop\Loop;
 use React\Http\HttpServer;
 use React\Http\Message\Response;
 use React\Promise\PromiseInterface;
 use React\Socket\SocketServer;
 use SugarCraft\Image\ImageSource;
+use SugarCraft\Image\Tests\Support\AwaitsPromise;
 
 /**
  * SSRF regression coverage for the ASYNCHRONOUS fetch path
@@ -34,6 +34,9 @@ use SugarCraft\Image\ImageSource;
  */
 final class ImageSourceAsyncSsrfTest extends TestCase
 {
+
+    use AwaitsPromise;
+
     private string $pngBytes = '';
     private ?SocketServer $socket = null;
     private ?SocketServer $socket2 = null;
@@ -77,7 +80,7 @@ final class ImageSourceAsyncSsrfTest extends TestCase
         $this->expectException(\InvalidArgumentException::class);
         $this->expectExceptionMessageMatches('#blocked private/reserved address#');
 
-        $this->await(ImageSource::fromUrlAsync('http://rebind.invalid/latest/meta-data/'));
+        $this->awaitPromise(ImageSource::fromUrlAsync('http://rebind.invalid/latest/meta-data/'));
     }
 
     public function testAsyncBlocksInitialUrlToRfc1918(): void
@@ -86,7 +89,7 @@ final class ImageSourceAsyncSsrfTest extends TestCase
         $this->expectException(\InvalidArgumentException::class);
         $this->expectExceptionMessageMatches('#blocked private/reserved address#');
 
-        $this->await(ImageSource::fromUrlAsync('http://10.0.0.5/x'));
+        $this->awaitPromise(ImageSource::fromUrlAsync('http://10.0.0.5/x'));
     }
 
     public function testAsyncBlocksInitialUrlToLoopbackWithoutAllowList(): void
@@ -96,7 +99,7 @@ final class ImageSourceAsyncSsrfTest extends TestCase
         $this->expectException(\InvalidArgumentException::class);
         $this->expectExceptionMessageMatches('#blocked private/reserved address#');
 
-        $this->await(ImageSource::fromUrlAsync('http://127.0.0.1:9/x'));
+        $this->awaitPromise(ImageSource::fromUrlAsync('http://127.0.0.1:9/x'));
     }
 
     public function testAsyncSchemeGateAcceptsAnUpperCaseSchemeBeforeTheHostGuard(): void
@@ -108,7 +111,7 @@ final class ImageSourceAsyncSsrfTest extends TestCase
         $this->expectException(\InvalidArgumentException::class);
         $this->expectExceptionMessageMatches('#blocked private/reserved address#');
 
-        $this->await(ImageSource::fromUrlAsync('HTTPS://10.0.0.5/x'));
+        $this->awaitPromise(ImageSource::fromUrlAsync('HTTPS://10.0.0.5/x'));
     }
 
     public function testAsyncInitialUrlWithAnUpperCaseSchemeIsFetched(): void
@@ -117,7 +120,7 @@ final class ImageSourceAsyncSsrfTest extends TestCase
         // passes the synchronous validation, and the image decodes end to end.
         $this->startServer();
 
-        $img = $this->await(ImageSource::fromUrlAsync(
+        $img = $this->awaitPromise(ImageSource::fromUrlAsync(
             "HTTP://127.0.0.1:{$this->port}/poster.png",
             null,
             null,
@@ -135,7 +138,7 @@ final class ImageSourceAsyncSsrfTest extends TestCase
         // of the URL. Master's strict in_array refused this before any fetch.
         $this->startServer();
 
-        $img = $this->await(ImageSource::fromUrlAsync(
+        $img = $this->awaitPromise(ImageSource::fromUrlAsync(
             "http://127.0.0.1:{$this->port}/poster.png",
             null,
             null,
@@ -161,7 +164,7 @@ final class ImageSourceAsyncSsrfTest extends TestCase
         $this->expectException(\InvalidArgumentException::class);
         $this->expectExceptionMessageMatches('#blocked private/reserved address#');
 
-        $this->await(ImageSource::fromUrlAsync(
+        $this->awaitPromise(ImageSource::fromUrlAsync(
             "http://127.0.0.1:{$this->port}/redirect-metadata",
             null,
             null,
@@ -224,7 +227,7 @@ final class ImageSourceAsyncSsrfTest extends TestCase
         // bearer tokens on internal CDN hops would break real deployments.
         $this->startServer();
 
-        $img = $this->await(ImageSource::fromUrlAsync(
+        $img = $this->awaitPromise(ImageSource::fromUrlAsync(
             "http://127.0.0.1:{$this->port}/auth-orig",
             ['Authorization' => 'Bearer token123', 'Cookie' => 'session=abc', 'X-Keep' => 'k'],
             null,
@@ -247,7 +250,7 @@ final class ImageSourceAsyncSsrfTest extends TestCase
         // other header carries on untouched.
         $this->startServer();
 
-        $img = $this->await(ImageSource::fromUrlAsync(
+        $img = $this->awaitPromise(ImageSource::fromUrlAsync(
             "http://127.0.0.1:{$this->port}/auth-cross",
             ['Authorization' => 'Bearer token123', 'Cookie' => 'session=abc', 'X-Keep' => 'k'],
             null,
@@ -268,7 +271,7 @@ final class ImageSourceAsyncSsrfTest extends TestCase
         // over-block an explicitly trusted host on the async path.
         $this->startServer();
 
-        $img = $this->await(ImageSource::fromUrlAsync(
+        $img = $this->awaitPromise(ImageSource::fromUrlAsync(
             "http://127.0.0.1:{$this->port}/poster.png",
             null,
             null,
@@ -286,7 +289,7 @@ final class ImageSourceAsyncSsrfTest extends TestCase
         // the way to the image once the origin is allow-listed.
         $this->startServer();
 
-        $img = $this->await(ImageSource::fromUrlAsync(
+        $img = $this->awaitPromise(ImageSource::fromUrlAsync(
             "http://127.0.0.1:{$this->port}/redirect-ok",
             null,
             null,
@@ -360,7 +363,7 @@ final class ImageSourceAsyncSsrfTest extends TestCase
     private function rejectionMessage(PromiseInterface $promise): string
     {
         try {
-            $this->await($promise);
+            $this->awaitPromise($promise);
         } catch (\Throwable $e) {
             $this->assertInstanceOf(\InvalidArgumentException::class, $e);
 
@@ -368,47 +371,5 @@ final class ImageSourceAsyncSsrfTest extends TestCase
         }
 
         $this->fail('Expected the async fetch to reject');
-    }
-
-    /**
-     * Run the loop until $promise settles (or a safety timeout fires).
-     *
-     * Skips Loop::run() entirely when the promise has already settled
-     * synchronously (a pre-flight guard rejection settles before the loop
-     * runs), so the guard cases return without waiting on the timer.
-     */
-    private function await(PromiseInterface $promise, float $timeout = 5.0): mixed
-    {
-        $resolved = null;
-        $rejected = null;
-        $settled  = false;
-
-        $promise->then(
-            function ($value) use (&$resolved, &$settled): void {
-                $resolved = $value;
-                $settled  = true;
-                Loop::stop();
-            },
-            function ($reason) use (&$rejected, &$settled): void {
-                $rejected = $reason;
-                $settled  = true;
-                Loop::stop();
-            },
-        );
-
-        if (!$settled) {
-            $timer = Loop::addTimer($timeout, static fn () => Loop::stop());
-            Loop::run();
-            Loop::cancelTimer($timer);
-        }
-
-        if (!$settled) {
-            throw new \RuntimeException('Promise did not settle within timeout');
-        }
-        if ($rejected !== null) {
-            throw $rejected;
-        }
-
-        return $resolved;
     }
 }

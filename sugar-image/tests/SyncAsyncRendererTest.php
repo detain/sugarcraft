@@ -5,16 +5,19 @@ declare(strict_types=1);
 namespace SugarCraft\Image\Tests;
 
 use PHPUnit\Framework\TestCase;
-use React\EventLoop\Loop;
 use SugarCraft\Image\ImageSource;
 use SugarCraft\Image\Mosaic;
 use SugarCraft\Image\SyncAsyncRenderer;
+use SugarCraft\Image\Tests\Support\AwaitsPromise;
 
 /**
  * @covers \SugarCraft\Image\SyncAsyncRenderer
  */
 final class SyncAsyncRendererTest extends TestCase
 {
+
+    use AwaitsPromise;
+
     private string $fixture4x2;
 
     protected function setUp(): void
@@ -51,30 +54,5 @@ final class SyncAsyncRendererTest extends TestCase
 
         $this->expectException(\Throwable::class);
         $this->awaitPromise($promise);
-    }
-
-    private function awaitPromise(\React\Promise\PromiseInterface $promise): mixed
-    {
-        $result = null;
-        $rejected = null;
-
-        $promise->then(
-            function ($v) use (&$result) {
-                $result = $v;
-                Loop::stop();
-            },
-            function ($e) use (&$rejected) {
-                $rejected = $e;
-                Loop::stop();
-            },
-        );
-
-        Loop::run();
-
-        if ($rejected !== null) {
-            throw $rejected;
-        }
-
-        return $result;
     }
 }

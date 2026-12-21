@@ -6,13 +6,13 @@ namespace SugarCraft\Image\Tests;
 
 use PHPUnit\Framework\TestCase;
 use Psr\Http\Message\ServerRequestInterface;
-use React\EventLoop\Loop;
 use React\Http\Browser;
 use React\Http\HttpServer;
 use React\Http\Message\Response;
 use React\Promise\PromiseInterface;
 use React\Socket\SocketServer;
 use SugarCraft\Image\ImageSource;
+use SugarCraft\Image\Tests\Support\AwaitsPromise;
 
 /**
  * Covers ImageSource::fromUrl() (synchronous stream-wrapper fetch) and
@@ -21,6 +21,9 @@ use SugarCraft\Image\ImageSource;
  */
 final class ImageSourceUrlTest extends TestCase
 {
+
+    use AwaitsPromise;
+
     private string $fixture;
     private string $pngBytes;
     private ?SocketServer $socket = null;
@@ -192,7 +195,7 @@ final class ImageSourceUrlTest extends TestCase
     {
         $this->startServer();
 
-        $img = $this->await(
+        $img = $this->awaitPromise(
             ImageSource::fromUrlAsync(
                 "http://127.0.0.1:{$this->port}/poster.png",
                 allowedHosts: ['127.0.0.1'],
@@ -209,7 +212,7 @@ final class ImageSourceUrlTest extends TestCase
         $seen = [];
         $this->startServer($seen);
 
-        $img = $this->await(ImageSource::fromUrlAsync(
+        $img = $this->awaitPromise(ImageSource::fromUrlAsync(
             "http://127.0.0.1:{$this->port}/poster.png",
             ['X-Phlix-Test' => 'hello'],
             allowedHosts: ['127.0.0.1'],
@@ -223,7 +226,7 @@ final class ImageSourceUrlTest extends TestCase
     {
         $this->startServer();
 
-        $img = $this->await(ImageSource::fromUrlAsync(
+        $img = $this->awaitPromise(ImageSource::fromUrlAsync(
             "http://127.0.0.1:{$this->port}/poster.png",
             null,
             new Browser(),
@@ -237,7 +240,7 @@ final class ImageSourceUrlTest extends TestCase
     {
         $this->startServer();
 
-        $img = $this->await(
+        $img = $this->awaitPromise(
             ImageSource::fromUrlAsync(
                 "http://127.0.0.1:{$this->port}/redirect",
                 allowedHosts: ['127.0.0.1'],
@@ -254,7 +257,7 @@ final class ImageSourceUrlTest extends TestCase
 
         $this->expectException(\Throwable::class);
 
-        $this->await(ImageSource::fromUrlAsync(
+        $this->awaitPromise(ImageSource::fromUrlAsync(
             "http://127.0.0.1:{$this->port}/missing",
             allowedHosts: ['127.0.0.1'],
         ));
@@ -269,7 +272,7 @@ final class ImageSourceUrlTest extends TestCase
 
         $this->expectException(\Throwable::class);
 
-        $this->await(ImageSource::fromUrlAsync(
+        $this->awaitPromise(ImageSource::fromUrlAsync(
             "http://127.0.0.1:{$port}/poster.png",
             allowedHosts: ['127.0.0.1'],
         ));
@@ -286,7 +289,7 @@ final class ImageSourceUrlTest extends TestCase
 
         $asyncRefused = null;
         try {
-            $this->await(ImageSource::fromUrlAsync(
+            $this->awaitPromise(ImageSource::fromUrlAsync(
                 "http://127.0.0.1:{$this->port}/poster.png",
                 allowedHosts: ['127.0.0.1'],
                 maxPixels: 4,
@@ -312,7 +315,7 @@ final class ImageSourceUrlTest extends TestCase
             'the twins must refuse with byte-identical messages, not dialects',
         );
 
-        $asyncOk = $this->await(ImageSource::fromUrlAsync(
+        $asyncOk = $this->awaitPromise(ImageSource::fromUrlAsync(
             "http://127.0.0.1:{$this->port}/poster.png",
             allowedHosts: ['127.0.0.1'],
             maxPixels: 8,
@@ -354,7 +357,7 @@ final class ImageSourceUrlTest extends TestCase
 
         $this->expectException(\InvalidArgumentException::class);
 
-        $this->await(ImageSource::fromUrlAsync(
+        $this->awaitPromise(ImageSource::fromUrlAsync(
             "http://127.0.0.1:{$this->port}/text",
             allowedHosts: ['127.0.0.1'],
         ));
@@ -497,7 +500,7 @@ final class ImageSourceUrlTest extends TestCase
     private function asyncRejectionMessage(PromiseInterface $promise): string
     {
         try {
-            $this->await($promise);
+            $this->awaitPromise($promise);
         } catch (\Throwable $e) {
             $this->assertInstanceOf(\InvalidArgumentException::class, $e);
 
@@ -505,39 +508,5 @@ final class ImageSourceUrlTest extends TestCase
         }
 
         $this->fail('Expected the async fetch to reject');
-    }
-
-    /** Run the loop until $promise settles (or a safety timeout fires). */
-    private function await(PromiseInterface $promise, float $timeout = 5.0): mixed
-    {
-        $resolved = null;
-        $rejected = null;
-        $settled  = false;
-
-        $promise->then(
-            function ($value) use (&$resolved, &$settled): void {
-                $resolved = $value;
-                $settled  = true;
-                Loop::stop();
-            },
-            function ($reason) use (&$rejected, &$settled): void {
-                $rejected = $reason;
-                $settled  = true;
-                Loop::stop();
-            },
-        );
-
-        $timer = Loop::addTimer($timeout, static fn () => Loop::stop());
-        Loop::run();
-        Loop::cancelTimer($timer);
-
-        if (!$settled) {
-            throw new \RuntimeException('Promise did not settle within timeout');
-        }
-        if ($rejected !== null) {
-            throw $rejected;
-        }
-
-        return $resolved;
     }
 }

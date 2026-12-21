@@ -10,10 +10,10 @@ use React\EventLoop\Loop;
 use React\Http\Browser;
 use React\Http\HttpServer;
 use React\Http\Message\Response;
-use React\Promise\PromiseInterface;
 use React\Socket\SocketServer;
 use React\Stream\ThroughStream;
 use SugarCraft\Image\ImageSource;
+use SugarCraft\Image\Tests\Support\AwaitsPromise;
 
 /**
  * Transport-ceiling coverage for the DEFAULT-constructed client of
@@ -39,6 +39,9 @@ use SugarCraft\Image\ImageSource;
  */
 final class ImageSourceTransportCeilingTest extends TestCase
 {
+
+    use AwaitsPromise;
+
     private string $pngBytes = '';
     private ?SocketServer $socket = null;
 
@@ -103,12 +106,12 @@ final class ImageSourceTransportCeilingTest extends TestCase
         $this->port = (int) parse_url((string) $this->socket->getAddress(), PHP_URL_PORT);
 
         try {
-            $this->await(ImageSource::fromUrlAsync(
+            $this->awaitPromise(ImageSource::fromUrlAsync(
                 "http://127.0.0.1:{$this->port}/advertised-giant",
                 null,
                 null,
                 allowedHosts: ['127.0.0.1'],
-            ));
+            ), 10.0);
             $this->fail('the advertised over-size body must be refused');
         } catch (\InvalidArgumentException $e) {
             $this->assertStringContainsString('exceeds the maximum of', $e->getMessage());
@@ -131,7 +134,7 @@ final class ImageSourceTransportCeilingTest extends TestCase
 
         $ceiling = ImageSource::MAX_BYTES;
         try {
-            $this->await(ImageSource::fromUrlAsync(
+            $this->awaitPromise(ImageSource::fromUrlAsync(
                 "http://127.0.0.1:{$this->port}/silent-giant",
                 null,
                 null,
@@ -178,7 +181,7 @@ final class ImageSourceTransportCeilingTest extends TestCase
         $server->listen($this->socket);
         $this->port   = (int) parse_url((string) $this->socket->getAddress(), PHP_URL_PORT);
 
-        $img = $this->await(ImageSource::fromUrlAsync(
+        $img = $this->awaitPromise(ImageSource::fromUrlAsync(
             "http://127.0.0.1:{$this->port}/mid.png",
             null,
             null,
@@ -202,12 +205,12 @@ final class ImageSourceTransportCeilingTest extends TestCase
         $this->startServer();
 
         try {
-            $this->await(ImageSource::fromUrlAsync(
+            $this->awaitPromise(ImageSource::fromUrlAsync(
                 "http://127.0.0.1:{$this->port}/poster.png",
                 null,
                 $injected,
                 allowedHosts: ['127.0.0.1'],
-            ));
+            ), 10.0);
             $this->fail('the under-sized caller buffer must refuse the poster body');
         } catch (\OverflowException $e) {
             // The vendor's own error, verbatim: not translated, not retyped.
@@ -343,45 +346,6 @@ final class ImageSourceTransportCeilingTest extends TestCase
         if (!$gd instanceof \GdImage) {
             throw new \RuntimeException('noise BMP must decode through GD');
         }
-    }
-
-    /**
-     * Run the loop until $promise settles (or a safety timeout fires). Same
-     * shape as ImageSourceAsyncSsrfTest::await().
-     */
-    private function await(PromiseInterface $promise, float $timeout = 10.0): mixed
-    {
-        $resolved = null;
-        $rejected = null;
-        $settled  = false;
-
-        $promise->then(
-            function ($value) use (&$resolved, &$settled): void {
-                $resolved = $value;
-                $settled  = true;
-                Loop::stop();
-            },
-            function ($reason) use (&$rejected, &$settled): void {
-                $rejected = $reason;
-                $settled  = true;
-                Loop::stop();
-            },
-        );
-
-        if (!$settled) {
-            $timer = Loop::addTimer($timeout, static fn () => Loop::stop());
-            Loop::run();
-            Loop::cancelTimer($timer);
-        }
-
-        if (!$settled) {
-            throw new \RuntimeException('Promise did not settle within timeout');
-        }
-        if ($rejected !== null) {
-            throw $rejected;
-        }
-
-        return $resolved;
     }
 }
 
