@@ -21,18 +21,21 @@ use SugarCraft\QuickPick\Lang;
  *
  * The locale set is derived from the lang/ directory itself (candy-code
  * precedent) so a later locale is policed the moment its file lands; a
- * separate leg pins the shipped family set so the 16-locale decision is a
+ * separate leg pins the shipped family set so the 17-locale decision is a
  * tested contract, not folklore.
  */
 final class LangParityTest extends TestCase
 {
     /**
-     * The family set shipped across the multi-locale chrome libs
-     * (sugar-core/style/charts/animation/spring each ship exactly these).
+     * The set this lib ships: the sixteen-locale family of
+     * sugar-core/style/charts/animation/spring plus zh-tw — the same
+     * seventeen sugar-toast, sugar-datepicker, sugar-readline and
+     * sugar-treelist carry (sugar-quickpick-036: zh-tw resolves its
+     * chrome directly instead of falling through an absent base zh to en).
      */
     private const SHIPPED_LOCALES = [
         'ar', 'cs', 'de', 'en', 'es', 'fr', 'it', 'ja', 'ko',
-        'nl', 'pl', 'pt-br', 'pt', 'ru', 'tr', 'zh-cn',
+        'nl', 'pl', 'pt-br', 'pt', 'ru', 'tr', 'zh-cn', 'zh-tw',
     ];
 
     private const LANG_DIR = __DIR__ . '/../lang';
@@ -65,7 +68,7 @@ final class LangParityTest extends TestCase
         return $locales;
     }
 
-    public function testTheShippedLocaleSetIsTheFamilySixteen(): void
+    public function testTheShippedLocaleSetIsTheFamilySixteenPlusZhTw(): void
     {
         $expected = self::SHIPPED_LOCALES;
         sort($expected);

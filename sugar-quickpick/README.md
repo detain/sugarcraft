@@ -58,10 +58,13 @@ composer require sugarcraft/sugar-quickpick
   catalogued: it is a hardcoded `str_repeat('─', …)` in `src/QuickPick.php`,
   and a bordered frame repeats the host Border's own glyph instead —
   minting a `header_separator` lang key to make it locale-swappable is an
-  owner call, not taken here. The catalogue ships for the full
-  sixteen-locale family (`ar cs de en es fr it ja ko nl pl pt-br pt ru tr
-  zh-cn`); `T::setLocale()`/`T::detect()` choose the chrome rows and an
-  unresolved locale falls back through the base language to `en`.
+  owner call, not taken here. The catalogue ships for the seventeen-file
+  family (`ar cs de en es fr it ja ko nl pl pt-br pt ru tr zh-cn zh-tw` —
+  the sixteen-locale core family plus `zh-tw`, the set sugar-toast,
+  sugar-datepicker, sugar-readline and sugar-treelist also ship);
+  `T::setLocale()`/`T::detect()` choose the chrome rows, `zh-tw` resolves
+  directly, and any other unresolved locale falls back through the base
+  language to `en`.
   Translated rows keep the leading two-space indent and the
   `{placeholder}` tokens, and the glyph keys `filter_caret` and
   `filter_overflow` are byte-frozen in every locale — so a locale changes
@@ -214,7 +217,7 @@ adoption is cross-target and is not done here.
 ```
 SugarCraft\QuickPick
 ├── QuickPick           — Fuzzy finder overlay (main class)
-├── Lang                — chrome text catalogue (lang/*.php — the 16-locale family catalogue via the core i18n registry)
+├── Lang                — chrome text catalogue (lang/*.php — the 17-locale catalogue: the core family sixteen plus zh-tw, via the core i18n registry)
 ├── Item                — Interface for filterable items
 ├── FilteredItem        — Numbered item implementation of Item
 ├── HelpBar             — Keyboard shortcut summary line
