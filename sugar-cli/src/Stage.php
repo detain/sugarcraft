@@ -19,7 +19,7 @@ use SugarCraft\Core\Util\Width;
  *   ▸ 2/5 running tests
  *   ▸ 3/5 packaging release
  *
- * Glyph and divider are configurable. Theme-driven colour: the
+ * Glyph and divider are configurable. Theme-driven color: the
  * marker uses `accent`; the count fragment uses `muted`.
  */
 final class Stage

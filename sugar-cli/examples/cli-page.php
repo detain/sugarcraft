@@ -51,7 +51,7 @@ echo HelpText::render(
         'Flags' => [
             '-v, --verbose'   => 'enable verbose logging',
             '-c, --config <path>' => 'use a custom config file',
-            '--theme <name>'  => 'pick a colour theme',
+            '--theme <name>'  => 'pick a color theme',
         ],
     ],
     description: 'A demo of SugarCli\'s HelpText helper.',

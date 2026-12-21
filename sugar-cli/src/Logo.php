@@ -75,9 +75,9 @@ final class Logo
      *
      * NOTE: the logo has two visual layers — the double-line box border
      * (top/bottom rules and the side rails on every line) and the figlet
-     * text inside it. Both layers take the same foreground colour via
-     * {@see withColor()}. If you need separate border and text colours, use
-     * {@see fromAscii()} to supply your own art and apply colours in two
+     * text inside it. Both layers take the same foreground color via
+     * {@see withColor()}. If you need separate border and text colors, use
+     * {@see fromAscii()} to supply your own art and apply colors in two
      * passes, or treat the border as a fixed decorative element separate
      * from the text layer.
      */
@@ -155,9 +155,9 @@ ART;
     /**
      * Render the logo as a string, applying the chosen color (if any) once.
      *
-     * Pass a {@see ColorProfile} (e.g. `ColorProfile::detect()`) to re-quantise
+     * Pass a {@see ColorProfile} (e.g. `ColorProfile::detect()`) to re-quantize
      * the tint to what the destination supports: `NoTty`/`Ascii` downgrade the
-     * colour like the themed presenters do, richer profiles quantise the tint.
+     * color like the themed presenters do, richer profiles quantize the tint.
      * Omitting it keeps the tint as given — the branded-splash default.
      */
     public function render(?ColorProfile $profile = null): string

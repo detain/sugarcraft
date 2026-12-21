@@ -22,7 +22,7 @@ use SugarCraft\Cli\AutoWidth;
  *    explicitly (tier 1), and an absurd advertisement otherwise turns a
  *    filler `str_repeat()` into an out-of-memory crash;
  * 4. {@see self::FALLBACK} — the historical 80 cells, kept as the last
- *    resort so behaviour under a discoverable-but-quiet environment stays
+ *    resort so behavior under a discoverable-but-quiet environment stays
  *    byte-for-byte what it was before width resolution existed.
  *
  * WHEN THIS BITES: `COLUMNS` must be *exported* to be seen. bash maintains a

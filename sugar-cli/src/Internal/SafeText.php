@@ -131,7 +131,7 @@ final class SafeText
      * {@see Ansi::strip()}, the remaining C0 controls and DEL — except the
      * line feed (0x0a), which survives so the page keeps its rows. Tab
      * (0x09) folds to a single space before that strip, matching the
-     * control-run→space behaviour of {@see line()}: silently DELETING the
+     * control-run→space behavior of {@see line()}: silently DELETING the
      * tab fused the words it separated (`clone\tfast` came out as
      * `clonefast`), so the fold keeps the word boundary while removing the
      * terminal-dependent width a cell-grid cannot account for. A run of

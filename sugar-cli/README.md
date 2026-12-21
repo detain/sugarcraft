@@ -55,10 +55,10 @@ echo StatusLine::error('connection refused'), "\n";
 
 - **`Theme`** — palette of `SugarCraft\Style\Style` objects keyed by status
   level (success / error / warn / info / prompt / accent / muted).
-  `Theme::ansi()` ships the colourful palette; `Theme::plain()` strips all
+  `Theme::ansi()` ships the colorful palette; `Theme::plain()` strips all
   styling (a bare `Style::new()` in every slot, so bold and faint go too);
   `Theme::charm()`, `dracula()`, `nord()` and `catppuccin()` are
-  fixed presets; `Theme::auto($bg)` adapts to the background colour only
+  fixed presets; `Theme::auto($bg)` adapts to the background color only
   when the app passes the parsed OSC-11 reply it requested via
   `Cmd::requestBackgroundColor()` — without a message it is `ansi()`, so
   `Theme::byName('auto')` never adapts;
@@ -71,14 +71,14 @@ echo StatusLine::error('connection refused'), "\n";
   plus the dumb-terminal veto). Its ladder consults, in order:
 
   1. `CLICOLOR_FORCE` / `FORCE_COLOR` resolve first and outrank tty-ness,
-     `TERM=dumb` and `NO_COLOR` alike: a forced stream keeps full colour
+     `TERM=dumb` and `NO_COLOR` alike: a forced stream keeps full color
      even through a pipe.
   2. Otherwise a non-tty STDOUT (`myapp --help | less`) and `TERM=dumb`
      resolve the same way: no escape bytes at all. This downgrade drops
-     the bold attribute along with the colour.
-  3. `NO_COLOR` resolves to the Ascii profile: colour is dropped, bold
+     the bold attribute along with the color.
+  3. `NO_COLOR` resolves to the Ascii profile: color is dropped, bold
      is kept — the difference from the rung above.
-  4. BSD `CLICOLOR=0` drops colour, unless a force variable was set.
+  4. BSD `CLICOLOR=0` drops color, unless a force variable was set.
   5. With none of the above in play, the sugar-core profile ladder picks
      the depth — `Ascii`, `Ansi`, `Ansi256` or `TrueColor` — from
      `TERM`, `COLORTERM` and the other conventions.
@@ -100,14 +100,14 @@ echo StatusLine::error('connection refused'), "\n";
   Two seeded styles bypass the downgrade because they are rendered as
   given and emit SGR even through a pipe: `Frame::new()`'s slate border
   (`#64748b`) and the tint from `Logo::withColor()`. Both can opt in to
-  honouring the theme instead: `Frame::withTheme($t)` routes the border
+  honoring the theme instead: `Frame::withTheme($t)` routes the border
   through `$t->muted` (no argument uses `Theme::detect()`),
   `->withPlainBorder()` drops border styling entirely, and
-  `Logo::render(ColorProfile::detectTerminal())` re-quantises the tint (`NoTty`
+  `Logo::render(ColorProfile::detectTerminal())` re-quantizes the tint (`NoTty`
   removes it). The defaults stay the branded splash — slate seed and
   tint-as-given — so only callers that pass a theme or profile change.
   For fully plain output under every profile pass `Theme::plain()` and,
-  for a colourless Frame border, `->withPlainBorder()`.
+  for a colorless Frame border, `->withPlainBorder()`.
 - **`StatusLine`** — `success` / `error` / `warn` / `info` / `prompt` static
   helpers returning a themed glyph + space + message. Only
   the glyph is styled; the space and the message itself stay plain. The severity
@@ -191,8 +191,8 @@ echo StatusLine::error('connection refused'), "\n";
   `int`/`AutoWidth` to word-wrap over-long rows.
 - **`Frame`** — full-screen application chrome: a double-line box that
   fills the terminal exactly (`Frame::new()->withTitle($bar)
-  ->withStatus($bar)->render($body, $cols, $rows)`), with a centred title
-  bar, dividers, and a status bar. Normalises the body to a constant line
+  ->withStatus($bar)->render($body, $cols, $rows)`), with a centered title
+  bar, dividers, and a status bar. Normalizes the body to a constant line
   count and pads ANSI-width-aware so it never overflows the terminal —
   safe for a SugarCraft app whose frame-diff renderer owns the screen.
   Titles, status lines and body lines may carry inline SGR styling; every

@@ -51,16 +51,16 @@
 </tbody>
 </table>
 <h4 id="api-sugarcraft-cli-frame"><code>Frame</code> <small>final class</small></h4>
-<p>Full-screen application chrome: a double-line box that fills the terminal exactly, with a centred title bar, top/bottom dividers, and a status bar.</p>
+<p>Full-screen application chrome: a double-line box that fills the terminal exactly, with a centered title bar, top/bottom dividers, and a status bar.</p>
 <p>Not listed: the methods of <code>SugarCraft\Core\Concerns\Mutable</code>, a trait declared outside src/.</p>
 <table class="api-table">
 <thead><tr><th>Method</th><th>Summary</th></tr></thead>
 <tbody>
 <tr><td><code>static new(): self</code></td><td>Default root — a slate box border (rgb 100,116,139 = #64748b).</td></tr>
-<tr><td><code>withTitle(string $title): self</code></td><td>The (pre-rendered) title-bar string, centred on the top row.</td></tr>
+<tr><td><code>withTitle(string $title): self</code></td><td>The (pre-rendered) title-bar string, centered on the top row.</td></tr>
 <tr><td><code>withTitleText(string $text, Style $style): self</code></td><td>Theme-aware title rendering — applies $style to $text and sets the result as the title bar. This is a convenience over withTitle() for callers that already have a Style rather than a pre-rendered string.</td></tr>
 <tr><td><code>withStatus(string $status): self</code></td><td>The (pre-rendered) status-bar string, left-aligned on the bottom row.</td></tr>
-<tr><td><code>withBorderStyle(Style $style): self</code></td><td>Override the box-drawing border colour (defaults to slate).</td></tr>
+<tr><td><code>withBorderStyle(Style $style): self</code></td><td>Override the box-drawing border color (defaults to slate).</td></tr>
 <tr><td><code>withTheme(?Theme $theme = null): self</code></td><td>Adopt the theme&#039;s muted style for the border.</td></tr>
 <tr><td><code>withPlainBorder(): self</code></td><td>Drop the border styling entirely (identity <code>Style::new()</code>).</td></tr>
 <tr><td><code>render(string $body, int $cols, int $rows): string</code></td><td>Render the framed body at exactly $cols × $rows cells.</td></tr>
@@ -259,17 +259,17 @@
 </tbody>
 </table>
 <h4 id="api-sugarcraft-cli-theme"><code>Theme</code> <small>final class</small></h4>
-<p>Per-status palette for the presenters that take one — StatusLine, Banner, Section, Stage and HelpText (every one of them falls back to detect() when handed no theme, per below). Themes are immutable; ansi() ships the default colourful palette, plain() produces a no-op palette ideal for snapshot tests, and the named presets in PRESET_NAMES (<code>charm</code>, <code>dracula</code>, <code>nord</code>, <code>catppuccin</code>, plus <code>auto</code>) cover the most-requested branded palettes.</p>
+<p>Per-status palette for the presenters that take one — StatusLine, Banner, Section, Stage and HelpText (every one of them falls back to detect() when handed no theme, per below). Themes are immutable; ansi() ships the default colorful palette, plain() produces a no-op palette ideal for snapshot tests, and the named presets in PRESET_NAMES (<code>charm</code>, <code>dracula</code>, <code>nord</code>, <code>catppuccin</code>, plus <code>auto</code>) cover the most-requested branded palettes.</p>
 <p>Not listed: the methods of <code>SugarCraft\Core\Concerns\Mutable</code>, a trait declared outside src/.</p>
 <table class="api-table">
 <thead><tr><th>Method</th><th>Summary</th></tr></thead>
 <tbody>
 <tr><td><code>__construct(public readonly Style $success, public readonly Style $error, public readonly Style $warn, public readonly Style $info, public readonly Style $prompt, public readonly Style $accent, public readonly Style $muted)</code></td><td>All seven slots are non-nullable: a theme without a style for a level is an illegal state, so the type system enforces it at the boundary (strict_types turns a null argument into a TypeError) instead of a hand-rolled constructor loop.</td></tr>
 <tr><td><code>static ansi(): self</code></td><td></td></tr>
-<tr><td><code>static detect(?array $env = null, mixed $stream = null): self</code></td><td>The ansi() palette downgraded to the colour capability of the output stream — the fallback every presenter uses when no theme is passed.</td></tr>
+<tr><td><code>static detect(?array $env = null, mixed $stream = null): self</code></td><td>The ansi() palette downgraded to the color capability of the output stream — the fallback every presenter uses when no theme is passed.</td></tr>
 <tr><td><code>withColorProfile(ColorProfile $profile): self</code></td><td>Downgrade every style in this theme to $profile.</td></tr>
 <tr><td><code>static plain(): self</code></td><td></td></tr>
-<tr><td><code>static auto(?BackgroundColorMsg $bg = null): self</code></td><td>Terminal-adaptive factory — picks a dark or light theme by checking the terminal background colour.</td></tr>
+<tr><td><code>static auto(?BackgroundColorMsg $bg = null): self</code></td><td>Terminal-adaptive factory — picks a dark or light theme by checking the terminal background color.</td></tr>
 <tr><td><code>static build(): ThemeBuilder</code></td><td>Begin building a custom theme with a fluent interface.</td></tr>
 <tr><td><code>static charm(): self</code></td><td>Charm-brand pink + cyan accent set.</td></tr>
 <tr><td><code>static dracula(): self</code></td><td>Dracula palette — hex literals re-sourced from sugar-core&#039;s Palettes::DRACULA single-source-of-truth so they no longer drift as they are hand-copied around the monorepo.</td></tr>

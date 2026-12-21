@@ -17,16 +17,16 @@ use SugarCraft\Style\Style;
  * Per-status palette for the presenters that take one — {@see StatusLine},
  * {@see Banner}, {@see Section}, {@see Stage} and {@see HelpText} (every one
  * of them falls back to {@see detect()} when handed no theme, per below).
- * Themes are immutable; {@see ansi()} ships the default colourful
+ * Themes are immutable; {@see ansi()} ships the default colorful
  * palette, {@see plain()} produces a no-op palette ideal for
  * snapshot tests, and the named presets in {@see PRESET_NAMES}
  * (`charm`, `dracula`, `nord`, `catppuccin`, plus `auto`) cover the
  * most-requested branded palettes.
  *
  * Every presenter that is handed no theme falls back to {@see detect()},
- * not {@see ansi()}: the colourful palette downgraded to what the output
+ * not {@see ansi()}: the colorful palette downgraded to what the output
  * stream can show, so `myapp --help | less` or `NO_COLOR=1 myapp` gets no
- * colour bytes. Passing an explicit theme (including `ansi()`) is taken as
+ * color bytes. Passing an explicit theme (including `ansi()`) is taken as
  * the caller's decision and is rendered as given; combine it with
  * {@see withColorProfile()} to apply the same downgrade to any preset.
  */
@@ -64,7 +64,7 @@ final class Theme
     }
 
     /**
-     * The {@see ansi()} palette downgraded to the colour capability of the
+     * The {@see ansi()} palette downgraded to the color capability of the
      * output stream — the fallback every presenter uses when no theme is
      * passed.
      *
@@ -97,7 +97,7 @@ final class Theme
      * @param array<string,string>|null $env    environment to inspect;
      *                                          null = the process environment
      * @param resource|null             $stream stream whose tty-ness decides
-     *                                          whether colour is wanted;
+     *                                          whether color is wanted;
      *                                          null = STDOUT (when the SAPI
      *                                          defines it); a closed STDOUT
      *                                          is treated as a non-tty
@@ -214,11 +214,11 @@ final class Theme
     /**
      * Downgrade every style in this theme to $profile.
      *
-     * - `TrueColor` / `Ansi256` / `Ansi`: colours are re-quantised to the
+     * - `TrueColor` / `Ansi256` / `Ansi`: colors are re-quantized to the
      *   tier the terminal supports; text attributes (bold, faint, ...) stay.
-     * - `Ascii` (e.g. NO_COLOR): colours are dropped, text attributes stay —
-     *   NO_COLOR forbids colour, not emphasis.
-     * - `NoTty` (output is not a terminal): colours AND every SGR text
+     * - `Ascii` (e.g. NO_COLOR): colors are dropped, text attributes stay —
+     *   NO_COLOR forbids color, not emphasis.
+     * - `NoTty` (output is not a terminal): colors AND every SGR text
      *   attribute plus OSC 8 hyperlinks are dropped, so the theme emits no
      *   escape sequence at all. Layout properties (padding, borders, width)
      *   are kept, so the plain text lines up exactly as the styled one did.
@@ -241,9 +241,9 @@ final class Theme
         //   - `inherit()`-ing it into a child that pins its own profile copies
         //     the attribute flags but not the NoTty profile, so a pipe would
         //     get `\e[1m` again.
-        // Colours need no such treatment: they are re-quantised from the
+        // Colors need no such treatment: they are re-quantized from the
         // profile at render time on every path, and a child that pins a
-        // profile has opted into that tier's colour.
+        // profile has opted into that tier's color.
         $fit = $profile === ColorProfile::NoTty
             ? static fn (Style $s): Style => $s->colorProfile($profile)
                 ->unsetBold()->unsetItalic()->unsetUnderline()->unsetStrikethrough()
@@ -270,7 +270,7 @@ final class Theme
 
     /**
      * Terminal-adaptive factory — picks a dark or light theme by checking
-     * the terminal background colour.
+     * the terminal background color.
      *
      * The TEA program sends {@see \SugarCraft\Core\Cmd::requestBackgroundColor()}
      * during init, receives a {@see BackgroundColorMsg} in its update loop, and
@@ -385,7 +385,7 @@ final class Theme
      * factory with no background msg — the {@see ansi()} fallback).
      * Case-insensitive.
      *
-     * @throws \InvalidArgumentException if the name is not a recognised
+     * @throws \InvalidArgumentException if the name is not a recognized
      *         preset; the offending value is sanitised and clipped so a
      *         hostile config string cannot inject escape sequences through
      *         the error message, and the accepted preset names are listed.

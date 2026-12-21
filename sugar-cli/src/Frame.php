@@ -13,7 +13,7 @@ use SugarCraft\Style\Style;
 
 /**
  * Full-screen application chrome: a double-line box that fills the terminal
- * exactly, with a centred title bar, top/bottom dividers, and a status bar.
+ * exactly, with a centered title bar, top/bottom dividers, and a status bar.
  *
  *   ╔═══════════════ title ═══════════════╗   top border + title
  *   ╠═════════════════════════════════════╣   divider
@@ -23,7 +23,7 @@ use SugarCraft\Style\Style;
  *   ║ status bar                          ║
  *   ╚═════════════════════════════════════╝   bottom border + status
  *
- * The body is normalised to EXACTLY the available height — shorter content is
+ * The body is normalized to EXACTLY the available height — shorter content is
  * blank-padded, taller content is hard-truncated — so the whole frame is
  * always a constant `$rows` lines. This is load-bearing for a TEA program
  * whose frame-diff renderer (sugar-core) owns the screen: it paints once and
@@ -68,7 +68,7 @@ final class Frame
     ) {}
 
     /**
-     * The seed border colour: slate rgb 100,116,139. A plain string const is
+     * The seed border color: slate rgb 100,116,139. A plain string const is
      * the closest a fluent `Style::new()->foreground(...)` seed can come to a
      * constant expression — the assembled Style would not be `const`-able.
      */
@@ -80,7 +80,7 @@ final class Frame
         return new self('', '', Style::new()->foreground(Color::hex(self::DEFAULT_BORDER_COLOR)));
     }
 
-    /** The (pre-rendered) title-bar string, centred on the top row. */
+    /** The (pre-rendered) title-bar string, centered on the top row. */
     public function withTitle(string $title): self
     {
         return $this->mutate(['title' => SafeText::styledLine($title)]);
@@ -103,7 +103,7 @@ final class Frame
         return $this->mutate(['status' => SafeText::styledLine($status)]);
     }
 
-    /** Override the box-drawing border colour (defaults to slate). */
+    /** Override the box-drawing border color (defaults to slate). */
     public function withBorderStyle(Style $style): self
     {
         return $this->mutate(['borderStyle' => $style]);
@@ -116,7 +116,7 @@ final class Frame
      * which is right for a branded splash but wrong for themed UI — this
      * routes the chrome through `Theme::$muted` so `NO_COLOR`, piped STDOUT
      * and `Theme::plain()` all reach the border like every other run. Omit
-     * the argument to honour {@see Theme::detect()}.
+     * the argument to honor {@see Theme::detect()}.
      */
     public function withTheme(?Theme $theme = null): self
     {
@@ -145,7 +145,7 @@ final class Frame
      *
      * @throws \InvalidArgumentException when $rows < {@see OVERHEAD}: there is
      *         no room for the border/title/divider/status chrome, so the frame
-     *         cannot honour its "exactly $rows lines" contract (it would emit
+     *         cannot honor its "exactly $rows lines" contract (it would emit
      *         all OVERHEAD chrome lines regardless, overflowing the terminal
      *         and desyncing the diff renderer). Callers must guarantee the
      *         terminal is at least OVERHEAD rows tall before framing. The
@@ -177,7 +177,7 @@ final class Frame
         $overhead      = $hasTitle ? self::OVERHEAD : self::OVERHEAD - 1;
         $contentHeight = max(0, $rows - $overhead);
 
-        // Normalise the body to EXACTLY $contentHeight rows: hard-truncate the
+        // Normalize the body to EXACTLY $contentHeight rows: hard-truncate the
         // overflow (a frame taller than the terminal scrolls the alt-screen and
         // permanently desyncs the renderer) and blank-pad anything shorter.
         // Each row is then sanitized for the terminal (not for the row model —
@@ -228,7 +228,7 @@ final class Frame
         return implode("\n", $lines);
     }
 
-    /** A coloured horizontal rule: a left cap, $inner ═, and a right cap. */
+    /** A colored horizontal rule: a left cap, $inner ═, and a right cap. */
     private function rule(string $left, string $right, int $inner): string
     {
         return $this->borderStyle->render($left . str_repeat('═', $inner) . $right);
@@ -255,7 +255,7 @@ final class Frame
     }
 
     /**
-     * Centre a string within $width, padding equally on both sides.
+     * Center a string within $width, padding equally on both sides.
      *
      * As in {@see padRight}, over-long content is truncated to fit with an
      * ellipsis and the result is then padded to fill exactly $width.
@@ -299,7 +299,7 @@ final class Frame
     /**
      * Truncate a string to at most $width cells, appending a single-cell
      * ellipsis (…). Width::truncateAnsi preserves ANSI sequences so
-     * colours/sgr survive the cut; a final reset is appended to prevent
+     * colors/sgr survive the cut; a final reset is appended to prevent
      * bleed past the frame boundary.
      *
      * Re-measures after truncation: truncate can stop short of $width (a

@@ -14,7 +14,7 @@ use SugarCraft\Core\Util\ColorProfile;
 use SugarCraft\Cli\Logo;
 
 // The same capability story as Theme::detect(): a pipe, TERM=dumb or
-// NO_COLOR gets the art uncoloured instead of 11 lines of escape bytes.
+// NO_COLOR gets the art uncolored instead of 11 lines of escape bytes.
 $profile = ColorProfile::detect(null, STDOUT);
 
 $tint = static function (Logo $logo, string $hex) use ($profile): Logo {
