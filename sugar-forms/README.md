@@ -5,9 +5,9 @@
 Form library (port of [charmbracelet/huh](https://github.com/charmbracelet/huh))
 and foundation lib for form and input primitives; the raw component
 implementations were what `sugar-widgets` re-exported until that class_alias
-façade surface was deleted without backward compatibility (sugar-widgets
+facade surface was deleted without backward compatibility (sugar-widgets
 6ee1ed5c5e, P2-6, 2026-12-09 — see Role). The former standalone
-prompt façade has been folded in here, so the full interactive form engine
+prompt facade has been folded in here, so the full interactive form engine
 and its primitives ship as a single standalone dependency.
 
 ## Install
@@ -34,7 +34,7 @@ SugarForms owns the full primitive + form surface:
   Pattern,Range,OneOf,Url,AbsolutePath,Glob}` (all ten — see Built-in validators).
 
 `sugar-widgets` (`SugarCraft\Widgets\*`) once re-exported these classes as
-thin `class_alias` shims; that façade surface was deleted without backward
+thin `class_alias` shims; that facade surface was deleted without backward
 compatibility (sugar-widgets 6ee1ed5c5e, P2-6, 2026-12-09) — import the
 canonical `SugarCraft\Forms\*` names.
 
@@ -71,8 +71,8 @@ Model is immutable, so `Program` rebinds its own copy on every update — the
 happened during the run. Capture `run()`'s return value and use that as the
 final model. For a complete reference — multi-group paging and conditional
 visibility — see `examples/multi-page-form.php` (`php
-examples/multi-page-form.php`); the `examples/` directory holds twelve
-runnable demos — including `no-color.php`, which shows the NO_COLOR /
+examples/multi-page-form.php` — needs a real terminal; exits 2 when
+stdin is not a TTY); the `examples/` directory holds twelve runnable demos — including `no-color.php`, which shows the NO_COLOR /
 CLICOLOR capability negotiation a host program is expected to run before
 styling anything.
 
@@ -138,7 +138,7 @@ $form = Form::new(
 
 | Field | Description | Notable knobs | Keys consumed |
 | ------------- | ----------------------------------------------------------- | ------------- | --------------- |
-| `Input` | Single-line text (wraps `SugarCraft\Forms\TextInput\TextInput`) | `withPlaceholder`, `withCharLimit`, `withWidth`, `withPrompt`, `withValidator(Validator\|\Closure)` (chains; first error wins), `withTitleFunc` / `withDescriptionFunc`, `withPassword(bool $on = true, string $echoChar = '*')`, `withPasswordMask(?string $pattern, string $echoChar = '*')`, `withSuggestions(list<string>)`, `withSuggestionsFunc(\Closure(string):list<string>)`, `withFuzzySuggestions(list<string>)`, `withAsyncSuggestions(callable $fetcher, int $debounceMs = 150, …)`, `withHistory(list<string>)` / `addToHistory(string)` (recall past the newest entry restores the in-progress draft) | typing, Home/End, Left/Right, Backspace/Delete, ctrl+a / ctrl+e / ctrl+u / ctrl+k; Up/Down history recall and the Enter submit-validator run only when a custom key map frees those keys (by default they drive field navigation); a host PasteMsg is consumed as typed text (CR/LF stripped) |
+| `Input` | Single-line text (wraps `SugarCraft\Forms\TextInput\TextInput`) | `withPlaceholder`, `withCharLimit`, `withWidth`, `withPrompt`, `withValidator(Validator\|\Closure)` (chains; first error wins), `withTitleFunc` / `withDescriptionFunc`, `withPassword(bool $on = true, string $echoChar = '*')`, `withPasswordMask(?string $pattern, string $echoChar = '*')`, `withSuggestions(list<string>)`, `withSuggestionsFunc(\Closure(string):list<string>)`, `withFuzzySuggestions(list<string>)`, `withAsyncSuggestions(callable $fetcher, int $debounceMs = 150, …)`, `withHistory(list<string>)` / `addToHistory(string)` | typing, Home/End, Left/Right, Backspace/Delete, ctrl+a / ctrl+e / ctrl+u / ctrl+k |
 | `Text` | Multi-line text editor | `withCharLimit`, `withHeight`, `withWidth`, `withValidator(closure only; replaces)` | full buffer editing; Enter newline and Up/Down caret rows are claimed (they arrive despite nav); ctrl+a/e/u/k + ctrl+c/x/o chords (under the default map Ctrl+C is abort — the copy/cut chords need a custom map that frees Ctrl+C); a host PasteMsg replaces the selection; Tab indents only when a custom map frees it (default: Tab navigates) |
 | `Confirm` | Yes/no boolean | `withLabels(affirmative, negative)`, `withDefault(bool)`, `withValidator(Validator\|\Closure(bool):?string\|null)` (replaces; null clears), `withTitleFunc`, `withDescriptionFunc` | Left/Right or h/l answer, y / n answer; Tab toggles only when a custom map frees it (default: Tab navigates) |
 | `Select` | Single-choice list (wraps `SugarCraft\Forms\ItemList\ItemList`) | `withOptions(...)`, `withWidth(int)`, `withVisibleLines(int)` (page by LINES, not items — `withHeight` counts items, so described entries can double the painted rows), `withTitleFunc`, `withDescriptionFunc`, `withFuzzySuggestions(list<string>)`, `withAsyncSuggestions(callable $fetcher, int $debounceMs = 150, …)`, `withEnum(\BackedEnum::class)`, `withValidator(Validator\|\Closure\|null)` (replaces; null clears) | list keys Up/Down or k/j, PageUp/PageDown, Home/g, End/G; the / key opens the filter (typing + Backspace narrow, Enter/Escape end it — claimed); click to position when focused |
@@ -149,7 +149,14 @@ $form = Form::new(
 | `Slider` | Numeric range slider (keyboard drag, snapping step); maps to charmbracelet/huh `Range` (`NewRange`, range.go) | `withMin` / `withMax` / `withStep`, `withValue(int\|float)`, `withValidator(Validator\|\Closure\|null)` (replaces; null clears) | Left/Right or h/l step, Home/End clamp; mouse only when the host routes MouseMsg or calls the zone-drag API — the widget never negotiates drag itself |
 | `Color` | Hex color picker with swatch preview | `withValue(string $hex)`, `withTruecolor(bool)`, `withValidator(Validator\|\Closure\|null)` (replaces; null clears) | Left/Right or h/l green, Up/Down or k/j blue (claimed arrows); PageUp/PageDown red, Home/End clamp green |
 | `NumberField` | Bounded numeric input — draft text + committed value aligned to `withStep()` multiples | `withMin` / `withMax` / `withStep`, `withValue(int\|float)`, `withoutValue()` (never-set ≠ 0), `withPlaceholder`, `withWidth`, `withValidator(Validator\|\Closure\|null)` (judges the committed value; null clears) | Up/Down plus or minus 1 (claimed arrows), PageUp/PageDown by tens, Home/End clamp; typing and editing ride the inner Input; Enter commits only when a custom map frees it (default: Enter submits or advances) |
-| `RadioPills` | Horizontal pill row, single choice by arrows or mouse; windows the roster around the selection when a width is set | `withOptions(...)`, `withValue(label)`, `withTitle`, `withDescription`, `withTitleFunc` / `withDescriptionFunc`, `withWidth`, `withValidator(Validator\|\Closure\|null)` (replaces; null clears) | Left/Right or h/l, Home/End; pill-zone clicks when the host routes MouseMsg (press, drag and release equivalent) |
+| `RadioPills` | Horizontal pill row, single choice by arrows or mouse; scrolls the option list to keep the selection visible when a width is set | `withOptions(...)`, `withValue(label)`, `withTitle`, `withDescription`, `withTitleFunc` / `withDescriptionFunc`, `withWidth`, `withValidator(Validator\|\Closure\|null)` (replaces; null clears) | Left/Right or h/l, Home/End; pill-zone clicks when the host routes MouseMsg (press, drag and release equivalent) |
+
+#### Input notes
+
+Recalling history past the newest entry restores the in-progress draft. Up/Down
+history recall and the Enter submit-validator run only when a custom key map
+frees those keys — by default they drive field navigation. A host PasteMsg is
+consumed as typed text (CR/LF stripped).
 
 #### FilePicker trust model
 
@@ -323,16 +330,21 @@ form's `hydrateNotes` map — told, not thrown.
 
 Stock themes ship as static factories on `SugarCraft\Forms\Theme`:
 `ansi()` (default), `plain()`, `charm()`, `dracula()`, `catppuccin()`,
-`base16()`, `base()`. Pass one to `Form::withTheme(...)` — the theme is a
+`base16()`, `base()`. Pass one to `Form::withTheme(...)`. The theme is a
 render context: `Form::view()` threads it into every field, so the slots
-paint the field bodies too: focused/blurred titles, the cursor surface
-(list rows, Confirm/RadioPills pills, the Date cursor cell), option rows,
-the focused-Select caret (prompt slot), checked boxes (selectedOption),
-the inline `! error` row (error), and the summary bullets
-(errorSummaryItem — split from the errorSummary block slot), plus the two
-terminal `[submitted]` / `[aborted]` lines (submitted / aborted slots)
-— plain in every shipped preset, so the chrome bytes do not move
-until a host styles them). The shipped
+paint the field bodies too —
+
+- focused/blurred titles,
+- the cursor surface (list rows, Confirm/RadioPills pills, the Date cursor cell),
+- option rows,
+- the focused-Select caret (prompt slot),
+- checked boxes (selectedOption),
+- the inline `! error` row (error),
+- the summary bullets (errorSummaryItem — split from the errorSummary block slot).
+
+The two terminal `[submitted]` / `[aborted]` lines (submitted / aborted
+slots) are plain in every shipped preset, so the chrome bytes do not move
+until a host styles them. The shipped
 `ansi()` default keeps every existing field-body byte identical (its field
 slots are the plain styles the legacy code hard-coded); pick any other
 preset — or `Theme::plain()` for a zero-SGR render — and the body
@@ -344,7 +356,7 @@ block; runnable full-page shapes live under `examples/`.
 
 ### Validators and dynamic labels
 
-Every **selectable** field answers `withValidator` (closed
+Every **selectable** field answers `withValidator` (closing
 the lumpy matrix — `Note` remains the one inert display field, with nothing
 to judge). The full shipped matrix, re-derived from code:
 
@@ -481,7 +493,7 @@ The precise shapes live in the `Field\Input::withAsyncSuggestions()` and
 and Text — they implement `SugarCraft\Forms\AsyncValidatable`) registers a
 check returning `PromiseInterface<?string>` (null/empty verdict = clean, a
 string = blocking). Enter on the last field runs the sync gate first; when
-sync is clean but async validators are still answering the form does **not**
+sync is clean but async validators are still answering, the form does **not**
 submit: it parks in a pending round (a `validating…` hint paints while the
 batch is in flight, and further Enter is ignored until it settles). Verdicts
 return as one `FormAsyncValidatedMsg`: rejections keep the form open, paint
@@ -513,7 +525,7 @@ judged value into the promise payload itself is an owner-gated tuple upgrade.
 
 A standalone blocking spinner for scripts and CLIs that need a visible
 "working…" indicator without a full Model–Update–View program. It was folded
-in from the retired prompt façade; the canonical class is
+in from the retired prompt facade; the canonical class is
 `SugarCraft\Forms\ActionSpinner`:
 
 ```php
@@ -552,7 +564,7 @@ host blocks forever.
 ### Internationalization (i18n)
 
 Every user-facing string — validation messages, key-bind labels, the
-`Step x of y` footer, the `[submitted]`/`[aborted]` terminal lines, the empty-list
+`Step X of Y` footer, the `[submitted]`/`[aborted]` terminal lines, the empty-list
 copy — routes through `SugarCraft\Forms\Lang::t()`, a thin per-library facade
 (`src/Lang.php`) over the shared `SugarCraft\Core\I18n\T` registry with the `forms`
 namespace baked in. The catalogue lives in `lang/en.php` and interpolates
@@ -626,11 +638,11 @@ sugar-forms is built on seven shared sibling packages:
 - **[sugar-fuzzy](https://github.com/sugarcraft/sugar-fuzzy)** — `SmithWatermanMatcher` scoring,
   used ONLY by `Select::withFuzzySuggestions()` to rank the suggestion
   candidates. The ranking itself happens in the update arm —
-  `SmithWatermanMatcher::matchAll` at `src/Field/Select.php:350` feeds the
-  suggestion list; the `withFuzzySuggestions()` setter (`:131-135`) only
-  stores the candidate pool.
+  `SmithWatermanMatcher::matchAll` called from `Select::update()` feeds the
+  suggestion list; the `withFuzzySuggestions()` setter only stores the
+  candidate pool.
   The Select list filter itself is the plain case-insensitive substring match over
-  `Item::filterValue()` inside this lib (`src/ItemList/ItemList.php:248-251`) —
+  `Item::filterValue()` inside this lib —
   typing k finds Kitchen because 'kitchen' contains 'k', not by scoring. There is
   no public injection point for an alternative matcher, and MultiSelect does no
   fuzzy matching at all (k is cursor-up there; digits 1-9 are jump-toggles).
@@ -660,7 +672,7 @@ is an opt-in on the inner text widgets themselves — each runs on it when you a
 `TextInput::withVimMode(true)` (single-line) or the TextArea equivalent (`j`/`k`
 rows, `v` visual selection) — and sugar-readline's vi mode delegates to this same
 handler; sugar-widgets re-exported the fields unchanged until that class_alias
-façade surface was deleted (6ee1ed5c5e, P2-6, 2026-12-09 — see Role), and never
+facade surface was deleted (6ee1ed5c5e, P2-6, 2026-12-09 — see Role), and never
 carried a vim layer of its own. New bindings reach `TextInput`, `TextArea` and sugar-readline at once. In `VisualLine` mode, however,
 `j`/`k` step between ENTRIES (the pinned horizontal CursorLeft/CursorRight
 vocabulary), not rows, and `V` currently aliases `v` into character-wise
