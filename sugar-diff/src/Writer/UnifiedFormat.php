@@ -149,6 +149,15 @@ final class UnifiedFormat
      * Whether this row is the last line of a side whose file ends without a
      * newline — the position the `\ No newline at end of file` annotation
      * attaches to. Emitted once even when a context row closes both sides.
+     *
+     * The row numbers arrive shifted by {@see \SugarCraft\Diff\DiffOptions}'s
+     * presentation offsets (sugar-diff-001), while `beforeCount`/`afterCount`
+     * are raw line counts, so the shift is subtracted back out before the
+     * comparison: un-shifted, the last row of a 4-line side is 4 whatever the
+     * offset, and compared raw any non-zero offset silently drops the
+     * annotation — the patch then applies with a fabricated trailing newline
+     * (sugar-diff-008). The offsets ride the options this writer already
+     * holds, so no new carrier is needed on {@see Line}.
      */
     private static function sitsAtUnterminatedEof(Diff $diff, Line $line): bool
     {
@@ -156,14 +165,16 @@ final class UnifiedFormat
             return false;
         }
 
+        // The kind guard is what proves the number column non-null: an `ins`
+        // row has no old line, a `del` row no new line (see {@see Line}).
         $closesOld = $line->kind !== LineKind::Insert
             && $diff->beforeCount > 0
-            && $line->oldNumber === $diff->beforeCount
+            && $line->oldNumber - $diff->options->oldOffset === $diff->beforeCount
             && !$diff->beforeHasFinalNewline;
 
         $closesNew = $line->kind !== LineKind::Delete
             && $diff->afterCount > 0
-            && $line->newNumber === $diff->afterCount
+            && $line->newNumber - $diff->options->newOffset === $diff->afterCount
             && !$diff->afterHasFinalNewline;
 
         return $closesOld || $closesNew;

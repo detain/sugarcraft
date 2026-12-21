@@ -155,4 +155,130 @@ final class UnifiedFormatTest extends TestCase
 
         $this->assertSame('', Diff::compute("a\n", "a\n")->unifiedWithLabels('x', 'y'));
     }
+
+    /**
+     * The annotation is a POSITION property of the row, not of its printed
+     * number: sugar-diff-001 shifts both number columns for the windowed
+     * consumers, and `beforeCount`/`afterCount` stay raw line counts. Comparing
+     * the shifted number against the raw count silently dropped the marker for
+     * every non-zero offset, so a patch of an unterminated file applied with a
+     * fabricated trailing newline (sugar-diff-008). All four offset combos must
+     * emit both sides' markers over an identical body — only the header moves.
+     *
+     * @return array<string, array{0:int, 1:int, 2:int, 3:int}>
+     */
+    public static function offsetCombos(): array
+    {
+        return [
+            'no shift' => [0, 0, 1, 1],
+            'both shifted' => [10, 10, 11, 11],
+            'new side only' => [0, 10, 1, 11],
+            'old side only' => [10, 0, 11, 1],
+        ];
+    }
+
+    #[\PHPUnit\Framework\Attributes\DataProvider('offsetCombos')]
+    public function testNoNewlineAnnotationSurvivesEveryOffsetCombo(
+        int $oldOff,
+        int $newOff,
+        int $oldStart,
+        int $newStart,
+    ): void {
+        $options = DiffOptions::new()->withNoNewlineAnnotation()
+            ->withOldOffset($oldOff)->withNewOffset($newOff);
+
+        $this->assertSame(
+            "@@ -$oldStart,4 +$newStart,4 @@\n"
+            . " a\n b\n c\n"
+            . "-del-me\n\\ No newline at end of file\n"
+            . "+add-me\n\\ No newline at end of file\n",
+            Diff::compute("a\nb\nc\ndel-me", "a\nb\nc\nadd-me", $options)->hunkText(),
+            "offsets $oldOff/$newOff must not lose either marker",
+        );
+    }
+
+    /**
+     * Each side carries its own offset, so each marker must be un-shifted
+     * against its own column: the terminated side stays unannotated under every
+     * combo while the unterminated one keeps its marker under its own shift.
+     *
+     * @return array<string, array{0:string, 1:string, 2:string}>
+     */
+    public static function perSideEofCombos(): array
+    {
+        return [
+            'old side unterminated' => [
+                "a\nb\nc\ndel-me",
+                "a\nb\nc\nadd-me\n",
+                "-del-me\n\\ No newline at end of file\n+add-me\n",
+            ],
+            'new side unterminated' => [
+                "a\nb\nc\ndel-me\n",
+                "a\nb\nc\nadd-me",
+                "-del-me\n+add-me\n\\ No newline at end of file\n",
+            ],
+        ];
+    }
+
+    #[\PHPUnit\Framework\Attributes\DataProvider('perSideEofCombos')]
+    public function testNoNewlineAnnotationShiftsEachSideByItsOwnOffset(
+        string $before,
+        string $after,
+        string $body,
+    ): void {
+        foreach (self::offsetCombos() as [$oldOff, $newOff, $oldStart, $newStart]) {
+            $options = DiffOptions::new()->withNoNewlineAnnotation()
+                ->withOldOffset($oldOff)->withNewOffset($newOff);
+
+            $this->assertSame(
+                "@@ -$oldStart,4 +$newStart,4 @@\n a\n b\n c\n" . $body,
+                Diff::compute($before, $after, $options)->hunkText(),
+                "offsets $oldOff/$newOff must annotate exactly the unterminated side",
+            );
+        }
+    }
+
+    #[\PHPUnit\Framework\Attributes\DataProvider('offsetCombos')]
+    public function testContextRowClosingBothSidesIsAnnotatedOnceUnderOffsets(
+        int $oldOff,
+        int $newOff,
+        int $oldStart,
+        int $newStart,
+    ): void {
+        // The shared `keep` tail closes BOTH unterminated sides at once, and it
+        // is an Equal row — so both number columns must clear their own shift.
+        $options = DiffOptions::new()->withNoNewlineAnnotation()
+            ->withOldOffset($oldOff)->withNewOffset($newOff);
+
+        $this->assertSame(
+            "@@ -$oldStart,3 +$newStart,3 @@\n a\n-b\n+X\n keep\n\\ No newline at end of file\n",
+            Diff::compute("a\nb\nkeep", "a\nX\nkeep", $options)->hunkText(),
+        );
+    }
+
+    public function testTheOffsetWindowConsumerStaysByteGreenWithTheAnnotationOff(): void
+    {
+        // The live path: candy-code's BuildsUnifiedDiff shifts both columns by
+        // its window delta and never enables the annotation, so it must keep
+        // seeing the exact bytes it saw before this fix — the option, not the
+        // offset, is the only thing that can add a marker row.
+        $shifted = DiffOptions::new()->withOldOffset(10)->withNewOffset(10);
+        $windowed = Diff::compute("a\nb\nc\ndel-me", "a\nb\nc\nadd-me", $shifted);
+
+        $this->assertSame(
+            "@@ -11,4 +11,4 @@\n a\n b\n c\n-del-me\n+add-me\n",
+            $windowed->hunkText(),
+        );
+        $this->assertStringNotContainsString('\\ No newline', $windowed->unified('f.txt'));
+
+        // Same bytes, same offsets, one option further: the marker rows the
+        // combo pins above demand are the ONLY difference the option makes.
+        $annotated = Diff::compute("a\nb\nc\ndel-me", "a\nb\nc\nadd-me", $shifted->withNoNewlineAnnotation());
+        $rows = array_values(array_filter(
+            explode("\n", substr($annotated->hunkText(), 0, -1)),
+            static fn (string $row): bool => $row !== trim(UnifiedFormat::NO_NEWLINE_ANNOTATION),
+        ));
+
+        $this->assertSame($windowed->hunkText(), implode("\n", $rows) . "\n");
+    }
 }
