@@ -6,11 +6,22 @@ namespace SugarCraft\Image\Tests;
 
 use PHPUnit\Framework\TestCase;
 use SugarCraft\Image\ApngDecoder;
+use SugarCraft\Image\Lang;
 use SugarCraft\Image\Tests\Support\AnimatedImageFixtures as F;
 
 /**
  * Finding #18: the pure-PHP APNG walk — chunk framing, the dispose/blend state
  * machine, the decompression-bomb guards, and fail-fast on corrupt streams.
+ *
+ * 2026-12-21 (sugar-image-STEP-28, finding 018): the refusal pins below are
+ * anchored to the rendered copy — assertSame(Lang::t(key, params), message)
+ * PLUS the negative leg that the raw key never appears in it — because a loose
+ * regex cannot tell the localized message from the raw key a failed lang lookup
+ * falls back to: '/crc|checksum/i' matched 'image.apng.bad_chunk_crc' just as
+ * happily as the real sentence, so the decoder's security spine could go
+ * untranslated and stay green. The assertSame leg on its own would inherit the
+ * same hole (a missing key degrades BOTH sides of the comparison alike), which
+ * is why every pin carries the not-contains line beside it.
  *
  * @covers \SugarCraft\Image\ApngDecoder
  */
@@ -218,9 +229,15 @@ final class ApngDecoderTest extends TestCase
         ];
         $apng = F::apng(2, 2, [$frame, $frame, $frame]);
 
-        $this->expectException(\InvalidArgumentException::class);
-        $this->expectExceptionMessageMatches('/pixels|aggregate|too many/i');
-        ApngDecoder::decode($apng, 6);
+        try {
+            ApngDecoder::decode($apng, 6);
+            $this->fail('an over-ceiling aggregate must be refused');
+        } catch (\InvalidArgumentException $failure) {
+            $this->assertSame(Lang::t('animation.too_many_pixels', [
+                'frames' => 3, 'width' => 2, 'height' => 2, 'total' => 12, 'max' => 6,
+            ]), $failure->getMessage());
+            $this->assertStringNotContainsString('animation.too_many_pixels', $failure->getMessage());
+        }
     }
 
     public function testBadChunkCrcRejected(): void
@@ -234,9 +251,13 @@ final class ApngDecoderTest extends TestCase
         // the walk trips the checksum, not a missing-header error).
         $apng[24] = chr(ord($apng[24]) ^ 0xFF);
 
-        $this->expectException(\InvalidArgumentException::class);
-        $this->expectExceptionMessageMatches('/crc|checksum/i');
-        ApngDecoder::decode($apng, 50_000_000);
+        try {
+            ApngDecoder::decode($apng, 50_000_000);
+            $this->fail('a chunk that fails its CRC must be refused');
+        } catch (\InvalidArgumentException $failure) {
+            $this->assertSame(Lang::t('apng.bad_chunk_crc', ['type' => 'IHDR']), $failure->getMessage());
+            $this->assertStringNotContainsString('apng.bad_chunk_crc', $failure->getMessage());
+        }
     }
 
     public function testTruncatedStreamRejected(): void
@@ -246,9 +267,13 @@ final class ApngDecoderTest extends TestCase
             'delayNum' => 1, 'delayDen' => 100, 'dispose' => 0, 'blend' => 0,
             'pixels' => [self::RED, self::RED, self::RED, self::RED],
         ]]);
-        $this->expectException(\InvalidArgumentException::class);
-        $this->expectExceptionMessageMatches('/truncat/i');
-        ApngDecoder::decode(substr($apng, 0, 20), 50_000_000);
+        try {
+            ApngDecoder::decode(substr($apng, 0, 20), 50_000_000);
+            $this->fail('a stream cut mid-chunk must be refused');
+        } catch (\InvalidArgumentException $failure) {
+            $this->assertSame(Lang::t('apng.truncated'), $failure->getMessage());
+            $this->assertStringNotContainsString('apng.truncated', $failure->getMessage());
+        }
     }
 
     public function testUnsupportedBitDepthRejected(): void
@@ -256,9 +281,13 @@ final class ApngDecoderTest extends TestCase
         $bytes = "\x89PNG\r\n\x1a\n"
             . self::chunk('IHDR', pack('NN', 2, 2) . chr(16) . chr(6) . chr(0) . chr(0) . chr(0))
             . self::chunk('acTL', pack('N', 1) . pack('N', 0));
-        $this->expectException(\InvalidArgumentException::class);
-        $this->expectExceptionMessageMatches('/bit depth|depth/i');
-        ApngDecoder::decode($bytes, 50_000_000);
+        try {
+            ApngDecoder::decode($bytes, 50_000_000);
+            $this->fail('a non-8 bit depth must be refused');
+        } catch (\InvalidArgumentException $failure) {
+            $this->assertSame(Lang::t('apng.unsupported_bit_depth', ['depth' => 16]), $failure->getMessage());
+            $this->assertStringNotContainsString('apng.unsupported_bit_depth', $failure->getMessage());
+        }
     }
 
     public function testUnsupportedInterlaceRejected(): void
@@ -266,9 +295,13 @@ final class ApngDecoderTest extends TestCase
         $bytes = "\x89PNG\r\n\x1a\n"
             . self::chunk('IHDR', pack('NN', 2, 2) . chr(8) . chr(6) . chr(0) . chr(0) . chr(1))
             . self::chunk('acTL', pack('N', 1) . pack('N', 0));
-        $this->expectException(\InvalidArgumentException::class);
-        $this->expectExceptionMessageMatches('/interlac/i');
-        ApngDecoder::decode($bytes, 50_000_000);
+        try {
+            ApngDecoder::decode($bytes, 50_000_000);
+            $this->fail('an Adam7-interlaced stream must be refused');
+        } catch (\InvalidArgumentException $failure) {
+            $this->assertSame(Lang::t('apng.unsupported_interlace'), $failure->getMessage());
+            $this->assertStringNotContainsString('apng.unsupported_interlace', $failure->getMessage());
+        }
     }
 
     public function testMissingFramesRejected(): void
