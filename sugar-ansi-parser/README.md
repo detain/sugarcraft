@@ -52,6 +52,8 @@ Two implementation paths, both supported: the 7-method `Handler` interface is th
 
 **Bulk print (opt-in)** — implement `BulkPrintHandler` (a capability interface extending `Handler`, resolved once in the parser's constructor) and each contiguous Ground-state printable-ASCII run arrives as ONE `printRun(string $run)` call instead of one `printChar()` per byte — same events, same order, only the grouping changes. Multi-byte runes still arrive per-char. The split rule is the plain one: a run breaks on any byte outside printable ASCII `0x20-0x7E`, so spaces stay in-band (`'two three'` is ONE run) and any control, escape or high byte ends it. `HandlerAdapter` implements it as a loop over its own per-char leg, so a `CsiHandler` behind the adapter still observes exactly one `printable()` per rune.
 
+**String overflow (opt-in)** — implement `OverflowAwareHandler` (a capability interface extending `Handler`, resolved once in the parser's constructor) and the parser pushes `stringOverflow(cap)` the moment a DCS/OSC/SOS/PM/APC payload hits the string-buffer cap and bytes start dropping — once per truncated payload, before the dispatch that carries it, with the configured cap as the argument. A truncation-aware sink is told at the clip instead of polling `Parser::stringOverflowed()` from inside the dispatch window; the pull accessor keeps its byte-compatible contract either way, and non-implementors are dispatched with zero behaviour change.
+
 ## Quickstart
 
 ```php
@@ -263,8 +265,10 @@ product:
   LONGER than declared passes unflagged, as the check is one-way;
   `Codec\KittyApc` has no size declaration to cross-check and simply
   describes a short payload as-is) — decoders receive the parser-side
-  truncation truth only where their owner wires the accessor. Chunked
-  protocols are still the real answer.
+  truncation truth only where their owner wires the accessor. The push
+  route for the same truth is `OverflowAwareHandler`: a capable handler is
+  called at the clip point itself, once per truncated payload, before the
+  dispatch that carries it. Chunked protocols are still the real answer.
 - **Parameter caps:** at most **32 slots**; a `:` or `;` arriving at the cap
   is dropped and following digits merge into the 32nd slot, and each value
   clamps at **65535**. Past the cap the colon-structure flags stay aligned

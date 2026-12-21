@@ -600,6 +600,21 @@ if ($file !== null &amp;&amp; $file-&gt;isFile()) {
 <tr><td><code>hyperlink(string $uri, string $id): void</code></td><td>Open or close a hyperlink.</td></tr>
 </tbody>
 </table>
+<h4 id="api-sugarcraft-ansiparser-parser-overflowawarehandler"><code>OverflowAwareHandler</code> <small>interface</small></h4>
+<p>Opt-in declaration that a Handler wants the string-payload truncation signal PUSHED at the moment the parser clips a payload, instead of polling Parser::stringOverflowed() from inside the dispatch that carries it.</p>
+<table class="api-table">
+<thead><tr><th>Method</th><th>Summary</th></tr></thead>
+<tbody>
+<tr><td><code>stringOverflow(int $maxBytes): void</code></td><td>Receive the truncation signal: the payload of the string sequence now being accumulated hit the cap and further payload bytes are being dropped. Called immediately at the clip, before the dispatch that will carry the truncated payload.</td></tr>
+<tr><td><code>printChar(string $rune): void</code></td><td>Print a single codepoint (one UTF-8 rune) to the current cursor cell.</td></tr>
+<tr><td><code>execute(int $byte): void</code></td><td>Execute a C0 or C1 control character (HT, LF, CR, BEL, BS, IND, RI, …).</td></tr>
+<tr><td><code>csiDispatch(int $final, array $params, int $prefix, int $intermediate): void</code></td><td>Dispatch a completed CSI sequence.</td></tr>
+<tr><td><code>escDispatch(int $final, int $intermediate): void</code></td><td>Dispatch a completed two-byte ESC sequence (e.g. ESC D = IND, ESC 7 = DECSC).</td></tr>
+<tr><td><code>oscDispatch(string $data): void</code></td><td>Dispatch a completed OSC sequence; data is everything between <code>ESC ]</code> and the terminator (BEL, ST, or ESC \).</td></tr>
+<tr><td><code>dcsDispatch(int $final, array $params, int $prefix, int $intermediate, string $data): void</code></td><td>Dispatch a completed DCS sequence.</td></tr>
+<tr><td><code>sosPmApcDispatch(string|SosPmApcKind $kind, string $data): void</code></td><td>Dispatch a completed SOS, PM, or APC string.</td></tr>
+</tbody>
+</table>
 <h4 id="api-sugarcraft-ansiparser-parser-parser"><code>Parser</code> <small>final class</small></h4>
 <p>VT500 ANSI parser state machine.</p>
 <table class="api-table">

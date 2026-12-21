@@ -174,6 +174,18 @@ final class Parser
     private readonly ?BulkPrintHandler $bulkSink;
 
     /**
+     * The handler viewed through the optional {@see OverflowAwareHandler}
+     * capability, resolved once here for the same reason as
+     * {@see $subparamsSink}: when present, the truncation signal is pushed at
+     * the two clip sites — the per-byte put() drop and the bulk sweep's
+     * clipped run — so a capable handler learns of the truncation before the
+     * dispatch that carries it, with no pull window to miss. Null keeps the
+     * pull-only contract — byte-for-byte what every pre-capability consumer
+     * already sees.
+     */
+    private readonly ?OverflowAwareHandler $overflowSink;
+
+    /**
      * Prefer named arguments at the call site: the two optional parameters
      * are independent policy flags whose position carries no meaning, so
      * `replaceMalformed: true` states what a bare positional `true` hides.
@@ -217,6 +229,7 @@ final class Parser
         }
         $this->subparamsSink = $handler instanceof SubparamsAwareHandler ? $handler : null;
         $this->bulkSink = $handler instanceof BulkPrintHandler ? $handler : null;
+        $this->overflowSink = $handler instanceof OverflowAwareHandler ? $handler : null;
     }
 
     /**
@@ -337,7 +350,7 @@ final class Parser
                 if ($run > 0) {
                     $free = $this->maxStringBuffer - strlen($this->stringBuffer);
                     if ($run > $free) {
-                        $this->stringOverflow = true;
+                        $this->signalStringOverflow();
                     }
                     if ($free > 0) {
                         $this->stringBuffer .= substr($bytes, $i, min($run, $free));
@@ -564,6 +577,12 @@ final class Parser
      * size check (it flags only delivered < declared) cannot see a flood
      * whose declared length also exceeds the cap; this accessor is the
      * parser-side truth the decoder consults when its owner wired it.
+     *
+     * Push route: a handler that would rather be told than poll implements
+     * {@see OverflowAwareHandler}, and the parser calls it at the clip sites
+     * themselves — before the dispatch that carries the truncated payload,
+     * once per overflow episode. This accessor stays public and
+     * byte-compatible for BC pull consumers either way.
      */
     public function stringOverflowed(): bool
     {
@@ -779,8 +798,10 @@ final class Parser
     {
         if (strlen($this->stringBuffer) >= $this->maxStringBuffer) {
             // Cap reached: the byte is dropped and the drop is now
-            // SIGNALABLE (finding 013, sap-06) — see stringOverflowed().
-            $this->stringOverflow = true;
+            // SIGNALABLE (finding 013, sap-06) — see stringOverflowed() —
+            // and, for a handler that opted in, PUSHABLE at the clip point
+            // itself (finding sugar-ansi-parser-012).
+            $this->signalStringOverflow();
             return;
         }
         $this->stringBuffer .= chr($byte);
@@ -843,5 +864,30 @@ final class Parser
     private function pushSubparams(): void
     {
         $this->subparamsSink?->setSubparams($this->subparams);
+    }
+
+    /**
+     * Arm the truncation latch and push the cap to the handler when — and
+     * only when — it opted into {@see OverflowAwareHandler}.
+     *
+     * Edge-triggered: the push rides the false→true transition of the latch,
+     * so one overflow episode is one call however many bytes the cap drops
+     * after it, and both clip routes — this helper's two callers — share the
+     * one edge. The latch is set BEFORE the callback so a handler that pulls
+     * {@see stringOverflowed()} from inside the push sees the state that
+     * caused it. Every reset path (consuming dispatch, clear(), abandoned
+     * prelude) drops the latch, so a fresh flooding string arms a fresh
+     * episode and pushes again.
+     *
+     * A handler that did not opt in is untouched: the latch keeps its
+     * existing pull-window contract, byte-for-byte unchanged.
+     */
+    private function signalStringOverflow(): void
+    {
+        if ($this->stringOverflow) {
+            return;
+        }
+        $this->stringOverflow = true;
+        $this->overflowSink?->stringOverflow($this->maxStringBuffer);
     }
 }

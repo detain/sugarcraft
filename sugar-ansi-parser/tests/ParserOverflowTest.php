@@ -6,17 +6,26 @@ namespace SugarCraft\AnsiParser\Tests;
 
 use SugarCraft\AnsiParser\Parser\DebugHandler;
 use SugarCraft\AnsiParser\Parser\Handler;
+use SugarCraft\AnsiParser\Parser\OverflowAwareHandler;
 use SugarCraft\AnsiParser\Parser\Parser;
 use SugarCraft\AnsiParser\Parser\SosPmApcKind;
 use PHPUnit\Framework\TestCase;
 
-final class OverflowSignalRecorder implements Handler
+final class OverflowSignalRecorder implements OverflowAwareHandler
 {
     /** Wired by the test right after the Parser is constructed (parser-owner pull, the same route subparams() documents). */
     public Parser $parser;
 
     /** @var list<string> one `kind:true|false` entry per dispatch, read INSIDE the dispatch */
     public array $signals = [];
+
+    /** @var list<int> one entry per stringOverflow() push (the sap-S22 push route) */
+    public array $pushes = [];
+
+    public function stringOverflow(int $maxBytes): void
+    {
+        $this->pushes[] = $maxBytes;
+    }
 
     private function signal(string $kind): void
     {
@@ -64,6 +73,36 @@ final class ParserOverflowTest extends TestCase
         $parser = new Parser($handler, false, $cap);
         $handler->parser = $parser;
         return [$handler, $parser];
+    }
+
+    public function testPushRouteAgreesWithThePullWindowLegByLeg(): void
+    {
+        // sap-S22 (finding sugar-ansi-parser-012): the OverflowAwareHandler
+        // push fires once per clipped payload BEFORE the consuming dispatch,
+        // while every pull pin keeps reading the same window — the
+        // recorder now takes both routes, and the two must agree.
+        $legs = [
+            'osc' => static fn(string $p): string => "\x1b]" . $p . "\x07",
+            'dcs' => static fn(string $p): string => "\x1bPq" . $p . "\x9c",
+            'apc' => static fn(string $p): string => "\x1b_" . $p . "\x9c",
+            'pm'  => static fn(string $p): string => "\x1b^" . $p . "\x9c",
+        ];
+        $cap = 8;
+        foreach ($legs as $kind => $wrap) {
+            [$handler, $parser] = self::cappedParser($cap);
+            $parser->parseComplete($wrap(str_repeat('x', $cap + 250)));
+
+            $this->assertSame([$cap], $handler->pushes, "$kind leg: one pre-dispatch push carrying the cap");
+            $this->assertSame([$kind . ':true'], $handler->signals, "$kind leg: the pull window pin is unchanged");
+            $this->assertFalse($parser->stringOverflowed(), "$kind leg: the consuming dispatch still clears");
+        }
+
+        // A payload that never crosses the cap pushes nothing — the pull pins
+        // for cap-exact and cap-minus-one already prove it reads false.
+        [$handler, $parser] = self::cappedParser($cap);
+        $parser->parseComplete($legs['osc'](str_repeat('x', $cap)));
+        $this->assertSame([], $handler->pushes, 'cap-exact fills the buffer without pushing');
+        $this->assertSame(['osc:false'], $handler->signals);
     }
 
     public function testStringOverflowLatchArmsPerStringStateFromInsideDispatch(): void
