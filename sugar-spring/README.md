@@ -559,7 +559,9 @@ Both easing kinds — the analytic `Easing` enum (16 cases) and the solver-backe
 `CubicBezier` curves (26 named presets plus any custom `cubic-bezier()` tuple) —
 implement `SugarCraft\Spring\Easing\EasingFunction`, the extension seam: the
 interface is what NEW consuming code should type against, so a hand-written
-`ease()` flows through any door written that way (the same name does not make
+implementation — it must supply BOTH required methods, `ease()` and
+`easeClamped()`; a class writing only `ease()` is fatal at declaration —
+flows through any door written that way (the same name does not make
 same-named enum cases and presets value-twins: `CubicIn` is literally `t³`, its
 Bezier fit is not). Two kinds is ONE palette, not a palette plus a fallback:
 choosing the enum's simplicity costs you no curve — it never pushes you across
