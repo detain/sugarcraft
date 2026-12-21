@@ -466,4 +466,37 @@ final class PlayerScheduleTest extends TestCase
         $this->assertStringContainsString('one advance per', $docblock);
         $this->assertStringContainsString('re-anchor is the shipped', $docblock);
     }
+
+    /**
+     * sa-S03 (sugar-animation-011): a step while PLAYING must re-arm the
+     * tick like the resume leg and gate the tick inherited from the
+     * pre-step epoch. Frames 25/50/25 cs: init arms frame 0's deadline at
+     * t=0.25; a Right step at t=0.125 lands on frame 1 (period 0.5 s),
+     * re-anchored so the frame's own deadline is the seat's
+     * notBefore = anchor + C[2] = 0.625. The OLD-deadline tick at t=0.25
+     * arrives inside that fresh window: pre-fix it force-advanced the
+     * stepped-to frame — the user's frame held 0.125 s of its 0.50 s;
+     * post-fix it no-ops, and the step's own re-arm advances on the true
+     * deadline.
+     */
+    public function testAPlayingStepReArmsAndTheStaleTickCannotTruncateTheSteppedToFrame(): void
+    {
+        $player = $this->scheduledPlayer([25, 50, 25]);
+        $this->assertSame(0.25, $this->armSeconds($player->init()));
+
+        $this->fakeNow = 0.125;
+        [$player, $cmd] = $player->update(new KeyMsg(KeyType::Right, ''));
+        $this->assertSame(1, $player->index);
+        $this->assertSame(0.5, $this->armSeconds($cmd), 'a playing step re-arms the stepped-to frame\'s own period like the resume leg');
+
+        $this->fakeNow = 0.25;
+        [$player, $cmd] = $player->update(new TickMsg());
+        $this->assertSame(1, $player->index, 'the stale tick must not force-advance the stepped-to frame');
+        $this->assertNull($cmd, 'the stale tick no-ops — the step re-arm is the live deadline');
+
+        $this->fakeNow = 0.625;
+        [$player, $cmd] = $player->update(new TickMsg());
+        $this->assertSame(2, $player->index, 'the re-armed tick advances on the stepped-to frame\'s own deadline, a full 0.5 s hold');
+        $this->assertSame(0.25, $this->armSeconds($cmd));
+    }
 }

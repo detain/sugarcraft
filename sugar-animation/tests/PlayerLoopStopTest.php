@@ -174,7 +174,10 @@ final class PlayerLoopStopTest extends TestCase
         $player = $this->player($this->frames(25, 4))->withLoops(1);
         for ($i = 0; $i < 3; $i++) {
             [$player, $cmd] = $player->update($this->rightKey());
-            $this->assertNull($cmd, 'a manual step arms nothing and stops nothing');
+            // sa-S03 (sugar-animation-011): a playing step now re-arms —
+            // still never a stop, and the lap completes on schedule.
+            $this->assertFalse($this->isQuit($cmd), 'a manual step stops nothing');
+            $this->assertInstanceOf(TickRequest::class, $cmd !== null ? $cmd() : null, 'a playing step re-arms the tick');
         }
         $this->assertSame(3, $player->index);
 

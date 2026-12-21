@@ -37,8 +37,11 @@ use SugarCraft\Core\Util\Width;
  * the sliver of window left before its table deadline (arbitrarily short
  * partial holds at every stall boundary); the re-anchor is the shipped
  * choice and PlayerScheduleTest pins the resulting index/arm stream against
- * an independent walk. Before E-03 the
- * Player re-armed the current frame's full delay on every tick, so the
+ * an independent walk. A manual step while playing re-arms the tick like the
+ * resume leg and gates the tick inherited across the step (sa-S03,
+ * sugar-animation-011): an early arrival inside the stepped-to frame's fresh
+ * window is stale, and no-ops instead of truncating the manual hold. Before
+ * E-03 the Player re-armed the current frame's full delay on every tick, so the
  * per-frame period was `delay + handling + render time` and playback
  * silently stretched under load — the docblock here used to promise
  * rate-stability the schedule did not deliver.
@@ -162,7 +165,9 @@ final class Player implements Model
      * and the fluent setters. The watch-failure counter (`watchFailures`,
      * sugar-animation-026) is derived state in the same spirit: it rides
      * the `watch` seam through mutate() and starts clean at every door
-     * that attaches a probe.
+     * that attaches a probe. The step tick-gate (`tickGate`, sa-S03 /
+     * sugar-animation-011) is derived state in the same spirit: it rides
+     * mutate() and is set only by a playing step's re-arm.
      *
      * @param list<Frame> $frames
      * @param Preset|string $preset sugar-animation-001: the paint preset,
@@ -300,6 +305,11 @@ final class Player implements Model
         private readonly ?\Closure $watch = null,
         private readonly float $elapsedCarried = 0.0,
         private readonly ?float $epochBasePos = null,
+        // sa-S03 (sugar-animation-011): the arrival instant before which an
+        // early tick was armed under a pre-step epoch — set by a playing
+        // step to the stepped-to frame's own deadline, inert once passed.
+        // Derived state, threaded by mutate(); null = ungated.
+        private readonly ?float $tickGate = null,
         // sugar-animation-026: consecutive probe throws at the last poll.
         // Public because a parked watchdog is worth nothing to a host that
         // cannot see WHY the polling stopped; the probe itself stays the
@@ -374,14 +384,16 @@ final class Player implements Model
                 if ($n === 0) {
                     return [$this, null];
                 }
-                return [$this->anchored(($this->index + 1) % $n, $this->clockNow()), null];
+
+                return $this->manualStep(($this->index + 1) % $n);
             }
             if ($msg->type === KeyType::Left) {
                 $n = count($this->frames);
                 if ($n === 0) {
                     return [$this, null];
                 }
-                return [$this->anchored(($this->index - 1 + $n) % $n, $this->clockNow()), null];
+
+                return $this->manualStep(($this->index - 1 + $n) % $n);
             }
             // sugar-animation-025: the density toggle owns BARE 'd' only.
             // Kitty-decoded Ctrl+D/Alt+D arrive as Char 'd' with the modifier
@@ -741,6 +753,39 @@ final class Player implements Model
     }
 
     /**
+     * sa-S03 (sugar-animation-011): one manual ←/→ press. The step always
+     * re-anchors so the stepped-to frame starts a fresh full window; while
+     * PLAYING it additionally re-arms the tick like the resume leg and
+     * gates the tick already in flight from the pre-step epoch. That stale
+     * one fires at its OLD deadline — inside the new frame's window — and
+     * ungated, {@see self::advanceSchedule()} would read it as an early
+     * pump and force-advance, truncating or skipping the very frame the
+     * user stepped to. The gate is the re-arm's own deadline: the seat's
+     * `notBefore = anchor + cumulative[showing + 1]`, taken in its
+     * arm-consistent form `now + framePeriod(showing)` so the fresh tick
+     * can never fall under it to a float misround. While PAUSED the press
+     * stays the pure scrub it always was: re-anchor, no arm, and nothing
+     * to inherit (the paused tick leg no-ops).
+     *
+     * @return array{Player, ?\Closure}
+     */
+    private function manualStep(int $showing): array
+    {
+        $now = $this->clockNow();
+        $next = $this->anchored($showing, $now);
+        if ($this->paused) {
+            return [$next, null];
+        }
+
+        $period = $this->framePeriod($showing);
+
+        return [
+            $next->mutate(['tickGate' => $now + $period]),
+            Cmd::tick($period, static fn (): Msg => new TickMsg()),
+        ];
+    }
+
+    /**
      * Return a copy whose schedule is anchored so frame $showing is exactly
      * due at clock time $now: the first tick, every manual step, and every
      * resume pass through here, which is what keeps the deadline
@@ -910,7 +955,17 @@ final class Player implements Model
             return [$next, $this->armFromRel($nextDueRel - $pos)];
         }
 
-        // Early fire: force-advance one frame and make its hold start now.
+        // Early fire: force-advance one frame and make its hold start
+        // now — except for a tick inherited across a playing step
+        // (sa-S03, sugar-animation-011): it lands inside the stepped-to
+        // frame's fresh window, before the gate the step set to that
+        // frame's own deadline, and the step's re-arm is already in
+        // flight for it. The stale tick no-ops; the live deadline stays
+        // untouched.
+        if ($this->tickGate !== null && $now < $this->tickGate) {
+            return [$this, null];
+        }
+
         $landing = ($this->index + 1) % $n;
         // E-02: the re-anchor below resets the epoch, which zeroes `cycle` —
         // so if this forced advance itself steps over the lap boundary

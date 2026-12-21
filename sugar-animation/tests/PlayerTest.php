@@ -8,6 +8,7 @@ use SugarCraft\Core\I18n\T;
 use SugarCraft\Core\KeyType;
 use SugarCraft\Core\Msg\KeyMsg;
 use SugarCraft\Core\Msg\WindowSizeMsg;
+use SugarCraft\Core\TickRequest;
 use SugarCraft\Core\Util\Width;
 use SugarCraft\Animation\Frame;
 use SugarCraft\Animation\Player;
@@ -70,12 +71,23 @@ final class PlayerTest extends TestCase
     public function testManualStepWithArrows(): void
     {
         $p = Player::new($this->frames(3));
-        [$p, ] = $p->update(new KeyMsg(KeyType::Right, ''));
+        [$p, $cmd] = $p->update(new KeyMsg(KeyType::Right, ''));
         $this->assertSame(1, $p->index);
+        // sa-S03 (sugar-animation-011): the step rides the resume leg's
+        // discipline — playing presses re-arm the schedule.
+        $this->assertInstanceOf(TickRequest::class, $cmd !== null ? $cmd() : null, 'a step while playing re-arms the next tick');
+        $this->assertSame(0.1, $cmd !== null ? $cmd()->seconds : null, 'the re-arm holds the stepped-to frame\'s own period');
         [$p, ] = $p->update(new KeyMsg(KeyType::Left, ''));
         $this->assertSame(0, $p->index);
         [$p, ] = $p->update(new KeyMsg(KeyType::Left, ''));
         $this->assertSame(2, $p->index);   // wraps backwards
+
+        // A paused press stays the pure scrub it always was: the position
+        // moves, nothing is armed (the paused tick leg no-ops, so there is
+        // nothing to inherit either).
+        [$paused, $cmd] = Player::new($this->frames(3), paused: true)->update(new KeyMsg(KeyType::Right, ''));
+        $this->assertSame(1, $paused->index);
+        $this->assertNull($cmd, 'a step while paused arms nothing');
     }
 
     public function testQuit(): void
