@@ -473,13 +473,7 @@
 <tr><td><code>reset(): void</code></td><td>Clear all recorded mode state (call at the start of each replay).</td></tr>
 <tr><td><code>enabled(int $mode): bool</code></td><td></td></tr>
 <tr><td><code>legacyReportingActive(): bool</code></td><td>True while any mode that reports mouse bytes in the legacy 3-byte form is on.</td></tr>
-<tr><td><code>printChar(string $rune): void</code></td><td></td></tr>
-<tr><td><code>execute(int $byte): void</code></td><td></td></tr>
 <tr><td><code>csiDispatch(int $final, array $params, int $prefix, int $intermediate): void</code></td><td></td></tr>
-<tr><td><code>escDispatch(int $final, int $intermediate): void</code></td><td></td></tr>
-<tr><td><code>oscDispatch(string $data): void</code></td><td></td></tr>
-<tr><td><code>dcsDispatch(int $final, array $params, int $prefix, int $intermediate, string $data): void</code></td><td></td></tr>
-<tr><td><code>sosPmApcDispatch(string|SosPmApcKind $kind, string $data): void</code></td><td></td></tr>
 </tbody>
 </table>
 <h4 id="api-sugarcraft-vcr-input-mousereplaydecoder"><code>MouseReplayDecoder</code> <small>final class</small></h4>
