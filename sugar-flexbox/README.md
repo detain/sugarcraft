@@ -69,6 +69,7 @@ intercept.
   VISIBLE one when width-0 columns hide parts of the frame), so frame
   dimensions never move.
 - **Delta rendering** — the stateful `TableRenderer` emits only the cells that changed between frames (see Buffer diffing below)
+- **Terminal fit** — `withMaxWidth($cells)` paints the frame inside a cell budget: the painted columns share it in proportion to their authored widths (largest-remainder, never below one cell, never above the authored one) and the tail is dropped when even that cannot fit, so every physical line measures at most `$cells` and `computeTotalWidth()` answers the fitted number. `maxWidth()` reads the budget, `clearMaxWidth()` takes the door off, and a table already inside it is untouched
 
 ### Viewport
 - **Scrollable viewport** — composes the canonical `sugar-forms` `Viewport`
@@ -331,17 +332,41 @@ answers the active filter, `clearFilter()` is exactly `withFilter('')`,
 and `buildLines()` returns the individual frame lines that `render()`
 implodes — memo, renderer and suite all read the same source of truth.
 
-A table wider than the terminal is honest about its width and nothing else:
-`computeTotalWidth()` counts the full grid, and `render()` emits it as
-measured — **no wrapping, no truncation at the box**. A console will
-soft-wrap those rows, which breaks the column alignment the frame was
-built to express (a name column can silently bleed onto the next row's
-cells). Gate before you paint: compare `computeTotalWidth()` against
-your terminal width, or compose the table inside a `Viewport`, whose
-horizontal scroll (`scrollLeft()`/`scrollRight()`) moves whole cells
-through the over-wide region instead of letting the terminal fold it.
-(Shipping an automatic clamp like `withMaxWidth()` is a parked API
-decision; the discipline above is the contract today.)
+A table wider than the terminal used to be honest about its width and
+nothing else: `render()` emitted the grid as measured, and a console
+soft-wraps that overflow so a name column bleeds onto the next row's
+cells — the alignment the frame exists to express, gone. The door ships
+now: **`withMaxWidth($cells)` fits the frame into a cell budget**. The
+painted columns share it in proportion to their authored widths (a
+largest-remainder apportionment, so the rounding is even), every kept
+column gets at least one cell, and when one cell per column cannot fit
+the TAIL columns are dropped. Every physical line then measures at most
+`$cells` and `computeTotalWidth()` answers that fitted number, so the
+arithmetic and the emitted bytes stay one source of truth — which is
+also what keeps `TableRenderer`'s delta box honest: the grid it diffs and
+the rectangle the terminal paints are the same rectangle. Fitting only
+ever shrinks: a table already inside the budget paints exactly as
+authored, never stretched to fill it, and `clearMaxWidth()` takes the
+door off.
+
+```php
+use SugarCraft\Flexbox\Table\{Table, Column};
+
+$table = Table::new()
+    ->withColumn(Column::new('Name', 20))
+    ->withColumn(Column::new('City', 20))
+    ->withRow(['Alice', 'New York City, NY']);
+
+$fit = $table->withMaxWidth(24);   // a 43-cell grid inside a 24-cell budget
+echo $fit->render(), "\n";         // header, ruler and rows all land on 24
+```
+
+Fit is not paging. A table whose columns must keep their authored widths
+belongs in a `Viewport`, whose horizontal scroll
+(`scrollLeft()`/`scrollRight()`) moves whole cells through the over-wide
+region instead of shrinking them; the gate-before-you-paint discipline
+(`computeTotalWidth()` against your terminal width) still works and is
+what the door automates.
 
 ## Viewport Quick Start
 

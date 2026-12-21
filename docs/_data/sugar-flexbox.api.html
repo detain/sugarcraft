@@ -199,9 +199,12 @@
 <tr><td><code>withRulerChars(string $fill, string $joint): self</code></td><td>Theme the ruler&#039;s two runes: the horizontal fill and the column joint (default &#039;─&#039; / &#039;┬&#039;, byte-identical to every frame ever rendered). ASCII-themed tables mixed unicode rulers under ASCII separators until the ruler characters rode the same ingress as the separator: sanitized, and STRICTLY one cell — a multi-cell or zero-cell rune would desync the ruler line from the header width arithmetic that FBX-16/FBX-34 welded together, so the door refuses anything but a single-cell grapheme, loudly and by name.</td></tr>
 <tr><td><code>withEmptyText(?string $text): self</code></td><td>Paint a spanning row when a filter ate every row (FBX-41).</td></tr>
 <tr><td><code>withVisibleRange(int $from, ?int $to = null): self</code></td><td>Paint only the view rows in [$from, $to) (open-ended when $to is null). This is the virtualization door for large tables: a 24-line viewport never renders the cells of 20k rows, only its window.</td></tr>
+<tr><td><code>withMaxWidth(int $cells): self</code></td><td>Paint the frame inside a terminal-fit budget of $cells columns-wide.</td></tr>
+<tr><td><code>clearMaxWidth(): self</code></td><td>Take the fit door off: the frame goes back to the authored widths, whatever they measure.</td></tr>
 <tr><td><code>withCursorFollowing(int $rowIndex): self</code></td><td>Set the cursor and, if the paint window would hide it, slide the window so the selection is visible again (sugar-flexbox-051) — the clamp-with-follow cure the finding names, in door form for keyboard handlers that walk rows with withCursor().</td></tr>
 <tr><td><code>rowCount(): int</code></td><td></td></tr>
 <tr><td><code>colCount(): int</code></td><td></td></tr>
+<tr><td><code>maxWidth(): ?int</code></td><td>The armed terminal-fit budget in cells, or null when the door is off and the frame paints at its authored width.</td></tr>
 <tr><td><code>totalRowCount(): int</code></td><td>Rows SUPPLIED, before any filter or window: totalRowCount() &gt; 0 with rowCount() === 0 is the &#039;no match&#039; state; totalRowCount() being 0 is plain &#039;no data&#039;. The pair is what lets an app paint its own empty-state row with different copy (FBX-41).</td></tr>
 <tr><td><code>filterText(): string</code></td><td>The active filter text (&#039;&#039; when unfiltered).</td></tr>
 <tr><td><code>columns(): array</code></td><td>The column roster, index-addressed exactly as the sort keys and header render see it.</td></tr>

@@ -143,6 +143,21 @@ final class Table
     private string $rulerJointChar = '┬';
 
     /**
+     * Cell budget the terminal-fit door paints inside (sugar-flexbox-011).
+     * Null — the default — leaves the authored layout untouched, so every
+     * frame a table ever rendered is byte-identical while the door is off.
+     */
+    private ?int $maxWidth = null;
+
+    /**
+     * Memoized painted layout: [key, painted columns], the key folding
+     * layoutVersion and the armed budget. paintCols() owns the law.
+     *
+     * @var array{0: string, 1: array<int, array{col: Column, w: int}>}|null
+     */
+    private ?array $fitMemo = null;
+
+    /**
      * The visible $rows view is derived state; these two fields make it
      * LAZY so N appends do not cost N sorts (m5). Reads go through
      * ensureView().
@@ -565,6 +580,49 @@ final class Table
     }
 
     /**
+     * Paint the frame inside a terminal-fit budget of $cells columns-wide.
+     *
+     * The hazard this door closes: a table wider than the terminal used to
+     * be emitted as measured, and a console SOFT-WRAPS the overflow — a
+     * name column bleeds onto the next row's cells and the alignment the
+     * frame was built to express is gone, while a delta renderer keeps
+     * addressing a grid the screen no longer shows. Gate before you paint
+     * (compare computeTotalWidth() against the terminal), or let this door
+     * do it: the painted columns share the budget in proportion to their
+     * authored widths, each keeps at least one cell, and when one cell per
+     * column cannot fit the TAIL is dropped. Every physical line then
+     * measures at most $cells, and computeTotalWidth() answers that fitted
+     * number, so the arithmetic and the bytes stay one source of truth.
+     *
+     * Fitting only SHRINKS: a table already inside the budget paints
+     * exactly as authored, never stretched to fill it. This is not a paging
+     * door either — a table whose columns must keep their authored widths
+     * belongs in a Viewport, whose scrollLeft()/scrollRight() move whole
+     * cells through the over-wide region.
+     *
+     * $cells < 1 asks for a frame with no cells to paint and throws at this
+     * door (house fail-fast, the same law withVisibleRange() keeps).
+     */
+    public function withMaxWidth(int $cells): self
+    {
+        if ($cells < 1) {
+            throw new \InvalidArgumentException(
+                "Terminal-fit budget must be >= 1 cell; got {$cells}."
+            );
+        }
+        return $this->mutate(['maxWidth' => $cells]);
+    }
+
+    /**
+     * Take the fit door off: the frame goes back to the authored widths,
+     * whatever they measure.
+     */
+    public function clearMaxWidth(): self
+    {
+        return $this->mutate(['maxWidth' => null]);
+    }
+
+    /**
      * Set the cursor and, if the paint window would hide it, slide the
      * window so the selection is visible again (sugar-flexbox-051) —
      * the clamp-with-follow cure the finding names, in door form for
@@ -618,6 +676,15 @@ final class Table
     public function colCount(): int
     {
         return \count($this->columns);
+    }
+
+    /**
+     * The armed terminal-fit budget in cells, or null when the door is off
+     * and the frame paints at its authored width.
+     */
+    public function maxWidth(): ?int
+    {
+        return $this->maxWidth;
     }
 
     /**
@@ -775,16 +842,12 @@ final class Table
         // VISIBLE column, and hidden columns are simply not a leg of the
         // frame at all. computeTotalWidth() counts the same joints, so
         // the arithmetic and the bytes never disagree.
-        $visibleCols = [];
-        foreach ($this->columns as $ci => $col) {
-            if ($col->width > 0) {
-                $visibleCols[$ci] = $col;
-            }
-        }
+        $paint = $this->paintCols();
 
         // Header
         $headerCols = [];
-        foreach ($visibleCols as $ci => $col) {
+        foreach ($paint as $ci => $cell) {
+            $col = $cell['col'];
             // The active column's arrow comes from the Table's own sort
             // state (a click owns it, nothing else); every other column's
             // arrow is authored Column::sorted() state — the secondary
@@ -796,7 +859,7 @@ final class Table
                 ? ($arrow > 0 ? '▲ ' : '▼ ') . $col->title
                 : $col->title;
 
-            $titleStr = $this->padHeader($title, $col->width, $col->align);
+            $titleStr = $this->padHeader($title, $cell['w'], $col->align);
             if ($this->headerStyle !== '') {
                 $titleStr = $this->applyStyle($titleStr, $this->headerStyle);
             }
@@ -809,8 +872,8 @@ final class Table
         // desync header from ruler. The default ' │ ' is
         // 3 cells wide, producing '─┬─' exactly as before.
         $sepParts = [];
-        foreach ($visibleCols as $col) {
-            $sepParts[] = \str_repeat($this->rulerFill, $col->width);
+        foreach ($paint as $cell) {
+            $sepParts[] = \str_repeat($this->rulerFill, $cell['w']);
         }
         $lines[] = \implode($this->rulerJoint(), $sepParts);
 
@@ -822,7 +885,7 @@ final class Table
         // rebuildView, so preserve_keys hands the view indices back.
         $from   = $this->visibleFrom;
         $to     = $this->visibleTo;
-        $key    = $this->rowsVersion . ':' . $this->layoutVersion;
+        $key    = $this->rowsVersion . ':' . $this->layoutVersion . ':' . ($this->maxWidth ?? '-');
         $cached = $this->rowMemo;
         $memo   = [];
 
@@ -835,13 +898,13 @@ final class Table
         foreach ($window as $ri => $row) {
             $isCursor = ($ri === $this->cursorRow);
             if ($isCursor) {
-                $lines[] = $this->buildRowLine($ri, $row, true, $visibleCols);
+                $lines[] = $this->buildRowLine($ri, $row, true, $paint);
                 continue;
             }
             if (($cached[$ri][0] ?? null) === $key) {
                 $line = $cached[$ri][1];
             } else {
-                $line = $this->buildRowLine($ri, $row, false, $visibleCols);
+                $line = $this->buildRowLine($ri, $row, false, $paint);
             }
             $memo[$ri] = [$key, $line];
             $lines[]   = $line;
@@ -877,16 +940,19 @@ final class Table
      * and the window never renumbers rows, so a windowed line is the very
      * bytes the full frame paints at the same index.
      *
-     * @param array<int, Column> $visibleCols width-0 columns emit NOTHING —
-     *                                       see buildLines() for the hidden-column law
+     * @param array<int, array{col: Column, w: int}> $paint one entry per PAINTED
+     *     column: width-0 columns emit NOTHING (buildLines() keeps the hidden-column
+     *     law) and withMaxWidth() may have shrunk what is left
      */
-    private function buildRowLine(int $ri, array $row, bool $isCursor, array $visibleCols): string
+    private function buildRowLine(int $ri, array $row, bool $isCursor, array $paint): string
     {
         $rowCols = [];
-        $firstVisible = \array_key_first($visibleCols);
-        foreach ($visibleCols as $ci => $col) {
+        $firstVisible = \array_key_first($paint);
+        foreach ($paint as $ci => $cell) {
+            $col = $cell['col'];
+            $w   = $cell['w'];
             $val = $row[$ci] ?? '';
-            $cellStr = $col->padded($val, $ri);
+            $cellStr = $this->cellAt($col, $val, $ri, $w);
 
             // Per-column style reaches every data cell — the knob was
             // once stored but never rendered.
@@ -901,12 +967,12 @@ final class Table
             if ($isCursor && $this->cursorMarker !== '' && $ci === $firstVisible) {
                 $clamped = Width::truncateAnsi(
                     $this->cursorMarker . $cellStr,
-                    $col->width
+                    $w
                 );
                 $cellStr = match ($col->align) {
-                    'right'  => Width::padLeft($clamped, $col->width),
-                    'center' => Width::padCenter($clamped, $col->width),
-                    default  => Width::padRight($clamped, $col->width),
+                    'right'  => Width::padLeft($clamped, $w),
+                    'center' => Width::padCenter($clamped, $w),
+                    default  => Width::padRight($clamped, $w),
                 };
             }
 
@@ -1395,15 +1461,163 @@ final class Table
      * the separator (strlen) over-reported any non-ASCII joint — ' │ '
      * is 5 bytes but 3 cells — and zero columns used to yield a negative
      * total from the (n - 1) joint term.
+     *
+     * With withMaxWidth() armed this answers the FITTED layout — the budget
+     * the frame paints inside, tail columns dropped and widths shrunk — not
+     * the authored grid, which is what keeps TableRenderer's output box and
+     * the emitted bytes describing the same rectangle.
      */
     public function computeTotalWidth(): int
     {
-        $colWidths = \array_sum(\array_map(fn(Column $c) => $c->width, $this->columns));
-        // Joints live BETWEEN visible cells only: a hidden (width-0)
-        // column takes neither a cell nor a joint (FBX-34).
-        $visible   = \count(\array_filter($this->columns, static fn(Column $c): bool => $c->width > 0));
-        $joints    = \max(0, $visible - 1);
-        return $colWidths + Width::string($this->separator) * $joints;
+        $paint = $this->paintCols();
+        if ($paint === []) {
+            return 0;
+        }
+        return \array_sum(\array_column($paint, 'w'))
+            + Width::string($this->separator) * (\count($paint) - 1);
+    }
+
+    /**
+     * The columns a frame paints and the cell budget each one gets.
+     *
+     * Two doors decide it: the authored width-0 HIDE (FBX-34 — a hidden
+     * column takes neither a cell nor a joint) and the terminal-fit door
+     * (sugar-flexbox-011). With no budget armed the answer is the authored
+     * layout untouched, so every frame a table ever rendered is byte-for-byte
+     * what it renders today.
+     *
+     * Memoized on layoutVersion plus the armed budget: withColumn() and
+     * withSeparator()/withRulerChars() all bump the layout counter, and
+     * withMaxWidth()/clearMaxWidth() move the folded half, so a stale entry
+     * cannot be addressed under a changed key. The memo is derived state
+     * written on an already-published instance, the same discipline
+     * ensureView() documents.
+     *
+     * @return array<int, array{col: Column, w: int}> column index => painted column and cells
+     */
+    private function paintCols(): array
+    {
+        $key = $this->layoutVersion . ':' . ($this->maxWidth ?? '-');
+        if ($this->fitMemo !== null && $this->fitMemo[0] === $key) {
+            return $this->fitMemo[1];
+        }
+
+        $paint = [];
+        foreach ($this->columns as $ci => $col) {
+            if ($col->width > 0) {
+                $paint[$ci] = ['col' => $col, 'w' => $col->width];
+            }
+        }
+        if ($this->maxWidth !== null && $paint !== []) {
+            $paint = $this->fitToBudget($paint, $this->maxWidth);
+        }
+
+        $this->fitMemo = [$key, $paint];
+        return $paint;
+    }
+
+    /**
+     * Shrink the painted columns into $budget cells, dropping the tail when
+     * no honest shrink can fit. Fitting never grows a column and never
+     * spends a cell the authored frame did not already claim.
+     *
+     * The arithmetic is a largest-remainder apportionment of the SPARE
+     * cells (budget minus one guaranteed cell per column, minus the joints)
+     * in proportion to each column's room above one cell, so the rounding
+     * is even, a column that authored wide stays widest, and the frame
+     * lands on exactly the budget rather than a cell short of it.
+     *
+     * @param array<int, array{col: Column, w: int}> $paint
+     * @return array<int, array{col: Column, w: int}>
+     */
+    private function fitToBudget(array $paint, int $budget): array
+    {
+        $sepCells = Width::string($this->separator);
+        $idx      = \array_keys($paint);
+        $n        = \count($idx);
+
+        if (\array_sum(\array_column($paint, 'w')) + $sepCells * ($n - 1) <= $budget) {
+            return $paint;   // already inside the budget: paint as authored
+        }
+
+        // Tail-drop fallback: every kept column needs a cell and the joints
+        // between them need theirs. One column always fits a budget of >= 1
+        // cell, which withMaxWidth() refuses to go below.
+        while ($n > 1 && $n + $sepCells * ($n - 1) > $budget) {
+            \array_pop($idx);
+            $n--;
+        }
+
+        $available = $budget - $sepCells * ($n - 1);   // >= $n by the loop above
+        $extra     = $available - $n;                  // cells beyond the guaranteed one
+        $room      = [];
+        $sumRoom   = 0;
+        foreach ($idx as $ci) {
+            $room[$ci]  = $paint[$ci]['w'] - 1;
+            $sumRoom   += $room[$ci];
+        }
+
+        $alloc = [];
+        $frac  = [];
+        $used  = 0;
+        foreach ($idx as $ci) {
+            $exact      = $sumRoom > 0 ? $room[$ci] * $extra / $sumRoom : 0.0;
+            $alloc[$ci] = 1 + \min((int) \floor($exact), $room[$ci]);
+            $frac[$ci]  = $exact - \floor($exact);
+            $used      += $alloc[$ci] - 1;
+        }
+
+        // Hand the leftovers out by largest remainder. The budget is by
+        // construction no wider than the authored frame it replaces, so a
+        // column always has room left while cells remain; the guard is
+        // there so a broken invariant shrinks the frame instead of looping.
+        $left  = $extra - $used;
+        $order = $idx;
+        \usort($order, static fn (int $a, int $b): int => ($frac[$b] <=> $frac[$a]) ?: ($a <=> $b));
+        while ($left > 0) {
+            $moved = false;
+            foreach ($order as $ci) {
+                if ($left === 0) {
+                    break;
+                }
+                if ($alloc[$ci] < $paint[$ci]['w']) {
+                    $alloc[$ci]++;
+                    $left--;
+                    $moved = true;
+                }
+            }
+            if (!$moved) {
+                break;
+            }
+        }
+
+        $fitted = [];
+        foreach ($idx as $ci) {
+            $fitted[$ci] = ['col' => $paint[$ci]['col'], 'w' => $alloc[$ci]];
+        }
+        return $fitted;
+    }
+
+    /**
+     * One data cell clamped and padded to $cells.
+     *
+     * The authored-width path IS Column::padded() — the same call the frame
+     * made before the fit door existed, byte for byte. Only a column the
+     * door shrank takes the local leg, which repeats padded()'s
+     * formatter → sanitize → truncate → pad pipeline at the fitted budget;
+     * padded() cannot take a budget, it reads its own width.
+     */
+    private function cellAt(Column $col, string $value, int $rowIndex, int $cells): string
+    {
+        if ($cells === $col->width) {
+            return $col->padded($value, $rowIndex);
+        }
+        $v = Width::truncateAnsi($col->format($value, $rowIndex), $cells);
+        return match ($col->align) {
+            'right'  => Width::padLeft($v, $cells),
+            'center' => Width::padCenter($v, $cells),
+            default  => Width::padRight($v, $cells),
+        };
     }
 
     private function applyStyle(string $s, string $style): string
@@ -1464,6 +1678,9 @@ final class Table
             $this->separator,
             $this->rulerFill,
             $this->rulerJointChar,
+            // The fit door moves every line's cell count, so a frame that
+            // only re-budgeted must never idle-silence.
+            $this->maxWidth === null ? '-' : (string) $this->maxWidth,
         ] as $field) {
             // Digits up to the first ':' can only be the length: the
             // payload is consumed whole, never re-scanned for structure.

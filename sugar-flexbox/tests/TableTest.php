@@ -1816,4 +1816,234 @@ final class TableTest extends TestCase
         $this->assertSame($first, $t->buildLines(), 'the timed loop must not drift the frame');
         $this->assertLessThan(40, $ms, "400 deep frames took {$ms} ms; the per-frame linear skip is back");
     }
+
+    // ---- terminal-fit door (sugar-flexbox-STEP-04 / sugar-flexbox-011) --
+
+    /** @param list<string> $lines @return list<int> */
+    private static function lineCells(array $lines): array
+    {
+        return \array_map(static fn (string $l): int => Width::string($l), $lines);
+    }
+
+    /**
+     * @return array{0: Table, 1: int} a 66-cell authored table and its width
+     */
+    private function wideTable(): Table
+    {
+        return Table::new()
+            ->withColumn(Column::new('Name', 20))
+            ->withColumn(Column::new('Age', 20))
+            ->withColumn(Column::new('City', 20))
+            ->withRow(['Alice', '30', 'New York City, NY'])
+            ->withRow(['Bob', '25', 'LA']);
+    }
+
+    public function testMaxWidthFitsEveryPhysicalLineIntoTheBudget(): void
+    {
+        $fit = $this->wideTable()->withMaxWidth(40);
+
+        // The acceptance sentence, measured: NO emitted line exceeds the
+        // budget, and the frame spends it exactly — a fit that stopped a
+        // cell short would leave the box arithmetic and the bytes apart.
+        $cells = self::lineCells($fit->buildLines());
+        $this->assertSame([40, 40, 40, 40], $cells);
+        $this->assertSame(40, $fit->computeTotalWidth(), 'the arithmetic answers the fitted box, not the authored grid');
+        $this->assertStringContainsString('Alice', $fit->render(), 'fitting shrinks cells, it does not drop rows');
+    }
+
+    public function testMaxWidthNeverGrowsAFittingTable(): void
+    {
+        $t = $this->wideTable();
+        $this->assertSame(66, $t->computeTotalWidth());
+
+        // A budget wider than the frame is a no-op, byte for byte: the
+        // door shrinks, it never stretches a column to fill the box.
+        $roomy = $t->withMaxWidth(200);
+        $this->assertSame($t->render(), $roomy->render());
+        $this->assertSame(66, $roomy->computeTotalWidth());
+    }
+
+    public function testMaxWidthShrinksProportionallyByLargestRemainder(): void
+    {
+        $t = Table::new()
+            ->withColumn(Column::new('A', 10))
+            ->withColumn(Column::new('B', 20))
+            ->withColumn(Column::new('C', 30))
+            ->withRow(['aaaaaaaaaa', 'bbbbbbbbbbbbbbbbbbbb', 'cccccccccccccccccccccccccccccc']);
+        $this->assertSame(66, $t->computeTotalWidth()); // 60 + 2 joints of 3
+
+        // 40 - 6 joint cells = 34 content cells over rooms [9,19,29]:
+        // exact shares 4.89/10.33/15.77 floor to 4/10/15 and the two
+        // leftover cells go to the two largest remainders (A .89, C .77),
+        // so the ordering of the authored widths survives the shrink.
+        $cells = self::lineCells($t->withMaxWidth(40)->buildLines());
+        $this->assertSame([40, 40, 40], $cells);
+        $header = \explode(' │ ', $t->withMaxWidth(40)->buildLines()[0]);
+        $this->assertSame(
+            [6, 11, 17],
+            \array_map(static fn (string $c): int => Width::string($c), $header),
+            'a wide column may lose cells to the fit but never out-ranks a narrow one'
+        );
+    }
+
+    public function testMaxWidthDropsTheTailWhenCellsCannotFit(): void
+    {
+        $t = Table::new()
+            ->withColumn(Column::new('First', 10))
+            ->withColumn(Column::new('Second', 10))
+            ->withColumn(Column::new('Third', 10))
+            ->withRow(['aaaaaaaaaa', 'bbbbbbbbbb', 'cccccccccc']);
+        $this->assertSame(36, $t->computeTotalWidth());
+
+        // Three columns need 3 cells + 6 joint cells = 9; a 7-cell budget
+        // cannot give every column its one cell, so the TAIL is hidden —
+        // the vocabulary width-0 columns already established (FBX-34).
+        $fit  = $t->withMaxWidth(7);
+        $lines = $fit->buildLines();
+        $this->assertSame([7, 7, 7], self::lineCells($lines));
+        $this->assertCount(2, \explode(' │ ', $lines[0]), 'two columns survive the tail drop, not three');
+        $this->assertStringNotContainsString('Thi', $lines[0], 'the dropped tail column takes its header with it');
+        $this->assertStringStartsWith('Fi │ Se', $lines[0], 'the kept columns shrink in place');
+        $this->assertSame(7, $fit->computeTotalWidth());
+    }
+
+    public function testMaxWidthRefusesABudgetWithNoCells(): void
+    {
+        // Fail-closed at the door: 0 asked for a frame with no cell to
+        // paint in, and a negative would have reached str_repeat() as a
+        // negative count — a ValueError far from the argument bug.
+        foreach ([0, -1, -80] as $cells) {
+            try {
+                Table::new()->withMaxWidth($cells);
+                $this->fail("withMaxWidth({$cells}) must refuse");
+            } catch (\InvalidArgumentException $e) {
+                $this->assertStringContainsString('>= 1 cell', $e->getMessage());
+                $this->assertStringContainsString((string) $cells, $e->getMessage());
+            }
+        }
+    }
+
+    public function testMaxWidthIsImmutableAndClearable(): void
+    {
+        $t   = $this->wideTable();
+        $fit = $t->withMaxWidth(24);
+
+        $this->assertNotSame($t, $fit, 'the door is a with*() door: the receiver is unchanged');
+        $this->assertNull($t->maxWidth(), 'unarmed answers null');
+        $this->assertSame(24, $fit->maxWidth());
+        $this->assertSame(66, $t->computeTotalWidth(), 'the receiver keeps its authored frame');
+        $this->assertSame($t->render(), $fit->clearMaxWidth()->render(), 'clearMaxWidth() is exactly the unarmed frame');
+        $this->assertNull($fit->clearMaxWidth()->maxWidth());
+    }
+
+    public function testMaxWidthLeavesHiddenColumnsOutOfTheFit(): void
+    {
+        $t = Table::new()
+            ->withColumn(Column::new('A', 10))
+            ->withColumn(Column::new('Hidden', 0))
+            ->withColumn(Column::new('C', 10))
+            ->withRow(['aaaaaaaaaa', 'never painted', 'cccccccccc']);
+        $this->assertSame(23, $t->computeTotalWidth()); // 20 + ONE joint
+
+        $fit = $t->withMaxWidth(15);
+        $lines = $fit->buildLines();
+        $this->assertSame([15, 15, 15], self::lineCells($lines));
+        $this->assertSame(1, \substr_count($lines[0], '│'), 'a hidden column never buys back a joint under the door');
+    }
+
+    public function testMaxWidthClampsWideGlyphsWithoutSplittingAGrapheme(): void
+    {
+        $t = Table::new()
+            ->withColumn(Column::new('City', 12))
+            ->withColumn(Column::new('N', 8)->withAlign('right'))
+            ->withRow(['東京都市', '12345678']);
+        $this->assertSame(23, $t->computeTotalWidth());
+
+        $lines = $t->withMaxWidth(14)->buildLines();
+        $this->assertSame([14, 14, 14], self::lineCells($lines));
+        foreach ($lines as $line) {
+            $this->assertTrue(\mb_check_encoding($line, 'UTF-8'), 'a fit truncation may not cut a multi-byte cluster');
+        }
+        // The fitted 7 cells hold three whole double-width glyphs (6 cells)
+        // plus one pad cell — never a split cluster — and the 4-cell right
+        // column keeps its head, which is what truncate-then-pad means.
+        $this->assertSame('東京都  │ 1234', $lines[2]);
+    }
+
+    public function testMaxWidthKeepsEveryAlignmentAtItsFittedCellCount(): void
+    {
+        $t = Table::new()
+            ->withColumn(Column::new('L', 12))
+            ->withColumn(Column::new('C', 12)->withAlign('center'))
+            ->withColumn(Column::new('R', 12)->withAlign('right'))
+            ->withRow(['ab', 'ab', 'ab']);
+
+        // 20 - 6 joint cells = 14 over rooms [11,11,11]: 5/5/4 cells, and
+        // each alignment still lands its short content inside exactly its
+        // fitted budget — the padding vocabulary is untouched by the door.
+        $lines = $t->withMaxWidth(20)->buildLines();
+        $this->assertSame([20, 20, 20], self::lineCells($lines));
+        $cells = \explode(' │ ', $lines[2]);
+        $this->assertSame([5, 5, 4], \array_map(static fn (string $c): int => Width::string($c), $cells));
+        $this->assertSame('ab   ', $cells[0], 'left pads right');
+        $this->assertSame(' ab  ', $cells[1], 'center pads both sides');
+        $this->assertSame('  ab', $cells[2], 'right pads left');
+    }
+
+    public function testMaxWidthKeepsTheCursorMarkerInsideTheBudget(): void
+    {
+        $fit = $this->wideTable()
+            ->withCursor(0)
+            ->withCursorMarker('> ')
+            ->withCursorStyle('1')
+            ->withMaxWidth(18);
+
+        // The marker rides INSIDE the first painted column's allocation
+        // (finding-023), so a fitted frame is the same rectangle as an
+        // unfitted one: focus never widens the line back past the door.
+        $this->assertSame([18, 18, 18, 18], self::lineCells($fit->buildLines()));
+        $this->assertStringContainsString('> ', $fit->render());
+    }
+
+    public function testMaxWidthFitsTheNoMatchSpanningRow(): void
+    {
+        $fit = $this->wideTable()->withFilter('zzzz no such row')->withMaxWidth(30);
+        $this->assertSame([30, 30, 30], self::lineCells($fit->buildLines()));
+        $this->assertStringContainsString('No', $fit->render(), 'the library copy still spans the fitted frame');
+    }
+
+    public function testMaxWidthRefitsAfterTheLayoutMovesUnderTheDoor(): void
+    {
+        // The painted layout is memoized on (layoutVersion, budget); a
+        // column appended or a separator re-themed under an armed door must
+        // re-fit, not serve the cached rectangle.
+        $fit = $this->wideTable()->withMaxWidth(30);
+        $this->assertSame([30, 30, 30, 30], self::lineCells($fit->buildLines()));
+
+        $grown = $fit->withColumn(Column::new('Note', 30))->withRow(['a', 'b', 'c', 'd']);
+        $this->assertSame([30, 30, 30, 30, 30], self::lineCells($grown->buildLines()));
+
+        $themed = $grown->withSeparator('|');
+        $this->assertSame([30, 30, 30, 30, 30], self::lineCells($themed->buildLines()));
+    }
+
+    public function testMaxWidthFitsAZeroCellSeparator(): void
+    {
+        $t = Table::new()
+            ->withColumn(Column::new('A', 10))
+            ->withColumn(Column::new('B', 10))
+            ->withSeparator('')
+            ->withRow(['aaaaaaaaaa', 'bbbbbbbbbb']);
+        $this->assertSame(20, $t->computeTotalWidth());
+
+        $fit = $t->withMaxWidth(12);
+        $this->assertSame([12, 12, 12], self::lineCells($fit->buildLines()));
+        $this->assertSame('A     B     ', \explode("\n", $fit->render())[0], '12 cells split 6/6 with no joint to pay');
+    }
+
+    public function testMaxWidthOnAnEmptyTablePaintsNothing(): void
+    {
+        $this->assertSame([], Table::new()->withMaxWidth(5)->buildLines());
+        $this->assertSame(0, Table::new()->withMaxWidth(5)->computeTotalWidth());
+    }
 }

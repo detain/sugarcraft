@@ -867,4 +867,55 @@ final class TableRendererTest extends TestCase
             $this->assertSame($input, implode('', $got), $label . ': round trip');
         }
     }
+
+    // ---- terminal-fit door in delta mode (sugar-flexbox-STEP-04) --------
+
+    /**
+     * The desync class sugar-flexbox-011 names: an over-wide frame is
+     * emitted as measured, a console soft-wraps the overflow, and the
+     * rectangle TableRenderer diffs cells against stops being the
+     * rectangle the terminal painted — every later delta lands on the
+     * wrong row. With withMaxWidth() armed no physical line can exceed the
+     * budget, so the two rectangles are the same rectangle again. The
+     * zero-byte idle pin is re-armed under the door in the same breath.
+     */
+    public function testOverWideTableUnderTheDoorKeepsTheDeltaBoxHonest(): void
+    {
+        $wide = (new Table())
+            ->addColumn(Column::make('Name', 20))
+            ->addColumn(Column::make('Age', 20))
+            ->addColumn(Column::make('City', 20))
+            ->addRow(['Alice', '30', 'New York City, NY'])
+            ->addRow(['Bob', '25', 'LA']);
+
+        $fit      = $wide->withMaxWidth(40);
+        $renderer = new TableRenderer();
+
+        $frame1 = $renderer->render($fit);
+        $this->assertStringContainsString('Alice', $frame1, 'the first frame paints full output');
+        foreach (\explode("\n", $frame1) as $line) {
+            $this->assertSame(40, Width::string($line), 'every physical line lands on the fitted box');
+        }
+        $this->assertSame(
+            40,
+            $fit->computeTotalWidth(),
+            'the arithmetic the renderer sizes its Buffer from is the box the bytes paint'
+        );
+
+        $this->assertSame('', $renderer->render($fit), 'an idle frame is still zero bytes with the door armed');
+
+        // Re-budgeting an already-painted lineage is a content-bearing
+        // change: it rides the frame key (finding 007's no-version-bump
+        // family) and the dimension watch, never the idle path.
+        $narrow = $renderer->render($wide->withMaxWidth(30));
+        $this->assertNotSame('', $narrow, 'a re-budgeted frame must not idle-silence');
+
+        $stored = new \ReflectionProperty(TableRenderer::class, 'previousFrame');
+        $this->assertSame(
+            30,
+            $stored->getValue($renderer)?->width(),
+            'the stored grid returns to the narrower logical box, not the union canvas'
+        );
+        $this->assertSame('', $renderer->render($wide->withMaxWidth(30)), 'and the new budget idles once painted');
+    }
 }
