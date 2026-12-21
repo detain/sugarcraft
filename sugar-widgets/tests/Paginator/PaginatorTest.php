@@ -8,6 +8,7 @@ use SugarCraft\Widgets\Paginator\Paginator;
 use SugarCraft\Widgets\Paginator\Type;
 use SugarCraft\Core\KeyType;
 use SugarCraft\Core\Msg\KeyMsg;
+use SugarCraft\Style\Style;
 use PHPUnit\Framework\TestCase;
 
 final class PaginatorTest extends TestCase
@@ -245,5 +246,22 @@ final class PaginatorTest extends TestCase
         $this->assertTrue($p->focused);
         $this->assertSame($p, $p->focus(), 'already focused: identity');
         $this->assertFalse($p->blur()->focused);
+    }
+
+    public function testFocusedViewCarriesTheAffordance(): void
+    {
+        $p = Paginator::new()->withPerPage(10)->withTotalItems(25);
+        $blurred = $p->view();
+        $focused = $p->focus()->view();
+        $this->assertSame('● ○ ○', $blurred, 'blurred stays plain');
+        $this->assertSame(Style::new()->underline()->render('●') . ' ○ ○', $focused, 'the active dot gains the underline (W-15/063)');
+        $this->assertNotSame($blurred, $focused, 'focus flips the frame bytes');
+
+        $arabic = $p->withType(Type::Arabic);
+        $this->assertSame('1/3', $arabic->view());
+        $this->assertSame(Style::new()->underline()->render('1/3'), $arabic->focus()->view(), 'the Arabic counter carries it too');
+
+        $this->assertSame($blurred, $p->focus()->withFocusStyle(Style::new())->view(), 'an empty style opts out');
+        $this->assertSame($focused, $p->focus()->withFocusStyle(null)->view(), 'null restores the default underline');
     }
 }

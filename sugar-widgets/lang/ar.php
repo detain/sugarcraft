@@ -55,4 +55,5 @@ return [
     'confirm.affirmative_not_string' => 'يجب أن تكون مفاتيح التأكيد سلاسل نصية، تم استلام {type}',
     'confirm.affirmative_not_single_key' => 'مفتاح التأكيد "{key}" أطول من حرف واحد، لذا لا يمكن لضغطة مفتاح واحدة أن تطابقه أبدًا',
     'confirm.affirmative_whitespace' => 'يجب ألا تكون مفاتيح التأكيد مسافات بيضاء: المسافة وEnter وTab ليست مفاتيح أحرف، لذا لا يمكن لضغطة مفتاح أن تطابقها أبدًا',
+    'confirm.rejected_hint' => '"{typed}" لا يطابق "{word}"',
 ];

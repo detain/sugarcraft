@@ -11,8 +11,10 @@ use SugarCraft\Core\Msg\KeyMsg;
 use SugarCraft\Core\Msg\KeyReleaseMsg;
 use SugarCraft\Core\Msg\WindowSizeMsg;
 use SugarCraft\Core\Util\Sanitize;
+use SugarCraft\Style\Style;
 use SugarCraft\Widgets\Confirm\Confirm;
 use SugarCraft\Widgets\Confirm\ConfirmResolvedMsg;
+use SugarCraft\Widgets\Lang;
 
 /**
  * P2-3a: Confirm, its single-key and typed-word modes, cancel, and the
@@ -435,5 +437,18 @@ final class ConfirmTest extends TestCase
         $c = Confirm::new('Type delete to confirm')->withTypedConfirm('delete');
         [$c] = self::feed($c, self::typeWord('del'));
         self::assertSame("Type delete to confirm\n> del", $c->view());
+    }
+
+    public function testRejectedWordRendersAVisibleHintLine(): void
+    {
+        $c = Confirm::new('Sure?')->withTypedConfirm('delete');
+        [$c] = self::feed($c, self::typeWord('delte'));
+        [$c] = $c->update(self::key(KeyType::Enter));
+        self::assertTrue($c->isRejected());
+        $hint = Style::new()->dim()->render('✗ ' . Lang::t('confirm.rejected_hint', ['typed' => 'delte', 'word' => 'delete']));
+        self::assertSame("Sure?\n> delte\n$hint", $c->view(), 'the rejection reaches the frame (W-15/064)');
+
+        [$c] = $c->update(self::key(KeyType::Backspace));
+        self::assertSame("Sure?\n> delt", $c->view(), 'the next edit clears the hint — the frame bytes flip back');
     }
 }

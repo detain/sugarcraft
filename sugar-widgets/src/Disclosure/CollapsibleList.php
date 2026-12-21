@@ -11,6 +11,7 @@ use SugarCraft\Core\Msg;
 use SugarCraft\Core\Msg\KeyMsg;
 use SugarCraft\Core\Msg\KeyReleaseMsg;
 use SugarCraft\Core\Subscriptions;
+use SugarCraft\Style\Style;
 
 /**
  * A vertical stack of {@see Disclosure} items under one cursor: each item
@@ -28,7 +29,10 @@ use SugarCraft\Core\Subscriptions;
  *
  * The list owns item focus: items are stored blurred, and {@see view()}
  * paints the item under the cursor in its focused style only while the
- * list itself is focused.
+ * list itself is focused. Blurred, the cursor row is not erased from the
+ * frame: its header is drawn in the muted {@see withUnfocusedSelection()}
+ * style (dim by default), the Tree W-15/017 law — blur must not erase
+ * WHERE the cursor is.
  *
  * Immutable: every `with*()`, {@see toggle()}, {@see focus()} and
  * {@see blur()} returns a new instance through the private `mutate()`,
@@ -47,8 +51,16 @@ final class CollapsibleList implements Model
         public readonly array $items,
         public readonly int $cursor,
         public readonly bool $focused,
+        ?Style $unfocusedSelection = null,
     ) {
+        $this->unfocusedSelection = $unfocusedSelection ?? Style::new()->dim();
     }
+
+    /**
+     * Muted style drawn on the cursor row's header while the list is
+     * blurred (W-15/062, mirroring Tree) — dim by default.
+     */
+    public readonly Style $unfocusedSelection;
 
     /**
      * @param array<Disclosure> $items Keys are dropped; order is kept.
@@ -116,7 +128,17 @@ final class CollapsibleList implements Model
     {
         $rows = [];
         foreach ($this->items as $i => $item) {
-            $rows[] = $item->withFocused($this->focused && $i === $this->cursor)->view();
+            $rendered = $item->withFocused($this->focused && $i === $this->cursor)->view();
+            // W-15/062: blurred, the cursor row reads muted rather than
+            // vanishing into the plain rows — the loud reverse style stays
+            // focused-only, and only the header is muted; an open body
+            // keeps its own bytes.
+            if (!$this->focused && $i === $this->cursor && $rendered !== '') {
+                $lines = explode("\n", $rendered, 2);
+                $lines[0] = $this->unfocusedSelection->render($lines[0]);
+                $rendered = implode("\n", $lines);
+            }
+            $rows[] = $rendered;
         }
         return implode("\n", $rows);
     }
@@ -211,6 +233,16 @@ final class CollapsibleList implements Model
     }
 
     /**
+     * Set the muted style drawn on the cursor row while blurred
+     * (W-15/062). Null restores the default dim; {@see Style::new()} mutes
+     * nothing, opting out of the affordance.
+     */
+    public function withUnfocusedSelection(?Style $style): self
+    {
+        return $this->mutate(unfocusedSelection: $style ?? Style::new()->dim());
+    }
+
+    /**
      * Open or close the item at `$index`.
      *
      * @throws \OutOfRangeException when `$index` names no item
@@ -287,12 +319,13 @@ final class CollapsibleList implements Model
     /**
      * @param list<Disclosure>|null $items
      */
-    private function mutate(?array $items = null, ?int $cursor = null, ?bool $focused = null): self
+    private function mutate(?array $items = null, ?int $cursor = null, ?bool $focused = null, ?Style $unfocusedSelection = null): self
     {
         return new self(
             items: $items ?? $this->items,
             cursor: $cursor ?? $this->cursor,
             focused: $focused ?? $this->focused,
+            unfocusedSelection: $unfocusedSelection ?? $this->unfocusedSelection,
         );
     }
 }

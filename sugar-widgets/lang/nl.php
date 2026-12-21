@@ -55,4 +55,5 @@ return [
     'confirm.affirmative_not_string' => 'bevestigingstoetsen moeten tekenreeksen zijn, kreeg {type}',
     'confirm.affirmative_not_single_key' => 'bevestigingstoets "{key}" is langer dan één teken, dus één toetsaanslag kan er nooit mee overeenkomen',
     'confirm.affirmative_whitespace' => 'bevestigingstoetsen mogen geen witruimte zijn: Spatie, Enter en Tab zijn geen tekentoetsen, dus een toetsaanslag kan er nooit mee overeenkomen',
+    'confirm.rejected_hint' => '"{typed}" komt niet overeen met "{word}"',
 ];

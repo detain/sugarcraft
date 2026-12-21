@@ -8,6 +8,7 @@ use SugarCraft\Core\KeyType;
 use SugarCraft\Core\Model;
 use SugarCraft\Core\Msg;
 use SugarCraft\Core\Msg\KeyMsg;
+use SugarCraft\Style\Style;
 use SugarCraft\Widgets\Lang;
 
 /**
@@ -22,6 +23,11 @@ use SugarCraft\Widgets\Lang;
  * The component is a {@see Model} so it can absorb left/right arrow,
  * h/l (vim), pgup/pgdn key presses directly. Pages are 0-indexed
  * internally; the Arabic view shows them 1-indexed.
+ *
+ * The `focused` flag draws something (W-15, the Tabs law): while focused,
+ * the active dot — or the Arabic counter — gains the {@see withFocusStyle()}
+ * affordance (underline by default), so focused and blurred frames are
+ * never byte-identical.
  */
 final class Paginator implements Model
 {
@@ -45,7 +51,16 @@ final class Paginator implements Model
         public readonly string $inactiveDot,
         public readonly string $arabicFormat = '%d/%d',
         public readonly bool $focused = false,
-    ) {}
+        ?Style $focusStyle = null,
+    ) {
+        $this->focusStyle = $focusStyle ?? Style::new()->underline();
+    }
+
+    /**
+     * Style of the focus affordance drawn while focused — the active
+     * dot (Dots) or the counter (Arabic); underline by default.
+     */
+    public readonly Style $focusStyle;
 
     public static function new(): self
     {
@@ -122,9 +137,12 @@ final class Paginator implements Model
         if ($total <= 0) {
             return '';
         }
+        $counter = fn(): string => sprintf($this->arabicFormat, min($this->page + 1, $total), $total);
         return match ($this->type) {
             Type::Dots => $this->renderDots($total),
-            Type::Arabic => sprintf($this->arabicFormat, min($this->page + 1, $total), $total),
+            Type::Arabic => $this->focused
+                ? $this->focusStyle->render($counter())
+                : $counter(),
         };
     }
 
@@ -213,6 +231,16 @@ final class Paginator implements Model
     public function withDots(string $active, string $inactive): self
     {
         return $this->mutate(activeDot: $active, inactiveDot: $inactive);
+    }
+
+    /**
+     * Set the focus-affordance style (W-15/063, the Tabs underline-on-focus
+     * rule). Null restores the default underline; {@see Style::new()} draws
+     * nothing, opting out of the affordance.
+     */
+    public function withFocusStyle(?Style $style): self
+    {
+        return $this->mutate(focusStyle: $style ?? Style::new()->underline());
     }
 
     /**
@@ -308,15 +336,18 @@ final class Paginator implements Model
      */
     private function renderDots(int $total): string
     {
+        // W-15/063: the active dot carries the focus affordance while
+        // focused; the window's ellipses stay plain marks.
+        $dot = fn(int $i): string => $i === $this->page
+            ? ($this->focused ? $this->focusStyle->render($this->activeDot) : $this->activeDot)
+            : $this->inactiveDot;
         if ($total <= self::MAX_VISIBLE_DOTS) {
             $out = [];
             for ($i = 0; $i < $total; $i++) {
-                $out[] = $i === $this->page ? $this->activeDot : $this->inactiveDot;
+                $out[] = $dot($i);
             }
             return implode(' ', $out);
         }
-
-        $dot  = fn(int $i): string => $i === $this->page ? $this->activeDot : $this->inactiveDot;
         $last = $total - 1;
         $out  = [$dot(0), self::DOT_ELLIPSIS];
 
@@ -344,6 +375,7 @@ final class Paginator implements Model
         ?string $inactiveDot = null,
         ?string $arabicFormat = null,
         ?bool $focused = null,
+        ?Style $focusStyle = null,
     ): self {
         return new self(
             page:         $page         ?? $this->page,
@@ -354,6 +386,7 @@ final class Paginator implements Model
             inactiveDot:  $inactiveDot  ?? $this->inactiveDot,
             arabicFormat: $arabicFormat ?? $this->arabicFormat,
             focused:      $focused      ?? $this->focused,
+            focusStyle:   $focusStyle   ?? $this->focusStyle,
         );
     }
 

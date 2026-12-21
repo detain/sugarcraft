@@ -55,4 +55,5 @@ return [
     'confirm.affirmative_not_string' => '肯定キーは文字列でなければなりません（受け取った型: {type}）',
     'confirm.affirmative_not_single_key' => '肯定キー「{key}」は 1 文字より長いため、1 回のキー入力では一致しません',
     'confirm.affirmative_whitespace' => '肯定キーに空白は使えません。Space、Enter、Tab は文字キーではないため、キー入力と一致することはありません',
+    'confirm.rejected_hint' => '「{typed}」は「{word}」と一致しません',
 ];

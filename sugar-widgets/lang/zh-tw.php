@@ -58,4 +58,5 @@ return [
     'confirm.affirmative_not_string' => '確認鍵必須是字串，收到 {type}',
     'confirm.affirmative_not_single_key' => '確認鍵「{key}」超過一個字元，單次按鍵永遠無法與之匹配',
     'confirm.affirmative_whitespace' => '確認鍵不能是空白字元：空格、Enter 和 Tab 不是字元鍵，按鍵永遠無法與之匹配',
+    'confirm.rejected_hint' => '「{typed}」與「{word}」不符',
 ];

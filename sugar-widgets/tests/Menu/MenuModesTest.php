@@ -10,6 +10,7 @@ use SugarCraft\Core\Msg;
 use SugarCraft\Core\Msg\KeyMsg;
 use SugarCraft\Core\Msg\KeyReleaseMsg;
 use SugarCraft\Core\Msg\WindowSizeMsg;
+use SugarCraft\Style\Style;
 use SugarCraft\Widgets\Menu\Menu;
 use SugarCraft\Widgets\Menu\MenuItem;
 use SugarCraft\Widgets\Menu\MenuOptions;
@@ -534,14 +535,16 @@ final class MenuModesTest extends TestCase
         self::assertSame([0, 4], $m->cursor()->path());
         self::assertSame(1, $m->depth(), 'the previewed cascade is not entered');
         self::assertSame('Recent', $m->current()?->label());
+        $dimSave = Style::new()->dim()->render('  Save');
         self::assertSame(
             "> File ▸   ────────\n"
             . "  View ▸   New\n"
-            . "  Help ▸   Save\n"
+            . "  Help ▸ " . $dimSave . "\n"
             . "           ────────\n"
             . "         > Recent ▸   a.txt\n"
             . '           Quit       b.txt',
             $m->view(),
+            'the disabled Save row reads muted by default (W-15/060)',
         );
     }
 

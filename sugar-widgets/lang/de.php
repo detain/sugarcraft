@@ -55,4 +55,5 @@ return [
     'confirm.affirmative_not_string' => 'Bestätigungstasten müssen Zeichenketten sein, erhalten: {type}',
     'confirm.affirmative_not_single_key' => 'die Bestätigungstaste „{key}“ ist länger als ein Zeichen, daher kann ein einzelner Tastendruck sie nie treffen',
     'confirm.affirmative_whitespace' => 'Bestätigungstasten dürfen keine Leerzeichen sein: Leertaste, Enter und Tab sind keine Zeichentasten, daher kann ein Tastendruck sie nie treffen',
+    'confirm.rejected_hint' => '„{typed}“ passt nicht zu „{word}“',
 ];

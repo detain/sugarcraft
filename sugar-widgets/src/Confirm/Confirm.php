@@ -13,6 +13,7 @@ use SugarCraft\Core\Msg\KeyMsg;
 use SugarCraft\Core\Msg\KeyReleaseMsg;
 use SugarCraft\Core\Subscriptions;
 use SugarCraft\Core\Util\Sanitize;
+use SugarCraft\Style\Style;
 use SugarCraft\Widgets\Lang;
 
 /**
@@ -24,8 +25,10 @@ use SugarCraft\Widgets\Lang;
  * confirms. `withTypedConfirm('delete')` raises the bar: printable keys and
  * Space type into a buffer, Backspace deletes, and Enter submits. Only the
  * exact word confirms (case-sensitive, no trimming); a wrong word leaves the
- * prompt pending with the text kept for correction and {@see isRejected()}
- * set until the next edit. Esc cancels in both modes.
+ * prompt pending with the text kept for correction, {@see isRejected()}
+ * set until the next edit, and — W-15/064, the state must reach the screen
+ * — a dim localized mismatch hint line under the typed echo, cleared by the
+ * same next edit. Esc cancels in both modes.
  *
  * The key that resolves the prompt returns a Cmd that sends a
  * {@see ConfirmResolvedMsg} (none in silent-resolution mode, below); every
@@ -156,7 +159,16 @@ final class Confirm implements Model
         if ($this->word === '') {
             return $this->hint ? $this->prompt . ' [y/n]' : $this->prompt;
         }
-        return $this->prompt . "\n> " . $this->typed;
+        $frame = $this->prompt . "\n> " . $this->typed;
+        if ($this->rejected) {
+            // W-15/064: the rejection is a state the frame must show, not
+            // only an accessor — a mistyped word gets a visible hint line
+            // until the next edit clears the flag, as it already does.
+            $frame .= "\n" . Style::new()->dim()->render(
+                '✗ ' . Lang::t('confirm.rejected_hint', ['typed' => $this->typed, 'word' => $this->word]),
+            );
+        }
+        return $frame;
     }
 
     public function __toString(): string

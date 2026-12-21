@@ -55,4 +55,5 @@ return [
     'confirm.affirmative_not_string' => 'affirmative keys must be strings, got {type}',
     'confirm.affirmative_not_single_key' => 'affirmative key "{key}" is longer than one character, so a single key press can never match it',
     'confirm.affirmative_whitespace' => 'affirmative keys must not be whitespace: Space, Enter and Tab are not character keys, so a key press can never match them',
+    'confirm.rejected_hint' => '"{typed}" does not match "{word}"',
 ];

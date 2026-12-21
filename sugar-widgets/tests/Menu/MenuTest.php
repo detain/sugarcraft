@@ -10,6 +10,7 @@ use SugarCraft\Core\KeyType;
 use SugarCraft\Core\Msg\KeyMsg;
 use SugarCraft\Core\Msg\KeyReleaseMsg;
 use SugarCraft\Core\Msg\WindowSizeMsg;
+use SugarCraft\Style\Style;
 use SugarCraft\Widgets\Menu\Menu;
 use SugarCraft\Widgets\Menu\MenuCursor;
 use SugarCraft\Widgets\Menu\MenuItem;
@@ -420,5 +421,31 @@ final class MenuTest extends TestCase
     {
         $m = Menu::new([MenuItem::new("Bad\x1b[31m\nLabel", 'bad')]);
         self::assertSame('> Bad Label', $m->view());
+    }
+
+    public function testDisabledRowsAreMutedByDefault(): void
+    {
+        $m = Menu::new([MenuItem::new('On', 'on'), MenuItem::new('Off', 'off')->withEnabled(false)]);
+        $dimOff = Style::new()->dim()->render('  Off');
+        self::assertSame("> On\n$dimOff", $m->view(), 'the row that refuses input reads muted (W-15/060)');
+
+        $enabled = $m->withItems([MenuItem::new('On', 'on'), MenuItem::new('Off', 'off')]);
+        self::assertNotSame($m->view(), $enabled->view(), 'flipping enabled flips the frame bytes');
+        self::assertSame("> On\n  Off", $enabled->view());
+
+        self::assertSame("> On\n  Off", $m->withDisabledStyle(Style::new())->view(), 'an empty style opts out of the muting');
+        self::assertSame($m->view(), $m->withDisabledStyle(null)->view(), 'null restores the default dim');
+        self::assertStringContainsString(
+            Style::new()->italic()->render('  Off'),
+            $m->withDisabledStyle(Style::new()->italic())->view(),
+            'the knob restyles the muted row',
+        );
+    }
+
+    public function testDropdownBarMutesADisabledRootRow(): void
+    {
+        $m = Menu::new([MenuItem::new('On', 'on'), MenuItem::new('Off', 'off')->withEnabled(false)])
+            ->withDropdown();
+        self::assertSame('[On]' . Style::new()->dim()->render(' Off '), $m->view(), 'the bar carries the same muting');
     }
 }

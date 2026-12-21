@@ -55,4 +55,5 @@ return [
     'confirm.affirmative_not_string' => '긍정 키는 문자열이어야 합니다. 받은 형식: {type}',
     'confirm.affirmative_not_single_key' => '긍정 키 "{key}"는 한 글자보다 길어서 키 한 번 입력으로는 일치할 수 없습니다',
     'confirm.affirmative_whitespace' => '긍정 키는 공백일 수 없습니다. Space, Enter, Tab은 문자 키가 아니므로 키 입력과 일치할 수 없습니다',
+    'confirm.rejected_hint' => '"{typed}"이(가) "{word}"와(과) 일치하지 않습니다',
 ];

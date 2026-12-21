@@ -13,6 +13,7 @@ use SugarCraft\Core\Msg\KeyMsg;
 use SugarCraft\Core\Msg\KeyReleaseMsg;
 use SugarCraft\Core\Subscriptions;
 use SugarCraft\Core\Util\Width;
+use SugarCraft\Style\Style;
 
 /**
  * A keyboard-driven menu over a tree of {@see MenuItem}s, with cascades
@@ -45,7 +46,7 @@ use SugarCraft\Core\Util\Width;
  * with the opt-in modes below it also depends on the options, the closed
  * state ({@see isClosed()} drops the bar brackets and every cursor mark) and
  * the hover preview ({@see preview()} draws one more level), so a host that
- * caches a frame keys it on all of them.
+ * caches a frame keys it on all of them, and on the disabled style below.
  *
  * Immutable: every `with*()` and {@see update()} returns a new instance
  * through `mutate()` from sugar-core `Concerns\Mutable`; a key that changes
@@ -66,7 +67,11 @@ use SugarCraft\Core\Util\Width;
  * Row kinds hold in every mode: a {@see MenuItemKind::Separator} row is
  * drawn as a rule and a {@see MenuItemKind::Toggle} row with a check
  * column, and neither a separator nor a disabled row is ever opened or
- * chosen. A tree built only with {@see MenuItem::new()} has neither.
+ * chosen. A tree built only with {@see MenuItem::new()} has neither. A
+ * disabled row is muted in the frame (W-15): its cell — cursor mark and
+ * label, bar entry and cascade row alike — is drawn in the
+ * {@see withDisabledStyle()} style, dim by default, so the row that
+ * silently refuses Enter never reads like a live one.
  *
  * Mirrors charmbracelet/bubbles' `list` family in role only — a cursor-driven
  * selectable list that is a `Model` — and not in shape: upstream `list.Model`
@@ -105,8 +110,16 @@ final class Menu implements Model
         public readonly MenuOptions $options,
         public readonly bool $closed,
         public readonly bool $previewing,
+        ?Style $disabledStyle = null,
     ) {
+        $this->disabledStyle = $disabledStyle ?? Style::new()->dim();
     }
+
+    /**
+     * Style drawn on a disabled row (W-15) — dim by default, so the
+     * state that gates input is visible in the frame.
+     */
+    public readonly Style $disabledStyle;
 
     /**
      * @param array<MenuItem> $tree    the root level; non-MenuItem entries throw a \TypeError
@@ -178,12 +191,15 @@ final class Menu implements Model
             $bar = '';
             $x = 0;
             foreach ($this->items as $i => $item) {
-                if (!$closed && $i === $path[0]) {
-                    $x = Width::string($bar);
-                    $bar .= '[' . $item->label . ']';
-                } else {
-                    $bar .= ' ' . $item->label . ' ';
+                $onBar = !$closed && $i === $path[0];
+                $entry = $onBar ? '[' . $item->label . ']' : ' ' . $item->label . ' ';
+                if (!$item->enabled) {
+                    $entry = $this->disabledStyle->render($entry);
                 }
+                if ($onBar) {
+                    $x = Width::string($bar);
+                }
+                $bar .= $entry;
             }
             $rows[0] = $bar;
             $y = 1;
@@ -196,7 +212,7 @@ final class Menu implements Model
 
         for ($depth = $first, $n = count($levels); $depth < $n; $depth++) {
             $marked = $closed ? -1 : ($path[$depth] ?? -1);
-            $cells = self::cells($levels[$depth], $marked);
+            $cells = $this->cells($levels[$depth], $marked);
             $width = 0;
             foreach ($cells as $row => $cell) {
                 $line = $rows[$y + $row] ?? '';
@@ -310,6 +326,16 @@ final class Menu implements Model
     public function withDropdown(bool $dropdown = true): self
     {
         return $this->mutate(['dropdown' => $dropdown]);
+    }
+
+    /**
+     * Set the style drawn on disabled rows (W-15, the Tree blurred-cursor
+     * precedent). Null restores the default dim; {@see Style::new()} mutes
+     * nothing, opting out of the affordance.
+     */
+    public function withDisabledStyle(?Style $style): self
+    {
+        return $this->mutate(['disabledStyle' => $style ?? Style::new()->dim()]);
     }
 
     /**
@@ -461,12 +487,13 @@ final class Menu implements Model
     /**
      * One drawn cell per row of a level: the cursor mark, the check column
      * of a toggle, the label and the branch arrow; a separator is a rule as
-     * wide as the level's widest label.
+     * wide as the level's widest label, and a disabled row is drawn in the
+     * disabled style (W-15).
      *
      * @param list<MenuItem> $level
      * @return array<int, string>
      */
-    private static function cells(array $level, int $marked): array
+    private function cells(array $level, int $marked): array
     {
         $cells = [];
         $width = 0;
@@ -482,8 +509,14 @@ final class Menu implements Model
         }
         $out = [];
         foreach ($level as $i => $item) {
-            $out[$i] = ($i === $marked ? self::MARK : self::NO_MARK)
+            $cell = ($i === $marked ? self::MARK : self::NO_MARK)
                 . ($cells[$i] ?? str_repeat(self::RULE, max(1, $width)));
+            // W-15: styled after composition so the column math above stays
+            // exact — style bytes are zero-width, the reset ends the row.
+            if (!$item->enabled && !$item->isSeparator()) {
+                $cell = $this->disabledStyle->render($cell);
+            }
+            $out[$i] = $cell;
         }
         return $out;
     }

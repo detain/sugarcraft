@@ -259,6 +259,9 @@ closes on its own.
 
 - `CollapsibleList::new($items)`, `focus()` / `blur()`; the list owns item focus
   and paints the item under the cursor focused only while the list is focused.
+  Blurred, the cursor row's header is drawn muted (`withUnfocusedSelection()`,
+  dim by default, `Style::new()` opts out) — blur must not erase WHERE the
+  cursor is (W-15, the Tree law).
 - Its `DisclosureToggledMsg` carries the item index.
 
 #### `Confirm\Confirm`
@@ -270,7 +273,11 @@ A yes/no prompt with an optional typed confirmation word — a SugarCraft origin
   empty once sanitized) / `withoutTypedConfirm()` / `withPrompt()` / `reset()`;
   `isConfirmed()` / `isCancelled()` / `isPending()` / `isRejected()`.
 - With a word set, only the exact word (case-sensitive, untrimmed) submitted
-  with Enter confirms; a wrong word stays pending with the text kept.
+  with Enter confirms; a wrong word stays pending with the text kept, and
+  view() adds a dim localized mismatch hint line (`confirm.rejected_hint`,
+  the typed word against the required one) until the next edit clears the
+  rejection — the error state is in the frame, not only in `isRejected()`
+  (W-15).
 - Four opt-in modes, all off by default: **affirmative set**
   `withAffirmatives(['y', 'j'])` (the keys that confirm, matched
   case-insensitively and multibyte-safe; default `['y']`, which covers `Y`;
@@ -305,6 +312,8 @@ original (bubbles has no menu).
 - Row kinds: `MenuItem::separator()` (drawn as a rule) and
   `MenuItem::toggle($label, $id, $checked)` (drawn with a check column), plus
   `withEnabled(false)`; a separator or disabled row is never opened or chosen.
+  A disabled row is muted by default (dim, bar entry and cascade row alike);
+  `withDisabledStyle()` restyles it and `Style::new()` opts out (W-15).
 - Opt-in modes through `Menu::new($tree, $options)` / `withOptions()` with a
   `Menu\MenuOptions` (all off by default; see [Menu modes](#menu--opt-in-modes)).
 - `MenuSelectedMsg` arrives via a Cmd from `Enter` on a leaf; it carries the
@@ -319,6 +328,10 @@ is exactly those two; the `Type1024`/`TypeMixed` claim never existed on disk.
 
 - Navigation is gated on focus — `focus()` / `blur()` like the family; BLURRED
   by default (call `focus()` for key routing, as with Tabs/Tree).
+- Focus draws: while focused, the active dot (Dots) or the counter (Arabic)
+  gains an underline — the Tabs underline-on-focus law (W-15), so focused and
+  blurred frames are never byte-identical. `withFocusStyle()` restyles it and
+  `Style::new()` opts out.
 
 #### `Tree\Tree`
 
@@ -503,6 +516,37 @@ and `Spinner\TickMsg` are not gated in the widget — hosts that follow WCAG
 2.2.2 (Pause, Stop, Hide: moving content that starts automatically needs a
 pause/stop/hide mechanism) must stop forwarding those ticks when the user asks
 for reduced motion.
+
+### Announcing state to assistive tech
+
+Every state change in this library is observable twice over: in the frame
+bytes and, where the transition is an event, in a message the host matches
+in its `update()`. The frame half is the W-15 law — a state that gates input
+or holds focus must be visible without a message consumer: Menu's dimmed
+disabled rows, the muted Tree and CollapsibleList cursor row while blurred,
+the Paginator's underline-on-focus, Confirm's rejection hint line, and the
+`paused` / `timeout` tags Timer and Stopwatch append to their rendered
+labels. The message half is what a screen-reader host announces:
+
+| Component | Transition | Message |
+|---|---|---|
+| `Button\Button` | activation | `ButtonPressedMsg` — carries `announcement()` |
+| `Confirm\Confirm` | resolution | `ConfirmResolvedMsg` — prompt + confirmed |
+| `Menu\Menu` | leaf selection | `MenuSelectedMsg` — id, label, index path |
+| `Disclosure\*` | open/close | `DisclosureToggledMsg` — title, open, index |
+| `Tabs\Tabs` | tab close | `TabClosedMsg` |
+| `Help\HelpOverlay` | close | `HelpOverlayClosedMsg` |
+| `Timer\Timer` | timeout | `TimeoutMsg` |
+
+`announcement()` stays Button-only by ruling, not by drift: a button
+activation has one host-independent sentence ("{label} activated",
+localized), while every other message above carries structured fields whose
+sentence depends on host context (which row, which page, what the answer
+gates) — and the state those messages report is already in the frame. A host
+that speaks builds the sentence from the fields; a library-wide
+`announcement()` would freeze copy the host localizes better. Timer and
+Stopwatch start/stop/pause transitions and tab activation emit no message at
+all — they are frame-visible by the same law.
 
 ### Color on constrained terminals (NO_COLOR / TERM=dumb)
 

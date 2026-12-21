@@ -55,4 +55,5 @@ return [
     'confirm.affirmative_not_string' => 'les touches affirmatives doivent être des chaînes, reçu {type}',
     'confirm.affirmative_not_single_key' => 'la touche affirmative « {key} » dépasse un caractère, donc une seule frappe ne peut jamais la reconnaître',
     'confirm.affirmative_whitespace' => 'les touches affirmatives ne doivent pas être des espaces : Espace, Entrée et Tab ne sont pas des touches de caractère, donc une frappe ne peut jamais les reconnaître',
+    'confirm.rejected_hint' => '« {typed} » ne correspond pas à « {word} »',
 ];
