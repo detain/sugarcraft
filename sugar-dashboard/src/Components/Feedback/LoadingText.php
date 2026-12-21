@@ -16,7 +16,8 @@ use SugarCraft\Charts\Plot\Foundation\ColorMode;
  * - Customizable base text with animated suffix
  * - Multiple animation styles (dots, bouncing, pulsing)
  * - Custom colors and animation speed
- * - Shows cycling animation frames via tick-based rendering
+ * - Byte-stable rendering: pass a frame index to render(), or inject a
+ *   millisecond clock; with no clock the live path advances on wall time
  *
  * Mirrors loading text concepts adapted to PHP with wither-style immutable setters.
  */
@@ -30,12 +31,40 @@ final class LoadingText implements \SugarCraft\Charts\Plot\Foundation\SizedItem
     public const Pulsing = 'pulsing';   // "Loading*"
     public const Arrows = 'arrows';   // "Loading < >"
 
+    /**
+     * @param string        $text     Base text painted before the frame
+     * @param string        $style    One of the style constants
+     * @param Color|null    $color    Foreground color, null for none
+     * @param int           $interval Animation interval in ms (floored at 1)
+     * @param \Closure|null $clock    Millisecond clock seam, null = wall time
+     */
     public function __construct(
         private readonly string $text = 'Loading',
         private readonly string $style = self::Dots,
         private readonly ?Color $color = null,
-        private readonly int $interval = 300,
-    ) {}
+        int $interval = 300,
+        ?\Closure $clock = null,
+    ) {
+        // 128 (D12): the 1ms floor lived only in the withInterval
+        // wither, so `new LoadingText('x', 'dots', null, 0)` — the
+        // documented raw path — crashed the first render with a
+        // DivisionByZeroError. The Spinner 78 fix puts the contract
+        // at the boundary, and the boundary does the same here.
+        $this->interval = max(1, $interval);
+        // 141 (D12): no wall-clock read inside render(); the clock is
+        // an injected seam and the default is the same wall time.
+        $this->clock = $clock ?? self::wallClock();
+    }
+
+    /**
+     * Animation interval in milliseconds (floored at 1 by the constructor).
+     */
+    private readonly int $interval;
+
+    /**
+     * Clock returning the current time in milliseconds.
+     */
+    private readonly \Closure $clock;
 
     /**
      * Create a new loading text with default styling.
@@ -62,12 +91,12 @@ final class LoadingText implements \SugarCraft\Charts\Plot\Foundation\SizedItem
     }
 
     /**
-     * Render the loading text at the current frame.
+     * Render the loading text at the given frame index, or — when no
+     * frame is passed — at the frame the injected clock selects.
      */
-    public function render(): string
+    public function render(?int $frame = null): string
     {
-        $frame = $this->currentFrame();
-        $output = $this->text . $frame;
+        $output = $this->text . ($frame !== null ? $this->frameAt($frame) : $this->currentFrame());
 
         if ($this->color !== null) {
             return $this->color->toFg(ColorMode::profile()) . $output . Ansi::reset();
@@ -77,11 +106,11 @@ final class LoadingText implements \SugarCraft\Charts\Plot\Foundation\SizedItem
     }
 
     /**
-     * Get the current animation frame based on time.
+     * Get the current animation frame from the injected clock.
      */
     public function currentFrame(): string
     {
-        $tick = (int) (microtime(true) * 1000 / $this->interval);
+        $tick = $this->tick();
 
         return match ($this->style) {
             self::Dots => $this->getDotsFrame($tick),
@@ -131,10 +160,21 @@ final class LoadingText implements \SugarCraft\Charts\Plot\Foundation\SizedItem
 
     /**
      * Get the frame at a specific index (for deterministic testing).
+     *
+     * Negative indices wrap from the end like Spinner::frameAt — the
+     * raw tick reached str_repeat() and the position arrays out of
+     * range, so the frame seam render() consumes must not.
      */
     public function frameAt(int $index): string
     {
-        $tick = $index;
+        $cycle = match ($this->style) {
+            self::Pulsing => 2,
+            default => 4,
+        };
+        $tick = $index % $cycle;
+        if ($tick < 0) {
+            $tick += $cycle;
+        }
 
         return match ($this->style) {
             self::Dots => $this->getDotsFrame($tick),
@@ -196,12 +236,18 @@ final class LoadingText implements \SugarCraft\Charts\Plot\Foundation\SizedItem
      */
     public function withText(string $text): self
     {
-        return new self(
+        $next = new self(
             text: $text,
             style: $this->style,
             color: $this->color,
             interval: $this->interval,
+            clock: $this->clock,
         );
+        // D12: carry the setSize allocation — the Canvas.php:365-368
+        // (finding 079) law the old `new self(...)` withers dropped.
+        $next->width = $this->width;
+        $next->height = $this->height;
+        return $next;
     }
 
     /**
@@ -209,12 +255,16 @@ final class LoadingText implements \SugarCraft\Charts\Plot\Foundation\SizedItem
      */
     public function withStyle(string $style): self
     {
-        return new self(
+        $next = new self(
             text: $this->text,
             style: $style,
             color: $this->color,
             interval: $this->interval,
+            clock: $this->clock,
         );
+        $next->width = $this->width;
+        $next->height = $this->height;
+        return $next;
     }
 
     /**
@@ -222,12 +272,16 @@ final class LoadingText implements \SugarCraft\Charts\Plot\Foundation\SizedItem
      */
     public function withColor(?Color $color): self
     {
-        return new self(
+        $next = new self(
             text: $this->text,
             style: $this->style,
             color: $color,
             interval: $this->interval,
+            clock: $this->clock,
         );
+        $next->width = $this->width;
+        $next->height = $this->height;
+        return $next;
     }
 
     /**
@@ -237,11 +291,34 @@ final class LoadingText implements \SugarCraft\Charts\Plot\Foundation\SizedItem
      */
     public function withInterval(int $interval): self
     {
-        return new self(
+        $next = new self(
             text: $this->text,
             style: $this->style,
             color: $this->color,
             interval: max(1, $interval),
+            clock: $this->clock,
         );
+        $next->width = $this->width;
+        $next->height = $this->height;
+        return $next;
+    }
+
+    // ─── Clock seam ───────────────────────────────────────────────
+
+    /**
+     * Default clock: wall time in milliseconds. Lives behind the
+     * injection seam so no render path touches it directly (141).
+     */
+    private static function wallClock(): \Closure
+    {
+        return static fn (): float => microtime(true) * 1000;
+    }
+
+    /**
+     * Frame tick: elapsed clock milliseconds divided by the interval.
+     */
+    private function tick(): int
+    {
+        return (int) (((float) ($this->clock)()) / $this->interval);
     }
 }

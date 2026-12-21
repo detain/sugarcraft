@@ -903,11 +903,11 @@
 <table class="api-table">
 <thead><tr><th>Method</th><th>Summary</th></tr></thead>
 <tbody>
-<tr><td><code>__construct(private readonly string $text = &#039;Loading&#039;, private readonly string $style = self::Dots, private readonly ?Color $color = null, private readonly int $interval = 300)</code></td><td></td></tr>
+<tr><td><code>__construct(private readonly string $text = &#039;Loading&#039;, private readonly string $style = self::Dots, private readonly ?Color $color = null, int $interval = 300, ?\Closure $clock = null)</code></td><td></td></tr>
 <tr><td><code>static new(string $text = &#039;Loading&#039;): self</code></td><td>Create a new loading text with default styling.</td></tr>
 <tr><td><code>setSize(int $width, int $height): \SugarCraft\Charts\Plot\Foundation\Sizer</code></td><td>Set the allocated dimensions for this loading text.</td></tr>
-<tr><td><code>render(): string</code></td><td>Render the loading text at the current frame.</td></tr>
-<tr><td><code>currentFrame(): string</code></td><td>Get the current animation frame based on time.</td></tr>
+<tr><td><code>render(?int $frame = null): string</code></td><td>Render the loading text at the given frame index, or — when no frame is passed — at the frame the injected clock selects.</td></tr>
+<tr><td><code>currentFrame(): string</code></td><td>Get the current animation frame from the injected clock.</td></tr>
 <tr><td><code>frameAt(int $index): string</code></td><td>Get the frame at a specific index (for deterministic testing).</td></tr>
 <tr><td><code>innerSize(): array</code></td><td>Calculate the natural dimensions of this loading text.</td></tr>
 <tr><td><code>style(): string</code></td><td>Get the animation style.</td></tr>
@@ -945,11 +945,11 @@
 <table class="api-table">
 <thead><tr><th>Method</th><th>Summary</th></tr></thead>
 <tbody>
-<tr><td><code>__construct(private readonly array $frames = self::DEFAULT_FRAMES, int $interval = 80, private readonly ?Color $color = null, private readonly string $message = &#039;&#039;)</code></td><td></td></tr>
+<tr><td><code>__construct(private readonly array $frames = self::DEFAULT_FRAMES, int $interval = 80, private readonly ?Color $color = null, private readonly string $message = &#039;&#039;, ?\Closure $clock = null)</code></td><td></td></tr>
 <tr><td><code>static new(): self</code></td><td>Create a new spinner with default styling.</td></tr>
 <tr><td><code>setSize(int $width, int $height): \SugarCraft\Charts\Plot\Foundation\Sizer</code></td><td>Set the allocated dimensions for this spinner.</td></tr>
-<tr><td><code>render(): string</code></td><td>Render the spinner at the current frame.</td></tr>
-<tr><td><code>currentFrame(): string</code></td><td>Get the current frame character.</td></tr>
+<tr><td><code>render(?int $frame = null): string</code></td><td>Render the spinner at the given frame index, or — when no frame is passed — at the frame the injected clock selects (141: the frame arg is the byte-stable seam goldens and unit tests use).</td></tr>
+<tr><td><code>currentFrame(): string</code></td><td>Get the current frame character, selected from the injected clock.</td></tr>
 <tr><td><code>frameAt(int $index): string</code></td><td>Get the frame at a specific index (for testing/ deterministic output).</td></tr>
 <tr><td><code>innerSize(): array</code></td><td>Calculate the natural dimensions of this spinner.</td></tr>
 <tr><td><code>frameCount(): int</code></td><td>Get the number of frames in the spinner.</td></tr>

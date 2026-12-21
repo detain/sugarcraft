@@ -325,6 +325,89 @@ final class SpinnerTest extends TestCase
         $this->assertNotSame('', $rendered2);
     }
 
+
+    // ═══════════════════════════════════════════════════════════════
+    // D12 determinism: frame arg, injected clock, allocation carry
+    // ═══════════════════════════════════════════════════════════════
+
+    public function testRenderAtGivenFrameIsByteStable(): void
+    {
+        // 141: the frame arg is the byte-stable seam — no wall clock
+        // on this path, so goldens and unit tests pin exact bytes.
+        $spinner = new Spinner(['|', '/', '-', '\\'], 80, null, '');
+
+        $this->assertSame('|', $spinner->render(0));
+        $this->assertSame('/', $spinner->render(1));
+        $this->assertSame('-', $spinner->render(2));
+        $this->assertSame('\\', $spinner->render(3));
+        $this->assertSame('|', $spinner->render(4));   // wraps forward
+        $this->assertSame('\\', $spinner->render(-1)); // wraps backward
+        $this->assertSame($spinner->render(2), $spinner->render(2));
+    }
+
+    public function testRenderAtGivenFrameCarriesMessage(): void
+    {
+        $spinner = new Spinner(['a', 'b'], 80, null, 'Working');
+
+        $this->assertSame('b Working', $spinner->render(1));
+    }
+
+    public function testRenderAtGivenFrameWithColorIsStable(): void
+    {
+        $spinner = Spinner::new()->withColor(Color::ansi(9))->withMessage('');
+
+        $this->assertSame($spinner->render(0), $spinner->render(0));
+        $this->assertStringContainsString('|', $spinner->render(0));
+    }
+
+    public function testRenderConsumesInjectedClock(): void
+    {
+        $spinner = new Spinner(
+            ['a', 'b', 'c', 'd'],
+            100,
+            null,
+            '',
+            static fn (): float => 250.0, // ms → tick 2 → frame 'c'
+        );
+
+        $this->assertSame('c', $spinner->render());
+        $this->assertSame('c', $spinner->currentFrame());
+        $this->assertSame($spinner->render(), $spinner->render());
+    }
+
+    public function testWithersCarrySetSizeAllocation(): void
+    {
+        $sized = (new Spinner(['|'], 80, null, ''))->setSize(42, 7);
+
+        $carriers = [
+            'withFrames' => $sized->withFrames(['x']),
+            'withInterval' => $sized->withInterval(100),
+            'withColor' => $sized->withColor(null),
+            'withMessage' => $sized->withMessage('hi'),
+        ];
+        foreach ($carriers as $wither => $next) {
+            $this->assertSame(
+                42,
+                $this->invokePrivate('width', $next),
+                "wither {$wither} dropped the setSize allocation"
+            );
+            $this->assertSame(
+                7,
+                $this->invokePrivate('height', $next),
+                "wither {$wither} dropped the setSize allocation"
+            );
+        }
+    }
+
+    public function testWithersCarryInjectedClock(): void
+    {
+        $spinner = new Spinner(['a', 'b'], 100, null, '', static fn (): float => 1000.0);
+        $this->assertSame('a', $spinner->render()); // tick 10 % 2 = 0
+
+        $moved = $spinner->withMessage('x')->withFrames(['a', 'b', 'c']);
+        $this->assertSame('b x', $moved->render()); // tick 10 % 3 = 1: clock survived both withers
+    }
+
     // ═══════════════════════════════════════════════════════════════
     // Helper methods
     // ═══════════════════════════════════════════════════════════════
@@ -336,7 +419,9 @@ final class SpinnerTest extends TestCase
     {
         $reflection = new \ReflectionClass($spinner);
         // Convert getter name like 'getFrames' to property name 'frames'
-        $propName = lcfirst(ltrim($getter, 'get'));
+        $propName = str_starts_with($getter, 'get')
+            ? lcfirst(substr($getter, 3))
+            : $getter;
         $prop = $reflection->getProperty($propName);
         $prop->setAccessible(true);
         return $prop->getValue($spinner);

@@ -280,4 +280,100 @@ final class LoadingTextTest extends TestCase
         $this->assertStringContainsString('A', $rendered1);
         $this->assertStringContainsString('B', $rendered2);
     }
+
+    // ═══════════════════════════════════════════════════════════════
+    // D12 determinism: ctor clamp, frame arg, clock, allocation carry
+    // ═══════════════════════════════════════════════════════════════
+
+    public function testConstructorClampsZeroIntervalToOne(): void
+    {
+        // 128: the ctor used to store the raw value, so the documented
+        // raw path new LoadingText('x', 'dots', null, 0) crashed the
+        // first render with a DivisionByZeroError — the Spinner 78
+        // house rule puts the 1ms floor at the boundary.
+        $loading = new LoadingText('x', LoadingText::Dots, null, 0);
+        $this->assertSame(1, $loading->interval());
+        $loading->render(); // must not throw
+
+        (new LoadingText('x', LoadingText::Dots, null, -10))->currentFrame(); // must not throw
+    }
+
+    public function testRenderAtGivenFrameIsByteStable(): void
+    {
+        // 141: the frame arg is the byte-stable seam — no wall clock
+        // on this path, so goldens and unit tests pin exact bytes.
+        $loading = new LoadingText('Loading', LoadingText::Dots, null, 300);
+
+        $this->assertSame('Loading', $loading->render(0));
+        $this->assertSame('Loading.', $loading->render(1));
+        $this->assertSame('Loading..', $loading->render(2));
+        $this->assertSame('Loading...', $loading->render(3));
+        $this->assertSame('Loading', $loading->render(4)); // wraps
+        $this->assertSame($loading->render(2), $loading->render(2));
+    }
+
+    public function testRenderAtGivenFrameCoversEveryStyle(): void
+    {
+        $this->assertSame('L ●', (new LoadingText('L', LoadingText::Bouncing, null, 300))->render(0));
+        $this->assertSame('L ○', (new LoadingText('L', LoadingText::Bouncing, null, 300))->render(1));
+        $this->assertSame('L*', (new LoadingText('L', LoadingText::Pulsing, null, 300))->render(0));
+        $this->assertSame('L', (new LoadingText('L', LoadingText::Pulsing, null, 300))->render(1));
+        $this->assertSame('L < ', (new LoadingText('L', LoadingText::Arrows, null, 300))->render(0));
+        $this->assertSame('L > ', (new LoadingText('L', LoadingText::Arrows, null, 300))->render(2));
+    }
+
+    public function testRenderAtNegativeFrameWrapsLikeSpinner(): void
+    {
+        $loading = new LoadingText('L', LoadingText::Dots, null, 300);
+
+        $this->assertSame('L...', $loading->render(-1));
+        $this->assertSame('L', (new LoadingText('L', LoadingText::Pulsing, null, 300))->render(-1)); // tick 1 → empty frame
+    }
+
+    public function testRenderConsumesInjectedClock(): void
+    {
+        $loading = new LoadingText('L', LoadingText::Dots, null, 100, static fn (): float => 250.0);
+
+        $this->assertSame('L..', $loading->render()); // tick 2 → 2 dots
+        $this->assertSame('..', $loading->currentFrame()); // currentFrame is the suffix only
+        $this->assertSame($loading->render(), $loading->render());
+    }
+
+    public function testWithersCarrySetSizeAllocation(): void
+    {
+        $sized = (new LoadingText('L'))->setSize(33, 5);
+
+        $carriers = [
+            'withText' => $sized->withText('X'),
+            'withStyle' => $sized->withStyle(LoadingText::Pulsing),
+            'withColor' => $sized->withColor(null),
+            'withInterval' => $sized->withInterval(100),
+        ];
+        foreach ($carriers as $wither => $next) {
+            $this->assertSame(
+                33,
+                $this->readAllocation($next, 'width'),
+                "wither {$wither} dropped the setSize allocation"
+            );
+            $this->assertSame(
+                5,
+                $this->readAllocation($next, 'height'),
+                "wither {$wither} dropped the setSize allocation"
+            );
+        }
+    }
+
+    public function testWithersCarryInjectedClock(): void
+    {
+        $loading = new LoadingText('L', LoadingText::Dots, null, 100, static fn (): float => 1000.0);
+        $this->assertSame('L..', $loading->render()); // tick 10 % 4 = 2 dots
+
+        $moved = $loading->withStyle(LoadingText::Pulsing)->withText('X');
+        $this->assertSame('X*', $moved->render()); // tick 10 % 2 = 0: clock survived both withers
+    }
+
+    private function readAllocation(LoadingText $loading, string $prop): ?int
+    {
+        return (new \ReflectionProperty(LoadingText::class, $prop))->getValue($loading);
+    }
 }
