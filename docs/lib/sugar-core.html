@@ -2104,7 +2104,7 @@ echo var_export($cmd !== null, true), "\n";</code></pre>
 <tr><td><code>size(): array</code></td><td></td></tr>
 <tr><td><code>enableRawMode(): void</code></td><td></td></tr>
 <tr><td><code>restore(): void</code></td><td></td></tr>
-<tr><td><code>static restoreLast(): void</code></td><td>Save the current terminal state on first call; restore it on the second.</td></tr>
+<tr><td><code>static restoreLast(): void</code></td><td>Restore the pre-raw snapshot when a raw session left one live, and otherwise save the current state for the next call to restore.</td></tr>
 <tr><td><code>__destruct()</code></td><td></td></tr>
 <tr><td><code>static onResize(\Closure $onResize): bool</code></td><td></td></tr>
 <tr><td><code>static drainSignals(): int|false</code></td><td></td></tr>
@@ -2245,7 +2245,7 @@ echo var_export($cmd !== null, true), "\n";</code></pre>
 <tr><td><code>restore(): void</code></td><td>Restore the terminal to its pre-enableRawMode() state. Safe to call even when raw mode was never enabled.</td></tr>
 <tr><td><code>static onResize(\Closure $onResize): bool</code></td><td>Register a callback to be invoked whenever the terminal is resized. Returns <code>true</code> when the handler was installed, <code>false</code> when the platform does not support resize signalling.</td></tr>
 <tr><td><code>static drainSignals(): int|false</code></td><td>Drain any pending resize or interrupt signals.</td></tr>
-<tr><td><code>static restoreLast(): void</code></td><td>Save the current terminal state and restore it on the next call.</td></tr>
+<tr><td><code>static restoreLast(): void</code></td><td>Restore the pre-raw snapshot when a raw session left one live, and otherwise save the current state for the next call to restore.</td></tr>
 </tbody>
 </table>
 <h4 id="api-sugarcraft-core-util-tty-envdetect"><code>EnvDetect</code> <small>final class</small></h4>

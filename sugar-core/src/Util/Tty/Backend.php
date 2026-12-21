@@ -100,9 +100,15 @@ interface Backend
     public static function drainSignals(): int|false;
 
     /**
-     * Save the current terminal state and restore it on the next call.
+     * Restore the pre-raw snapshot when a raw session left one live,
+     * and otherwise save the current state for the next call to restore.
      *
-     * First call saves the state; subsequent calls restore it.  Used by
+     * enableRawMode() seeds the shared snapshot first-writer-wins (POSIX
+     * sugar-core-107, Windows sc-40), so the first call after a raw
+     * session restores the true original and clears the slot.  Only with
+     * no raw session in the process history does the classic two-call
+     * shape apply: the first call saves the state, the second restores
+     * it.  Used by
      * {@see \SugarCraft\Core\Util\Tty::restoreLast()} to implement a
      * panic-handler restore that works outside a Program instance.
      */

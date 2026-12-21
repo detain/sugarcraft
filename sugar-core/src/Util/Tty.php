@@ -168,13 +168,19 @@ final class Tty
     }
 
     /**
-     * Save the current terminal state on first call; restore it on the second.
+     * Restore the pre-raw snapshot when a raw session left one live,
+     * and otherwise save the current state for the next call to restore.
      *
      * Designed for use by panic handlers that need to restore the TTY
      * from altscreen/raw mode without holding a Tty instance.
      *
-     * First call: saves state (idempotent no-op if already saved).
-     * Second call: restores the saved state and clears it.
+     * A live fd-0 raw session seeds the shared snapshot first-writer-wins
+     * (PosixBackend::enableRawMode(), sugar-core-107; the sc-40 leg of
+     * WindowsBackend::enableRawMode()), so the first call here restores
+     * that true pre-raw state and clears the slot rather than saving.
+     * Only with no raw session in the process history does the classic
+     * two-call shape apply: the first call saves the current state, the
+     * second restores it and clears it.
      */
     public static function restoreLast(): void
     {
