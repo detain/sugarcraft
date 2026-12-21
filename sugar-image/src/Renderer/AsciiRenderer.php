@@ -38,7 +38,7 @@ use SugarCraft\ColorProfile\Color;
  * font-heuristic compensation are this library's faithful restatement in
  * GD, not a translation of upstream code.
  */
-final class AsciiRenderer implements Renderer, AcceptsOptimization
+final class AsciiRenderer implements Renderer, AcceptsOptimization, ConfigFingerprintProvider
 {
     use \SugarCraft\Image\Concerns\ImageSourceRgbFallback;
 
@@ -102,6 +102,54 @@ final class AsciiRenderer implements Renderer, AcceptsOptimization
     public function serpentine(): bool
     {
         return $this->serpentine;
+    }
+
+    /**
+     * Every construction knob that changes the emitted bytes rides the
+     * fingerprint: the colour arm, the injected ramp table, the dither bias,
+     * the diffusion kernel and the serpentine walk.
+     *
+     * Only NON-DEFAULT rungs emit a segment — the QuarterBlock/SymbolMap
+     * discipline — and the baseline is the stock factory config
+     * ({@see \SugarCraft\Image\Mosaic::ascii()}: Mono, the frozen 15-step
+     * ramp, no bias, no dithering, straight rows), so `Mosaic::ascii()`
+     * answers '' and keeps the exact poster-cache key it has always had.
+     * That is the same posture {@see \SugarCraft\Image\Mosaic::posterCacheKey()}
+     * states for the protocol segment itself: Mono keeps the original
+     * segment, the non-Mono arms move on purpose, and a changed key is a
+     * miss, never a wrong-serve.
+     *
+     * The colour arm is restated here even though modeDetail() already
+     * carries it in the key: the fingerprint's contract is renderer-level
+     * (equal fingerprints ⇒ byte-equivalent encoders), and a caller keying
+     * on the fingerprint alone never sees modeDetail().
+     *
+     * The ramp is hashed, not spliced raw: it is caller-supplied bytes, and
+     * a table containing the '|' segment separator would alias two distinct
+     * configs inside one segment — finding 005's bug one level below the
+     * framing DiskCache::key() applies. Same shape as ChafaRenderer's
+     * binary/version segments.
+     */
+    public function configFingerprint(): string
+    {
+        $parts = [];
+        if ($this->color !== AsciiColorMode::Mono) {
+            $parts[] = 'color=' . $this->color->value;
+        }
+        if ($this->ramp !== self::RAMP) {
+            $parts[] = 'ramp=' . hash('xxh3', $this->ramp);
+        }
+        if ($this->intensity !== null) {
+            $parts[] = 'intensity=' . $this->intensity;
+        }
+        if ($this->dither !== Dither::None) {
+            $parts[] = 'dither=' . $this->dither->value;
+        }
+        if ($this->serpentine) {
+            $parts[] = 'serpentine=1';
+        }
+
+        return implode('|', $parts);
     }
 
     public function render(ImageSource $image, int $width, ?int $height = null): string

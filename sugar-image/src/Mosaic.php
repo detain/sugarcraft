@@ -1343,6 +1343,36 @@ final class Mosaic implements IncrementalRenderer
     }
 
     /**
+     * The poster cache key a stock {@see self::ascii()} mosaic reads and
+     * writes for this source and cell size — the published door onto the
+     * private {@see posterCacheKey()} grammar.
+     *
+     * {@see DiskCache::key()} is documented as the invalidator's entry
+     * point, but a `poster()` entry is keyed wider than
+     * (url, width, height, protocol): the mode detail, the {@see Scale}
+     * name, the renderer's config fingerprint and the optimization mask all
+     * ride the protocol leg. Recomputing that grammar at an invalidation
+     * site means copying private spelling that drifts the day a segment is
+     * added, and a drifted copy silently invalidates nothing. So this method
+     * holds NO grammar of its own: it builds the stock mosaic and asks that
+     * instance for the key — the identical call `poster()` makes — which
+     * keeps the published recipe and the write path one expression.
+     *
+     * The stock config is what "the default" means here: the no-argument
+     * factory path ({@see self::ascii()} → Mono, the frozen ramp, Fill
+     * scaling, mask 0) whose fingerprint segment is empty, so the key equals
+     * `DiskCache::key($url, $cellW, $cellH ?? -1, 'ascii|Fill')` and every
+     * legacy entry under that shape stays reachable. A configured mosaic
+     * keys per instance — its bytes are its own, and only it knows them.
+     *
+     * @param int|null $cellH  null keys the auto-height sentinel, exactly as poster() does
+     */
+    public static function cacheKey(string $url, int $cellW, ?int $cellH = null): string
+    {
+        return self::ascii()->posterCacheKey($url, $cellW, $cellH);
+    }
+
+    /**
      * Poster cache key: DiskCache::key() over (url, cellW, cellH-sentinel,
      * protocol[:modeDetail]|scale[|configFingerprint]). The scale rides in the
      * protocol segment because it changes the encoded bytes (Fill crops, Fit

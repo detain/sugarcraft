@@ -5,9 +5,11 @@ declare(strict_types=1);
 namespace SugarCraft\Image\Tests\Renderer;
 
 use PHPUnit\Framework\TestCase;
+use SugarCraft\Image\Dither;
 use SugarCraft\Image\ImageSource;
 use SugarCraft\Image\Renderer\AsciiColorMode;
 use SugarCraft\Image\Renderer\AsciiRenderer;
+use SugarCraft\Image\Renderer\ConfigFingerprintProvider;
 
 final class AsciiRendererTest extends TestCase
 {
@@ -126,5 +128,88 @@ final class AsciiRendererTest extends TestCase
     {
         $this->expectException(\InvalidArgumentException::class);
         new AsciiRenderer(AsciiColorMode::Mono, '');
+    }
+
+    /**
+     * The stock factory config ({@see \SugarCraft\Image\Mosaic::ascii()}:
+     * Mono, frozen ramp, no bias, no dither, straight rows) answers the
+     * EMPTY fingerprint, so the ascii poster key keeps the exact segment
+     * shape it had before this renderer was a fingerprint provider —
+     * legacy DiskCache entries for that path still hit.
+     */
+    public function testStockConfigAnswersAnEmptyFingerprint(): void
+    {
+        $renderer = new AsciiRenderer(AsciiColorMode::Mono);
+
+        self::assertInstanceOf(ConfigFingerprintProvider::class, $renderer);
+        self::assertSame('', $renderer->configFingerprint());
+    }
+
+    /**
+     * Every byte-varying ctor knob rides a segment once it deviates: the
+     * colour arm, the injected ramp, the bias, the kernel, the serpentine
+     * walk — in ctor order, '|'-joined, the family shape.
+     */
+    public function testFingerprintCarriesEveryByteVaryingCtorSegment(): void
+    {
+        $renderer = new AsciiRenderer(AsciiColorMode::Ansi256, 'abc', 0.5, Dither::Stucki, true);
+
+        self::assertMatchesRegularExpression(
+            '/^color=ansi256\|ramp=[0-9a-f]{16}\|intensity=0\.5\|dither=stucki\|serpentine=1$/',
+            $renderer->configFingerprint(),
+        );
+        self::assertSame(
+            'color=ansi256|ramp=' . hash('xxh3', 'abc') . '|intensity=0.5|dither=stucki|serpentine=1',
+            $renderer->configFingerprint(),
+            'the ramp segment is its xxh3 digest, the Chafa binary/version shape',
+        );
+    }
+
+    /**
+     * Each knob discriminates on its own: a renderer that differs from the
+     * stock config in ONE ctor argument must answer a non-empty fingerprint
+     * no other single-knob change answers.
+     */
+    public function testEachByteVaryingKnobMovesTheFingerprintOnItsOwn(): void
+    {
+        $stock = (new AsciiRenderer(AsciiColorMode::Mono))->configFingerprint();
+
+        $variants = [
+            'color'      => new AsciiRenderer(AsciiColorMode::Ansi16),
+            'ramp'       => new AsciiRenderer(AsciiColorMode::Mono, '@#*+-.:'),
+            'intensity'  => new AsciiRenderer(AsciiColorMode::Mono, intensity: 0.5),
+            'dither'     => new AsciiRenderer(AsciiColorMode::Mono, dither: Dither::Ordered),
+            'serpentine' => new AsciiRenderer(AsciiColorMode::Mono, serpentine: true),
+        ];
+
+        $answers = [];
+        foreach ($variants as $name => $renderer) {
+            $fingerprint = $renderer->configFingerprint();
+            self::assertNotSame($stock, $fingerprint, "{$name} must not fingerprint as the stock config");
+            self::assertStringStartsWith($name . '=', $fingerprint, "{$name} answers its own named segment");
+            $answers[$name] = $fingerprint;
+        }
+
+        self::assertCount(6, array_unique([$stock, ...$answers]), 'stock plus five single-knob arms are six distinct');
+    }
+
+    /**
+     * The ramp is caller-supplied bytes, so it CANNOT be spliced raw into a
+     * '|'-joined segment: a table containing the separator would alias a
+     * different config's fingerprint (finding 005 one level down). The
+     * digest leg makes that alias unconstructible.
+     */
+    public function testAnInjectedRampCannotSpoofTheSegmentGrammar(): void
+    {
+        self::assertNotSame(
+            (new AsciiRenderer(AsciiColorMode::Mono, 'X|serpentine=1'))->configFingerprint(),
+            (new AsciiRenderer(AsciiColorMode::Mono, 'X', serpentine: true))->configFingerprint(),
+            'a ramp that spells a later segment must not collide with that segment',
+        );
+        self::assertStringNotContainsString(
+            '|serpentine',
+            (new AsciiRenderer(AsciiColorMode::Mono, 'X|serpentine=1'))->configFingerprint(),
+            'no ramp byte may reach the segment grammar',
+        );
     }
 }

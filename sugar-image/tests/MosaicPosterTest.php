@@ -13,6 +13,8 @@ use SugarCraft\Image\DiskCache;
 use SugarCraft\Image\Dither;
 use SugarCraft\Image\ImageSource;
 use SugarCraft\Image\Mosaic;
+use SugarCraft\Image\Renderer\AsciiColorMode;
+use SugarCraft\Image\Renderer\AsciiRenderer;
 use SugarCraft\Image\Renderer\IncrementalRenderer;
 use SugarCraft\Image\Renderer\Renderer;
 use SugarCraft\Image\Scale;
@@ -22,6 +24,7 @@ use SugarCraft\Image\Tests\Support\LoopbackHttpServer;
  * @covers \SugarCraft\Image\Mosaic::poster
  * @covers \SugarCraft\Image\Mosaic::posterAsync
  * @covers \SugarCraft\Image\Mosaic::posterFile
+ * @covers \SugarCraft\Image\Mosaic::cacheKey
  */
 final class MosaicPosterTest extends TestCase
 {
@@ -133,6 +136,110 @@ final class MosaicPosterTest extends TestCase
         $this->assertNotSame('FS-CACHED', $out);
         $this->assertSame($out, $cache->get($stKey));
         $this->assertSame('FS-CACHED', $cache->get($fsKey), 'the FS entry must survive untouched');
+    }
+
+    /**
+     * The same collision one tier down, on the ASCII renderer: two
+     * hand-built mosaics sharing url, size, protocol, scale and mask but
+     * differing ONLY in their injected ramp used to hash to one key, so the
+     * first writer's bytes were served to the other forever. The ramp rides
+     * the config fingerprint now, so the arms miss each other.
+     */
+    public function testPosterAsciiRampConfigsMissEachOther(): void
+    {
+        $this->startServer();
+        $cache = new DiskCache($this->cacheDir);
+        $url   = "http://127.0.0.1:{$this->port}/poster.png";
+
+        $frozen = new Mosaic(
+            new AsciiRenderer(AsciiColorMode::Mono),
+            Capability::universal(),
+            null,
+            null,
+            null,
+        );
+        $custom = new Mosaic(
+            new AsciiRenderer(AsciiColorMode::Mono, '@#*+-.:'),
+            Capability::universal(),
+            null,
+            null,
+            null,
+        );
+        $frozenKey = $this->posterKey($frozen, $url);
+        $customKey = $this->posterKey($custom, $url);
+
+        $this->assertNotSame($frozenKey, $customKey, 'same url+size+protocol, different ramp, different key');
+        $cache->put($frozenKey, 'ASCII-FROZEN');
+
+        // The warmed arm hits without touching the network…
+        $this->assertSame('ASCII-FROZEN', $frozen->poster($url, 8, 4, $cache, ['127.0.0.1']));
+
+        // …and the ramp-configured arm must render fresh rather than be
+        // served the frozen-ramp encode.
+        $out = $custom->poster($url, 8, 4, $cache, ['127.0.0.1']);
+        $this->assertNotSame('ASCII-FROZEN', $out);
+        $this->assertSame($out, $cache->get($customKey));
+        $this->assertSame('ASCII-FROZEN', $cache->get($frozenKey), 'the frozen-ramp entry must survive untouched');
+    }
+
+    /**
+     * The stock factory path pays for nothing: `Mosaic::ascii()` answers an
+     * empty fingerprint, so its poster key is the exact pre-fingerprint
+     * recipe. Legacy DiskCache entries written before AsciiRenderer became a
+     * ConfigFingerprintProvider still hit.
+     */
+    public function testStockAsciiPosterKeyIsByteIdenticalToThePreFingerprintRecipe(): void
+    {
+        $url = 'http://127.0.0.1:1/poster.png';
+
+        $this->assertSame(
+            DiskCache::key($url, 8, 4, 'ascii|Fill'),
+            $this->posterKey(Mosaic::ascii(), $url),
+            'the stock factory path must keep its legacy key byte-for-byte',
+        );
+        $this->assertSame(DiskCache::key($url, 8, 4, 'ascii|Fill'), Mosaic::cacheKey($url, 8, 4));
+    }
+
+    /**
+     * The published recipe and the write path are one expression: an
+     * invalidator holding only (url, cellW, cellH) re-derives the very key
+     * `poster()` read and wrote — including the auto-height sentinel —
+     * without copying any of the private grammar.
+     */
+    public function testPublishedCacheKeyIsTheKeyPosterReadsAndWrites(): void
+    {
+        $cache = new DiskCache($this->cacheDir);
+        $url   = 'http://127.0.0.1:1/poster.png';
+
+        // Seeded under the published key; the closed port means only a hit
+        // can return, so poster() read the SAME key cacheKey() answered.
+        $cache->put(Mosaic::cacheKey($url, 8, 4), 'PUBLISHED-KEY');
+        $this->assertSame('PUBLISHED-KEY', Mosaic::ascii()->poster($url, 8, 4, $cache));
+
+        // The null-height leg keys the auto-height sentinel, as poster() does.
+        $cache->put(Mosaic::cacheKey($url, 8), 'PUBLISHED-AUTO');
+        $this->assertSame('PUBLISHED-AUTO', Mosaic::ascii()->poster($url, 8, null, $cache));
+
+        $this->assertSame($this->posterKey(Mosaic::ascii(), $url), Mosaic::cacheKey($url, 8, 4));
+    }
+
+    /**
+     * …and the same key names the entry a cold poster() POPULATES, so
+     * `delete(Mosaic::cacheKey(...))` retires a real poster, not a shadow.
+     */
+    public function testPosterPopulatesTheEntryThePublishedKeyNames(): void
+    {
+        $this->startServer();
+        $cache = new DiskCache($this->cacheDir);
+        $url   = "http://127.0.0.1:{$this->port}/poster.png";
+
+        $out = Mosaic::ascii()->poster($url, 8, 4, $cache, ['127.0.0.1']);
+
+        $this->assertNotSame('', $out);
+        $published = Mosaic::cacheKey($url, 8, 4);
+
+        $this->assertTrue($cache->has($published), 'the published key must name the entry poster() wrote');
+        $this->assertSame($out, $cache->get($published));
     }
 
     public function testPosterWithoutCacheStillRenders(): void
