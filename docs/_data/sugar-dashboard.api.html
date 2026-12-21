@@ -1776,10 +1776,6 @@
 <tr><td><code>withCaptionColor(?Color $color): self</code></td><td>Set the caption color.</td></tr>
 </tbody>
 </table>
-<h4 id="api-sugarcraft-dashboard-components-media-playbackstate"><code>PlaybackState</code> <small>enum</small></h4>
-<p>Video playback state.</p>
-<p>Cases: <code>Stopped</code> · <code>Playing</code> · <code>Paused</code> · <code>Buffering</code></p>
-<p>PHP also provides <code>cases()</code>, <code>from()</code> and <code>tryFrom()</code>.</p>
 <h4 id="api-sugarcraft-dashboard-components-media-qrcode"><code>QRCode</code> <small>final class</small></h4>
 <p>A QR code display component.</p>
 <table class="api-table">
@@ -2426,15 +2422,11 @@
 <table class="api-table">
 <thead><tr><th>Method</th><th>Summary</th></tr></thead>
 <tbody>
-<tr><td><code>__construct(private readonly string $label, private readonly ?string $shortcut = null, private readonly ?\SugarCraft\Dashboard\Components\StatusBar\StatusIndicator $indicator = null)</code></td><td></td></tr>
+<tr><td><code>__construct(private readonly string $label, private readonly ?string $shortcut = null)</code></td><td></td></tr>
 <tr><td><code>static new(string $label): self</code></td><td></td></tr>
 <tr><td><code>render(): string</code></td><td></td></tr>
 </tbody>
 </table>
-<h4 id="api-sugarcraft-dashboard-components-statusbar-separatorkind"><code>SeparatorKind</code> <small>enum</small></h4>
-<p>Separator kinds for status bar menus.</p>
-<p>Cases: <code>Line</code> · <code>Dotted</code> · <code>Dashed</code> · <code>Double</code></p>
-<p>PHP also provides <code>cases()</code>, <code>from()</code> and <code>tryFrom()</code>.</p>
 <h4 id="api-sugarcraft-dashboard-components-statusbar-statusbar"><code>StatusBar</code> <small>final class</small></h4>
 <p>A horizontal status bar with multiple segments.</p>
 <table class="api-table">

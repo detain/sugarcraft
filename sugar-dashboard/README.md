@@ -633,7 +633,6 @@ in the same namespace are its value parts.
 | `StatusBar` | Status bar with left/center/right zones | `new()`, `withLeft()`, `withCenter()`, `withRight()`, `withSegments()`, `withForeground()`, `withBackground()`, `withBorders()` | |
 | `StatusIndicator` | Status indicator dot | | ![](https://raw.githubusercontent.com/detain/sugarcraft/master/sugar-dashboard/.vhs/status-indicator.gif) |
 | `MenuItem` | A menu item for use in status bar menus. | | |
-| `SeparatorKind` | Separator kinds for status bar menus. | | |
 
 ---
 
@@ -702,7 +701,6 @@ in the same namespace are its value parts.
 | `Shadow` | Drop shadow effect wrapping any Item | `new(Item)`, `withStyle()`, `withColor()`, `withOffset()`, `withHeavy()`, `withNoShadow()` | |
 | `Pictogram` | Pictogram display | | ![](https://raw.githubusercontent.com/detain/sugarcraft/master/sugar-dashboard/.vhs/pictogram.gif) |
 | `ControlsStyle` | Video player controls display mode. | | |
-| `PlaybackState` | Video playback state. | | |
 | `WaveformStyle` | Waveform visualization style. | | |
 
 ### Components\Calendar (Calendar & Date Components)
