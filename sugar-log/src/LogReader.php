@@ -436,9 +436,12 @@ final readonly class LogReader
     }
 
     /**
-     * As {@see open()}, but the shape is checked with lstat, never stat, so a
-     * symlink at the path is refused rather than followed and a fifo is never
-     * opened. The handle is checked again, so a directory swapped in between
+     * As {@see open()}, but the shape is checked with lstat, never stat, so
+     * whenever the mode type bits are known a symlink at the path is refused
+     * rather than followed and a fifo is never opened; where they read zero
+     * the open is attempted, so a fifo can block and a symlink can be
+     * followed (the post-fopen fstat check is the backstop). The handle is
+     * checked again, so a directory swapped in between
      * the check and the open is caught; a symlink to a regular file swapped
      * in inside that window is not, since fopen() has no O_NOFOLLOW (the
      * residual race {@see LogTailWindow} accepts too). All-zero mode type

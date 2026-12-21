@@ -44,9 +44,12 @@ use SugarCraft\Log\Support\Stdio;
  *   the same way but is never silent about it: a `[sugar-log] log tail
  *   unreadable:` notice goes to STDERR first, so the empty answer cannot
  *   hide a broken tail, while a missing path stays silent [sugar-log-025].
- * - A symlink at the path is refused the same way, even one pointing at a
- *   regular file: the shape is checked with lstat, never stat, so the tail
- *   is never followed out of the directory that holds the log.
+ * - A symlink at the path is refused the same way whenever the lstat mode
+ *   type bits are known, even one pointing at a regular file: the shape is
+ *   checked with lstat, never stat, so the tail is not followed out of the
+ *   directory that holds the log. Where those bits read zero the open is
+ *   attempted, so a symlink can be followed to its target and the post-fopen
+ *   fstat check is the backstop [sugar-log-025].
  * - Rotation (SL-ROT-1): when the whole current file fits the window but
  *   holds fewer lines than asked, the kept generations `.1`, `.2`, … are
  *   read through the same window, newest generation first, until the count
@@ -223,9 +226,12 @@ final readonly class LogTailWindow
 
     /**
      * A read handle on a regular file at the path, or null. The shape is
-     * checked with lstat before opening, so a symlink at the path is refused
-     * rather than followed, and a fifo already there is never opened (opening
-     * one blocks until a writer comes). It is checked again on the handle, so
+     * checked with lstat before opening, so whenever the mode type bits are
+     * known a symlink at the path is refused rather than followed, and a fifo
+     * already there is never opened (opening one blocks until a writer comes);
+     * where they read zero the open is attempted, so a fifo can block and a
+     * symlink can be followed (the post-fopen fstat check is the backstop).
+     * It is checked again on the handle, so
      * a directory, or a symlink to one, swapped in between the check and the
      * open is caught too. A symlink to a regular file, or a fifo, swapped in
      * inside that window is not: PHP's fopen() has no O_NOFOLLOW, and it
