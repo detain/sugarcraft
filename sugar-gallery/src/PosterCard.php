@@ -377,6 +377,54 @@ final readonly class PosterCard
     }
 
     /**
+     * The shared card-map ingress law, homed on the type it polices
+     * (sugar-gallery-020: it used to live on PosterGrid while Rail and
+     * PagedPosterGrid reached across for it). A host-supplied card array
+     * must have int keys and PosterCard values, or it is refused AT
+     * ADMISSION naming the entry method (2026-11-03 fail-loud law;
+     * sugar-gallery-003: Rail ran its own unguarded copy of this shape,
+     * so a string key entered there and detonated later as a frame-wide
+     * TypeError inside render()).
+     *
+     * $requireList additionally refuses anything that is not a sequential
+     * list from key 0 (sugar-gallery-006): Rail addresses cards by key in
+     * focusedCard() but paints them positionally in render(), so a gapped
+     * map like [3 => $a, 7 => $b] desynchronised the focused tile from the
+     * painted one. The sparse doors — PosterGrid::withItems() and
+     * PagedPosterGrid::withLoadedPage() — splice at ABSOLUTE / page-
+     * relative indices, so a gapped int-keyed map IS their contract and
+     * they keep the default. The element walk runs FIRST, so a string key
+     * still reports the int-keys message its admission pins expect.
+     *
+     * @param array<array-key, mixed> $items
+     * @return array<int, PosterCard> the same map, typed after the guard
+     */
+    public static function assertCardList(string $entryMethod, array $items, bool $requireList = false): array
+    {
+        foreach ($items as $index => $card) {
+            if (!is_int($index) || !($card instanceof self)) {
+                throw new InvalidArgumentException(sprintf(
+                    '%s() expects int keys and %s values, got key %s and value %s',
+                    $entryMethod,
+                    self::class,
+                    get_debug_type($index),
+                    get_debug_type($card),
+                ));
+            }
+        }
+
+        if ($requireList && !array_is_list($items)) {
+            throw new InvalidArgumentException(sprintf(
+                '%s() expects a list of %s values with sequential keys from 0, got a gapped or non-list array',
+                $entryMethod,
+                self::class,
+            ));
+        }
+
+        return $items;
+    }
+
+    /**
      * Whether this cell holds art the grid can paint — either inline cell text or
      * an overlay fill. The fill policy keys on this, so it must agree with what
      * {@see render()} actually draws: an overlay blob with no id has no marker to

@@ -45,8 +45,11 @@ final readonly class Rail
      *                          admission — the tuple is checked key-by-key
      *                          before it is stored (sugar-gallery-036).
      * @throws InvalidArgumentException when $cards violates the shared card-map
-     *         shape law (int keys, PosterCard values), or when $geometry is a
-     *         partial, non-int or negative tuple — admission-time, naming
+     *         shape law (int keys, PosterCard values) or the list law
+     *         (sequential keys from 0 — sugar-gallery-006: focus lookup is
+     *         key-addressed while painting is positional, so a gapped map
+     *         desynchronises the two), or when $geometry is a partial,
+     *         non-int or negative tuple — admission-time, naming
      *         this entry point (sugar-gallery-003, sugar-gallery-036).
      *
      * The list's shape law runs ONCE at this boundary; carries that keep the
@@ -60,7 +63,7 @@ final readonly class Rail
         int $scroll = 0,
         public ?array $geometry = null,
     ) {
-        PosterGrid::assertCardList('Rail::__construct', $cards);
+        PosterCard::assertCardList('Rail::__construct', $cards, requireList: true);
         self::assertGeometry($geometry);
 
         [$this->cursor, $this->scroll] = self::clampedWindow($cursor, $scroll, $this->cards);
@@ -244,13 +247,14 @@ final readonly class Rail
     /**
      * Replace the card list; the constructor clamp pulls cursor/scroll back
      * into range for the new list. The shared card-map shape law refuses bad
-     * maps at this ingress, naming withCards() (sugar-gallery-003).
+     * maps at this ingress, naming withCards() (sugar-gallery-003), and the
+     * list leg refuses gapped ones (sugar-gallery-006).
      *
      * @param list<PosterCard> $cards
      */
     public function withCards(array $cards): self
     {
-        return $this->carrying(['cards' => PosterGrid::assertCardList('Rail::withCards', $cards)]);
+        return $this->carrying(['cards' => PosterCard::assertCardList('Rail::withCards', $cards, requireList: true)]);
     }
 
     /**

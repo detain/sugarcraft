@@ -181,33 +181,6 @@ final class PosterGrid
     }
 
     /**
-     * The shared card-map ingress law. A host-supplied card map must have
-     * int keys and PosterCard values, or it is refused AT ADMISSION naming
-     * the entry method (2026-11-03 fail-loud law; sugar-gallery-003: Rail
-     * ran its own unguarded copy of this shape, so a string key entered
-     * there and detonated later as a frame-wide TypeError inside render()).
-     *
-     * @param array<array-key, mixed> $items
-     * @return array<int, PosterCard> the same map, typed after the guard
-     */
-    public static function assertCardList(string $entryMethod, array $items): array
-    {
-        foreach ($items as $index => $card) {
-            if (!is_int($index) || !($card instanceof PosterCard)) {
-                throw new InvalidArgumentException(sprintf(
-                    '%s() expects int keys and %s values, got key %s and value %s',
-                    $entryMethod,
-                    PosterCard::class,
-                    get_debug_type($index),
-                    get_debug_type($card),
-                ));
-            }
-        }
-
-        return $items;
-    }
-
-    /**
      * The shared inclusive-window pair law: exactly [int $start, int $end],
      * with null allowed where the call site documents it. An associative
      * ['start' => …, 'end' => …] used to fall through to unguarded [0]/[1]
@@ -236,7 +209,7 @@ final class PosterGrid
      * is already loaded (new cards win). This is how a range fetch lands.
      *
      * Non-numeric keys and wrong-typed values are refused loudly at this
-     * ingress via the shared {@see assertCardList()} law: `'abc' >= 0`
+     * ingress via the shared {@see PosterCard::assertCardList()} law: `'abc' >= 0`
      * evaluates TRUE in PHP 8, so a string key used to slip into the sparse
      * map and detonate later as a frame-wide TypeError deep inside render() —
      * fail-fast, not silent-drop. (Keys PHP casts to int — `'2'`, `2.7`,
@@ -248,7 +221,7 @@ final class PosterGrid
      */
     public function withItems(array $items): self
     {
-        $items = self::assertCardList('withItems', $items);
+        $items = PosterCard::assertCardList('withItems', $items);
 
         $clone = clone $this;
         foreach ($items as $index => $card) {

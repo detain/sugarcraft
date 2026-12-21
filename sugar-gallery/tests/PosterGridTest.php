@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace SugarCraft\Gallery\Tests;
 
+use InvalidArgumentException;
 use PHPUnit\Framework\TestCase;
 use SugarCraft\Core\I18n\T;
 use SugarCraft\Core\Util\Width;
@@ -419,6 +420,25 @@ final class PosterGridTest extends TestCase
 
         self::assertSame(1, $g->loadedCount());
         self::assertNotNull($g->item(2));
+    }
+
+    public function testSharedGuardListLegIsOptInAtTheSparseDoor(): void
+    {
+        // sg-S03 (sugar-gallery-006 + -020): ONE implementation tree-wide,
+        // homed on PosterCard; the grid's sparse splice door documents
+        // gapped absolute-index maps, so it must keep accepting them
+        // (default leg only) while a list door refuses them.
+        $list = [PosterCard::new('0', 'A'), PosterCard::new('1', 'B')];
+        self::assertSame($list, PosterCard::assertCardList('guard', $list, requireList: true));
+
+        $gapped = [0 => PosterCard::new('0', 'A'), 2 => PosterCard::new('2', 'C')];
+        self::assertSame($gapped, PosterCard::assertCardList('guard', $gapped));
+        $g = $this->grid(50)->withItems($gapped);
+        self::assertSame(2, $g->loadedCount());
+
+        $this->expectException(InvalidArgumentException::class);
+        $this->expectExceptionMessage('guard() expects a list of');
+        PosterCard::assertCardList('guard', $gapped, requireList: true);
     }
 
     public function testOversizedPosterIsBoxedSoColumnsStayAligned(): void

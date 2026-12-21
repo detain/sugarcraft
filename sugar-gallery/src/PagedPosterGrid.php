@@ -165,7 +165,8 @@ final readonly class PagedPosterGrid
     {
         $page = max(0, $page);
         $absolute = [];
-        foreach (PosterGrid::assertCardList('withLoadedPage', $cards) as $offset => $card) {
+        $cards = PosterCard::assertCardList('withLoadedPage', $cards);
+        foreach ($cards as $offset => $card) {
             if ($offset >= 0) {
                 $absolute[$page * $this->pageSize + $offset] = $card;
             }

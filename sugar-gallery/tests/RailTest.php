@@ -105,6 +105,36 @@ final class RailTest extends TestCase
         Rail::new('R')->withCards([0 => 'not-a-card']);
     }
 
+    public function testGappedCardListIsRefusedAtTheRailConstructor(): void
+    {
+        // sugar-gallery-006: the constructor admitted int-keyed maps with
+        // gaps, and focusedCard() (key-addressed) then disagreed with
+        // render() (positional) about which tile the cursor sat on — the
+        // finding's [3 => $a, 7 => $b] repro, now refused at admission.
+        $this->expectException(InvalidArgumentException::class);
+        $this->expectExceptionMessage('Rail::__construct() expects a list');
+
+        new Rail('R', [3 => PosterCard::new('a', 'A'), 7 => PosterCard::new('b', 'B')]);
+    }
+
+    public function testGappedCardListIsRefusedAtWithCards(): void
+    {
+        $this->expectException(InvalidArgumentException::class);
+        $this->expectExceptionMessage('sequential keys from 0');
+
+        Rail::new('R')->withCards([0 => PosterCard::new('a', 'A'), 2 => PosterCard::new('c', 'C')]);
+    }
+
+    public function testSequentialCardListPassesBothRailDoors(): void
+    {
+        // The list leg must not punish honest lists at either door.
+        $rail = Rail::new('R', $this->cards(4));
+        self::assertCount(4, $rail->cards);
+
+        $rail = $rail->withCards($this->cards(2));
+        self::assertCount(2, $rail->cards);
+    }
+
     public function testIndexAccessorsMatchThePropsOnAScrolledRail(): void
     {
         // sugar-gallery-044: the grid reads position via methods; the rail
