@@ -862,6 +862,16 @@ final class Program
                     $this->pollConsole();
                 });
             } else {
+                // The '@' is an admission, not decoration: on a Windows
+                // pipe — redirected stdin, the one case that reaches this
+                // branch there — stream_set_blocking() answers false and
+                // the pipe stays blocking, and select() reports such a
+                // pipe readable before it holds a byte, so the readInput()
+                // fread() parks the loop until the feeder writes (measured;
+                // Util\Proc\WindowsPipes carries the numbers). A POSIX
+                // loop — either backend — watches this pipe for real.
+                // All four watch legs are stated in the README's "Terminal
+                // and platform capabilities".
                 @stream_set_blocking($this->input, false);
                 $this->loop->addReadStream($this->input, function ($stream): void {
                     $this->readInput($stream);

@@ -278,6 +278,40 @@ cannot watch `proc_open()` pipes, so the two streams are polled through
 `Util\Proc\WindowsPipes` instead — is detailed in **Composing Cmds** below;
 it is called out here so the Windows story lives in one place.
 
+**Four stream-watch legs ride one Windows line: `select()` only takes
+sockets.** When `ext-uv` is absent, `Loop::get()` returns
+`StreamSelectLoop`, whose stream watches run through `select()` — and on
+Windows that syscall accepts socket descriptors only. A `proc_open()`
+pipe or a console handle is reported readable or writable whether or not
+it holds or accepts a byte, and `stream_set_blocking($pipe, false)`
+answers false and leaves the pipe blocking, so the read or write that
+follows parks the whole loop (all measured on Windows 11;
+`Util\Proc\WindowsPipes` carries the numbers). Where each leg goes:
+
+- **`exec` capture** — the watcher is never armed; both pipes are polled
+  through `Util\Proc\WindowsPipes`, detailed in **Composing Cmds** below.
+- **`WorkerPool` stderr tail** — the watcher is never armed;
+  `pollWorkerOnWindows()` drains stderr on the worker poll tick instead.
+- **`Program` input** — a Windows *console* is routed to a record poll
+  (`Program::pollConsole()`) before the watcher is ever armed; redirected
+  (pipe) input still takes the watch, and between feeders the loop parks
+  in the read — the `@` on `stream_set_blocking` there admits exactly
+  that.
+- **`Writer` write pump** — the one leg with no Windows alternative: the
+  queued backlog drain is a write watch (`Writer::startWatching()`), so
+  on a full Windows pipe the pump's `fwrite()` parks the loop, the very
+  stall queued mode exists to avoid.
+
+`ext-uv` is no rescue: its `ExtUvLoop` watches these streams through
+libuv's `uv_poll_init_socket`, which on Windows likewise takes socket
+handles only — and a stream it cannot watch silently never fires, which
+degrades worse than `select()`'s false readiness. On POSIX either
+backend watches pipes and files for real, and the watcher-callback
+shapes Windows cannot run are pinned there by `WindowsSocketLegsPinTest`
+(findings sugar-core-016 is the audit trail). What `ext-uv` changes for
+a Windows program is timer scheduling, not watchability — see the
+**Timing notes** under **Architecture**.
+
 ## Environment variables
 
 Every environment variable sugar-core reads, who reads it, and what

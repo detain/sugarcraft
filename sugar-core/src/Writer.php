@@ -329,6 +329,15 @@ final class Writer
             return;
         }
         $this->watching = true;
+        // The one watch leg with no Windows alternative: a
+        // StreamSelectLoop select() there takes sockets only, so a pipe or
+        // file stream is reported writable whether or not it accepts a
+        // byte, and attach() could not make it non-blocking
+        // (stream_set_blocking answers false on a Windows pipe) — the
+        // pump's fwrite() then parks the loop, the very stall queued mode
+        // exists to avoid. A POSIX loop — either backend — watches the
+        // stream for real. Stated with the other legs in the README's
+        // "Terminal and platform capabilities".
         $this->loop->addWriteStream($this->stream, function (): void {
             $this->onWritable();
         });

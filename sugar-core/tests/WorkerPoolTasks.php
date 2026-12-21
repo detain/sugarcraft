@@ -68,6 +68,20 @@ final class WorkerPoolTasks
         exit(7);
     }
 
+    /**
+     * sugar-core-016 pin: writes diagnosis text to the CHILD's stderr and
+     * then returns NORMALLY. Unlike noisyDeath() the worker stays alive,
+     * so the bytes can only reach the parent's bounded tail through the
+     * stderr read watcher WindowsSocketLegsPinTest pins — no death path,
+     * no Windows poll.
+     */
+    public static function noisySuccess(): string
+    {
+        fwrite(STDERR, "pin-noise-9f4e\n");
+        fflush(STDERR);
+        return 'ok';
+    }
+
     /** Error round-trip arm. */
     public static function boom(): void
     {
