@@ -31,7 +31,21 @@ use SugarCraft\Style\Style as SugarStyle;
  */
 final class Renderer
 {
-    // Adjacent count → color (0xRRGGBB).
+    /**
+     * Adjacent count → color (0xRRGGBB).
+     *
+     * Legibility record (candy-minesweeper-035; evidence only — no value
+     * here moves, the palette stays gameplay-neutral): on this dark face
+     * cell-3 is lemon, not the classic red — the number-3 convention
+     * survives only in the light twin's red arm below — and 5 (pink
+     * 0xff8caa) ≈ 8 (hot pink 0xff5f87) are near-identical hues that
+     * co-occur on Expert boards. The collisions are safe because the
+     * count rides the DIGIT GLYPH itself, never color alone (the README's
+     * color-independence law), and 8's hue doubles as the mine red, where
+     * the mark is a BOLD '*' — glyph and bold carry the distinction the
+     * hue blurs. Future palette edits: keep those two mitigations true,
+     * or fix the hue, not just the name.
+     */
     private const ADJ_COLORS = [
         1 => 0x7dd3fc,  // sky blue
         2 => 0x6ee7b7,  // mint

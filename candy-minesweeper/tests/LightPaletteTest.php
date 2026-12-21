@@ -20,10 +20,33 @@ use SugarCraft\Style\Style;
  * dark-host ink that would wash out there has a darkened twin, so a light
  * host must NEVER see a sub-4.5:1 foreground and a dark host must keep
  * seeing byte-identical frames (the goldens pin the dark path; these legs
- * own the light one and the probe itself).
+ * own the light one and the probe itself). Since candy-minesweeper-067
+ * the guard covers BOTH faces: the dark leg below pins the legend ink the
+ * README discloses at ≈3.7:1, so that disclosure can never rot.
  */
 final class LightPaletteTest extends TestCase
 {
+    /**
+     * The dark demo background: the TokyoNight panel every shipped .tape
+     * renders on (.vhs/*.tape `Set Theme "TokyoNight"`) — the reference
+     * the README's ≈3.7:1 legend disclosure is measured against.
+     */
+    private const DARK_DEMO_BG = [0x1a, 0x1b, 0x26];
+
+    /**
+     * Pinned floor for the dark legend ink (candy-minesweeper-067). The
+     * DECISION is pin-what-is-documented, not raise-to-4.5: this step is
+     * palette evidence and gameplay-neutral, the dim legend is design
+     * intent (the board outranks the help strip, the glyphs/digits carry
+     * every mark, and the README names NO_COLOR as the in-house remedy),
+     * and a raise-to-AA would rewrite the shipped dark theme plus the
+     * honest-caveat sentence for a body-text floor that governs prose,
+     * not a game HUD. 3.5:1 sits under the documented ≈3.7:1 with
+     * rounding slack and over any real darkening: mutate #7d6e98 darker
+     * and this leg goes red with the README number it pins.
+     */
+    private const DARK_LEGEND_PIN = 3.5;
+
     private string|false $savedColorfBg;
 
     protected function setUp(): void
@@ -156,6 +179,38 @@ final class LightPaletteTest extends TestCase
         $this->assertStringNotContainsString('38;2;91;74;127', $view, 'the light-only twin must not leak onto dark hosts');
     }
 
+    /**
+     * Dark-face leg (candy-minesweeper-067): the legend ink is witnessed
+     * from the rendered bytes, anchored on the always-on help line, so a
+     * palette edit moves the MEASURED ratio — not a hardcoded string the
+     * assertion would drop along with it. The hidden-cell colon and other
+     * intentionally-dim texture inks stay outside this pin: the pin's
+     * subject is the disclosed legend ratio, nothing else.
+     */
+    public function testDarkLegendInkIsPinnedAgainstTheDemoBackground(): void
+    {
+        putenv('COLORFGBG=15;0');
+        $view = $this->explodedFixture()->view();
+
+        $this->assertSame(
+            1,
+            preg_match('/\e\[38;2;(\d+);(\d+);(\d+)m[^\e]*hjkl/', $view, $ink),
+            'the dark help legend must ride a 24-bit ink',
+        );
+        $ratio = self::wcagRatio(
+            (int) $ink[1], (int) $ink[2], (int) $ink[3],
+            self::DARK_DEMO_BG[0], self::DARK_DEMO_BG[1], self::DARK_DEMO_BG[2],
+        );
+        $this->assertGreaterThanOrEqual(
+            self::DARK_LEGEND_PIN,
+            $ratio,
+            \sprintf(
+                'legend ink #%02x%02x%02x measures %.2f:1 against the demo background — the README discloses ≈3.7:1 and pins it at %.1f:1 here',
+                (int) $ink[1], (int) $ink[2], (int) $ink[3], $ratio, self::DARK_LEGEND_PIN,
+            ),
+        );
+    }
+
     public function testLightHostEveryInkClearsContrastBar(): void
     {
         putenv('COLORFGBG=15;7');
@@ -205,11 +260,21 @@ final class LightPaletteTest extends TestCase
     /** WCAG 2.1 contrast of an 8-bit color against #ffffff. */
     private static function contrastOnWhite(int $r, int $g, int $b): float
     {
+        return self::wcagRatio($r, $g, $b, 0xff, 0xff, 0xff);
+    }
+
+    /** WCAG 2.1 contrast ratio between two 8-bit colors (order-free). */
+    private static function wcagRatio(int $r1, int $g1, int $b1, int $r2, int $g2, int $b2): float
+    {
         $channel = static function (int $v): float {
             $s = $v / 255;
             return $s <= 0.03928 ? $s / 12.92 : (($s + 0.055) / 1.055) ** 2.4;
         };
-        $luminance = 0.2126 * $channel($r) + 0.7152 * $channel($g) + 0.0722 * $channel($b);
-        return (1.0 + 0.05) / ($luminance + 0.05);
+        $lum = static fn(int $r, int $g, int $b): float =>
+            0.2126 * $channel($r) + 0.7152 * $channel($g) + 0.0722 * $channel($b);
+        $l1 = $lum($r1, $g1, $b1);
+        $l2 = $lum($r2, $g2, $b2);
+
+        return (max($l1, $l2) + 0.05) / (min($l1, $l2) + 0.05);
     }
 }
