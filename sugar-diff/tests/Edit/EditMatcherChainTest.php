@@ -8,6 +8,12 @@ use PHPUnit\Framework\TestCase;
 use SugarCraft\Diff\Edit\BlockAnchorMatcher;
 use SugarCraft\Diff\Edit\EditMatch;
 use SugarCraft\Diff\Edit\EditMatcher;
+use SugarCraft\Diff\Edit\ExactMatcher;
+use SugarCraft\Diff\Edit\IndentFlexibleMatcher;
+use SugarCraft\Diff\Edit\LineTrimmedMatcher;
+use SugarCraft\Diff\Edit\MatchStage;
+use SugarCraft\Diff\Edit\UnicodeNormalisedMatcher;
+use SugarCraft\Diff\Edit\WhitespaceNormalisedMatcher;
 
 /**
  * Roadmap 3.I-1: the fuzzy matcher chain behind Edit, stage by stage.
@@ -264,6 +270,135 @@ final class EditMatcherChainTest extends TestCase
         self::assertSame("b\nX", EditMatcher::new()->match("a\r\nb\nc\r\n", 'b', "b\nX")?->newString);
         self::assertSame("b\r\nX", EditMatcher::new()->match("a\r\nb\r\nc\r\n", 'b', "b\r\nX")?->newString);
         self::assertSame('B', EditMatcher::new()->match("a\r\nb\r\nc\r\n", 'b', 'B')?->newString);
+    }
+
+    /**
+     * sugar-diff-010: the exact stage's whole decision is the occurrence
+     * count, and its early return consumes no candidates and no positions
+     * (an exact match is applied by value — `EditMatch::$offset` stays null
+     * even for a single hit), so `match()` answers it through substr_count()
+     * before distinct() ever runs. This structural pin is what "restoring
+     * distinct-on-exact" reddens: the substr_count call must precede the
+     * first self::distinct() in the method body.
+     */
+    public function testTheExactStageCountsThroughSubstrCountBeforeAnyCandidateIsBoxed(): void
+    {
+        $src = (string) file_get_contents(__DIR__ . '/../../src/Edit/EditMatcher.php');
+        $start = strpos($src, 'public function match(');
+        $end = strpos($src, 'public static function isDisproportionateMatch');
+        self::assertIsInt($start);
+        self::assertIsInt($end);
+        $body = substr($src, $start, $end - $start);
+
+        $countAt = strpos($body, 'substr_count($content, $old)');
+        $distinctAt = strpos($body, 'self::distinct(');
+        self::assertIsInt($countAt, 'the exact stage must route its count decision through substr_count');
+        self::assertIsInt($distinctAt, 'the fuzzy stages still dedup through distinct()');
+        self::assertLessThan(
+            $distinctAt,
+            $countAt,
+            '-010: substr_count short-circuits the exact stage before distinct() boxes a candidate per hit',
+        );
+    }
+
+    /**
+     * sugar-diff-010: every stage emits its candidates in ascending offset
+     * order, so distinct() detects that and skips the usort instead of
+     * sorting an already-sorted list once per match. The per-stage emission
+     * this pin drives is what makes the detection fire.
+     */
+    public function testEveryStageEmitsItsCandidatesInAscendingOffsetOrder(): void
+    {
+        $cases = [
+            'exact' => [
+                new ExactMatcher(),
+                "aa\nbb\naa\n",
+                'aa',
+                'cc',
+            ],
+            'uniform-indent' => [
+                new IndentFlexibleMatcher(),
+                "  a();\n  b();\n    a();\n    b();\n",
+                " a();\n b();",
+                " x();\n y();",
+            ],
+            'line-trimmed' => [
+                new LineTrimmedMatcher(),
+                "f()\n{\n    if (\$x) {\n            return 1;\n    }\n}\ng()\n{\n   if (\$x) {\n     return 1;\n   }\n}\n",
+                "if (\$x) {\n    return 1;\n}",
+                "if (\$x) {\n    return 2;\n}",
+            ],
+            'whitespace-normalised' => [
+                new WhitespaceNormalisedMatcher(),
+                "x  =  1;\ny =\t2;\nq\nx   =   1;\ny =  2;\n",
+                "x = 1;\ny = 2;",
+                "x = 3;\ny = 4;",
+            ],
+            'block-anchor' => [
+                new BlockAnchorMatcher(),
+                "start\nalpha1\nend\nzzz\nstart\nalpha2\nend\n",
+                "start\nalphaX\nend",
+                'replaced',
+            ],
+            'unicode-normalised' => [
+                new UnicodeNormalisedMatcher(),
+                "say \u{201C}hi\u{201D};\nq\nsay \u{201C}hi\u{201D};\n",
+                'say "hi";',
+                'say "ok";',
+            ],
+        ];
+
+        foreach ($cases as $name => [$stage, $content, $old, $new]) {
+            self::assertInstanceOf(MatchStage::class, $stage);
+            $offsets = array_map(static fn ($c): int => $c->offset, $stage->find($content, $old, $new));
+            self::assertGreaterThanOrEqual(2, count($offsets), "{$name}: fixture must offer at least two candidates to pin emission order");
+            $sorted = $offsets;
+            sort($sorted);
+            self::assertSame($sorted, $offsets, "{$name}: candidates arrive ascending, so distinct() skips the sort");
+        }
+    }
+
+    /**
+     * sugar-diff-010: the structural half of the ascending-emit pin — the
+     * usort inside distinct() must stay behind the pre-sorted detection, not
+     * run unconditionally against every match.
+     */
+    public function testDistinctSortsOnlyWhenAStageBreaksTheAscendingPromise(): void
+    {
+        $src = (string) file_get_contents(__DIR__ . '/../../src/Edit/EditMatcher.php');
+        $start = strpos($src, 'private static function distinct(');
+        $end = strpos($src, 'private static function listLines');
+        self::assertIsInt($start);
+        self::assertIsInt($end);
+        $body = substr($src, $start, $end - $start);
+
+        self::assertSame(
+            1,
+            preg_match('/if \(!\$ascending\) \{\s*usort\(/s', $body),
+            '-010: the usort is guarded by ascending detection; restoring the unconditional sort reddens this pin',
+        );
+    }
+
+    /**
+     * sugar-diff-010: the count substr_count answers is the count the
+     * candidate loop used to count — non-overlapping occurrences, one hit
+     * applying correctly at its place despite carrying no position.
+     */
+    public function testTheExactCountIsTheNonOverlappingOccurrenceCount(): void
+    {
+        self::assertSame(2, EditMatcher::new()->match('aaaa', 'aa', 'b')?->count, 'aa in aaaa: two non-overlapping hits');
+
+        $content = str_repeat('x', 10000);
+        $match = EditMatcher::new()->match($content, 'xx', 'y');
+        self::assertNotNull($match);
+        self::assertTrue($match->isExact());
+        self::assertSame(5000, $match->count);
+        self::assertNull($match->offset, 'an exact match is applied by value, so no position is recovered');
+
+        $single = EditMatcher::new()->match("alpha\nTARGET beta\nomega\n", 'TARGET beta', 'CHANGED beta');
+        self::assertNotNull($single);
+        self::assertSame(1, $single->count, 'a count-1 exact match applies correctly');
+        self::assertSame("alpha\nCHANGED beta\nomega\n", $single->applyTo("alpha\nTARGET beta\nomega\n"));
     }
 
 }

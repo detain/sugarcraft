@@ -113,17 +113,28 @@ final class EditMatcher
 
         $ambiguous = null;
         foreach ($this->stages as $stage) {
-            $found = self::distinct($stage->find($content, $old, $new));
-            if ($found === []) {
-                continue;
-            }
-
             if ($stage->name() === self::STAGE_EXACT) {
+                // -010: the exact stage's whole decision is the occurrence
+                // count, and the early return below consumes no candidates
+                // and no positions (an exact match is applied by value, see
+                // EditMatch::$offset), so substr_count() answers it without
+                // boxing one MatchCandidate per hit or sorting an
+                // already-ascending list.
+                $count = substr_count($content, $old);
+                if ($count === 0) {
+                    continue;
+                }
+
                 // ISS-062: an exact match still owes the file its line
                 // endings. The fuzzy stages learn this from the matched
                 // block inside adapt(); a one-line old_string never shows
                 // them a `\r\n`, so the file itself is asked.
-                return new EditMatch(self::STAGE_EXACT, $old, IndentShift::inheritEndings($content, $new), \count($found));
+                return new EditMatch(self::STAGE_EXACT, $old, IndentShift::inheritEndings($content, $new), $count);
+            }
+
+            $found = self::distinct($stage->find($content, $old, $new));
+            if ($found === []) {
+                continue;
             }
 
             if (\count($found) > 1) {
@@ -255,14 +266,27 @@ final class EditMatcher
     {
         $seen = [];
         $out = [];
+        $ascending = true;
+        $previous = null;
         foreach ($found as $candidate) {
+            if ($previous !== null && $candidate->offset < $previous) {
+                $ascending = false;
+            }
+            $previous = $candidate->offset;
+
             $key = $candidate->offset . ':' . $candidate->length;
             if (!isset($seen[$key])) {
                 $seen[$key] = true;
                 $out[] = $candidate;
             }
         }
-        usort($out, static fn (MatchCandidate $a, MatchCandidate $b): int => $a->offset <=> $b->offset);
+
+        // -010: every stage emits its candidates in ascending offset order —
+        // pinned per stage in the chain test — so the sort only runs for a
+        // stage that breaks that promise, not against every match.
+        if (!$ascending) {
+            usort($out, static fn (MatchCandidate $a, MatchCandidate $b): int => $a->offset <=> $b->offset);
+        }
 
         return $out;
     }
