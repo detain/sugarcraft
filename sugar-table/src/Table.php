@@ -447,7 +447,13 @@ final class Table implements Model
      * cursor, or of the row at `$viewIndex` in the page-global
      * filtered/sorted view (OG-5 / ST-38). This is the SET upstream keeps in
      * `Row.Selected`; the single cursor (selectNext()/selectedRow()) is
-     * independent of it. Hosts bind it to space. Mirrors
+     * independent of it. The TEA path already routes space here — TableKeyMap
+     * binds both the ' ' rune and KeyType::Space to ToggleCheckMsg — so only a
+     * host driving the imperative KEY_* roster, which carries no space or
+     * enter, supplies its own binding. The toggle moves the checked set and
+     * never the cursor, so it announces nothing: step() answers cmd() null, and
+     * a host voicing state queries checked() rather than listening for
+     * RowSelectedMsg (see README "Accessibility"). Mirrors
      * Evertras/bubble-table's space-toggle of `Row.Selected`.
      *
      * @throws \OutOfBoundsException when `$viewIndex` is outside the view

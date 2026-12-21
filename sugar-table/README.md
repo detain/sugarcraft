@@ -461,6 +461,14 @@ traffic cannot diverge from the imperative API.
 | — (host-mapped)                   | `SortColumnMsg` / `ClearSortMsg` | `toggleSort()` / `clearSort()` |
 | — (host hit-tested)               | `ClickRowMsg(i)`  | `withSelectedIndex(i)` |
 
+Space is the one roster key that changes state without announcing it: the
+toggle is consumed and the checked set moves, but the cursor index never does,
+and `RowSelectedMsg` reports movement — so `cmd()` is null. A host that voices
+state instead of repainting the grid queries `checked()` / `checkedRows()` after
+a consumed `ToggleCheckMsg` rather than waiting for a message (see
+"Accessibility"). Enter is unbound on both paths, so a host keeps it for its own
+submit or accept.
+
 Two deliberate omissions from the keyboard map: releases and ctrl/alt chords
 return unconsumed (host command territory), and shift on a named key is outside
 the vocabulary — shift-carrying letters like `G` ride the rune instead.
@@ -1086,6 +1094,12 @@ What the renderer does for you:
   own: an expanded row reads as its full-width joined line, so
   `toggleExpanded()` is the state-changing path and `isExpanded()` the
   query a host can voice instead of parsing the grid.
+- **The checked-state toggle is silent**: `RowSelectedMsg` is a cursor-move
+  announcement, so `toggleChecked()` — space on the TEA path — flips the
+  gutter and answers `cmd()` null. Voice the state from the query,
+  `checked()` / `checkedRows()` after a consumed toggle, the same recipe as
+  `isExpanded()` above; the `[ ]` / `[x]` marks are positional text a screen
+  reader reads as characters, not as a state change.
 
 Known limits — there is no color-blind or a11y mode:
 
@@ -1379,8 +1393,13 @@ $t = $t->withAllRowsChecked()->withAllRowsUnchecked();
 Rows are tracked by object identity (like row expansion), so `withRows()`
 drops rows that no longer exist; filtered-out rows stay checked but are not
 listed by `checkedRows()`. `withCheckMarks('○', '●')` picks other marks; the
-gutter sits outside a `withWidth()` pin. The table binds no key — the host
-maps space to `toggleChecked()`.
+gutter sits outside a `withWidth()` pin. The imperative `KEY_*` roster carries
+no space or enter, so a host driving `handleScrollKey()` maps space to
+`toggleChecked()` itself; on the TEA path space is already bound — both as the
+`' '` rune and as `KeyType::Space` — and a host binding it there too would
+double-map it (see the intent table under "TEA Update Path (Model)"). The gutter
+is presentation only: the TEA toggle checks the cursor row with or without
+`withCheckMarks()`, and it announces nothing (see "Accessibility").
 
 ## Divergences from Upstream
 
@@ -1393,7 +1412,8 @@ this list of deliberate gaps:
   interactive filter-input affordance; `withFilterFunc()` is the seam for
   both. Column filters (`filter()`) stay substring-only.
 - **Selection**: the checked set renders in a gutter, not as upstream's
-  inline leading column; no key constants route space/enter.
+  inline leading column. The imperative `KEY_*` roster carries no space or
+  enter; the TEA path binds space to `ToggleCheckMsg` and leaves enter unbound.
 - **Paging**: `withMaxLines()` truncates the data region by lines, but pages
   are still counted in rows — upstream's line-based `WithTargetHeight` /
   `WithMinimumHeight` paging is not ported.
