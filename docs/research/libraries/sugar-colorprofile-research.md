@@ -5,6 +5,68 @@
 **Upstream:** charmbracelet/colorprofile
 **Related:** muesli/termenv, alacritty
 
+> **Status (2026-12-21): superseded in part — read §0 before using this
+> file as a parity authority.** The designated PARITY authority froze at
+> this 2026-05-13 snapshot; the CP decision pack of 2026-11-13 (CP-05,
+> CP-07, CP-09, CP-10) moved the detection truth into the source. §0 maps
+> the still-true upstream citations onto current `src/`, and §1.3's gap
+> rows plus §8's pinned expectations were corrected in place the same day.
+> (sugar-colorprofile-STEP-14)
+
+---
+
+## 0. Supersession (2026-12-21) — the live PARITY authority is the source
+
+This snapshot was written 2026-05-13, before the detection machinery
+consolidated. The CP decision pack of 2026-11-13 — CP-05 Shape B
+(`1df7a4b5f3`), CP-07 force-beats-suppression (`fae2d702bd`), CP-09
+ladder parity pack (`abc9018eba`) and CP-10 colorless floor
+(`b10bb1788e`) — plus the later naming passes moved the authority into
+`sugar-colorprofile/`: the canonical 14-step ladder in
+`src/DetectionChain.php:26-60`, the README precedence table, and
+`sugar-colorprofile/CALIBER_LEARNINGS.md`. What is still true here, and
+what it maps onto:
+
+**Still-true upstream citations (§2–§4) → current src:**
+
+| Cited here | Live equivalent in the port |
+|------------|------------------------------|
+| §2.1 upstream `Detect()` = max(env, terminfo, tmux) | `Probe::colorProfile()` = `DetectionChain::detect()` + `terminfoUpgrade()` (`src/Probe.php:59`, `:209-223`); the chain answer is the floor phase 2 may raise, never the ceiling |
+| §2.2 `CLICOLOR`/`CLICOLOR_FORCE` (`env.go:71-95`) | rungs 1 and 4 (`src/DetectionChain.php:128-134`, `:156-165`); the force grammar is owned by `Env::isForceValue()`; the positive `CLICOLOR=1` leg is a deliberate omission (CP-09) |
+| §2.3 terminfo `Tc`/`RGB` | shipped as the `infocmp` phase-2 leg: `src/Probe/InfocmpBinary.php` + `src/Probe/TerminfoParser.php` (capability-name-position match, fixed-path binary roster) — `CALIBER_LEARNINGS.md` `[infocmp-phase2]` |
+| §2.4 tmux/screen cap | shipped with the CP-09 split: screen capped BEFORE `COLORTERM` (`src/DetectionChain.php:181-198`), tmux left behind it (`:242-250`) because modern tmux honestly forwards 24-bit |
+| §2.5 `WT_SESSION` → TrueColor | rung 9 shipped (`src/DetectionChain.php:224-229`) |
+| §3.1 `GOOGLE_CLOUD_SHELL=true` | rung 10 shipped, tightened to the exact string `true` (CP-09, `src/DetectionChain.php:231-240`) |
+
+**Claims about the port that are no longer true — do not re-apply them:**
+
+- §1.1 calls `src/Profile.php` "Enum". It is a one-line `class_alias`
+  shim (`src/Profile.php:22`) onto `src/ColorProfile.php`, the real enum,
+  which now carries eight cases (`TrueColor`, `Ansi256`, `Ansi240`,
+  `Ansi`, `Ansi8`, `Fgbg`, `Ascii`, `NoTTY`); `Profile::ANSI256` and
+  `Profile::ANSI` survive only as deprecated constant aliases, and new
+  code names `ColorProfile` directly.
+- §1.2's seven-step ladder is superseded by the canonical 14-step ladder
+  in `src/DetectionChain.php:26-60` (the single env-rung source of truth
+  for `Palette`, `Probe` and `Probe\TerminalProbe`). Material
+  differences: `NO_COLOR` answers the colorless `Ascii` rung, not `NoTTY`
+  (CP-05); `COLORTERM` is an exact `truecolor|24bit` read with `yes` →
+  `Ansi256`, not "any value except none" (CP-09); the default floors to
+  `Ascii`, not ANSI256 (CP-10).
+- §3.1's aside "(sugar-colorprofile accepts any value)" for `COLORTERM`
+  is stale — see the exact-match rung above.
+- §6/§7 are historical proposals: H1–H5 and M2 shipped (dated rulings in
+  §1.3), M3/M4 shipped as the phase-2 `infocmp` leg, M1 landed as a
+  deliberate NON-parity Ansi256 floor (CP-09), and Phase 3 (L1–L3)
+  remains deferred. Where a Phase-1 bullet disagrees with the shipped
+  answer, §7 carries a dated note and the ruling wins.
+
+**No-reversal law:** every corrected row in §1.3 and §8 cites the shipped
+dated ruling it now matches. A future parity pass must not "fix" code
+back toward the 2026-05-13 expectations; the behavioral pins live in
+`tests/DetectionChainTest.php`, `tests/ProbeTest.php` and
+`tests/PaletteTest.php`.
+
 ---
 
 ## 1. Current Implementation Analysis
@@ -13,7 +75,7 @@
 
 | File | Purpose |
 |------|---------|
-| `src/Profile.php` | Enum: `TrueColor`, `ANSI256`, `ANSI`, `Ascii`, `NoTTY` with degradation chain |
+| `src/Profile.php` | Deprecated `class_alias` shim onto `ColorProfile` (`src/ColorProfile.php`) — the real enum; every old `Profile::X` spelling keeps resolving (TrueColor/Ascii/NoTTY are real cases; ANSI256/ANSI are deprecated constant aliases). Not "the enum" itself — see §0 |
 | `src/Color.php` | RGBA value object with conversion methods (toAnsi256, toAnsi16, toAscii) |
 | `src/Palette.php` | Detection logic + ANSI rewriting for profile downgrade |
 | `src/ProfileWriter.php` | Stream wrapper for automatic color degradation |
@@ -42,14 +104,14 @@ Priority order:
 
 | Feature | sugar-colorprofile | charmbracelet/colorprofile v0.4.3 |
 |---------|---------------|-----------------------------------|
-| CLICOLOR/CLICOLOR_FORCE support | ❌ Missing | ✅ Full support |
-| Terminfo `Tc`/`RGB` capability detection | ❌ Missing | ✅ Via terminfo.Load() |
+| CLICOLOR/CLICOLOR_FORCE support | ✅ Landed 2026-11-13 — rungs 1/4, `src/DetectionChain.php:128-134`, `:156-165`; force beats suppression per CP-07 (`fae2d702bd`); positive `CLICOLOR=1` leg a deliberate omission (CP-09, `abc9018eba`) | ✅ Full support |
+| Terminfo `Tc`/`RGB` capability detection | ✅ Landed — `Probe` phase-2 `infocmp` leg (`src/Probe.php:209-223`, `src/Probe/TerminfoParser.php`; name-position match, fixed-path roster — `CALIBER_LEARNINGS.md` `[infocmp-phase2]`) | ✅ Via terminfo.Load() |
 | Windows color detection (WinAPI) | ⚠️ Open, tracked — dated disposition in `sugar-colorprofile/CALIBER_LEARNINGS.md` (`[parity:windows-winapi]`, 2026-12-17); env ladder only | ✅ `windowsColorProfile()` (GetConsoleMode, Windows 10 1511+ build gate) |
-| TERM=dumb special handling | ⚠️ Partial | ✅ Full dumb terminal handling |
-| `TERM=xterm-*-truecolor` patterns | ❌ Missing | ✅ `xterm-ghostty`, `xterm-kitty` |
-| Google Cloud Shell detection | ❌ Missing | ✅ `GOOGLE_CLOUD_SHELL=true` |
+| TERM=dumb special handling | ✅ Landed — rung 5, `src/DetectionChain.php:167-179`; lands on the colorless `Ascii` rung, not NoTTY (CP-05, `1df7a4b5f3`), and `CLICOLOR_FORCE` outranks it (CP-07) | ✅ Full dumb terminal handling |
+| `TERM=xterm-*-truecolor` patterns | 🚫 Rejected — deliberate divergence (CP-09, `abc9018eba`): `xterm-ghostty`/`xterm-kitty` keep the TERM-carried 256 promise → Ansi256 (`src/DetectionChain.php:251-261`); name-based TrueColor promotion is deferred to the phase-2 terminfo leg | ✅ `xterm-ghostty`, `xterm-kitty` |
+| Google Cloud Shell detection | ✅ Landed — rung 10, `src/DetectionChain.php:231-240`; grant is the exact string `true` (CP-09 one-way tightening) | ✅ `GOOGLE_CLOUD_SHELL=true` |
 | WT_SESSION (Windows Terminal) | ✅ Shipped — `src/DetectionChain.php:224-227` (ladder step 9) | ✅ TrueColor on Windows |
-| tmux/screen COLORTERM handling | ❌ Incorrect | ✅ Ignores COLORTERM for screen |
+| tmux/screen COLORTERM handling | ✅ Landed — CP-09 documented split (`abc9018eba`): screen capped BEFORE COLORTERM (`src/DetectionChain.php:181-198`), tmux behind it (`:242-250`; modern tmux honestly forwards 24-bit) | ✅ Ignores COLORTERM for screen |
 
 > **Windows-axis note (2026-12-17, sugar-colorprofile-016 / STEP-18):** the
 > WinAPI row is the library's only open Windows-detection gap and is tracked
@@ -363,6 +425,13 @@ ICC profiles define color space transformations but are **not used by terminals*
 
 Fix the most impactful detection gaps:
 
+> **Dated 2026-12-21:** every Phase-1 item shipped on 2026-11-13, and two
+> landed differently than proposed here — bullet 2's `yes=truecolor`
+> arrived as `yes → Ansi256` (CP-09, `abc9018eba`) and bullet 7's
+> `TERM=dumb → NoTTY` arrived on the colorless `Ascii` rung (CP-05,
+> `1df7a4b5f3`). Treat this list as history; the shipped ladder in
+> `src/DetectionChain.php:26-60` is the authority.
+
 ```
 Priority: H1, H2, H3, H4, H5, M1, M2
 Files affected: src/Palette.php
@@ -409,27 +478,35 @@ Optional enhancements:
 
 ### 8.1 Required Test Cases
 
+Corrected in place 2026-12-21 to the shipped, dated rulings — every
+answer below was measured against `DetectionChain::detect()` at the tip.
+The 2026-05-13 pins that contradicted CP-05/CP-07/CP-09/CP-10 were
+replaced, not kept as open work (no-reversal law, §0).
+
 ```php
-// CLICOLOR/CLICOLOR_FORCE
-['CLICOLOR_FORCE=1', 'TERM=dumb', Profile::ANSI],           // Force ANSI even for dumb
-['CLICOLOR=1', 'TERM=xterm', Profile::ANSI],                // Enable colors
-['NO_COLOR=1', 'CLICOLOR_FORCE=1', Profile::Ascii],         // NO_COLOR wins
+// CLICOLOR/CLICOLOR_FORCE — force legs outrank every suppression leg,
+// NO_COLOR included (CP-07, 2026-11-13 fae2d702bd); the positive
+// CLICOLOR=1 leg is a deliberate omission (CP-09).
+['CLICOLOR_FORCE=1', 'TERM=dumb', ColorProfile::TrueColor],   // force outranks dumb
+['CLICOLOR=1', 'TERM=xterm', ColorProfile::Ansi],             // CLICOLOR=1 is a no-op; rung 13 answers
+['NO_COLOR=1', 'CLICOLOR_FORCE=1', ColorProfile::TrueColor],  // force beats suppression — NOT Ascii; the old "NO_COLOR wins" pin was reversed by CP-07
 
-// tmux/screen COLORTERM handling
-['TERM=tmux', 'COLORTERM=truecolor', Profile::ANSI256],     // tmux ignores COLORTERM
-['TERM=screen', 'COLORTERM=truecolor', Profile::ANSI256],   // screen ignores COLORTERM
+// Multiplexer COLORTERM split (CP-09, 2026-11-13 abc9018eba): the cap
+// keys on TMUX/STY being set, not on the TERM prefix alone.
+['TERM=screen', 'STY=1.1', 'COLORTERM=truecolor', ColorProfile::Ansi256],       // screen capped BEFORE COLORTERM (rung 6)
+['TERM=tmux', 'TMUX=/1,0,1', 'COLORTERM=truecolor', ColorProfile::TrueColor],   // tmux may honestly forward 24-bit (rung 7 before rung 11)
 
-// Windows Terminal
-['WT_SESSION=1', Profile::TrueColor],                       // Windows Terminal
+// Windows Terminal — rung 9 shipped
+['WT_SESSION=1', ColorProfile::TrueColor],
 
-// Google Cloud Shell
-['GOOGLE_CLOUD_SHELL=true', Profile::TrueColor],            // Always TrueColor
+// Google Cloud Shell — rung 10, exact "true" only (CP-09)
+['GOOGLE_CLOUD_SHELL=true', ColorProfile::TrueColor],
 
-// TERM patterns
-['TERM=xterm-ghostty', Profile::TrueColor],                 // xterm-TERMNAME variants
-['TERM=xterm-kitty', Profile::TrueColor],
-['TERM=alacritty-direct', Profile::TrueColor],              // direct suffix
-['TERM=dumb', Profile::NoTTY],                              // dumb terminal
+// TERM patterns — current ladder (src/DetectionChain.php:251-282)
+['TERM=xterm-ghostty', ColorProfile::Ansi256],   // deliberate 256 floor (CP-09), not TrueColor — name promotion deferred to phase-2 terminfo
+['TERM=xterm-kitty', ColorProfile::Ansi256],     // same floor
+['TERM=alacritty-direct', ColorProfile::Ascii],  // no -direct/-truecolor TERM leg in the env chain; CP-10 colorless floor (rung 14) — the Probe phase-2 infocmp RGB leg promotes this where the binary resolves
+['TERM=dumb', ColorProfile::Ascii],              // colorless rung (CP-05), not NoTTY
 ```
 
 ### 8.2 Mocking TTY Detection
