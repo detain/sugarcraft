@@ -11,8 +11,13 @@ use SugarCraft\Core\Util\Tty\PosixBackend;
  * Portable raw-mode toggle for one stream's terminal device.
  *
  * Flips a tty between canonical (line-buffered, echoing) mode and raw
- * mode (one byte at a time, no echo) by shelling out to `stty -f` with
- * the device path resolved from the passed stream. This is the
+ * mode (one byte at a time, no echo) by shelling out to `stty` with the
+ * device path resolved from the passed stream. The device flag is the
+ * GNU coreutils spelling `-F`, probed first, with the BSD/macOS spelling
+ * `-f` retried after it on non-Linux hosts: GNU stty documents only
+ * `-F`/`--file` and rejects `-f` outright (measured on this box), while
+ * stty(1) on BSD/macOS documents `-f file` and carries no `-F`
+ * (man-page derivation — no BSD hardware claim). This is the
  * lightweight path for one-shot interactive CLIs (pickers, prompts)
  * that only need to read a handful of keys without standing up a full
  * event loop.
@@ -63,6 +68,21 @@ final class RawMode
     private static array $savedSnapshots = [];
 
     private static bool $backstopArmed = false;
+
+    /**
+     * Test override for the OS family that picks the stty device flag;
+     * null reads the real {@see PHP_OS_FAMILY}.
+     */
+    private static ?string $osFamilyOverride = null;
+
+    /**
+     * Test seam replacing the stty child process; null runs the real
+     * `exec`. Receives the full command line, answers
+     * [trimmed stdout, exit status].
+     *
+     * @var (\Closure(string): array{0: string, 1: int})|null
+     */
+    private static ?\Closure $sttySeam = null;
 
     private function __construct()
     {
@@ -148,7 +168,7 @@ final class RawMode
 
     /**
      * The device path $stream's descriptor names, or null when it names
-     * none that `stty -f` can target.
+     * none that `stty` can target.
      *
      * Resolves the stream's file descriptor via the Tty seam and reads
      * the platform descriptor table (`/proc/self/fd`, `/dev/fd`).
@@ -185,43 +205,106 @@ final class RawMode
     }
 
     /**
+     * @internal test seam; production code never calls this.
+     *
+     * Pretend the host family is $family when choosing the stty device
+     * flag (null restores the real {@see PHP_OS_FAMILY} read), so the
+     * BSD retry leg can be pinned on a GNU runner.
+     */
+    public static function armOsForTesting(?string $family): void
+    {
+        self::$osFamilyOverride = $family;
+    }
+
+    /**
+     * @internal test seam; production code never calls this.
+     *
+     * Run $seam in place of the stty child process.
+     */
+    public static function armSttySeamForTesting(?\Closure $seam): void
+    {
+        self::$sttySeam = $seam;
+    }
+
+    /** Forget every seam and snapshot — the standard inter-test reset. */
+    public static function resetForTesting(): void
+    {
+        self::$osFamilyOverride = null;
+        self::$sttySeam = null;
+        self::$savedSnapshots = [];
+    }
+
+    /**
+     * The stty device-flag spellings to try, in probe order.
+     *
+     * GNU coreutils stty takes `-F DEVICE`/`--file=DEVICE` only — `-f`
+     * parses as a setting word and is rejected (measured on this box,
+     * PHP 8.3.6). The BSD/macOS stty(1) manual documents the flag
+     * lowercase as `-f file` and carries no `-F` (man-page derivation —
+     * no BSD hardware claim). A Linux host is a GNU host, so it gets the
+     * single `-F` spelling and its command bytes never change; everywhere
+     * else GNU is probed first and the BSD spelling retried after a
+     * rejection, so a host of either flavour works.
+     *
+     * @return non-empty-list<'-F'|'-f'>
+     */
+    private static function deviceFlags(): array
+    {
+        return (self::$osFamilyOverride ?? \PHP_OS_FAMILY) === 'Linux' ? ['-F'] : ['-F', '-f'];
+    }
+
+    /**
      * Run `stty` against one device and return stdout, throwing with a
      * named message on any failure (missing binary, non-zero exit, and —
      * when $expectAnswer — an empty answer). Mode-SET invocations legally
      * print nothing, so they pass $expectAnswer = false.
      *
-     * exec() rather than shell_exec(): the exit status is the contract
-     * and shell_exec discards it. Every argument is escaped per the
-     * repo rule; the trailing stderr redirect keeps a failing stty's
-     * chatter out of the user's screen — the exception names the mode
-     * string and exit code, which is the actionable half.
+     * The device flag is probed per {@see deviceFlags()}: a rejected read
+     * under the GNU spelling gets one retry under the BSD spelling before
+     * the failure is named.
      */
     private static function stty(string $device, string $mode, bool $expectAnswer = false): string
     {
         // Each setting is its own argv word (GNU stty rejects a single
         // combined settings string); every token is escaped individually.
         $tokens = \preg_split('/\s+/', $mode, -1, \PREG_SPLIT_NO_EMPTY) ?: [];
-        $command = 'stty -F ' . \escapeshellarg($device)
-            . ($tokens === [] ? '' : ' ' . \implode(' ', \array_map('\escapeshellarg', $tokens)))
-            . ' 2>/dev/null';
+        $args = $tokens === [] ? '' : ' ' . \implode(' ', \array_map('\escapeshellarg', $tokens));
+        $lastStatus = -1;
+        foreach (self::deviceFlags() as $flag) {
+            [$answer, $status] = self::runStty('stty ' . $flag . ' ' . \escapeshellarg($device) . $args . ' 2>/dev/null');
+            if ($status === 0 && (!$expectAnswer || $answer !== '')) {
+                return $answer;
+            }
+            $lastStatus = $status;
+        }
+        throw new \RuntimeException(Lang::t('raw_mode.stty_failed', [
+            'mode' => $mode,
+            'status' => (string) ($lastStatus === 0 ? 'empty' : $lastStatus),
+        ]));
+    }
+
+    /**
+     * Run one prepared stty command line and answer its trimmed stdout
+     * with the exit status.
+     *
+     * exec() rather than shell_exec(): the exit status is the contract
+     * and shell_exec discards it. Every argument is escaped per the
+     * repo rule; the trailing stderr redirect keeps a failing stty's
+     * chatter out of the user's screen — the exception names the mode
+     * string and exit code, which is the actionable half.
+     *
+     * @return array{0: string, 1: int}
+     */
+    private static function runStty(string $command): array
+    {
+        if (self::$sttySeam !== null) {
+            return (self::$sttySeam)($command);
+        }
         $output = [];
         $status = -1;
         \exec($command, $output, $status);
-        if ($status !== 0) {
-            throw new \RuntimeException(Lang::t('raw_mode.stty_failed', [
-                'mode' => $mode,
-                'status' => (string) $status,
-            ]));
-        }
-        $answer = \trim(\implode("\n", $output));
-        if ($expectAnswer && $answer === '') {
-            throw new \RuntimeException(Lang::t('raw_mode.stty_failed', [
-                'mode' => $mode,
-                'status' => 'empty',
-            ]));
-        }
 
-        return $answer;
+        return [\trim(\implode("\n", $output)), $status];
     }
 
     /**
@@ -257,7 +340,16 @@ final class RawMode
         }
         foreach (self::$savedSnapshots as $device => $snapshot) {
             unset(self::$savedSnapshots[$device]);
-            @\exec('stty -F ' . \escapeshellarg($device) . ' ' . \escapeshellarg($snapshot) . ' 2>/dev/null');
+            // The snapshot travels as one word, unchanged from before
+            // sugar-core-084; the flag probe gives the BSD spelling its
+            // turn only where the GNU one was rejected. Best-effort: a
+            // failure here is swallowed exactly as it always was.
+            foreach (self::deviceFlags() as $flag) {
+                [, $status] = @self::runStty('stty ' . $flag . ' ' . \escapeshellarg($device) . ' ' . \escapeshellarg($snapshot) . ' 2>/dev/null');
+                if ($status === 0) {
+                    break;
+                }
+            }
         }
     }
 }

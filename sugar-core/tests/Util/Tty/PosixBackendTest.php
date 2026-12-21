@@ -570,6 +570,7 @@ final class PosixBackendTest extends TestCase
 
         $this->assertStringNotContainsString("shell_exec('who", $source, 'the fabricated-geometry rung must stay deleted (sc-40)');
         $this->assertStringContainsString("shell_exec('stty -F /dev/tty size 2>/dev/null')", $source);
+        $this->assertStringContainsString("shell_exec('stty -f /dev/tty size 2>/dev/null')", $source, 'the BSD device-flag retry must stay in the rung-4 chain (sugar-core-084)');
         $this->assertStringContainsString("shell_exec('stty size 2>/dev/null')", $source);
         $this->assertStringContainsString('return self::LAST_RESORT_SIZE;', $source, 'the honest null answer must remain the tail');
     }

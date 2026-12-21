@@ -205,6 +205,16 @@ final class PosixBackend implements Backend
         if ($sttyTty !== null) {
             return $sttyTty;
         }
+        // BSD/macOS stty(1) documents the device flag lowercase (`-f file`)
+        // and carries no `-F` (man-page derivation — no BSD hardware claim).
+        // GNU rejects `-f` outright (measured on this box), so the retry
+        // runs only off Linux: a Linux host's rung-4 bytes never change.
+        if (\PHP_OS_FAMILY !== 'Linux') {
+            $sttyTty = self::parseSttySizeLine((string) shell_exec('stty -f /dev/tty size 2>/dev/null'));
+            if ($sttyTty !== null) {
+                return $sttyTty;
+            }
+        }
 
         // 5. stty size fallback — works when stdin is the terminal
         $stty = self::parseSttySizeLine((string) shell_exec('stty size 2>/dev/null'));

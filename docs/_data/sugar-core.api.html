@@ -1452,7 +1452,8 @@
 <tbody>
 <tr><td><code>static enable($stream = STDIN): void</code></td><td>Put the stream&#039;s terminal into raw mode: disable canonical input and echo, switch output flow control off (<code>-ixon</code>), and deliver each byte immediately (<code>min 1 time 0</code>).</td></tr>
 <tr><td><code>static disable($stream = STDIN): void</code></td><td>Hand the device back the termios snapshot enable() took.</td></tr>
-<tr><td><code>static devicePath($stream): ?string</code></td><td>The device path $stream&#039;s descriptor names, or null when it names none that <code>stty -f</code> can target.</td></tr>
+<tr><td><code>static devicePath($stream): ?string</code></td><td>The device path $stream&#039;s descriptor names, or null when it names none that <code>stty</code> can target.</td></tr>
+<tr><td><code>static resetForTesting(): void</code></td><td>Forget every seam and snapshot — the standard inter-test reset.</td></tr>
 </tbody>
 </table>
 <h4 id="api-sugarcraft-core-util-sanitize"><code>Sanitize</code> <small>final class</small></h4>

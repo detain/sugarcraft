@@ -202,6 +202,163 @@ final class RawModeTest extends TestCase
         }
     }
 
+    public function testSttyRetriesTheBsdDeviceFlagAfterGnuRejection(): void
+    {
+        // sugar-core-084: BSD/macOS stty(1) documents the device flag
+        // lowercase (`-f file`) and carries no `-F` (man-page derivation,
+        // no BSD hardware claim). A host that rejects the GNU spelling
+        // must be retried with the BSD one instead of throwing. Stubbed
+        // runner + Darwin claim: the retry leg cannot execute on this
+        // GNU box, where `stty -f` is a guaranteed second failure.
+        $seen = [];
+        RawMode::armOsForTesting('Darwin');
+        RawMode::armSttySeamForTesting(static function (string $command) use (&$seen): array {
+            $seen[] = $command;
+            if (\str_starts_with($command, 'stty -F ')) {
+                return ['', 1]; // stty: illegal option -- F
+            }
+
+            return ['5f:7:bf:1200:3:1c:7f:15:4:0:1:0:1d:0:1:0:0:0', 0];
+        });
+        try {
+            $stty = new \ReflectionMethod(RawMode::class, 'stty');
+            $answer = $stty->invoke(null, '/dev/pts/7', '-g', true);
+            self::assertSame([
+                "stty -F '/dev/pts/7' '-g' 2>/dev/null",
+                "stty -f '/dev/pts/7' '-g' 2>/dev/null",
+            ], $seen, 'GNU flag first, BSD retry second — one command per spelling');
+            self::assertSame('5f:7:bf:1200:3:1c:7f:15:4:0:1:0:1d:0:1:0:0:0', $answer);
+        } finally {
+            RawMode::resetForTesting();
+        }
+    }
+
+    public function testSttyGivesTheBsdRetryAnEmptyAnswerUnderTheGnuFlag(): void
+    {
+        // A `-g` read that exits 0 but answers nothing is no answer: the
+        // BSD spelling must still get its turn before the empty throws.
+        $seen = [];
+        RawMode::armOsForTesting('Darwin');
+        RawMode::armSttySeamForTesting(static function (string $command) use (&$seen): array {
+            $seen[] = $command;
+
+            return \str_starts_with($command, 'stty -F ') ? ['', 0] : ['snapshot-under-bsd', 0];
+        });
+        try {
+            $stty = new \ReflectionMethod(RawMode::class, 'stty');
+            self::assertSame('snapshot-under-bsd', $stty->invoke(null, '/dev/pts/7', '-g', true));
+            self::assertCount(2, $seen);
+        } finally {
+            RawMode::resetForTesting();
+        }
+    }
+
+    public function testSttyThrowsWhenBothDeviceFlagsFail(): void
+    {
+        // The failure stays loud and named after the retry: a host with
+        // no working stty must throw, never half-apply (sugar-core-054).
+        $seen = [];
+        RawMode::armOsForTesting('Darwin');
+        RawMode::armSttySeamForTesting(static function (string $command) use (&$seen): array {
+            $seen[] = $command;
+
+            return ['', 1];
+        });
+        try {
+            $stty = new \ReflectionMethod(RawMode::class, 'stty');
+            $this->expectException(\RuntimeException::class);
+            $stty->invoke(null, '/dev/pts/7', '-g', true);
+        } finally {
+            RawMode::resetForTesting();
+            self::assertSame([
+                "stty -F '/dev/pts/7' '-g' 2>/dev/null",
+                "stty -f '/dev/pts/7' '-g' 2>/dev/null",
+            ], $seen, 'both spellings get their turn before the throw');
+        }
+    }
+
+    public function testLinuxHostsNeverIssueTheBsdDeviceFlag(): void
+    {
+        // GNU stty rejects `-f` outright (measured on this box: "invalid
+        // argument '-f'"), so a Linux host must run exactly the one GNU
+        // command it ran before sugar-core-084 — the Linux path stays
+        // byte-identical, failure legs included.
+        $seen = [];
+        RawMode::armOsForTesting('Linux');
+        RawMode::armSttySeamForTesting(static function (string $command) use (&$seen): array {
+            $seen[] = $command;
+
+            return ['', 1]; // even a failing first leg must not retry
+        });
+        try {
+            $stty = new \ReflectionMethod(RawMode::class, 'stty');
+            try {
+                $stty->invoke(null, '/dev/pts/7', '-icanon -echo -ixon min 1 time 0');
+                self::fail('a failing stty must throw');
+            } catch (\RuntimeException) {
+                // expected: the named failure, not a silent half-apply
+            }
+            self::assertSame(
+                ["stty -F '/dev/pts/7' '-icanon' '-echo' '-ixon' 'min' '1' 'time' '0' 2>/dev/null"],
+                $seen,
+                'no -f command may ever be issued on a Linux host'
+            );
+        } finally {
+            RawMode::resetForTesting();
+        }
+    }
+
+    public function testShutdownBackstopRestoresThroughTheBsdFlagToo(): void
+    {
+        // The backstop carries the same probe order: when the GNU flag
+        // is rejected the snapshot is re-sent with the BSD spelling, and
+        // on Linux it issues the single pre-sugar-core-084 command.
+        $seen = [];
+        RawMode::armOsForTesting('Darwin');
+        RawMode::armSttySeamForTesting(static function (string $command) use (&$seen): array {
+            $seen[] = $command;
+
+            return \str_starts_with($command, 'stty -F ') ? ['', 1] : ['', 0];
+        });
+        $property = new \ReflectionProperty(RawMode::class, 'savedSnapshots');
+        $property->setValue(null, ['/dev/probe-bsd' => 'iflag 4023b oflag 4']);
+        try {
+            $restore = new \ReflectionMethod(RawMode::class, 'restoreAtShutdown');
+            $restore->invoke(null, \getmypid());
+            self::assertSame([
+                "stty -F '/dev/probe-bsd' 'iflag 4023b oflag 4' 2>/dev/null",
+                "stty -f '/dev/probe-bsd' 'iflag 4023b oflag 4' 2>/dev/null",
+            ], $seen);
+            self::assertSame([], $property->getValue(), 'the backstop consumes the snapshot it restores');
+        } finally {
+            RawMode::resetForTesting();
+        }
+    }
+
+    public function testEnableDisableWalksTheBsdFlagFallbackOnALiveTerminal(): void
+    {
+        // The stubbed pins prove the command order; this leg proves the
+        // order survives a real stty process on a real tty discipline:
+        // a shim stty earlier on PATH rejects -F and rewrites -f to the
+        // GNU spelling, the OS seam claims Darwin, and raw mode must
+        // still land on the pty slave and come back exactly.
+        $result = $this->runPtyProbe('bsdshim');
+        if (!\is_array($result) || isset($result['error'])) {
+            self::markTestSkipped('live pty probe unavailable: ' . \json_encode($result));
+        }
+        if (isset($result['threw'])) {
+            self::fail('the flag fallback threw: ' . \json_encode($result));
+        }
+        self::assertSame(0, $result['before_status'], 'shim -g read failed on the probe pty');
+        self::assertSame(0, $result['mid_status']);
+        self::assertSame(0, $result['after_status']);
+        // GNU stty -g renders settings as hex bit-columns; field 3 is
+        // lflag (ICANON = 0x02) — same reading as the roundtrip leg.
+        $midLflag = \hexdec(\explode(':', (string) $result['mid'])[3] ?? 'ff');
+        self::assertSame(0, $midLflag & 0x02, 'the -f fallback never reached the device (ICANON still set)');
+        self::assertSame($result['before'], $result['after'], 'disable() must restore the exact snapshot through the fallback');
+    }
+
     /** @return array<string, mixed>|null */
     private function runPtyProbe(string $mode): ?array
     {
