@@ -14,9 +14,12 @@ declare(strict_types=1);
  *
  * Reservation note: initPrefixer()/initSuffixer() must declare the cell width
  * your widest emission can carry. Measure it with Width::string() — the same
- * oracle the Model uses — because East-Asian-Ambiguous glyphs (★ ✦ ◉) are
- * 1 cell on ordinary hosts yet 2 on ambiguous-wide CJK configs, where a
- * hand-typed constant silently desyncs from the renderer.
+ * oracle the Model budgets with — because a hand-typed constant desyncs, and
+ * neither side of the ambiguous boundary is guessable from the shape. ★ is
+ * East-Asian-Ambiguous: this oracle prices it 1 cell, a host that
+ * double-charges ambiguous glyphs paints 2. ✦ and ◉ are NOT ambiguous
+ * (EAW=Neutral, 1 cell here) — and sitting outside that class buys nothing,
+ * since ☰ is EAW=Neutral too yet still costs 2 cells under this very measure.
  */
 
 require __DIR__ . '/../vendor/autoload.php';
@@ -29,8 +32,11 @@ class StarsPrefixer implements Prefixer {
         \Stringable $value, int $currentIndex, int $cursorIndex,
         int $lineOffset, int $width, int $height, int $totalItems
     ): int {
-        return Width::string('★  '); // measured, never hand-computed: the glyph
-                                     // is 3 cells here, 4 on ambiguous-wide hosts
+        return Width::string('★  '); // measured, never hand-computed: 3 cells
+                                     // under this oracle. ★ is EAW=A, so a host
+                                     // that double-charges ambiguous glyphs
+                                     // paints 4 where 3 was reserved, and the
+                                     // row clamp eats the difference.
     }
     public function prefix(int $currentLine, int $totalLines): string {
         return $currentLine === 0 ? '★  ' : '✦  ';

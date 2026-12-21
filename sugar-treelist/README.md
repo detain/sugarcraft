@@ -23,7 +23,7 @@ sugar-treelist — a PHP port of the `charmbracelet/bubbles/list` rendering surf
 - **Cursor navigation** — current item highlighted with configurable style
 - **Viewport awareness** — fixed-height rendering via `withViewport()`; `withCursorOffset()` controls the context gap kept above the cursor (render-clamped so it can never exceed the viewport)
 - **`Stringable` items** — any PHP object with `__toString()` or `Stringable` works as a list item
-- **Plain-string intake** — every item door (`withItem()`, `withItems()`, `withItemsFromArray()`, `find()`) accepts `string|\Stringable` and normalizes internally; `null`/bool/int/float elements are refused with an `InvalidArgumentException` naming the position (never silently cast to `''`/`'1'`/`'2.5'`). `StringItem` remains for typed slots and explicit adapters.
+- **Plain-string intake** — every item door (`withItem()`, `withItems()`, `withItemsFromArray()`, `find()`) accepts `string|\Stringable` and normalizes internally; `null`/bool/int/float are refused with an `InvalidArgumentException` naming the offender's `get_debug_type()` (never silently cast to `''`/`'1'`/`'2.5'`). The other half of that name splits by **polarity**: a *batch* door reports the rejected element's *position* (`withItems()` → `argument #2`, `withItemsFromArray()` → `element 1`), while a *scalar* door has no position to report and says `the value` instead (`withItem()`, `find()`). `StringItem` remains for typed slots and explicit adapters.
 - **`LessFunc` / `EqualsFunc`** — plug-in sorting and equality comparison
 - **Fuzzy matching** — `FuzzyMatch` scores candidates by delegating to sugar-fuzzy's `SmithWatermanMatcher` (SSOT — see [Deprecation & delegation](#deprecation--delegation))
 - **Filter state machine** — `withFilterFn()` / `withoutFilter()` with `FilterState` enum tracking (unfiltered / filtering; `filterState()` returns `null` on a never-filtered model — `withoutFilter()` on an already-unfiltered one is a zero-clone no-op that establishes no state, sugar-treelist-036); a filter is a live view, mutations project through it. `withFuzzyFilter()` / `withoutFuzzyFilter()` are the fuzzy search door over the same machinery
@@ -61,6 +61,36 @@ The gaps are correct-by-thesis: `bubbles/list` is a full `tea.Model` with
 input handling baked in, while sugar-treelist is the rendering half — key
 binding stays outside by design (see
 [Cursor & navigation API](#cursor--navigation-api)).
+
+## Where it fits / what to use instead
+
+sugar-treelist is a **stand-alone renderer**: it owns no event loop, binds no
+keys, and carries **zero in-repo dependents** — measured across this monorepo,
+nothing outside `sugar-treelist/` requires it or imports its namespace (the
+root manifest's entry is monorepo wiring, not a consumer). Its one sibling edge
+points the other way: the fuzzy leg delegates to sugar-fuzzy, reciprocally
+documented under [Deprecation & delegation](#deprecation--delegation). A host
+that wants a decorated list therefore brings the loop, the key bindings and the
+chrome around it, and takes only the row layout from here.
+
+When the shape you need is not "a flat list wearing a tree gutter", one of
+these siblings is the right tool:
+
+- **A real expand/collapse hierarchy** → `SugarCraft\Dashboard\Components\Tree\Tree`
+  (sugar-dashboard): nodes that carry children, depth indentation, branch and
+  end markers, collapsible state. sugar-treelist's gutter is decoration over a
+  **flat** item list — tree structure is yours to encode as leading whitespace
+  in the item text, and the renderer never collapses or expands a branch.
+- **A fuzzy finder / quick-pick overlay** → sugar-quickpick: it owns the filter
+  input line, the ranked candidates and the overlay placement over a live
+  background view. Filtering here is a *live view* through
+  `withFilterFn()` / `withFuzzyFilter()`; the text box whose keystrokes feed it
+  stays the host's (see [What this lib does NOT port](#what-this-lib-does-not-port)).
+- **A multi-column data grid** → sugar-table: per-column widths, sorting,
+  pagination, frozen columns and multi-row selection. Mind the honest boundary
+  — sugar-table has **no tree mode**; its hierarchy affordance is expanding a
+  row into a full-width detail line (`withExpandedRows()`), not nesting
+  children. Reach for it when the data is tabular, not when it is hierarchical.
 
 ## Install
 
@@ -259,10 +289,16 @@ the widest of the two strings) — the Model subtracts the declared reservation
 from the content budget verbatim and never re-measures the emitted prefix, so
 a `return 0` for a two-cell gutter reproduces ragged, over-wide rows. Prefer
 measuring with `Width::string()` over typing the number by hand:
-East-Asian-Ambiguous glyphs (`•` `★` `✦` `◉`) are 1 cell on ordinary hosts but
-2 on ambiguous-wide CJK configs, and a hand-computed reservation silently
-desyncs from the renderer there (the shipped `DefaultPrefixer` chose
-Wide-stable box glyphs for exactly this reason). An emitted prefix wider than
+East-Asian-Ambiguous glyphs (`•` `★`, and the stock gutter set `╭ ├ ╰ │`) are
+1 cell under this measure but 2 on a host that applies the Ambiguous-in-CJK
+doubling a GNU `wcwidth` table does, and a hand-computed reservation silently
+desyncs from the renderer there. So the shipped `DefaultPrefixer` is safe at
+its defaults because one oracle prices its gutters the same way twice — not
+because box-drawing glyphs are wide-proof: they are themselves EAW=A, and on a
+host that disagrees with the oracle they paint 2 cells where 1 was reserved.
+Nor does sitting outside the ambiguous class make a typed number safe: `☰`
+(U+2630, EAW=Neutral) still costs 2 cells here, on a wide leg of the policy.
+Measure anything you are not certain of. An emitted prefix wider than
 its reservation no longer overruns the viewport — every assembled row is
 clamped to it — but the clamp is a safety net, not a budget: the overflow is
 lost to the eye.
@@ -329,6 +365,27 @@ row overflow the viewport; the row clamp then turned it into a silently
 EMPTY row — data loss. The shipped rule is strict substitution: eaten
 content always leaves a 1-cell `?` marker, so the geometry holds and the
 row is never blank without cause.
+
+### Per-item render budget
+
+One item value cannot make a frame scan unbounded text. The renderer reads at
+most a `min(Model::MAX_ITEM_RENDER_BYTES, rowCap × (contentWidth + 1) + 1)`-byte
+window of the repaired value, where `rowCap` is `withWrap(n)`'s `n` when the
+per-item cap is on and the viewport height otherwise: every displayed cell
+costs at least one raw byte (UTF-8 repair,
+sanitize and the CR→LF fold never grow a value), so that window is provably
+large enough for anything the frame could show, and `MAX_ITEM_RENDER_BYTES`
+(`262_144`) is the fixed ceiling that stops a huge viewport from widening the
+scan past a constant. Bytes outside the window are dropped, and the drop is
+loud rather than a silent prefix: `list.render_truncated` (`… (item truncated)`
+in English) takes the last row the item may occupy. Two shapes are worth
+knowing before you assert on them. First, the **row budget**, not the byte
+ceiling, is what usually trips it: in a gutterless 20-wide, 2-row viewport the
+window is 43 bytes, so a 40-byte value renders whole and a 44-byte one is
+truncated — both far under `262_144`. Second, the
+marker **replaces** that row rather than being appended to it, so at
+`rowCap === 1` the marker is the item's only row and no content of the value
+survives at all.
 
 ### Resize wiring
 
@@ -746,8 +803,11 @@ since `lines()` and `cursorItem()` refuse in raw English — while
 `list.no_content_width` (the prefix/suffix reservations consumed every usable
 viewport column, sugar-treelist-008/039) is the one string both raised and painted;
 `list.render_failed` is the neutral sentence a degraded frame carries for a
-foreign failure, and `list.render_truncated` marks a byte-capped item's last
-row. Regional codes ride the file-name match — `zh-tw.php` for Traditional
+foreign failure, and `list.render_truncated` takes the last row of an item whose
+value did not fit its render window — see [Per-item render
+budget](#per-item-render-budget); in practice the row budget trips that far more
+often than the `MAX_ITEM_RENDER_BYTES` ceiling does. Regional codes ride the
+file-name match — `zh-tw.php` for Traditional
 Chinese, alongside `zh-cn.php`; an unlisted variant falls through the base→`en`
 chain. Locale selection is the host application's concern; the
 renderer only formats through `SugarCraft\TreeList\Lang`.
