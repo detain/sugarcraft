@@ -504,8 +504,13 @@ final class LogViewer implements Model
 
         // Quote what would not read back as one value, the way logfmt does.
         // An array or object is judged by its JSON text: a space inside one
-        // of its strings would split the row there just the same.
-        if ((\is_string($value) && ($value === '' || \preg_match('/[\s"=]/', $value) === 1))
+        // of its strings would split the row there just the same. U+2028 and
+        // U+2029 are line boundaries to a splitlines()/JS reader even though
+        // they are not ASCII \s, so a string value holding one is quoted too.
+        // The alternation is byte-wise on purpose: /u would make the preg fail
+        // on invalid UTF-8 and let the value slip out UNQUOTED — the exact
+        // hazard we quote for (see the LogfmtFormatter escape() comment).
+        if ((\is_string($value) && ($value === '' || \preg_match('/[\s"=]|\xe2\x80\xa8|\xe2\x80\xa9/', $value) === 1))
             || (!\is_scalar($value) && $value !== null && \preg_match('/\s/', $written) === 1)) {
             return \json_encode(\is_string($value) ? $value : $written, \JSON_UNESCAPED_SLASHES | \JSON_UNESCAPED_UNICODE | \JSON_INVALID_UTF8_SUBSTITUTE) ?: '""';
         }

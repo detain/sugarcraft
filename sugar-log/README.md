@@ -515,6 +515,12 @@ Untrusted data can never forge or reshape a record:
 - **logfmt escaping** — backslash and double-quote inside values are escaped
   (`\\`, `\"`), newline/CR/tab become `\n`/`\r`/`\t`, and a value is quoted
   whenever it contains whitespace, `=`, `"`, `\`, U+2028, or U+2029.
+- **JSON escaping** — `json_encode` escapes U+2028 and U+2029 to `\u2028` and
+  `\u2029` even under `JSON_UNESCAPED_UNICODE`, and `JsonFormatter` re-pins
+  both byte-wise after a successful encode, so a record carrying a Unicode line
+  separator stays one physical line for a `splitlines()`/JS reader. The
+  `LogViewer` follows the same rule in its rows: a field value holding a lone
+  U+2028 or U+2029 is emitted in quoted form rather than raw.
 - **Reserved keys** — context keys colliding with the record envelope
   (`level`, `msg`, `time`, `caller`, `prefix`, `_encode_error`) are renamed
   with a repeated

@@ -23,8 +23,12 @@ use SugarCraft\Log\Level;
  * through Sanitize::untrusted() first, so C1 control bytes (which
  * json_encode passes through verbatim) can never be smuggled into the file
  * and replayed at the terminal of whoever cats it. Raw newlines inside a
- * string are NOT flattened: json_encode escapes them to `\n`, so the record
- * stays one physical line while the data survives decoding. Invalid UTF-8
+ * string are NOT flattened: json_encode escapes them to `\n`, and the Unicode
+ * line boundaries U+2028/U+2029 — which a splitlines()/JS reader treats as a
+ * line end even though they are not an ASCII `\n` — are escaped to
+ * `\u2028`/`\u2029` and re-pinned byte-wise by format() after the encode, so
+ * the record stays one physical line while the data survives decoding.
+ * Invalid UTF-8
  * is substituted (U+FFFD) rather than allowed to fail the whole encode, and
  * an encode that fails despite all of this loses at most the offending
  * field — the envelope (level, time, caller, prefix) and every other
@@ -93,7 +97,7 @@ final class JsonFormatter implements Formatter
 
         $result = \json_encode($record, self::FLAGS);
         if (\is_string($result)) {
-            return $result . "\n";
+            return $this->sealSeparators($result) . "\n";
         }
 
         // Defensive path: coercion + sanitization make the record encodable
@@ -117,7 +121,7 @@ final class JsonFormatter implements Formatter
             $result = '{"level":"UNKNOWN","msg":"[unencodable record]","_encode_error":"json_encode failed twice"}';
         }
 
-        return $result . "\n";
+        return $this->sealSeparators($result) . "\n";
     }
 
     private function coerceValue(mixed $v): mixed
@@ -131,6 +135,19 @@ final class JsonFormatter implements Formatter
     private function safe(string $s): string
     {
         return Sanitize::untrusted($s);
+    }
+
+    /**
+     * Belt-and-suspenders line-boundary pin. json_encode already escapes
+     * U+2028/U+2029 to \u2028/\u2029 even under JSON_UNESCAPED_UNICODE, but a
+     * raw one reaching the wire would split the record for a splitlines()/JS
+     * reader, so re-pin both byte-wise after every successful encode. Byte-wise
+     * on purpose: a /u match would fail the sweep on invalid UTF-8 (the
+     * LogfmtFormatter escape() hazard) and let the separator through.
+     */
+    private function sealSeparators(string $json): string
+    {
+        return \str_replace(["\xe2\x80\xa8", "\xe2\x80\xa9"], ['\u2028', '\u2029'], $json);
     }
 
     /**

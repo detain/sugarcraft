@@ -296,4 +296,49 @@ final class RecordIntegrityTest extends TestCase
             $parsed,
         );
     }
+
+    public function testLineBoundaryCodepointsNeverSplitAJsonRecord(): void
+    {
+        // [m13] JSON mirror of testLineBoundaryCodepointsForceQuoting: a
+        // message carrying U+2028 must stay ONE physical line and re-parse as
+        // one record. Asserted on raw bytes — json_encode escapes the
+        // separators and format() re-pins them after the encode, so the raw
+        // 3-byte sequence never reaches the wire to be split on downstream.
+        $sep = "\u{2028}";
+        $line = (new JsonFormatter(false))
+            ->format(Level::Info, "a{$sep}b", [], new \DateTimeImmutable('2026-01-01 00:00:00'), null, null);
+
+        $this->assertStringNotContainsString("\xe2\x80\xa8", $line, 'raw U+2028 must not reach the wire');
+        $this->assertStringContainsString('\\u2028', $line, 'the escape form is what lands');
+        $this->assertSame(1, substr_count($line, "\n"), 'the record is one physical line');
+        $decoded = \json_decode(\rtrim($line, "\n"), true);
+        $this->assertIsArray($decoded, 'the single line re-parses as one record');
+        $this->assertSame("a{$sep}b", $decoded['msg'], 'the codepoint survives decoding');
+
+        // U+2029 inside a context value: the same single-line guarantee.
+        $ps = "\u{2029}";
+        $ctx = (new JsonFormatter(false))
+            ->format(Level::Info, 'm', ['k' => "w{$ps}z"], new \DateTimeImmutable('2026-01-01 00:00:00'), null, null);
+        $this->assertStringNotContainsString("\xe2\x80\xa9", $ctx);
+        $this->assertSame(1, substr_count($ctx, "\n"));
+        $this->assertSame("w{$ps}z", \json_decode(\rtrim($ctx, "\n"), true)['k']);
+    }
+
+    public function testViewerQuotesALoneLineBoundaryValue(): void
+    {
+        // The viewer renders logfmt-style rows; a field value holding a lone
+        // U+2028 (not ASCII \s) must be quoted so a line-based reader still
+        // sees one row, mirroring the formatter guarantee. fieldValue is
+        // private static — reached by reflection because the seat pins the
+        // quoting decision itself, not a whole styled frame.
+        $fieldValue = new \ReflectionMethod(\SugarCraft\Log\LogViewer::class, 'fieldValue');
+        $fieldValue->setAccessible(true);
+
+        $sep = "\u{2028}";
+        $rendered = $fieldValue->invoke(null, "a{$sep}b");
+
+        $this->assertStringStartsWith('"', $rendered, 'a lone-U+2028 value must render quoted');
+        $this->assertStringNotContainsString("\xe2\x80\xa8", $rendered, 'the separator is escaped, not raw');
+        $this->assertStringContainsString('\\u2028', $rendered);
+    }
 }
