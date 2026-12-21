@@ -37,7 +37,7 @@
 <tr><td><code>__construct(private readonly PrometheusFileBackend $backend)</code></td><td></td></tr>
 <tr><td><code>static new(PrometheusFileBackend $backend): self</code></td><td></td></tr>
 <tr><td><code>content(): string</code></td><td>The current exposition bytes, rendered fresh from backend state. A scrape is live: two calls across a mutation differ, and idle calls ride the backend&#039;s incremental render cache without re-encoding.</td></tr>
-<tr><td><code>headers(): array</code></td><td>Response headers for a GET of the current content.</td></tr>
+<tr><td><code>headers(?string $body = null): array</code></td><td>Response headers for a GET of $body — or of a fresh render when no body is handed in.</td></tr>
 <tr><td><code>response(string $method = &#039;GET&#039;): string</code></td><td>The complete HTTP/1.1 response bytes for $method. Anything other than GET/HEAD is refused with a 405 carrying the Allow list; the backend is never even rendered for a refused method.</td></tr>
 <tr><td><code>serve(mixed $client, string $method = &#039;GET&#039;, float $timeoutSeconds = 0.0): int</code></td><td>Write one response to a caller-owned connected stream and return the byte count sent. Total-or-refused: a stream that accepts zero new bytes twice in a row raises naming the failure instead of half- publishing a scrape (a truncated exposition poisons the whole file for a strict parser).</td></tr>
 </tbody>

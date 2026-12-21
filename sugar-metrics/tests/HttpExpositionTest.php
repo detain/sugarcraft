@@ -7,6 +7,7 @@ namespace SugarCraft\Metrics\Tests;
 use PHPUnit\Framework\TestCase;
 use SugarCraft\Metrics\Backend\PrometheusFileBackend;
 use SugarCraft\Metrics\HttpExposition;
+use SugarCraft\Metrics\Tests\Support\ShortWriteStream;
 
 /**
  * P3-6 HttpExposition: the response wire shape over the backend's pure
@@ -35,6 +36,24 @@ final class HttpExpositionTest extends TestCase
     {
         // path never flushed in most pins — exposition() is pure.
         return new PrometheusFileBackend($this->dir . '/never.prom');
+    }
+
+    /**
+     * The backend's per-render emission ledger (private state): render()
+     * empties it at the top of every pass and headerFor() refills it per
+     * family, so a cleared ledger is a render counter — read the way
+     * PrometheusIncrementalRenderTest already reads renderCache.
+     *
+     * @return array<string,bool>
+     */
+    private function renderLedger(PrometheusFileBackend $b): array
+    {
+        return (new \ReflectionProperty(PrometheusFileBackend::class, 'typeEmittedForFlush'))->getValue($b);
+    }
+
+    private function clearRenderLedger(PrometheusFileBackend $b): void
+    {
+        (new \ReflectionProperty(PrometheusFileBackend::class, 'typeEmittedForFlush'))->setValue($b, []);
     }
 
     public function testContentTypeIsTheTextFormatDeclaration(): void
@@ -119,6 +138,69 @@ final class HttpExpositionTest extends TestCase
         $this->assertSame((string) strlen($http->content()), $headers['Content-Length']);
     }
 
+    public function testHeadersPairedWithThePassedRenderDerivesLengthFromThoseBytesWithoutReRendering(): void
+    {
+        // sugar-metrics-033(c): the pairing path renders the exposition
+        // exactly once per scrape; the no-arg leg keeps paying the historic
+        // second render.
+        $b = $this->backend();
+        $b->counter('pair', 1.0, ['route' => '/scrape']);
+        $http = HttpExposition::new($b);
+
+        $body = $http->content();
+        $this->assertArrayHasKey('pair', $this->renderLedger($b), 'a render pass leaves its ledger footprint');
+        $this->clearRenderLedger($b);
+
+        $headers = $http->headers($body);
+        $this->assertSame([], $this->renderLedger($b), 'headers($body) must not re-render the backend');
+        $this->assertSame((string) strlen($body), $headers['Content-Length'], 'the length describes the passed render');
+
+        $http->headers();
+        $this->assertArrayHasKey('pair', $this->renderLedger($b), 'the no-arg leg still renders — the pairing is what removes the second pass');
+    }
+
+    public function testHeadersPairedWithThePassedRenderSurviveALiveEmitBetweenCalls(): void
+    {
+        // sugar-metrics-033: an emit landing between content() and the
+        // framing must not misframe the pair — the paired length describes
+        // the bytes handed in, and the no-arg shape is the drift this
+        // additive arg exists to close.
+        $b = $this->backend();
+        $b->counter('early', 1.0);
+        $http = HttpExposition::new($b);
+
+        $body = $http->content();
+        $b->counter('late', 1.0); // the backend moved on
+        $paired = $http->headers($body);
+        $this->assertSame(
+            (string) strlen($body),
+            $paired['Content-Length'],
+            'the pairing describes the bytes handed in, not a fresher render'
+        );
+
+        $drifted = $http->headers();
+        $this->assertNotSame(
+            $paired['Content-Length'],
+            $drifted['Content-Length'],
+            'the no-arg shape answers a fresh length for a held body — the stale framing the passed render prevents'
+        );
+        $this->assertSame((string) strlen($http->content()), $drifted['Content-Length'], 'the no-arg leg describes its own fresh render');
+    }
+
+    public function testHeadersWithNoArgumentStayByteCompatibleWithThePairedShape(): void
+    {
+        $b = $this->backend();
+        $b->counter('compat', 7.0);
+        $http = HttpExposition::new($b);
+
+        $this->assertSame($http->headers($http->content()), $http->headers(), 'idle backend: the no-arg render and the passed render agree');
+        $this->assertSame(
+            ['Content-Type', 'Content-Length', 'Connection'],
+            array_keys($http->headers()),
+            'the key roster and order are unchanged by the additive arg'
+        );
+    }
+
     public function testServeWritesTheWholeResponseAndReturnsItsLength(): void
     {
         $b = $this->backend();
@@ -153,6 +235,75 @@ final class HttpExpositionTest extends TestCase
             $http->serve($client);
         } finally {
             fclose($client);
+        }
+    }
+
+    public function testServeRefusesATwiceBlockedStreamAfterAPartialWithoutDuplicatingBytes(): void
+    {
+        // sugar-metrics-015(a): the two-strike guard's real trigger — a
+        // partial write that advances the offset, then a pipe that answers
+        // zero twice in a row. The capture must be exactly the faulted
+        // prefix: one byte riding the wire twice poisons the scrape.
+        ShortWriteStream::register();
+        $b = $this->backend();
+        $fault = 120;
+        foreach (['a', 'b', 'c'] as $i) {
+            $b->counter('torn_' . $i, 1.0, ['route' => '/a/very/long/path/making/the/response/comfortably/exceed/the/fault-' . $i]);
+        }
+        $http = HttpExposition::new($b);
+        $payload = $http->response('GET');
+        $this->assertGreaterThan(2 * $fault, strlen($payload), 'the response must comfortably exceed the armed fault');
+
+        // Three armed zeros, not two: PHP's stream layer retries a short
+        // fwrite once inside the call, so the retry that exhausts the
+        // fault swallows the first zero before serve() ever sees it. Two
+        // zeros remain — the consecutive pair the two-strike guard names.
+        ShortWriteStream::arm($fault, 3);
+        $stream = fopen('metrics-shortwrite://x', 'w');
+        try {
+            $thrown = null;
+            try {
+                $http->serve($stream);
+            } catch (\RuntimeException $e) {
+                $thrown = $e;
+            }
+            $this->assertNotNull($thrown, 'two consecutive zero-progress writes must refuse the scrape');
+            $this->assertStringContainsString('write failed', $thrown->getMessage());
+            $this->assertSame(
+                substr($payload, 0, $fault),
+                ShortWriteStream::$buf,
+                'the capture is the faulted prefix exactly — no duplicated bytes past the block'
+            );
+        } finally {
+            fclose($stream);
+        }
+    }
+
+    public function testServeResumesAfterAPartialAndWritesTheResponseByteExact(): void
+    {
+        // sugar-metrics-015(b): partial → capacity returns → the loop
+        // continues from the ADVANCED offset. The resume-write budget of 1
+        // is the mutation bound: a loop that drops `$offset += $written`
+        // re-sends from byte 0, burns the budget, and meets the two-strike
+        // refusal — a bounded red, not an endless append.
+        ShortWriteStream::register();
+        $b = $this->backend();
+        $fault = 120;
+        foreach (['x', 'y'] as $i) {
+            $b->counter('resumed_' . $i, 1.0, ['route' => '/a/very/long/path/making/the/response/comfortably/exceed/the/fault-' . $i]);
+        }
+        $http = HttpExposition::new($b);
+        $expected = $http->response('GET');
+        $this->assertGreaterThan(2 * $fault, strlen($expected));
+
+        ShortWriteStream::arm($fault, 1, 1);
+        $stream = fopen('metrics-shortwrite://x', 'w');
+        try {
+            $sent = $http->serve($stream);
+            $this->assertSame(strlen($expected), $sent, 'the resumed write returns the whole response length');
+            $this->assertSame($expected, ShortWriteStream::$buf, 'prefix + remainder, byte-exact, nothing duplicated');
+        } finally {
+            fclose($stream);
         }
     }
 

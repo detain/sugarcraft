@@ -63,15 +63,24 @@ final class HttpExposition
     }
 
     /**
-     * Response headers for a GET of the current content.
+     * Response headers for a GET of $body — or of a fresh render when no
+     * body is handed in.
+     *
+     * Pairing law (dated 2026-12-21, sugar-metrics-033): a caller that
+     * already holds the exposition bytes passes them and the
+     * Content-Length is derived from THOSE bytes, so the scrape renders
+     * exactly once. The no-arg shape renders again — correct standalone,
+     * but an emit landing between the caller's content() and that second
+     * render frames a length for bytes nobody handed anyone. response()
+     * owns the single-render path internally and never drifts.
      *
      * @return array<string,string>
      */
-    public function headers(): array
+    public function headers(?string $body = null): array
     {
         return [
             'Content-Type'   => self::CONTENT_TYPE,
-            'Content-Length' => (string) strlen($this->content()),
+            'Content-Length' => (string) strlen($body ?? $this->content()),
             'Connection'     => 'close',
         ];
     }
