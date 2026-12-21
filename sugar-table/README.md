@@ -461,7 +461,7 @@ traffic cannot diverge from the imperative API.
 | — (host-mapped)                   | `SortColumnMsg` / `ClearSortMsg` | `toggleSort()` / `clearSort()` |
 | — (host hit-tested)               | `ClickRowMsg(i)`  | `withSelectedIndex(i)` |
 
-Space is the one roster key that changes state without announcing it: the
+Space is the one roster key that changes row state without announcing it: the
 toggle is consumed and the checked set moves, but the cursor index never does,
 and `RowSelectedMsg` reports movement — so `cmd()` is null. A host that voices
 state instead of repainting the grid queries `checked()` / `checkedRows()` after
