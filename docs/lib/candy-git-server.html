@@ -880,6 +880,7 @@ $puller-&gt;runOnce();                  // from cron: pull every due mirror now
     <h3 id="keys-that-take-effect" style="margin-top: 24px;">Keys that take effect</h3>
     <table class="api-table">
     <tr><th>Key</th><th>Default</th><th>Effect</th></tr>
+    <tr><td><code>log_format</code></td><td><code>text</code></td><td>The HTTP access-log line shape: <code>text</code> (default, daemon-style) or <code>json</code> (one JSON object per line). Off-roster values refuse at load; an explicitly empty value falls back to <code>text</code>.</td></tr>
     <tr><td><code>git.allow_anonymous_read</code></td><td><code>false</code></td><td>Turns on anonymous reads of public repos, over HTTP and through the daemon.</td></tr>
     <tr><td><code>git.max_timeout</code></td><td><code>0</code></td><td>Deadline for a stateless git child on the smart-HTTP path.</td></tr>
     <tr><td><code>git.listen_addr</code></td><td><code>:9418</code></td><td>The daemon's bind address.</td></tr>
@@ -905,9 +906,9 @@ $puller-&gt;runOnce();                  // from cron: pull every due mirror now
     <h3 id="keys-that-are-read-by-nothing" style="margin-top: 24px;">Keys that are read by nothing</h3>
     <table class="api-table">
     <tr><th>Key</th><th>What happens</th></tr>
-    <tr><td><code>http.listen_addr</code></td><td>Parsed, but <code>serve --http</code> binds from its <code>--http-host</code> and <code>--http-port</code> flags only.</td></tr>
+    <tr><td><code>http.listen_addr</code></td><td>Not parsed. GS-004 deleted the knob; <code>serve --http</code> binds from its <code>--http-host</code> and <code>--http-port</code> flags only, so a leftover entry is silently ignored, exactly like <code>db:</code>.</td></tr>
     <tr><td><code>http.tls_key_path</code>, <code>http.tls_cert_path</code></td><td>Validated only. Setting either refuses the config at load, with <code>config.tls_not_supported</code>.</td></tr>
-    <tr><td><code>ssh.*</code>, <code>lfs.ssh_enabled</code>, <code>log_format</code></td><td>Parsed and held, and used by no shipped code path.</td></tr>
+    <tr><td><code>ssh.*</code>, <code>lfs.ssh_enabled</code></td><td>Not parsed. GS-004 deleted these knobs. The SSH transport is the <code>serve --ssh</code> dispatcher, which binds nothing and rides the host sshd, so a leftover entry is silently ignored, exactly like <code>db:</code>.</td></tr>
     <tr><td><code>name</code></td><td>Reaches only the example script.</td></tr>
     <tr><td><code>db</code></td><td>Not parsed. <code>Config</code> has no database concept, so a <code>db:</code> block is silently ignored.</td></tr>
     </table>
@@ -1036,7 +1037,7 @@ php examples/repo.php &lt; /dev/null</code></pre>
     <table class="api-table">
     <tr><th>Upstream</th><th>Where it shows up here</th></tr>
     <tr><td><a href="https://github.com/charmbracelet/soft-serve">charmbracelet/soft-serve</a> (Go)</td><td>The design antecedent. The repo, user and access model, the smart-HTTP serving and the LFS routes are ported in part. Soft-serve's TUI is not ported.</td></tr>
-    <tr><td>soft-serve's default ports, <code>8022</code> and <code>8080</code></td><td>Not used. The defaults here are <code>23231</code> for the reserved SSH slot, <code>23232</code> for HTTP, <code>23233</code> for stats and <code>9418</code> for git.</td></tr>
+    <tr><td>soft-serve's default ports, <code>8022</code> and <code>8080</code></td><td>Not used. The defaults here are <code>23232</code> for HTTP, <code>23233</code> for stats and <code>9418</code> for git. GS-004 deleted the dead <code>ssh.*</code> scaffold that held the <code>23231</code> slot, so nothing binds or defaults to it any more.</td></tr>
     </table>
     <p>SugarCraft is a native PHP project. The classes in <code>src/</code> carry docblocks that cite the soft-serve source where a behavior was taken from it.</p>
 
