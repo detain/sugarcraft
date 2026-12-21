@@ -6,6 +6,7 @@ namespace SugarCraft\Charts\Plot\Chart;
 
 use SugarCraft\Core\Util\Ansi;
 use SugarCraft\Core\Util\Color;
+use SugarCraft\Core\Util\Width;
 use SugarCraft\Charts\Plot\Foundation\ColorMode;
 
 /**
@@ -253,7 +254,13 @@ final class CandlestickChart implements \SugarCraft\Charts\Plot\Foundation\Sized
                     $rowIndex = $chartHeight - 1 - $y;
                     if ($rowIndex >= 0 && $rowIndex < $chartHeight && $x >= 0) {
                         $wick = $color !== null ? $color->toFg(ColorMode::profile()) . '│' . Ansi::reset() : '│';
-                        $chartRows[$rowIndex] = substr_replace($chartRows[$rowIndex], $wick, $x, 1);
+                        // Cell-aware splice: substr_replace counted BYTES while
+                        // the row already carried SGR runs from earlier candles,
+                        // so the second splice landed inside `ESC[38;2;...m` and
+                        // split it (sugar-charts-004). take/drop cut on CELLS
+                        // and never break a sequence.
+                        $row = $chartRows[$rowIndex];
+                        $chartRows[$rowIndex] = Width::truncateAnsi($row, $x) . $wick . Width::dropAnsi($row, $x + 1);
                     }
                 }
 
@@ -266,7 +273,8 @@ final class CandlestickChart implements \SugarCraft\Charts\Plot\Foundation\Sized
                 for ($y = $bodyBottom; $y <= $bodyTop; $y++) {
                     $rowIndex = $chartHeight - 1 - $y;
                     if ($rowIndex >= 0 && $rowIndex < $chartHeight && $x >= 0) {
-                        $chartRows[$rowIndex] = substr_replace($chartRows[$rowIndex], $candleStr, $x, $candleWidth);
+                        $row = $chartRows[$rowIndex];
+                        $chartRows[$rowIndex] = Width::truncateAnsi($row, $x) . $candleStr . Width::dropAnsi($row, $x + $candleWidth);
                     }
                 }
             }

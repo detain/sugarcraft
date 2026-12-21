@@ -4,7 +4,6 @@ declare(strict_types=1);
 
 namespace SugarCraft\Charts\Plot\Output;
 
-use SugarCraft\Core\Util\Ansi;
 use SugarCraft\Core\Util\Width;
 
 /**
@@ -143,29 +142,15 @@ final class Truncate
             return mb_substr($ellipsis, 0, Width::string($ellipsis) <= $width ? 1 : 0);
         }
 
-        // Walk backwards from end of string to find how many chars fit.
-        $len = mb_strlen($text, 'UTF-8');
-        $lo = 0;
-        $hi = $len;
+        // Cell-aware cut from the left (sugar-charts-004): the old codepoint
+        // binary search could split an escape sequence, and Ansi::strip on the
+        // kept tail destroyed every style the suffix carried. dropAnsi walks
+        // cells and re-applies the SGR state of the dropped region, so the
+        // tail arrives well-formed and still styled; the ellipsis rides
+        // unstyled ahead of it.
+        $kept = Width::dropAnsi($text, $textWidth - $availableWidth);
 
-        while ($lo < $hi) {
-            $mid = (int) (($lo + $hi + 1) / 2);
-            $candidate = mb_substr($text, -$mid, $mid, 'UTF-8');
-
-            if (Width::string($candidate) <= $availableWidth) {
-                $lo = $mid;
-            } else {
-                $hi = $mid - 1;
-            }
-        }
-
-        if ($lo === 0) {
-            return Ansi::strip($ellipsis);
-        }
-
-        $kept = mb_substr($text, -$lo, $lo, 'UTF-8');
-
-        return $ellipsis . Ansi::strip($kept);
+        return $ellipsis . $kept;
     }
 
     /**

@@ -7,6 +7,10 @@ namespace SugarCraft\Charts\Tests\Plot\Chart;
 use PHPUnit\Framework\TestCase;
 use SugarCraft\Charts\Plot\Chart\CandlestickChart;
 use SugarCraft\Charts\Plot\Chart\Candlestick;
+use SugarCraft\Charts\Plot\Foundation\ColorMode;
+use SugarCraft\Charts\Tests\Support\WellFormedSgr;
+use SugarCraft\Core\Util\ColorProfile;
+use SugarCraft\Testing\Snapshot\Assertions;
 
 final class CandlestickChartTest extends TestCase
 {
@@ -238,5 +242,63 @@ $candles = [
         $flat = (new CandlestickChart())->withPriceRange(50.0, 50.0);
         $this->assertSame(5, $project->invoke($flat, 50.0, 11), 'zero range centers on intval(height/2)');
         $this->assertSame(5, $project->invoke($flat, 999.0, 11));
+    }
+
+    /**
+     * sugar-charts-004 regression: the four-candle repro fixture of
+     * examples/dashboard-complex.php deterministically emitted split
+     * `ESC[38` runs — the byte-counted substr_replace splices cut inside
+     * the truecolor sequences earlier candles had already painted. The
+     * clip sites now splice on cells (Width::truncateAnsi + dropAnsi), so
+     * the row bytes parse as whole sequences and the dangling-prefix
+     * pattern is gone. ColorMode is pinned to TrueColor so the styled
+     * path is exercised on every host (NO_COLOR would make the walk
+     * pass vacuously).
+     */
+    public function testReproFixtureNeverSplitsSgrSequences(): void
+    {
+        ColorMode::use(ColorProfile::TrueColor);
+        try {
+            $rendered = $this->renderReproFixture();
+        } finally {
+            ColorMode::resetForTesting();
+        }
+
+        $this->assertStringNotContainsString("\x1b[38\x1b", $rendered, 'no split 38-prefix');
+        $this->assertStringNotContainsString("\x1b[48\x1b", $rendered, 'no split 48-prefix');
+        $this->assertStringContainsString("\x1b[38;2;", $rendered, 'the styled path really ran');
+        WellFormedSgr::assert('CandlestickChart', $rendered);
+    }
+
+    /**
+     * Byte-level golden for the repro fixture (sugar-charts-004 acceptance):
+     * the whole painted frame is pinned, so any future drift in the
+     * candlestick clipping — width or well-formedness — lands here first.
+     */
+    public function testReproFixtureGoldenBytes(): void
+    {
+        ColorMode::use(ColorProfile::TrueColor);
+        try {
+            $rendered = $this->renderReproFixture();
+        } finally {
+            ColorMode::resetForTesting();
+        }
+
+        $this->assertNotEmpty($rendered);
+        Assertions::assertGoldenAnsi(
+            __DIR__ . '/../../fixtures/candlestick-complex.golden',
+            $rendered,
+        );
+    }
+
+    private function renderReproFixture(): string
+    {
+        return CandlestickChart::new()
+            ->addCandle('09:30', 100.0, 108.0, 97.0, 105.0)
+            ->addCandle('10:00', 105.0, 112.0, 103.0, 110.0)
+            ->addCandle('10:30', 110.0, 111.0, 101.0, 104.0)
+            ->addCandle('11:00', 104.0, 115.0, 102.0, 113.0)
+            ->setSize(50, 12)
+            ->render();
     }
 }

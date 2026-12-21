@@ -260,7 +260,9 @@ final class Graph implements \SugarCraft\Charts\Plot\Foundation\SizedItem
                 $result .= $entry;
             }
         }
-        return mb_substr($result, 0, $width) . "\n";
+        // ANSI-aware clip (sugar-charts-004): a styled series label made
+        // this mb_substr a codepoint cut over live escape bytes.
+        return Width::truncateAnsi($result, $width) . "\n";
     }
 
     /**
@@ -325,9 +327,9 @@ final class Graph implements \SugarCraft\Charts\Plot\Foundation\SizedItem
             $lineIndex = $height - 2 - $yPos;
             if ($lineIndex >= 0 && $lineIndex < count($lines)) {
                 $line = $lines[$lineIndex];
-                $before = mb_substr($line, 0, $xPos);
-                $after = mb_substr($line, $xPos + 1);
-                $lines[$lineIndex] = $before . '●' . $after;
+                // Cell-aware splice: $xPos counts cells, so a codepoint cut
+                // would drift on any styled row (sugar-charts-004).
+                $lines[$lineIndex] = Width::truncateAnsi($line, $xPos) . '●' . Width::dropAnsi($line, $xPos + 1);
             }
         }
 
@@ -335,7 +337,7 @@ final class Graph implements \SugarCraft\Charts\Plot\Foundation\SizedItem
         foreach ($lines as $index => $line) {
             $yValue = $maxVal - (($maxVal - $minVal) * $index / max(1, count($lines) - 1));
             $label = sprintf('%5.1f', $yValue);
-            $lines[$index] = $label . ' ' . mb_substr($line, 6);
+            $lines[$index] = $label . ' ' . Width::dropAnsi($line, 6);
         }
 
         return $lines;

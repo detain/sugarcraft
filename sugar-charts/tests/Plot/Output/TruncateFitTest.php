@@ -6,6 +6,7 @@ namespace SugarCraft\Charts\Tests\Plot\Output;
 
 use PHPUnit\Framework\TestCase;
 use SugarCraft\Charts\Plot\Output\Truncate;
+use SugarCraft\Charts\Tests\Support\WellFormedSgr;
 use SugarCraft\Core\Util\Width;
 
 /**
@@ -60,5 +61,30 @@ final class TruncateFitTest extends TestCase
     {
         $styled = "\x1b[1mAB\x1b[0m";
         $this->assertSame($styled . ' ', Truncate::fit($styled, 3));
+    }
+
+    public function testTruncateRightKeepsTheTailStyledAndWhole(): void
+    {
+        // sugar-charts-004: the old codepoint binary search could start the
+        // kept tail inside an escape sequence — orphaned parameter bytes
+        // painted as visible text — and Ansi::strip destroyed the style the
+        // tail carried. dropAnsi walks cells, so the suffix arrives whole
+        // and still colored.
+        $styled = "\x1b[38;2;255;100;100mABCDEFGH\x1b[0m";
+        $cut = Truncate::truncateRight($styled, 5);
+
+        WellFormedSgr::assert('truncateRight', $cut);
+        $this->assertStringStartsWith('…', $cut);
+        $this->assertStringContainsString("\x1b[38;2;255;100;100m", $cut, 'the kept tail retains its style');
+        $this->assertSame(5, Width::of($cut), 'the slot is exact in cells');
+    }
+
+    public function testTruncateRightNeverSplitsASequenceAtAnyBudget(): void
+    {
+        $text = str_repeat('x', 30) . "\x1b[38;2;1;2;3mtail\x1b[0m";
+
+        foreach ([10, 12, 15, 20, 25, 29, 31, 33, 35] as $budget) {
+            WellFormedSgr::assert("truncateRight({$budget})", Truncate::truncateRight($text, $budget));
+        }
     }
 }
