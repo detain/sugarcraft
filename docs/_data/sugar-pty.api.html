@@ -11,6 +11,18 @@
 <tr><td><code>static debugAllowed(): bool</code></td><td>The single opt-in question. Literal env name: tests/EnvRosterTest.php token-scans reads like this one and demands the README row.</td></tr>
 </tbody>
 </table>
+<h4 id="api-sugarcraft-pty-capability"><code>Capability</code> <small>enum</small></h4>
+<p>The capability alphabet the PTY backends answer with.</p>
+<p>Cases: <code>Pty</code> · <code>Termios</code> · <code>Signal</code> · <code>ConPty</code> · <code>ControllingTerminal</code> · <code>Signals</code> · <code>Fd</code></p>
+<p>PHP also provides <code>cases()</code>, <code>from()</code> and <code>tryFrom()</code>.</p>
+<table class="api-table">
+<thead><tr><th>Method</th><th>Summary</th></tr></thead>
+<tbody>
+<tr><td><code>fallback(): bool</code></td><td>The honest answer for a backend whose raw map omits this key.</td></tr>
+<tr><td><code>ask(PtySystem $system): bool</code></td><td>Ask any PtySystem whether it supports this capability.</td></tr>
+<tr><td><code>readFrom(array $capabilities): bool</code></td><td>Merge one raw capability map with this key&#039;s fallback.</td></tr>
+</tbody>
+</table>
 <h4 id="api-sugarcraft-pty-controllingterminal"><code>ControllingTerminal</code> <small>final class</small></h4>
 <p>Static utility for claiming a file descriptor as the calling process&#039;s controlling terminal.</p>
 <table class="api-table">
@@ -279,7 +291,7 @@
 <thead><tr><th>Method</th><th>Summary</th></tr></thead>
 <tbody>
 <tr><td><code>open(int $cols = 80, int $rows = 24): PtyPair</code></td><td>Open a fresh master/slave PTY pair.</td></tr>
-<tr><td><code>capabilities(): array</code></td><td>Return platform capability flags.</td></tr>
+<tr><td><code>capabilities(): array</code></td><td>Return platform capability flags — the RAW per-backend view.</td></tr>
 </tbody>
 </table>
 <h4 id="api-sugarcraft-pty-contract-pump"><code>Pump</code> <small>interface</small></h4>
@@ -478,6 +490,7 @@
 <tbody>
 <tr><td><code>open(int $cols = 80, int $rows = 24): PosixPtyPair</code></td><td>Open a new PTY pair and best-effort resize the master to the requested dimensions. The initial resize is wrapped in a catch: a kernel-refused winsize does NOT fail the open, so geometry may surface as 0x0 until the next successful MasterPty::resize() (spawn paths with controllingTerminal re-assert it).</td></tr>
 <tr><td><code>capabilities(): array</code></td><td></td></tr>
+<tr><td><code>supports(Capability $cap): bool</code></td><td>Whether this backend supports $cap.</td></tr>
 </tbody>
 </table>
 <h4 id="api-sugarcraft-pty-posix-posixpump"><code>PosixPump</code> <small>final class</small></h4>
@@ -666,6 +679,7 @@
 <tr><td><code>__construct(?ConPtyApi $api = null)</code></td><td></td></tr>
 <tr><td><code>open(int $cols = 80, int $rows = 24): ConPtyPair</code></td><td>Open a pseudo console of the requested size.</td></tr>
 <tr><td><code>capabilities(): array</code></td><td>The honest capability map: true is limited to what this pair can actually do, so feature-detection at the call site is meaningful.</td></tr>
+<tr><td><code>supports(Capability $cap): bool</code></td><td>Whether this backend supports $cap.</td></tr>
 </tbody>
 </table>
 <h4 id="api-sugarcraft-pty-windows-envblock"><code>EnvBlock</code> <small>final class</small></h4>

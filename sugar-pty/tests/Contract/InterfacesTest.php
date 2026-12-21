@@ -12,6 +12,8 @@ use SugarCraft\Pty\Contract\PtySystem;
 use SugarCraft\Pty\Contract\Pump;
 use SugarCraft\Pty\Contract\SlavePty;
 use SugarCraft\Pty\Contract\Termios;
+use SugarCraft\Pty\Capability;
+use SugarCraft\Pty\Posix\PosixPtySystem;
 use SugarCraft\Pty\Posix\PosixTermios;
 use SugarCraft\Pty\Windows\ConPtyChild;
 use SugarCraft\Pty\Windows\ConPtyMasterPty;
@@ -116,6 +118,90 @@ final class InterfacesTest extends TestCase
         $methods = self::methodNames(PtySystem::class);
         $this->assertContains('open', $methods);
         $this->assertContains('capabilities', $methods);
+        // sp-S11: supports() is on the two shipped backends, NOT on this
+        // contract. An interface method is required, and the contract has
+        // in-tree stub implementers (sugar-pty's PtyLimiter fakes,
+        // sugar-ssh-server's transport fakes, candy-code's PtyBackend test
+        // double) that a new abstract method would fatal — widening here is
+        // a break for implementers, not an addition. Pin the absence so it
+        // stays a deliberate, fleet-side decision.
+        $this->assertNotContains('supports', $methods);
+    }
+
+    /**
+     * sp-S11 set-equality pin: `Capability` IS the alphabet the two shipped
+     * maps emit — no emitted key without a case, no case no map emits. A
+     * future capabilities() key that lands without a case (or a case invented
+     * for a key nobody answers) goes red here, not in a consumer's `??`.
+     */
+    public function testCapabilityEnumIsTheEmittedAlphabet(): void
+    {
+        $emitted = \array_values(\array_unique(\array_merge(
+            \array_keys((new PosixPtySystem())->capabilities()),
+            \array_keys((new ConPtySystem())->capabilities()),
+        )));
+        \sort($emitted);
+
+        $cases = \array_map(
+            static fn (Capability $cap): string => $cap->value,
+            Capability::cases(),
+        );
+        \sort($cases);
+
+        $this->assertSame(
+            $emitted,
+            $cases,
+            'Capability must cover every key capabilities() emits, and no key it does not emit',
+        );
+    }
+
+    /**
+     * sp-S11: the controllingTerminal asymmetry that produced the LANE-CC
+     * Windows red is now the library's answer, not the caller's guess. POSIX
+     * says true because its map omits the key and the fallback states the
+     * historical true; ConPTY says false because its map says so. Both routes
+     * agree — the backend's own supports(), and the contract-typed
+     * Capability::ask() a consumer holding a PtySystem must use.
+     */
+    public function testControllingTerminalAnswersDifferPerBackend(): void
+    {
+        $posix = new PosixPtySystem();
+        $conpty = new ConPtySystem();
+
+        $this->assertTrue($posix->supports(Capability::ControllingTerminal));
+        $this->assertFalse($conpty->supports(Capability::ControllingTerminal));
+
+        $this->assertTrue(Capability::ControllingTerminal->ask($posix));
+        $this->assertFalse(Capability::ControllingTerminal->ask($conpty));
+
+        // The differ comes from two different mechanisms, and the raw view
+        // must stay exactly as BC requires: POSIX still omits the key,
+        // ConPTY still states it false.
+        $this->assertArrayNotHasKey('controllingTerminal', $posix->capabilities());
+        $this->assertFalse($conpty->capabilities()['controllingTerminal']);
+
+        // The merge is array_key_exists, NOT `??`: a present `false` is an
+        // answer, and only an absent key falls back.
+        $this->assertFalse(Capability::ControllingTerminal->readFrom(['controllingTerminal' => false]));
+        $this->assertTrue(Capability::ControllingTerminal->readFrom([]));
+    }
+
+    /**
+     * sp-S11: supports() is real public surface on both backends, with the
+     * signature the alphabet implies — Capability in, bool out.
+     */
+    public function testBothBackendsDeclareSupportsWithTheAlphabetSignature(): void
+    {
+        foreach ([PosixPtySystem::class, ConPtySystem::class] as $backend) {
+            $method = (new \ReflectionClass($backend))->getMethod('supports');
+
+            $this->assertTrue($method->isPublic(), $backend . '::supports() must be public');
+            $this->assertSame('bool', (string) $method->getReturnType());
+
+            $params = $method->getParameters();
+            $this->assertCount(1, $params);
+            $this->assertSame(Capability::class, (string) $params[0]->getType());
+        }
     }
 
     public function testPtyPairHasExpectedMethods(): void

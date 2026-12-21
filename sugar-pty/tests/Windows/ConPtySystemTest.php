@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace SugarCraft\Pty\Tests\Windows;
 
 use PHPUnit\Framework\TestCase;
+use SugarCraft\Pty\Capability;
 use SugarCraft\Pty\PtyException;
 use SugarCraft\Pty\Exception\UnsupportedPlatformException;
 use SugarCraft\Pty\Windows\ConPtyApi;
@@ -45,6 +46,27 @@ final class ConPtySystemTest extends TestCase
             'signals' => false,
             'fd' => false,
         ], (new ConPtySystem())->capabilities());
+    }
+
+    /**
+     * sp-S11: the same alphabet, the Windows answers. The four keys the map
+     * states win from the map — every `false` included, which is exactly why
+     * the merge is array_key_exists and not `??`. The omitted keys come from
+     * the fallback: `pty` is true because a pseudo console IS a pty, while
+     * `termios` and POSIX `signal` are false because neither mechanism is
+     * here. Construction is dependency-free, so no gate is needed.
+     */
+    public function testSupportsAnswersTheAlphabetForConPTY(): void
+    {
+        $system = new ConPtySystem();
+
+        self::assertTrue($system->supports(Capability::ConPty));
+        self::assertFalse($system->supports(Capability::ControllingTerminal));
+        self::assertFalse($system->supports(Capability::Signals));
+        self::assertFalse($system->supports(Capability::Fd));
+        self::assertTrue($system->supports(Capability::Pty));
+        self::assertFalse($system->supports(Capability::Termios));
+        self::assertFalse($system->supports(Capability::Signal));
     }
 
     public function testOpenMintsTwoPipesThenThePseudoConsoleInOrder(): void

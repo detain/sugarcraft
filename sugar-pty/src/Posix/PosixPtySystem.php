@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace SugarCraft\Pty\Posix;
 
+use SugarCraft\Pty\Capability;
 use SugarCraft\Pty\Concerns\LibcAccess;
 use SugarCraft\Pty\Contract\PtySystem;
 use SugarCraft\Pty\Support\OpenFlags;
@@ -185,6 +186,23 @@ final class PosixPtySystem implements PtySystem
             'termios' => true,
             'signal' => true,
         ];
+    }
+
+    /**
+     * Whether this backend supports $cap.
+     *
+     * The three keys this map names answer for themselves; the keys it does
+     * NOT name are answered by {@see Capability::fallback()}, which is why
+     * asking for `controllingTerminal` here says true — the fact a raw probe
+     * used to have to guess, and guessed differently in every caller. The
+     * raw map is unchanged: {@see capabilities()} stays the disjoint
+     * per-backend view it always was.
+     *
+     * @see Capability
+     */
+    public function supports(Capability $cap): bool
+    {
+        return $cap->readFrom($this->capabilities());
     }
 
     /**

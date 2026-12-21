@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace SugarCraft\Pty\Tests\Posix;
 
 use PHPUnit\Framework\TestCase;
+use SugarCraft\Pty\Capability;
 use SugarCraft\Pty\Contract\MasterPty;
 use SugarCraft\Pty\Contract\PtyPair;
 use SugarCraft\Pty\Contract\SlavePty;
@@ -111,6 +112,40 @@ final class PosixPtySystemTest extends TestCase
         $this->assertSame(true, $caps['pty']);
         $this->assertSame(true, $caps['termios']);
         $this->assertSame(true, $caps['signal']);
+    }
+
+    /**
+     * sp-S11 BC pin: capabilities() is still exactly the three keys it has
+     * always emitted. supports() merged an alphabet on top of the raw view;
+     * it did not widen the view.
+     */
+    public function testCapabilitiesRawViewIsUnchanged(): void
+    {
+        $this->assertSame(
+            ['pty' => true, 'termios' => true, 'signal' => true],
+            (new PosixPtySystem())->capabilities(),
+        );
+    }
+
+    /**
+     * sp-S11: supports() answers the whole alphabet, including the keys the
+     * POSIX map never names — the `?? true` a caller used to have to guess is
+     * now the library's fallback. No requirePtySyscalls() gate: supports()
+     * reads a literal array, so there is nothing platform-bound to skip on.
+     */
+    public function testSupportsAnswersKeysTheRawMapOmits(): void
+    {
+        $system = new PosixPtySystem();
+
+        $this->assertTrue($system->supports(Capability::Pty));
+        $this->assertTrue($system->supports(Capability::Termios));
+        $this->assertTrue($system->supports(Capability::Signal));
+        // Absence means the historical true — stated by the library now:
+        $this->assertTrue($system->supports(Capability::ControllingTerminal));
+        $this->assertTrue($system->supports(Capability::Signals));
+        $this->assertTrue($system->supports(Capability::Fd));
+        // And the mechanism POSIX genuinely does not have:
+        $this->assertFalse($system->supports(Capability::ConPty));
     }
 
     public function testOpenWithCustomColsRowsDoesNotThrow(): void

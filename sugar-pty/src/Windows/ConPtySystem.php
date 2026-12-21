@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace SugarCraft\Pty\Windows;
 
+use SugarCraft\Pty\Capability;
 use SugarCraft\Pty\Contract\PtySystem;
 
 /**
@@ -132,6 +133,25 @@ final class ConPtySystem implements PtySystem
             'signals' => false,
             'fd' => false,
         ];
+    }
+
+    /**
+     * Whether this backend supports $cap.
+     *
+     * The four keys this map names are answered by the map — including the
+     * three `false` answers, which are the whole point of the honest view.
+     * The keys ConPTY does not name fall back to the library's per-key
+     * default ({@see Capability::fallback()}), so `pty` is true (a pseudo
+     * console IS a pty), while `termios` and `signal` are false: the
+     * mechanism they name does not exist here. A caller never picks a
+     * default, which is the split that made openers hard-wire `true` and
+     * refuse every pty-backed run on Windows.
+     *
+     * @see Capability
+     */
+    public function supports(Capability $cap): bool
+    {
+        return $cap->readFrom($this->capabilities());
     }
 
     /**
