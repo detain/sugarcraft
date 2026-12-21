@@ -135,7 +135,11 @@ final class Skeleton implements \SugarCraft\Charts\Plot\Foundation\SizedItem
     public function render(): string
     {
         $maxWidth = $this->width ?? self::DEFAULT_WIDTH;
-        $lineCount = min($this->lines, $this->height ?? $this->lines);
+        // Height 0 or negative is this package's "unconstrained" allocation
+        // sentinel: the containers size children with setSize($w, 0) to mean
+        // "width only" (Card, Modal, Drawer, ListModal, BorderText). Only a
+        // positive allocation caps how many lines render.
+        $lineCount = ($this->height ?? 0) > 0 ? min($this->lines, $this->height) : $this->lines;
         $lines = [];
 
         for ($i = 0; $i < $lineCount; $i++) {
@@ -248,7 +252,7 @@ final class Skeleton implements \SugarCraft\Charts\Plot\Foundation\SizedItem
     public function innerSize(): array
     {
         $width = $this->width ?? self::DEFAULT_WIDTH;
-        $height = min($this->lines, $this->height ?? $this->lines);
+        $height = ($this->height ?? 0) > 0 ? min($this->lines, $this->height) : $this->lines;
 
         return [$width, $height];
     }

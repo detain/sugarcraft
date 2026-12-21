@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace SugarCraft\Dashboard\Tests\Components\Feedback;
 
+use SugarCraft\Dashboard\Components\Card\Card;
 use SugarCraft\Dashboard\Components\Feedback\Skeleton;
 use SugarCraft\Dashboard\Foundation\Item;
 use SugarCraft\Dashboard\Foundation\Sizer;
@@ -383,6 +384,42 @@ final class SkeletonTest extends TestCase
 
         $this->assertCount(2, explode("\n", $skeleton->render()));
         $this->assertSame([40, 2], $skeleton->innerSize());
+    }
+
+    public function testZeroHeightAllocationIsUnconstrained(): void
+    {
+        // 0 is this package's "unconstrained" allocation sentinel — every
+        // container sizes children with setSize($w, 0) (Card.php:192 and
+        // friends). A 0 allocation must render every line, not collapse the
+        // placeholder to nothing.
+        $skeleton = Skeleton::new(3)->setSize(60, 0);
+        $rendered = $skeleton->render();
+
+        $this->assertNotSame('', $rendered);
+        $this->assertCount(3, explode("\n", $rendered));
+    }
+
+    public function testZeroHeightAllocationDoesNotUnderMeasureInnerSize(): void
+    {
+        // Containers that size children from innerSize() must not be told a
+        // zero-height allocation left the skeleton zero rows tall.
+        $skeleton = Skeleton::new(3)->setSize(60, 0);
+
+        $this->assertSame([60, 3], $skeleton->innerSize());
+    }
+
+    public function testCardComposedSkeletonPaintsBarsAtZeroHeight(): void
+    {
+        // The live witness: Card hands its content setSize($itemWidth, 0), so
+        // the cap-on-zero blanked the whole skeleton body inside the card.
+        $rendered = Card::titled(Skeleton::new(3), 'Skeleton')->setSize(40, 10)->render();
+        $plain = (string) preg_replace('/\x1b\[[0-9;]*m/', '', $rendered);
+
+        $barRows = array_values(array_filter(
+            explode("\n", $plain),
+            static fn (string $line): bool => str_contains($line, '█')
+        ));
+        $this->assertCount(3, $barRows);
     }
 
     // ═══════════════════════════════════════════════════════════════
