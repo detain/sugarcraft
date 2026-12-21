@@ -80,8 +80,52 @@ jobs:
         if: runner.os == 'macOS'
         run: |
           # bash + zsh + python3 + vim are on the macOS image; dash is
-          # not (skip-guard handles it). fish via brew when worth it.
+          # not (skip-guard handles it). fish via brew when worth it —
+          # and with `|| true`, because a brew bottle failure must not
+          # red a cell whose fish leg skips anyway. sugar-pty-047: that
+          # swallow is only honest because the next step re-asks what is
+          # really installed, so a thinner Darwin matrix can no longer
+          # certify itself green.
           brew install fish || true
+
+      # sugar-pty-047 — the Darwin seat's thickness is asserted, not assumed.
+      # Every integration shell leg gates on a hardcoded /usr/bin/<binary>, and
+      # macOS keeps bash + zsh in /bin and brew's fish in /opt/homebrew/bin, so
+      # a leg can skip even when its binary IS installed: the macos-15 cell this
+      # step replaces reported "Tests: 15, Skipped: 8" with no reason attached
+      # to the green tick. Fail loud when a binary the image guarantees has
+      # vanished (the runner moved under the seat), and annotate the job summary
+      # with the per-leg gate table so a green cell says which legs it drove.
+      - name: Verify macOS shell matrix
+        if: runner.os == 'macOS'
+        run: |
+          # "<binary> <gate the suite hardcodes> <image-guaranteed? yes|no>"
+          legs="bash /usr/bin/bash yes
+          zsh /usr/bin/zsh yes
+          vim /usr/bin/vim yes
+          python3 /usr/bin/python3 yes
+          fish /usr/bin/fish no
+          dash /usr/bin/dash no"
+          {
+            echo "### macOS integration matrix"
+            echo
+            echo '| binary | integration gate | on PATH | gate passes? |'
+            echo '| --- | --- | --- | --- |'
+          } >> "$GITHUB_STEP_SUMMARY"
+          hard_missing=""
+          while read -r name gate guaranteed; do
+            [ -n "$name" ] || continue
+            resolved="$(command -v "$name" || true)"
+            if [ -x "$gate" ]; then gate_ok=yes; else gate_ok=no; fi
+            echo "| $name | $gate | ${resolved:-nowhere} | $gate_ok |" >> "$GITHUB_STEP_SUMMARY"
+            if [ -z "$resolved" ] && [ "$guaranteed" = yes ]; then
+              echo "::error::$name is not on PATH — the macos-15 image no longer ships a binary this integration seat is built on"
+              hard_missing="$hard_missing $name"
+            elif [ "$gate_ok" = no ]; then
+              echo "::warning::$name resolves to ${resolved:-nowhere}, not $gate: that integration leg skips, so this cell certifies one leg fewer than the Linux seat"
+            fi
+          done <<< "$legs"
+          test -z "$hard_missing" || exit 1
 
       - name: Composer cache key
         id: composer-cache
@@ -116,13 +160,29 @@ jobs:
           # (default) and the stty shell-out fallback. Forcing both
           # paths in CI catches drift between them.
           SUGARCRAFT_TERMIOS: ${{ matrix.termios }}
-        run: cd sugar-pty && vendor/bin/phpunit tests/Integration/ --colors=never --testdox
+        run: |
+          # sugar-pty-047: phpunit's own totals line becomes a job-summary row,
+          # so the skip count is a property of the run rather than of whoever
+          # scrolls the log. The exit code rides through the tee.
+          cd sugar-pty
+          vendor/bin/phpunit tests/Integration/ --colors=never --testdox 2>&1 \
+            | tee "$RUNNER_TEMP/integration-testdox.txt"
+          rc=${PIPESTATUS[0]}
+          totals="$(grep -E '^(Tests:|OK \(|FAILURES|ERRORS)' "$RUNNER_TEMP/integration-testdox.txt" | tail -1)"
+          echo "- integration totals · ${{ matrix.os }} · PHP ${{ matrix.php }} · termios=${{ matrix.termios }}: ${totals:-no totals line found}" >> "$GITHUB_STEP_SUMMARY"
+          exit "$rc"
 
   full-suite-sanity:
     # Cheap regression: the full sugar-pty unit suite must still pass
     # on the canonical Linux+PHP8.3 cell even when integration tests
     # are the focus. Catches "I broke the unit tests while debugging
     # an integration flake" — common during pty-shim work.
+    # Ubuntu-only by design, and as of 2026-12-21 (sugar-pty-STEP-10) the
+    # asymmetry is stated rather than implied: sugar-pty's full suite has no
+    # macOS CI seat at all — ci.yml's macos-test matrix holds the lib out, on
+    # the dated rationale beside MACOS_LIBS in scripts/affected-libs.php — so
+    # the Darwin unit legs are measured off-CI, and this workflow's only
+    # macos-15 coverage is the integration job above.
     name: 'unit-suite · ubuntu-22.04 · PHP 8.3'
     runs-on: ubuntu-22.04
     timeout-minutes: 10

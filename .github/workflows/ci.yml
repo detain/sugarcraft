@@ -829,7 +829,15 @@ jobs:
   # drives (posix_openpt / grantpt / unlockpt / ptsname_r / ioctl and
   # the macOS TIOCSWINSZ / TIOCGWINSZ constants that diverge from
   # Linux), which is how sugar-pty's Darwin coverage flows today.
-  # sugar-pty's own cell is held out pending re-admission evidence;
+  # sugar-pty's own cell is still held out as of 2026-12-21
+  # (sugar-pty-STEP-10), but NOT for the reason this note used to carry:
+  # the arm64 TIOCSWINSZ -1 the hold-out was written for is fixed on
+  # disk — the Darwin stty(1) fallbacks in sugar-pty/src/SizeIoctl.php
+  # shipped 2026-05-17 (SET) and 2026-09-03 (GET). What this seat is
+  # still missing is a measured macos-15 run of sugar-pty's FULL suite,
+  # so the honest posture is measured off-CI (pty-matrix.yml's
+  # integration cell, whose per-cell summary row names the legs that
+  # skipped) plus the two consumer libs above, with the CI seat pending;
   # the dated rationale lives beside the MACOS_LIBS constant. Other
   # libs would catch macOS-specific regressions on demand if/when
   # issues surface.

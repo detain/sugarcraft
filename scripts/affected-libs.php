@@ -33,23 +33,51 @@ const WINDOWS_LIBS = [
     'sugar-core', 'sugar-forms', 'sugar-widgets', 'candy-scriptui', 'sugar-markdown', 'sugar-pty', 'candy-git',
 ];
 const MACOS_LIBS = [
-    // sugar-pty held out of the macOS pool. A throwaway split-job debug
-    // workflow on the historical `debug/macos-candy-pty` branch (since // @rename-keep historical branch name
+    // sugar-pty is held out of the macOS pool. Rationale re-dated
+    // 2026-12-21 (sugar-pty-STEP-10): the first half below is why the row
+    // exists, the second half is why it still does.
+    //
+    // A throwaway split-job debug workflow on the historical
+    // `debug/macos-candy-pty` branch (since // @rename-keep historical branch name
     // deleted — no workflow artifact survives on master) narrowed the
-    // failure mode to:
-    // TIOCSWINSZ ioctl returns -1 on macOS arm64 master fds via PHP
-    // FFI, independent of slave-anchor / resize-ordering workarounds.
-    // Hypothesised root cause is the variadic-vs-fixed-arg ABI
-    // mismatch (real libc ioctl is variadic; arm64 puts variadic
-    // args on the stack while fixed args sit in x0-x7), but a
-    // variadic FFI cdef breaks Linux because PHP FFI doesn't
-    // auto-convert FFI\CData arrays for variadic params. Real fix
-    // needs either a Darwin-specific shell-out to `stty` for resize
-    // or a different FFI binding. Until then, sugar-pty's macOS
-    // coverage flows through its consumers (sugar-core's PosixBackend
-    // and sugar-ssh-server's InProcessTransport — both exercise the same
-    // posix_openpt + grantpt + TIOCSWINSZ chain, and sugar-ssh-server's
-    // tests fail visibly enough to flag regressions).
+    // failure mode to: TIOCSWINSZ ioctl returns -1 on macOS arm64 master
+    // fds via PHP FFI, independent of slave-anchor / resize-ordering
+    // workarounds. Root cause is the variadic-vs-fixed-arg ABI mismatch
+    // (real libc ioctl is variadic; arm64 puts variadic args on the stack
+    // while fixed args sit in x0-x7), and a variadic FFI cdef cannot
+    // close it because PHP FFI doesn't auto-convert FFI\CData arrays for
+    // variadic params.
+    //
+    // The shell-out this note used to PRESCRIBE as "the real fix" has
+    // long since shipped, so it is no longer the reason for the row:
+    // sugar-pty/src/SizeIoctl.php falls back to `stty(1)` on Darwin in
+    // BOTH directions — setSizeViaLibc() landed 2026-05-17 (2afd38fbab,
+    // the day after this hold-out was written), getSizeViaLibc() landed
+    // 2026-09-03 (b72ce23f70, the same frame mismatch measured in the
+    // read direction) — each through a dup()ed FD_CLOEXEC alias
+    // (withDupAlias); sugar-pty/src/Posix/PosixPtySystem.php tries
+    // openpty(3) first on Darwin.
+    //
+    // What is still owed is the EVIDENCE, not the code: sugar-pty's own
+    // suite has never run on a macos-15 CI cell, so its Darwin coverage
+    // today is measured off-CI plus two indirect legs —
+    //   - .github/workflows/pty-matrix.yml's integration cell (macos-15,
+    //     PHP 8.3, termios=ffi) proves real openpty + spawn +
+    //     controlling-terminal round trips on Darwin, but its shell legs
+    //     skip on the /usr/bin/* paths the suite hardcodes (macOS keeps
+    //     bash + zsh in /bin, brew keeps fish in /opt/homebrew/bin), so
+    //     ResizeRace — the one leg that would exercise the resize
+    //     fallback on Darwin — never runs on CI; the cell's own summary
+    //     row says how thin it is, and
+    //   - sugar-core's PosixBackend and sugar-ssh-server's
+    //     InProcessTransport, which drive the same posix_openpt +
+    //     grantpt + TIOCSWINSZ chain and fail visibly enough to flag
+    //     regressions.
+    // Re-admission (adding 'sugar-pty' below) is an owner-side CI trial:
+    // sugar-pty/tests/bootstrap.php installs HangWatchdog, which bounds
+    // the hang class that made the historical run a hang rather than a
+    // failure, so a seat that cannot pass reports a named failure plus a
+    // forensic dump instead of eating the cell timeout.
     'sugar-core',
     'sugar-ssh-server',
     // candy-top (S-X05): the Darwin leg of the platform-split collectors.

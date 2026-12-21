@@ -19,7 +19,13 @@ BSD is accepted by `PtySystemFactory::forPlatform()` and routes to the same
 `PosixPtySystem` path; Solaris is refused there by name (sugar-pty-006) — the
 per-family maps carry no Solaris bindings, so construction says so instead of
 leaving the first libc use to find out. As of PTY-27 the FFI primitives carry
-per-family maps — Linux and macOS measured on runners, FreeBSD
+per-family maps — Linux measured by the full CI suite, macOS measured on
+runners at the integration tier only: `pty-matrix.yml`'s macos-15 cell drives
+real openpty + spawn + controlling-terminal legs there, while its shell legs
+(including the one resize leg) skip on the `/usr/bin/*` paths the suite
+hardcodes, so the Darwin `stty` size fallback is measured off-CI and
+sugar-pty's own full-suite macOS seat is pending a dated re-admission (see the
+rationale beside `MACOS_LIBS` in `scripts/affected-libs.php`). FreeBSD is
 value-correct from public headers (`ttydefaults.h`/`fcntl.h`) but never
 exercised by CI — and every unmapped family (Solaris included) throws
 at the constant, soname, or flag lookup rather than issuing Linux
