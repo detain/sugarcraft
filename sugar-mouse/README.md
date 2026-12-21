@@ -31,6 +31,17 @@ Requires PHP `^8.3`; the only package dependency is `sugarcraft/sugar-core`
 (escape-sequence constants, `Sanitize`, `Width`, and the core `MouseMsg` /
 `MouseWheelMsg` wire types the Zones layer consumes).
 
+**`ext-intl` is a hard prerequisite for any host whose frames place zones
+next to emoji, flags or other non-BMP clusters.** Composer lists the
+extension under `suggest` only because ASCII-only and Latin-accented frames
+measure identically with or without it; it is not permission to provision an
+emoji-bearing app without the extension. Without `ext-intl` every cluster's
+cell width is summed per code point, so a zone after a ZWJ family emoji
+registers four columns right of where it paints and every hit in that run
+mis-resolves, silently. Install `php8.3-intl` (or `docker-php-ext-install
+intl`) on such hosts. The measured divergences are spelled out under **Scan
+rules**.
+
 ## Quickstart
 
 ```php
@@ -378,6 +389,18 @@ tags — the public half of the parse/strip pair:
 | Empty-id tag (`U+E000 U+E001`) | zero-width, inert |
 | Lone sentinel, or an id with spaces/escapes/non-ASCII/over `Mark::MAX_ID_BYTES` | only the 3 sentinel bytes are skipped; the following bytes count as visible text |
 
+**`ext-intl` is a hard prerequisite on hosts that scan emoji, never an
+optional nicety.** The rows above record geometry in cells, and cell counts
+come from sugar-core's `Width::string()`, which without the extension sums
+each cluster's width per code point: a ZWJ family emoji counts 6 cells where
+the terminal paints 2, so every zone to its right registers four columns off
+the frame the user sees and every downstream hit mis-resolves — silently,
+with no runtime signal. Any app whose scannable frames carry emoji,
+regional-indicator flags or other non-BMP clusters must provision the
+extension (`apt install php8.3-intl`; `docker-php-ext-install intl` in
+containers) rather than run on the fallback. The measured divergence census
+follows below.
+
 Line endings: `\n` and `\r\n` both start a new row. A lone `\r` returns to
 column 1 on the same row, as a terminal does. A zone that paints again
 after a lone `\r` widens its bounding box to start at column 1. A zone
@@ -430,8 +453,9 @@ cluster on both paths (its width can still differ, as measured above for
 U+4E00). ICU and PCRE also track
 their own Unicode versions, so a code point newer than one of them can
 cluster differently host to host. Layouts whose zones must land on the same
-column on every host, including Indic text and brand-new emoji, should
-require `ext-intl`. Runs of printable ASCII are taken
+column on every host, including Indic text and brand-new emoji, require
+`ext-intl` as a hard prerequisite — the statement above the line-ending
+rules is the install policy. Runs of printable ASCII are taken
 in one step (no ASCII code point is Prepend, so ASCII joins only a non-ASCII
 neighbor), with the run's last byte left to the cluster path when a combining
 mark follows it; ASCII after a Prepend code point such as U+0600 stays in that

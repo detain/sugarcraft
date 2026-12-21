@@ -58,7 +58,8 @@ namespace SugarCraft\Mouse;
  * (U+0915), a Latin letter (U+00E9) or a regional indicator (U+1F1F8) stays
  * one cluster on both paths (though its width still differs, as measured
  * above for U+4E00). A layout whose zones must land on the same column on
- * every host should require ext-intl.
+ * every host requires ext-intl as a hard prerequisite; the PCRE fallback
+ * keeps the boundaries, not the widths.
  */
 final class Grapheme
 {
