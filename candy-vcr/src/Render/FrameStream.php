@@ -442,7 +442,10 @@ final class FrameStream implements \IteratorAggregate
         $csi = new CsiHandlerImpl($grid, $cursor, $terminal->theme());
         $osc = new PenForwardingOscHandler($csi);
         $handler = new RendererHandler($csi, new HandlerAdapter($csi, $osc));
-        $parser = new Parser($handler, maxStringBuffer: Terminal::MAX_STRING_BUFFER);
+        // forSinks() assembles the adapter+parser stack over the sinks; the
+        // composite rides as the adapter's fallback, so the ESC/DCS recovery
+        // legs and the subparams bridge keep working unchanged.
+        $parser = Parser::forSinks($csi, $osc, $handler, maxStringBuffer: Terminal::MAX_STRING_BUFFER);
 
         return new Terminal($cols, $rows, $grid, $cursor, $parser, $csi, $osc, $terminal->theme());
     }

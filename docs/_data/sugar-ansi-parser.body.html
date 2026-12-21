@@ -85,6 +85,7 @@ if ($file !== null &amp;&amp; $file-&gt;isFile()) {
     <table class="api-table">
 <tr><th>Call</th><th>Signature</th><th>Description</th></tr>
 <tr><td>Parser::__construct()</td><td>__construct(Handler $handler, bool $replaceMalformed = false, int $maxStringBuffer = 65536)</td><td>Constructs the state machine. The cap must be at least 1 byte.</td></tr>
+<tr><td>Parser::forSinks()</td><td>forSinks(CsiHandler $csi, OscHandler $osc, ?Handler $fallback = null, int $maxStringBuffer = 65536): self</td><td>Assembles the sink-wiring stack: a <code>HandlerAdapter</code> over the sinks — wired when a fallback is passed, plain when not — inside a ready <code>Parser</code>. The adapter bridges the sub-parameter push to a capable fallback, so an app-side composite keeps its flags.</td></tr>
 <tr><td>Parser::feed()</td><td>feed(string $bytes): void</td><td>Stream input. Sequences split across calls are reassembled.</td></tr>
 <tr><td>Parser::flush()</td><td>flush(): void</td><td>End-of-stream settlement of a pending string payload (OSC, DCS, SOS, PM or APC).</td></tr>
 <tr><td>Parser::parseComplete()</td><td>parseComplete(string $bytes): void</td><td><code>feed()</code> then <code>flush()</code> in one call.</td></tr>

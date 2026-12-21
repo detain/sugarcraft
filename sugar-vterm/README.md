@@ -202,8 +202,10 @@ The root `Terminal` *mutates in place* — `feed()` writes into the terminal's
 own grid and returns `$this` purely for chaining (it is not an immutable
 fluent builder). Frames are frozen explicitly: `snapshot()` deep-copies the
 grid, so a captured `Snapshot` never retro-mutates as later feeds land. The
-root path uses the `HandlerAdapter` + `CsiHandlerImpl` + `PenForwardingOscHandler`
-triple internally. The full `Terminal\Terminal` also mutates in place
+root path assembles its parser through `Parser::forSinks()` over the
+`CsiHandlerImpl` + `PenForwardingOscHandler` pair — the `HandlerAdapter`
+bridge over them, with the `RendererHandler` composite as fallback —
+internally. The full `Terminal\Terminal` also mutates in place
 (`feed(): void`) — it's optimised for byte-stream ingest rather than
 per-frame snapshots.
 

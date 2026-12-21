@@ -76,10 +76,13 @@ final class Terminal
         // equals sugar-ansi-parser's Parser default (65536) today; it is
         // pinned explicitly as self::MAX_STRING_BUFFER so this security bound
         // survives any future change to the parser's default.
-        // RendererHandler is the parser's sink and a SubparamsAwareHandler, so
-        // the colon continuation flags SGR needs are pushed down to CsiHandlerImpl
-        // on every dispatch — no late-bound back-reference to this parser exists.
-        $parser = new Parser($handler, maxStringBuffer: self::MAX_STRING_BUFFER);
+        // forSinks() assembles the parser's HandlerAdapter over the same
+        // $csi/$osc pair with this composite wired as its fallback: the adapter
+        // keeps the ESC/DCS recovery legs it always forwarded, and its
+        // SubparamsAwareHandler bridge keeps the colon continuation flags
+        // pushed down to CsiHandlerImpl on every dispatch — no late-bound
+        // back-reference to this parser exists.
+        $parser = Parser::forSinks($csi, $osc, $handler, maxStringBuffer: self::MAX_STRING_BUFFER);
 
         return new self($cols, $rows, $grid, $cursor, $parser, $csi, $osc, $theme);
     }

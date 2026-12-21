@@ -250,6 +250,42 @@ final class Parser
     }
 
     /**
+     * Assembly helper for the canonical sink-wiring stack (finding
+     * sugar-ansi-parser-010): a renderer-shaped consumer holding a
+     * {@see CsiHandler} + {@see OscHandler} pair gets the whole
+     * `HandlerAdapter`-over-the-sinks + `Parser` construction in one call
+     * instead of re-deriving the same objects per app. With a `$fallback` the
+     * adapter is built through {@see HandlerAdapter::wired()} — the
+     * recommended shape, whose sieve-unconsumed events (ESC family, DCS,
+     * SOS/PM/APC payloads, unmapped CSI finals, non-routed executes) all
+     * reach the fallback; without one it is the plain shape, whose first drop
+     * announces itself once ({@see HandlerAdapter}). Policy flags prefer
+     * named arguments exactly as at the constructor:
+     * `Parser::forSinks($csi, $osc, $fallback, maxStringBuffer: 65536)`.
+     *
+     * An app-side composite (sugar-vterm's `RendererHandler`) passes here as
+     * `$fallback` and stays app-side: the adapter's sink position costs it no
+     * capability legs, because {@see HandlerAdapter} bridges the
+     * {@see SubparamsAwareHandler} push down to a capable fallback — the
+     * colon continuation flags still reach the grid pen.
+     *
+     * @throws \InvalidArgumentException via the constructor when
+     *                                   $maxStringBuffer is less than 1.
+     */
+    public static function forSinks(
+        CsiHandler $csi,
+        OscHandler $osc,
+        ?Handler $fallback = null,
+        int $maxStringBuffer = self::MAX_STRING_BUFFER,
+    ): self {
+        $adapter = $fallback === null
+            ? new HandlerAdapter($csi, $osc)
+            : HandlerAdapter::wired($csi, $osc, $fallback);
+
+        return new self($adapter, maxStringBuffer: $maxStringBuffer);
+    }
+
+    /**
      * Feed a chunk of bytes through the state machine. Safe to call
      * repeatedly; in-flight sequences carry across calls.
      */
@@ -856,7 +892,8 @@ final class Parser
      * A handler that did not opt in is dispatched exactly as it was before this
      * capability existed: no extra call, no changed argument. The in-tree sinks
      * DO opt in and read the push — sugar-vterm's `ScreenHandler` (emulator) and
-     * `RendererHandler` (renderer, forwarding to `CsiHandlerImpl`), and
+     * `HandlerAdapter` (renderer path via `Parser::forSinks()`, bridging to the
+     * `RendererHandler` fallback and on to `CsiHandlerImpl`), and
      * candy-codeshot's `SgrStateHandler` — so none of them needs the late-bound
      * back-reference any more. {@see subparams()} remains public for a program
      * that owns a Parser directly; see {@see SubparamsAwareHandler}.

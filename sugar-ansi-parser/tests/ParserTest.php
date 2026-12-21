@@ -10,6 +10,7 @@ use SugarCraft\AnsiParser\Parser\Handler;
 use SugarCraft\AnsiParser\Parser\OscHandler;
 use SugarCraft\AnsiParser\Parser\Parser;
 use SugarCraft\AnsiParser\Parser\State;
+use SugarCraft\AnsiParser\Tests\Support\CapableDispatchRecorder;
 use PHPUnit\Framework\TestCase;
 
 final class ParserTest extends TestCase
@@ -1147,5 +1148,79 @@ final class ParserTest extends TestCase
             'PM' => ["\x1b^", 'pm data', 'pm'],
             'APC' => ["\x1b_", 'apc data', 'apc'],
         ];
+    }
+
+    // ── Parser::forSinks() assembly helper (finding sugar-ansi-parser-010) ──
+
+    public function testForSinksPlainShapeDispatchesThroughTheAdapter(): void
+    {
+        $csi = $this->createMock(CsiHandler::class);
+        $osc = $this->createMock(OscHandler::class);
+        $csi->expects($this->once())->method('sgr')->with($this->equalTo([31]));
+        $csi->expects($this->once())->method('printable')->with('A');
+        $osc->expects($this->once())->method('title')->with('t');
+
+        Parser::forSinks($csi, $osc)->feed("\x1b[31mA\x1b]2;t\x07");
+    }
+
+    public function testForSinksWithFallbackBuildsTheWiredShape(): void
+    {
+        $csi = $this->createMock(CsiHandler::class);
+        $osc = $this->createMock(OscHandler::class);
+        $fallback = $this->createMock(Handler::class);
+        // ESC M (RI) and the DCS payload are both sieve-unconsumed: a wired
+        // adapter forwards them to the fallback. The DCS string is closed with
+        // C1 ST so no extra ESC dispatch rides along on the escDispatch pin.
+        $fallback->expects($this->once())->method('escDispatch')->with(ord('M'), 0);
+        $fallback->expects($this->once())->method('dcsDispatch')
+            ->with(ord('q'), $this->equalTo([1]), 0, 0, $this->equalTo('pl'));
+
+        Parser::forSinks($csi, $osc, $fallback)->feed("\x1bM\x1bP1qpl\x9c");
+    }
+
+    public function testForSinksBridgesTheSubparamsPushToACapableFallback(): void
+    {
+        // The sink is the adapter, yet the flags still arrive: the adapter's
+        // SubparamsAwareHandler bridge forwards the push to a capable
+        // fallback — the leg sugar-vterm's RendererHandler composite depends
+        // on to tell `CSI 4:3 m` (curly underline) from `CSI 4;3 m`.
+        $csi = $this->createMock(CsiHandler::class);
+        $csi->expects($this->once())->method('sgr')->with($this->equalTo([4, 3]));
+        $osc = $this->createMock(OscHandler::class);
+        $capable = new CapableDispatchRecorder();
+
+        // `m` is mapped (routed to the csi side); `G` (HPA) is not, so the
+        // recorder's timeline sees its push immediately before the fallback
+        // dispatch the flags qualify.
+        Parser::forSinks($csi, $osc, $capable)->feed("\x1b[4:3m\x1b[5G");
+
+        $this->assertSame([[true, false], [false]], $capable->pushes);
+        $this->assertSame(
+            ['push:[true,false]', 'push:[false]', 'csi:G:[5]:0:0'],
+            $capable->timeline,
+            'the push must precede the dispatch it qualifies',
+        );
+    }
+
+    public function testForSinksKeepsTheMaxStringBufferNamedArg(): void
+    {
+        $csi = $this->createMock(CsiHandler::class);
+        $osc = $this->createMock(OscHandler::class);
+        // The cap is live: it clips the raw accumulator, command prefix
+        // included, so 3 bytes of "2;abcdef" leave "2;a" and the dispatched
+        // title is the single 'a'. (The overflow latch itself belongs to the
+        // dispatch window and is consumed there — the pull contract pinned in
+        // ParserOverflowTest; the dispatched content is the post-window
+        // proof.)
+        $osc->expects($this->once())->method('title')->with($this->equalTo('a'));
+
+        Parser::forSinks($csi, $osc, maxStringBuffer: 3)->feed("\x1b]2;abcdef\x07");
+    }
+
+    public function testForSinksRejectsAZeroStringBufferCap(): void
+    {
+        $this->expectException(\InvalidArgumentException::class);
+
+        Parser::forSinks($this->createMock(CsiHandler::class), $this->createMock(OscHandler::class), maxStringBuffer: 0);
     }
 }

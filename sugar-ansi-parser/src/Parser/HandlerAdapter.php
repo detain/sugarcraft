@@ -12,6 +12,13 @@ namespace SugarCraft\AnsiParser\Parser;
  * printRun() loops its per-char leg, so parser-level run collapsing never
  * changes what the CsiHandler side observes (one printable() per rune).
  *
+ * Implements the {@see SubparamsAwareHandler} capability too, as a bridge:
+ * colon continuation flags pushed onto the adapter are forwarded to whichever
+ * side of the wiring opted in — a capable `$fallback`, or a `CsiHandler` that
+ * also implements the capability — so `Parser::forSinks()` can hold the
+ * adapter in the sink position without costing an app-side composite its
+ * flags (finding sugar-ansi-parser-010).
+ *
  * The DECSTBM no-bottom leg resolves the {@see GridAwareCsiHandler}
  * capability by instanceof (finding sugar-ansi-parser-028): a grid-aware
  * sink is asked for its live height, a plain {@see CsiHandler} sink is
@@ -43,7 +50,7 @@ namespace SugarCraft\AnsiParser\Parser;
  * and ships no `HandlerAdapter` class — the sieve + `$fallback` design above
  * is ours, not a mirror.
  */
-final class HandlerAdapter implements BulkPrintHandler
+final class HandlerAdapter implements BulkPrintHandler, SubparamsAwareHandler
 {
     /**
      * DECSTBM bottom default handed to a sink that is NOT a
@@ -150,6 +157,28 @@ final class HandlerAdapter implements BulkPrintHandler
         $length = strlen($run);
         for ($k = 0; $k < $length; $k++) {
             $this->csi->printable($run[$k]);
+        }
+    }
+
+    /**
+     * The {@see SubparamsAwareHandler} bridge leg (finding
+     * sugar-ansi-parser-010): when the parser's sink IS this adapter — the
+     * shape `Parser::forSinks()` assembles — the colon continuation flags
+     * land here and go on to whichever side of the wiring opted into the
+     * capability. sugar-vterm's renderer passes its `RendererHandler`
+     * composite as the fallback precisely so the flags keep reaching
+     * `CsiHandlerImpl::sgr()`; a sink that never opted in receives nothing,
+     * the same observable dispatch a non-capable chain always saw.
+     *
+     * @param list<bool> $subparams
+     */
+    public function setSubparams(array $subparams): void
+    {
+        if ($this->csi instanceof SubparamsAwareHandler) {
+            $this->csi->setSubparams($subparams);
+        }
+        if ($this->fallback instanceof SubparamsAwareHandler) {
+            $this->fallback->setSubparams($subparams);
         }
     }
 
