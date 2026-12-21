@@ -369,6 +369,7 @@ Bottom bar</code></pre>
 <tr><td><code>isLeaf(): bool</code></td><td>Shape predicates. The <code>kind</code> string constants remain the wire form, but comparisons are spelled through these so intent reads and the constants cannot be hand-typo&#039;d at call sites.</td></tr>
 <tr><td><code>isHorizontal(): bool</code></td><td></td></tr>
 <tr><td><code>isVertical(): bool</code></td><td></td></tr>
+<tr><td><code>isNoBorder(): bool</code></td><td>The noBorder() wrapper kind: frames and dividers suppressed subtree-wide.</td></tr>
 <tr><td><code>withMinWidth(int $w): self</code></td><td></td></tr>
 <tr><td><code>withMaxWidth(int $w): self</code></td><td></td></tr>
 <tr><td><code>withMinHeight(int $h): self</code></td><td></td></tr>
@@ -412,6 +413,8 @@ Bottom bar</code></pre>
 <tbody>
 <tr><td><code>static horizontal(Node ...$panes): self</code></td><td>Panes side by side; dividers are vertical and drag by column.</td></tr>
 <tr><td><code>static vertical(Node ...$panes): self</code></td><td>Panes stacked top to bottom; dividers are horizontal and drag by row.</td></tr>
+<tr><td><code>isHorizontal(): bool</code></td><td>Axis predicates. The public <code>$axis</code> keeps the Node kind strings as its wire form (hosts read it directly), but the geometry branching below is spelled through these so intent reads and the constants cannot be hand-typo&#039;d at compare sites.</td></tr>
+<tr><td><code>isVertical(): bool</code></td><td>Vertical counterpart of isHorizontal(): panes stack.</td></tr>
 <tr><td><code>withPanes(Node ...$panes): self</code></td><td>Replace the panes. Sizes survive when the pane count is unchanged; otherwise the span is shared out again equally.</td></tr>
 <tr><td><code>withBounds(int $x, int $y, int $width, int $height): self</code></td><td>Where the splitter is painted, in screen cells. Existing sizes are rescaled proportionally to the new span (equal shares when none were set), so a terminal resize keeps the split&#039;s proportions.</td></tr>
 <tr><td><code>withSizes(int ...$sizes): self</code></td><td>Set the pane sizes explicitly (cells along the axis). The list is fitted to the span: a short or long total is rescaled, and no pane goes below the minimum while the span can hold every pane at the minimum (under a tight viewport the partition degrades honestly — see fit() — and minHonored() reports which regime is live). Called before withBounds() (no span yet), the list is kept and fitted once bounds arrive, so the call order does not matter.</td></tr>

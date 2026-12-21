@@ -66,6 +66,23 @@ final class Splitter
     }
 
     /**
+     * Axis predicates. The public `$axis` keeps the {@see Node} kind strings
+     * as its wire form (hosts read it directly), but the geometry branching
+     * below is spelled through these so intent reads and the constants cannot
+     * be hand-typo'd at compare sites.
+     */
+    public function isHorizontal(): bool
+    {
+        return $this->axis === Node::HORIZONTAL;
+    }
+
+    /** Vertical counterpart of {@see isHorizontal()}: panes stack. */
+    public function isVertical(): bool
+    {
+        return $this->axis === Node::VERTICAL;
+    }
+
+    /**
      * Replace the panes. Sizes survive when the pane count is unchanged;
      * otherwise the span is shared out again equally.
      */
@@ -93,7 +110,7 @@ final class Splitter
     {
         $width  = \max(0, $width);
         $height = \max(0, $height);
-        $span   = $this->axis === Node::HORIZONTAL ? $width : $height;
+        $span   = $this->isHorizontal() ? $width : $height;
 
         return $this->mutate(
             x: $x,
@@ -223,7 +240,7 @@ final class Splitter
         if ($col < $this->x || $col >= $this->x + $this->width || $row < $this->y || $row >= $this->y + $this->height) {
             return null;
         }
-        $along = $this->axis === Node::HORIZONTAL ? $col : $row;
+        $along = $this->isHorizontal() ? $col : $row;
         foreach ($this->dividerPositions() as $i => $position) {
             if ($position === $along) {
                 return $i;
@@ -279,7 +296,7 @@ final class Splitter
         if (!$msg instanceof MouseMsg) {
             return [$this, null];
         }
-        $along = $this->axis === Node::HORIZONTAL ? $msg->x : $msg->y;
+        $along = $this->isHorizontal() ? $msg->x : $msg->y;
 
         if ($msg->action === MouseAction::Press && $msg->button === MouseButton::Left) {
             $divider = $this->dividerAt($msg->x, $msg->y);
@@ -325,24 +342,24 @@ final class Splitter
         if ($this->sizes !== []) {
             foreach ($panes as $i => $pane) {
                 $pane = $pane->withFlex(0);
-                $panes[$i] = $this->axis === Node::HORIZONTAL
+                $panes[$i] = $this->isHorizontal()
                     ? $pane->withMinWidth($this->sizes[$i])->withMaxWidth($this->sizes[$i])
                     : $pane->withMinHeight($this->sizes[$i])->withMaxHeight($this->sizes[$i]);
             }
         }
-        $node = $this->axis === Node::HORIZONTAL ? Node::horizontal(...$panes) : Node::vertical(...$panes);
+        $node = $this->isHorizontal() ? Node::horizontal(...$panes) : Node::vertical(...$panes);
 
         return $node->withBorder(false)->withSpacing(0);
     }
 
     private function span(): int
     {
-        return $this->axis === Node::HORIZONTAL ? $this->width : $this->height;
+        return $this->isHorizontal() ? $this->width : $this->height;
     }
 
     private function origin(): int
     {
-        return $this->axis === Node::HORIZONTAL ? $this->x : $this->y;
+        return $this->isHorizontal() ? $this->x : $this->y;
     }
 
     private function nearestDivider(int $position): int

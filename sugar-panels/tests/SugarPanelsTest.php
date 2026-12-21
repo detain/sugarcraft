@@ -953,9 +953,13 @@ final class SugarPanelsTest extends TestCase
 
         // The no-border wrapper is its own kind: it is neither leaf nor split.
         $wrapper = Node::noBorder(Node::leaf('x'));
+        $this->assertTrue($wrapper->isNoBorder());
         $this->assertFalse($wrapper->isLeaf());
         $this->assertFalse($wrapper->isHorizontal());
         $this->assertFalse($wrapper->isVertical());
+        $this->assertFalse(Node::leaf('x')->isNoBorder());
+        $this->assertFalse(Node::horizontal(Node::leaf('a'))->isNoBorder());
+        $this->assertFalse(Node::vertical(Node::leaf('a'))->isNoBorder());
     }
 
     public function testPaddingIsInertOnAContainerButLiveOnALeaf(): void

@@ -28,6 +28,22 @@ final class SplitterTest extends TestCase
         return new MouseMsg($x, $y, $button, $action);
     }
 
+    public function testAxisPredicatesMatchTheFactories(): void
+    {
+        $h = Splitter::horizontal(Node::leaf('a'), Node::leaf('b'));
+        $v = Splitter::vertical(Node::leaf('a'), Node::leaf('b'));
+
+        $this->assertTrue($h->isHorizontal());
+        $this->assertFalse($h->isVertical());
+        $this->assertTrue($v->isVertical());
+        $this->assertFalse($v->isHorizontal());
+
+        // Predicates-minimal route: the wire value stays the Node::HORIZONTAL /
+        // Node::VERTICAL string the factories pass in.
+        $this->assertSame(Node::HORIZONTAL, $h->axis);
+        $this->assertSame(Node::VERTICAL, $v->axis);
+    }
+
     public function testBoundsShareTheSpanEquallyWithTheRemainderOnTheLastPane(): void
     {
         $split = Splitter::horizontal(Node::leaf('a'), Node::leaf('b'), Node::leaf('c'))->withBounds(0, 0, 10, 4);

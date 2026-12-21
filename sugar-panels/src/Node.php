@@ -210,6 +210,12 @@ final class Node
         return $this->kind === self::VERTICAL;
     }
 
+    /** The noBorder() wrapper kind: frames and dividers suppressed subtree-wide. */
+    public function isNoBorder(): bool
+    {
+        return $this->kind === self::NOBORDER;
+    }
+
     // -------------------------------------------------------------------------
     // With* builders
     // -------------------------------------------------------------------------
@@ -492,7 +498,7 @@ final class Node
             return self::capped($inner, $this->maxWidth) + $marginW;
         }
 
-        $childNoFrames = $noFrames || $this->kind === self::NOBORDER;
+        $childNoFrames = $noFrames || $this->isNoBorder();
 
         // For HORIZONTAL, children sit side-by-side so width is their SUM plus
         // one spacing gap between neighbors; the border is shared once. The
@@ -552,7 +558,7 @@ final class Node
             return self::capped($inner, $this->maxHeight) + $marginH;
         }
 
-        $childNoFrames = $noFrames || $this->kind === self::NOBORDER;
+        $childNoFrames = $noFrames || $this->isNoBorder();
 
         if ($this->isVertical()) {
             $childHeights = \array_sum(\array_map(fn (Node $c) => $c->measureHeight($childNoFrames), $this->children));
