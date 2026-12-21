@@ -18,9 +18,12 @@ use SugarCraft\Style\Style;
  *
  * Every block render used to resolve `StyleSheet::for()` and then merge the
  * answer onto the parent style — one fresh ~40-field `Style` (plus the
- * closure `Style::inherit()` builds) per block, 72,674 of them for a 2 MB
+ * closure `Style::inherit()` builds) per block, 57,101 of them for a 2 MB
  * mixed document, almost all of them the identical answer for the identical
- * inputs. The memo collapses that to one entry per (blockKind, depth).
+ * inputs. The memo collapses that to one entry per (blockKind, depth): the
+ * block path costs 5 merges on that document, and the other 15,573 of the
+ * 72,674 total are per-span merges in `SyntaxHighlighter::renderSpans()`
+ * (src/SyntaxHighlighter.php:118), outside this memo's reach.
  *
  * What these pins hold: the memo must be invisible (byte-identical output,
  * and every stored answer rendering like a freshly computed merge), it must

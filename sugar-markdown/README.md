@@ -455,12 +455,16 @@ What the memo does not reach, largest cost first:
   `render()` replaces it. A child process per document keeps that out of
   a resident set (dated 2026-12, sugar-markdown-007).
 - One entry per (block kind, depth), revalidated against the parent
-  style. Consecutive siblings share a parent and cost one merge, but a
-  block whose parent is a fresh object every time — a list item under its
-  own list context — misses, which is why 15,578 merges remain where
-  72,674 were. The memo lives on the renderer instance, so a `with*()`
-  clone starts cold, and a parent that alternates at one pair thrashes
-  that entry rather than growing the memo.
+  style. Consecutive siblings share one parent object, so on the
+  benchmark document the memo takes the block path from 57,101 merges to
+  5, and the fresh-parent miss rate measured 0 over those lookups. The
+  limit the memo does not reach is the highlighter: 15,573 of the 15,578
+  merges that remain are the per-span `StyleCascade::merge` calls in
+  `SyntaxHighlighter::renderSpans()` (src/SyntaxHighlighter.php:118), a
+  call site this memo never covered and never claims to. The memo lives
+  on the renderer instance, so a `with*()` clone starts cold, and a
+  parent that alternates at one pair thrashes that entry rather than
+  growing the memo.
 - Structural units still cost 3–12× a paragraph: a list item ~96 µs, a
   link ~88 µs, a table ~270 µs at this tip. The audit measured stream and
   one-shot at parity, so this is the shared node path rather than the
