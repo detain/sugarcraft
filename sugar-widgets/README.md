@@ -57,7 +57,7 @@ use the bare class name (`Help`).
 | Component | What it does | Notable messages |
 |---|---|---|
 | `Help\Help` | Render short or full key-help footers from a `Key\KeyMap` or a sugar-core `KeyBindings` registry. | — |
-| `Help\HelpOverlay` | Scrollable full-help TEA model over a `Key\KeyMap` or `KeyBindings` registry; open with `withOpen()`, close on its own key. | `HelpOverlayClosedMsg` (via Cmd on close) |
+| `Help\HelpOverlay` | Scrollable full-help TEA model over a `Key\KeyMap` or `KeyBindings` registry; open with `withOpen()`, close on its own key; a bottom `… more …` marker row while rows remain below the window (`withScrollMarker()` opts out). | `HelpOverlayClosedMsg` (via Cmd on close) |
 | `Key\KeyView` | Adapts a sugar-core `KeyBindings` registry into the `Key\KeyMap` that `Help\Help` renders, so help text is never hand-maintained. | — |
 | `Key\Binding` | One key list plus a label and help row: `matches()` and static `any()` for dispatch, `disable()` and `unbind()` for state. | — |
 | `Key\KeyMap` | The help-collection contract `Help\Help` renders; `Tabs\TabsKeyMap` is the shipped implementation. | — |
@@ -105,6 +105,13 @@ A scrollable full-help TEA model over a `Key\KeyMap` or a sugar-core
 - `update(Msg): [HelpOverlay, ?Cmd]` scrolls on ↑/↓, `k`/`j`,
   PageUp/PageDown/space, Home/End and the mouse wheel; `view()` shows
   `withHeight()` rows from the offset.
+- While `offset + height` falls short of `lineCount()`, `view()` appends a
+  bottom marker row (`… more …`); the at-end frame carries no marker, and
+  `withScrollMarker(false)` restores the plain window bytes. For a real bar,
+  pair the CANONICAL `SugarCraft\Forms\Scrollbar\Scrollbar` the way
+  `Tree\Tree` documents it — sugar-forms is not a dependency of this
+  package, so a host that wants the bar requires `sugarcraft/sugar-forms`
+  directly.
 - Its own keys are a `KeyBindings` registry (`defaultKeys()`, remap with
   `withKeys()`).
 - `withOpen()` opens it, and the close binding (Escape, `q`, `?`) closes it,

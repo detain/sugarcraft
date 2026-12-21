@@ -45,6 +45,7 @@ return [
 
     // Help/HelpOverlay.php, Key/KeyView.php
     'help_overlay.height_positive' => 'yardım katmanının yüksekliği >= 1 olmalıdır',
+    'help_overlay.more_marker' => '… daha fazla …',
     'key_view.bad_columns' => 'tuş görünümü sütunları eylem adı listelerinden oluşan bir liste olmalıdır',
     'key_view.column_size_nonneg' => 'tuş görünümü sütun boyutu >= 0 olmalıdır',
 

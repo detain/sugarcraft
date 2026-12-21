@@ -45,6 +45,7 @@ return [
 
     // Help/HelpOverlay.php, Key/KeyView.php
     'help_overlay.height_positive' => 'výška překryvu nápovědy musí být >= 1',
+    'help_overlay.more_marker' => '… více …',
     'key_view.bad_columns' => 'sloupce zobrazení kláves musí být seznamem seznamů názvů akcí',
     'key_view.column_size_nonneg' => 'velikost sloupce zobrazení kláves musí být >= 0',
 

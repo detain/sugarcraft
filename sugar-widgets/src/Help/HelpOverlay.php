@@ -41,8 +41,25 @@ use SugarCraft\Widgets\Lang;
  * without one the registry holds only the actions the file names, and the
  * rest (`close` among them) would answer to no key.
  *
+ * The scroll position is silent beyond one affordance: while the window
+ * falls short of the end (`offset + height < lineCount()`), `view()`
+ * appends a bottom marker row (`… more …`, i18n key
+ * `help_overlay.more_marker`); the at-end frame carries no marker, and
+ * `withScrollMarker(false)` opts out and restores the plain window bytes.
+ * The intended pairing for a real bar is the CANONICAL
+ * `SugarCraft\Forms\Scrollbar\Scrollbar` (`::vertical()` fed a
+ * `ScrollbarState(total: lineCount(), position: offset, viewport: height)`,
+ * rendered via `view($state, $height)`) — the same pairing the
+ * {@see \SugarCraft\Widgets\Tree\Tree} docblock documents for its silent
+ * viewport. That class lives in sugar-forms, which this package does not
+ * depend on: sugar-widgets deleted its own `Scrollbar` alias row on
+ * 2026-12-09 (P2-6), so a host that wants the bar requires
+ * `sugarcraft/sugar-forms` directly.
+ *
  * Mirrors the charmbracelet/bubbles help.Model full view (ShowAll) composed
- * with viewport.Model scrolling; upstream ships the two separately.
+ * with viewport.Model scrolling; upstream ships the two separately (and
+ * renders its own `↓ N more` help element — the marker row is that
+ * affordance, ported into the model that already owns the viewport).
  */
 final class HelpOverlay implements Model
 {
@@ -53,6 +70,7 @@ final class HelpOverlay implements Model
         public readonly int $height,
         public readonly int $offset,
         public readonly bool $open,
+        public readonly bool $scrollMarker,
     ) {
     }
 
@@ -62,12 +80,13 @@ final class HelpOverlay implements Model
     public static function new(KeyMap|KeyBindings $keyMap, ?Help $help = null): self
     {
         return new self(
-            keyMap: self::keyMap($keyMap),
-            help:   $help ?? Help::new(),
-            keys:   self::defaultKeys(),
-            height: 10,
-            offset: 0,
-            open:   true,
+            keyMap:       self::keyMap($keyMap),
+            help:         $help ?? Help::new(),
+            keys:         self::defaultKeys(),
+            height:       10,
+            offset:       0,
+            open:         true,
+            scrollMarker: true,
         );
     }
 
@@ -158,7 +177,9 @@ final class HelpOverlay implements Model
 
     /**
      * The visible window of the full help: at most {@see $height} rows from
-     * {@see $offset}; empty while closed.
+     * {@see $offset}; empty while closed. With the scroll marker on (the
+     * default) and rows still below the window, the marker row is appended
+     * as the bottom line.
      */
     public function view(): string
     {
@@ -166,7 +187,13 @@ final class HelpOverlay implements Model
             return '';
         }
 
-        return implode("\n", \array_slice($this->lines(), $this->offset, $this->height));
+        $lines   = $this->lines();
+        $visible = \array_slice($lines, $this->offset, $this->height);
+        if ($this->scrollMarker && $this->offset + $this->height < \count($lines)) {
+            $visible[] = Lang::t('help_overlay.more_marker');
+        }
+
+        return implode("\n", $visible);
     }
 
     public function subscriptions(): ?Subscriptions
@@ -206,6 +233,15 @@ final class HelpOverlay implements Model
     public function withOpen(bool $open): self
     {
         return $this->mutate(['open' => $open]);
+    }
+
+    /**
+     * Show or hide the bottom marker row `view()` appends while rows remain
+     * below the window; off restores the plain window bytes.
+     */
+    public function withScrollMarker(bool $on): self
+    {
+        return $this->mutate(['scrollMarker' => $on]);
     }
 
     /** Move the window by $rows (negative scrolls up), clamped to the content. */
@@ -264,17 +300,18 @@ final class HelpOverlay implements Model
     private function mutate(array $changes): self
     {
         $next = new self(...array_merge([
-            'keyMap' => $this->keyMap,
-            'help'   => $this->help,
-            'keys'   => $this->keys,
-            'height' => $this->height,
-            'offset' => $this->offset,
-            'open'   => $this->open,
+            'keyMap'       => $this->keyMap,
+            'help'         => $this->help,
+            'keys'         => $this->keys,
+            'height'       => $this->height,
+            'offset'       => $this->offset,
+            'open'         => $this->open,
+            'scrollMarker' => $this->scrollMarker,
         ], $changes));
         $clamped = max(0, min($next->offset, $next->maxOffset()));
 
         return $clamped === $next->offset
             ? $next
-            : new self($next->keyMap, $next->help, $next->keys, $next->height, $clamped, $next->open);
+            : new self($next->keyMap, $next->help, $next->keys, $next->height, $clamped, $next->open, $next->scrollMarker);
     }
 }

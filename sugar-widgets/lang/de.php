@@ -45,6 +45,7 @@ return [
 
     // Help/HelpOverlay.php, Key/KeyView.php
     'help_overlay.height_positive' => 'die Höhe des Hilfe-Overlays muss >= 1 sein',
+    'help_overlay.more_marker' => '… mehr …',
     'key_view.bad_columns' => 'Spalten der Tastenansicht müssen eine Liste von Listen mit Aktionsnamen sein',
     'key_view.column_size_nonneg' => 'die Spaltengröße der Tastenansicht muss >= 0 sein',
 

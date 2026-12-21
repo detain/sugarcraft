@@ -45,6 +45,7 @@ return [
 
     // Help/HelpOverlay.php, Key/KeyView.php
     'help_overlay.height_positive' => 'wysokość nakładki pomocy musi wynosić >= 1',
+    'help_overlay.more_marker' => '… więcej …',
     'key_view.bad_columns' => 'kolumny widoku klawiszy muszą być listą list nazw akcji',
     'key_view.column_size_nonneg' => 'rozmiar kolumny widoku klawiszy musi wynosić >= 0',
 

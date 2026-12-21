@@ -45,6 +45,7 @@ return [
 
     // Help/HelpOverlay.php, Key/KeyView.php
     'help_overlay.height_positive' => 'la hauteur de la surcouche d’aide doit être >= 1',
+    'help_overlay.more_marker' => '… plus …',
     'key_view.bad_columns' => 'les colonnes de la vue des touches doivent être une liste de listes de noms d’action',
     'key_view.column_size_nonneg' => 'la taille de colonne de la vue des touches doit être >= 0',
 

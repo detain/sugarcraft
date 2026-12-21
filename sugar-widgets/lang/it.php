@@ -45,6 +45,7 @@ return [
 
     // Help/HelpOverlay.php, Key/KeyView.php
     'help_overlay.height_positive' => 'l’altezza della sovrapposizione di aiuto deve essere >= 1',
+    'help_overlay.more_marker' => '… altro …',
     'key_view.bad_columns' => 'le colonne della vista tasti devono essere un elenco di elenchi di nomi di azione',
     'key_view.column_size_nonneg' => 'la dimensione di colonna della vista tasti deve essere >= 0',
 

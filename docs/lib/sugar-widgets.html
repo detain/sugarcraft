@@ -549,13 +549,14 @@ vendor/bin/phpunit</code></pre>
 <tr><td><code>static defaultKeys(): KeyBindings</code></td><td>The overlay&#039;s navigation actions: <code>scroll-up</code>, <code>scroll-down</code>, <code>page-up</code>, <code>page-down</code>, <code>top</code>, <code>bottom</code>, <code>close</code>.</td></tr>
 <tr><td><code>init(): ?\Closure</code></td><td></td></tr>
 <tr><td><code>update(Msg $msg): array</code></td><td></td></tr>
-<tr><td><code>view(): string</code></td><td>The visible window of the full help: at most $height rows from $offset; empty while closed.</td></tr>
+<tr><td><code>view(): string</code></td><td>The visible window of the full help: at most $height rows from $offset; empty while closed. With the scroll marker on (the default) and rows still below the window, the marker row is appended as the bottom line.</td></tr>
 <tr><td><code>subscriptions(): ?Subscriptions</code></td><td></td></tr>
 <tr><td><code>withKeyMap(KeyMap|KeyBindings $keyMap): self</code></td><td>Replace the key map (offset re-clamped to the new content).</td></tr>
 <tr><td><code>withHelp(Help $help): self</code></td><td>Replace the renderer (styles, gaps, width cap).</td></tr>
 <tr><td><code>withKeys(KeyBindings $keys): self</code></td><td>Remap the overlay&#039;s own navigation (see defaultKeys()).</td></tr>
 <tr><td><code>withHeight(int $rows): self</code></td><td>Visible rows; at least one.</td></tr>
 <tr><td><code>withOpen(bool $open): self</code></td><td>Open or close the overlay; opening keeps the last scroll position.</td></tr>
+<tr><td><code>withScrollMarker(bool $on): self</code></td><td>Show or hide the bottom marker row <code>view()</code> appends while rows remain below the window; off restores the plain window bytes.</td></tr>
 <tr><td><code>scrollBy(int $rows): self</code></td><td>Move the window by $rows (negative scrolls up), clamped to the content.</td></tr>
 <tr><td><code>scrollTo(int $row): self</code></td><td>Put row $row at the top of the window, clamped to the content.</td></tr>
 <tr><td><code>lineCount(): int</code></td><td>Rows in the full help (before clipping).</td></tr>

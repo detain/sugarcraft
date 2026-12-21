@@ -45,6 +45,7 @@ return [
 
     // Help/HelpOverlay.php, Key/KeyView.php
     'help_overlay.height_positive' => 'يجب أن يكون ارتفاع طبقة المساعدة >= 1',
+    'help_overlay.more_marker' => '… المزيد …',
     'key_view.bad_columns' => 'يجب أن تكون أعمدة عرض المفاتيح قائمة من قوائم أسماء الإجراءات',
     'key_view.column_size_nonneg' => 'يجب أن يكون حجم عمود عرض المفاتيح >= 0',
 

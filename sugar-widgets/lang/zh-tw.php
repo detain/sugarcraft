@@ -48,6 +48,7 @@ return [
 
     // Help/HelpOverlay.php, Key/KeyView.php
     'help_overlay.height_positive' => '說明浮層的高度必須 >= 1',
+    'help_overlay.more_marker' => '… 更多 …',
     'key_view.bad_columns' => '按鍵檢視的欄必須是由動作名稱清單組成的清單',
     'key_view.column_size_nonneg' => '按鍵檢視的欄大小必須 >= 0',
 

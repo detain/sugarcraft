@@ -45,6 +45,7 @@ return [
 
     // Help/HelpOverlay.php, Key/KeyView.php
     'help_overlay.height_positive' => 'высота оверлея справки должна быть >= 1',
+    'help_overlay.more_marker' => '… ещё …',
     'key_view.bad_columns' => 'столбцы представления клавиш должны быть списком списков имён действий',
     'key_view.column_size_nonneg' => 'размер столбца представления клавиш должен быть >= 0',
 

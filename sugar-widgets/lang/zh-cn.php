@@ -45,6 +45,7 @@ return [
 
     // Help/HelpOverlay.php, Key/KeyView.php
     'help_overlay.height_positive' => '帮助浮层的高度必须 >= 1',
+    'help_overlay.more_marker' => '… 更多 …',
     'key_view.bad_columns' => '按键视图的列必须是由操作名列表组成的列表',
     'key_view.column_size_nonneg' => '按键视图的列大小必须 >= 0',
 

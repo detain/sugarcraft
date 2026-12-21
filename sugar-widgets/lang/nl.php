@@ -45,6 +45,7 @@ return [
 
     // Help/HelpOverlay.php, Key/KeyView.php
     'help_overlay.height_positive' => 'de hoogte van de help-overlay moet >= 1 zijn',
+    'help_overlay.more_marker' => '… meer …',
     'key_view.bad_columns' => 'kolommen van de toetsweergave moeten een lijst van lijsten met actienamen zijn',
     'key_view.column_size_nonneg' => 'de kolomgrootte van de toetsweergave moet >= 0 zijn',
 

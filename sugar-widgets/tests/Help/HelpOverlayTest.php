@@ -59,7 +59,7 @@ final class HelpOverlayTest extends TestCase
 
     public function testViewShowsTheFirstWindowOfTheGeneratedHelp(): void
     {
-        self::assertSame("a do a\nb do b\nc do c", self::overlay()->view());
+        self::assertSame("a do a\nb do b\nc do c\n… more …", self::overlay()->view());
         self::assertSame(6, self::overlay()->lineCount());
         self::assertSame(3, self::overlay()->maxOffset());
     }
@@ -68,14 +68,14 @@ final class HelpOverlayTest extends TestCase
     {
         [$o, $cmd] = self::press(self::overlay(), KeyType::Down);
         self::assertNull($cmd);
-        self::assertSame("b do b\nc do c\nd do d", $o->view());
+        self::assertSame("b do b\nc do c\nd do d\n… more …", $o->view());
 
         [$o] = self::press($o, KeyType::Char, 'j');
-        self::assertSame("c do c\nd do d\ne do e", $o->view());
+        self::assertSame("c do c\nd do d\ne do e\n… more …", $o->view());
 
         [$o] = self::press($o, KeyType::Char, 'k');
         [$o] = self::press($o, KeyType::Up);
-        self::assertSame("a do a\nb do b\nc do c", $o->view());
+        self::assertSame("a do a\nb do b\nc do c\n… more …", $o->view());
         self::assertTrue($o->atTop());
     }
 
@@ -95,19 +95,19 @@ final class HelpOverlayTest extends TestCase
     public function testPageKeysMoveAWindowAndHomeEndJump(): void
     {
         [$o] = self::press(self::overlay(2), KeyType::PageDown);
-        self::assertSame("c do c\nd do d", $o->view());
+        self::assertSame("c do c\nd do d\n… more …", $o->view());
 
         [$o] = self::press($o, KeyType::Space, ' ');
-        self::assertSame("e do e\nf do f", $o->view());
+        self::assertSame("e do e\nf do f", $o->view(), 'the at-end frame carries no marker');
 
         [$o] = self::press($o, KeyType::PageUp);
-        self::assertSame("c do c\nd do d", $o->view());
+        self::assertSame("c do c\nd do d\n… more …", $o->view());
 
         [$o] = self::press($o, KeyType::End);
         self::assertSame("e do e\nf do f", $o->view());
 
         [$o] = self::press($o, KeyType::Home);
-        self::assertSame("a do a\nb do b", $o->view());
+        self::assertSame("a do a\nb do b\n… more …", $o->view());
     }
 
     public function testMouseWheelScrolls(): void
@@ -140,7 +140,7 @@ final class HelpOverlayTest extends TestCase
         self::assertSame($closed, $same);
         self::assertNull($cmd);
 
-        self::assertSame("b do b\nc do c\nd do d", $closed->withOpen(true)->view());
+        self::assertSame("b do b\nc do c\nd do d\n… more …", $closed->withOpen(true)->view());
     }
 
     public function testUnboundMessagesAndReleasesAreInert(): void
@@ -239,6 +239,60 @@ final class HelpOverlayTest extends TestCase
         self::assertSame(3, $o->lineCount());
         self::assertSame('a: do a    d: do d', explode("\n", $o->view())[0]);
         self::assertSame('a - do a    d - do d', explode("\n", $o->withHelp(Help::new()->withKeyDescGap(' - '))->view())[0]);
+    }
+
+    public function testScrolledToMiddleFrameCarriesTheMoreMarker(): void
+    {
+        [$o] = self::press(self::overlay(), KeyType::Down);
+
+        self::assertSame(1, $o->offset);
+        self::assertSame("b do b\nc do c\nd do d\n… more …", $o->view());
+        self::assertSame(6, $o->lineCount(), 'the marker is a render affordance, not content');
+    }
+
+    public function testAtEndFrameCarriesNoMarker(): void
+    {
+        $o = self::overlay()->scrollTo(3);
+
+        self::assertTrue($o->atBottom());
+        self::assertSame("d do d\ne do e\nf do f", $o->view());
+    }
+
+    public function testContentThatFitsTheWindowCarriesNoMarker(): void
+    {
+        $o = self::overlay(6);
+
+        self::assertSame("a do a\nb do b\nc do c\nd do d\ne do e\nf do f", $o->view());
+        self::assertSame('', $o->withOpen(false)->view(), 'a closed overlay still renders nothing');
+    }
+
+    public function testOptOutRestoresThePlainWindowBytes(): void
+    {
+        self::assertTrue(self::overlay()->scrollMarker, 'the marker ships on (opt-out knob)');
+
+        [$o] = self::press(self::overlay()->withScrollMarker(false), KeyType::Down);
+
+        self::assertFalse($o->scrollMarker);
+        self::assertSame("b do b\nc do c\nd do d", $o->view());
+        self::assertSame(
+            "b do b\nc do c\nd do d\n… more …",
+            $o->withScrollMarker(true)->view(),
+            'the knob round-trips without touching the offset',
+        );
+    }
+
+    public function testTheKnobRidesThroughEveryMutateIncludingTheClampFallback(): void
+    {
+        $off = self::overlay()->withScrollMarker(false);
+
+        self::assertFalse($off->scrollTo(99)->scrollMarker, 'the re-clamped offset keeps the knob');
+        self::assertFalse($off->withHeight(2)->scrollMarker);
+        self::assertFalse($off->withKeyMap(self::registry())->scrollMarker);
+        self::assertSame(
+            "b do b\nc do c\nd do d",
+            $off->scrollTo(99)->scrollBy(-2)->view(),
+            'opted out, no offset shows a marker',
+        );
     }
 
     public function testHeightMustBePositive(): void
