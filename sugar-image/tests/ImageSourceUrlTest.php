@@ -114,6 +114,61 @@ final class ImageSourceUrlTest extends TestCase
         );
     }
 
+    public function testFromUrlAsyncRejectsCrlfInHeaderValue(): void
+    {
+        // finding sugar-image-069, error-contract parity: the async twin used to
+        // forward the caller's header map verbatim to Browser::get() and lean on
+        // react's own newline-count check in Io/ClientRequestStream. Revert the
+        // shared guard and this lands react's transport shape — `Unable to send
+        // request with invalid request headers` — instead of the typed
+        // image_source.header_crlf refusal, and reddens. Port 9 is never
+        // connected to: the refusal is pre-flight, so no network is touched.
+        $message = $this->asyncRejectionMessage(ImageSource::fromUrlAsync(
+            'http://127.0.0.1:9/x',
+            ['X-Evil' => "value\r\nX-Injected: 1"],
+            allowedHosts: ['127.0.0.1'],
+        ));
+
+        $this->assertStringContainsString('CR or LF', $message);
+        $this->assertStringNotContainsString('Unable to send request', $message);
+    }
+
+    public function testFromUrlAsyncRejectsCrlfInHeaderName(): void
+    {
+        // The sync path judges the composed `Name: value` line, so a newline in
+        // the NAME half is refused by the same typed arm; the async twin must
+        // agree rather than letting react decide what a name may hold.
+        $message = $this->asyncRejectionMessage(ImageSource::fromUrlAsync(
+            'http://127.0.0.1:9/x',
+            ["Bad\r\nName" => 'value'],
+            allowedHosts: ['127.0.0.1'],
+        ));
+
+        $this->assertStringContainsString('CR or LF', $message);
+    }
+
+    public function testBothFetchTwinsRefuseCrlfHeadersWithTheSameMessage(): void
+    {
+        // Parity in the strongest form the contract allows: one lang key, so the
+        // two twins' refusal texts are byte-identical. The sync arm takes the
+        // file:// fixture (the header never reaches the wire either way).
+        $sync = null;
+        try {
+            ImageSource::fromUrl('file://' . $this->fixture, ['X-Evil' => "value\r\nX-Injected: 1"], ['file']);
+        } catch (\InvalidArgumentException $e) {
+            $sync = $e->getMessage();
+        }
+
+        $async = $this->asyncRejectionMessage(ImageSource::fromUrlAsync(
+            'http://127.0.0.1:9/x',
+            ['X-Evil' => "value\r\nX-Injected: 1"],
+            allowedHosts: ['127.0.0.1'],
+        ));
+
+        $this->assertNotNull($sync, 'the sync twin must still refuse the CR/LF header');
+        $this->assertSame($sync, $async, 'the twins must refuse with byte-identical messages');
+    }
+
     public function testFromUrlRejectsFileSchemeByDefault(): void
     {
         $this->expectException(\InvalidArgumentException::class);
@@ -305,6 +360,62 @@ final class ImageSourceUrlTest extends TestCase
         ));
     }
 
+    // ---- message redaction (finding sugar-image-002) --------------------
+
+    public function testSyncFetchFailureMessageRedactsUrlUserinfo(): void
+    {
+        // A basic-auth URL that dies at the transport layer must name the host
+        // and shed the credential: this message is what lands in logs, stderr
+        // and TUI transcripts. Loopback is allow-listed so the refusal comes
+        // from the fetch (the arm that embeds the URL) and not from the SSRF
+        // guard, which already names only the host.
+        $message = $this->syncFetchFailureMessage('https://user:token@127.0.0.1:1/x');
+
+        $this->assertStringContainsString('Failed to fetch image from URL', $message);
+        $this->assertStringContainsString('127.0.0.1:1/x', $message, 'the host and path stay for diagnosis');
+        $this->assertStringNotContainsString('user:token', $message);
+        $this->assertStringNotContainsString('@', $message, 'no credential half — and not PHP\'s own `...@` spelling either');
+    }
+
+    public function testSyncFetchFailureMessageTruncatesALongPath(): void
+    {
+        // The other leg: a path of any length — a signed segment, or an
+        // attacker-chosen Location the follower walked into — must not turn one
+        // exception into a megabyte of log line.
+        $message = $this->syncFetchFailureMessage('https://127.0.0.1:1/' . str_repeat('a', 400));
+
+        // The url leg keeps exactly the documented 96-byte window and marks the
+        // cut; the wrapper's echoed copy of the same URL is bounded by
+        // redactReasonText() on top of that, so the line cannot run away.
+        $this->assertStringContainsString(str_repeat('a', 96) . "\u{2026}", $message, 'the kept path window is the documented 96 bytes');
+        $this->assertStringNotContainsString(str_repeat('a', 400), $message, 'the hostile path must not ride through verbatim');
+        $this->assertLessThan(400, strlen($message), 'the whole line stays bounded');
+    }
+
+    public function testEveryUrlMessageParamPassesTheRedactor(): void
+    {
+        // Census pin: the `url` message params are exactly the failure arms of
+        // both fetch twins, and every one of them must be built through
+        // redactUrl(). A new arm that interpolates $url/$current verbatim — or a
+        // redaction quietly dropped in a refactor — lands here un-redacted and
+        // reddens this test rather than leaking credentials in production.
+        $source = (string) file_get_contents(__DIR__ . '/../src/ImageSource.php');
+
+        $this->assertSame(
+            9,
+            preg_match_all("/'url' => ([^,)\n]+)/", $source, $matches),
+            'the roster is the nine url-bearing failure arms of the two fetch twins; '
+            . 'a tenth means a new arm that must be redacted here too',
+        );
+        foreach ($matches[1] as $expression) {
+            $this->assertStringStartsWith(
+                'self::redactUrl(',
+                trim($expression),
+                'un-redacted url message param: ' . trim($expression),
+            );
+        }
+    }
+
     // ---- default fetch-timeout parity (round-90 audit INFO) -------------
 
     public function testAsyncAndSyncShareOneDefaultFetchTimeout(): void
@@ -362,6 +473,38 @@ final class ImageSourceUrlTest extends TestCase
 
         $port = parse_url((string) $this->socket->getAddress(), PHP_URL_PORT);
         $this->port = (int) $port;
+    }
+
+    /**
+     * Run the sync fetch against a URL that cannot be fetched and hand back the
+     * exception message. Loopback is allow-listed so the failure is the fetch's,
+     * not the SSRF guard's.
+     */
+    private function syncFetchFailureMessage(string $url): string
+    {
+        try {
+            ImageSource::fromUrl($url, allowedHosts: ['127.0.0.1']);
+        } catch (\InvalidArgumentException $e) {
+            return $e->getMessage();
+        }
+
+        $this->fail('Expected the fetch to fail: ' . $url);
+    }
+
+    /**
+     * Settle a promise that must reject and hand back the rejection message.
+     */
+    private function asyncRejectionMessage(PromiseInterface $promise): string
+    {
+        try {
+            $this->await($promise);
+        } catch (\Throwable $e) {
+            $this->assertInstanceOf(\InvalidArgumentException::class, $e);
+
+            return $e->getMessage();
+        }
+
+        $this->fail('Expected the async fetch to reject');
     }
 
     /** Run the loop until $promise settles (or a safety timeout fires). */

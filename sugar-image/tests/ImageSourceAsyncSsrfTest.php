@@ -169,6 +169,49 @@ final class ImageSourceAsyncSsrfTest extends TestCase
         ));
     }
 
+    // ---- message redaction (finding sugar-image-002) --------------------
+
+    public function testAsyncMessageRedactsAnAttackerDerivedLocation(): void
+    {
+        // The URL that reaches a failure message is not always the caller's own.
+        // This chain walks a Location that names itself AND carries userinfo
+        // until MAX_REDIRECTS trips, so too_many_redirects quotes the
+        // attacker-chosen text. Revert redactUrl() and `attacker:secret` is in
+        // the message — which is exactly where it lands in a log line.
+        $this->startServer();
+
+        $message = $this->rejectionMessage(ImageSource::fromUrlAsync(
+            "http://127.0.0.1:{$this->port}/redirect-cred-loop",
+            null,
+            null,
+            allowedHosts: ['127.0.0.1'],
+        ));
+
+        $this->assertStringContainsString('Too many redirects', $message);
+        $this->assertStringContainsString('127.0.0.1', $message, 'the host stays for diagnosis');
+        $this->assertStringNotContainsString('attacker:secret', $message);
+        $this->assertStringNotContainsString('@', $message);
+    }
+
+    public function testAsyncMessageRedactsTheCallerOwnUrlUserinfo(): void
+    {
+        // The other arm of the same leak: the INITIAL URL, spelled with
+        // basic-auth userinfo, refused because its 3xx carried no Location.
+        $this->startServer();
+
+        $message = $this->rejectionMessage(ImageSource::fromUrlAsync(
+            "http://user:token@127.0.0.1:{$this->port}/redirect-no-location",
+            null,
+            null,
+            allowedHosts: ['127.0.0.1'],
+        ));
+
+        $this->assertStringContainsString('missing a Location header', $message);
+        $this->assertStringContainsString('/redirect-no-location', $message);
+        $this->assertStringNotContainsString('user:token', $message);
+        $this->assertStringNotContainsString('@', $message);
+    }
+
     // ---- allow-list bypass + happy path (real loopback server) ----------
 
     // ---- allow-list bypass + happy path (real loopback server) ----------
@@ -286,6 +329,11 @@ final class ImageSourceAsyncSsrfTest extends TestCase
                 '/poster.png'         => new Response(200, ['Content-Type' => 'image/png'], $png),
                 '/redirect-ok'        => new Response(302, ['Location' => '/poster.png'], ''),
                 '/redirect-metadata'  => new Response(302, ['Location' => 'http://169.254.169.254/latest/meta-data/'], ''),
+                // finding sugar-image-002: a 3xx with no Location names the URL
+                // of the hop that produced it, and a Location is attacker-chosen
+                // text — these two arms spell both with userinfo.
+                '/redirect-no-location' => new Response(302, [], ''),
+                '/redirect-cred-loop'  => new Response(302, ['Location' => "http://attacker:secret@127.0.0.1:{$this->port}/redirect-cred-loop"], ''),
                 '/auth-orig'          => new Response(302, ['Location' => '/poster-auth.png'], ''),
                 // Absolute target on the SECOND ephemeral port: same host,
                 // same path, foreign authority — purely the port moves, so a
@@ -304,6 +352,22 @@ final class ImageSourceAsyncSsrfTest extends TestCase
         $server->listen($this->socket);
         $server2->listen($this->socket2);
         $this->port = (int) parse_url((string) $this->socket->getAddress(), PHP_URL_PORT);
+    }
+
+    /**
+     * Settle a promise that must reject and hand back the rejection message.
+     */
+    private function rejectionMessage(PromiseInterface $promise): string
+    {
+        try {
+            $this->await($promise);
+        } catch (\Throwable $e) {
+            $this->assertInstanceOf(\InvalidArgumentException::class, $e);
+
+            return $e->getMessage();
+        }
+
+        $this->fail('Expected the async fetch to reject');
     }
 
     /**

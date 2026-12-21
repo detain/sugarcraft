@@ -1772,9 +1772,9 @@ final class ImageSource
      * Load from a remote URL asynchronously on the ReactPHP event loop.
      *
      * Resolves with a decoded {@see ImageSource}; rejects on transport error,
-     * a non-2xx response, or a payload that is not a supported image. The GD
-     * decode runs in the success callback, so the returned image is ready to
-     * render immediately.
+     * a non-2xx response, a payload that is not a supported image, or a request
+     * header containing CR/LF. The GD decode runs in the success callback, so
+     * the returned image is ready to render immediately.
      *
      * Requires `react/http` (a suggested dependency). When no $browser is
      * supplied and the package is not installed, the returned promise rejects
@@ -1800,7 +1800,13 @@ final class ImageSource
      * @param array<string,string> $headers  Optional request headers. Must be
      *               associative ('Authorization' => 'Bearer x') — unlike the
      *               synchronous {@see ImageSource::fromUrl()}, the async path
-     *               forwards them straight to Browser::get().
+     *               hands the caller's map to Browser::get() as-is instead of
+     *               flattening it into the `Name: value` lines a stream context
+     *               wants. It does run the SAME typed CR/LF refusal first
+     *               ({@see self::guardHeadersNoCrlf()}, finding 069), so a
+     *               newline-bearing header rejects with
+     *               `image_source.header_crlf` rather than react's transport
+     *               error.
      * @param Browser|null $browser  Optional pre-configured ReactPHP Browser
      *               (e.g. with a shared connector/timeout); when omitted one is
      *               created on the default loop carrying the same
@@ -1909,6 +1915,7 @@ final class ImageSource
         try {
             self::validateUrlScheme($url, $allowedSchemes);
             self::guardHostNotPrivate($url, $allowedHosts);
+            self::guardHeadersNoCrlf($headers);
         } catch (\Throwable $e) {
             return reject($e);
         }
@@ -1920,13 +1927,13 @@ final class ImageSource
                 if ($status >= 300 && $status < 400) {
                     if ($hop >= self::MAX_REDIRECTS) {
                         throw new \InvalidArgumentException(
-                            Lang::t('image_source.too_many_redirects', ['url' => $url]),
+                            Lang::t('image_source.too_many_redirects', ['url' => self::redactUrl($url)]),
                         );
                     }
                     $location = $response->getHeaderLine('Location');
                     if ($location === '') {
                         throw new \InvalidArgumentException(
-                            Lang::t('image_source.redirect_no_location', ['url' => $url]),
+                            Lang::t('image_source.redirect_no_location', ['url' => self::redactUrl($url)]),
                         );
                     }
                     $next = self::resolveRedirectUrl($url, $location);
@@ -1992,7 +1999,7 @@ final class ImageSource
                     && preg_match('#body size(?: of \d+ bytes)? exceeds maximum#', $e->getMessage()) === 1
                 ) {
                     throw new \InvalidArgumentException(Lang::t('image_source.url_too_large', [
-                        'url' => $url,
+                        'url' => self::redactUrl($url),
                         'max' => self::MAX_BYTES,
                     ]));
                 }
@@ -2093,8 +2100,10 @@ final class ImageSource
             if ($bytes === false) {
                 $reason = error_get_last()['message'] ?? null;
                 throw new \InvalidArgumentException(
-                    Lang::t('image_source.url_fetch_failed', ['url' => $current])
-                    . ($reason !== null ? ' (' . $reason . ')' : ''),
+                    Lang::t('image_source.url_fetch_failed', ['url' => self::redactUrl($current)])
+                    // The wrapper quotes the URL it tried inside its own text,
+                    // so that half is redacted too (finding 002).
+                    . ($reason !== null ? ' (' . self::redactReasonText($reason) . ')' : ''),
                 );
             }
 
@@ -2105,7 +2114,7 @@ final class ImageSource
             if ($status === null) {
                 if ($bytes === '') {
                     throw new \InvalidArgumentException(
-                        Lang::t('image_source.url_fetch_failed', ['url' => $current]),
+                        Lang::t('image_source.url_fetch_failed', ['url' => self::redactUrl($current)]),
                     );
                 }
 
@@ -2116,7 +2125,7 @@ final class ImageSource
                 $location = self::headerValue((array) $responseHeaders, 'Location');
                 if ($location === null || $location === '') {
                     throw new \InvalidArgumentException(
-                        Lang::t('image_source.redirect_no_location', ['url' => $current]),
+                        Lang::t('image_source.redirect_no_location', ['url' => self::redactUrl($current)]),
                     );
                 }
                 $next = self::resolveRedirectUrl($current, $location);
@@ -2137,7 +2146,7 @@ final class ImageSource
 
             if ($bytes === '') {
                 throw new \InvalidArgumentException(
-                    Lang::t('image_source.url_fetch_failed', ['url' => $current]),
+                    Lang::t('image_source.url_fetch_failed', ['url' => self::redactUrl($current)]),
                 );
             }
 
@@ -2145,7 +2154,7 @@ final class ImageSource
         }
 
         throw new \InvalidArgumentException(
-            Lang::t('image_source.too_many_redirects', ['url' => $url]),
+            Lang::t('image_source.too_many_redirects', ['url' => self::redactUrl($url)]),
         );
     }
 
@@ -2160,11 +2169,82 @@ final class ImageSource
     {
         if (strlen($bytes) > self::MAX_BYTES) {
             throw new \InvalidArgumentException(
-                Lang::t('image_source.url_too_large', ['url' => $url, 'max' => self::MAX_BYTES]),
+                Lang::t('image_source.url_too_large', ['url' => self::redactUrl($url), 'max' => self::MAX_BYTES]),
             );
         }
 
         return $bytes;
+    }
+
+    /** Longest path a redacted URL keeps in a message; the tail is dropped. */
+    private const URL_PATH_DISPLAY_LIMIT = 96;
+
+    /** Longest stream-wrapper failure text a message keeps. */
+    private const REASON_DISPLAY_LIMIT = 160;
+
+    /**
+     * The display form of a URL for an exception message (finding sugar-image-002).
+     *
+     * WHY: a fetch failure names the URL it failed on, and that message is what
+     * lands in logs, stderr and TUI transcripts. URLs legitimately carry
+     * basic-auth userinfo (`https://user:token@host`), and every redirect
+     * target that reaches a message is attacker-chosen text, so the verbatim
+     * wire form must never be the displayed form. The host survives: it is what
+     * a reader needs to diagnose the failure, and it is the shape the host-only
+     * guards already use — `url_host_blocked` and `url_host_unresolved` name
+     * the host, never the authority's credential half.
+     *
+     * Two legs: {@see self::stripUrlUserinfo()} removes the credential half, and
+     * the path is then truncated at {@see self::URL_PATH_DISPLAY_LIMIT}, which
+     * caps both a signed-token-bearing path and an unbounded hostile `Location`.
+     * Both fetch twins route every `url` message param through here.
+     */
+    private static function redactUrl(string $url): string
+    {
+        $redacted = self::stripUrlUserinfo($url);
+
+        $afterScheme = strpos($redacted, '://');
+        $pathAt      = strpos($redacted, '/', $afterScheme === false ? 0 : $afterScheme + 3);
+        $keep        = $pathAt === false ? 0 : $pathAt + self::URL_PATH_DISPLAY_LIMIT;
+        if ($keep === 0 || strlen($redacted) <= $keep) {
+            return $redacted;
+        }
+
+        return substr($redacted, 0, $keep) . '…';
+    }
+
+    /**
+     * Strip the userinfo credential half from any URL-bearing text.
+     *
+     * RFC 3986 §3.2.1 forbids `/` in userinfo, so an authority ends at the
+     * next slash and its credential half is everything up to the LAST `@`
+     * inside it: a hostile `a@b@host` sheds both, while an `@` that sits in the
+     * path (and so is not a credential) is left alone. The replace is global —
+     * text quoting more than one URL has each of them stripped.
+     */
+    private static function stripUrlUserinfo(string $text): string
+    {
+        return preg_replace('#(://)[^/]*@#', '$1', $text) ?? $text;
+    }
+
+    /**
+     * The stream wrapper's own failure text, made safe to display.
+     *
+     * PHP quotes the URL it tried inside this message, so it carries the same
+     * credential risk as the `url` param — and PHP's redaction there is not
+     * trusted to do the job: it spells the credential `...@` (keeping the `@`)
+     * and, when the path holds an `@`, parses the authority wrongly and drops
+     * the host the reader needs. So only the credential half is stripped here
+     * and the whole line is bounded, since the URL being named may be an
+     * attacker-chosen `Location` of any length.
+     */
+    private static function redactReasonText(string $reason): string
+    {
+        $safe = self::stripUrlUserinfo($reason);
+
+        return strlen($safe) <= self::REASON_DISPLAY_LIMIT
+            ? $safe
+            : substr($safe, 0, self::REASON_DISPLAY_LIMIT) . '…';
     }
 
     /**
@@ -2346,6 +2426,40 @@ final class ImageSource
         }
 
         return $lines;
+    }
+
+    /**
+     * Run the async caller's header set through the sync path's typed CR/LF
+     * refusal (finding sugar-image-069) — error-contract parity, same
+     * `image_source.header_crlf` lang key, both twins.
+     *
+     * A CR or LF in a header name or value is request splitting: it lets the
+     * caller (or a value the caller took from hostile input) append header
+     * lines to the wire request. `fetchUrlSync()` has always refused it here;
+     * the async path used to forward the caller's array verbatim and lean on
+     * react's own newline-count check in `Io/ClientRequestStream`. That vendor
+     * guard fails closed today, but it is internal to react — one refactor from
+     * silently weakening — and its error contract is a transport rejection
+     * reading `Unable to send request with invalid request headers`, not the
+     * lib's typed refusal.
+     *
+     * The verdict is the whole point of calling {@see self::formatHeaders()}
+     * rather than copying its body: the two twins cannot drift. The line list
+     * it builds is deliberately discarded, because `Browser::get()` takes a
+     * header MAP — handing it the formatted `Name: value` lines would send a
+     * header literally named `0`. The caller's own array still rides to react
+     * unchanged.
+     *
+     * @param array<string,string>|list<string>|null $headers
+     * @throws \InvalidArgumentException  if a header contains CR or LF
+     */
+    private static function guardHeadersNoCrlf(?array $headers): void
+    {
+        if ($headers === null || $headers === []) {
+            return;
+        }
+
+        self::formatHeaders($headers);
     }
 
     /**
