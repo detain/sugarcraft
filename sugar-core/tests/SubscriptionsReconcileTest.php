@@ -938,4 +938,134 @@ final class SubscriptionsReconcileTest extends TestCase
         fclose($in);
         fclose($out);
     }
+    /**
+     * sugar-core-034: a retune whose startSubscription throws must not leave
+     * the cancelled dead arm in the store. Before the fix the old record
+     * survived the throw, and a later reconcile of the same subscription
+     * matched its signature and "kept" the dead handle — the producer never
+     * fires again, silently. The record is unset before arming now, so the
+     * next reconcile re-arms from scratch.
+     */
+    public function testThrowingRetuneLeavesNoDeadArmRecord(): void
+    {
+        [$in, $out, $writer] = $this->pipes();
+        $program = new Program($this->nullModel(), new ProgramOptions(
+            useAltScreen: false,
+            catchInterrupts: false,
+            input: $in,
+            output: $out,
+            loop: new StreamSelectLoop(),
+        ));
+        $reconcile = new \ReflectionMethod(Program::class, 'reconcileSubscriptions');
+        $activeProp = new \ReflectionProperty(Program::class, 'activeSubscriptions');
+
+        $producer = static fn () => null;
+        $reconcile->invoke($program, (new Subscriptions())->withTick('retune', 60.0, $producer));
+        $liveHandle = $activeProp->getValue($program)['retune'][0];
+
+        // Same id, bad interval: the old arm is cancelled, then the named
+        // refusal throws mid-retune.
+        try {
+            $reconcile->invoke($program, new Subscriptions([
+                new Subscription('retune', Kind::Tick, ['seconds' => 0.0], $producer),
+            ]));
+            self::fail('the bad-interval retune must be a named refusal');
+        } catch (\InvalidArgumentException $e) {
+            self::assertSame(
+                Lang::t('program.subscription_interval_invalid', ['id' => 'retune', 'param' => 'seconds']),
+                $e->getMessage(),
+            );
+        }
+
+        self::assertArrayNotHasKey('retune', $activeProp->getValue($program),
+            'the throw must not leave a dead-arm record behind');
+
+        // Re-declaring the ORIGINAL subscription — the dead record held the
+        // very same signature — must re-arm, never mistake it for live.
+        $reconcile->invoke($program, (new Subscriptions())->withTick('retune', 60.0, $producer));
+        $active = $activeProp->getValue($program);
+        self::assertArrayHasKey('retune', $active, 'the next reconcile re-arms');
+        self::assertNotSame($liveHandle, $active['retune'][0],
+            'the re-armed timer is a fresh live handle, not the cancelled one');
+
+        fclose($writer);
+        fclose($in);
+        fclose($out);
+    }
+
+    /**
+     * sugar-core-017: the signature store. A dispatched immutable Msg over a
+     * STABLE subscription (the documented "hold the Subscription stable" idiom
+     * — the same Subscription object re-declared every cycle) recomputes zero
+     * signatures. The JsonSerializable probe rides in a Custom subscription's
+     * params, so every subscriptionSignature() recompute runs json_encode over
+     * it and bumps its counter. Before the cache, both sides of the diff were
+     * recomputed at keystroke rate; the arm side now reads the stored
+     * signature and the wanted side re-uses it on object identity.
+     *
+     * The tree re-walk is NOT gated away (the Codex P2 correctness choice):
+     * what is cached is the signature, not the read.
+     */
+    public function testImmutableMsgDispatchRecomputesNoSignatures(): void
+    {
+        $probe = new class () implements \JsonSerializable {
+            public int $encodes = 0;
+            public function jsonSerialize(): mixed
+            {
+                $this->encodes++;
+                return 'probe';
+            }
+        };
+        $stable = new Subscriptions([
+            new Subscription('probe-tick', Kind::Custom, ['interval' => 60.0, 'probe' => $probe], static fn () => null),
+        ]);
+        $model = new class ($stable) implements Model {
+            use SubscriptionCapable;
+            public Subscriptions $wanted;
+            public function __construct(Subscriptions $wanted)
+            {
+                $this->wanted = $wanted;
+            }
+            public function init(): ?\Closure { return null; }
+            public function update(Msg $msg): array { return [$this, null]; }
+            public function view(): string { return ''; }
+            public function subscriptions(): ?Subscriptions { return $this->wanted; }
+        };
+
+        [$in, $out, $writer] = $this->pipes();
+        $program = new Program($model, new ProgramOptions(
+            useAltScreen: false,
+            catchInterrupts: false,
+            input: $in,
+            output: $out,
+            loop: new StreamSelectLoop(),
+        ));
+        $dispatch = new \ReflectionMethod(Program::class, 'dispatch');
+
+        $dispatch->invoke($program, new KeyMsg(KeyType::Char, 'k'));
+        $afterFirst = $probe->encodes;
+        self::assertGreaterThan(0, $afterFirst, 'the first reconcile computes the wanted signature');
+
+        // update() returned the same instance and the SAME Subscription object
+        // every time, so the signature cannot have moved: these dispatches
+        // must recompute nothing on either side of the diff.
+        $dispatch->invoke($program, new KeyMsg(KeyType::Char, 'k'));
+        $dispatch->invoke($program, new KeyMsg(KeyType::Char, 'k'));
+        self::assertSame($afterFirst, $probe->encodes,
+            'an immutable Msg dispatch over a stable subscription recomputes zero signatures');
+
+        // The reuse keys on object identity, not a blanket freeze: a rebuilt
+        // Subscription object recomputes its signature even when it would
+        // match the stored one.
+        $model->wanted = new Subscriptions([
+            new Subscription('probe-tick', Kind::Custom, ['interval' => 60.0, 'probe' => $probe], static fn () => null),
+        ]);
+        $dispatch->invoke($program, new KeyMsg(KeyType::Char, 'k'));
+        self::assertGreaterThan($afterFirst, $probe->encodes,
+            'a rebuilt Subscription object must recompute its signature');
+
+        fclose($writer);
+        fclose($in);
+        fclose($out);
+    }
 }

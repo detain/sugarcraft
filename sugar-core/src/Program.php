@@ -227,7 +227,20 @@ final class Program
      */
     private bool $terminalReleaseHookArmed = false;
     private ?Recorder $recorder = null;
-    /** @var array<string, array{0: mixed, 1: Subscription}> */
+    /**
+     * Live subscription arms, keyed by id: [timer handle, Subscription,
+     * signature]. The signature is stored beside the arm (sugar-core-017) so
+     * the reconcile diff never recomputes the arm side, and re-uses it for a
+     * wanted Subscription that is the identical object the arm was started
+     * with — the "hold the Subscription stable" idiom then costs zero
+     * ksort+json_encode per dispatched message. The tree re-walk itself is
+     * NOT gated away: the per-identity memo dropped in commit 8093ee2d9 went
+     * stale when a model changed what it wants without a new identity, so the
+     * re-read stays the correctness choice and only the signature recompute is
+     * cached.
+     *
+     * @var array<string, array{0: mixed, 1: Subscription, 2: non-empty-string}>
+     */
     private array $activeSubscriptions = [];
 
     /**
@@ -3510,9 +3523,11 @@ final class Program
      * cycle. A cache keyed on identity served stale subscriptions when a
      * model's children changed without a new identity (commit 8093ee2d9, after
      * a Codex P2 review), so the re-read is the correctness choice and the
-     * planned cache is dropped. The walk is O(nodes) per message; a deep tree at a high
-     * message rate is the cost to revisit with a per-update invalidation
-     * signal, not an identity key.
+     * planned cache is dropped. The walk is O(nodes) per message; the per-node
+     * SIGNATURE recompute (ksort+json_encode) that used to ride along on every
+     * dispatch is now what sugar-core-017 caches beside the arm — see
+     * {@see reconcileSubscriptions()} — so a steady subscription recomputes
+     * nothing while the tree re-read (the correctness choice) stays intact.
      */
     private function wantedSubscriptions(): ?Subscriptions
     {
@@ -3594,8 +3609,12 @@ final class Program
      * one, so a model can retune an interval or swap a producer without an
      * explicit unregister. A model that rebuilds fresh closures on every
      * update cycle therefore re-arms every cycle (its timer restarts) — hold
-     * the Subscription stable when a steady cadence matters. Two live ids
-     * in one batch are a named refusal, not a silent dead arm.
+     * the Subscription stable when a steady cadence matters. Each arm stores
+     * the signature it was started with (sugar-core-017): the arm side of the
+     * diff is read from that store, and a wanted Subscription that IS the
+     * stored object re-uses it, so the stable idiom recomputes no signature per
+     * dispatched message. Two live ids in one batch are a named refusal, not a
+     * silent dead arm.
      */
     private function reconcileSubscriptions(Subscriptions $wanted): void
     {
@@ -3605,15 +3624,33 @@ final class Program
             if (isset($signatures[$sub->id])) {
                 throw new \InvalidArgumentException(Lang::t('program.subscription_duplicate_id', ['id' => $sub->id]));
             }
-            $signatures[$sub->id] = $this->subscriptionSignature($sub);
             $arm = $this->activeSubscriptions[$sub->id] ?? null;
-            if ($arm !== null && $this->subscriptionSignature($arm[1]) === $signatures[$sub->id]) {
+            // sugar-core-017: the "hold the Subscription stable" idiom
+            // re-declares the SAME object every cycle. Subscription is fully
+            // readonly, so identity already means the signature is unchanged —
+            // re-use the arm's stored signature and skip ksort+json_encode
+            // entirely. An immutable Msg dispatch over a steady subscription
+            // therefore recomputes nothing on either side of the diff.
+            if ($arm !== null && $arm[1] === $sub) {
+                $signatures[$sub->id] = $arm[2];
+                continue; // same id, same object: the live arm stays put
+            }
+            $signature = $this->subscriptionSignature($sub);
+            $signatures[$sub->id] = $signature;
+            // Arm side read from the store (never recomputed): a rebuilt object
+            // with an identical signature still keeps the live arm untouched.
+            if ($arm !== null && $arm[2] === $signature) {
                 continue; // same id, same signature: the live arm stays put
             }
             if ($arm !== null) {
                 $this->cancelSubscriptionArm($arm); // retune: stop-old, then arm-new
+                // sugar-core-034: drop the record BEFORE arming. A throwing
+                // startSubscription must not leave the cancelled dead arm in
+                // the store, where a later reconcile of the same subscription
+                // would mistake its cached signature for a live one.
+                unset($this->activeSubscriptions[$sub->id]);
             }
-            $this->activeSubscriptions[$sub->id] = [$this->startSubscription($sub), $sub];
+            $this->activeSubscriptions[$sub->id] = [$this->startSubscription($sub), $sub, $signature];
         }
         // Cancel subscriptions that are no longer wanted.
         foreach ($this->activeSubscriptions as $id => $arm) {
@@ -3628,7 +3665,7 @@ final class Program
      * Tear down one live arm from {@see $activeSubscriptions} — signal
      * subscriptions restore their displaced handler, timers get cancelled.
      *
-     * @param array{0: mixed, 1: Subscription} $arm
+     * @param array{0: mixed, 1: Subscription, 2: non-empty-string} $arm
      */
     private function cancelSubscriptionArm(array $arm): void
     {
