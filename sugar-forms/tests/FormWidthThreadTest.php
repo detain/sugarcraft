@@ -20,9 +20,10 @@ use PHPUnit\Framework\TestCase;
  * promise the renderer never kept. The budget now (a) threads into each
  * width-aware field's native knob as a ceiling — a field that set a
  * narrower width keeps it, the form never widens; (b) clips every line of
- * a threaded field block plus the form's own chrome rows; (c) leaves the
- * documented exemptions (Confirm, Note, Date, Color, FilePicker) exactly
- * as the field painted them. Select and MultiSelect gained real
+ * a threaded field block plus the form's own chrome rows; (c) since
+ * sugar-forms-017 (sf-S09) also clips the documented exemptions (Confirm,
+ * Note, Date, Color, FilePicker) at the ceiling — they compose natural,
+ * nothing is threaded, see FormClipCeilingTest. Select and MultiSelect gained real
  * withWidth() setters; width 0 keeps the historical unbounded shape
  * byte-identical (the whole existing suite pins that).
  */
@@ -113,13 +114,18 @@ final class FormWidthThreadTest extends TestCase
         $this->assertLessThanOrEqual(25, max($this->lineCells($form->view())));
     }
 
-    public function testExemptFieldsRenderNaturalWidth(): void
+    public function testExemptFieldsClipAtTheCeiling(): void
     {
+        // sugar-forms-017 moved the exemptions from "unclipped" to
+        // "unthreaded": the field still composes at natural width, but
+        // the form's clip is a hard ceiling on every emitted line.
         $wideTitle = self::WIDE . self::WIDE;
         $confirm = Confirm::new('go')->withTitle($wideTitle);
         $form = Form::new($confirm)->withWidth(10);
-        $this->assertGreaterThan(10, max($this->lineCells($form->view())), 'exemptions stay natural — no surprise clipping');
-        $this->assertSame($confirm->view(), $form->view(), 'the composer never rewrites an exempt block');
+        $this->assertGreaterThan(10, max($this->lineCells($confirm->view())), 'the exempt field itself still composes wide');
+        foreach ($this->lineCells($form->view()) as $cells) {
+            $this->assertLessThanOrEqual(10, $cells, 'the ceiling binds exempt blocks too');
+        }
     }
 
     public function testZeroBudgetIsByteIdenticalToUnthreadedRender(): void

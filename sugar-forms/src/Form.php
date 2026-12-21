@@ -260,11 +260,14 @@ final class Form implements Model
      * their track/row to it; every rendered line of a width-aware field —
      * including its title, description and error rows — never exceeds it.
      * The form's own chrome (group title/description, help footer, error
-     * summary) is clipped to it as well. Confirm, Note, Date, Color and
-     * FilePicker render at natural width: they carry no meaningful width
-     * knob, so the budget does not bind them (documented exemption, not a
-     * silent surprise). Default 0 = no budget: every line ships exactly as
-     * the field painted it. Mirrors charmbracelet/huh.`WithWidth`.
+     * summary) and the submitted/aborted footer rows are clipped to it as
+     * well. Confirm, Note, Date, Color and FilePicker carry no meaningful
+     * width knob, so nothing is threaded into them — they compose at
+     * natural width — but every line they emit still passes the clip as a
+     * hard safety ceiling: the budget binds the form's whole rendered
+     * output, not only the width-aware set. Default 0 = no budget: every
+     * line ships exactly as the field painted it. Mirrors
+     * charmbracelet/huh.`WithWidth`.
      */
     public function withWidth(int $cells): self
     {
@@ -272,8 +275,16 @@ final class Form implements Model
     }
 
     /**
-     * Pin the rendered height. Currently advisory — fields decide
-     * how to use the budget. Default 0 = no cap. Mirrors
+     * Pin the rendered height. Advisory, and honestly so: the form never
+     * clips, scrolls or paginates vertically — view() joins the field
+     * blocks at their natural height and never trims to this budget.
+     * Fields that carry a real height knob (TextArea rows, ItemList
+     * paging, FilePicker entries) decide how to use it; on a short
+     * terminal the focused field can still scroll off-screen and nothing
+     * in this library pulls it back. Enforcing a vertical viewport
+     * (scroll-follow-focus) is host responsibility — wrap the rendered
+     * output in {@see \SugarCraft\Forms\Viewport\Viewport} or the host's
+     * own window. Default 0 = no cap. Mirrors
      * charmbracelet/huh.`WithHeight`.
      */
     public function withHeight(int $rows): self
@@ -821,7 +832,13 @@ final class Form implements Model
                 // title/description/error rows included.
                 $blocks[] = $this->clipToWidth($this->applyFormWidth($f)->view($this->showErrors, $theme));
             } else {
-                $blocks[] = $f->view($this->showErrors, $theme);
+                // The exemptions compose at natural width — no knob is
+                // threaded into them — but the clip stays a HARD SAFETY
+                // CEILING on every emitted line: a Date grid or a
+                // FilePicker row carrying a whole filesystem path must
+                // not overshoot the declared budget (soft-wrap, desynced
+                // height/mouse zones). Cell-safe: truncateAnsi is SGR-aware.
+                $blocks[] = $this->clipToWidth($f->view($this->showErrors, $theme));
             }
             // A settled async verdict on THIS field paints as its
             // error row too — sync errors come from the field's own
@@ -859,10 +876,10 @@ final class Form implements Model
         // through the catalogue and the submitted/aborted slots, whose
         // plain defaults reproduce the old bytes exactly.
         if ($this->submitted) {
-            return $body . "\n\n" . $theme->submitted->render(Lang::t('form.submitted'));
+            return $body . "\n\n" . $this->clipToWidth($theme->submitted->render(Lang::t('form.submitted')));
         }
         if ($this->aborted) {
-            return $body . "\n\n" . $theme->aborted->render(Lang::t('form.aborted'));
+            return $body . "\n\n" . $this->clipToWidth($theme->aborted->render(Lang::t('form.aborted')));
         }
         return $body;
     }
