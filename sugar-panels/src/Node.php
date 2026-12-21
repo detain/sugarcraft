@@ -152,6 +152,8 @@ final class Node
      * region. A {@see Buffer} is placed cell for cell (each cell keeps its own
      * pen, link and width), so a host that already renders into cells does
      * not have to flatten them into escape strings for the panel to re-parse.
+     *
+     * Mirrors treilik/bubbleboxer.Boxer.CreateLeaf (the leaf kind).
      */
     public static function leaf(string|Buffer $content = ''): self
     {
@@ -160,6 +162,11 @@ final class Node
             : new self(self::LEAF, $content);
     }
 
+    /**
+     * Horizontal box — children side by side. Mirrors treilik/bubbleboxer's
+     * horizontal box (boxer.go `Node{VerticalStacked: false}`; upstream has
+     * no constructor for it — the orientation is a public field).
+     */
     public static function horizontal(Node ...$children): self
     {
         // Containers ship frameless: the border default belongs to leaves, and
@@ -168,6 +175,11 @@ final class Node
         return new self(self::HORIZONTAL, '', $children, border: false);
     }
 
+    /**
+     * Vertical box — children stacked. Mirrors treilik/bubbleboxer's vertical
+     * stack (boxer.go `Node{VerticalStacked: true}`; upstream has no
+     * constructor for it — the orientation is a public field).
+     */
     public static function vertical(Node ...$children): self
     {
         // Frameless by default for the same reason as horizontal().
@@ -177,10 +189,12 @@ final class Node
     /**
      * No-border wrapper — suppresses every frame and every divider through
      * the whole subtree, so adjacent panels render touching. Contrast with
-     * {@see self::withBorder}(false), which hides one node's own frame and
-     * leaves the rest of the layout's rules in place. The wrapper
-     * carries border:false and threads $noFrames on render (see
+     * `self::withBorder(false)` ({@see self::withBorder()}), which hides one
+     * node's own frame and leaves the rest of the layout's rules in place.
+     * The wrapper carries border:false and threads $noFrames on render (see
      * SugarPanels::renderNoBorder; pinned by tests/FramingAndSeparatorsTest.php).
+     *
+     * Mirrors treilik/bubbleboxer.CreateNoBorderNode.
      */
     public static function noBorder(Node $child): self
     {
@@ -196,8 +210,8 @@ final class Node
 
     /**
      * Shape predicates. The `kind` string constants remain the wire form, but
-     * comparisons are spelled through these so intent reads and the constants
-     * cannot be hand-typo'd at call sites.
+     * comparisons are spelled through these so intent reads and a call site
+     * cannot mistype them: the constants are checked by name.
      */
     public function isLeaf(): bool
     {
@@ -522,9 +536,11 @@ final class Node
         // gaps and let an inflated flex basis starve horizontal siblings.
         //
         // The measures are collected into an array and max()'d as ONE argument:
-        // `max(...$oneChild)` would pass a bare int, and PHP only accepts a
-        // single value when it is an array — so a one-child stack (which is what
-        // noBorder() builds) crashed the basis instead of claiming its width.
+        // spreading with `...` unpacks the array into positional values, so
+        // `max(...$oneChild)` hands max() a bare int as its only argument — a
+        // lone non-array argument is a TypeError. That is exactly what a
+        // one-child stack (which is what noBorder() builds) hit: the basis
+        // crashed instead of claiming its width.
         $childWidths = \array_map(fn (Node $c) => $c->measureWidth($childNoFrames), $this->children);
         $maxChild = $childWidths === [] ? 0 : \max($childWidths);
 

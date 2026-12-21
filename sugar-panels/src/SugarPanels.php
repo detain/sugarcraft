@@ -191,7 +191,8 @@ final class SugarPanels
 
     /**
      * Create a new SugarPanels instance — the canonical door (mirrors the house
-     * `::new()` factory convention Node follows). It is sugar over the identical
+     * `::new()` convention; Node's kinds instead mirror upstream constructor
+     * names). It is sugar over the identical
      * public constructor below; both are documented at {@see self::__construct()}.
      */
     public static function new(): self
@@ -279,16 +280,16 @@ final class SugarPanels
      * there, so interleaving two renderers into one stream — or writing other
      * output between frames — merges the renderings on screen.
      *
+     * A zero-area frame (either dimension 0) always paints in full and is never
+     * retained as diff state: it has no cell grid a buffer could represent, so
+     * recording it would make the next same-size render crash. A host that
+     * collapses a pane to zero lines and back therefore gets a full repaint,
+     * which is exactly what the terminal needs after being off-screen.
+     *
      * @param Node $root   Layout node tree
      * @param int  $width  Viewport width in cells (0 allowed → empty rows; negative rejected)
      * @param int  $height Viewport height in lines (0 allowed → ''; negative rejected)
      * @return string      Rendered layout with box-drawing characters
-     *
-     *  A zero-area frame (either dimension 0) always paints in full and is never
-     *  retained as diff state: it has no cell grid a buffer could represent, so
-     *  recording it would make the next same-size render crash. A host that
-     *  collapses a pane to zero lines and back therefore gets a full repaint,
-     *  which is exactly what the terminal needs after being off-screen.
      *
      * @throws \InvalidArgumentException If a viewport dimension is negative,
      *                                  or exceeds MAX_VIEWPORT_DIMENSION per
@@ -325,8 +326,8 @@ final class SugarPanels
         // appends paint ops in the order the cells must be written; nothing it
         // does depends on what is painted, so a same-size frame can compare
         // its display list with the previous one and repaint only the leaves
-        // whose paint inputs changed (rank 35: the full grid, string and
-        // buffer used to be rebuilt for every frame).
+        // whose paint inputs changed (the full grid, string and buffer used
+        // to be rebuilt for every frame).
         $ops = [];
         $this->renderNode($root, 0, 0, $width, $height, $ops);
         $this->paintedLeaves = 0;
@@ -803,12 +804,13 @@ final class SugarPanels
     /**
      * Render a node at the given viewport region.
      *
-     * @param Node                            $node  Node to render
-     * @param int                             $x     Left offset
-     * @param int                             $y     Top offset
-     * @param int                             $w     Available width
-     * @param int                             $h     Available height
-     * @param list<array<string, mixed>>      $ops   Display list the region's paint ops append to
+     * @param Node                            $node      Node to render
+     * @param int                             $x         Left offset
+     * @param int                             $y         Top offset
+     * @param int                             $w         Available width
+     * @param int                             $h         Available height
+     * @param list<array<string, mixed>>      $ops       Display list the region's paint ops append to
+     * @param bool                            $noFrames  true inside a noBorder() subtree: no frame or divider paints
      */
     private function renderNode(Node $node, int $x, int $y, int $w, int $h, array &$ops, bool $noFrames = false): void
     {
@@ -917,8 +919,8 @@ final class SugarPanels
         }
 
         // Clamp padding when it would consume the entire content axis. Without
-        // this, a tiny viewport with non-zero padding zeroes out content area
-        // and the leaf disappears entirely.
+        // this, a tiny viewport with non-zero padding zeroes out the content
+        // area and the leaf disappears entirely.
         $padH = ($p * 2 >= $cw) ? \max(0, \intdiv($cw - 1, 2)) : $p;
         $padV = ($p * 2 >= $ch) ? \max(0, \intdiv($ch - 1, 2)) : $p;
 
@@ -951,12 +953,13 @@ final class SugarPanels
      * the divider (painting over it used to shave the corner glyphs off the
      * neighboring frame). Use spacing >= 1 to reserve a visual gap.
      *
-     * @param Node                           $node  Node to render
-     * @param int                            $x     Left offset
-     * @param int                            $y     Top offset
-     * @param int                            $w     Available width
-     * @param int                            $h     Available height
-     * @param list<array<string, mixed>>     $ops   Display list (appended in paint order)
+     * @param Node                           $node      Node to render
+     * @param int                            $x         Left offset
+     * @param int                            $y         Top offset
+     * @param int                            $w         Available width
+     * @param int                            $h         Available height
+     * @param list<array<string, mixed>>     $ops       Display list (appended in paint order)
+     * @param bool                           $noFrames  true inside a noBorder() subtree: no frame or divider paints
      */
     private function renderHorizontal(Node $node, int $x, int $y, int $w, int $h, array &$ops, bool $noFrames = false): void
     {
@@ -1019,7 +1022,8 @@ final class SugarPanels
                 // renderNode() insets the child's margin from this region
                 // before the child's own cap applies, so capping at bare
                 // maxWidth charged the margin twice and squeezed margined
-                // children below what totalWidth() measures (PB-PANELS-34).
+                // children below what totalWidth() measures (PB-PANELS-34 in
+                // reviews/findings/sugar-panels.md).
                 $ow = \min($ow, $child->maxWidth + $child->marginWidth());
             }
 
@@ -1042,12 +1046,13 @@ final class SugarPanels
      * overwrites the previous child's LAST ROW, and a neighbor that paints its
      * own bottom edge there is left alone so its frame survives intact.
      *
-     * @param Node                           $node  Node to render
-     * @param int                            $x     Left offset
-     * @param int                            $y     Top offset
-     * @param int                            $w     Available width
-     * @param int                            $h     Available height
-     * @param list<array<string, mixed>>     $ops   Display list (appended in paint order)
+     * @param Node                           $node      Node to render
+     * @param int                            $x         Left offset
+     * @param int                            $y         Top offset
+     * @param int                            $w         Available width
+     * @param int                            $h         Available height
+     * @param list<array<string, mixed>>     $ops       Display list (appended in paint order)
+     * @param bool                           $noFrames  true inside a noBorder() subtree: no frame or divider paints
      */
     private function renderVertical(Node $node, int $x, int $y, int $w, int $h, array &$ops, bool $noFrames = false): void
     {
@@ -1123,9 +1128,10 @@ final class SugarPanels
             // previous child's (possibly maxWidth-capped) width: the vertical
             // divider between columns already spans the full inner height, so a
             // horizontal seam that stopped at a narrow child read as an
-            // unfinished rule (sugar-panels-020). drawVLine()/drawHLine()'s
-            // all-or-nothing dividerSpanIsFree() check still stands the seam down
-            // whole wherever the wider span would run over an occupied cell.
+            // unfinished rule (sugar-panels-020). The all-or-nothing
+            // spanIsFree() check behind paintDivider()/paintDirty() still
+            // declines the whole seam wherever the wider span would run over
+            // an occupied cell.
             if ($i < $n - 1 && $sp === 0 && !$noFrames) {
                 $ops[] = ['t' => 'h', 'glyph' => "\x1b[0m" . ($node->borderStyle ?? Border::rounded())->top, 'x' => $x + $b, 'y' => $y + $offsets[$i + 1] - 1, 'w' => $availableW, 'h' => 1];
             }
@@ -1767,8 +1773,9 @@ final class SugarPanels
 
     /**
      * The border set a node's frame paints with: the focus set while the node
-     * is focused ({@see Border::thick()} unless one was chosen), otherwise its
-     * own style ({@see Border::rounded()} unless one was chosen).
+     * is focused ({@see Border::thick()} unless one was supplied via
+     * `withFocusBorderStyle()`), otherwise its own style ({@see
+     * Border::rounded()} unless one was supplied via `withBorderStyle()`).
      */
     private function frameBorder(Node $node): Border
     {
@@ -1907,7 +1914,7 @@ final class SugarPanels
      * The verdict is all-or-nothing because the divider always lands on the
      * previous child's last row or column. Cell-by-cell it cut a rule straight
      * through the padded tail of a neighbor's text line — half a line of ─
-     * after the word 'DASHBOARD' - which reads as a rendering defect, not as a
+     * after the word 'DASHBOARD' — which reads as a rendering defect, not as a
      * separator.
      *
      * Returns what the span held before the divider (in span order) and
@@ -2029,10 +2036,10 @@ final class SugarPanels
     /**
      * Append to the cell at ($x, $y) — the carry/escape/reset legs that grow an
      * already-placed cell rather than replace it. Bounds-checked exactly like
-     * {@see setChar}: an out-of-region append is dropped instead of materializing
-     * a stray column or row (a raw `$cells[..] .=` on a missing index would
-     * create one), which is what keeps every in-region assumption in the callers
-     * from turning a future relaxation into a silent grid-widening write.
+     * {@see setChar}: an out-of-region append is dropped, never materialized as
+     * a stray row or column (a raw `$cells[..] .=` on a missing index would
+     * create one). That is what lets every caller assume all retained cells sit
+     * in-region.
      */
     private function appendCell(int $x, int $y, string $extra, array &$cells): void
     {
@@ -2166,8 +2173,9 @@ final class SugarPanels
      * the leftover is shared among flex children in proportion to their weight,
      * with the last flex child absorbing the rounding remainder so the children
      * sum to exactly the available content span. Returns the same starting-offset
-     * shape as {@see distribute()} (the caller derives the final child's size as
-     * the remainder, which equals its computed size because the sizes sum exact).
+     * shape as {@see distribute()} (the caller derives the final child's size
+     * as the remainder, which equals its computed size because the sizes sum
+     * exactly).
      *
      * Delegates the actual size computation to sugar-constraints's
      * {@see GreedySolver::compat()}: a
@@ -2234,11 +2242,12 @@ final class SugarPanels
      * any escape sequences / zero-width carry riding on it. The producer path is
      * placeLine (content) and drawBorder's title loop (border); both fold every
      * zero-width grapheme onto its base cell, so a non-continuation slot always
-     * carries at least one visible column. The slot's display width is therefore
-     * its VISIBLE width — 2 for a wide glyph (whose continuation slot is the
-     * empty string → width 0, the pairing Buffer::diff() requires), 1 otherwise. All cells carry a null
-     * style: style changes still diff correctly because the raw escape bytes
-     * ride inside the rune and break cell equality.
+     * carries at least one visible column. The slot's display width is
+     * therefore its VISIBLE width: a wide glyph's slot is 2; its continuation
+     * slot is the empty string, width 0 — the pairing Buffer::diff()
+     * requires. Every other glyph's slot is 1. All cells carry a null style:
+     * style changes still diff correctly because the raw escape bytes ride
+     * inside the rune and break cell equality.
      *
      * Re-splitting the flattened output string instead (the previous approach)
      * mis-mapped every wide glyph and every escape-prefixed cell to width 1 at

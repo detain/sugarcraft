@@ -6,8 +6,8 @@ declare(strict_types=1);
  * SugarPanels — the stateful diff renderer.
  *
  * One panel, three renders: the first paints the whole frame, the second
- * changes a single digit in the same viewport and paints only that, the third
- * is a resize and repaints in full behind an erase.
+ * changes a single digit in the same viewport and paints only the changed
+ * digit, the third is a resize and repaints in full behind an erase.
  *
  * Run: php examples/diff.php
  */

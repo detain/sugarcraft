@@ -578,7 +578,11 @@ final class Splitter
         return $best;
     }
 
-    /** @param list<Node>|null $panes @param list<int>|null $sizes @param list<int>|null $pending */
+    /**
+     * @param list<Node>|null $panes
+     * @param list<int>|null  $sizes
+     * @param list<int>|null  $pending
+     */
     private function mutate(
         ?array $panes = null,
         ?array $sizes = null,

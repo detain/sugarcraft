@@ -7,10 +7,10 @@
 <thead><tr><th>Method</th><th>Summary</th></tr></thead>
 <tbody>
 <tr><td><code>static leaf(string|Buffer $content = &#039;&#039;): self</code></td><td>A leaf paints either text or pre-built cells. Text is the historical door: it is sanitized at the paint boundary and word-wrapped into the region. A Buffer is placed cell for cell (each cell keeps its own pen, link and width), so a host that already renders into cells does not have to flatten them into escape strings for the panel to re-parse.</td></tr>
-<tr><td><code>static horizontal(Node ...$children): self</code></td><td></td></tr>
-<tr><td><code>static vertical(Node ...$children): self</code></td><td></td></tr>
-<tr><td><code>static noBorder(Node $child): self</code></td><td>No-border wrapper — suppresses every frame and every divider through the whole subtree, so adjacent panels render touching. Contrast with self::withBorder(false), which hides one node&#039;s own frame and leaves the rest of the layout&#039;s rules in place. The wrapper carries border:false and threads $noFrames on render (see SugarPanels::renderNoBorder; pinned by tests/FramingAndSeparatorsTest.php).</td></tr>
-<tr><td><code>isLeaf(): bool</code></td><td>Shape predicates. The <code>kind</code> string constants remain the wire form, but comparisons are spelled through these so intent reads and the constants cannot be hand-typo&#039;d at call sites.</td></tr>
+<tr><td><code>static horizontal(Node ...$children): self</code></td><td>Horizontal box — children side by side. Mirrors treilik/bubbleboxer&#039;s horizontal box (boxer.go <code>Node{VerticalStacked: false}</code>; upstream has no constructor for it — the orientation is a public field).</td></tr>
+<tr><td><code>static vertical(Node ...$children): self</code></td><td>Vertical box — children stacked. Mirrors treilik/bubbleboxer&#039;s vertical stack (boxer.go <code>Node{VerticalStacked: true}</code>; upstream has no constructor for it — the orientation is a public field).</td></tr>
+<tr><td><code>static noBorder(Node $child): self</code></td><td>No-border wrapper — suppresses every frame and every divider through the whole subtree, so adjacent panels render touching. Contrast with <code>self::withBorder(false)</code> (self::withBorder()), which hides one node&#039;s own frame and leaves the rest of the layout&#039;s rules in place. The wrapper carries border:false and threads $noFrames on render (see SugarPanels::renderNoBorder; pinned by tests/FramingAndSeparatorsTest.php).</td></tr>
+<tr><td><code>isLeaf(): bool</code></td><td>Shape predicates. The <code>kind</code> string constants remain the wire form, but comparisons are spelled through these so intent reads and a call site cannot mistype them: the constants are checked by name.</td></tr>
 <tr><td><code>isHorizontal(): bool</code></td><td></td></tr>
 <tr><td><code>isVertical(): bool</code></td><td></td></tr>
 <tr><td><code>isNoBorder(): bool</code></td><td>The noBorder() wrapper kind: frames and dividers suppressed subtree-wide.</td></tr>
@@ -78,7 +78,7 @@
 <table class="api-table">
 <thead><tr><th>Method</th><th>Summary</th></tr></thead>
 <tbody>
-<tr><td><code>static new(): self</code></td><td>Create a new SugarPanels instance — the canonical door (mirrors the house <code>::new()</code> factory convention Node follows). It is sugar over the identical public constructor below; both are documented at self::__construct().</td></tr>
+<tr><td><code>static new(): self</code></td><td>Create a new SugarPanels instance — the canonical door (mirrors the house <code>::new()</code> convention; Node&#039;s kinds instead mirror upstream constructor names). It is sugar over the identical public constructor below; both are documented at self::__construct().</td></tr>
 <tr><td><code>__construct()</code></td><td>Create a new SugarPanels instance.</td></tr>
 <tr><td><code>leaf(string|Buffer $content = &#039;&#039;): Node</code></td><td>A leaf of text, or of pre-built cells (see Node::leaf()).</td></tr>
 <tr><td><code>horizontal(Node ...$children): Node</code></td><td></td></tr>
