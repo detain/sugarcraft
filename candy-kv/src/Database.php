@@ -45,12 +45,12 @@ use SugarCraft\Kv\Support\ValueCipher;
  * envelope shape on read is opened — or refused loudly on an authentication
  * failure — before callers ever see it. A store WITHOUT a cipher never
  * interprets the shape: envelope-shaped bytes are plaintext there and read
- * back byte-identical (candy-kv-009).
+ * back byte-identical.
  */
 final class Database
 {
     /**
-     * Schema stamp persisted in `PRAGMA user_version` (kv-028). The stamp
+     * Schema stamp persisted in `PRAGMA user_version`. The stamp
      * records which one-time migrations this file has paid: opens at the
      * current version skip every detection scan, so a completed migration
      * never turns into a forever-repeating O(rows) heuristic walk. Future
@@ -78,7 +78,7 @@ final class Database
         // A secrets path must be the file itself, never a pointer at
         // someone else's file: SQLite follows symlinks happily, so a
         // planted link at a database path would redirect every write —
-        // and every tightening below — to its target (kv-070).
+        // and every tightening below — to its target.
         if (\is_link($path)) {
             throw new \RuntimeException(
                 \sprintf('Refusing to use symlinked key-value store file: %s', $path)
@@ -125,7 +125,7 @@ final class Database
      *
      * The tight test is the FULL permission word, not just the group and
      * other bits: 0o4600 reads "no 0o077 leak" yet carries setuid, and a
-     * secrets file is never allowed to grow privilege bits (kv-070). A
+     * secrets file is never allowed to grow privilege bits. A
      * sidecar that is a symlink is refused outright — tightening through
      * it would chmod someone else's file.
      */
@@ -156,7 +156,7 @@ final class Database
     private function init(): void
     {
         // Does the table exist BEFORE this open? Fresh creates pay schema
-        // construction only — never the legacy detection scans (kv-028).
+        // construction only — never the legacy detection scans.
         $wasPresent = (bool) $this->db->querySingle(
             "SELECT COUNT(*) FROM sqlite_master WHERE type = 'table' AND name = 'entries'"
         );
@@ -190,7 +190,7 @@ final class Database
                 // The historical spelling of the ALTER-add (TEXT): matched
                 // against the real legacy files, then normalised on the
                 // rebuild below — future majors delete this TEXT branch
-                // entirely (kv-128).
+                // entirely.
                 $this->db->exec('ALTER TABLE entries ADD COLUMN expires_at TEXT');
             }
             $this->migrateExpiryColumn();
@@ -201,7 +201,7 @@ final class Database
         }
 
         $this->db->exec('PRAGMA journal_mode = WAL');
-        // Partial index on the expiry column (kv-079): every liveness
+        // Partial index on the expiry column: every liveness
         // predicate is now a bare comparison against numeric storage (the
         // affinity rebuild retired the CAST bridge that made every TTL
         // walk unindexable), so prune's `IS NOT NULL AND < :now` arm
@@ -249,20 +249,20 @@ final class Database
      * of the same open.
      *
      * The whole pass runs inside one `BEGIN IMMEDIATE`: the snapshot is
-     * taken AFTER the write lock (kv-027), so no concurrent commit can
+     * taken AFTER the write lock, so no concurrent commit can
      * land between reading and rewriting a cell, and every per-row rewrite
      * additionally carries the value it was read with as a compare-
      * and-set guard (an optimistic belt: a row that changed under us is
      * skipped, never clobbered). A failure to take the lock surfaces as
      * the library's domain sentence, not a bare SQLite3Exception.
      *
-     * Unparseable garbage no longer bricks the vault at open (kv-022):
+     * Unparseable garbage no longer bricks the vault at open:
      * signed-digit text — the shape `Entry::parseExpiry` already accepts
      * — converts to that epoch, and genuine garbage is quarantined to the
      * epoch-0 (definitively expired) cell with a loud sanitized stderr
      * warning. Quarantine deliberately does NOT mean NULL: a NULL expiry
      * would launder a cell that today reads dead into a forever entry —
-     * the same laundering the export boundary law (kv-026) refuses. The
+     * the same laundering the export boundary law refuses. The
      * row stays on disk, reads as expired, and clears through prune.
      */
     private function migrateExpiryColumn(): void
@@ -362,7 +362,7 @@ final class Database
         try {
             $instant = new \DateTimeImmutable($raw);
         } catch (\Exception) {
-            // kv-022b quarantine: dead-epoch stamp + loud warning instead
+            // Quarantine: dead-epoch stamp + loud warning instead
             // of bricking every future open of the whole database.
             $update->bindValue(':epoch', 0, \SQLITE3_INTEGER);
             $update->execute();
@@ -394,12 +394,12 @@ final class Database
     /**
      * Give the expiry column its canonical INTEGER affinity exactly once.
      *
-     * Two physical schemas served one logical column (kv-128): databases
+     * Two physical schemas served one logical column: databases
      * created current arrived with `expires_at INTEGER`, while every
      * pre-column database got the ALTER-add's TEXT affinity forever. The
      * divergence forced a CAST bridge onto every TTL predicate — and a
      * CAST predicate can never be served by an index, so all list/count/
-     * prune walks were permanent full scans (kv-079). SQLite's write-time
+     * prune walks were permanent full scans. SQLite's write-time
      * affinity conversion is the enforcement no bridge can match: under
      * INTEGER affinity, digit-like writes land numeric no matter who
      * wrote them.
@@ -527,7 +527,7 @@ final class Database
         // INSERT path — reading the bind list without the SET list makes
         // this upsert look like it re-stamps creation time on every write,
         // which it does not.
-        // Mirror guard (candy-kv-001): Store::set already refuses out-of-range
+        // Mirror guard: Store::set already refuses out-of-range
         // TTLs, but Database is a public door too — an embedded consumer
         // reaching it directly must hit the same horizon, not the epoch
         // arithmetic underneath.
@@ -541,7 +541,7 @@ final class Database
         $expiresAt = null;
         if ($ttlSeconds !== null) {
             $expiresAt = \time() + $ttlSeconds;
-            // Belt-and-braces on the overflow math that minted the kv-001
+            // Belt-and-braces on the overflow math that minted the
             // poison row: with the guard above this cannot fire — if it ever
             // does, the horizon arithmetic broke and the write stops dead.
             \assert($expiresAt <= \PHP_INT_MAX);
@@ -619,7 +619,7 @@ final class Database
     ): \Generator {
         // The docblock declares 'all'|'keys'|'values'; a typo must fail loud
         // here, not reach the yield match below and silently produce Entry
-        // objects for a caller that asked for keys or values (kv-015).
+        // objects for a caller that asked for keys or values.
         if (!\in_array($mode, ['all', 'keys', 'values'], true)) {
             throw new \InvalidArgumentException(\sprintf(
                 'Unknown list mode "%s"; expected "all", "keys" or "values".',
@@ -676,7 +676,7 @@ final class Database
             $stmt->bindValue(':now', $now, \SQLITE3_INTEGER);
             // One failure model: enableExceptions(true) makes execute() throw
             // (a false-returning API is a fiction this connection can never
-            // produce — kv-064). A dead false-check arm is worse than none:
+            // produce). A dead false-check arm is worse than none:
             // it pretends to handle errors while swallowing the one real
             // path, SQLite3Exception with SQLite's own diagnostic.
             $r = $stmt->execute();
@@ -853,7 +853,7 @@ final class Database
             // for one. The exclusion is paired with Store's refusal to
             // write reserved names — hiding a database from enumeration
             // is only honest when the same API cannot create or change
-            // what no listing will ever show (kv-023, kv-106).
+            // what no listing will ever show.
             if ($basename !== 'settings') {
                 $dbs[] = $basename;
             }
@@ -869,7 +869,7 @@ final class Database
      * If the callback throws, the transaction is rolled back and the exception
      * propagates outward. On success the transaction is committed.
      *
-     * `BEGIN` spelling is a lock decision, not a style choice (kv-080):
+     * `BEGIN` spelling is a lock decision, not a style choice:
      * IMMEDIATE claims the sole WAL writer slot before the callback reads a
      * byte, so a callback that only reads would still serialise every other
      * process's writes for its whole duration. `$write = false` opens a
@@ -931,7 +931,7 @@ final class Database
      * merely LOOKS like `KVENC1:` + strict base64 (plantable through `set`
      * or an untrusted `import`) is plaintext by law and passes through
      * byte-identical. The old shape-only refusal was a self-inflicted
-     * read-DoS amplifier (candy-kv-009): one poisoned row aborted every
+     * read-DoS amplifier: one poisoned row aborted every
      * `list`/`export`/`get` walk forever, and the poisonous row could not
      * be located to be deleted. On an encrypted store the frame's auth tag
      * decides — a shape that fails authentication still fails loudly

@@ -19,14 +19,14 @@ use SugarCraft\Kv\YamlDialect;
  */
 final class ExportCommand
 {
-    /** Gate G10 ship shape (candy-kv-073): the JSON pair writer's flags. */
+    /** Gate G10 ship shape: the JSON pair writer's flags. */
     private const JSON_FLAGS = \JSON_PRETTY_PRINT | \JSON_UNESCAPED_SLASHES | \JSON_UNESCAPED_UNICODE;
 
     /**
      * @param Store    $store source store
      * @param resource $stdout sink for the export payload (tests pass a
      *                   memory stream; real runs keep STDOUT)
-     * @param resource $stderr sink for every diagnostic (candy-kv-081: the
+     * @param resource $stderr sink for every diagnostic (the
      *                   bare constants leaked usage/failure lines onto the
      *                   runner's real STDOUT/STDERR — the sinks are now
      *                   injectable)
@@ -58,7 +58,7 @@ final class ExportCommand
             return 2;
         }
         try {
-            // kv-073: the payload streams — one fwrite per entry pair
+            // The payload streams — one fwrite per entry pair
             // instead of building the whole document before the first
             // byte. A 10k-row export used to peak at roughly twice its
             // payload in the entries map plus the encoded string (the
@@ -85,7 +85,7 @@ final class ExportCommand
      */
     public function exportToString(string $format, ?string $dbName = null, ?string $pattern = null): string
     {
-        // kv-073: one code path — the string door captures the same
+        // One code path — the string door captures the same
         // streamer the CLI writes through — AND streams into a temp file
         // rather than a memory buffer, so even this door's return is one
         // buffered copy of the payload instead of the pairs map, the
@@ -117,7 +117,7 @@ final class ExportCommand
      */
     private function streamExport(string $format, ?string $dbName, ?string $pattern, $sink): void
     {
-        // Key-law pre-pass (kv-007 + envelope collisions) BEFORE any byte
+        // Key-law pre-pass (envelope collisions) BEFORE any byte
         // writes: a store that cannot round-trip must not receive a
         // truncated document on stdout, and streaming makes "abort after
         // emitting rows 1..N-1" otherwise the new failure shape. Keys are
@@ -139,8 +139,8 @@ final class ExportCommand
     }
 
     /**
-     * The per-entry serialization walk: value selection, the kv-009
-     * promotion, the kv-026 liveness skip, and the metadata collection the
+     * The per-entry serialization walk: value selection, the binary
+     * promotion, the liveness skip, and the metadata collection the
      * envelope writers need. Rows YIELD as [qualifiedKey, valueText] pairs
      * so nothing accumulates; the by-ref metadata arrays are the only
      * retained state (names and ints — bytes-scale, not payload-scale).
@@ -161,7 +161,7 @@ final class ExportCommand
             if ($entry->expiresAt !== null) {
                 $diff = $entry->expiresAt->getTimestamp() - (new \DateTimeImmutable())->getTimestamp();
                 if ($diff <= 0) {
-                    // kv-026: the row was live when the SQL gate listed it but
+                    // The row was live when the SQL gate listed it but
                     // its life hit zero during the walk. Dumping it now would
                     // shed the TTL envelope and reimport as a forever entry —
                     // silent laundering in the security-relevant direction.
@@ -180,7 +180,7 @@ final class ExportCommand
             // exactly what used to break JSON export.
             $value = $entry->binary ? $entry->value : $entry->rawValue();
             if (!$entry->binary && !\mb_check_encoding($value, 'UTF-8')) {
-                // kv-009: a --text-forced row may hold bytes no text format
+                // A --text-forced row may hold bytes no text format
                 // carries losslessly — json_encode substituted them with
                 // U+FFFD, so the export quietly MUTATED stored bytes and the
                 // "value-preserving" README law was false on the JSON leg.
@@ -226,12 +226,12 @@ final class ExportCommand
     {
         // Stored keys carrying a backslash cannot survive the qualified
         // spelling: `bs\` + separator reads back as an escaped `\@` and
-        // the entry reimports renamed into the default database (kv-007).
+        // the entry reimports renamed into the default database.
         // New stores cannot even hold such keys (Store::splitKey refuses
         // them at every routing door); this is the legacy-store door.
         if ($dbName !== null && (\str_ends_with($storedKey, '\\') || \str_contains($storedKey, '\\@'))) {
             throw new \RuntimeException(
-                "Key \"{$storedKey}\" in database \"{$dbName}\" cannot round-trip through the qualified export spelling (backslash grammar, kv-007)."
+                "Key \"{$storedKey}\" in database \"{$dbName}\" cannot round-trip through the qualified export spelling (backslash grammar)."
             );
         }
 
@@ -240,7 +240,7 @@ final class ExportCommand
         // turn into TTL/binary state on reimport. The check is
         // format-scoped — JSON reserves _ttl/_binary for its envelope,
         // YAML reserves the skate_* line prefixes plus the legacy
-        // nested _ttl/_binary envelope names (kv-021) — because refusing
+        // nested _ttl/_binary envelope names — because refusing
         // the other format's prefix family blocked entries that
         // round-trip perfectly well.
         $reason = YamlDialect::reservedKeyReason($this->qualifyKey($storedKey, $dbName), $format);
@@ -262,11 +262,11 @@ final class ExportCommand
         $emit = function (string|int $key, mixed $value) use ($sink, &$started): void {
             $encoded = \json_encode([$key => $value], self::JSON_FLAGS, 512);
             if (!\is_string($encoded)) {
-                // No INVALID_UTF8_SUBSTITUTE here (kv-009): the walk promotes every
+                // No INVALID_UTF8_SUBSTITUTE here: the walk promotes every
                 // non-UTF-8 value into the base64 binary envelope, so anything still
                 // carrying invalid bytes is a key or an unforeseen field — and there
                 // a failed encode that throws LOUD beats a silent U+FFFD rewrite.
-                // candy-kv-008 belt: the loud failure must be FINDABLE — a
+                // Encoding-law belt: the loud failure must be FINDABLE — a
                 // store poisoned before the write-door law (or via a
                 // lower-level writer) gets the offending key named, so the
                 // operator can delete the poison instead of facing an

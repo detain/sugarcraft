@@ -50,14 +50,14 @@
 <tr><td><code>entry(string $key): ?Entry</code></td><td>Get the full Entry object for a key (includes metadata).</td></tr>
 <tr><td><code>static sanitizeForTty(string $value): string</code></td><td>Render a stored value safely for a one-line terminal (TTY) listing.</td></tr>
 <tr><td><code>fuzzyFilter(string $query, ?string $dbName = null): array</code></td><td>Filter entries using fuzzy search on keys.</td></tr>
-<tr><td><code>suggestDatabase(string $dbName): ?string</code></td><td>The nearest live database name to a typo&#039;d one (kv-048), or null when nothing is close enough. Same codepoint law as the key hint — the two doors must not drift into different edit metrics.</td></tr>
+<tr><td><code>suggestDatabase(string $dbName): ?string</code></td><td>The nearest live database name to a typo&#039;d one, or null when nothing is close enough. Same codepoint law as the key hint — the two doors must not drift into different edit metrics.</td></tr>
 <tr><td><code>delete(string $key): int</code></td><td>Delete one or more keys.</td></tr>
 <tr><td><code>list(?string $pattern = null, ?string $dbName = null, bool $reverse = false, string $mode = &#039;all&#039;, string $delimiter = &quot;\t&quot;): \Generator</code></td><td>List entries in a database.</td></tr>
 <tr><td><code>setFile(string $key, string $filePath): Entry</code></td><td>Store binary data from a file path.</td></tr>
 <tr><td><code>saveTo(string $key, string $filePath): bool</code></td><td>Write binary data from a key to a file path.</td></tr>
 <tr><td><code>listDatabases(): array</code></td><td>Get the list of all database names.</td></tr>
 <tr><td><code>pruneExpired(): int</code></td><td>Remove every already-expired entry from the default database and return how many rows were dropped.</td></tr>
-<tr><td><code>pruneDatabase(string $dbName): int</code></td><td>Remove every already-expired entry from one NAMED database (kv-025: pruneExpired() only saw the default db, so expired rows in the other files of the same store were unreachable — prune is a vault-wide hygiene job, not a default-database accident).</td></tr>
+<tr><td><code>pruneDatabase(string $dbName): int</code></td><td>Remove every already-expired entry from one NAMED database: pruneExpired() only saw the default db, so expired rows in the other files of the same store were unreachable — prune is a vault-wide hygiene job, not a default-database accident.</td></tr>
 <tr><td><code>isReservedDatabase(string $dbName): bool</code></td><td>True for the catalogued reserved names (S19). Public so a verb can order its doors honestly: a reserved database EXISTS even though listDatabases() hides it, and the write refusal is the informative answer — not &#039;does not exist&#039;.</td></tr>
 <tr><td><code>deleteDatabase(string $dbName): bool</code></td><td>Delete an entire database (all its entries).</td></tr>
 <tr><td><code>dataDir(): string</code></td><td>Get the data directory path.</td></tr>
@@ -67,8 +67,8 @@
 <tr><td><code>encryptDatabase(string $dbName): array</code></td><td>Opt-in migration: seal every plaintext row in one database in place, through the codec (never around it). Idempotent — already-sealed rows are counted skipped, never re-wrapped. Requires &#039;auto&#039; mode and a resolvable secret; a missing secret aborts loudly rather than leaving a half-sealed database (see Database::sealPlaintextRows()).</td></tr>
 <tr><td><code>transaction(string $dbName, callable $fn): mixed</code></td><td>Execute a callback inside an atomic transaction on a named database.</td></tr>
 <tr><td><code>static splitKey(string $key, string $defaultDb): array</code></td><td>The key-spelling law as a pure function: split an import/export key into [database, entry key] using the same rightmost-unescaped-&#039;@&#039; rule Store::set() routes by. Importers derive their per-database transaction roster through HERE, so a key spelled <code>a\@b</code> (a literal at-sign) can never be misread as naming a second database — the naive strrpos() version of this walk used to route <code>{&quot;k@x&quot;:5,...}</code> imports through a roster that silently missed <code>x</code>.</td></tr>
-<tr><td><code>static hasRawGlob(string $key): bool</code></td><td>kv-043: true when $key carries a <code>*</code> or <code>?</code> byte that is NOT spelled with the pattern engine&#039;s escape. Same single-backslash lookback the &#039;@&#039; split applies — the grammar has no <code>\\</code> self-escape (kv-007), so &quot;escaped&quot; always means &quot;one backslash immediately before it&quot;.</td></tr>
-<tr><td><code>static unescapeGlobKey(string $key): string</code></td><td>kv-043: the pattern engine&#039;s unescape as a pure key mapping — drop the backslash that spells a literal <code>*</code>/<code>?</code> (<code>\*</code> → <code>*</code>, <code>\?</code> → <code>?</code>). Every other backslash stays exactly as typed: the grammar has no self-escape, so <code>\&lt;x&gt;</code> for other x is literal text, mirroring Database::globToLike&#039;s &quot;a backslash before anything else stays literal&quot; law. This is what makes a <code>get</code> arg spelled <code>ra\*wt</code> name the key <code>ra*wt</code> instead of dying at the pattern gate.</td></tr>
+<tr><td><code>static hasRawGlob(string $key): bool</code></td><td>True when $key carries a <code>*</code> or <code>?</code> byte that is NOT spelled with the pattern engine&#039;s escape. Same single-backslash lookback the &#039;@&#039; split applies — the grammar has no <code>\\</code> self-escape, so &quot;escaped&quot; always means &quot;one backslash immediately before it&quot;.</td></tr>
+<tr><td><code>static unescapeGlobKey(string $key): string</code></td><td>The pattern engine&#039;s unescape as a pure key mapping — drop the backslash that spells a literal <code>*</code>/<code>?</code> (<code>\*</code> → <code>*</code>, <code>\?</code> → <code>?</code>). Every other backslash stays exactly as typed: the grammar has no self-escape, so <code>\&lt;x&gt;</code> for other x is literal text, mirroring Database::globToLike&#039;s &quot;a backslash before anything else stays literal&quot; law. This is what makes a <code>get</code> arg spelled <code>ra\*wt</code> name the key <code>ra*wt</code> instead of dying at the pattern gate.</td></tr>
 <tr><td><code>static resolveDataDir(): string</code></td><td>Resolve the data directory: $XDG_CONFIG_HOME/skate, then $HOME/.config/skate, then the passwd entry&#039;s home directory.</td></tr>
 </tbody>
 </table>
@@ -94,22 +94,22 @@
 </table>
 <h3>SugarCraft\Kv\Import</h3>
 <h4 id="api-sugarcraft-kv-import-flatdocumentnormaliser"><code>FlatDocumentNormaliser</code> <small>final class</small></h4>
-<p>The normalization law shared by both flat importers (candy-kv-063).</p>
+<p>The normalization law shared by both flat importers.</p>
 <table class="api-table">
 <thead><tr><th>Method</th><th>Summary</th></tr></thead>
 <tbody>
-<tr><td><code>static validatedOptions(array $options): array</code></td><td>Fail fast on the constructor <code>ttl</code> map (candy-kv-031): the options and a document share one write path, so they must share one law. A raw <code>&#039;soon&#039;</code> used to leak a TypeError out of resolveTtl&#039;s return type where every document-level shape answers with a domain exception.</td></tr>
+<tr><td><code>static validatedOptions(array $options): array</code></td><td>Fail fast on the constructor <code>ttl</code> map: the options and a document share one write path, so they must share one law. A raw <code>&#039;soon&#039;</code> used to leak a TypeError out of resolveTtl&#039;s return type where every document-level shape answers with a domain exception.</td></tr>
 <tr><td><code>static ttlMap(mixed $map): array</code></td><td>The nested <code>_ttl</code> envelope, shared by the JSON top-level member and the YAML legacy symfony-route line: a map of key → whole seconds, or a refusal naming what arrived instead.</td></tr>
 <tr><td><code>static binaryKeyList(mixed $list): array</code></td><td>The <code>_binary</code> name-list envelope: keys whose values are base64 of raw bytes. Without the flag a reimport would store the base64 text as the value, so the list must be exact.</td></tr>
 <tr><td><code>static wholeSeconds(string $subject, mixed $seconds): int</code></td><td>Whole seconds or a refusal — is_numeric admits floats and float-shaped strings; the store counts whole seconds, and (int) would silently truncate 1.5 to 1 while the text promises &quot;integer&quot;. The subject is the sentence head (&#039;_ttl entry &quot;k&quot;&#039;, &#039;TTL for entry &quot;k&quot;&#039;), so each envelope spelling keeps its own voice on one law.</td></tr>
 <tr><td><code>static resolveTtl(array $ttlMap, string $key): ?int</code></td><td></td></tr>
-<tr><td><code>static validatedEntryKey(string $key, Store $store): void</code></td><td>The key law pre-writes (candy-kv-030): Store::splitKey is the same authority Store::set routes by, and the walk happens BEFORE any row is committed — under atomic=false the old shape left prefix rows mutated and made the refuse-before-any-write law false for exactly this error class.</td></tr>
-<tr><td><code>static refuseNonScalar(string $key, mixed $value): never</code></td><td>One non-scalar refusal sentence for both formats (candy-kv-103 wording): the type name is not reliably consonant-led, so the article-free &quot;of type %s&quot; shape carries every get_debug_type value. Declared <code>never</code> because it always throws — the callers&#039; rows-shape law depends on the analyzer knowing the branch cannot fall through.</td></tr>
-<tr><td><code>static commit(Store $store, array $rows, bool $atomic, string $ifExists): ImportReport</code></td><td>The commit step (candy-kv-051 kernel + candy-kv-063 roster).</td></tr>
+<tr><td><code>static validatedEntryKey(string $key, Store $store): void</code></td><td>The key law pre-writes: Store::splitKey is the same authority Store::set routes by, and the walk happens BEFORE any row is committed — under atomic=false the old shape left prefix rows mutated and made the refuse-before-any-write law false for exactly this error class.</td></tr>
+<tr><td><code>static refuseNonScalar(string $key, mixed $value): never</code></td><td>One non-scalar refusal sentence for both formats: the type name is not reliably consonant-led, so the article-free &quot;of type %s&quot; shape carries every get_debug_type value. Declared <code>never</code> because it always throws — the callers&#039; rows-shape law depends on the analyzer knowing the branch cannot fall through.</td></tr>
+<tr><td><code>static commit(Store $store, array $rows, bool $atomic, string $ifExists): ImportReport</code></td><td>The commit step.</td></tr>
 </tbody>
 </table>
 <h4 id="api-sugarcraft-kv-import-importcommit"><code>ImportCommit</code> <small>final class</small></h4>
-<p>The shared commit step behind both importers (candy-kv-051).</p>
+<p>The shared commit step behind both importers.</p>
 <table class="api-table">
 <thead><tr><th>Method</th><th>Summary</th></tr></thead>
 <tbody>
@@ -165,7 +165,7 @@
 </tbody>
 </table>
 <h4 id="api-sugarcraft-kv-support-sizecap"><code>SizeCap</code> <small>final class</small></h4>
-<p>The byte ceilings candy-kv-073 asked for: a multi-hundred-MB document used to buffer itself (and, on the symfony YAML route, several copies of itself) straight into an OOM kill that bypassed every &quot;Import failed:&quot; handler — the kernel, not the CLI, answered the oversized input.</p>
+<p>The byte ceilings this gate enforces: a multi-hundred-MB document used to buffer itself (and, on the symfony YAML route, several copies of itself) straight into an OOM kill that bypassed every &quot;Import failed:&quot; handler — the kernel, not the CLI, answered the oversized input.</p>
 <table class="api-table">
 <thead><tr><th>Method</th><th>Summary</th></tr></thead>
 <tbody>

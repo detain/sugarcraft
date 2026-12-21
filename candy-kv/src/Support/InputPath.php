@@ -7,7 +7,7 @@ namespace SugarCraft\Kv\Support;
 /**
  * The shared allowlist law for every caller-supplied read path.
  *
- * WHY THIS EXISTS (candy-kv-019). Every filesystem sink in this package —
+ * WHY THIS EXISTS. Every filesystem sink in this package —
  * `import <fmt> <path>`, both public `importFromFile()` doors, and
  * `Store::setFile()` — takes a string chosen by a caller. PHP turns such a
  * string into a CODE PATH whenever it carries a stream-wrapper prefix:

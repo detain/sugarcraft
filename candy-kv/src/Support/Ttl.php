@@ -7,7 +7,7 @@ namespace SugarCraft\Kv\Support;
 /**
  * The single documented TTL bound for every write channel.
  *
- * WHY THIS EXISTS (candy-kv-001). `--ttl` always had a ceiling — the
+ * WHY THIS EXISTS. `--ttl` always had a ceiling — the
  * 9-digit CLI grammar caps it — but the ceiling lived as a private const
  * in ArgParser, so the library doors that bypass the parser (Store::set,
  * Database::set, both importers, the constructor option maps) accepted any

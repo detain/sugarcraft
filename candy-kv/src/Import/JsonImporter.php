@@ -37,13 +37,13 @@ use SugarCraft\Kv\YamlDialect;
  * Anything the store cannot hold faithfully is refused up front, before a
  * single write: a list top level, non-scalar values, and non-numeric or
  * non-positive TTLs all raise \RuntimeException naming the offending entry.
- * JSON numbers keep their document spelling (candy-kv-024): an out-of-range
+ * JSON numbers keep their document spelling: an out-of-range
  * integer lands as its exact digit string, and a float that storing would
  * rewrite (3.10, 1e2, 1e999) refuses the import like any other unfaithful
  * value.
  *
  * The normalization law itself is shared with YamlImporter through
- * {@see FlatDocumentNormaliser} (candy-kv-063); only the JSON number
+ * {@see FlatDocumentNormaliser}; only the JSON number
  * fidelity half and the top-level envelope harvest stay here, because
  * those genuinely differ per format.
  */
@@ -71,16 +71,16 @@ final class JsonImporter
      * @param string $path      Path to the JSON file.
      * @param bool   $atomic    Whether to wrap all sets in a single transaction.
      * @param string $ifExists  Clobber policy: replace, skip or fail.
-     * @param int    $maxBytes  Admission ceiling (candy-kv-073); 0 = uncapped.
+     * @param int    $maxBytes  Admission ceiling; 0 = uncapped.
      * @return ImportReport Imported/overwritten/skipped triple.
      */
     public function importFromFile(string $path, bool $atomic = true, string $ifExists = 'replace', int $maxBytes = SizeCap::DEFAULT_MAX_BYTES): ImportReport
     {
-        // kv-019: this is a PUBLIC library door — the path may come from
+        // This is a PUBLIC library door — the path may come from
         // config or uploads in wrapping automation, never a terminal argv.
         InputPath::refuseStreamWrapper($path);
 
-        // candy-kv-101: guard the read itself, not just the CLI door — a
+        // Guard the read itself, not just the CLI door — a
         // directory (or FIFO) makes file_get_contents emit an E_WARNING
         // carrying this library's absolute source path before returning
         // false. is_file() answers without touching contents, so the
@@ -89,7 +89,7 @@ final class JsonImporter
             throw new \RuntimeException("Cannot read JSON file: {$path}");
         }
 
-        // kv-073: the gate runs on the STAT before the bytes exist in
+        // The gate runs on the STAT before the bytes exist in
         // memory, and the read itself stops growing at the cap — a 4 GB
         // file refuses on one stat() instead of OOM-killing the process,
         // and a file lying about its size (procfs shapes) still dies
@@ -112,13 +112,13 @@ final class JsonImporter
      * @param string $json      Raw JSON string.
      * @param bool   $atomic    Whether to wrap all sets in a single transaction.
      * @param string $ifExists  Clobber policy: replace, skip or fail.
-     * @param int    $maxBytes  Admission ceiling (candy-kv-073); 0 = uncapped.
+     * @param int    $maxBytes  Admission ceiling; 0 = uncapped.
      * @return ImportReport Imported/overwritten/skipped triple.
      * @throws \RuntimeException when the document shape cannot round-trip.
      */
     public function importFromString(string $json, bool $atomic = true, string $ifExists = 'replace', int $maxBytes = SizeCap::DEFAULT_MAX_BYTES): ImportReport
     {
-        // kv-073 string door: these bytes already exist in the caller's
+        // String door: these bytes already exist in the caller's
         // memory, so the guard counts them instead of the stat — and an
         // un-capped explicit caller (0) walks free, by design.
         SizeCap::refuseOversized(\strlen($json), $maxBytes, 'The import document');
@@ -164,7 +164,7 @@ final class JsonImporter
             if (\is_int($value)) {
                 $value = (string) $value;
             } elseif (\is_float($value)) {
-                // kv-024: only a float whose canonical text IS a spelling the
+                // Only a float whose canonical text IS a spelling the
                 // document used round-trips as stored text; see floatTextOrFail.
                 $value = self::floatTextOrFail($value, $key, $json);
             } elseif (!\is_string($value)) {
@@ -177,9 +177,9 @@ final class JsonImporter
             $rows[] = [$key, $value, $binary, $ttl];
         }
 
-        // candy-kv-051: the live-store meeting point — existence check,
+        // The live-store meeting point — existence check,
         // clobber policy and the count triple all live in ImportCommit,
-        // reached through the shared commit roster (candy-kv-063) that
+        // reached through the shared commit roster that
         // forbids a private copy in either format class.
         return FlatDocumentNormaliser::commit($this->store, $rows, $atomic, $ifExists);
     }
@@ -187,7 +187,7 @@ final class JsonImporter
     /**
      * Decode the document with the flags this store's fidelity law needs:
      * JSON_THROW_ON_ERROR (malformed answers loudly, as sugar-core's shared
-     * Json::decodeArray does) plus JSON_BIGINT_AS_STRING (candy-kv-024) —
+     * Json::decodeArray does) plus JSON_BIGINT_AS_STRING —
      * an out-of-int-range literal must keep every digit, and without the
      * flag json_decode hands back a float, so `18446744073709551615` used
      * to import as '1.844674407371E+19' with the digits destroyed. The
@@ -202,7 +202,7 @@ final class JsonImporter
      */
     private static function decodeDocument(string $json): array
     {
-        // candy-kv-102: empty-document symmetry with the YAML route. The
+        // Empty-document symmetry with the YAML route. The
         // dialect answers trim === '' as an empty mapping and the importer
         // commits 'Imported 0 entries.' at rc 0; json_decode('') threw
         // Syntax error, so the same empty shape carried two verdicts. A
@@ -225,7 +225,7 @@ final class JsonImporter
     }
 
     /**
-     * The float half of the number fidelity law (candy-kv-024): a decoded
+     * The float half of the number fidelity law: a decoded
      * float may be stored only when its canonical text — the shortest repr
      * that re-parses to the identical value, which is what a plain (string)
      * cast yields — is a plain fixed-point decimal AND a numeric literal the

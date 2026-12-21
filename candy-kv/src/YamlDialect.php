@@ -130,7 +130,7 @@ final class YamlDialect
      * Checking one format's reserves against the other used to refuse
      * legitimate entries (`skate_ttl_backup` could not be exported as JSON
      * at all), and a YAML export that writes a store key named `_binary`
-     * reimports as METADATA, losing the entry (kv-021). Pass the export
+     * reimports as METADATA, losing the entry. Pass the export
      * format to scope the check; null checks every reserved family (legacy
      * callers).
      *
@@ -146,7 +146,7 @@ final class YamlDialect
             return \sprintf('the key "%s" is reserved by the JSON export envelope and cannot round-trip', $key);
         }
         if ($yaml && ($key === self::JSON_TTL_KEY || $key === self::JSON_BINARY_KEY)) {
-            // kv-021: the YAML reader treats these exact names as its legacy
+            // The YAML reader treats these exact names as its legacy
             // metadata envelope — writing one loses the entry at restore.
             return \sprintf('the key "%s" is reserved by the YAML legacy metadata envelope and cannot round-trip', $key);
         }

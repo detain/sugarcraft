@@ -57,8 +57,8 @@ final class Store
     public const DEFAULT_SUBDIR = '.config/skate';
 
     /**
-     * Database names reserved against the layout of the data directory
-     * (kv-023). A config database may live under one of these names beside
+     * Database names reserved against the layout of the data directory.
+     * A config database may live under one of these names beside
      * the value databases; `Database::listDatabases()` hides them, so these
      * writes refuse them too — the same API can neither create a database
      * no listing will ever show nor tear down one it never could see.
@@ -157,7 +157,7 @@ final class Store
      */
     public function set(string $key, string $value, bool $binary = false, ?int $ttlSeconds = null): Entry
     {
-        // Guard first (candy-kv-001/014): a non-positive TTL is a silent
+        // Guard first: a non-positive TTL is a silent
         // inversion (the writer would drop it → forever entry, the exact
         // opposite of what an expiry spells), and an oversized one overflows
         // the epoch arithmetic into poison/zombie rows. A forever entry is
@@ -173,7 +173,7 @@ final class Store
         if ($entryKey === '') {
             throw new \InvalidArgumentException('Entry key must not be empty.');
         }
-        // candy-kv-008: the key-side encoding law. json_encode refuses a
+        // The key-side encoding law. json_encode refuses a
         // malformed key at export with a message naming nothing but
         // json_last_error_msg(), so one invalid-UTF-8 key made the whole
         // database permanently unexportable in JSON and left no pointer to
@@ -206,7 +206,7 @@ final class Store
     {
         // candy-kv-STEP-59: the silent store-nothing return is retired — a
         // zero TTL was the same silent-drop class set()'s guard
-        // (candy-kv-001/014) refuses. One message family, both library doors.
+        // refuses. One message family, both library doors.
         if (!Ttl::inRange($ttlSeconds)) {
             throw new \InvalidArgumentException(\sprintf(
                 'setWithTtl TTL must be between 1 and %d seconds, got %d; use set() without a TTL for a forever entry.',
@@ -302,7 +302,7 @@ final class Store
      *    is well-formed UTF-8. An earlier version of this method hand-rolled
      *    a C0-only scrub and justified skipping that class by claiming
      *    `untrusted()` also passed encoded C1 through — that premise was
-     *    factually wrong against the vendored sanitizer (kv-005); a bare
+     *    factually wrong against the vendored sanitizer; a bare
      *    `\xC2\x9B` pair from a synced store survived and landed verbatim on
      *    the `list` output line.
      *  - TAB, LF, CR fold to spaces (a deliberate single-line preview;
@@ -386,7 +386,7 @@ final class Store
     }
 
     /**
-     * The nearest live database name to a typo'd one (kv-048), or null
+     * The nearest live database name to a typo'd one, or null
      * when nothing is close enough. Same codepoint law as the key hint —
      * the two doors must not drift into different edit metrics.
      */
@@ -427,7 +427,7 @@ final class Store
             // DP. The bound is pure selection — it only drops keys that
             // could never have won — and it is the whole difference
             // between a hint and a timeout when a short query faces
-            // megabyte-scale neighbours (kv-029).
+            // megabyte-scale neighbours.
             if (\abs($keyLength - \mb_strlen($candidate, 'UTF-8')) > $threshold) {
                 continue;
             }
@@ -495,7 +495,7 @@ final class Store
             return 0;
         }
 
-        // candy-kv-007: route pattern-vs-exact with the escape-aware law the
+        // Route pattern-vs-exact with the escape-aware law the
         // get side already obeys (hasRawGlob), never the naive "contains a
         // glob byte" test. A `*`/`?` spelled `\*`/`\?` is exact-key intent, so
         // `delete('ra\*wt')` must target the literal backslash-named row. The
@@ -555,11 +555,11 @@ final class Store
      */
     public function setFile(string $key, string $filePath): Entry
     {
-        // kv-019: public library door — a wrapper URL here would deserialize
+        // Public library door — a wrapper URL here would deserialize
         // archive metadata before the read is even attempted.
         InputPath::refuseStreamWrapper($filePath);
 
-        // candy-kv-073: the same ceiling every other byte door enforces —
+        // The same ceiling every other byte door enforces —
         // a stored value is bounded by the gate `set` STDIN already obeys,
         // so stat-gate here before any read can grow the process.
         SizeCap::refuseOversized(
@@ -591,7 +591,7 @@ final class Store
             return false;
         }
         $bytes = $entry->rawValue();
-        // Secret material is handed out atomically (kv-075): 'wb'
+        // Secret material is handed out atomically: 'wb'
         // truncated any previous target BEFORE writability was proven,
         // so a write that died mid-flight left half a secret posing as
         // the new value and destroyed the old one. The payload goes to
@@ -602,7 +602,7 @@ final class Store
         // 'xb' also refuses to pre-follow a symlink at the temp path;
         // rename() replaces the destination link itself rather than
         // writing through it, which the old fopen('wb') silently did
-        // (kv-068). The temp lives in the target's own directory —
+        // The temp lives in the target's own directory —
         // rename() is not atomic across filesystems.
         $tempPath = $filePath . '.tmp';
         $handle = @\fopen($tempPath, 'xb');
@@ -617,7 +617,7 @@ final class Store
             // here by construction: 'xb' just created this file and no
             // payload has been written, so the path-based chmod meets
             // an empty file. Failure is fatal — a secret whose mode we
-            // cannot guarantee is not written at all (kv-068,
+            // cannot guarantee is not written at all (see the
             // Database::secureFilePermissions precedent).)
             if (!@\chmod($tempPath, 0o600)) {
                 throw new \RuntimeException(
@@ -677,10 +677,10 @@ final class Store
     }
 
     /**
-     * Remove every already-expired entry from one NAMED database (kv-025:
+     * Remove every already-expired entry from one NAMED database:
      * pruneExpired() only saw the default db, so expired rows in the other
      * files of the same store were unreachable — prune is a vault-wide
-     * hygiene job, not a default-database accident).
+     * hygiene job, not a default-database accident.
      *
      * A missing database answers 0 without creating it: the read door
      * (database($name) with no create) yields a null handle, and no row
@@ -725,7 +725,7 @@ final class Store
             unset($this->databases[$dbName]);
         }
         $removedAll = $this->removeDatabaseFiles($path);
-        // kv-076: a second live connection can re-mint -wal/-shm after
+        // A second live connection can re-mint -wal/-shm after
         // a single sweep saw them gone, and sidecars carrying
         // recoverable rows make a "successful" delete a lie. Sweep once
         // more after the first pass and report the state at the LAST
@@ -829,7 +829,7 @@ final class Store
      * they participate in the transaction. On exception the transaction is
      * rolled back and the exception propagates.
      *
-     * HAZARD — cross-database writes are NOT transacted (kv-067): an
+     * HAZARD — cross-database writes are NOT transacted: an
      * operation routed to a different database (`set('k@other', ...)` inside
      * a `$dbName = 'mine'` transaction) opens a SECOND connection that lives
      * outside this transaction. Those writes commit on their own schedule
@@ -885,7 +885,7 @@ final class Store
                 }
             }
             // The 0700 law is RE-ASSERTED on every write-path open, not
-            // only when we mint the directory (kv-074): mkdir is
+            // only when we mint the directory: mkdir is
             // umask-filtered, and a directory planted by other software
             // at 0755 would otherwise keep the database FILE NAMES
             // (passwords.db) enumerable for the store's whole lifetime.
@@ -920,7 +920,7 @@ final class Store
     }
 
     /**
-     * Refuse every write path aimed at a reserved database name (kv-023).
+     * Refuse every write path aimed at a reserved database name.
      *
      * The throw names the reservation so a caller moving a `settings`
      * write from skate learns the law at the first attempt instead of
@@ -1007,7 +1007,7 @@ final class Store
     }
 
     /**
-     * G3 minimum law (kv-007): a decoded entry key still carrying a backslash
+     * G3 minimum law: a decoded entry key still carrying a backslash
      * — terminating the key, or glued to an '@' produced by a doubled
      * backslash — cannot round-trip through the qualified "key@db" spelling,
      * because the grammar has no self-escape for the backslash itself. The
@@ -1027,15 +1027,15 @@ final class Store
         }
         if (\str_ends_with($entryKey, '\\') || \str_contains($entryKey, '\\@')) {
             throw new \InvalidArgumentException(
-                "Entry key '{$entryKey}' cannot round-trip: the key-grammar has no backslash escape, so keys may not end with a backslash or carry a doubled-backslash @ spelling (kv-007)."
+                "Entry key '{$entryKey}' cannot round-trip: the key-grammar has no backslash escape, so keys may not end with a backslash or carry a doubled-backslash @ spelling."
             );
         }
     }
 
     /**
-     * kv-043: true when $key carries a `*` or `?` byte that is NOT spelled
+     * True when $key carries a `*` or `?` byte that is NOT spelled
      * with the pattern engine's escape. Same single-backslash lookback the
-     * '@' split applies — the grammar has no `\\` self-escape (kv-007), so
+     * '@' split applies — the grammar has no `\\` self-escape, so
      * "escaped" always means "one backslash immediately before it".
      */
     public static function hasRawGlob(string $key): bool
@@ -1050,7 +1050,7 @@ final class Store
     }
 
     /**
-     * kv-043: the pattern engine's unescape as a pure key mapping — drop the
+     * The pattern engine's unescape as a pure key mapping — drop the
      * backslash that spells a literal `*`/`?` (`\*` → `*`, `\?` → `?`).
      * Every other backslash stays exactly as typed: the grammar has no
      * self-escape, so `\<x>` for other x is literal text, mirroring

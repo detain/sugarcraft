@@ -48,7 +48,7 @@ final class Entry
      * rule: a row is expired exactly when its epoch is strictly before the
      * integer-second "now" — SQL readers apply `expires_at IS NULL OR
      * expires_at >= :now` (the column's INTEGER affinity makes the bare
-     * comparison total; kv-128's rebuild retired the old CAST bridge) and
+     * comparison total; the rebuild retired the old CAST bridge) and
      * pruneExpired deletes the complement; this method carries the same
      * rule at DateTime precision.
      * At the exact expiry second the integer-second SQL comparison keeps
@@ -74,7 +74,7 @@ final class Entry
      *
      * Every date cell that cannot be read raises the SAME shape as the
      * sibling corruption (rawValue's base64 refusal): a RuntimeException
-     * naming the key — candy-kv-066. A bare date Exception from the
+     * naming the key. A bare date Exception from the
      * constructor gave a corruption in a keyed row no key to be named by,
      * and `get`'s CAST predicate hides such rows while `raw()` walks
      * straight into them; construction is where both paths meet, so one

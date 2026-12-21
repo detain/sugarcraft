@@ -7,7 +7,7 @@ namespace SugarCraft\Kv\Import;
 use SugarCraft\Kv\Store;
 
 /**
- * The shared commit step behind both importers (candy-kv-051).
+ * The shared commit step behind both importers.
  *
  * Formats parse; this is where a parsed document MEETS the live store, so
  * the clobber policy lives here exactly once. Both importers build the same

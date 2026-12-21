@@ -55,7 +55,7 @@ namespace SugarCraft\Kv\Support;
  *    asked — an envelope-shaped value is plaintext and reads back
  *    byte-identical, because a shape-only refusal there is a plantable
  *    read-DoS: any writer of raw value bytes could brick every read of the
- *    database forever (candy-kv-009).
+ *    database forever.
  */
 final class ValueCipher
 {

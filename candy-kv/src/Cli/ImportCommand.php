@@ -18,7 +18,7 @@ use SugarCraft\Kv\Support\SizeCap;
  *
  * i18n scope (intentional): this class straddles both surfaces. The ONE
  * catalogued emitter is the success line — `Lang::t('cli.imported_one')` /
- * `Lang::t('cli.imported_n')` (plus the kv-051 `Lang::t('cli.overwrote_one')` /
+ * `Lang::t('cli.imported_n')` (plus the `Lang::t('cli.overwrote_one')` /
  * `Lang::t('cli.overwrote_n')` sentence when entries were replaced) on
  * stdout — joining the usage lines that
  * `bin/candy-kv` routes through `Lang::t('cli.usage_*')`. Everything else
@@ -35,7 +35,7 @@ final class ImportCommand
      * @param Store       $store receiving store
      * @param resource    $stdout sink for the success line (tests pass a
      *                    memory stream; real runs keep STDOUT)
-     * @param resource    $stderr sink for every diagnostic (candy-kv-081:
+     * @param resource    $stderr sink for every diagnostic (
      *                    writing to the bare constants bypassed PHPUnit's
      *                    buffering and leaked lines onto the runner's real
      *                    STDOUT/STDERR — the sinks are now injectable)
@@ -56,8 +56,8 @@ final class ImportCommand
      * @param string $format   'json', 'yaml' or 'yml'
      * @param string $path     File path to import from (use '-' for STDIN)
      * @param bool   $atomic   Whether to use an atomic transaction.
-     * @param string $ifExists Clobber policy: replace, skip or fail (kv-051).
-     * @param int    $maxBytes Admission ceiling (candy-kv-073); 0 = uncapped.
+     * @param string $ifExists Clobber policy: replace, skip or fail.
+     * @param int    $maxBytes Admission ceiling; 0 = uncapped.
      * @return int Exit code (0 = success, 1 = failure, 2 = bad usage).
      */
     public function run(string $format, string $path, bool $atomic = true, string $ifExists = 'replace', int $maxBytes = SizeCap::DEFAULT_MAX_BYTES): int
@@ -76,14 +76,14 @@ final class ImportCommand
         }
 
         try {
-            // kv-065: the validated importer IS the format decision — the
+            // The validated importer IS the format decision — the
             // read/dispatch branches below carry zero format knowledge, so
             // adding a fourth format means touching the single match above,
             // not five coordinated edits that can drift apart. Both
             // importers expose importFromString/importFromFile; PHP's
             // duck-typing dispatches on the object we already built.
             if ($path === '-' || $path === '/dev/stdin') {
-                // kv-073: STDIN had no ceiling at all — a hostile pipe fed
+                // STDIN had no ceiling at all — a hostile pipe fed
                 // the process until the OOM killer answered instead of the
                 // CLI. The bounded read stops growing at the cap and never
                 // hands a truncated document to the parser.
@@ -98,7 +98,7 @@ final class ImportCommand
                 }
                 $report = $importer->importFromString($document, $atomic, $ifExists, $maxBytes);
             } else {
-                // kv-019: refuse wrapper URLs BEFORE file_exists — the stat
+                // Refuse wrapper URLs BEFORE file_exists — the stat
                 // itself deserializes phar archive metadata inside us.
                 InputPath::refuseStreamWrapper($path);
                 if (!\file_exists($path)) {
@@ -107,7 +107,7 @@ final class ImportCommand
                     return 1;
                 }
                 if (!\is_file($path)) {
-                    // candy-kv-101: a directory answers file_exists() with
+                    // A directory answers file_exists() with
                     // true, and the read that followed emitted an E_WARNING
                     // naming the importing library's absolute source path
                     // before failing. Refuse every non-regular path here —
@@ -132,11 +132,11 @@ final class ImportCommand
     }
 
     /**
-     * The one stdout line an import answers with (kv-051): the plain
+     * The one stdout line an import answers with: the plain
      * imported count when nothing was clobbered, and the compound
      * imported-overwrote sentence — plural on both halves — when live
      * entries were replaced. The four catalog keys are selected by the
-     * same hand-rolled ternaries the rest of the CLI uses until the kv-040
+     * same hand-rolled ternaries the rest of the CLI uses until the
      * plural chooser lands.
      */
     private static function successLine(ImportReport $report): string

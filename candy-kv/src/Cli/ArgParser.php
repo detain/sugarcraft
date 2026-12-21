@@ -67,7 +67,7 @@ final class ArgParser
                 $p++;
                 $ttl = self::ttlSeconds($next);
             } elseif ($arg === '--binary' || $arg === '--text') {
-                // candy-kv-086 (gate G9, refuse default): contradictory force
+                // Gate G9 (refuse default): contradictory force
                 // flags do not resolve to whichever spelling walked last —
                 // the parser refuses rather than guesses, the same law that
                 // retired the multi-letter -dX guess. A repeated agreement
@@ -168,15 +168,15 @@ final class ArgParser
      *
      * The -d option accepts both spellings: the attached form `-d:` (or
      * `-d|`) and the separated form `-d :`. Both clear ONE gate
-     * (refuseInvalidDelimiter, candy-kv-047): the delimiter must be exactly
+     * (refuseInvalidDelimiter): the delimiter must be exactly
      * one visible character — multi-character, control-byte and invalid
      * UTF-8 tokens refuse at either door, so the two spellings can no
      * longer disagree on what is a delimiter. A -d whose next token is
-     * another flag refuses, and a -d at the very end refuses too (kv-100) —
+     * another flag refuses, and a -d at the very end refuses too —
      * silently keeping the tab default on a half-typed command is the guess
      * the parser's refuse-rather-than-guess law forbids, while plain
      * omission of -d remains the one legitimate route to tab. A bare `-` IS
-     * a visible delimiter (kv-036): the single-dash exemption is the
+     * a visible delimiter: the single-dash exemption is the
      * parser-wide isOptionLike law, so `list -d -` and `list -d-` answer
      * alike.
      *
@@ -206,11 +206,11 @@ final class ArgParser
             } elseif (str_starts_with($arg, '-d')) {
                 $attached = substr($arg, 2);
                 if ($attached !== '') {
-                    // Gate G2 / kv-003: an attached tail of two or more characters is
+                    // Gate G2: an attached tail of two or more characters is
                     // indistinguishable from a typo'd flag — `list -debug pat` silently
                     // became a "|" tabular run with delimiter "ebug". The parser refuses
                     // rather than guesses: an attached delimiter must be exactly one
-                    // character (the bare dash of `-d-` included). candy-kv-047: the
+                    // character (the bare dash of `-d-` included). The
                     // separated arm below now clears the SAME single-visible-character
                     // gate, so `-d ', '` no longer rides through unchecked either.
                     $attachedChars = \preg_split('//u', $attached, -1, PREG_SPLIT_NO_EMPTY);
@@ -222,30 +222,30 @@ final class ArgParser
                 } else {
                     $next = $tokens[$p + 1] ?? null;
                     if ($next === null) {
-                        // kv-100: a trailing -d lost its value to bad quoting
+                        // A trailing -d lost its value to bad quoting
                         // or an editor trip; answering with the tab default it
                         // never asked for would hide the mistake. Omitting -d
                         // entirely is the documented route to tab.
                         throw new \InvalidArgumentException('Option -d requires a delimiter value.');
                     }
                     if (self::isOptionLike($next)) {
-                        // kv-004 law on the echoed token: it is argv bytes.
+                        // Sanitize law on the echoed token: it is argv bytes.
                         throw new \InvalidArgumentException(
                             'Option -d requires a delimiter value, got flag-like "' . Store::sanitizeForTty($next) . '".'
                         );
                     }
                     if ($next === '') {
-                        // candy-kv-087: an empty argv token was never
+                        // An empty argv token was never
                         // "flag-like" — the old echo named an empty string as
                         // if it were an option. The honest cause: '' is no
                         // delimiter at all, it would glue the columns
                         // together and read as output corruption.
                         throw new \InvalidArgumentException('Option -d requires a delimiter value; the empty string is not one.');
                     }
-                    // kv-036: a bare '-' fails isOptionLike (the exemption is
+                    // A bare '-' fails isOptionLike (the exemption is
                     // parser-wide, not per-flag), so it lands here as the
                     // visible delimiter it is — same answer as the attached
-                    // `-d-` spelling. candy-kv-047: the SAME gate the
+                    // `-d-` spelling. The SAME gate the
                     // attached arm applies — multi-char and control-byte
                     // tokens (ESC, BEL, NUL, newline, invalid UTF-8) refuse
                     // here at exit 2 instead of reaching the printed rows,
@@ -267,7 +267,7 @@ final class ArgParser
         $pattern = $out[0] ?? null;
         $db = null;
         if ($pattern !== null && \preg_match('/^@([A-Za-z0-9_-]+)$/', $pattern, $at) === 1) {
-            // kv-047: a leading '@' wrapping a bare database name is a
+            // A leading '@' wrapping a bare database name is a
             // SCOPE, not a pattern — the db-name grammar (letters, digits,
             // '-', '_') can never appear inside a real key@db pattern, so
             // `list '@notes'` lists notes.db unambiguously. Anything else
@@ -286,7 +286,7 @@ final class ArgParser
     }
 
     /**
-     * Parse arguments for the `delete-db` verb (kv-046): exactly one
+     * Parse arguments for the `delete-db` verb: exactly one
      * positional, no flags. The NAME is validated downstream by the same
      * dbPath grammar every other database door routes through — the parser
      * does not grow a second, drift-prone copy of it.
@@ -336,7 +336,7 @@ final class ArgParser
             if ($arg === '--no-atomic') {
                 $atomic = false;
             } elseif (\str_starts_with($arg, '--if-exists=')) {
-                // kv-051: clobber policy. Grammar lives here, the policy
+                // Clobber policy. Grammar lives here, the policy
                 // itself in ImportCommit — an unknown MODE is a usage-class
                 // refusal (exit 2 with the import usage line), the same
                 // class as an unknown option.
@@ -344,14 +344,14 @@ final class ArgParser
                 if (!in_array($mode, ImportCommit::POLICIES, true)) {
                     // Unlike unknownOption's withheld payload, the MODE is
                     // the information the operator needs — sanitize instead
-                    // of hiding (kv-004 law still holds on egress bytes).
+                    // of hiding (sanitize law still holds on egress bytes).
                     throw new \InvalidArgumentException(
                         \sprintf('Unknown --if-exists mode "%s". Use skip, fail or replace.', Store::sanitizeForTty($mode))
                     );
                 }
                 $ifExists = $mode;
             } elseif (\str_starts_with($arg, '--max-bytes=')) {
-                // candy-kv-073: admission ceiling override, both spellings
+                // Admission ceiling override, both spellings
                 // like --ttl. 0 lifts the cap entirely (the documented
                 // uncapped door); anything negative or fractional is the
                 // same usage-class refusal --ttl answers.
@@ -385,7 +385,7 @@ final class ArgParser
     /**
      * Validate a --max-bytes payload: a whole number of bytes, 0 allowed
      * (uncapped). Mirrors the --ttl guard law — reject the shape, echo the
-     * offending argv bytes sanitized (kv-004).
+     * offending argv bytes sanitized.
      */
     private static function maxBytes(string $raw): int
     {
@@ -435,7 +435,7 @@ final class ArgParser
      * @throws \InvalidArgumentException on any extra token.
      */
     /**
-     * Parse arguments for the `prune` verb (candy-kv-025/085).
+     * Parse arguments for the `prune` verb.
      *
      * `prune` takes a scope, not nothing: the default database, one named
      * database (`--db NAME`, `--db=NAME`, or the `key@db` spelling the rest
@@ -644,14 +644,14 @@ final class ArgParser
                 sprintf(
                     'Option --ttl expects an integer number of seconds from 1 to %d, got "%s".',
                     Ttl::MAX_SECONDS,
-                    // kv-004: --ttl's value is raw argv bytes; the refusal echoes them.
+                    // --ttl's value is raw argv bytes; the refusal echoes them.
                     Store::sanitizeForTty($raw)
                 )
             );
         }
         // The 9-digit regex ceiling IS Ttl::MAX_SECONDS (999999999), so no
         // second upper comparison is needed here — keep the shared const as
-        // the single documented bound (candy-kv-001: it was private to this
+        // the single documented bound (it was private to this
         // class while Store/Database/importers accepted any int).
         $seconds = (int) $raw;
         if ($seconds < 1) {
@@ -693,7 +693,7 @@ final class ArgParser
     }
 
     /**
-     * The one delimiter rule both `-d` spellings clear (candy-kv-047): a
+     * The one delimiter rule both `-d` spellings clear: a
      * delimiter must be exactly one VISIBLE character. The separated arm
      * used to skip this check entirely, so `-d $'\e[31m'` smuggled raw
      * control bytes into the printed rows — the delimiter is the one
@@ -730,7 +730,7 @@ final class ArgParser
                     '%s takes at most %d argument(s), got extra "%s".',
                     $command,
                     $max,
-                    // kv-004: surplus positionals are raw argv bytes echoed back.
+                    // Surplus positionals are raw argv bytes echoed back.
                     Store::sanitizeForTty($positional[$max]),
                 )
             );
@@ -742,11 +742,11 @@ final class ArgParser
         // Report the flag NAME, not any =payload: a typo'd flag may carry
         // secret material, and usage errors echo into terminals, logs,
         // and shell history.
-        // kv-004: the flag name is attacker-chosen argv bytes echoed into the
+        // The flag name is attacker-chosen argv bytes echoed into the
         // refusal — scrub before interpolation (the =payload stays withheld).
         $name = Store::sanitizeForTty((string) \strtok($token, '='));
 
-        // candy-kv-087: the help hint must name the binary the operator is
+        // The help hint must name the binary the operator is
         // actually holding — renamed copies and phar launches carry their own
         // argv[0], exactly the convention bin/candy-kv:86 and the {bin}
         // parameterization of every catalogued usage line already follow.

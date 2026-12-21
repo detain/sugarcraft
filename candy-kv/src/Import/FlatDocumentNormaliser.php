@@ -8,14 +8,14 @@ use SugarCraft\Kv\Store;
 use SugarCraft\Kv\Support\Ttl;
 
 /**
- * The normalization law shared by both flat importers (candy-kv-063).
+ * The normalization law shared by both flat importers.
  *
  * JSON and YAML parse into the same flat key/value document; everything
  * from there to the live store — constructor option validation, the
  * `_ttl`/`_binary` envelope shapes, whole-second TTL parsing, the
  * per-row key law, the non-scalar refusal sentence, and the atomic
  * commit roster — was byte-identical code living twice. Post-mortems
- * copied are post-mortems that drift: the kv-041 transaction-roster bug
+ * copied are post-mortems that drift: the transaction-roster bug
  * landed in both classes at once precisely because they were twins, and
  * every future law change demanded two coordinated edits that could fall
  * out of step. A structural pin forbids either importer from growing a
@@ -30,7 +30,7 @@ use SugarCraft\Kv\Support\Ttl;
 final class FlatDocumentNormaliser
 {
     /**
-     * Fail fast on the constructor `ttl` map (candy-kv-031): the options
+     * Fail fast on the constructor `ttl` map: the options
      * and a document share one write path, so they must share one law. A
      * raw `'soon'` used to leak a TypeError out of resolveTtl's return
      * type where every document-level shape answers with a domain
@@ -165,7 +165,7 @@ final class FlatDocumentNormaliser
                 \sprintf('TTL for entry "%s" must be at least 1 second; omit it for a forever entry.', $key)
             );
         }
-        // The shared horizon (candy-kv-001): an integer-shaped value that
+        // The shared horizon: an integer-shaped value that
         // passed the number law (PHP_INT_MAX rides the float round-trip)
         // used to reach the writer unbounded — overflow poisons the row
         // and a near-max value mints the forever zombie the TTL spells the
@@ -180,7 +180,7 @@ final class FlatDocumentNormaliser
     }
 
     /**
-     * The key law pre-writes (candy-kv-030): Store::splitKey is the same
+     * The key law pre-writes: Store::splitKey is the same
      * authority Store::set routes by, and the walk happens BEFORE any row
      * is committed — under atomic=false the old shape left prefix rows
      * mutated and made the refuse-before-any-write law false for exactly
@@ -194,7 +194,7 @@ final class FlatDocumentNormaliser
             // poison the pre-pass's completeness.
             throw new \InvalidArgumentException('Entry key must not be empty.');
         }
-        // candy-kv-008: the same encoding law Store::set enforces at its
+        // The same encoding law Store::set enforces at its
         // own door, on the same shared pre-write route — a malformed key
         // that reaches storage bricks `export json` for the whole
         // database, so the pre-pass refuses it (naming it) before any
@@ -206,9 +206,9 @@ final class FlatDocumentNormaliser
     }
 
     /**
-     * One non-scalar refusal sentence for both formats (candy-kv-103
-     * wording): the type name is not reliably consonant-led, so the
-     * article-free "of type %s" shape carries every get_debug_type value.
+     * One non-scalar refusal sentence for both formats: the type name is
+     * not reliably consonant-led, so the article-free "of type %s" shape
+     * carries every get_debug_type value.
      * Declared `never` because it always throws — the callers' rows-shape
      * law depends on the analyzer knowing the branch cannot fall through.
      */
@@ -223,7 +223,7 @@ final class FlatDocumentNormaliser
     }
 
     /**
-     * The commit step (candy-kv-051 kernel + candy-kv-063 roster).
+     * The commit step.
      *
      * The live-store meeting point — existence check, clobber policy and
      * the count triple — is ImportCommit's, reached through exactly one

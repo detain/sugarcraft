@@ -44,7 +44,7 @@ namespace SugarCraft\Kv;
     // downloaded phar must never boot the app with code from outside the
     // frozen archive, renamed or not.
     $candidates = [__DIR__ . '/../vendor/autoload.php', __DIR__ . '/../../../autoload.php'];
-    // candy-kv-057's probe ride: a runtime without ext-phar (`php -n`, bare
+    // The probe ride: a runtime without ext-phar (`php -n`, bare
     // embeds) has NO Phar class — the archive-identity walk below is a
     // phar-launch concern only, so it stands down class-absent and the
     // filesystem candidates carry the boot. Without this the startup fatal
@@ -132,7 +132,7 @@ if (!in_array($argv[1], ['set', 'get', 'list', 'delete', 'list-dbs', 'delete-db'
     exit(2);
 }
 
-// candy-kv-057: boot-time presence gate for the two extensions the runtime
+// Boot-time presence gate for the two extensions the runtime
 // actually calls — without sqlite3 every store verb dies as a laundered
 // Class-not-found deep inside Database, and without mbstring the codepoint
 // laws (suggestions, export fidelity, binary auto-detect) silently degrade
@@ -168,12 +168,12 @@ $store = new Store(encryption: $encryptionMode);
 //      (ArgParser + the missing-key guards below throw/fold into this)
 //   1  the key/pattern found no match, or a runtime failure
 //   0  success — prune's nothing-expired sweep counts as success
-//      (candy-kv-042: unlike a delete miss, "nothing was due to expire"
+//      (unlike a delete miss, "nothing was due to expire"
 //      is the job done, and the help exit table says so)
 try {
     run($store, $cmd, $argv, $bin);
 } catch (\InvalidArgumentException $e) {
-    // kv-004 sanitize-on-egress: messages interpolate attacker-chosen argv
+    // Sanitize-on-egress: messages interpolate attacker-chosen argv
     // and store bytes (entry names, keys, paths) — nothing raw leaves here.
     fwrite(STDERR, 'candy-kv: ' . Store::sanitizeForTty($e->getMessage()) . "\n");
     exit(2);
@@ -187,7 +187,7 @@ exit(0);
 /**
  * Read the STDIN payload for `set`, refusing to launder a failed read as empty.
  *
- * kv-016: the old shape mapped every read failure to '' and wrote that empty
+ * The old shape mapped every read failure to '' and wrote that empty
  * secret over whatever the key held — a success line with data loss. PHP
  * surfaces a failing read in two shapes: stream_get_contents() returning
  * false, or (on this CLI, e.g. an EISDIR fd from `< /tmp`) a stream-layer
@@ -203,10 +203,10 @@ function stdinOrFail(): string
     });
 
     try {
-        // candy-kv-073: the STDIN doors are capped too — stream_get_contents
+        // The STDIN doors are capped too — stream_get_contents
         // grew without bound and the OOM killer answered instead of candy-kv.
         // The refusal name-the-ceiling shape is thrown by SizeCap itself.
-        // candy-kv-012: this door refuses --max-bytes as an unknown option,
+        // This door refuses --max-bytes as an unknown option,
         // so the refusal must not name it — the stored-value remedy sentence
         // states the fixed ceiling instead.
         $value = SizeCap::readStream(STDIN, SizeCap::DEFAULT_MAX_BYTES, 'The STDIN payload', SizeCap::REMEDY_STORED) ?? false;
@@ -242,7 +242,7 @@ function run(Store $store, string $cmd, array $argv, string $bin): void
         // export. Unless the caller forced --binary/--text, auto-detect both
         // shapes and store base64 with the binary flag set.
         if ($opts['binary'] === false && \str_contains($value, "\0")) {
-            // kv-008: --text FORCES the unreadable shape — SQLite stores the
+            // --text FORCES the unreadable shape — SQLite stores the
             // cell, but every C-string reader truncates at the first NUL, so
             // `get` would silently print a prefix of what was set. Refuse at
             // admission; the auto-detect path already routes such values to
@@ -262,7 +262,7 @@ function run(Store $store, string $cmd, array $argv, string $bin): void
             usage($bin, 'cli.usage_get');
         }
         // get() is exact-key by design; glob patterns belong to list.
-        // kv-043: the gate judges the SPELLING, not any raw glob byte.
+        // The gate judges the SPELLING, not any raw glob byte.
         // A `*`/`?` escaped as `\*`/`\?` is exact-key intent by definition
         // (the pattern engine's own unescape law), so such keys stayed
         // creatable and listable yet unfetchable. Raw unescaped glob bytes
@@ -274,7 +274,7 @@ function run(Store $store, string $cmd, array $argv, string $bin): void
         }
         // Single query; null = miss (an existing key holding '' is a hit).
         // The decoded spelling is tried first, then the literal argv bytes:
-        // a key stored by the pre-kv-043 habit of typing `set 'ra\*wt'`
+        // a key stored by the old habit of typing `set 'ra\*wt'`
         // (backslash and all) keeps answering to its own name.
         $decoded = Store::unescapeGlobKey($key);
         $entry = $store->entry($decoded);
@@ -282,7 +282,7 @@ function run(Store $store, string $cmd, array $argv, string $bin): void
             $entry = $store->entry($key);
         }
         if ($entry === null) {
-            // kv-048: a typo'd DATABASE is answered about the database —
+            // A typo'd DATABASE is answered about the database —
             // key hints from some other vault would mislead.
             if (databaseMissing($store, $decoded)) {
                 reportDatabaseMiss($store, Store::splitKey($decoded, '')[0]);
@@ -300,7 +300,7 @@ function run(Store $store, string $cmd, array $argv, string $bin): void
         // newline added). --sanitize opts INTO the single-line scrub.
         $raw = $entry->rawValue();
         echo $opts['sanitize'] ? Store::sanitizeForTty($raw) : $raw;
-        // G10 default leg (candy-kv-069): an interactive TTY gets told a
+        // G10 default leg: an interactive TTY gets told a
         // scrub exists, but only when a scrub WOULD change bytes — the
         // predicate is sanitizeForTty itself, so it cannot drift from what
         // the scrub actually strips. stdout stays byte-exact either way;
@@ -326,7 +326,7 @@ function run(Store $store, string $cmd, array $argv, string $bin): void
         // throw on a key listing.
         $delim = $opts['delimiter'];
         $mode = $opts['mode'];
-        // kv-047: '@notes' scoped the listing to one database — an absent
+        // '@notes' scoped the listing to one database — an absent
         // db is the miss class (exit 1 + did-you-mean), NOT an empty table
         // that reads like 'the database is empty'.
         if ($opts['db'] !== null && !\in_array($opts['db'], $store->listDatabases(), true) && !$store->isReservedDatabase($opts['db'])) {
@@ -379,7 +379,7 @@ function run(Store $store, string $cmd, array $argv, string $bin): void
     case 'prune':
         $opts = ArgParser::prune($argv, 2);
         if ($opts['all']) {
-            // kv-085: --all walks the same listDatabases() truth list-dbs
+            // --all walks the same listDatabases() truth list-dbs
             // shows. Databases with nothing expired stay silent — a
             // survivor-counted line per healthy file is noise; the total
             // is what the operator came for.
@@ -402,7 +402,7 @@ function run(Store $store, string $cmd, array $argv, string $bin): void
         } elseif (!\in_array($db, $store->listDatabases(), true) && !$store->isReservedDatabase($db)) {
             // The named db simply is not there. Answering 'Nothing to
             // prune' would launder a typo into success, so this refuses
-            // through the localized db-miss family (candy-kv-006: the old
+            // through the localized db-miss family (the old
             // hand-rolled English fwrite stood inside the surface the
             // README Language section sells as translated) — exit 1, the
             // miss class, naming the nearest present db via did-you-mean.
@@ -436,7 +436,7 @@ function run(Store $store, string $cmd, array $argv, string $bin): void
             $targets = $opts['all'] ? $present : [$opts['db'] ?? $store->defaultDatabase()];
             if (!$opts['all'] && $opts['db'] !== null
                 && !\in_array($opts['db'], $present, true) && !$store->isReservedDatabase($opts['db'])) {
-                // Same db-miss class as the prune door above (candy-kv-006):
+                // Same db-miss class as the prune door above:
                 // localized render, not a hand-rolled English fwrite.
                 reportDatabaseMiss($store, $opts['db']);
             }
@@ -498,7 +498,7 @@ function run(Store $store, string $cmd, array $argv, string $bin): void
 
     // Mirrors charmbracelet/skate.delete-db
     case 'delete-db':
-        // kv-046: the thin teardown verb over Store::deleteDatabase() —
+        // The thin teardown verb over Store::deleteDatabase() —
         // the library door already returns false for 'did not exist OR a
         // file survived', so the CLI only maps that verdict to the exit
         // codes and mirrors list-dbs' no-ceremony success shape.
@@ -536,7 +536,7 @@ function run(Store $store, string $cmd, array $argv, string $bin): void
         if ($opts['format'] === null) {
             usage($bin, 'cli.usage_export');
         }
-        // candy-kv-001: the dash doctrine (README, STDIN) makes a bare '-'
+        // The dash doctrine (README, STDIN) makes a bare '-'
         // outside import a LITERAL database name, and Store::dbPath()'s
         // grammar admits '-' — so the once-documented pre-encrypt backup
         // `export json -` matched no rows and wrote '{}' at exit 0 right
@@ -547,7 +547,7 @@ function run(Store $store, string $cmd, array $argv, string $bin): void
             fwrite(STDERR, "candy-kv: '-' is a database name here, not a STDOUT sentinel — the STDIN dash belongs to import. Omit it to export the default database.\n");
             exit(2);
         }
-        // candy-kv-002: an explicit database that is not there joins the
+        // An explicit database that is not there joins the
         // miss class exactly like the five sibling arms (get :283, list
         // :328, delete :355/:366, delete-db :506) — a typo'd name must not
         // launder into an empty '{}' at exit 0.
@@ -610,7 +610,7 @@ function usage(string $bin, string $messageKey): never
 }
 
 /**
- * The DATABASE-miss class (kv-048): an explicit @db that routes to no
+ * The DATABASE-miss class: an explicit @db that routes to no
  * file is answered where the typo actually lives — the database name —
  * with the same did-you-mean metric the keys use, BEFORE any key
  * suggestion (a hint from the wrong vault is noise, and the old shape

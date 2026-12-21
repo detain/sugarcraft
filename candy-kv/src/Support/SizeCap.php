@@ -5,7 +5,7 @@ declare(strict_types=1);
 namespace SugarCraft\Kv\Support;
 
 /**
- * The byte ceilings candy-kv-073 asked for: a multi-hundred-MB document
+ * The byte ceilings this gate enforces: a multi-hundred-MB document
  * used to buffer itself (and, on the symfony YAML route, several copies of
  * itself) straight into an OOM kill that bypassed every "Import failed:"
  * handler — the kernel, not the CLI, answered the oversized input.
@@ -24,7 +24,7 @@ final class SizeCap
      * The remedy sentence for doors that accept `--max-bytes` (the import
      * arms). Doors that reject the flag pass their own truth instead — an
      * operator must never be pointed at a remedy the failing command
-     * refuses as unknown (candy-kv-012).
+     * refuses as unknown.
      */
     public const REMEDY_IMPORT = ' The import doors raise it with --max-bytes (0 removes it).';
 

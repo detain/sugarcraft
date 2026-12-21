@@ -42,7 +42,7 @@ use SugarCraft\Kv\YamlDialect;
  * raise \RuntimeException naming the entry.
  *
  * The normalization law itself is shared with JsonImporter through
- * {@see FlatDocumentNormaliser} (candy-kv-063); only the metadata-harvest
+ * {@see FlatDocumentNormaliser}; only the metadata-harvest
  * walk (flat `skate_ttl_`/`skate_binary_` lines vs the legacy nested
  * envelope) and the number law (the int cast plus the float raw-spelling
  * recovery, the YAML twin of JSON's floatTextOrFail) stay here, because
@@ -72,22 +72,22 @@ final class YamlImporter
      * @param string $path      Path to the YAML file.
      * @param bool   $atomic    Whether to wrap all sets in a single transaction.
      * @param string $ifExists  Clobber policy: replace, skip or fail.
-     * @param int    $maxBytes  Admission ceiling (candy-kv-073); 0 = uncapped.
+     * @param int    $maxBytes  Admission ceiling; 0 = uncapped.
      * @return ImportReport Imported/overwritten/skipped triple.
      */
     public function importFromFile(string $path, bool $atomic = true, string $ifExists = 'replace', int $maxBytes = SizeCap::DEFAULT_MAX_BYTES): ImportReport
     {
-        // kv-019: this is a PUBLIC library door — the path may come from
+        // This is a PUBLIC library door — the path may come from
         // config or uploads in wrapping automation, never a terminal argv.
         InputPath::refuseStreamWrapper($path);
 
-        // candy-kv-101: same directory guard as the JSON door — refuse
+        // Same directory guard as the JSON door — refuse
         // before a warning-emitting filesystem read can name this file.
         if (!\is_file($path)) {
             throw new \RuntimeException("Cannot read YAML file: {$path}");
         }
 
-        // kv-073: stat gate before the bytes, bounded read after it — the
+        // Stat gate before the bytes, bounded read after it — the
         // twin of the JSON door, same refusal wording.
         SizeCap::refuseOversized(\filesize($path), $maxBytes, "Import file \"{$path}\"");
         $handle = \fopen($path, 'rb');
@@ -107,13 +107,13 @@ final class YamlImporter
      * @param string $yaml      Raw YAML string.
      * @param bool   $atomic    Whether to wrap all sets in a single transaction.
      * @param string $ifExists  Clobber policy: replace, skip or fail.
-     * @param int    $maxBytes  Admission ceiling (candy-kv-073); 0 = uncapped.
+     * @param int    $maxBytes  Admission ceiling; 0 = uncapped.
      * @return ImportReport Imported/overwritten/skipped triple.
      * @throws \RuntimeException when the document shape cannot round-trip.
      */
     public function importFromString(string $yaml, bool $atomic = true, string $ifExists = 'replace', int $maxBytes = SizeCap::DEFAULT_MAX_BYTES): ImportReport
     {
-        // kv-073 string door: the bytes already exist, so the guard counts
+        // String door: the bytes already exist, so the guard counts
         // them; SizeCap reads it before the parser does (the document is
         // refused whole — a truncated parse of a truncated read is the
         // silent-corruption shape this law exists to kill).
@@ -129,7 +129,7 @@ final class YamlImporter
 
         // Collect TTL map (skate_ttl_KEY: seconds entries), the binary flag
         // map, and the legacy nested _ttl/_binary envelope forms. The walk
-        // is YAML's own (candy-kv-063 keeps it here); the laws each shape
+        // is YAML's own (the normaliser keeps it here); the laws each shape
         // check enforces are the shared normaliser's.
         $ttlMap = [];
         $binaryMap = [];
@@ -196,7 +196,7 @@ final class YamlImporter
                 // text route stores for the same line.
                 $value = (string) $value;
             } elseif (\is_float($value)) {
-                // candy-kv-011/035 (STEP-11): the bare (string) cast used
+                // The bare (string) cast used
                 // to rewrite `pi: 3.10` to '3.1' under symfony while the
                 // fallback stored the literal '3.10' — engine-divergent
                 // digits. The door now stores the document's RAW spelling,
@@ -216,9 +216,9 @@ final class YamlImporter
             $rows[] = [$key, $value, $binary, $ttl];
         }
 
-        // candy-kv-051: the live-store meeting point — existence check,
+        // The live-store meeting point — existence check,
         // clobber policy and the count triple all live in ImportCommit,
-        // reached through the shared commit roster (candy-kv-063) that
+        // reached through the shared commit roster that
         // forbids a private copy in either format class.
         return FlatDocumentNormaliser::commit($this->store, $rows, $atomic, $ifExists);
     }
@@ -243,7 +243,7 @@ final class YamlImporter
 
     /**
      * The float half of the number fidelity law at the YAML door
-     * (candy-kv-011/035): a decoded float may be stored only as the RAW
+     * A decoded float may be stored only as the RAW
      * text the document spelled. The fallback route stores that same
      * literal untouched, so both engines land on identical bytes: `3.10`
      * stores '3.10' (not the cast's '3.1'), `1e2` stores '1e2' (not

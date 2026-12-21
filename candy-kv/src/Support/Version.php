@@ -115,7 +115,7 @@ final class Version
         if ($stamp === '' || $stamp === self::DEV_BUILD) {
             return null;
         }
-        // kv-004: the stamp rides straight into --version stdout, and phar
+        // The stamp rides straight into --version stdout, and phar
         // metadata is whatever the sealing process wrote — a forged or
         // misbuilt archive must not be able to smuggle control bytes (or an
         // encoded C1) onto the terminal. Version stamps are printable ASCII
