@@ -11,8 +11,8 @@
 <tbody>
 <tr><td><code>static vertical(): self</code></td><td>Vertical scrollbar with defaults (░ track, █ thumb, ▲▼ arrows).</td></tr>
 <tr><td><code>static horizontal(): self</code></td><td>Horizontal scrollbar with defaults (░ track, █ thumb, no arrows).</td></tr>
-<tr><td><code>withTrackChar(string $char): self</code></td><td></td></tr>
-<tr><td><code>withThumbChar(string $char): self</code></td><td></td></tr>
+<tr><td><code>withTrackChar(string $char): self</code></td><td>Set the track rune; passes the one-cell door before the delegate sees it.</td></tr>
+<tr><td><code>withThumbChar(string $char): self</code></td><td>Set the thumb rune; passes the one-cell door before the delegate sees it.</td></tr>
 <tr><td><code>withArrows(bool $show): self</code></td><td></td></tr>
 <tr><td><code>widgetScrollbar(): FormsScrollbar</code></td><td>The canonical forms scrollbar this wrapper delegates to (FBX-20: named directly, no alias hop). Needed so Viewport::withVerticalScrollbar() can accept THIS lib&#039;s Scrollbar and unwrap it — the wrapper is opaque to the forms delegate otherwise. The method name keeps its historical spelling: renaming a public accessor is vocabulary-owner territory.</td></tr>
 <tr><td><code>view(ScrollbarState|array $state, int $height): string</code></td><td>Render the scrollbar into <code>$height</code> rows.</td></tr>
@@ -57,7 +57,7 @@
 <tr><td><code>withMouseWheelDelta(int $delta): self</code></td><td></td></tr>
 <tr><td><code>showScrollbar(bool $on = true): self</code></td><td>Toggle the scrollbar column on/off.</td></tr>
 <tr><td><code>withScrollbar(bool $on = true): self</code></td><td>BC forwarder for the pre-rename toggle name.</td></tr>
-<tr><td><code>withScrollbarRunes(string $thumb, string $track): self</code></td><td></td></tr>
+<tr><td><code>withScrollbarRunes(string $thumb, string $track): self</code></td><td>Set the sticky path&#039;s thumb/track runes. Both pass the one-cell door (self::assertScrollbarRune()) before the delegate sees them.</td></tr>
 <tr><td><code>withVerticalScrollbar(Scrollbar $scrollbar): self</code></td><td>Attach the lib&#039;s own Scrollbar component and render it.</td></tr>
 <tr><td><code>withSmoothScroll(bool $enable = true): self</code></td><td></td></tr>
 <tr><td><code>lineUp(int $n = 1): self</code></td><td></td></tr>

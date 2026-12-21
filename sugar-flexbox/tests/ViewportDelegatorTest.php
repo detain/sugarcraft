@@ -275,19 +275,76 @@ final class ViewportDelegatorTest extends TestCase
         }
     }
 
-    public function testWideThumbRuneCannotPushPlainRowsPastWidth(): void
+    /**
+     * FBX-S03 (finding-004) mutation pin: a multi-cell thumb rune used to
+     * ride the fallback path whole — the row builder concatenates the full
+     * rune, so the frame grew past the reserved column. The one-cell door
+     * now refuses it at ingress, loudly and by name; before the door this
+     * pin was red (nothing threw).
+     */
+    public function testWideThumbRuneIsRefusedAtTheRuneDoor(): void
     {
         $content = implode("\n", array_map(
             static fn (int $n): string => 'line ' . $n,
             range(1, 30),
         ));
-        $vp = Viewport::fromContent($content, 20, 6)
-            ->withScrollbarRunes("\u{6771}", '│')
-            ->showScrollbar(true);
-        foreach (explode("\n", $vp->view()) as $i => $line) {
-            $this->assertSame(20, \SugarCraft\Core\Util\Width::string($line), "wide-rune row $i");
+        $vp = Viewport::fromContent($content, 20, 6)->showScrollbar(true);
+        try {
+            $vp->withScrollbarRunes("\u{6771}", '│');
+            $this->fail('a two-cell thumb must be refused at the door');
+        } catch (\InvalidArgumentException $e) {
+            $this->assertStringContainsString('scrollbar thumb rune', $e->getMessage());
         }
-        $this->assertStringContainsString("\u{6771}", $vp->view(), 'the wide thumb still paints');
+        // Refusal is at ingress: the receiver keeps its clean runes and the
+        // width-invariance law the old pin painted with a wide rune still
+        // holds for every reachable frame.
+        foreach (explode("\n", $vp->view()) as $i => $line) {
+            $this->assertSame(20, \SugarCraft\Core\Util\Width::string($line), "row $i");
+        }
+    }
+
+    /**
+     * FBX-S03 (finding-004): control bytes, embedded newlines and
+     * multi-codepoint runes are refused in either rune slot; the shapes
+     * the finding names, pinned per shape.
+     */
+    public function testControlByteAndMultiCodepointRunesAreRefusedInBothRuneSlots(): void
+    {
+        $bad = ["a\nb", "\x07", "\e[31m", '██', "e\u{0301}", '', "\t"];
+        foreach ($bad as $rune) {
+            foreach (['thumb', 'track'] as $slot) {
+                $threw = false;
+                try {
+                    Viewport::fromContent('x', 20, 2)->withScrollbarRunes(
+                        $slot === 'thumb' ? $rune : '│',
+                        $slot === 'thumb' ? '│' : $rune,
+                    );
+                } catch (\InvalidArgumentException $e) {
+                    $threw = true;
+                    $this->assertStringContainsString("scrollbar {$slot} rune", $e->getMessage());
+                }
+                $this->assertTrue(
+                    $threw,
+                    "the {$slot} door must refuse " . json_encode($rune, JSON_INVALID_UTF8_SUBSTITUTE),
+                );
+            }
+        }
+    }
+
+    /**
+     * FBX-S03: the door SANITIZES before it measures, so an
+     * escape-decorated single-cell rune is accepted as its clean bytes —
+     * the README promise, true to disk.
+     */
+    public function testEscapeDecoratedSingleCellRuneIsSanitizedAtTheDoor(): void
+    {
+        $decorated = Viewport::fromContent("line 1\nline 2", 20, 6)
+            ->showScrollbar(true)
+            ->withScrollbarRunes("\e[31m█\e[0m", "\e[7m│\e[0m");
+        $clean = Viewport::fromContent("line 1\nline 2", 20, 6)
+            ->showScrollbar(true)
+            ->withScrollbarRunes('█', '│');
+        $this->assertSame($clean->view(), $decorated->view(), 'the door stores the sanitized runes');
     }
 
     public function testWellFormedBarFrameStaysByteIdenticalToTheDelegateLaw(): void

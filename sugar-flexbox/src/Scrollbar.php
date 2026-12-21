@@ -41,14 +41,48 @@ final readonly class Scrollbar
         return new self(FormsScrollbar::horizontal());
     }
 
+    /** Set the track rune; passes the one-cell door before the delegate sees it. */
     public function withTrackChar(string $char): self
     {
-        return $this->mutate(['inner' => $this->inner->withTrackChar($char)]);
+        return $this->mutate(['inner' => $this->inner->withTrackChar(
+            self::assertScrollbarRune($char, 'scrollbar track rune'),
+        )]);
     }
 
+    /** Set the thumb rune; passes the one-cell door before the delegate sees it. */
     public function withThumbChar(string $char): self
     {
-        return $this->mutate(['inner' => $this->inner->withThumbChar($char)]);
+        return $this->mutate(['inner' => $this->inner->withThumbChar(
+            self::assertScrollbarRune($char, 'scrollbar thumb rune'),
+        )]);
+    }
+
+    /**
+     * One-cell door for the bar's runes (finding-004), mirroring the
+     * in-lib precedent
+     * {@see \SugarCraft\Flexbox\Table\Table::assertRulerRune()}: the
+     * rune is sanitized and must come back as exactly ONE codepoint
+     * measuring exactly one terminal cell, or the door refuses it loudly
+     * and by name. The Viewport column path slices a rendered bar one
+     * codepoint per row and the sticky fallback concatenates the whole
+     * rune, so the README's "(sanitized, at most one cell)" promise is
+     * enforced here at ingress instead of living only in prose.
+     */
+    private static function assertScrollbarRune(string $rune, string $what): string
+    {
+        $clean = \SugarCraft\Core\Util\Sanitize::untrusted($rune);
+        $cells = \SugarCraft\Core\Util\Width::string($clean);
+        $codepoints = mb_strlen($clean, 'UTF-8');
+        if ($cells !== 1 || $codepoints !== 1) {
+            throw new \InvalidArgumentException(sprintf(
+                'The %s must be a single sanitized rune measuring one terminal cell; received %s (measuring %d cell(s) over %d codepoint(s)). A control byte, embedded newline or multi-cell rune corrupts the scrollbar column arithmetic.',
+                $what,
+                json_encode($rune, JSON_INVALID_UTF8_SUBSTITUTE | JSON_UNESCAPED_UNICODE),
+                $cells,
+                $codepoints,
+            ));
+        }
+        return $clean;
     }
 
     public function withArrows(bool $show): self

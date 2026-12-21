@@ -99,7 +99,9 @@ intercept.
 - **Smooth scroll** and scrollbar toggle (`showScrollbar()`; the old boolean
   `withScrollbar()` spelling is a deprecated forwarder); attaching a component
   with `withVerticalScrollbar()` arms the bar and renders the SAME thumb/track
-  in the plain and sticky paths; wide scrollbar runes reserve their true cell width
+  in the plain and sticky paths; thumb/track runes pass a sanitize + one-cell
+  door at ingress — a control byte, embedded newline or multi-cell rune is
+  refused by name
 
 ### Scrollbar
 - **The API** — `Scrollbar::vertical()` / `Scrollbar::horizontal()` build a bar;
@@ -109,7 +111,8 @@ intercept.
   composes one through `withVerticalScrollbar()` and paints it when `showScrollbar()`
   is on (see Viewport above)
 - **Theming** — `withThumbChar()` / `withTrackChar()` set the runes (sanitized,
-  at most one cell), and `withArrows(bool)` toggles the end caps (vertical only —
+  exactly one cell — the door refuses anything control-bearing, multi-codepoint
+  or wider by name), and `withArrows(bool)` toggles the end caps (vertical only —
   the horizontal bar boots arrowless)
 
 ```php

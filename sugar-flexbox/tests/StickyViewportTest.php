@@ -388,24 +388,24 @@ final class StickyViewportTest extends TestCase
         $this->assertStringStartsWith('0123456789', $lines[0]);
     }
 
-    public function testWideScrollbarRuneReservesItsCells(): void
+    /**
+     * FBX-S03 (finding-004): the reservation used to make a wide rune
+     * PAINT; the door now refuses it at ingress instead (the README's
+     * one-cell promise wins over the reservation's tolerance). Before the
+     * door this pin was red — nothing threw.
+     */
+    public function testWideScrollbarRuneIsRefusedAtTheRuneDoor(): void
     {
-        // The scrollbar column was carved as exactly 1 cell while an
-        // East-Asian thumb rune occupies 2, so every row ran 1 cell over
-        // the viewport width.
         $content = implode("\n", array_map(
             static fn (int $n): string => 'line ' . $n,
             range(1, 20),
         ));
-        $v = Viewport::fromContent($content, 10, 5)
+        $this->expectException(\InvalidArgumentException::class);
+        $this->expectExceptionMessage('scrollbar thumb rune');
+        Viewport::fromContent($content, 10, 5)
             ->withStickyHeader(1)
             ->withScrollbar()
             ->withScrollbarRunes("\u{6771}", '│');
-        $view = $v->view();
-        $this->assertStringContainsString("\u{6771}", $view);
-        foreach (explode("\n", $view) as $i => $line) {
-            $this->assertSame(10, \SugarCraft\Core\Util\Width::string($line), "row $i");
-        }
     }
 
     public function testWithSizeRejectsNegativeDimensions(): void
@@ -444,23 +444,17 @@ final class StickyViewportTest extends TestCase
         $this->assertContains('▲', $stickyColumn, 'the component arrows ride the sticky frame');
     }
 
-    public function testStickyWideThumbReservesItsTrueCells(): void
+    /**
+     * FBX-S03 (finding-004): the component path slices its rendered column
+     * one codepoint per row, so a CJK thumb carried through
+     * withVerticalScrollbar mis-painted the sticky frame. The rune door
+     * refuses it at the bar itself, before the viewport ever sees it.
+     */
+    public function testStickyWideThumbIsRefusedAtTheComponentDoor(): void
     {
-        // A CJK thumb through the component door: the sticky reservation
-        // reads the carried runes, so the budget stays width-invariant.
-        $content = implode("\n", array_map(
-            static fn (int $n): string => 'line ' . $n,
-            range(1, 30),
-        ));
-        $bar = Scrollbar::vertical()->withThumbChar("\u{6771}");
-        $v = Viewport::fromContent($content, 20, 6)
-            ->withVerticalScrollbar($bar)
-            ->withStickyHeader(1);
-        $view = $v->view();
-        $this->assertStringContainsString("\u{6771}", $view);
-        foreach (explode("\n", $view) as $i => $line) {
-            $this->assertSame(20, \SugarCraft\Core\Util\Width::string($line), "wide-thumb sticky row $i");
-        }
+        $this->expectException(\InvalidArgumentException::class);
+        $this->expectExceptionMessage('scrollbar thumb rune');
+        Scrollbar::vertical()->withThumbChar("\u{6771}");
     }
 
     public function testTheViewportAcceptsItsOwnScrollbarWrapper(): void

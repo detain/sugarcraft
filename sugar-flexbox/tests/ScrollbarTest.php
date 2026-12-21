@@ -174,4 +174,66 @@ final class ScrollbarTest extends TestCase
         $this->assertSame($fromObject, $fromArray);
         $this->assertNotSame('', $fromArray);
     }
+
+    /**
+     * FBX-S03 (finding-004): the thumb door refuses the shapes the finding
+     * names — control bytes, embedded newlines, multi-codepoint and
+     * multi-cell runes — throwing by name, receiver untouched.
+     */
+    public function testThumbCharDoorRefusesControlMultiCellAndMultiCodepointRunes(): void
+    {
+        $bad = ["a\nb", "\x07", "\e[31m", '██', "e\u{0301}", '', "\t"];
+        $sb = Scrollbar::vertical();
+        foreach ($bad as $rune) {
+            $threw = false;
+            try {
+                $sb->withThumbChar($rune);
+            } catch (\InvalidArgumentException $e) {
+                $threw = true;
+                $this->assertStringContainsString('scrollbar thumb rune', $e->getMessage());
+            }
+            $this->assertTrue(
+                $threw,
+                'the thumb door must refuse ' . json_encode($rune, JSON_INVALID_UTF8_SUBSTITUTE),
+            );
+        }
+        $this->assertSame(
+            '▲███▼',
+            $sb->view(['total' => 10, 'position' => 0, 'viewport' => 5], 5),
+            'refusals never mutate the receiver',
+        );
+    }
+
+    /** FBX-S03: the track door refuses the same shapes, naming the track. */
+    public function testTrackCharDoorRefusesControlMultiCellAndMultiCodepointRunes(): void
+    {
+        $bad = ["a\nb", "\x07", "\e[31m", '░░', "e\u{0301}", '', "\t"];
+        foreach ($bad as $rune) {
+            $threw = false;
+            try {
+                Scrollbar::vertical()->withTrackChar($rune);
+            } catch (\InvalidArgumentException $e) {
+                $threw = true;
+                $this->assertStringContainsString('scrollbar track rune', $e->getMessage());
+            }
+            $this->assertTrue(
+                $threw,
+                'the track door must refuse ' . json_encode($rune, JSON_INVALID_UTF8_SUBSTITUTE),
+            );
+        }
+    }
+
+    /**
+     * FBX-S03: the door sanitizes before it measures — an
+     * escape-decorated single-cell rune is accepted as its clean bytes and
+     * renders them.
+     */
+    public function testRuneDoorsSanitizeEscapeDecoratedSingleCellRunes(): void
+    {
+        $sb = Scrollbar::vertical()
+            ->withTrackChar("\e[31m:\e[0m")
+            ->withThumbChar("\x07#");
+        $this->assertSame('▲###▼', $sb->view(['total' => 10, 'position' => 0, 'viewport' => 5], 5));
+    }
+
 }

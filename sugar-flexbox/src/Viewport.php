@@ -414,6 +414,39 @@ final readonly class Viewport implements Model
     }
 
     /**
+     * One-cell door for the scrollbar runes (finding-004).
+     *
+     * Mirrors the in-lib precedent
+     * {@see \SugarCraft\Flexbox\Table\Table::assertRulerRune()}: the rune
+     * is sanitized and must come back as exactly ONE codepoint measuring
+     * exactly one terminal cell, or the door refuses it loudly and by name.
+     * Before the door a raw "a\nb" rode the fallback path whole (the row
+     * builder concatenates the full rune per row) and the component path
+     * sliced its rendered column one CODEPOINT per row, so control bytes,
+     * combining sequences and repeated runes mis-painted the column the
+     * README had promised "sanitized, at most one cell". Wide single-codepoint
+     * runes (a CJK block measures 2 cells) are refused too: the column
+     * reservation stays a render-time defense for any rune that reaches it
+     * another way, not an ingress license.
+     */
+    private static function assertScrollbarRune(string $rune, string $what): string
+    {
+        $clean = \SugarCraft\Core\Util\Sanitize::untrusted($rune);
+        $cells = \SugarCraft\Core\Util\Width::string($clean);
+        $codepoints = mb_strlen($clean, 'UTF-8');
+        if ($cells !== 1 || $codepoints !== 1) {
+            throw new \InvalidArgumentException(sprintf(
+                'The %s must be a single sanitized rune measuring one terminal cell; received %s (measuring %d cell(s) over %d codepoint(s)). A control byte, embedded newline or multi-cell rune corrupts the scrollbar column arithmetic.',
+                $what,
+                json_encode($rune, JSON_INVALID_UTF8_SUBSTITUTE | JSON_UNESCAPED_UNICODE),
+                $cells,
+                $codepoints,
+            ));
+        }
+        return $clean;
+    }
+
+    /**
      * Append a scrollbar column to each line in the window.
      *
      * @param list<string> $window
@@ -627,9 +660,16 @@ final readonly class Viewport implements Model
      */
     public function withScrollbar(bool $on = true): self { return $this->showScrollbar($on); }
 
+    /**
+     * Set the sticky path's thumb/track runes. Both pass the one-cell
+     * door ({@see self::assertScrollbarRune()}) before the delegate sees
+     * them.
+     */
     public function withScrollbarRunes(string $thumb, string $track): self
     {
-        return $this->mutate(['inner' => $this->inner->withScrollbarRunes($thumb, $track)]);
+        $cleanThumb = self::assertScrollbarRune($thumb, 'scrollbar thumb rune');
+        $cleanTrack = self::assertScrollbarRune($track, 'scrollbar track rune');
+        return $this->mutate(['inner' => $this->inner->withScrollbarRunes($cleanThumb, $cleanTrack)]);
     }
 
     /**
@@ -647,7 +687,8 @@ final readonly class Viewport implements Model
      * `withScrollbar(true)` hop the injected component would never paint.
      * The component's thumb/track runes are carried through the rune door
      * so the sticky path's column reservation measures the runes that
-     * actually render (a wide thumb must still reserve two cells).
+     * actually render (the door refuses a wide thumb, so the reservation
+     * never paints one).
      */
     public function withVerticalScrollbar(Scrollbar $scrollbar): self
     {
@@ -655,7 +696,10 @@ final readonly class Viewport implements Model
         $inner = $this->inner
             ->withVerticalScrollbar($widget)
             ->withScrollbar(true)
-            ->withScrollbarRunes($widget->thumbChar, $widget->trackChar);
+            ->withScrollbarRunes(
+                self::assertScrollbarRune($widget->thumbChar, 'scrollbar thumb rune'),
+                self::assertScrollbarRune($widget->trackChar, 'scrollbar track rune'),
+            );
         return $this->mutate(['inner' => $inner]);
     }
 
