@@ -2362,8 +2362,10 @@ final class Toast
      * Single-row placement kept as the reflection-pinned seam the renderer
      * tests drive directly (malformed-walk pins). Production paths compose
      * through scanLine() + one Buffer::fromGrid per surface; this wrapper
-     * rebuilds the grid in ONE pass (O(w*h) reads, O(1) per cell) instead of
-     * the historical cell-by-cell clone chain.
+     * paints through one BufferBuilder (O(row) writes, no whole-grid splice)
+     * instead of the historical cell-by-cell clone chain, and a plain run
+     * goes through BufferBuilder::writeString() so the pair law is not
+     * re-derived here (HH06).
      */
     private function placeAnsiStringAt(Buffer $buf, int $col, int $row, string $s, bool $hostFrame = false): Buffer
     {
@@ -2373,19 +2375,30 @@ final class Toast
             return $buf;
         }
 
-        $replaced = $this->scanLine($s, $width - max(0, $col), $hostFrame);
+        $painter = $buf->toBuilder();
+        // A negative origin shifts the run left off the frame (the historic
+        // splice mapped cell index -> column, so the first -$col cells fell
+        // outside); $start is where the surviving run begins.
+        $start = max(0, $col);
+        $shift = $start - $col;
 
-        $grid = [];
-        for ($r = 0; $r < $height; $r++) {
-            for ($c = 0; $c < $width; $c++) {
-                if ($r === $row && $c >= $col && ($c - $col) < \count($replaced)) {
-                    $grid[] = $replaced[$c - $col];
-                } else {
-                    $grid[] = $buf->cellAt($c, $r);
-                }
-            }
+        // A line carrying no escape frames and no control byte, placed at a
+        // non-negative origin, is a plain run — exactly what cellbuffer's
+        // place-at-coordinates door paints (HH06). The cluster walk, the wide
+        // lead plus its continuation and the straddle degrade stop being
+        // re-derived here; scanLine() stays the ANSI door, the leg that folds
+        // SGR/OSC frames into a style run.
+        if ($shift === 0 && \preg_match('/[\x00-\x1F\x7F]/', $s) !== 1) {
+            $painter->writeString($start, $row, $s);
+
+            return $painter->toBuffer();
         }
-        return Buffer::fromGrid($width, $height, $grid);
+
+        foreach (\array_slice($this->scanLine($s, $width - $start, $hostFrame), $shift) as $offset => $cell) {
+            $painter->setCellAt($start + $offset, $row, $cell);
+        }
+
+        return $painter->toBuffer();
     }
 
     /**

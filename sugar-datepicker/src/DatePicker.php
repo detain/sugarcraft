@@ -1413,15 +1413,16 @@ final class DatePicker
      */
     private function placeStringAt(BufferBuilder $buf, int $col, int $row, string $s, ?Style $style): void
     {
+        if ($col >= $buf->width()) {
+            return; // the walk used to clip here on its first iteration
+        }
+
         $clusters = function_exists('grapheme_str_split')
             ? (grapheme_str_split($s) ?: \mb_str_split($s, 1, 'UTF-8'))
             : \mb_str_split($s, 1, 'UTF-8');
 
-        $colCursor = $col;
+        $safe = '';
         foreach ($clusters as $cluster) {
-            if ($colCursor >= $buf->width()) {
-                break;
-            }
             $ord = \mb_ord($cluster, 'UTF-8');
             if ($ord === false || $ord < 0x20 || $ord === 0x7f
                 || ($ord >= 0x80 && $ord <= 0x9f)) {
@@ -1430,32 +1431,29 @@ final class DatePicker
                 // column. The malformed case is fail-CLOSED on purpose: a
                 // sequence mb_ord cannot score may embed a raw ESC byte, and
                 // sugar-cellbuffer emits whatever rune it is given verbatim.
+                // This stays the ingress boundary; placement is not.
                 continue;
             }
-            $gw = $this->graphemeWidth($cluster);
-            if ($gw === 0) {
+            if ($this->graphemeWidth($cluster) === 0) {
                 // Zero-width clusters consume no column (they are not grapheme-
                 // joined to the previous cell in this buffer model — dropping
                 // them is correct; advancing used to shift later cells right).
                 continue;
             }
-            if ($gw >= 2 && $colCursor + 1 >= $buf->width()) {
-                // Edge straddle: a wide cluster at the last column degrades to
-                // a blank — glyph dropped, one column consumed. This mirrors
-                // sugar-cellbuffer's placeWithPair law explicitly instead of
-                // leaning on it, so the painted columns always sum to the
-                // declared width whatever the sibling internals do.
-                $buf->setCellAt($colCursor, $row, Cell::blank());
-                $colCursor += 1;
-
-                continue;
-            }
-            $buf->setCellAt($colCursor, $row, Cell::new($cluster, $style, null, $gw));
-            if ($gw === 2) {
-                $buf->setCellAt($colCursor + 1, $row, Cell::continuation());
-            }
-            $colCursor += $gw;
+            $safe .= $cluster;
         }
+
+        if ($safe === '') {
+            return;
+        }
+
+        // HH06: the placement legs (wide lead + continuation, the straddle
+        // degrade, the frame-edge clip) are cellbuffer's law, painted through
+        // BufferBuilder::writeString(). This method used to mirror that law
+        // cluster by cluster with a comment saying it was mirroring; the
+        // mirror is gone, so the widget cannot drift from the sibling it
+        // depends on.
+        $buf->writeString($col, $row, $safe, $style);
     }
 
     /**

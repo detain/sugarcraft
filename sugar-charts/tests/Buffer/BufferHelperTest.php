@@ -146,8 +146,14 @@ final class BufferHelperTest extends TestCase
         $grid = array_fill(0, $width * $height, Cell::new(' '));
         $result = BufferHelper::placeString($grid, $width, $height, 2, 0, '日');
 
-        $this->assertSame('日', $result[2]->rune());
-        $this->assertSame(2, $result[2]->width());
+        // HH06 / sugar-cellbuffer-012 moved this leg onto cellbuffer's
+        // placement law: a wide lead in the LAST column would paint one
+        // column past the frame, so the pair law degrades it to a blank
+        // instead of leaving a half-open span (the same boundary law
+        // Buffer::fromStyledText() and sugar-toast's walker apply). The
+        // pre-migration pin locked the overrun.
+        $this->assertSame(' ', $result[2]->rune(), 'a straddling wide glyph degrades to a blank, never a lead without a partner');
+        $this->assertSame(1, $result[2]->width());
     }
 
     /**

@@ -454,9 +454,14 @@ final class Buffer implements \JsonSerializable
      * (precomposed text is unaffected). Same ladder the fleet's wrapper
      * doors use, lifted so cellbuffer owns its parse width law.
      *
+     * Public because it is the package's ONE splitter: both text doors —
+     * {@see self::fromStyledText()} and {@see BufferBuilder::writeString()}
+     * (HH06) — lay runs with it, and a second tokenizer in here is exactly
+     * the fork the placement law above exists to end.
+     *
      * @return list<string>
      */
-    private static function clusters(string $s): array
+    public static function clusters(string $s): array
     {
         if ($s === '') {
             return [];
@@ -696,6 +701,23 @@ final class Buffer implements \JsonSerializable
         $this->placeWithPair($grid, $col, $row, $cell);
 
         return $this->mutate(['grid' => $grid], [$row]); // placeWithPair never crosses a row (idx-1..idx+2 are column-bounded)
+    }
+
+    /**
+     * Return a new Buffer with $text painted at ($col, $row) — the
+     * immutable door of the place-at-coordinates primitive (HH06).
+     *
+     * The run walk lives once, in {@see BufferBuilder::writeString()}; this
+     * wither seeds a scratch from this grid, writes through that door and
+     * freezes it back, so the two can never disagree about grapheme
+     * segmentation, the zero-width drop or the edge degrade. Cells outside
+     * the run are untouched, and the run clips at the frame edge.
+     *
+     * @throws \OutOfRangeException when coordinates are outside the grid
+     */
+    public function withStringAt(int $col, int $row, string $text, ?Style $style = null, ?Hyperlink $link = null): self
+    {
+        return $this->toBuilder()->writeString($col, $row, $text, $style, $link)->toBuffer();
     }
 
     /**

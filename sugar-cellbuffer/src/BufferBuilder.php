@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace SugarCraft\CellBuffer;
 
 use SugarCraft\CellBuffer\Support\WidePairPlacement;
+use SugarCraft\Core\Util\Width;
 
 /**
  * Mutable scratch pad for BULK cell painting (CB-34).
@@ -113,6 +114,60 @@ final class BufferBuilder
     }
 
     /**
+     * Paint $text at ($col, $row) as one run — the place-at-coordinates
+     * primitive the fleet's hand-rolled string walkers each kept forking
+     * (HH06). Every cell rides the SAME {@see WidePairPlacement} law as
+     * {@see setCellAt()}, so a migrated consumer loses its private copy of
+     * the degrade rules instead of adding a second opinion on them.
+     *
+     * The run walks GRAPHEME CLUSTERS through the package's one splitter
+     * ({@see Buffer::clusters()}), the same tokenizer
+     * {@see Buffer::fromStyledText()} lays a stream with:
+     *
+     *  - a cluster is placed at the display width the canonical sugar-core
+     *    table gives it, so a width-2 glyph lands as lead + continuation and
+     *    a straddle at the last column DEGRADES to a blank (the pair law,
+     *    never a half-open span painted past the frame);
+     *  - a cluster measuring zero columns (a bare combining mark) is dropped
+     *    and consumes nothing — the total rune-vs-width contract cannot
+     *    carry it, and advancing past it shifts the rest of the run right,
+     *    which is the drift every consumer fork patched separately;
+     *  - a stray C0/DEL byte is skipped exactly as {@see fromStyledText()}
+     *    skips it (escape sequences belong to the parser, never a cell).
+     *    The C1 band and every stricter hygiene question stay the caller's
+     *    ingress duty — {@see Cell::swept()} is that door;
+     *  - the run CLIPS at the last column and never wraps to the next row.
+     *
+     * $style and $link ride every cell the run paints (null keeps the
+     * buffer default), which is what makes this the migration target for
+     * label placement in sugar-charts and sugar-datepicker.
+     *
+     * @throws \OutOfRangeException when ($col, $row) is outside the grid —
+     *         the same caller-bug refusal as {@see setCellAt()}
+     */
+    public function writeString(int $col, int $row, string $text, ?Style $style = null, ?Hyperlink $link = null): self
+    {
+        $this->assertInBounds($col, $row);
+
+        foreach (Buffer::clusters($text) as $cluster) {
+            if ($col >= $this->width) {
+                break; // the run clips at the frame edge; it never wraps
+            }
+            if ($cluster[0] < "\x20" || $cluster[0] === "\x7f") {
+                continue; // stray control byte — skipped, never a cell
+            }
+            $clusterWidth = Width::of($cluster);
+            if ($clusterWidth === 0) {
+                continue; // a zero-measuring cluster consumes no column
+            }
+            $this->placeWithPair($this->grid, $col, $row, Cell::new($cluster, $style, $link, $clusterWidth));
+            $col += $clusterWidth;
+        }
+
+        return $this;
+    }
+
+    /**
      * Sweep a region with one cell, clipped to the builder extent (the
      * same intersect-then-sweep shape as Buffer::fill(), which likewise
      * never throws for out-of-frame regions).
@@ -132,6 +187,37 @@ final class BufferBuilder
         }
 
         return $this;
+    }
+
+    /**
+     * Read one cell back from the live grid, bounds-checked exactly as
+     * {@see Buffer::cellAt()}. A scratch pad without a read door forces a
+     * caller that must inspect what it has painted (sugar-charts' decoration
+     * merge, HH06) to keep a parallel array and re-derive the placement law
+     * — the fork this class exists to close.
+     *
+     * @throws \OutOfRangeException when coordinates are outside the grid
+     */
+    public function cellAt(int $col, int $row): Cell
+    {
+        $this->assertInBounds($col, $row);
+
+        return $this->grid[$row * $this->width + $col];
+    }
+
+    /**
+     * The CURRENT grid as a flat row-major list, index = $row * $width +
+     * $col — the door for a caller whose own API is a grid (sugar-charts'
+     * {@see \SugarCraft\Charts\Buffer\BufferHelper::placeString()}) rather
+     * than a Buffer. PHP copies the array out, so later painting never
+     * changes a grid already handed out, and {@see toBuffer()} stays the way
+     * to freeze the scratch into the value object.
+     *
+     * @return list<Cell>
+     */
+    public function cells(): array
+    {
+        return $this->grid;
     }
 
     /** Width in cells. */

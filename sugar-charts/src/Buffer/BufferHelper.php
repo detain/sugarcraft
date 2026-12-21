@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace SugarCraft\Charts\Buffer;
 
 use SugarCraft\CellBuffer\Buffer;
+use SugarCraft\CellBuffer\BufferBuilder;
 use SugarCraft\CellBuffer\Cell;
 use SugarCraft\CellBuffer\Style as BufferStyle;
 use SugarCraft\Style\Style as SugarStyle;
@@ -96,9 +97,11 @@ final class BufferHelper
 
     /**
      * Place a string into a Buffer row starting at column $x, returning
-     * the modified grid. Handles wide characters by creating continuation
-     * cells for each wide char, and merges zero-width decorations into
-     * their base cell (Canvas::setCell parity, sugar-charts-094).
+     * the modified grid. Wide characters get their continuation cells (and a
+     * straddle at the frame edge its documented degrade) from
+     * {@see BufferBuilder::writeString()}, the shared placement law; what
+     * stays lib-local is the zero-width decoration merge into the base cell
+     * (Canvas::setCell parity, sugar-charts-094).
      *
      * @internal No production surface calls this yet (grep-verified; the
      *           sole consumer is its own suite). Grows into the placement
@@ -109,46 +112,66 @@ final class BufferHelper
      */
     public static function placeString(array $grid, int $width, int $height, int $x, int $y, string $s, ?BufferStyle $style = null): array
     {
-        $clusters = self::clusters($s);
+        // HH06 / sugar-cellbuffer-012: the placement leg is cellbuffer's law,
+        // not a raw write into a caller's array. BufferBuilder::writeString()
+        // lays the printable runs (grapheme clusters, a wide lead plus its
+        // continuation, a straddle at the last column degraded to a blank,
+        // the run clipped at the frame edge), so the pair rules exist in one
+        // place and this helper keeps only what is genuinely lib-local: the
+        // decoration merge below.
+        $builder = BufferBuilder::fromGrid($width, $height, $grid);
+
+        if ($x < 0 || $x >= $width || $y < 0 || $y >= $height) {
+            return $builder->cells(); // nothing to place inside this frame
+        }
 
         $col = $x;
-        foreach ($clusters as $cluster) {
+        $runCol = $x;
+        $run = '';
+        foreach (self::clusters($s) as $cluster) {
             $gw = self::graphemeWidth($cluster);
-            if ($gw === 0) {
-                // Zero-width decoration: merge into the base cell it
-                // annotates instead of occupying a slot the base already
-                // took (mirrors Canvas::setCell). The base is the current
-                // slot when it already holds a real rune, otherwise the
-                // slot just written. Empty, blank and continuation cells
-                // decorate nothing, so a mark arriving before any base is
-                // dropped.
-                $slot = $y * $width + $col;
-                foreach ([$slot, $col > 0 ? $slot - 1 : -1] as $idx) {
-                    if ($idx < 0) {
-                        continue;
-                    }
-                    $anchor = $grid[$idx] ?? null;
-                    if ($anchor !== null && $anchor->width() > 0 && $anchor->rune() !== '' && $anchor->rune() !== ' ') {
-                        $grid[$idx] = new Cell($anchor->rune() . $cluster, $anchor->style(), $anchor->link(), $anchor->width());
-                        break;
-                    }
+            if ($gw !== 0) {
+                if ($col >= $width) {
+                    break; // the run stops at the frame edge; it never wrapped
                 }
+                $run .= $cluster;
+                $col += $gw;
                 continue;
             }
-            if ($col >= $width) {
-                break;
+            // Zero-width decoration: merge into the base cell it annotates
+            // instead of occupying a slot the base already took (mirrors
+            // Canvas::setCell, sugar-charts-094). The base is the current
+            // slot when it already holds a real rune, otherwise the slot just
+            // written; empty, blank and continuation cells decorate nothing,
+            // so a mark arriving before any base is dropped. The clip above
+            // guards placement only — a mark on the column the clip stopped at
+            // still annotates the base the run just painted.
+            if ($run !== '') {
+                // Paint what came before the mark first: the merge reads the
+                // grid as it stands at this column, not as it will be.
+                $builder->writeString($runCol, $y, $run, $style);
+                $run = '';
+                $runCol = $col;
             }
-            $grid[$y * $width + $col] = new Cell($cluster, $style, null, $gw);
-            // For wide chars (width 2), add a continuation cell
-            if ($gw === 2) {
-                $nextCol = $col + 1;
-                if ($nextCol < $width) {
-                    $grid[$y * $width + $nextCol] = Cell::continuation();
+            foreach ([$col, $col - 1] as $target) {
+                if ($target < 0 || $target >= $width) {
+                    continue; // the old read fell through to the next row here
+                }
+                $anchor = $builder->cellAt($target, $y);
+                if ($anchor->width() > 0 && $anchor->rune() !== '' && $anchor->rune() !== ' ') {
+                    // MM10: the base rides its own wither, so the decoration
+                    // cannot drop a field the hand-carried rebuild forgot.
+                    $builder->setCellAt($target, $y, $anchor->withRune($anchor->rune() . $cluster));
+                    break;
                 }
             }
-            $col += $gw;
         }
-        return $grid;
+
+        if ($run !== '') {
+            $builder->writeString($runCol, $y, $run, $style);
+        }
+
+        return $builder->cells();
     }
 
     /**
