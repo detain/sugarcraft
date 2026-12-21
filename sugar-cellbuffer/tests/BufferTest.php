@@ -1754,6 +1754,34 @@ final class BufferTest extends TestCase
         $this->assertSame('B', $parsed->cellAt(1, 0)->rune());
     }
 
+    public function testFromStringSweepsStrayControlBytesAtTheStore(): void
+    {
+        // sugar-cellbuffer-021: an unrecognised ESC digraph used to fall
+        // through and deposit the raw 0x1B byte as a cell — after Cell's
+        // totalized rune-vs-width law it fataled at construction instead.
+        // The sweep drops the control introducer; the continuation of a
+        // malformed digraph is not a control byte, so it lands as a cell
+        // (the documented asymmetry against fromStyledText()'s pair
+        // consumption, where this probe is A B C D).
+        $buf = Buffer::fromString("AB\x1bMCD", 6, 1);
+
+        $this->assertSame('ABMCD ', $buf->text());
+
+        // A lone ESC at stream end, and every other C0/DEL stray, sweep too.
+        $this->assertSame('AB ', Buffer::fromString("AB\x1b", 3, 1)->text());
+        $this->assertSame('AB  ', Buffer::fromString("A\x7f\x00\x09B", 4, 1)->text());
+    }
+
+    public function testFromStringKeepsFirstPrintableAfterWrongTerminatorEsc(): void
+    {
+        // sugar-cellbuffer-022: the cancelling ESC of an OSC frame used to
+        // swallow the byte behind it as if it were the ST backslash, so
+        // this probe lost the first Z of "ZZ rest".
+        $buf = Buffer::fromString("\x1b]8;;http://x\x1bZZ rest", 7, 1);
+
+        $this->assertSame('ZZ rest', $buf->text());
+    }
+
     // ─── CB-22: CSI frames consume like a terminal, not by 'm'-hunt ──────
 
     public function testFromStringDropsNonSgrCsiWithoutDepositingRunes(): void

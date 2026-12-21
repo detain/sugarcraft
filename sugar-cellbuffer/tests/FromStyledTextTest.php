@@ -166,6 +166,26 @@ final class FromStyledTextTest extends TestCase
         self::assertSame('AB', Buffer::fromStyledText("A\x07\x1fB\x7f", 2, 1)->text());
     }
 
+    public function testWrongTerminatorEscCancelsOscWithoutEatingTheNextByte(): void
+    {
+        // sugar-cellbuffer-022: an OSC cancelled by an ESC that is not the
+        // ST introducer used to swallow the byte behind it, so this probe
+        // printed "Z rest" instead of "ZZ rest". The cancelling ESC now
+        // consumes only itself.
+        self::assertSame(
+            'ZZ rest',
+            Buffer::fromStyledText("\x1b]8;;http://x\x1bZZ rest", 7, 1)->text(),
+        );
+
+        // The re-dispatched ESC still gets its own dispatch: a real ST
+        // arriving as ESC + backslash after a cancelling ESC is consumed
+        // as a digraph pair, and no terminator byte leaks into the grid.
+        self::assertSame(
+            'rest',
+            Buffer::fromStyledText("\x1b]8;;url\x1b\x1b\\rest", 4, 1)->text(),
+        );
+    }
+
     public function testWideStraddleDegradesAtTheLastColumn(): void
     {
         $b = Buffer::fromStyledText('a漢', 2, 1);

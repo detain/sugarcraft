@@ -96,6 +96,17 @@ final class Buffer implements \JsonSerializable
      * outside the parsed vocabulary are ignored, and multibyte runes are
      * split byte-wise (one byte per cell).
      *
+     * Stray control bytes are SWEPT AT THE STORE: an ESC that opens no
+     * scanner frame (an unrecognised digraph introducer, or a lone ESC at
+     * stream end) and every other C0/DEL byte are skipped, never
+     * deposited — a zero-measuring control rune could not satisfy Cell's
+     * totalized rune-vs-width contract anyway (sugar-cellbuffer-021).
+     * The one honest asymmetry against the production door:
+     * fromStyledText() consumes a malformed ESC digraph as a PAIR, while
+     * this byte-wise door sweeps only the control byte, so the
+     * continuation lands as a cell ("AB\x1bMCD" is A B M C D here, A B C D
+     * there).
+     *
      * A printable count that differs from width×height is padded with
      * blanks (too few) or truncated (too many) — lenient by design for
      * hand-written fixtures.
@@ -155,6 +166,16 @@ final class Buffer implements \JsonSerializable
 
             if ($ch === "\n") {
                 // Row delimiter — skip but do not add to cell grid
+                $idx++;
+                continue;
+            }
+
+            if ($ch < "\x20" || $ch === "\x7f") {
+                // Stray C0/DEL — swept at the store, never a cell: the
+                // introducer of an unrecognised ESC digraph and any other
+                // control byte belong to the parser, not the grid
+                // (sugar-cellbuffer-021; Cell's rune-vs-width contract
+                // refused such a zero-measuring cell anyway).
                 $idx++;
                 continue;
             }
@@ -236,6 +257,11 @@ final class Buffer implements \JsonSerializable
      *  - every other CSI is consumed and dropped exactly as the CB-22
      *    scanner learned to do (shared with fromString: one scanner,
      *    two doors), and stray C0/DEL bytes never materialize cells.
+     *    After sugar-cellbuffer-021 the doors share both scanners AND
+     *    the control sweep; what stays this door's own law is digraph
+     *    CONSUMPTION — an unrecognised ESC + continuation pair vanishes
+     *    whole here, while fromString sweeps only the control byte and
+     *    deposits the continuation.
      *
      * A malformed or control-bearing link frame is ignored (the pen
      * keeps the previous link), and an SGR stream is never throw bait:
@@ -341,7 +367,12 @@ final class Buffer implements \JsonSerializable
      * Consume one OSC frame (the `ESC ]` introducer sits at $idx): payload
      * runs to its ST (`ESC \`) or BEL, whichever arrives first; an
      * unterminated OSC swallows the rest of the stream, exactly like a
-     * terminal holding a pending string sequence.
+     * terminal holding a pending string sequence. An ESC that is NOT the
+     * ST introducer cancels the frame the way ECMA-48 cancels a pending
+     * string — but it consumes only itself: the byte behind a
+     * wrong-terminator ESC is re-dispatched by the caller, never eaten
+     * as a terminator (sugar-cellbuffer-022: the unconditional two-byte
+     * skip lost the first printable of "ZZ rest").
      *
      * @return array{0:int,1:string} [index past the frame, raw payload
      *                               without the `ESC ]` introducer or the
@@ -353,7 +384,13 @@ final class Buffer implements \JsonSerializable
         $tail = $bodyStart + strcspn($ansi, "\x07\x1b", $bodyStart);
         $body = substr($ansi, $bodyStart, $tail - $bodyStart);
         if ($tail < $len && $ansi[$tail] === "\x1b") {
-            return [$tail + 2, $body]; // swallow ESC + the ST backslash
+            if ($tail + 1 < $len && $ansi[$tail + 1] === '\\') {
+                return [$tail + 2, $body]; // ST: swallow ESC + the backslash
+            }
+            // ESC not starting an ST cancels the string, consuming only
+            // the ESC itself — whatever follows is the caller's next
+            // dispatch, not this frame's terminator (sugar-cellbuffer-022).
+            return [$tail + 1, $body];
         }
         return [$tail + 1, $body]; // BEL consumed; unterminated OSC swallows the rest
     }
@@ -478,20 +515,16 @@ final class Buffer implements \JsonSerializable
     /**
      * Merge one SGR parameter string into the live style.
      *
-     * Handles: 0 (full reset, discarding $carry), 30-37 (fg), 40-47 (bg),
-     * 1 (bold), 4 (underline), 90-97 (bright fg), 100-107 (bright bg),
-     * 38;2;r;g;b / 48;2;r;g;b truecolor (the form toAnsi() emits),
-     * 38;5;n / 48;5;n xterm 256-colour indices, the 39/49 default-colour
-     * codes, and attributes 2,3,5,7,8,9 (faint, italic, blink, reverse,
-     * invisible, strike).
+     * A pure delegation to {@see Style::fromSgr()} — that method's
+     * docblock is this library's canonical SGR vocabulary and is
+     * deliberately not restated here; the narrower code list that used
+     * to sit at this door drifted from its source of truth
+     * (sugar-cellbuffer-040).
      *
-     * Out-of-range colour operands are CLAMPED, not bit-masked: a truecolor
-     * component of 300 saturates to 255 (a `& 0xFF` mask would wrap it to
-     * 44 and paint an unrelated colour), and a 256-colour index above 255
-     * saturates to 255. This matches sugar-overlay's penFromSgr(), which reads
-     * the same SGR stream. A truncated extended colour (`38;5`, `38;2;1`)
-     * ends the parse rather than letting its operands be misread as
-     * attribute codes.
+     * WHY notes: one named merge point keeps both parse doors
+     * accumulating identically, and the clamp-never-mask reading of
+     * out-of-range colour operands matches sugar-overlay's penFromSgr()
+     * on the same wire.
      *
      * @param string $params Semicolon-separated SGR parameter numbers
      * @param Style|null $carry Style in effect before this sequence
