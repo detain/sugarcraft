@@ -9,6 +9,7 @@ use SugarCraft\Pty\Contract\Termios;
 use SugarCraft\Pty\Libc;
 use SugarCraft\Pty\Posix\PosixPtySystem;
 use SugarCraft\Pty\Posix\PosixTermios;
+use SugarCraft\Pty\Support\OpenFlags;
 
 /**
  * Integration tests for PosixTermios against a real PTY.
@@ -19,8 +20,6 @@ use SugarCraft\Pty\Posix\PosixTermios;
 final class PosixTermiosTest extends TestCase
 {
     use \SugarCraft\Pty\Tests\Support\RequiresPtyCapability;
-
-    private const O_RDWR = 0x0002;
 
     public function testMakeRawDisablesEchoAndCanonicalMode(): void
     {
@@ -34,7 +33,7 @@ final class PosixTermiosTest extends TestCase
 
         $libc = Libc::lib();
 
-        $slaveFd = $libc->open($slavePath, self::O_RDWR);
+        $slaveFd = $libc->open($slavePath, OpenFlags::O_RDWR);
         if ($slaveFd < 0) {
             $this->markTestSkipped('Could not open slave PTY path: ' . $slavePath);
         }
@@ -88,7 +87,7 @@ final class PosixTermiosTest extends TestCase
 
         $libc = Libc::lib();
 
-        $slaveFd = $libc->open($slavePath, self::O_RDWR);
+        $slaveFd = $libc->open($slavePath, OpenFlags::O_RDWR);
         if ($slaveFd < 0) {
             $this->markTestSkipped('Could not open slave PTY path: ' . $slavePath);
         }
@@ -145,7 +144,7 @@ final class PosixTermiosTest extends TestCase
 
         $libc = Libc::lib();
 
-        $slaveFd = $libc->open($slavePath, self::O_RDWR);
+        $slaveFd = $libc->open($slavePath, OpenFlags::O_RDWR);
         if ($slaveFd < 0) {
             $this->markTestSkipped('Could not open slave PTY path: ' . $slavePath);
         }
@@ -168,7 +167,7 @@ final class PosixTermiosTest extends TestCase
 
         $libc = Libc::lib();
 
-        $pipe = $libc->open('/dev/null', self::O_RDWR);
+        $pipe = $libc->open('/dev/null', OpenFlags::O_RDWR);
         if ($pipe < 0) {
             $this->markTestSkipped('Could not open /dev/null');
         }
@@ -193,7 +192,7 @@ final class PosixTermiosTest extends TestCase
 
         $libc = Libc::lib();
 
-        $slaveFd = $libc->open($slavePath, self::O_RDWR);
+        $slaveFd = $libc->open($slavePath, OpenFlags::O_RDWR);
         if ($slaveFd < 0) {
             $this->markTestSkipped('Could not open slave PTY path: ' . $slavePath);
         }
@@ -225,7 +224,7 @@ final class PosixTermiosTest extends TestCase
 
         $libc = Libc::lib();
 
-        $slaveFd = $libc->open($slavePath, self::O_RDWR);
+        $slaveFd = $libc->open($slavePath, OpenFlags::O_RDWR);
         if ($slaveFd < 0) {
             $this->markTestSkipped('Could not open slave PTY path: ' . $slavePath);
         }
@@ -257,7 +256,7 @@ final class PosixTermiosTest extends TestCase
 
         $libc = Libc::lib();
 
-        $slaveFd = $libc->open($slavePath, self::O_RDWR);
+        $slaveFd = $libc->open($slavePath, OpenFlags::O_RDWR);
         if ($slaveFd < 0) {
             $this->markTestSkipped('Could not open slave PTY path: ' . $slavePath);
         }
@@ -292,7 +291,7 @@ final class PosixTermiosTest extends TestCase
 
         $libc = Libc::lib();
 
-        $slaveFd = $libc->open($slavePath, self::O_RDWR);
+        $slaveFd = $libc->open($slavePath, OpenFlags::O_RDWR);
         if ($slaveFd < 0) {
             $this->markTestSkipped('Could not open slave PTY path: ' . $slavePath);
         }
@@ -331,7 +330,7 @@ final class PosixTermiosTest extends TestCase
         $pair = $system->open();
         $master = $pair->master();
         $libc = Libc::lib();
-        $slaveFd = $libc->open($pair->slave()->path(), self::O_RDWR);
+        $slaveFd = $libc->open($pair->slave()->path(), OpenFlags::O_RDWR);
         $this->assertGreaterThan(0, $slaveFd, 'slave fd must open for the FFI arm');
         try {
             $this->assertTrue((new PosixTermios($slaveFd))->isAtty(), 'FFI arm must report a PTY slave as tty');
@@ -352,7 +351,7 @@ final class PosixTermiosTest extends TestCase
         $pair = $system->open();
         $master = $pair->master();
         $libc = Libc::lib();
-        $slaveFd = $libc->open($pair->slave()->path(), self::O_RDWR);
+        $slaveFd = $libc->open($pair->slave()->path(), OpenFlags::O_RDWR);
         $nullFd = $libc->open('/dev/null', 0);
         try {
             $this->assertSame(1, $libc->isatty($slaveFd), 'pty slave must answer isatty=1 through FFI');

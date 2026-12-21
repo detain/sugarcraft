@@ -6,6 +6,7 @@ namespace SugarCraft\Pty\Tests;
 
 use PHPUnit\Framework\TestCase;
 use SugarCraft\Pty\SizeIoctl;
+use SugarCraft\Pty\Support\OpenFlags;
 
 /**
  * Unit tests for SizeIoctl - pack() negative value guard,
@@ -239,7 +240,7 @@ final class SizeIoctlExtendedTest extends TestCase
         }
 
         $libc = \SugarCraft\Pty\Libc::lib();
-        $fd = $libc->open('/dev/null', 0x0002);
+        $fd = $libc->open('/dev/null', OpenFlags::O_RDWR);
         if ($fd < 0) {
             $this->markTestSkipped('Could not open /dev/null');
         }

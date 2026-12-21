@@ -6,6 +6,7 @@ namespace SugarCraft\Pty\Posix;
 
 use SugarCraft\Pty\Concerns\LibcAccess;
 use SugarCraft\Pty\Contract\PtySystem;
+use SugarCraft\Pty\Support\OpenFlags;
 
 /**
  * @see creack/pty.Open()
@@ -106,7 +107,7 @@ final class PosixPtySystem implements PtySystem
         // ptmx doesn't need this AND the open()/close() round-trip
         // would change empty-PTY read semantics, so it's Darwin-only.
         if (\PHP_OS_FAMILY === 'Darwin') {
-            $slaveFd = $libc->open($slavePath, \SugarCraft\Pty\TermiosFactory::O_RDWR | \SugarCraft\Pty\TermiosFactory::oNoCtty());
+            $slaveFd = $libc->open($slavePath, OpenFlags::O_RDWR | OpenFlags::oNoCtty());
             if ($slaveFd >= 0) {
                 // Same fork+exec leak as the master fd above — the
                 // anchor only exists to keep the kernel slave-count ≥ 1
@@ -215,7 +216,7 @@ final class PosixPtySystem implements PtySystem
             // fall through to quartet on -1
         }
 
-        return $libc->posix_openpt(\SugarCraft\Pty\TermiosFactory::O_RDWR | \SugarCraft\Pty\TermiosFactory::oNoCtty());
+        return $libc->posix_openpt(OpenFlags::O_RDWR | OpenFlags::oNoCtty());
     }
 
     /**

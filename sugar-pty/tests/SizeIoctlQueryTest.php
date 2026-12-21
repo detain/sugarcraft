@@ -7,6 +7,7 @@ namespace SugarCraft\Pty\Tests;
 use PHPUnit\Framework\TestCase;
 use SugarCraft\Pty\PtyException;
 use SugarCraft\Pty\Posix\PosixPtySystem;
+use SugarCraft\Pty\Support\OpenFlags;
 use SugarCraft\Pty\Tests\Support\RawWinsizeQuery;
 
 /**
@@ -75,7 +76,7 @@ final class SizeIoctlQueryTest extends TestCase
         $this->requireFfiOnlyCapability();
 
         $libc = \SugarCraft\Pty\Libc::lib();
-        $pipeFd = $libc->open('/dev/null', 0x0002);
+        $pipeFd = $libc->open('/dev/null', OpenFlags::O_RDWR);
 
         if ($pipeFd < 0) {
             $this->markTestSkipped('Could not open /dev/null');

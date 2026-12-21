@@ -9,7 +9,7 @@ use SugarCraft\Pty\ControllingTerminal;
 use SugarCraft\Pty\Libc;
 use SugarCraft\Pty\PtyException;
 use SugarCraft\Pty\SizeIoctl;
-use SugarCraft\Pty\TermiosFactory;
+use SugarCraft\Pty\Support\OpenFlags;
 
 /**
  * PTY-27: the per-family maps (soname / errno accessor / winsize /
@@ -38,7 +38,7 @@ final class PlatformFamilyMapsTest extends TestCase
     {
         $this->assertSame(['set' => 0x5414, 'get' => 0x5413], SizeIoctl::requestsFor('Linux'));
         $this->assertSame(0x540E, ControllingTerminal::cttyRequestFor('Linux'));
-        $this->assertSame(0o400, TermiosFactory::oNoCttyFor('Linux'));
+        $this->assertSame(0o400, OpenFlags::oNoCttyFor('Linux'));
         $this->assertSame('__errno_location', Libc::errnoSymbolFor('Linux'));
         $this->assertSame(Libc::DEFAULT_LINUX, Libc::libraryPathFor('Linux'));
     }
@@ -47,7 +47,7 @@ final class PlatformFamilyMapsTest extends TestCase
     {
         $this->assertSame(['set' => 0x80087467, 'get' => 0x40087468], SizeIoctl::requestsFor('Darwin'));
         $this->assertSame(0x20007461, ControllingTerminal::cttyRequestFor('Darwin'));
-        $this->assertSame(0x20000, TermiosFactory::oNoCttyFor('Darwin'));
+        $this->assertSame(0x20000, OpenFlags::oNoCttyFor('Darwin'));
         $this->assertSame('__error', Libc::errnoSymbolFor('Darwin'));
         $this->assertSame(Libc::DEFAULT_DARWIN, Libc::libraryPathFor('Darwin'));
     }
@@ -67,8 +67,8 @@ final class PlatformFamilyMapsTest extends TestCase
 
         // O_NOCTTY does NOT: 0o200 there; Linux's 0o400 is O_NOFOLLOW
         // on FreeBSD, the symlink-semantics landmine sugar-pty-026 named.
-        $this->assertSame(0o200, TermiosFactory::oNoCttyFor('BSD'));
-        $this->assertNotSame(TermiosFactory::oNoCttyFor('Linux'), TermiosFactory::oNoCttyFor('BSD'));
+        $this->assertSame(0o200, OpenFlags::oNoCttyFor('BSD'));
+        $this->assertNotSame(OpenFlags::oNoCttyFor('Linux'), OpenFlags::oNoCttyFor('BSD'));
 
         // The family-keyed errno seam still answers 'BSD' with FreeBSD's
         // `__error` — that is the FreeBSD-scoped value, kept because
@@ -155,7 +155,7 @@ final class PlatformFamilyMapsTest extends TestCase
         $seams = [
             'winsize' => static fn () => SizeIoctl::requestsFor($family),
             'ctty' => static fn () => ControllingTerminal::cttyRequestFor($family),
-            'noctty' => static fn () => TermiosFactory::oNoCttyFor($family),
+            'noctty' => static fn () => OpenFlags::oNoCttyFor($family),
             'errno' => static fn () => Libc::errnoSymbolFor($family),
             'soname' => static fn () => Libc::libraryPathFor($family),
         ];
@@ -176,7 +176,7 @@ final class PlatformFamilyMapsTest extends TestCase
         // mapped values — proof the old ternaries are gone, on any host.
         $this->assertSame(SizeIoctl::requestsFor(\PHP_OS_FAMILY)['set'], SizeIoctl::setRequest());
         $this->assertSame(SizeIoctl::requestsFor(\PHP_OS_FAMILY)['get'], SizeIoctl::getRequest());
-        $this->assertSame(TermiosFactory::oNoCttyFor(\PHP_OS_FAMILY), TermiosFactory::oNoCtty());
+        $this->assertSame(OpenFlags::oNoCttyFor(\PHP_OS_FAMILY), OpenFlags::oNoCtty());
         $this->assertSame(Libc::errnoSymbolFor(\PHP_OS_FAMILY), Libc::errnoSymbol());
     }
 }

@@ -6,6 +6,7 @@ namespace SugarCraft\Pty\Tests;
 
 use PHPUnit\Framework\TestCase;
 use SugarCraft\Pty\SignalForwarder;
+use SugarCraft\Pty\Support\OpenFlags;
 
 /**
  * Integration tests for SignalForwarder::attachSigwinchToFd().
@@ -40,8 +41,8 @@ final class SignalForwarderDevTtyTest extends TestCase
         $this->requireDevTty();
         $this->requirePcntl();
 
-        // O_RDWR = 0x0002 — read/write access for /dev/tty
-        $ttyFd = \SugarCraft\Pty\Libc::lib()->open('/dev/tty', 0x0002);
+        // O_RDWR — read/write access for /dev/tty
+        $ttyFd = \SugarCraft\Pty\Libc::lib()->open('/dev/tty', OpenFlags::O_RDWR);
         if ($ttyFd < 0) {
             $this->markTestSkipped('Could not open /dev/tty.');
         }
@@ -83,8 +84,8 @@ final class SignalForwarderDevTtyTest extends TestCase
         $this->requireDevTty();
         $this->requirePcntl();
 
-        // O_RDWR = 0x0002
-        $ttyFd = \SugarCraft\Pty\Libc::lib()->open('/dev/tty', 0x0002);
+        // O_RDWR
+        $ttyFd = \SugarCraft\Pty\Libc::lib()->open('/dev/tty', OpenFlags::O_RDWR);
         if ($ttyFd < 0) {
             $this->markTestSkipped('Could not open /dev/tty.');
         }

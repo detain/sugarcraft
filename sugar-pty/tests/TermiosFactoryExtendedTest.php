@@ -6,26 +6,25 @@ namespace SugarCraft\Pty\Tests;
 
 use PHPUnit\Framework\TestCase;
 use SugarCraft\Pty\Posix\PosixPtySystem;
+use SugarCraft\Pty\Support\OpenFlags;
 use SugarCraft\Pty\TermiosFactory;
 
 /**
- * Extended TermiosFactory tests covering oNoCtty(),
- * the exception-throw path in which(), and the open() exception path.
+ * Extended TermiosFactory tests covering the deprecated open(2)-flag
+ * forwards, the exception-throw path in which(), and the open()
+ * exception path.
  */
 final class TermiosFactoryExtendedTest extends TestCase
 {
     use \SugarCraft\Pty\Tests\Support\RequiresPtyCapability;
 
     // ─────────────────────────────────────────────────────────────
-    // oNoCtty()
+    // Support\OpenFlags — the flag home (sugar-pty-014)
     // ─────────────────────────────────────────────────────────────
 
-    public function testONoCttyReturnsZeroOnDarwin(): void
+    public function testORDWRConstant(): void
     {
-        if (PHP_OS_FAMILY !== 'Darwin') {
-            $this->markTestSkipped('Darwin-specific value.');
-        }
-        $this->assertSame(0x20000, TermiosFactory::oNoCtty());
+        $this->assertSame(0x0002, OpenFlags::O_RDWR);
     }
 
     public function testONoCttyReturnsOctal400OnLinux(): void
@@ -33,16 +32,44 @@ final class TermiosFactoryExtendedTest extends TestCase
         if (PHP_OS_FAMILY !== 'Linux') {
             $this->markTestSkipped('Linux-specific value.');
         }
-        $this->assertSame(0o400, TermiosFactory::oNoCtty());
+        $this->assertSame(0o400, OpenFlags::oNoCtty());
+    }
+
+    public function testONoCttyReturnsZeroOnDarwin(): void
+    {
+        if (PHP_OS_FAMILY !== 'Darwin') {
+            $this->markTestSkipped('Darwin-specific value.');
+        }
+        $this->assertSame(0x20000, OpenFlags::oNoCtty());
+    }
+
+    public function testOpenFlagsIsAStaticHolder(): void
+    {
+        $reflection = new \ReflectionClass(OpenFlags::class);
+        $constructor = $reflection->getConstructor();
+        $this->assertNotNull($constructor);
+        $this->assertTrue($constructor->isPrivate());
     }
 
     // ─────────────────────────────────────────────────────────────
-    // O_RDWR constant
+    // Deprecated TermiosFactory forwards — one release, same number
     // ─────────────────────────────────────────────────────────────
 
-    public function testORDWRConstant(): void
+    public function testDeprecatedFlagMembersForwardToOpenFlags(): void
     {
-        $this->assertSame(0x0002, TermiosFactory::O_RDWR);
+        // The BC surface must carry no numeric truth of its own: every
+        // member forwards, so a caller still reading the old class hands
+        // libc exactly the bytes the new home computes.
+        $this->assertSame(OpenFlags::O_RDWR, TermiosFactory::O_RDWR);
+        $this->assertSame(OpenFlags::oNoCtty(), TermiosFactory::oNoCtty());
+
+        foreach (['Linux', 'Darwin', 'BSD'] as $family) {
+            $this->assertSame(
+                OpenFlags::oNoCttyFor($family),
+                TermiosFactory::oNoCttyFor($family),
+                "deprecated oNoCttyFor('{$family}') drifted from its home",
+            );
+        }
     }
 
     // ─────────────────────────────────────────────────────────────

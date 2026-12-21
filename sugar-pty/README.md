@@ -258,9 +258,10 @@ For callers that hold a raw `/dev/tty` fd (no `MasterPty` object),
 ```php
 use SugarCraft\Pty\SignalForwarder;
 use SugarCraft\Pty\Libc;
+use SugarCraft\Pty\Support\OpenFlags;
 use SugarCraft\Core\Util\Tty;
 
-$ttyFd    = Libc::lib()->open('/dev/tty', 0x0002); // O_RDWR
+$ttyFd    = Libc::lib()->open('/dev/tty', OpenFlags::O_RDWR);
 $hostTty  = new Tty(\fopen('/dev/tty', 'r+'));     // Tty takes a stream resource, not the int fd
 SignalForwarder::attachSigwinchToFd(
     $ttyFd,
@@ -1021,6 +1022,13 @@ is attempted and any `Throwable` is logged with its ordinal and reason
 before falling back to `SttyTermios`. `TermiosFactory::fallbackCount()`
 reports how many times FFI was refused in the process.
 
+That is the factory's whole job: it chooses a backend for a fd. The
+`open(2)` flags the PTY opens pass to libc — `OpenFlags::O_RDWR`, and the
+per-family `OpenFlags::oNoCtty()` — live on
+[`Support\OpenFlags`](src/Support/OpenFlags.php), not here; the members
+of the same names still readable on `TermiosFactory` are deprecated
+forwards to that home and are removed after one release (sugar-pty-014).
+
 ### Platform behaviour — `openpty` vs quartet
 
 On macOS (Darwin), `PosixPtySystem::openPtyMaster()` attempts `openpty(3)`
@@ -1117,7 +1125,15 @@ composer manifests — the manifests are the oracle, not this list):
 - **`env: null` hands the child your entire environment** — API keys,
   tokens and paths included. The replace-semantics footgun documented
   in the Quickstart has this mirror image: build an explicit allowlist
-  when a child should not see the parent's secrets.
+  when a child should not see the parent's secrets. A Windows allowlist
+  snapshotted with `Windows\EnvBlock::fromProcess()` is not the whole
+  parent env: the encoder refuses `=` in a variable name, so the snapshot
+  drops the per-drive current-directory pseudo-vars Windows carries
+  (`=C:` → `C:\Users\…`), and a child spawned under a replace-env block
+  built from it loses drive-relative path resolution. Re-add the ones a
+  child genuinely needs by hand — they are dropped on purpose, since
+  refusing the whole snapshot over one marker would be worse
+  (sugar-pty-044).
 - **PTY bytes are untrusted input.** Child output can carry escape
   sequences targeting whatever terminal displays it. The lib is a
   pass-through by design and does not sanitize; when output goes

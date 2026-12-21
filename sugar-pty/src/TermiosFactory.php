@@ -7,6 +7,7 @@ namespace SugarCraft\Pty;
 use SugarCraft\Pty\Contract\Termios;
 use SugarCraft\Pty\Posix\PosixTermios;
 use SugarCraft\Pty\Posix\SttyTermios;
+use SugarCraft\Pty\Support\OpenFlags;
 
 /**
  * Factory that opens a Termios for the given fd.
@@ -22,6 +23,11 @@ use SugarCraft\Pty\Posix\SttyTermios;
  * handle it already holds, SttyTermios probes `stty size`. A false from
  * a factory-returned Termios therefore means the fd is genuinely not a
  * terminal (or the probe itself failed), never "we could not look".
+ *
+ * The open(2) flags this class used to publish moved to
+ * {@see \SugarCraft\Pty\Support\OpenFlags} (sugar-pty-014): they qualify
+ * a syscall, not a backend choice. The members left here forward to that
+ * home for one release and are deprecated.
  *
  * @see portable-pty.Termios
  */
@@ -40,67 +46,40 @@ final class TermiosFactory
      */
     private static int $fallbackCount = 0;
 
-    /** `O_RDWR` flag — value is identical on Linux and macOS. */
-    public const O_RDWR = 0x0002;
+    /**
+     * Deprecated alias of {@see \SugarCraft\Pty\Support\OpenFlags::O_RDWR}.
+     *
+     * @deprecated 2026-12-21 (sugar-pty-014) — `open(2)` flags are not this
+     *     factory's category. Read `O_RDWR` from
+     *     {@see \SugarCraft\Pty\Support\OpenFlags::O_RDWR}; this const is a
+     *     forwarding alias with no value of its own, removed after one release.
+     */
+    public const O_RDWR = OpenFlags::O_RDWR;
 
     private function __construct() {}
 
     /**
-     * Platform-specific `O_NOCTTY` flag for `posix_openpt()` / `open()`.
+     * Deprecated alias of {@see \SugarCraft\Pty\Support\OpenFlags::oNoCtty()}.
      *
-     * Per-family numbers come from {@see oNoCttyFor()}: Linux 0o400,
-     * macOS 0x20000, and FreeBSD's 0o200 for every host the 'BSD'
-     * family bucket answers for; unmapped families throw. The no-ctty
-     * guarantee below therefore holds where the number is correct for
-     * the host — see the BSD disclosure on {@see oNoCttyFor()}. Where
-     * it is, this flag prevents the PTY from becoming the process's
-     * controlling terminal when `setsid()` + `TIOCSCTTY` are called
-     * explicitly via `ControllingTerminal::claim()`.
-     *
-     * @see ControllingTerminal::claim()
-     * @see oNoCttyFor()
+     * @deprecated 2026-12-21 (sugar-pty-014) — call
+     *     {@see \SugarCraft\Pty\Support\OpenFlags::oNoCtty()}; the value and
+     *     its per-family rationale live there. This forwarder is removed after
+     *     one release.
      */
     public static function oNoCtty(): int
     {
-        return self::oNoCttyFor(\PHP_OS_FAMILY);
+        return OpenFlags::oNoCtty();
     }
 
     /**
-     * Per-family O_NOCTTY (PTY-27, sugar-pty-026). These numbers are
-     * NOT portable: Linux 0o400, the BSD leg's 0o200, Darwin 0x20000,
-     * Solaris 0x10000. The old ternary gave every unmapped family the
-     * Linux octal — on a FreeBSD host 0o400 is O_NOFOLLOW, so the
-     * "prevent a stray ctty" flag would instead have silently changed
-     * symlink semantics on the PTY master open. Unmapped families now
-     * throw rather than mis-open.
+     * Deprecated alias of {@see \SugarCraft\Pty\Support\OpenFlags::oNoCttyFor()}.
      *
-     * The 'BSD' leg is FreeBSD-scoped (sugar-pty-008): 0o200 is
-     * value-correct from FreeBSD's `fcntl.h` (it collides with nothing
-     * there) but transcribed, not measured — UNEXERCISED until a BSD
-     * CI seat exists, the same disclosure class as the FreeBSD legs of
-     * {@see SizeIoctl::requestsFor()} and ControllingTerminal's
-     * TIOCSCTTY map. It is not portable inside the family it keys on:
-     * NetBSD's O_NOCTTY is 0o400, so this leg hands a NetBSD host a
-     * value that is not O_NOCTTY there, and OpenBSD and DragonFly are
-     * unvalidated. What bounds the conflation is the open path, not
-     * this map: every FFI open runs through {@see Libc::bsdLibraryPath()},
-     * which refuses OpenBSD, NetBSD and DragonFly by name
-     * (sugar-pty-007), so FreeBSD is the only BSD that consumes this
-     * flag today. A per-OS value set is the forward fix once a BSD CI
-     * seat can measure it.
-     *
-     * @throws PtyException for unmapped families
+     * @deprecated 2026-12-21 (sugar-pty-014) — call
+     *     {@see \SugarCraft\Pty\Support\OpenFlags::oNoCttyFor()}.
      */
     public static function oNoCttyFor(string $family): int
     {
-        return match ($family) {
-            'Linux' => 0o400,
-            'Darwin' => 0x20000,
-            'BSD' => 0o200,
-            default => throw new PtyException(
-                "sugar-pty has no validated O_NOCTTY for platform family '{$family}'",
-            ),
-        };
+        return OpenFlags::oNoCttyFor($family);
     }
 
     /**

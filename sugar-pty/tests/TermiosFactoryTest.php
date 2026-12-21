@@ -8,6 +8,7 @@ use PHPUnit\Framework\TestCase;
 use SugarCraft\Pty\Posix\PosixPtySystem;
 use SugarCraft\Pty\Posix\PosixTermios;
 use SugarCraft\Pty\Posix\SttyTermios;
+use SugarCraft\Pty\Support\OpenFlags;
 use SugarCraft\Pty\TermiosFactory;
 
 /**
@@ -19,8 +20,6 @@ use SugarCraft\Pty\TermiosFactory;
 final class TermiosFactoryTest extends TestCase
 {
     use \SugarCraft\Pty\Tests\Support\RequiresPtyCapability;
-
-    private const O_RDWR = 0x0002;
 
     private function requireFfi(): void
     {
@@ -196,7 +195,7 @@ final class TermiosFactoryTest extends TestCase
                 $master = $pair->master();
                 $slavePath = $pair->slave()->path();
 
-                $slaveFd = $libc->open($slavePath, self::O_RDWR);
+                $slaveFd = $libc->open($slavePath, OpenFlags::O_RDWR);
                 if ($slaveFd < 0) {
                     $pair->master()->close();
                     $this->markTestSkipped('Could not open slave PTY path: ' . $slavePath);

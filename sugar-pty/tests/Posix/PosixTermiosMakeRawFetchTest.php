@@ -8,6 +8,7 @@ use PHPUnit\Framework\TestCase;
 use SugarCraft\Pty\Libc;
 use SugarCraft\Pty\Posix\PosixPtySystem;
 use SugarCraft\Pty\Posix\PosixTermios;
+use SugarCraft\Pty\Support\OpenFlags;
 use SugarCraft\Pty\Tests\Support\PtyCapability;
 
 /**
@@ -25,8 +26,6 @@ use SugarCraft\Pty\Tests\Support\PtyCapability;
  */
 final class PosixTermiosMakeRawFetchTest extends TestCase
 {
-    private const O_RDWR = 0x0002;
-
     public function testMakeRawOnUncapturedInstanceMatchesCurrentThenRaw(): void
     {
         $fd = $this->requireSlaveFd();
@@ -94,7 +93,7 @@ final class PosixTermiosMakeRawFetchTest extends TestCase
                 $pair->master()->close();
             }
         });
-        $fd = Libc::lib()->open($pair->slave()->path(), self::O_RDWR);
+        $fd = Libc::lib()->open($pair->slave()->path(), OpenFlags::O_RDWR);
         if ($fd < 0) {
             $this->markTestSkipped('could not open slave: ' . $pair->slave()->path());
         }

@@ -177,6 +177,7 @@
             <li class="toc-h3"><a href="#sugarcraft-pty-exception">SugarCraft\Pty\Exception</a></li>
             <li class="toc-h3"><a href="#sugarcraft-pty-input">SugarCraft\Pty\Input</a></li>
             <li class="toc-h3"><a href="#sugarcraft-pty-posix">SugarCraft\Pty\Posix</a></li>
+            <li class="toc-h3"><a href="#sugarcraft-pty-support">SugarCraft\Pty\Support</a></li>
             <li class="toc-h3"><a href="#sugarcraft-pty-windows">SugarCraft\Pty\Windows</a></li>
             <li class="toc-h2"><a href="#configuration">Configuration</a></li>
             <li class="toc-h2"><a href="#keys-and-mouse-events">Keys and mouse events</a></li>
@@ -241,7 +242,7 @@ SignalForwarder::attachSigwinch(
 // Now every host SIGWINCH triggers $master-&gt;resize($cols, $rows).
 
 // For raw /dev/tty fds (no MasterPty object):
-$ttyFd = \SugarCraft\Pty\Libc::lib()-&gt;open('/dev/tty', 0x0002); // O_RDWR
+$ttyFd = \SugarCraft\Pty\Libc::lib()-&gt;open('/dev/tty', \SugarCraft\Pty\Support\OpenFlags::O_RDWR);
 SignalForwarder::attachSigwinchToFd(
     $ttyFd,
     fn () =&gt; $tty-&gt;size(),
@@ -502,8 +503,8 @@ $pair-&gt;master()-&gt;write("\x03");  // Ctrl+C → SIGINT to the child</code><
 <table class="api-table">
 <thead><tr><th>Method</th><th>Summary</th></tr></thead>
 <tbody>
-<tr><td><code>static oNoCtty(): int</code></td><td>Platform-specific <code>O_NOCTTY</code> flag for <code>posix_openpt()</code> / <code>open()</code>.</td></tr>
-<tr><td><code>static oNoCttyFor(string $family): int</code></td><td>Per-family O_NOCTTY (PTY-27, sugar-pty-026). These numbers are NOT portable: Linux 0o400, the BSD leg&#039;s 0o200, Darwin 0x20000, Solaris 0x10000. The old ternary gave every unmapped family the Linux octal — on a FreeBSD host 0o400 is O_NOFOLLOW, so the &quot;prevent a stray ctty&quot; flag would instead have silently changed symlink semantics on the PTY master open. Unmapped families now throw rather than mis-open.</td></tr>
+<tr><td><code>static oNoCtty(): int</code></td><td>Deprecated alias of \SugarCraft\Pty\Support\OpenFlags::oNoCtty().</td></tr>
+<tr><td><code>static oNoCttyFor(string $family): int</code></td><td>Deprecated alias of \SugarCraft\Pty\Support\OpenFlags::oNoCttyFor().</td></tr>
 <tr><td><code>static open(int $fd): Termios</code></td><td>Open a Termios for the given fd.</td></tr>
 <tr><td><code>static fallbackCount(): int</code></td><td>How many FFI→stty fallbacks open() has taken in this process. A diagnostic for long-running hosts: a non-zero, growing value means termios is degrading mid-session, not merely at startup.</td></tr>
 <tr><td><code>static which(int $fd): string</code></td><td>Return which backend is in use for the given fd.</td></tr>
@@ -852,6 +853,16 @@ $pair-&gt;master()-&gt;write("\x03");  // Ctrl+C → SIGINT to the child</code><
 <tr><td><code>restore(): void</code></td><td>Write back the mode captured by current().</td></tr>
 <tr><td><code>isAtty(): bool</code></td><td></td></tr>
 <tr><td><code>fd(): int</code></td><td></td></tr>
+</tbody>
+</table>
+<h3 id="sugarcraft-pty-support">SugarCraft\Pty\Support</h3>
+<h4 id="api-sugarcraft-pty-support-openflags"><code>OpenFlags</code> <small>final class</small></h4>
+<p>The <code>open(2)</code> flags sugar-pty hands to libc.</p>
+<table class="api-table">
+<thead><tr><th>Method</th><th>Summary</th></tr></thead>
+<tbody>
+<tr><td><code>static oNoCtty(): int</code></td><td>Platform-specific <code>O_NOCTTY</code> flag for <code>posix_openpt()</code> / <code>open()</code>.</td></tr>
+<tr><td><code>static oNoCttyFor(string $family): int</code></td><td>Per-family O_NOCTTY (PTY-27, sugar-pty-026). These numbers are NOT portable: Linux 0o400, the BSD leg&#039;s 0o200, Darwin 0x20000, Solaris 0x10000. The old ternary gave every unmapped family the Linux octal — on a FreeBSD host 0o400 is O_NOFOLLOW, so the &quot;prevent a stray ctty&quot; flag would instead have silently changed symlink semantics on the PTY master open. Unmapped families now throw rather than mis-open.</td></tr>
 </tbody>
 </table>
 <h3 id="sugarcraft-pty-windows">SugarCraft\Pty\Windows</h3>

@@ -6,6 +6,7 @@ namespace SugarCraft\Pty\Tests\Posix;
 
 use PHPUnit\Framework\TestCase;
 use SugarCraft\Pty\Posix\PosixMasterPty;
+use SugarCraft\Pty\Support\OpenFlags;
 
 /**
  * Tests for PosixMasterPty::attachAnchorSlaveFd() and
@@ -33,12 +34,12 @@ final class PosixMasterPtyExtendedTest extends TestCase
 
         try {
             // Open two slave fds.
-            $slaveFd1 = $libc->open($pair->slave()->path(), \SugarCraft\Pty\TermiosFactory::O_RDWR);
+            $slaveFd1 = $libc->open($pair->slave()->path(), OpenFlags::O_RDWR);
             if ($slaveFd1 < 0) {
                 $this->markTestSkipped('Could not open slave fd');
             }
 
-            $slaveFd2 = $libc->open($pair->slave()->path(), \SugarCraft\Pty\TermiosFactory::O_RDWR);
+            $slaveFd2 = $libc->open($pair->slave()->path(), OpenFlags::O_RDWR);
             if ($slaveFd2 < 0) {
                 $libc->close($slaveFd1);
                 $this->markTestSkipped('Could not open second slave fd');
