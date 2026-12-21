@@ -492,7 +492,7 @@ function run(Store $store, string $cmd, array $argv, string $bin): void
         // contract, not print a happy list around them.
         ArgParser::noArguments($argv, 2, 'list-dbs');
         foreach ($store->listDatabases() as $db) {
-            echo "{$db}\n";
+            echo Store::sanitizeForTty($db) . "\n";
         }
         break;
 

@@ -119,6 +119,25 @@ final class CliContractTest extends TestCase
         $this->assertSame(0, $run['exit']);
     }
 
+    /**
+     * candy-kv-026: list-dbs is a TTY-path name echo, so it obeys the kv-004
+     * egress law. The actor shape is same-uid: the CLI refuses hostile names
+     * at its own doors, so the pin plants the `.db` file on disk directly —
+     * scandir() will hand its bytes to the emitter regardless of provenance.
+     */
+    public function testListDbsNeverEchoesRawControlBytesInNames(): void
+    {
+        $dataDir = $this->configHome . '/skate';
+        \mkdir($dataDir, 0o700, true);
+        $hostile = "evil\x1b[31mred";
+        \touch($dataDir . '/' . $hostile . '.db');
+
+        $run = $this->runKv(['list-dbs']);
+        $this->assertSame(0, $run['exit'], $run['stderr']);
+        $this->assertStringNotContainsString("\x1b", $run['stdout'], 'raw ESC must never ride a database name');
+        $this->assertSame(Store::sanitizeForTty($hostile) . "\n", $run['stdout'], 'the name must land exactly as the sanitizer renders it');
+    }
+
     public function testZeroTtlRefusedAndNothingStored(): void
     {
         $run = $this->runKv(['set', 'zero-ttl-k', 'v', '--ttl=0']);
