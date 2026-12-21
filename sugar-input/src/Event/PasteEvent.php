@@ -12,8 +12,8 @@ use SugarCraft\Input\Lang;
  *
  * Starts with CSI 200 ~ and ends with CSI 201 ~.
  * Content is capped at 1 MiB to prevent OOM from hostile input, and the
- * cap is enforced in the constructor itself: no construction path, host
- * synthetic or decoder-emitted, can carry more.
+ * cap is enforced in the constructor itself: no construction path — host-synthetic
+ * or decoder-emitted — can carry more.
  *
  * A clipped paste is never silent: the constructor records the clip in
  * $truncated, and truncationNotice() renders the library's translated
@@ -29,7 +29,7 @@ final readonly class PasteEvent implements Event
 
     public string $content;
 
-    /** True only when content was clipped to MAX_SIZE */
+    /** True only when content was clipped to MAX_SIZE. */
     public bool $truncated;
 
     public function __construct(string $content, bool $truncated = false)
@@ -44,8 +44,9 @@ final readonly class PasteEvent implements Event
     }
 
     /**
-     * Clip a paste to MAX_SIZE. Since the cap binds in the constructor this
-     * is a plain construction; the factory is kept for its name at call sites.
+     * Clip a paste to MAX_SIZE. The cap already binds in the constructor, so
+     * truncate() is just a construction; the factory exists so call sites
+     * keep their name.
      */
     public static function truncate(string $content): self
     {

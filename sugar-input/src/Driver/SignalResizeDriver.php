@@ -87,13 +87,13 @@ final class SignalResizeDriver implements InputDriver
      */
     private static array $sigwinchPrevious = ['captured' => false, 'handler' => 0];
 
-    /** Flag set by the SIGWINCH handler for **this** instance only */
+    /** Flag set by the SIGWINCH handler for **this** instance only. */
     private bool $sigwinchReceived = false;
 
-    /** Last known terminal columns */
+    /** Last known terminal columns. */
     private int $cols = 80;
 
-    /** Last known terminal rows */
+    /** Last known terminal rows. */
     private int $rows = 24;
 
     /** Executes one built command; seam so tests capture the command string without a shell. */
@@ -144,7 +144,7 @@ final class SignalResizeDriver implements InputDriver
      *
      * @return bool false when ext-pcntl is absent — the driver cannot detect
      *               resizes in that environment and read() will always return
-     *               null (M8: no silent half-start). The presence answer comes
+     *               null (no silent half-start). The presence answer comes
      *               from the hasSignals seam, so the degraded arm is executable
      *               (and pinned) on a host that does have pcntl.
      */
@@ -170,7 +170,7 @@ final class SignalResizeDriver implements InputDriver
     }
 
     /**
-     * Undo arm() for this instance (m3: arming used to be a one-way door).
+     * Undo arm() for this instance (arming used to be a one-way door).
      *
      * Removes this driver from the fan-out registry. When it was the **last**
      * armed driver, the process-wide SIGWINCH disposition is restored —

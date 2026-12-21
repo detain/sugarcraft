@@ -50,13 +50,13 @@ final class ReactInputDriver implements ReadableStreamInterface
 
     private bool $closed = false;
 
-    /** Buffered events pending emission */
+    /** Buffered events pending emission. */
     private array $eventBuffer = [];
 
-    /** Cursor into {@see $eventBuffer} — see flushBuffer() for why not array_shift */
+    /** Cursor into {@see $eventBuffer} — see flushBuffer() for why not array_shift. */
     private int $bufferOffset = 0;
 
-    /** Whether the stream is paused */
+    /** Whether the stream is paused. */
     private bool $paused = false;
 
     public function __construct(
@@ -98,7 +98,8 @@ final class ReactInputDriver implements ReadableStreamInterface
      * The call forwards to the underlying stream, but it defers **emission**, not
      * decoding: events already decoded from an in-flight chunk are retained
      * in the internal event buffer (see `emitEvent()`) and flush on resume() — a listener
-     * that pauses mid-chunk never strands those events until stream end.
+     * that pauses mid-chunk holds those events over to the resume flush
+     * instead of stranding them at stream end.
      */
     public function pause(): void
     {
@@ -111,7 +112,8 @@ final class ReactInputDriver implements ReadableStreamInterface
      *
      * A listener that paused mid-chunk left already-decoded events retained in
      * the event buffer (see `emitEvent()`); resume flushes them before new input
-     * is consumed, so buffered events never strand until stream end.
+     * is consumed, so a mid-chunk pause holds its events over to this flush
+     * instead of stranding them at stream end.
      */
     public function resume(): void
     {
@@ -154,7 +156,8 @@ final class ReactInputDriver implements ReadableStreamInterface
      *
      * The chunk is sliced into pieces of at most MAX_CHUNK_SIZE bytes before
      * decoding so a single hostile 'data' event can never force one unbounded
-     * decode() (see sliceChunk / MAX_CHUNK_SIZE). Feeding the pieces to the
+     * decode() (see {@see self::sliceChunk()} /
+     * {@see self::MAX_CHUNK_SIZE}). Feeding the pieces to the
      * **same** decoder instance in order yields exactly the same events as one
      * whole-chunk decode, because EscapeDecoder stitches an incomplete trailing
      * sequence across decode() calls via its internal $remainder.

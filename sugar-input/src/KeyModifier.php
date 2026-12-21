@@ -110,7 +110,7 @@ final class KeyModifier
      * Rebuild an instance from a stored mask value (the IPC/bridge seam for
      * hosts that persisted `value()`). Refuses anything outside the defined
      * bit union — a phantom bit fails fast at the boundary instead of
-     * travelling silently through the event stream.
+     * traveling silently through the event stream.
      */
     public static function fromMask(int $mask): self
     {
@@ -133,7 +133,7 @@ final class KeyModifier
      * The lock-state bits arrive only on the explicit-event-type form (legacy
      * event flags mask the field to 0x1f before this method sees it).
      *
-     * @see https://sw.kovidgoyal.net/kitty/keyboard-protocol/ - modifier keys
+     * @see https://sw.kovidgoyal.net/kitty/keyboard-protocol/ — modifier keys
      */
     public static function fromKittyInt(int $raw): self
     {
@@ -168,7 +168,7 @@ final class KeyModifier
      * Build a modifier mask from an xterm modified-key parameter.
      *
      * Xterm encodes modifiers as 1 + bitmask where bit 0=Shift,
-     * bit 1=Alt, bit 2=Ctrl, bit 3=Meta. Chosen contract (S21): a field of
+     * bit 1=Alt, bit 2=Ctrl, bit 3=Meta. Chosen contract: a field of
      * 1 or less maps to none() — a documented lenient floor, NOT a throw.
      * Refusing malformed frames is the decoder's job, done at the frame
      * level where the wire shape is known: every EscapeDecoder leg that
@@ -196,7 +196,7 @@ final class KeyModifier
     }
 
     /**
-     * Check if a specific modifier flag is set.
+     * Check whether a specific modifier flag is set.
      *
      * @param int $flag One of the KeyModifier::SHIFT, ::ALT, ::CTRL, etc. constants
      */
@@ -205,7 +205,7 @@ final class KeyModifier
         return (bool) ($this->mask & $flag);
     }
 
-    /** Get the raw bitmask value. */
+    /** The raw bitmask value. */
     public function value(): int
     {
         return $this->mask;

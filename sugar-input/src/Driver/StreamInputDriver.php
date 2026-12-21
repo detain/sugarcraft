@@ -38,7 +38,7 @@ final class StreamInputDriver implements InputDriver
 {
     private EscapeDecoder $decoder;
 
-    /** Buffered events from the last decode that haven't been returned yet */
+    /** Buffered events from the last decode that haven't been returned yet. */
     private array $eventBuffer = [];
 
     /**
@@ -50,7 +50,7 @@ final class StreamInputDriver implements InputDriver
      */
     private int $bufferOffset = 0;
 
-    /** Whether the caller's stream was blocking before we took it over */
+    /** Whether the caller's stream was blocking before we took it over. */
     private bool $restoresBlocking = false;
 
     /** Set once readNonBlocking() observes end-of-file on the stream. */
@@ -143,7 +143,7 @@ final class StreamInputDriver implements InputDriver
         }
         if (($this->onWindows)()) {
             // stream_set_blocking() fails on Windows stdio pipes and the console,
-            // and select() calls an empty pipe ready. So: a console stdin is read
+            // and select() reports an empty pipe as readable. So: a console stdin is read
             // as INPUT_RECORDs (sugar-core's WindowsConsoleInput), and a pipe or
             // file with fstat-sized reads that never park. Neither needs the
             // non-blocking switch, so none is attempted and none is restored.
@@ -341,7 +341,7 @@ final class StreamInputDriver implements InputDriver
     }
 
     /**
-     * Read available bytes from the stream without blocking.
+     * A non-blocking read of the bytes available on the stream.
      *
      * Returns '' when the stream is simply idle (nothing readable right now)
      * and false only when fread found an EOF-shaped end. A hard stream_select

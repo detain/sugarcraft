@@ -2408,7 +2408,7 @@ final class EscapeDecoderTest extends TestCase
 
     public function testPasteStartOrphanWipeIsACountedDrop(): void
     {
-        // A paste-start marker is a resynchronisation boundary that throws away
+        // A paste-start marker is a resynchronization boundary that throws away
         // an incomplete escape fragment buffered before it. The stray 201~
         // marker counts its own silent consumption; a fragment deleted on this
         // boundary is the same kind of loss and is counted the same way — one
@@ -2967,7 +2967,7 @@ final class EscapeDecoderTest extends TestCase
     public function testUrxvtMouse1015UnbiasedButton(): void
     {
         // The audit brief's illustrative form carries the raw (unbiased) code 3.
-        // Normalisation must still classify it as a release, not a wheel/garbage.
+        // Normalization must still classify it as a release, not a wheel/garbage.
         $events = $this->decoder->decode("\x1b[3;100;200M");
         $this->assertCount(1, $events);
         $m = $events[0];

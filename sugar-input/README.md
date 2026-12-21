@@ -17,7 +17,7 @@ New here? Read [Quickstart](#quickstart), then [Terminal replies](#terminal-repl
 - **Application keypad (DECKPAM)** — SS3 `ESC O p..y` (digits), `Ol` (decimal), `Om` (minus), `OM` (`Enter`), and `Oj`/`Ok`/`On`/`Oo` (multiply/add/separator/divide)
 - **SGR mouse 1006 / 1016** — press, release, drag, and scroll (including horizontal wheel) with modifier support (`CSI < b ; x ; y M|m`); 1016 (pixels) frames carry colon sub-parameters and arrive byte-compatible with 1006 — the decoder keeps the first integer of each field, which for 1016 is a **pixel** coordinate. A stateless decoder cannot convert, so `x`/`y` are whatever the reporting mode measures; a host that enabled 1016 knows its own units. Non-numeric mouse parameters are refused, never cast to phantom origin clicks
 - **urxvt mouse 1015** — `CSI b ; x ; y M` decimal reports (no `<` introducer, so it never collides with 1006)
-- **X10 mouse** — `CSI M` three-byte compressed reports (mode 1000), not printable-key spam; payload bytes outside the printable 7-bit range `0x20..0x7E` are refused with one counted drop — DEL (`0x7F`) included, and likewise the UTF-8 mode-1005 coordinate extension (`≥ 0x80`), which is deliberately not modelled and would otherwise surface forged high-button clicks. A refused frame is still **consumed whole** — all three payload fields, each one byte or one complete UTF-8 codepoint per the mode-1005 law — before the decoder resyncs, so no byte of a broken report leaks as a phantom key
+- **X10 mouse** — `CSI M` three-byte compressed reports (mode 1000), not printable-key spam; payload bytes outside the printable 7-bit range `0x20..0x7E` are refused with one counted drop — DEL (`0x7F`) included, and likewise the UTF-8 mode-1005 coordinate extension (`≥ 0x80`), which is deliberately not modeled and would otherwise surface forged high-button clicks. A refused frame is still **consumed whole** — all three payload fields, each one byte or one complete UTF-8 codepoint per the mode-1005 law — before the decoder resyncs, so no byte of a broken report leaks as a phantom key
 - **Focus events** — DECSET 1004 via `CSI I` / `CSI O`
 - **Bracketed paste** — `CSI 200 ~` … `CSI 201 ~` with 1 MiB safety cap (a paste over the cap announces one truncated `PasteEvent`, then **discards** the remaining body bytes until the real terminator — see [Bracketed paste](#bracketed-paste))
 - **Terminal replies** — DA1/DA2, DSR/CPR, XTWINOPS, Kitty flags, DECRPM and OSC/DCS/APC/PM strings are drained as `TerminalReplyEvent` — never buffered, never mis-parsed as keys (see below)
@@ -217,8 +217,8 @@ One-disposition law: a process holds exactly one `SIGWINCH` handler and
 your handler). Responding to resizes needs no handler of your own — poll
 `read()`; it returns the fresh dimensions.
 
-Wiring the two loop-shaped drivers, copy-paste true against the current
-constructors:
+Wiring up the two loop-shaped drivers — these snippets are accurate against
+the current constructors:
 
 ```php
 use React\EventLoop\Loop;                    // react/event-loop
@@ -399,10 +399,10 @@ Kitty path for true Super.
 
 Modifier-field strictness differs by protocol. The Kitty path de-bases its
 1-based field leniently — subtracting the offset under a floor: an empty or
-`;0` field lands as modifier-none via `max(0, mods − 1)`. The SS3 `1 ; 0 <final>`,
+`;0` field lands as modifier-none via `max(0, mods - 1)`. The SS3 `1 ; 0 <final>`,
 arrow `1 ; 0 <final>`, tilde `number ; 0 ~` and modifyOtherKeys
 `27 ; 0 ; keysym ~` forms refuse a `0` field as a counted drop. The contract
-is split by design (S21): `fromXtermParam()` is 1-based and **floors** a
+is split by design: `fromXtermParam()` is 1-based and **floors** a
 parameter of 1 or less to `none()` — a documented lenient public-entry floor
 that never de-bases into `-1` — while malformed wire frames are refused at
 the decoder, where the drop counter makes them visible instead of silently
@@ -419,9 +419,11 @@ the host's duty (above).
 ## Terminal replies — drained, not dropped
 
 A terminal answers its queries on the **same file descriptor the user types
-on**, so unsolicited reply bytes land in the middle of the keystroke stream:
-a DA1 answer right after an arrow key, a cursor-position report (`ESC [ row ;
-col R`) while the user holds a key, Kitty keyboard flags (`ESC [ ? flags u`).
+on**, so unsolicited reply bytes land in the middle of the keystroke stream
+(DA = Device Attributes, DSR/CPR = Device Status Report / Cursor Position
+Report, XTWINOPS = window-ops query, DECRPM = mode report): a DA1 answer
+right after an arrow key, a cursor-position report (`ESC [ row ; col R`)
+while the user holds a key, Kitty keyboard flags (`ESC [ ? flags u`).
 The decoder recognizes every reply family below, **structurally consumes it**
 (so the buffer never stalls and later keystrokes never vanish behind it), and
 surfaces it as a `TerminalReplyEvent`:
@@ -458,26 +460,28 @@ reply longer than that — whether it arrives in one read or across many — is
 surfaced exactly once with `truncated` set and `body` clipped to 1 KiB. The
 decoder then keeps swallowing the rest of that open OSC/DCS until its
 terminator (even a terminator split across the chunk boundary) rather than
-resuming key decoding mid-string, which would leak the tail as keystrokes. That
-swallowing is bounded by the **abandon budget**
+resuming key decoding mid-string, which would leak the tail as keystrokes.
+That swallowing is bounded by the **abandon budget**
 (`EscapeDecoder::MAX_STRING_ABANDON`) — 64 KiB of swallowed payload: a stream
 that never terminates the string is abandoned when the budget is spent, so
-keystrokes resume. The abandon counts
-the still-in-hand body past the boundary as **one** drop rather than replaying
-it as a flood of printable keys. A single read that carries more than the budget
-can still surface part of that residue as keys in the same call, so the key count
-depends on where the reads fell. What cannot shift with chunk size is the
-control behavior: one drain, one counted abandon, keystrokes resuming
-afterwards. Between the announce and the real terminator, up to one abandon
-budget of further traffic — including genuine keystrokes — is silently
-absorbed; that is the deliberate safety direction (a stuck prober swallows
-keys rather than a forged string forging them). A pathological reply that
-terminates only *after* exceeding the abandon budget is the one documented
-divergence: bytes
-past the budget may already have resumed decoding as keys by the time the real
-terminator arrives — which ones, exactly, depends on where the reads fell —
-so the guarantee there is "keystrokes always come back", not "oversized
-replies stay wholly silent".
+keystrokes resume.
+
+The abandon counts the still-in-hand body past the boundary as **one** drop
+rather than replaying it as a flood of printable keys. A single read that
+carries more than the budget can still surface part of that residue as keys
+in the same call, so the key count depends on where the reads fell. What
+cannot shift with chunk size is the control behavior: one drain, one counted
+abandon, keystrokes resuming afterwards.
+
+Between the announce and the real terminator, up to one abandon budget of
+further traffic — including genuine keystrokes — is silently absorbed; that
+is the deliberate safety direction (a stuck prober swallows keys rather than
+a forged string forging them). A pathological reply that terminates only
+*after* exceeding the abandon budget is the one documented divergence: bytes
+past the budget may already have resumed decoding as keys by the time the
+real terminator arrives — which ones, exactly, depends on where the reads
+fell — so the guarantee there is "keystrokes always come back", not
+"oversized replies stay wholly silent".
 
 ### Observability: drained reply vs dropped unknown
 
@@ -490,31 +494,35 @@ $decoder->discardedPasteBytes();  // paste body bytes dropped past the 1 MiB cap
 ```
 
 A rising `drainedReplyCount()` is normal terminal chatter; a rising
-`droppedUnknownCount()` means sequences were consumed or refused without producing
-an event. That includes genuinely unrecognized sequences — private CSIs whose lead
-parameter byte routes nowhere (`<` with mouse reporting off, `=` with a final that is not a recognized reply, such as `=1A`, `=1q`, `=5~`, or `=1u` with kitty off, `!`), unmapped SS3
-finals, malformed or non-numeric mouse reports, and Kitty `u`-frames carrying an
-unnamed codepoint (a control-range number such as `11u`, or a lone surrogate).
-It **also** covers recognized-but-filtered frames — a Kitty event frame when the
-progressive protocol is disabled, a disabled family's mouse report, or a stray
-`CSI 201~` paste-end marker with no paste open, and the incomplete escape fragment
-a `CSI 200~` paste-start marker deletes when it resynchronizes the parser — one
-counted drop per stranded fragment, not one per byte. What never lands in this counter
-is a complete `?`- or `>`-prefixed private report: those drain as
-`TerminalReplyEvent`s. So a non-zero count does not necessarily mean this
-terminal sends frames the decoder fails to model. An incomplete sequence whose
-buffered tail passes the 128-byte cap is refused and counted once in
-`droppedUnknownCount()`; its trailing bytes are swallowed up to the final byte, or
-up to a fresh ESC, which starts a new sequence and is decoded as normal. Those bytes
-are never counted again. An unterminated OSC/DCS string that exhausts its 64 KiB
-abandon budget is also counted once in `droppedUnknownCount()`, at the abandon.
-That count covers the abandon itself, not every byte of the body: a single read
-that carries more than the budget can still decode part of its tail as keystrokes
-in that same call, and how many bytes those are depends on where the reads fell.
-A complete sequence longer
-than the cap that arrives in a single read is parsed whole and is not refused for
-its length: a recognized one drains or decodes as usual, while an unrecognized final
-is still counted once in `droppedUnknownCount()`.
+`droppedUnknownCount()` means sequences were consumed or refused without
+producing an event. That includes genuinely unrecognized sequences — private
+CSIs whose lead parameter byte routes nowhere (`<` with mouse reporting off,
+`=` with a final that is not a recognized reply, such as `=1A`, `=1q`, `=5~`,
+or `=1u` with kitty off, `!`), unmapped SS3 finals, malformed or non-numeric
+mouse reports, and Kitty `u`-frames carrying an unnamed codepoint (a
+control-range number such as `11u`, or a lone surrogate). It **also** covers
+recognized-but-filtered frames — a Kitty event frame when the progressive
+protocol is disabled, a disabled family's mouse report, or a stray
+`CSI 201~` paste-end marker with no paste open, and the incomplete escape
+fragment a `CSI 200~` paste-start marker deletes when it resynchronizes the
+parser — one counted drop per stranded fragment, not one per byte.
+
+What never lands in this counter is a complete `?`- or `>`-prefixed private
+report: those drain as `TerminalReplyEvent`s. So a non-zero count does not
+necessarily mean this terminal sends frames the decoder fails to model. An
+incomplete sequence whose buffered tail passes the 128-byte cap is refused
+and counted once in `droppedUnknownCount()`; its trailing bytes are swallowed
+up to the final byte, or up to a fresh ESC, which starts a new sequence and
+is decoded as normal. Those bytes are never counted again. An unterminated
+OSC/DCS string that exhausts its 64 KiB abandon budget is also counted once
+in `droppedUnknownCount()`, at the abandon. That count covers the abandon
+itself, not every byte of the body: a single read that carries more than the
+budget can still decode part of its tail as keystrokes in that same call, and
+how many bytes those are depends on where the reads fell. A complete sequence
+longer than the cap that arrives in a single read is parsed whole and is not
+refused for its length: a recognized one drains or decodes as usual, while an
+unrecognized final is still counted once in `droppedUnknownCount()`.
+
 `discardedPasteBytes()` is the paste-only counter and never moves for a
 sequence. It counts every byte a truncated paste lost — the overshoot past
 the cap wherever the read that carries it falls — so one paste body totals

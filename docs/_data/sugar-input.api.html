@@ -8,11 +8,11 @@
 <tbody>
 <tr><td><code>__construct(?EscapeDecoderOptions $options = null)</code></td><td></td></tr>
 <tr><td><code>decode(string $bytes): array</code></td><td>Decode a byte buffer into zero or more Events.</td></tr>
-<tr><td><code>remainder(): string</code></td><td>Get bytes that couldn&#039;t be consumed as part of a complete sequence.</td></tr>
+<tr><td><code>remainder(): string</code></td><td>The bytes that couldn&#039;t be consumed as part of a complete sequence.</td></tr>
 <tr><td><code>drainedReplyCount(): int</code></td><td>Count of unsolicited terminal replies drained into TerminalReplyEvent since the last reset() — the counters measure one decoder epoch, not a process lifetime. Distinguishes &quot;recognized and drained&quot; from the silent drops counted by droppedUnknownCount().</td></tr>
 <tr><td><code>droppedUnknownCount(): int</code></td><td>Count of sequences consumed with no event since the last reset(): complete-but-unrecognized frames (unknown CSI finals, malformed runs, unknown Kitty key codes), recognized-but-filtered frames, and an incomplete escape fragment stranded by the resynchronization a paste-start marker forces. reset() clears it along with the state.</td></tr>
 <tr><td><code>discardedPasteBytes(): int</code></td><td>Bytes of paste body dropped past the 1 MiB cap: the clip applied to a truncated PasteEvent announce (which fires once, at the cap or at the terminator, whichever the paste closes on first) plus every byte swallowed while the open episode waits for its real 201~ terminator. Both legs follow one law, so the total is independent of where the read boundaries fell. A forged paste that never sends the terminator keeps discarding — this counter grows monotonically and is the visible proof the tail became nothing rather than keys. reset() clears it along with the state.</td></tr>
-<tr><td><code>flushDeferredEscape(): array</code></td><td>Resolve a lone trailing ESC deferred by the <code>deferTrailingEscape</code> option into the Escape key it (probably) was. Call from an application timer once no more input arrives within the escape-timeout window; if the buffered tail is exactly one ESC byte, clear it and return that KeyEvent. A held lone <code>ESC P</code> (no reply lead followed) resolves the same way, to Alt+P.</td></tr>
+<tr><td><code>flushDeferredEscape(): array</code></td><td>Resolve a lone trailing ESC deferred by the <code>deferTrailingEscape</code> option into the Escape key it (probably) was. Call from an application timer once no more input arrives within the escape-timeout window; if the buffered tail is exactly one ESC byte, clear it and return that KeyEvent. A held lone <code>ESC P</code> — one that was never followed by a reply lead (<code>&gt;</code> or a digit) — resolves to Alt+P instead.</td></tr>
 <tr><td><code>reset(): void</code></td><td>Clear the partial-sequence buffer, paste/string state, overflow-discard states, and reply counters. This is the host&#039;s recovery lever for a forged paste whose 201~ terminator never arrives (the decoder otherwise keeps discarding, by design, so no attacker byte can become a key).</td></tr>
 </tbody>
 </table>
@@ -53,12 +53,12 @@
 <tr><td><code>static ctrlShift(): self</code></td><td>Ctrl+Shift modifiers.</td></tr>
 <tr><td><code>static altCtrl(): self</code></td><td>Alt+Ctrl modifiers.</td></tr>
 <tr><td><code>static shiftAltCtrl(): self</code></td><td>Shift+Alt+Ctrl — the bits the legacy CSI wire forms can express.</td></tr>
-<tr><td><code>static fromMask(int $mask): self</code></td><td>Rebuild an instance from a stored mask value (the IPC/bridge seam for hosts that persisted <code>value()</code>). Refuses anything outside the defined bit union — a phantom bit fails fast at the boundary instead of travelling silently through the event stream.</td></tr>
+<tr><td><code>static fromMask(int $mask): self</code></td><td>Rebuild an instance from a stored mask value (the IPC/bridge seam for hosts that persisted <code>value()</code>). Refuses anything outside the defined bit union — a phantom bit fails fast at the boundary instead of traveling silently through the event stream.</td></tr>
 <tr><td><code>static fromKittyInt(int $raw): self</code></td><td>Build a modifier mask from a raw Kitty modifier bitmask (bits already de-based by the caller: the wire field is 1 + mask). Bit layout per the Kitty keyboard protocol: bit 0=Shift, bit 1=Alt, bit 2=Control, bit 3=Super, bit 4=Hyper, bit 5=Meta, bit 6=CapsLock, bit 7=NumLock.</td></tr>
 <tr><td><code>static fromSgrMouse(int $raw): self</code></td><td>Build a modifier mask from an SGR mouse modifier field. SGR uses: bit 0=Shift, bit 1=Alt, bit 2=Ctrl.</td></tr>
 <tr><td><code>static fromXtermParam(int $xtermParam): self</code></td><td>Build a modifier mask from an xterm modified-key parameter.</td></tr>
-<tr><td><code>includes(int $flag): bool</code></td><td>Check if a specific modifier flag is set.</td></tr>
-<tr><td><code>value(): int</code></td><td>Get the raw bitmask value.</td></tr>
+<tr><td><code>includes(int $flag): bool</code></td><td>Check whether a specific modifier flag is set.</td></tr>
+<tr><td><code>value(): int</code></td><td>The raw bitmask value.</td></tr>
 <tr><td><code>equals(self $other): bool</code></td><td></td></tr>
 </tbody>
 </table>
@@ -87,7 +87,7 @@
 <tbody>
 <tr><td><code>__construct(?SignalResizeOptions $options = null)</code></td><td></td></tr>
 <tr><td><code>arm(): bool</code></td><td>Opt in to the driver&#039;s process-global side effects.</td></tr>
-<tr><td><code>disarm(): bool</code></td><td>Undo arm() for this instance (m3: arming used to be a one-way door).</td></tr>
+<tr><td><code>disarm(): bool</code></td><td>Undo arm() for this instance (arming used to be a one-way door).</td></tr>
 <tr><td><code>read(): Event|null</code></td><td>Read the next resize event, or null if no resize has been detected.</td></tr>
 </tbody>
 </table>
@@ -120,7 +120,7 @@
 <thead><tr><th>Method</th><th>Summary</th></tr></thead>
 <tbody>
 <tr><td><code>__construct(public string $key, public KeyModifier $modifiers, public string $raw, public bool $isRepeat = false)</code></td><td></td></tr>
-<tr><td><code>isRelease(): bool</code></td><td>True when this is a key RELEASE event: the name is the &quot;Release&quot; prefix followed by the press name with its first letter capitalised (&quot;ReleaseA&quot;, &quot;ReleaseArrowUp&quot;). Only the Kitty protocol can report releases, so this is false for every other source.</td></tr>
+<tr><td><code>isRelease(): bool</code></td><td>True when this is a key RELEASE event: the name is the &quot;Release&quot; prefix followed by the press name with its first letter capitalized (&quot;ReleaseA&quot;, &quot;ReleaseArrowUp&quot;). Only the Kitty protocol can report releases, so this is false for every other source.</td></tr>
 <tr><td><code>static plain(string $char, ?KeyModifier $modifiers = null): self</code></td><td>A bare printable key: the character IS the event, so $raw defaults to $char and a null $modifiers means &quot;no modifiers held&quot; (KeyModifier::none() — PHP cannot default a parameter to a method call, hence the nullable).</td></tr>
 <tr><td><code>static named(string $key, ?KeyModifier $modifiers = null, string $raw = &#039;&#039;): self</code></td><td>A named key (ArrowUp, Enter, F5, ...). Null $modifiers means none held; $raw defaults to &#039;&#039; — the factory fabricates no wire bytes, so callers holding the real escape sequence should pass it.</td></tr>
 <tr><td><code>static esc(string $key, ?KeyModifier $modifiers = null, string $raw = &#039;&#039;): self</code></td><td></td></tr>
@@ -146,7 +146,7 @@
 <thead><tr><th>Method</th><th>Summary</th></tr></thead>
 <tbody>
 <tr><td><code>__construct(string $content, bool $truncated = false)</code></td><td></td></tr>
-<tr><td><code>static truncate(string $content): self</code></td><td>Clip a paste to MAX_SIZE. Since the cap binds in the constructor this is a plain construction; the factory is kept for its name at call sites.</td></tr>
+<tr><td><code>static truncate(string $content): self</code></td><td>Clip a paste to MAX_SIZE. The cap already binds in the constructor, so truncate() is just a construction; the factory exists so call sites keep their name.</td></tr>
 <tr><td><code>truncationNotice(): ?string</code></td><td>Translated notice describing the cap, or null when the paste is intact.</td></tr>
 </tbody>
 </table>

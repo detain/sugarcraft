@@ -118,7 +118,7 @@ final class EscapeDecoder
         'm' => 'KPSubtract',
         'j' => 'KPMultiply',
         'k' => 'KPAdd',
-        // On is the VT comma/period key (labelled "COMMA on keypad" on the
+        // On is the VT comma/period key (labeled "COMMA on keypad" on the
         // VT100), distinct from Ol: xterm folds Ol onto kp_decimal and never
         // emits On for it, and the house vocabulary already carries the
         // separator name (Kitty 57416, X keysym 0xFFAC). sugar-core's legacy
@@ -240,7 +240,7 @@ final class EscapeDecoder
      * drain cap plus a one-shot counted abandon. Drivers are still the
      * recommended ceiling — they read ≤ 8192 bytes at a time — but a
      * caller feeding a giant blob pays proportional, not quadratic,
-     * cost (SI-10).
+     * cost.
      *
      * @param string $bytes Raw bytes from the terminal
      * @return list<Event>
@@ -295,7 +295,7 @@ final class EscapeDecoder
                     $events = array_merge($events, $this->decodeClean($prefix));
                 }
 
-                // A paste-start marker is an external resynchronisation
+                // A paste-start marker is an external resynchronization
                 // boundary: decodeClean($prefix) may have re-buffered an
                 // incomplete escape fragment (e.g. a stale "ESC [" from before
                 // the paste) into $this->remainder, and that fragment must
@@ -352,14 +352,14 @@ final class EscapeDecoder
             // Escape character — hand a **grammar-bounded view** of the tail to the
             // (unchanged) string-based escape handlers, so one decode() call
             // costs O(bytes the sequence actually spans) — never O(the whole
-            // in-hand chunk) per escape (SI-10: a 500 KB escape-dense chunk
+            // in-hand chunk) per escape (a 500 KB escape-dense chunk
             // used to reslice the whole remaining tail at every ESC). The view
             // ends at the first plausible sequence final, one lookahead byte
             // past an embedded ESC (the handlers' own ambiguity arms), or a
             // hard string-introducer budget; an incomplete sequence runs the
             // view to the stream end, where the view **is** the tail and the old
             // stream-context rules (deferTrailingEscape, capped buffer) apply
-            // unchanged. The advance is suffix-normalised: handleEscape's
+            // unchanged. The advance is suffix-normalized: handleEscape's
             // `remaining` is always a suffix of the string it was handed, so
             // strlen(view) - strlen(remaining) is the exact consumed count for
             // either argument shape.
@@ -494,7 +494,7 @@ final class EscapeDecoder
      * lead byte; returns 0 for anything that cannot start a well-formed
      * codepoint. The refused families: 0x80-0xBF lone continuations,
      * 0xC0-0xC1/0xF5-0xFF overlong or out-of-range leads, and the
-     * second-byte audits — ED A0-BF (surrogate halves, m12), E0 80-9F and
+     * second-byte audits — ED A0-BF (surrogate halves), E0 80-9F and
      * F0 80-8F (overlong re-spellings of shorter codepoints), F4 90-BF
      * (past U+10FFFF). Well-formed UTF-8 cannot carry any of them
      * (mbstring/json/MySQL all reject them). A stream carrying one must
@@ -541,7 +541,7 @@ final class EscapeDecoder
     /**
      * Bound how far an escape at $i may reach into $stream, so the handler is
      * handed a view whose length is O(the sequence it actually contains) —
-     * never the whole remaining chunk (SI-10: the per-escape full-tail slice
+     * never the whole remaining chunk (the per-escape full-tail slice
      * made one decode() call quadratic in the chunk length).
      *
      * The view is grammar-bounded, deliberately generous, and conservative:
@@ -845,7 +845,7 @@ final class EscapeDecoder
                 if ($modRaw < 1) {
                     // ";0" is not a valid 1 + bitmask field: refused here as a
                     // counted drop rather than floored to none() by the
-                    // factory (S21 law — malformed frames are counted, never
+                    // factory (malformed frames are counted, never
                     // silently normalized; see the modifyOtherKeys guard).
                     $this->droppedUnknownCount++;
                     return ['events' => [], 'remaining' => substr($afterO, $span + 1)];
@@ -1018,7 +1018,7 @@ final class EscapeDecoder
         // A control byte — DEL (0x7F) included, it is a control character,
         // not a printable coordinate — means the report was truncated or
         // forged. A byte >= 0x80 is the UTF-8 mode 1005 coordinate
-        // extension: it is **not** modelled here, and the old permissive
+        // extension: it is **not** modeled here, and the old permissive
         // range let those bytes through to ord-32, surfacing forged
         // high-button clicks (a 0xA0 lead is "button 128"). Refuse every
         // such shape with one counted drop.
@@ -1549,8 +1549,8 @@ final class EscapeDecoder
             $mods = (int) $mk[1];
             if ($mods < 1) {
                 // The modifyOtherKeys modifier field is 1 + bitmask; 0 is
-                // malformed. The factory floors <=0 to none() (S21's
-                // documented leniency), but a malformed frame is refused here
+                // malformed. The factory floors <=0 to none() (documented
+                // leniency), but a malformed frame is refused here
                 // as a counted drop — visible in the drop counter, never
                 // emitted as a keystroke.
                 return $this->dropUnknown($rest);
@@ -1630,7 +1630,7 @@ final class EscapeDecoder
         // the SGR 1006/1016 path solely by the absence of the '<' introducer
         // (handleCSI routes '<'-led reports to handleSgrMouse before ever reaching
         // here), so the two encodings never collide. Like X10 there is no lowercase
-        // 'm': release is signalled by the button code's low bits (== 3).
+        // 'm': release is signaled by the button code's low bits (== 3).
         // @see xterm ctlseqs — mode 1015 ("urxvt"-style extended mouse).
         if ($this->options->enableMouse && $final === 'M') {
             return $this->handleUrxvtMouse($seq, $rest);
@@ -1872,7 +1872,7 @@ final class EscapeDecoder
      * rather than coerced — paramsDropped reports exactly how many runs the
      * wire carried that the event does not hold.
      * Raw keeps its first MAX_RAW_RETENTION bytes with truncated set —
-     * honouring the class promise that no hostile whole-blob reply can key
+     * honoring the class promise that no hostile whole-blob reply can key
      * retained memory off its size.
      *
      * @return array{events: list<Event>, remaining: string}
@@ -1989,7 +1989,7 @@ final class EscapeDecoder
                     // keystrokes forever — abandon and resync. The in-hand body
                     // past the boundary is **refused** as one counted drop rather
                     // than replayed as tens of thousands of printable keys
-                    // (SI-10 / FUZZ-05: the replay made a single hostile read
+                    // (the replay made a single hostile read
                     // cost unbounded events; bytes arriving in later reads are
                     // ordinary post-resync keystrokes).
                     $this->inString = false;
@@ -2039,7 +2039,7 @@ final class EscapeDecoder
                     // A single chunk already blew past the abandon budget — give
                     // up exactly as the incremental path would: the in-hand
                     // excess is refused as one counted drop, never replayed as
-                    // a key flood (SI-10 / FUZZ-05).
+                    // a key flood.
                     $this->inString = false;
                     $this->stringOverflow = false;
                     $this->stringDiscarded = 0;
@@ -2127,7 +2127,7 @@ final class EscapeDecoder
     {
         $ord = ord($byte);
 
-        // M12: Alt-modified presses of the three symbolic control keys carry
+        // Alt-modified presses of the three symbolic control keys carry
         // the **same** names as their unmodified forms (Tab via decodeClean's
         // sibling, Enter via decodeControlChar, Backspace via decodeClean).
         // Without this, ESC+CR surfaced key="\r" while a bare CR surfaced
@@ -2145,12 +2145,12 @@ final class EscapeDecoder
         // bare wire it pairs the letter 'h' with Ctrl; the ESC-prefixed form
         // carries no Ctrl bit, and terminals send ESC+0x08 for Alt+BS — it
         // joins the 0x7f leg's harmonized name so both lineages of one key
-        // family answer with the same roster word (SI-21, m12 law).
+        // family answer with the same roster word.
         if ($ord === 0x08) {
             return 'Backspace';
         }
 
-        // SI-03: the ESC-prefixed leg carries decodeControlChar's ASCII law, so
+        // The ESC-prefixed leg carries decodeControlChar's ASCII law, so
         // one byte answers with one roster name on both wires. 0x01-0x1a pair the
         // lowercase letters (chr(byte + 0x60)) and 0x1C-0x1F (FS/GS/RS/US) pair
         // their punctuation twins from the 0x40 block (chr(byte + 0x40)); NUL has
@@ -2247,8 +2247,8 @@ final class EscapeDecoder
      * tests/KeySpecTableParityTest.
      *
      * History this table cures: the decoder once **invented** arrows at
-     * 57399-57402 (the spec's Kp0..Kp3) and borrowed xterm's *tilde*
-     * numbering (1..6 / 11..34) into CSI-u space, where 11 is literally the
+     * 57399-57402 (the spec's Kp0-Kp3) and borrowed xterm's *tilde*
+     * numbering (1-6 / 11-34) into CSI-u space, where 11 is literally the
      * control-K byte; those forms now count as drops.
      *
      * @see https://sw.kovidgoyal.net/kitty/keyboard-protocol/ — functional key codes.
@@ -2372,7 +2372,7 @@ final class EscapeDecoder
      *
      * Codes below the functional table's 0xE000 start are **text** codepoints:
      * the four shared control codes and space keep their symbolic names, the
-     * rest of 32–0xD7FF arrives as the character itself, and the surrogate
+     * rest of 32-0xD7FF arrives as the character itself, and the surrogate
      * block plus the unnamed controls below 32 are unmapped — the caller
      * counts those drops. Functional keys live exclusively at 0xE000+ per the
      * spec table hoisted above.
@@ -2537,7 +2537,7 @@ final class EscapeDecoder
     }
 
     /**
-     * Get bytes that couldn't be consumed as part of a complete sequence.
+     * The bytes that couldn't be consumed as part of a complete sequence.
      */
     public function remainder(): string
     {
@@ -2588,7 +2588,8 @@ final class EscapeDecoder
      * into the Escape key it (probably) was. Call from an application timer once
      * no more input arrives within the escape-timeout window; if the buffered
      * tail is exactly one ESC byte, clear it and return that KeyEvent. A held
-     * lone `ESC P` (no reply lead followed) resolves the same way, to Alt+P.
+     * lone `ESC P` — one that was never followed by a reply lead (`>` or a
+     * digit) — resolves to Alt+P instead.
      *
      * A bare ESC also sits in the buffer while a bracketed paste is open (it is
      * the held-back prefix of a split end marker) — flushing there would invent
@@ -2603,8 +2604,8 @@ final class EscapeDecoder
             return [];
         }
         if ($this->remainder === "\x1bP") {
-            // A held ESC P that no reply lead (`>` or a digit) followed is the
-            // Alt+P key handleEscape would have emitted for it.
+            // A held ESC P that was not followed by a reply lead (`>` or a
+            // digit) is exactly the Alt+P key that handleEscape() would emit.
             $this->remainder = '';
 
             return [new KeyEvent($this->mapChar('P'), KeyModifier::alt(), "\x1bP")];

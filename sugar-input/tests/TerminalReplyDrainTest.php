@@ -675,12 +675,12 @@ final class TerminalReplyDrainTest extends TestCase
     {
         // The reviewer's unterminated-DCS flood must drain exactly once, fold
         // the in-hand body past the abandon boundary into exactly ONE counted
-        // drop, and leave a live resynchronised stream — no matter how the
+        // drop, and leave a live resynchronized stream — no matter how the
         // bytes are chunked (SI-10: the replay that used to keep the attacker's
         // own noise byte-identical across chunkings became the unbounded-event
         // yield this fold refuses; how many noise bytes were still in-hand at
         // the boundary is deliberately chunk-dependent). The invariants that
-        // must NOT shift with chunk size are the control behaviour: one drain,
+        // must NOT shift with chunk size are the control behavior: one drain,
         // one counted abandon, identical post-resync stream, empty remainder.
         $flood = "\x1bP>" . str_repeat('zx', 40000);
         $oneShot = new EscapeDecoder();

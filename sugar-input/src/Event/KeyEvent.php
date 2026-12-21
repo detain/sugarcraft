@@ -22,7 +22,7 @@ final readonly class KeyEvent implements Event
     /**
      * @param string         $key       Symbolic key name (e.g. "ArrowUp", "Enter", "a", "F1");
      *                                  releases carry the "Release" prefix ("ReleaseA")
-     * @param KeyModifier    $modifiers  The modifier state held at the event (a value object,
+     * @param KeyModifier    $modifiers The modifier state held at the event (a value object,
      *                                  not a raw bitmask — see {@see KeyModifier})
      * @param string         $raw       Raw bytes that produced this event (for debugging / echoing)
      * @param bool           $isRepeat  True when the wire marked the press as an auto-repeat
@@ -38,7 +38,7 @@ final readonly class KeyEvent implements Event
 
     /**
      * True when this is a key RELEASE event: the name is the "Release" prefix
-     * followed by the press name with its first letter capitalised
+     * followed by the press name with its first letter capitalized
      * ("ReleaseA", "ReleaseArrowUp"). Only the Kitty protocol can report
      * releases, so this is false for every other source.
      */
@@ -71,7 +71,7 @@ final readonly class KeyEvent implements Event
      * @deprecated 2026-12-20 (sugar-input-STEP-19, finding -026) — the name
      *             claimed an escape-sequence provenance the factory never
      *             had; use {@see self::named()}. This bridge is a
-     *             same-behaviour passthrough — honest empty-$raw default
+     *             same-behavior passthrough — honest empty-$raw default
      *             included, no bare-ESC fabrication — pinned by
      *             KeyEventTest and removable one release after this lands.
      */
