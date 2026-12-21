@@ -54,6 +54,7 @@
 <tr><td><code>view(?int $width = null, ?bool $showWeekNumbers = null): string</code></td><td>Render the date-picker view as an ANSI string using a Buffer.</td></tr>
 <tr><td><code>withHeaderStyle(string $s): self</code></td><td></td></tr>
 <tr><td><code>withDayNameStyle(string $s): self</code></td><td></td></tr>
+<tr><td><code>withDayStyle(?string $s): self</code></td><td>Style for the plain day cells — the unselected, non-today, non-range bulk of the grid, upstream&#039;s base-cell <code>Text</code> slot. The default null leaves those cells on the terminal&#039;s ambient foreground, so a picker that never calls this setter renders byte-identically; null (or the empty string, as in every other slot) clears a configured style back to ambient.</td></tr>
 <tr><td><code>withTodayStyle(string $s): self</code></td><td></td></tr>
 <tr><td><code>withSelectedStyle(string $s): self</code></td><td></td></tr>
 <tr><td><code>withSelectedTodayStyle(string $s): self</code></td><td></td></tr>

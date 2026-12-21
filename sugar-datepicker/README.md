@@ -33,7 +33,7 @@ sugar-datepicker — an interactive date picker component for terminal UIs, for 
   into an optional `EventStore`
 - **Today highlight** — show the reference "today" distinctly; `withoutToday()`
   hides the marker outright, `withClockToday()` resumes wall-clock following
-- **Selected date and range styling** — eight SGR style setters, validated
+- **Selected date and range styling** — nine SGR style setters, validated
 - **Pure renderer** — outputs ANSI strings, no external TUI framework needed
 
 ## Related widgets
@@ -320,7 +320,7 @@ press-drag-release selection composes it from the public pieces —
 
 ## Styling
 
-Eight style setters accept bare SGR digit strings (e.g. `'7'`, `'1;31'`,
+Nine style setters accept bare SGR digit strings (e.g. `'7'`, `'1;31'`,
 `'4;35'`) up to `SGR_MAX_LEN` (32 characters). The accept set and the decoder
 are one enumerated truth (`SUPPORTED_SGR`): attributes `1`-`7` and `9`,
 foregrounds `30`-`37`/`90`-`97`, backgrounds `40`-`47`/`100`-`107`. Anything
@@ -336,6 +336,7 @@ avoid it:
 $picker = $picker
     ->withHeaderStyle('1;36')
     ->withDayNameStyle('1')
+    ->withDayStyle('37')
     ->withTodayStyle('1;33')
     ->withSelectedStyle('1;32')
     ->withSelectedTodayStyle('1;33;44')
@@ -351,6 +352,7 @@ deliberately overrides them):
 |------------------------|-------------|-----------------|
 | `withHeaderStyle`      | `'1;37'`    | bold white      |
 | `withDayNameStyle`     | `'90'`      | bright black    |
+| `withDayStyle`         | `null`      | ambient foreground |
 | `withTodayStyle`       | `'1;32'`    | bold green      |
 | `withSelectedStyle`    | `'1;36'`    | bold cyan       |
 | `withSelectedTodayStyle` | `'1;33'`  | bold yellow     |
@@ -360,7 +362,12 @@ deliberately overrides them):
 
 There is no dedicated disabled-day style: every out-of-bounds day always
 receives the built-in faint composition, layered onto whichever style the
-chain above chose, and none of the eight setters influence it.
+chain above chose, and none of the nine setters influence it.
+
+The plain-day slot is the one string-or-null setter: its `null` default leaves
+the unselected, non-today, non-range bulk of the grid on the terminal's
+ambient foreground (byte-identical to the pre-slot renderer), and a set value
+clears back to ambient with `withDayStyle(null)` or `withDayStyle('')`.
 
 ## Accessibility and terminal fallbacks
 
@@ -381,15 +388,16 @@ belongs to the host, and the seams are:
   stripped `view()`.
 - **Monochrome at the source.** An empty style string is accepted and clears
   a slot to the terminal's ambient colour — dropping every attribute cue with
-  it — so a colourless build re-points all eight setters at attribute-only
-  codes instead, e.g.
+  it — so a colourless build re-points the eight colour-coded setters at
+  attribute-only codes instead, e.g.
   `->withHeaderStyle('1')->withDayNameStyle('2')->withTodayStyle('1;4')`
   `->withSelectedStyle('3')->withSelectedTodayStyle('1;3')`
   `->withCursorStyle('7')->withRangeStyle('9')->withWeekNumberStyle('2')` —
   bold / faint / italic / underline / reverse / crossed-out stay
-  distinguishable without any colour channel. The week gutter is one of the
-  eight: since `withWeekNumberStyle()` its `90` default is a re-pointable
-  slot, not the hardcoded TrueColor escape it used to be.
+  distinguishable without any colour channel. The plain-day slot needs no
+  re-pointing: its `null` default is already the ambient baseline. The week
+  gutter is one of the nine: since `withWeekNumberStyle()` its `90` default
+  is a re-pointable slot, not the hardcoded TrueColor escape it used to be.
 - **Marginal contrast.** The shipped `90` bright-black `withDayNameStyle` and
   `withWeekNumberStyle` defaults are the lowest-contrast values; `37` or `97`
   are the suggested alternates on dark themes. On a light-background terminal the mirror holds:

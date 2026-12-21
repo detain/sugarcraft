@@ -550,6 +550,87 @@ final class DatePickerStyleTest extends TestCase
             'the faint re-point must land on the gutter');
     }
 
+    public function testWithDayStyleDefaultsToAmbientAndRepointsPlainCells(): void
+    {
+        // sdp-S13 / sugar-datepicker-015: upstream's base-cell `Text` slot.
+        // The default null leaves the plain bulk of the grid on the ambient
+        // foreground (the full golden set pins the byte-identical output);
+        // a configured style reaches the day cells, and the uniform SGR
+        // refusal law guards this slot like every other.
+        $build = new \ReflectionMethod(DatePicker::class, 'buildCells');
+        $build->setAccessible(true);
+
+        $ambient = $this->dp->withToday(new \DateTimeImmutable('2026-12-31'));
+        $cells = $build->invoke($ambient);
+        // May 2026 starts Friday (firstDow 5): day 15 -> grid idx 19,
+        // plain and clear of the cursor (which rests on the anchor day 1).
+        $this->assertNull($cells[19][1], 'the null default must leave plain cells unstyled');
+        $this->assertStringNotContainsString(
+            "\x1b[0;38;2;92;92;255m",
+            $ambient->view(30),
+            'the ambient default must not emit the re-pointed colour',
+        );
+
+        $repointed = $ambient->withDayStyle('94');
+        $this->assertNotSame($ambient, $repointed, 'withDayStyle must be fluent');
+        $cells = $build->invoke($repointed);
+        $this->assertNotNull($cells[19][1], 'the configured style must reach plain day cells');
+        // 94 is bright blue - canonical ANSI16 slot 12 (#5C5CFF), a triple
+        // no shipped default paints: an unambiguous slot fingerprint.
+        $this->assertSame(0x5C5CFF, $cells[19][1]->fg(), 'the plain cell carries the configured colour');
+        $this->assertSame(0, $cells[19][1]->attrs(), 'a bare fg code adds no attributes');
+        $this->assertStringContainsString(
+            "\x1b[0;38;2;92;92;255m",
+            $repointed->view(30),
+            'the configured colour must reach the rendered grid',
+        );
+
+        // Clearing mirrors every other slot: null and '' both return to ambient.
+        $this->assertNull($build->invoke($repointed->withDayStyle(null))[19][1]);
+        $this->assertNull($build->invoke($repointed->withDayStyle(''))[19][1]);
+
+        // Refusal law: the extended-colour introducer is refused here too.
+        $this->expectException(\InvalidArgumentException::class);
+        $ambient->withDayStyle('38;5;226');
+    }
+
+    public function testWithDayStyleLandsOnPlainCellsOnly(): void
+    {
+        // SemanticsPins neighbourhood: the plain-cell style must not bleed
+        // onto state - today, selected and range cells keep their own
+        // slots, and lead-in blanks stay unstyled.
+        $dp = $this->dp
+            ->withToday(new \DateTimeImmutable('2026-05-20'))
+            ->withDayStyle('94')
+            ->moveToDate(new \DateTimeImmutable('2026-05-10'))
+            ->selectDate()
+            ->withRange(new \DateTimeImmutable('2026-05-15'), new \DateTimeImmutable('2026-05-17'))
+            ->moveToDate(new \DateTimeImmutable('2026-05-25'));
+
+        $build = new \ReflectionMethod(DatePicker::class, 'buildCells');
+        $build->setAccessible(true);
+        /** @var list<array{0: string, 1: Style|null}> $cells */
+        $cells = $build->invoke($dp);
+
+        // day N -> grid idx N+4: selected 10 -> 14, range mid 16 -> 20,
+        // today 20 -> 24, plain 22 -> 26, cursor 25 -> 29.
+        $this->assertNull($cells[2][1], 'lead-in blanks are not day cells and stay unstyled');
+        $this->assertNotNull($cells[26][1]);
+        $this->assertSame(0x5C5CFF, $cells[26][1]->fg(), 'a plain day carries the day style');
+        $this->assertSame(0, $cells[26][1]->attrs(), 'the day style is exactly the configured code');
+        $this->assertNotNull($cells[14][1]);
+        $this->assertSame(0x00CDCD, $cells[14][1]->fg(), 'the selected day keeps the selected slot');
+        $this->assertNotNull($cells[24][1]);
+        $this->assertSame(0x00CD00, $cells[24][1]->fg(), 'the today day keeps the today slot');
+        $this->assertNotNull($cells[20][1]);
+        $this->assertSame(0xCD00CD, $cells[20][1]->fg(), 'the range fill keeps the range slot');
+        // The cursor composes over the new slot like it does over the rest:
+        // day-style colour plus the reverse attribute.
+        $this->assertNotNull($cells[29][1]);
+        $this->assertSame(0x5C5CFF, $cells[29][1]->fg(), 'the cursor keeps the plain-cell colour under its override');
+        $this->assertNotSame(0, $cells[29][1]->attrs() & Style::ATTR_REVERSE, 'the cursor reverse still lands');
+    }
+
     public function testCursorCaretIsVisibleOnEmptyLeadCell(): void
     {
         // D3: a cursor resting on an empty lead-in cell must still emit a

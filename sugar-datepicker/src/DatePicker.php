@@ -166,6 +166,7 @@ final class DatePicker
     /** Styling (SGR ANSI codes). */
     private string $headerStyle        = '1;37';  // bold white
     private string $dayNameStyle       = '90';    // bright black
+    private ?string $dayStyle          = null;    // plain day cells: ambient foreground
     private string $todayStyle         = '1;32';  // bold green
     private string $selectedStyle      = '1;36';  // bold cyan
     private string $selectedTodayStyle = '1;33';  // bold yellow
@@ -1274,6 +1275,25 @@ final class DatePicker
         return $clone;
     }
 
+    /**
+     * Style for the plain day cells — the unselected, non-today, non-range
+     * bulk of the grid, upstream's base-cell `Text` slot. The default null
+     * leaves those cells on the terminal's ambient foreground, so a picker
+     * that never calls this setter renders byte-identically; null (or the
+     * empty string, as in every other slot) clears a configured style back
+     * to ambient.
+     */
+    public function withDayStyle(?string $s): self
+    {
+        if ($s !== null) {
+            self::assertSgr($s);
+        }
+        $clone = clone $this;
+        $clone->dayStyle = $s;
+
+        return $clone;
+    }
+
     public function withTodayStyle(string $s): self
     {
         self::assertSgr($s);
@@ -1615,7 +1635,11 @@ final class DatePicker
             } elseif ($isToday) {
                 $style = $this->sgrToBufferStyle($this->todayStyle);
             } else {
-                $style = null;
+                // Plain day cell: the withDayStyle() slot; null keeps the
+                // ambient foreground (the pre-slot byte-identical default).
+                $style = $this->dayStyle === null
+                    ? null
+                    : $this->sgrToBufferStyle($this->dayStyle);
             }
 
             // Range endpoints keep a textual/underline cue distinct from the
