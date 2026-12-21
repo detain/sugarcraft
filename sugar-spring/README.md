@@ -21,6 +21,12 @@ curves for animation in PHP 8.3+. Pure math; no terminal dependency.
 composer require sugarcraft/sugar-spring
 ```
 
+Requires PHP 8.3 or newer. The package depends on `sugarcraft/sugar-core`
+and `sugarcraft/sugar-colorprofile`, and both track `dev-master`, so the plain
+command resolves only when dev stability is allowed — pin the package with
+`composer require sugarcraft/sugar-spring:@dev`, or set `minimum-stability`
+to `dev` with `prefer-stable` set to `true` in the consuming manifest.
+
 **I want to…**
 
 | Goal | Reach for |
@@ -246,7 +252,8 @@ loop, so the constructor throws instead of hanging it.
 
 Spring-driven animation honours a reduced-motion request automatically:
 `Spring::update()` — and everything built from springs, `SpringChain` and
-`SpringCollection` — snaps to `$target` (returning `[<target>, 0.0]`) when the
+`SpringCollection` — snaps to `$target` (position = `$target`, velocity = `0`;
+the full state-pair shape is in the Public API below) when the
 signal is on. The signal is **environment-only**: `REDUCE_MOTION` or
 `PREFERS_REDUCED_MOTION`, looked up through
 `SugarCraft\ColorProfile\Probe::reducedMotion()`. The lookup treats `0`,
@@ -408,6 +415,13 @@ not on frame counts; the `$frame < 600` guards shown are escape hatches for
 paths you can't otherwise bound, and presets are documented so you can size
 them (Molasses alone needs 439).
 
+**Presets vs thresholds:** a preset tunes the motion; a threshold decides when
+you stop looking — two different doors. `Spring::SETTLING_THRESHOLD` (`1e-4`)
+is the lone spring's default, and `SpringChain::SETTLING_THRESHOLD` (`0.0005`)
+is deliberately looser so staggered stages hand off without a perceptible
+pause. Reference the constant that belongs to your door; don't copy the other
+one's number as folklore.
+
 For terminal grids the default `1e-4` threshold is finer than one cell:
 a spring has usually stopped *changing the frame* long before it has stopped
 *settling*. Pass a cell-sized threshold (`0.5`) to `settled()` when the
@@ -458,9 +472,10 @@ out-of-range active index at the boundary.
 ## SpringCollection
 
 Keep many named springs animating at once. Like every other type here,
-the collection is immutable: `withSpring()`, `without()`, `withTarget()`
-and `tick()` each return a **new** collection, so the carry-the-result
-assignment is mandatory:
+the collection is immutable: `withSpring()`, `without()` and `withTarget()`
+each return a **new** collection, and `tick()` returns a new one whenever any
+member moved — the same already-settled instance when nothing could move —
+so the carry-the-result assignment is mandatory either way:
 
 ```php
 use SugarCraft\Spring\Spring;
@@ -525,16 +540,24 @@ every `Elastic*` and `Back*` case — clamp upstream. The solver-backed
 
 Both easing kinds — the analytic `Easing` enum (16 cases) and the solver-backed
 `CubicBezier` curves (26 named presets plus any custom `cubic-bezier()` tuple) —
-implement `SugarCraft\Spring\Easing\EasingFunction`, the extension seam: write
-your own `ease()` and pass it anywhere an easing function is consumed (the same
-name does not make same-named enum cases and presets value-twins: `CubicIn` is
-literally `t³`, its Bezier fit is not). Two kinds is ONE palette, not a palette
-plus a fallback: reaching for the enum's simplicity caps nothing about where the
-value can be consumed, and it never pushes you across to the solver to get a
-legitimately-missing curve — the enum carries the analytic family, CubicBezier
-carries the easings.net table fits, and a curve absent from the 16 (Sine, Quart,
-Quint, Expo, Circ — by name) ships today as CubicBezier presets while expanding
-the analytic enum stays a gated ruling, not an oversight.
+implement `SugarCraft\Spring\Easing\EasingFunction`, the extension seam: the
+interface is what NEW consuming code should type against, so a hand-written
+`ease()` flows through any door written that way (the same name does not make
+same-named enum cases and presets value-twins: `CubicIn` is literally `t³`, its
+Bezier fit is not). Two kinds is ONE palette, not a palette plus a fallback:
+choosing the enum's simplicity costs you no curve — it never pushes you across
+to the solver to get a legitimately-missing one — the enum carries the analytic
+family, CubicBezier carries the easings.net table fits, and a curve absent from
+the 16 (Sine, Quart, Quint, Expo, Circ — by name) ships today as CubicBezier
+presets while expanding the analytic enum stays a gated ruling, not an
+oversight. Stepped easing — the discrete-jump `steps()` family the research
+matrix lists as `Step` — is out of scope for a continuous-motion math library
+(ruled 2026-12-21): quantize `t` yourself before easing if you need jumps.
+Where a curve is *consumed* today is the honest caveat: the fleet's
+named consumers — sugar-overlay's `Fade`/`Slide`/`Scale` — type the concrete
+`CubicBezier` parameter (dated 2026-12-21), so neither an `Easing` case nor a
+custom `EasingFunction` implementation passes through those doors yet;
+re-typing them to the interface is routed to the sugar-overlay plan.
 
 ### CubicBezier
 
@@ -769,7 +792,8 @@ pins this table against the code.
 - **sugar-widgets** — `AnimatedProgress` caches one `Spring` across the
   widget's lifetime and drives it per tick.
 - **sugar-overlay** — the `Animation` layer types (Fade / Slide / Scale)
-  consume the easing seam, `CubicBezier` presets included.
+  consume easing through a concrete `CubicBezier` parameter — the seam-typed
+  door is a 2026-12-21 follow-on (see Easing above).
 - **candy-flappy** — `Bird.php` integrates `Projectile` (gravity, terminal
   velocity) for its flap-and-fall arc.
 
