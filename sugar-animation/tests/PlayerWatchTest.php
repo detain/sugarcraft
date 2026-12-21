@@ -64,14 +64,121 @@ final class PlayerWatchTest extends TestCase
 
         [$next, $cmd] = $player->update(new WatchMsg());
 
-        self::assertSame($player, $next, 'a throwing poll must not rebind anything');
+        self::assertSame($player->frames, $next->frames, 'a throwing poll must not rebind anything');
         self::assertNotNull($cmd, 'the chain must re-arm despite the throw');
         self::assertSame(1, $calls->n);
+        // sugar-animation-026: the throw arm now carries a climbing failure
+        // counter, so the instance is a copy — the pin is that NOTHING ELSE
+        // rebounded.
+        self::assertSame(1, $next->watchFailures, 'the first throw is counted');
 
         // The pump survives to poll again.
         [$next2, ] = $next->update(new WatchMsg());
         self::assertSame(2, $calls->n, 'the watch chain continued past the throw');
-        self::assertSame($next, $next2);
+        self::assertSame($next->frames, $next2->frames, 'still no rebind — the chain is pure re-arming');
+        self::assertSame(2, $next2->watchFailures, 'the consecutive count climbs toward the budget');
+    }
+
+    /**
+     * sugar-animation-026: a permanently failing probe cannot poll forever
+     * silently — the throw that carries the consecutive count past
+     * WATCH_FAILURE_BUDGET parks the watchdog: probe dropped, chain not
+     * re-armed, and the count surfaced for the host to read.
+     */
+    public function testPermanentlyFailingProbeParksAndSurfaces(): void
+    {
+        $calls = (object) ['n' => 0];
+        $probe = static function () use ($calls): ?array {
+            $calls->n++;
+            throw new \RuntimeException('probe exploded');
+        };
+        $player = Player::restoreForScheduleMemo(Player::new($this->frames(10, 3)), now: fn (): float => $this->fakeNow, watch: $probe);
+
+        // The budget's worth of throws keeps the re-arm default.
+        for ($i = 1; $i <= Player::WATCH_FAILURE_BUDGET; $i++) {
+            [$player, $cmd] = $player->update(new WatchMsg());
+            self::assertNotNull($cmd, "throw {$i} of the budget must still re-arm");
+            self::assertSame($i, $player->watchFailures);
+            self::assertFalse($player->watchParked());
+            self::assertCount(3, $player->frames, 'the display is untouched by the throws');
+        }
+
+        // The budget+1'th throw parks: no re-arm, probe dropped, count
+        // readable.
+        [$parked, $cmd] = $player->update(new WatchMsg());
+        self::assertNull($cmd, 'the parked watch must not re-arm');
+        self::assertTrue($parked->watchParked());
+        self::assertSame(Player::WATCH_FAILURE_BUDGET + 1, $parked->watchFailures);
+        self::assertSame(Player::WATCH_FAILURE_BUDGET + 1, $calls->n);
+
+        // A parked Player is inert under manual WatchMsgs — the dead
+        // watchdog polls zero further times.
+        [$held, $cmd2] = $parked->update(new WatchMsg());
+        self::assertSame($parked, $held);
+        self::assertNull($cmd2);
+        self::assertSame(Player::WATCH_FAILURE_BUDGET + 1, $calls->n);
+
+        // Playback survives the park: the last good stream keeps running,
+        // only the watcher died.
+        $this->fakeNow += 0.1;
+        [, $tick] = $parked->update(new TickMsg());
+        self::assertNotNull($tick, 'the frame schedule is untouched by the parked watch');
+
+        // init() of a parked Player arms the schedule alone — no resurrected
+        // poll chain.
+        $armed = $parked->init();
+        self::assertNotNull($armed);
+        self::assertNotInstanceOf(BatchMsg::class, $armed(), 'a parked watch does not re-arm through init');
+    }
+
+    /**
+     * sugar-animation-026: the budget counts CONSECUTIVE throws — an
+     * answering poll (even a null "nothing changed") heals the counter, so
+     * transient failures keep the re-arm default and a later unbroken run
+     * needs a fresh full budget before parking.
+     */
+    public function testTransientThrowsHealTheFailureCounter(): void
+    {
+        $state = (object) ['fail' => true, 'n' => 0, 'answer' => null];
+        $probe = static function () use ($state): ?array {
+            $state->n++;
+            if ($state->fail) {
+                throw new \RuntimeException('transient');
+            }
+
+            return $state->answer;
+        };
+        $player = Player::restoreForScheduleMemo(Player::new($this->frames(10, 3)), now: fn (): float => $this->fakeNow, watch: $probe);
+
+        [$player, $cmd] = $player->update(new WatchMsg());
+        self::assertNotNull($cmd);
+        self::assertSame(1, $player->watchFailures);
+
+        // The heal rides EVERY answering arm — including a reload onto a
+        // fresh stream, which must not inherit the old strikes.
+        $state->fail = false;
+        $state->answer = ['frames' => $this->frames(20, 4), 'loops' => null];
+        [$healed, $cmd] = $player->update(new WatchMsg());
+        self::assertSame(0, $healed->watchFailures, 'an answering probe resets the consecutive count');
+        self::assertFalse($healed->watchParked());
+        self::assertNotNull($cmd, 'the chain keeps polling after the heal');
+        self::assertCount(4, $healed->frames, 'the reload landed and carried the healed counter');
+        $state->answer = null;
+
+        // A fresh full budget of throws is needed before the park: the
+        // healed run did not inherit the old strike.
+        $state->fail = true;
+        for ($i = 1; $i <= Player::WATCH_FAILURE_BUDGET; $i++) {
+            [$healed, $cmd] = $healed->update(new WatchMsg());
+            self::assertNotNull($cmd, "a healed run re-arms through a fresh budget (strike {$i})");
+        }
+        [, $cmd] = $healed->update(new WatchMsg());
+        self::assertNull($cmd, 'and parks at the same budget as a cold run');
+
+        // Re-attaching through withWatch() clears the parked state.
+        $revived = $healed->withWatch($probe);
+        self::assertSame(0, $revived->watchFailures, 'attaching a probe starts the budget clean');
+        self::assertFalse($revived->watchParked());
     }
 
     /**

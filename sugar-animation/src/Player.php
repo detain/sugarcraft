@@ -61,7 +61,9 @@ use SugarCraft\Core\Util\Width;
  * {@see withFrames()}: index, lap counter and epoch reset with the file,
  * playback policy (preset, cadence, bounds, loops) survives — the
  * destroy-and-recreate parity chicle reaches by literally destroying the
- * media loader between files.
+ * media loader between files. An unbroken run of probe throws longer than
+ * {@see WATCH_FAILURE_BUDGET} parks the watchdog instead of letting a
+ * permanently failing probe poll forever silently (sugar-animation-026).
  *
  * Keys: space — pause/resume.  ←/→ — manual step.  d — toggle preset.
  * q / Esc / Ctrl+C — quit (SA-P1, audit 047: the full bound set, mirroring
@@ -115,6 +117,20 @@ final class Player implements Model
     public const WATCH_POLL_SECONDS = 0.01;
 
     /**
+     * sugar-animation-026: how many CONSECUTIVE probe throws a watching
+     * Player tolerates before it parks the watchdog. The throw that
+     * carries the count past this budget drops the probe, stops re-arming
+     * the poll chain, and leaves the count on the instance for the host to
+     * read ({@see self::watchParked()}) — a permanently failing probe
+     * (missing file, bad closure contract, persistent DB error) is
+     * otherwise indistinguishable from a quiet file and would poll at the
+     * full cadence for the program's life with zero surfacing. The budget
+     * counts CONSECUTIVE throws only: one answering poll heals the counter,
+     * so the re-arm default for transient corruption stands untouched.
+     */
+    public const WATCH_FAILURE_BUDGET = 5;
+
+    /**
      * SA-P1 (audit 013): the separator between the status core and the
      * key-hint tail. Three cells — a real gap, not a word boundary, so the
      * tail can be dropped without the core reading cramped.
@@ -143,7 +159,10 @@ final class Player implements Model
      * establishment position) and reach an instance only through
      * {@see self::restoreForScheduleMemo()} or the fluent setters, which
      * thread them via mutate(). Hosts build Players via {@see self::new()}
-     * and the fluent setters.
+     * and the fluent setters. The watch-failure counter (`watchFailures`,
+     * sugar-animation-026) is derived state in the same spirit: it rides
+     * the `watch` seam through mutate() and starts clean at every door
+     * that attaches a probe.
      *
      * @param list<Frame> $frames
      * @param Preset|string $preset sugar-animation-001: the paint preset,
@@ -247,6 +266,10 @@ final class Player implements Model
             watch: $watch,
             elapsedCarried: $elapsedCarried,
             epochBasePos: $epochBasePos,
+            // sugar-animation-026: the watch seam is fully specified by
+            // the `watch` argument, and its failure history with it — a
+            // restored probe starts on a fresh budget.
+            watchFailures: 0,
         );
     }
 
@@ -269,7 +292,7 @@ final class Player implements Model
         // rejected request whenever the last withFixedFps() call was clamped
         // to MAX_FPS, null when the current cadence is the caller own number.
         public readonly ?float $fixedFpsClampedFrom = null,
-        // The six derived seams below: internal wiring, reachable only via
+        // The derived seams below: internal wiring, reachable only via
         // restoreForScheduleMemo()/mutate() — see the new() docblock.
         private readonly ?\Closure $now = null,
         private readonly ?float $anchor = null,
@@ -277,6 +300,11 @@ final class Player implements Model
         private readonly ?\Closure $watch = null,
         private readonly float $elapsedCarried = 0.0,
         private readonly ?float $epochBasePos = null,
+        // sugar-animation-026: consecutive probe throws at the last poll.
+        // Public because a parked watchdog is worth nothing to a host that
+        // cannot see WHY the polling stopped; the probe itself stays the
+        // private seam state above.
+        public readonly int $watchFailures = 0,
     ) {
         // sugar-animation-001: the preset door. A Player that cannot name
         // its paint preset is a wiring bug at construction time — refuse
@@ -596,6 +624,11 @@ final class Player implements Model
      *        between polls, a \Closure(): float consulted (and its result
      *        validated AT ARM) at every re-arm, or null for
      *        {@see WATCH_POLL_SECONDS}
+     *
+     * Attaching a probe (re)starts the failure budget clean:
+     * {@see self::WATCH_FAILURE_BUDGET} consecutive throws park the
+     * watchdog — the chain stops and {@see self::watchParked()} tells the
+     * host (sugar-animation-026).
      */
     public function withWatch(\Closure $probe, float|\Closure|null $pollSeconds = null): self
     {
@@ -603,7 +636,19 @@ final class Player implements Model
             throw new \InvalidArgumentException("sugar-animation: Player::withWatch() requires a positive finite poll interval (seconds) or null, got {$pollSeconds}.");
         }
 
-        return $this->mutate(['watch' => $probe, 'watchInterval' => $pollSeconds]);
+        return $this->mutate(['watch' => $probe, 'watchInterval' => $pollSeconds, 'watchFailures' => 0]);
+    }
+
+    /**
+     * sugar-animation-026: whether the watch parked — the probe threw
+     * {@see self::WATCH_FAILURE_BUDGET} consecutive times and the poll
+     * chain stopped without one final re-arm. The counter that surfaced it
+     * rides {@see self::$watchFailures}; a new probe through
+     * {@see self::withWatch()} clears both and restarts polling.
+     */
+    public function watchParked(): bool
+    {
+        return $this->watch === null && $this->watchFailures > self::WATCH_FAILURE_BUDGET;
     }
 
     /**
@@ -885,6 +930,10 @@ final class Player implements Model
      * keeps playing the last good stream rather than flashing "no frames");
      * the chain re-arms in every outcome except an un-armed Player, so the
      * watch outlives transient corruption exactly as the CLI loop did.
+     * sugar-animation-026 bounds that leniency: an unbroken run of throws
+     * past {@see self::WATCH_FAILURE_BUDGET} parks the watchdog — probe
+     * dropped, chain stopped, count surfaced via {@see self::watchParked()}
+     * — instead of polling forever silently.
      *
      * @return array{Player, ?\Closure}
      */
@@ -897,13 +946,26 @@ final class Player implements Model
         // SA-P4 (audit 011): a throwing probe must not brick the pump — the
         // display stays, the chain re-arms, and the next poll gets its
         // chance (the same shape as the null "nothing changed" answer).
+        // sugar-animation-026: the leniency is BOUNDED — the throw that
+        // carries the consecutive count past the budget parks the watch
+        // (probe dropped, no re-arm, count surfaced) rather than letting a
+        // permanently failing probe poll silently for the program's life.
         try {
             $reload = $probe();
         } catch (\Throwable) {
-            return [$this, $this->armWatch()];
+            $fails = $this->watchFailures + 1;
+            if ($fails > self::WATCH_FAILURE_BUDGET) {
+                return [$this->mutate(['watch' => null, 'watchFailures' => $fails]), null];
+            }
+
+            return [$this->mutate(['watchFailures' => $fails]), $this->armWatch()];
         }
+        // sugar-animation-026: a probe that answered — even "nothing
+        // changed" — heals the consecutive counter; only an unbroken run
+        // of throws counts toward the budget.
+        $healed = $this->watchFailures === 0 ? $this : $this->mutate(['watchFailures' => 0]);
         if ($reload === null || $reload['frames'] === []) {
-            return [$this, $this->armWatch()];
+            return [$healed, $this->armWatch()];
         }
         // SA-P4 (audit 011): a non-positive loop count from a host probe is
         // read as forever, not handed raw to the withLoops() door (which
@@ -919,9 +981,9 @@ final class Player implements Model
         // wants the coalescing memoises its probe (the identity test is
         // reference-honest by design, not content-equality churn).
         if ($reload['frames'] === $this->frames && $plays === $this->loops) {
-            return [$this, $this->armWatch()];
+            return [$healed, $this->armWatch()];
         }
-        $next = $this->withFrames($reload['frames'])->withLoops($plays);
+        $next = $healed->withFrames($reload['frames'])->withLoops($plays);
 
         return [$next, $this->armWatch()];
     }
