@@ -10,8 +10,10 @@ use SugarCraft\Core\MouseAction;
 use SugarCraft\Core\MouseButton;
 use SugarCraft\Core\Msg\MouseMsg;
 use SugarCraft\Style\Border;
+use SugarCraft\Overlay\DimMode;
 use SugarCraft\Overlay\Position;
 use SugarCraft\Overlay\Placement;
+use SugarCraft\Overlay\SgrWalker;
 use SugarCraft\Overlay\Animation\AnimationKind;
 use SugarCraft\Overlay\Veil;
 use PHPUnit\Framework\TestCase;
@@ -1867,5 +1869,285 @@ final class VeilTest extends TestCase
 
         $slid = explode("\n", Veil::new()->composite($fg, $bg, Position::CENTER, Position::CENTER, yOffset: -1));
         $this->assertSame(['T21', 'T32'], $slid, 'Explicit negative yOffset still scrolls rows off the top');
+    }
+
+    // ─── DimMode (SO-27: sugar-overlay-021/022/044/052) ───────────────────────
+
+    /**
+     * finding 022's repro, spelled once: a prose row over a truecolor-striped
+     * table row and an xterm-256-striped one.
+     */
+    private const DIM_STRIPED_BG = "plain prose row\n"
+        . "\e[48;2;200;100;50mtable stripe\e[49m padding"
+        . "\n\e[48;5;196mcube stripe\e[49m padding";
+
+    /**
+     * The mode seam must cost the default path NOTHING: Foreground is today's
+     * pen byte for byte, and naming it explicitly is indistinguishable from
+     * never calling withBackdropMode() at all.
+     */
+    public function testBackdropModeForegroundIsTheByteIdenticalDefault(): void
+    {
+        $bg = "underlying text\nmore underlying\ntext underneath";
+        $fg = '[modal]';
+
+        $this->assertSame(DimMode::Foreground, Veil::new()->backdropMode());
+
+        $untouched = Veil::new()->withBackdrop(50)->composite($fg, $bg, Position::CENTER, Position::CENTER);
+        $explicit  = Veil::new()->withBackdrop(50)->withBackdropMode(DimMode::Foreground)
+            ->composite($fg, $bg, Position::CENTER, Position::CENTER);
+
+        $this->assertSame($untouched, $explicit, 'naming the default mode changes no byte');
+        $this->assertStringContainsString("\e[38;2;128;128;128m", $explicit);
+    }
+
+    public function testWithBackdropModeIsImmutableAndSurvivesEveryCloneDoor(): void
+    {
+        $origin = $this->veil->withBackdrop(40);
+        $reversed = $origin->withBackdropMode(DimMode::Reverse);
+
+        $this->assertNotSame($origin, $reversed);
+        $this->assertSame(DimMode::Foreground, $origin->backdropMode(), 'the setter never mutates in place');
+        $this->assertSame(DimMode::Reverse, $reversed->backdropMode());
+
+        // Every other clone door carries it: with*() (mutate) and the session
+        // swap (rebuild) both enumerate fields, and a dropped one would
+        // silently fall back to the default pen mid-animation.
+        $this->assertSame(DimMode::Reverse, $reversed->withZIndex(3)->backdropMode());
+        $this->assertSame(DimMode::Reverse, $reversed->withBackdrop(80)->backdropMode());
+        $this->assertSame(DimMode::Reverse, $reversed->withoutSession()->backdropMode());
+    }
+
+    /**
+     * sugar-overlay-021: a light-paper host needs a scrim that cannot
+     * brighten. Reverse names no channel — it asks the terminal to swap the
+     * pens it already holds — so the same bytes are right on either paper.
+     */
+    public function testBackdropModeReverseSwapsFgAndBgAndNamesNoColor(): void
+    {
+        $bg = "underlying text\nmore underlying";
+        $fg = '[M]';
+
+        $out = Veil::new()->withBackdrop(50)->withBackdropMode(DimMode::Reverse)
+            ->composite($fg, $bg, Position::TOP, Position::LEFT);
+
+        $this->assertStringContainsString("\e[47;7m", $out);
+        $this->assertStringContainsString("\e[27;49m", $out);
+        $this->assertStringNotContainsString('38;2;', $out, 'no computed channel rides in the reverse pen');
+
+        // One fixed strength: with no color to scale, the percentage only
+        // decides whether the scrim is armed at all — pinned, not a bug to
+        // rediscover (the mode's docblock says so).
+        $this->assertSame(
+            Veil::new()->withBackdrop(10)->withBackdropMode(DimMode::Reverse)
+                ->composite($fg, $bg, Position::TOP, Position::LEFT),
+            $out,
+        );
+        $this->assertSame(
+            Veil::new()->withBackdrop(90)->withBackdropMode(DimMode::Reverse)
+                ->composite($fg, $bg, Position::TOP, Position::LEFT),
+            $out,
+        );
+
+        // Disarmed at 0, exactly as the default pen is.
+        $this->assertSame(
+            Veil::new()->composite($fg, $bg, Position::TOP, Position::LEFT),
+            Veil::new()->withBackdrop(0)->withBackdropMode(DimMode::Reverse)
+                ->composite($fg, $bg, Position::TOP, Position::LEFT),
+        );
+
+        // The swap is self-contained at a seam: a covered row whose prefix is
+        // dimmed must not need the compositor's 39/49 isolation neutralizer.
+        $right = Veil::new()->withBackdrop(50)->withBackdropMode(DimMode::Reverse)
+            ->composite($fg, $bg, Position::TOP, Position::RIGHT);
+        $this->assertStringNotContainsString("\e[39m\e[49m", $right, 'the reverse pen closes both pens it opens');
+    }
+
+    /**
+     * sugar-overlay-022: under the default pen an explicit `48;…` keeps full
+     * brightness, so a striped backdrop degrades unevenly. Blend composites it
+     * with the SAME arithmetic the foreground pen uses (×(1 − opacity/100)).
+     */
+    public function testBackdropModeBlendDimsExplicitBackgrounds(): void
+    {
+        $fg = '[M]';
+
+        $foreground = Veil::new()->withBackdrop(50)
+            ->composite($fg, self::DIM_STRIPED_BG, Position::TOP, Position::LEFT);
+        $blend = Veil::new()->withBackdrop(50)->withBackdropMode(DimMode::Blend)
+            ->composite($fg, self::DIM_STRIPED_BG, Position::TOP, Position::LEFT);
+
+        // The finding's uneven degrade, pinned as the Foreground behavior:
+        // the stripe rides through at full brightness.
+        $this->assertStringContainsString("\e[48;2;200;100;50m", $foreground);
+
+        // …and Blend reaches it: 200/100/50 × 0.5 = 100/50/25.
+        $this->assertStringContainsString("\e[48;2;100;50;25m", $blend);
+        $this->assertStringNotContainsString("\e[48;2;200;100;50m", $blend);
+
+        // The foreground pen is untouched between the two modes — Blend adds a
+        // channel, it does not replace the dim.
+        $this->assertStringContainsString("\e[38;2;128;128;128m", $blend);
+
+        // Cell geometry is invariant: the rewrite only replaces zero-width SGR
+        // bytes, so every row still answers the backdrop's own width.
+        $this->assertSame(
+            array_map(static fn (string $l): int => Width::string($l), explode("\n", $foreground)),
+            array_map(static fn (string $l): int => Width::string($l), explode("\n", $blend)),
+        );
+    }
+
+    /**
+     * Blend re-encodes an xterm index as the NEAREST index of the same family
+     * rather than climbing to truecolor: a 256-color host must not be handed a
+     * pen it cannot show (sugar-overlay-052's tier).
+     */
+    public function testBackdropModeBlendKeepsIndexedStripesInTheSameFamily(): void
+    {
+        $out = Veil::new()->withBackdrop(50)->withBackdropMode(DimMode::Blend)
+            ->composite('[M]', "row one\n\e[48;5;196mcube stripe\e[49m padding", Position::TOP, Position::LEFT);
+
+        // 196 is the cube's (255,0,0); half of it is nearest 88 = (135,0,0).
+        $this->assertStringContainsString("\e[48;5;88m", $out);
+        $this->assertStringNotContainsString("\e[48;5;196m", $out);
+        $this->assertStringNotContainsString('48;2;', $out, 'no leg was promoted to truecolor');
+
+        // 250 is the grayscale ramp's 188; half is 94, nearest ramp step 98 = 241.
+        $ramp = Veil::new()->withBackdrop(50)->withBackdropMode(DimMode::Blend)
+            ->composite('[M]', "row one\n\e[48;5;250mgrays\e[49m tail", Position::TOP, Position::LEFT);
+        $this->assertStringContainsString("\e[48;5;241m", $ramp);
+    }
+
+    /**
+     * The base-16 slots are the limit of what Blend can read without guessing
+     * the host's palette, so they ride on — documented, and pinned so the
+     * documentation cannot drift into a claim the code does not keep.
+     */
+    public function testBackdropModeBlendLeavesBase16BackgroundsAlone(): void
+    {
+        $bg = "row one\n\e[48;5;9midx red\e[49m tail\n\e[44mbasic red\e[49m tail";
+        $out = Veil::new()->withBackdrop(50)->withBackdropMode(DimMode::Blend)
+            ->composite('[M]', $bg, Position::TOP, Position::LEFT);
+
+        $this->assertStringContainsString("\e[48;5;9m", $out);
+        $this->assertStringContainsString("\e[44m", $out);
+        $this->assertStringNotContainsString('48;2;', $out);
+    }
+
+    /**
+     * The rewrite walks the lib's ONE row tokenizer, so only a CSI SGR run is
+     * ever touched: an OSC 8 target that happens to spell a color, a private
+     * mode marker and a zone envelope all pass through byte for byte.
+     */
+    public function testBackdropModeBlendNeverRewritesANonSgrPayload(): void
+    {
+        $bg = "row one\n\e]8;;http://example.test/48;2;200;100;50\e\\read me\e]8;;\e\\"
+            . "\n\e[?25lparked\e[?25h tail";
+
+        $out = Veil::new()->withBackdrop(50)->withBackdropMode(DimMode::Blend)
+            ->composite('[M]', $bg, Position::TOP, Position::LEFT);
+
+        $this->assertStringContainsString('http://example.test/48;2;200;100;50', $out, 'the hyperlink target is not a pen');
+        $this->assertStringContainsString("\e[?25l", $out, 'a private marker is not an SGR parameter run');
+    }
+
+    /**
+     * A blended leg must fold to exactly the color the rewrite claims: the
+     * operand arity this walk applies and SgrWalker::fold()'s are the same
+     * rule, and a divergence would move a pen the diff model never applied.
+     */
+    public function testBackdropModeBlendAgreesWithTheSgrPenModel(): void
+    {
+        $bg = "row one\n\e[1;48;2;200;100;50;7mstripe\e[m tail\n\e[48:2::200:100:50mcolon\e[49m tail";
+
+        $out = Veil::new()->withBackdrop(50)->withBackdropMode(DimMode::Blend)
+            ->composite('[M]', $bg, Position::TOP, Position::LEFT);
+
+        // The semicolon run keeps its neighbours: bold before, reverse after.
+        $this->assertStringContainsString("\e[1;48;2;100;50;25;7m", $out);
+        // The colon spelling (and its color-space id) normalizes to one form.
+        $this->assertStringContainsString("\e[48;2;100;50;25m", $out);
+
+        $pen = SgrWalker::fold('1;48;2;100;50;25;7', ['fg' => null, 'bg' => null, 'attrs' => 0]);
+        $this->assertSame(0x643219, $pen['bg'], 'the emitted leg folds to the blended color');
+        $this->assertSame(
+            SgrWalker::xterm256ToHex(88),
+            SgrWalker::fold('48;5;88', ['fg' => null, 'bg' => null, 'attrs' => 0])['bg'],
+            'the cube re-encode round-trips through the decoder it was derived from',
+        );
+    }
+
+    /**
+     * The scrim ramp is the animation path, and Blend must ride it on BOTH
+     * channels — a stripe that only dimmed at the settled frame would flash
+     * bright through the whole transition.
+     */
+    public function testBackdropModeBlendFollowsTheAnimationRamp(): void
+    {
+        $fg = '[M]';
+        $blend = Veil::new()->withBackdrop(50)->withBackdropMode(DimMode::Blend);
+
+        $settled = $blend->composite($fg, self::DIM_STRIPED_BG, Position::TOP, Position::LEFT);
+        $midFade = $blend->withAnimation(AnimationKind::FADE)
+            ->animate($fg, self::DIM_STRIPED_BG, Position::TOP, Position::LEFT, 0.5);
+
+        $this->assertStringContainsString("\e[48;2;100;50;25m", $settled);
+
+        // The mid-fade frame is a delta, so the stripe leg rides inside a
+        // merged pen — read the channel back rather than matching a byte run.
+        $this->assertSame(
+            1,
+            preg_match('/48;2;(\d+);(\d+);(\d+)/', $midFade, $leg),
+            'the mid-fade frame still composites the stripe',
+        );
+        $this->assertNotSame('100', $leg[1], 'the eased opacity reaches the blended background channel too');
+        $this->assertGreaterThan(100, (int) $leg[1], 'the half-eased scrim is lighter than the settled one');
+        $this->assertLessThan(200, (int) $leg[1], '…and darker than the undimmed stripe');
+    }
+
+    /**
+     * DimMode::None is the passthrough a NO_COLOR or pre-dimmed host wants —
+     * and with nothing dimming, the empty-scrim tripwire of sugar-overlay-049
+     * has no shadow state to announce.
+     */
+    public function testBackdropModeNonePassesThroughAndStaysSilent(): void
+    {
+        $bg = "underlying text\nmore underlying";
+        $fg = '[M]';
+
+        $plain = Veil::new()->composite($fg, $bg, Position::TOP, Position::LEFT);
+        $none  = Veil::new()->withBackdrop(80)->withBackdropMode(DimMode::None)
+            ->composite($fg, $bg, Position::TOP, Position::LEFT);
+
+        $this->assertSame($plain, $none);
+        $this->assertStringNotContainsString('38;2;', $none);
+
+        $notices = $this->captureNotices(static function () use ($bg): void {
+            Veil::new()->withBackdrop(80)->withBackdropMode(DimMode::None)
+                ->composite('', $bg, Position::TOP, Position::LEFT);
+        });
+        $this->assertSame([], $notices, 'a scrim that writes nothing ships no full-screen shadow');
+
+        // Same state, a mode that DOES write: the announcement still stands.
+        $announced = $this->captureNotices(static function () use ($bg): void {
+            Veil::new()->withBackdrop(80)->composite('', $bg, Position::TOP, Position::LEFT);
+        });
+        $this->assertCount(1, $announced);
+    }
+
+    /**
+     * sugar-overlay-044: the add-order / no-effective-opacity caveat must live
+     * on the door a host actually calls, not only in the README. Pinned by
+     * grep so the docblock cannot be trimmed away without a red test.
+     */
+    public function testWithBackdropDocblockCarriesTheAddOrderCaveat(): void
+    {
+        $doc = (new \ReflectionMethod(Veil::class, 'withBackdrop'))->getDocComment();
+
+        $this->assertIsString($doc);
+        $this->assertMatchesRegularExpression('/add order/i', $doc);
+        $this->assertStringContainsString('COMPOUND', $doc);
+        $this->assertStringContainsString('VeilStack', $doc);
+        $this->assertStringContainsString('sugar-overlay-044', $doc);
     }
 }

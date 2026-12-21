@@ -10,6 +10,10 @@
 <tr><td><code>static fromArray(array $frame): self</code></td><td>Compatibility adapter for the legacy array shape returned by Animation\Slide::apply() (public since 1.x — the shape stays until the 2.0 flip, this wraps it at the consumer).</td></tr>
 </tbody>
 </table>
+<h4 id="api-sugarcraft-overlay-dimmode"><code>DimMode</code> <small>enum</small></h4>
+<p>How a Veil scrim dims the backdrop it sits on.</p>
+<p>Cases: <code>Foreground</code> · <code>Blend</code> · <code>Reverse</code> · <code>None</code></p>
+<p>PHP also provides <code>cases()</code>.</p>
 <h4 id="api-sugarcraft-overlay-keystep"><code>KeyStep</code> <small>final readonly class</small></h4>
 <p>What one keystroke did to a modal: keep it (replaced by <code>$next</code>) or close it, plus an optional command for the host to run.</p>
 <table class="api-table">
@@ -110,6 +114,8 @@
 <tr><td><code>static new(): self</code></td><td>Create a new Veil instance.</td></tr>
 <tr><td><code>static centered(string $content, string $backdrop, int $dimmingPercent = 50, int $xOffset = 0, int $yOffset = 0): string</code></td><td>The modal preset: dim the backdrop, then centre the content over it.</td></tr>
 <tr><td><code>withBackdrop(int $opacity): self</code></td><td>Set the backdrop opacity for dimming the background.</td></tr>
+<tr><td><code>withBackdropMode(DimMode $mode): self</code></td><td>Choose HOW the armed scrim writes the backdrop (sugar-overlay-021, sugar-overlay-022) — orthogonal to withBackdrop().</td></tr>
+<tr><td><code>backdropMode(): DimMode</code></td><td>The scrim&#039;s dim mode (default DimMode::Foreground).</td></tr>
 <tr><td><code>withAnimation(AnimationKind|Fade|Scale|Slide|null $animation): self</code></td><td>Set the animation for overlay transitions.</td></tr>
 <tr><td><code>animation(): AnimationKind|Fade|Scale|Slide|null</code></td><td>Read-only accessor for the animation driver (preset kind or instance).</td></tr>
 <tr><td><code>zIndex(): int</code></td><td>Read-only accessor for z-index.</td></tr>

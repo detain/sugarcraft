@@ -186,6 +186,29 @@ animation the scrim ramps with the transition —
 the first frames are partially dimmed, full strength lands only with the
 settled frame (see [Animations](#animations)).
 
+### Scrim modes
+
+Those two limits are a choice now, not a constant:
+`withBackdropMode(DimMode $mode)` picks **which pen** the armed scrim writes,
+orthogonal to the percentage that arms it (sugar-overlay-021,
+sugar-overlay-022).
+
+| Mode | What the scrim emits | What it trades away |
+|---|---|---|
+| `DimMode::Foreground` | the `38;2;v;v;v` gray pen described above — the shipped default, byte for byte | brightens dark text on a light paper; leaves `48;…` backgrounds full-bright |
+| `DimMode::Blend` | that pen **plus** every explicit background pen composited toward the default with the same arithmetic: `48;2;200;100;50` ships as `48;2;100;50;25` at 50% | it rewrites the backdrop's own SGR bytes, and base-16 backgrounds (`40`–`47`, `100`–`107`, `48;5;0`–`15`) ride on undimmed |
+| `DimMode::Reverse` | `\e[47;7m…\e[27;49m` — the terminal swaps the two pens it already holds | it computes no color, so there is no ramp: the percentage only arms the scrim, never scales it |
+| `DimMode::None` | nothing — the backdrop ships byte for byte | the whole depth cue (the `NO_COLOR` / pre-dimmed-canvas setting) |
+
+`Blend` is the mode that reaches a striped backdrop: a table under a scrim used
+to keep its stripes at full brightness while the prose around them dimmed, so
+the loudest region survived the one layer meant to sit behind everything. An
+xterm-256 index is re-quantized to the nearest index of its **own** family
+instead of climbing to truecolor, so a 256-color host is never handed a pen it
+cannot show. `Reverse` is the mode that cannot brighten dark text, because it
+never names a color — it reads as a recession on a light paper and on a dark
+one. The two are not combinable: one mode per veil.
+
 Dims do not stack: the pen closest to the text wins, so when a second
 scrim wraps an already-dimmed line the outer pen never reaches those
 cells — the first dim to touch a cell governs and later veils cannot
@@ -229,6 +252,10 @@ sliver. The fade pen and the scrim are emitted as truecolor `38;2` pens: a
 16- or 256-color-only host ignores or requantizes them, so a fade can
 read as an on/off step and a dim as a jump there — the motion is a
 truecolor feature with a graceful, visible degradation.
+**Gate it yourself if the step matters**: probe the terminal (sugar-colorprofile
+ships the vocabulary) and skip `withAnimation()` on anything below truecolor —
+the library does not consult the profile on its own, and that auto-tier is
+deliberately deferred (sugar-overlay-052).
 
 Fade rewrites the foreground's pen on every mid-animation tick, so a large
 overlay re-tokenizes each frame — prefer `SLIDE` or `SCALE` when CPU-bound
@@ -859,7 +886,9 @@ instance; the instance also carries a private render session (see
 |---|---|
 | `Veil::new(): self` | default veil (this lib's own `::new()` house factory — upstream's headline `overlay.New()` is the `tea.Model` wrapper, deliberately not ported; see [Divergences from Upstream](#divergences-from-upstream)) |
 | `Veil::centered(string $content, string $backdrop, int $dimmingPercent = 50, int $xOffset = 0, int $yOffset = 0): string` | one-shot CENTER/CENTER composite — the library in one static call |
-| `withBackdrop(int $opacity): self` | backdrop dim percentage (clamped 0–100; a truecolor grey pen — never the faint attribute) |
+| `withBackdrop(int $opacity): self` | backdrop dim percentage (clamped 0–100; a truecolor grey pen — never the faint attribute); dims never compound, so the first scrim to touch a cell governs (see [Scrim modes](#scrim-modes)) |
+| `withBackdropMode(DimMode $mode): self` | which pen the armed scrim writes: `Foreground` (the default), `Blend`, `Reverse`, `None` |
+| `backdropMode(): DimMode` | current scrim mode |
 | `withAnimation(AnimationKind\|Fade\|Scale\|Slide\|null $animation): self` | attach a transition for `animate()` |
 | `animation(): AnimationKind\|Fade\|Scale\|Slide\|null` | current animation |
 | `withZIndex(int $zIndex): self` | stack rank for `VeilStack` (higher paints later, on top) |
@@ -920,6 +949,19 @@ Immutable anchor pair plus offset, shared by every placement door.
 | `handleKey(KeyMsg $msg): StackStep` | route a key to the top modal; `->stack` is the replacement, `->cmd` the host command |
 | `render(string $background, int $cols, int $rows): string` | paint every layer bottom to top (full frames) |
 | `Modal::render(int $cols, int $rows): string` / `Modal::handleKey(KeyMsg $msg): KeyStep` | the modal contract: `KeyStep::keep($next)` / `KeyStep::close()`, `closed()` reads the state |
+
+### DimMode
+
+Enum of scrim modes for `Veil::withBackdropMode()` — a marker with no methods;
+the arithmetic lives behind the doors that read it. See
+[Scrim modes](#scrim-modes).
+
+| Case | Meaning |
+|---|---|
+| `DimMode::Foreground` | truecolor gray foreground pen blended toward black — the shipped default |
+| `DimMode::Blend` | that pen plus explicit `48;…` backgrounds composited toward the default by the same factor |
+| `DimMode::Reverse` | `47;7` … `27;49` palette-relative swap; no color math, one fixed strength |
+| `DimMode::None` | passthrough: the backdrop ships as it arrived |
 
 ### Position
 

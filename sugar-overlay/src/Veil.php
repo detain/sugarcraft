@@ -36,6 +36,9 @@ final class Veil
     /** @var int Backdrop opacity 0–100 (0 = no dimming, 100 = fully dimmed) */
     private readonly int $backdropOpacity;
 
+    /** @var DimMode how the armed scrim writes the backdrop (SO-27, sugar-overlay-021/022) */
+    private readonly DimMode $backdropMode;
+
     /** @var AnimationKind|Fade|Scale|Slide|null Animation driver: a preset kind or a carried instance (with custom easing) */
     private readonly AnimationKind|Fade|Scale|Slide|null $animation;
 
@@ -108,8 +111,9 @@ final class Veil
     /**
      * Single-slot memo for {@see dimPen()} (sugar-overlay-032): during a
      * composite the pen is a pure function of this instance's
-     * backdropOpacity, but dimLine() used to rebuild the same array once
-     * per background row.
+     * backdropOpacity and backdropMode, but dimLine() used to rebuild the
+     * same array once per background row. Both are readonly here and every
+     * with*() clone mints a fresh memo, so the opacity alone keys it.
      */
     private ?array $dimPenMemo = null;
 
@@ -155,6 +159,7 @@ final class Veil
 
     /**
      * @param int             $backdropOpacity 0–100 backdrop dimming
+     * @param DimMode         $backdropMode    how the armed scrim writes the backdrop
      * @param AnimationKind|Fade|Scale|Slide|null $animation Animation driver for transitions
      * @param int $zIndex Stacking order
      * @param bool $clickOutsideDismiss Dismiss on outside click
@@ -174,6 +179,7 @@ final class Veil
      */
     private function __construct(
         int $backdropOpacity = 0,
+        DimMode $backdropMode = DimMode::Foreground,
         AnimationKind|Fade|Scale|Slide|null $animation = null,
         int $zIndex = 0,
         bool $clickOutsideDismiss = false,
@@ -192,6 +198,7 @@ final class Veil
         ?SegmentMemo $segments = null,
     ) {
         $this->backdropOpacity = \max(0, \min(100, $backdropOpacity));
+        $this->backdropMode = $backdropMode;
         $this->animation = $animation;
         $this->zIndex = $zIndex;
         $this->clickOutsideDismiss = $clickOutsideDismiss;
@@ -242,11 +249,49 @@ final class Veil
     /**
      * Set the backdrop opacity for dimming the background.
      *
+     * ADD ORDER IS WHAT YOU SEE (sugar-overlay-044): dims never COMPOUND and
+     * there is no effective-opacity door to read back. The pen closest to the
+     * text wins, so the FIRST dim to touch a cell governs — two veils at 50%
+     * do not read as 75%, and a later scrim can only reach cells no earlier
+     * scrim has wrapped. In a `VeilStack` that lands on the usual recipe: the
+     * content-less backdrop layer is added FIRST, so its lighter scrim is
+     * what the region actually shows, not the modal's heavier opacity. Treat a
+     * stacked opacity as neither additive nor verifiable — dim once, at the
+     * strength you need. {@see DimMode} says nothing about this: every mode
+     * but {@see DimMode::None} wraps, and none of them compounds.
+     *
      * @param int $opacity 0–100 (0 = no dimming, 100 = fully dimmed)
      */
     public function withBackdrop(int $opacity): self
     {
         return $this->mutate(backdropOpacity: $opacity);
+    }
+
+    /**
+     * Choose HOW the armed scrim writes the backdrop (sugar-overlay-021,
+     * sugar-overlay-022) — orthogonal to {@see withBackdrop()}.
+     *
+     * The opacity arms the scrim and sets its strength; the mode decides which
+     * pen the scrim is. {@see DimMode::Foreground} (the default) is the
+     * historical truecolor gray wrap, byte for byte, so an untouched veil
+     * changes nothing. {@see DimMode::Blend} adds a rewrite of the backdrop's
+     * own explicit `48;…` pens, {@see DimMode::Reverse} swaps fg/bg with the
+     * terminal's palette instead of computing a color (one fixed strength),
+     * and {@see DimMode::None} passes the backdrop through — at which point
+     * the opacity is armed but writes nothing, and the empty-scrim tripwire of
+     * {@see composite()} stays silent because no scrim ever ships.
+     */
+    public function withBackdropMode(DimMode $mode): self
+    {
+        return $this->mutate(backdropMode: $mode);
+    }
+
+    /**
+     * The scrim's dim mode (default {@see DimMode::Foreground}).
+     */
+    public function backdropMode(): DimMode
+    {
+        return $this->backdropMode;
     }
 
     /**
@@ -1213,9 +1258,10 @@ final class Veil
      */
     private function announceEmptyScrim(string $foreground, string $background): void
     {
-        // Cheapest gate first: an unarmed backdrop never dims, so there is
-        // no shadow state to announce and nothing here pays for the walk.
-        if ($this->backdropOpacity === 0) {
+        // Cheapest gate first: a scrim that writes nothing — unarmed, or
+        // disarmed by DimMode::None — has no shadow state to announce, and
+        // nothing here pays for the walk.
+        if (! $this->scrimArmed()) {
             return;
         }
 
@@ -1374,7 +1420,12 @@ final class Veil
                 $dp        = $prefix;
                 $dpCarried = $prefCarried;
             } else {
-                $dp        = $pen['open'] . $prefix . $pen['close'];
+                // Blend rewrites the prefix's own background legs in place;
+                // the carried segment list still describes the ORIGINAL bytes,
+                // which is sound because the isolation fold below only asks
+                // whether a pen is armed, never what color it holds — and a
+                // blend never clears one.
+                $dp        = $pen['open'] . $this->blendBackdrop($prefix) . $pen['close'];
                 $dpCarried = \array_merge([$pen['openSeg']], $prefCarried, [$pen['closeSeg']]);
             }
             $output[$row] = $dp . MarkedFrame::isolationSegments($dpCarried) . $fgLine
@@ -1437,9 +1488,11 @@ final class Veil
      * text wins, so a second wrap leaves the first pen bytes intact and
      * the outer scrim simply never reaches already-dimmed cells: stacking
      * two veils at 50% does not read as 75%, the first dim to touch a
-     * cell governs. And the blend assumes a light default foreground —
-     * on a light terminal the gray pen can brighten dark text instead of
-     * dimming it.
+     * cell governs. And the FOREGROUND mode's blend assumes a light default
+     * foreground — on a light terminal the gray pen can brighten dark text
+     * instead of dimming it, which is why {@see DimMode} exists: Reverse
+     * names no color at all, Blend reaches the background pens too, and
+     * None writes nothing.
      */
     private function dimLine(string $line): string
     {
@@ -1448,7 +1501,195 @@ final class Veil
             return $line;
         }
 
-        return $pen['open'] . $line . $pen['close'];
+        return $pen['open'] . $this->blendBackdrop($line) . $pen['close'];
+    }
+
+    /**
+     * Whether the scrim writes anything outside the overlay footprint: an
+     * armed opacity AND a mode that emits a pen (sugar-overlay-021/022 —
+     * {@see DimMode::None} passes the backdrop through, so nothing dims).
+     */
+    private function scrimArmed(): bool
+    {
+        return $this->backdropOpacity > 0 && $this->backdropMode !== DimMode::None;
+    }
+
+    /**
+     * Composite every explicit background pen in one backdrop line toward the
+     * terminal default with the scrim's own arithmetic — {@see DimMode::Blend}
+     * (sugar-overlay-022). Every other mode returns the line untouched, and
+     * the default path never pays for the walk.
+     *
+     * The line is rebuilt through {@see MarkedFrame::segments()} — the lib's
+     * ONE row walk — and only a `sgr` segment's bytes are ever replaced, so an
+     * OSC 8 hyperlink target, a zone envelope or a cursor-address CSI passes
+     * through exactly as {@see dimLine()} promises. No leg is added or dropped
+     * and no width changes, so the row still clips, measures and diffs as it
+     * did un-blended.
+     *
+     * What is rewritable is exactly what this library can read without
+     * guessing the host's palette: `48;2;r;g;b` truecolor (the colon spelling
+     * and its color-space-id form included, both normalized to the semicolon
+     * form) and `48;5;n` inside the xterm 6x6x6 cube or the grayscale ramp,
+     * re-encoded as the NEAREST index of the SAME family — the emitted form
+     * never climbs to truecolor, so a 256-color host is not handed a pen it
+     * cannot show (sugar-overlay-052's tier). The base-16 slots (`40`-`47`,
+     * `100`-`107`, `48;5;0`-`48;5;15`) are terminal-defined: blending them
+     * would mean assuming what the palette holds, so they ride on and a
+     * base-16-striped backdrop still degrades unevenly under this mode.
+     */
+    private function blendBackdrop(string $line): string
+    {
+        if ($this->backdropMode !== DimMode::Blend) {
+            return $line;
+        }
+
+        $factor = 1.0 - ($this->backdropOpacity / 100.0);
+        $out    = '';
+
+        foreach (MarkedFrame::segments($line) as $seg) {
+            $blended = $seg['kind'] === 'sgr'
+                ? self::blendSgrParams($seg['id'], $factor)
+                : null;
+
+            $out .= $blended === null ? $seg['bytes'] : "\e[{$blended}m";
+        }
+
+        return $out;
+    }
+
+    /**
+     * Rescale every `48` background leg in one SGR parameter run by the
+     * scrim's factor, or return null to leave the run's bytes alone.
+     *
+     * The leg walk mirrors {@see SgrWalker::fold()} on purpose — the same
+     * colon-vs-semicolon split, the same arity for the semicolon form (mode
+     * `2` names three operands, `5` names one), the same no-op-and-keep-
+     * scanning rule for a leg the pen would not have applied. A rewrite that
+     * counted operands differently than the pen model would move a color the
+     * diff model never saw; VeilTest pins the two walks to agree. (Sharing one
+     * public arity/step door with SgrWalker is that file's own promotion note,
+     * and it sits outside this step's locks.)
+     *
+     * @return string|null the rewritten parameter run, or null for unchanged bytes
+     */
+    private static function blendSgrParams(string $params, float $factor): ?string
+    {
+        // Only a plain numeric run is a pen this lib recognises: a private
+        // marker (`\e[?25m`, `\e[>4m`) would read its first byte as a reset
+        // through legs(), and a reset is not a background.
+        if ($params === '' || \preg_match('/^[0-9;:]+$/', $params) !== 1) {
+            return null;
+        }
+
+        $legs    = \explode(';', $params);
+        $count   = \count($legs);
+        $out     = [];
+        $changed = false;
+
+        for ($i = 0; $i < $count; $i++) {
+            $parts = \explode(':', $legs[$i]);
+
+            if (\intval($parts[0]) !== 48) {
+                $out[] = $legs[$i];
+                continue;
+            }
+
+            $subs  = \array_slice($parts, 1);
+            $colon = $subs !== [];
+
+            if ($colon) {
+                $operands = $subs;
+                $gathered = 0;
+            } else {
+                $mode  = $legs[$i + 1] ?? '';
+                $arity = match ($mode) {
+                    '2'    => 4,
+                    '5'    => 2,
+                    default => 0,
+                };
+                if ($arity === 0 || $i + $arity >= $count) {
+                    // Unknown mode or a truncated tail: the leg means nothing
+                    // to the pen, so nothing to the rewrite either. Its
+                    // operands ride on below as ordinary (non-48) legs.
+                    $out[] = $legs[$i];
+                    continue;
+                }
+                $operands = \array_slice($legs, $i + 1, $arity);
+                $gathered = $arity;
+            }
+
+            $hex = SgrWalker::extendedColor($operands, $colon);
+            if ($hex === null) {
+                $out[] = $legs[$i];
+                continue;
+            }
+
+            $r = (int) \round((($hex >> 16) & 0xFF) * $factor);
+            $g = (int) \round((($hex >> 8) & 0xFF) * $factor);
+            $b = (int) \round(($hex & 0xFF) * $factor);
+
+            if ($operands[0] === '2') {
+                $out[]   = "48;2;{$r};{$g};{$b}";
+                $changed = true;
+            } else {
+                $index = self::blendIndex(\intval($operands[1]), $r, $g, $b);
+                if ($index === null) {
+                    // Base-16 slot: leave the leg AND its operands verbatim.
+                    $out[] = $legs[$i];
+                    continue;
+                }
+                $out[]   = '48;5;' . $index;
+                $changed = true;
+            }
+
+            $i += $gathered;
+        }
+
+        return $changed ? \implode(';', $out) : null;
+    }
+
+    /**
+     * Re-encode a blended xterm color as the nearest index of the family the
+     * original belonged to, or null for a base-16 index — whose value the
+     * terminal defines, not this library (see {@see blendBackdrop()}).
+     *
+     * The cube step (`v === 0 ? 0 : 55 + v * 40`, so 0/95/135/175/215/255)
+     * and the ramp step (8+10k) are the same two formulas
+     * {@see SgrWalker::xterm256ToHex()} decodes with; VeilTest pins
+     * encode/decode to agree in both directions.
+     */
+    private static function blendIndex(int $original, int $r, int $g, int $b): ?int
+    {
+        $n = SgrWalker::channel($original);
+
+        if ($n < 16) {
+            return null;
+        }
+
+        if ($n >= 232) {
+            // The ramp is gray, so the three blended channels agree; $r answers it.
+            $step = (int) \round(($r - 8) / 10.0);
+
+            return 232 + \max(0, \min(23, $step));
+        }
+
+        $level = static function (int $channel): int {
+            $best = 0;
+            $gap  = \PHP_INT_MAX;
+            for ($k = 0; $k < 6; $k++) {
+                // SgrWalker::xterm256ToHex()'s cube step, verbatim.
+                $distance = \abs($channel - ($k === 0 ? 0 : 55 + $k * 40));
+                if ($distance < $gap) {
+                    $gap  = $distance;
+                    $best = $k;
+                }
+            }
+
+            return $best;
+        };
+
+        return 16 + 36 * $level($r) + 6 * $level($g) + $level($b);
     }
 
     /**
@@ -1462,17 +1703,38 @@ final class Veil
      * Default terminal foreground (approx white) blended toward black
      * by the opacity percentage. Formula: new = original * (1 - opacity/100)
      *
+     * Which pen that is depends on the mode (sugar-overlay-021):
+     * {@see DimMode::Foreground} and {@see DimMode::Blend} share this gray
+     * foreground pen (Blend additionally rewrites the line's own background
+     * legs — {@see blendBackdrop()}), {@see DimMode::Reverse} swaps fg/bg with
+     * the terminal's palette and names no channel at all, and
+     * {@see DimMode::None} arms nothing.
+     *
      * @return null|array{open:string, close:string, openSeg:array{kind:string,bytes:string,width:int,id:string}, closeSeg:array{kind:string,bytes:string,width:int,id:string}}
      */
     private function dimPen(): ?array
     {
-        $opacity = $this->backdropOpacity;
-        if ($opacity === 0) {
+        if (! $this->scrimArmed()) {
             return null;
         }
 
+        $opacity = $this->backdropOpacity;
+
         if ($this->dimPenMemo !== null && $this->dimPenMemoOpacity === $opacity) {
             return $this->dimPenMemo;
+        }
+
+        if ($this->backdropMode === DimMode::Reverse) {
+            // No channel is computed, so there is no ramp: the scrim either
+            // swaps the terminal's own pens or it is not armed. Keying the
+            // memo on the opacity still stands — the mode is readonly on this
+            // instance and every with*() clone mints a fresh memo.
+            $pen = self::sgrPen("\e[47;7m", "\e[27;49m");
+
+            $this->dimPenMemo        = $pen;
+            $this->dimPenMemoOpacity = $opacity;
+
+            return $pen;
         }
 
         $factor = 1.0 - ($opacity / 100.0);
@@ -1480,17 +1742,29 @@ final class Veil
         $g = (int) \round(255 * $factor);
         $b = (int) \round(255 * $factor);
 
-        $pen = [
-            'open'  => "\e[38;2;{$r};{$g};{$b}m",
-            'close' => "\e[39m",
-            'openSeg'  => ['kind' => 'sgr', 'bytes' => "\e[38;2;{$r};{$g};{$b}m", 'width' => 0, 'id' => "38;2;{$r};{$g};{$b}"],
-            'closeSeg' => ['kind' => 'sgr', 'bytes' => "\e[39m", 'width' => 0, 'id' => '39'],
-        ];
+        $pen = self::sgrPen("\e[38;2;{$r};{$g};{$b}m", "\e[39m");
 
-        $this->dimPenMemo = $pen;
+        $this->dimPenMemo        = $pen;
         $this->dimPenMemoOpacity = $opacity;
 
         return $pen;
+    }
+
+    /**
+     * The pen shape {@see dimPen()} returns, for one open/close pair. The SGR
+     * ids the isolation fold walks are the parameter runs of those same bytes,
+     * so the memo and the emitted frame cannot drift in spelling.
+     *
+     * @return array{open:string, close:string, openSeg:array{kind:string,bytes:string,width:int,id:string}, closeSeg:array{kind:string,bytes:string,width:int,id:string}}
+     */
+    private static function sgrPen(string $open, string $close): array
+    {
+        return [
+            'open'     => $open,
+            'close'    => $close,
+            'openSeg'  => ['kind' => 'sgr', 'bytes' => $open, 'width' => 0, 'id' => \substr($open, 2, -1)],
+            'closeSeg' => ['kind' => 'sgr', 'bytes' => $close, 'width' => 0, 'id' => \substr($close, 2, -1)],
+        ];
     }
 
     /**
@@ -1550,6 +1824,7 @@ final class Veil
      */
     private function mutate(
         ?int $backdropOpacity = null,
+        ?DimMode $backdropMode = null,
         AnimationKind|Fade|Scale|Slide|null $animation = null,
         bool $animationSet = false,
         ?int $zIndex = null,
@@ -1573,6 +1848,7 @@ final class Veil
     ): self {
         return new self(
             backdropOpacity: $backdropOpacity ?? $this->backdropOpacity,
+            backdropMode: $backdropMode ?? $this->backdropMode,
             animation: $animationSet ? $animation : $this->animation,
             zIndex: $zIndex ?? $this->zIndex,
             clickOutsideDismiss: $clickOutsideDismiss ?? $this->clickOutsideDismiss,
@@ -1884,6 +2160,7 @@ final class Veil
     {
         return new self(
             backdropOpacity: $this->backdropOpacity,
+            backdropMode: $this->backdropMode,
             animation: $this->animation,
             zIndex: $this->zIndex,
             clickOutsideDismiss: $this->clickOutsideDismiss,
