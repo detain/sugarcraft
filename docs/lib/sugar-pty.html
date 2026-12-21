@@ -333,6 +333,18 @@ $pair-&gt;master()-&gt;write("\x03");  // Ctrl+C → SIGINT to the child</code><
 <tr><td><code>static claim(int $fd): void</code></td><td>Claim the given file descriptor as the controlling terminal of a new session.</td></tr>
 </tbody>
 </table>
+<h4 id="api-sugarcraft-pty-drain"><code>Drain</code> <small>final class</small></h4>
+<p>Bounded drain-to-EOF helper: the one honest shape of the loop the README teaches as raw material (read until <code>&#039;&#039;</code>, never until <code>exited()</code> flips), so production consumers stop hand-rolling variants with different budgets and different lies about why they stopped.</p>
+<table class="api-table">
+<thead><tr><th>Method</th><th>Summary</th></tr></thead>
+<tbody>
+<tr><td><code>static untilEof(MasterPty $master, int $capBytes, float $budgetSec, string &amp;$bytes = &#039;&#039;): DrainOutcome</code></td><td>Drain $master until confirmed EOF, bounded by a byte cap and a wall-clock budget.</td></tr>
+</tbody>
+</table>
+<h4 id="api-sugarcraft-pty-drainoutcome"><code>DrainOutcome</code> <small>enum</small></h4>
+<p>Why Drain::untilEof() stopped pulling a master.</p>
+<p>Cases: <code>Quiet</code> · <code>Deadline</code> · <code>Capped</code></p>
+<p>PHP also provides <code>cases()</code>.</p>
 <h4 id="api-sugarcraft-pty-expect"><code>Expect</code> <small>final class</small></h4>
 <p>Fluent expect-style driver over a MasterPty. Models Python <code>pexpect</code> so callers can script terminal dialogs:</p>
 <p>Not listed: the methods of <code>SugarCraft\Core\Concerns\Mutable</code>, a trait declared outside src/.</p>

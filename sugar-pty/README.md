@@ -126,9 +126,32 @@ $master->close();
 echo $out;
 ```
 
-If a child might hold the slave open forever (never producing EOF),
-bound the drain with a deadline and break on `$child->exited()` with
-one final tail read — that is the shape
+That loop is the raw material; `Drain::untilEof()` packages it with an
+honest stop reason. A byte cap and a wall-clock budget bound the wait,
+and the return names why the drain ended — `Quiet` (confirmed EOF),
+`Deadline` (budget lapsed) or `Capped` (ceiling hit) — instead of
+leaving every consumer to hand-roll the taxonomy:
+
+```php
+use SugarCraft\Pty\Drain;
+use SugarCraft\Pty\DrainOutcome;
+
+$out = '';
+switch (Drain::untilEof($master, capBytes: 1_000_000, budgetSec: 30.0, bytes: $out)) {
+    case DrainOutcome::Quiet:
+        break;                              // EOF confirmed — $out holds the whole tail
+    case DrainOutcome::Deadline:
+    case DrainOutcome::Capped:
+        $child->kill(SIGKILL);              // bytes may still be in flight — stop the producer
+        break;
+}
+$exit = $child->wait();
+$master->close();
+```
+
+A child that never stops writing still needs the reap guard: bound the
+drain, then break on `$child->exited()` with one final tail read if you
+write the loop yourself — that is the shape
 [`examples/spawn-bash.php`](examples/spawn-bash.php) demonstrates.
 Production code should wrap the drain and reap in `try/finally` so
 `$master->close()` runs even when a throw escapes the loop.
@@ -174,6 +197,7 @@ exceptions at the package root.
 | `$master->size(): array{rows,cols,xpix,ypix}` | TIOCGWINSZ readback. |
 | `$master->fd(): int` | The raw OS descriptor, for direct `ioctl`/FFI use. Throws `PtyException` once the master is closed — probe with `isClosed()` first when a soft answer beats an exception. |
 | `$master->isClosed(): bool` | Soft close state; never throws. |
+| `Drain::untilEof(MasterPty $master, int $capBytes, float $budgetSec, string &$bytes): DrainOutcome` | The packaged drain-to-EOF loop: read until `''` (confirmed EOF), bounded by a byte cap and a wall-clock budget, returning the honest stop reason (`Quiet` / `Deadline` / `Capped`) instead of throwing on a merely slow child — `Expect::expectEof()` stays the test-oriented throwing shape. Collected bytes land in `$bytes`, which the call resets first. |
 | `$system->capabilities(): array` | Per-backend boolean key sets — POSIX answers `pty` / `termios` / `signal`; ConPTY answers `conpty` / `controllingTerminal` / `signals` / `fd`. There is deliberately NO shared key alphabet across backends: probe the keys you need with `?? false`. |
 | `SignalForwarder::pcntlReady(): bool` | False without ext-pcntl; `attachSigwinch()` / `attachSigwinchToFd()` / `attachSigchld()` / `forwardSignalsTo()` then decline (return false) instead of failing, so check this before wiring signals. |
 | `SignalForwarder::forwardableSignals(): array` | The terminal roster INT / TERM / HUP / TSTP / QUIT as signo ints, computed from `defined()` — Windows PHP lacks several of them and the list simply comes back shorter (or empty). |
