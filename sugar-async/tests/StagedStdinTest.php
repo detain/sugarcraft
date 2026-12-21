@@ -6,6 +6,7 @@ namespace SugarCraft\Async\Tests;
 
 use PHPUnit\Framework\TestCase;
 use React\EventLoop\StreamSelectLoop;
+use SugarCraft\Async\AsyncOps;
 use SugarCraft\Async\StagedStdin;
 
 /**
@@ -130,21 +131,117 @@ final class StagedStdinTest extends TestCase
         self::assertSame(['/staged/payload.bin', '/staged/payload.bin', '/staged/payload.bin'], $seen);
     }
 
-    public function testTheExitedPathRetryStopsAfterItsBudget(): void
+    public function testTheExitedPathRetryStopsAfterItsBudgetAndAbandonsLoudly(): void
     {
-        // A file that never comes free is left behind: the retries are bounded, and
-        // the loop goes idle once the budget is spent.
+        // A file that never comes free is left behind: the retries are bounded, the
+        // loop goes idle once the budget is spent, and the abandonment names the
+        // residue path in the log channel instead of vanishing without a trace.
         $loop = new StreamSelectLoop();
         $calls = 0;
+        $notices = [];
+        AsyncOps::setLogSink(static function (string $line) use (&$notices): void {
+            $notices[] = $line;
+        });
 
-        StagedStdin::removeAfterExit($loop, '/staged/a', static function (string $p) use (&$calls): bool {
-            $calls++;
+        try {
+            StagedStdin::removeAfterExit($loop, '/staged/a', static function (string $p) use (&$calls): bool {
+                $calls++;
 
-            return false;
-        }, 3, 0.01);
-        $this->runFor($loop, 0.3);
+                return false;
+            }, 3, 0.01);
+            $this->runFor($loop, 0.3);
+        } finally {
+            AsyncOps::setLogSink(null);
+        }
 
         self::assertSame(3, $calls);
+        self::assertSame(
+            ['sugar-async: staged stdin release abandoned after 3 attempts, payload left at /staged/a'],
+            $notices,
+        );
+    }
+
+    public function testABlockingRemovalRetriesUpToItsBudgetAndAbandonsLoudly(): void
+    {
+        // The run()-path release lag, pinned on every platform: the seam refuses
+        // every attempt, so the synchronous retry stops at the shared budget and
+        // the final abandonment names the residue path.
+        $seen = [];
+        $notices = [];
+        AsyncOps::setLogSink(static function (string $line) use (&$notices): void {
+            $notices[] = $line;
+        });
+
+        try {
+            StagedStdin::removeBlocking('/staged/payload.bin', static function (string $p) use (&$seen): bool {
+                $seen[] = $p;
+
+                return false;
+            });
+        } finally {
+            AsyncOps::setLogSink(null);
+        }
+
+        self::assertSame(
+            ['/staged/payload.bin', '/staged/payload.bin', '/staged/payload.bin'],
+            $seen,
+            'the blocking path spends the same bounded budget as the loop path',
+        );
+        self::assertSame(
+            ['sugar-async: staged stdin release abandoned after 3 attempts, payload left at /staged/payload.bin'],
+            $notices,
+        );
+    }
+
+    public function testABlockingRemovalThatComesFreeOnALaterAttemptStaysSilent(): void
+    {
+        // The handle releases during the retry gap: the removal lands on the second
+        // attempt and nothing is logged.
+        $calls = 0;
+        $notices = [];
+        AsyncOps::setLogSink(static function (string $line) use (&$notices): void {
+            $notices[] = $line;
+        });
+
+        try {
+            StagedStdin::removeBlocking('/staged/payload.bin', static function (string $p) use (&$calls): bool {
+                $calls++;
+
+                return $calls >= 2;
+            }, 3, 0.001);
+        } finally {
+            AsyncOps::setLogSink(null);
+        }
+
+        self::assertSame(2, $calls);
+        self::assertSame([], $notices);
+    }
+
+    public function testABlockingRemovalThatWorksFirstTimeIsASingleAttempt(): void
+    {
+        $calls = 0;
+
+        StagedStdin::removeBlocking('/staged/a', static function (string $p) use (&$calls): bool {
+            $calls++;
+
+            return true;
+        }, 3, 0.001);
+
+        self::assertSame(1, $calls);
+    }
+
+    public function testTheDefaultBlockingSeamRemovesARealFile(): void
+    {
+        $path = \tempnam(\sys_get_temp_dir(), 'staged-stdin-');
+        self::assertIsString($path);
+        \file_put_contents($path, 'payload');
+
+        try {
+            StagedStdin::removeBlocking($path);
+            self::assertFileDoesNotExist($path);
+        } finally {
+            @\unlink($path);
+        }
     }
 
     private function runFor(StreamSelectLoop $loop, float $seconds): void

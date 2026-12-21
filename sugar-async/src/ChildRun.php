@@ -411,9 +411,11 @@ final class ChildRun
         try {
             return $this->collect($proc, $pipes, $group, $status);
         } finally {
-            // The collect() above reaps the child before it returns, so the staged stdin is no longer read.
+            // The collect() above reaps the child before it returns, so the staged stdin is no longer
+            // read; a handle the OS has not released yet can still refuse the unlink, the same lag
+            // launch() retries on the loop. run() blocks by contract, so this retry is synchronous.
             if ($staged !== null) {
-                @unlink($staged);
+                StagedStdin::removeBlocking($staged);
             }
         }
     }
@@ -861,7 +863,9 @@ final class ChildRun
 
         proc_close($proc);
         if ($staged !== null) {
-            StagedStdin::removeOrRetry($staged, true);
+            // proc_close() reaped the child, but the handle lag the loop path retries
+            // strikes here too; this path has no loop and blocks by contract.
+            StagedStdin::removeBlocking($staged);
         }
     }
 
