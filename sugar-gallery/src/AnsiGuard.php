@@ -67,15 +67,39 @@ final class AnsiGuard
     private const ESC = "\x1b";
 
     /**
-     * Every byte that can begin something a terminal acts on: C0, DEL, and the whole
-     * C1 band. The band does double duty, holding both the raw 8-bit controls and the
-     * second byte of each one re-encoded in UTF-8, which is what makes it a complete
-     * pre-filter: a string with none of these bytes cannot hide an escape sequence.
+     * Every C0 control and DEL. None of these bytes can appear inside a
+     * well-formed UTF-8 sequence, so a plain membership test on this set is
+     * exact for the gate: it never fires on multi-byte text. The 8-bit C1 band
+     * is deliberately NOT here — those bytes are ordinary UTF-8 continuation
+     * bytes (果 is `E6 9E 9C`), and sugar-gallery-025 moved them to the
+     * sequence-aware half of the gate below.
      */
-    private const ESCAPABLE_BYTES = "\x00\x01\x02\x03\x04\x05\x06\x07\x08\x09\x0a\x0b\x0c\x0d\x0e\x0f"
+    private const CONTROL_BYTES = "\x00\x01\x02\x03\x04\x05\x06\x07\x08\x09\x0a\x0b\x0c\x0d\x0e\x0f"
         . "\x10\x11\x12\x13\x14\x15\x16\x17\x18\x19\x1a\x1b\x1c\x1d\x1e\x1f"
-        . "\x7f\x80\x81\x82\x83\x84\x85\x86\x87\x88\x89\x8a\x8b\x8c\x8d\x8e\x8f"
-        . "\x90\x91\x92\x93\x94\x95\x96\x97\x98\x99\x9a\x9b\x9c\x9d\x9e\x9f";
+        . "\x7f";
+
+    /**
+     * The sequence-aware half of the gate, as a PCRE byte-mode pattern: a string
+     * is clean only when it is a concatenation of printable ASCII and well-formed
+     * UTF-8 sequences decoding outside the C1 block — the exact set
+     * {@see textRunEnd()} consumes as indivisible text units. The byte ranges are
+     * copied from {@see utf8SequenceLength()} (leads `C2`–`F4` with their RFC 3629
+     * first-continuation bounds), except that `C2 80`–`C2 9F` is excluded: that is
+     * a C1 control re-encoded, which the scanner sweeps. Possessive repetition
+     * anchored `\A`…`\z` — not `^`…`$`, whose `$` would let a trailing LF hide —
+     * so every verdict is linear time.
+     */
+    private const CLEAN_TEXT_PATTERN = '/\A(?:[\x20-\x7e]'
+        . '|\xc2[\xa0-\xbf]'
+        . '|[\xc3-\xdf][\x80-\xbf]'
+        . '|\xe0[\xa0-\xbf][\x80-\xbf]'
+        . '|[\xe1-\xec][\x80-\xbf]{2}'
+        . '|\xed[\x80-\x9f][\x80-\xbf]'
+        . '|[\xee-\xef][\x80-\xbf]{2}'
+        . '|\xf0[\x90-\xbf][\x80-\xbf]{2}'
+        . '|[\xf1-\xf3][\x80-\xbf]{3}'
+        . '|\xf4[\x80-\x8f][\x80-\xbf]{2}'
+        . ')*+\z/';
 
     /**
      * Stop bytes for the printable-ASCII bulk skip in {@see textRunEnd()}:
@@ -241,26 +265,31 @@ final class AnsiGuard
     // ---- internals -----------------------------------------------------
 
     /**
-     * Cheap pre-filter: does $ansi contain any byte the scanner could flag?
+     * Cheap pre-filter: does $ansi contain anything the scanner could flag?
      *
-     * Plain ASCII and well-formed multi-byte text outside the C1 range — the
-     * overwhelming majority of titles — cannot reach an unsafe branch at all:
-     * every unsafe run starts with ESC, a C0/DEL byte, or a byte in 0x80–0x9F.
-     * That last range is deliberately in the test because it covers BOTH forms an
-     * 8-bit control takes on the wire: the raw C1 byte itself, and the second
-     * byte of its UTF-8 re-encoding (`C2 9B` = U+009B = 8-bit CSI). Well-formed
-     * CJK text does contain continuation bytes in that band (果 is `E6 9E 9C`), so
-     * this filter only decides whether to run the scanner — {@see textRunEnd()}
-     * is what keeps such sequences in the text run.
+     * Every unsafe run starts with ESC, a C0/DEL byte, or a byte in 0x80–0x9F
+     * that no well-formed UTF-8 sequence claims — the raw C1 form and its
+     * re-encoding (`C2 9B` = U+009B = 8-bit CSI) alike. The C0/DEL half is a
+     * byte-set lookup; the high-band half is {@see CLEAN_TEXT_PATTERN}, which
+     * consumes multi-byte sequences whole so well-formed CJK text reaches the
+     * fast path instead of the userland walk. The old byte-membership test
+     * flagged CJK continuation bytes as C1, so every non-ASCII title paid the
+     * full scan — sugar-gallery-025 measured 15.4× the ASCII cost; the gate
+     * decides only whether to run the scanner, and the exact control-scan law in
+     * {@see runs()} is unchanged by it.
      *
-     * A byte-set lookup rather than `preg_match()` on purpose: PCRE answers `false`
-     * on an internal failure, and against a `=== 1` test that reads as "nothing here
-     * needs escaping" — waving the input through unchecked. Same fail-open shape the
-     * lib's learnings warn about, bought for no benefit.
+     * Fail-closed on purpose: the PCRE verdict is tested `!== 1`, so a `false`
+     * from an internal failure sends the input to the scanner rather than
+     * reading as "nothing here needs escaping" — the gate may be conservative,
+     * never wrong.
      */
     private static function carriesAnythingEscapable(string $ansi): bool
     {
-        return strpbrk($ansi, self::ESCAPABLE_BYTES) !== false;
+        if (strpbrk($ansi, self::CONTROL_BYTES) !== false) {
+            return true;
+        }
+
+        return preg_match(self::CLEAN_TEXT_PATTERN, $ansi) !== 1;
     }
 
     /**

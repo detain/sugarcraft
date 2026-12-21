@@ -6,6 +6,7 @@ namespace SugarCraft\Gallery\Tests;
 
 use InvalidArgumentException;
 use PHPUnit\Framework\TestCase;
+use ReflectionMethod;
 use SugarCraft\Core\Util\Color;
 use SugarCraft\Gallery\AnsiGuard;
 use SugarCraft\Gallery\PosterCard;
@@ -326,5 +327,99 @@ final class AnsiGuardTest extends TestCase
         self::assertTrue(AnsiGuard::isSafe($plain), $why . ' left ' . json_encode($plain));
         self::assertSame($plain, AnsiGuard::stripControls($plain), 'idempotent');
         self::assertLessThanOrEqual(strlen($ansi), strlen($plain), 'a sanitizer that grows its input is inventing bytes');
+    }
+
+    /**
+     * sugar-gallery-025: the sweep gate is UTF-8-aware. Wide text whose
+     * continuation bytes sit in 0x80–0x9F (果 is `E6 9E 9C`) must take the fast
+     * path — the old strpbrk prefilter flagged those bytes as C1 and sent every
+     * non-ASCII title into the full userland scan.
+     */
+    private static function gate(): ReflectionMethod
+    {
+        $gate = new ReflectionMethod(AnsiGuard::class, 'carriesAnythingEscapable');
+        $gate->setAccessible(true);
+
+        return $gate;
+    }
+
+    private static function runsOf(string $ansi): array
+    {
+        $runs = new ReflectionMethod(AnsiGuard::class, 'runs');
+        $runs->setAccessible(true);
+
+        return $runs->invoke(null, $ansi);
+    }
+
+    /**
+     * @dataProvider wideTextProvider
+     */
+    public function testWideTextSkipsTheSweepAndRoundTripsThroughRuns(string $text): void
+    {
+        self::assertFalse(self::gate()->invoke(null, $text), json_encode($text) . ' must not arm the scanner');
+        // One TEXT run, byte-identical: the gate's shortcut cannot disagree with
+        // what the scanner itself would have produced.
+        self::assertSame([['text', $text]], self::runsOf($text), 'runs() round-trips wide text as a single text run');
+        self::assertSame($text, AnsiGuard::sanitize($text));
+    }
+
+    /**
+     * @dataProvider unsafeProvider
+     */
+    public function testEveryUnsafeInputStillArmsTheSweepGate(string $ansi, string $why): void
+    {
+        // The security floor: making the gate UTF-8-aware must not wave a single
+        // genuinely escapable input past the scanner — raw C1 bytes in invalid
+        // context, decoded C1 codepoints, ESC payloads and C0 controls all arm it.
+        self::assertTrue(self::gate()->invoke(null, $ansi), $why . ' must still reach the scanner');
+    }
+
+    public function testWideTextAroundHostileBytesStillSweepsThePayload(): void
+    {
+        // The finding's distinction made concrete: the gate relaxes for well-formed
+        // text, never for what the text surrounds.
+        self::assertSame('因果物語', AnsiGuard::sanitize("因果\x9b2J物語"), 'raw 8-bit CSI between CJK is still swept');
+        self::assertSame('因果物語', AnsiGuard::stripControls("因果\xc2\x9b2J物語"), 'U+009B as a decoded codepoint is still swept');
+        self::assertSame('因果物語', AnsiGuard::sanitize("因果\x80\x9e秘密\x9c物語"), 'stray C1 bytes in invalid context are still swept, the terminated payload\'s tail survives');
+        self::assertSame("因果\e[31m赤\e[0m物語", AnsiGuard::sanitize("因果\e[31m赤\e[0m\e[2J物語"), 'ESC CSI payload inside valid UTF-8 text goes, the styling stays');
+
+        $this->expectException(InvalidArgumentException::class);
+        AnsiGuard::assertSafe("因果\e[2J物語");
+    }
+
+    public function testTheGateNeverWavesThroughWhatTheScannerWouldFlag(): void
+    {
+        // Differential oracle for the gate (the sugar-gallery-002 idiom): over a
+        // deterministic byte soup, whenever the fast gate says "nothing to see",
+        // the full scanner must agree — isSafe true and every entry point
+        // byte-preserving. The gate may be conservative; it may never be wrong.
+        mt_srand(20261221);
+        $gate = self::gate();
+        $fast = 0;
+
+        for ($i = 0; $i < 20000; $i++) {
+            $s = '';
+            for ($j = 0, $n = mt_rand(0, 6); $j < $n; $j++) {
+                $s .= match (mt_rand(0, 7)) {
+                    0 => chr(mt_rand(0, 31)),
+                    1 => chr(127),
+                    2 => chr(mt_rand(128, 159)),
+                    3 => chr(mt_rand(160, 255)),
+                    4 => '因果の物語',
+                    5 => chr(mt_rand(32, 126)),
+                    6 => "\xc2" . chr(mt_rand(128, 191)),
+                    default => chr(mt_rand(192, 244)) . chr(mt_rand(128, 191)),
+                };
+            }
+
+            if ($gate->invoke(null, $s) === false) {
+                $fast++;
+                self::assertTrue(AnsiGuard::isSafe($s), 'gate waved through an unsafe string: ' . bin2hex($s));
+                self::assertSame($s, AnsiGuard::sanitize($s), 'gate fast path must be byte-preserving: ' . bin2hex($s));
+                self::assertSame($s, AnsiGuard::stripControls($s), 'gate fast path must be byte-preserving: ' . bin2hex($s));
+            }
+        }
+
+        self::assertGreaterThan(0, $fast, 'the soup must actually exercise the fast path, or this proves nothing');
     }
 }
