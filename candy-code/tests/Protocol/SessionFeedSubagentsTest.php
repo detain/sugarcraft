@@ -97,6 +97,68 @@ final class SessionFeedSubagentsTest extends TestCase
         self::assertSame(0, $feed->subagentsDropped());
     }
 
+    public function testALateFinishForAnEvictedRunRetractsItsGhost(): void
+    {
+        [$feed, $host] = $this->feedOnServedSession();
+        $cap = (new ReflectionClass(SessionFeed::class))->getConstant('MAX_SUBAGENT_ROWS');
+
+        for ($i = 0; $i < $cap + 5; ++$i) {
+            $this->beat($host, SessionEvent::SUBAGENT_STARTED, ['id' => 'r' . $i, 'task' => 'run ' . $i]);
+        }
+        self::assertSame(5, $feed->subagentsDropped(), 'fixture: the cap trimmed five rows');
+        self::assertSame(5, $feed->snapshot()['subagentsDropped'], 'fixture: the snapshot names five unfinished evictions');
+
+        // Every evicted run reports its terminal beat late — ccweb-parity-010:
+        // the count means "still unfinished", so a finished run retracts.
+        for ($i = 0; $i < 5; ++$i) {
+            $this->beat($host, SessionEvent::SUBAGENT_FINISHED, ['id' => 'r' . $i]);
+        }
+
+        self::assertSame(0, $feed->subagentsDropped(), 'a finished run is not a still-unfinished loss');
+        self::assertArrayNotHasKey('subagentsDropped', $feed->snapshot(),
+            'the snapshot stops naming a ghost count once every eviction has finished');
+    }
+
+    public function testLateBeatsRetractOnlyTheirOwnEviction(): void
+    {
+        [$feed, $host] = $this->feedOnServedSession();
+        $cap = (new ReflectionClass(SessionFeed::class))->getConstant('MAX_SUBAGENT_ROWS');
+
+        for ($i = 0; $i < $cap + 5; ++$i) {
+            $this->beat($host, SessionEvent::SUBAGENT_STARTED, ['id' => 'r' . $i, 'task' => 'run ' . $i]);
+        }
+
+        $this->beat($host, SessionEvent::SUBAGENT_FINISHED, ['id' => 'r0']);
+        $this->beat($host, SessionEvent::SUBAGENT_FINISHED, ['id' => 'r1']);
+        self::assertSame(3, $feed->subagentsDropped(), 'each late finish retracts exactly one eviction');
+
+        $this->beat($host, SessionEvent::SUBAGENT_FINISHED, ['id' => 'r0']);
+        self::assertSame(3, $feed->subagentsDropped(), 'a duplicate late finish retracts nothing twice');
+
+        $this->beat($host, SessionEvent::SUBAGENT_FINISHED, ['id' => 'never-started']);
+        self::assertSame(3, $feed->subagentsDropped(), 'a beat for an id the feed never heard is not an eviction');
+
+        $this->beat($host, SessionEvent::SUBAGENT_FINISHED, ['id' => 'r' . ($cap + 4)]);
+        self::assertSame(3, $feed->subagentsDropped(), 'retiring a still-live row changes no eviction count');
+
+        // A fresh eviction is a fresh loss. Retiring the live r(cap+4)
+        // above freed a slot, so the next start lands without a trim and
+        // the one after it evicts r5 — which has not finished, so it joins
+        // the unfinished count.
+        $this->beat($host, SessionEvent::SUBAGENT_STARTED, ['id' => 'r' . ($cap + 5), 'task' => 'over the edge']);
+        self::assertSame(3, $feed->subagentsDropped(), 'the freed slot swallows the next start without a trim');
+        $this->beat($host, SessionEvent::SUBAGENT_STARTED, ['id' => 'r' . ($cap + 6), 'task' => 'one past the edge']);
+        self::assertSame(4, $feed->subagentsDropped(), 'a new trim is counted until its own late beat retracts it');
+
+        foreach (['r2', 'r3', 'r4'] as $id) {
+            $this->beat($host, SessionEvent::SUBAGENT_FINISHED, ['id' => $id]);
+        }
+        self::assertSame(1, $feed->subagentsDropped(), 'only the never-finished eviction r5 remains counted');
+
+        $this->beat($host, SessionEvent::SUBAGENT_FINISHED, ['id' => 'r5']);
+        self::assertSame(0, $feed->subagentsDropped(), 'and its late finish closes the ledger');
+    }
+
     /**
      * A served session with its driver feed attached: announcements fan out
      * synchronously into {@see SessionFeed::hear()}.

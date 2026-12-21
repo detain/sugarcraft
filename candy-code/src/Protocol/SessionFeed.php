@@ -41,7 +41,8 @@ use SugarCraft\McpClient\Protocol\JsonRpc;
  * a delta's `partId` / `offset` (so a client can spot a dropped one), the
  * narration tail, and the live sub-agent tree (`agents.subtree`) — a bounded
  * window: finished runs retire and the cap trims the rest, with the snapshot
- * naming how many rows the trim dropped.
+ * naming how many trimmed rows are still unfinished (a late terminal beat
+ * retracts its row from that count).
  *
  * NARRATION (Appendix O §6.9, roadmap O-6a). A subscriber hears an
  * `assistant.narration` tail at most every 2 s instead of the deltas when it
@@ -109,8 +110,23 @@ final class SessionFeed
      */
     private array $subagents = [];
 
-    /** Live rows the cap evicted; a snapshot names them once the cap fires. */
+    /**
+     * Live rows the cap evicted that have not since reported a terminal
+     * beat; a snapshot names them once the cap fires. A late finish
+     * retracts its row (ccweb-parity-010), so `subagentsDropped` reads as
+     * "still unfinished", not "ever trimmed".
+     */
     private int $subagentsDropped = 0;
+
+    /**
+     * The ids counted by {@see $subagentsDropped}: a terminal beat for one
+     * of these proves the run finished after its row was trimmed, so the
+     * eviction was not a loss after all and the ghost count retracts.
+     * Bounded by the tree's own cap — an id forgotten here stays counted.
+     *
+     * @var array<string, true>
+     */
+    private array $subagentsEvicted = [];
 
     /** A run's identity fields a later beat leaves empty, kept from an earlier one. */
     private const SUBAGENT_STICKY_FIELDS = ['task', 'description', 'name', 'parentCallId', 'model'];
@@ -327,8 +343,9 @@ final class SessionFeed
         $snapshot['queue'] = $this->queueEntries();
         $snapshot['subagents'] = \array_values($this->subagents);
         if ($this->subagentsDropped > 0) {
-            // Named only once the cap has fired: an untrimmed snapshot stays
-            // byte-identical to the one every client holds today.
+            // Named only while a trimmed row is still unfinished: an
+            // untrimmed (or fully retracted) snapshot stays byte-identical
+            // to the one every client holds today.
             $snapshot['subagentsDropped'] = $this->subagentsDropped;
         }
 
@@ -414,7 +431,7 @@ final class SessionFeed
         return \array_values($this->subagents);
     }
 
-    /** Live rows the cap evicted; 0 while the cap has never fired. */
+    /** Evicted rows still unfinished; 0 while the cap never fired or every eviction has since finished. */
     public function subagentsDropped(): int
     {
         return $this->subagentsDropped;
@@ -592,6 +609,14 @@ final class SessionFeed
                         // run's story stays durable — the Agents tab folds
                         // it from the log, a path that never reads this map.
                         unset($this->subagents[$key]);
+                        // ccweb-parity-010: the beat may be late — the cap
+                        // already evicted this run's row and counted it. It
+                        // finished after all, so retract the ghost instead
+                        // of letting the snapshot keep naming it unfinished.
+                        if (isset($this->subagentsEvicted[$key])) {
+                            unset($this->subagentsEvicted[$key]);
+                            --$this->subagentsDropped;
+                        }
                         break;
                     }
                     // A progress beat names no task (only `started` carries
@@ -607,8 +632,18 @@ final class SessionFeed
                     }
                     $this->subagents[$key] = $data;
                     while (\count($this->subagents) > self::MAX_SUBAGENT_ROWS) {
-                        unset($this->subagents[(string) \array_key_first($this->subagents)]);
+                        $evicted = (string) \array_key_first($this->subagents);
+                        unset($this->subagents[$evicted]);
+                        $this->subagentsEvicted[$evicted] = true;
                         ++$this->subagentsDropped;
+                    }
+                    // The retraction ledger rides the tree's own cap, so a
+                    // long crash-streak cannot grow it unbounded: past the
+                    // cap an eviction stays counted even if its finish
+                    // arrives after the ledger forgot the id — the exact
+                    // honesty a late beat was invented to restore.
+                    while (\count($this->subagentsEvicted) > self::MAX_SUBAGENT_ROWS) {
+                        unset($this->subagentsEvicted[(string) \array_key_first($this->subagentsEvicted)]);
                     }
                 }
                 break;
