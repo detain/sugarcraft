@@ -14,19 +14,42 @@ namespace SugarCraft\Top\Collect;
  * try/catch and moves on; here the same tolerance is one null check at the
  * call site. Never throws.
  *
+ * WHY the read is capped: these helpers are the choke point for every
+ * procfs/sysfs parse, and a pathological node (huge, or one that reports no
+ * size and streams without bound) would otherwise be read whole every
+ * sample. file() reads at most one byte past {@see MAX_BYTES} and refuses
+ * anything larger with the same null the race folds already produce, so a
+ * cap breach is indistinguishable from a vanished entry at the call site
+ * and the "Never throws" promise above stands unchanged.
+ *
  * @internal collectors only — not part of candy-top's public surface.
  */
 final class Read
 {
+    /**
+     * Read ceiling, the house 1 MiB cap shared by {@see VmFleet::XML_MAX_BYTES},
+     * ContainerEngine's private read and the ConfigFile/TreeStateFile gates:
+     * no legitimate /proc or /sys node a collector parses comes close, so
+     * anything larger is exactly the pathological case the cap exists for.
+     */
+    public const MAX_BYTES = 1 << 20;
+
     private function __construct()
     {
     }
 
     public static function file(string $path): ?string
     {
-        $contents = @file_get_contents($path);
+        // The max-length arg (the ContainerEngine idiom) is what bounds the
+        // read itself: filesize() cannot answer for procfs nodes, which
+        // report st_size 0 while streaming. One byte past the cap is all a
+        // refusal needs to see.
+        $contents = @file_get_contents($path, false, null, 0, self::MAX_BYTES + 1);
+        if ($contents === false || \strlen($contents) > self::MAX_BYTES) {
+            return null;
+        }
 
-        return $contents === false ? null : $contents;
+        return $contents;
     }
 
     /** First line, trimmed; null when unreadable or empty. */

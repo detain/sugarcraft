@@ -45,6 +45,20 @@ final class ReadTest extends TestCase
         $this->assertSame([], Read::entries($this->tree->root . '/nope'));
     }
 
+    public function testFileRefusesEverythingPastTheCap(): void
+    {
+        // candy-top-008: the choke-point read is byte-capped like its
+        // sibling collector gates. A file exactly at the cap still reads;
+        // one byte past it folds to the same null a vanished entry
+        // produces, and line() inherits the refusal.
+        $this->tree->write('at_cap', str_repeat('x', Read::MAX_BYTES));
+        $this->tree->write('past_cap', str_repeat('x', Read::MAX_BYTES + 1));
+
+        $this->assertSame(Read::MAX_BYTES, strlen(Read::file($this->tree->root . '/at_cap')));
+        $this->assertNull(Read::file($this->tree->root . '/past_cap'));
+        $this->assertNull(Read::line($this->tree->root . '/past_cap'));
+    }
+
     public function testEntriesAreNaturallySorted(): void
     {
         foreach (['hwmon10', 'hwmon2', 'hwmon1'] as $d) {
