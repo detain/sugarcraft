@@ -153,4 +153,30 @@ final class SyncViewportTest extends TestCase
         // Right panel shows translated content from same offset.
         $this->assertStringContainsString('func20', $rightScrolled->view());
     }
+
+    // ---- renderedLineCount across the sticky toggle (FBX-S31) ----------
+
+    public function testTogglingStickyOnAPaneAnswersTheQueryOnBothFaces(): void
+    {
+        // finding-049's host scenario: a pane stacked under a sibling must
+        // know how many rows its neighbour emits, and the answer must not
+        // hinge silently on the sticky toggle. The query is pinned against
+        // the real paint on BOTH faces of the toggle, for both document
+        // shapes (fitting and scrolling).
+        $partner = Viewport::fromContent("a\nb\nc", 40, 24);
+        $fitPlain = Viewport::fromContent("a\nb\nc", 40, 10)->withLinkedViewport($partner);
+        $fitSticky = $fitPlain->withStickyHeader(1);
+        $this->assertSame(3, $fitPlain->renderedLineCount());
+        $this->assertSame(3, $fitSticky->renderedLineCount(), 'a fitting doc keeps the streaming count when sticky is armed');
+        $this->assertSame(count(explode("\n", $fitPlain->view())), $fitPlain->renderedLineCount());
+        $this->assertSame(count(explode("\n", $fitSticky->view())), $fitSticky->renderedLineCount());
+
+        $long = implode("\n", array_map(static fn (int $i): string => "line{$i}", range(1, 30)));
+        $scrollPlain = Viewport::fromContent($long, 40, 10);
+        $scrollSticky = $scrollPlain->withStickyFooter(2);
+        $this->assertSame(10, $scrollPlain->renderedLineCount());
+        $this->assertSame(10, $scrollSticky->renderedLineCount());
+        $this->assertSame(count(explode("\n", $scrollPlain->view())), $scrollPlain->renderedLineCount());
+        $this->assertSame(count(explode("\n", $scrollSticky->view())), $scrollSticky->renderedLineCount());
+    }
 }

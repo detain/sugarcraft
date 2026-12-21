@@ -620,4 +620,42 @@ final class StickyViewportTest extends TestCase
         $this->assertCount(1, explode("\n", Viewport::fromContent('hi', 6, 5)->view()));
         $this->assertSame('hi    ', Viewport::fromContent('hi', 6, 5)->view());
     }
+
+    // ---- renderedLineCount: the emitted-row query (FBX-S31, finding-049) --
+
+    #[\PHPUnit\Framework\Attributes\DataProvider('faces')]
+    public function testRenderedLineCountMatchesThePaintedRows(Viewport $vp): void
+    {
+        // The query is the PAINT's row count, not the delegate's window
+        // notion — pinned against every face so neither render law can
+        // drift from the other without going red here.
+        $this->assertSame(
+            count(explode("\n", $vp->view())),
+            $vp->renderedLineCount(),
+        );
+    }
+
+    public function testRenderedLineCountAnswersHeightOnTheScrollingStickyFace(): void
+    {
+        $content = implode("\n", array_map(static fn (int $i): string => "line{$i}", range(1, 30)));
+        $vp = Viewport::fromContent($content, 20, 6)
+            ->withStickyHeader(1)
+            ->withStickyFooter(1);
+
+        foreach ([0, 10, 24] as $offset) {
+            $scrolled = $vp->withYOffset($offset);
+            $this->assertSame(6, $scrolled->renderedLineCount(), "sticky face at offset {$offset}");
+            $this->assertCount(6, explode("\n", $scrolled->view()));
+        }
+    }
+
+    public function testRenderedLineCountFollowsTheStreamingFallbackWhenStickyIsArmed(): void
+    {
+        // A fitting document with regions armed renders the plain frame
+        // (finding-052), so the query answers the streaming count, not
+        // height — the FACE decides the rows, the query only reports.
+        $v = Viewport::fromContent("l1\nl2\nl3", 20, 10)->withStickyHeader(1);
+        $this->assertSame(3, $v->renderedLineCount());
+        $this->assertCount(3, explode("\n", $v->view()));
+    }
 }

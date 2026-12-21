@@ -77,7 +77,9 @@ intercept.
 - **Keyboard navigation** — line-up/down, page-up/down, half-page-up/down (`halfPageUp()`/`halfPageDown()`), goto-top/bottom; every one is also reachable through `update()` with a `KeyMsg`, so a key handler and a wheel share one code path (`examples/viewport-keys.php` drives the whole contract headlessly)
 - **Sticky regions** — `withStickyHeader($rows)` / `withStickyFooter($rows)` pin lines across scrolling; a row can never appear
   in both regions (the footer is clamped when the document is shorter than header + footer), and a document that FITS the box —
-  nothing scrolled out — renders the plain streaming frame instead of reserving blank bands for pinned rows
+  nothing scrolled out — renders the plain streaming frame instead of reserving blank bands for pinned rows.
+  Toggling either setter can therefore change the row count a pane emits — ask `renderedLineCount()` for the rows
+  `view()` actually paints before sizing sibling panes (finding-049)
 - **Sync partner** — `withLinkedViewport($other)` is a decorative association: it marks the viewport as synced and is readable via
   `hasLinkedViewport()`, and the bare accessor `linkedViewport()` answers WHICH partner (the same instance that was attached, or
   `null` when none is), but propagates nothing (scroll state never crosses to the partner)
@@ -342,12 +344,17 @@ decision; the discipline above is the contract today.)
 
 Every `view()` row is exactly `width()` cells — plain, sticky and
 scrollbar faces alike (long rows are clamped, short ones right-padded; a
-left scroll drops cells first, then the clamp applies). The row COUNT is
-the one deliberate difference: the plain (streaming) face paints
-`min(height, lines left)` rows — a 1-line document in a 10-row frame
-paints 1 row — while the sticky face pads its regions so a document with
-pinned rows is always exactly `height` rows tall. Size surrounding chrome
-to "at most `height`" rows, not to `height`.
+left scroll drops cells first, then the clamp applies). The row COUNT
+follows the DOCUMENT, not the face: a document longer than the frame
+paints exactly `height` rows on every face (the sticky face pads its
+regions; the streaming window is full), while a document that FITS the
+frame paints `min(height, lines left)` rows — a 1-line document in a
+10-row frame paints 1 row — even with sticky regions armed, because
+nothing scrolled out means the streaming frame answers (finding-052).
+Toggling `withStickyHeader()`/`withStickyFooter()` can therefore change
+the count a pane emits; never size sibling chrome off a sticky
+assumption — ask `renderedLineCount()`, which answers the rows `view()`
+actually emits, pinned against both faces.
 
 
 ```php

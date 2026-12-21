@@ -82,7 +82,11 @@ final readonly class Viewport implements Model
      * negative dimension was three-way inconsistency in one class. 0
      * is legal and means 'no sticky region'; the render-time cap to
      * what the height can show stays a GEOMETRY clamp (lines 240/252
-     * era pins), not an argument judgement.
+     * era pins), not an argument judgement. Toggling the region CAN
+     * change the row count a fitting document emits (finding-049): with
+     * nothing scrolled out the sticky face yields the streaming frame,
+     * so hosts size sibling panes off {@see self::renderedLineCount()},
+     * never off a sticky assumption.
      */
     public function withStickyHeader(int $rows): self
     {
@@ -101,7 +105,11 @@ final readonly class Viewport implements Model
      * negative dimension was three-way inconsistency in one class. 0
      * is legal and means 'no sticky region'; the render-time cap to
      * what the height can show stays a GEOMETRY clamp (lines 240/252
-     * era pins), not an argument judgement.
+     * era pins), not an argument judgement. Toggling the region CAN
+     * change the row count a fitting document emits (finding-049): with
+     * nothing scrolled out the sticky face yields the streaming frame,
+     * so hosts size sibling panes off {@see self::renderedLineCount()},
+     * never off a sticky assumption.
      */
     public function withStickyFooter(int $rows): self
     {
@@ -694,6 +702,32 @@ final readonly class Viewport implements Model
 
     public function totalLineCount(): int   { return $this->inner->totalLineCount(); }
     public function visibleLineCount(): int { return $this->inner->visibleLineCount(); }
+
+    /**
+     * The number of lines {@see self::view()} actually emits (finding-049).
+     *
+     * The delegate's {@see self::visibleLineCount()} answers the DELEGATE's
+     * window notion — min(height, lines left) — and merely HAPPENS to agree
+     * with this wrapper's paint today because two independent laws hold: the
+     * finding-052 fallback moved fitting documents onto the streaming frame,
+     * and the offset door clamps every seek into range. Neither law is
+     * pinned against the other, so a host stacking sibling panes asks THIS
+     * query instead of trusting the coincidence. The branches mirror
+     * view()'s dispatch exactly — sticky armed AND a document longer than
+     * the frame paints exactly height rows (padLines fills each region to
+     * its share); every other shape is the streaming window — and the suite
+     * pins the answer against the real explode(view()) count on every face.
+     */
+    public function renderedLineCount(): int
+    {
+        $height = $this->inner->getHeight();
+        $total  = $this->inner->totalLineCount();
+        if (($this->stickyHeader === 0 && $this->stickyFooter === 0) || $total <= $height) {
+            return min($height, max(0, $total - max(0, $this->inner->yOffset())));
+        }
+
+        return $height;
+    }
     public function atTop(): bool          { return $this->inner->atTop(); }
     public function atBottom(): bool       { return $this->inner->atBottom(); }
     public function atLeftmost(): bool     { return $this->inner->atLeftmost(); }
