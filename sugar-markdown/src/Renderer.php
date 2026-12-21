@@ -1969,7 +1969,8 @@ final class Renderer
         $cascadedStyle = StyleCascade::merge($parentStyle, $blockStyle);
 
         // The stack charges every BlockQuote a 2-cell margin, which is the
-        // whole `▎ ` bar column, so the quote's own indent share is 0.
+        // whole bar column (Theme::$blockquoteGlyph plus one space, `▎ `
+        // by default), so the quote's own indent share is 0.
         // Charging the bar as indent on top of the margin wrapped quoted
         // text 2 cells short of the width it is given; glamour likewise
         // charges a quote only its indent, never a margin.
@@ -1992,7 +1993,7 @@ final class Renderer
             $lines = explode("\n", $inner);
             $out   = [];
             foreach ($lines as $line) {
-                $out[] = $cascadedStyle->render('▎ ' . $line);
+                $out[] = $cascadedStyle->render($this->theme->blockquoteGlyph . ' ' . $line);
             }
             return implode("\n", $out) . "\n\n";
         } finally {

@@ -58,4 +58,48 @@ final class BlockQuoteWrapWidthTest extends TestCase
             }
         }
     }
+
+    /**
+     * sugar-markdown-022 pin: the bar is a Theme slot, not a literal in
+     * the renderer. The README ## Accessibility promise that every
+     * decorative glyph is a constructor-settable string holds for quotes
+     * as well as for bullets, rules, checkboxes and table borders, and
+     * the column is still glyph-plus-one-space, so the wrap budget this
+     * file pins is unchanged.
+     */
+    public function testTheQuoteBarIsSettableThroughTheTheme(): void
+    {
+        $out = (new Renderer(new Theme(blockquoteGlyph: '>')))->withWordWrap(12)->render("> aaaa bbbb cccc dddd\n");
+        $lines = array_values(array_filter(explode("\n", $out), static fn (string $l): bool => trim($l) !== ''));
+
+        $this->assertSame(['> aaaa bbbb', '> cccc dddd'], $lines);
+    }
+
+    public function testNestedQuotesRepeatTheSettableBar(): void
+    {
+        $out = (new Renderer(new Theme(blockquoteGlyph: '|')))->withWordWrap(13)->render("> > aaaa bbbb cccc dddd\n");
+        $lines = array_values(array_filter(explode("\n", $out), static fn (string $l): bool => trim($l) !== ''));
+
+        $this->assertSame(['| | aaaa bbbb', '| | cccc dddd'], $lines);
+    }
+
+    /** The default is the stock bar, so every golden in the package stays byte-identical. */
+    public function testStockThemesKeepTheDefaultBar(): void
+    {
+        $stock = [
+            'ansi' => Theme::ansi(),
+            'plain' => Theme::plain(),
+            'notty' => Theme::notty(),
+            'ascii' => Theme::ascii(),
+            'dark' => Theme::dark(),
+            'light' => Theme::light(),
+            'dracula' => Theme::dracula(),
+            'tokyo-night' => Theme::tokyoNight(),
+            'pink' => Theme::pink(),
+        ];
+        foreach ($stock as $name => $theme) {
+            $this->assertSame('▎', $theme->blockquoteGlyph, $name);
+        }
+        $this->assertSame('▎', (new Theme())->blockquoteGlyph);
+    }
 }

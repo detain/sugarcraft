@@ -177,6 +177,27 @@ final class Theme
         public readonly string $taskUntickedGlyph = '☐',
         /** Glyph repeated to draw a thematic break / horizontal rule. Plain()-surviving like the task glyphs. */
         public readonly string $horizontalRuleGlyph = '─',
+        /**
+         * Glyph that draws the block-quote bar column: prefixed to every
+         * quoted line, so the stock `▎` is a value rather than a literal
+         * baked into the renderer. Plain()-surviving like the rule and
+         * task glyphs — `plain()`/`notty()`/`ascii()` still draw it —
+         * which is what makes the README ## Accessibility promise
+         * ("every glyph is a constructor-settable string") hold for
+         * quotes as well as for bullets, rules, checkboxes and table
+         * borders: a pure-ASCII quote (`>` or `|`) is a theme change, not
+         * a fork in the renderer.
+         *
+         * Divergence from charmbracelet/glamour's BlockQuote.Prefix:
+         * glamour carries the whole `'▎ '` prefix (glyph and padding in
+         * one string); this slot carries the glyph alone and the renderer
+         * appends the single space, because the block stack charges a
+         * quote a fixed 2-cell margin for the column. The glyph is
+         * therefore expected to occupy one cell — a wider string still
+         * renders, but each quoted line then overflows that budget by its
+         * extra cells.
+         */
+        public readonly string $blockquoteGlyph = '▎',
         int $horizontalRuleLength = 40,
 
         // ---- table substyles ----
@@ -1083,7 +1104,8 @@ final class Theme
      * WHAT THE FLAT READER LEAVES AT DEFAULTS (m17): documentMargin and
      * documentIndent, paragraph and document affixes, heading prefixes
      * and suffixes, bullet and table separator glyphs, definition-list
-     * and task glyphs, and the rule glyph and length. Unknown keys are
+     * and task glyphs, the rule glyph and length, and the block-quote
+     * bar. Unknown keys are
      * ignored; absent slots become plain styles.
      *
      * @see fromJson()

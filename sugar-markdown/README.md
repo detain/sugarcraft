@@ -463,7 +463,7 @@ The full slot reference (read the constructor left to right):
 | Headings | `heading1` … `heading6` (with `headingPrefix`, `headingSuffix`, `headingCase`) |
 | Paragraphs | `paragraph` (+ `paragraphPrefix` / `paragraphSuffix`) |
 | Inline | `bold` · `italic` · `strike` · `code` · `link` · `linkText` · `autolink` · `image` · `imageText` · `text` |
-| Block | `codeBlock` · `blockquote` · `rule` · `listMarker` · `htmlBlock` · `htmlSpan` |
+| Block | `codeBlock` · `blockquote` · `blockquoteGlyph` · `rule` · `listMarker` · `htmlBlock` · `htmlSpan` |
 | Document | `documentMargin` · `documentIndent` · `documentBlockPrefix` / `Suffix` |
 | Lists | `orderedListMarker` · `unorderedListMarker` · `orderedListMarkerFormat` · `unorderedListMarkerGlyph` · `listLevelIndent` |
 | Task list | `taskTickedGlyph` · `taskUntickedGlyph` |

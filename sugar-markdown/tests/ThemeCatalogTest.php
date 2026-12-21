@@ -143,6 +143,28 @@ final class ThemeCatalogTest extends TestCase
         // Scalars are not slots.
         $this->assertNotContains('documentMargin', Theme::slotNames());
         $this->assertNotContains('horizontalRuleGlyph', Theme::slotNames());
+        $this->assertNotContains('blockquoteGlyph', Theme::slotNames());
+    }
+
+    /**
+     * sugar-markdown-022 pin: the block-quote bar slot needs no hand-list
+     * anywhere — the reflection-derived walk S06 set up covers it on its
+     * own. `slotNames()` is the Style roster, so the string slot stays out
+     * of it exactly as `horizontalRuleGlyph` does (a scalar is not a
+     * Style), while `mapStyles()` and `with()` rebuild through the
+     * constructor and carry the glyph across every Style edit untouched.
+     */
+    public function testTheBlockquoteGlyphSlotRidesTheReflectionDerivedSurfaces(): void
+    {
+        $mapped = (new Theme(blockquoteGlyph: '>'))->mapStyles(
+            static fn (\SugarCraft\Style\Style $style): \SugarCraft\Style\Style => $style->bold(),
+        );
+        $this->assertSame('>', $mapped->blockquoteGlyph, 'mapStyles() rebuilds through the constructor');
+        $this->assertSame(
+            '>',
+            $mapped->with('paragraph', \SugarCraft\Style\Style::new())->blockquoteGlyph,
+            'with() does too',
+        );
     }
 
     /**
