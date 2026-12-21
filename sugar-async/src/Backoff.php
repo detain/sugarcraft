@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace SugarCraft\Async;
 
+use SugarCraft\Core\Concerns\Mutable;
+
 /**
  * One pure backoff law: exponential ceiling, optional full jitter, and a
  * server-supplied hint that outranks both.
@@ -24,11 +26,27 @@ namespace SugarCraft\Async;
  * {@see AsyncOps::retry()} keeps its own seconds/fraction jitter for
  * compatibility; this is the law new seats (provider retry, redial, budget
  * polls) share.
+ *
+ * Seven positional inputs, and two of them are adjacent same-typed nullables
+ * (`?float $hintSeconds`, `?int $attempts`): past that arity a hand-replicated
+ * `new self(...)` list in every wither is a live drift hazard, because a
+ * mid-order field insert swaps those two slots in all four sites at once and
+ * nothing complains. So every wither names ONLY what it changes and goes
+ * through the one name-keyed carrier — {@see Mutable} (AGENTS.md S-X06, the
+ * >=7-positional-fields rule). The census pin in `tests/BackoffTest.php`
+ * enforces the parity that makes the splat order-proof.
  */
 final class Backoff
 {
-    /** @var (callable(int): int)|null */
-    private $rng;
+    use Mutable;
+
+    /**
+     * The draw source, kept as a `Closure` because PHP has no `callable`
+     * property type: a bare `private $rng` with a docblock type is invisible to
+     * static analysis in an otherwise fully-typed class. Any callable still
+     * enters through {@see withJitter()}, which normalises it here.
+     */
+    private readonly ?\Closure $rng;
 
     /**
      * @param (callable(int): int)|null $rng
@@ -42,7 +60,7 @@ final class Backoff
         public readonly ?int $attempts,
         ?callable $rng,
     ) {
-        $this->rng = $rng;
+        $this->rng = $rng === null ? null : \Closure::fromCallable($rng);
     }
 
     /**
@@ -75,13 +93,22 @@ final class Backoff
      */
     public function withJitter(?callable $rng = null): self
     {
-        return new self($this->baseMs, $this->factor, $this->capMs, true, $this->hintSeconds, $this->attempts, $rng);
+        return $this->mutate(['jitter' => true, 'rng' => $rng]);
     }
 
-    /** Back to the deterministic ceiling. */
+    /**
+     * Back to the deterministic ceiling.
+     *
+     * The generator is CARRIED, not dropped: `forAttempt()` never consults it
+     * while jitter is off, so nulling it here would destroy a caller-seeded
+     * draw source through a state change the method name says nothing about —
+     * an invisible loss of reproducibility. Going back to the CSPRNG default is
+     * an explicit act at the call site instead: {@see withJitter()} with no
+     * argument.
+     */
     public function withoutJitter(): self
     {
-        return new self($this->baseMs, $this->factor, $this->capMs, false, $this->hintSeconds, $this->attempts, null);
+        return $this->mutate(['jitter' => false]);
     }
 
     /**
@@ -96,7 +123,7 @@ final class Backoff
             throw new \InvalidArgumentException('Server hint must be a finite number of seconds >= 0');
         }
 
-        return new self($this->baseMs, $this->factor, $this->capMs, $this->jitter, $seconds, $this->attempts, $this->rng);
+        return $this->mutate(['hintSeconds' => $seconds]);
     }
 
     /**
@@ -109,7 +136,7 @@ final class Backoff
             throw new \InvalidArgumentException('Attempts must be >= 1 when set');
         }
 
-        return new self($this->baseMs, $this->factor, $this->capMs, $this->jitter, $this->hintSeconds, $attempts, $this->rng);
+        return $this->mutate(['attempts' => $attempts]);
     }
 
     /**
