@@ -5,8 +5,11 @@ declare(strict_types=1);
 namespace SugarCraft\Pty\Tests\Posix;
 
 use PHPUnit\Framework\TestCase;
+use SugarCraft\Core\Recorder;
+use SugarCraft\Pty\Contract\Child;
 use SugarCraft\Pty\Posix\MultiPump;
 use SugarCraft\Pty\Posix\PosixPtySystem;
+use SugarCraft\Pty\PumpOptions;
 
 /**
  * P6.3 — MultiPump multiplexer. Spawns N children, each into its own
@@ -226,6 +229,93 @@ final class MultiPumpTest extends TestCase
                 \fclose($sink);
             }
             $pair->master()->close();
+        }
+    }
+
+    /**
+     * sugar-pty-003: tick() borrows the caller's stdout sink in non-blocking
+     * mode for the write window and hands the mode back — a blocking sink
+     * whose reader stalls must not park the whole multiplexer inside one
+     * fwrite(). The recorder hook fires immediately BEFORE the sink write, so
+     * it is where the borrowed (non-blocking) mode is observable; the mode
+     * after the tick is where the restore is observable. Neuter either half of
+     * the capture-and-restore and exactly this pin reddens — deterministically,
+     * without ever hanging (the small write to a drained socketpair never
+     * blocks, so the failure is an assertion, not the HangWatchdog).
+     */
+    public function testTickBorrowsAndRestoresTheSinkBlockingMode(): void
+    {
+        $this->requirePtySyscalls();
+
+        $pair = \stream_socket_pair(\STREAM_PF_UNIX, \STREAM_SOCK_STREAM, \STREAM_IPPROTO_IP);
+        $this->assertIsArray($pair);
+        [$sink, $drain] = $pair;
+        // The caller owns the sink in BLOCKING mode; the multiplexer must not
+        // leave it blocking during a write, nor leave it flipped after one.
+        $this->assertTrue(\stream_set_blocking($sink, true));
+
+        $recorder = new class($sink) implements Recorder {
+            public ?bool $observed = null;
+
+            public function __construct(private mixed $sink) {}
+
+            public function recordResize(int $cols, int $rows): void
+            {
+            }
+
+            public function recordInputBytes(string $bytes): void
+            {
+            }
+
+            public function recordOutput(string $bytes): void
+            {
+                // Mid-write window: the sink must be borrowed non-blocking.
+                $this->observed = (bool) (\stream_get_meta_data($this->sink)['blocked'] ?? true);
+            }
+
+            public function recordQuit(): void
+            {
+            }
+
+            public function close(): void
+            {
+            }
+        };
+
+        $sys = new PosixPtySystem();
+        $pty = $sys->open(80, 24);
+        $child = null;
+        try {
+            $child = $pty->slave()->spawn(['/bin/bash', '-c', "printf 'mode-probe\\n'"]);
+            $pump = new MultiPump();
+            $pump->add($pty->master(), $sink, $child, (new PumpOptions())->withRecorder($recorder));
+
+            $deadline = \microtime(true) + 3.0;
+            while ($recorder->observed === null && \microtime(true) < $deadline && !$pump->allDone()) {
+                $pump->tick();
+            }
+
+            $this->assertNotNull($recorder->observed, 'the recorder must fire on a master read');
+            $this->assertFalse(
+                $recorder->observed,
+                'tick() must borrow the sink in non-blocking mode for the write window',
+            );
+            $this->assertTrue(
+                (bool) (\stream_get_meta_data($sink)['blocked'] ?? true),
+                'tick() must hand the caller blocking mode back on the way out',
+            );
+        } finally {
+            if ($child !== null && !$child->exited()) {
+                $child->kill(Child::SIGKILL);
+                $child->wait();
+            }
+            $pty->master()->close();
+            if (\is_resource($sink)) {
+                \fclose($sink);
+            }
+            if (\is_resource($drain)) {
+                \fclose($drain);
+            }
         }
     }
 }

@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace SugarCraft\Pty\Posix;
 
 use React\EventLoop\LoopInterface;
+use React\Promise\Deferred;
 use React\Promise\PromiseInterface;
 use SugarCraft\Pty\Contract\Child;
 use SugarCraft\Pty\Contract\MasterPty;
@@ -30,6 +31,19 @@ use SugarCraft\Pty\PtyException;
  *
  * Designed so a stalled child never starves the others — the selector wakes for any
  * ready master and `tick()` only drains the ready set.
+ *
+ * ## Sink-mode law
+ *
+ * A sink's blocking mode is CALLER state, exactly as in {@see PosixPump}:
+ * `tick()` borrows every live session's stdout sink in non-blocking mode for
+ * the duration of one tick and hands the mode back. A stalled sink therefore
+ * answers a short write — the remainder parks in `pendingSink` and the
+ * writability arm drains it — instead of parking the whole multiplexer inside
+ * one `fwrite()`. Without the borrow, a blocking sink whose reader stalls
+ * (STDOUT behind a slow terminal, a per-pane buffer nobody drains, a network
+ * socket to a backpressured peer) would starve every other session this class
+ * exists to keep flowing. The master's mode is never touched: reads happen
+ * only after select has established bytes are waiting.
  */
 final class MultiPump
 {
@@ -43,6 +57,16 @@ final class MultiPump
 
     /** Bytes read from every master since construction; run() reports its own share. */
     private int $readBytes = 0;
+
+    /**
+     * The {@see ReactPump}s the most recent {@see runAsync()} call started,
+     * owned here so their liveness does not depend on react/promise's
+     * internal `all()` cancellation queue (sugar-pty-027). Cleared when the
+     * returned promise settles or is cancelled.
+     *
+     * @var list<ReactPump>
+     */
+    private array $asyncPumps = [];
 
     /**
      * Bytes read from a master that never reached a sink: an EPIPE write
@@ -65,7 +89,10 @@ final class MultiPump
      * stream configuration survives the multiplexer.
      *
      * @param resource $stdoutSink  open writable stream — STDOUT, a
-     *                              per-pane buffer, a network socket.
+     *                              per-pane buffer, a network socket. Its
+     *                              blocking mode is borrowed for the
+     *                              duration of each `tick()` and restored;
+     *                              see the sink-mode law in the class doc.
      */
     public function add(
         MasterPty $master,
@@ -272,6 +299,15 @@ final class MultiPump
      * already done when runAsync() is called are skipped (their exit
      * codes still appear in the resolved map).
      *
+     * The returned promise is owned by this class, not by react/promise's
+     * internal `all()` cancellation queue: the pumps started here are
+     * retained in {@see $asyncPumps} and the promise's canceller stops every
+     * pump in that list. Cancelling the returned promise (or letting its last
+     * follower cancel) therefore tears down every child pump
+     * deterministically, and the pumps stay alive for the whole run because
+     * this object holds them — not because of an upstream retention detail
+     * that could change.
+     *
      * @param LoopInterface|null $loop defaults to the global Loop::get()
      * @return PromiseInterface<array<int, int|null>>
      */
@@ -280,12 +316,14 @@ final class MultiPump
         // $loop stays null unless the caller injected one — ReactPump
         // resolves Loop::get() lazily in start(), so an all-done/empty
         // multiplexer never instantiates the global loop.
+        $pumps = [];
         $promises = [];
         foreach ($this->sessions as $session) {
             if ($session->isDone()) {
                 continue;
             }
             $pump = new ReactPump($loop);
+            $pumps[] = $pump;
             $promises[] = $pump
                 ->start(
                     $session->master,
@@ -303,7 +341,35 @@ final class MultiPump
             return \React\Promise\resolve($this->exitMap());
         }
 
-        return \React\Promise\all($promises)->then(fn (): array => $this->exitMap());
+        // Own the pump list (sugar-pty-027): mirror it onto the instance so
+        // this object — not react/promise's CancellationQueue — keeps every
+        // ReactPump alive for the duration of the run, and clear it once the
+        // run is over so a reused multiplexer never carries stale pumps.
+        $this->asyncPumps = $pumps;
+        $release = function () use (&$pumps): void {
+            $pumps = [];
+            $this->asyncPumps = [];
+        };
+
+        $deferred = new Deferred(function () use (&$pumps, $release): void {
+            foreach ($pumps as $pump) {
+                $pump->stop();
+            }
+            $release();
+        });
+
+        \React\Promise\all($promises)->then(
+            function () use ($deferred, $release): void {
+                $release();
+                $deferred->resolve($this->exitMap());
+            },
+            static function (\Throwable $reason) use ($deferred, $release): void {
+                $release();
+                $deferred->reject($reason);
+            },
+        );
+
+        return $deferred->promise();
     }
 
     /** @return array<int, int|null> session-id → exit code (null when no child / not captured) */
@@ -330,6 +396,24 @@ final class MultiPump
      * per session, hooks intact) or observes children around tick() itself.
      */
     public function tick(): int
+    {
+        // Borrow every live sink in non-blocking mode for this tick and hand
+        // the caller's mode back on the way out — the sink-mode law in the
+        // class doc. Every `@\fwrite` to a sink runs inside this window, so a
+        // stalled sink answers a short write instead of parking tick().
+        $borrowed = $this->armSinksNonBlocking();
+        try {
+            return $this->tickInner();
+        } finally {
+            $this->restoreSinks($borrowed);
+        }
+    }
+
+    /**
+     * The select/drain body of {@see tick()}, run with every live sink
+     * borrowed in non-blocking mode by the public wrapper.
+     */
+    private function tickInner(): int
     {
         $live = [];
         $now = \microtime(true);
@@ -507,6 +591,59 @@ final class MultiPump
         }
         if ($written < \strlen($bytes)) {
             $session->pendingSink = (string) \substr($bytes, $written);
+        }
+    }
+
+    /**
+     * Borrow every live session's stdout sink in non-blocking mode and
+     * remember which ones we flipped, so {@see restoreSinks()} can hand the
+     * caller's mode back. PosixPump's run() does the same capture-and-restore
+     * for its single sink (src/Posix/PosixPump.php:223-231); this is that
+     * discipline applied to the multiplexer's per-tick window.
+     *
+     * Sinks are de-duplicated by resource id: two sessions on one stream are
+     * borrowed once and restored once.
+     *
+     * @return array<int, array{0: resource, 1: bool}> keyed by resource id,
+     *                value = [sink, was it blocking before we touched it]
+     */
+    private function armSinksNonBlocking(): array
+    {
+        $borrowed = [];
+        foreach ($this->sessions as $session) {
+            if ($session->isDone()) {
+                continue;
+            }
+            $sink = $session->stdoutSink;
+            if (!\is_resource($sink)) {
+                continue;
+            }
+            $rid = (int) \get_resource_id($sink);
+            if (isset($borrowed[$rid])) {
+                continue;
+            }
+            $wasBlocking = (bool) (\stream_get_meta_data($sink)['blocked'] ?? true);
+            if ($wasBlocking) {
+                @\stream_set_blocking($sink, false);
+            }
+            $borrowed[$rid] = [$sink, $wasBlocking];
+        }
+        return $borrowed;
+    }
+
+    /**
+     * Put back the blocking mode {@see armSinksNonBlocking()} borrowed, for
+     * every sink that was blocking when we found it. A sink closed during the
+     * tick is skipped (no resource to flip).
+     *
+     * @param array<int, array{0: resource, 1: bool}> $borrowed
+     */
+    private function restoreSinks(array $borrowed): void
+    {
+        foreach ($borrowed as [$sink, $wasBlocking]) {
+            if ($wasBlocking && \is_resource($sink)) {
+                @\stream_set_blocking($sink, true);
+            }
         }
     }
 }
