@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace SugarCraft\Dashboard\Components\Feedback;
 
+use SugarCraft\Core\Concerns\Mutable;
 use SugarCraft\Core\Util\Ansi;
 use SugarCraft\Core\Util\Color;
 use SugarCraft\Core\Util\Width;
@@ -15,17 +16,24 @@ use SugarCraft\Charts\Plot\Foundation\ColorMode;
  * Features:
  * - Animated placeholder bars
  * - Configurable number of lines
- * - Variable line widths
+ * - Variable line widths, expressed as percentages of the allocated width
  * - Customizable colors
  * - Shimmer effect simulation via character patterns
+ *
+ * The allocated size drives the render: `setSize()` width scales every bar
+ * proportionally (a 90-percent line is 90 cells wide at width 100 and 18 at
+ * width 20), and `setSize()` height caps how many lines render. The withers
+ * carry the allocation so a layout pass can restyle a sized skeleton.
  *
  * Mirrors skeleton/placeholder UI patterns adapted to PHP with
  * wither-style immutable setters.
  */
 final class Skeleton implements \SugarCraft\Charts\Plot\Foundation\SizedItem
 {
-    private ?int $width = null;
-    private ?int $height = null;
+    use Mutable;
+
+    /** Width assumed when the layout pass has not allocated one. */
+    private const DEFAULT_WIDTH = 80;
 
     /** @var list<int> */
     private array $lineWidths;
@@ -37,6 +45,8 @@ final class Skeleton implements \SugarCraft\Charts\Plot\Foundation\SizedItem
         array $lineWidths = [],
         private readonly string $fillChar = '█',
         private readonly string $emptyChar = ' ',
+        private readonly ?int $width = null,
+        private readonly ?int $height = null,
     ) {
         $this->lineWidths = $lineWidths;
     }
@@ -116,10 +126,7 @@ final class Skeleton implements \SugarCraft\Charts\Plot\Foundation\SizedItem
      */
     public function setSize(int $width, int $height): \SugarCraft\Charts\Plot\Foundation\Sizer
     {
-        $clone = clone $this;
-        $clone->width = $width;
-        $clone->height = $height;
-        return $clone;
+        return $this->mutate(['width' => $width, 'height' => $height]);
     }
 
     /**
@@ -127,11 +134,12 @@ final class Skeleton implements \SugarCraft\Charts\Plot\Foundation\SizedItem
      */
     public function render(): string
     {
-        $maxWidth = $this->width ?? 80;
+        $maxWidth = $this->width ?? self::DEFAULT_WIDTH;
+        $lineCount = min($this->lines, $this->height ?? $this->lines);
         $lines = [];
 
-        for ($i = 0; $i < $this->lines; $i++) {
-            $targetWidth = $this->width ?? $this->getLineWidth($i, $maxWidth);
+        for ($i = 0; $i < $lineCount; $i++) {
+            $targetWidth = $this->getLineWidth($i, $maxWidth);
 
             // Apply colors
             $line = '';
@@ -159,11 +167,17 @@ final class Skeleton implements \SugarCraft\Charts\Plot\Foundation\SizedItem
 
     /**
      * Get the width for a specific line.
+     *
+     * Configured lineWidths are percentages of the allocated width (0-100,
+     * clamped), so a profile keeps its shape at any allocation — that is the
+     * whole point of text()/card() shipping 90/75/60-style values.
      */
     private function getLineWidth(int $index, int $maxWidth): int
     {
         if (isset($this->lineWidths[$index])) {
-            return (int) min($this->lineWidths[$index], $maxWidth);
+            $percent = max(0, min(100, $this->lineWidths[$index]));
+
+            return (int) floor($maxWidth * $percent / 100);
         }
 
         // Default: last line is shorter
@@ -226,14 +240,15 @@ final class Skeleton implements \SugarCraft\Charts\Plot\Foundation\SizedItem
     /**
      * Calculate the natural dimensions of this skeleton.
      *
+     * The height is the line count capped by the allocated height, matching
+     * what render() will actually emit.
+     *
      * @return array{0:int,1:int} [width, height]
      */
     public function innerSize(): array
     {
-        $maxWidth = $this->width ?? 80;
-
-        $width = $maxWidth;
-        $height = $this->lines;
+        $width = $this->width ?? self::DEFAULT_WIDTH;
+        $height = min($this->lines, $this->height ?? $this->lines);
 
         return [$width, $height];
     }
@@ -245,31 +260,17 @@ final class Skeleton implements \SugarCraft\Charts\Plot\Foundation\SizedItem
      */
     public function withLines(int $lines): self
     {
-        return new self(
-            lines: $lines,
-            backgroundColor: $this->backgroundColor,
-            foregroundColor: $this->foregroundColor,
-            lineWidths: $this->lineWidths,
-            fillChar: $this->fillChar,
-            emptyChar: $this->emptyChar,
-        );
+        return $this->mutate(['lines' => $lines]);
     }
 
     /**
-     * Set specific line widths.
+     * Set per-line width percentages.
      *
-     * @param list<int> $widths
+     * @param list<int> $widths Percentages of the allocated width (0-100)
      */
     public function withLineWidths(array $widths): self
     {
-        return new self(
-            lines: $this->lines,
-            backgroundColor: $this->backgroundColor,
-            foregroundColor: $this->foregroundColor,
-            lineWidths: $widths,
-            fillChar: $this->fillChar,
-            emptyChar: $this->emptyChar,
-        );
+        return $this->mutate(['lineWidths' => $widths]);
     }
 
     /**
@@ -277,14 +278,7 @@ final class Skeleton implements \SugarCraft\Charts\Plot\Foundation\SizedItem
      */
     public function withBackgroundColor(?Color $color): self
     {
-        return new self(
-            lines: $this->lines,
-            backgroundColor: $color,
-            foregroundColor: $this->foregroundColor,
-            lineWidths: $this->lineWidths,
-            fillChar: $this->fillChar,
-            emptyChar: $this->emptyChar,
-        );
+        return $this->mutate(['backgroundColor' => $color]);
     }
 
     /**
@@ -292,14 +286,7 @@ final class Skeleton implements \SugarCraft\Charts\Plot\Foundation\SizedItem
      */
     public function withForegroundColor(?Color $color): self
     {
-        return new self(
-            lines: $this->lines,
-            backgroundColor: $this->backgroundColor,
-            foregroundColor: $color,
-            lineWidths: $this->lineWidths,
-            fillChar: $this->fillChar,
-            emptyChar: $this->emptyChar,
-        );
+        return $this->mutate(['foregroundColor' => $color]);
     }
 
     /**
@@ -307,14 +294,7 @@ final class Skeleton implements \SugarCraft\Charts\Plot\Foundation\SizedItem
      */
     public function withFillChar(string $char): self
     {
-        return new self(
-            lines: $this->lines,
-            backgroundColor: $this->backgroundColor,
-            foregroundColor: $this->foregroundColor,
-            lineWidths: $this->lineWidths,
-            fillChar: $char,
-            emptyChar: $this->emptyChar,
-        );
+        return $this->mutate(['fillChar' => $char]);
     }
 
     /**
@@ -322,13 +302,6 @@ final class Skeleton implements \SugarCraft\Charts\Plot\Foundation\SizedItem
      */
     public function withEmptyChar(string $char): self
     {
-        return new self(
-            lines: $this->lines,
-            backgroundColor: $this->backgroundColor,
-            foregroundColor: $this->foregroundColor,
-            lineWidths: $this->lineWidths,
-            fillChar: $this->fillChar,
-            emptyChar: $char,
-        );
+        return $this->mutate(['emptyChar' => $char]);
     }
 }

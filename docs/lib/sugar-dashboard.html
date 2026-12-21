@@ -1454,10 +1454,11 @@ vendor/bin/phpunit</code></pre>
 </table>
 <h4 id="api-sugarcraft-dashboard-components-feedback-skeleton"><code>Skeleton</code> <small>final class</small></h4>
 <p>A loading skeleton component.</p>
+<p>Not listed: the methods of <code>SugarCraft\Core\Concerns\Mutable</code>, a trait declared outside src/.</p>
 <table class="api-table">
 <thead><tr><th>Method</th><th>Summary</th></tr></thead>
 <tbody>
-<tr><td><code>__construct(private readonly int $lines = 3, private readonly ?Color $backgroundColor = null, private readonly ?Color $foregroundColor = null, array $lineWidths = [], private readonly string $fillChar = &#039;█&#039;, private readonly string $emptyChar = &#039; &#039;)</code></td><td></td></tr>
+<tr><td><code>__construct(private readonly int $lines = 3, private readonly ?Color $backgroundColor = null, private readonly ?Color $foregroundColor = null, array $lineWidths = [], private readonly string $fillChar = &#039;█&#039;, private readonly string $emptyChar = &#039; &#039;, private readonly ?int $width = null, private readonly ?int $height = null)</code></td><td></td></tr>
 <tr><td><code>static new(int $lines = 3): self</code></td><td>Create a new skeleton with default settings.</td></tr>
 <tr><td><code>static text(int $lines = 3): self</code></td><td>Create a text-like skeleton.</td></tr>
 <tr><td><code>static avatar(): self</code></td><td>Create an avatar skeleton.</td></tr>
@@ -1466,7 +1467,7 @@ vendor/bin/phpunit</code></pre>
 <tr><td><code>render(): string</code></td><td>Render the skeleton as a string.</td></tr>
 <tr><td><code>innerSize(): array</code></td><td>Calculate the natural dimensions of this skeleton.</td></tr>
 <tr><td><code>withLines(int $lines): self</code></td><td>Set the number of lines.</td></tr>
-<tr><td><code>withLineWidths(array $widths): self</code></td><td>Set specific line widths.</td></tr>
+<tr><td><code>withLineWidths(array $widths): self</code></td><td>Set per-line width percentages.</td></tr>
 <tr><td><code>withBackgroundColor(?Color $color): self</code></td><td>Set the background color.</td></tr>
 <tr><td><code>withForegroundColor(?Color $color): self</code></td><td>Set the foreground (fill) color.</td></tr>
 <tr><td><code>withFillChar(string $char): self</code></td><td>Set the fill character.</td></tr>

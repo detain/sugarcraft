@@ -289,4 +289,122 @@ final class SkeletonTest extends TestCase
 
         $this->assertCount(100, $lines);
     }
+
+    // ═══════════════════════════════════════════════════════════════
+    // Proportional scaling under setSize (sugar-dashboard-127)
+    // ═══════════════════════════════════════════════════════════════
+
+    /**
+     * Cell width of every rendered line, ANSI colour codes stripped.
+     *
+     * @return list<int>
+     */
+    private static function lineCellWidths(Skeleton $skeleton): array
+    {
+        $plain = (string) preg_replace('/\x1b\[[0-9;]*m/', '', $skeleton->render());
+
+        return array_map(
+            static fn (string $line): int => mb_strlen($line, 'UTF-8'),
+            explode("\n", $plain)
+        );
+    }
+
+    public function testTextProfileScalesProportionallyWithAllocation(): void
+    {
+        $wide = self::lineCellWidths(Skeleton::text(3)->setSize(80, 10));
+        $narrow = self::lineCellWidths(Skeleton::text(3)->setSize(40, 10));
+
+        // The 90/80/60 profile reads as percentages of the allocation.
+        $this->assertSame([72, 64, 48], $wide);
+        $this->assertSame([36, 32, 24], $narrow);
+
+        // Acceptance: text() shape differs under setSize — the 127 bug
+        // flattened every bar to [width, width, width].
+        $this->assertNotSame($wide, $narrow);
+    }
+
+    public function testCardProfileScalesProportionallyWithAllocation(): void
+    {
+        $wide = self::lineCellWidths(Skeleton::card()->setSize(100, 8));
+        $narrow = self::lineCellWidths(Skeleton::card()->setSize(50, 8));
+
+        $this->assertSame([100, 80, 60, 90], $wide);
+        $this->assertSame([50, 40, 30, 45], $narrow);
+
+        // Acceptance: card() shape differs under setSize.
+        $this->assertNotSame($wide, $narrow);
+    }
+
+    public function testSetSizeKeepsLineProfilesDistinct(): void
+    {
+        $widths = self::lineCellWidths(Skeleton::card()->setSize(80, 8));
+
+        $this->assertNotSame(array_fill(0, count($widths), 80), $widths);
+    }
+
+    public function testLineWidthsAreAppliedAsPercentages(): void
+    {
+        $skeleton = Skeleton::new(2)->withLineWidths([50, 25])->setSize(60, 2);
+
+        $this->assertSame([30, 15], self::lineCellWidths($skeleton));
+    }
+
+    public function testLineWidthPercentagesClampToAllocation(): void
+    {
+        $skeleton = Skeleton::new(1)->withLineWidths([150])->setSize(60, 1);
+
+        $this->assertSame([60], self::lineCellWidths($skeleton));
+    }
+
+    public function testDefaultLastLineShrinksProportionallyUnderSetSize(): void
+    {
+        // With no lineWidths the last line keeps its 60% fallback at any width.
+        $widths = self::lineCellWidths(Skeleton::new(2)->setSize(50, 2));
+
+        $this->assertSame([50, 30], $widths);
+    }
+
+    // ═══════════════════════════════════════════════════════════════
+    // Height allocation
+    // ═══════════════════════════════════════════════════════════════
+
+    public function testHeightCapsRenderedLines(): void
+    {
+        $skeleton = Skeleton::new(10)->setSize(40, 3);
+        $plain = (string) preg_replace('/\x1b\[[0-9;]*m/', '', $skeleton->render());
+
+        $this->assertCount(3, explode("\n", $plain));
+        $this->assertSame([40, 3], $skeleton->innerSize());
+    }
+
+    public function testHeightLargerThanLinesDoesNotPad(): void
+    {
+        $skeleton = Skeleton::new(2)->setSize(40, 10);
+
+        $this->assertCount(2, explode("\n", $skeleton->render()));
+        $this->assertSame([40, 2], $skeleton->innerSize());
+    }
+
+    // ═══════════════════════════════════════════════════════════════
+    // Withers carry the allocation
+    // ═══════════════════════════════════════════════════════════════
+
+    public function testWithersCarryAllocation(): void
+    {
+        $sized = Skeleton::card()->setSize(50, 8);
+
+        $this->assertSame([50, 4], $sized->withFillChar('▓')->innerSize());
+        $this->assertSame([50, 4], $sized->withLineWidths([100, 80, 60, 90])->innerSize());
+        $this->assertSame([50, 4], $sized->withBackgroundColor(Color::ansi(9))->innerSize());
+        $this->assertSame([50, 4], $sized->withForegroundColor(Color::ansi(9))->innerSize());
+        $this->assertSame([50, 4], $sized->withEmptyChar('·')->innerSize());
+    }
+
+    public function testWithLinesCarriesAllocationIntoRender(): void
+    {
+        $restyled = Skeleton::card()->setSize(50, 8)->withLines(2);
+
+        $this->assertSame([50, 2], $restyled->innerSize());
+        $this->assertSame([50, 40], self::lineCellWidths($restyled));
+    }
 }
