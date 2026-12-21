@@ -233,19 +233,75 @@ final class PtyLimiter
     /**
      * Close every outstanding pair. Intended for shutdown / test
      * teardown — does not affect future `acquire()` calls.
+     *
+     * Per-session isolation (sugar-pty-029): one throwing `close()` must
+     * not abort the sweep. {@see PosixMasterPty::close()} really does
+     * throw — a failed libc `close()`, or a failed `fclose()` of a
+     * materialised stream, raises `PtyException` — and the single-pass
+     * loop this replaces let that first throw strand every later session
+     * AND leave the whole ledger populated, because `$this->inFlight` was
+     * only emptied AFTER the loop. The caller who caught the throw
+     * therefore found a pool still counting pairs that no longer had any
+     * route to `release()`: the next `acquire()` answered
+     * `PoolExhaustedException` for the life of the process.
+     *
+     * The shape is the one `release()` already follows: unset the slot
+     * BEFORE the close (the invariant the `closeOrphanedMaster()` docblock
+     * has claimed for drain since f8ad5f43bce, which drain did not
+     * honour), attempt each close in its own try/catch, and empty the
+     * ledger in a `finally` so no throw can interrupt the sweep
+     * half-done.
+     *
+     * Failures are collected and re-raised as ONE combined
+     * {@see PtyException} after the sweep, carrying the first failure as
+     * `previous`. Pinned to THROW rather than log: sugar-pty ships no
+     * logger, and a drain that swallowed a failed close would report a
+     * clean shutdown while a master descriptor stayed open.
+     *
+     * @throws PtyException when one or more masters failed to close.
+     *                      Every outstanding pair was visited and the
+     *                      ledger was emptied regardless.
      */
     public function drain(): void
     {
-        foreach ($this->inFlight as $record) {
-            $pair = $record['pair']->get();
-            if ($pair === null) {
-                continue; // collected; the sweep or its orphan leg owns it
+        /** @var list<\Throwable> $failures */
+        $failures = [];
+        try {
+            foreach ($this->inFlight as $key => $record) {
+                $pair = $record['pair']->get();
+                if ($pair === null) {
+                    continue; // collected; the sweep or its orphan leg owns it
+                }
+                // Slot first, close second — the `release()` ordering. A
+                // close that throws must never leave the pair behind in
+                // a ledger the caller has no way to drain again.
+                unset($this->inFlight[$key]);
+                try {
+                    $master = $pair->master();
+                    if (!$master->isClosed()) {
+                        $master->close();
+                    }
+                } catch (\Throwable $e) {
+                    $failures[] = $e;
+                }
             }
-            $master = $pair->master();
-            if (!$master->isClosed()) {
-                $master->close();
-            }
+        } finally {
+            $this->inFlight = [];
         }
-        $this->inFlight = [];
+
+        if ($failures === []) {
+            return;
+        }
+
+        $details = [];
+        foreach ($failures as $failure) {
+            $details[] = $failure->getMessage();
+        }
+
+        throw new PtyException(\sprintf(
+            'PtyLimiter::drain swept every session but %d master close(s) failed: %s',
+            \count($failures),
+            \implode('; ', $details),
+        ), 0, $failures[0]);
     }
 }

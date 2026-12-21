@@ -193,6 +193,128 @@ final class PtyLimiterTest extends TestCase
         }
     }
 
+    /**
+     * sugar-pty-029 (sp-S26): one throwing `close()` must not abort the
+     * sweep. The throw is the real POSIX behaviour, not a hypothetical —
+     * {@see \SugarCraft\Pty\Posix\PosixMasterPty::close()} raises
+     * PtyException when the libc `close()` of the master fd fails.
+     *
+     * Measured before the fix: the first throw aborted the loop, the two
+     * later sessions were never closed, and `$this->inFlight = []` —
+     * which sat AFTER the loop — never ran, so the pool kept counting all
+     * three slots and every later `acquire()` answered
+     * PoolExhaustedException for the life of the process.
+     *
+     * Pinned cure: throw AFTER the sweep, as one combined PtyException.
+     * Logging instead was refused and the reason is pinned in the drain()
+     * docblock — sugar-pty ships no logger, and a drain that swallowed a
+     * failed close would report a clean shutdown with a descriptor open.
+     */
+    public function testDrainSweepsPastAThrowingCloseAndUnpoisonsThePool(): void
+    {
+        $system = new FakePtySystem(opens: 3, throwOnClose: [0]);
+        $pool = new PtyLimiter(system: $system, maxSize: 3);
+
+        $a = $pool->acquire();
+        $b = $pool->acquire();
+        $c = $pool->acquire();
+        $this->assertSame(3, $pool->inFlight());
+
+        try {
+            $pool->drain();
+            $this->fail('a failed master close must be surfaced, not swallowed');
+        } catch (PtyException $e) {
+            $this->assertStringContainsString('1 master close(s) failed', $e->getMessage());
+            $this->assertStringContainsString('FakeMasterPty close refused', $e->getMessage());
+            $this->assertSame(
+                'FakeMasterPty close refused (throwing-close fixture)',
+                $e->getPrevious()?->getMessage(),
+                'the first failure rides along as previous',
+            );
+        }
+
+        // All closes attempted: the sweep reached both sessions past the
+        // throwing one, and their masters really closed.
+        foreach ($system->handed as $i => $master) {
+            $this->assertSame(1, $master->closeAttempts, "session {$i} was never closed");
+        }
+        $this->assertTrue($system->handed[1]->isClosed());
+        $this->assertTrue($system->handed[2]->isClosed());
+
+        // Ledger integrity: all slots gone despite the throw.
+        $this->assertSame(0, $pool->inFlight());
+        $this->assertSame(3, $pool->available());
+
+        // Unpoisoned: acquire() works again, and the fresh pair releases
+        // normally through the same pool.
+        $system->reload(1);
+        $d = $pool->acquire();
+        $this->assertSame(1, $pool->inFlight());
+        $pool->release($d);
+        $this->assertSame(0, $pool->inFlight());
+
+        // sweepDead() over the drained ledger: the abandoned pairs
+        // collect against an empty ledger and nothing reappears.
+        unset($a, $b, $c);
+        $this->assertSame(0, $pool->inFlight(), 'drain must leave sweepDead() nothing to reap');
+    }
+
+    /**
+     * The combined throw counts EVERY failure, so a shutdown caller
+     * learns how many descriptors stayed open instead of only the first
+     * complaint — and the healthy session between two throwing ones is
+     * still closed.
+     */
+    public function testDrainCombinesEveryFailedClose(): void
+    {
+        $system = new FakePtySystem(opens: 3, throwOnClose: [0, 2]);
+        $pool = new PtyLimiter(system: $system, maxSize: 3);
+
+        $pairs = [$pool->acquire(), $pool->acquire(), $pool->acquire()];
+
+        try {
+            $pool->drain();
+            $this->fail('two failed closes must combine into one throw');
+        } catch (PtyException $e) {
+            $this->assertStringContainsString('2 master close(s) failed', $e->getMessage());
+        }
+
+        $this->assertSame(1, $system->handed[1]->closeAttempts, 'the healthy middle session was skipped');
+        $this->assertTrue($system->handed[1]->isClosed());
+        $this->assertSame(0, $pool->inFlight());
+
+        unset($pairs);
+    }
+
+    /**
+     * The `release()` ordering drain now shares: the slot leaves the
+     * ledger BEFORE the master is closed. Read back from inside the close
+     * (the FakeMasterPty hook), because the end state cannot distinguish
+     * unset-then-close from close-then-unset.
+     */
+    public function testDrainUnsetsTheSlotBeforeClosingTheMaster(): void
+    {
+        $system = new FakePtySystem(opens: 2);
+        $pool = new PtyLimiter(system: $system, maxSize: 2);
+
+        $a = $pool->acquire();
+        $b = $pool->acquire();
+        $ledger = new \ReflectionProperty(PtyLimiter::class, 'inFlight');
+
+        $stillCounted = null;
+        $system->handed[0]->onClose = static function () use (&$stillCounted, $pool, $a, $ledger): void {
+            $stillCounted = \array_key_exists(\spl_object_id($a), $ledger->getValue($pool));
+        };
+
+        $pool->drain();
+
+        $this->assertFalse($stillCounted, 'drain must unset the slot before close(), as release() does');
+        $this->assertSame(1, $system->handed[1]->closeAttempts);
+        $this->assertSame(0, $pool->inFlight());
+
+        unset($b);
+    }
+
     public function testRealPtyAcquireAndReleaseRoundTrip(): void
     {
         $this->requirePtySyscalls();
@@ -268,7 +390,18 @@ final class PtyLimiterTest extends TestCase
  */
 final class FakePtySystem implements PtySystem
 {
-    public function __construct(private int $opens) {}
+    /** @var list<FakeMasterPty> every master handed out, in open order */
+    public array $handed = [];
+
+    /**
+     * @param list<int> $throwOnClose 0-based open indexes whose master
+     *                                refuses to close — the throwing-close
+     *                                fixture sugar-pty-029 pins against.
+     */
+    public function __construct(
+        private int $opens,
+        private readonly array $throwOnClose = [],
+    ) {}
 
     public function open(int $cols = 80, int $rows = 24): PtyPair
     {
@@ -276,7 +409,12 @@ final class FakePtySystem implements PtySystem
             throw new PtyException('FakePtySystem out of opens');
         }
         $this->opens--;
-        return new FakePtyPair(new FakeMasterPty());
+        $master = new FakeMasterPty(
+            throwsOnClose: \in_array(\count($this->handed), $this->throwOnClose, true),
+        );
+        $this->handed[] = $master;
+
+        return new FakePtyPair($master);
     }
 
     public function capabilities(): array
@@ -309,6 +447,20 @@ final class FakeMasterPty implements \SugarCraft\Pty\Contract\MasterPty
 {
     private bool $closed = false;
 
+    /** How many times the pool reached this master (release/drain leg). */
+    public int $closeAttempts = 0;
+
+    /**
+     * Test hook invoked inside `close()` — the only way to observe the
+     * ledger from mid-close, i.e. to pin the slot-before-close ordering
+     * rather than infer it from the end state.
+     *
+     * @var ?\Closure(): void
+     */
+    public ?\Closure $onClose = null;
+
+    public function __construct(private readonly bool $throwsOnClose = false) {}
+
     public function read(int $len = 8192, ?float $timeout = null): ?string { return null; }
     public function write(string $bytes): int { return \strlen($bytes); }
     public function resize(int $cols, int $rows): void {}
@@ -318,6 +470,13 @@ final class FakeMasterPty implements \SugarCraft\Pty\Contract\MasterPty
 
     public function close(): void
     {
+        $this->closeAttempts++;
+        if ($this->onClose !== null) {
+            ($this->onClose)();
+        }
+        if ($this->throwsOnClose) {
+            throw new PtyException('FakeMasterPty close refused (throwing-close fixture)');
+        }
         $this->closed = true;
     }
 
