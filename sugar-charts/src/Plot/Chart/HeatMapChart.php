@@ -7,6 +7,7 @@ namespace SugarCraft\Charts\Plot\Chart;
 use SugarCraft\Core\Util\Ansi;
 use SugarCraft\Core\Util\Color;
 use SugarCraft\Charts\Plot\Foundation\ColorMode;
+use SugarCraft\Charts\Plot\Output\Truncate;
 
 /**
  * A heatmap component for displaying data intensity in a grid format.
@@ -161,7 +162,11 @@ final class HeatMapChart implements \SugarCraft\Charts\Plot\Foundation\SizedItem
             $labelRow = str_repeat(' ', 4); // Row label space
             for ($c = 0; $c < $cols; $c++) {
                 $label = $this->columnLabels[$c] ?? '';
-                $labelRow .= sprintf('%-2s ', mb_substr($label, 0, 2, 'UTF-8'));
+                // 2-cell slot + 1 separator. The `%-2s`/`mb_substr` pair this
+                // replaced padded bytes and cut codepoints, so '日本' took 5
+                // cells where 'US' took 3 and the header drifted off its
+                // columns (sugar-charts-009).
+                $labelRow .= Truncate::fit($label, 2) . ' ';
             }
             $result .= $labelRow . "\n";
         }
@@ -173,7 +178,9 @@ final class HeatMapChart implements \SugarCraft\Charts\Plot\Foundation\SizedItem
             // Row label
             if ($this->showLabels && $this->rowLabels !== null) {
                 $label = $this->rowLabels[$r] ?? '';
-                $row .= sprintf('%-3s ', mb_substr($label, 0, 3, 'UTF-8'));
+                // 3-cell slot + 1 separator = the 4 columns the gutter is
+                // budgeted above and in innerSize(), for every script.
+                $row .= Truncate::fit($label, 3) . ' ';
             }
 
             // Cells

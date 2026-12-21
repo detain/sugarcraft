@@ -6,7 +6,9 @@ namespace SugarCraft\Charts\Plot\Chart;
 
 use SugarCraft\Core\Util\Ansi;
 use SugarCraft\Core\Util\Color;
+use SugarCraft\Core\Util\Width;
 use SugarCraft\Charts\Plot\Foundation\ColorMode;
+use SugarCraft\Charts\Plot\Output\Truncate;
 
 /**
  * A funnel chart component.
@@ -346,8 +348,11 @@ final class Funnel implements \SugarCraft\Charts\Plot\Foundation\SizedItem
 
             // Add label if enabled
             if ($this->showLabels) {
-                $label = mb_substr($stage->label, 0, intval($contentWidth / 2), 'UTF-8');
-                $parts[] = $label;
+                // Half the row is a CELL budget, not a codepoint budget:
+                // mb_substr() handed a CJK label twice the cells it was
+                // allotted and the stage row overflowed its own frame
+                // (sugar-charts-008).
+                $parts[] = Truncate::truncate($stage->label, intval($contentWidth / 2), '');
             }
 
             // Add value if enabled
@@ -361,11 +366,12 @@ final class Funnel implements \SugarCraft\Charts\Plot\Foundation\SizedItem
                 $parts[] = $valueStr;
             }
 
-            $content = implode(' ', $parts);
-            $content = mb_substr($content, 0, $contentWidth, 'UTF-8');
-
-            // Center the content
-            $leftPad = intval(($contentWidth - mb_strlen($content, 'UTF-8')) / 2);
+            // Same cut again over the assembled label+value run, then centre
+            // it IN CELLS: mb_strlen() counted codepoints, so the left pad
+            // was off by one cell per wide rune.
+            $content = Truncate::truncate(implode(' ', $parts), $contentWidth, '');
+            $contentCells = Width::of($content);
+            $leftPad = intval(($contentWidth - $contentCells) / 2);
             $result .= str_repeat(' ', $leftPad);
 
             if ($this->showValues && $contentWidth > 3) {
@@ -382,7 +388,9 @@ final class Funnel implements \SugarCraft\Charts\Plot\Foundation\SizedItem
                 }
             }
 
-            $result .= str_repeat(' ', max(0, $contentWidth - $leftPad - mb_strlen($content, 'UTF-8')));
+            // padRight closes the slot: asked to reach a width a '' already
+            // meets it hands back '', which is the old max(0, ...) clamp.
+            $result .= Width::padRight('', $contentWidth - $leftPad - $contentCells);
         }
 
         if ($color !== null) {

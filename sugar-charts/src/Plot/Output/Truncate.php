@@ -11,10 +11,20 @@ use SugarCraft\Core\Util\Width;
  * Truncation helper with ANSI awareness — the canonical cut for this
  * library (sugar-dashboard-018's consolidation seat).
  *
- * Every renderer that must fit a string into a cell budget routes here;
- * the hand-rolled binary-search copies this replaced could cut
- * mid-escape-sequence (dangling SGR bytes) and each carried its own
- * ellipsis behavior, which is how double-ellipsis titles were born.
+ * The label-slot roster that routes here is `Bar`, `Funnel` and
+ * `HeatMapChart`: a renderer that owns a fixed cell budget for a label cuts
+ * and pads through this class (`truncate()`, `fit()`) instead of its own
+ * `sprintf('%-Ns')` byte pad. `TruncateConsumerRosterTest` re-derives the
+ * `use ... Plot\Output\Truncate` census from `src/` and fails if that list
+ * and the imports diverge, so the claim cannot run ahead of the code again
+ * (it read "every renderer" while exactly one renderer imported it).
+ *
+ * The copies this replaced were wrong in two directions. A hand-rolled
+ * binary-search cut could land mid-escape-sequence (dangling SGR bytes) and
+ * each copy carried its own ellipsis behavior, which is how double-ellipsis
+ * titles were born. A `%-Ns`/`mb_substr` slot is wrong the other way: the
+ * pad is in BYTES and the cut is in CODEPOINTS, so one CJK label owned twice
+ * its budget and every row of the grid under it lost its left edge.
  *
  * ANSI contract: a string that FITS the budget comes back byte-identical
  * (styles are never destroyed by a no-op truncation); a string that must be
@@ -62,6 +72,27 @@ final class Truncate
         // the trailing-reset harvest (even from past the cut point) leaves
         // the sequence state closed, so the ellipsis lands unstyled.
         return Width::truncateAnsi($text, $availableWidth) . $ellipsis;
+    }
+
+    /**
+     * Fit a string into an EXACT cell slot: cut to $width cells, then close
+     * the slot to exactly $width cells.
+     *
+     * This is the pair the aligned variants are already made of —
+     * `truncate()` with a plain (markerless) cut plus
+     * `Core\Util\Width::padRight` — gathered into one call because a grid
+     * slot has to come back $width cells wide whatever script its label is
+     * in, and the two-step version is what a chart used to hand-roll.
+     *
+     * @param string $text The text to fit
+     * @param int $width Slot width in cells
+     * @param string $ellipsis Marker for a cut that happened ('' for a plain cut)
+     * @param string $fill Character that closes the slot
+     * @return string Exactly $width cells ('' when $width < 1)
+     */
+    public static function fit(string $text, int $width, string $ellipsis = '', string $fill = ' '): string
+    {
+        return Width::padRight(self::truncate($text, $width, $ellipsis), $width, $fill);
     }
 
     /**

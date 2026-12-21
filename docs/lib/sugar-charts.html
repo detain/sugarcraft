@@ -2194,6 +2194,7 @@ Full guidance: <a href="https://github.com/sugarcraft/sugar-charts#accessibility
 <thead><tr><th>Method</th><th>Summary</th></tr></thead>
 <tbody>
 <tr><td><code>static truncate(string $text, int $width, string $ellipsis = &#039;…&#039;): string</code></td><td>Truncate a string to a maximum width.</td></tr>
+<tr><td><code>static fit(string $text, int $width, string $ellipsis = &#039;&#039;, string $fill = &#039; &#039;): string</code></td><td>Fit a string into an EXACT cell slot: cut to $width cells, then close the slot to exactly $width cells.</td></tr>
 <tr><td><code>static truncateLeft(string $text, int $width, string $fill = &#039; &#039;): string</code></td><td>Truncate with left alignment (pad right).</td></tr>
 <tr><td><code>static truncateRight(string $text, int $width, string $fill = &#039; &#039;): string</code></td><td>Truncate with right alignment (pad left).</td></tr>
 <tr><td><code>static truncateCenter(string $text, int $width, string $fill = &#039; &#039;): string</code></td><td>Truncate with center alignment.</td></tr>
