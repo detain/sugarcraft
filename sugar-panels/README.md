@@ -331,6 +331,16 @@ divider, else the nearest one). `Splitter::vertical()` stacks the panes and
 drags by row. `node()` is an ordinary `Node` tree: the dividers are the usual
 spacing-0 separators, or the panes' own frame edges.
 
+That shared seam declines to overwrite a glyph that is already painted, so a
+pane whose text reaches its own edge leaves the boundary with no rule on screen
+at all. `withDivider()` is the sugar for that case: it reserves the divider
+column with a one-cell margin on the pane that owns it and paints the seam with
+your glyph — `'─'` for a vertical splitter, whose rule reads across the stack.
+The rule is then always visible, and always grabbable at exactly the column
+`dividerPositions()` names. It costs the left-hand pane one cell and adds no
+child to the tree, so `withPanes()` still shares the span between your panes
+alone. `withDivider(null)` puts the shared seam back.
+
 `update()` answers in the house TEA (The Elm Architecture) tuple, but its
 second element is always null — no command is ever issued, so read the new
 sizes from the returned splitter rather than branching on a command that can
@@ -373,7 +383,7 @@ and the panes stay recoverable through the divider on their other side.
 | `->withMaxWidth(int)` / `->withMaxHeight(int)` | Cap on the node's painted footprint (frame + padding + content). `0` means no cap. Margin rides **outside** the cap: the claimed footprint is cap + margin, and `totalWidth()` / `totalHeight()` say so |
 | `->withPadding(int)` | Inner padding (cells) — leaf nodes only; ignored on containers |
 | `->withBorder(bool)` | Show/hide **this node's own** frame — **on by default** for leaves, **off** for `horizontal()`/`vertical()` containers (the sp-S02 flip); the chosen style survives a `false → true` round-trip (contrast `noBorder()`, which flattens a whole subtree) |
-| `->withSpacing(int)` | Gap between children (cells). At `0` the divider shares the previous child's boundary, and it declines to overwrite a glyph that is already painted; at spacing ≥ 1 no rule is drawn — use a dedicated divider child (e.g. 1-cell `Node::leaf('')`) |
+| `->withSpacing(int)` | Gap between children (cells). At `0` the divider shares the previous child's boundary, and it declines to overwrite a glyph that is already painted; at spacing ≥ 1 the gap stays blank — no rule is drawn at all. Neither regime gives you a visible rule for free: hand a plain layout a dedicated 1-cell divider child (`Node::leaf('│')`), or call `Splitter::withDivider()` and let the splitter reserve the column for you |
 | `->withContent(string)` | Replace leaf content (new node) — a container paints its children, so content stored there is inert |
 | `->withFlex(int)` | Fill leftover space by weight (0 = fixed, natural size) |
 | `->withGrow()` | Shorthand for `withFlex(1)` |
@@ -405,7 +415,7 @@ declared `readonly` property or an accessor over one:
 | `$node->border` / `borderStyle` / `style` / `title` / `alignH` / `alignV` / `cells` / `scrollOffset` / `focused` / `focusBorderStyle` / `focusStyle` | The style and focus facets as set |
 | `$node->marginWidth()` / `marginHeight()` | The node's own left+right / top+bottom margin — the amount a `max*` cap rides *outside*, so `totalWidth()` reaches `maxWidth + marginWidth()` |
 | `$node->totalWidth()` / `totalHeight()` | The footprint the node claims (see *Small viewports*) |
-| `$splitter->sizes` / `$splitter->panes` / `$splitter->axis` | A splitter's current pane sizes, its pane list, and its axis |
+| `$splitter->sizes` / `$splitter->panes` / `$splitter->axis` / `$splitter->divider` | A splitter's current pane sizes, its pane list, its axis, and its rule glyph (`null` = the shared spacing-0 seam) |
 | `$splitter->dividerPositions()` / `minHonored()` | The columns/rows the dividers sit on, and whether every pane still clears `minPaneSize` |
 
 ### `Splitter`
@@ -417,6 +427,7 @@ declared `readonly` property or an accessor over one:
 | `->withSizes(int ...)` / `->withMinPaneSize(int)` | Explicit pane sizes (fitted to the span; throws on a negative size or a list whose length does not match the pane count) / smallest size a drag leaves — best-effort under a tight viewport (see `minHonored()`) |
 | `->withPanes(Node ...)` | Replace the panes (sizes kept when the count is unchanged) |
 | `->withDividerDrag(int $position, ?int $divider = null)` | Move a divider to a screen column (row) |
+| `->withDivider(?string $glyph = '│')` | Paint a rule of `$glyph` on every divider, reserving the column so it always shows; `null` returns the shared spacing-0 seam. Throws when `$glyph` is not exactly one cell wide |
 | `->update(Msg): array{Splitter, null}` | Left press on a divider grabs it, motion moves it, release lets go; the second element is always null |
 | `->dividerAt(int $col, int $row)` / `->dividerPositions()` / `->isDragging()` | Hit test and divider positions |
 | `->minHonored(): bool` | Whether every pane currently sits at or above the minimum (false exactly when a tight viewport or a clamped drag has pushed the partition under the floor) |
@@ -458,7 +469,9 @@ for the whole span at once: a bordered neighbor's own edge is the separator (its
 `╮`/`╯` corners survive), a neighbor whose line simply ended early keeps its text
 row intact instead of collecting half a rule across the padding, and in a
 borderless layout the divider appears where a column or row is genuinely free —
-which means a zero-gap layout can legitimately show no divider at all.
+which means a zero-gap layout can legitimately show no divider at all. A
+`Splitter` opts out of that edge with `withDivider()`, which reserves the seam
+column so the rule is always drawn (see *Splitter and divider drag*).
 
 **Leaf addressing (recorded 2026-12):** upstream treilik/bubbleboxer also maps
 each leaf to its content model through an `address` string, and that leaf↔model

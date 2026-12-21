@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace SugarCraft\Panels\Tests;
 
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 use SugarCraft\Core\Msg\KeyMsg;
 use SugarCraft\Core\KeyType;
@@ -336,6 +337,153 @@ final class SplitterTest extends TestCase
         $roomy = Splitter::horizontal(Node::leaf('a'), Node::leaf('b'), Node::leaf('c'))->withBounds(0, 0, 30, 4)->withMinPaneSize(5);
         $this->assertTrue($roomy->minHonored());
         $this->assertSame([10, 10, 10], $roomy->sizes);
+    }
+
+    /**
+     * The footgun sugar-panels-008 records: a pane whose text reaches its own
+     * edge occupies the column the shared spacing-0 seam would paint on, so the
+     * boundary shows no rule at all. `withDivider()` reserves that column and
+     * paints the caller's glyph there instead — without moving the divider
+     * arithmetic a single cell.
+     */
+    public function testWithDividerPaintsTheRuleTheSharedSeamDeclinesToDraw(): void
+    {
+        $bare = Splitter::horizontal(
+            Node::leaf(\str_repeat('A', 20))->withBorder(false),
+            Node::leaf(\str_repeat('B', 20))->withBorder(false),
+        )->withBounds(0, 0, 40, 1);
+
+        $this->assertSame(
+            'AAAAAAAAAAAAAAAAAAAABBBBBBBBBBBBBBBBBBBB',
+            self::rowsOf(SugarPanels::new()->render($bare->node(), 40, 1), strip: true)[0],
+            'no rule survives a pane that fills its own last column',
+        );
+
+        $divided = $bare->withDivider();
+
+        $this->assertSame([20, 20], $divided->sizes, 'the rule is reserved out of the pane, not out of the fit');
+        $this->assertSame([19], $divided->dividerPositions());
+        $this->assertSame('AAAAAAAAAAAAAAAAAAA│BBBBBBBBBBBBBBBBBBBB', self::rowsOf(SugarPanels::new()->render($divided->node(), 40, 1), strip: true)[0]);
+        $this->assertSame("AAAAAAAAAAAAAAAAAAA\x1b[0m│BBBBBBBBBBBBBBBBBBBB", self::body(SugarPanels::new()->render($divided->node(), 40, 1)), 'the seam carries its own closing reset');
+        $this->assertSame(0, $divided->dividerAt(19, 0), 'the painted glyph column is the divider');
+        $this->assertNull($divided->dividerAt(18, 0), 'the pane next to it is not');
+    }
+
+    public function testTheDedicatedRuleTravelsWithTheDrag(): void
+    {
+        $split = Splitter::horizontal(
+            Node::leaf(\str_repeat('A', 20))->withBorder(false),
+            Node::leaf(\str_repeat('B', 20))->withBorder(false),
+        )->withBounds(0, 0, 40, 1)->withDivider();
+
+        [$split] = $split->update(self::mouse(19, 0, MouseAction::Press));
+        $this->assertSame(0, $split->dragging, 'pressing the rule grabs divider 0');
+        [$split] = $split->update(self::mouse(9, 0, MouseAction::Motion));
+
+        $this->assertSame([10, 30], $split->sizes);
+        $this->assertSame([9], $split->dividerPositions());
+        $this->assertSame(
+            'AAAAAAAAA│BBBBBBBBBBBBBBBBBBBB          ',
+            self::rowsOf(SugarPanels::new()->render($split->node(), 40, 1), strip: true)[0],
+            'the rule repaints on the column the drag landed',
+        );
+    }
+
+    /**
+     * The rule is a reserved column and a seam glyph, never a child: a
+     * `withPanes()` re-fit shares the span between the caller's panes only, and
+     * the rule count follows the pane count instead of being mistaken for one
+     * more pane.
+     */
+    public function testTheRuleIsNeverAChildThatWithPanesCouldMistake(): void
+    {
+        $panes = static fn (int $n): array => \array_map(static fn () => Node::leaf('')->withBorder(false), \range(1, $n));
+
+        $two = Splitter::horizontal(...$panes(2))->withBounds(0, 0, 20, 2)->withDivider();
+        $three = $two->withPanes(...$panes(3));
+
+        $this->assertCount(3, $three->panes);
+        $this->assertSame([6, 6, 8], $three->sizes, 'the span is shared between three panes, not four');
+        $this->assertSame([5, 11], $three->dividerPositions());
+        $node = $three->node();
+        $this->assertCount(3, $node->children, 'the tree carries the panes; the rule is seam, not a child');
+        $this->assertSame(0, $node->spacing);
+
+        $rows = self::rowsOf(SugarPanels::new()->render($node, 20, 2), strip: true);
+        $this->assertSame('     │     │        ', $rows[0]);
+        $this->assertSame($rows[0], $rows[1], 'the rule spans the splitter crosswise');
+        $this->assertSame(0, $three->dividerAt(5, 1));
+        $this->assertSame(1, $three->dividerAt(11, 1));
+    }
+
+    public function testTheVerticalSplitterRuleReadsAsAHorizontalLine(): void
+    {
+        $split = Splitter::vertical(Node::leaf('')->withBorder(false), Node::leaf('')->withBorder(false))
+            ->withBounds(0, 0, 8, 6)
+            ->withDivider('─');
+
+        $this->assertSame([2], $split->dividerPositions());
+        $rows = self::rowsOf(SugarPanels::new()->render($split->node(), 8, 6), strip: true);
+        $this->assertSame('────────', $rows[2], 'the seam rune the caller passed paints across the stack');
+        $this->assertSame('        ', $rows[1]);
+        $this->assertSame('        ', $rows[3]);
+        $this->assertSame(0, $split->dividerAt(0, 2), 'the painted row is the grabbable one');
+        $this->assertNull($split->dividerAt(0, 3));
+    }
+
+    /** A pane that already reserves its own boundary column is not charged twice. */
+    public function testAPaneThatAlreadyReservesTheSeamColumnKeepsItsMargin(): void
+    {
+        $split = Splitter::horizontal(
+            Node::leaf('')->withBorder(false)->withMargin(0, 3, 0, 0),
+            Node::leaf('')->withBorder(false),
+        )->withBounds(0, 0, 12, 1)->withDivider();
+
+        $this->assertSame([0, 3, 0, 0], $split->node()->children[0]->margin, 'the caller margin survives untouched and no cell is added to it');
+        $this->assertSame([5], $split->dividerPositions());
+        $this->assertSame('     │      ', self::rowsOf(SugarPanels::new()->render($split->node(), 12, 1), strip: true)[0]);
+    }
+
+    public function testPassingNullTakesTheRuleBackOutOfTheTree(): void
+    {
+        $split = Splitter::horizontal(Node::leaf('a'), Node::leaf('b'))->withBounds(0, 0, 20, 2);
+
+        $divided = $split->withDivider();
+        $this->assertNotSame($split, $divided, 'the door is fluent');
+        $this->assertNull($split->divider, 'the original splitter never carried a rule');
+        $this->assertSame('│', $divided->divider);
+
+        $cleared = $divided->withDivider(null);
+        $this->assertNull($cleared->divider);
+        $this->assertSame([10, 10], $cleared->sizes);
+        $this->assertSame([9], $cleared->dividerPositions());
+        $this->assertSame(
+            SugarPanels::new()->render($split->node(), 20, 2),
+            SugarPanels::new()->render($cleared->node(), 20, 2),
+            'a cleared rule is byte-for-byte the splitter the caller started with',
+        );
+    }
+
+    /**
+     * @return array<string, array{0: string}>
+     */
+    public static function glyphWidthProvider(): array
+    {
+        return [
+            'empty' => [''],
+            'two letters' => ['ab'],
+            'a double-width glyph' => ['国'],
+        ];
+    }
+
+    #[DataProvider('glyphWidthProvider')]
+    public function testADividerGlyphMustBeExactlyOneCell(string $glyph): void
+    {
+        $split = Splitter::horizontal(Node::leaf('a'), Node::leaf('b'))->withBounds(0, 0, 20, 2);
+
+        $this->expectException(\InvalidArgumentException::class);
+        $this->expectExceptionMessage('A divider glyph must be exactly one cell wide');
+        $split->withDivider($glyph);
     }
 
     public function testTheSinglePassDonorLoopKeepsTheFloorByteIdentical(): void

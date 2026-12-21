@@ -8,6 +8,9 @@ use SugarCraft\Core\MouseAction;
 use SugarCraft\Core\MouseButton;
 use SugarCraft\Core\Msg;
 use SugarCraft\Core\Msg\MouseMsg;
+use SugarCraft\Core\Util\Ansi;
+use SugarCraft\Core\Util\Width;
+use SugarCraft\Style\Border;
 
 /**
  * A run of panes split along one axis with draggable dividers.
@@ -19,6 +22,13 @@ use SugarCraft\Core\Msg\MouseMsg;
  * paints, so the dividers are the ordinary spacing-0 separators (or the
  * panes' own frame edges), and divider `i` sits on the last column (row) of
  * pane `i`.
+ *
+ * That shared seam declines to overwrite a glyph that is already there, so a
+ * pane whose text reaches its own edge can leave the boundary with no rule on
+ * screen at all. {@see withDivider()} opts into a rule that always paints: the
+ * splitter keeps divider `i` on pane `i`'s last column, reserves that column
+ * with a one-cell margin, and sets the container's seam rune to the caller's
+ * glyph.
  *
  * Drag is TEA-driven: {@see update()} takes the host's mouse messages. A left
  * press on a divider grabs it, motion moves it ({@see withDividerDrag()}),
@@ -38,6 +48,9 @@ final class Splitter
      * @param list<int>  $sizes cells per pane along the axis ([] until bounds are known)
      * @param list<int>  $pending sizes asked for by withSizes() before bounds
      *                            were known, fitted when withBounds() arrives
+     * @param ?string    $divider glyph of the always-painted rule between the
+     *                            panes, as set by withDivider()
+     *                            (null = the shared spacing-0 seam)
      */
     private function __construct(
         public readonly string $axis,
@@ -50,6 +63,7 @@ final class Splitter
         public readonly int $minPaneSize = 1,
         public readonly ?int $dragging = null,
         private readonly array $pending = [],
+        public readonly ?string $divider = null,
     ) {
     }
 
@@ -99,6 +113,46 @@ final class Splitter
             draggingSet: true,
             pending: $same ? $this->pending : [],
         );
+    }
+
+    /**
+     * Paint a rule of $glyph on every divider, and guarantee it is visible.
+     *
+     * The default boundary is the layout's own spacing-0 seam, which shares the
+     * previous pane's last column and declines to overwrite a glyph already
+     * there — so a pane whose text reaches its edge, or a bordered neighbor,
+     * leaves that boundary with no rule on screen at all. Manufacturing a 1-cell
+     * `Node::leaf('│')` between the panes is the boilerplate that works around
+     * it, and it costs the splitter its arithmetic: the extra child is a slot
+     * the pane sizes, the divider positions and the drag all have to learn to
+     * skip. This door keeps that arithmetic exactly as it is. Divider `i` stays
+     * pane `i`'s last column; {@see node()} reserves that column by giving every
+     * pane but the last a one-cell trailing margin, and hands the container a
+     * border set whose runes are $glyph, which is the seam the renderer already
+     * draws there. The rule is therefore painted, grabbable at the column
+     * `dividerAt()` names, and worth one cell of the left-hand pane — never a
+     * child a `withPanes()` re-fit could mistake for a pane.
+     *
+     * Passing null takes the rule back out: the seam returns to the container's
+     * default rune set and the panes get their reserved column back.
+     *
+     * A vertical splitter stacks its panes, so its seam reads as a horizontal
+     * line — pass '─' (or '-') there rather than a bar.
+     *
+     * @throws \InvalidArgumentException when $glyph is not exactly one cell
+     *         wide: the seam paints one column, and a wider glyph would be
+     *         clipped to it while every pane still gave up only one cell.
+     */
+    public function withDivider(?string $glyph = '│'): self
+    {
+        if ($glyph !== null) {
+            $cells = Width::string(Ansi::strip(Sanitize::painted($glyph)));
+            if ($cells !== 1) {
+                throw new \InvalidArgumentException("A divider glyph must be exactly one cell wide, got {$cells}");
+            }
+        }
+
+        return $this->mutate(divider: $glyph, dividerSet: true);
     }
 
     /**
@@ -335,6 +389,13 @@ final class Splitter
      * its size, capped by the matching max* so a claim cannot re-inflate past
      * the slot (the splitter owns that axis). Before bounds are known the
      * panes are returned unweighted.
+     *
+     * With {@see withDivider()} live, every pane but the last also carries a
+     * one-cell trailing margin and the container carries a border set built from
+     * the rule glyph: those are what make the seam the renderer already draws on
+     * a pane's last column land on a free cell and paint the caller's glyph
+     * there. Margin and border set are the only additions — the pane weighting
+     * and the divider arithmetic are the spacing-0 layout they have always been.
      */
     public function node(): Node
     {
@@ -347,9 +408,15 @@ final class Splitter
                     : $pane->withMinHeight($this->sizes[$i])->withMaxHeight($this->sizes[$i]);
             }
         }
+        if ($this->divider !== null) {
+            $panes = $this->reserveSeamColumns($panes);
+        }
         $node = $this->isHorizontal() ? Node::horizontal(...$panes) : Node::vertical(...$panes);
+        $node = $node->withBorder(false)->withSpacing(0);
 
-        return $node->withBorder(false)->withSpacing(0);
+        return $this->divider === null
+            ? $node
+            : $node->withBorderStyle(self::seamBorder($this->divider));
     }
 
     private function span(): int
@@ -360,6 +427,52 @@ final class Splitter
     private function origin(): int
     {
         return $this->isHorizontal() ? $this->x : $this->y;
+    }
+
+    /**
+     * Give every pane but the last a one-cell margin on the side its divider
+     * sits on, so the seam column is free and the rule paints. A pane that
+     * already carries a margin there keeps it as-is: its seam cell is already
+     * empty, and a second cell would be paid for nothing.
+     *
+     * Margin is the pane's own facet, unlike the flex weight and the axis size
+     * bounds the splitter overwrites, so it is composed rather than set — the
+     * caller's other three sides survive untouched.
+     *
+     * @param list<Node> $panes
+     * @return list<Node>
+     */
+    private function reserveSeamColumns(array $panes): array
+    {
+        $last = \count($panes) - 1;
+        $axis = $this->isHorizontal();
+        foreach ($panes as $i => $pane) {
+            if ($i === $last) {
+                break;
+            }
+            [$top, $right, $bottom, $left] = $pane->margin;
+            $trailing = $axis ? $right : $bottom;
+            if ($trailing >= 1) {
+                continue;
+            }
+            $panes[$i] = $axis
+                ? $pane->withMargin($top, $right + 1, $bottom, $left)
+                : $pane->withMargin($top, $right, $bottom + 1, $left);
+        }
+
+        return $panes;
+    }
+
+    /**
+     * A border set all of whose runes are $glyph. Only the seam ever reads it —
+     * the container itself stays frameless: the renderer takes a horizontal
+     * splitter's vertical rule from `left` and a vertical splitter's horizontal
+     * rule from `top`, so filling all eight edge runes covers both axes without
+     * the splitter having to know which field the seam will ask for.
+     */
+    private static function seamBorder(string $glyph): Border
+    {
+        return new Border($glyph, $glyph, $glyph, $glyph, $glyph, $glyph, $glyph, $glyph);
     }
 
     private function nearestDivider(int $position): int
@@ -477,6 +590,8 @@ final class Splitter
         ?int $dragging = null,
         bool $draggingSet = false,
         ?array $pending = null,
+        ?string $divider = null,
+        bool $dividerSet = false,
     ): self {
         return new self(
             $this->axis,
@@ -489,6 +604,7 @@ final class Splitter
             $minPaneSize ?? $this->minPaneSize,
             $draggingSet ? $dragging : $this->dragging,
             $pending ?? $this->pending,
+            $dividerSet ? $divider : $this->divider,
         );
     }
 }
