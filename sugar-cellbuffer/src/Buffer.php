@@ -129,7 +129,8 @@ final class Buffer implements \JsonSerializable
      * @param int         $width  Frame width in cells
      * @param int         $height Frame height in rows
      *
-     * @throws \InvalidArgumentException when either dimension is non-positive.
+     * @throws \InvalidArgumentException when either dimension is non-positive
+     *         or the grid exceeds {@see self::MAX_GRID_CELLS}.
      */
     public static function fromString(?string $ansi, int $width, int $height): self
     {
@@ -137,6 +138,18 @@ final class Buffer implements \JsonSerializable
             throw new \InvalidArgumentException(
                 "Buffer dimensions must be positive (got {$width}x{$height})"
             );
+        }
+        // MM15 / sugar-cellbuffer-023: the cap rides this door too — the
+        // pad loop below mints one real Cell per missing slot up to
+        // width*height, so dimensions are an allocation multiplier here
+        // exactly as at new(); refuse by name before the parse.
+        if ($width * $height > self::MAX_GRID_CELLS) {
+            throw new \InvalidArgumentException(sprintf(
+                'Buffer::fromString() grid of %dx%d exceeds the %d-cell MAX_GRID_CELLS safety cap.',
+                $width,
+                $height,
+                self::MAX_GRID_CELLS,
+            ));
         }
         if ($ansi === null || $ansi === '') {
             return self::new($width, $height);

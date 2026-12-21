@@ -12,11 +12,12 @@ use SugarCraft\CellBuffer\Cell;
 /**
  * MM15 / sugar-cellbuffer-023 — bounded grid allocation.
  *
- * The three dimension-driven allocation doors (Buffer::new,
- * Buffer::fromGrid, BufferBuilder::__construct) refuse a width×height
- * product above Buffer::MAX_GRID_CELLS by name BEFORE touching memory,
- * and cap-minus-one sizes still mint. The refusal rides the same shape
- * as the copy()/MAX_COPY_CELLS precedent it pairs with.
+ * The four dimension-driven allocation doors (Buffer::new,
+ * Buffer::fromString, Buffer::fromGrid, BufferBuilder::__construct)
+ * refuse a width×height product above Buffer::MAX_GRID_CELLS by
+ * name BEFORE touching memory, and cap-minus-one sizes still mint.
+ * The refusal rides the same shape as the copy()/MAX_COPY_CELLS
+ * precedent it pairs with.
  */
 final class GridCapTest extends TestCase
 {
@@ -74,6 +75,52 @@ final class GridCapTest extends TestCase
         $this->expectExceptionMessage('must contain exactly 10000001 cells');
 
         Buffer::fromGrid(self::CAP + 1, 1, []);
+    }
+
+    public function testFromStringOversizedThrowsTheNamedRefusal(): void
+    {
+        // The substantive (non-empty-input) path used to bypass the cap:
+        // it returned through the private constructor, so the pad loop
+        // minted one real Cell per missing slot up to width*height. The
+        // refusal must land before the parse, naming this door.
+        $this->expectException(\InvalidArgumentException::class);
+        $this->expectExceptionMessage(
+            'Buffer::fromString() grid of 10000001x1 exceeds the 10000000-cell MAX_GRID_CELLS safety cap.'
+        );
+
+        Buffer::fromString('x', self::CAP + 1, 1);
+    }
+
+    public function testFromStringOversizedRefusesOnEitherAxisAndOverflowProduct(): void
+    {
+        // A 1-byte input with PHP_INT_MAX dimensions is the MM15 pattern
+        // in its purest form — dimensions-as-unbounded-multiplier. Both a
+        // huge int product and one that overflows into float must ride the
+        // named refusal, never a TypeError from the comparison and never
+        // the pad loop.
+        foreach ([[1, self::CAP + 1], [PHP_INT_MAX, 1], [PHP_INT_MAX, PHP_INT_MAX]] as [$w, $h]) {
+            try {
+                Buffer::fromString('x', $w, $h);
+                $this->fail("Buffer::fromString('x',{$w},{$h}) must refuse above the cap");
+            } catch (\InvalidArgumentException $e) {
+                $this->assertStringContainsString('MAX_GRID_CELLS', $e->getMessage());
+            }
+        }
+    }
+
+    public function testFromStringAtCapMinusOneAndAtTheCapMint(): void
+    {
+        $below = Buffer::fromString('x', self::CAP - 1, 1);
+        $this->assertSame(self::CAP - 1, $below->width());
+        $this->assertSame('x', $below->cellAt(0, 0)->rune());
+        unset($below);
+
+        // The cap itself is inside the bound (comparison stays `>`, the
+        // same edge GridCapTest.php's new() pin holds): only a product
+        // ABOVE it refuses.
+        $at = Buffer::fromString('x', self::CAP, 1);
+        $this->assertSame(self::CAP, $at->width());
+        $this->assertSame('x', $at->cellAt(0, 0)->rune());
     }
 
     public function testBuilderOversizedThrowsTheNamedRefusal(): void
