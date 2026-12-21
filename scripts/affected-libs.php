@@ -65,7 +65,8 @@ const MACOS_LIBS = [
     //     PHP 8.3, termios=ffi) proves real openpty + spawn +
     //     controlling-terminal round trips on Darwin, but its shell legs
     //     skip on the /usr/bin/* paths the suite hardcodes (macOS keeps
-    //     bash + zsh in /bin, brew keeps fish in /opt/homebrew/bin), so
+    //     bash + zsh + dash in /bin, brew keeps fish in /opt/homebrew/bin),
+    //     as the cell's own summary table measured on 2026-12-21, so
     //     ResizeRace — the one leg that would exercise the resize
     //     fallback on Darwin — never runs on CI; the cell's own summary
     //     row says how thin it is, and

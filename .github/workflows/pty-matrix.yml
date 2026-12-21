@@ -79,23 +79,30 @@ jobs:
       - name: Install shells (macOS)
         if: runner.os == 'macOS'
         run: |
-          # bash + zsh + python3 + vim are on the macOS image; dash is
-          # not (skip-guard handles it). fish via brew when worth it —
-          # and with `|| true`, because a brew bottle failure must not
-          # red a cell whose fish leg skips anyway. sugar-pty-047: that
-          # swallow is only honest because the next step re-asks what is
-          # really installed, so a thinner Darwin matrix can no longer
-          # certify itself green.
+          # Measured on the macos-15 image by the step below (run
+          # 50905297564, 2026-12-21): bash, zsh, dash, python3 and vim are
+          # all on PATH — bash + zsh + dash from /bin, vim + python3 from
+          # /usr/bin — and fish is there only because brew puts it in
+          # /opt/homebrew/bin. tests/Integration gates the shells at
+          # /usr/bin/<binary>: vim + python3 satisfy that, bash, zsh, dash
+          # and fish do not, so those legs skip on the gate rather than on
+          # a missing binary. fish via brew when worth it, and with
+          # `|| true`, because a brew bottle failure must not red a cell
+          # whose fish leg skips anyway. sugar-pty-047: that swallow is
+          # only honest because the next step re-asks what is really
+          # installed, so a thinner Darwin matrix cannot certify itself
+          # green.
           brew install fish || true
 
       # sugar-pty-047 — the Darwin seat's thickness is asserted, not assumed.
-      # Every integration shell leg gates on a hardcoded /usr/bin/<binary>, and
-      # macOS keeps bash + zsh in /bin and brew's fish in /opt/homebrew/bin, so
-      # a leg can skip even when its binary IS installed: the macos-15 cell this
-      # step replaces reported "Tests: 15, Skipped: 8" with no reason attached
-      # to the green tick. Fail loud when a binary the image guarantees has
-      # vanished (the runner moved under the seat), and annotate the job summary
-      # with the per-leg gate table so a green cell says which legs it drove.
+      # Every integration shell leg gates on a hardcoded /usr/bin/<binary>.
+      # macOS keeps bash + zsh + dash in /bin and brew's fish under
+      # /opt/homebrew/bin, so a leg can skip even when its binary IS installed:
+      # the macos-15 cell this step replaces reported "Tests: 15, Skipped: 8"
+      # with no reason attached to the green tick. Fail loud when a binary the
+      # image guarantees has vanished (the runner moved under the seat), and
+      # annotate the job summary with the per-leg gate table so a green cell
+      # says which legs it actually drove.
       - name: Verify macOS shell matrix
         if: runner.os == 'macOS'
         run: |
@@ -160,6 +167,11 @@ jobs:
           # (default) and the stty shell-out fallback. Forcing both
           # paths in CI catches drift between them.
           SUGARCRAFT_TERMIOS: ${{ matrix.termios }}
+          # RT-17 idiom (see the Composer cache key step): the matrix values
+          # reach the summary line through env:, never pasted into the echo.
+          CELL_OS: ${{ matrix.os }}
+          CELL_PHP: ${{ matrix.php }}
+          CELL_TERMIOS: ${{ matrix.termios }}
         run: |
           # sugar-pty-047: phpunit's own totals line becomes a job-summary row,
           # so the skip count is a property of the run rather than of whoever
@@ -169,7 +181,7 @@ jobs:
             | tee "$RUNNER_TEMP/integration-testdox.txt"
           rc=${PIPESTATUS[0]}
           totals="$(grep -E '^(Tests:|OK \(|FAILURES|ERRORS)' "$RUNNER_TEMP/integration-testdox.txt" | tail -1)"
-          echo "- integration totals · ${{ matrix.os }} · PHP ${{ matrix.php }} · termios=${{ matrix.termios }}: ${totals:-no totals line found}" >> "$GITHUB_STEP_SUMMARY"
+          echo "- integration totals · $CELL_OS · PHP $CELL_PHP · termios=$CELL_TERMIOS: ${totals:-no totals line found}" >> "$GITHUB_STEP_SUMMARY"
           exit "$rc"
 
   full-suite-sanity:
