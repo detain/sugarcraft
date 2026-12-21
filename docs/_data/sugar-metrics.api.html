@@ -76,7 +76,8 @@
 <tr><td><code>backend(): Backend</code></td><td></td></tr>
 <tr><td><code>exposedName(string $name): string</code></td><td>The name <code>$name</code> reaches THIS registry&#039;s backend under — per-backend truth, asked without emitting (sugar-metrics-016).</td></tr>
 <tr><td><code>cardinality(string $name): int</code></td><td>Number of unique label-value combinations currently tracked for <code>$name</code>.</td></tr>
-<tr><td><code>deleteLabelValues(string $name, array $tags = []): void</code></td><td>Drop one label-combination entry from the cardinality tracker.</td></tr>
+<tr><td><code>releaseBudget(string $name, array $tags = []): void</code></td><td>Release one label-combination slot from the cardinality budget.</td></tr>
+<tr><td><code>deleteLabelValues(string $name, array $tags = []): void</code></td><td></td></tr>
 <tr><td><code>remove(string $name, array $tags = []): void</code></td><td>Remove a specific metric series from the backend and the cardinality cache. Useful for long-running processes or testing cleanup. Backends that keep no retained state (StatsD, JSON stream) treat the removal as a no-op; the tracker entry is always dropped.</td></tr>
 </tbody>
 </table>

@@ -532,18 +532,37 @@ final class Registry
     }
 
     /**
-     * Drop one label-combination entry from the cardinality tracker.
+     * Release one label-combination slot from the cardinality budget.
      *
+     * Un-throttles the tracker only: the entry is dropped so the same tag
+     * set can be re-tracked without pushing the registry over its limit.
      * `$tags` are the call-site tags — the registry's default tags are
      * merged in first, because the tracker keys entries by the MERGED
      * set that the emit path stored. Backend series are NOT touched by
-     * this method; use {@see remove()} for a full reclaim.
+     * this method — {@see remove()} is the ONLY "erase the series" verb.
+     * (sugar-metrics-020: this job shipped under the bigger word
+     * `deleteLabelValues()`, and "delete" is the fleet's reclaim verb —
+     * calling the wrong one looked like a leak fix while it only freed
+     * the budget.)
+     *
+     * @param array<string,string> $tags
+     */
+    public function releaseBudget(string $name, array $tags = []): void
+    {
+        unset($this->labelValueCache[$name][$this->tagKey($this->mergeTags($tags))]);
+    }
+
+    /**
+     * @deprecated Since 2026-12-21, renamed to {@see releaseBudget()}
+     *             (sugar-metrics-020). Forwards unchanged; the alias stays
+     *             loadable for one release cycle of the rename wave, and
+     *             new code must call releaseBudget().
      *
      * @param array<string,string> $tags
      */
     public function deleteLabelValues(string $name, array $tags = []): void
     {
-        unset($this->labelValueCache[$name][$this->tagKey($this->mergeTags($tags))]);
+        $this->releaseBudget($name, $tags);
     }
 
     /**

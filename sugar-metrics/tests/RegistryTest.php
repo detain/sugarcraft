@@ -170,7 +170,7 @@ final class RegistryTest extends TestCase
         $this->assertLessThanOrEqual(1, $child->cardinality('m'));
     }
 
-    public function testDeleteLabelValuesRemovesSeriesAndDecreasesCardinality(): void
+    public function testReleaseBudgetDecreasesCardinalityWithoutTouchingBackend(): void
     {
         $b = new InMemoryBackend();
         $r = new Registry($b, [], 1000);
@@ -178,19 +178,19 @@ final class RegistryTest extends TestCase
         $r->counter('hits', 1.0, ['route' => '/b']);
         $this->assertSame(2, $r->cardinality('hits'));
 
-        // deleteLabelValues only evicts from the cardinality cache, not from the backend.
-        $r->deleteLabelValues('hits', ['route' => '/a']);
+        // releaseBudget only evicts from the cardinality cache, not from the backend.
+        $r->releaseBudget('hits', ['route' => '/a']);
         $this->assertSame(1, $r->cardinality('hits'));
-        // The backend value is NOT removed by deleteLabelValues (only by remove()).
+        // The backend value is NOT removed by releaseBudget (only by remove()).
         $this->assertSame(1.0, $b->counterValue('hits', ['route' => '/a']));
         $this->assertSame(1.0, $b->counterValue('hits', ['route' => '/b']));
     }
 
-    public function testDeleteLabelValuesOnUnknownSeriesIsHarmless(): void
+    public function testReleaseBudgetOnUnknownSeriesIsHarmless(): void
     {
         $b = new InMemoryBackend();
         $r = new Registry($b);
-        $r->deleteLabelValues('never_seen', ['x' => 'y']); // no-op, must not throw.
+        $r->releaseBudget('never_seen', ['x' => 'y']); // no-op, must not throw.
         $this->assertSame(0, $r->cardinality('never_seen'));
     }
 
@@ -208,11 +208,11 @@ final class RegistryTest extends TestCase
         $this->assertSame(2.0, $b->counterValue('hits', ['route' => '/y']));
     }
 
-    public function testDeleteLabelValuesWithDefaultTagsHitsTheMergedTrackerKey(): void
+    public function testReleaseBudgetWithDefaultTagsHitsTheMergedTrackerKey(): void
     {
         // The tracker keys by the MERGED label set (defaults plus call
-        // tags), so deleteLabelValues must merge the same way before
-        // computing its key — with a bare-tag lookup the reclaim missed
+        // tags), so releaseBudget must merge the same way before
+        // computing its key — with a bare-tag lookup the release missed
         // every series on a registry that carries default tags.
         $b = new InMemoryBackend();
         $r = new Registry($b, ['env' => 'prod'], 1000);
@@ -220,15 +220,34 @@ final class RegistryTest extends TestCase
         $r->counter('hits', 1.0, ['route' => '/b']);
         $this->assertSame(2, $r->cardinality('hits'));
 
-        $r->deleteLabelValues('hits', ['route' => '/a']);
+        $r->releaseBudget('hits', ['route' => '/a']);
         $this->assertSame(1, $r->cardinality('hits'));
 
         // Same for the no-call-tags leg: the entry lives under the
         // defaults key, not the empty key.
         $r->counter('plain', 1.0);
         $this->assertSame(1, $r->cardinality('plain'));
-        $r->deleteLabelValues('plain');
+        $r->releaseBudget('plain');
         $this->assertSame(0, $r->cardinality('plain'));
+    }
+
+    public function testDeleteLabelValuesAliasStillResolvesAndForwardsUnchanged(): void
+    {
+        // sugar-metrics-020: the renamed method keeps its old name as a
+        // deprecated alias for one release cycle. The alias must resolve
+        // AND forward unchanged — same default-tag merge, same
+        // cache-only job — so a stale external call site observes byte-
+        // identical behavior to pre-rename code.
+        $b = new InMemoryBackend();
+        $r = new Registry($b, ['env' => 'prod'], 1000);
+        $r->counter('hits', 1.0, ['route' => '/a']);
+        $this->assertSame(1, $r->cardinality('hits'));
+
+        $r->deleteLabelValues('hits', ['route' => '/a']);
+        $this->assertSame(0, $r->cardinality('hits'));
+        // The alias keeps the budget-only contract: the merged-key
+        // backend series survives the call untouched.
+        $this->assertSame(1.0, $b->counterValue('hits', ['env' => 'prod', 'route' => '/a']));
     }
 
     public function testRemoveWithDefaultTagsReclaimsTheMergedBackendSeries(): void

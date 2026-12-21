@@ -103,14 +103,14 @@ final class CardinalityTest extends TestCase
         }
     }
 
-    public function testDeleteLabelValuesRemovesTrackingForSpecificCombo(): void
+    public function testReleaseBudgetRemovesTrackingForSpecificCombo(): void
     {
         $b = new InMemoryBackend();
         $r = new Registry($b, [], 100);
         $r->counter('events', 1.0, ['type' => 'click']);
         $r->counter('events', 1.0, ['type' => 'scroll']);
         $this->assertSame(2, $r->cardinality('events'));
-        $r->deleteLabelValues('events', ['type' => 'click']);
+        $r->releaseBudget('events', ['type' => 'click']);
         $this->assertSame(1, $r->cardinality('events'));
         // Backend data is untouched — cardinality tracking is independent of storage
         $this->assertSame(1.0, $b->counterValue('events', ['type' => 'click']));

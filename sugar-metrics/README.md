@@ -113,11 +113,12 @@ $reg = Registry::new($backend, [], 500);
 $reg->cardinality('http.requests');      // → int
 $reg->cardinalityLimit();                // → int (500)
 
-// Drop one tracker entry only (default tags are merged in first, so you
-// pass just the per-emit tags):
-$reg->deleteLabelValues('http.requests', ['route' => '/logout']);
+// Free one tracker slot (default tags are merged in first, so you pass
+// just the per-emit tags) — the backend series stays on the wire:
+$reg->releaseBudget('http.requests', ['route' => '/logout']);
 
-// Reclaim tracker entry AND (on storing backends) the backend series:
+// Erase the series — tracker entry AND (on storing backends) the backend
+// value; remove() is the only verb that does this:
 $reg->remove('http.requests', ['route' => '/logout']);
 
 // Push the current state to the backend (textfile durability — see below)
@@ -371,6 +372,17 @@ Seventeen locales ship: `ar`, `cs`, `de`, `en`, `es`, `fr`, `it`, `ja`, `ko`, `n
 Feature-complete and in production use: all seven instrument kinds holdable (`newCounter`/`newGauge`/`newHistogram`/`newSummary` join the async trio), Registry cardinality tracking with FIFO eviction and backend reclaim, exposition-integrity guards, incremental exposition render with a pure scrape surface (`PrometheusFileBackend::exposition()`) and an HTTP response wrapper (`HttpExposition`), packed StatsD datagram writes, Prometheus summary quantile rendering from a bounded reservoir, fsync-before-rename durability, a structured read surface (`snapshot()`/`histogramSummary()`), and five backends — `InMemory`, `JsonStream`, `Statsd`, `PrometheusFile` and `Multi`. 344 tests (1,795 assertions; ≈25 s full run measured on the P3-6 lane host — the two-process staging and append pins cost real wall time; pure unit legs stay a few seconds): Registry, each backend, the incremental-render and HTTP-framing pins, SessionMetrics middleware, wire-format and tag-key collision pins, hex-level forgery pins, i18n locale parity across all 17 shipped locales, and example smoke checks.
 
 ## Breaking changes
+
+**`Registry::deleteLabelValues()` → `Registry::releaseBudget()` (2026-12-21).**
+The old name spent the fleet's reclaim verb ("delete", cf. `Backend::remove`)
+on a strictly smaller job: it drops one label-combination entry from the
+cardinality tracker and leaves the backend series on the wire.
+`releaseBudget()` names what it frees, and `remove()` is the single "erase the
+series" verb. `deleteLabelValues()` stays as a deprecated alias forwarding to
+`releaseBudget()` — stale call sites keep working unchanged, pinned by
+`RegistryTest::testDeleteLabelValuesAliasStillResolvesAndForwardsUnchanged`.
+A repo-wide grep found no call sites outside sugar-metrics itself, so no
+in-tree consumer needed restatement.
 
 **SessionMetrics wire names: `ssh.session.*` → `ssh_session_*` (2026-12-21).**
 The middleware now emits the underscore spelling it has always *reached* the
