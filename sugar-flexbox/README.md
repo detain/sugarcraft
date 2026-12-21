@@ -74,7 +74,7 @@ intercept.
 - **Scrollable viewport** — composes the canonical `sugar-forms` `Viewport`
   directly (FBX-20: the lib's require and imports name Forms, not the
   deprecated `sugar-widgets` `class_alias` façade)
-- **Keyboard navigation** — line-up/down, page-up/down, half-page-up/down (`halfPageUp()`/`halfPageDown()`), goto-top/bottom; every one is also reachable through `update()` with a `KeyMsg`, so a key handler and a wheel share one code path (`examples/viewport-keys.php` drives the whole contract headlessly)
+- **Keyboard navigation** — line-up/down, page-up/down, half-page-up/down (`halfPageUp()`/`halfPageDown()`), scroll-left/right, goto-top/bottom; every one is also reachable through `update()` with a `KeyMsg`, so a key handler and a wheel share one code path (the complete key→verb→method table lives under Accessibility below; `examples/viewport-keys.php` drives the whole contract headlessly)
 - **Sticky regions** — `withStickyHeader($rows)` / `withStickyFooter($rows)` pin lines across scrolling; a row can never appear
   in both regions (the footer is clamped when the document is shorter than header + footer), and a document that FITS the box —
   nothing scrolled out — renders the plain streaming frame instead of reserving blank bands for pinned rows.
@@ -488,11 +488,47 @@ The renderer's a11y posture, stated as contract rather than hope:
   animation (that leg is instant by design, FBX-13), and `view()` is a
   pure function of state — repeated calls return identical bytes, so a
   restatement for a screen reader costs nothing.
-- **Keyboard is the primary path; the mouse is parity.** Every scroll
-  verb exists as a method and as a `KeyMsg` through `update()`;
-  `examples/viewport-keys.php` is the executable mapping (PageDown,
-  End, wheel). A keyboard-driven app never needs a mouse event, and a
-  wheel event answers exactly like the key it mirrors.
+- **Keyboard is the primary path; the mouse is parity.** The wrapper
+  forwards `update()` verbatim to the canonical `sugar-forms` viewport,
+  so the table below IS the complete live binding contract of
+  `SugarCraft\Flexbox\Viewport` — nineteen key spellings across the ten
+  scroll verbs, documented as-is:
+
+  | Key | Verb | Method |
+  |-----|------|--------|
+  | Up arrow / `k` | line up one | `lineUp(1)` |
+  | Down arrow / `j` | line down one | `lineDown(1)` |
+  | Left arrow / `h` | scroll left one step | `scrollLeft()` |
+  | Right arrow / `l` | scroll right one step | `scrollRight()` |
+  | PageUp / `b` | page up | `pageUp()` |
+  | PageDown / Space / `f` | page down | `pageDown()` |
+  | Ctrl+u | half-page up | `halfPageUp()` |
+  | Ctrl+d | half-page down | `halfPageDown()` |
+  | Home / `g` | goto top | `gotoTop()` |
+  | End / `G` | goto bottom | `gotoBottom()` |
+
+  The no-arg horizontal pair steps by `withHorizontalStep()` (default
+  6); the page moves travel one frame, the half-page moves half a
+  frame. `examples/viewport-keys.php` drives every one of these
+  bindings (plus both wheel directions) headlessly and checks the
+  resulting offsets. A keyboard-driven app never needs a mouse event,
+  and a wheel event answers exactly like the key it mirrors
+  (`MouseWheelMsg` moves by `withMouseWheelDelta()`, default 3).
+
+  **Single-rune capture hazard.** Eight of the nineteen spellings are
+  BARE runes — `k` `j` `h` `l` `b` `f` `g` `G` — and one is `Space`:
+  the delegate matches them on any `KeyMsg` that reaches `update()`,
+  with no focus, mode or modifier check. A host that forwards every
+  keystroke to the viewport unconditionally steals those characters
+  from anything else on screen — typing `g` in a search field teleports
+  the document to the top, a space in a text input pages it down.
+  Dispatch to focused inputs FIRST and hand the viewport only the keys
+  it is allowed to see, or gate its `update()` on focus yourself. `G`
+  is case-sensitive (Shift+g): folding runes to lowercase silently
+  turns goto-bottom into goto-top. Ctrl+u/Ctrl+d additionally collide
+  with cooked-terminal line-edit conventions (kill-to-start /
+  delete-char), so a host mixing raw and cooked input owns that
+  overlap.
 - **Colour policy is the host's, not the library's.** Nothing here
   reads `NO_COLOR` or `TERM` — stripping is the terminal's (or the
   user's wrapper's) decision, and style strings you pass in are
