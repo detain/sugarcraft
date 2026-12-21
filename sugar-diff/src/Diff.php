@@ -32,7 +32,11 @@ use SugarCraft\Diff\Writer\UnifiedFormat;
  * a one-line change in a huge file keeps hunk-sized state instead of one
  * `Line` per input row (sugar-diff-021). {@see self::lines()} materializes
  * the full raw line-mode sequence on demand (memoized after the first call),
- * and {@see self::unified()} renders the whole patch from the retained hunks.
+ * and {@see self::unified()} renders the whole patch from the retained hunks
+ * — like lines(), the render is memoized after its first call, so a TUI
+ * re-reading the patch per frame pays the rebuild once (sugar-diff-019). A
+ * LIST side is retained as passed and imploded only when a text-reading
+ * surface is touched (sugar-diff-022).
  *
  * Mirrors candy-code/src/Tools/Concerns/BuildsUnifiedDiff.php — the trait
  * this library was extracted from, with the hardcoded constants widened
@@ -50,8 +54,11 @@ final class Diff
      * @param int          $beforeCount rows on the before side
      * @param int          $afterCount rows on the after side
      * @param string       $kinds  packed line-mode op sequence, one byte per row
-     * @param string       $beforeSource verbatim before side, re-walked by lines()
-     * @param string       $afterSource verbatim after side, re-walked by lines()
+     * @param string|list<string> $beforeSource before side kept AS PASSED: a raw
+     *        string re-walked by lines() verbatim, or the validated list joined
+     *        by materialize() at most once — never a second retained full copy
+     *        for pure-array consumers (sugar-diff-022)
+     * @param string|list<string> $afterSource after side, same lazy-join rule
      */
     private function __construct(
         public readonly array $hunks,
@@ -62,12 +69,21 @@ final class Diff
         public readonly bool $afterHasFinalNewline,
         public readonly bool $degraded,
         private readonly string $kinds,
-        private readonly string $beforeSource,
-        private readonly string $afterSource,
+        private readonly string|array $beforeSource,
+        private readonly string|array $afterSource,
     ) {}
 
     /** @var ?list<Line> memoized full row sequence for the lazy lines() accessor */
     private ?array $lineCache = null;
+
+    /** @var ?string memoized hunk-only patch text for the lazy hunkText() accessor */
+    private ?string $hunkTextCache = null;
+
+    /** @var ?string memoized full patch text for the lazy unified() accessor */
+    private ?string $unifiedCache = null;
+
+    /** @var ?string the (oldPath, newPath) pair $unifiedCache was rendered for */
+    private ?string $unifiedCacheKey = null;
 
     /**
      * Diff two sides. A `string` input is counted the way `git diff` counts
@@ -111,8 +127,11 @@ final class Diff
             afterHasFinalNewline: $afterNewline,
             degraded: $degraded,
             kinds: $kinds,
-            beforeSource: is_string($before) ? $before : self::joinSide($beforeLines),
-            afterSource: is_string($after) ? $after : self::joinSide($afterLines),
+            // sugar-diff-022: the side is retained as passed — a list is not
+            // imploded here; joinSide runs inside materialize() at most once,
+            // when a text-reading surface is first touched.
+            beforeSource: $before,
+            afterSource: $after,
         );
     }
 
@@ -125,9 +144,10 @@ final class Diff
     /**
      * The full line-mode op sequence, in order, with 1-based old/new line
      * numbers per side — the derived half of the model. compute() retains
-     * only the hunk bodies and the packed op bytes; this walk materializes
-     * one `Line` per input row on first call and returns the memoized list
-     * thereafter. Consumers that render changed regions should read
+     * the hunk bodies, the packed op bytes and the sides as passed (a list
+     * side stays a list); this walk joins a list side into raw text and
+     * materializes one `Line` per input row on first call, returning the
+     * memoized list thereafter. Consumers that render changed regions should read
      * {@see self::$hunks}; calling this on a huge diff costs what the old
      * eager model always cost.
      *
@@ -158,10 +178,20 @@ final class Diff
      * The full `diff -u` text for this change: two header rows plus every
      * hunk. Returns '' when the sides are equal, exactly like the ported
      * `unifiedDiff()` — a caller can trust "no output" to mean "no change".
+     * The render is memoized after its first call (sugar-diff-019); the memo
+     * is keyed by its arguments, so a different label re-renders instead of
+     * serving a stale header.
      */
     public function unified(string $oldPath, ?string $newPath = null): string
     {
-        return UnifiedFormat::write($this, $oldPath, $newPath);
+        $key = $oldPath . "\0" . ($newPath ?? '');
+
+        if ($this->unifiedCache === null || $this->unifiedCacheKey !== $key) {
+            $this->unifiedCache = UnifiedFormat::write($this, $oldPath, $newPath);
+            $this->unifiedCacheKey = $key;
+        }
+
+        return $this->unifiedCache;
     }
 
     /**
@@ -174,15 +204,32 @@ final class Diff
         return UnifiedFormat::writeWithLabels($this, $oldLabel, $newLabel);
     }
 
-    /** Every hunk's `@@` header and body without the `--- +++` file headers. */
+    /**
+     * Every hunk's `@@` header and body without the `--- +++` file headers.
+     * Memoized after the first call, exactly like {@see self::lines()}
+     * (sugar-diff-019): the text is a pure function of the immutable model.
+     */
     public function hunkText(): string
     {
-        return UnifiedFormat::hunksOnly($this);
+        if ($this->hunkTextCache === null) {
+            $this->hunkTextCache = UnifiedFormat::hunksOnly($this);
+        }
+
+        return $this->hunkTextCache;
     }
 
-    /** Rebuild the full numbered row sequence from the packed op bytes and the raw sides. */
+    /**
+     * Rebuild the full numbered row sequence from the packed op bytes and the
+     * raw sides. A list side is joined here — the only text-reading surface,
+     * reached at most once because lines() memoizes this result — so the
+     * joined string is a temporary and never a second retained copy
+     * (sugar-diff-022).
+     */
     private function materialize(): array
     {
+        $beforeSource = is_string($this->beforeSource) ? $this->beforeSource : self::joinSide($this->beforeSource);
+        $afterSource = is_string($this->afterSource) ? $this->afterSource : self::joinSide($this->afterSource);
+
         $lines = [];
         $oldPos = 0;
         $newPos = 0;
@@ -196,24 +243,24 @@ final class Diff
             if ($code === self::K_EQUAL) {
                 $oldNumber++;
                 $newNumber++;
-                [$text, $oldPos] = self::sourceLine($this->beforeSource, $oldPos);
+                [$text, $oldPos] = self::sourceLine($beforeSource, $oldPos);
                 // The row stands on both sides: the after-side cursor skips
                 // it too (the fold may make the bytes differ — only the old
                 // side's verbatim text is ever emitted).
-                $newPos += strcspn($this->afterSource, "\n", $newPos) + 1;
+                $newPos += strcspn($afterSource, "\n", $newPos) + 1;
                 $lines[] = new Line(kind: LineKind::Equal, text: $text, oldNumber: $oldNumber, newNumber: $newNumber);
                 continue;
             }
 
             if ($code === self::K_DELETE) {
                 $oldNumber++;
-                [$text, $oldPos] = self::sourceLine($this->beforeSource, $oldPos);
+                [$text, $oldPos] = self::sourceLine($beforeSource, $oldPos);
                 $lines[] = new Line(kind: LineKind::Delete, text: $text, oldNumber: $oldNumber, newNumber: null);
                 continue;
             }
 
             $newNumber++;
-            [$text, $newPos] = self::sourceLine($this->afterSource, $newPos);
+            [$text, $newPos] = self::sourceLine($afterSource, $newPos);
             $lines[] = new Line(kind: LineKind::Insert, text: $text, oldNumber: null, newNumber: $newNumber);
         }
 
@@ -237,6 +284,8 @@ final class Diff
     /**
      * Re-join a validated list side into raw text so lines() can re-walk it
      * from one string (list sides are always read as newline-terminated).
+     * Called from materialize() only — compute() no longer joins eagerly
+     * (sugar-diff-022).
      *
      * @param list<string> $lines
      */

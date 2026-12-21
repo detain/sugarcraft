@@ -457,6 +457,80 @@ final class DiffTest extends TestCase
         $this->assertTrue($folded->isEmpty(), 'a fold-only-equal pair must still fold to equality');
     }
 
+    /**
+     * sugar-diff-019: unified() renders from the retained hunks on first call
+     * and returns the memo after that — a TUI re-reading the patch per frame
+     * must not pay the full rebuild per frame. The reflection arms are the
+     * anti-vacuity pins (the lines() exemplar above): PHP string comparison
+     * cannot tell a rebuild from a memo hit, so the null-to-filled transition
+     * of $unifiedCache is what reddens a memo-less rebuild.
+     */
+    public function testUnifiedIsMemoizedAfterTheFirstRender(): void
+    {
+        $diff = Diff::compute("a\nb\nc\n", "a\nx\nc\n");
+
+        $cache = new ReflectionProperty(Diff::class, 'unifiedCache');
+        $this->assertNull($cache->getValue($diff), 'the patch memo starts empty');
+
+        $first = $diff->unified('f.txt');
+        $this->assertNotNull($cache->getValue($diff), 'the first render fills the memo');
+        $this->assertSame($first, $diff->unified('f.txt'), 'byte-identical re-read');
+        $this->assertSame($first, $cache->getValue($diff), 'the memo holds the returned string');
+
+        // The memo is keyed by its arguments: a different label re-renders
+        // instead of serving the previous header.
+        $other = $diff->unified('other.txt');
+        $this->assertStringStartsWith("--- a/other.txt\n", $other, 'an arg switch never serves a stale header');
+        $this->assertNotSame($first, $other);
+        $this->assertSame($first, $diff->unified('f.txt'), 'switching back re-renders byte-identically');
+    }
+
+    /**
+     * sugar-diff-019, hunkText() leg: the same memo pattern as lines(), and
+     * the existing byte pins (testListInputIsReadAsPreSplitLines above) hold
+     * the rendered content — the memo removes repetition, not bytes.
+     */
+    public function testHunkTextIsMemoizedAfterTheFirstRender(): void
+    {
+        $diff = Diff::compute(['a', 'b'], ['a', 'c']);
+
+        $cache = new ReflectionProperty(Diff::class, 'hunkTextCache');
+        $this->assertNull($cache->getValue($diff), 'the hunk memo starts empty');
+
+        $first = $diff->hunkText();
+        $this->assertSame("@@ -1,2 +1,2 @@\n a\n-b\n+c\n", $first, 'rendered bytes unchanged by the memo');
+        $this->assertSame($first, $diff->hunkText(), 'byte-identical re-read');
+        $this->assertSame($first, $cache->getValue($diff), 'the memo holds the returned string');
+    }
+
+    /**
+     * sugar-diff-022: a LIST side is retained as the caller's array — the
+     * joinSide implode is deferred into materialize(), where lines()'s own
+     * memo caps it at one run, so the joined text is a temporary and a pure-
+     * array consumer (counts, unified/hunkText output) never holds a second
+     * full copy of either side. A STRING side still passes through verbatim.
+     */
+    public function testListSidesAreRetainedUnjoinedUntilLinesIsTouched(): void
+    {
+        $before = ['a', 'b', 'c'];
+        $after = ['a', 'x', 'c'];
+        $diff = Diff::compute($before, $after);
+
+        $beforeProp = new ReflectionProperty(Diff::class, 'beforeSource');
+        $this->assertSame($before, $beforeProp->getValue($diff), 'the list side stays a list — no eager implode');
+
+        $rows = $diff->lines();
+        $this->assertSame(
+            [LineKind::Equal, LineKind::Delete, LineKind::Insert, LineKind::Equal],
+            array_map(static fn ($l) => $l->kind, $rows),
+        );
+        $this->assertSame('b', $rows[1]->text, 'the deferred join re-walks the list side faithfully');
+        $this->assertIsArray($beforeProp->getValue($diff), 'the join is a materialize()-local temporary, never retained');
+
+        $stringDiff = Diff::compute("a\nb\nc\n", "a\nx\nc\n");
+        $this->assertSame("a\nb\nc\n", $beforeProp->getValue($stringDiff), 'a string side is kept verbatim');
+    }
+
     /** @return array{0:string,1:string} */
     private function targetPair(array $range, array $targets): array
     {
