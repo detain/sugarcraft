@@ -237,9 +237,14 @@ final class WindowSizeFitTest extends TestCase
         // The rounded border costs one cell each side and the padding(0,1)
         // gutter one more, so the frame is four columns wider than the
         // minefield — the rows formula's discipline, turned 90 degrees.
-        self::assertSame(13, Game::withDifficulty(Difficulty::Easy)->requiredCols());
-        self::assertSame(14, Game::withDifficulty(Difficulty::Standard)->requiredCols());
-        self::assertSame(20, Game::withDifficulty(Difficulty::Medium)->requiredCols());
+        // Below the footer's honest wrap the floor wins: the legend cannot
+        // be counted under 20 cells, so every frame narrower than
+        // FOOTER_MIN_BUDGET + INTERIOR_COL_OFFSET refuses. The pre-floor
+        // pins (13/14/20) admitted frames whose row budget the wrapped
+        // legend then overpainted (candy-minesweeper-006 one band lower).
+        self::assertSame(22, Game::withDifficulty(Difficulty::Easy)->requiredCols());
+        self::assertSame(22, Game::withDifficulty(Difficulty::Standard)->requiredCols());
+        self::assertSame(22, Game::withDifficulty(Difficulty::Medium)->requiredCols());
         self::assertSame(34, Game::withDifficulty(Difficulty::Expert)->requiredCols());
 
         // The seat's 50×40 case, modelled: a 50-wide board (the legal
@@ -307,15 +312,27 @@ final class WindowSizeFitTest extends TestCase
         // column width + INTERIOR_COL_OFFSET - 1, 0-based. The cols leg makes
         // that column exist BEFORE any board paints.
         foreach ([[9, 9], [10, 10], [16, 16], [30, 16], [50, 16]] as [$w, $h]) {
+            // The exact column budget is the board leg, never below the
+            // footer floor — the frame the cols leg admits must also be a
+            // frame the row budget can honestly count.
+            $budget = max(
+                $w + 2 * Renderer::INTERIOR_COL_OFFSET,
+                Renderer::FOOTER_MIN_BUDGET + Renderer::INTERIOR_COL_OFFSET,
+            );
             $game = Game::withCustom($w, $h, max(1, intdiv($w * $h, 8)))
-                ->update(new WindowSizeMsg($w + 4, 40))[0];
+                ->update(new WindowSizeMsg($budget, 40))[0];
             self::assertFalse($game->tooSmall(), "width $w must paint at its exact column budget");
+            self::assertSame(
+                $game->frameCols - Renderer::INTERIOR_COL_OFFSET,
+                Renderer::footerBudget($game),
+                "width $w must paint on a frame the footer honestly books",
+            );
             self::assertLessThan(
                 $game->frameCols,
                 $w + Renderer::INTERIOR_COL_OFFSET,
                 'the last zone column stays inside the live frame',
             );
-            [$narrow] = $game->update(new WindowSizeMsg($w + 3, 40));
+            [$narrow] = $game->update(new WindowSizeMsg($budget - 1, 40));
             self::assertTrue($narrow->tooSmall(), "one column under budget must refuse width $w");
             self::assertStringNotContainsString(self::BOARD_EDGE[0], Renderer::render($narrow));
         }

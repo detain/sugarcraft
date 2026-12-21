@@ -90,6 +90,16 @@ final class Renderer
     public const INTERIOR_COL_OFFSET = 2;
     public const INTERIOR_ROW_OFFSET = 1;
 
+    /**
+     * The narrowest legend budget {@see footerBudget()} may honestly count
+     * at: below this the wrap stops reflecting the live frame and the row
+     * budget would book rows the terminal then reflows anyway.
+     * {@see Game::requiredCols()} refuses every frame narrower than this
+     * plus {@see INTERIOR_COL_OFFSET}, so the floor only ever bites on the
+     * notice path — never on a painted board.
+     */
+    public const FOOTER_MIN_BUDGET = 20;
+
     public static function render(Game $g): string
     {
         if ($g->picking) {
@@ -250,13 +260,15 @@ final class Renderer
     /**
      * The column budget the footer wraps inside on the live frame: the
      * whole terminal width minus the INTERIOR_COL_OFFSET indent every
-     * line carries. The 20-cell floor keeps Width::wrapWords() legally
-     * fed even on a terminal so narrow the frame itself has long since
-     * been refused.
+     * line carries. On any frame the cols leg admits this IS the true
+     * interior width — Game::requiredCols() floors the frame at
+     * FOOTER_MIN_BUDGET + INTERIOR_COL_OFFSET — so the max() never
+     * clamps a painted board; it only keeps Width::wrapWords() fed a
+     * legal width while a refused frame counts its refusal.
      */
     public static function footerBudget(Game $g): int
     {
-        return max(20, $g->frameCols - self::INTERIOR_COL_OFFSET);
+        return max(self::FOOTER_MIN_BUDGET, $g->frameCols - self::INTERIOR_COL_OFFSET);
     }
 
     /**

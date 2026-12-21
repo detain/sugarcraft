@@ -63,6 +63,33 @@ final class BinBootFitTest extends TestCase
         self::assertStringNotContainsString('columns wide', $output2, 'the cols leg is satisfied at 34');
     }
 
+    public function testFramesBelowTheFooterFloorRefuseBootOnTheColsLeg(): void
+    {
+        // STEP-05 fix (major 1): the 20-cell legend budget plus the 2-cell
+        // indent is the narrowest frame whose row budget can be trusted,
+        // so requiredCols() floors there and the boot gate refuses what the
+        // footer cannot measure. Pre-fix, --easy at 13x29 was NOT refused:
+        // it entered the alt screen and the wrapped legend reflowed the
+        // frame past 46 rows on a 29-row terminal — the -006 overpaint one
+        // band lower. Now the cols leg answers first, naming the floor.
+        [$code, $output] = PtyLaunch::run(['--easy'], 29, 13);
+        self::assertSame(1, $code, 'output was: ' . PtyLaunch::printable($output));
+        self::assertStringContainsString('columns wide', $output);
+        self::assertStringContainsString('22', $output, 'the refusal quotes the honest-measurement floor');
+        self::assertStringNotContainsString("\x1b[?1049h", $output, 'refusal must not enter the alt screen');
+
+        // One column under the floor still refuses; the floor itself boots.
+        [$code21, $output21] = PtyLaunch::run(['--easy'], 40, 21);
+        self::assertSame(1, $code21, 'output was: ' . PtyLaunch::printable($output21));
+        self::assertStringContainsString('columns wide', $output21);
+
+        [$code22, $output22] = PtyLaunch::run(['--easy'], 40, 22, 'q');
+        self::assertStringNotContainsString('needs a terminal', $output22, PtyLaunch::printable($output22));
+        self::assertStringNotContainsString('columns wide', $output22, PtyLaunch::printable($output22));
+        self::assertStringContainsString("\x1b[?1049h", $output22, 'the admitted boot must enter the alt screen');
+        self::assertSame(0, $code22, 'output was: ' . PtyLaunch::printable($output22));
+    }
+
     public function testFittingTerminalBootsAndQuits(): void
     {
         [$code, $output] = PtyLaunch::run(['--easy'], 30, 80, 'q');

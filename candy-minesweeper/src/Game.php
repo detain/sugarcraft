@@ -207,16 +207,27 @@ final class Game implements Model
     /**
      * Terminal columns the current frame consumes: the board width plus
      * the rounded border (one cell each side) and the padding(0,1) gutter
-     * (one cell each side) — twice {@see Renderer::INTERIOR_COL_OFFSET}.
-     * Below this the minefield itself cannot be shown whole: its right
-     * columns would wrap onto the next terminal rows and the mouse zones
-     * would desync from the painted cells. Same discipline as
-     * {@see requiredRows()} — refuse at boot and in tooSmall(), never
-     * paint a clipped board (candy-minesweeper-005).
+     * (one cell each side) — twice {@see Renderer::INTERIOR_COL_OFFSET} —
+     * floored at {@see Renderer::FOOTER_MIN_BUDGET} plus that same indent.
+     * Below the board leg the minefield itself cannot be shown whole: its
+     * right columns would wrap onto the next terminal rows and the mouse
+     * zones would desync from the painted cells (candy-minesweeper-005).
+     * The floor is the same law read from the other side: under 22 columns
+     * the footer budget stops being the live interior width, so
+     * {@see requiredRows()} could no longer count the legend honestly and
+     * the frame would book rows it then overpaints (candy-minesweeper-006
+     * one band lower: the pre-floor state admitted Easy on 13 columns at a
+     * booked 29 rows while the legend truly wrapped to 30 and the widest
+     * line measured 22). The cols leg refuses exactly what the footer
+     * cannot measure. Same discipline as {@see requiredRows()} — refuse at
+     * boot and in tooSmall(), never paint a clipped board.
      */
     public function requiredCols(): int
     {
-        return $this->board->width + 2 * Renderer::INTERIOR_COL_OFFSET;
+        return max(
+            $this->board->width + 2 * Renderer::INTERIOR_COL_OFFSET,
+            Renderer::FOOTER_MIN_BUDGET + Renderer::INTERIOR_COL_OFFSET,
+        );
     }
 
     /** True when the live terminal cannot host the full frame in either dimension. */
