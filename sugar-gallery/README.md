@@ -103,6 +103,14 @@ and nothing lands (the partial merge is discarded), while a *negative* index is 
 quietly dropped by both setters (`withItem()` returns unchanged) — deliberate, so a host can splice
 a whole API page without pre-filtering it.
 
+That guard has one home — `PosterCard::assertCardList($entryMethod, $items, $requireList =
+false)` — and every card-list seam runs it at admission, naming the rejected entry method in the
+throw. The two sparse doors (`withItems()`, `PagedPosterGrid::withLoadedPage()`) keep the
+default, because splicing at absolute / page-relative indices means a gapped int-keyed map IS
+their contract; the Rail doors (`Rail::new()`, `withCards()`) pass `requireList: true` — Rail
+addresses cards by key in `focusedCard()` but paints them positionally, so a gapped map there
+would desynchronise the focused tile from the paint.
+
 ### Per-cell poster fill (the async-fill policy)
 
 A range fetch gives you *cards*; the artwork arrives later, one cell at a time.
@@ -155,7 +163,9 @@ owner can tell "nothing here yet" from "framed empty cells" and paint its own
 empty-state in its own chrome (`PosterGrid::emptyMessage()` hands you the
 localised `grid.empty` sentence if you want the library's wording). Need the
 position readout without the chrome? `positionText()` returns the
-`  (n/total)` counter string (`''` when there is nothing to position), and
+`  (n/total)` counter string (`''` when there is nothing to position) — the bytes come from one
+static home, `PosterGrid::positionString($oneBased, $total)`, which the Rail header delegates to,
+so grid and rail counters can never drift — and
 `fitsViewport($cols, $rows)` answers whether a single cell fits at all — with no
 arguments it checks against the grid's own current viewport — below
 `cardWidth` × `cellHeight` the layout silently floors at one column and one
@@ -192,8 +202,13 @@ grid speaks: `SparseWindow::new($start, $end)` coerces on admission (negative
 starts clamp to zero, an inverted pair collapses to the empty window the grid
 already answers with `visibleRange()`), `SparseWindow::fromPair()` parses the
 legacy raw array under the same law, and `widen()`, `contains()`, `overlaps()`
-and `count()` carry the arithmetic so callers stop re-deriving it. It is purely
-additive — `visibleRange()` still returns the raw pair.
+and `count()` carry the arithmetic so callers stop re-deriving it; the empty window has its own
+doors — `SparseWindow::empty($start = 0)` builds it, `isEmpty()` recognises it, `start()` /
+`end()` read the bounds (`end()` sits below `start()` when empty) and `toPair()` hands the raw
+pair back to the grid's array seams. All of it is purely additive — the raw pair stays canonical:
+`visibleRange()` still returns it, and `visibleWindow($overscanRows)` is the typed read on the
+grid, equal to `SparseWindow::fromPair(...$grid->visibleRange($overscanRows))` in every state
+including the empty `[0, -1]` grid.
 
 `PagedPosterGrid` layers page bookkeeping on top of a `PosterGrid` with zero
 I/O: it owns a `pageSize` (`::new()` clamps it to at least one **cell** — a page
@@ -394,6 +409,12 @@ private-use-area cells, and there are only 6398 of them (sugar-core's
 `ImageOverlay::MAX_IMAGES`),
 so an exhausted layer leaves the cell as the skeleton instead of painting the wrong art.
 
+Overlay bytes carry one terminal caveat: a card whose art rides `withImage()` counts as loaded to
+`hasPoster()` even where the graphics protocol is unavailable, and its paint is blank poster rows
+plus the marker cell — so on a non-graphics terminal the tile reads loaded-but-empty. A `░`
+skeleton fallback for that case is explicitly out of scope (the cell *is* loaded; only the art
+has nowhere to go).
+
 Cache the *rendered* bytes, not the source image — a render is expensive, a decode
 less so, and the cache key must change when the terminal's protocol does:
 `DiskCache::key($url, $width, $height, $mosaic->protocol())`.
@@ -444,6 +465,10 @@ $card = $card->withSafeStyledTitle($maybeHostile);
 $card = $card->withSafePoster($bytesFromYourCache);   // same sweep for poster bytes
 ```
 
+The scanner itself is public too: `AnsiGuard::assertSafe($ansi)` returns the string on admission
+and throws otherwise, so a caller that *claims* its bytes are safe can fail fast inline —
+`$card->withStyledTitle(AnsiGuard::assertSafe($s))` — and `PosterCard::assertSafeAnsi()` is the
+widget-side delegate to exactly that call.
 `AnsiGuard::isSafe()` / `::sanitize()` are public if you want to check or clean
 before you build the highlight. `withStyledTitle(assertSafe: true)` and
 `assertSafeAnsi()` classify; they do not sweep: they see the zone sentinels
@@ -546,7 +571,11 @@ Beyond the workflow above, the public surface is small and mostly self-evident:
 **CardSize** — one size vocabulary: `CardSize::new($width, $height, $hSpacing = 2, $vSpacing = 1)`
 clamps once at ingress (width ≥ 4, height ≥ 1, gutters ≥ 0) and carries bare
 accessors `width()` / `height()` / `hSpacing()` / `vSpacing()` plus `with*()`
-withers. It is accepted wherever the loose ints were — `PosterGrid::new()`,
+withers. The `int|CardSize` seams normalise through `CardSize::from($width, $height = null,
+…)`: a `CardSize` passes through untouched (its own gutters win), an int width without a poster
+height throws `ArgumentCountError`. Each wither (`withWidth` / `withHeight` / `withHSpacing` /
+`withVSpacing`) re-enters through the one clamped constructor, so no `with*()` can smuggle an
+unclamped value past the ingress floors. It is accepted wherever the loose ints were — `PosterGrid::new()`,
 `PosterGrid::withCardSize()`, `Rail::render()`, `Rail::perRow()`,
 `Rail::frameHeight()`, `PosterCard::render()` / `renderMemoKey()` — and the
 int signatures are unchanged and byte-identical (an int width still needs its
@@ -586,7 +615,8 @@ canonical state reads — the public readonly props are the same numbers and sta
 `Rail::frameHeight($posterHeight)` (how many lines `render()` emits — head, poster
 rows, title, plus a progress-bar row when ANY loaded card carries progress; a bar on
 an off-window card reserves a line the paint omits, so the bound is upper, never
-lower). `Rail::new($title, $cards, $cursor, $scroll, $geometry)` takes the restore
+lower; an empty rail answers 2 — head line plus the localised no-items note, whatever the
+declared poster height, answered before a `CardSize` argument is even unwrapped). `Rail::new($title, $cards, $cursor, $scroll, $geometry)` takes the restore
 pair as its third and fourth arguments and that same layout tuple as its optional
 fifth. `Rail::render()` takes `focused:` as a
 **required** argument — the asymmetry against `PosterGrid::render(bool $focused =
@@ -606,9 +636,12 @@ memos. Both memos are internally capped — `PosterCard::FIT_CACHE_CAP` and
 name from your code raises a fatal error (copying the number is fine; it simply
 is not part of the API — the sanctioned levers are the clear methods). The two caps are
 implemented differently (by-ref method-static vs plain static) on purpose.
-Each memo holds at most 2048 entries, evicting the oldest half when full, so
-resident bytes stay bounded (worst case ≈ 2048 frames per memo). Clearing returns an entry count
-and never changes a single rendered byte.
+Caches & caps: the bound has one shared home — `RenderMemo::CACHE_CAP` = 2048 (`RenderMemo` is
+the `@internal` evictor behind both memos; each still names its own **private** constant that
+aliases the shared one) — and every memo evicts the oldest half when full, so resident bytes stay
+bounded (worst case ≈ 2048 frames per memo). The injectable `InMemoryPosterCache` follows the
+same eviction and answers `size()` / `cap()`, so an owner can watch its own bounded store fill.
+Clearing returns an entry count and never changes a single rendered byte.
 
 Geometry is clamped at construction: `cardWidth ≥ 4`, `posterHeight ≥ 1`, both
 spacings `≥ 0` (and again inside `render()` — a card asked to render narrower than
