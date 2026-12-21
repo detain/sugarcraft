@@ -68,3 +68,19 @@ and deliberately stays downstream in candy-code.
   precedent). Non-visual → exempt from `.vhs/` demos; README/docs promise none.
 - Zero sibling deps (not even sugar-core) — the lib is standalone PHP +
   ext-mbstring, so its composer.json carries no `repositories[]` block.
+
+## Model-facing copy (declared 2026-12-21, sugar-diff-040)
+
+- **Model-facing English is ruled design here, not a missing `lang/`.** The
+  `Edit\*` chain authors complete sentences: `EditMatch::$note` tells the model
+  what was adjusted about its `old_string`, and `EditMatch::$refusal` /
+  `MatchCandidate::$detail` ARE the whole error text a host interpolates
+  byte-for-byte into a tool result (`candy-code/src/Tools/BuiltIn/Edit.php`).
+  That narrows the "zero user-facing strings → no `lang/`" premise in House
+  Notes above: the strings are real, and they are deliberately NOT localized in
+  this library. They are model-facing tool-output content — the model reads the
+  sentence that explains why an edit was refused, so the bytes must be stable
+  and self-describing, not locale-resolved. This lib owns no catalog and no
+  locale; UI-chrome localization stays with the host, which renders its own
+  chrome and owns its own keyspace. Future i18n audits read this row plus the
+  README's "Model-facing copy" bullet as the written exemption.

@@ -6,15 +6,21 @@ namespace SugarCraft\Diff\Tests;
 
 use PHPUnit\Framework\TestCase;
 use SugarCraft\Diff\Diff;
+use SugarCraft\Diff\DiffOptions;
+use SugarCraft\Diff\Edit\EditMatcher;
+use SugarCraft\Diff\Reader\ScanRowKind;
+use SugarCraft\Diff\Reader\UnifiedScan;
 
 /**
  * Documentation is a pinned surface. These arms guard the literals the
  * docs-fix-era review found false: the invented elision-less hunk header,
  * the founding claim that every SugarCraft patch surface shares this one
- * implementation, phantom {@see} targets, and the README quickstart's
- * rendered output. They re-derive from the shipped files (and the engine
- * itself) so a future edit that reintroduces any of those shapes goes red
- * here, not in a human review.
+ * implementation, phantom {@see} targets, the README quickstart's rendered
+ * output, and the absence of the `Patch`/`Edit\*` families from a surface that
+ * documents every other public class. They re-derive from the shipped files
+ * (and the engine itself — constants, enum cases, the matcher's stage list) so
+ * a future edit that reintroduces any of those shapes, or retunes a number the
+ * prose quotes, goes red here, not in a human review.
  */
 final class DocsTruthTest extends TestCase
 {
@@ -31,6 +37,9 @@ final class DocsTruthTest extends TestCase
 
     /** sugar-diff-026: live git quotes the WHOLE label — prefix included. */
     private const FALSE_PREFIX_OUTSIDE_CLAIM = 'keeps the prefix outside';
+
+    /** How the README's prose spells a small count. */
+    private const NUMERALS = ['zero', 'one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight'];
 
     private static function readme(): string
     {
@@ -174,6 +183,95 @@ final class DocsTruthTest extends TestCase
         self::assertGreaterThan(5, count($files), 'the source walk must see the shipped files');
 
         return $files;
+    }
+
+    public function test_the_readme_numerals_match_the_shipped_constants(): void
+    {
+        // sugar-diff-STEP-20 re-armed these: the README quotes the budgets and
+        // the gates as NUMERALS, so a retuned constant (or a renamed default)
+        // must move the prose in the same commit instead of leaving a doc that
+        // teaches a number the engine no longer uses.
+        $readme = self::readme();
+
+        self::assertStringContainsString(
+            'DEFAULT_CONTEXT_LINES` = ' . DiffOptions::DEFAULT_CONTEXT_LINES,
+            $readme,
+            'the context default the README quotes is the shipped constant',
+        );
+
+        foreach ([
+            'DEFAULT_MAX_LCS_CELLS' => DiffOptions::DEFAULT_MAX_LCS_CELLS,
+            'DEFAULT_MAX_MYERS_CELLS' => DiffOptions::DEFAULT_MAX_MYERS_CELLS,
+        ] as $name => $cells) {
+            // The prose groups the six-figure budgets with a space, so the pin
+            // derives the same spelling rather than hard-coding a literal.
+            $spelled = number_format($cells, 0, ',', ' ');
+
+            self::assertStringContainsString(
+                $name . '` = ' . $spelled,
+                $readme,
+                $name . ' moved out of the README',
+            );
+
+            foreach (self::docsSurfaces() as $index => $document) {
+                self::assertStringContainsString(
+                    $spelled,
+                    $document,
+                    'document ' . $index . ' never carries the ' . $name . ' budget',
+                );
+            }
+        }
+
+        self::assertStringContainsString(
+            'the ' . UnifiedScan::MAX_LINE_NUMBER_DIGITS . '-digit start gate',
+            $readme,
+            'the scanner digit gate is quoted as a numeral in the README',
+        );
+
+        self::assertStringContainsString(
+            self::NUMERALS[count(ScanRowKind::cases())] . ' unbacked cases',
+            $readme,
+            'the row-vocabulary case count is spelled out in the README',
+        );
+    }
+
+    public function test_the_readme_lists_the_edit_chain_in_the_shipped_stage_order(): void
+    {
+        // sugar-diff-004's acceptance is not just that the chain is named — the
+        // ORDER is the documented contract (the strictest stage must get first
+        // refusal), so the README's spelled-out chain re-derives from the
+        // shipped one. Inserting, renaming or reordering a stage goes red here.
+        $stages = EditMatcher::new()->stages();
+        $chain = implode(' → ', array_map(static fn (string $s): string => '`' . $s . '`', $stages));
+
+        self::assertStringContainsString(
+            $chain,
+            self::readme(),
+            'the README must spell the shipped chain in the order it runs',
+        );
+
+        self::assertStringContainsString(
+            self::NUMERALS[count($stages)] . ' shipped stages',
+            self::readme(),
+            'the chain length the README quotes is the shipped chain',
+        );
+    }
+
+    public function test_the_docs_never_repeat_the_patch_and_edit_absence(): void
+    {
+        // sugar-diff-004: two shipped public families had ZERO presence on both
+        // hand-written surfaces while candy-code and candy-git consumed them —
+        // the absence itself was the doc lie. Every surface must name both
+        // families and the one verb that applies an edit.
+        foreach (self::docsSurfaces() as $index => $document) {
+            foreach (['Patch', 'EditMatcher', 'EditMatch', 'applyTo('] as $needle) {
+                self::assertStringContainsString(
+                    $needle,
+                    $document,
+                    'document ' . $index . ' does not document the ' . $needle . ' surface',
+                );
+            }
+        }
     }
 
     public function test_the_caliber_supersession_marker_survives(): void
