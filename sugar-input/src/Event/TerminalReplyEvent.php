@@ -72,10 +72,14 @@ final readonly class TerminalReplyEvent implements Event
     ];
 
     /**
-     * Hard ceiling on carried CSI parameters. A hostile or buggy
-     * terminal can pack a reply with hundreds of semicolon-separated ints;
-     * the first MAX_PARAMS ride on the event and the excess is counted,
-     * never unbounded memory keyed off attacker bytes.
+     * Shared hard ceiling on the numeric lists a frame can carry. A hostile
+     * or buggy terminal can pack a reply with hundreds of semicolon-separated
+     * ints, or a Kitty key frame's ':'-separated sub-parameter list (alternate
+     * codes, text-as-codepoints) with hundreds of thousands of runs; the first
+     * MAX_PARAMS ride on the event and the excess is counted, never unbounded
+     * memory keyed off attacker bytes. The decoder owns the count — this const
+     * is the one ceiling both the drain leg and the Kitty u-frame leg read, so
+     * they cannot drift apart.
      */
     public const MAX_PARAMS = 32;
 

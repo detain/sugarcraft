@@ -803,26 +803,79 @@ final class EscapeDecoderTest extends TestCase
 
     public function testKittyHostileFieldsAreRefusedAndCounted(): void
     {
-        // SI-02: non-digit and oversized-parameter Kitty frames are counted
-        // drops, never coercions. '=' is a legal CSI parameter byte, so a
-        // "9=7" code field reaches the digit gate and must be refused.
+        // SI-02/S08: non-digit, oversized-run, over-ceiling and >3-field
+        // Kitty frames are counted drops, never coercions. '=' is a legal CSI
+        // parameter byte, so a "9=7" code field reaches the digit gate.
         $before = $this->decoder->droppedUnknownCount();
 
         $this->assertSame([], $this->decoder->decode("\x1b[9=7;1u"));
         // '97=3' stays inside the parameter byte range ('=' is 0x3D) and
         // reaches the u-frame code field as a non-digit run — digit gate.
         $this->assertSame([], $this->decoder->decode("\x1b[97=3;1u"));
-        // A stranded THIRD ';' field is a malformed frame: the old
-        // explode(body, 2) silently truncation-fed "5;9" to the modifier cast.
-        $refused = $this->decoder->decode("\x1b[97;5;9u");
-        $this->assertSame([], $refused);
-        $this->assertSame($before + 3, $this->decoder->droppedUnknownCount());
+        // A non-digit run in the now-tolerated text field is still malformed:
+        // parse-and-ignore validates the grammar, it does not swallow junk.
+        $this->assertSame([], $this->decoder->decode("\x1b[97;1;9=7u"));
+        // A FOURTH ';' field is past the spec's three — malformed.
+        $this->assertSame([], $this->decoder->decode("\x1b[97;5;9;7u"));
+        // A sub-parameter list past the shared ceiling is refused as ONE
+        // counted drop, and bounded: the 200k-run ':' list never reaches
+        // explode() — the separator is counted first. (The old law dropped
+        // the third ';' field on sight; S08 moved the refusal to its size.)
+        $this->assertSame([], $this->decoder->decode("\x1b[" . str_repeat('9:', 200000) . 'u'));
+        $this->assertSame($before + 5, $this->decoder->droppedUnknownCount());
 
         // Well-formed frames still decode (regression guard on the rewrite).
         $events = $this->decoder->decode("\x1b[97;5u");
         $this->assertSame('a', $events[0]->key);
         $withAlts = $this->decoder->decode("\x1b[97:65;2u");
         $this->assertSame('a', $withAlts[0]->key);
+    }
+
+    public function testKittyTextAsCodepointsFieldIsToleratedNotDropped(): void
+    {
+        // S08: the third ';' field is the text-as-codepoints the key produces,
+        // spec-legal whenever the terminal reports text events. The old law
+        // counted every such frame as a drop; decode from fields 1-2 and
+        // parse-and-ignore field 3 — the primary code names the key.
+        $before = $this->decoder->droppedUnknownCount();
+
+        $events = $this->decoder->decode("\x1b[97;1;97u");
+        $this->assertCount(1, $events);
+        $this->assertSame('a', $events[0]->key);
+        $this->assertSame(0, $events[0]->modifiers->value());
+
+        // Several text codepoints ride the third field; the mods field still
+        // sets the modifier and the code field still names the key.
+        $multi = $this->decoder->decode("\x1b[97;2;97:65u");
+        $this->assertSame('a', $multi[0]->key);
+        $this->assertTrue($multi[0]->modifiers->includes(KeyModifier::SHIFT));
+
+        // An empty third field (trailing ';') is the omitted parameter — legal.
+        $empty = $this->decoder->decode("\x1b[97;1;u");
+        $this->assertSame('a', $empty[0]->key);
+
+        // A release frame keeps its text field.
+        $rel = $this->decoder->decode("\x1b[97;33;97u");
+        $this->assertSame('ReleaseA', $rel[0]->key);
+
+        $this->assertSame($before, $this->decoder->droppedUnknownCount());
+    }
+
+    public function testKittySubParameterCeilingBoundary(): void
+    {
+        // S08: a key frame's ':'-separated sub-parameter list is refused past
+        // the shared TerminalReplyEvent::MAX_PARAMS ceiling. Pin the boundary
+        // ±1: at the ceiling the frame decodes, one over it is a counted drop.
+        $ceiling = TerminalReplyEvent::MAX_PARAMS;
+
+        $at = $this->decoder->decode("\x1b[97" . str_repeat(':97', $ceiling - 1) . ';1u');
+        $this->assertCount(1, $at);
+        $this->assertSame('a', $at[0]->key);
+        $this->assertSame(0, $this->decoder->droppedUnknownCount());
+
+        $over = $this->decoder->decode("\x1b[97" . str_repeat(':97', $ceiling) . ';1u');
+        $this->assertSame([], $over);
+        $this->assertSame(1, $this->decoder->droppedUnknownCount());
     }
 
     // ─── Focus events ───────────────────────────────────────────────────────

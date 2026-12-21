@@ -1173,7 +1173,8 @@ final class EscapeDecoder
 
     /**
      * Handle a Kitty keyboard protocol **event** frame: CSI unicode-key-code
-     * [:shift-code[:base-code...]] ; modifiers[:event-type] u
+     * [:shift-code[:base-code...]] ; modifiers[:event-type]
+     * [:text-as-codepoints[:...]] u
      *
      * Real Kitty frames carry **no** private-mode "?" prefix — `CSI ? … u` is the
      * keyboard-flags **query/reply** family and is drained as a TerminalReplyEvent
@@ -1183,7 +1184,9 @@ final class EscapeDecoder
      * Release is recognized both in the legacy encoding (modifiers **or** 0x20) and
      * in the spec encoding (event-type sub-parameter 3; 1=press, 2=repeat).
      * Alternate key codes after the first colon in the code field are ignored —
-     * the primary code identifies the key. Event type 2 (auto-repeat) is
+     * the primary code identifies the key — and so is the third ';'
+     * text-as-codepoints field, parsed for grammar but never named (the code
+     * field already identifies the key). Event type 2 (auto-repeat) is
      * surfaced as an ordinary press carrying {@see KeyEvent::$isRepeat}: a
      * repeat **is** a keystroke for every TUI consumer of this decoder, and
      * inventing a "Repeat"-prefixed key name would widen the event vocabulary
@@ -1197,18 +1200,40 @@ final class EscapeDecoder
     private function handleKittyEvent(string $seq, string $rest): array
     {
         // Isolate params (drop the final "u"), then the ';' fields with their
-        // ':' sub-parameters. The grammar is `code[:alts] ; mods[:event-type]`
-        // — a **third** ';' field (e.g. "97;5;9u") is a malformed frame, counted
-        // as a drop, never silently truncated into the modifier.
+        // ':' sub-parameters. The spec grammar is THREE ';' fields:
+        //   code[:shifted[:base]] ; mods[:event-type] ; text-as-codepoints
+        // The third field is the text the key produces (a colon-separated list
+        // of codepoints), present whenever the terminal reports text events —
+        // spec-legal, not malformed. Decode the key from fields 1-2 and
+        // parse-and-ignore field 3; only a **fourth** ';' field is a bad frame.
+        //
+        // Bound before splitting. A hostile frame packs a field with hundreds
+        // of thousands of ':' sub-parameters, and explode() would materialize
+        // every one before the digit gate ever saw it. Count the separators
+        // first — substr_count is O(n) time, O(1) memory — refuse a list past
+        // the shared MAX_PARAMS ceiling as one counted drop, and split only
+        // once every field is known to fit, so the split arrays stay bounded.
         $body = substr($seq, 0, -1);
+        if (substr_count($body, ';') > 2) {
+            $this->droppedUnknownCount++;
+            return ['events' => [], 'remaining' => $rest];
+        }
         $fields = explode(';', $body);
+        foreach ($fields as $field) {
+            if (substr_count($field, ':') >= TerminalReplyEvent::MAX_PARAMS) {
+                $this->droppedUnknownCount++;
+                return ['events' => [], 'remaining' => $rest];
+            }
+        }
         $codePart = explode(':', $fields[0]);
         $modPart = isset($fields[1]) ? explode(':', $fields[1]) : [];
+        $textPart = isset($fields[2]) ? explode(':', $fields[2]) : [];
 
-        // Same digit law as the SGR/urxvt gates: every run of every field,
-        // one helper, cannot drift. Empty runs are legal here (an omitted
-        // parameter is zero); oversized or non-digit runs are refused.
-        if (count($fields) > 2 || !$this->validateDigits(array_merge($codePart, $modPart))) {
+        // Same digit law as the SGR/urxvt gates: every run of every field —
+        // the ignored text field included, so a non-digit there is still a
+        // malformed frame — one helper, cannot drift. Empty runs are legal here
+        // (an omitted parameter is zero); oversized or non-digit runs refused.
+        if (!$this->validateDigits(array_merge($codePart, $modPart, $textPart))) {
             $this->droppedUnknownCount++;
             return ['events' => [], 'remaining' => $rest];
         }
