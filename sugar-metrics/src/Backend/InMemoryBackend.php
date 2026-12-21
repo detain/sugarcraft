@@ -465,6 +465,26 @@ final class InMemoryBackend implements Backend
     }
 
     /**
+     * Does a series exist for this (name, tags) tuple? The blessed
+     * disambiguation for the absent-read asymmetry (sugar-metrics-019):
+     * counterValue() answers 0.0 for a never-counted counter —
+     * indistinguishable from one that counted zero — while gaugeValue()
+     * answers null and histogramValues() answers [] for the same
+     * question. hasSeries() answers existence directly for every kind,
+     * keyed through the same storage fold the writers use
+     * ({@see Util::tagKey()}), so tag insertion order never changes the
+     * answer and a zero-recorded series is as present as a non-zero one.
+     * Additive: it documents the split, it does not rewrite the value
+     * readers' polarity.
+     *
+     * @param array<string,string> $tags
+     */
+    public function hasSeries(string $name, array $tags = []): bool
+    {
+        return isset($this->seriesOrder[$this->key($name, $tags)]);
+    }
+
+    /**
      * Remove a specific metric series by name and tags.
      * Removes from whichever accumulator(s) hold a value for that key.
      *

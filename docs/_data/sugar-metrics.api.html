@@ -131,6 +131,7 @@
 <tr><td><code>maxSamplesPerKey(): int</code></td><td>Configured upper bound on retained histogram samples per series.</td></tr>
 <tr><td><code>maxSeries(): int</code></td><td>Configured upper bound on distinct series (0 = unbounded).</td></tr>
 <tr><td><code>seriesCount(): int</code></td><td>Current number of distinct series held.</td></tr>
+<tr><td><code>hasSeries(string $name, array $tags = []): bool</code></td><td>Does a series exist for this (name, tags) tuple? The blessed disambiguation for the absent-read asymmetry (sugar-metrics-019): counterValue() answers 0.0 for a never-counted counter — indistinguishable from one that counted zero — while gaugeValue() answers null and histogramValues() answers [] for the same question. hasSeries() answers existence directly for every kind, keyed through the same storage fold the writers use (Util::tagKey()), so tag insertion order never changes the answer and a zero-recorded series is as present as a non-zero one. Additive: it documents the split, it does not rewrite the value readers&#039; polarity.</td></tr>
 <tr><td><code>remove(string $name, array $tags = []): void</code></td><td>Remove a specific metric series by name and tags. Removes from whichever accumulator(s) hold a value for that key.</td></tr>
 </tbody>
 </table>

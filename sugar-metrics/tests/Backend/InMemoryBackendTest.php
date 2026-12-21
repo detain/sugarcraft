@@ -347,4 +347,64 @@ final class InMemoryBackendTest extends TestCase
         $this->assertSame([], $b->snapshot());
     }
 
+
+    public function testHasSeriesFalseForUnseenWhileAbsentReadsStayAsDocumented(): void
+    {
+        // 019: the blessed disambiguation is additive — existence becomes
+        // answerable without touching the value polarity, and the three
+        // inconsistent absent-read answers stay exactly as shipped.
+        $b = new InMemoryBackend();
+        $this->assertFalse($b->hasSeries('hits'));
+        $this->assertSame(0.0, $b->counterValue('hits'));
+        $this->assertNull($b->gaugeValue('hits'));
+        $this->assertSame([], $b->histogramValues('hits'));
+    }
+
+    public function testHasSeriesTrueForZeroRecordedSeries(): void
+    {
+        // A counter that recorded zero is PRESENT even though its value
+        // is indistinguishable from the never-emitted 0.0 — that split
+        // is the whole point of the additive reader.
+        $b = new InMemoryBackend();
+        $b->counter('hits', 0.0);
+        $this->assertTrue($b->hasSeries('hits'));
+        $this->assertSame(0.0, $b->counterValue('hits'));
+        $b->gauge('temp', 0.0);
+        $this->assertTrue($b->hasSeries('temp'));
+        $b->histogram('lat', 0.0);
+        $this->assertTrue($b->hasSeries('lat'));
+    }
+
+    public function testHasSeriesIsTagScopedAgainstDecoyCombos(): void
+    {
+        // Keyed through the same Util::tagKey fold as the writers: only
+        // the exact (name, tags) tuple answers true — a dropped tag, a
+        // decoy value or a decoy name answers false — and tag insertion
+        // order never changes the answer.
+        $b = new InMemoryBackend();
+        $b->counter('hits', 1.0, ['route' => '/a', 'env' => 'prod']);
+        $this->assertTrue($b->hasSeries('hits', ['env' => 'prod', 'route' => '/a']));
+        $this->assertFalse($b->hasSeries('hits', ['route' => '/a']));
+        $this->assertFalse($b->hasSeries('hits', ['route' => '/b', 'env' => 'prod']));
+        $this->assertFalse($b->hasSeries('hits', ['route' => '/a', 'env' => 'dev']));
+        $this->assertFalse($b->hasSeries('miss', ['route' => '/a', 'env' => 'prod']));
+        $this->assertFalse($b->hasSeries('hits'));
+    }
+
+    public function testHasSeriesFollowsRemoveClearAndSurvivesTheLookalikeFold(): void
+    {
+        // Presence is the live ledger, not history: remove()/clear()
+        // retract the answer. And the 013 fold twins stay distinct — the
+        // raw name 'x|y=1' does not make ('x', ['y' => '1']) present.
+        $b = new InMemoryBackend();
+        $b->counter('x|y=1', 1.0);
+        $this->assertTrue($b->hasSeries('x|y=1'));
+        $this->assertFalse($b->hasSeries('x', ['y' => '1']));
+        $b->remove('x|y=1');
+        $this->assertFalse($b->hasSeries('x|y=1'));
+        $b->gauge('g', 5.0);
+        $b->clear();
+        $this->assertFalse($b->hasSeries('g'));
+    }
 }
+
