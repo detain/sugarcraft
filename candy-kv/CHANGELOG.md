@@ -3,6 +3,18 @@
 All notable changes to candy-kv are documented here. Dates are the day the
 change landed in the monorepo.
 
+## 2026-12-20 — `setWithTtl()` zero no-op retired
+
+### Changed
+
+- **`Store::setWithTtl()` with `ttlSeconds <= 0` now raises
+  `InvalidArgumentException`**, symmetric with `Store::set()` — the silent
+  store-nothing return is gone. The 2026-11-03 entry's "two zero semantics,
+  both retired" claim held for the CLI and `set()` doors only; the
+  library's `setWithTtl()` kept the no-op until this change. A forever
+  entry is made with `set()` and no TTL; callers that leaned on the silent
+  drop now get a loud refusal.
+
 ## 2026-11-16 — BC forwarders removed
 
 ### Removed

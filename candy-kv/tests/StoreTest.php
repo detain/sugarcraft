@@ -453,15 +453,27 @@ final class StoreTest extends TestCase
         $this->assertFalse($entry->isExpired());
     }
 
-    public function testSetWithTtlZeroIsNoOp(): void
+    public function testSetWithTtlZeroThrowsWithoutStoring(): void
     {
-        $this->store->setWithTtl('nope', 'val', 0);
+        // candy-kv-STEP-59: the zero no-op is retired — symmetric throw
+        // with set(), and nothing written.
+        try {
+            $this->store->setWithTtl('nope', 'val', 0);
+            $this->fail('ttlSeconds=0 must be refused, not silently dropped.');
+        } catch (\InvalidArgumentException $e) {
+            $this->assertStringContainsString('TTL must be between 1 and 999999999 seconds, got 0', $e->getMessage());
+        }
         $this->assertSame('', $this->store->get('nope'));
     }
 
-    public function testSetWithTtlNegativeIsNoOp(): void
+    public function testSetWithTtlNegativeThrowsWithoutStoring(): void
     {
-        $this->store->setWithTtl('neg', 'val', -10);
+        try {
+            $this->store->setWithTtl('neg', 'val', -10);
+            $this->fail('negative ttlSeconds must be refused, not silently dropped.');
+        } catch (\InvalidArgumentException $e) {
+            $this->assertStringContainsString('TTL must be between 1 and 999999999 seconds, got -10', $e->getMessage());
+        }
         $this->assertSame('', $this->store->get('neg'));
     }
 
@@ -1120,12 +1132,13 @@ final class StoreTest extends TestCase
         $this->assertSame('str-form', $this->store->get('str-obj'));
     }
 
-    public function testSetWithTtlZeroTtlIsNoOpNotForever(): void
+    public function testSetWithTtlZeroTtlThrowsNotForever(): void
     {
-        // Documented polarity: ttl<=0 writes NOTHING (it must not store the
-        // key un-expiring, which the old silent return could be mistaken for).
+        // candy-kv-STEP-59: the retired polarity — ttl<=0 refuses loudly;
+        // it must neither store the key forever nor write nothing in silence.
+        $this->expectException(\InvalidArgumentException::class);
+        $this->expectExceptionMessage('TTL must be between 1 and 999999999 seconds, got 0');
         $this->store->setWithTtl('zero', 'v', 0);
-        $this->assertNull($this->store->entry('zero'));
     }
 
     public function testDeleteDatabaseClosesHandleBeforeUnlink(): void

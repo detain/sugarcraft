@@ -193,15 +193,26 @@ final class Store
      *                            non-stringable objects and resources are
      *                            refused rather than silently mangled (null
      *                            once slipped through and stored as "").
-     * @param int    $ttlSeconds  Seconds until the entry expires. A value
-     *                            <= 0 is a documented NO-OP: nothing is
-     *                            written (it does NOT store the key forever).
-     * @throws \InvalidArgumentException for values with no scalar string form.
+     * @param int    $ttlSeconds  Seconds until the entry expires. Must be
+     *                            between 1 and {@see Ttl::MAX_SECONDS};
+     *                            out-of-range values raise, symmetric with
+     *                            set() — the zero no-op is retired
+     *                            (candy-kv-STEP-59): a forever entry is
+     *                            made with set(), never with a zero TTL.
+     * @throws \InvalidArgumentException for TTLs outside the range and for
+     *                                     values with no scalar string form.
      */
     public function setWithTtl(string $key, mixed $value, int $ttlSeconds): void
     {
-        if ($ttlSeconds <= 0) {
-            return;
+        // candy-kv-STEP-59: the silent store-nothing return is retired — a
+        // zero TTL was the same silent-drop class set()'s guard
+        // (candy-kv-001/014) refuses. One message family, both library doors.
+        if (!Ttl::inRange($ttlSeconds)) {
+            throw new \InvalidArgumentException(\sprintf(
+                'setWithTtl TTL must be between 1 and %d seconds, got %d; use set() without a TTL for a forever entry.',
+                Ttl::MAX_SECONDS,
+                $ttlSeconds,
+            ));
         }
         if ($value === null || \is_array($value) || \is_resource($value) || (\is_object($value) && !\method_exists($value, '__toString'))) {
             throw new \InvalidArgumentException(

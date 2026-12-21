@@ -289,7 +289,7 @@ is the whole map:
 |---|---|---|
 | CLI `--ttl 0` (or negative) | zero | usage error, exit 2, nothing stored — omit `--ttl` for forever |
 | `Store::set(..., ttlSeconds: 0)` or negative | ≤ 0 | `InvalidArgumentException`, nothing stored — omit the parameter for a forever entry |
-| `Store::setWithTtl(..., ttlSeconds: 0)` or negative | ≤ 0 | documented NO-OP — nothing is stored at all |
+| `Store::setWithTtl(..., ttlSeconds: 0)` or negative | ≤ 0 | `InvalidArgumentException`, nothing stored — `set()` without a TTL is the forever door |
 
 ### STDIN
 
@@ -479,8 +479,8 @@ an explicit database name.
 | `__construct(?string $dataDir = null, string $defaultDb = 'default', string $encryption = 'off', ?string $cipherKeyEntry = null, ?callable $secretResolver = null)` | Optional data dir (else `resolveDataDir()`); touches nothing on disk — databases open on first use. `'encryption'` accepts `'off'`/`'auto'` (anything else refuses); `auto` seals values at rest with a key from sugar-core `SecretStore` (see At-rest encryption); `$cipherKeyEntry`/`$secretResolver` override the key lookup (tests inject fakes) |
 | `resolveDataDir(): string` (static) | `XDG_CONFIG_HOME/skate` → `$HOME/.config/skate` → passwd home; refuses relative env values; throws when no home exists |
 | `const DEFAULT_SUBDIR` | `.config/skate` — the directory segment under the home (historical name, see Data directory) |
-| `set(string $key, string $value, bool $binary = false, ?int $ttlSeconds = null): Entry` | Store a value; `$binary` base64-wraps it; TTL in whole seconds (the CLI auto-detects what this parameter forces). A `ttlSeconds <= 0` (or above the 999999999-second horizon) raises `InvalidArgumentException` — `TTL must be between 1 and 999999999 seconds, got N; omit the TTL for a forever entry.` — and nothing is stored; a forever entry is made by omitting the TTL parameter entirely. The deliberate opposite of `setWithTtl` below, where the same bound is a silent NO-OP that stores nothing |
-| `setWithTtl(string $key, mixed $value, int $ttlSeconds): void` | Convenience setter — stringable values (scalars plus `__toString` objects); arrays, resources and non-stringable objects throw; `ttlSeconds <= 0` is a documented NO-OP (stores nothing) |
+| `set(string $key, string $value, bool $binary = false, ?int $ttlSeconds = null): Entry` | Store a value; `$binary` base64-wraps it; TTL in whole seconds (the CLI auto-detects what this parameter forces). A `ttlSeconds <= 0` (or above the 999999999-second horizon) raises `InvalidArgumentException` — `TTL must be between 1 and 999999999 seconds, got N; omit the TTL for a forever entry.` — and nothing is stored; a forever entry is made by omitting the TTL parameter entirely; `setWithTtl` below shares the same guard |
+| `setWithTtl(string $key, mixed $value, int $ttlSeconds): void` | Convenience setter — stringable values (scalars plus `__toString` objects); arrays, resources and non-stringable objects throw; `ttlSeconds` outside 1..999999999 raises `InvalidArgumentException`, symmetric with `set()` — the zero no-op is retired |
 | `get(string $key, string $fallback = ''): string` | Exact-key read; pure — no terminal writes, expired or missing keys return the fallback |
 | `entry(string $key): ?Entry` | Full entry (metadata included, live rows only) |
 | `suggestionFor(string $key): ?string` | Closest live key within half the query's codepoint count, floored at one edit (what the CLI prints on a miss); `null` when nothing is near |
