@@ -10,6 +10,13 @@ declare(strict_types=1);
 
 return [
     'list.no_items'    => 'لا توجد عناصر: القائمة فارغة',
+    // Filtered-to-zero prose (sugar-treelist-018): a list narrowed to
+    // nothing by an active filter says the filter found nothing — the
+    // _query variant echoes the fuzzy query the model knows; a hand-wired
+    // predicate has none, so the plain sentence is the fallback. The
+    // no_items sentence stays reserved for a truly-empty dataset.
+    'list.no_matches' => 'لا توجد عناصر تطابق التصفية الحالية.',
+    'list.no_matches_query' => 'لا توجد عناصر تطابق «{query}».',
     'list.zero_viewport' => 'تعذر العرض بسبب عرض أو ارتفاع منطقة العرض الصفري',
     // Byte-cap marker: an item value over Model::MAX_ITEM_RENDER_BYTES
     // renders its first window plus this loud row (sugar-treelist-004).

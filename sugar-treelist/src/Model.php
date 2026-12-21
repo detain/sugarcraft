@@ -121,6 +121,22 @@ final class Model
     public const MAX_PROSE_ROWS = 4096;
 
     /**
+     * Narrowest content column a GUTTERED viewport may paint (sugar-
+     * treelist-039). With the shipped tree() gutters the reservation is
+     * 7-8 cells, so viewport widths 8-10 used to paint 1-3-cell content
+     * columns: every item reduced to one or two characters plus its
+     * truncation marker - a wall of clipped slivers, arguably worse than
+     * the refusal that already fired one cell narrower. Such a frame now
+     * raises `list.no_content_width` too, and the sentence's claim (the
+     * gutters consume the whole viewport) stays true across the widened
+     * range: what is left is not a usable column. The floor is
+     * gutter-scoped - a host that attached no gutters and asked for a
+     * 2-cell pane made that choice itself, and the pinned gutterless
+     * contract keeps rendering (testGutterlessNarrowViewportIsNotARefusal).
+     */
+    public const MIN_CONTENT_WIDTH = 4;
+
+    /**
      * Exception code carried by every refusal THIS library raises whose
      * message is frame copy the library authored (the gutter-overrun refusal
      * today). view()'s sink paints a marked message and replaces anything
@@ -180,6 +196,15 @@ final class Model
     private ?\Closure $filterFn = null;
 
     private ?FilterState $filterState = null;
+
+    /**
+     * The query the active fuzzy filter was installed with, kept for the
+     * filtered-to-zero frame's echo (sugar-treelist-018). A hand-wired
+     * withFilterFn() predicate has no query to name, so null is the door's
+     * own knowledge, not a missing state; the invariant is that this is
+     * non-null only while {@see self::$filterFn} is installed.
+     */
+    private ?string $filterQuery = null;
 
     /**
      * Logger carried by the model for the render doors (sugar-treelist-043).
@@ -412,6 +437,14 @@ final class Model
 
     public function filterState(): ?FilterState { return $this->filterState; }
 
+    /**
+     * The query installed by {@see self::withFuzzyFilter()}, or null when
+     * nothing is filtering or the active filter was hand-wired through
+     * {@see self::withFilterFn()} (a predicate has no query to name). Keeps
+     * the empty frame's no-matches echo honest (sugar-treelist-018).
+     */
+    public function filterQuery(): ?string { return $this->filterQuery; }
+
     public function logger(): ?LoggerInterface { return $this->logger; }
 
     /**
@@ -635,6 +668,11 @@ final class Model
         $clone = clone $this;
         $clone->filterFn = $fn;
         $clone->filterState = FilterState::filtering;
+        // sugar-treelist-018: a hand-wired predicate has no query, and a
+        // replacement installed over a fuzzy filter must not inherit the
+        // old query for the empty frame's echo. withFuzzyFilter() stamps
+        // its own on the clone this door returns.
+        $clone->filterQuery = null;
         // Capture the pristine list ONLY when transitioning unfiltered → filtering.
         // Re-applying a filter (filter-as-you-type) must keep the originals saved by
         // the first withFilterFn(); overwriting them with the already-filtered list
@@ -661,6 +699,10 @@ final class Model
      * to return an identical instance would add unnecessary overhead for a
      * guaranteed no-op. Callers checking referential identity will see $this
      * when the filter is already absent, which is the expected no-op behavior.
+     * The arm establishes no state either (sugar-treelist-036): filterState()
+     * stays null on a never-filtered model — the zero-cost path deliberately
+     * skips the record a clone would carry, so filterState() !== null means
+     * "a door changed filtering", not "a filter door was called".
      */
     public function withoutFilter(): self
     {
@@ -670,6 +712,7 @@ final class Model
         $clone = clone $this;
         $clone->filterFn = null;
         $clone->filterState = FilterState::unfiltered;
+        $clone->filterQuery = null;
         // Same identity re-anchor as reapplyFilter() (sugar-treelist-007):
         // widening the view must keep the selection on the item shown, not
         // leave the cursor index pointing at whatever now occupies it.
@@ -736,9 +779,15 @@ final class Model
         // route built the SSOT matcher twice and threw the first one away.
         $matcher ??= new FuzzyMatch($profile, strictMode: true);
 
-        return $this->withFilterFn(
+        $filtered = $this->withFilterFn(
             static fn(\Stringable $item): bool => $matcher->score($query, (string) $item) > 0
         );
+        // sugar-treelist-018: the door knows the query and the clone from
+        // withFilterFn() is this call's to own, so stamp it for the
+        // filtered-to-zero frame's honest echo.
+        $filtered->filterQuery = $query;
+
+        return $filtered;
     }
 
     /**
@@ -1835,7 +1884,7 @@ final class Model
         // built directly. lines() keeps throwing — that door promises
         // content; view() promises a frame.
         if ($this->isEmpty()) {
-            return $this->proseFrame(Lang::t('list.no_items'));
+            return $this->proseFrame($this->emptyStateMessage());
         }
 
         // The same discipline for a zero viewport (sugar-treelist-001): the
@@ -1918,7 +1967,7 @@ final class Model
     public function renderFrame(): string
     {
         if ($this->isEmpty()) {
-            return $this->renderProseFrame(Lang::t('list.no_items'));
+            return $this->renderProseFrame($this->emptyStateMessage());
         }
 
         if ($this->width <= 0 || $this->height <= 0) {
@@ -1954,6 +2003,27 @@ final class Model
     }
 
     /**
+     * The prose an empty frame paints (sugar-treelist-018): a list filtered
+     * down to zero says the filter found nothing - echoing the query when
+     * the model knows it - while a truly-empty dataset keeps saying there
+     * are no items. The two states used to paint byte-identical copy, so a
+     * user could not tell a broken dataset from a too-tight filter and got
+     * no hint to widen it. Both doors (view()'s empty arm and renderFrame())
+     * resolve through this one source so the frames stay byte-identical to
+     * each other.
+     */
+    private function emptyStateMessage(): string
+    {
+        if ($this->filterState === FilterState::filtering) {
+            return $this->filterQuery === null
+                ? Lang::t('list.no_matches')
+                : Lang::t('list.no_matches_query', ['query' => $this->filterQuery]);
+        }
+
+        return Lang::t('list.no_items');
+    }
+
+    /**
      * The prose a failed frame paints (sugar-treelist-001 sink law): a refusal
      * this library tagged with PROSE_REFUSAL_CODE is its own frame copy and is
      * verbatim, anything else — a host callable's developer-facing text above
@@ -1968,8 +2038,9 @@ final class Model
 
     /**
      * Builds a full-viewport frame that carries prose instead of items —
-     * the no-items frame (view()'s exception-free empty arm,
-     * sugar-treelist-060), the zero-viewport frame and every failed frame
+     * the empty-state frame (view()'s exception-free empty arm — no items,
+     * or no matches for the active filter; sugar-treelist-060/018), the
+     * zero-viewport frame and every failed frame
      * share it, so all read byte-identically to the t03-era pins.
      *
      * Prose is untrusted text and this return value is frame content: it
@@ -2217,7 +2288,23 @@ final class Model
      */
     private static function repairUtf8(string $text): string
     {
-        return \mb_convert_encoding($text, 'UTF-8', 'UTF-8');
+        // sugar-treelist-035: the '?'-per-invalid-subsequence contract is
+        // guaranteed, not ambient. mb_convert_encoding substitutes per the
+        // process-wide mb_substitute_character setting, which neither this
+        // lib nor the host is required to keep at 63: a host with =long gets
+        // U+FFFD (2 cells) and =entity gets '&#65533;' (8), silently
+        // reshaping the documented frame anatomy and overrunning the content
+        // column the clamp sized as one cell. Arm '?' for the conversion and
+        // restore whatever the host had (false = disabled round-trips as
+        // null, the setter's own disable spelling).
+        $previous = \mb_substitute_character();
+        \mb_substitute_character(63);
+
+        try {
+            return \mb_convert_encoding($text, 'UTF-8', 'UTF-8');
+        } finally {
+            \mb_substitute_character($previous === false ? null : $previous);
+        }
     }
 
     /**
@@ -2320,7 +2407,13 @@ final class Model
         }
 
         $contentWidth = $this->width - $prefixWidth - $suffixWidth;
-        if ($contentWidth <= 0) {
+        // The floor joins the refusal (sugar-treelist-039): with a real
+        // gutter reservation in play, a 1-3 cell content column is the same
+        // failure the zero-width refusal already names - the gutters have
+        // consumed the usable viewport - just arrived at one to three cells
+        // earlier. Gutterless, narrow is the host's own choice and stays a
+        // render, not a refusal (the pinned gutterless contract).
+        if ($contentWidth <= 0 || ($prefixWidth + $suffixWidth > 0 && $contentWidth < self::MIN_CONTENT_WIDTH)) {
             // Gutter overrun is a refusal, not a blank: with shipped defaults
             // the reservation (~7 cells) exceeds narrow side-pane widths, and
             // every row used to render invisible while the cursor navigated

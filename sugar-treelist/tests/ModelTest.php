@@ -2228,25 +2228,46 @@ final class ModelTest extends TestCase
         $empty->lines();
     }
 
-    public function testSingleContentColumnAtTheBoundaryStillRenders(): void
+    public function testGutteredContentColumnBelowTheFloorRefuses(): void
     {
-        // Boundary geometry: width 8 with shipped gutters leaves exactly one
-        // content column. That is NOT a refusal — content survives, one cell
-        // per row, never a blank.
-        $m = $this->model
-            ->withItem(new StringItem('ab'))
-            ->withItem(new StringItem('cd'))
-            ->withPrefixer(new DefaultPrefixer())
-            ->withSuffixer(new DefaultSuffixer())
-            ->withViewport(8, 24);
+        // sugar-treelist-039 pin flip (disclosed): width 8 with the shipped
+        // gutters used to be pinned as a render — one content cell per row,
+        // "content survives". The finding calls that shape what it is: a
+        // wall of clipped slivers beside a 7-cell gutter reservation,
+        // arguably worse than the refusal that already fired one cell
+        // narrower. The no_content_width refusal now starts at the content
+        // floor (Model::MIN_CONTENT_WIDTH = 4), so tree() gutters refuse at
+        // widths 8-10; the first render is width 11 (contentWidth 4). The
+        // gutterless boundary keeps rendering — that narrowness is the
+        // host's own choice (testGutterlessNarrowViewportIsNotARefusal).
+        foreach ([8, 9, 10] as $width) {
+            $m = Model::tree()
+                ->withItemsFromArray(['ab', 'cd'])
+                ->withViewport($width, 24);
 
-        $lines = $m->lines();
-        // treelist-17: numbers are 1-based ordinals by default (was 0/1).
-        $this->assertSame(['╭ 1 > a<', '│     b', '╰ 2   c', '│     d'], $lines);
-        foreach ($lines as $row) {
-            $this->assertNotSame('', $row);
-            $this->assertLessThanOrEqual(8, Width::string($row));
+            $this->assertSame(
+                Lang::t('list.no_content_width'),
+                $this->refusalText(static fn (): mixed => $m->lines()),
+                "width {$width} leaves a " . ($width - 7) . "-cell content column — below the floor it must refuse",
+            );
+
+            // view() degrades to the prose frame carrying the refusal
+            // sentence, wrapped to the pane, never throwing.
+            $painted = $this->despace(\implode('', $this->frameRows($m->view())));
+            $this->assertStringStartsWith(
+                $painted,
+                $this->despace(Lang::t('list.no_content_width')),
+                "view() at width {$width} must paint the refusal sentence",
+            );
         }
+
+        $wide = Model::tree()
+            ->withItemsFromArray(['ab', 'cd'])
+            ->withViewport(11, 24);
+
+        $lines = $wide->lines();
+        $this->assertNotSame('', $lines[0], 'width 11 sits exactly on the floor and renders');
+        $this->assertLessThanOrEqual(11, Width::string($lines[0]));
     }
 
     /**
@@ -3728,6 +3749,149 @@ final class ModelTest extends TestCase
                 return \str_repeat('x', 'not-an-int');
             }
         };
+    }
+
+    // -- empty-state prose, repair-glyph guarantee, filterState polarity -----
+    // (sugar-treelist-STEP-06: findings 018 / 035 / 036 / 039)
+
+    public function testFilteredToZeroPaintsNoMatchesNotEmptyState(): void
+    {
+        // sugar-treelist-018: the two empty shapes used to paint
+        // byte-identical prose, so a too-tight filter looked like a broken
+        // dataset. Polarity 1 — a truly-empty dataset keeps its sentence:
+        $truly = $this->model;
+        $this->assertStringContainsString(
+            'The list has no items to display.',
+            $truly->renderFrame(),
+            'an empty model with no filter active is not a no-matches state',
+        );
+
+        // Polarity 2 — filtered to zero with a query the model knows: the
+        // echo sentence, and NOT the no-items one.
+        $fuzzy = $truly->withItemsFromArray(['apple', 'banana'])->withFuzzyFilter('zzqx');
+        $this->assertSame(0, $fuzzy->length(), 'the query must filter the list to zero for this pin');
+        $frame = $fuzzy->renderFrame();
+        $this->assertStringContainsString('No items match “zzqx”.', $frame);
+        $this->assertStringNotContainsString('The list has no items', $frame);
+
+        // Polarity 2b — filtered to zero by a hand-wired predicate: the
+        // plain sentence, no fabricated echo.
+        $manual = $truly->withItemsFromArray(['apple'])
+            ->withFilterFn(static fn (\Stringable $i): bool => false);
+        $manualFrame = $manual->renderFrame();
+        $this->assertStringContainsString('No items match the current filter.', $manualFrame);
+        $this->assertStringNotContainsString('The list has no items', $manualFrame);
+
+        // view() shares the one resolver: the warm door says the same words.
+        $this->assertStringContainsString('No items match “zzqx”.', $fuzzy->view());
+    }
+
+    public function testNoMatchesProseAnswersInAnotherLocale(): void
+    {
+        // The 018 locale half: the two new sentences ride all 17 catalogs
+        // (LangTest's key-set parity guard is the roster pin); this is the
+        // frame-level pin that the echo resolves through Lang, not through
+        // hardcoded English, in both polarities plus the no_items control.
+        T::setLocale('de');
+        try {
+            $fuzzy = $this->model->withItemsFromArray(['apfel'])->withFuzzyFilter('zzqx');
+            $this->assertStringContainsString(
+                Lang::t('list.no_matches_query', ['query' => 'zzqx']),
+                $fuzzy->renderFrame(),
+            );
+            $this->assertStringNotContainsString('No items match', $fuzzy->renderFrame());
+
+            $manual = $this->model->withItemsFromArray(['apfel'])
+                ->withFilterFn(static fn (\Stringable $i): bool => false);
+            $this->assertStringContainsString(Lang::t('list.no_matches'), $manual->renderFrame());
+
+            $this->assertStringContainsString(
+                Lang::t('list.no_items'),
+                $this->model->renderFrame(),
+                'the truly-empty polarity keeps its own localized sentence',
+            );
+        } finally {
+            T::setLocale('en');
+        }
+
+        $this->assertSame('en', T::locale(), 'the suite never leaves the locale switched');
+    }
+
+    public function testFilterQueryAccessorKeepsTheNoMatchesEchoHonest(): void
+    {
+        // The additive accessor behind the echo (sugar-treelist-018): what
+        // the frame says is exactly what the model knows.
+        $m = $this->model->withItemsFromArray(['apple', 'banana']);
+        $this->assertNull($m->filterQuery(), 'a never-filtered model knows no query');
+
+        $fuzzy = $m->withFuzzyFilter('ap');
+        $this->assertSame('ap', $fuzzy->filterQuery());
+        $this->assertSame(
+            'a',
+            $fuzzy->withFuzzyFilter('a')->filterQuery(),
+            're-filtering (the type-as-you-search shape) re-stamps the live query',
+        );
+
+        $this->assertNull(
+            $fuzzy->withFilterFn(static fn (\Stringable $i): bool => true)->filterQuery(),
+            'a hand-wired predicate over an active fuzzy filter must not inherit its query',
+        );
+        $this->assertNull($fuzzy->withoutFilter()->filterQuery(), 'clearing drops the query with the filter');
+        $this->assertNull($fuzzy->withoutFuzzyFilter()->filterQuery());
+    }
+
+    public function testRepairGlyphIsGuaranteedNotAmbient(): void
+    {
+        // sugar-treelist-035: the '?'-per-invalid-subsequence contract must
+        // hold whatever the host's mbstring substitute setting is. Arm the
+        // hostile ambient value FIRST — 'entity' turns one invalid
+        // subsequence into the 8-cell '&#65533;' text that would overrun the
+        // one-cell clamp math — and the documented '?' still comes out,
+        // with the host's own setting restored afterwards.
+        $previous = \mb_substitute_character();
+        \ini_set('mbstring.substitute_character', 'entity');
+
+        try {
+            $this->assertSame('entity', \mb_substitute_character(), 'the ambient setting is the hostile one');
+
+            $short = $this->decoratedLines("a\xFFz", height: 1, wrap: 1);
+            $this->assertSame(
+                ['╭ 1 > a?z          <'],
+                $short,
+                'the repair still emits one ? cell per invalid subsequence under =entity',
+            );
+            $this->assertSame(
+                'entity',
+                \mb_substitute_character(),
+                'repairUtf8 restored the host setting instead of overwriting it',
+            );
+        } finally {
+            \mb_substitute_character($previous === false ? null : $previous);
+        }
+    }
+
+    public function testWithoutFilterOnAnUnfilteredModelEstablishesNoState(): void
+    {
+        // sugar-treelist-036 (doc route): the README's state-establishing
+        // story was false — the identity arm is a zero-clone no-op and
+        // records nothing. Pin the distinction the corrected docs state:
+        // null (filtering never changed) vs unfiltered (a real clear).
+        $m = $this->model->withItemsFromArray(['a', 'b']);
+
+        $same = $m->withoutFilter();
+        $this->assertSame($m, $same, 'the identity arm mints no clone (documented perf choice)');
+        $this->assertNull($m->filterState(), 'a never-filtered model carries no recorded state');
+        $this->assertNull($same->filterState(), 'the no-op established none either');
+        $this->assertSame($m, $m->withoutFuzzyFilter(), 'the fuzzy clear delegates to the same arm');
+        $this->assertNull($m->withoutFuzzyFilter()->filterState());
+
+        $cleared = $m->withFilterFn(static fn (\Stringable $i): bool => true)->withoutFilter();
+        $this->assertNotSame($m, $cleared);
+        $this->assertSame(
+            FilterState::unfiltered,
+            $cleared->filterState(),
+            'a real clear is what records unfiltered — the null-vs-unfiltered line the docs now draw',
+        );
     }
 
     /** Run a throwing developer door and hand back its refusal text. */

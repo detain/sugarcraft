@@ -84,6 +84,7 @@
 <tr><td><code>currentStyle(): string</code></td><td></td></tr>
 <tr><td><code>filterFn(): ?\Closure</code></td><td></td></tr>
 <tr><td><code>filterState(): ?FilterState</code></td><td></td></tr>
+<tr><td><code>filterQuery(): ?string</code></td><td>The query installed by self::withFuzzyFilter(), or null when nothing is filtering or the active filter was hand-wired through self::withFilterFn() (a predicate has no query to name). Keeps the empty frame&#039;s no-matches echo honest (sugar-treelist-018).</td></tr>
 <tr><td><code>logger(): ?LoggerInterface</code></td><td></td></tr>
 <tr><td><code>withLessFunc(?\Closure $fn): self</code></td><td>Install the comparison used by withSorted().</td></tr>
 <tr><td><code>setLessFunc(?\Closure $fn): self</code></td><td></td></tr>

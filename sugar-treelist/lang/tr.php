@@ -10,6 +10,13 @@ declare(strict_types=1);
 
 return [
     'list.no_items'    => 'Öğe yok: liste boş',
+    // Filtered-to-zero prose (sugar-treelist-018): a list narrowed to
+    // nothing by an active filter says the filter found nothing — the
+    // _query variant echoes the fuzzy query the model knows; a hand-wired
+    // predicate has none, so the plain sentence is the fallback. The
+    // no_items sentence stays reserved for a truly-empty dataset.
+    'list.no_matches' => 'Geçerli filtreyle eşleşen öğe yok.',
+    'list.no_matches_query' => '“{query}” ile eşleşen öğe yok.',
     'list.zero_viewport' => 'Görüntü alanı genişliği veya yüksekliği sıfır olduğunda görüntülenemez',
     // Byte-cap marker: an item value over Model::MAX_ITEM_RENDER_BYTES
     // renders its first window plus this loud row (sugar-treelist-004).

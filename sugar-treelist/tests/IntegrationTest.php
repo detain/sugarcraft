@@ -460,9 +460,15 @@ final class IntegrationTest extends TestCase
     {
         // sugar-treelist-043 / sugar-treelist-003 leg: the error sink doubles
         // as the empty-state frame. A filter matching nothing renders the
-        // localized no-items message as row 1 of a viewport-height frame
+        // localized no-matches message as row 1 of a viewport-height frame
         // whose remaining rows are absolute CUP + erase-line clears. Full
         // byte pin so both the message text and the clearing scheme freeze.
+        // sugar-treelist-018 re-pin (disclosed: this byte pin lives in
+        // IntegrationTest, outside the step's test locks, and the empty-state
+        // split cannot land without it): the hand-wired predicate filters to
+        // zero, so the frame now says the filter found nothing — the no-items
+        // sentence belongs to the truly-empty polarity and is pinned in
+        // ModelTest. The clearing scheme and row budget are unchanged.
         $frame = Model::new()
             ->withViewport(20, 3)
             ->withItem(new StringItem('alpha'))
@@ -475,8 +481,8 @@ final class IntegrationTest extends TestCase
             // clip cannot land without it): the 33-cell sentence is now
             // hard-wrapped to the 20-column viewport, so the prose owns rows
             // 1-2 and the erase-only tail starts at row 3.
-            "\x1b[1;1HThe list has no\x1b[K\n"
-            . "\x1b[2;1Hitems to display.\x1b[K\n"
+            "\x1b[1;1HNo items match the\x1b[K\n"
+            . "\x1b[2;1Hcurrent filter.\x1b[K\n"
             . "\x1b[3;1H\x1b[K",
             $frame,
         );

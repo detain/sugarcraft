@@ -10,6 +10,13 @@ declare(strict_types=1);
 
 return [
     'list.no_items'    => 'Sem itens: a lista está vazia',
+    // Filtered-to-zero prose (sugar-treelist-018): a list narrowed to
+    // nothing by an active filter says the filter found nothing — the
+    // _query variant echoes the fuzzy query the model knows; a hand-wired
+    // predicate has none, so the plain sentence is the fallback. The
+    // no_items sentence stays reserved for a truly-empty dataset.
+    'list.no_matches' => 'Nenhum item corresponde ao filtro atual.',
+    'list.no_matches_query' => 'Nenhum item corresponde a “{query}”.',
     'list.zero_viewport' => 'Impossível exibir com largura ou altura do viewport igual a zero',
     // Byte-cap marker: an item value over Model::MAX_ITEM_RENDER_BYTES
     // renders its first window plus this loud row (sugar-treelist-004).

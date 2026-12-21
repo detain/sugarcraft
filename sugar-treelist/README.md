@@ -26,7 +26,7 @@ sugar-treelist — a PHP port of the `charmbracelet/bubbles/list` rendering surf
 - **Plain-string intake** — every item door (`withItem()`, `withItems()`, `withItemsFromArray()`, `find()`) accepts `string|\Stringable` and normalizes internally; `null`/bool/int/float elements are refused with an `InvalidArgumentException` naming the position (never silently cast to `''`/`'1'`/`'2.5'`). `StringItem` remains for typed slots and explicit adapters.
 - **`LessFunc` / `EqualsFunc`** — plug-in sorting and equality comparison
 - **Fuzzy matching** — `FuzzyMatch` scores candidates by delegating to sugar-fuzzy's `SmithWatermanMatcher` (SSOT — see [Deprecation & delegation](#deprecation--delegation))
-- **Filter state machine** — `withFilterFn()` / `withoutFilter()` with `FilterState` enum tracking (unfiltered / filtering; `filterState()` returns `null` until one of them is called for the first time); a filter is a live view, mutations project through it. `withFuzzyFilter()` / `withoutFuzzyFilter()` are the fuzzy search door over the same machinery
+- **Filter state machine** — `withFilterFn()` / `withoutFilter()` with `FilterState` enum tracking (unfiltered / filtering; `filterState()` returns `null` on a never-filtered model — `withoutFilter()` on an already-unfiltered one is a zero-clone no-op that establishes no state, sugar-treelist-036); a filter is a live view, mutations project through it. `withFuzzyFilter()` / `withoutFuzzyFilter()` are the fuzzy search door over the same machinery
 - **Delta rendering** — `view()` emits a full frame first, then repaints only the rows that changed; `resetPreviousFrame()` forces a repaint and `renderFrame()` skips the bookkeeping entirely (see [Delta rendering](#delta-rendering))
 
 ## What this lib does NOT port
@@ -128,7 +128,12 @@ can forge neither a frame nor a click zone. Malformed UTF-8 is repaired at the
 same choke before any grapheme-aware step: each invalid byte subsequence
 becomes one `?` cell (well-formed text is untouched), so short and over-long
 damaged values take the same path and a damaged word never collapses to a
-silently empty row. The only styles that reach the
+silently empty row. The repair glyph is *guaranteed*, not ambient: the
+conversion arms `mb_substitute_character(63)` for its own duration and
+restores whatever the host had, so the one-cell `?` holds even in a process
+configured for `long` (U+FFFD, 2 cells) or `entity` (`&#65533;`, 8) — the
+clamp math that sizes a replacement as one cell never has to trust the
+machine's ini (sugar-treelist-035). The only styles that reach the
 output are the SGR parameters you pass to
 `withLineStyle()`/`withCurrentStyle()` — each is sanitize-then-reject: leading
 escape/`[`/`m` decoration bytes are trimmed before the `[0-9;]` gate, so a
@@ -370,7 +375,7 @@ bookkeeping:
 
 ## Filtering
 
-Attach a filter function to narrow the visible items. The model tracks filter state via the `FilterState` enum; `filterState()` is `null` on a fresh model and only becomes an explicit state after the first `withFilterFn()` / `withoutFilter()` call (semantically a never-filtered list is unfiltered, it just carries no recorded state yet):
+Attach a filter function to narrow the visible items. The model tracks filter state via the `FilterState` enum; `filterState()` is `null` on a fresh model and becomes an explicit state only when a door actually changes filtering: `withFilterFn()` / `withFuzzyFilter()` record `filtering`, and `withoutFilter()` records `unfiltered` **when it clears a real filter** — called on an already-unfiltered model it is a zero-clone no-op that leaves `filterState()` `null` (sugar-treelist-036; semantically a never-filtered list is unfiltered, it just carries no recorded state yet):
 
 ```php
 use SugarCraft\TreeList\{Model, FilterState};
@@ -409,7 +414,12 @@ Both halves of that law carry one exception to the rebind rule:
 no-op — it returns `$this` itself, minting no clone — and `withSorted()` with **no
 `lessFunc` installed** likewise hands back `$this` (a silent no-ordering
 pass, not an error). Rebinding stays correct in every case; identity-aware
-callers just see the same object on those two no-op paths.
+callers just see the same object on those two no-op paths. The identity arm
+establishes no state either: `withoutFilter()` on a never-filtered model
+leaves `filterState()` `null` — the zero-clone path is a documented perf
+choice, not a state-establishing call, so a host reading
+`filterState() !== null` as "the app has touched filtering" must count an
+effective clear-all among the untouched shapes (sugar-treelist-036).
 
 The machine is deliberately two cases. Upstream (lipgloss bubbles) models a
 third `FilterApplied` state bridging "a predicate is installed" and "it has
@@ -421,6 +431,16 @@ configuration and application are the same clone transition: `filtering` says
 both, `unfiltered` says neither, and a third state would describe no
 behavior. `withoutFilter()` therefore restores the complete pristine list —
 including any items appended, removed, or re-sorted while filtering.
+
+Filtering down to zero is a distinct visible state (sugar-treelist-018):
+while `filterState()` is `filtering` and the projection is empty,
+`view()` / `renderFrame()` paint `list.no_matches` — or, when the model
+knows the query, `list.no_matches_query` echoing it (`filterQuery()` is
+that knowledge: the string set by `withFuzzyFilter()`, `null` for a
+hand-wired `withFilterFn()` predicate, which has no query to name) —
+instead of the `list.no_items` sentence, which stays reserved for a
+truly-empty dataset. A user can tell a too-tight filter from a broken
+dataset, and the echoed query is the hint to widen it.
 
 A filter is a **live view**, not a one-time snapshot: while filtering,
 `withItem()`/`withItems()`/`withItemsFromArray()`/`withRemovedItem()`/`withItemsRemoved()`/`withCleared()`/`withSorted()`
@@ -710,18 +730,21 @@ port leaves outside):
 - `withPageUnit(PageUnit::items|PageUnit::rows)` — what one page budgets (sugar-treelist-011). The default `items` keeps the upstream semantic above (BC). `rows` budgets `height` **rendered rows** per page using the lib's own row math — the same per-item layout `lines()` paints — so a two-row item costs two rows and PageUp/PageDown land a viewport-full of rows away instead of a viewport-full of items. Phase-5 decision row: flipping the default to `rows` is breaking; the shipped choice is `items` + this knob. Caveat: a `rows`-mode mover lays items out through the same row math `lines()` paints, so on a viewport whose gutters consume every column it can throw `RuntimeException` (`list.no_content_width`) where the `items` movers are total — `view()` still degrades to the swept error frame instead of throwing.
 - `cursorIndex()` — the cursor's **item** index (not a row position: with multi-line items, rows and items differ). `cursorItem()` — the cursor item's `\Stringable`; throws `RuntimeException` on an empty list. `tryCursorItem()` returns `null` instead, matching the `tryItemAt()`/`itemAt()` pair.
 - `length()`, `isEmpty()`, `itemAt(int)`, `tryItemAt(int)`, `find(string|\Stringable)`, `tryFind(string|\Stringable)`, `itemIds()` — read-only item access (indices address the **visible** projection, so they follow the active filter). `find()` returns the `-1` sentinel for absence; `tryFind()` returns `null`, matching the `itemAt()`/`tryItemAt()` pair. `itemIds()` values are **lineage-local**: cloned models inherit the item-ID counter, so two Model forks can mint colliding IDs — treat them as in-model identity only, never as cross-session or persistence keys (sugar-treelist-027).
-- `lines()` — the laid-out frame rows without any delta bookkeeping, styled exactly per configuration (clear `withLineStyle('')` + `withCurrentStyle('')` first for plain text); throws `RuntimeException` on an empty list, a zero viewport, or gutters whose reservation consumes every viewport column (`list.no_content_width` — narrow panes refuse loudly instead of painting silent blanks). Only that last refusal is localized: the empty-list and zero-viewport refusals are raw English, because `lines()` is a door into a log or a stack trace, not onto the screen. `eachLine()` is a generator-shaped wrapper over the same eager computation — it interleaves nothing; the old name `linesStream()` promised a stream and is a deprecated one-way alias (removal in 2.0.0).
+- `lines()` — the laid-out frame rows without any delta bookkeeping, styled exactly per configuration (clear `withLineStyle('')` + `withCurrentStyle('')` first for plain text); throws `RuntimeException` on an empty list, a zero viewport, or gutters whose reservation consumes every usable viewport column — nothing left, or fewer than `Model::MIN_CONTENT_WIDTH` (4) cells beside a real gutter reservation (`list.no_content_width` — narrow panes refuse loudly instead of painting silent blanks; sugar-treelist-039 widened the refusal from zero columns to the floor, because a 1–3-cell content column beside gutters is a wall of clipped slivers, not a list; a gutterless narrow viewport stays a render — that narrowness is the host's own choice, not a gutter eating the frame). Only that last refusal is localized: the empty-list and zero-viewport refusals are raw English, because `lines()` is a door into a log or a stack trace, not onto the screen. `eachLine()` is a generator-shaped wrapper over the same eager computation — it interleaves nothing; the old name `linesStream()` promised a stream and is a deprecated one-way alias (removal in 2.0.0).
 - `view()` — full frame or row delta as described above. Together with `resetPreviousFrame()` it is one of only two members that mutate in place: `view()` updates the render memo, `resetPreviousFrame()` (void) drops it, which is why the immutability contract is scoped to item/configuration data. Unlike `lines()`, `view()` raises no refusal of its own — an empty list and a zero viewport each resolve to their own localized prose frame before `lines()` is reached — but it is not throw-free: an `\Error` (so a `\TypeError` too) escaping the frame build is a programmer error, logged as a last resort and **re-thrown** with its trace intact. Any other `Throwable` drops the memo and degrades to a prose frame, and what that frame says turns on one shipped discriminator, the private `Model::PROSE_REFUSAL_CODE` exception code: a refusal this library tagged with it (`list.no_content_width` is the only one today) is this lib's own frame copy and is painted verbatim, while anything else — a host callable's developer-facing text above all — is replaced by the neutral `list.render_failed` sentence and its real message goes to the logger, never to the screen. Either way the prose runs `Model::sweepForFrame` (the marked-frames sanitize plus the CR→LF fold), so a failure surfaces as readable text, never as a live escape channel; line breaks the message itself carries stay breaks. Install a `LoggerInterface` with `withLogger()` to receive a degraded failure at `warning` level; the deprecated `view(?LoggerInterface)` parameter still works and still overrides the carried logger at the call (sugar-treelist-043 — the parameter goes away in 2.0.0, `view()` does not). `lines()` keeps the opposite polarity and throws.
 - `renderFrame()` — the PURE full-frame door: `view()` minus the delta memo (sugar-treelist-012). Every call returns the bytes a cold `view()` paints (the newline-joined rows for a list, the absolute CUP+EL stream for a prose frame, the swept message alone where there is no row to address), and none of `previousRows`/`prevWidth`/`prevHeight` is read or written — so the answer never depends on what was rendered before it, and the call never primes the delta path for the `view()` that follows. Same sink law as `view()`: an `\Error` escaping the frame build is logged and re-thrown with its trace, any other `Throwable` degrades to a prose frame. It takes no logger parameter, so the failure reports through the one `withLogger()` carried.
 
 ## Localisation
 
-Five strings are live `Lang::t()` lookups across the 17 shipped
-locales under `lang/`: `list.no_items` and `list.zero_viewport` are the
-sentences `view()` paints for those two states — neither is *raised* any more,
-since `lines()` and `cursorItem()` refuse both in raw English — while
-`list.no_content_width` (the prefix/suffix reservations consumed every viewport
-column, sugar-treelist-008) is the one string both raised and painted;
+Seven strings are live `Lang::t()` lookups across the 17 shipped
+locales under `lang/`: `list.no_items`, `list.zero_viewport`, and the two
+no-matches sentences `list.no_matches` / `list.no_matches_query` (which tell a
+filtered-to-zero projection from a truly-empty dataset, sugar-treelist-018; the
+`_query` variant interpolates `{query}` from `filterQuery()`) are the prose
+`view()` paints for those states — none of them is *raised* any more,
+since `lines()` and `cursorItem()` refuse in raw English — while
+`list.no_content_width` (the prefix/suffix reservations consumed every usable
+viewport column, sugar-treelist-008/039) is the one string both raised and painted;
 `list.render_failed` is the neutral sentence a degraded frame carries for a
 foreign failure, and `list.render_truncated` marks a byte-capped item's last
 row. Regional codes ride the file-name match — `zh-tw.php` for Traditional
