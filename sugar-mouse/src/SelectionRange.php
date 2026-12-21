@@ -17,13 +17,14 @@ use SugarCraft\Core\Util\Width;
  * consumer of it needs — {@see extract()} (the copied text) and
  * {@see highlight()} (the repainted band). No model, no clipboard.
  *
- * stream, not block. The first row runs from the start cell to the text
- * column's right edge, middle rows are whole, the last row stops at the end
- * cell — reading order, the shape a drag across wrapped prose means. Both
- * ends are INCLUSIVE, so the cell under the pointer is always part of what a
- * copy takes. {@see spanOnRow()} is the single source of truth for that
- * shape; {@see cellContains()} and {@see cells()} read through it, so the
- * covered set can never disagree with itself.
+ * The covered cells are a stream, not a block. The first row runs from the
+ * start cell to the text column's right edge, middle rows are whole, the
+ * last row stops at the end cell — reading order, the shape a drag across
+ * wrapped prose means. Both ends are INCLUSIVE, so the cell under the
+ * pointer is always part of what a copy takes. {@see spanOnRow()} is the
+ * single source of truth for that shape; {@see cellContains()} and
+ * {@see cells()} read through it, so the covered set can never disagree
+ * with itself.
  *
  * Coordinates are 1-based terminal cells — the same space {@see Zone}
  * bounding boxes and {@see MouseEvent::$x} use, which is the space SGR mouse
@@ -207,8 +208,22 @@ final class SelectionRange
      * still shows as one continuous band. Rows the range covers but $lines
      * lacks are skipped; rows outside the range are returned untouched.
      *
+     * That "same over every color" is a FLATTENING, and it is the one thing
+     * a host has to know: styled content arrives UNSTYLED under the band.
+     * The frame's own SGR is stripped off the run before it is repainted, so
+     * a red word under the default paint reads as reverse video over the
+     * terminal's defaults, not red-on-black. Only the covered cells lose
+     * their styling: the head and the tail splice keep theirs.
+     *
+     * The opt-out is $paint, and it is the only lever. It receives the run
+     * AFTER the strip, so it cannot recover the frame's per-cell colors —
+     * it supplies the pair the band shows instead. Pin an explicit fg/bg
+     * beside the reverse to keep the swap's look with your own colors; the
+     * README's "Text selection" recipe does exactly that.
+     *
      * @param list<string>                 $lines the painted frame; row R is $lines[R - 1]
-     * @param (\Closure(string): string)|null $paint styles one row's plain run;
+     * @param (\Closure(string): string)|null $paint styles one row's run,
+     *        which arrives PLAIN — the frame's own SGR is already stripped.
      *        null paints SGR 7 (reverse) closed by SGR 27. Pass a style's
      *        renderer as a first-class callable (`$style->render(...)`) to use
      *        a theme color instead.

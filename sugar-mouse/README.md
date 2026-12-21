@@ -138,7 +138,7 @@ their constructors are private, so their factories are the only door.
 | `SelectionRange` | `cellContains(row, col)` | Is this cell selected |
 | `SelectionRange` | `cells()` | Generator over every selected `[row, col]` in reading order |
 | `SelectionRange` | `extract(lines)` | The copied text out of a painted frame (row R is `lines[R - 1]`) |
-| `SelectionRange` | `highlight(lines, ?paint)` | The frame with the covered cells repainted from plain text (reverse video by default; pass `$style->render(...)` for a theme color) |
+| `SelectionRange` | `highlight(lines, ?paint)` | The frame with the covered cells repainted from plain text — styled content arrives unstyled under the band (reverse video by default; pass `$paint` to choose the band's colors, see Text selection) |
 | `ZoneGrid` | `of(zones)` / `smallestAt(col, row)` / `allAt(col, row)` / `count()` | Build the index; the owning zone; the innermost-first stack |
 | `ZoneId` | `of(namespace, key)` / `parse(wire)` | Build (throws on bad material) / read back (null when not a typed id) |
 | `ZoneId` | `wire()` / `intKey()` / `inNamespace(ns)` / `equals(id)` / `mark(content)` | Wire spelling; strict integer key (null for `07`, `7a`, overflow); namespace equality; markup |
@@ -280,6 +280,50 @@ coordinate `@param` now states its order literally; when you hold a mouse
 event, route it through `Selection::beginEvent()` / `dragToEvent()`, which
 own the single (col, row) → (row, col) transpose, instead of hand-rolling
 one at the call site.
+
+## Text selection
+
+`Selection` turns a press → drag → release gesture into a
+`SelectionRange`; the range then answers two questions about a painted
+frame. `extract()` copies the covered text out of it, and `highlight()`
+repaints the covered cells so the drag is visible while it is held.
+
+`highlight()` repaints the run from its **plain** text. That is what makes
+the band read the same over every color the frame uses — and it is a
+flattening: **styled content arrives unstyled under the band.** A red word
+selected under the default paint shows as reverse video over the terminal's
+defaults, not red-on-black. Only the covered cells lose their styling; the
+head and the tail splice keep theirs.
+
+The opt-out is the `$paint` closure, and it is the only lever: it receives
+the run *after* the strip, so it cannot recover the frame's per-cell colors
+— it supplies the pair the band shows instead. Pin an explicit fg/bg beside
+the reverse to keep the reverse-video look with your own colors:
+
+```php
+use SugarCraft\Core\Util\Ansi;
+use SugarCraft\Mouse\SelectionRange;
+
+// Light grey on dark grey, reversed. SGR 39/49 hand the defaults back and
+// 27 un-reverses, so the reset() seams highlight() adds at each band edge
+// still land clean.
+$paint = static fn (string $run): string =>
+    Ansi::sgr(38, 5, 231, 48, 5, 238, 7) . $run . Ansi::sgr(27, 39, 49);
+
+$frame = ["\e[31merror: disk full\e[0m"];
+[$band] = SelectionRange::new(1, 1, 1, 5)->highlight($frame, $paint);
+// "\e[0m\e[38;5;231;48;5;238;7merror\e[27;39;49m\e[0m\e[31m: disk full\e[0m"
+//  The band is reversed on the pinned pair; the tail keeps its own red.
+
+[$default] = SelectionRange::new(1, 1, 1, 5)->highlight($frame);
+// "\e[0m\e[7merror\e[27m\e[0m\e[31m: disk full\e[0m"
+//  The default band is plain text under SGR 7: the red is gone under it.
+```
+
+Passing a sugar-style renderer is the same lever with the theme's own pair —
+`$style->render(...)` as a first-class callable, e.g.
+`Style::new()->reverse()` for the default look, or
+`Style::new()->foreground($fg)->background($bg)` to pick the band's colors.
 
 ## Accessibility
 

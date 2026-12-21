@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace SugarCraft\Mouse\Tests;
 
 use PHPUnit\Framework\TestCase;
+use SugarCraft\Core\Util\Ansi;
 use SugarCraft\Core\Util\Width;
 use SugarCraft\Mouse\SelectionRange;
 
@@ -45,6 +46,35 @@ final class SelectionRangeHighlightTest extends TestCase
             // Outside the range: byte-for-byte untouched.
             'untouched',
         ], $lines);
+    }
+
+    /**
+     * Pins the README "Text selection" recipe byte for byte: the documented
+     * `$paint` really does paint reverse video over a pinned fg/bg pair, and
+     * the default really does drop the frame's own color under the band. The
+     * expected strings are literal wire bytes on purpose — rebuilding them
+     * from the same helper the code uses would let both drift together.
+     */
+    public function testReadmePaintRecipeReversesOverPinnedFgBg(): void
+    {
+        $frame = ["\e[31merror: disk full\e[0m"];
+
+        $paint = static fn (string $run): string =>
+            Ansi::sgr(38, 5, 231, 48, 5, 238, 7) . $run . Ansi::sgr(27, 39, 49);
+
+        [$band] = SelectionRange::new(1, 1, 1, 5)->highlight($frame, $paint);
+        [$default] = SelectionRange::new(1, 1, 1, 5)->highlight($frame);
+
+        self::assertSame(
+            "\e[0m\e[38;5;231;48;5;238;7merror\e[27;39;49m\e[0m\e[31m: disk full\e[0m",
+            $band,
+        );
+        // The flattening the docs state: the covered run arrives plain, so its
+        // red is gone under the band, while the tail splice keeps its own.
+        self::assertSame(
+            "\e[0m\e[7merror\e[27m\e[0m\e[31m: disk full\e[0m",
+            $default,
+        );
     }
 
     public function testRowsTheFrameLacksAreSkipped(): void
