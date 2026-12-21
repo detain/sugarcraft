@@ -214,7 +214,10 @@ region it cross-references):
   `ascii()` themes drop SGR colour by construction — emphasis in
   `ascii()` survives on bold/italic/underline/strikethrough alone
   (`Theme::ascii()` gives the `strike` slot a plain
-  `Style::strikethrough()`).
+  `Style::strikethrough()`). `examples/stdin-stdout.php` rides
+  this ladder: with no `--theme` it takes `NO_COLOR`, then
+  `GLAMOUR_STYLE`, else `ansi`; `--theme` overrides the whole
+  environment (sugar-markdown-021).
 - **Contrast is a `mapStyles()` away.** `Theme::mapStyles()` rewrites
   every `Style` slot through one callback — the door a forced
   high-contrast mode projects through: candy-code pushes its
@@ -366,12 +369,18 @@ echo $reflow->renderAt(40); // same tree, narrower wrap, nothing re-parsed
   under Streaming, above. Only syntax highlighting refuses to try — a fenced body over
   `SyntaxHighlighter`'s `MAX_HIGHLIGHT_BYTES` = 1,000,000 bytes
   (≈ 0.95 MiB) degrades to the plain code-block style instead of
-  tokenising. Proportional is not instantaneous though: a 4 MB
+  tokenising. Proportional is not instantaneous though: a
   pathologically nested corpus still spends seconds inside the
-  league/commonmark parse before any section can be proven, so a
-  `cat evil.md | php examples/stdin-stdout.php` pipeline stalls
-  silently mid-parse. The caps above bound the output, not the
-  intake — put the size guard on hostile stdin yourself.
+  league/commonmark parse before any section can be proven, with
+  no progress signal — a sub-1 MiB craft stalls any pipeline on
+  that path. The shipped demo bounds its own intake: past
+  `MAX_INPUT_BYTES` = 1,048,576 bytes,
+  `cat evil.md | php examples/stdin-stdout.php` refuses on stderr
+  with exit 2 before parsing, so a 4 MB corpus is refused there,
+  never stalled mid-parse (sugar-markdown-067). The library doors
+  carry no such cap — the caps above bound the output, not the
+  intake — so put the size guard on hostile stdin yourself; the
+  example shows one shape of it.
 - Word-wrapping takes a fast path around pathological tokens: a
   whitespace-free run longer than four times the wrap width is packed
   into hard-break rows before the ANSI-aware wrapper sees it, so a
