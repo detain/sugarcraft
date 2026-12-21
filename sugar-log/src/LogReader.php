@@ -25,10 +25,16 @@ use SugarCraft\Log\Formatter\TextFormatter;
  *
  * The byte-window mode, `tailWindow($n, ByteWindow::new())`, is an opt-in
  * read beside {@see tail()}: it reads a window at the end of the file,
- * grown with no cap until it starts on a whole line (a line longer than the
- * window is read whole, so the read is not bounded), drops a final line still
- * missing its newline, and says whether the window was cut
+ * grown until it starts on a whole line, drops a final line still missing
+ * its newline, and says whether the window was cut
  * ({@see WindowTail}). tail() and follow() never use it.
+ *
+ * A line is read whole by default, so with no cap nothing bounds a read:
+ * one line longer than the window is read in full, up to the whole file.
+ * {@see withMaxLineBytes()} closes that [sugar-log-033] — every line comes
+ * back cut to its first bytes, the backwards read never holds more than the
+ * cap of one unfinished line, and the window stops growing one first window
+ * plus the cap from the end.
  *
  * Immutable: every with*() returns a new reader through mutate(). Rotation
  * (SL-ROT-1) is understood: tail() reads back through the kept generations
@@ -65,6 +71,7 @@ final readonly class LogReader
         public LogFormat $format,
         public PartsOrder $partsOrder,
         public LineMode $lineMode = LineMode::Trimmed,
+        public ?int $maxLineBytes = null,
         private ?\Closure $lstatFilter = null,
         private ?\Closure $statFilter = null,
         private ?\Closure $fstatFilter = null,
@@ -132,6 +139,34 @@ final readonly class LogReader
     }
 
     /**
+     * Read no line as longer than $bytes: a longer line is answered as its
+     * first $bytes, and the read never holds more than the cap of one
+     * unfinished line [sugar-log-033]. Unset — the default — a line of any
+     * length is read whole, which is what makes the read unbounded: one 2 GB
+     * line an attacker appended to a log a TUI points at forces a 2 GB
+     * string here.
+     *
+     * The cap bounds what a line costs, not what a read answers.
+     * {@see tail()} and {@see follow()} still walk to where a capped line
+     * begins, so the records they promise are the records they answer;
+     * {@see tailWindow()} reads whole lines only, so a line whose start the
+     * window cannot reach within the cap is dropped like any other
+     * incomplete line, and {@see WindowTail::cut()} says bytes were left out.
+     *
+     * @throws \InvalidArgumentException When $bytes is zero or less.
+     */
+    public function withMaxLineBytes(int $bytes): self
+    {
+        if ($bytes < 1) {
+            throw new \InvalidArgumentException(
+                Lang::t('viewer.not_positive', ['name' => 'maxLineBytes', 'value' => (string) $bytes]),
+            );
+        }
+
+        return $this->mutate(['maxLineBytes' => $bytes]);
+    }
+
+    /**
      * The last $n records of the file, oldest first. With a $filter, the last
      * $n records the filter keeps: the scan goes on back through the file
      * until it has them, so matches far from the end are found too, at the
@@ -143,6 +178,10 @@ final readonly class LogReader
      * without its newline (a write in flight) is returned like any other —
      * the same answer `tail(1)` gives. A file that does not exist yet has no
      * records: a log nobody has written to is an answer, not an error.
+     *
+     * With {@see withMaxLineBytes()} set, a line longer than the cap comes
+     * back as its first bytes; the scan still goes to where that line
+     * begins, so $n records come back whether or not one of them is huge.
      *
      * @return list<LogRecord>
      *
@@ -201,8 +240,13 @@ final readonly class LogReader
      * The window starts at the last {@see ByteWindow::$firstBytes} bytes
      * and grows by {@see ByteWindow::$growth} until it meets its
      * {@see ByteWindow::$boundary} (offset 0 or just after a newline), so
-     * its first line is whole. The growth has no cap: a line longer than
-     * the window is read in full, up to the whole file. Only lines ending in a newline are read: a
+     * its first line is whole. With no {@see withMaxLineBytes()} cap the
+     * growth has none either: a line longer than the window is read in
+     * full, up to the whole file. A cap stops the growth one first window
+     * beyond the cap — the farthest back a line that long can begin — so a
+     * longer one leaves its tail at the window's start; that fragment is
+     * not a whole line and is dropped. Only lines ending in a newline are
+     * read: a
      * final line still missing its newline is dropped, where {@see tail()}
      * returns it. The line mode ({@see withLineMode()}) decides which lines
      * are records, as in {@see tail()}. Lines past the window are never
@@ -246,12 +290,20 @@ final readonly class LogReader
 
         try {
             $size = (int) (\fstat($handle)['size'] ?? 0);
-            $start = self::windowStart($handle, $size, $window);
+            $start = $this->windowStart($handle, $size, $window);
             if ($n === 0) {
                 return new WindowTail([], $start);
             }
+            // A capped window may have stopped inside a line longer than the
+            // cap. The mode answers whole lines, so the bytes of it the
+            // window holds go, the same way the torn final line below does.
+            $fragment = $start > 0 && $this->maxLineBytes !== null
+                && !self::atBoundary($handle, $start, $window->boundary);
             \fseek($handle, $start);
             $lines = \explode("\n", self::readExactly($handle, $size - $start));
+            if ($fragment) {
+                \array_shift($lines);
+            }
         } finally {
             \fclose($handle);
         }
@@ -488,6 +540,7 @@ final readonly class LogReader
         // costs its length, not its length squared.
         /** @var list<string> $carry */
         $carry = [];
+        $carryBytes = 0;
         /** @var list<LogRecord> $newestFirst */
         $newestFirst = [];
 
@@ -498,14 +551,19 @@ final readonly class LogReader
             $pieces = \explode("\n", self::readExactly($handle, $step));
             if (\count($pieces) === 1) {
                 $carry[] = $pieces[0];
+                $carryBytes = $this->clipCarry($carry, $carryBytes + \strlen($pieces[0]));
                 continue;
             }
 
-            $carry[] = \array_pop($pieces);
+            $continued = \array_pop($pieces);
+            $carry[] = $continued;
+            $carryBytes = $this->clipCarry($carry, $carryBytes + \strlen($continued));
             $this->keep(\implode('', \array_reverse($carry)), $newestFirst, $filter);
             // The first piece may continue into bytes not read yet, so it
             // waits for the next step (or for the start of the file).
-            $carry = [\array_shift($pieces)];
+            $waiting = \array_shift($pieces);
+            $carry = [$waiting];
+            $carryBytes = $this->clipCarry($carry, \strlen($waiting));
             for ($i = \count($pieces) - 1; $i >= 0 && \count($newestFirst) < $n; --$i) {
                 $this->keep($pieces[$i], $newestFirst, $filter);
             }
@@ -516,6 +574,59 @@ final readonly class LogReader
         }
 
         return \array_slice(\array_reverse($newestFirst), -$n);
+    }
+
+    /**
+     * Trim the unfinished line in $carry back to at most
+     * {@see $maxLineBytes} bytes and answer what it holds, so a line many
+     * chunks long costs the cap and not its length [sugar-log-033]. $carry
+     * is newest-read first, and reading backwards means every new piece lies
+     * before the ones in hand, so the entries at its front are the end of
+     * the line: they are what goes. The scan still walks to where the line
+     * starts, which is what keeps the record count the read promises.
+     *
+     * @param list<string> $carry
+     */
+    private function clipCarry(array &$carry, int $bytes): int
+    {
+        $cap = $this->maxLineBytes;
+        while ($cap !== null && $bytes > $cap && $carry !== []) {
+            $excess = $bytes - $cap;
+            if (\strlen($carry[0]) <= $excess) {
+                $bytes -= \strlen($carry[0]);
+                \array_shift($carry);
+
+                continue;
+            }
+            $carry[0] = \substr($carry[0], 0, \strlen($carry[0]) - $excess);
+            $bytes -= $excess;
+        }
+
+        return $bytes;
+    }
+
+    /**
+     * Add $piece — the bytes that follow what $carry holds — to the
+     * unfinished line and answer the bytes it now holds. Read forwards, the
+     * line's first bytes are the ones already in hand, so the cap is the
+     * point where the accumulation stops [sugar-log-033].
+     *
+     * @param list<string> $carry
+     */
+    private function pushCarry(array &$carry, int $bytes, string $piece): int
+    {
+        $cap = $this->maxLineBytes;
+        if ($cap !== null) {
+            if ($bytes >= $cap) {
+                return $bytes;
+            }
+            if ($bytes + \strlen($piece) > $cap) {
+                $piece = \substr($piece, 0, $cap - $bytes);
+            }
+        }
+        $carry[] = $piece;
+
+        return $bytes + \strlen($piece);
     }
 
     /**
@@ -533,6 +644,7 @@ final readonly class LogReader
         \fseek($handle, $position);
         /** @var list<string> $carry */
         $carry = [];
+        $carryBytes = 0;
         /** @var list<LogRecord> $records */
         $records = [];
 
@@ -544,13 +656,14 @@ final readonly class LogReader
             $position += \strlen($bytes);
             $pieces = \explode("\n", $bytes);
             if (\count($pieces) === 1) {
-                $carry[] = $pieces[0];
+                $carryBytes = $this->pushCarry($carry, $carryBytes, $pieces[0]);
                 continue;
             }
 
-            $carry[] = \array_shift($pieces);
+            $carryBytes = $this->pushCarry($carry, $carryBytes, \array_shift($pieces));
             $this->keep(\implode('', $carry), $records, $filter);
-            $carry = [\array_pop($pieces)];
+            $carry = [];
+            $carryBytes = $this->pushCarry($carry, 0, \array_pop($pieces));
             foreach ($pieces as $piece) {
                 $this->keep($piece, $records, $filter);
             }
@@ -588,18 +701,27 @@ final readonly class LogReader
 
     /**
      * Where a {@see ByteWindow} over a file of $size bytes begins: the first
-     * window, grown until it meets the window's boundary or the file start.
+     * window, grown until it meets the window's boundary, the file start,
+     * or — with a {@see $maxLineBytes} cap — one first window plus the cap
+     * from the end, which is as far back as a line no longer than the cap
+     * can begin [sugar-log-033].
      *
      * @param resource $handle
      */
-    private static function windowStart(mixed $handle, int $size, ByteWindow $window): int
+    private function windowStart(mixed $handle, int $size, ByteWindow $window): int
     {
         $span = \min($size, $window->firstBytes);
         $start = $size - $span;
+        $ceiling = $this->maxLineBytes === null
+            ? $size
+            : \min($size, $window->firstBytes + $this->maxLineBytes);
         while ($start > 0 && !self::atBoundary($handle, $start, $window->boundary)) {
+            if ($span >= $ceiling) {
+                break;
+            }
             // Past $size / $growth the next span is the whole file; checking
             // first keeps the product from overflowing for a huge factor.
-            $span = $span > \intdiv($size, $window->growth) ? $size : $span * $window->growth;
+            $span = \min($span > \intdiv($size, $window->growth) ? $size : $span * $window->growth, $ceiling);
             $start = $size - $span;
         }
 
@@ -640,12 +762,18 @@ final readonly class LogReader
 
     /**
      * Parses $piece onto $into when it is a line and $filter keeps it.
-     * What counts as a line follows {@see $lineMode}.
+     * What counts as a line follows {@see $lineMode}, and no line is longer
+     * than {@see $maxLineBytes}: the cap is applied here, the one place all
+     * three read paths join, so tail(), follow() and tailWindow() answer the
+     * same bytes for the same line [sugar-log-033].
      *
      * @param list<LogRecord> $into
      */
     private function keep(string $piece, array &$into, ?LogFilter $filter): void
     {
+        if ($this->maxLineBytes !== null && \strlen($piece) > $this->maxLineBytes) {
+            $piece = \substr($piece, 0, $this->maxLineBytes);
+        }
         if ($this->lineMode === LineMode::Raw) {
             if ($piece === '') {
                 return;

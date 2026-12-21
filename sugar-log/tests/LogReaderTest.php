@@ -814,4 +814,142 @@ final class LogReaderTest extends TestCase
         $this->expectException(\RuntimeException::class);
         $reader->tailWindow(5, ByteWindow::new());
     }
+
+    /**
+     * [sugar-log-033] The cap is additive: a reader out of `new()` has none,
+     * and a line of any length still comes back whole.
+     */
+    public function testMaxLineBytesIsUnboundedUntilItIsSet(): void
+    {
+        $long = \str_repeat('L', 3 * LogReader::CHUNK_BYTES + 7);
+        $path = $this->file('uncapped.log', "INF a\n{$long}\n");
+        $reader = LogReader::new($path);
+
+        $this->assertNull($reader->maxLineBytes);
+        $this->assertSame(['INF a', $long], self::lines($reader->tail(2)));
+    }
+
+    public function testWithMaxLineBytesReturnsANewReaderAndLeavesTheOriginal(): void
+    {
+        $reader = LogReader::new($this->file('wither.log', "INF a\n"));
+
+        $capped = $reader->withMaxLineBytes(64);
+
+        $this->assertNotSame($reader, $capped);
+        $this->assertNull($reader->maxLineBytes);
+        $this->assertSame(64, $capped->maxLineBytes);
+    }
+
+    public function testMaxLineBytesMustBeGreaterThanZero(): void
+    {
+        $reader = LogReader::new($this->file('zero.log', "INF a\n"));
+
+        foreach ([0, -5] as $bytes) {
+            try {
+                $reader->withMaxLineBytes($bytes);
+                $this->fail("a cap of {$bytes} must be refused");
+            } catch (\InvalidArgumentException $e) {
+                $this->assertSame("maxLineBytes must be greater than zero; got {$bytes}", $e->getMessage());
+            }
+        }
+    }
+
+    public function testTailCutsAnOverlongLineToItsFirstBytes(): void
+    {
+        $long = \str_repeat('T', 4_000);
+        $path = $this->file('clip.log', "INF a\nINF b\n{$long}\nINF d\n");
+
+        $records = LogReader::new($path)->withMaxLineBytes(500)->tail(4);
+
+        $this->assertSame(['INF a', 'INF b', \substr($long, 0, 500), 'INF d'], self::lines($records));
+    }
+
+    /**
+     * The carry loop is where the finding bites: a line longer than one
+     * chunk is joined out of several, and the cap bounds the join, not each
+     * step of it.
+     */
+    public function testTailCutsALineSpanningSeveralChunksToTheCap(): void
+    {
+        $long = \str_repeat('M', 4 * LogReader::CHUNK_BYTES + 11);
+        $path = $this->file('span.log', "INF a\n{$long}\nINF b\n");
+
+        $records = LogReader::new($path)->withMaxLineBytes(1_000)->tail(3);
+
+        $this->assertSame(['INF a', \substr($long, 0, 1_000), 'INF b'], self::lines($records));
+    }
+
+    /**
+     * Truncating a line is not skipping it: the scan still walks back to
+     * where the overlong line begins, so the records tail() promised are the
+     * records it answers.
+     */
+    public function testTailStillAnswersThePromisedCountPastAnOverlongLine(): void
+    {
+        $path = $this->file('count.log', "INF 1\nINF 2\n" . \str_repeat('G', 200_000) . "\nINF 4\nINF 5\n");
+
+        $records = LogReader::new($path)->withMaxLineBytes(64)->tail(3);
+
+        $this->assertSame([\str_repeat('G', 64), 'INF 4', 'INF 5'], self::lines($records));
+    }
+
+    public function testTailCutsALineInARotatedGenerationToo(): void
+    {
+        $this->file('genclip.log.1', "INF old\n" . \str_repeat('O', 30_000) . "\n");
+        $current = $this->file('genclip.log', "INF new\n");
+
+        $records = LogReader::new($current)->withMaxLineBytes(200)->tail(4);
+
+        $this->assertSame(['INF old', \str_repeat('O', 200), 'INF new'], self::lines($records));
+    }
+
+    public function testFollowCutsAnOverlongLineToTheCap(): void
+    {
+        $path = $this->file('followclip.log', "INF 1\n" . \str_repeat('F', 20_000) . "\n");
+        $reader = LogReader::new($path)->withMaxLineBytes(300);
+
+        $first = $reader->follow(null, 5);
+        $this->assertSame(['INF 1', \str_repeat('F', 300)], self::lines($first->records));
+
+        \file_put_contents($path, \str_repeat('H', 9_000) . "\nINF last\n", \FILE_APPEND);
+        $next = $reader->follow($first->cursor, 5);
+        $this->assertFalse($next->fresh);
+        $this->assertSame([\str_repeat('H', 300), 'INF last'], self::lines($next->records));
+    }
+
+    public function testTheRawLineModeCapsTheLineAsWritten(): void
+    {
+        $long = \str_repeat('R', 3_000) . "\r";
+        $path = $this->file('rawclip.log', "{$long}\nshort\r\n");
+
+        $records = LogReader::new($path)->withLineMode(LineMode::Raw)->withMaxLineBytes(100)->tail(2);
+
+        $this->assertSame([\substr($long, 0, 100), "short\r"], self::lines($records));
+    }
+
+    /**
+     * The hostile file the finding describes: one oversized line with no
+     * newline after it, pointed at by a TUI that tails it. Bounded here
+     * means the record is the cap long and the read never held the line.
+     */
+    public function testOneOversizedUnterminatedLineYieldsABoundedStringNotAMemoryGrab(): void
+    {
+        $path = $this->file('hostile.log', \str_repeat('X', 4 * 1024 * 1024));
+        $reader = LogReader::new($path)->withMaxLineBytes(4_096);
+
+        \gc_collect_cycles();
+        $before = \memory_get_usage();
+        $records = $reader->tail(1);
+        $held = \memory_get_usage() - $before;
+        $this->assertSame(\str_repeat('X', 4_096), $records[0]->line);
+        $this->assertLessThan(1_000_000, $held, "a capped read held {$held} bytes for a 4 MB line");
+
+        unset($records);
+        \gc_collect_cycles();
+        $before = \memory_get_usage();
+        $whole = LogReader::new($path)->tail(1);
+        $uncapped = \memory_get_usage() - $before;
+        $this->assertSame(4 * 1024 * 1024, \strlen($whole[0]->line), 'the default is the grab the cap closes');
+        $this->assertGreaterThan($held, $uncapped);
+    }
 }

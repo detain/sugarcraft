@@ -362,4 +362,70 @@ final class LogReaderByteWindowTest extends TestCase
         self::assertFalse((new WindowTail([], 0))->cut());
         self::assertTrue((new WindowTail([], 1))->cut());
     }
+
+    /**
+     * [sugar-log-033] The cap bounds the growth: one first window plus the
+     * cap is as far back as a line that long can begin, and the window stops
+     * there. What it leaves at its start is a fragment of a longer line, and
+     * the mode answers whole lines only, so that fragment goes.
+     */
+    public function testTheCapStopsTheWindowGrowthOneFirstWindowPlusTheCap(): void
+    {
+        $path = $this->file('capped.log', \str_repeat('B', 1_000_000) . "\ns-1 short\ns-2 short\n");
+        $size = (int) \filesize($path);
+        CountingReadStream::register();
+
+        $tail = LogReader::new(CountingReadStream::PROTOCOL . '://' . $path)
+            ->withLineMode(LineMode::Raw)
+            ->withMaxLineBytes(8_192)
+            ->tailWindow(50, ByteWindow::new());
+
+        self::assertSame(['s-1 short', 's-2 short'], self::lines($tail->records));
+        self::assertSame($size - (ByteWindow::FIRST_BYTES + 8_192), $tail->start);
+        self::assertTrue($tail->cut());
+        self::assertLessThan(2 * (ByteWindow::FIRST_BYTES + 8_192), CountingReadStream::$bytesRead);
+    }
+
+    /**
+     * The other arm of the same rule: when the capped window does reach the
+     * start of the long line, the line is read and answered cut to the cap,
+     * not dropped.
+     */
+    public function testACapThatReachesTheLineStartCutsTheLineInsteadOfDroppingIt(): void
+    {
+        $long = \str_repeat('C', 100_000);
+        $path = $this->file('reaches.log', $long . "\ns-1 short\ns-2 short\n");
+
+        $tail = LogReader::new($path)->withLineMode(LineMode::Raw)->withMaxLineBytes(40_000)->tailWindow(50, ByteWindow::new());
+
+        self::assertSame([\substr($long, 0, 40_000), 's-1 short', 's-2 short'], self::lines($tail->records));
+        self::assertSame(0, $tail->start);
+        self::assertFalse($tail->cut());
+    }
+
+    /**
+     * The hostile file for this mode: no newline anywhere near the end, so
+     * the uncapped read is the whole file and the capped one is the window.
+     */
+    public function testAFileWithNoNewlineNearItsEndIsNotReadWholeUnderACap(): void
+    {
+        $path = $this->file('noeol.log', \str_repeat('X', 300_000));
+        $size = (int) \filesize($path);
+        $ceiling = ByteWindow::FIRST_BYTES + 4_096;
+        CountingReadStream::register();
+
+        $reader = LogReader::new(CountingReadStream::PROTOCOL . '://' . $path)->withLineMode(LineMode::Raw);
+        $uncapped = $reader->tailWindow(5, ByteWindow::new());
+        self::assertSame(0, $uncapped->start, 'with no cap the window grows to the file start');
+        self::assertGreaterThanOrEqual($size, CountingReadStream::$bytesRead, 'and reads it whole');
+
+        CountingReadStream::register();
+        $capped = $reader->withMaxLineBytes(4_096)->tailWindow(5, ByteWindow::new());
+        self::assertSame([], $capped->records, 'the fragment the capped window stops on is no line');
+        self::assertSame($size - $ceiling, $capped->start);
+        self::assertTrue($capped->cut());
+        // The boundary probes ride the stream's own read-ahead, so the
+        // budget is the window plus a few chunks, never the file.
+        self::assertLessThan($ceiling + 4 * LogReader::CHUNK_BYTES, CountingReadStream::$bytesRead);
+    }
 }
