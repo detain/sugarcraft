@@ -66,13 +66,13 @@ return match ($key) {
 It also owns **no colour**: every frame ships unstyled text, and any SGR you see
 in output rode in on *your* card bytes (`withPoster()` / `withStyledTitle()`).
 Theming is entirely yours. Six chrome glyphs matter at narrow layouts, and they
-split four-and-two. (Four are East-Asian-Ambiguous width — `●` `U+25CF` and `○` `U+25CB`
+split four-and-two. Four are East-Asian-Ambiguous width — `●` `U+25CF` and `○` `U+25CB`
 (the rail selection bullets), `▓` `U+2593` (the filled leg of the progress bar) and `…`
 `U+2026` (truncation ellipsis). Most modern terminals render them single-cell, but
 a user's ambiguous-width setting can widen them by a cell — no font install required.
-The other two are neutral by codepoint and stay put: the focus marker is `▸`
-`U+25B8` — the *small* black triangular right, not the ambiguous large `▶` `U+25B6`
-it is so easily confusable with — and the skeleton/placeholder shade is `░` `U+2591`.)
+The other two are neutral by codepoint and stay put (the focus marker is `▸`
+`U+25B8` — black right-pointing small triangle, not the ambiguous large `▶` `U+25B6`
+it is easily confusable with — and the skeleton/placeholder shade is `░` `U+2591`.)
 
 ### Owner-driven paging (the `need-range` pattern)
 
@@ -97,11 +97,12 @@ if ($grid->needsFetch($lastFetched, overscanRows: 1)) {
 ```
 
 Async poster arrived for one cell? `->withItem($index, $card->withPoster($ansi))`.
-Splice contract: a non-numeric key (PHP casts `'2'`/`2.7`/`true` to int before they ever reach
-the guard) or a non-card value in `withItems()` throws `InvalidArgumentException`
-and nothing lands (the partial merge is discarded), while a *negative* index is accepted and
-quietly dropped by both setters (`withItem()` returns unchanged) — deliberate, so a host can splice
-a whole API page without pre-filtering it.
+Splice contract: malformed input never lands. A non-numeric key (PHP casts
+`'2'`/`2.7`/`true` to int before they ever reach the guard) or a non-card value in
+`withItems()` throws `InvalidArgumentException`, and the partial merge is
+discarded. A *negative* index is the other case: both setters accept it and
+quietly drop it (`withItem()` returns unchanged) — deliberate, so a host can
+splice a whole API page without pre-filtering it.
 
 That guard has one home — `PosterCard::assertCardList($entryMethod, $items, $requireList =
 false)` — and every card-list seam runs it at admission, naming the rejected entry method in the
@@ -155,21 +156,22 @@ echo $grid->render(focused: true);     // cursor shown only when the grid is foc
 
 When the cursor sits on an unfetched cell, the ▸ runs down **every** poster row of
 that skeleton — a whole-tile ghost of the cursor, not a single-row tick. This is
-pinned intentional: a one-row marker would read as a rendering glitch on a tile the
-grid has not painted yet.
+pinned deliberately: a one-row marker would read as a rendering glitch on a tile
+the grid has not painted yet.
 
 An empty grid (`isEmpty()`) renders `''` — zero rows, not a blank frame — so the
 owner can tell "nothing here yet" from "framed empty cells" and paint its own
 empty-state in its own chrome (`PosterGrid::emptyMessage()` hands you the
 localised `grid.empty` sentence if you want the library's wording). Need the
 position readout without the chrome? `positionText()` returns the
-`  (n/total)` counter string (`''` when there is nothing to position) — the bytes come from one
-static home, `PosterGrid::positionString($oneBased, $total)`, which the Rail header delegates to,
-so grid and rail counters can never drift — and
-`fitsViewport($cols, $rows)` answers whether a single cell fits at all — with no
-arguments it checks against the grid's own current viewport — below
-`cardWidth` × `cellHeight` the layout silently floors at one column and one
-row, so a too-narrow viewport *lies*; detect it with this predicate instead.
+`  (n/total)` counter string (`''` when there is nothing to position). The bytes
+come from one static home, `PosterGrid::positionString($oneBased, $total)`, and
+the Rail header delegates to it, so grid and rail counters can never drift.
+`fitsViewport($cols, $rows)` answers whether a single cell fits at all. With no
+arguments it checks against the grid's own current viewport. Below `cardWidth` ×
+`cellHeight` the layout silently floors at one column and one row, so a
+too-narrow viewport *lies* — detect it with this predicate, or pass explicit
+`$cols`/`$rows` to check against them instead.
 
 **Frame geometry.** A painted frame is exactly `min(visibleRows(), totalRows() -
 scrollRow())` cell rows tall — `rows * cellHeight() + (rows - 1) * vSpacing()`
@@ -330,7 +332,7 @@ re-applies by constructing a fresh `Rail` over the card list you are returning t
 — capture happens at swap, re-application lands on the new instance. A stale pair
 is clamped on construction, not restored verbatim: the cursor lands inside the
 card list and the scroll at or below it (`[0, cursor]`). That fifth argument is
-validated at admission too: a partial, non-int or negative geometry tuple is
+validated at admission too: a partial, non-int, or negative geometry tuple is
 refused by the constructor, naming the key, rather than surfacing later inside
 `moveCursor()`.
 
@@ -352,11 +354,12 @@ $card = $card->withProgress(0.6);           // optional continue-watching bar
 echo $card->render(focused: true, width: 16, posterHeight: 9);
 ```
 
-The bar `withProgress()` draws carries a numeric readout when the row has room: the
-`▓`/`░` run is followed by an exact `(NN%)` label — the glyph run alone saturates, so
-a wide-enough download is picturally indistinguishable from a finished one. Below two
+The bar that `withProgress()` draws also carries a numeric readout when the row has
+room: the `▓`/`░` run is followed by an exact `(NN%)` label — the glyph run alone
+already fills the bar's width, so a wide-enough download looks indistinguishable
+from a finished one. Below two
 bar cells of room the label is dropped and the run reclaims its cells; there the
-bar's unfilled leg shares the skeleton's `░` glyph (sugar-gallery-040), so a
+bar's unfilled leg shares the skeleton's `░` glyph, so a
 downloading card is distinguished from a not-yet-started one by its `▓` leg only. A
 host that needs a guaranteed readout — anything that cannot see the bar at all —
 surfaces the percentage itself.
@@ -438,7 +441,7 @@ so it goes.
 `withStyledTitle($ansi)` is the **escape hatch** for a *pre-styled* title (e.g. a
 [sugar-fuzzy](https://github.com/sugarcraft/sugar-fuzzy) match highlight). It is
 emitted **verbatim**: it is only ever truncated (ANSI-aware, and marked with the
-same `…` the plain path shows on overflow; sugar-gallery-032), never stripped,
+same `…` the plain path shows on overflow), never stripped,
 because sanitising it would
 destroy the very SGR escapes it exists to carry. That makes
 **you** the trust boundary: pass only styling you produced yourself over
@@ -446,14 +449,23 @@ already-safe text, **never** raw untrusted / DB-sourced bytes. When the source
 is untrusted, leave the styled title unset and rely on the sanitised plain
 `title`.
 
-Four entry points turn that documented contract into an enforced one — one guard
-flag, its standalone twin, and two coercing setters. All four admit **SGR
-styling only** — `ESC [` followed by nothing but digits, `;` and `:` until a final
-`m`; a private (`ESC [ ?…m`) or intermediate-byte SGR (a `… [` with a space before
-the final `m`) is *not* accepted — every other escape form (cursor movement,
-erase, OSC / DCS / APC payloads, bare C0 controls, an 8-bit C1 control written
-either as the raw byte or as the UTF-8 encoding of U+0080–U+009F, a truncated
-sequence) counts as unsafe, per `AnsiGuard`:
+Four entry points turn that documented contract into an enforced one: the guard
+flag on `withStyledTitle()`, its standalone twin, and two coercing setters. All
+four admit **SGR styling only** — `ESC [` followed by nothing but digits, `;`, and
+`:` until a final `m`; a private (`ESC [ ?…m`) or intermediate-byte SGR (a `… [`
+with a space before the final `m`) is *not* accepted. Every other escape form
+counts as unsafe per `AnsiGuard`: cursor movement, erase, OSC / DCS / APC
+payloads, or bare C0 controls. So does an 8-bit C1 control in either wire form
+(the raw byte, or its UTF-8 encoding of U+0080–U+009F), and so does a
+truncated sequence.
+
+- `withStyledTitle($ansi, assertSafe: true)` — classifies: throws on anything
+  unsafe, stores verbatim otherwise.
+- `PosterCard::assertSafeAnsi($ansi)` — the same guard standalone: throws rather
+  than storing.
+- `withSafeStyledTitle($ansi)` — coerces: keeps the SGR styling, drops everything
+  else.
+- `withSafePoster($ansi)` — the same sweep applied to poster bytes.
 
 ```php
 // Fail fast: throws InvalidArgumentException (offset + hex of the offender)
@@ -473,7 +485,7 @@ widget-side delegate to exactly that call.
 before you build the highlight. `withStyledTitle(assertSafe: true)` and
 `assertSafeAnsi()` classify; they do not sweep: they see the zone sentinels
 `U+E000`/`U+E001` as ordinary printable text and pass them (`isSafe()` on a
-forged sentinel pair answers true). Sweeping them is the sweepers' job — both
+forged sentinel pair returns true). Sweeping them is what the sweepers do — both
 `sanitize()` and `stripControls()` run
 `Sanitize::stripZoneSentinels()` inline before the ANSI scan, and
 `AnsiGuard::stripSentinels()` does exactly that and nothing else.
@@ -491,54 +503,61 @@ bytes never enter the text frame at all — the frame carries only the marker
 cell, the bytes themselves ride on the card —
 but they travel their own protocol's trust boundary on the way to the screen.
 
-**Zone sentinels are swept by the coercing setters and again at paint.** sugar-mouse marks hit-zones with
-the private-use-area sentinel pair `U+E000`/`U+E001` around the zone id; forged
-sentinels inside untrusted titles or poster text would otherwise splice a phantom
-zone (a click target over nothing) or a duplicate zone id (a throw in the app's
-click path) straight into the frame. `stripControls()` / `sanitize()` /
-`withSafePoster()` / `withSafeStyledTitle()` perform the surgical sweep
-(`AnsiGuard::stripSentinels()`); the verbatim setters (`withPoster()`,
-`withStyledTitle()`, `withImage()`) deliberately store exactly the bytes you
-handed them, so the sweep runs again downstream — the grid sweeps every card
-body on its way into the box memo (the swept bytes ride the cached frame) and
-marks only swept output, and `Rail::render()` sweeps its own title —
-so even verbatim `withPoster()` bytes cannot reach the marking choke point with
-forgery intact. Stored bytes can still be verbatim, so the law at the frame's
-own edge stays yours: an app that composes frames for a marker-consuming
-renderer sanitises the assembled frame at its own boundary, not here.
-ImageOverlay art markers live at
-`U+E002` and above, outside the sentinel window: they survive every sweep.
-That survival has a visible edge: an overlay poster renders as a single
-`U+E002`-range marker cell (top-left of the reserved block; the runtime paints
-the real graphics there), so a path that extracts *text* from a rendered frame —
-search, clipboard, a screen scrape — reads unassigned private-use glyphs at that
-cell. For those consumers sugar-core ships `Sanitize::stripPrivateUse()`, which
-sweeps the whole private-use block out of extracted text; the frame itself must
-keep the marker, or the image renderer has nothing to find. The same rule has a
-wider reach than the overlay cell: a `withPoster()` inline mosaic IS frame text —
-runs of `█` and `░` are ordinary visible characters, so no sweep will tidy them.
-A text-extraction path over cards must therefore read the MODEL (`title`,
-`positionText()`), never the painted frame: the art carries no accessible name,
-and the frame is display bytes, not content.
+**Zone sentinels are swept by the coercing setters and again at paint.** sugar-mouse
+marks hit-zones with the private-use-area sentinel pair `U+E000`/`U+E001` around
+the zone id. Six laws follow:
+
+- **Forgery refusal.** A forged sentinel pair inside an untrusted title or poster
+  text would splice a phantom zone (a click target over nothing) or a duplicate
+  zone id (a throw in the app's click path) straight into the frame.
+- **The sweep at admission.** `stripControls()` / `sanitize()` /
+  `withSafePoster()` / `withSafeStyledTitle()` perform the surgical sweep
+  (`AnsiGuard::stripSentinels()`).
+- **The sweep at paint.** The grid sweeps every card body on its way into the box
+  memo (the swept bytes ride the cached frame) and marks only swept output, and
+  `Rail::render()` sweeps its own title.
+- **Verbatim storage stays verbatim.** The verbatim setters (`withPoster()`,
+  `withStyledTitle()`, `withImage()`) deliberately store exactly the bytes you
+  handed them — so even their bytes cannot reach the marking choke point with
+  forgery intact.
+- **The frame's own edge is yours.** Stored bytes can still be verbatim, so an
+  app that composes frames for a marker-consuming renderer sanitises the
+  assembled frame at its own boundary, not here.
+- **Image markers survive; extraction reads the model.** ImageOverlay art markers
+  live at `U+E002` and above, outside the sentinel window, so they survive every
+  sweep. An overlay poster renders as a single `U+E002`-range marker cell
+  (top-left of the reserved block; the runtime paints the real graphics there),
+  so a path that extracts *text* from a rendered frame — search, clipboard, a
+  screen scrape — reads unassigned private-use glyphs at that cell. For those
+  consumers sugar-core ships `Sanitize::stripPrivateUse()`, which sweeps the
+  whole private-use block out of extracted text; the frame itself must keep the
+  marker, or the image renderer has nothing to find. The rule reaches past the
+  overlay cell: a `withPoster()` inline mosaic IS frame text — runs of `█` and
+  `░` are ordinary visible characters, so no sweep will tidy them. A
+  text-extraction path over cards must therefore read the MODEL (`title`,
+  `positionText()`), never the painted frame: the art carries no accessible
+  name, and the frame is display bytes, not content.
 
 ## Examples
 
 Run the whole thing yourself (GD only, no network):
 
 ```sh
-composer install          # the mosaic example needs the dev-only sugar-image dep…
-php examples/poster-grid-mosaic.php   # …and a PHP built with ext-gd
+# The mosaic example needs the dev-only sugar-image dependency:
+composer install
+# It also needs a PHP built with ext-gd:
+php examples/poster-grid-mosaic.php
 ```
 
 composer pulls neither automatically — `suggest` entries are advisory. The library
-itself needs **PHP >= 8.3 and zero extensions** (its runtime deps are sugar-core, sugar-style
-and sugar-mouse); ext-gd is required only by sugar-image, which the mosaic
+itself needs **PHP >= 8.3 and zero extensions** (its runtime deps are sugar-core,
+sugar-style, and sugar-mouse); ext-gd is required only by sugar-image, which the mosaic
 example and the integration tests use. The terminal baseline: all chrome is Unicode (`░ ▓ ▸ ● ○ …`) and there is **no
 ASCII fallback** — the widgets need a UTF-8 terminal with block-element
-coverage, or the skeleton, the focus cue and the progress bar arrive mojibaked.
+coverage, or the skeleton, the focus cue, and the progress bar arrive mojibaked.
 Both examples are non-interactive
-one-shot dumps — no key loop (map your own keys per the *Keyboard nav* legend in
-the first PosterGrid example above) — and assume a truecolour terminal.
+one-shot dumps — no key loop (map your own keys per the `// Keyboard nav` comment
+in the first PosterGrid example above) — and assume a truecolour terminal.
 
 `examples/poster-grid.php` by contrast is pure PHP — no image stack, no extensions.
 
@@ -546,11 +565,11 @@ the first PosterGrid example above) — and assume a truecolour terminal.
 
 `Lang::t()` resolves through `src/Lang.php` (namespace `gallery`) over the 16-locale
 family in `lang/` — ar · cs · de · en · es · fr · it · ja · ko · nl · pl · pt · pt-br ·
-ru · tr · zh-cn — with `en.php` as the source of truth (`lang/pt-br.php` is a
-partial Brazilian voice: its `grid.empty` reads `(sem pôsteres)` where European
+ru · tr · zh-cn — with `en.php` as the source of truth (`lang/pt-br.php` is the
+partial Brazilian variant: its `grid.empty` reads `(sem pôsteres)` where European
 `lang/pt.php` keeps `(sem cartazes)`, while the other two keys still match pt).
 Three keys live there: `rail.empty` (the Rail heading's empty
-state), `card.failed` (the notice on a `withFailed()` card) and `grid.empty`
+state), `card.failed` (the notice on a `withFailed()` card), and `grid.empty`
 (surfaced by `PosterGrid::emptyMessage()`). They resolve **live at render time**
 — nothing is baked into the widgets — so a mid-session `T::setLocale()` flips
 the notices on the next frame. `tests/LocaleParityTest.php` pins the file family,
@@ -568,14 +587,15 @@ the accessors yourself if you need a fully mirrored rail.
 
 Beyond the workflow above, the public surface is small and mostly self-evident:
 
-**CardSize** — one size vocabulary: `CardSize::new($width, $height, $hSpacing = 2, $vSpacing = 1)`
-clamps once at ingress (width ≥ 4, height ≥ 1, gutters ≥ 0) and carries bare
+**CardSize** — one clamped size value object. `CardSize::new($width, $height, $hSpacing = 2, $vSpacing = 1)`
+is validated once, when the value enters (width ≥ 4, height ≥ 1, gutters ≥ 0), and carries bare
 accessors `width()` / `height()` / `hSpacing()` / `vSpacing()` plus `with*()`
 withers. The `int|CardSize` seams normalise through `CardSize::from($width, $height = null,
 …)`: a `CardSize` passes through untouched (its own gutters win), an int width without a poster
 height throws `ArgumentCountError`. Each wither (`withWidth` / `withHeight` / `withHSpacing` /
 `withVSpacing`) re-enters through the one clamped constructor, so no `with*()` can smuggle an
-unclamped value past the ingress floors. It is accepted wherever the loose ints were — `PosterGrid::new()`,
+unclamped value past the constructor's floors. It is accepted wherever a plain int is accepted
+today — `PosterGrid::new()`,
 `PosterGrid::withCardSize()`, `Rail::render()`, `Rail::perRow()`,
 `Rail::frameHeight()`, `PosterCard::render()` / `renderMemoKey()` — and the
 int signatures are unchanged and byte-identical (an int width still needs its
@@ -613,15 +633,16 @@ canonical state reads — the public readonly props are the same numbers and sta
 `@internal`), `focusedCard()`, `isEmpty()`, and the static layout helper
 `Rail::perRow($railWidth, $cardWidth, $spacing)` (how many cards fit a row) and
 `Rail::frameHeight($posterHeight)` (how many lines `render()` emits — head, poster
-rows, title, plus a progress-bar row when ANY loaded card carries progress; a bar on
-an off-window card reserves a line the paint omits, so the bound is upper, never
-lower; an empty rail answers 2 — head line plus the localised no-items note, whatever the
+rows, title, plus a progress-bar row when ANY loaded card carries progress. A bar
+on an off-window card reserves a line the paint omits, so the bound can
+overcount, never undercount. An empty rail answers 2 — head line plus the
+localised no-items note, whatever the
 declared poster height, answered before a `CardSize` argument is even unwrapped). `Rail::new($title, $cards, $cursor, $scroll, $geometry)` takes the restore
 pair as its third and fourth arguments and that same layout tuple as its optional
 fifth. `Rail::render()` takes `focused:` as a
 **required** argument — the asymmetry against `PosterGrid::render(bool $focused =
 true)` is deliberate (a rail in a media browser is usually *not* the focused pane
-and defaulting it lit up the wrong row in early apps). Both render doors take an
+and defaulting it lit up the wrong row in an earlier integration). Both render doors take an
 optional `ZoneManager` last: `PosterGrid::render(focused, $zones)` marks
 `cell:<index>` per cell and `Rail::render(railWidth, focused, …, $zones)` marks
 `rail:<absolute index>` per visible row — absolute card indices, stable across
@@ -639,7 +660,7 @@ implemented differently (by-ref method-static vs plain static) on purpose.
 Caches & caps: the bound has one shared home — `RenderMemo::CACHE_CAP` = 2048 (`RenderMemo` is
 the `@internal` evictor behind both memos; each still names its own **private** constant that
 aliases the shared one) — and every memo evicts the oldest half when full, so resident bytes stay
-bounded (worst case ≈ 2048 frames per memo). The injectable `InMemoryPosterCache` follows the
+bounded (worst case: 2048 frames per memo). The injectable `InMemoryPosterCache` follows the
 same eviction and answers `size()` / `cap()`, so an owner can watch its own bounded store fill.
 Clearing returns an entry count and never changes a single rendered byte.
 
