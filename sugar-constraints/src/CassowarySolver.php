@@ -73,6 +73,22 @@ use SugarCraft\Constraints\Constraint\Ratio;
  * RuntimeException instead of ever returning partial state — the exact
  * silent-partial defect the retired prototype was infamous for.
  *
+ * Cost profile (what a solve actually pays, stated plainly): the LP is
+ * rebuilt from scratch on every call — the class is stateless, so there is
+ * neither memoization nor a warm start between frames. Encoding is one
+ * integer-indexed coefficient map per row (sc-S09); inside the pivot loop a
+ * pivot costs one O(cols) scan of a maintained dual (reduced-cost) row plus
+ * the elimination of the rows that actually touch the entering column
+ * (sc-S10), never a fresh reduced-cost recompute over every row for every
+ * column. Bland's rule is kept on purpose: it is the slowest entering
+ * heuristic and this solver's only anti-cycling guarantee, and it is the
+ * pivot cap that turns "slowest" into "bounded" rather than into a partial
+ * answer. Worst case stays ~O(n³) in the number of constraints with those
+ * constants — invisible for a pane set, but sugar-style reaches solve() once
+ * per layout split whenever SUGARCRAFT_LAYOUT_SOLVER=cassowary sits in its
+ * environment, so a host that opts in on a hot redraw path pays them per
+ * frame.
+ *
  * Rows are encoded through {@see Expression} (the package's linear-
  * expression value object): each row is assembled once as an
  * integer-indexed coefficient map and delivered through the single-
@@ -467,6 +483,21 @@ final class CassowarySolver implements LayoutSolver
     /**
      * Bland-rule simplex loop until no negative reduced cost remains.
      *
+     * sc-S10: the loop carries its two pieces of pivot-local state beside the
+     * tableau so a pivot pays for the pivot and nothing else —
+     *  - `$basisPos` keeps the current basis as a name⇒position map (column
+     *    index ⇒ its position in the Bland order). Membership answers the
+     *    entering scan in O(1) and the value is the leaving-row tie-break key,
+     *    so one map drives both lookups; exactly one entry flips per pivot.
+     *    sc-S09 registers columns in Bland order at encode, so a column's
+     *    position is its index — the map stores it anyway, because the
+     *    tie-break is defined on the Bland position rather than on whatever
+     *    the key happened to be.
+     *  - `$dual` is the reduced-cost row: derived once per phase by
+     *    {@see dualRow()} and then eliminated like any other row, which is
+     *    what lets entering selection be a single O(cols) walk of live costs
+     *    instead of a from-scratch recompute over every row per column.
+     *
      * @param list<array{coefs: array<int,float>, rhs: float, basis: int}> $tableau
      * @param list<int> $order       column indices, Bland order
      * @param array<int, float> $costs
@@ -474,7 +505,12 @@ final class CassowarySolver implements LayoutSolver
      */
     private static function pivotToOptimum(array &$tableau, array $order, array $costs, array $eligible, int $cap, string $phase): void
     {
-        $basisPos = array_flip($order);
+        $basisPos = [];
+        foreach ($tableau as $row) {
+            $basisPos[$row['basis']] = $row['basis'];
+        }
+
+        $dual = self::dualRow($tableau, $order, $costs);
 
         for ($pivot = 0;; $pivot++) {
             if ($pivot > $cap) {
@@ -483,21 +519,12 @@ final class CassowarySolver implements LayoutSolver
                 );
             }
 
-            $inBasis = array_column($tableau, 'basis');
-
             $enter = null;
             foreach ($order as $idx) {
-                if (($eligible[$idx] ?? false) !== true || in_array($idx, $inBasis, true)) {
+                if (($eligible[$idx] ?? false) !== true || isset($basisPos[$idx])) {
                     continue;
                 }
-                $rc = $costs[$idx] ?? 0.0;
-                foreach ($tableau as $row) {
-                    $coef = $row['coefs'][$idx] ?? 0.0;
-                    if ($coef !== 0.0) {
-                        $rc -= ($costs[$row['basis']] ?? 0.0) * $coef;
-                    }
-                }
-                if ($rc < -self::EPSILON) {
+                if ($dual[$idx] < -self::EPSILON) {
                     $enter = $idx;
                     break;
                 }
@@ -532,6 +559,7 @@ final class CassowarySolver implements LayoutSolver
             }
 
             // Pivot: normalize the leaving row, then clear the column elsewhere.
+            $exit = $tableau[$leave]['basis'];
             $p = $tableau[$leave]['coefs'][$enter];
             foreach ($tableau[$leave]['coefs'] as $idx => $coef) {
                 $tableau[$leave]['coefs'][$idx] = $coef / $p;
@@ -540,6 +568,25 @@ final class CassowarySolver implements LayoutSolver
             $tableau[$leave]['basis'] = $enter;
             $pivotCoefs = $tableau[$leave]['coefs'];
             $pivotRhs = $tableau[$leave]['rhs'];
+
+            // The one basis flip this pivot causes: the leaving row's old
+            // column drops out, the entering column takes its place.
+            unset($basisPos[$exit]);
+            $basisPos[$enter] = $enter;
+
+            // The dual row is eliminated with the same factor the rows that
+            // touch the entering column get; its pivot coefficient is 1, so
+            // the new basic column lands on exactly zero reduced cost.
+            $dEnter = $dual[$enter];
+            if ($dEnter !== 0.0) {
+                foreach ($pivotCoefs as $idx => $coef) {
+                    if ($idx === $enter) {
+                        continue;
+                    }
+                    $dual[$idx] -= $dEnter * $coef;
+                }
+                $dual[$enter] = 0.0;
+            }
 
             foreach ($tableau as $r => &$row) {
                 if ($r === $leave) {
@@ -565,6 +612,41 @@ final class CassowarySolver implements LayoutSolver
             }
             unset($row);
         }
+    }
+
+    /**
+     * The dual (reduced-cost) row against the starting basis:
+     * `c[j] − Σ_r c[basis(r)] · a[r][j]` for every column.
+     *
+     * Accumulated row by row instead of column by column, so the build costs
+     * the tableau's non-zeros rather than cols × rows — while every column
+     * still receives its subtractions in tableau order, which is term for term
+     * the figure the per-pivot recompute it replaces produced for its own
+     * first scan. The phase therefore opens on the same entering column.
+     *
+     * @param list<array{coefs: array<int,float>, rhs: float, basis: int}> $tableau
+     * @param list<int> $order       column indices, Bland order
+     * @param array<int, float> $costs
+     * @return array<int, float> reduced cost per column index
+     */
+    private static function dualRow(array $tableau, array $order, array $costs): array
+    {
+        $dual = [];
+        foreach ($order as $idx) {
+            $dual[$idx] = $costs[$idx] ?? 0.0;
+        }
+
+        foreach ($tableau as $row) {
+            $basisCost = $costs[$row['basis']] ?? 0.0;
+            if ($basisCost === 0.0) {
+                continue;
+            }
+            foreach ($row['coefs'] as $idx => $coef) {
+                $dual[$idx] -= $basisCost * $coef;
+            }
+        }
+
+        return $dual;
     }
 
     /**

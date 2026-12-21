@@ -305,6 +305,30 @@ final class CassowarySolverTest extends TestCase
         $this->assertStringContainsString($refusal, $body, "{$method}() must keep the '{$refusal}' refusal");
     }
 
+    /**
+     * sugar-constraints-010 (sc-S10) shape pin: the pivot loop must keep the
+     * basis map and the dual cost row it maintains, and must never go back to
+     * re-deriving either from the tableau on every pivot. Behavioral pins
+     * cannot catch that regression — a per-pivot array_column/in_array
+     * re-scan returns identical tilings, which is exactly why it survived
+     * here for a release — so it is pinned off the method body, in the
+     * reflection idiom of testUnreachableRuntimeExceptionGuardsKeepTheirShape.
+     */
+    public function testPivotLoopKeepsItsMaintainedBasisMapAndDualRow(): void
+    {
+        $reflection = new \ReflectionMethod(CassowarySolver::class, 'pivotToOptimum');
+        $lines = file((string) $reflection->getFileName());
+        $this->assertIsArray($lines);
+        $body = implode('', array_slice($lines, $reflection->getStartLine() - 1, $reflection->getEndLine() - $reflection->getStartLine() + 1));
+
+        $this->assertStringNotContainsString('array_column(', $body, 'the basis must stay a maintained map, never a per-pivot array_column re-derive');
+        $this->assertStringNotContainsString('in_array(', $body, 'basis membership must be an isset on that map, never a linear in_array scan');
+        $this->assertStringContainsString('isset($basisPos[$idx])', $body, 'the entering scan must read basis membership off the name-position map');
+        $this->assertStringContainsString('$basisPos[$row[\'basis\']]', $body, 'the leaving tie-break must read the same map');
+        $this->assertStringContainsString('self::dualRow(', $body, 'the cost row is derived once per phase by dualRow()');
+        $this->assertStringContainsString('$dual[$idx] < -self::EPSILON', $body, 'entering selection is one scan over the maintained dual row');
+    }
+
     public function testOverconstrainedRowneverOverfills(): void
     {
         // Hard invariant across widths: the row never returns more cells than
