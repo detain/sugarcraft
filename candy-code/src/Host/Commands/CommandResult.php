@@ -40,6 +40,8 @@ final class CommandResult
         public readonly ?string $error,
         /** Where the command waits in the session's queue, 1-based; null when it ran (or was refused). */
         public readonly ?int $queuePosition = null,
+        /** The queue id the host minted when it held the command and announced `turn.queued` with; null beside a null {@see $queuePosition}. */
+        public readonly ?string $queueId = null,
     ) {
     }
 
@@ -121,9 +123,9 @@ final class CommandResult
      * at $position in the queue, to run when the turn settles as if sent then.
      * No rows yet; they land when it runs.
      */
-    public static function queued(int $position): self
+    public static function queued(int $position, ?string $queueId = null): self
     {
-        return new self([], [], false, null, null, $position);
+        return new self([], [], false, null, null, $position, $queueId);
     }
 
     /** A copy with $rows appended after this result's own. */
@@ -180,8 +182,9 @@ final class CommandResult
     /**
      * The wire shape: the rows as `{role, content, uiOnly}` and the effect
      * kinds, or the error. A queued command answers as a queued admission
-     * (`admitted: "queued"` with its `queuePosition`) beside empty rows and
-     * effects, the shape a queued command file already answers with.
+     * (`admitted: "queued"` with its `queuePosition` and the `queueId` the host
+     * minted for it) beside empty rows and effects, the shape a queued command
+     * file already answers with.
      *
      * @return array<string, mixed>
      */
@@ -195,7 +198,12 @@ final class CommandResult
         }
 
         if ($this->queuePosition !== null) {
-            return ['rows' => [], 'effects' => [], 'admitted' => 'queued', 'queuePosition' => $this->queuePosition];
+            // Filtered by null, not by truthiness: the empty `rows` and
+            // `effects` lists have to survive to keep the shape.
+            return array_filter(
+                ['rows' => [], 'effects' => [], 'admitted' => 'queued', 'queuePosition' => $this->queuePosition, 'queueId' => $this->queueId],
+                static fn (mixed $value): bool => $value !== null,
+            );
         }
 
         return [
@@ -218,6 +226,7 @@ final class CommandResult
             'errorCode' => $this->errorCode,
             'error' => $this->error,
             'queuePosition' => $this->queuePosition,
+            'queueId' => $this->queueId,
         ], $changes));
     }
 }

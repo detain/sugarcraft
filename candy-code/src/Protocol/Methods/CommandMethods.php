@@ -137,9 +137,10 @@ final class CommandMethods
     {
         $result = $host->runCommand($name, $args);
         if ($result->isQueued()) {
-            $text = \trim('/' . $name . ' ' . $args);
-
-            return [...$result->toArray(), 'queueId' => $call->feed($host)->queued($text, $result->queuePosition)];
+            // The host held the command, minted its queue id and announced
+            // `turn.queued` with it; the answer carries that id, so this door
+            // announces nothing of its own (ccweb-parity-002).
+            return $result->toArray();
         }
         if ($result->isClientOnly()) {
             throw RpcError::of(

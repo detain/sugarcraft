@@ -222,6 +222,50 @@ final class ConformanceTest extends TestCase
         self::assertContains($queued['queueId'], \array_column(\array_column($client->events('turn.dequeued'), 'data'), 'queueId'));
     }
 
+    /**
+     * ccweb-parity-002: two identically-worded queued prompts are two entries,
+     * and `turn.dequeued` pairs them by queue id. Both orders are pinned:
+     * taking the LAST of a pair out while its twin still waits is what a
+     * text-matching removal gets wrong (it takes the first), and taking the
+     * FIRST out while its twin still waits is what a text-matching reconcile
+     * gets wrong (it reports the survivor as the one that left).
+     */
+    public function testDequeuingOneOfTwoIdenticallyWordedQueuedPromptsPairsById(): void
+    {
+        $client = $this->fixture->client();
+        $sessionId = $this->fixture->session($client);
+        $client->call('session.subscribe', ['sessionId' => $sessionId]);
+        $this->fixture->run();
+        $client->call('session.send', ['sessionId' => $sessionId, 'text' => 'the turn in flight']);
+
+        $deployA = $client->call('session.send', ['sessionId' => $sessionId, 'text' => 'deploy it']);
+        $testsA = $client->call('session.send', ['sessionId' => $sessionId, 'text' => 'run the tests']);
+        $deployB = $client->call('session.send', ['sessionId' => $sessionId, 'text' => 'deploy it']);
+        $testsB = $client->call('session.send', ['sessionId' => $sessionId, 'text' => 'run the tests']);
+        self::assertNotSame($deployA['queueId'], $deployB['queueId'], 'the same words are a different entry');
+
+        self::assertTrue($client->call('session.dequeue', ['sessionId' => $sessionId, 'queueId' => $deployB['queueId']])['dequeued']);
+        $gone = $client->events('turn.dequeued');
+        self::assertCount(1, $gone, 'exactly the entry named, and only that one, left');
+        self::assertSame($deployB['queueId'], $gone[0]['data']['queueId']);
+        self::assertSame('removed', $gone[0]['data']['reason']);
+        self::assertSame(
+            [$deployA['queueId'], $testsA['queueId'], $testsB['queueId']],
+            \array_column($client->call('session.queue', ['sessionId' => $sessionId])['items'], 'queueId'),
+            'the queue kept the first twin in its own place',
+        );
+
+        self::assertTrue($client->call('session.dequeue', ['sessionId' => $sessionId, 'queueId' => $testsA['queueId']])['dequeued']);
+        $gone = $client->events('turn.dequeued');
+        self::assertCount(2, $gone);
+        self::assertSame($testsA['queueId'], $gone[1]['data']['queueId'], 'the frame names the id that was asked for, not its twin');
+        self::assertSame('run the tests', $gone[1]['data']['text']);
+        self::assertSame(
+            [$deployA['queueId'], $testsB['queueId']],
+            \array_column($client->call('session.queue', ['sessionId' => $sessionId])['items'], 'queueId'),
+        );
+    }
+
     public function testAnIdempotencyKeyReturnsTheOriginalAnswer(): void
     {
         $client = $this->fixture->client();

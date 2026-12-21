@@ -19,7 +19,6 @@ use SugarCraft\Code\Protocol\Params;
 use SugarCraft\Code\Protocol\RpcError;
 use SugarCraft\Code\Protocol\Scope;
 use SugarCraft\Code\Protocol\ServerContext;
-use SugarCraft\Code\Protocol\SessionFeed;
 use SugarCraft\Code\Server\ServerConfig;
 
 /**
@@ -326,8 +325,12 @@ final class TurnMethods
             throw RpcError::of(ErrorCode::Busy, \sprintf('%d turns are already running', $limit), 'too_many_turns', ['retryAfterMs' => 1000]);
         }
 
+        // The submission is admitted by the host, and the host is what says so:
+        // `turn.queued` / `turn.steered` ride out of the admission that decided
+        // them (ccweb-parity-002), so a client that sent through this door and
+        // a user who typed it in the terminal are indistinguishable on the
+        // wire. All that is left here is to hand the ids back to the caller.
         $ticket = $host->submit($text, SubmitOptions::new()->withDelivery($delivery)->withIdempotencyKey($key)->withResolveMentions($resolveMentions)->withAttachments($attachments));
-        $feed = $server->feedFor($host);
 
         return match ($ticket->admitted) {
             TurnTicket::STARTED => \array_filter([
@@ -338,9 +341,9 @@ final class TurnMethods
             TurnTicket::QUEUED => [
                 'admitted' => TurnTicket::QUEUED,
                 'queuePosition' => $ticket->position,
-                'queueId' => $feed->queued(\trim($text), $ticket->position),
+                'queueId' => (string) $ticket->queueId,
             ],
-            TurnTicket::STEERED => self::steered($feed, $ticket, \trim($text)),
+            TurnTicket::STEERED => self::steered($ticket),
             TurnTicket::PENDING => ['admitted' => TurnTicket::PENDING],
             // ISS-056: a built-in or `!bang` that ran here was admitted — it
             // simply never becomes a model turn, so it answers, not refuses.
@@ -350,10 +353,8 @@ final class TurnMethods
     }
 
     /** @return array<string, mixed> */
-    private static function steered(SessionFeed $feed, TurnTicket $ticket, string $text): array
+    private static function steered(TurnTicket $ticket): array
     {
-        $feed->steered($ticket->turnId, (string) $ticket->steerId);
-
         return \array_filter([
             'admitted' => TurnTicket::STEERED,
             'turnId' => $ticket->turnId,
@@ -361,7 +362,8 @@ final class TurnMethods
             'queuePosition' => $ticket->position,
             // Held as a follow-up too: it goes out after the turn unless the
             // turn read it first, and then leaves the queue (`turn.dequeued`).
-            'queueId' => $feed->queued($text, $ticket->position),
+            // The host announced both frames on its way to this ticket.
+            'queueId' => $ticket->queueId,
         ], static fn (mixed $value): bool => $value !== null);
     }
 

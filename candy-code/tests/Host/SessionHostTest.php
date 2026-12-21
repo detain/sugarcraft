@@ -155,6 +155,72 @@ final class SessionHostTest extends TestCase
     }
 
     /**
+     * ccweb-parity-002: the queue frame belongs to the admission that decided
+     * it, not to the protocol door that happened to call a feed. This host has
+     * no feed at all — only a listener — and the prompt the keyboard held
+     * behind the running turn is announced with the very id the ticket answers
+     * with, so a follower's QueueStrip can never disagree with the queue.
+     */
+    public function testAPromptTheKeyboardQueuedAnnouncesTurnQueuedWithItsQueueId(): void
+    {
+        $backend = self::scripted();
+        $host = $this->host($backend);
+        $heard = [];
+        $detach = $host->onEvent(static function (SessionEvent $event) use (&$heard): void {
+            if (\in_array($event->type, [SessionEvent::TURN_QUEUED, SessionEvent::TURN_STEERED], true)) {
+                $heard[$event->type][] = $event->data;
+            }
+        });
+
+        $host->submit('the running one');
+        $ticket = $host->submit('the one behind it');
+
+        self::assertSame(TurnTicket::QUEUED, $ticket->admitted);
+        self::assertNotNull($ticket->queueId, 'the ticket carries the id the frame carried');
+        self::assertSame(
+            [['queueId' => $ticket->queueId, 'text' => 'the one behind it', 'position' => 1]],
+            $heard[SessionEvent::TURN_QUEUED] ?? [],
+            'the host said it out loud, with no client asking',
+        );
+        self::assertSame([$ticket->queueId], $host->queueIds(), 'the entry is live under that id');
+        $detach();
+    }
+
+    /**
+     * The steer pair is the host's too: `turn.steered` names the steer and the
+     * turn it was handed to, and the follow-up it also holds is announced as
+     * `turn.queued` — the two frames a `session.send` client used to be the
+     * only way to hear (ccweb-parity-002).
+     */
+    public function testASteerTheKeyboardGaveAnnouncesTurnSteeredWithItsSteerId(): void
+    {
+        $backend = new \SugarCraft\Code\Tests\Server\Support\ScriptedTurnBackend();
+        $host = $this->host($backend);
+        $heard = [];
+        $detach = $host->onEvent(static function (SessionEvent $event) use (&$heard): void {
+            if (\in_array($event->type, [SessionEvent::TURN_QUEUED, SessionEvent::TURN_STEERED], true)) {
+                $heard[$event->type][] = $event->data;
+            }
+        });
+
+        $host->submit('slow one');
+        $backend->emit(new ToolStarted('c9', 'Bash', ['command' => 'sleep 99']));
+        $host->pump();
+
+        $ticket = $host->submit('do this instead', SubmitOptions::new()->withDelivery(QueueMode::Steer));
+
+        self::assertSame(TurnTicket::STEERED, $ticket->admitted);
+        self::assertSame($ticket->steerId, $heard[SessionEvent::TURN_STEERED][0]['steerId'] ?? null, 'the steer frame names the steer');
+        self::assertSame($ticket->turnId, $heard[SessionEvent::TURN_STEERED][0]['turnId'] ?? null, 'and the turn it was handed to');
+        self::assertSame(
+            [['queueId' => $ticket->queueId, 'text' => 'do this instead', 'position' => 1]],
+            $heard[SessionEvent::TURN_QUEUED] ?? [],
+            'the held follow-up rides the same announce every queued prompt rides',
+        );
+        $detach();
+    }
+
+    /**
      * The headless door follows the same MidTurnPolicy the keyboard does:
      * `/compact` waits behind the turn, a view-only command answers now and
      * leaves the turn running.
@@ -370,8 +436,12 @@ final class SessionHostTest extends TestCase
         self::assertTrue($queued->isQueued());
         self::assertFalse($queued->isRefused());
         self::assertSame(1, $queued->queuePosition);
-        self::assertSame(['rows' => [], 'effects' => [], 'admitted' => 'queued', 'queuePosition' => 1], $queued->toArray());
+        // The host minted the id when it held the command and announced
+        // `turn.queued` with it, so the answer carries it (ccweb-parity-002).
+        self::assertNotNull($queued->queueId);
+        self::assertSame(['rows' => [], 'effects' => [], 'admitted' => 'queued', 'queuePosition' => 1, 'queueId' => $queued->queueId], $queued->toArray());
         self::assertSame(['/compact'], $host->queued());
+        self::assertSame([$queued->queueId], $host->queueIds(), 'and the queue holds the command under that id');
 
         self::assertFalse($host->runCommand('context')->isQueued(), 'a Run command answers now');
         self::assertTrue($host->runCommand('clear')->isRefused());

@@ -17,11 +17,12 @@ namespace SugarCraft\Code\Host;
  * - {@see STARTED}: a turn was dispatched for it; {@see $turnId} names it and
  *   {@see $messageId} the user row it sent, when the session persists.
  * - {@see QUEUED}: a turn was running, so it waits to go out after it;
- *   {@see $position} is its 1-based place in the queue.
+ *   {@see $position} is its 1-based place in the queue and {@see $queueId} the
+ *   id `turn.queued` was announced with, which `session.dequeue` names it by.
  * - {@see STEERED}: it was handed to the running turn, which reads it at its
  *   next step boundary; {@see $steerId} is the turn's id for it. Like the TUI,
  *   it is also held as a follow-up, sent as the next prompt if the turn ends
- *   before reading it.
+ *   before reading it — and {@see $queueId} is that hold's queue id.
  * - {@see PENDING}: it is parked behind work that left the host's thread (a
  *   forked turn-hook chain or command-file expansion) and goes on once that
  *   answers.
@@ -51,6 +52,8 @@ final class TurnTicket
         public readonly ?int $position,
         public readonly ?string $reason,
         public readonly ?string $idempotencyKey,
+        /** The queue id the host minted when it held this submission and announced with; null on a ticket that never waited in the queue. */
+        public readonly ?string $queueId = null,
     ) {
     }
 
@@ -78,16 +81,21 @@ final class TurnTicket
         return self::new(self::STARTED)->mutate(['turnId' => $turnId, 'messageId' => $messageId]);
     }
 
-    /** A queued ticket at 1-based $position. */
-    public static function queued(int $position): self
+    /** A queued ticket at 1-based $position, held in the queue under $queueId. */
+    public static function queued(int $position, ?string $queueId = null): self
     {
-        return self::new(self::QUEUED)->mutate(['position' => $position]);
+        return self::new(self::QUEUED)->mutate(['position' => $position, 'queueId' => $queueId]);
     }
 
-    /** A ticket steered into turn $turnId as $steerId. */
-    public static function steered(?string $turnId, string $steerId, int $position): self
+    /** A ticket steered into turn $turnId as $steerId, also held in the queue under $queueId. */
+    public static function steered(?string $turnId, string $steerId, int $position, ?string $queueId = null): self
     {
-        return self::new(self::STEERED)->mutate(['turnId' => $turnId, 'steerId' => $steerId, 'position' => $position]);
+        return self::new(self::STEERED)->mutate([
+            'turnId' => $turnId,
+            'steerId' => $steerId,
+            'position' => $position,
+            'queueId' => $queueId,
+        ]);
     }
 
     /** A ticket parked behind off-thread work. */
@@ -136,6 +144,7 @@ final class TurnTicket
             'position' => $this->position,
             'reason' => $this->reason,
             'idempotencyKey' => $this->idempotencyKey,
+            'queueId' => $this->queueId,
         ], static fn (mixed $value): bool => $value !== null);
     }
 
@@ -152,6 +161,7 @@ final class TurnTicket
             'position' => $this->position,
             'reason' => $this->reason,
             'idempotencyKey' => $this->idempotencyKey,
+            'queueId' => $this->queueId,
         ], $changes));
     }
 }

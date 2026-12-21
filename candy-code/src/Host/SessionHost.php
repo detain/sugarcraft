@@ -154,6 +154,9 @@ final class SessionHost
     /** @var list<QueuedSubmission> prompts waiting behind the running turn */
     private array $queue = [];
 
+    /** ccweb-parity-002: the queue id counter, moved here with the mint that used to live in the protocol feed. */
+    private int $nextQueueId = 0;
+
     /** The dispatch in flight, or the token a parked submission holds. */
     private ?CancellationSource $turn = null;
 
@@ -588,6 +591,24 @@ final class SessionHost
     public function queued(): array
     {
         return array_map(static fn (QueuedSubmission $entry): string => $entry->text, $this->queue);
+    }
+
+    /**
+     * The queue id of each prompt waiting behind the running turn, in the same
+     * order {@see queued()} lists their text in. A follower pairs the
+     * `turn.queued` frames it heard with the host's live queue by THIS, never
+     * by text: two identical prompts are two entries, and only an id says which
+     * one left. A coalesced announcement carries no id and so is absent here —
+     * it is one new prompt, not the several it was folded from.
+     *
+     * @return list<string>
+     */
+    public function queueIds(): array
+    {
+        return array_values(array_filter(
+            array_map(static fn (QueuedSubmission $entry): ?string => $entry->queueId, $this->queue),
+            static fn (?string $id): bool => $id !== null,
+        ));
     }
 
     /** Whether a turn (or a submission parked behind off-thread work) holds this session. */

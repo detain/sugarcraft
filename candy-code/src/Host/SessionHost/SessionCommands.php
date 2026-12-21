@@ -138,9 +138,12 @@ trait SessionCommands
             // verdict — the table is what it is for the keyboard's door.
             $route = $this->turns()->midTurnRoute($text, $this->isWorkflowControl($text), SubmitOptions::new());
             if ($route === TurnController::ROUTE_QUEUE_COMMAND) {
-                $this->queue[] = QueuedSubmission::new($text);
+                // The same admission the keyboard and `session.send` go
+                // through, so this door reports the id the host minted and the
+                // `turn.queued` frame it issued — never a second pair.
+                $queueId = $this->admitToQueue(QueuedSubmission::new($text));
 
-                return CommandResult::queued(\count($this->queue));
+                return CommandResult::queued(\count($this->queue), $queueId);
             }
             if ($route !== TurnController::ROUTE_WORKFLOW_CONTROL
                 && $route !== TurnController::ROUTE_SIDE_QUESTION

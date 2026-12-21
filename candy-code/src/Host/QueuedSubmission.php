@@ -37,6 +37,8 @@ final class QueuedSubmission
         public readonly bool $resolveMentions,
         public readonly ?string $steerId,
         private readonly ?CancellationSource $steeredInto,
+        /** The id the session's queue frames name this entry by, minted by the admission that held it (ccweb-parity-002); null for a coalesced announcement, which is a new prompt folded from several that were named. */
+        public readonly ?string $queueId = null,
     ) {
     }
 
@@ -66,6 +68,12 @@ final class QueuedSubmission
     public function withSteer(CancellationSource $turn, string $steerId): self
     {
         return $this->mutate(['steerId' => $steerId, 'steeredInto' => $turn]);
+    }
+
+    /** A copy carrying $queueId — the id `turn.queued` names this entry by, and the only handle `session.dequeue` has on it. */
+    public function withQueueId(string $queueId): self
+    {
+        return $this->mutate(['queueId' => $queueId]);
     }
 
     /** The step at which the turn read this entry's steer, or null when it never did. */
@@ -156,6 +164,7 @@ final class QueuedSubmission
             'resolveMentions' => $this->resolveMentions,
             'steerId' => $this->steerId,
             'steeredInto' => $this->steeredInto,
+            'queueId' => $this->queueId,
             ...$changes,
         ];
 
@@ -165,6 +174,7 @@ final class QueuedSubmission
             (bool) $state['resolveMentions'],
             $state['steerId'] === null ? null : (string) $state['steerId'],
             $state['steeredInto'],
+            $state['queueId'] === null ? null : (string) $state['queueId'],
         );
     }
 }

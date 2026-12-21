@@ -6,6 +6,7 @@ namespace SugarCraft\Code\Host\SessionHost;
 
 use SugarCraft\Code\Host\CompactionService;
 use SugarCraft\Code\Host\QueuedSubmission;
+use SugarCraft\Code\Host\SessionEvent;
 use SugarCraft\Code\Host\SessionTurnRules;
 use SugarCraft\Code\Host\SpendLedger;
 use SugarCraft\Code\Host\SubmitOptions;
@@ -107,6 +108,58 @@ trait SessionAdmission
 
     // ── admission ──────────────────────────────────────────────────────
 
+    /**
+     * Hold $entry behind the running turn and say so on the wire, in one step:
+     * the queue id is minted HERE, with the `turn.queued` frame that carries it.
+     *
+     * WHY THE HOST MINTS IT, AND NOT THE FEED. `turn.queued` was a protocol
+     * feed's own bookkeeping, so only the doors that went through it —
+     * `session.send`, `command.exec` — ever announced, and a prompt the
+     * terminal queued behind its own turn reached no client at all: every
+     * QueueStrip stayed empty while the host held rows, and a mid-turn
+     * joiner's snapshot reported `queue: []` (ccweb-parity-002). The admission
+     * that knows a prompt was queued is the thing that must say so; every door
+     * — keyboard, RPC, background relay — comes through here, so each announces
+     * exactly once and a feed's map is derived from the frames it hears.
+     *
+     * @return string the queue id a client names it by (`session.dequeue`)
+     */
+    private function admitToQueue(QueuedSubmission $entry): string
+    {
+        $entry = $entry->withQueueId('q' . ++$this->nextQueueId);
+        $this->queue[] = $entry;
+        $this->announce(SessionEvent::new(
+            SessionEvent::TURN_QUEUED,
+            [
+                'queueId' => (string) $entry->queueId,
+                'text' => $entry->text,
+                'position' => \count($this->queue),
+            ],
+            $this->sessionId,
+            $this->turnId(),
+        ));
+
+        return (string) $entry->queueId;
+    }
+
+    /**
+     * Say that $steerId was handed to the running turn. The frame rides ahead
+     * of the follow-up hold, which is the order the protocol feed emitted them
+     * in while it owned this pair.
+     */
+    private function announceSteer(string $steerId): void
+    {
+        $this->announce(SessionEvent::new(
+            SessionEvent::TURN_STEERED,
+            \array_filter(
+                ['turnId' => $this->turnId(), 'steerId' => $steerId],
+                static fn (mixed $value): bool => $value !== null,
+            ),
+            $this->sessionId,
+            $this->turnId(),
+        ));
+    }
+
     private function admitWhileBusy(string $text, SubmitOptions $options): TurnTicket
     {
         $turns = $this->turns();
@@ -133,9 +186,9 @@ trait SessionAdmission
             case TurnController::ROUTE_QUEUE_COMMAND:
                 // `/compact`, `/model`, a command file (a prompt): held like a
                 // follow-up and run by the settle's release, at idle.
-                $this->queue[] = QueuedSubmission::new($text);
+                $queueId = $this->admitToQueue(QueuedSubmission::new($text));
 
-                return TurnTicket::queued(\count($this->queue));
+                return TurnTicket::queued(\count($this->queue), $queueId);
 
             case TurnController::ROUTE_QUIT:
             case TurnController::ROUTE_REFUSE_COMMAND:
@@ -161,19 +214,22 @@ trait SessionAdmission
                 // follow-up, and the settle drops it if the turn read it (by
                 // its receipt) — or, when attachments came with it, sends
                 // only those.
-                $this->queue[] = $steerId === null || $turn === null ? $entry : $entry->withSteer($turn, $steerId);
-                if ($steerId === null) {
-                    return TurnTicket::queued(\count($this->queue));
-                }
+                if ($steerId === null || $turn === null) {
+                    $queueId = $this->admitToQueue($entry);
 
-                return TurnTicket::steered($this->turnId(), $steerId, \count($this->queue));
+                    return TurnTicket::queued(\count($this->queue), $queueId);
+                }
+                $this->announceSteer($steerId);
+                $queueId = $this->admitToQueue($entry->withSteer($turn, $steerId));
+
+                return TurnTicket::steered($this->turnId(), $steerId, \count($this->queue), $queueId);
 
             default:
-                $this->queue[] = QueuedSubmission::new($text)
+                $queueId = $this->admitToQueue(QueuedSubmission::new($text)
                     ->withAttachments($options->attachments)
-                    ->withResolveMentions($options->resolveMentions);
+                    ->withResolveMentions($options->resolveMentions));
 
-                return TurnTicket::queued(\count($this->queue));
+                return TurnTicket::queued(\count($this->queue), $queueId);
         }
     }
 

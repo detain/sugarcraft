@@ -31,11 +31,16 @@ use SugarCraft\McpClient\Protocol\JsonRpc;
  *
  * WHAT ONLY A DRIVER KNOWS is announced here, through the host's own
  * log-then-broadcast path ({@see SessionHost::announce()}): the session's
- * status (`idle` / `busy` / `waiting_permission`), the prompts queued behind
- * a turn and their leaving (`turn.queued` / `turn.dequeued`), a steer handed
- * to the running turn (`turn.steered`). A derived event is announced only
- * after the event that caused it reached every subscriber, so the order a
- * client sees is the order of cause and effect.
+ * status (`idle` / `busy` / `waiting_permission`) and a queued prompt's
+ * leaving (`turn.dequeued`). What the HOST itself knows it says for itself, at
+ * the admission that decided it — a prompt held behind the running turn
+ * (`turn.queued`, with the queue id minted there) and a steer handed to the
+ * running turn (`turn.steered`) — so the terminal's own keyboard is never
+ * quieter than a client's `session.send` (ccweb-parity-002). This feed's queue
+ * map is DERIVED from those frames: the feed is a follower of them like any
+ * other, and the id is what pairs a leaving with the prompt that went. A
+ * derived event is announced only after the event that caused it reached every
+ * subscriber, so the order a client sees is the order of cause and effect.
  *
  * Also here: the per-question answer timeout (`server.askTimeoutSeconds`),
  * a delta's `partId` / `offset` (so a client can spot a dropped one), the
@@ -89,10 +94,15 @@ final class SessionFeed
 
     private string $status;
 
-    /** @var list<array{queueId: string, text: string}> prompts this feed saw queued */
+    /**
+     * The prompts this feed has heard `turn.queued` for, keyed by queue id in
+     * the order they arrived. Derived from the frames, never minted here: the
+     * host's admission issues them (ccweb-parity-002), so this is what a
+     * follower holds however the session's prompts were admitted.
+     *
+     * @var array<string, string> queue id => the text it was queued with
+     */
     private array $queue = [];
-
-    private int $nextQueueId = 0;
 
     /** @var array<string, TimerInterface> */
     private array $askTimers = [];
@@ -353,33 +363,6 @@ final class SessionFeed
     }
 
     /**
-     * Note a prompt the host queued behind its running turn, and announce it.
-     *
-     * @return string the queue id a client names it by (`session.dequeue`)
-     */
-    public function queued(string $text, ?int $position = null): string
-    {
-        $queueId = 'q' . ++$this->nextQueueId;
-        $this->queue[] = ['queueId' => $queueId, 'text' => $text];
-        $this->announce(SessionEvent::TURN_QUEUED, [
-            'queueId' => $queueId,
-            'text' => $text,
-            'position' => $position ?? \count($this->host->queued()),
-        ]);
-
-        return $queueId;
-    }
-
-    /** Announce a steer handed to the running turn. */
-    public function steered(?string $turnId, string $steerId): void
-    {
-        $this->announce(SessionEvent::TURN_STEERED, \array_filter([
-            'turnId' => $turnId,
-            'steerId' => $steerId,
-        ], static fn (mixed $value): bool => $value !== null));
-    }
-
-    /**
      * The prompts waiting behind the running turn, each with its id.
      *
      * @return list<array{queueId: string, text: string, position: int}>
@@ -388,8 +371,9 @@ final class SessionFeed
     {
         $this->reconcileQueue();
         $entries = [];
-        foreach ($this->queue as $position => $entry) {
-            $entries[] = ['queueId' => $entry['queueId'], 'text' => $entry['text'], 'position' => $position + 1];
+        $position = 0;
+        foreach ($this->queue as $queueId => $text) {
+            $entries[] = ['queueId' => (string) $queueId, 'text' => $text, 'position' => ++$position];
         }
 
         return $entries;
@@ -403,21 +387,19 @@ final class SessionFeed
     public function dequeue(string $queueId): bool
     {
         $this->reconcileQueue();
-        foreach ($this->queue as $index => $entry) {
-            if ($entry['queueId'] !== $queueId) {
-                continue;
-            }
-            $hostQueue = $this->host->queued();
-            $at = \array_search($entry['text'], $hostQueue, true);
-            if ($at !== false) {
-                $this->host->removeQueued((int) $at);
-            }
-            $this->reconcileQueue('removed');
-
-            return true;
+        if (!isset($this->queue[$queueId])) {
+            return false;
         }
+        // Paired by id: the host's queue is the only thing that can say WHICH
+        // of two identical prompts this entry is, and its index is where that
+        // one sits.
+        $at = \array_search($queueId, $this->host->queueIds(), true);
+        if ($at !== false) {
+            $this->host->removeQueued((int) $at);
+        }
+        $this->reconcileQueue('removed');
 
-        return false;
+        return true;
     }
 
     /**
@@ -559,6 +541,18 @@ final class SessionFeed
     private function derive(SessionEvent $event): void
     {
         switch ($event->type) {
+            case SessionEvent::TURN_QUEUED:
+                // Learn only ids the host actually holds: admitToQueue pushes
+                // the entry before it announces, so a real frame always finds
+                // it live, and a hand-announced one (a frame for a prompt the
+                // host never queued) must not become map state — otherwise the
+                // next reconcile would fabricate a turn.dequeued for it.
+                $queueId = $event->data['queueId'] ?? null;
+                if (\is_string($queueId) && \in_array($queueId, $this->host->queueIds(), true)) {
+                    $this->queue[$queueId] = (string) ($event->data['text'] ?? '');
+                }
+                break;
+
             case SessionEvent::TURN_STARTED:
                 $this->offsets = [];
                 $this->narrationTail = '';
@@ -680,18 +674,21 @@ final class SessionFeed
         if ($this->queue === []) {
             return;
         }
-        $remaining = $this->host->queued();
+        $live = $this->host->queueIds();
         $kept = [];
         $gone = [];
-        foreach ($this->queue as $entry) {
-            $at = \array_search($entry['text'], $remaining, true);
-            if ($at !== false) {
-                unset($remaining[$at]);
-                $kept[] = $entry;
+        foreach ($this->queue as $queueId => $text) {
+            // BY ID, never by text. Text can only ever say "some prompt with
+            // these bytes is still live", so dequeuing one of two
+            // identically-worded queued prompts retired the wrong entry: the
+            // survivor's id was reported as the one that left, and the host
+            // dropped the prompt nobody asked it to (ccweb-parity-002).
+            if (\in_array((string) $queueId, $live, true)) {
+                $kept[$queueId] = $text;
 
                 continue;
             }
-            $gone[] = $entry;
+            $gone[] = ['queueId' => (string) $queueId, 'text' => $text];
         }
         $this->queue = $kept;
         foreach ($gone as $entry) {
