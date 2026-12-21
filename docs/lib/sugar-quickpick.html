@@ -456,7 +456,7 @@ $stored = $history->entries(); // stored values — re-seed into QuickPick::new(
 <tr><td><code>attachSigwinch(?callable $installer = null): bool</code></td><td>Attach a SIGWINCH handler via SignalForwarder that queries the live TTY dimensions and forwards (cols, rows) to the callback currently in the family&#039;s shared resize slot.</td></tr>
 <tr><td><code>invalidateAutoWidth(): void</code></td><td>Drop the memoized auto width so the next view() re-measures.</td></tr>
 <tr><td><code>withTtySizeProvider(?\Closure $provider): self</code></td><td>Install a geometry provider for ttySize() (see the property for the semantics). Clone-returning like every other builder; the provider is shared state for the clone family only in the sense that every fluent clone carries the same closure handle.</td></tr>
-<tr><td><code>show(): self</code></td><td></td></tr>
+<tr><td><code>show(bool $preserve = false): self</code></td><td>Show the overlay.</td></tr>
 <tr><td><code>hide(): self</code></td><td></td></tr>
 <tr><td><code>type(string $chars): self</code></td><td>Append one or more characters to the filter text.</td></tr>
 <tr><td><code>backspace(): self</code></td><td>Drop the last codepoint from the filter text.</td></tr>

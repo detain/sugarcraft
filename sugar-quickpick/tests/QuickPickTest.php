@@ -51,6 +51,36 @@ final class QuickPickTest extends TestCase
         $this->assertFalse($h->isShown());
     }
 
+    public function testShowPreservedReopenKeepsFilterAndCursor(): void
+    {
+        $h = $this->makeQuickPick()->show()->type('a'); // apple, banana, date
+        $h = $h->cursorDown();                          // onto banana
+
+        // -015: show(preserve: true) is a pure visibility flip — the
+        // in-flight filter, cursor and narrowed list ride over the reopen.
+        $kept = $h->hide()->show(preserve: true);
+        $this->assertTrue($kept->isShown());
+        $this->assertSame('a', $kept->filterText());
+        $this->assertSame(1, $kept->cursor());
+        $this->assertSame(3, $kept->itemCount());
+        $this->assertSame('banana', $kept->selected()?->value());
+
+        // The default arm stays the documented clobber: filter and cursor
+        // reset, full list restored.
+        $clobbered = $h->hide()->show();
+        $this->assertTrue($clobbered->isShown());
+        $this->assertSame('', $clobbered->filterText());
+        $this->assertSame(0, $clobbered->cursor());
+        $this->assertSame(5, $clobbered->itemCount());
+
+        // show() with no argument byte-matches show(false) — the default
+        // is the clobber, unchanged by the opt-out.
+        $this->assertSame(
+            $h->hide()->show(false)->view('background'),
+            $h->hide()->show()->view('background'),
+        );
+    }
+
     public function testTypeFilters(): void
     {
         $h = $this->makeQuickPick()->show();

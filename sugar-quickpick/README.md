@@ -376,8 +376,11 @@ public function attachSigwinch(): bool
 ## API — QuickPick state mutations
 
 ```php
-// Show the overlay and reset cursor/filter
-public function show(): self
+// Show the overlay. The default is the destructive reopen: it resets the
+// cursor and clobbers the filter text, restoring the full list — hosts
+// relied on that reset, so it stays the default. Pass $preserve = true
+// (-015) to reopen keeping the in-flight filter text, cursor and list.
+public function show(bool $preserve = false): self
 
 // Hide the overlay
 public function hide(): self

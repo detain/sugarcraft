@@ -802,11 +802,31 @@ final class QuickPick
     // State mutations (new instance, or $this where state is unchanged)
     // -------------------------------------------------------------------------
 
-    public function show(): self
+    /**
+     * Show the overlay.
+     *
+     * By default this is the documented destructive reopen: the in-flight
+     * filter text and cursor are clobbered and the full list is restored
+     * (hide-then-show is the start-over gesture, and hosts relied on the
+     * reset before any opt-out existed, so the default stays).
+     *
+     * -015 adds the opt-out: `show(preserve: true)` reopens WITHOUT the
+     * clobber — the filter text, cursor, filtered list and narrowing seed
+     * all ride over from the hidden state. It is a pure visibility flip:
+     * every filteredItems-changing mutation already re-filters with the
+     * kept text (withItems, type, backspace, clear), so the preserved
+     * cursor is in range by the same invariant the hidden state already
+     * enjoys, and the width memo is still invalidated because the geometry
+     * may have moved while hidden.
+     */
+    public function show(bool $preserve = false): self
     {
         $clone = clone $this;
         $clone->widthMemo->invalidate();
         $clone->isShown = true;
+        if ($preserve) {
+            return $clone; // -015: preserved reopen — filter, cursor and list ride over
+        }
         $clone->cursor  = 0;
         $clone->filterText = '';
         // P2-10: direct state assignment bypasses applyFilter — drop the stale seed.
