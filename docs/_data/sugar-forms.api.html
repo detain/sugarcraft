@@ -97,7 +97,7 @@
 <tr><td><code>focus(string $key): self</code></td><td></td></tr>
 <tr><td><code>timeoutMs(): int</code></td><td>Configured timeout in milliseconds; 0 means none.</td></tr>
 <tr><td><code>activeTheme(): Theme</code></td><td>Resolved theme for the active group: the group&#039;s Group::withTheme() override when set, otherwise the form-level theme.</td></tr>
-<tr><td><code>nextGroup(): self</code></td><td>Advance to the next non-hidden group. No-op (returns the same instance) when already on the last group. Validators / hide-funcs on the current group are evaluated before the move.</td></tr>
+<tr><td><code>nextGroup(): self</code></td><td>Advance to the next non-hidden group. No-op (returns the same instance) when already on the last group. The move is gated: the hide-funcs decide the destination and the outgoing group&#039;s visible fields are revalidated first — a failing field blocks the turn and takes focus, the same law submitOrGateLastGroup() applies at the final gate.</td></tr>
 <tr><td><code>prevGroup(): self</code></td><td>Mirror of nextGroup() stepping backwards.</td></tr>
 <tr><td><code>activeGroupIndex(): int</code></td><td>Index of the active group, 0-based.</td></tr>
 <tr><td><code>totalGroups(): int</code></td><td>Total number of groups (including hidden ones).</td></tr>

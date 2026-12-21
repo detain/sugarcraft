@@ -378,8 +378,11 @@ final class Form implements Model
 
     /**
      * Advance to the next non-hidden group. No-op (returns the same
-     * instance) when already on the last group. Validators / hide-funcs
-     * on the current group are evaluated before the move.
+     * instance) when already on the last group. The move is gated: the
+     * hide-funcs decide the destination and the outgoing group's visible
+     * fields are revalidated first — a failing field blocks the turn and
+     * takes focus, the same law {@see submitOrGateLastGroup()} applies at
+     * the final gate.
      */
     public function nextGroup(): self
     {
@@ -1742,6 +1745,17 @@ final class Form implements Model
         if ($nextGroup === null) {
             return [$this, null];
         }
+        if ($direction > 0) {
+            // Leaving a group forwards revalidates it first (sugar-forms-001):
+            // a failing field in the outgoing group blocks the page turn and
+            // takes focus, the same law the last-group submit gate applies.
+            // Backwards moves stay ungated — reviewing earlier pages must
+            // always work, error state or not.
+            [$blocked, $blockCmd] = $this->gateOutgoingGroup();
+            if ($blocked !== null) {
+                return [$blocked, $blockCmd];
+            }
+        }
         // Blur current focused field.
         $fieldsByGroup = $this->fieldsByGroup;
         $curFields = $fieldsByGroup[$this->groupIndex];
@@ -1765,6 +1779,42 @@ final class Form implements Model
             groupIndex:    $nextGroup,
             focusedIndex:  $first,
         ), $cmd];
+    }
+
+    /**
+     * Revalidate the group being left on a forward page turn. A hidden
+     * field does not exist for the gate — the same law as
+     * {@see submitOrGateLastGroup()}: its (possibly stale, possibly
+     * required-and-empty) value must neither block the move nor steal
+     * focus. Returns [null, null] when every visible field is clean;
+     * otherwise the form with surfaced errors and focus on the first
+     * erroring field.
+     *
+     * @return array{0:?\self, 1:?\Closure}
+     */
+    private function gateOutgoingGroup(): array
+    {
+        $revalidated   = [];
+        $firstErrorIdx = null;
+        $hidden        = $this->hiddenFieldsIn($this->groupIndex);
+        foreach ($this->fieldsByGroup[$this->groupIndex] as $i => $f) {
+            if (isset($hidden[$i])) {
+                $revalidated[$i] = $f;
+                continue;
+            }
+            $rf = $f->revalidate();
+            $revalidated[$i] = $rf;
+            if ($firstErrorIdx === null && $rf->error() !== null && $rf->error() !== '') {
+                $firstErrorIdx = $i;
+            }
+        }
+        if ($firstErrorIdx === null) {
+            return [null, null];
+        }
+        [$rows, $cmd] = $this->gateFocus($revalidated, $firstErrorIdx);
+        $newByGroup = $this->fieldsByGroup;
+        $newByGroup[$this->groupIndex] = $rows;
+        return [$this->mutate(fieldsByGroup: $newByGroup, focusedIndex: $firstErrorIdx), $cmd];
     }
 
     /**
