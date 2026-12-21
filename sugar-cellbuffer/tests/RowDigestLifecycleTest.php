@@ -10,6 +10,7 @@ use SugarCraft\CellBuffer\Cell;
 use SugarCraft\CellBuffer\Hyperlink;
 use SugarCraft\CellBuffer\Style;
 use SugarCraft\CellBuffer\Diff;
+use SugarCraft\CellBuffer\Support\RowPrefilter;
 
 /**
  * HH04 / sugar-cellbuffer-008 — the row-digest memo's LIFECYCLE, and the
@@ -45,7 +46,7 @@ final class RowDigestLifecycleTest extends TestCase
 
     protected function tearDown(): void
     {
-        Buffer::setRowPrefilterEnabled(true);
+        RowPrefilter::setEnabled(true);
     }
 
     public function testFromGridSeedsTheMemoSoTheFirstDiffHasNothingLeftToCompute(): void
@@ -387,13 +388,13 @@ final class RowDigestLifecycleTest extends TestCase
      */
     private function timeDiff(array $prev, array $curr, bool $on = true): float
     {
-        Buffer::setRowPrefilterEnabled($on);
+        RowPrefilter::setEnabled($on);
         $t0 = hrtime(true);
         foreach ($curr as $i => $frame) {
             $frame->diff($prev[$i]);
         }
         $ms = (hrtime(true) - $t0) / 1e6;
-        Buffer::setRowPrefilterEnabled(true);
+        RowPrefilter::setEnabled(true);
 
         return $ms;
     }

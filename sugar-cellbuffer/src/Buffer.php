@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace SugarCraft\CellBuffer;
 
+use SugarCraft\CellBuffer\Support\RowPrefilter;
 use SugarCraft\CellBuffer\Support\SerializedPayload;
 use SugarCraft\CellBuffer\Support\WidePairPlacement;
 use SugarCraft\Core\Util\Width;
@@ -40,13 +41,6 @@ final class Buffer implements \JsonSerializable
     private array $rowKeys = [];
 
     /**
-     * Test-visible kill switch for the diff() row prefilter (CB-17
-     * acceptance: the equivalence pin runs diff twice over the same grids
-     * and compares the op streams). Production default is ON.
-     */
-    private static bool $rowPrefilter = true;
-
-    /**
      * Per-instance digest tokens for the immutable value objects a row is
      * made of (HH04 / sugar-cellbuffer-008).
      *
@@ -59,16 +53,6 @@ final class Buffer implements \JsonSerializable
      * object's own value never changes underneath this map.
      */
     private static ?\WeakMap $voDigests = null;
-
-    public static function setRowPrefilterEnabled(bool $on): void
-    {
-        self::$rowPrefilter = $on;
-    }
-
-    public static function rowPrefilterEnabled(): bool
-    {
-        return self::$rowPrefilter;
-    }
 
     /**
      * @param list<Cell> $grid Flat grid: index = $row * $width + $col
@@ -580,7 +564,7 @@ final class Buffer implements \JsonSerializable
         // The seed obeys the same switch as its only reader: rowKeys is
         // consulted at exactly one place, the guarded skip in diff(), so
         // building it while that skip is off is work nothing can consume.
-        if (self::$rowPrefilter) {
+        if (RowPrefilter::enabled()) {
             for ($row = 0; $row < $height; $row++) {
                 $buffer->rowKeys[$row] = self::digestRow($grid, $row * $width, $width);
             }
@@ -995,7 +979,7 @@ final class Buffer implements \JsonSerializable
             // CB-17: a row whose lossless digest matches is fully equals()
             // on every cell, and the walk's pending state only mutates on
             // DIFFERING cells — skipping changes nothing about the op stream.
-            if (self::$rowPrefilter && $previous->rowKey($row) === $this->rowKey($row)) {
+            if (RowPrefilter::enabled() && $previous->rowKey($row) === $this->rowKey($row)) {
                 continue;
             }
 

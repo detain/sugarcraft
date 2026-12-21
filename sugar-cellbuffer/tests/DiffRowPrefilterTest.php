@@ -12,6 +12,7 @@ use SugarCraft\CellBuffer\Hyperlink;
 use SugarCraft\CellBuffer\Position;
 use SugarCraft\CellBuffer\Region;
 use SugarCraft\CellBuffer\Style;
+use SugarCraft\CellBuffer\Support\RowPrefilter;
 
 /**
  * CB-17 — the diff() unchanged-row prefilter must be OUTPUT-NEUTRAL:
@@ -23,7 +24,7 @@ final class DiffRowPrefilterTest extends TestCase
 {
     protected function tearDown(): void
     {
-        Buffer::setRowPrefilterEnabled(true);
+        RowPrefilter::setEnabled(true);
     }
 
     public function testRowSkipKeepsEveryOpStreamIdentical(): void
@@ -67,9 +68,9 @@ final class DiffRowPrefilterTest extends TestCase
                 ),
             };
 
-            Buffer::setRowPrefilterEnabled(true);
+            RowPrefilter::setEnabled(true);
             $onOps = $curr->diff($prev);
-            Buffer::setRowPrefilterEnabled(false);
+            RowPrefilter::setEnabled(false);
             $offOps = $curr->diff($prev);
 
             self::assertSame(
@@ -166,11 +167,11 @@ final class DiffRowPrefilterTest extends TestCase
 
     public function testPrefilterKnobRoundTripsAndDefaultsOn(): void
     {
-        self::assertTrue(Buffer::rowPrefilterEnabled(), 'production default is ON');
-        Buffer::setRowPrefilterEnabled(false);
-        self::assertFalse(Buffer::rowPrefilterEnabled());
-        Buffer::setRowPrefilterEnabled(true);
-        self::assertTrue(Buffer::rowPrefilterEnabled());
+        self::assertTrue(RowPrefilter::enabled(), 'production default is ON');
+        RowPrefilter::setEnabled(false);
+        self::assertFalse(RowPrefilter::enabled());
+        RowPrefilter::setEnabled(true);
+        self::assertTrue(RowPrefilter::enabled());
     }
 
     public function testSerializedFramesRecomputeDigestsAndStillDiffIdentically(): void
@@ -220,7 +221,7 @@ final class DiffRowPrefilterTest extends TestCase
             $on = 0.0;
             $off = 0.0;
             foreach ([true, false] as $prefilter) {
-                Buffer::setRowPrefilterEnabled($prefilter);
+                RowPrefilter::setEnabled($prefilter);
                 $prev = $base;
                 for ($f = 0; $f < 20; $f++) {
                     $curr = $prev->withCellAt(($f * 7) % $w, $f % $h, $f % 2 === 0 ? $cell : Cell::new('.'));
@@ -235,7 +236,7 @@ final class DiffRowPrefilterTest extends TestCase
                     $prev = $curr;
                 }
             }
-            Buffer::setRowPrefilterEnabled(true);
+            RowPrefilter::setEnabled(true);
 
             return [$on, $off];
         };

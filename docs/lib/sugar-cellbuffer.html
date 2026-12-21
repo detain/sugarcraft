@@ -293,7 +293,6 @@ $cell = Cell::new('d', null, $link);</code></pre>
 <tr><td>Buffer</td><td><code>text(?Region $region = null)</code></td><td>Plain text of the grid or of a region. Runes are returned whatever their style</td></tr>
 <tr><td>Buffer</td><td><code>diff(Buffer $previous)</code>, <code>applyDiff(array $ops)</code>, <code>diffToAnsi(Buffer $previous)</code></td><td>Minimal operation list between two frames, its inverse, and the one-call diff-and-encode</td></tr>
 <tr><td>Buffer</td><td><code>toAnsi()</code></td><td>Full repaint of every cell, for terminals where delta output is not safe</td></tr>
-<tr><td>Buffer</td><td><code>setRowPrefilterEnabled(bool $on)</code>, <code>rowPrefilterEnabled()</code></td><td>Process-wide switch for the row prefilter used by the diff path. On by default</td></tr>
 <tr><td>BufferBuilder</td><td><code>setCellAt(...)</code>, <code>fillRect(...)</code>, <code>toBuffer()</code></td><td>Mutable scratch for bulk construction. It shares the wide-pair placement rules with <code>Buffer</code> through the <code>WidePairPlacement</code> trait, so the two cannot diverge</td></tr>
 <tr><td>Cell</td><td><code>new(string $rune = ' ', ?Style $style = null, ?Hyperlink $link = null, int $width = 1)</code></td><td>Constructs a cell. Negative widths are refused, and a span wider than 2 must measure exactly that many columns</td></tr>
 <tr><td>Cell</td><td><code>continuation()</code>, <code>blank()</code></td><td>The width-0 partner of a wide lead, and the default padding cell</td></tr>
@@ -319,8 +318,6 @@ $cell = Cell::new('d', null, $link);</code></pre>
 <table class="api-table">
 <thead><tr><th>Method</th><th>Summary</th></tr></thead>
 <tbody>
-<tr><td><code>static setRowPrefilterEnabled(bool $on): void</code></td><td></td></tr>
-<tr><td><code>static rowPrefilterEnabled(): bool</code></td><td></td></tr>
 <tr><td><code>static new(int $width, int $height): self</code></td><td>Default factory — creates a width×height grid of blank cells.</td></tr>
 <tr><td><code>static fromString(?string $ansi, int $width, int $height): self</code></td><td>Build a Buffer from an ANSI-encoded string produced by toAnsi().</td></tr>
 <tr><td><code>static fromStyledText(string $text, int $width, int $height): self</code></td><td>Parse a styled ANSI text stream into a full width×height Buffer — the supported production counterpart of the byte-wise test-support self::fromString().</td></tr>
@@ -606,7 +603,6 @@ $cell = Cell::new('d', null, $link);</code></pre>
 <tr><th>Setting</th><th>Type</th><th>Default</th><th>Effect</th></tr>
 <tr><td>Buffer width and height</td><td>int, int</td><td>none (required)</td><td>Grid dimensions. Dimensions are trusted at construction, so size the grid to the pane rather than to the content</td></tr>
 <tr><td><code>Buffer::MAX_COPY_CELLS</code></td><td>int constant</td><td><code>1_000_000</code></td><td>Upper bound on the cells a single <code>copy()</code> may produce</td></tr>
-<tr><td><code>Buffer::setRowPrefilterEnabled()</code></td><td>bool, process-wide</td><td><code>true</code></td><td>Enables the row prefilter that skips unchanged rows in <code>diff()</code>.</td></tr>
 <tr><td>Cell width</td><td>int</td><td><code>1</code></td><td><code>0</code> is a continuation, <code>2</code> a wide lead, and <code>N &gt; 2</code> a span whose rune must be exactly <code>N</code> columns wide</td></tr>
 <tr><td>Style palette slots</td><td>int, 0-255</td><td>unset</td><td>Palette identity for a channel. Validated at construction. Slot and RGB are mutually exclusive per channel</td></tr>
 <tr><td>Hyperlink url and id</td><td>string</td><td>id <code>''</code></td><td>C0 and DEL controls, C1 introducers and semicolons in the id are refused</td></tr>
