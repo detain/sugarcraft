@@ -845,6 +845,7 @@ maps common orchestration needs to the PHP combinators:
 | Schedule a Msg in N seconds | `Cmd::tick($seconds, fn () => $msg)` |
 | Schedule a Msg in N seconds, cancellable | `$handle = Cmd::cancellableTick($seconds, fn () => $msg)`; return `$handle->cmd()`; `$handle->cancel()` drops it |
 | Bound an async wait | `Cmd::promise($factory, timeoutSeconds: 5.0)` (a timed-out promise dispatches `ExceptionMsg`) |
+| Offload a CPU-bound task to a worker pool | `Cmd::worker($pool, [Heavy::class, 'compute'])` → `WorkerResultMsg` |
 | Re-read the terminal size | `Cmd::windowSize()` → `WindowSizeMsg` built from the live size |
 | Schedule a Msg on every wall-clock multiple of N seconds | `Cmd::every($seconds, fn () => $msg)` |
 | Dispatch a Msg right away | `Cmd::send($msg)` |
@@ -925,7 +926,7 @@ the discovery index so capability checks do not need a grep of
 - `interrupt()` — cooperative stop with the same teardown as Ctrl-C; the exit code does NOT distinguish it from `quit()` (only an OS signal sets `stopSignal()`), the difference is the missing cassette quit-marker.
 
 **Composition / scheduling**
-- `batch(...$cmds)` — run in order, back-to-back on the next tick, each returned Msg dispatched independently; `null` entries dropped.
+- `batch(...$cmds)` — run in order, back-to-back on the next tick, each returned Msg dispatched independently; `null` entries dropped; a `TickHandle` from `cancellableTick()` is a legal member (batch issues its `cmd()`).
 - `sequence(...$cmds)` — run one after another, ordered (a mode request lands before the colour-dependent render that follows).
 - `tick($seconds, $produce)` — fire `$produce` once after a delay.
 - `cancellableTick($seconds, $produce)` — like `tick()`, but returns a `TickHandle`; `cmd()` gives the Cmd to return, `cancel()` drops the tick whether or not it is armed yet. Cancelling after it fired is a no-op.
@@ -933,6 +934,7 @@ the discovery index so capability checks do not need a grep of
 - `every($seconds, $produce)` — fire on wall-clock multiples of `$seconds` (synchronised animations).
 - `send($msg)` — dispatch a Msg right away.
 - `promise($factory, timeoutSeconds: null)` — run an async closure off the loop; its resolved Msg is dispatched on settle (wraps `AsyncCmd`). With `timeoutSeconds`, a promise still pending at the deadline is rejected with a timeout error and dispatches `ExceptionMsg`.
+- `worker($pool, $task)` — offload a serializable callable to a `WorkerPool` subprocess (the side door to `WorkerCmd::run()`); the result arrives as `WorkerResultMsg`, every failure path as `ExceptionMsg`. A loop-less `new WorkerPool()` binds the shared `Loop::get()` — the loop a default `Program` drives.
 
 **Output**
 - `println($text)` / `printf($fmt, ...$args)` — print above the program region (inline-mode logging without disturbing the view).
@@ -971,13 +973,14 @@ the discovery index so capability checks do not need a grep of
 - `enableBracketedPaste()` / `disableBracketedPaste()` (bracketed paste mode)
 
 **Default-colour overrides**
-- `setForegroundColor($r, $g, $b)` / `setBackgroundColor($r, $g, $b)` — OSC 10/11; persist for the rest of the program (terminals do not auto-restore on exit).
+- `setForegroundColor($r, $g, $b)` / `setBackgroundColor($r, $g, $b)` — OSC 10/11; persist for the rest of the program (terminals do not auto-restore on exit). Components outside 0..255 throw a named `InvalidArgumentException` rather than widen the `rgb:` bytes.
 - `resetForegroundColor()` / `resetBackgroundColor()` — OSC 110/111, back to the user's profile defaults.
 
 Not `Cmd` factories but the remaining two rows of the cheat-sheet:
 `WorkerCmd::run($pool, $task)` (offload to a worker subprocess →
-`WorkerResultMsg`) and `new SubscribeCmd($subscriptions)` (replace the
-subscription set for this cycle).
+`WorkerResultMsg` — the same call `Cmd::worker()` wraps) and
+`new SubscribeCmd($subscriptions)` (replace the subscription set for
+this cycle).
 
 ## Message catalogue
 

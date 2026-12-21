@@ -713,14 +713,30 @@ final class Ansi
      * — terminals don't auto-restore on exit, so callers should
      * either capture the original via `Cmd::requestForegroundColor()`
      * and reset it on teardown, or accept the persistence.
+     *
+     * sugar-core-019: each component is byte-guarded like `fgRgbParams()`
+     * — an unguarded int widens `%02x` past two hex digits (300 spells
+     * `012c`, -1 spells sixteen f's) and corrupts the OSC 10 payload, so
+     * it throws `ansi.component_out_of_range` instead.
      */
     public static function setForegroundColor(int $r, int $g, int $b): string
     {
+        self::assertByte($r, 'red');
+        self::assertByte($g, 'green');
+        self::assertByte($b, 'blue');
         return self::OSC . sprintf('10;rgb:%02x/%02x/%02x', $r, $g, $b) . self::BEL;
     }
 
+    /**
+     * Set the terminal's default background colour (OSC 11); same
+     * `rgb:RR/GG/BB` spelling and byte guard as
+     * {@see setForegroundColor()}.
+     */
     public static function setBackgroundColor(int $r, int $g, int $b): string
     {
+        self::assertByte($r, 'red');
+        self::assertByte($g, 'green');
+        self::assertByte($b, 'blue');
         return self::OSC . sprintf('11;rgb:%02x/%02x/%02x', $r, $g, $b) . self::BEL;
     }
 

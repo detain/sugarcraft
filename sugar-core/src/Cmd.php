@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace SugarCraft\Core;
 
 use SugarCraft\Core\AsyncCmd;
+use SugarCraft\Core\Cmd\WorkerCmd;
 use SugarCraft\Core\Msg\InterruptMsg;
 use SugarCraft\Core\Msg\QuitMsg;
 use SugarCraft\Core\Msg\SuspendMsg;
@@ -59,14 +60,25 @@ final class Cmd
      * `null` entries are silently dropped so callers can write
      * `Cmd::batch($maybeCmd, $other)`.
      *
+     * sugar-core-020: a {@see TickHandle} (the return of
+     * {@see cancellableTick()}) is a legal member — batch takes it and
+     * issues its `cmd()`, so a cancellable tick composes like any other
+     * Cmd without the caller unwrapping it at every door.
+     *
      * sugar-core-036: the BatchMsg arm of
      * {@see \SugarCraft\Core\Program::dispatch()} foreaches the members
      * through scheduleCmd(); the old prose claimed they ran in parallel.
      */
-    public static function batch(?\Closure ...$cmds): \Closure
+    public static function batch(\Closure|TickHandle|null ...$cmds): \Closure
     {
         /** @var list<\Closure> $filtered */
-        $filtered = array_values(array_filter($cmds, static fn ($c) => $c !== null));
+        $filtered = [];
+        foreach ($cmds as $cmd) {
+            if ($cmd === null) {
+                continue;
+            }
+            $filtered[] = $cmd instanceof TickHandle ? $cmd->cmd() : $cmd;
+        }
         return static function () use ($filtered): Msg {
             // The Program inspects this sentinel and explodes it into
             // separate dispatches — see the BatchMsg arm of
@@ -191,6 +203,25 @@ final class Cmd
             ]));
         }
         return static fn (): AsyncCmd => new AsyncCmd($factory(), $timeoutSeconds);
+    }
+
+    /**
+     * Offload a CPU-bound task to a {@see WorkerPool} subprocess — the
+     * Cmd.php side door to {@see WorkerCmd::run()}, so the worker path is
+     * discoverable from the factory class every other Cmd comes from.
+     *
+     * sugar-core-018: `$task` must be a serializable callable — a Closure
+     * rejects the promise, a string throws a named InvalidArgumentException
+     * at the pool door. The result arrives as a
+     * {@see \SugarCraft\Core\Msg\WorkerResultMsg}; every failure path
+     * arrives as ExceptionMsg (WorkerCmd's sc-33 one-channel verdict).
+     *
+     * @param callable|string $task
+     * @return \Closure(): AsyncCmd
+     */
+    public static function worker(WorkerPool $pool, callable|string $task): \Closure
+    {
+        return WorkerCmd::run($pool, $task);
     }
 
     /**
@@ -543,12 +574,21 @@ final class Cmd
      * for the rest of the program — terminals don't auto-restore on
      * exit. Pair with {@see resetForegroundColor()} on teardown if
      * you need to roll back.
+     *
+     * sugar-core-019: components outside 0..255 refuse with a named
+     * InvalidArgumentException when the Cmd runs — an unguarded int widens
+     * the `%02x` field past two hex digits and corrupts the OSC payload.
      */
     public static function setForegroundColor(int $r, int $g, int $b): \Closure
     {
         return static fn (): Msg => new RawMsg(Ansi::setForegroundColor($r, $g, $b));
     }
 
+    /**
+     * Set the terminal's default background colour (OSC 11). Same
+     * persistence and the same 0..255 component refusal as
+     * {@see setForegroundColor()}.
+     */
     public static function setBackgroundColor(int $r, int $g, int $b): \Closure
     {
         return static fn (): Msg => new RawMsg(Ansi::setBackgroundColor($r, $g, $b));

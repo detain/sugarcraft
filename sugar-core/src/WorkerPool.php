@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace SugarCraft\Core;
 
+use React\EventLoop\Loop;
 use React\EventLoop\LoopInterface;
 use React\EventLoop\TimerInterface;
 use React\Promise\Deferred;
@@ -16,7 +17,10 @@ use SugarCraft\Core\Util\Proc\WindowsPipes;
  *
  * Uses {@see proc_open()} subprocesses that communicate via serialized
  * callables written to stdin and results read from stdout. The pool
- * is non-blocking: I/O is driven by the supplied ReactPHP event loop.
+ * is non-blocking: I/O is driven by a ReactPHP event loop; omitting the loop
+ * binds the pool to the shared `Loop::get()` — the instance a default `Program`
+ * runs on, so pool and Program share one loop with no plumbing
+ * (sugar-core-018).
  *
  * Task transport (sc-29, finding sugar-core-007): the ONLY task surface
  * is a serializable PHP callable — `[Foo::class, 'bar']`, an invokable
@@ -144,6 +148,8 @@ final class WorkerPool
     /** @var list<array{0: string, 1: callable|string}> */
     private array $queue = [];
 
+    private readonly LoopInterface $loop;
+
     private int $concurrency;
 
     private readonly int $maxOutstandingJobs;
@@ -165,10 +171,14 @@ final class WorkerPool
     private int $workerCounter = 0;
 
     public function __construct(
-        private readonly LoopInterface $loop,
+        ?LoopInterface $loop = null,
         int $concurrency = self::DEFAULT_CONCURRENCY,
         int $maxOutstandingJobs = self::DEFAULT_MAX_OUTSTANDING_JOBS,
     ) {
+        // sugar-core-018: the loop is optional, Program's own door idiom
+        // (Program.php:350) — omitting it binds the pool to the shared
+        // Loop::get(), the loop Cmd::worker() drives inside a default Program.
+        $this->loop = $loop ?? Loop::get();
         if ($maxOutstandingJobs < 0) {
             throw new \InvalidArgumentException(
                 Lang::t('worker.cap_invalid', ['cap' => $maxOutstandingJobs])

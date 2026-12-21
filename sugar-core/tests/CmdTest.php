@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace SugarCraft\Core\Tests;
 
+use React\EventLoop\Loop;
+use SugarCraft\Core\AsyncCmd;
 use SugarCraft\Core\BatchMsg;
 use SugarCraft\Core\Cmd;
 use SugarCraft\Core\ExecRequest;
@@ -11,6 +13,8 @@ use SugarCraft\Core\Msg;
 use SugarCraft\Core\Msg\InterruptMsg;
 use SugarCraft\Core\Msg\QuitMsg;
 use SugarCraft\Core\Msg\SuspendMsg;
+use SugarCraft\Core\Msg\WorkerResultMsg;
+use SugarCraft\Core\WorkerPool;
 use SugarCraft\Core\PrintMsg;
 use SugarCraft\Core\ProgressBarState;
 use SugarCraft\Core\RawMsg;
@@ -340,5 +344,78 @@ final class CmdTest extends TestCase
     {
         $this->assertSame("\x1b]110\x1b\\", (Cmd::resetForegroundColor())()->bytes);
         $this->assertSame("\x1b]111\x1b\\", (Cmd::resetBackgroundColor())()->bytes);
+    }
+
+    public function testBatchAcceptsTickHandle(): void
+    {
+        // sugar-core-020: a TickHandle from cancellableTick() is a legal
+        // batch member — batch issues its cmd() instead of TypeError-ing,
+        // and null entries keep dropping.
+        $msg = new class () implements Msg {};
+        $handle = Cmd::cancellableTick(0.5, static fn () => $msg);
+        $batch = Cmd::batch($handle, null, static fn () => null)();
+        $this->assertInstanceOf(BatchMsg::class, $batch);
+        $this->assertCount(2, $batch->cmds);
+        $req = ($batch->cmds[0])();
+        $this->assertInstanceOf(TickRequest::class, $req);
+        $this->assertSame(0.5, $req->seconds);
+        $this->assertSame($msg, ($req->produce)());
+    }
+
+    public function testSetForegroundRefusesOutOfRangeComponent(): void
+    {
+        // sugar-core-019: 300 would silently widen '%02x' to "012c" in the
+        // OSC 10 payload; the byte guard refuses it by name instead.
+        $this->expectException(\InvalidArgumentException::class);
+        $this->expectExceptionMessage('red out of range [0,255]: 300');
+        (Cmd::setForegroundColor(300, 0, 0))();
+    }
+
+    public function testSetBackgroundRefusesNegativeComponent(): void
+    {
+        // -1 would spell sixteen f's before the guard existed.
+        $this->expectException(\InvalidArgumentException::class);
+        $this->expectExceptionMessage('green out of range [0,255]: -1');
+        (Cmd::setBackgroundColor(0, -1, 0))();
+    }
+
+    public function testWorkerDoorRoundTripsOnDefaultLoop(): void
+    {
+        // sugar-core-018 acceptance: Cmd::worker() against a loop-less
+        // WorkerPool settles on the SHARED default loop. Nothing hands a
+        // loop to the pool, so the result arriving at all is the proof the
+        // ctor default and the door are wired to Loop::get().
+        $pool = new WorkerPool();
+        $cmd = Cmd::worker($pool, [WorkerPoolTasks::class, 'sapiName']);
+        $this->assertInstanceOf(\Closure::class, $cmd);
+
+        $async = $cmd();
+        $this->assertInstanceOf(AsyncCmd::class, $async);
+
+        $resolved = null;
+        $rejected = null;
+        $async->promise->then(
+            static function (WorkerResultMsg $msg) use (&$resolved): void {
+                $resolved = $msg;
+                Loop::stop();
+            },
+            static function (\Throwable $e) use (&$rejected): void {
+                $rejected = $e;
+                Loop::stop();
+            },
+        );
+        $guard = Loop::addTimer(10.0, static function (): void {
+            Loop::stop();
+        });
+        Loop::run();
+        Loop::cancelTimer($guard);
+        $pool->stop();
+
+        if ($rejected !== null) {
+            $this->fail('worker dispatch rejected: ' . $rejected->getMessage());
+        }
+        $this->assertInstanceOf(WorkerResultMsg::class, $resolved);
+        $this->assertSame('cli', $resolved->result);
+        $this->assertNull($resolved->error);
     }
 }
