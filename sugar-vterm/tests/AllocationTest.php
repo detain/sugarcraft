@@ -84,6 +84,17 @@ final class AllocationTest extends TestCase
      */
     private const PEAK_CEILING_BYTES = 8_388_608;
 
+    /**
+     * Settled-heap ceiling for the base-16 rgb() memo pin, in bytes.
+     *
+     * 1000 held low-index queries pre-memo retain 1000 distinct triples
+     * (measured 236,536 B at the pre-fix tip); with the memo they retain
+     * only the list of references into 16 cached arrays (measured 20,536 B).
+     * 96 KiB sits between the two with a 2.4x trip margin and a 4.8x pass
+     * margin.
+     */
+    private const RGB_MEMO_CEILING_BYTES = 98_304;
+
     // ─── Structural counts: grids are exactly cols x rows, never more ───
 
     public function testBufferGridHoldsExactlyColsTimesRows(): void
@@ -184,6 +195,44 @@ final class AllocationTest extends TestCase
         $this->assertTrue($threaded->italic);
         $this->assertTrue($threaded->reverse);
         $this->assertTrue(Color::equalsOrBothNull(Color::indexed16(1), $threaded->background), 'carried bg survives');
+    }
+
+    // ─── Theme::rgb() base-16 memo (SV-36) ───
+
+    public function testLowIndexRgbQueriesBuildZeroArrays(): void
+    {
+        // Allocation pin: rgb() over the base-16 block must serve a
+        // process-lifetime memo of decoded triples, so 1000 low-index
+        // queries build zero arrays — the only settled growth is the list
+        // of references itself. Pre-memo, each query rebuilt the 16-entry
+        // base literal, unioned a fresh 256-entry palette and returned a
+        // new triple; 1000 held triples blow through the ceiling.
+        for ($i = 0; $i < 16; $i++) {
+            Theme::rgb($i);
+        }
+
+        $settledWarm = $this->settledUsage();
+        $held = [];
+        for ($n = 0; $n < 1000; $n++) {
+            $held[] = Theme::rgb($n % 16);
+        }
+
+        $growth = $this->settledUsage() - $settledWarm;
+        $this->assertLessThan(
+            self::RGB_MEMO_CEILING_BYTES,
+            $growth,
+            "1000 low-index rgb() queries grew the settled heap by {$growth} bytes — the base triples must be memoised",
+        );
+
+        // Liveness: the pin collected real answers, not an empty loop.
+        $this->assertSame([0, 0, 0], $held[0]);
+        $this->assertSame([128, 0, 0], $held[1]);
+        $this->assertSame([192, 192, 192], $held[7]);
+        $this->assertSame([255, 255, 255], $held[15]);
+
+        // COW guard: a caller write separates from the cache, never corrupts it.
+        $held[2][0] = 999;
+        $this->assertSame([0, 128, 0], Theme::rgb(2), 'caller mutation must not reach the memo');
     }
 
     // ─── Bulk-erase dirty-write census (VT-PERF-003, sugar-vterm-STEP-30) ───

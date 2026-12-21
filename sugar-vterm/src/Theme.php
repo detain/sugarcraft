@@ -45,6 +45,19 @@ final class Theme
     }
 
     /**
+     * The sixteen hand-tuned base colors (0xRRGGBB), hoisted from a per-call
+     * literal to a class constant so the block is compiled once into the
+     * constant pool and neither {@see self::defaultPalette()} nor the
+     * {@see self::rgb()} memo rebuilds it.
+     *
+     * @var array<int, int>
+     */
+    private const BASE16 = [
+        0x000000, 0x800000, 0x008000, 0x808000, 0x000080, 0x800080, 0x008080, 0xc0c0c0,
+        0x808080, 0xff0000, 0x00ff00, 0xffff00, 0x0000ff, 0xff00ff, 0x00ffff, 0xffffff,
+    ];
+
+    /**
      * Canonical 0..255 xterm default palette: the sixteen hand-tuned
      * base colors followed by the shared 16..255 extension. The extension is
      * keyed by ABSOLUTE index, so the `+` union lands every cube and grayscale
@@ -56,10 +69,7 @@ final class Theme
      */
     public static function defaultPalette(): array
     {
-        return [
-            0x000000, 0x800000, 0x008000, 0x808000, 0x000080, 0x800080, 0x008080, 0xc0c0c0,
-            0x808080, 0xff0000, 0x00ff00, 0xffff00, 0x0000ff, 0xff00ff, 0x00ffff, 0xffffff,
-        ] + self::extendedPalette();
+        return self::BASE16 + self::extendedPalette();
     }
 
     /**
@@ -296,6 +306,12 @@ final class Theme
     /**
      * Given a 256-color index, return [r, g, b].
      *
+     * The base-16 block is served from a process-lifetime memo of decoded
+     * triples: the OSC 4/10/11/12 query path asks for low slots over and over,
+     * and each query rebuilt the whole 256-entry default palette to read one
+     * entry. PHP arrays are copy-on-write values, so handing every caller the
+     * cached triple cannot corrupt it.
+     *
      * @return array{0:int, 1:int, 2:int}
      */
     public static function rgb(int $index): array
@@ -305,9 +321,16 @@ final class Theme
         }
 
         if ($index < 16) {
-            /** @var int $color */
-            $color = self::defaultPalette()[$index];
-            return self::fromRgbInt($color);
+            /** @var array<int, array{0:int, 1:int, 2:int}>|null $baseTriples */
+            static $baseTriples = null;
+            if ($baseTriples === null) {
+                $baseTriples = [];
+                foreach (self::BASE16 as $slot => $color) {
+                    $baseTriples[$slot] = self::fromRgbInt($color);
+                }
+            }
+
+            return $baseTriples[$index];
         }
 
         if ($index < 232) {
