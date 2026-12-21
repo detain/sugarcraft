@@ -265,4 +265,113 @@ final class NoticeToastTest extends TestCase
         [$cleared, ] = $held->update(self::press(KeyType::Up));
         $this->assertNull($cleared->notice, 'a real cursor move dismisses it');
     }
+
+    // ---- candy-minesweeper-030 (STEP-21): the two silent refusals talk ----
+
+    /** A 3×3/2 board with both flags already placed — the mine-count cap. */
+    private static function cappedBoard(): Board
+    {
+        return Board::blank(3, 3, 2)->cycleMarker(0, 0)->cycleMarker(1, 1);
+    }
+
+    /** A finished 4×4/1 board — the exploded fixture idiom above. */
+    private static function deadGame(): Game
+    {
+        $rows = [];
+        for ($y = 0; $y < 4; $y++) {
+            $row = [];
+            for ($x = 0; $x < 4; $x++) {
+                $row[] = new Cell($x === 0 && $y === 0, false, false, 0);
+            }
+            $rows[] = $row;
+        }
+        return new Game(
+            board: Board::fromRows(4, 4, 1, $rows, minesPlaced: true, exploded: true, revealedCount: 0, flaggedCount: 0),
+            cursorX: 0,
+            cursorY: 0,
+            rand: static fn(int $_max): int => 0,
+        );
+    }
+
+    public function testSaveOnFinishedBoardAnnouncesGameOver(): void
+    {
+        // The over-gate used to swallow S in silence; it now answers with
+        // the restart offer, and still refuses to write the dead board
+        // over the slot.
+        $dead = self::deadGame();
+        [$next, ] = $dead->update(self::press(KeyType::Char, 'S'));
+        $this->assertSame(Lang::t('ui.game_over'), $next->notice);
+        $this->assertSame($dead->board, $next->board, 'the refusal moves no state');
+        $slot = Game::savePath();
+        self::assertIsString($slot);
+        $this->assertFileDoesNotExist($slot, 'the finished board must never reach the slot');
+        $view = $next->view();
+        $this->assertStringContainsString(Lang::t('ui.game_over'), $view, 'toast line present');
+        $this->assertStringContainsString(Lang::t('ui.boom'), $view, 'the loss banner survives under the toast');
+    }
+
+    public function testDeadKeyOnFinishedBoardStaysSilent(): void
+    {
+        // Only the S refusal gained a voice; a flag press on finished
+        // ground is still the dud it always was — the over-gate answers
+        // the save attempt, not every dead key.
+        $dead = self::deadGame();
+        [$next, ] = $dead->update(self::press(KeyType::Char, 'f'));
+        $this->assertNull($next->notice, 'a dead key on finished ground teaches nothing');
+    }
+
+    public function testFlagAtCapAnnouncesAllFlagsPlaced(): void
+    {
+        // The cap gate's identity return used to swallow the press; the
+        // plain→flag arm now toasts while the board stays exactly where it
+        // was and the clock stays disarmed.
+        $g = new Game(
+            board: self::cappedBoard(),
+            cursorX: 2,
+            cursorY: 2,
+            rand: static fn(int $_max): int => 0,
+        );
+        $this->assertSame(2, $g->board->flagCount(), 'sanity: at the cap');
+        [$next, ] = $g->update(self::press(KeyType::Char, 'f'));
+        $this->assertSame(Lang::t('ui.flags_full'), $next->notice);
+        $this->assertSame($g->board, $next->board, 'the refusal places no ghost flag');
+        $this->assertNull($next->startedAt, 'a refused flag must not arm the clock');
+    }
+
+    public function testUnFlaggingAtCapIsNotARefusalAndStaysSilent(): void
+    {
+        // The F→? step hands its slot back, so it is never refused — and
+        // must not toast. Cursor parked directly on the flagged cell.
+        $atFlag = new Game(
+            board: self::cappedBoard(),
+            cursorX: 0,
+            cursorY: 0,
+            rand: static fn(int $_max): int => 0,
+        );
+        $this->assertTrue($atFlag->board->cell(0, 0)->flagged, 'sanity: cursor parked on a flagged cell');
+
+        [$freed, ] = $atFlag->update(self::press(KeyType::Char, 'f'));
+        $this->assertNotSame($atFlag->board, $freed->board, 'F→? moves at the cap');
+        $this->assertTrue($freed->board->cell(0, 0)->questioned, 'sanity: the step landed');
+        $this->assertNull($freed->notice, 'the freed-slot step is not a refusal');
+    }
+
+
+    public function testCapToastSurvivesDeadPressesAndDiesOnARealChange(): void
+    {
+        $g = new Game(
+            board: self::cappedBoard(),
+            cursorX: 2,
+            cursorY: 2,
+            rand: static fn(int $_max): int => 0,
+        );
+        [$toasted, ] = $g->update(self::press(KeyType::Char, 'f'));
+        $this->assertSame(Lang::t('ui.flags_full'), $toasted->notice);
+
+        [$held, ] = $toasted->update(self::press(KeyType::Char, 'x'));
+        $this->assertSame(Lang::t('ui.flags_full'), $held->notice, 'a dead key keeps the toast');
+
+        [$cleared, ] = $held->update(self::press(KeyType::Up));
+        $this->assertNull($cleared->notice, 'a real cursor move dismisses it');
+    }
 }

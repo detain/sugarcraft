@@ -498,6 +498,14 @@ final class Game implements Model
         if ($this->board->exploded || $this->board->isWon()) {
             // Only r, q and L work after the game ends — saving a finished
             // board would only overwrite a live savegame with a dead one.
+            // The S refusal answers with its own toast rather than silence:
+            // the loadSaved() doctrine (every refusal announced, never
+            // silent) is the house law, and a player reaching for S after
+            // the board is over deserves the words for why nothing
+            // happened. Every other key on finished ground stays a dud.
+            if ($msg->type === KeyType::Char && $char === 'S') {
+                return [$this->withNotice(Lang::t('ui.game_over')), null];
+            }
             return [$this, null];
         }
         if ($msg->type === KeyType::Char && $char === 'S') {
@@ -1028,9 +1036,33 @@ final class Game implements Model
 
     private function flag(): self
     {
-        return $this->mutate([
-            'board' => $this->board->cycleMarker($this->cursorX, $this->cursorY),
-        ]);
+        $board = $this->board->cycleMarker($this->cursorX, $this->cursorY);
+        if ($board === $this->board) {
+            // Identity = refused press, and the mine-count cap is the one
+            // refusal with a rule behind it (un-flagging stays free, so the
+            // plain→flag arm is the only one the cap can stop). It answers
+            // with its toast; a press on a revealed cell is a dud and stays
+            // silent, holding whatever notice already stands.
+            if ($this->flagCapRefused($this->cursorX, $this->cursorY)) {
+                return $this->withNotice(Lang::t('ui.flags_full'));
+            }
+            return $this;
+        }
+        return $this->mutate(['board' => $board]);
+    }
+
+    /**
+     * Whether the identity answer from {@see Board::cycleMarker()} at
+     * (x, y) was the cap gate refusing a plain→flag press rather than a
+     * dud. Of the three cycle arms, only plain→flag can be refused on an
+     * unrevealed cell (F→? hands its slot back, ?→plain never held one),
+     * so an unrevealed cell under the identity return is exactly that
+     * refusal.
+     */
+    private function flagCapRefused(int $x, int $y): bool
+    {
+        $cell = $this->board->cell($x, $y);
+        return $cell !== null && !$cell->revealed;
     }
 
     private function chord(): self
@@ -1151,8 +1183,17 @@ final class Game implements Model
 
     private function flagAt(int $x, int $y): self
     {
+        $board = $this->board->cycleMarker($x, $y);
+        if ($board === $this->board && $this->flagCapRefused($x, $y)) {
+            // The mouse walks the SAME cycle as the keyboard f, so the cap
+            // refusal answers with the same toast — and stays a dud click
+            // (no cursor hop, see the chord-refusal law): the move would
+            // read as a state change and afterAction would wipe the very
+            // toast this press earned.
+            return $this->withNotice(Lang::t('ui.flags_full'));
+        }
         return $this->mutate([
-            'board'   => $this->board->cycleMarker($x, $y),
+            'board'   => $board,
             'cursorX' => $x,
             'cursorY' => $y,
         ]);

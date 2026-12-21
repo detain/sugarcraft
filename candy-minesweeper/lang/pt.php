@@ -42,6 +42,8 @@ return [
     'ui.chord_not_ready' => 'o acorde exige bandeiras iguais ao número',
     'ui.confirm_quit' => 'pressione q novamente para sair — o jogo não foi salvo',
     'ui.resume' => 'Há um jogo à espera — prima L para o carregar',
+    'ui.game_over' => 'Fim de jogo — prima r para reiniciar',
+    'ui.flags_full' => 'Todas as bandeiras colocadas',
     'ui.new_best' => 'NOVO RECORDE',
     'ui.beat_best' => '{prev} → NOVO RECORDE',
     'ui.picker_title' => 'escolhe um tabuleiro',

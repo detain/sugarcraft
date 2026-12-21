@@ -42,6 +42,8 @@ return [
     'ui.chord_not_ready' => 'akord wymaga flag równych liczbie',
     'ui.confirm_quit' => 'naciśnij q ponownie, aby wyjść — gra nie jest zapisana',
     'ui.resume' => 'Czeka zapis gry — naciśnij L, aby go wczytać',
+    'ui.game_over' => 'Koniec gry — naciśnij r, aby zagrać od nowa',
+    'ui.flags_full' => 'Wszystkie flagi ustawione',
     'ui.new_best' => 'NOWY REKORD',
     'ui.beat_best' => '{prev} → NOWY REKORD',
     'ui.picker_title' => 'wybierz planszę',

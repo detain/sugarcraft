@@ -42,6 +42,8 @@ return [
     'ui.chord_not_ready' => 'çevre açma için bayraklar sayıyla eşit olmalı',
     'ui.confirm_quit' => 'çıkmak için tekrar q tuşuna bas — oyun kaydedilmedi',
     'ui.resume' => 'Bir kayıt bekliyor — yüklemek için L tuşuna bas',
+    'ui.game_over' => 'Oyun bitti — yeniden başlatmak için r tuşuna bas',
+    'ui.flags_full' => 'Tüm bayraklar yerleştirildi',
     'ui.new_best' => 'YENİ REKOR',
     'ui.beat_best' => '{prev} → YENİ REKOR',
     'ui.picker_title' => 'bir tahta seç',

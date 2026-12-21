@@ -42,6 +42,8 @@ return [
     'ui.chord_not_ready' => 'midden-klik vraagt vlaggen gelijk aan het getal',
     'ui.confirm_quit' => 'druk opnieuw op q om te stoppen — het spel is niet opgeslagen',
     'ui.resume' => 'Er wacht een opgeslagen spel — druk op L om het te laden',
+    'ui.game_over' => 'Spel voorbij — druk op r om opnieuw te starten',
+    'ui.flags_full' => 'Alle vlaggen geplaatst',
     'ui.new_best' => 'NIEUW RECORD',
     'ui.beat_best' => '{prev} → NIEUW RECORD',
     'ui.picker_title' => 'kies een bord',

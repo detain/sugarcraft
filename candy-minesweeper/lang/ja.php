@@ -42,6 +42,8 @@ return [
     'ui.chord_not_ready' => '周囲を開くには旗数が数字と一致する必要がある',
     'ui.confirm_quit' => 'もう一度 q で終了 — このゲームは未保存',
     'ui.resume' => 'セーブデータがあります — L でロード',
+    'ui.game_over' => 'ゲーム終了 — r で再スタート',
+    'ui.flags_full' => '旗をすべて配置済み',
     'ui.new_best' => '新記録',
     'ui.beat_best' => '{prev} → 新記録',
     'ui.picker_title' => '盤面を選ぶ',

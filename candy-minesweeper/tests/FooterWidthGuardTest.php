@@ -53,6 +53,9 @@ final class FooterWidthGuardTest extends TestCase
         'ui.restarted',
         'ui.confirm_quit',
         'ui.chord_not_ready',
+        'ui.resume',
+        'ui.game_over',
+        'ui.flags_full',
     ];
 
     /**

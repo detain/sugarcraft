@@ -42,6 +42,8 @@ return [
     'ui.chord_not_ready' => 'Chord braucht Flaggen passend zur Zahl',
     'ui.confirm_quit' => 'q erneut drücken zum Beenden — das Spiel ist ungesichert',
     'ui.resume' => 'Ein Spielstand wartet — mit L laden',
+    'ui.game_over' => 'Spiel vorbei — mit r neu starten',
+    'ui.flags_full' => 'Alle Flaggen gesetzt',
     'ui.new_best' => 'NEUER REKORD',
     'ui.beat_best' => '{prev} → NEUER REKORD',
     'ui.picker_title' => 'Spielfeld wählen',

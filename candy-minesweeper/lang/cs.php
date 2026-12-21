@@ -42,6 +42,8 @@ return [
     'ui.chord_not_ready' => 'pro odkrytí okolí musí vlajky odpovídat číslu',
     'ui.confirm_quit' => 'stiskni znovu q pro konec — hra není uložena',
     'ui.resume' => 'Uložená hra čeká — stiskni L pro načtení',
+    'ui.game_over' => 'Hra skončila — stiskni r pro restart',
+    'ui.flags_full' => 'Všechny vlajky položeny',
     'ui.new_best' => 'NOVÝ REKORD',
     'ui.beat_best' => '{prev} → NOVÝ REKORD',
     'ui.picker_title' => 'vyber pole',

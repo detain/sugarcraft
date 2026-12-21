@@ -42,6 +42,8 @@ return [
     'ui.chord_not_ready' => '주변 열려면 깃발 수가 숫자와 맞아야 함',
     'ui.confirm_quit' => 'q를 다시 눌러 종료 — 저장되지 않은 게임',
     'ui.resume' => '세이브가 기다리는 중 — L로 로드',
+    'ui.game_over' => '게임 종료 — r로 재시작',
+    'ui.flags_full' => '모든 깃발 배치됨',
     'ui.new_best' => '신기록',
     'ui.beat_best' => '{prev} → 신기록',
     'ui.picker_title' => '보드 선택',

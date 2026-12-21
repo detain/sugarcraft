@@ -42,6 +42,8 @@ return [
     'ui.chord_not_ready' => '开周围需插旗数与数字一致',
     'ui.confirm_quit' => '再按一次 q 退出 — 游戏尚未保存',
     'ui.resume' => '有存档等待 — 按 L 读取',
+    'ui.game_over' => '游戏结束 — 按 r 重新开始',
+    'ui.flags_full' => '旗已放完',
     'ui.new_best' => '新纪录',
     'ui.beat_best' => '{prev} → 新纪录',
     'ui.picker_title' => '选择棋盘',

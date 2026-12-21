@@ -42,6 +42,8 @@ return [
     'ui.chord_not_ready' => 'le groupement exige des drapeaux égalant le chiffre',
     'ui.confirm_quit' => 'appuyez encore sur q pour quitter — la partie est non sauvegardée',
     'ui.resume' => 'Une sauvegarde attend — appuyez sur L pour la charger',
+    'ui.game_over' => 'Partie terminée — appuyez sur r pour recommencer',
+    'ui.flags_full' => 'Tous les drapeaux sont posés',
     'ui.new_best' => 'NOUVEAU RECORD',
     'ui.beat_best' => '{prev} → NOUVEAU RECORD',
     'ui.picker_title' => 'choisir un plateau',

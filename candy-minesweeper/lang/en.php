@@ -47,6 +47,8 @@ return [
     'ui.chord_not_ready' => 'chord needs the flags to match the number',
     'ui.confirm_quit' => 'press q again to quit — this game is unsaved',
     'ui.resume' => 'a save is waiting — press L to load it',
+    'ui.game_over' => 'game over — r to restart',
+    'ui.flags_full' => 'all flags placed',
     'ui.new_best' => 'NEW BEST',
     'ui.beat_best' => '{prev} → NEW BEST',
     'ui.picker_title' => 'choose a board',
