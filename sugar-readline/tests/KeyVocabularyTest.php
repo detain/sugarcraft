@@ -85,6 +85,35 @@ final class KeyVocabularyTest extends TestCase
         self::assertSame('!', $this->symbolic(new KeyEvent('!', KeyModifier::none(), '!')));
     }
 
+    /**
+     * ESC + a C0 byte must keep the BARE wire's chord name. sugar-input
+     * STEP-03 gave the ESC-prefixed leg the bare wire's roster names, so
+     * ESC+0x03 and ESC+'c' now report the same key='c' + Alt — the raw wire
+     * is what still separates them, and symbolicKey reads it so the
+     * Meta+Ctrl+C abort survives (the pump leg is pinned in
+     * Mode/ViAbortIndicatorTest::testWireEscThenCtrlCAbortsThroughPump).
+     */
+    public function testEscPrefixedControlBytesKeepTheCtrlChordName(): void
+    {
+        // The renamed family: the key IS the decoder's chr(byte + 0x60) letter.
+        self::assertSame(Key::CtrlC, $this->symbolic(new KeyEvent('c', KeyModifier::alt(), "\x1b\x03")));
+        self::assertSame(Key::CtrlA, $this->symbolic(new KeyEvent('a', KeyModifier::alt(), "\x1b\x01")));
+        self::assertSame(Key::CtrlP, $this->symbolic(new KeyEvent('p', KeyModifier::alt(), "\x1b\x10")));
+        // ESC + a letter is a different chord and stays alt_ — that the two
+        // names differ here is the whole cure.
+        self::assertSame('alt_c', $this->symbolic(new KeyEvent('c', KeyModifier::alt(), "\x1bc")));
+        self::assertSame('alt_a', $this->symbolic(new KeyEvent('a', KeyModifier::alt(), 'a')));
+        // Bytes the decoder names with a WORD keep their alt_ lineage: the
+        // SI-21 Alt+Backspace pin, and finding 083's Alt+Tab / Alt+Enter.
+        self::assertSame('alt_backspace', $this->symbolic(new KeyEvent('Backspace', KeyModifier::alt(), "\x1b\x08")));
+        self::assertSame('alt_tab', $this->symbolic(new KeyEvent('Tab', KeyModifier::alt(), "\x1b\x09")));
+        self::assertSame(Key::AltEnter, $this->symbolic(new KeyEvent('Enter', KeyModifier::alt(), "\x1b\x0a")));
+        self::assertSame('alt_space', $this->symbolic(new KeyEvent('Space', KeyModifier::alt(), "\x1b\x00")));
+        // A non-letter renamed twin (0x1C-0x1F pair the 0x40 punctuation) is
+        // out of the ctrl band, so it keeps alt_ too.
+        self::assertSame('alt_\\', $this->symbolic(new KeyEvent('\\', KeyModifier::alt(), "\x1b\x1c")));
+    }
+
     public function testDoubleSpelledDisjunctsAreDeleted(): void
     {
         $source = \file_get_contents(__DIR__ . '/../src/Mode/EmacsMode.php');

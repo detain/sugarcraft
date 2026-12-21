@@ -105,6 +105,22 @@ final class ViAbortIndicatorTest extends TestCase
         $this->assertTrue($final->isAborted(), 'ESC then Ctrl+C through the pump aborts the vi prompt');
     }
 
+    /**
+     * The other half of the ESC+0x03 cure: the vi layer must still see a
+     * difference between the abort chord and the change operator. symbolicKey
+     * names ESC+0x03 'ctrl_c' (ReadlineTest/KeyVocabularyTest pins) and
+     * ESC+'c' 'alt_c'; only the first may abort.
+     */
+    public function testAltCFromNormalModeIsTheChangeOperatorNotAnAbort(): void
+    {
+        $prompt = TextPrompt::new('> ')
+            ->withMode(new ViMode())
+            ->handleKey(Key::Escape)
+            ->handleKey('alt_c');
+
+        $this->assertFalse($prompt->isAborted(), "ESC+'c' arms the vi change operator; ESC+0x03 is the abort");
+    }
+
     public function testIndicatorOffByDefaultKeepsViewByteStable(): void
     {
         $withMode = TextPrompt::new('> ')->withMode(new ViMode())->handleKey(Key::Escape);

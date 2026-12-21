@@ -1537,7 +1537,10 @@ final class Readline
      * Handles Ctrl modifier: Ctrl+C → Key::CtrlC spelling, Ctrl+letter →
      * 'ctrl_<letter>' (the byte table in {@see Key::normalize()} produces
      * the identical strings).
-     * Handles Alt modifier: Alt+X → 'alt_x', Alt+é → 'alt_é'.
+     * Handles Alt modifier: Alt+X → 'alt_x', Alt+é → 'alt_é'. The one Alt
+     * family named from the wire instead of the key is ESC + a C0 byte the
+     * decoder's ASCII law renamed: it answers with the bare byte's ctrl
+     * name, so the Meta+Ctrl+C abort chord survives (sugar-input-STEP-03).
      * Handles Shift modifier: Shift+ArrowUp → 'shift_up'; the legacy
      * uppercase byte 'A' and the kitty shift+letter form share the single
      * canonical name 'shift_a' (finding 095).
@@ -1573,7 +1576,25 @@ final class Readline
         // no-op on plain letters, so 'alt_é' and 'alt_up' fall out of the
         // same line. The old byte-length guard sent multibyte keys down a
         // different road than they arrived from.
+        // ESC + C0 is the one Alt family whose chord is not carried by its
+        // name. sugar-input-STEP-03 gave the ESC-prefixed leg the bare wire's
+        // roster names, so ESC+0x03 now reports key='c' exactly as ESC+'c'
+        // does and the two share 'alt_c' — which vi reads as the change
+        // operator, taking the Meta+Ctrl+C abort away from normal mode
+        // (Mode/ViMode.php's alt_ expansion). The raw wire is the only field
+        // left that still distinguishes them, so when it is ESC followed by a
+        // byte the +0x60 law renamed, re-derive the name from the byte: the
+        // same table Key::normalize() uses for the bare wire, giving
+        // 'ctrl_c'. Guarded on the key being that law's letter, so the bytes
+        // the decoder names with a word keep their alt_ spelling — 0x08 stays
+        // the SI-21 Alt+Backspace lineage and 0x09/0x0a/0x0d keep finding
+        // 083's Alt+Tab / Alt+Enter.
         if ($mod->includes(KeyModifier::ALT)) {
+            if (\preg_match('/^\x1b([\x01-\x1a])$/', $event->raw, $m) === 1
+                && $key === \chr(\ord($m[1]) + 0x60)) {
+                return Key::normalize($m[1]);
+            }
+
             return 'alt_' . mb_strtolower($this->stripPrefix($key, 'Arrow'), 'UTF-8');
         }
 
