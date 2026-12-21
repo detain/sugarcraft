@@ -526,7 +526,6 @@ final class ExpectAsyncTest extends TestCase
             'negative timeout' => static fn () => $expect->expectAsync('x', -1.0),
             'invalid regex' => static fn () => $expect->expectAsync('/(/', 1.0, isPattern: true),
             'pattern list' => static fn () => $expect->expectAsync(['/a/'], 1.0, isPattern: true),
-            'child without onExit' => static fn () => $expect->expectAsync('x', 1.0, child: new ChildWithoutOnExit()),
         ];
         foreach ($cases as $label => $call) {
             try {
@@ -536,6 +535,21 @@ final class ExpectAsyncTest extends TestCase
                 $this->addToAssertionCount(1);
             }
         }
+    }
+
+    /**
+     * sugar-pty-032: the child parameter is typed against
+     * Contract\ExitWatchable, so a bare Contract\Child double is refused
+     * by the type system before the call body runs — the rule the
+     * method_exists() gate used to enforce at runtime.
+     */
+    public function testAChildWithoutOnExitIsRefusedAtTheTypeLevel(): void
+    {
+        [$master] = $this->socketMaster();
+        $expect = Expect::on($master, loop: new StreamSelectLoop());
+
+        $this->expectException(\TypeError::class);
+        $expect->expectAsync('x', 1.0, child: new ChildWithoutOnExit());
     }
 
     public function testOnKeepsItsBlockingSignatureAndTakesALoopLast(): void
@@ -741,7 +755,10 @@ final class StreamlessMaster implements MasterPty
     }
 }
 
-/** A Child with no onExit(), so its exit could only be found by polling. */
+/**
+ * A bare Contract\Child double — no onExit(), so its exit could only be
+ * found by polling. expectAsync() must refuse it at the type level.
+ */
 final class ChildWithoutOnExit implements Child
 {
     public function pid(): int

@@ -7,6 +7,12 @@ namespace SugarCraft\Pty\Contract;
 /**
  * Handle to a child process spawned through a PTY.
  *
+ * Exit watching is deliberately NOT declared here: it needs an event
+ * loop and a SIGCHLD path, and the Windows ConPTY handle offers
+ * neither. A consumer that must wait the exit on the loop types
+ * against {@see ExitWatchable} (dated 2026-12-21, sugar-pty-032)
+ * instead of probing for the method at call time.
+ *
  * @see creack/pty.Cmd
  * @see portable-pty.Process
  */

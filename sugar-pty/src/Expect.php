@@ -11,6 +11,7 @@ use React\Promise\PromiseInterface;
 use SugarCraft\Core\Concerns\Mutable;
 use SugarCraft\Core\Recorder;
 use SugarCraft\Pty\Contract\Child;
+use SugarCraft\Pty\Contract\ExitWatchable;
 use SugarCraft\Pty\Contract\MasterPty;
 use SugarCraft\Pty\Exception\ExpectEofException;
 use SugarCraft\Pty\Exception\ExpectTimeoutException;
@@ -641,11 +642,10 @@ final class Expect
      * @param string|list<string> $needle    literal needle(s), or one PCRE pattern
      * @param float               $timeoutSec seconds from this call
      * @param bool                $isPattern  treat `$needle` as one PCRE pattern
-     * @param Child|null          $child      whose exit without a match rejects;
-     *                                        it must offer `onExit()`
+     * @param ExitWatchable|null  $child      whose exit without a match rejects
      * @return PromiseInterface<string>
      * @throws \InvalidArgumentException synchronously when the Expect has no loop,
-     *         or on an invalid needle, pattern, timeout or child
+     *         or on an invalid needle, pattern or timeout
      * @throws \RuntimeException synchronously when the master has no stream
      *         (a ConPTY master on Windows), or when another expectAsync() is
      *         still pending on the master's stream
@@ -654,7 +654,7 @@ final class Expect
         string|array $needle,
         float $timeoutSec = self::DEFAULT_TIMEOUT_SEC,
         bool $isPattern = false,
-        ?Child $child = null,
+        ?ExitWatchable $child = null,
     ): PromiseInterface {
         $loop = $this->loop;
         if ($loop === null) {
@@ -673,12 +673,6 @@ final class Expect
         } else {
             $needles = $this->validatedNeedles(\is_string($needle) ? [$needle] : $needle, 'expectAsync');
         }
-        if ($child !== null && !\method_exists($child, 'onExit')) {
-            throw new \InvalidArgumentException(
-                'Expect::expectAsync child ' . $child::class . ' has no onExit(), and its exit cannot be awaited without polling',
-            );
-        }
-
         // ConPtyMasterPty::stream() throws a PtyException (a \RuntimeException):
         // there is no stream to watch, and a periodic read is not an option.
         $stream = $this->master->stream();

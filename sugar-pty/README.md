@@ -321,7 +321,7 @@ bytes the master refuses to accept for the whole `SEND_STALL_BUDGET_SEC`
 (0.1 s no-progress window — every accepted byte restarts it) raises
 `RuntimeException` instead of spinning.
 
-`expectAsync(string|array $needle, float $timeoutSec = 5.0, bool $isPattern = false, ?Child $child = null)`
+`expectAsync(string|array $needle, float $timeoutSec = 5.0, bool $isPattern = false, ?ExitWatchable $child = null)`
 is the non-blocking form. Bind a loop with `Expect::on($master, loop: $loop)`
 and it returns a `React\Promise\PromiseInterface` that resolves with the
 matched text (the needle, or the substring a pattern matched). It rejects with

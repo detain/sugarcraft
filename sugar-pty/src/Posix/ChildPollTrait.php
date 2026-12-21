@@ -9,13 +9,16 @@ use React\EventLoop\LoopInterface;
 use React\EventLoop\TimerInterface;
 use React\Promise\Deferred;
 use React\Promise\PromiseInterface;
+use SugarCraft\Pty\Contract\ExitWatchable;
 use SugarCraft\Pty\Lang;
 
 /**
  * Package-private trait shared by {@see \SugarCraft\Pty\Posix\PosixChild} and any other
  * sugar-pty handle that owns a `proc_open()` resource and needs to expose the
  * canonical waitpid-style lifecycle (`exited()`, `wait()`, `exitCode()`,
- * `pid()`).
+ * `pid()`). Its {@see self::onExit()} is the canonical implementation of
+ * {@see \SugarCraft\Pty\Contract\ExitWatchable}; a using class that offers
+ * the loop-waitable exit declares that contract.
  *
  * Mirrors charmbracelet/x/xpty.Cmd's waitpid semantics — `running=false`
  * triggers `exitcode` capture before `proc_close()`. PHP's `proc_close()`
@@ -44,9 +47,11 @@ trait ChildPollTrait
     /**
      * Probe cadence of {@see onExit()}'s fallback poll, used only where
      * SIGCHLD cannot be delivered: close to the sync {@see wait()} loop's
-     * 10 ms sleep, at effectively zero CPU.
+     * 10 ms sleep, at effectively zero CPU. The value is pinned to
+     * {@see \SugarCraft\Pty\Contract\ExitWatchable::DEFAULT_FALLBACK_POLL_SECONDS}
+     * so the contract default and this implementation default cannot drift.
      */
-    private const EXIT_FALLBACK_POLL_SECONDS = 0.015;
+    private const EXIT_FALLBACK_POLL_SECONDS = ExitWatchable::DEFAULT_FALLBACK_POLL_SECONDS;
 
     /**
      * Cadence of {@see onExit()}'s SIGCHLD disposition re-check on the signal

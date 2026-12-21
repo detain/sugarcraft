@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace SugarCraft\Pty\Posix;
 
 use SugarCraft\Pty\Contract\Child;
+use SugarCraft\Pty\Contract\ExitWatchable;
 use SugarCraft\Pty\TerminationPolicy;
 
 /**
@@ -17,7 +18,9 @@ use SugarCraft\Pty\TerminationPolicy;
  *
  * This class is `final` (house law: public classes close unless a
  * contract requires extension); consumers needing polymorphism type
- * against {@see \SugarCraft\Pty\Contract\Child}.
+ * against {@see \SugarCraft\Pty\Contract\Child}, or against
+ * {@see \SugarCraft\Pty\Contract\ExitWatchable} when they wait the
+ * exit on a loop instead of polling it.
  *
  * The lifecycle plumbing comes from {@see ChildPollTrait}. The former
  * `SugarCraft\Pty\Child` base class was folded into this one (P1-8e);
@@ -37,7 +40,7 @@ use SugarCraft\Pty\TerminationPolicy;
  * @see creack/pty.Cmd
  * @see portable-pty.Process
  */
-final class PosixChild implements Child
+final class PosixChild implements Child, ExitWatchable
 {
     use ChildPollTrait;
 
