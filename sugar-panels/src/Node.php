@@ -68,6 +68,27 @@ final class Node
     public readonly ?Style $focusStyle;
 
     /**
+     * Per-instance lazy measure memo (sp-S11). Node is immutable and every
+     * builder returns a NEW instance, so an entry can never go stale: each
+     * (dimension, $noFrames) footprint is walked once and deliberately never
+     * invalidated. Children are measured through the same entry point, so a
+     * single root walk populates the subtree and a repeated render pass —
+     * or Splitter drag frame — reads cached footprints instead of re-walking
+     * the tree once per ancestor.
+     *
+     * @var array<string, int>
+     */
+    private array $measureMemo = [];
+
+    /**
+     * Flag-independent memo of the leaf content walks: natural size does not
+     * depend on $noFrames, so a leaf measured both directly and under a
+     * noBorder() wrapper still pays its explode/strip/Width pass exactly once.
+     */
+    private ?int $naturalW = null;
+    private ?int $naturalH = null;
+
+    /**
      * @param array{int,int,int,int} $margin top, right, bottom, left
      */
     private function __construct(
@@ -439,6 +460,12 @@ final class Node
      */
     private function measureWidth(bool $noFrames): int
     {
+        return $this->measureMemo['w' . ($noFrames ? 1 : 0)]
+            ??= $this->computeWidth($noFrames);
+    }
+
+    private function computeWidth(bool $noFrames): int
+    {
         // The renderer insets each node's region by its own margin before laying
         // it out (SugarPanels::renderNode), so a node's real horizontal footprint —
         // the space a fixed sibling must reserve in flex layout — is its content
@@ -499,6 +526,12 @@ final class Node
      */
     private function measureHeight(bool $noFrames): int
     {
+        return $this->measureMemo['h' . ($noFrames ? 1 : 0)]
+            ??= $this->computeHeight($noFrames);
+    }
+
+    private function computeHeight(bool $noFrames): int
+    {
         // See totalWidth(): the renderer insets by margin, so a node's real
         // vertical footprint includes its own top+bottom margin.
         $marginH = $this->marginHeight();
@@ -551,6 +584,11 @@ final class Node
     /** Widest visible line of a leaf's content; 0 for an empty leaf. */
     private function naturalContentWidth(): int
     {
+        return $this->naturalW ??= $this->computeNaturalContentWidth();
+    }
+
+    private function computeNaturalContentWidth(): int
+    {
         if ($this->cells !== null) {
             return $this->cells->width();
         }
@@ -574,6 +612,11 @@ final class Node
 
     /** Line count of a leaf's content, before any renderer word-wrap; 0 when empty. */
     private function naturalContentLines(): int
+    {
+        return $this->naturalH ??= $this->computeNaturalContentLines();
+    }
+
+    private function computeNaturalContentLines(): int
     {
         if ($this->cells !== null) {
             return $this->cells->height();
