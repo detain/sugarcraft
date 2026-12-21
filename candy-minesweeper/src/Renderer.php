@@ -108,6 +108,13 @@ final class Renderer
     public static function setBoardColourOverride(?bool $on): void
     {
         self::$boardColourOverride = $on;
+        // candy-minesweeper-041: the palette is a scanner INPUT (msw-16 swaps
+        // the wrong-flag dingbat for an ASCII 'x' between bins), so a flip
+        // must not let the board-identity key serve a stale scan. Clearing is
+        // the cheapest correct arm — the next scan re-derives against the new
+        // answer. Production never calls this seam; the suite arms it, so the
+        // clear costs nothing.
+        self::$scannerCache = null;
     }
 
     private static function colourBoards(): bool
@@ -164,6 +171,13 @@ final class Renderer
         // pre-fix frames.
         $canColor = self::colourBoards();
 
+        // candy-minesweeper-039: the terminal-background probe is a per-frame
+        // answer — COLORFGBG cannot move between two cells of one render — so
+        // resolve it once here and thread it down, instead of paying the
+        // getenv + preg inside every cell (the "flat budget" claim only holds
+        // if the hot path is actually flat).
+        $light = self::lightBackground();
+
         // Bulk construction (msw-10/-014): the grid is built once as a flat
         // row-major list and wrapped with Buffer::fromGrid(). Chaining
         // withCellAt() shallow-copied the whole grid per cell — O(n²), about
@@ -172,7 +186,7 @@ final class Renderer
         $cells = [];
         for ($y = 0; $y < $b->height; $y++) {
             for ($x = 0; $x < $b->width; $x++) {
-                $cells[] = self::cellBufferCell($b, $x, $y, $g->cursorX, $g->cursorY, $mark, $canColor);
+                $cells[] = self::cellBufferCell($b, $x, $y, $g->cursorX, $g->cursorY, $mark, $canColor, $light);
             }
         }
 
@@ -458,14 +472,14 @@ final class Renderer
      * fg/bg to the buffer default while keeping the ATTR_* decorations —
      * bold/reverse are not color.
      */
-    private static function cellBufferCell(Board $b, int $col, int $row, int $cx, int $cy, bool $mark = false, bool $canColor = true): \SugarCraft\CellBuffer\Cell
+    private static function cellBufferCell(Board $b, int $col, int $row, int $cx, int $cy, bool $mark = false, bool $canColor = true, bool $light = false): \SugarCraft\CellBuffer\Cell
     {
         $cell = $b->cell($col, $row);
         if ($cell === null) {
             return \SugarCraft\CellBuffer\Cell::new(' ');
         }
 
-        [$glyph, $fg, $bg, $attrs] = self::cellStyleData($cell, $b, $col, $row, $cx, $cy);
+        [$glyph, $fg, $bg, $attrs] = self::cellStyleData($cell, $b, $col, $row, $cx, $cy, $light);
         if (!$canColor) {
             $fg = null;
             $bg = null;
@@ -492,7 +506,7 @@ final class Renderer
     /**
      * @return array{0:string, 1:?int, 2:?int, 3:int} glyph, fg, bg, attrs
      */
-    private static function cellStyleData(Cell $cell, Board $b, int $col, int $row, int $cx, int $cy): array
+    private static function cellStyleData(Cell $cell, Board $b, int $col, int $row, int $cx, int $cy, bool $light = false): array
     {
         // Post-mortem legibility (M21): once the board is LOST, the overlay
         // must grade the player's own work. A flag sitting on a safe cell was
@@ -530,10 +544,11 @@ final class Renderer
         $bg = null;
         $attrs = 0;
 
-        // Ink selection rides the terminal-background probe: on a declared
-        // light background every pale dark-host hue below has a darkened
-        // twin (ADJ_COLORS_LIGHT / the hex arms) that clears 4.5:1 on white.
-        $light = self::lightBackground();
+        // $light is the terminal-background probe, resolved once per frame by
+        // interior() (candy-minesweeper-039) and passed in: on a declared
+        // light background every pale dark-host hue below has a darkened twin
+        // (ADJ_COLORS_LIGHT / the hex arms) that clears 4.5:1 on white. The
+        // bytes are unchanged; only the per-cell getenv + preg left the path.
 
         if ($cell->revealed && $cell->mine) {
             $fg = $light ? 0xbe123c : 0xff5f87;
@@ -560,24 +575,29 @@ final class Renderer
     }
 
     /**
-     * Scan a throwaway marked copy of the minefield into a ready-to-hit-test
-     * Scanner. Single derivation point for every consumer ({@see
-     * renderWithScanner()}, {@see resolveClick()}) so the zone layout the
-     * hit-tests run on is always the one the renderer actually emitted.
-     */
-    /**
      * One Scanner per board (msw-10/-014): hit-testing only needs the zone
-     * layout, and the zone map depends on nothing but the Board object the
-     * marks were painted from — cursor highlight and palette changes alter
-     * attributes, never glyph widths or zone positions. The cache keys on
-     * board IDENTITY (a strong reference, so the id can never be recycled
-     * under it): a click on an unchanged board reuses the scan, the first
-     * click on a new board pays it once.
+     * layout, and the zone map depends on the Board object the marks were
+     * painted from AND on the palette those marked glyphs are built with. The
+     * cache keys on board IDENTITY (a strong reference, so the id can never be
+     * recycled under it): a click on an unchanged board reuses the scan, the
+     * first click on a new board pays it once.
+     *
+     * The palette is an input, not a pure attribute tweak
+     * (candy-minesweeper-041): msw-16 swaps the post-mortem wrong-flag
+     * dingbat '✗' for an ASCII 'x' on the downgrade, so a
+     * {@see setBoardColourOverride()} flip changes the marked glyphs and must
+     * not serve a stale scan — the setter clears this cache.
      *
      * @var array{0:Board,1:Scanner}|null
      */
     private static ?array $scannerCache = null;
 
+    /**
+     * Scan a throwaway marked copy of the minefield into a ready-to-hit-test
+     * Scanner. Single derivation point for every consumer ({@see
+     * renderWithScanner()}, {@see resolveClick()}) so the zone layout the
+     * hit-tests run on is always the one the renderer actually emitted.
+     */
     private static function scanner(Game $g): Scanner
     {
         $cached = self::$scannerCache;
