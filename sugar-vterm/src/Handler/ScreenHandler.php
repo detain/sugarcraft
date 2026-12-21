@@ -1961,6 +1961,14 @@ final class ScreenHandler implements SubparamsAwareHandler
      */
     public function resizeBuffers(int $cols, int $rows): void
     {
+        // A DEC 2026 synchronized-output window can queue mutations whose
+        // absolute (row, col) sit past a smaller grid. Drain the queue against
+        // the OLD grid BEFORE resizing so flushPendingMutations() — an
+        // in-library writer — never replays an out-of-range coordinate into the
+        // strict Buffer::put(). withSize() then keeps only the intersection, so
+        // cells that fall off the new grid are dropped exactly as they were
+        // before put() became strict.
+        $this->flushPendingMutations();
         $oldRows = $this->buffer->rows;
         // A full-screen scroll region must track the screen across a resize
         // GROWTH: under the scrollback full-screen gate (w4-vt) a stale

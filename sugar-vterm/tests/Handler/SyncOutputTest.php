@@ -9,6 +9,7 @@ use SugarCraft\Vterm\Buffer\Buffer;
 use SugarCraft\Vterm\Cell;
 use SugarCraft\Vterm\Handler\ScreenHandler;
 use SugarCraft\Vterm\Mode\Mode;
+use SugarCraft\Vterm\Terminal\Terminal;
 
 /**
  * Tests for Synchronized Output (DEC 2026) — when mode 2026 is active,
@@ -181,4 +182,56 @@ final class SyncOutputTest extends TestCase
         $this->assertSame('B', $h->buffer->cell(0, 1)->grapheme);
         $this->assertSame('C', $h->buffer->cell(0, 2)->grapheme);
     }
+
+    // ─── resize inside a DEC 2026 window must not replay an OOB coord ────────
+
+    /**
+     * Regression for the STEP-46 strict-put() throw being reachable through
+     * Terminal::feed() when a resize happens inside a synchronized-output
+     * window: the pending queue used to survive the resize and replay its
+     * absolute (row, col) against the smaller grid with no bounds guard. The
+     * cure drains the queue against the OLD grid at the top of resizeBuffers,
+     * so withSize() keeps only the intersection — exactly the pre-strict
+     * silent-drop behaviour. Driven through feed()/resize() (not put())
+     * because the live path is the parser + resize, not a direct write.
+     */
+    public function testResizeInsideSyncWindowDropsOobMutationLikePreStrictPut(): void
+    {
+        $term = new Terminal(80, 40);
+
+        // Open DEC 2026, then write content that survives a later shrink
+        // (row 3) and content parked past it (row 31). Both sit in the
+        // pending queue, not the grid, until a flush.
+        $term->feed("\e[?2026h\e[3;1HKEEP\e[31;1HZZZZ");
+        $this->assertSame(' ', $term->cellAt(2, 0)->grapheme); // still queued
+
+        // Shrink to 24 rows INSIDE the window. Before the fix the queue
+        // survived this; the flush now runs against the OLD 40-row grid.
+        $term->resize(80, 24);
+
+        // Closing the 2026 window replays the (already-drained) queue. Before
+        // the fix this threw "put() coordinates out of bounds: (30, ...)".
+        $term->feed("\e[?2026l");
+
+        $this->assertSame(24, $term->rows());
+
+        // The surviving row keeps its content ...
+        $kept = implode('', array_map(
+            static fn (Cell $c): string => $c->grapheme,
+            array_slice($term->rowCells(2), 0, 4),
+        ));
+        $this->assertSame('KEEP', $kept);
+
+        // ... and the mutation parked off the new grid is dropped, never
+        // wrapped into a retained row — matching the pre-strict silent drop.
+        $grid = '';
+        for ($r = 0; $r < 24; $r++) {
+            $grid .= implode('', array_map(
+                static fn (Cell $c): string => $c->grapheme,
+                $term->rowCells($r),
+            ));
+        }
+        $this->assertStringNotContainsString('Z', $grid);
+    }
+
 }
