@@ -115,6 +115,21 @@ final class QuickPick
     private array $filteredItems = [];
 
     /**
+     * Generation epoch for the row-zone vocabulary (-018).
+     *
+     * Bumped by every mutation that re-derives the filtered list (withItems,
+     * withFilterFn, withRanker, show without preserve, type, backspace,
+     * clear) and minted into rowZoneId(), so an id captured from a painted
+     * frame resolves only against the very list it was painted from: a
+     * same-length list SWAP answers null through itemAtRowZoneId() instead
+     * of handing back the different item that now sits at the same ordinal.
+     * Mutations that leave the filtered list alone (cursor moves, prompt,
+     * visibility, show(preserve: true)) never bump it, so ids stay live
+     * across ordinary repaints.
+     */
+    private int $zoneEpoch = 0;
+
+    /**
      * How many full-substring hits the anchor rule alone rejected on the
      * last filter pass (-032). Recomputed with every keystroke on the
      * substring path; reset to 0 by the empty-text and ranker paths, which
@@ -325,6 +340,7 @@ final class QuickPick
         $clone->filteredItems = $clone->filterText === ''
             ? $clone->allItems
             : $clone->applyFilter($clone->filterText);
+        $clone->zoneEpoch++;
         $clone->cursor = 0;
         return $clone;
     }
@@ -522,6 +538,7 @@ final class QuickPick
         $clone->widthMemo->invalidate();
         $clone->filterFn = $fn;
         $clone->filteredItems = $clone->applyFilter($clone->filterText);
+        $clone->zoneEpoch++;
         $clone->cursor = 0;
         return $clone;
     }
@@ -558,6 +575,7 @@ final class QuickPick
         $clone->widthMemo->invalidate();
         $clone->ranker = $matcher;
         $clone->filteredItems = $clone->applyFilter($clone->filterText);
+        $clone->zoneEpoch++;
         $clone->cursor = 0;
         return $clone;
     }
@@ -834,6 +852,7 @@ final class QuickPick
         $clone->narrowOrders = [];
         $clone->anchorDropped = 0; // -011: the census pairs with the seed — no active bias may still report drops
         $clone->filteredItems = $clone->allItems;
+        $clone->zoneEpoch++;
         return $clone;
     }
 
@@ -893,6 +912,7 @@ final class QuickPick
         $clone->widthMemo->invalidate();
         $clone->filterText .= $accepted;
         $clone->filteredItems = $clone->applyFilter($clone->filterText);
+        $clone->zoneEpoch++;
         $clone->cursor = 0;
         return $clone;
     }
@@ -930,6 +950,7 @@ final class QuickPick
         $clone->widthMemo->invalidate();
         $clone->filterText = \mb_substr($clone->filterText, 0, -1, 'UTF-8');
         $clone->filteredItems = $clone->applyFilter($clone->filterText);
+        $clone->zoneEpoch++;
         $clone->cursor = \max(0, \min($clone->cursor, \count($clone->filteredItems) - 1));
         return $clone;
     }
@@ -944,6 +965,7 @@ final class QuickPick
         $clone->narrowOrders = [];
         $clone->anchorDropped = 0; // -011: the census pairs with the seed — no active bias may still report drops
         $clone->filteredItems = $clone->allItems;
+        $clone->zoneEpoch++;
         $clone->cursor = 0;
         return $clone;
     }
@@ -1003,6 +1025,12 @@ final class QuickPick
     /**
      * The zone id a host should attach to the row at filtered ordinal $index.
      *
+     * Shape: `quickpick:row:<epoch>:<index>` — <epoch> is the generation of
+     * the filtered list (the zoneEpoch property), so ids are
+     * round-trip-only: capture them from this method and hand them back to
+     * {@see itemAtRowZoneId()}; a host that parses the legs itself is
+     * re-implementing the staleness rule (-018).
+     *
      * P2-10 host contract (AUD rank 59 family, D23): this component never
      * emits zone markup inline in {@see view()} — sugar-core Width counts a
      * lone sentinel as eight cells, so in-band tags would corrupt the grid
@@ -1023,7 +1051,7 @@ final class QuickPick
                 'row zone index must not be negative, got ' . $index
             );
         }
-        $id = self::ROW_ZONE_PREFIX . $index;
+        $id = self::ROW_ZONE_PREFIX . $this->zoneEpoch . ':' . $index;
         if (!Mark::isValidId($id)) {
             throw new \InvalidArgumentException('row zone id is not a valid sugar-mouse id: ' . $id);
         }
@@ -1032,8 +1060,11 @@ final class QuickPick
 
     /**
      * Resolve a row hit back to the Item it targets, or null when the hit is
-     * foreign, malformed, or STALE (the row list narrowed since the frame
-     * that carried the zone was painted).
+     * foreign, malformed, or STALE (the row list changed — narrowed,
+     * widened, re-ranked or swapped — since the frame that carried the zone
+     * was painted). The epoch leg of the id is the staleness check: it must
+     * equal the current generation, so a same-ordinal hit from a replaced
+     * list answers null like every other stale hit (-018).
      *
      * Accepts both shapes a host may hand us: the bare id exactly as
      * {@see rowZoneId()} mints it, and the sentinel-wrapped opening tag as
@@ -1057,8 +1088,29 @@ final class QuickPick
         if (!\str_starts_with($id, self::ROW_ZONE_PREFIX)) {
             return null;
         }
-        $ordinal = \substr($id, \strlen(self::ROW_ZONE_PREFIX));
+        $tail = \substr($id, \strlen(self::ROW_ZONE_PREFIX));
+        // -018: the tail is <epoch>:<ordinal>. String equality against the
+        // canonical decimal of the current generation is the whole staleness
+        // check — stale-by-SWAP, stale-by-shrink, generation-less legacy and
+        // hand-junked ids all answer null — and it never casts, so a forged
+        // epoch leg cannot overflow either.
+        $sep = \strpos($tail, ':');
+        if ($sep === false || \substr($tail, 0, $sep) !== (string) $this->zoneEpoch) {
+            return null;
+        }
+        $ordinal = \substr($tail, $sep + 1);
         if ($ordinal === '' || !\ctype_digit($ordinal)) {
+            return null;
+        }
+        // -020: reject an ordinal implying more than PHP_INT_MAX before the
+        // int cast — (int) of an unbounded digit string saturates (and has
+        // been known to wrap into the live index range), while the contract
+        // says junk answers null. Equal-length digit strings compare
+        // lexicographically == numerically.
+        $max = (string) \PHP_INT_MAX;
+        if (\strlen($ordinal) > \strlen($max)
+            || (\strlen($ordinal) === \strlen($max) && $ordinal > $max)
+        ) {
             return null;
         }
         $index = (int) $ordinal;

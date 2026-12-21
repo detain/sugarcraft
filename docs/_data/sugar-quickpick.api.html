@@ -93,7 +93,7 @@
 <tr><td><code>cursorTop(): self</code></td><td></td></tr>
 <tr><td><code>cursorBottom(): self</code></td><td></td></tr>
 <tr><td><code>rowZoneId(int $index): string</code></td><td>The zone id a host should attach to the row at filtered ordinal $index.</td></tr>
-<tr><td><code>itemAtRowZoneId(string $zoneId): ?Item</code></td><td>Resolve a row hit back to the Item it targets, or null when the hit is foreign, malformed, or STALE (the row list narrowed since the frame that carried the zone was painted).</td></tr>
+<tr><td><code>itemAtRowZoneId(string $zoneId): ?Item</code></td><td>Resolve a row hit back to the Item it targets, or null when the hit is foreign, malformed, or STALE (the row list changed — narrowed, widened, re-ranked or swapped — since the frame that carried the zone was painted). The epoch leg of the id is the staleness check: it must equal the current generation, so a same-ordinal hit from a replaced list answers null like every other stale hit (-018).</td></tr>
 <tr><td><code>clickRow(int $index): self</code></td><td>Aim the cursor at the row the user clicked; selected() then answers that item. The index is a filtered ordinal — pair it with itemAtRowZoneId() from the same hit, never with a raw screen row, which would count header and hint rows too.</td></tr>
 <tr><td><code>isShown(): bool</code></td><td></td></tr>
 <tr><td><code>cursor(): int</code></td><td></td></tr>

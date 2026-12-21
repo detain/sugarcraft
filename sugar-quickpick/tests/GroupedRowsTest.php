@@ -238,7 +238,7 @@ final class GroupedRowsTest extends TestCase
         $off = $this->pick($values);
         $on  = $off->withGroupLabel($resolver)->withGroupHeaders();
 
-        self::assertSame('quickpick:row:0', $on->rowZoneId(0));
+        self::assertSame('quickpick:row:0:0', $on->rowZoneId(0));
         $resolved = $on->itemAtRowZoneId($on->rowZoneId(0));
         self::assertNotNull($resolved);
         self::assertSame('apple', $resolved->value(), 'index 0 is still the FIRST ITEM, regardless of painted headers');
