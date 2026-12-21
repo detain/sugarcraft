@@ -66,6 +66,8 @@ return [
     'vs.strip.score' => '分数:',
     'vs.strip.lines' => '行数:',
     'vs.strip.level' => '等级:',
+    'vs.solo_only.help'    => '[ {keys} 帮助仅限单人模式 — 条带会教按键 ]',
+    'vs.solo_only.restart' => '[ 即时重开仅限单人模式 — {keys} 在局末重开 ]',
     'intro.title' => '欢迎游玩 candy-tetris',
     'intro.goal' => '消除行 — 别堆到顶部',
     'intro.press' => '按 {keys} 开始',

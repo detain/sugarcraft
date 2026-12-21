@@ -70,6 +70,11 @@ return [
     'vs.strip.score' => 'score:',
     'vs.strip.lines' => 'lines:',
     'vs.strip.level' => 'level:',
+    // candy-tetris-038: the versus dead-key answer. The standing
+    // rulings keep mid-match h/r inert here (they are solo-only
+    // surfaces); the press answers itself once on the -025 slot.
+    'vs.solo_only.help'    => '[ {keys} help is solo-only — the strip teaches keys ]',
+    'vs.solo_only.restart' => '[ live restart is solo-only — {keys} restarts when over ]',
     'intro.title' => 'welcome to candy-tetris',
     'intro.goal' => 'clear lines — do not reach the top',
     'intro.press' => 'press {keys} to play',

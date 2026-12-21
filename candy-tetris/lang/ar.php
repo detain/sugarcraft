@@ -66,6 +66,8 @@ return [
     'vs.strip.score' => 'نقاط:',
     'vs.strip.lines' => 'أسطر:',
     'vs.strip.level' => 'المستوى:',
+    'vs.solo_only.help'    => '[ مساعدة {keys} انفرادية — الشريط يعلّم المفاتيح ]',
+    'vs.solo_only.restart' => '[ إعادة التشغيل أثناء اللعب انفرادية — {keys} يعيد التشغيل عند النهاية ]',
     'intro.title' => 'مرحبًا بك في candy-tetris',
     'intro.goal' => 'امسح الأسطر — لا تصل إلى القمة',
     'intro.press' => 'اضغط {keys} للعب',

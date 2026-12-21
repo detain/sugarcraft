@@ -149,6 +149,24 @@ final class VsGame implements Model
     }
 
     /**
+     * candy-tetris-038: the one-word answer on the -025 slot for a key
+     * the standing rulings keep inert in versus (mid-match h, mid-match
+     * r). Same slot and same two-line cap as the save refusal; the
+     * lifetime law at the head of {@see self::update()} retires it on
+     * the next press, so it is one-shot per press, never a nag. The
+     * label reads the live table through the human seat's Game, so a
+     * remapped player sees their own key named (VsRenderer's pause row
+     * is the precedent for keyLabel at this seat).
+     */
+    private function pushDeadKeyNotice(string $key, string $id): self
+    {
+        return $this->mutate(['notices' => array_slice(
+            [...$this->notices, Lang::t($key, ['keys' => $this->player->keyLabel($id)])],
+            -2,
+        )]);
+    }
+
+    /**
      * Start a new VS Computer game.
      *
      * candy-tetris-017: the human side starts on the same 500 ms lock-delay
@@ -223,9 +241,11 @@ final class VsGame implements Model
         // and VsRenderer never paints the card). Forwarded raw, 'h' would
         // flip the player game's helpOpen and freeze the human board
         // behind an INVISIBLE overlay — a dead key is the honest answer
-        // here, discovered while wiring this row's slot.
+        // here, discovered while wiring this row's slot. candy-tetris-038
+        // ends the SILENCE around that answer: the press still actuates
+        // nothing (the ruling stands), but the -025 slot says so once.
         if ($msg instanceof KeyMsg && Support\Bindings::actuates($this->keys(), $msg, 'help')) {
-            return [$this, null];
+            return [$this->pushDeadKeyNotice('vs.solo_only.help', 'help'), null];
         }
 
         // Terminal posture first (C-2): a resize or capability report is
@@ -371,8 +391,10 @@ final class VsGame implements Model
         // the question); the post-over parity restart above is the VS
         // restart — a menu posture — and mid-match leaving is what quit
         // is for (help's solo-only swallow is the precedent, -006).
+        // candy-tetris-038: the press answers itself now — one word on
+        // the -025 slot, the inert return untouched.
         if ($msg instanceof KeyMsg && Support\Bindings::actuates($this->keys(), $msg, 'restart')) {
-            return [$this, null];
+            return [$this->pushDeadKeyNotice('vs.solo_only.restart', 'restart'), null];
         }
 
         // Process player game (KeyMsg only reaches here when not paused/quit).

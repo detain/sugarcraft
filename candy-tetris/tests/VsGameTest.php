@@ -13,6 +13,7 @@ use SugarCraft\Tetris\Board;
 use SugarCraft\Tetris\Computer;
 use SugarCraft\Tetris\ComputerTickMsg;
 use SugarCraft\Tetris\Game;
+use SugarCraft\Tetris\Lang;
 use SugarCraft\Tetris\GravityMsg;
 use SugarCraft\Tetris\LockDelayMsg;
 use SugarCraft\Tetris\Piece;
@@ -1015,5 +1016,65 @@ final class VsGameTest extends TestCase
         $carried = $mutate->invoke(VsGame::start(), ['computerStall' => 5]);
 
         self::assertSame(5, $carried->computerStall, 'the counter rides the epoch-carry mutate');
+    }
+
+    /**
+     * candy-tetris-038: the versus dead keys end their silence. An 'h'
+     * press mid-match answers on the -025 slot (the -006 ruling keeps the
+     * key inert — no helpOpen flip on the human seat, no cmd), and the
+     * word names the key through the live binding label.
+     */
+    public function testMidMatchHelpPressAnswersOnceAndStaysInert(): void
+    {
+        $vs = VsGame::start();
+
+        [$next, $cmd] = $vs->update($this->key('h'));
+
+        $this->assertNull($cmd, 'the help press still actuates nothing');
+        $this->assertFalse($next->player->helpOpen, 'the solo-only overlay stays closed');
+        $this->assertSame(
+            [Lang::t('vs.solo_only.help', ['keys' => $vs->player->keyLabel('help')])],
+            $next->notices,
+            'the press answers itself once on the notice slot',
+        );
+    }
+
+    /**
+     * candy-tetris-038: same law for the mid-match 'r' the -083/-054
+     * ruling keeps solo-only — the match does not restart, the press is
+     * not silent. The post-over parity arm keeps answering to r alone.
+     */
+    public function testMidMatchRestartPressAnswersOnceAndStaysInert(): void
+    {
+        $vs = VsGame::start();
+
+        [$next, $cmd] = $vs->update($this->key('r'));
+
+        $this->assertNull($cmd, 'the mid-match restart press actuates nothing');
+        $this->assertSame($vs->player, $next->player, 'the human seat is not restarted');
+        $this->assertSame(
+            [Lang::t('vs.solo_only.restart', ['keys' => $vs->player->keyLabel('restart')])],
+            $next->notices,
+            'the press answers itself once on the notice slot',
+        );
+    }
+
+    /**
+     * candy-tetris-038 one-shot law: the dead-key word rides the -025
+     * lifetime, so the next press — the same key or any other — retires
+     * it, and a repeat press re-arms the slot with one line, never two.
+     */
+    public function testDeadKeyNoticeRetiresOnTheNextPressLikeEverySlotLine(): void
+    {
+        $vs = VsGame::start();
+        [$lit, ] = $vs->update($this->key('h'));
+        $this->assertNotSame([], $lit->notices, 'the first press lights the slot');
+
+        [$moved, ] = $lit->update($this->key('left'));
+        $this->assertSame([], $moved->notices, 'any next press retires the word');
+
+        [$again, ] = $vs->update($this->key('h'));
+        [$twice, ] = $again->update($this->key('h'));
+        $this->assertCount(1, $twice->notices, 'a repeat press re-arms the slot, never stacks');
     }
 }

@@ -66,6 +66,8 @@ return [
     'vs.strip.score' => 'счёт:',
     'vs.strip.lines' => 'линии:',
     'vs.strip.level' => 'уровень:',
+    'vs.solo_only.help'    => '[ {keys} справка только в соло — полоса учит клавишам ]',
+    'vs.solo_only.restart' => '[ перезапуск в бою только в соло — {keys} перезапустит по окончании ]',
     'intro.title' => 'добро пожаловать в candy-tetris',
     'intro.goal' => 'удаляйте линии — не достигайте верха',
     'intro.press' => 'нажмите {keys}, чтобы играть',

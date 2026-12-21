@@ -66,6 +66,8 @@ return [
     'vs.strip.score' => '점수:',
     'vs.strip.lines' => '줄:',
     'vs.strip.level' => '레벨:',
+    'vs.solo_only.help'    => '[ {keys} 도움말은 솔로 전용 — 스트립이 키를 가르침 ]',
+    'vs.solo_only.restart' => '[ 즉각 재시작은 솔로 전용 — {keys}는 종료 후 재시작 ]',
     'intro.title' => 'candy-tetris에 오신 것을 환영합니다',
     'intro.goal' => '줄을 지우세요 — 위에 닿으면 끝',
     'intro.press' => '{keys} 눌러 시작',

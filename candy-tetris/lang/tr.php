@@ -66,6 +66,8 @@ yeniden (sonra)
     'vs.strip.score' => 'puan:',
     'vs.strip.lines' => 'satır:',
     'vs.strip.level' => 'seviye:',
+    'vs.solo_only.help'    => '[ {keys} yardım yalnızca solo modda — şerit tuşları öğretir ]',
+    'vs.solo_only.restart' => '[ canlı yeniden başlatma yalnızca solo modda — {keys} maç bitince başlatır ]',
     'intro.title' => 'candy-tetris oyununa hoş geldin',
     'intro.goal' => 'satırları temizle — tepeye ulaşma',
     'intro.press' => 'oynamak için {keys} tuşuna bas',

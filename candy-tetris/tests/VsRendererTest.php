@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace SugarCraft\Tetris\Tests;
 
+use SugarCraft\Core\KeyType;
+use SugarCraft\Core\Msg\KeyMsg;
 use SugarCraft\Core\Util\ColorProfile;
 use SugarCraft\Testing\Snapshot\Assertions;
 use SugarCraft\Tetris\Bag;
@@ -238,4 +240,19 @@ final class VsRendererTest extends TestCase
         $this->assertStringContainsString('COMPUTER', $output);
     }
 
+
+    /**
+     * candy-tetris-038: the dead-key word reaches the surface the player
+     * is looking at — after a mid-match 'h' press the frame paints the
+     * notice through the banner channel.
+     */
+    public function testDeadKeyNoticePaintsMidMatch(): void
+    {
+        $vs = VsGame::start();
+        [$lit, ] = $vs->update(new KeyMsg(KeyType::Char, 'h'));
+
+        $output = VsRenderer::render($lit);
+
+        $this->assertStringContainsString('help is solo-only', $output);
+    }
 }

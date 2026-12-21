@@ -66,6 +66,8 @@ return [
     'vs.strip.score' => 'スコア:',
     'vs.strip.lines' => '行数:',
     'vs.strip.level' => 'レベル:',
+    'vs.solo_only.help'    => '[ {keys} ヘルプはソロ専用 — ストリップがキーを教える ]',
+    'vs.solo_only.restart' => '[ 即時リスタートはソロ専用 — {keys} は終了後にリスタート ]',
     'intro.title' => 'candy-tetris へようこそ',
     'intro.goal' => '行を消す — 上まで積んだら終わり',
     'intro.press' => '{keys} で開始',
