@@ -98,6 +98,11 @@ final class TextArea implements Model
         public readonly int $height,
         public readonly bool $focused,
         public readonly Cursor $cursor,
+        /**
+         * Index of the first PAINTED visual row in the buffer flattened to its
+         * soft-wrapped pieces — the unit every height figure on this class
+         * counts in. 0 when the window is unbounded.
+         */
         public readonly int $rowOffset,
         public readonly bool $showLineNumbers = false,
         public readonly int $maxWidth = 0,
@@ -637,67 +642,78 @@ final class TextArea implements Model
             return $this->prefixWithGutter([$this->placeholder], 0)[0];
         }
 
+        // The buffer flattened to the screen: one entry per buffer row, holding
+        // the soft-wrapped pieces that row paints as. Windowing, filler and the
+        // height budget all count on THIS sequence, never on buffer lines.
+        $piecesPerRow = self::wrapAll($this->lines, $this->width);
+        $totalVisual  = self::countVisualRows($piecesPerRow);
+
         // Resolve the effective row count for this render. In static
         // mode this is just `$this->height`; in dynamic mode it's
-        // `min(maxHeight, max(1, line count))`.
-        $effectiveHeight = $this->effectiveHeight();
+        // `min(maxHeight, max(1, visual row count))`.
+        $effectiveHeight = self::resolveHeight($this->dynamic, $this->height, $this->maxHeight, $totalVisual);
 
-        // Slice rows by height (height = 0 means show all). Windowing is by
-        // BUFFER row; a soft-wrapped line may therefore spill past the height
-        // window by design — callers that must fit a pane clip it themselves.
-        $start = max(0, $this->rowOffset);
-        $rows  = $effectiveHeight > 0
-            ? array_slice($this->lines, $start, $effectiveHeight)
-            : $this->lines;
-
-        // End-of-buffer filler — vim-style `~` rows when the buffer
-        // doesn't fill the configured height. Skipped in dynamic mode
-        // since the effective height matches the content.
-        if ($effectiveHeight > 0 && !$this->dynamic) {
-            $shown = count($rows);
-            for ($i = $shown; $i < $effectiveHeight; $i++) {
-                $rows[] = $this->endOfBufferCharacter;
-            }
-        }
+        // Window by VISUAL row (height = 0 means show all): `$this->rowOffset`
+        // is the index of the first painted row in the flattened buffer, so a
+        // soft-wrapped line spends height budget exactly the way the terminal
+        // spends screen rows and the frame never runs past the window.
+        $start  = max(0, $this->rowOffset);
+        $window = self::windowUnits($piecesPerRow, $start, $effectiveHeight);
 
         // Selection spans paint reverse-video per row; rows with
         // neither the caret nor a span keep the exact pre-clipboard render
-        // path. `-1` marks the unfocused render so no piece is treated as the
-        // caret row and no span is queried.
-        $relRow = $this->focused ? $this->row - $start : -1;
+        // path. Unfocused renders paint no caret piece and query no span.
+        $rows = $this->renderUnits($window, $piecesPerRow);
+
+        // End-of-buffer filler — vim-style `~` rows when the buffer
+        // doesn't fill the configured height. Counted in VISUAL rows, so a
+        // wrapped line eats filler rather than overflowing the pane. Skipped in
+        // dynamic mode since the effective height matches the content.
+        if ($effectiveHeight > 0 && !$this->dynamic) {
+            $fillerRow = count($this->lines);
+            for ($i = count($rows); $i < $effectiveHeight; $i++) {
+                $body   = $this->endOfBufferCharacter;
+                $rows[] = $this->rowPrefix($fillerRow++, $body) . $body;
+            }
+        }
+
         // (M8): buffer rows can carry pasted control bytes; the render
         // output is sanitised at this single display choke. Our own styling
         // is true SGR and survives; the buffer keeps its bytes verbatim.
-        return RenderSafe::clean(implode("\n", $this->renderRows($rows, $start, $relRow)));
+        return RenderSafe::clean(implode("\n", $rows));
     }
 
     /**
-     * Expand each visible buffer row into its soft-wrapped visual pieces,
-     * paint the caret / selection span on the piece that owns it, then
-     * prefix the per-row gutter + prompt onto the leading piece and an
-     * equal-width indent onto each continuation piece so wrapped columns
-     * stay aligned under the text they belong to.
+     * Paint the windowed VISUAL rows. The caret / selection span rides the
+     * piece that owns it, the per-row gutter + prompt prefixes a buffer row's
+     * leading piece, and an equal-width indent prefixes each continuation
+     * piece so wrapped columns stay aligned under the text they belong to.
+     *
+     * A unit whose leading piece sits above the window still paints piece 0
+     * (without emitting it) because that prefix is what the continuation rows
+     * it does emit indent by.
      *
      * With `$width <= 0` every buffer row collapses to a single piece and the
      * emitted rows are byte-for-byte what the legacy unwrapped render produced.
      *
-     * @param list<string> $rows visible buffer rows (filler rows appended)
-     * @param int $start buffer index of `$rows[0]` (for gutter numbering)
-     * @param int $relRow index within `$rows` holding the caret, or -1
+     * @param list<array{row: int, from: int, to: int}> $units windowed visual rows
+     * @param list<list<array{text: string, startCol: int, endCol: int}>> $piecesPerRow
      * @return list<string>
      */
-    private function renderRows(array $rows, int $start, int $relRow): array
+    private function renderUnits(array $units, array $piecesPerRow): array
     {
         $out = [];
-        foreach ($rows as $i => $line) {
-            $bufferRow = $start + $i;
-            $span      = $relRow >= 0 ? $this->selectionSpanOn($bufferRow) : null;
-            $pieces    = $this->wrapSegments($line, $this->width);
-            $caretIdx  = $i === $relRow ? $this->caretPieceIndex($pieces) : -1;
+        foreach ($units as $unit) {
+            $bufferRow = $unit['row'];
+            $pieces    = $piecesPerRow[$bufferRow];
+            $span      = $this->focused ? $this->selectionSpanOn($bufferRow) : null;
+            $caretIdx  = $this->focused && $bufferRow === $this->row
+                ? self::caretPieceIndex($pieces, $this->col)
+                : -1;
             $padWidth  = 0;
-            foreach ($pieces as $j => $piece) {
-                $base = $piece['startCol'];
-                $text = $piece['text'];
+            for ($j = 0; $j <= $unit['to']; $j++) {
+                $text = $pieces[$j]['text'];
+                $base = $pieces[$j]['startCol'];
                 $body = match (true) {
                     $j === $caretIdx && $span !== null => $this->renderCursorAndSpan($text, $span, $base),
                     $j === $caretIdx                   => $this->renderCursorLine($text, $base),
@@ -707,13 +723,134 @@ final class TextArea implements Model
                 if ($j === 0) {
                     $prefix   = $this->rowPrefix($bufferRow, $body);
                     $padWidth = Width::string($prefix);
-                    $out[]    = $prefix . $body;
+                    if ($unit['from'] === 0) {
+                        $out[] = $prefix . $body;
+                    }
                     continue;
                 }
-                $out[] = ($padWidth > 0 ? str_repeat(' ', $padWidth) : '') . $body;
+                if ($j >= $unit['from']) {
+                    $out[] = ($padWidth > 0 ? str_repeat(' ', $padWidth) : '') . $body;
+                }
             }
         }
         return $out;
+    }
+
+    /**
+     * Soft-wrap the whole buffer into the visual model: one entry per buffer
+     * row, holding the {@see wrapSegments()} pieces that row paints as. Read
+     * in order, the pieces ARE the screen — visual row `n` is the nth piece of
+     * the flattened list — which is what lets the window, the filler rows and
+     * the pan clamp all speak the same unit.
+     *
+     * @param list<string> $lines
+     * @return list<list<array{text: string, startCol: int, endCol: int}>>
+     */
+    private static function wrapAll(array $lines, int $width): array
+    {
+        return array_map(
+            static fn (string $line): array => self::wrapSegments($line, $width),
+            $lines,
+        );
+    }
+
+    /**
+     * Visual rows the flattened model paints.
+     *
+     * @param list<list<array{text: string, startCol: int, endCol: int}>> $piecesPerRow
+     */
+    private static function countVisualRows(array $piecesPerRow): int
+    {
+        $rows = 0;
+        foreach ($piecesPerRow as $pieces) {
+            $rows += count($pieces);
+        }
+        return $rows;
+    }
+
+    /**
+     * Total VISUAL rows the buffer paints at `$width` — the height budget's
+     * denominator and the bound the pan clamp stops at. `$width <= 0` is the
+     * unbounded fast path: no wrap, so one buffer line is one visual row.
+     *
+     * @param list<string> $lines
+     */
+    private static function visualRowCount(array $lines, int $width): int
+    {
+        if ($width <= 0) {
+            return count($lines);
+        }
+        $rows = 0;
+        foreach ($lines as $line) {
+            $rows += count(self::wrapSegments($line, $width));
+        }
+        return $rows;
+    }
+
+    /**
+     * Visual geometry of a snapshot: `[total visual rows, caret's visual row]`,
+     * both in the unit the window is measured in, from one walk of the buffer.
+     * `$width <= 0` takes the unbounded fast path — the visual model is the
+     * line list itself, so the caret's row is its own buffer row.
+     *
+     * @param list<string> $lines
+     * @return array{0: int, 1: int}
+     */
+    private static function visualGeometry(array $lines, int $width, int $row, int $col): array
+    {
+        if ($width <= 0) {
+            return [count($lines), $row];
+        }
+        $total     = 0;
+        $caret     = 0;
+        $caretSeen = false;
+        foreach ($lines as $i => $line) {
+            $pieces = self::wrapSegments($line, $width);
+            if ($i === $row) {
+                $caret     = $total + self::caretPieceIndex($pieces, $col);
+                $caretSeen = true;
+            }
+            $total += count($pieces);
+        }
+        if (!$caretSeen) {
+            // A caret row past the end of a shrunk buffer rides the last
+            // painted row rather than stranding the window above the content.
+            $caret = max(0, $total - 1);
+        }
+        return [$total, $caret];
+    }
+
+    /**
+     * The buffer rows the visual window `[start, start + $height)` touches,
+     * each paired with the inclusive piece range of it that survives. A row the
+     * window cuts in half comes back with `from > 0`, which is what tells the
+     * renderer to indent its continuation pieces. `$height <= 0` is unbounded:
+     * every row, whole.
+     *
+     * @param list<list<array{text: string, startCol: int, endCol: int}>> $piecesPerRow
+     * @return list<array{row: int, from: int, to: int}>
+     */
+    private static function windowUnits(array $piecesPerRow, int $start, int $height): array
+    {
+        $last   = $height > 0 ? $start + $height - 1 : PHP_INT_MAX;
+        $units  = [];
+        $visual = 0;
+        foreach ($piecesPerRow as $row => $pieces) {
+            $first  = $visual;
+            $visual += count($pieces);
+            if ($first > $last) {
+                break;
+            }
+            if ($visual - 1 < $start) {
+                continue;
+            }
+            $units[] = [
+                'row'  => $row,
+                'from' => max(0, $start - $first),
+                'to'   => min(count($pieces) - 1, $last - $first),
+            ];
+        }
+        return $units;
     }
 
     /**
@@ -730,7 +867,7 @@ final class TextArea implements Model
      *
      * @return list<array{text: string, startCol: int, endCol: int}>
      */
-    private function wrapSegments(string $line, int $width): array
+    private static function wrapSegments(string $line, int $width): array
     {
         $lineLen = mb_strlen($line, 'UTF-8');
         if ($width <= 0 || $lineLen === 0) {
@@ -761,16 +898,16 @@ final class TextArea implements Model
     }
 
     /**
-     * Which wrapped piece of the caret's line owns the caret. The caret sits
-     * before the piece whose codepoint range contains `$col`; a caret parked
-     * at end-of-line rides the last piece.
+     * Which wrapped piece of a line owns a caret parked at codepoint `$col`.
+     * The caret sits before the piece whose codepoint range contains `$col`; a
+     * caret parked at end-of-line rides the last piece.
      *
      * @param non-empty-list<array{text: string, startCol: int, endCol: int}> $pieces
      */
-    private function caretPieceIndex(array $pieces): int
+    private static function caretPieceIndex(array $pieces, int $col): int
     {
         foreach ($pieces as $j => $piece) {
-            if ($this->col < $piece['endCol']) {
+            if ($col < $piece['endCol']) {
                 return $j;
             }
         }
@@ -994,24 +1131,30 @@ final class TextArea implements Model
     }
 
     /**
-     * Number of rows {@see view()} will render given the current
-     * mode. In static mode (`dynamic=false`) returns `$height`; in
-     * dynamic mode returns `min(maxHeight ?: ∞, max(1, line count))`
-     * at least one row, at most maxHeight if set, otherwise content
-     * count.
+     * Number of VISUAL rows {@see view()} renders given the current mode. In
+     * static mode (`dynamic=false`) returns `$height`; in dynamic mode returns
+     * `min(maxHeight ?: ∞, max(1, visual row count))` — at least one row, at
+     * most maxHeight if set, otherwise the rows the wrapped content paints.
+     * The dynamic figure counts painted rows, not buffer lines, so it is what
+     * a host pane has to fit.
      */
     public function effectiveHeight(): int
     {
-        return self::resolveHeight($this->dynamic, $this->height, $this->maxHeight, count($this->lines));
+        return self::resolveHeight(
+            $this->dynamic,
+            $this->height,
+            $this->maxHeight,
+            self::visualRowCount($this->lines, $this->width),
+        );
     }
 
     /** Pure form of {@see effectiveHeight()} so mutate() can resolve it for the NEXT snapshot. */
-    private static function resolveHeight(bool $dynamic, int $height, int $maxHeight, int $lineCount): int
+    private static function resolveHeight(bool $dynamic, int $height, int $maxHeight, int $visualRows): int
     {
         if (!$dynamic) {
             return $height;
         }
-        $contentRows = max(1, $lineCount);
+        $contentRows = max(1, $visualRows);
         if ($maxHeight > 0) {
             return min($maxHeight, $contentRows);
         }
@@ -1019,23 +1162,26 @@ final class TextArea implements Model
     }
 
     /**
-     * Scroll offset that keeps the caret row inside the rendered window.
+     * Scroll offset that keeps the caret's VISUAL row inside the rendered window.
      *
      * Resolved on EVERY snapshot (from {@see mutate()}) rather than at
      * selected call sites: arrows, Enter, Backspace line-merges, paste,
      * setValue(), page moves and a height change all move the caret or the
      * window, and missing one strands the cursor off-screen. Same pan math
      * as ItemList/FilePicker ({@see ViewportPan}), plus a clamp so the window
-     * never scrolls past the last line (deleting lines pulls it back). An
-     * unbounded window (height 0) renders every line, so its offset is 0.
+     * never scrolls past the last painted row (deleting lines pulls it back).
+     * Every argument is in VISUAL rows — the row the caret paints on, the
+     * first painted row, the budget and the buffer total — so a soft-wrapped
+     * line pans like the rows it takes rather than like its one buffer line.
+     * An unbounded window (height 0) renders every row, so its offset is 0.
      */
-    private static function panOffset(int $row, int $offset, int $height, int $lineCount): int
+    private static function panOffset(int $row, int $offset, int $height, int $visualRows): int
     {
         if ($height <= 0) {
             return 0;
         }
         $offset = ViewportPan::offsetFor($row, $offset, $height);
-        return min($offset, max(0, $lineCount - $height));
+        return min($offset, max(0, $visualRows - $height));
     }
 
     /** Show 1-based line numbers in a left gutter. Default off. */
@@ -1390,9 +1536,11 @@ final class TextArea implements Model
     public function getHeight(): int { return $this->height; }
 
     /**
-     * Vertical scroll offset (0-based row index of the topmost visible line).
-     * Follows the caret automatically: every edit/navigation snapshot pans it
-     * so the cursor row stays inside the {@see effectiveHeight()} window.
+     * Vertical scroll offset — the 0-based index of the topmost visible VISUAL
+     * row, which is the row a soft-wrapped line paints as, not the buffer line
+     * it is stored as. Follows the caret automatically: every edit/navigation
+     * snapshot pans it so the cursor's visual row stays inside the
+     * {@see effectiveHeight()} window.
      *
      * @deprecated Use the bare {@see self::rowOffset()} accessor (the house
      * no-get rule); kept for back-compat, delegates identically
@@ -1401,10 +1549,11 @@ final class TextArea implements Model
     public function getRowOffset(): int { return $this->rowOffset(); }
 
     /**
-     * Bare scroll-offset accessor (F4). The get-form on the property
-     * violated the house no-get rule; `width`/`height` have no twin here
-     * because those bare names are already the setters (1.x aliases) —
-     * read them off the public readonly properties instead.
+     * Bare scroll-offset accessor (F4) — first visible row counted in VISUAL
+     * rows (see {@see self::getRowOffset()} for the unit law). The get-form on
+     * the property violated the house no-get rule; `width`/`height` have no
+     * twin here because those bare names are already the setters (1.x
+     * aliases) — read them off the public readonly properties instead.
      */
     public function rowOffset(): int { return $this->rowOffset; }
 
@@ -1906,14 +2055,17 @@ final class TextArea implements Model
             }
         }
         $newRow     = $row     ?? $this->row;
+        $newCol     = $col     ?? $this->col;
+        $newWidth   = $width   ?? $this->width;
         $newHeight  = $height  ?? $this->height;
         $newDynamic = $dynamic ?? $this->dynamic;
         $newMaxH    = $maxHeight ?? $this->maxHeight;
+        [$totalVisual, $caretVisual] = self::visualGeometry($newLines, $newWidth, $newRow, $newCol);
         $newOffset  = self::panOffset(
-            $newRow,
+            $caretVisual,
             $rowOffset ?? $this->rowOffset,
-            self::resolveHeight($newDynamic, $newHeight, $newMaxH, count($newLines)),
-            count($newLines),
+            self::resolveHeight($newDynamic, $newHeight, $newMaxH, $totalVisual),
+            $totalVisual,
         );
         return new self(
             lines:                 $newLines,
