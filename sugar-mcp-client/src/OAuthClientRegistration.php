@@ -27,6 +27,29 @@ use SugarCraft\Core\Util\AtomicJsonFile;
  * ({@see refreshGuarded()}, ISS-093(g)) — checking expiry against a memo and
  * saving afterwards let two processes both spend the same refresh token.
  *
+ * SYNC-HTTP POSTURE — dated 2026-12-21 (audit sugar-mcp-client-021, STEP-14
+ * probe). The finding read the blocking form here as raw curl; at the tip it
+ * is synchronous Guzzle on the injectable client seam, and no raw-curl call
+ * has ever lived in this file (empty `git log -S`). The one raw-curl path in
+ * the auth story is host-side — `McpAuthCommand::fetchOAuthMetadata()` in
+ * candy-code — and reaches this library only through the caller's injected
+ * `metadataFetcher` seam. The sync posture is deliberate, not an oversight:
+ * the package ships no ReactPHP loop (every transport — stdio, SSE,
+ * streamable HTTP — is synchronous Guzzle), so there is no loop here for
+ * these calls to block, and an async reshape would move the whole transport
+ * family, not one class. The registration legs ({@see registerClient()},
+ * {@see fetchToken()}) are PROCESS-STARTUP-ONLY: reachable only from the
+ * `mcp auth add` / `mcp auth login` command paths, which the TUI runs in a
+ * forked child (candy-code `McpLoginFork`), so the interactive loop never
+ * pays for a dial made here. The one request-time leg is {@see validAuth()}'s
+ * refresh, which rides the SAME synchronous transport as the request it
+ * attaches a bearer to — it adds no blocking the wire does not already
+ * carry. tests/OAuthSyncHttpDesignPinTest.php scans this file and
+ * OAuthLoopbackFlow.php to keep the posture: no raw-curl form lands on the
+ * registration/loopback flow, the flow delegates all egress through this
+ * class or its injected seams, and the login keeps its sync legs outside the
+ * callback wait.
+ *
  * @see https://datatracker.ietf.org/doc/html/rfc7591
  */
 final class OAuthClientRegistration
