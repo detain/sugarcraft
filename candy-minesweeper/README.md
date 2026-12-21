@@ -142,8 +142,11 @@ of the editor-reach set steer nothing.
 
 Quitting is never silently lossy: the first `q`/`Esc` on a live board whose
 mines are not yet in the savegame slot sets a confirm toast — a second press
-quits, any other move clears it. Finished boards and unspoiled ones exit on the
-first press, and `Ctrl+C` keeps its instant terminal exit.
+quits, any other move clears it. The new-game picker and the custom-board form
+answer the same law: the first preset digit or form submit on a live, unsaved
+board is refused with that same toast, and the next press starts the board it
+names. Finished boards and unspoiled ones exit — and swap — on the first
+press, and `Ctrl+C` keeps its instant terminal exit.
 
 Flag placement follows the classic rulebook: once the flags equal the mine
 count, another flag is refused (un-flagging stays free, and the room an

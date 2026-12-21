@@ -267,12 +267,14 @@ final class BinArgvTest extends TestCase
     public function testPickWithSavegameInSlotSuppressesTheResumeNotice(): void
     {
         // candy-minesweeper-024/032: `--pick` used to arm the boot resume
-        // notice beside a board the picker paints over — pickerFrame has no
-        // notice lane, so the hint was constructed and dropped on the floor,
-        // then stranded for the board frame q/Esc walk back to (onPicker
-        // closes the overlay with the notice carried through untouched). The
-        // binary now suppresses it when the picker wins. The leg below walks
-        // picker → board (PtyLaunch re-types q: first press closes the
+        // notice beside a board the picker paints over — pickerFrame had no
+        // notice lane then, so the hint was constructed and dropped on the
+        // floor, then stranded for the board frame q/Esc walk back to
+        // (onPicker closes the overlay with the notice carried through
+        // untouched). The overlay later gained a toast lane for the
+        // swap-confirm refusal, but the boot hint has no business behind the
+        // picker, so the binary suppresses it when the picker wins. The leg
+        // below walks picker → board (PtyLaunch re-types q: first press closes the
         // overlay, second quits), so the absence assertion is a real
         // mutation pin — dropping the suppression re-arms the notice and the
         // board frame paints it. The non-picker boot above pins the other

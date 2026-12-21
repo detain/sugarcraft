@@ -37,6 +37,8 @@ use SugarCraft\Minesweeper\Ui\CustomForm;
  *   - r                    → restart
  *   - n                    → new-game picker: 1-4 start a preset, c opens
  *                            the custom-board digit form, q/Esc walk back
+ *                            (1-4 and the form submit ask once first on a
+ *                            live, unsaved board)
  *   - q / esc / Ctrl+C     → quit (q/Esc ask twice on a live unsaved board)
  *   - the movement/reveal/flag/chord/restart/difficulty/quit verbs
  *                            answer to {@see Keymap::MAP()} and the player's
@@ -566,6 +568,12 @@ final class Game implements Model
         }
         $preset = self::presetKeys()[$char] ?? null;
         if ($msg->type === KeyType::Char && $preset !== null) {
+            if ($this->swapWouldEatBoard()) {
+                // The first digit on unsaved ground is refused with the
+                // quit confirm armed — a live board must not die silently
+                // to a preset swap any more than to a single q.
+                return [$this->armSwapConfirm(), null];
+            }
             return [$this->startBoard($preset->width(), $preset->height(), $preset->mines()), null];
         }
         if ($msg->type === KeyType::Char && $char === 'c') {
@@ -626,6 +634,12 @@ final class Game implements Model
                 // carries no axis name: park at the walk's start.
                 return $this->mutate(['form' => $form->withError($e->getMessage())]);
             }
+            if ($this->swapWouldEatBoard()) {
+                // Submit parity with the digit arm: the shape validated,
+                // but a live unsaved board still stands behind it — the
+                // first Enter refuses, arms the confirm, keeps every digit.
+                return $this->armSwapConfirm();
+            }
             // cols=width, rows=height: the bridge CustomForm documented.
             $started = $this->startBoard($custom->cols, $custom->rows, $custom->mines);
             if ($started->tooSmall()) {
@@ -646,6 +660,33 @@ final class Game implements Model
             return $this->mutate(['form' => $form->withDigit($char)]);
         }
         return $this;
+    }
+
+    /**
+     * The swap-confirm gate: a live, unsaved board must not die silently to
+     * a picker digit or a custom-form submit. The first destructive press
+     * on dirty ground arms the quit confirm instead of discarding; the next
+     * press acts. Finished and unspoiled boards have nothing to lose and
+     * swap on one press, exactly as they quit on one — the same two-stroke
+     * law, the same armed flag, no second mechanism to drift from the first.
+     */
+    private function swapWouldEatBoard(): bool
+    {
+        return $this->dirty
+            && !$this->confirmQuit
+            && !($this->board->exploded || $this->board->isWon());
+    }
+
+    /**
+     * Arm the confirm from inside the overlay: same flag, same translated
+     * toast as the first q/Esc on the board — one copy, one mechanism.
+     */
+    private function armSwapConfirm(): self
+    {
+        return $this->mutate([
+            'confirmQuit' => true,
+            'notice'      => Lang::t('ui.confirm_quit'),
+        ]);
     }
 
     /**

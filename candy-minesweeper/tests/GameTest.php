@@ -1241,7 +1241,11 @@ final class GameTest extends TestCase
         $g = Game::withDifficulty(Difficulty::Expert, static fn(int $_): int => 0, stats: $stats, statsPath: '/tmp/msw09-stats.json');
         [$g] = $g->update(self::key(KeyType::Space));  // live clock, dirty board
         $picker = self::picker($g);
-        [$g] = $picker->update(self::key(KeyType::Char, '1'));
+        // The board is dirty and live, so the first digit is the confirm
+        // press; the second starts the board it names.
+        [$armed] = $picker->update(self::key(KeyType::Char, '1'));
+        $this->assertTrue($armed->confirmQuit, 'the first digit arms instead of eating the board');
+        [$g] = $armed->update(self::key(KeyType::Char, '1'));
 
         $this->assertSame(9, $g->board->width);
         $this->assertSame(9, $g->board->height);
@@ -1255,10 +1259,91 @@ final class GameTest extends TestCase
         $this->assertNull($g->notice);
 
         // And key 4 names the widest preset (single digit→preset table).
+        // The board just started is unspoiled, so 4 acts on one press.
         [$expert] = self::picker($g)->update(self::key(KeyType::Char, '4'));
         $this->assertSame(30, $expert->board->width);
         $this->assertSame(16, $expert->board->height);
         $this->assertSame(99, $expert->board->mineCount);
+    }
+
+    /**
+     * candy-minesweeper-027: a picker digit must not silently eat a live,
+     * unsaved board. The first press refuses — the board untouched, the
+     * overlay still up, the quit confirm's own toast armed — and the next
+     * press acts. Unspoiled ground keeps the one-press swap, exactly as it
+     * keeps the one-press quit.
+     */
+    public function testPickerDigitOnDirtyLiveBoardRefusesThenSwapsOnSecondPress(): void
+    {
+        $g = Game::start(10, 10, 12, static fn(int $_): int => 0);
+        [$g] = $g->update(self::key(KeyType::Space));  // unsaved progress on a live board
+        $board = $g->board;
+        $picker = self::picker($g);
+
+        [$armed, $cmd] = $picker->update(self::key(KeyType::Char, '1'));
+        $this->assertNull($cmd, 'the refusal starts nothing');
+        $this->assertSame($board, $armed->board, 'the unsaved board survives the first press');
+        $this->assertTrue($armed->picking, 'the overlay stays up under the refusal');
+        $this->assertTrue($armed->confirmQuit, 'the digit arms the SAME confirm q would');
+        $this->assertSame(Lang::t('ui.confirm_quit'), $armed->notice, 'and speaks its one copy');
+
+        [$swapped] = $armed->update(self::key(KeyType::Char, '1'));
+        $this->assertSame(9, $swapped->board->width, 'the second press starts the Easy row');
+        $this->assertFalse($swapped->picking);
+        $this->assertFalse($swapped->dirty, 'the fresh board has nothing left to protect');
+
+        // A clean board never pays the two-stroke tax.
+        [$easy] = self::picker(Game::start(5, 5, 3))->update(self::key(KeyType::Char, '1'));
+        $this->assertSame(9, $easy->board->width, 'unspoiled ground swaps on the first press');
+        $this->assertFalse($easy->confirmQuit, 'and arms nothing');
+    }
+
+    /**
+     * The refusal must be painted where it happened — the law the load
+     * refusals obey: silence reads broken. The swap-confirm toast rides the
+     * picker overlay's own notice lane, translated, never the raw key.
+     */
+    public function testSwapConfirmToastIsPaintedOnThePickerFrame(): void
+    {
+        $g = Game::start(10, 10, 12, static fn(int $_): int => 0);
+        [$g] = $g->update(self::key(KeyType::Space));
+        [$armed] = self::picker($g)->update(self::key(KeyType::Char, '1'));
+        $frame = $armed->view();
+        $this->assertStringContainsString(Lang::t('ui.confirm_quit'), $frame, 'the refusal speaks on the overlay that made it');
+        $this->assertStringNotContainsString('ui.confirm_quit', $frame, 'never the raw key');
+    }
+
+    /**
+     * Form-submit parity: the custom board's Enter on the mines field is the
+     * same destructive press as a digit, so it answers the same two-stroke
+     * law — first Enter refuses, arms the confirm, keeps every typed digit
+     * and the open form; the next Enter submits.
+     */
+    public function testFormSubmitOnDirtyLiveBoardAsksTheSameConfirmAsADigit(): void
+    {
+        $press = static fn(Game $x, KeyType $t, string $rune = ''): Game => $x->update(new KeyMsg($t, $rune))[0];
+        $g = Game::start(10, 10, 12, static fn(int $_): int => 0);
+        [$g] = $g->update(self::key(KeyType::Space));  // unsaved progress
+        $board = $g->board;
+        $g = $press(self::picker($g), KeyType::Char, 'c');
+        $g = $press($g, KeyType::Enter);              // width → height
+        $g = $press($g, KeyType::Enter);              // height → mines
+        $form = $g->form;                               // the mines field, digits typed
+        $armed = $press($g, KeyType::Enter);          // submit → refused, armed
+
+        $this->assertSame($board, $armed->board, 'the unsaved board survives the submit');
+        $this->assertTrue($armed->picking, 'the form stays open under the refusal');
+        $this->assertNotNull($armed->form, 'the form itself is not swallowed either');
+        $this->assertSame($form, $armed->form, 'every typed digit rides the refusal untouched');
+        $this->assertTrue($armed->confirmQuit, 'the submit arms the quit confirm, not a second mechanism');
+        $this->assertSame(Lang::t('ui.confirm_quit'), $armed->notice);
+        $this->assertStringContainsString(Lang::t('ui.confirm_quit'), $armed->view(), 'and the form paints it');
+
+        $submitted = $press($armed, KeyType::Enter);  // the second press acts
+        $this->assertNull($submitted->form);
+        $this->assertFalse($submitted->picking);
+        $this->assertNotSame($board, $submitted->board, 'the confirmed submit starts the shaped board');
+        $this->assertSame(9, $submitted->board->width, 'the seeded 9×9·10 default lands');
     }
 
     public function testPostGameSwitchNeedsNoShellRoundTrip(): void

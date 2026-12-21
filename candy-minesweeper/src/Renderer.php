@@ -397,11 +397,19 @@ final class Renderer
             ->foreground(Color::hex(self::ink('#d6cdea', '#4c3d63')));
         $hintStyle = SugarStyle::new()
             ->foreground(Color::hex(self::ink('#7d6e98', '#5b4a7f')));
+        // The swap-confirm refusal must speak on the overlay that made it:
+        // the notice rides the same amber marker the board frame's toast
+        // uses, so one voice carries the two-stroke law on every screen.
+        $toastStyle = SugarStyle::new()
+            ->foreground(Color::hex(self::ink('#fde68a', '#854d0e')));
 
         $budget = max(20, $g->frameCols);
         $lines  = [
             [Lang::t('ui.picker_title'), $titleStyle],
         ];
+        if ($g->notice !== null) {
+            $lines[] = ['» ' . $g->notice, $toastStyle];
+        }
         foreach (Game::presetKeys() as $key => $preset) {
             $line = $key . ' · ' . Lang::t('ui.preset_' . strtolower($preset->name))
                 . ' · ' . CustomDifficulty::labelShape($preset->width(), $preset->height(), $preset->mines());
@@ -462,6 +470,8 @@ final class Renderer
         $errorStyle = SugarStyle::new()
             ->foreground(Color::hex(self::ink('#ff5f87', '#be123c')))
             ->bold();
+        $toastStyle = SugarStyle::new()
+            ->foreground(Color::hex(self::ink('#fde68a', '#854d0e')));
 
         $budget = max(20, $g->frameCols);
         $labels = [
@@ -471,6 +481,11 @@ final class Renderer
         ];
 
         $lines = [[Lang::t('ui.picker_title') . ' — ' . Lang::t('ui.picker_custom'), $titleStyle]];
+        if ($g->notice !== null) {
+            // Submit refusals paint here too — the form is the second door
+            // onto the same two-stroke law.
+            $lines[] = ['» ' . $g->notice, $toastStyle];
+        }
         foreach ($labels as $field => $label) {
             $marker  = $form->field === $field ? '» ' : '  ';
             $lines[] = [$marker . $label . ': ' . $form->value($field), $form->field === $field ? $activeStyle : $fieldStyle];
