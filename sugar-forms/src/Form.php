@@ -801,9 +801,11 @@ final class Form implements Model
 
     /**
      * Render the form as a multi-line ANSI string. Honours the
-     * {@see withAccessible()} switch — when on, degrades to a single
-     * "label: value" line for the focused field (screen-reader
-     * friendly).
+     * {@see withAccessible()} switch — when on, degrades to plain-text
+     * rows: the focused field's one "label: value" line plus its verdict
+     * rows, the group title/description and Step-of-N context, the async
+     * notices and the run-state line after submit/abort. The non-focused
+     * fields and the error summary stay out (screen-reader friendly).
      */
     public function view(): string
     {
