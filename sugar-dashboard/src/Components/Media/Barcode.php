@@ -31,6 +31,37 @@ final class Barcode implements \SugarCraft\Charts\Plot\Foundation\SizedItem
     private const SPACE = ' ';
 
     /**
+     * Ceiling on the number of bar rows. The render cost is (content length ×
+     * height) string appends, so an uncapped withHeight() let one knob turn a
+     * short SKU into a megabyte of output per repaint (finding
+     * sugar-dashboard-259). Clamped at the door, like the QRCode grid cap
+     * beside it.
+     */
+    private const MAX_HEIGHT = 256;
+
+    /**
+     * Ceiling on the encoded payload, in bytes. Past this the pattern is
+     * already wider than any scanner window; the cap refuses the pathological
+     * request rather than the realistic one (finding sugar-dashboard-259).
+     */
+    private const MAX_CONTENT = 512;
+
+    /**
+     * Memo for the last full render of THIS instance — the encode is
+     * deterministic in content, so a repaint of an unchanged bar rebuilt
+     * identical bytes (finding sugar-dashboard-259). Immutability makes the
+     * memo safe: withers hand out fresh objects.
+     */
+    private ?string $renderMemoKey = null;
+
+    private ?string $renderMemo = null;
+
+    /**
+     * @internal test seam — counts real render builds, never production logic.
+     */
+    private static int $renderBuilds = 0;
+
+    /**
      * Sample patterns for character encoding (simplified Code128-like).
      */
     private const PATTERNS = [
@@ -49,12 +80,22 @@ final class Barcode implements \SugarCraft\Charts\Plot\Foundation\SizedItem
         'C' => 'NnWw',
     ];
 
+    private readonly string $content;
+    private readonly int $height;
+
     public function __construct(
-        private readonly string $content,
-        private readonly int $height = 3,
+        string $content,
+        int $height = 3,
         private readonly bool $showText = true,
         private readonly ?Color $barColor = null,
-    ) {}
+    ) {
+        // One choke for both ceilings: new(), withContent() and withHeight()
+        // all rebuild through here, so no caller can smuggle a payload past
+        // the caps. Only the ceilings clamp — a zero or negative height still
+        // paints what it always painted.
+        $this->content = strlen($content) > self::MAX_CONTENT ? substr($content, 0, self::MAX_CONTENT) : $content;
+        $this->height = min(self::MAX_HEIGHT, $height);
+    }
 
     /**
      * Create a new barcode with default styling.
@@ -144,48 +185,57 @@ final class Barcode implements \SugarCraft\Charts\Plot\Foundation\SizedItem
      */
     public function render(): string
     {
+        // ColorMode::profile() used to be read once per bar element; it is a
+        // pure accessor, so one read per paint covers every leg below
+        // (finding sugar-dashboard-259).
+        $profile = ColorMode::profile();
+
+        // Emptiness of the SGR is not a proxy for "no color": a degraded
+        // profile can emit an empty sequence for a set color, and the reset
+        // legs below still have to fire.
+        $tinted = $this->barColor !== null;
+        $barFg = $tinted ? $this->barColor->toFg($profile) : '';
+        $memoKey = $this->content . "\0" . $this->height . "\0" . ($this->showText ? '1' : '0')
+            . "\0" . $barFg . "\0" . $profile->name;
+        if ($this->renderMemo !== null && $this->renderMemoKey === $memoKey) {
+            return $this->renderMemo;
+        }
+
+        self::$renderBuilds++;
+
         $encoded = $this->encodeContent($this->content);
 
         // Render bars based on pattern
         $barRows = [];
-        for ($i = 0; $i < strlen($encoded); $i++) {
+        $elements = strlen($encoded);
+        for ($i = 0; $i < $elements; $i++) {
             $type = $encoded[$i];
             if (strpos('nNwW', $type) !== false) {
                 $isBar = ctype_lower($type);
                 $thickness = strtolower($type);
 
                 if ($isBar) {
-                    $barRows[] = $this->renderBar($thickness, ColorMode::profile());
+                    $barRows[] = $this->renderBar($thickness, $profile);
                 } else {
                     $barRows[] = $this->renderSpace($thickness);
                 }
             }
         }
 
-        // Build the barcode lines
-        $result = '';
-        for ($row = 0; $row < $this->height; $row++) {
-            foreach ($barRows as $element) {
-                $result .= $element;
-            }
-            if ($this->barColor !== null) {
-                $result .= Ansi::reset();
-            }
-            $result .= "\n";
-        }
+        // Build the barcode lines. Every row is the same element run plus the
+        // trailing reset, so the row is assembled once and repeated.
+        $barLine = implode('', $barRows) . ($tinted ? Ansi::reset() : '');
+        $result = $this->height > 0 ? str_repeat($barLine . "\n", $this->height) : '';
 
         // Add text label below if enabled
         if ($this->showText) {
-            if ($this->barColor !== null) {
-                $result .= $this->barColor->toFg(ColorMode::profile());
-            }
-            $result .= $this->content;
-            if ($this->barColor !== null) {
-                $result .= Ansi::reset();
-            }
+            $result .= $barFg . $this->content . ($tinted ? Ansi::reset() : '');
         }
 
-        return rtrim($result, "\n");
+        $this->renderMemoKey = $memoKey;
+        $this->renderMemo = rtrim($result, "\n");
+
+        return $this->renderMemo;
     }
 
     /**
@@ -204,6 +254,10 @@ final class Barcode implements \SugarCraft\Charts\Plot\Foundation\SizedItem
 
     /**
      * Set the barcode height (in character rows).
+     *
+     * The floor is this wither's; the ceiling is the constructor's, so a
+     * pathological row count is refused down to MAX_HEIGHT before render()
+     * ever multiplies it against the payload.
      */
     public function withHeight(int $height): self
     {

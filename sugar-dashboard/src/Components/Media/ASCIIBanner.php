@@ -26,6 +26,22 @@ final class ASCIIBanner implements \SugarCraft\Charts\Plot\Foundation\SizedItem
     private ?int $width = null;
     private ?int $height = null;
 
+    /**
+     * Cell counts of the title and subtitle. mb_strlen($this->title) ran 5+
+     * times per paint — once in the width floor, twice in each centering
+     * expression of the title line, again through calculateNaturalWidth()
+     * (finding sugar-dashboard-261). Both strings are readonly, so the memo
+     * can never go stale.
+     *
+     * @var array<string, int>
+     */
+    private array $cellCounts = [];
+
+    /**
+     * @internal test seam — counts real mb_strlen calls, never production logic.
+     */
+    private static int $measurements = 0;
+
     public function __construct(
         private readonly string $title,
         private readonly ?string $subtitle = null,
@@ -132,19 +148,28 @@ final class ASCIIBanner implements \SugarCraft\Charts\Plot\Foundation\SizedItem
      */
     public function render(): string
     {
+        $titleCells = $this->measure($this->title);
         $useWidth = $this->width ?? $this->calculateNaturalWidth();
-        $useWidth = max($useWidth, mb_strlen($this->title, 'UTF-8') + 6);
+        $useWidth = max($useWidth, $titleCells + 6);
 
         [
             $tl, $tr, $bl, $br, $h, $v, $char
         ] = $this->getStyleDefinition();
 
+        // One profile read and one resolved SGR per color for the whole paint:
+        // the border sequence used to be re-derived at its second leg
+        // (finding sugar-dashboard-261).
+        $profile = ColorMode::profile();
+        $borderTinted = $this->borderColor !== null;
+        $borderFg = $borderTinted ? $this->borderColor->toFg($profile) : '';
+        $textFg = $this->textColor !== null ? $this->textColor->toFg($profile) : '';
+
         $innerWidth = $useWidth - 2;
         $result = '';
 
         // Apply colors
-        if ($this->borderColor !== null) {
-            $result .= $this->borderColor->toFg(ColorMode::profile());
+        if ($borderTinted) {
+            $result .= $borderFg;
         }
 
         // Top border
@@ -158,25 +183,26 @@ final class ASCIIBanner implements \SugarCraft\Charts\Plot\Foundation\SizedItem
         // Title line
         if ($this->textColor !== null) {
             $result .= $v;
-            $result .= str_repeat(' ', max(0, (int) (($innerWidth - mb_strlen($this->title, 'UTF-8')) / 2)));
-            $result .= $this->textColor->toFg(ColorMode::profile());
+            $result .= str_repeat(' ', max(0, (int) (($innerWidth - $titleCells) / 2)));
+            $result .= $textFg;
             $result .= $this->title;
             $result .= Ansi::reset();
-            if ($this->borderColor !== null) {
-                $result .= $this->borderColor->toFg(ColorMode::profile());
+            if ($borderTinted) {
+                $result .= $borderFg;
             }
-            $remaining = $innerWidth - mb_strlen($this->title, 'UTF-8') - (int) (($innerWidth - mb_strlen($this->title, 'UTF-8')) / 2);
+            $remaining = $innerWidth - $titleCells - (int) (($innerWidth - $titleCells) / 2);
             $result .= str_repeat(' ', max(0, $remaining));
             $result .= $v . "\n";
         } else {
-            $titlePad = max(0, (int) (($innerWidth - mb_strlen($this->title, 'UTF-8')) / 2));
-            $result .= $v . str_repeat(' ', $titlePad) . $this->title . str_repeat(' ', max(0, $innerWidth - $titlePad - mb_strlen($this->title, 'UTF-8'))) . $v . "\n";
+            $titlePad = max(0, (int) (($innerWidth - $titleCells) / 2));
+            $result .= $v . str_repeat(' ', $titlePad) . $this->title . str_repeat(' ', max(0, $innerWidth - $titlePad - $titleCells)) . $v . "\n";
         }
 
         // Subtitle line
         if ($this->subtitle !== null) {
-            $subtitlePad = max(0, (int) (($innerWidth - mb_strlen($this->subtitle, 'UTF-8')) / 2));
-            $result .= $v . str_repeat(' ', $subtitlePad) . $this->subtitle . str_repeat(' ', max(0, $innerWidth - $subtitlePad - mb_strlen($this->subtitle, 'UTF-8'))) . $v . "\n";
+            $subtitleCells = $this->measure($this->subtitle);
+            $subtitlePad = max(0, (int) (($innerWidth - $subtitleCells) / 2));
+            $result .= $v . str_repeat(' ', $subtitlePad) . $this->subtitle . str_repeat(' ', max(0, $innerWidth - $subtitlePad - $subtitleCells)) . $v . "\n";
         }
 
         // Bottom padding area
@@ -198,13 +224,26 @@ final class ASCIIBanner implements \SugarCraft\Charts\Plot\Foundation\SizedItem
      */
     private function calculateNaturalWidth(): int
     {
-        $maxLen = mb_strlen($this->title, 'UTF-8');
+        $maxLen = $this->measure($this->title);
 
         if ($this->subtitle !== null) {
-            $maxLen = max($maxLen, mb_strlen($this->subtitle, 'UTF-8'));
+            $maxLen = max($maxLen, $this->measure($this->subtitle));
         }
 
         return $maxLen + 6; // padding + borders
+    }
+
+    /**
+     * Measured cell count of one string, memoized per instance.
+     */
+    private function measure(string $text): int
+    {
+        if (!array_key_exists($text, $this->cellCounts)) {
+            self::$measurements++;
+            $this->cellCounts[$text] = mb_strlen($text, 'UTF-8');
+        }
+
+        return $this->cellCounts[$text];
     }
 
     /**

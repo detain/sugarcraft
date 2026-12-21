@@ -1575,7 +1575,7 @@
 <table class="api-table">
 <thead><tr><th>Method</th><th>Summary</th></tr></thead>
 <tbody>
-<tr><td><code>__construct(private readonly string $content, private readonly int $height = 3, private readonly bool $showText = true, private readonly ?Color $barColor = null)</code></td><td></td></tr>
+<tr><td><code>__construct(string $content, int $height = 3, private readonly bool $showText = true, private readonly ?Color $barColor = null)</code></td><td></td></tr>
 <tr><td><code>static new(string $content): self</code></td><td>Create a new barcode with default styling.</td></tr>
 <tr><td><code>setSize(int $width, int $height): \SugarCraft\Charts\Plot\Foundation\Sizer</code></td><td>Set the allocated dimensions for this barcode.</td></tr>
 <tr><td><code>render(): string</code></td><td>Render the barcode.</td></tr>
@@ -1785,7 +1785,7 @@
 <table class="api-table">
 <thead><tr><th>Method</th><th>Summary</th></tr></thead>
 <tbody>
-<tr><td><code>__construct(private readonly string $content, private readonly int $size = 8, private readonly bool $bordered = true, private readonly ?Color $filledColor = null, private readonly ?Color $emptyColor = null)</code></td><td></td></tr>
+<tr><td><code>__construct(private readonly string $content, int $size = 8, private readonly bool $bordered = true, private readonly ?Color $filledColor = null, private readonly ?Color $emptyColor = null)</code></td><td></td></tr>
 <tr><td><code>static new(string $content): self</code></td><td>Create a new QR code with default styling.</td></tr>
 <tr><td><code>setSize(int $width, int $height): \SugarCraft\Charts\Plot\Foundation\Sizer</code></td><td>Set the allocated dimensions for this QR code.</td></tr>
 <tr><td><code>render(): string</code></td><td>Render the QR code.</td></tr>

@@ -9,6 +9,7 @@ use SugarCraft\Dashboard\Foundation\Item;
 use SugarCraft\Dashboard\Foundation\Sizer;
 use SugarCraft\Dashboard\Layout\HAlign;
 use SugarCraft\Core\Util\Color;
+use SugarCraft\Dashboard\Tests\Support\MemoProbe;
 use PHPUnit\Framework\TestCase;
 
 final class ProgressListTest extends TestCase
@@ -248,6 +249,75 @@ final class ProgressListTest extends TestCase
         $resized = $original->setSize(80, 5);
 
         $this->assertNotSame($original, $resized);
+    }
+
+    // ═══════════════════════════════════════════════════════════════
+    // Present memoization sweep (finding sugar-dashboard-265)
+    // ═══════════════════════════════════════════════════════════════
+
+    public function testAutoWidthDoesNotReMeasureEveryLabelPerItem(): void
+    {
+        $items = [
+            ['label' => 'Alpha', 'progress' => 0.5],
+            ['label' => 'Beta', 'progress' => 0.5],
+            ['label' => 'Gamma', 'progress' => 0.5],
+        ];
+        // A cold render measures the three labels, the one percentage string
+        // all three items share, and the three finished lines: seven reads.
+        $renderOnly = MemoProbe::delta(ProgressList::class, 'measurements', function () use ($items): void {
+            ProgressList::new($items)->render();
+        });
+        $this->assertSame(7, $renderOnly, '3 labels + 1 shared percentage + 3 finished lines');
+
+        // The layout idiom is to ask the size before painting it. Before the
+        // sweep that cost a second full pass over every label and percentage
+        // through calculateMaxWidth(); now it must cost nothing extra.
+        $sizeThenRender = MemoProbe::delta(ProgressList::class, 'measurements', function () use ($items): void {
+            $list = ProgressList::new($items);
+            $list->innerSize();
+            $list->render();
+        });
+
+        $this->assertSame($renderOnly, $sizeThenRender, 'measuring the list before painting it is free');
+    }
+
+    public function testRepeatedRenderIsByteStableAndMeasureFree(): void
+    {
+        $list = ProgressList::new([['label' => 'Alpha', 'progress' => 0.25]])->setSize(40, 1);
+        $first = $list->render();
+
+        $measures = MemoProbe::delta(ProgressList::class, 'measurements', function () use ($list): void {
+            $list->render();
+        });
+
+        $this->assertSame($first, $list->render());
+        $this->assertSame(0, $measures, 'a repaint of an unchanged roster measures nothing new');
+    }
+
+    public function testOverflowPathMeasuresTheTruncatedLabelOnce(): void
+    {
+        // 20 bar cells + ' 50%' + the two separators leave 10 cells for a
+        // 39-cell label: the truncate leg, not the "no room at all" leg a
+        // narrower allocation falls through.
+        $list = ProgressList::new([['label' => 'A label far too wide for the allocation', 'progress' => 0.5]])
+            ->setSize(36, 1);
+
+        // Count the COLD paint: the assert below would otherwise warm the memo
+        // first and the probe would measure nothing but its own hit.
+        $measures = MemoProbe::delta(ProgressList::class, 'measurements', function () use ($list): void {
+            $list->render();
+        });
+
+        // original label, shared percentage, truncated label, finished line —
+        // four distinct strings, none of them measured twice.
+        $this->assertSame(4, $measures, 'the overflow leg never re-measures the string it just replaced');
+
+        $this->assertStringContainsString('…', $list->render(), 'the overflow path really is taken');
+
+        $repaint = MemoProbe::delta(ProgressList::class, 'measurements', function () use ($list): void {
+            $list->render();
+        });
+        $this->assertSame(0, $repaint, 'the repaint of a memoized roster measures nothing new');
     }
 
     // ═══════════════════════════════════════════════════════════════

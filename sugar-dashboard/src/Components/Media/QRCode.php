@@ -29,13 +29,56 @@ final class QRCode implements \SugarCraft\Charts\Plot\Foundation\SizedItem
     private const CELL_FILLED = '██';
     private const CELL_EMPTY = '  ';
 
+    /** Smallest usable grid: a finder pattern needs 5 modules per side. */
+    private const MIN_SIZE = 5;
+
+    /**
+     * Largest usable grid. A real QR code tops out at 177 modules per side
+     * (version 40), and this generator costs size² cells plus one SGR pair
+     * per cell — an uncapped withSize(10000) asked for 100,000,000 cells and
+     * ~400 MB of escapes per repaint (finding sugar-dashboard-132). The cap
+     * clamps at the door, the same way the floor always has.
+     */
+    private const MAX_SIZE = 177;
+
+    /** @var ?list<list<bool>> Pattern for $matrixMemoSize; null until first built. */
+    private ?array $matrixMemo = null;
+
+    private ?int $matrixMemoSize = null;
+
+    /**
+     * Memo for the last full render of THIS instance. Immutability makes it
+     * safe: withers hand out fresh objects, so a stale memo cannot survive a
+     * knob change; the key still pins content, grid size and both resolved
+     * cell strings (the DotMatrix renderMemo idiom, finding sugar-dashboard-132).
+     */
+    private ?string $renderMemoKey = null;
+
+    private ?string $renderMemo = null;
+
+    /**
+     * @internal test seam — counts real render builds, never production logic.
+     */
+    private static int $renderBuilds = 0;
+
+    /**
+     * @internal test seam — counts real matrix generations, never production logic.
+     */
+    private static int $matrixBuilds = 0;
+
+    private readonly int $size;
+
     public function __construct(
         private readonly string $content,
-        private readonly int $size = 8,
+        int $size = 8,
         private readonly bool $bordered = true,
         private readonly ?Color $filledColor = null,
         private readonly ?Color $emptyColor = null,
-    ) {}
+    ) {
+        // Every door (new(), withSize(), direct construction) funnels through
+        // this one clamp, so nothing downstream has to re-bound $size.
+        $this->size = max(self::MIN_SIZE, min(self::MAX_SIZE, $size));
+    }
 
     /**
      * Create a new QR code with default styling.
@@ -70,6 +113,12 @@ final class QRCode implements \SugarCraft\Charts\Plot\Foundation\SizedItem
      */
     private function generateMatrix(int $size): array
     {
+        if ($this->matrixMemo !== null && $this->matrixMemoSize === $size) {
+            return $this->matrixMemo;
+        }
+
+        self::$matrixBuilds++;
+
         $matrix = [];
         $hash = crc32($this->content);
 
@@ -90,6 +139,9 @@ final class QRCode implements \SugarCraft\Charts\Plot\Foundation\SizedItem
             }
             $matrix[] = $row;
         }
+
+        $this->matrixMemo = $matrix;
+        $this->matrixMemoSize = $size;
 
         return $matrix;
     }
@@ -151,38 +203,42 @@ final class QRCode implements \SugarCraft\Charts\Plot\Foundation\SizedItem
     public function render(): string
     {
         $size = $this->size;
-        if ($size < 5) {
-            $size = 5;
+
+        // One resolved cell string per color per paint instead of one SGR pair
+        // per cell: toFg() is a pure function of a readonly color, so the
+        // hoist drops 2·size² escape emissions from the loop without moving a
+        // byte (finding sugar-dashboard-132).
+        $filledCell = self::CELL_FILLED;
+        $emptyCell = self::CELL_EMPTY;
+        if ($this->filledColor !== null) {
+            $filledCell = $this->filledColor->toFg(ColorMode::profile()) . $filledCell . Ansi::reset();
         }
+        if ($this->emptyColor !== null) {
+            $emptyCell = $this->emptyColor->toFg(ColorMode::profile()) . $emptyCell . Ansi::reset();
+        }
+
+        $memoKey = $this->content . "\0" . $size . "\0" . $filledCell . "\0" . $emptyCell;
+        if ($this->renderMemo !== null && $this->renderMemoKey === $memoKey) {
+            return $this->renderMemo;
+        }
+
+        self::$renderBuilds++;
 
         $matrix = $this->generateMatrix($size);
 
         $result = '';
-        foreach ($matrix as $y => $row) {
+        foreach ($matrix as $row) {
             $rowStr = '';
-            foreach ($row as $x => $filled) {
-                if ($filled) {
-                    if ($this->filledColor !== null) {
-                        $rowStr .= $this->filledColor->toFg(ColorMode::profile());
-                    }
-                    $rowStr .= self::CELL_FILLED;
-                    if ($this->filledColor !== null) {
-                        $rowStr .= Ansi::reset();
-                    }
-                } else {
-                    if ($this->emptyColor !== null) {
-                        $rowStr .= $this->emptyColor->toFg(ColorMode::profile());
-                    }
-                    $rowStr .= self::CELL_EMPTY;
-                    if ($this->emptyColor !== null) {
-                        $rowStr .= Ansi::reset();
-                    }
-                }
+            foreach ($row as $filled) {
+                $rowStr .= $filled ? $filledCell : $emptyCell;
             }
             $result .= $rowStr . "\n";
         }
 
-        return rtrim($result, "\n");
+        $this->renderMemoKey = $memoKey;
+        $this->renderMemo = rtrim($result, "\n");
+
+        return $this->renderMemo;
     }
 
     /**
@@ -192,21 +248,25 @@ final class QRCode implements \SugarCraft\Charts\Plot\Foundation\SizedItem
      */
     public function innerSize(): array
     {
-        $size = max(5, $this->size);
-        // Each cell is 2 chars wide, rows are 1 char tall
-        return [$size * 2, $size];
+        // Each cell is 2 chars wide, rows are 1 char tall. $size needs no
+        // re-clamping: the constructor owns both bounds.
+        return [$this->size * 2, $this->size];
     }
 
     // ─── Withers ──────────────────────────────────────────────────
 
     /**
      * Set the QR code size (grid dimensions).
+     *
+     * Both bounds are the constructor's: anything below MIN_SIZE renders as a
+     * 5×5 grid and anything above MAX_SIZE is refused down to it, so a
+     * pathological request cannot reach the size² loop.
      */
     public function withSize(int $size): self
     {
         return new self(
             content: $this->content,
-            size: max(5, $size),
+            size: $size,
             bordered: $this->bordered,
             filledColor: $this->filledColor,
             emptyColor: $this->emptyColor,

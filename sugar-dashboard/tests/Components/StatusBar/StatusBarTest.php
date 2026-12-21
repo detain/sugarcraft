@@ -10,6 +10,7 @@ use SugarCraft\Dashboard\Foundation\Item;
 use SugarCraft\Dashboard\Foundation\Sizer;
 use SugarCraft\Core\Util\Color;
 use SugarCraft\Core\Util\Ansi;
+use SugarCraft\Dashboard\Tests\Support\MemoProbe;
 use PHPUnit\Framework\TestCase;
 
 final class StatusBarTest extends TestCase
@@ -415,5 +416,62 @@ final class StatusBarTest extends TestCase
         $stripped = preg_replace('/\x1b\[[0-9;]*m/', '', $rendered);
         $this->assertStringContainsString('Left', $stripped);
         $this->assertStringContainsString('Right', $stripped);
+    }
+    // ═══════════════════════════════════════════════════════════════
+    // Present memoization sweep (finding sugar-dashboard-133)
+    // ═══════════════════════════════════════════════════════════════
+
+    public function testTickRepaintReusesTheDelegatedChain(): void
+    {
+        $bar = StatusBar::new()->withSegments('left', 'center', 'right')->withBorders('[', ']')->setSize(60, 1);
+
+        $builds = MemoProbe::delta(StatusBar::class, 'barBuilds', function () use ($bar): void {
+            $bar->render();
+            $bar->render();
+            $bar->render();
+        });
+
+        $this->assertSame(1, $builds, 'a clock-driven repaint of an unchanged bar builds the StyleStatusBar chain once');
+        $this->assertSame($bar->render(), $bar->render());
+    }
+
+    public function testSegmentChangeInvalidatesTheDelegatedChain(): void
+    {
+        $bar = StatusBar::new()->withLeft('a')->setSize(40, 1);
+        $bar->render();
+
+        $moved = $bar->withLeft('b');
+        $builds = MemoProbe::delta(StatusBar::class, 'barBuilds', function () use ($moved): void {
+            $moved->render();
+        });
+
+        $this->assertSame(1, $builds, 'a wither hands out a fresh object, so the chain is rebuilt');
+        $this->assertNotSame($bar->render(), $moved->render());
+    }
+
+    public function testAllocationChangeInvalidatesTheDelegatedChain(): void
+    {
+        $sized = StatusBar::new()->withSegments('L', 'C', 'R')->setSize(40, 1);
+        $sized->render();
+
+        $builds = MemoProbe::delta(StatusBar::class, 'barBuilds', function () use ($sized): void {
+            $sized->render();
+            $sized->setSize(50, 1)->render();
+        });
+
+        $this->assertSame(1, $builds, 'the allocated instance memoizes; a re-allocation rebuilds');
+    }
+
+    public function testBorderStringsAreMeasuredOncePerInstance(): void
+    {
+        $bar = StatusBar::new()->withBorders('│', '│')->withSegments('aaa', 'bbb', 'ccc');
+        $bar->render();
+
+        $measures = MemoProbe::delta(StatusBar::class, 'measurements', function () use ($bar): void {
+            $bar->render();
+            $bar->innerSize();
+        });
+
+        $this->assertSame(0, $measures, 'the border pair is not re-measured on every pass');
     }
 }

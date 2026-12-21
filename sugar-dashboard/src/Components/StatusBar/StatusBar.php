@@ -33,6 +33,39 @@ final class StatusBar implements \SugarCraft\Charts\Plot\Foundation\SizedItem
     private ?int $width = null;
     private ?int $height = null;
 
+    /**
+     * Cell-width measurements of the segment and cap strings. Width::string is
+     * ANSI-aware and not free, and one paint measured the same border pair
+     * twice — once through getWidth()'s auto-size leg, once in the cap math
+     * (finding sugar-dashboard-133). The keys are readonly strings, so the
+     * memo can never go stale.
+     *
+     * @var array<string, int>
+     */
+    private array $cellWidths = [];
+
+    /**
+     * The delegated three-column layout, memoized per (segments, caps, width).
+     * StyleStatusBar is a pure function of exactly those inputs and this
+     * instance cannot change any of them: every wither hands out a fresh
+     * object, and the one mutable knob (setSize) puts its value in the key.
+     * Rebuilding the whole chain per tick repaint was the cost (finding
+     * sugar-dashboard-133).
+     */
+    private ?string $barMemoKey = null;
+
+    private ?string $barMemo = null;
+
+    /**
+     * @internal test seam — counts real delegate builds, never production logic.
+     */
+    private static int $barBuilds = 0;
+
+    /**
+     * @internal test seam — counts real Width::string calls, never production logic.
+     */
+    private static int $measurements = 0;
+
     public function __construct(
         private readonly string $left = '',
         private readonly string $center = '',
@@ -83,29 +116,42 @@ final class StatusBar implements \SugarCraft\Charts\Plot\Foundation\SizedItem
             return '';
         }
 
-        $borderWidth = Width::string($this->leftBorder) + Width::string($this->rightBorder);
+        $borderWidth = $this->measure($this->leftBorder) + $this->measure($this->rightBorder);
         $availableWidth = max(0, $width - $borderWidth);
 
         if ($availableWidth <= 0) {
             return '';
         }
 
-        // Delegate the three-column layout (fill + ANSI-aware truncation) and
-        // the border caps to the shared status-bar primitive. Empty segments
-        // collapse to nothing there, matching the previous concatenation.
-        $bar = StyleStatusBar::new()
-            ->left($this->left)
-            ->center($this->center)
-            ->right($this->right)
-            ->caps($this->leftBorder, $this->rightBorder)
-            ->width($width)
-            ->render();
+        $memoKey = $this->left . "\0" . $this->center . "\0" . $this->right
+            . "\0" . $this->leftBorder . "\0" . $this->rightBorder . "\0" . $width;
 
-        // The primitive already fills to $width; this only pads back the
-        // pathological case where the caps alone exceed the target width.
-        $totalWidth = Width::string($bar);
-        if ($totalWidth < $width) {
-            $bar .= str_repeat(' ', $width - $totalWidth);
+        if ($this->barMemo !== null && $this->barMemoKey === $memoKey) {
+            $bar = $this->barMemo;
+        } else {
+            self::$barBuilds++;
+
+            // Delegate the three-column layout (fill + ANSI-aware truncation)
+            // and the border caps to the shared status-bar primitive. Empty
+            // segments collapse to nothing there, matching the previous
+            // concatenation.
+            $bar = StyleStatusBar::new()
+                ->left($this->left)
+                ->center($this->center)
+                ->right($this->right)
+                ->caps($this->leftBorder, $this->rightBorder)
+                ->width($width)
+                ->render();
+
+            // The primitive already fills to $width; this only pads back the
+            // pathological case where the caps alone exceed the target width.
+            $totalWidth = $this->measure($bar);
+            if ($totalWidth < $width) {
+                $bar .= str_repeat(' ', $width - $totalWidth);
+            }
+
+            $this->barMemoKey = $memoKey;
+            $this->barMemo = $bar;
         }
 
         // Apply colors if set (byte layout unchanged: bg, fg, bar, reset).
@@ -138,9 +184,22 @@ final class StatusBar implements \SugarCraft\Charts\Plot\Foundation\SizedItem
             return $this->width;
         }
         // Auto-size to fit all content
-        $contentWidth = Width::string($this->left) + Width::string($this->center) + Width::string($this->right);
-        $borderWidth = Width::string($this->leftBorder) + Width::string($this->rightBorder);
+        $contentWidth = $this->measure($this->left) + $this->measure($this->center) + $this->measure($this->right);
+        $borderWidth = $this->measure($this->leftBorder) + $this->measure($this->rightBorder);
         return max(1, $contentWidth + $borderWidth);
+    }
+
+    /**
+     * Measured cell width of one string, memoized per instance.
+     */
+    private function measure(string $cell): int
+    {
+        if (!array_key_exists($cell, $this->cellWidths)) {
+            self::$measurements++;
+            $this->cellWidths[$cell] = Width::string($cell);
+        }
+
+        return $this->cellWidths[$cell];
     }
 
     /**

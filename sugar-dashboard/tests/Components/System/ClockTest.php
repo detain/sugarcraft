@@ -9,6 +9,7 @@ use SugarCraft\Dashboard\Foundation\Item;
 use SugarCraft\Dashboard\Foundation\Sizer;
 use SugarCraft\Core\Util\Ansi;
 use SugarCraft\Core\Util\Color;
+use SugarCraft\Dashboard\Tests\Support\MemoProbe;
 use PHPUnit\Framework\TestCase;
 
 final class ClockTest extends TestCase
@@ -302,5 +303,72 @@ final class ClockTest extends TestCase
     {
         $clock = Clock::twentyFourHour();
         $this->assertInstanceOf(Clock::class, $clock);
+    }
+    // ═══════════════════════════════════════════════════════════════
+    // Present memoization sweep (finding sugar-dashboard-258)
+    // ═══════════════════════════════════════════════════════════════
+
+    public function testPaintReadsTheInstantOnceThroughTheFormatter(): void
+    {
+        $clock = Clock::twentyFourHour()->withSeconds(true)->withDate(true);
+
+        $formats = MemoProbe::delta(Clock::class, 'formatCalls', function () use ($clock): void {
+            $clock->render(1_700_000_000);
+        });
+
+        $this->assertSame(1, $formats, 'hour, minute, second and date leg share one date() entry');
+    }
+
+    public function testMergedFormatStillReproducesEveryLeg(): void
+    {
+        $instants = [0, 1, 3600, 43200, 43261, 86399, 1_700_000_000, 1_718_000_000];
+
+        foreach ([true, false] as $h24) {
+            foreach ([true, false] as $secs) {
+                foreach ([true, false] as $date) {
+                    $clock = new Clock($h24, $secs, $date, null);
+                    foreach ($instants as $now) {
+                        $this->assertSame(
+                            self::oracle($now, $h24, $secs, $date),
+                            $clock->render($now),
+                            sprintf('h24=%d secs=%d date=%d now=%d', $h24, $secs, $date, $now),
+                        );
+                    }
+                }
+            }
+        }
+    }
+
+    /**
+     * The pre-sweep arithmetic, spelled out independently of the class under
+     * test: the separate date() reads the merged format string replaced.
+     */
+    private static function oracle(int $now, bool $use24Hour, bool $showSeconds, bool $showDate): string
+    {
+        $hour = (int) date('H', $now);
+        $minute = (int) date('i', $now);
+        $second = (int) date('s', $now);
+        $period = '';
+
+        if (! $use24Hour) {
+            $period = $hour >= 12 ? 'PM' : 'AM';
+            $hour = $hour % 12;
+            if ($hour === 0) {
+                $hour = 12;
+            }
+        }
+
+        $out = sprintf('%02d:%02d', $hour, $minute);
+        if ($showSeconds) {
+            $out .= sprintf(':%02d', $second);
+        }
+        if ($period !== '') {
+            $out .= ' ' . $period;
+        }
+        if ($showDate) {
+            $out .= '  ' . date('D, M j', $now);
+        }
+
+        return $out;
     }
 }

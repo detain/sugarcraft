@@ -28,6 +28,31 @@ final class AnimationPresenter
     /** @var list<Frame> */
     private readonly array $frames;
 
+    /**
+     * When each frame stops being the one on screen, in seconds. The list is
+     * the same left-to-right accrual frameAt() always performed, summed once
+     * at decode time instead of re-walking and re-dividing every delay on
+     * every lookup (finding sugar-dashboard-263).
+     *
+     * @var list<float>
+     */
+    private readonly array $frameEnds;
+
+    /**
+     * Re-encoded single-frame GIFs by frame index. Post-decode frames are
+     * immutable, so the encoder output for an index can never change and
+     * renderAt() was paying a full pixel walk plus an encoder run on every
+     * repaint of the same position (finding sugar-dashboard-134).
+     *
+     * @var array<int, string>
+     */
+    private array $encodedFrames = [];
+
+    /**
+     * @internal test seam — counts real single-frame encodes, never production logic.
+     */
+    private static int $frameEncodes = 0;
+
     private readonly float $cycleSeconds;
 
     /**
@@ -38,10 +63,20 @@ final class AnimationPresenter
         $this->frames = $frames;
 
         $centis = 0;
+        $ends = [];
+        $accrued = 0.0;
         foreach ($frames as $frame) {
-            $centis += $frame->delay > 0 ? $frame->delay : self::DEFAULT_DELAY_CS;
+            $delay = $frame->delay > 0 ? $frame->delay : self::DEFAULT_DELAY_CS;
+            $centis += $delay;
+            $accrued += $delay / 100;
+            $ends[] = $accrued;
         }
+        // cycleSeconds stays the exact-centisecond sum; the prefix list stays
+        // the float accrual. They already disagreed in the last ulp for some
+        // delay rosters and both readings are load-bearing, so neither is
+        // derived from the other.
         $this->cycleSeconds = $centis / 100;
+        $this->frameEnds = $ends;
     }
 
     /**
@@ -101,6 +136,16 @@ final class AnimationPresenter
      */
     public function frameAt(float $elapsedSeconds): ?Frame
     {
+        $index = $this->frameIndexAt($elapsedSeconds);
+
+        return $index === null ? null : $this->frames[$index];
+    }
+
+    /**
+     * Which frame owns the given playback position, as an index into frames().
+     */
+    private function frameIndexAt(float $elapsedSeconds): ?int
+    {
         if ($this->frames === []) {
             return null;
         }
@@ -119,15 +164,13 @@ final class AnimationPresenter
 
         $position = $this->cycleSeconds > 0.0 ? fmod($elapsedSeconds, $this->cycleSeconds) : 0.0;
 
-        $accrued = 0.0;
-        foreach ($this->frames as $frame) {
-            $accrued += ($frame->delay > 0 ? $frame->delay : self::DEFAULT_DELAY_CS) / 100;
-            if ($position < $accrued) {
-                return $frame;
+        foreach ($this->frameEnds as $index => $end) {
+            if ($position < $end) {
+                return $index;
             }
         }
 
-        return $this->frames[count($this->frames) - 1];
+        return count($this->frames) - 1;
     }
 
     /**
@@ -146,20 +189,38 @@ final class AnimationPresenter
         int $cellsW = 0,
         int $cellsH = 0,
     ): string {
-        $frame = $this->frameAt($elapsedSeconds);
-        if ($frame === null) {
+        $index = $this->frameIndexAt($elapsedSeconds);
+        if ($index === null) {
             return '';
         }
+
+        $frame = $this->frames[$index];
 
         if (! $frame->hasRgba()) {
             return '';
         }
 
-        $gif = GifEncoder::new()
+        return $graphics->render($this->encodedGif($index, $frame), $imageId, $cellsX, $cellsY, $cellsW, $cellsH);
+    }
+
+    /**
+     * The frame's captured pixels as a standalone single-frame GIF.
+     *
+     * Cached by index: the decoder hands out immutable frames, so a repaint at
+     * the same playback position used to re-walk every pixel and re-run the
+     * encoder for byte-identical output (finding sugar-dashboard-134).
+     */
+    private function encodedGif(int $index, Frame $frame): string
+    {
+        if (isset($this->encodedFrames[$index])) {
+            return $this->encodedFrames[$index];
+        }
+
+        self::$frameEncodes++;
+
+        return $this->encodedFrames[$index] = GifEncoder::new()
             ->withDifferencing(false)
             ->encode([GifFrame::new($frame->rgbaWidth, $frame->rgbaHeight, self::rgbTriplets($frame->rgbaBytes()), 0)]);
-
-        return $graphics->render($gif, $imageId, $cellsX, $cellsY, $cellsW, $cellsH);
     }
 
     /**

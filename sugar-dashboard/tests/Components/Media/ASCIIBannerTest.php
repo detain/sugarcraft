@@ -8,6 +8,7 @@ use SugarCraft\Dashboard\Components\Media\ASCIIBanner;
 use SugarCraft\Dashboard\Foundation\Item;
 use SugarCraft\Dashboard\Foundation\Sizer;
 use SugarCraft\Core\Util\Color;
+use SugarCraft\Dashboard\Tests\Support\MemoProbe;
 use PHPUnit\Framework\TestCase;
 
 final class ASCIIBannerTest extends TestCase
@@ -358,5 +359,40 @@ final class ASCIIBannerTest extends TestCase
 
         // Thick style uses █
         $this->assertStringContainsString('█', $rendered);
+    }
+    // ═══════════════════════════════════════════════════════════════
+    // Present memoization sweep (finding sugar-dashboard-261)
+    // ═══════════════════════════════════════════════════════════════
+
+    public function testTitleAndSubtitleAreMeasuredOncePerRender(): void
+    {
+        $banner = ASCIIBanner::new('Title')->withSubtitle('Sub');
+
+        $measures = MemoProbe::delta(ASCIIBanner::class, 'measurements', function () use ($banner): void {
+            $banner->render();
+        });
+
+        $this->assertSame(2, $measures, 'one read per distinct string, not the 5+ the centering math used to cost');
+    }
+
+    public function testMeasurementsAreMemoizedAcrossPaints(): void
+    {
+        $banner = ASCIIBanner::new('Steady');
+        $banner->render();
+
+        $measures = MemoProbe::delta(ASCIIBanner::class, 'measurements', function () use ($banner): void {
+            $banner->render();
+            $banner->innerSize();
+        });
+
+        $this->assertSame(0, $measures, 'a repaint and a re-measure re-read nothing new');
+    }
+
+    public function testCenteringIsByteStableAcrossRepeatedRenders(): void
+    {
+        foreach (['Hi', 'A very long banner title here', '世界 é'] as $title) {
+            $banner = ASCIIBanner::new($title)->withSubtitle('sub');
+            $this->assertSame($banner->render(), $banner->render(), $title);
+        }
     }
 }

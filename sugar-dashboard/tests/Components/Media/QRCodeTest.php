@@ -9,6 +9,7 @@ use SugarCraft\Dashboard\Foundation\Item;
 use SugarCraft\Dashboard\Foundation\Sizer;
 use SugarCraft\Core\Util\Ansi;
 use SugarCraft\Core\Util\Color;
+use SugarCraft\Dashboard\Tests\Support\MemoProbe;
 use PHPUnit\Framework\TestCase;
 
 final class QRCodeTest extends TestCase
@@ -240,5 +241,75 @@ final class QRCodeTest extends TestCase
         $rendered = $qr->render();
 
         $this->assertNotSame('', $rendered);
+    }
+    // ═══════════════════════════════════════════════════════════════
+    // Present memoization sweep (finding sugar-dashboard-132)
+    // ═══════════════════════════════════════════════════════════════
+
+    public function testRepeatedRenderBuildsTheMatrixOnce(): void
+    {
+        $qr = QRCode::new('memo');
+
+        $builds = MemoProbe::delta(QRCode::class, 'renderBuilds', function () use ($qr): void {
+            $qr->render();
+            $qr->render();
+            $qr->render();
+        });
+        $this->assertSame(1, $builds, 'the second and third paint are the render memo');
+
+        $matrix = MemoProbe::delta(QRCode::class, 'matrixBuilds', function () use ($qr): void {
+            $qr->render();
+        });
+        $this->assertSame(0, $matrix, 'a memo hit never regenerates the size-squared matrix');
+    }
+
+    public function testMemoIsPerInstanceSoKnobChangesCannotGoStale(): void
+    {
+        $base = QRCode::new('knobs');
+        $base->render();
+
+        $grown = $base->withSize(12);
+        $builds = MemoProbe::delta(QRCode::class, 'renderBuilds', function () use ($grown): void {
+            $grown->render();
+        });
+        $this->assertSame(1, $builds, 'a wither hands out a cold object, so no memo survives a size change');
+        $this->assertNotSame($base->render(), $grown->render());
+
+        $tinted = $base->withFilledColor(Color::ansi(9));
+        $this->assertNotSame($base->render(), $tinted->render(), 'a color change repaints differently');
+        $this->assertSame($tinted->render(), $tinted->render(), 'the tinted instance then memoizes its own bytes');
+    }
+
+    public function testMemoHitReturnsTheIdenticalByteString(): void
+    {
+        $qr = QRCode::new('stable')->withFilledColor(Color::ansi(4))->withEmptyColor(Color::ansi(8));
+
+        $this->assertSame($qr->render(), $qr->render());
+    }
+
+    public function testSizeCapRefusesPathologicalGrids(): void
+    {
+        // 177 modules per side is QR version 40; an uncapped withSize() let one
+        // knob ask for a 10^10-cell build at ~40 bytes of escape per cell.
+        $qr = QRCode::new('cap')->withSize(100000);
+        [$w, $h] = $qr->innerSize();
+
+        $this->assertSame(177, $h, 'the cap clamps the grid rather than rejecting the wither');
+        $this->assertSame(354, $w, 'each cell stays two chars wide');
+        $this->assertLessThan(1_000_000, strlen($qr->render()), 'the capped paint is bounded');
+    }
+
+    public function testSizeCapAppliesToDirectConstructionToo(): void
+    {
+        $qr = new QRCode('cap', 1_000_000);
+
+        $this->assertSame([354, 177], $qr->innerSize(), 'every door funnels through the one clamp');
+    }
+
+    public function testSizeFloorStillHoldsAlongsideTheNewCeiling(): void
+    {
+        $qr = QRCode::new('floor')->withSize(2);
+
+        $this->assertSame([10, 5], $qr->innerSize(), 'the 5-module finder floor is untouched by the ceiling');
     }
 }

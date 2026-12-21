@@ -9,6 +9,7 @@ use SugarCraft\Dashboard\Foundation\Item;
 use SugarCraft\Dashboard\Foundation\Sizer;
 use SugarCraft\Core\Util\Ansi;
 use SugarCraft\Core\Util\Color;
+use SugarCraft\Dashboard\Tests\Support\MemoProbe;
 use PHPUnit\Framework\TestCase;
 
 final class BarcodeTest extends TestCase
@@ -256,5 +257,46 @@ final class BarcodeTest extends TestCase
         $rendered = $barcode->render();
 
         $this->assertNotSame('', $rendered);
+    }
+    // ═══════════════════════════════════════════════════════════════
+    // Present memoization sweep (finding sugar-dashboard-259)
+    // ═══════════════════════════════════════════════════════════════
+
+    public function testRepeatedRenderEncodesOnce(): void
+    {
+        $barcode = Barcode::new('12345');
+
+        $builds = MemoProbe::delta(Barcode::class, 'renderBuilds', function () use ($barcode): void {
+            $barcode->render();
+            $barcode->render();
+        });
+
+        $this->assertSame(1, $builds, 'the deterministic encode is memoized');
+        $this->assertSame($barcode->render(), $barcode->render());
+    }
+
+    public function testHeightCapRefusesPathologicalRowCounts(): void
+    {
+        $barcode = Barcode::new('12345')->withHeight(1_000_000);
+        [$w, $h] = $barcode->innerSize();
+
+        $this->assertSame(257, $h, 'the 256-row ceiling plus the text label');
+        $this->assertLessThan(1_000_000, strlen($barcode->render()), 'a megabyte-scale request paints a bounded bar');
+    }
+
+    public function testContentLengthCapRefusesPathologicalPayloads(): void
+    {
+        $barcode = Barcode::new(str_repeat('Z', 100_000));
+        [$w, $h] = $barcode->innerSize();
+
+        $this->assertSame(4096, $w, 'the payload ceiling is 512 bytes at eight cells per byte');
+        $this->assertStringNotContainsString(str_repeat('Z', 1000), $barcode->render(), 'the capped tail never reaches the label');
+    }
+
+    public function testMinimumHeightStillEnforcedUnderTheCap(): void
+    {
+        $barcode = Barcode::new('12345')->withHeight(1);
+
+        $this->assertSame(2, $barcode->innerSize()[1], 'the floor of one bar row plus the label survives');
     }
 }

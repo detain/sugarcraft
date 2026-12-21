@@ -28,6 +28,23 @@ final class ProgressList implements \SugarCraft\Charts\Plot\Foundation\SizedItem
     private ?int $height = null;
 
     /**
+     * Cell widths of the label and percentage strings. A paint with no
+     * allocated width measures every label through calculateMaxWidth() and
+     * then measures them all again per item in renderItem() — and the same
+     * percentage string repeats across items that round to the same value
+     * (finding sugar-dashboard-265). The roster is readonly, so the memo can
+     * never go stale.
+     *
+     * @var array<string, int>
+     */
+    private array $cellWidths = [];
+
+    /**
+     * @internal test seam — counts real Width::string calls, never production logic.
+     */
+    private static int $measurements = 0;
+
+    /**
      * @param list<array{label: string, progress: float, color: Color|null}> $items
      */
     public function __construct(
@@ -120,14 +137,14 @@ final class ProgressList implements \SugarCraft\Charts\Plot\Foundation\SizedItem
                 ? sprintf(' %d%%', (int) round($progress * 100))
                 : '';
 
-            $labelWidth = Width::string($label);
+            $labelWidth = $this->measure($label);
             $progressWidth = $this->progressBarWidth;
-            $percentageWidth = Width::string($percentageStr);
+            $percentageWidth = $this->measure($percentageStr);
             $availableForLabel = $width - $progressWidth - $percentageWidth - 2; // -2 for space between
 
             if ($availableForLabel < $labelWidth && $availableForLabel > 3) {
                 $label = mb_substr($label, 0, $availableForLabel - 1, 'UTF-8') . '…';
-                $labelWidth = Width::string($label);
+                $labelWidth = $this->measure($label);
             } elseif ($availableForLabel <= 3) {
                 $label = '';
                 $labelWidth = 0;
@@ -142,7 +159,7 @@ final class ProgressList implements \SugarCraft\Charts\Plot\Foundation\SizedItem
             $line = $labelPad . $label . ' ' . $progressStr . $percentageStr;
 
             // Pad to width
-            $lineWidth = Width::string($line);
+            $lineWidth = $this->measure($line);
             if ($lineWidth < $width) {
                 $line .= str_repeat(' ', $width - $lineWidth);
             }
@@ -158,7 +175,7 @@ final class ProgressList implements \SugarCraft\Charts\Plot\Foundation\SizedItem
         $line = $label . $percentageStr;
 
         // Align the line
-        $lineWidth = Width::string($line);
+        $lineWidth = $this->measure($line);
         if ($lineWidth < $width) {
             $padding = $width - $lineWidth;
             $line = match ($this->labelAlign) {
@@ -213,9 +230,9 @@ final class ProgressList implements \SugarCraft\Charts\Plot\Foundation\SizedItem
                 ? sprintf(' %d%%', (int) round($progress * 100))
                 : '';
 
-            $labelWidth = Width::string($label);
+            $labelWidth = $this->measure($label);
             $progressWidth = $this->showProgressBars ? $this->progressBarWidth + 2 : 0; // +2 for brackets
-            $percentageWidth = Width::string($percentageStr);
+            $percentageWidth = $this->measure($percentageStr);
 
             $totalWidth = $labelWidth + $progressWidth + $percentageWidth + 2; // +2 for space between
 
@@ -225,6 +242,19 @@ final class ProgressList implements \SugarCraft\Charts\Plot\Foundation\SizedItem
         }
 
         return $maxWidth;
+    }
+
+    /**
+     * Measured cell width of one string, memoized per instance.
+     */
+    private function measure(string $cell): int
+    {
+        if (!array_key_exists($cell, $this->cellWidths)) {
+            self::$measurements++;
+            $this->cellWidths[$cell] = Width::string($cell);
+        }
+
+        return $this->cellWidths[$cell];
     }
 
     /**

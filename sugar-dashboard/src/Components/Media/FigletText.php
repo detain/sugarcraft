@@ -160,11 +160,61 @@ final class FigletText implements \SugarCraft\Charts\Plot\Foundation\SizedItem
         ',' => [' ', ' ', ' '],
     ];
 
+    /**
+     * Resolved glyph rows for this instance's (text, font), null until first
+     * asked for. Both render() and innerSize() used to walk the text and look
+     * every glyph up on their own, so a caller that measured before painting
+     * laid the same text out twice per repaint (finding sugar-dashboard-260).
+     * Immutability makes the memo safe: every wither hands out a fresh object.
+     *
+     * @var ?list<array{def: list<string>, known: bool}>
+     */
+    private ?array $layoutMemo = null;
+
+    /**
+     * @internal test seam — counts real layout walks, never production logic.
+     */
+    private static int $layoutBuilds = 0;
+
     public function __construct(
         private readonly string $text,
         private readonly ?Color $textColor = null,
         private readonly string $font = 'standard',
     ) {}
+
+    /**
+     * The font rows for each character of the text, in order.
+     *
+     * `known` records whether the glyph was in the font at all: the size math
+     * charges an unknown character a fixed 4 cells while the painter drops in
+     * the space glyph, and those two disagree for the small font (its space is
+     * one cell wide). Keeping the flag is what lets both legs share one walk
+     * without moving a byte.
+     *
+     * @return list<array{def: list<string>, known: bool}>
+     */
+    private function layout(): array
+    {
+        if ($this->layoutMemo !== null) {
+            return $this->layoutMemo;
+        }
+
+        self::$layoutBuilds++;
+
+        $font = $this->getFont();
+        $fallback = $font[' '] ?? ['   ', '   ', '   '];
+        $resolved = [];
+
+        // The whole string is uppercased before the split, and mb_strtoupper
+        // is idempotent, so the per-character second call used to re-uppercase
+        // characters that already were (finding sugar-dashboard-260).
+        foreach (mb_str_split(mb_strtoupper($this->text, 'UTF-8'), 1, 'UTF-8') as $char) {
+            $known = isset($font[$char]);
+            $resolved[] = ['def' => $known ? $font[$char] : $fallback, 'known' => $known];
+        }
+
+        return $this->layoutMemo = $resolved;
+    }
 
     /**
      * Create a new figlet text component.
@@ -218,28 +268,15 @@ final class FigletText implements \SugarCraft\Charts\Plot\Foundation\SizedItem
      */
     public function render(): string
     {
-        $font = $this->getFont();
-        $charRows = [];
-
         // Process each character and collect their rows
-        $chars = mb_str_split(mb_strtoupper($this->text, 'UTF-8'), 1, 'UTF-8');
-
-        foreach ($chars as $char) {
-            $charUpper = mb_strtoupper($char, 'UTF-8');
-            if (isset($font[$charUpper])) {
-                $charRows[] = $font[$charUpper];
-            } else {
-                // Use space for unknown characters
-                $charRows[] = $font[' '] ?? ['   ', '   ', '   '];
-            }
-        }
+        $charRows = $this->layout();
 
         if ($charRows === []) {
             return '';
         }
 
         // Build output row by row (characters are arranged horizontally)
-        $numRows = count($charRows[0]);
+        $numRows = count($charRows[0]['def']);
         $result = '';
 
         if ($this->textColor !== null) {
@@ -249,8 +286,8 @@ final class FigletText implements \SugarCraft\Charts\Plot\Foundation\SizedItem
         for ($row = 0; $row < $numRows; $row++) {
             $lineParts = [];
             foreach ($charRows as $charRow) {
-                if (isset($charRow[$row])) {
-                    $lineParts[] = $charRow[$row];
+                if (isset($charRow['def'][$row])) {
+                    $lineParts[] = $charRow['def'][$row];
                 }
             }
             $result .= implode(' ', $lineParts) . "\n";
@@ -283,20 +320,18 @@ final class FigletText implements \SugarCraft\Charts\Plot\Foundation\SizedItem
      */
     public function innerSize(): array
     {
-        $font = $this->getFont();
-        $chars = mb_str_split(mb_strtoupper($this->text, 'UTF-8'), 1, 'UTF-8');
+        $resolved = $this->layout();
 
-        if ($chars === []) {
+        if ($resolved === []) {
             return [0, 0];
         }
 
         $totalWidth = 0;
         $numRows = 0;
 
-        foreach ($chars as $char) {
-            $charUpper = mb_strtoupper($char, 'UTF-8');
-            if (isset($font[$charUpper])) {
-                $charDef = $font[$charUpper];
+        foreach ($resolved as $entry) {
+            if ($entry['known']) {
+                $charDef = $entry['def'];
                 $charWidth = mb_strlen($charDef[0] ?? '', 'UTF-8');
                 $totalWidth += $charWidth + 1; // +1 for space between chars
                 $numRows = count($charDef);

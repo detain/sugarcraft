@@ -8,6 +8,7 @@ use SugarCraft\Dashboard\Components\Media\FigletText;
 use SugarCraft\Dashboard\Foundation\Item;
 use SugarCraft\Dashboard\Foundation\Sizer;
 use SugarCraft\Core\Util\Color;
+use SugarCraft\Dashboard\Tests\Support\MemoProbe;
 use PHPUnit\Framework\TestCase;
 
 final class FigletTextTest extends TestCase
@@ -189,5 +190,48 @@ final class FigletTextTest extends TestCase
         $rendered = $figlet->render();
 
         $this->assertNotSame('', $rendered);
+    }
+    // ═══════════════════════════════════════════════════════════════
+    // Present memoization sweep (finding sugar-dashboard-260)
+    // ═══════════════════════════════════════════════════════════════
+
+    public function testSizeThenRenderWalksTheTextOnce(): void
+    {
+        $figlet = FigletText::new('Hello World');
+
+        $walks = MemoProbe::delta(FigletText::class, 'layoutBuilds', function () use ($figlet): void {
+            $figlet->innerSize();
+            $figlet->render();
+            $figlet->render();
+            $figlet->innerSize();
+        });
+
+        $this->assertSame(1, $walks, 'innerSize() and render() share one glyph walk');
+    }
+
+    public function testFontChangeRebuildsTheLayout(): void
+    {
+        $figlet = FigletText::new('Hello');
+        $figlet->render();
+
+        $small = $figlet->withFont('small');
+        $walks = MemoProbe::delta(FigletText::class, 'layoutBuilds', function () use ($small): void {
+            $small->render();
+        });
+
+        $this->assertSame(1, $walks, 'a fresh instance from a wither starts cold');
+        $this->assertNotSame($figlet->render(), $small->render());
+    }
+
+    public function testUppercasingAtEntryIsPreservedNotDoubled(): void
+    {
+        // The sweep dropped the redundant per-character second mb_strtoupper().
+        // The whole-string uppercase still happens before the split, so
+        // lowercase input keeps painting exactly the glyphs it always painted.
+        $lower = FigletText::new('abc');
+        $upper = FigletText::new('ABC');
+
+        $this->assertSame($upper->render(), $lower->render());
+        $this->assertSame($upper->innerSize(), $lower->innerSize());
     }
 }

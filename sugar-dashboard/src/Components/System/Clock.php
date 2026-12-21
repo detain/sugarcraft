@@ -24,6 +24,11 @@ final class Clock implements \SugarCraft\Charts\Plot\Foundation\SizedItem
     private ?int $width = null;
     private ?int $sizerHeight = null;
 
+    /**
+     * @internal test seam — counts date() formatter entries, never production logic.
+     */
+    private static int $formatCalls = 0;
+
     public function __construct(
         private readonly bool $use24Hour = false,
         private readonly bool $showSeconds = true,
@@ -83,9 +88,21 @@ final class Clock implements \SugarCraft\Charts\Plot\Foundation\SizedItem
     public function render(?int $now = null): string
     {
         $time = $now ?? time();
-        $hour = (int) date('H', $time);
-        $minute = (int) date('i', $time);
-        $second = (int) date('s', $time);
+
+        // One formatter entry per paint. The legs used to be three separate
+        // date() calls (four with the date badge) re-reading the same instant
+        // on the per-second repaint cadence (finding sugar-dashboard-258).
+        // '|' is a literal in a date() format, so the split is unambiguous,
+        // and each field keeps its own zero-padded two-digit source.
+        self::$formatCalls++;
+        [$hour, $minute, $second, $dateStr] = array_pad(
+            explode('|', date($this->showDate ? 'H|i|s|D, M j' : 'H|i|s', $time), 4),
+            4,
+            '',
+        );
+        $hour = (int) $hour;
+        $minute = (int) $minute;
+        $second = (int) $second;
 
         if (!$this->use24Hour) {
             $period = $hour >= 12 ? 'PM' : 'AM';
@@ -106,7 +123,6 @@ final class Clock implements \SugarCraft\Charts\Plot\Foundation\SizedItem
         }
 
         if ($this->showDate) {
-            $dateStr = date('D, M j', $time);
             $timeStr .= '  ' . $dateStr;
         }
 
