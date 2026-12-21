@@ -177,6 +177,65 @@ final class DecodedAnimationTest extends TestCase
         $this->assertNull($capped->loopPlays(), 'no loop block = infinite, carried through the seam');
     }
 
+    /**
+     * @testdox decodeFile pays ONE sub-block walk — the loop count rides the header walk as a byproduct (sa-S08 -070)
+     */
+    public function testDecodeFilePaysOneSubBlockWalk(): void
+    {
+        $gif = $this->streamWithFrames(3, loopRaw: 2);
+        $path = $this->pathFor($gif);
+        $counter = new \ReflectionProperty(Decoder::class, 'subBlockWalkEntries');
+
+        $counter->setValue(null, 0);
+        $animation = Decoder::decodeFile($path, 4, 4);
+        $viaFile = $counter->getValue(null);
+
+        $counter->setValue(null, 0);
+        iterator_to_array(Decoder::decodeBytes($gif, 4, 4), preserve_keys: false);
+        $viaBytes = $counter->getValue(null);
+
+        $this->assertSame(3, $animation->loopPlays(), 'the header-walk byproduct must answer what the second walk used to fetch');
+        $this->assertGreaterThan(0, $viaFile, 'the fixture must carry sub-blocks for the walk to visit or the count proves nothing');
+        $this->assertSame(
+            $viaBytes,
+            $viaFile,
+            'decodeFile pays exactly the sub-block entries the bytes route pays — a re-introduced loopCount() pass doubles the count',
+        );
+    }
+
+    /**
+     * @testdox decodeBytesWithMeta answers frames, loop plays and stop reason from bytes (sa-S08 -017)
+     */
+    public function testDecodeBytesWithMetaAnswersTheWholeWalkFromBytes(): void
+    {
+        $gif = $this->streamWithFrames(3, loopRaw: 2);
+
+        $animation = Decoder::decodeBytesWithMeta($gif, 4, 4);
+
+        $this->assertCount(3, $animation->frames());
+        $this->assertSame(3, $animation->loopPlays());
+        $this->assertNull($animation->stopReason());
+        $this->assertFalse($animation->truncated());
+        $this->assertEquals(
+            Decoder::decode($this->pathFor($gif), 4, 4),
+            $animation->frames(),
+            'the bytes meta route yields the legacy decode() bytes — purely additive, nothing reinterpreted',
+        );
+    }
+
+    /**
+     * @testdox decodeBytesWithMeta gates throw at call time, before any animation exists (sa-S08)
+     */
+    public function testDecodeBytesWithMetaGatesStayGates(): void
+    {
+        $gif = $this->streamWithFrames(1);
+
+        $this->expectException(\RuntimeException::class);
+        $this->expectExceptionMessage(Lang::t('decoder.grid_too_large', ['max' => (string) Decoder::MAX_CELLS]));
+
+        Decoder::decodeBytesWithMeta($gif, 1000, 1000);
+    }
+
     // ------------------------------------------------------------------
     // Fixtures
     // ------------------------------------------------------------------

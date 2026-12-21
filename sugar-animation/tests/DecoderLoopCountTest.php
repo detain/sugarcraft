@@ -162,6 +162,41 @@ final class DecoderLoopCountTest extends TestCase
         $this->assertSame(2, Decoder::loopCount(self::stream(self::loopBlock(1), 'GIF87a')));
     }
 
+    /**
+     * @testdox parseHeader answers the loop count as a walk byproduct, identical to the standalone inspection (sa-S08 -070)
+     *
+     * The cure's no-drift pin: the header walk that builds the frame list
+     * captures the NETSCAPE count through the same loopBlockRaw() seam
+     * loopCount() uses. Every semantic leg the standalone walk pins above —
+     * forever-vs-counts, last-wins, the identifier twins, the malformed
+     * shapes, the desync hazards — must answer IDENTICALLY through
+     * parseHeader, or decodeBytesWithMeta() ships a different loop story
+     * than loopCount() tells.
+     */
+    public function testParseHeaderLoopByproductAgreesWithTheStandaloneWalk(): void
+    {
+        $parse = new \ReflectionMethod(Decoder::class, 'parseHeader');
+        $gce = "\x21\xF9\x04\x04\x0A\x00\x00\x00";
+
+        $cases = [
+            'no loop block' => [self::stream(self::frameBlock()), null],
+            'raw zero forever' => [self::stream(self::loopBlock(0)), null],
+            'raw n plays n+1' => [self::stream(self::loopBlock(2)), 3],
+            'animation shop twin' => [self::stream(self::loopBlock(2, 'ANIMEXTS1.0')), 3],
+            'last block wins' => [self::stream(self::loopBlock(7) . self::loopBlock(2)), 3],
+            'later raw zero overwrites' => [self::stream(self::loopBlock(7) . self::loopBlock(0)), null],
+            'wrong identifier ignored' => [self::stream(self::loopBlock(2, 'NETSCOPE4.2')), null],
+            'malformed shape ignored, walk stays synced' => [self::stream("\x21\xFF\x0B" . 'NETSCAPE2.0' . "\x04\x01" . pack('v', 5) . "\xFF\x00" . self::loopBlock(4)), 5],
+            'behind gce and frames' => [self::stream($gce . self::frameBlock() . $gce . self::loopBlock(1) . self::frameBlock()), 2],
+        ];
+
+        foreach ($cases as $label => [$bytes, $expected]) {
+            $byproduct = $parse->invoke(null, $bytes)['loopCount'];
+            $this->assertSame($expected, $byproduct, $label);
+            $this->assertSame(Decoder::loopCount($bytes), $byproduct, $label . ': the two walks cannot drift on what a loop block is');
+        }
+    }
+
     public function testReadFileReturnsTheBytesDecodeConsumes(): void
     {
         // E-02 host-ingress seam: one read, two consumers (frames + loops).

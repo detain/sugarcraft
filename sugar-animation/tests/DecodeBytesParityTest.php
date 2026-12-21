@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace SugarCraft\Animation\Tests;
 
 use PHPUnit\Framework\TestCase;
+use SugarCraft\Animation\DecodedAnimation;
 use SugarCraft\Animation\Decoder;
 use SugarCraft\Animation\Frame;
 
@@ -226,6 +227,72 @@ final class DecodeBytesParityTest extends TestCase
         } catch (\RuntimeException $e) {
             $this->assertStringContainsString($ghost, $e->getMessage());
         }
+    }
+
+    /**
+     * @testdox decodeBytesWithMeta(bytes) == decodeFile(path) == the legacy collect+loopCount ritual on every committed corpus member (sa-S08 -017/-070)
+     *
+     * The cure's parity pin, three ways per fixture: the new bytes ingress,
+     * the path ingress it backs, and the hand-collected ritual the finding
+     * measured (decodeBytes() plus a SECOND walk through loopCount()). All
+     * three must answer identically — frames, loop plays, stop reason — or
+     * the header-walk byproduct drifted from the standalone inspection on
+     * real corpus bytes. Members the caps refuse must refuse identically
+     * too: the value shape and the throw shape are both pinned.
+     */
+    public function testDecodeBytesWithMetaParityOnCommittedCorpus(): void
+    {
+        $files = glob(__DIR__ . '/fixtures/bad/*.gif');
+        sort($files);
+        $this->assertNotEmpty($files, 'the committed corpus must be present for this pin to mean anything');
+
+        $valued = 0;
+        foreach ($files as $file) {
+            $bytes = (string) file_get_contents($file);
+            $label = basename($file);
+
+            // The pre-sa-S08 ritual, by hand: one walk for frames, a second
+            // over the same bytes for the loop count.
+            $legacy = $this->metaFace(static function () use ($bytes): DecodedAnimation {
+                $walk = Decoder::decodeBytes($bytes, 4, 4);
+                $frames = iterator_to_array($walk, preserve_keys: false);
+
+                return DecodedAnimation::fromWalk($frames, Decoder::loopCount($bytes), $walk->getReturn());
+            });
+            $viaBytes = $this->metaFace(static fn (): DecodedAnimation => Decoder::decodeBytesWithMeta($bytes, 4, 4));
+            $viaPath = $this->metaFace(static fn (): DecodedAnimation => Decoder::decodeFile($file, 4, 4));
+
+            $this->assertSame($viaPath, $viaBytes, "route split on corpus member {$label}");
+            $this->assertSame($legacy, $viaBytes, "the single-walk byproduct split from the legacy collect+loopCount ritual on {$label}");
+            if (!isset($viaBytes['throw'])) {
+                $valued++;
+            }
+        }
+
+        $this->assertGreaterThan(0, $valued, 'at least one corpus member must reach the value shape or the frames/loops legs prove nothing');
+    }
+
+    /**
+     * The whole observable face of a canonical decode — or the typed
+     * refusal the route threw instead. One comparable shape for the
+     * sa-S08 parity legs.
+     *
+     * @return array{frames: list<array<string, mixed>>, loopPlays: int|null, stopReason: string|null, truncated: bool}|array{throw: string}
+     */
+    private function metaFace(callable $route): array
+    {
+        try {
+            $animation = $route();
+        } catch (\RuntimeException $e) {
+            return ['throw' => $e->getMessage()];
+        }
+
+        return [
+            'frames' => $this->observables($animation->frames()),
+            'loopPlays' => $animation->loopPlays(),
+            'stopReason' => $animation->stopReason(),
+            'truncated' => $animation->truncated(),
+        ];
     }
 
     // -------------------------------------------------------------------------

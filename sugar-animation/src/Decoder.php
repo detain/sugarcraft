@@ -94,6 +94,18 @@ final class Decoder
     private const FRAME_WALK_SLACK = 256;
 
     /**
+     * Test seam (sugar-animation-070): counts every entry into
+     * {@see self::skipSubBlocks()} — the lib's only sub-block walker — so
+     * a pin can SEE how many block walks a public entry point pays.
+     * decodeFile() used to walk the bytes twice (frame list, then
+     * loopCount() over the same buffer); the one-walk pin in
+     * DecodedAnimationTest zeroes this around the call and asserts the
+     * count equals what decodeBytes() pays. A wall-clock pin would flake
+     * under CI noise; this cannot.
+     */
+    private static int $subBlockWalkEntries = 0;
+
+    /**
      * Render a byte count the way the refusal messages promise: "64 MiB",
      * not "67108864 bytes" (SA-D1, -053). Binary units, up to two decimals
      * with trailing zeros trimmed.
@@ -217,22 +229,16 @@ final class Decoder
      * lives instead of re-guessed by every consumer.
      *
      * Same ritual {@see self::decode()} already runs — one bounded read,
-     * one walk — plus `loopCount()` over the very bytes that were audited.
-     * The input gates stay gates: a stream the caps refuse THROWS before any
-     * animation exists, exactly as through {@see self::decodeBytes()};
-     * `stopReason()` only ever describes walks that were allowed to run.
+     * one walk — and the loop count rides the header walk as its byproduct
+     * (sugar-animation-070): this is {@see self::decodeBytesWithMeta()}
+     * over the bytes {@see self::readFile()} audited. The input gates stay
+     * gates: a stream the caps refuse THROWS before any animation exists,
+     * exactly as through {@see self::decodeBytes()}; `stopReason()` only
+     * ever describes walks that were allowed to run.
      */
     public static function decodeFile(string $path, int $cellsW, int $cellsH, bool $withCanvasRgba = false): DecodedAnimation
     {
-        $bytes = self::readFile($path);
-        $walk = self::decodeBytes($bytes, $cellsW, $cellsH, $withCanvasRgba);
-        $frames = iterator_to_array($walk, preserve_keys: false);
-
-        return DecodedAnimation::fromWalk(
-            $frames,
-            self::loopCount($bytes),
-            $walk->getReturn(),
-        );
+        return self::decodeBytesWithMeta(self::readFile($path), $cellsW, $cellsH, $withCanvasRgba);
     }
 
     /**
@@ -312,6 +318,13 @@ final class Decoder
      * inspection over possibly-unvalidated bytes, so it never warns and
      * never throws on truncation; only a bad signature raises (same gate as
      * {@see self::decodeBytes()}).
+     *
+     * Kept public for standalone inspection (sugar-animation-070) even
+     * though the canonical decodes no longer pay this second walk: the
+     * loop count is captured as a byproduct of {@see self::parseHeader()}
+     * on the walk that builds the frame list. Both walks recognise blocks
+     * through the one {@see self::matchLoopBlock()} seam, so the answers
+     * cannot drift — pinned by DecoderLoopCountTest.
      */
     public static function loopCount(string $bytes): ?int
     {
@@ -344,13 +357,8 @@ final class Decoder
                     $i = self::skipSubBlocks($bytes, $i + 2, $len);
                     continue;
                 }
-                if ($label === 0xFF
-                    && ord($bytes[$i + 2] ?? '') === 0x0B
-                    && in_array(substr($bytes, $i + 3, 11), ['NETSCAPE2.0', 'ANIMEXTS1.0'], true)
-                    && ord($bytes[$i + 14] ?? '') === 0x03
-                    && ord($bytes[$i + 15] ?? '') === 0x01) {
-                    $raw = ord($bytes[$i + 16] ?? '') | (ord($bytes[$i + 17] ?? '') << 8);
-                    $loops = $raw === 0 ? null : $raw + 1;
+                if (self::matchLoopBlock($bytes, $i, $loopPlays)) {
+                    $loops = $loopPlays;
                 }
                 $i = self::skipSubBlocks($bytes, $i + 2, $len);
                 continue;
@@ -371,6 +379,32 @@ final class Decoder
     }
 
     /**
+     * Does a NETSCAPE2.0/ANIMEXTS1.0 loop extension sit at $i, and what
+     * does it play? The one recognizer both block walks share
+     * (sugar-animation-070): {@see self::loopCount()}'s standalone
+     * inspection and {@see self::parseHeader()}'s byproduct capture call
+     * this, so the two walks cannot drift on what a loop block is.
+     *
+     * @param ?int $plays out: total playthroughs when this returns true —
+     *                    null = forever (raw 0), raw N = N+1, the libnsgif
+     *                    normalisation documented at {@see self::loopCount()}
+     */
+    private static function matchLoopBlock(string $bytes, int $i, ?int &$plays): bool
+    {
+        if (ord($bytes[$i + 1] ?? '') !== 0xFF
+            || ord($bytes[$i + 2] ?? '') !== 0x0B
+            || !in_array(substr($bytes, $i + 3, 11), ['NETSCAPE2.0', 'ANIMEXTS1.0'], true)
+            || ord($bytes[$i + 14] ?? '') !== 0x03
+            || ord($bytes[$i + 15] ?? '') !== 0x01) {
+            return false;
+        }
+        $raw = ord($bytes[$i + 16] ?? '') | (ord($bytes[$i + 17] ?? '') << 8);
+        $plays = $raw === 0 ? null : $raw + 1;
+
+        return true;
+    }
+
+    /**
      * Walk length-prefixed sub-blocks from $j to the 0x00 terminator (or EOF)
      * and return the index of the first byte after it — the skip arithmetic
      * parseHeader() uses, shared so loopCount() cannot desync from the real
@@ -378,6 +412,8 @@ final class Decoder
      */
     private static function skipSubBlocks(string $bytes, int $j, int $len): int
     {
+        self::$subBlockWalkEntries++;
+
         while ($j < $len) {
             $subLen = ord($bytes[$j]);
             $j++;
@@ -424,6 +460,53 @@ final class Decoder
      * @return \Generator<int, Frame>
      */
     public static function decodeBytes(string $bytes, int $cellsW, int $cellsH, bool $withCanvasRgba = false): \Generator
+    {
+        $header = self::auditBytes($bytes, $cellsW, $cellsH);
+
+        // Every gate ran EAGERLY — at call time, not at first iteration:
+        // a generator body would otherwise defer fail-loud input rejection
+        // to whichever consumer happens to pull the first frame, and a
+        // discarded (never-started) generator would discard the error too.
+        // The walk itself stays lazy behind walkBytes().
+        return self::walkBytes($bytes, $header, $cellsW, $cellsH, $withCanvasRgba);
+    }
+
+    /**
+     * The canonical decode from bytes already in hand (sugar-animation-017):
+     * the frames, loop policy and stop reason of {@see self::decodeFile()}
+     * without the path.
+     *
+     * Hosts that read the container through their own bounded ingress —
+     * candy-gifview's CLI and sugar-video's GifDecoder each carried a
+     * private collect+loopCount ritual over `decodeBytes()` — hand the very
+     * bytes they audited in and get one answer. The loop count is the
+     * header walk's byproduct (sugar-animation-070): a single sub-block
+     * walk answers frames AND loop policy, and {@see self::loopCount()}
+     * stays public for standalone inspection with its documented isolation.
+     *
+     * Same eager gates as {@see self::decodeBytes()} — a refusal throws at
+     * call time, before any animation exists.
+     */
+    public static function decodeBytesWithMeta(string $bytes, int $cellsW, int $cellsH, bool $withCanvasRgba = false): DecodedAnimation
+    {
+        $header = self::auditBytes($bytes, $cellsW, $cellsH);
+        $walk = self::walkBytes($bytes, $header, $cellsW, $cellsH, $withCanvasRgba);
+        $frames = iterator_to_array($walk, preserve_keys: false);
+
+        return DecodedAnimation::fromWalk($frames, $header['loopCount'], $walk->getReturn());
+    }
+
+    /**
+     * The eager gate phase every bytes entry point shares
+     * (sugar-animation-017): every input refusal runs at call time, and
+     * the parsed header — frame list plus the loop-count byproduct
+     * (sugar-animation-070) — comes back for the caller that walks it.
+     * {@see self::decodeBytes()} hands it to walkBytes() and stays lazy;
+     * {@see self::decodeBytesWithMeta()} consumes it whole.
+     *
+     * @return array{width: int, height: int, hasGct: bool, gctBytes: int, frameInfosSeen: int, loopCount: int<1, max>|null, frameInfos: list<array<string, int|bool>>}
+     */
+    private static function auditBytes(string $bytes, int $cellsW, int $cellsH): array
     {
         if (extension_loaded('gd') === false) {
             throw new \RuntimeException(Lang::t('decoder.no_gd'));
@@ -484,12 +567,7 @@ final class Decoder
             throw new \RuntimeException(Lang::t('decoder.total_cells_too_large', ['max' => (string) self::MAX_TOTAL_CELLS]));
         }
 
-        // Every gate above runs EAGERLY — at call time, not at first
-        // iteration: a generator body would otherwise defer fail-loud input
-        // rejection to whichever consumer happens to pull the first frame,
-        // and a discarded (never-started) generator would discard the error
-        // too. The walk itself stays lazy behind walkBytes().
-        return self::walkBytes($bytes, $header, $cellsW, $cellsH, $withCanvasRgba);
+        return $header;
     }
 
     /**
@@ -501,7 +579,7 @@ final class Decoder
      * `STOP_*` label (SA-G1 -006). Callers that ignore the return value
      * (`decode()`, every plain consumer) behave exactly as before.
      *
-     * @param array{width: int, height: int, hasGct: bool, gctBytes: int, frameInfosSeen: int, frameInfos: list<array<string, int|bool>>} $header
+     * @param array{width: int, height: int, hasGct: bool, gctBytes: int, frameInfosSeen: int, loopCount: int|null, frameInfos: list<array<string, int|bool>>} $header
      *
      * @return \Generator<int, Frame>
      */
@@ -1007,6 +1085,11 @@ final class Decoder
      * + transparency + image position/size, the rect clipped to the
      * screen — frames entirely outside it are dropped; see E-01 below).
      *
+     * The block walk also answers the NETSCAPE loop extension
+     * (sugar-animation-070): `loopCount` rides out as a byproduct of the
+     * walk the frame list already forces, last-block-wins, so
+     * decodeBytesWithMeta() needs no second pass over the bytes.
+     *
      * @throws \RuntimeException when the declared GCT or an Image Descriptor
      *                           reaches past EOF (`decoder.truncated`). A
      *                           truncated GCE or sub-block tail stays a
@@ -1017,6 +1100,7 @@ final class Decoder
      *   hasGct: bool,
      *   gctBytes: int,
      *   frameInfosSeen: int,
+     *   loopCount: int<1, max>|null,
      *   frameInfos: list<array{offset: int, delay: int, disposal: int, transparent: bool, transparentIndex: int, hasLct: bool, lctBytes: int, left: int, top: int, frameW: int, frameH: int}>
      * }
      */
@@ -1042,6 +1126,7 @@ final class Decoder
         $lastDisposal = Frame::DISPOSAL_NONE;
         $lastTransparent = false;
         $lastTransparentIndex = -1;
+        $loops = null; // sugar-animation-070: the walk's loop-policy byproduct.
 
         // Walk the GIF byte stream block-by-block.
         $i = 13 + $gctBytes;
@@ -1082,6 +1167,13 @@ final class Decoder
                     $i = self::skipSubBlocks($bytes, $i + 2, $len);
                 } else {
                     // Skip extension block: read sub-block length bytes until the 0x00 terminator.
+                    // sugar-animation-070: capture the NETSCAPE loop count on the
+                    // way past — the walk that builds the frame list answers loop
+                    // policy too, through the same matchLoopBlock() seam loopCount()
+                    // uses, so the canonical decodes never pay a second walk.
+                    if (self::matchLoopBlock($bytes, $i, $loopPlays)) {
+                        $loops = $loopPlays;
+                    }
                     $i = self::skipSubBlocks($bytes, $i + 2, $len);
                 }
                 continue;
@@ -1165,6 +1257,7 @@ final class Decoder
             'hasGct' => $hasGct,
             'gctBytes' => $gctBytes,
             'frameInfosSeen' => count($frameInfos),
+            'loopCount' => $loops,
             'frameInfos' => array_slice($frameInfos, 0, self::MAX_FRAMES),
         ];
     }

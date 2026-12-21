@@ -357,6 +357,7 @@ echo $art-&gt;sgrText(0), PHP_EOL; // animated files: pick a frame index</code><
 <tr><td><code>static readFile(string $path): string</code></td><td>Read a GIF file on disk into bytes for self::decodeBytes() and self::loopCount() — the ingress half of self::decode() exposed so a host can read once and feed both the frame stream and the loop-count inspection without a second open of the path.</td></tr>
 <tr><td><code>static loopCount(string $bytes): ?int</code></td><td>E-02: the NETSCAPE2.0 loop extension in GIF bytes, normalised to total playthroughs (mirror of libnsgif&#039;s app-extension intake, namzug16/libnsgif gif.c:808 and :862-871 — the block at 0x21 0xFF whose 11-byte identifier is &quot;NETSCAPE2.0&quot; or its Animation Shop twin &quot;ANIMEXTS1.0&quot;, carrying the sub-block 0x03 0x01 &amp;lt;lo&amp;gt; &amp;lt;hi&amp;gt;).</td></tr>
 <tr><td><code>static decodeBytes(string $bytes, int $cellsW, int $cellsH, bool $withCanvasRgba = false): \Generator</code></td><td>Decode in-memory GIF bytes into a stream of Frames (E-07).</td></tr>
+<tr><td><code>static decodeBytesWithMeta(string $bytes, int $cellsW, int $cellsH, bool $withCanvasRgba = false): DecodedAnimation</code></td><td>The canonical decode from bytes already in hand (sugar-animation-017): the frames, loop policy and stop reason of self::decodeFile() without the path.</td></tr>
 </tbody>
 </table>
 <h4 id="api-sugarcraft-animation-frame"><code>Frame</code> <small>final class</small></h4>

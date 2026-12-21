@@ -15,9 +15,11 @@ namespace SugarCraft\Animation;
  * captured once at the ingress where the truth actually lives:
  *
  * - `frames()` — the decoded list, same bytes `decode()` yields.
- * - `loopPlays()` — `Decoder::loopCount()` over the SAME audited bytes,
+ * - `loopPlays()` — the NETSCAPE loop count captured as a byproduct of the
+ *   very header walk that built the frames (sugar-animation-070),
  *   normalized to total playthroughs: `null` = loop forever (no NETSCAPE
- *   extension or raw 0), `N` = N playthroughs. Feed to
+ *   extension or raw 0), `N` = N playthroughs. Same reading as
+ *   `Decoder::loopCount()`, recognised through the same seam. Feed to
  *   {@see Player::withLoops()} directly.
  * - `truncated()` — whether the frame list may be hiding frames.
  * - `stopReason()` — `null` when the walk ran to the file's own end;
@@ -36,7 +38,9 @@ namespace SugarCraft\Animation;
  *    stop reasons — they throw before any animation exists. A
  *    `DecodedAnimation` only ever describes a walk that was allowed to run.
  *
- * @see Decoder::decodeFile() the only production mint.
+ * @see Decoder::decodeFile() and {@see Decoder::decodeBytesWithMeta()} —
+ *      the production mints (path ingress and bytes ingress,
+ *      sugar-animation-017).
  */
 final class DecodedAnimation
 {
@@ -60,9 +64,10 @@ final class DecodedAnimation
     /**
      * Seal a completed walk.
      *
-     * @internal {@see Decoder::decodeFile()} owns the only production call;
-     *           the seam is public so tests can pin the reporting rules in
-     *           isolation.
+     * @internal {@see Decoder::decodeFile()} and
+     *           {@see Decoder::decodeBytesWithMeta()} own the production
+     *           calls; the seam is public so tests can pin the reporting
+     *           rules in isolation.
      *
      * @param list<Frame> $frames
      * @param int<1, max>|null $loopPlays
