@@ -467,8 +467,12 @@ stays host UI).
 
 Unrecognized keys are surfaced through `error_log('datepicker: unknown key …')`
 and leave the receiver unchanged (loud at integration time, state-safe at
-runtime — no throw). A TEA application never needs to call `handleKey()`: the
-`Model` maps every `KeyType` arm itself.
+runtime — no throw). The sink is injectable: `withUnknownKeySink($callable)`
+routes the same diagnostic to a host logger and `withUnknownKeySink(null)`
+restores `error_log`; either way the key is sanitized (control/NUL/ESC bytes
+dotted out) and bounded to 64 characters before it reaches the sink. A TEA
+application never needs to call `handleKey()`: the `Model` maps every `KeyType`
+arm itself.
 
 Honest limitations — four upstream features are deliberate divergences, not
 omissions: (1) upstream's `Focus` enum, tab-cycling and per-focus arrows are

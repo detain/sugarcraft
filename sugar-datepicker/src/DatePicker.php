@@ -163,6 +163,17 @@ final class DatePicker
     /** Configured week-number column intent, as stored by withShowWeekNumbers(). */
     private bool $showWeekNumbers = false;
 
+    /**
+     * Sink for the unknown-key diagnostic (sdp-S03, sugar-datepicker-013).
+     * null = the default `\error_log` path; otherwise a host callable that
+     * receives the sanitized, bounded projection. PHP forbids a `callable`
+     * property type, so the seam is stored untyped and validated instead by
+     * the `?callable` signature of {@see withUnknownKeySink()}.
+     *
+     * @var (callable(string $sanitizedKey): void)|null
+     */
+    private $unknownKeySink = null;
+
     /** Styling (SGR ANSI codes). */
     private string $headerStyle        = '1;37';  // bold white
     private string $dayNameStyle       = '90';    // bright black
@@ -814,6 +825,25 @@ final class DatePicker
     }
 
     /**
+     * Route the unknown-key diagnostic to a host sink instead of the default
+     * `\error_log` (sdp-S03, sugar-datepicker-013). The callable receives the
+     * SAME sanitized, bounded projection the default sink logs — control, NUL
+     * and ESC bytes dotted out and the result capped at 64 characters — never
+     * the raw key, so forwarding it into a host logger cannot be fed a log
+     * injection through a keystroke. Pass null to restore the error_log
+     * default. Immutable: the receiver is untouched.
+     *
+     * @param (callable(string $sanitizedKey): void)|null $sink
+     */
+    public function withUnknownKeySink(?callable $sink): self
+    {
+        $clone = clone $this;
+        $clone->unknownKeySink = $sink;
+
+        return $clone;
+    }
+
+    /**
      * Handle keyboard navigation and selection (single AND range mode).
      *
      * Arrow keys: move cursor (grid clamp, no month-boundary wrap)
@@ -830,14 +860,17 @@ final class DatePicker
      * PgUp/PgDn:  step the viewed month back/forward (dp-10), clamped to the
      *             bound months by withMinDate()/withMaxDate()
      *
-     * An unrecognized key returns the receiver unchanged AND logs
-     * `datepicker: unknown key …` — the wire vocabulary IS the API of a
-     * key-driven widget, so a typo must be loud at integration time (no
-     * throw: handleKey stays pure). A refused selection likewise returns
-     * state-equal results at this surface — the non-TEA channel cannot
-     * announce; the TEA Model records PickerEvent::SELECTION_REFUSED for the
-     * same attempt. Callers must compare on state, not object identity, to
-     * detect a no-op.
+     * An unrecognized key returns the receiver UNCHANGED (no state change) but
+     * is not side-effect-free: it reports the event to the unknown-key sink —
+     * the default `\error_log` of `datepicker: unknown key …`, or the host
+     * callable installed with {@see withUnknownKeySink()} — so a typo is loud
+     * at integration time. The key is sanitized and bounded before it reaches
+     * any sink (control/NUL/ESC bytes dotted out, capped at 64 chars — see
+     * {@see logUnknownKey()}); no throw: the widget never fails a caller for an
+     * unrecognised binding. A refused selection likewise returns state-equal
+     * results at this surface — the non-TEA channel cannot announce; the TEA
+     * Model records PickerEvent::SELECTION_REFUSED for the same attempt.
+     * Callers must compare on state, not object identity, to detect a no-op.
      */
     public function handleKey(string $key): self
     {
@@ -882,8 +915,9 @@ final class DatePicker
             return $this->clearDate();
         }
 
-        // Unknown key: loud at integration, state-safe at runtime.
-        \error_log('datepicker: unknown key ' . $key);
+        // Unknown key: loud at integration, state-safe at runtime. The key is
+        // sanitized and bounded before it reaches any sink (sdp-S03).
+        $this->logUnknownKey($key);
 
         return $this;
     }
@@ -932,6 +966,29 @@ final class DatePicker
         }
 
         return $clone;
+    }
+
+    /**
+     * Project an unknown key onto its sanitized, bounded form and hand it to
+     * the configured sink. The prefix `datepicker: unknown key ` is the default
+     * sink's pinned wire text (dp-18); the projection — what a host sink
+     * receives — is the sanitized key alone.
+     */
+    private function logUnknownKey(string $key): void
+    {
+        // Every byte outside printable ASCII (NUL, ESC, control, DEL and the
+        // whole non-ASCII range) becomes '.', so a keystroke can never forge a
+        // log line or smuggle an escape sequence; the result is then capped at
+        // 64 characters so a megabyte of typed junk cannot flood the sink.
+        $projection = substr(preg_replace('/[^\x20-\x7e]/', '.', $key), 0, 64);
+
+        if ($this->unknownKeySink === null) {
+            \error_log('datepicker: unknown key ' . $projection);
+
+            return;
+        }
+
+        ($this->unknownKeySink)($projection);
     }
 
     // -------------------------------------------------------------------------

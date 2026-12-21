@@ -42,6 +42,7 @@
 <tr><td><code>rangeEnd(): ?\DateTimeImmutable</code></td><td></td></tr>
 <tr><td><code>isRangeMode(): bool</code></td><td></td></tr>
 <tr><td><code>withRange(?\DateTimeImmutable $start, ?\DateTimeImmutable $end = null): self</code></td><td>Preset both range endpoints programmatically (dp-19, sugar-datepicker-021): restores a saved [from, to] pair without keystroke simulation — the fragile path that had to survive bounds, clamps and month arithmetic by accident.</td></tr>
+<tr><td><code>withUnknownKeySink(?callable $sink): self</code></td><td>Route the unknown-key diagnostic to a host sink instead of the default <code>\error_log</code> (sdp-S03, sugar-datepicker-013). The callable receives the SAME sanitized, bounded projection the default sink logs — control, NUL and ESC bytes dotted out and the result capped at 64 characters — never the raw key, so forwarding it into a host logger cannot be fed a log injection through a keystroke. Pass null to restore the error_log default. Immutable: the receiver is untouched.</td></tr>
 <tr><td><code>handleKey(string $key): self</code></td><td>Handle keyboard navigation and selection (single AND range mode).</td></tr>
 <tr><td><code>selectedDate(): ?\DateTimeImmutable</code></td><td></td></tr>
 <tr><td><code>isSelecting(): bool</code></td><td></td></tr>

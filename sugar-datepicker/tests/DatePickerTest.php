@@ -1531,6 +1531,89 @@ final class DatePickerTest extends TestCase
     }
 
     // ------------------------------------------------------------------
+    // sdp-S03: injectable, bounded, sanitized unknown-key sink
+    // ------------------------------------------------------------------
+
+    public function testCustomSinkCapturesTheSanitizedProjection(): void
+    {
+        // The host callable receives the same projection the default sink logs;
+        // a plain ASCII key passes through unchanged.
+        $captured = null;
+        $dp = DatePicker::new(new \DateTimeImmutable('2026-05-10'))
+            ->withUnknownKeySink(static function (string $key) use (&$captured): void {
+                $captured = $key;
+            });
+
+        $same = $dp->handleKey('entr');
+
+        $this->assertSame($dp, $same, 'routing to a sink must not change state');
+        $this->assertSame('entr', $captured, 'the sink receives the sanitized projection');
+    }
+
+    public function testSinkProjectionDotsOutControlBytes(): void
+    {
+        // NUL, ESC and newline must never reach the host sink raw — a logger fed
+        // by the sink cannot be made to forge a line through a keystroke.
+        $captured = null;
+        DatePicker::new(new \DateTimeImmutable('2026-05-10'))
+            ->withUnknownKeySink(static function (string $key) use (&$captured): void {
+                $captured = $key;
+            })
+            ->handleKey("en\x00\x1b[31m\ntr");
+
+        $this->assertStringNotContainsString("\x00", (string) $captured, 'NUL is dotted out');
+        $this->assertStringNotContainsString("\x1b", (string) $captured, 'ESC is dotted out');
+        $this->assertStringNotContainsString("\n", (string) $captured, 'newline is dotted out');
+        $this->assertSame('en..[31m.tr', $captured, 'each non-printable byte becomes one dot');
+    }
+
+    public function testSinkProjectionIsBoundedToSixtyFourChars(): void
+    {
+        // A 100 KB key collapses to a 64-char tail, never the whole payload.
+        $captured = null;
+        DatePicker::new(new \DateTimeImmutable('2026-05-10'))
+            ->withUnknownKeySink(static function (string $key) use (&$captured): void {
+                $captured = $key;
+            })
+            ->handleKey(str_repeat('A', 100_000));
+
+        $this->assertSame(64, strlen((string) $captured), 'the projection is capped at 64 characters');
+        $this->assertSame(str_repeat('A', 64), $captured);
+    }
+
+    public function testNullSinkResetsToTheErrorLogDefault(): void
+    {
+        // A host sink, then null: the callable is dropped and the default
+        // error_log path (with its pinned prefix) returns.
+        $called = false;
+        $reset = DatePicker::new(new \DateTimeImmutable('2026-05-10'))
+            ->withUnknownKeySink(static function (string $key) use (&$called): void {
+                $called = true;
+            })
+            ->withUnknownKeySink(null);
+
+        $log = (function () use ($reset): string {
+            $file = \tempnam(\sys_get_temp_dir(), 'dpsink');
+            $prev = \ini_set('error_log', $file);
+            try {
+                $reset->handleKey('entr');
+
+                return (string) \file_get_contents($file);
+            } finally {
+                if ($prev === false) {
+                    \ini_restore('error_log');
+                } else {
+                    \ini_set('error_log', $prev);
+                }
+                @\unlink($file);
+            }
+        })();
+
+        $this->assertFalse($called, 'a null-reset picker must not call the old host sink');
+        $this->assertStringContainsString('datepicker: unknown key entr', $log, 'null restores the error_log default');
+    }
+
+    // ------------------------------------------------------------------
     // dp-15: header template key
     // ------------------------------------------------------------------
 
