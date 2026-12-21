@@ -161,6 +161,156 @@ final class WorkerPoolLifetimeTest extends TestCase
         $this->assertLessThan(5.0, $elapsed, 'grace+TERM+KILL ladder must finish in bounded time');
     }
 
+    /**
+     * sugar-core-013 pin (acceptance): a self-SIGSTOPped worker's stop() is
+     * bounded AND the child actually dies.
+     *
+     * The scenario the finding names: the pool worker sits in group-stop,
+     * its pending TERM is never run, and the old ladder discarded whatever
+     * allExited finally knew while stop() proc_close'd blind. The end-to-end
+     * leash (timeout -s KILL) turns a regression into exit 137, never a hung
+     * suite; the DEAD leg pins the class docblock's "no worker outlives the
+     * pool" promise the CONT rung keeps on this kernel.
+     */
+    public function testSelfStoppedWorkerStopIsBoundedAndChildDies(): void
+    {
+        $budget = 40.0;
+        if (trim((string) @shell_exec('command -v timeout 2>/dev/null')) === '') {
+            $this->markTestSkipped('timeout(1) is required to bound the probe child');
+        }
+
+        $process = proc_open(
+            ['timeout', '-s', 'KILL', (string) (int) $budget, PHP_BINARY, $this->writeProbeChild()],
+            [0 => ['file', '/dev/null', 'r'], 1 => ['pipe', 'w'], 2 => ['pipe', 'w']],
+            $pipes,
+        );
+        $this->assertIsResource($process);
+        stream_set_blocking($pipes[1], false);
+        stream_set_blocking($pipes[2], false);
+
+        $stdout = '';
+        $stderr = '';
+        $deadline = microtime(true) + $budget + 5.0;
+        while (microtime(true) < $deadline) {
+            $stdout .= (string) @fread($pipes[1], 4096);
+            $stderr .= (string) @fread($pipes[2], 4096);
+            if (!proc_get_status($process)['running']) {
+                break;
+            }
+            usleep(20_000);
+        }
+
+        fclose($pipes[1]);
+        fclose($pipes[2]);
+        $exit = proc_close($process);
+
+        if ($exit === 137 || $exit === -1) {
+            $this->fail('the probe child outlived its wall-clock leash — stop() did not return: ' . $stderr);
+        }
+        $this->assertSame(0, $exit, 'probe child must exit cleanly: ' . $stderr);
+
+        if (str_contains($stdout, 'SKIP')) {
+            $this->markTestSkipped('probe child lacks posix_kill/SIGSTOP');
+        }
+
+        $this->assertMatchesRegularExpression('/ELAPSED \d+\.\d{3}/', $stdout);
+        $elapsed = (float) explode(' ', trim(explode("\n", trim($stdout))[0]))[1];
+        $this->assertGreaterThan(1.0, $elapsed, 'the grace window must actually be waited out');
+        $this->assertLessThan(5.0, $elapsed, 'grace+TERM+CONT/KILL ladder must finish in bounded time');
+        $this->assertStringContainsString(
+            'DEAD 0',
+            $stdout,
+            'the stopped worker must not outlive the pool — the SIGCONT rung puts it in reach of the KILL',
+        );
+    }
+
+    /**
+     * sugar-core-013 pin (propagation contract): reapAllBounded ANSWERS.
+     *
+     * The old signature was void and the final allExited() verdict went to
+     * the floor — which is precisely how a give-up turned into a blind
+     * blocking proc_close(). The method must now return true exactly when
+     * the set is gone. Pinned on a self-SIGSTOPped child (the finding's
+     * shape) spawned outside any pool, plus the empty-set edge. At the pre-
+     * fix tip the reflection call returns null and assertTrue fails: this
+     * is the discriminating arm.
+     */
+    public function testReapAllBoundedPropagatesTheAllExitedVerdict(): void
+    {
+        $pool = new WorkerPool($this->loop, 1);
+        $reap = new ReflectionMethod(WorkerPool::class, 'reapAllBounded');
+
+        // Empty set: nothing to wait for, nothing to skip.
+        $this->assertTrue($reap->invoke($pool, []));
+
+        if (DIRECTORY_SEPARATOR === '\\' || !is_executable('/bin/sh')) {
+            $this->markTestSkipped('group-stop via /bin/sh is a POSIX shape');
+        }
+
+        // A child that stops itself: grace and TERM cannot reach a task in
+        // TASK_STOPPED; the CONT rung wakes it into the KILL.
+        $proc = proc_open(
+            ['/bin/sh', '-c', 'kill -STOP $$; sleep 60'],
+            [0 => ['file', '/dev/null', 'r'], 1 => ['file', '/dev/null', 'w'], 2 => ['file', '/dev/null', 'w']],
+            $pipes,
+        );
+        $this->assertIsResource($proc);
+        usleep(200_000);
+        $this->assertTrue(proc_get_status($proc)['running'], 'the probe must be alive (stopped) before the ladder');
+
+        $started = microtime(true);
+        $verdict = $reap->invoke($pool, [$proc]);
+        $elapsed = microtime(true) - $started;
+
+        $this->assertTrue($verdict, 'a stopped child the ladder ends must propagate allExited=true');
+        $this->assertGreaterThanOrEqual(2.4, $elapsed, 'grace+TERM rungs must genuinely be waited out before CONT/KILL');
+        $this->assertLessThan(5.0, $elapsed, 'the CONT-woken KILL must land inside the kill rung');
+        $this->assertFalse(proc_get_status($proc)['running'], 'the child must be gone when the ladder says true');
+        proc_close($proc);
+
+        $pool->stop();
+    }
+
+    /**
+     * sugar-core-013 pin (give-up arm, source shape): the false verdict must
+     * gate BOTH proc_close call sites.
+     *
+     * The give-up return is unreachable with a real child on this kernel —
+     * measured: SIGKILL lands on a group-stopped task — so the skip arm is
+     * pinned the way ProgramExecCaptureTest pins the select-false retry: by
+     * shape, not by staging an unreapable child.
+     */
+    public function testGiveUpSkipsTheBlindProcCloseAtBothCallSites(): void
+    {
+        $src = (string) file_get_contents(dirname(__DIR__) . '/src/WorkerPool.php');
+
+        $this->assertSame(
+            1,
+            preg_match('/private function reapAllBounded\(array \$processes\): bool/', $src),
+            'the ladder must answer with the propagated allExited verdict',
+        );
+        $this->assertSame(
+            1,
+            preg_match('/return \$this->allExited\(\$processes, self::REAP_KILL_SECONDS\);/', $src),
+            'the KILL rung must RETURN its verdict, not discard it',
+        );
+        $this->assertSame(
+            1,
+            preg_match('/@proc_terminate\(\$process, self::SIGCONT\);\s*@proc_terminate\(\$process, self::SIGKILL\);/', $src),
+            'the KILL rung must wake a group-stopped child before it kills',
+        );
+        $this->assertSame(
+            2,
+            preg_match_all('/if \(\$this->reapAllBounded\(\[?\$[a-z]+(?:->process)?\]?\)\) \{/', $src),
+            'stop() and closeWorker() must both gate proc_close on the verdict',
+        );
+        $this->assertSame(
+            0,
+            preg_match('/\$this->reapAllBounded\([^)]*\);\s*(?:foreach|proc_close)/', $src),
+            'no call site may keep the old blind close after the ladder',
+        );
+    }
+
     public function testStopReapsTheWholePoolOnOneSharedLadder(): void
     {
         // sc-32: the per-worker reap ladders in stop() used to run SERIALLY —
@@ -205,6 +355,10 @@ posix_kill($status['pid'], SIGSTOP);
 $started = microtime(true);
 $pool->stop();
 printf("ELAPSED %.3f\n", microtime(true) - $started);
+// sugar-core-013 leg: did the pool actually END the worker, or only stop
+// waiting on it? posix_kill($pid, 0) answers false once the parent's
+// proc_get_status() reap inside the ladder has taken the corpse.
+printf("DEAD %d\n", posix_kill($status['pid'], 0) ? 1 : 0);
 exit($status['pid'] > 0 ? 0 : 1);
 PHP;
         $code = str_replace('<AUTOLOAD>', $autoload, $code);

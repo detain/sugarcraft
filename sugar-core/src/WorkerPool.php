@@ -60,8 +60,13 @@ use SugarCraft\Core\Util\Proc\WindowsPipes;
  *
  * Child lifetime is owned by the pool: {@see stop()} — which the destructor
  * also runs — closes each worker's stdin, waits a bounded grace, escalates
- * SIGTERM→SIGKILL, and reaps, so a wedged task can delay shutdown by seconds
- * but never forever, and no worker outlives the pool.
+ * SIGTERM→SIGKILL (waking group-stopped children first), and reaps, so a
+ * wedged task can delay shutdown by seconds but never forever: a child that
+ * survives even the KILL rung is left unclosed on give-up — the same
+ * skip-close trade {@see Program::terminateAndReap()} makes — because PHP
+ * releases the handle at shutdown while a blind proc_close() would freeze
+ * the live loop on the wedged child. No reachable rung leaves a worker
+ * outliving the pool's wait.
  */
 final class WorkerPool
 {
@@ -110,8 +115,9 @@ final class WorkerPool
      */
     public const DEFAULT_MAX_OUTSTANDING_JOBS = 1024;
 
-    /** Literal signal numbers: sugar-core does not require ext-pcntl and proc_terminate() takes the number directly. */
+    /** Literal signal numbers: sugar-core does not require ext-pcntl and proc_terminate() takes the number directly. 18 is SIGCONT on every POSIX platform this ladder runs on (Linux, macOS and the BSDs agree on it); Windows proc_terminate() ignores the number and terminates outright, exactly as it already does for 15 and 9. */
     private const SIGTERM = 15;
+    private const SIGCONT = 18;
     private const SIGKILL = 9;
 
     /** @var array<int, WorkerState> */
@@ -257,9 +263,21 @@ final class WorkerPool
             }
             $this->closeWorkerStreams($worker);
         }
-        $this->reapAllBounded($processes);
-        foreach ($processes as $process) {
-            proc_close($process);
+        // sugar-core-013: the ladder ANSWERS whether it reaped the set, and
+        // the answer gates the close. On give-up — a child still running
+        // after the KILL rung — proc_close is SKIPPED, not attempted: it has
+        // no bound of its own and would hand stop()/__destruct to the wedged
+        // child forever, the exact break of this class's "never forever"
+        // promise that Program::terminateAndReap already solved with a
+        // skip-close give-up. Nothing leaks in the skipped case:
+        // releaseWorkerAfterReap below fcloses every pipe proc_close would
+        // have invalidated, and allExited's polls already reaped the children
+        // that DID exit (proc_get_status reaps internally), so the surviving
+        // handles are PHP-shutdown's problem, never the event loop's.
+        if ($this->reapAllBounded($processes)) {
+            foreach ($processes as $process) {
+                proc_close($process);
+            }
         }
         // sc-32: script unlink + any still-open pipe fds go AFTER the reap
         // (see closeWorkerStreams) — proc_close has already invalidated the
@@ -1128,8 +1146,10 @@ PHP;
             // never notices, so bound the wait and escalate; without this the
             // bare proc_close() handed the event loop (or PHP shutdown via
             // __destruct) to whoever the task was, forever.
-            $this->reapAllBounded([$worker->process]);
-            proc_close($worker->process);
+            // sugar-core-013: skip the blind close on give-up — see stop().
+            if ($this->reapAllBounded([$worker->process])) {
+                proc_close($worker->process);
+            }
         }
         $this->releaseWorkerAfterReap($worker);
     }
@@ -1197,17 +1217,17 @@ PHP;
     }
 
     /**
-     * Grace-poll, SIGTERM, poll, SIGKILL — the bounded reap ladder.
+     * Grace-poll, SIGTERM, poll, SIGCONT+SIGKILL — the bounded reap ladder.
      *
      * A per-package copy of the tree's house pattern (sugar-forms
      * BoundedReaper — candy-code, sugar-video and sugar-dashboard folded their
      * copies onto this package's {@see Util\Proc\BoundedShutdown}):
      * sugar-core is a foundation library
-     * and may not depend on any of them for one helper. After this returns,
-     * the child is exited on every path the ladder can reach, so the
-     * caller's proc_close() reaps rather than waits.
-     *
-     * @param resource $process
+     * and may not depend on any of them for one helper. After this returns
+     * true, the child is exited on every path the ladder can reach, so the
+     * caller's proc_close() reaps rather than waits; after false the ladder
+     * gave up on a still-running child and the caller MUST skip its close —
+     * proc_close() has no bound of its own (sugar-core-013).
      */
     /**
      * One bounded TERM→KILL ladder over a SET of children (sc-32): the whole
@@ -1217,15 +1237,19 @@ PHP;
      * whoever is actually left.
      *
      * @param list<resource> $processes
+     *
+     * @return bool true when every child exited inside the ladder's budget;
+     *               false on give-up — at least one child is still running
+     *               and the caller must not proc_close() it (sugar-core-013).
      */
-    private function reapAllBounded(array $processes): void
+    private function reapAllBounded(array $processes): bool
     {
         if ($processes === []) {
-            return;
+            return true;
         }
 
         if ($this->allExited($processes, self::REAP_GRACE_SECONDS)) {
-            return;
+            return true;
         }
 
         foreach ($processes as $process) {
@@ -1234,14 +1258,25 @@ PHP;
             }
         }
         if ($this->allExited($processes, self::REAP_TERM_SECONDS)) {
-            return;
+            return true;
         }
         foreach ($processes as $process) {
             if (proc_get_status($process)['running']) {
+                // SIGCONT rung before the KILL (sugar-core-013): a group-
+                // stopped child (self-SIGSTOP, job control) never RUNS its
+                // pending TERM while it sleeps in TASK_STOPPED, and whether
+                // a bare KILL lands on a stopped task is a kernel courtesy
+                // the ladder must not depend on (measured to land on Linux;
+                // ptraced/stopped shapes and other kernels differ). Waking
+                // first puts every rung back in reach; if the woken child
+                // STILL survives the KILL, the final allExited answers false
+                // and the callers take the skip-close give-up.
+                @proc_terminate($process, self::SIGCONT);
                 @proc_terminate($process, self::SIGKILL);
             }
         }
-        $this->allExited($processes, self::REAP_KILL_SECONDS);
+
+        return $this->allExited($processes, self::REAP_KILL_SECONDS);
     }
 
     /**
