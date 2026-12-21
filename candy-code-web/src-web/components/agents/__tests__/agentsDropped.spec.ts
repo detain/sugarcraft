@@ -10,11 +10,13 @@ import AgentsPanel from '../AgentsPanel.vue'
 
 /**
  * m26 (CW-COVER-B F4): the server trims a subagent roster over its display
- * cap and names the trimmed count as `subagentsDropped` on the snapshot —
- * "named only when at least one row was dropped; absent means nothing was
- * trimmed." Before this lane the web typed the field and consumed nothing,
- * so a trimmed roster rendered as if complete. These pins hold the fold
- * (snapshot → state, RESET grammar included) and the honest notice.
+ * cap and names the still-unfinished trimmed count as `subagentsDropped` on
+ * the snapshot — "named only while that count is non-zero; absent can mean
+ * nothing was trimmed, or that every trimmed row has since finished"
+ * (ccweb-parity-STEP-10). Before this lane the web typed the field and
+ * consumed nothing, so a trimmed roster rendered as if complete. These pins
+ * hold the fold (snapshot → state, RESET grammar included) and the honest
+ * notice.
  */
 
 function snapshot(overrides: Partial<SessionSnapshot> = {}): SessionSnapshot {

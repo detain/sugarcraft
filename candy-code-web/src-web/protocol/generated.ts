@@ -316,7 +316,7 @@ export interface SessionSnapshot {
   pendingAsks: PendingAsk[]
   queue: QueueEntry[]
   subagents?: Record<string, unknown>[]
-  /** Subagent rows dropped by the display cap while this session ran; named only when at least one row was dropped. Absent means nothing was trimmed. */
+  /** Subagent rows the display cap evicted that have not since reported a terminal beat; named only while that count is non-zero. Absent can mean nothing was trimmed, or that every trimmed row has since finished. */
   subagentsDropped?: number
 }
 
