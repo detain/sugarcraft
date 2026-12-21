@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace SugarCraft\Diff\Reader;
 
+use SugarCraft\Diff\BoundaryGuard;
+
 /**
  * Walks an already-rendered unified diff and tells a viewer which line of
  * which file each row points at — the region/hunk model any renderer (or
@@ -62,7 +64,10 @@ namespace SugarCraft\Diff\Reader;
  * passed row may carry a newline and is reported verbatim as that row's
  * text — a `--- a\n+++ forged` element reads as one ordinary row. This walk
  * has no re-emit path, so a host that prints scanned text owns sanitising
- * its own channel.
+ * its own channel. The list shape is enforced at the door: a keyed array or
+ * a non-string element is refused by {@see \SugarCraft\Diff\BoundaryGuard}
+ * naming the scan input and the row index, instead of crashing mid-walk in
+ * `str_starts_with`.
  *
  * This walk is what candy-code's `Tui\DiffGutter.php` used to carry as
  * `number()` / `isFileHeader()` / `numberable()` — the D1a fold deleted
@@ -129,7 +134,7 @@ final class UnifiedScan
     {
         $rows = is_string($diff)
             ? self::rowsOf($diff)
-            : $diff;
+            : BoundaryGuard::strings($diff, 'diff rows', 'unified scan input');
 
         $inHunk = false;
         $old = 0;

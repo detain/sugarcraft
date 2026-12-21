@@ -250,7 +250,11 @@ final class Diff
      * newline-terminated. Fail-fast on anything that is not a clean string
      * list: a half-accepted array would corrupt the LCS input silently, and
      * an element carrying an interior newline would emit a row that breaks
-     * the patch format for every reader downstream.
+     * the patch format for every reader downstream. The list-shape and
+     * element-type refusals delegate to {@see BoundaryGuard} — the one
+     * message family shared by every public entry point, messages kept
+     * byte-identical here; only the embedded-newline refusal is side-
+     * specific and stays below.
      *
      * @param string|list<string> $side
      * @param string $name which side this is, for the refusal message
@@ -273,17 +277,9 @@ final class Diff
             return [$lines, false];
         }
 
-        if (!array_is_list($side)) {
-            throw new InvalidArgumentException("diff sides must be a string or a list of strings ({$name} side)");
-        }
+        $side = BoundaryGuard::strings($side, 'diff sides', "{$name} side");
 
         foreach ($side as $index => $line) {
-            if (!is_string($line)) {
-                throw new InvalidArgumentException(
-                    "diff sides must contain only strings; element {$index} of the {$name} side is not a string",
-                );
-            }
-
             if (str_contains($line, "\n")) {
                 // file()/explode() residue without FILE_IGNORE_NEW_LINES:
                 // one element must mean one line. Accepting it would emit a

@@ -63,6 +63,11 @@ final class Patch
     /**
      * Parse a raw unified diff (string or pre-split list of lines).
      *
+     * A list is guarded at the door by {@see BoundaryGuard}: a keyed array
+     * is refused instead of being silently index-ignored, and a non-string
+     * element names the patch input and its row index instead of crashing
+     * deep inside {@see Reader\UnifiedScan::isHunkHeader()}.
+     *
      * A single trailing newline is not a line of the diff, and at most
      * one trailing empty element is dropped — the same exactly-one pop
      * {@see Reader\UnifiedScan::rowsOf()} applies — so both shapes of the
@@ -74,7 +79,9 @@ final class Patch
      */
     public static function fromRaw(string|array $lines): self
     {
-        $rows = \is_string($lines) ? \explode("\n", $lines) : $lines;
+        $rows = \is_string($lines)
+            ? \explode("\n", $lines)
+            : BoundaryGuard::strings($lines, 'patch rows', 'patch input');
         // At most one trailing '' is dropped: the artifact of the final
         // newline, exactly the single pop Reader\UnifiedScan::rowsOf()
         // does. An empty row before it is real elided context (the

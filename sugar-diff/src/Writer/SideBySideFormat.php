@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace SugarCraft\Diff\Writer;
 
+use SugarCraft\Diff\BoundaryGuard;
 use SugarCraft\Diff\Diff;
 use SugarCraft\Diff\Line;
 use SugarCraft\Diff\LineKind;
@@ -47,7 +48,10 @@ use SugarCraft\Diff\Reader\UnifiedScan;
  * `fromUnified()` is taken as given: a row element carrying an embedded
  * `"\n"` is not refused (only `Diff::compute()` sides are), and it lands
  * verbatim in a `SideBySideRow` text. Pairing here never re-emits — the host
- * printing the two columns owns sanitising its channel.
+ * printing the two columns owns sanitising its channel. The list shape is
+ * enforced at this door too — {@see \SugarCraft\Diff\BoundaryGuard}
+ * refuses a keyed array or a non-string element naming the side-by-side
+ * input and the row index.
  */
 final class SideBySideFormat
 {
@@ -90,7 +94,9 @@ final class SideBySideFormat
      */
     public static function fromUnified(string|array $patch): array
     {
-        $rawRows = is_string($patch) ? UnifiedScan::rowsOf($patch) : $patch;
+        $rawRows = is_string($patch)
+            ? UnifiedScan::rowsOf($patch)
+            : BoundaryGuard::strings($patch, 'patch rows', 'side-by-side input');
 
         $rows = [];
         $run = [];
