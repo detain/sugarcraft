@@ -27,7 +27,7 @@ open G5 adoption call.
 - **TextareaPrompt** — multi-line text input with line/column cursor and optional max-line cap; Enter submits and Shift+Enter, Alt+Enter or Ctrl+J break lines
 - **Immutable state** — every input-handling method returns a new instance and `view()` returns the ANSI string; the answer rides a per-shape accessor (`value()`/`selectedValue()`/`selectedValues()`/`result()`), and the `Readline` pump owns all terminal writes
 - **Vim keybindings** — `ViMode` (Insert/Normal, plus a motion-only Visual scaffold) maps keys through `VimKeyHandler` in `sugar-forms` — shared with the sugar-forms widgets — with text objects (`ci"`, `di(`, `da{`, `yiw`) and a working unnamed register (`x`/`dd`/`yy`/text-object yanks feed `p`)
-- **NO_COLOR respected** — when the `NO_COLOR` environment variable is set to a non-empty value, every decoration (colour and style alike) falls away and prompts print as plain text
+- **NO_COLOR respected** — when the `NO_COLOR` environment variable is set to a non-empty value, every decoration (colour and style alike) falls away and prompts print as plain text; the caret is the one surface whose state is style-only (a reverse-video cell), so it strips to an invisible space and `withCursorStyle()` cannot recover it (`Ansi::wrap` short-circuits on `NO_COLOR` first), while glyph-only surfaces — the `❯` list cursor, the `◉`/`○` marks, the `[Yes]`/`[No]` brackets, the mask runs — stay operable because they are characters, not decoration
 - **Translated chrome** — filter bar, page footer, Yes/No, the search indicator and the default validation message ride a `lang/` catalog (namespace `readline`); your labels, choices and validator messages stay opaque (see Internationalization)
 - **Capability gating** — the pump probes the terminal before it speaks: dumb or unrecognized surfaces get plain-text frames with no private-mode pushes, and non-TTY sinks keep escape frames because they *are* the recording (full discipline under Terminal mode)
 
@@ -41,7 +41,10 @@ No tagged release exists yet, so `dev-master` is the only resolvable
 constraint — the versionless form fails Packagist's default stability
 filter. Working from a checkout of this library? Run `composer install`
 inside `sugar-readline/` before executing the `examples/` scripts; they
-boot from `vendor/autoload.php`.
+boot from `vendor/autoload.php`. The three demos: `examples/basic.php`
+(scripted walkthrough of every prompt form, pipe-safe),
+`examples/multi-select.php` (multi-choice with min/max enforcement) and
+`examples/interactive.php` (a live TTY loop through `Readline::interactive()`).
 
 ## Quick start
 
@@ -128,7 +131,8 @@ instance:
 - `withAutoSuggest(bool)` proposes the most recent matching history entry as
   a dim row under the prompt. It is on by default whenever history is
   attached — the setter's practical use is turning it off — and the proposal
-  scans the whole history on each repaint.
+  scans up to `AUTOSUGGEST_SCAN_WINDOW` (200) most-recent entries on each
+  repaint.
 - `withUndoManager(manager)` attaches an `UndoManager`: an immutable bounded
   (512-state) snapshot stack fed automatically as you type and edit, driven
   by Ctrl+Z/Ctrl+Y (or vi `u` in normal mode).
@@ -195,9 +199,10 @@ print_r($result->prompt->lines());  // edited multi-line text
 ```
 
 `TextareaPrompt::new()` takes only the label — a textarea has no choices.
-Keyboard contract: **Enter submits**, **Shift+Enter** and **Ctrl+J** insert a
-new line, **Ctrl+U** kills the text before the cursor on the current line
-only, Up/Down move between lines, Escape/Ctrl+C abort. The pump negotiates
+Keyboard contract: **Enter submits**, **Shift+Enter**, **Alt+Enter** and
+**Ctrl+J** insert a new line, **Ctrl+U** kills the text before the cursor
+on the current line only, Up/Down move between lines, Escape/Ctrl+C abort.
+The pump negotiates
 modified-key reporting for the life of the prompt — the kitty keyboard
 protocol's disambiguate flag, pushed on start and popped on teardown, TTY
 output only — so terminals that honor it deliver the break chords as distinct
@@ -777,6 +782,12 @@ host that wants localized prompts supplies them pre-localized.
   `{placeholder}` tokens per the `LOCALES.md` plural policy —
   `selection.matches_one`/`matches_other` are chosen at the call site and a
   translation may reorder its tokens, never rename them.
+- The vi submode indicator is verbatim copy too (recorded 2026-12-21):
+  `--NORMAL--`/`--VISUAL--`/`--INSERT--` name the vi ecosystem states, not
+  words, and each is a fixed 10-cell string whose width the row budget is
+  pinned against — the indicator row rides the shared `RowFit` clip (sr-S20),
+  whose narrow-terminal test asserts `--INSER…` inside an 8-cell bound. A
+  length-changing translation would desync exactly that arithmetic.
 - The localized-usage story: the `examples/` pass English prompts as plain
   literals (`'Your name: '` and friends) because caller-supplied labels are the
   CORRECT layering — the host that needs a French session passes French
@@ -806,7 +817,7 @@ goes red.
 | `withCompleter()` | lazy candidate source `(string $buffer, int $cursor): list<string>`, consulted per Tab; `null` restores the static list |
 | `withHistory()` | attaches a live `HistoryInterface` store — Up/Down and Ctrl+R/Ctrl+S read the same entries the caller pushes |
 | `withMode()` | attaches an `EmacsMode`/`ViMode` key-mapping object |
-| `withModeIndicator()` | paints the mode's name beside the prompt |
+| `withModeIndicator()` | appends a dim bottom row reading `--NORMAL--`/`--VISUAL--`/`--INSERT--` (Vi only) |
 | `withUndoManager()` | attaches an undo stack; typing folds into runs, structural edits snapshot |
 | `withAutoSuggest()` | inline grey suggestion from history ahead of the cursor |
 | `withLabelStyle()` / `withCursorStyle()` / `withErrorStyle()` / `withCompletionStyle()` / `withDimStyle()` | SGR code or `Style` for each chrome slot (collapsed by `Styles::code()`) |
