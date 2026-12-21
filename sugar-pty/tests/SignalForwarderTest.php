@@ -5,15 +5,31 @@ declare(strict_types=1);
 namespace SugarCraft\Pty\Tests;
 
 use PHPUnit\Framework\TestCase;
+use React\EventLoop\LoopInterface;
+use SugarCraft\Pty\Posix\PosixChild;
 use SugarCraft\Pty\Posix\PosixPtySystem;
+use SugarCraft\Pty\Posix\SigchldOwner;
 use SugarCraft\Pty\SignalForwarder;
+use SugarCraft\Pty\Tests\Support\RecordingLoop;
 
 final class SignalForwarderTest extends TestCase
 {
     use \SugarCraft\Pty\Tests\Support\RequiresPtyCapability;
 
+    private const SAFETY_SECONDS = 5.0;
+
+    /** @var list<PosixChild> children the SIGCHLD-ledger pins spawn */
+    private array $spawned = [];
+
     protected function tearDown(): void
     {
+        foreach ($this->spawned as $child) {
+            if (!$child->exited()) {
+                $child->kill(9);
+            }
+            $child->wait();
+        }
+        $this->spawned = [];
         // Guard against handler bleed across tests — restore default
         // dispositions for every signal we touch.
         if (\defined('SIGWINCH')) {
@@ -514,5 +530,133 @@ final class SignalForwarderTest extends TestCase
             SignalForwarder::reset();
             $pty->close();
         }
+    }
+
+    /**
+     * sp-S31 (sugar-pty-026): a mid-process reset that detaches SIGCHLD
+     * must nudge the owner ledger itself. The displacement is real here:
+     * SignalForwarder stays attached while a bare host restore leaves the
+     * disposition SIG_DFL, so the loop's onExit() listener arms against a
+     * default disposition — and the reset's SIG_DFL leg then replaces the
+     * loop's own handler. The handover must fire on the reset() call, not
+     * at the listener's next slow re-check.
+     */
+    public function testMidProcessResetNudgesTheDisplacedSigchldOwner(): void
+    {
+        $this->requireSigchldLifecycle();
+
+        $this->assertTrue(SignalForwarder::attachSigchld(static fn () => null, async: false));
+        \pcntl_signal(SIGCHLD, \SIG_DFL);
+
+        $loop = new RecordingLoop();
+        $child = $this->spawnShell('sleep 0.2; exit 5');
+        $exit = null;
+        $child->waitAsync($loop, 0.01)->then(static function (int $code) use (&$exit): void {
+            $exit = $code;
+        });
+        $this->assertSame([SIGCHLD], $loop->signalsAdded, 'the wait must arm the loop SIGCHLD listener');
+        $this->assertSame([], $loop->periodicTimers, 'no fallback poll before the displacement');
+
+        try {
+            SignalForwarder::reset(SIGCHLD);
+
+            $this->assertSame(
+                [0.01],
+                $loop->periodicTimers,
+                'the displaced owner must see the notification from reset() at once',
+            );
+
+            $this->runBounded($loop, static fn (): bool => $exit !== null);
+            $this->assertSame(5, $exit, 'the handed-over wait must still resolve through the poll');
+        } finally {
+            SignalForwarder::reset();
+            \pcntl_signal(SIGCHLD, \SIG_DFL);
+        }
+    }
+
+    /**
+     * The nudge is gated on the SIGCHLD leg: a reset that detaches nothing
+     * owes the owner ledger no notification, and one that detaches SIGCHLD
+     * owes exactly one. Counted straight against the ledger so the gate
+     * itself, not only the handover, is pinned.
+     */
+    public function testSigchldNudgeIsGatedOnTheDetachedLeg(): void
+    {
+        $this->requireSigchldLifecycle();
+
+        SignalForwarder::reset();
+
+        $notifications = 0;
+        $handover = static function () use (&$notifications): void {
+            ++$notifications;
+        };
+        $watchId = SigchldOwner::watch($handover);
+        try {
+            SignalForwarder::reset(SIGCHLD);
+            $this->assertSame(0, $notifications, 'a reset that detached nothing must not nudge the ledger');
+
+            $this->assertTrue(SignalForwarder::attachSigchld(static fn () => null, async: false));
+            $this->assertSame(1, $notifications, 'attachSigchld already nudges: the watch entry is live');
+
+            SignalForwarder::reset(SIGCHLD);
+            $this->assertSame(2, $notifications, 'detaching SIGCHLD must nudge once more');
+        } finally {
+            SigchldOwner::unwatch($watchId);
+            SignalForwarder::reset();
+        }
+    }
+
+    private function requirePosix(): void
+    {
+        if (\PHP_OS_FAMILY === 'Windows') {
+            $this->markTestSkipped('sugar-pty is POSIX-only; Windows ConPTY is a separate port.');
+        }
+        if (!\is_executable('/bin/sh')) {
+            $this->markTestSkipped('/bin/sh is not executable on this host.');
+        }
+    }
+
+    private function spawnShell(string $script): PosixChild
+    {
+        $this->requirePosix();
+        $proc = \proc_open(
+            ['/bin/sh', '-c', $script],
+            [0 => ['file', '/dev/null', 'r'], 1 => ['file', '/dev/null', 'w'], 2 => ['file', '/dev/null', 'w']],
+            $pipes,
+        );
+        $this->assertIsResource($proc);
+        $status = \proc_get_status($proc);
+        $child = new PosixChild((int) $status['pid'], $proc);
+        $this->spawned[] = $child;
+
+        return $child;
+    }
+
+    /**
+     * Run $loop until $done() holds, checked every 10 ms, behind the safety
+     * cap; $done must read its state by reference. The check re-arms
+     * one-shot timers, so it never shows up among the periodic timers a
+     * test asserts on.
+     */
+    private function runBounded(LoopInterface $loop, callable $done): void
+    {
+        $check = null;
+        $arm = static function () use (&$arm, &$check, $loop, $done): void {
+            $check = $loop->addTimer(0.01, static function () use ($arm, $loop, $done): void {
+                if ($done()) {
+                    $loop->stop();
+
+                    return;
+                }
+                $arm();
+            });
+        };
+        $arm();
+        $safety = $loop->addTimer(self::SAFETY_SECONDS, static fn () => $loop->stop());
+        $loop->run();
+        if ($check !== null) {
+            $loop->cancelTimer($check);
+        }
+        $loop->cancelTimer($safety);
     }
 }

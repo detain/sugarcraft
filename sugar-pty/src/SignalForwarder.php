@@ -523,6 +523,13 @@ final class SignalForwarder
      * Long-lived processes (PHP-FPM workers, ReactPHP daemons, test
      * suites) should call `reset()` between logical sessions so one
      * session's handlers and async mode don't leak into the next.
+     *
+     * Detaching `SIGCHLD` ends with a
+     * {@see \SugarCraft\Pty\Posix\SigchldOwner::checkDisplaced()} nudge: an
+     * armed `onExit()` owner whose handler the SIG_DFL restore displaced
+     * learns of it on the spot, so the invariant between this class's
+     * `$attached` ledger and the owner ledger is carried by the code, not
+     * by convention.
      */
     public static function reset(int ...$signals): void
     {
@@ -542,6 +549,7 @@ final class SignalForwarder
             self::$resizeFailures = [];
         }
 
+        $detachedSigchld = false;
         foreach ($signals as $signo) {
             // Detach exactly what was attached: a signal absent from the
             // ledger belongs to the host, and SIG_DFL'ing it would
@@ -552,6 +560,9 @@ final class SignalForwarder
             }
             @\pcntl_signal($signo, \SIG_DFL);
             unset(self::$attached[$signo]);
+            if (\defined('SIGCHLD') && $signo === SIGCHLD) {
+                $detachedSigchld = true;
+            }
             if (\defined('SIGWINCH') && $signo === SIGWINCH) {
                 // The handler is gone, so nothing can raise the flag
                 // again: drop the queued job with it, or a later drain
@@ -559,6 +570,14 @@ final class SignalForwarder
                 self::$winchWork = null;
                 self::$winchDirty = false;
             }
+        }
+
+        if ($detachedSigchld) {
+            // The SIG_DFL restore replaced whatever disposition owned
+            // SIGCHLD: run the owner ledger's handovers now, so a
+            // displaced onExit() listener starts its fallback poll on the
+            // strength of this call, not at its next slow re-check.
+            Posix\SigchldOwner::checkDisplaced();
         }
     }
 
