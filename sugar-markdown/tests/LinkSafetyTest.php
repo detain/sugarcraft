@@ -27,6 +27,17 @@ final class LinkSafetyTest extends TestCase
     private const OSC8_OPEN = "\x1b]8;";
 
     /**
+     * The opening that actually precedes a live target: OSC-8 carries the
+     * params field before the URL, so a real envelope is `ESC ] 8 ; ; URL`
+     * — the scheme always follows TWO semicolons (see the http control leg,
+     * which asserts `]8;;https://example.com`). A needle built from the
+     * single-`;` OSC8_OPEN plus a scheme is a dead substring: it can never
+     * appear in well-formed output, so a `NotContains` on it passes whether
+     * or not the gate held.
+     */
+    private const OSC8_TARGET = "\x1b]8;;";
+
+    /**
      * @return iterable<string, array{0:string, 1:string}> [markdown, refused url]
      */
     public static function refusedSchemeProvider(): iterable
@@ -88,7 +99,7 @@ final class LinkSafetyTest extends TestCase
     {
         $rendered = (new Renderer())->render("[click](&#006A;avascript:alert(1))\n");
 
-        self::assertStringNotContainsString(self::OSC8_OPEN . "javascript:", $rendered);
+        self::assertStringNotContainsString(self::OSC8_TARGET . 'javascript:', $rendered);
         self::assertStringContainsString('&#006A;avascript:alert(1)', $rendered);
     }
 

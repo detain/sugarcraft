@@ -722,6 +722,55 @@ final class ThemeTest extends TestCase
         self::assertStringContainsString('1 x', $out);
         self::assertStringContainsString('2 y', $out);
     }
+
+    /**
+     * sugar-markdown-031: the reflection coupling mapStyles() and with()
+     * lean on, now guarded. Both walk the constructor's getParameters() and
+     * rebuild through `new self(...$args)`, dereferencing the private
+     * propertiesByName() roster BY PARAMETER NAME
+     * (`$properties[$name]->getValue($this)`). So the two rosters must stay
+     * one set: a constructor parameter with no same-named property fatals
+     * the rebuild at the caller, and a property that is not a constructor
+     * parameter can never ride the spread — it silently drops on every
+     * mapStyles()/with() copy. Nothing else in the suite pinned that
+     * equality, so the drift was invisible until here.
+     *
+     * propertiesByName() keys the three statics too (stockInstances,
+     * catalog, announcedUnknown); those are process caches, not constructor
+     * inputs, so the pin is against the instance-property subset. The seat's
+     * "key set" is set semantics, not constructor declaration order —
+     * getProperties() interleaves the body-declared scalars differently from
+     * the promoted parameters (they first diverge at index 15), and the
+     * name-keyed lookup never depends on order anyway.
+     */
+    public function testConstructorParametersAndInstancePropertiesAreOneRoster(): void
+    {
+        $rc = new \ReflectionClass(Theme::class);
+
+        $params = [];
+        foreach ($rc->getConstructor()->getParameters() as $parameter) {
+            $params[] = $parameter->getName();
+        }
+
+        $byName = $rc->getMethod('propertiesByName');
+        $byName->setAccessible(true);
+        $props = [];
+        foreach ($byName->invoke(null) as $name => $property) {
+            if (!$property->isStatic()) {
+                $props[] = (string) $name;
+            }
+        }
+
+        sort($params);
+        sort($props);
+
+        $this->assertNotEmpty($params, 'the constructor roster must not be empty');
+        $this->assertSame(
+            $params,
+            $props,
+            'every constructor parameter needs a same-named instance property and vice versa — mapStyles()/with() dereference propertiesByName() by parameter name',
+        );
+    }
 }
 
 /**
