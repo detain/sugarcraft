@@ -747,4 +747,68 @@ final class ManagerTest extends TestCase
             'a prefix outside the auto charset must not disturb the sequence',
         );
     }
+
+    /**
+     * Overlay contract pin (sugar-mouse-011): the registry has no stacking
+     * concept — smallest covering area wins — so a full-screen modal
+     * scanned into the SAME registry loses every interior click to the
+     * smaller base zone painted under it. This is the parity contract with
+     * Scanner::hit() and stays the DEFAULT after suspendForModal() shipped:
+     * the area rule itself never changed.
+     */
+    public function testFullScreenOverlayLosesInteriorClickToSmallerBaseZone(): void
+    {
+        $m = Manager::new();
+        $modalBody = $m->mark('base', 'OK') . str_repeat('.', 6) . "\n"
+            . str_repeat('.', 8) . "\n"
+            . str_repeat('.', 8);
+        $m->scan($m->mark('modal', $modalBody));
+        // modal spans (1,1)-(8,3) = 24 cells; base spans (1,1)-(2,1) = 2.
+        $this->assertSame('modal', $m->zoneAt(8, 3)->id); // overlay owns its exclusive cells
+        $this->assertSame('base', $m->zoneAt(1, 1)->id);  // ...but LOSES the shared interior cell
+        $this->assertSame('base', $m->anyInBounds($this->click(1, 1))->id);
+    }
+
+    /**
+     * suspendForModal() demonstrably retires-and-restores base ids: while
+     * suspended the registry resolves nothing, a modal scanned into it wins
+     * the interior cells the base used to hold, and the restore door puts
+     * the base ids back.
+     */
+    public function testSuspendForModalRetiresAndRestoresBaseIds(): void
+    {
+        $m = Manager::new();
+        $m->scan($m->mark('base', 'OK'));
+        $this->assertSame('base', $m->zoneAt(1, 1)->id);
+
+        $restore = $m->suspendForModal();
+        $this->assertNull($m->get('base'));
+        $this->assertNull($m->zoneAt(1, 1));
+        $this->assertSame([], $m->allInBounds($this->click(1, 1)));
+        $this->assertSame([], $m->all());
+
+        $m->scan($m->mark('modal', str_repeat('.', 8) . "\n" . str_repeat('.', 8)));
+        $this->assertSame('modal', $m->zoneAt(1, 1)->id); // interior flipped to the overlay
+
+        $restore();
+        $this->assertSame('base', $m->zoneAt(1, 1)->id);  // base id back, still the smallest area
+        $this->assertSame('modal', $m->zoneAt(8, 2)->id); // the modal's own entry untouched
+    }
+
+    /**
+     * Restore law: ids re-recorded while suspended keep their live entry —
+     * the snapshot only refills holes — and the door is idempotent.
+     */
+    public function testSuspendForModalRestoreRefillsHolesWithoutClobberingLiveIds(): void
+    {
+        $m = Manager::new();
+        $m->scan($m->mark('tab', 'AAAA'));   // snapshot bounds (1,1)-(4,1)
+        $restore = $m->suspendForModal();
+        $m->scan($m->mark('tab', 'BB') . $m->mark('extra', 'C')); // same ids re-recorded while suspended
+        $restore();
+        $this->assertSame(2, $m->get('tab')->endCol); // live entry won over the snapshot's 4
+        $this->assertSame(3, $m->get('extra')->startCol);
+        $restore(); // idempotent — nothing duplicated or reverted
+        $this->assertSame(['tab', 'extra'], array_keys($m->all()));
+    }
 }

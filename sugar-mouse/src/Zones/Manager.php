@@ -48,6 +48,14 @@ use SugarCraft\Mouse\ZoneGrid;
  * off-screen frame are not forgotten on their own. A consumer whose
  * layout reuses ids must therefore re-scan every frame it renders (or
  * clear) before trusting {@see get()} / {@see anyInBounds()} results.
+ *
+ * No stacking concept: the registry carries no z-order, priority stamp,
+ * layer field, or modal state — hit-tests resolve by smallest covering
+ * area, so a full-screen modal scanned into a live registry loses every
+ * interior click to the smaller base zones painted under it. Overlaying
+ * means retiring the base ids ({@see suspendForModal()} / {@see clear()})
+ * or split managers (one `Manager` per layer) — the overlay contract in
+ * README's Zones section states the rule in full.
  */
 final class Manager
 {
@@ -435,6 +443,43 @@ final class Manager
     }
 
     /**
+     * Retire the whole registry for the lifetime of a modal and hand back
+     * the undo — the convenience door on the overlay contract stated in
+     * README's Zones section: the registry has no stacking concept, so a
+     * full-screen modal scanned into a live registry loses every interior
+     * hit to the smaller base zones under it. The contract is to retire
+     * the base ids or split managers; this is the retire branch with a
+     * snapshot — it records the current registry, clears it, and returns
+     * a restore door to invoke when the modal closes.
+     *
+     * Restore law mirrors {@see scan()}'s merge: ids re-recorded while the
+     * registry was suspended keep their live entry — the restore only
+     * refills the holes, in snapshot order — and entries the modal left
+     * behind are untouched. The door is idempotent (a second call refills
+     * nothing) and safe to hold: nested suspends each capture their own
+     * snapshot, so restore inner doors before outer ones (LIFO).
+     *
+     * Not a bubblezone mirror: upstream ships no modal state — this is
+     * the lib's own snapshot-and-clear convenience over {@see clear()}.
+     *
+     * @return \Closure void(): void — invoke to put the snapshot back.
+     */
+    public function suspendForModal(): \Closure
+    {
+        $snapshot = $this->zones;
+        $this->clear();
+
+        return function () use ($snapshot): void {
+            $this->grid = null;
+            foreach ($snapshot as $id => $zone) {
+                if (!isset($this->zones[$id])) {
+                    $this->zones[$id] = $zone;
+                }
+            }
+        };
+    }
+
+    /**
      * Tear down the manager. Mirrors bubblezone's `Manager::Close()` —
      * upstream stops the background `zoneWorker` goroutine here. Our
      * port computes everything synchronously inside `scan()` so there
@@ -535,6 +580,12 @@ final class Manager
      * ($col, $row), 1-based — same area/tie rule as {@see anyInBounds()}.
      * Lets consumers resolve what is under the wheel, the caret, or an
      * arbitrary position without fabricating a MouseMsg.
+     *
+     * No stacking concept: smallest area wins, so a full-screen overlay
+     * scanned into this registry loses the interior cells to the base
+     * zones under it — retire the base ids ({@see suspendForModal()} /
+     * {@see clear()}) or split managers before overlaying a modal; see
+     * the overlay contract in README's Zones section.
      *
      * Staleness: same last-scan() contract as {@see anyInBounds()}.
      *

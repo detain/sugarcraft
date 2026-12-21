@@ -678,7 +678,11 @@ same registry loses every hit to any smaller zone painted underneath it —
 clicks land on invisible controls. Do not overlay layers inside one
 registry: retire the base ids (`clear($id)` / `clear()`) before a modal
 opens, or give each layer its own `Manager` (`new()` / `newPrefix()`)
-and route events to the top layer first. A stacking primitive (zone
+and route events to the top layer first. `suspendForModal()` is the
+retire branch with an undo: it snapshots the registry, clears it, and
+returns a restore door that refills only the ids the modal did not
+re-record (live entries win, so a base id re-scanned during the modal
+keeps its new bounds). A stacking primitive (zone
 priority / paint-order stamp, area demoted to tiebreak) is an open owner
 decision; until it ships, the retire-or-split rule above is the contract.
 
@@ -727,6 +731,10 @@ Beyond `mark()` / `scan()` / `get()`:
 - `prefix()` — read-only accessor for the prefix string.
 - `get($id)` / `all()` / `clear(?$id)` — single-zone lookup, every
   zone, and targeted-or-wipe-all clear.
+- `suspendForModal()` — the overlay contract's retire branch as one
+  call: snapshot the registry, clear it, and invoke the returned
+  restore door when the modal closes (refills holes only, in snapshot
+  order; idempotent). See the overlay contract above.
 - `close()` — drop every zone and flip the manager into pass-through
   mode. Idempotent. Recovery after closing is a deliberate sequence:
   1. Re-arm the shared default with `Zones::setDefaultManager(null)`;
@@ -1166,6 +1174,7 @@ the Zones rows answer "what does the app-facing manager and its trackers do".
 | `Manager` | `zoneAtOrigin(localCol, localRow, originCol, originRow)` | Container-local cell hit-test against the absolute registry; null below-left of the origin |
 | `Manager` | `idsAbsentFromFrame(ids)` | Registered ids missing from the ids a frame painted — the prune seam |
 | `Manager` | `anyInBoundsAndUpdate(model, msg)` | Dispatch `MsgZoneInBounds` into a Model |
+| `Manager` | `suspendForModal()` | Retire the base ids for a modal: snapshot + clear, returns a restore door (refills holes only; live re-scans win) — overlay contract above |
 | `Manager` | `clear(?id)` / `close()` | Drop one zone by plain name or prefixed wire id (what `mark()` stamps, what `get()` reads) / wipe the registry and flip to pass-through — recovery steps under Manager API |
 | `Zone` | `toMouseEvent(mouseMsg)` | Core→primitive action/button bridge |
 | `Zones` (static) | `mark` / `scan` / `get` / `clear` / `close` / `setEnabled` / `isEnabled` / `newPrefix` / `anyInBounds*` | @deprecated package-level facade over the default manager (sunset planned, 2026-12-17); new code owns a `ZoneRegistry` per program |
