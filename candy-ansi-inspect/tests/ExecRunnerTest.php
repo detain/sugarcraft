@@ -328,6 +328,36 @@ final class ExecRunnerTest extends TestCase
         $this->assertSame([], $lines);
     }
 
+    /**
+     * The bytes-arrived-but-nothing-dispatched arm of the empty-tail emit
+     * (candy-ansi-inspect-031): a lone invalid UTF-8 byte dies in the parser's
+     * UTF-8 window without ever calling back into the handler (README
+     * deviation 10), and finish() has no buffered text to flush — measured at
+     * this tip, feed("\xff")+finish() returns zero segments, so a child whose
+     * whole output is such a byte reports nothing on its own. The runner still
+     * answers the non-empty stream with one empty report line, the same shape
+     * the bin's one-shot arm echoes for the same bytes. Reviewer mutation:
+     * deleting the `$gotBytes && !$printed` emit leaves the run silent and
+     * this `['']` assertion red.
+     */
+    public function testALoneInvalidByteStreamEchoesOneEmptyReportLine(): void
+    {
+        $lines = [];
+        $code = ExecRunner::run(
+            ['sh', '-c', 'printf \\377'],
+            static function (string $line) use (&$lines): void {
+                $lines[] = $line;
+            },
+            self::fakeSession(["\xff", ''], 4),
+        );
+
+        $this->assertSame(4, $code, 'the child status still rides out on the empty-tail path');
+        $this->assertSame(
+            [''],
+            $lines,
+            'a non-empty stream that dispatched nothing still gets one empty report line',
+        );
+    }
     public function testUnavailablePtyIsARefusalWhoseReasonGoesThroughTheTokenizer(): void
     {
         $err = fopen('php://memory', 'r+');
