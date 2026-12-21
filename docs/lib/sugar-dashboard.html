@@ -2445,11 +2445,13 @@ vendor/bin/phpunit</code></pre>
 <table class="api-table">
 <thead><tr><th>Method</th><th>Summary</th></tr></thead>
 <tbody>
-<tr><td><code>__construct(array $items = [], private readonly ?string $title = null, private mixed $onEdit = null, private mixed $onDelete = null)</code></td><td></td></tr>
+<tr><td><code>__construct(array $items = [], private readonly ?string $title = null, private mixed $onEdit = null, private mixed $onDelete = null, private readonly ?string $editHint = null, private readonly ?string $deleteHint = null)</code></td><td></td></tr>
 <tr><td><code>static new(array $items, ?string $title = null): self</code></td><td></td></tr>
 <tr><td><code>withSelectedIndex(?int $index): self</code></td><td></td></tr>
 <tr><td><code>withOnEdit(callable $onEdit): self</code></td><td></td></tr>
 <tr><td><code>withOnDelete(callable $onDelete): self</code></td><td></td></tr>
+<tr><td><code>withEditHint(?string $hint): self</code></td><td>Set the host&#039;s label for the edit action (e.g. &#039;[E]dit&#039;). Painted in the hints row only while an edit callback is wired; null (the default) paints no key claim — the binding belongs to the host.</td></tr>
+<tr><td><code>withDeleteHint(?string $hint): self</code></td><td>Set the host&#039;s label for the delete action (e.g. &#039;[D]elete&#039;). Same law as withEditHint(): wired action + host label, or no row.</td></tr>
 <tr><td><code>setSize(int $width, int $height): Sizer</code></td><td></td></tr>
 <tr><td><code>innerSize(): array</code></td><td></td></tr>
 <tr><td><code>render(): string</code></td><td>Render the list, honoring the allocated box (finding sugar-dashboard- 064: setSize used to be stored and never read).</td></tr>
