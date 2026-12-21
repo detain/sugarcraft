@@ -34,6 +34,8 @@ final class Alert implements \SugarCraft\Charts\Plot\Foundation\SizedItem
         private readonly ?string $title = null,
         private readonly ?Color $color = null,
         private readonly ?string $borderChar = null,
+        private readonly ?Color $borderColor = null,
+        private readonly ?Color $backgroundColor = null,
     ) {}
 
     /**
@@ -112,7 +114,6 @@ final class Alert implements \SugarCraft\Charts\Plot\Foundation\SizedItem
      */
     public function render(): string
     {
-        $prefix = $this->getIcon();
         $color = $this->color ?? Color::hex('#6B7280');
         $border = $this->borderChar ?? '│';
 
@@ -123,37 +124,32 @@ final class Alert implements \SugarCraft\Charts\Plot\Foundation\SizedItem
         // had; wordWrap/padRight are 0-width safe.
         $contentWidth = max(0, $width - 4); // Account for border chars and padding
 
-        $lines = [];
-        $coloredLines = [];
+        // The border and background colors reach the paint (finding
+        // sugar-dashboard-034: withBorderColor()/withBackgroundColor() were
+        // literal no-ops — the ctor had no fields for them, so each setter
+        // rebuilt an identical instance and its argument evaporated). The
+        // border SGR wraps the wall glyphs and the rules, the background
+        // SGR spans each row's interior cells. Null colors collapse both
+        // parts to '' so an uncolored alert emits the same plain bytes.
+        $profile = ColorMode::profile();
+        $borderSgr = $this->borderColor !== null ? $this->borderColor->toFg($profile) : '';
+        $bgSgr = $this->backgroundColor !== null ? $this->backgroundColor->toBg($profile) : '';
+        $borderEnd = $borderSgr !== '' ? Ansi::reset() : '';
+        $fgSgr = $color->toFg($profile);
 
-        // Title line if present
-        if ($this->title !== null) {
-            $titleLine = $prefix . ' ' . $this->title;
-            $titleLine = $this->padRight($titleLine, $contentWidth);
-            $lines[] = $titleLine;
-            $coloredLines[] = $color->toFg(ColorMode::profile()) . $titleLine . Ansi::reset();
-        }
-
-        // Message line with word wrapping
-        $messageText = $this->title !== null ? '  ' . $this->message : $prefix . ' ' . $this->message;
-        $wrappedLines = $this->wordWrap($messageText, $contentWidth);
-
-        foreach ($wrappedLines as $msgLine) {
-            $msgLinePadded = $this->padRight($msgLine, $contentWidth);
-            $lines[] = $msgLinePadded;
-            $coloredLines[] = $color->toFg(ColorMode::profile()) . $msgLinePadded . Ansi::reset();
-        }
-
-        // Build output with borders and colors
         $hasTitle = $this->title !== null;
 
         // Top border (only if title present)
-        $topBottomBorder = $border . ' ' . str_repeat('─', $contentWidth) . ' ' . $border;
+        $topBottomBorder = $borderSgr . $border . ' ' . str_repeat('─', $contentWidth) . ' ' . $border . $borderEnd;
+        $sideWall = $borderSgr . $border . $borderEnd;
         $output = $hasTitle ? [$topBottomBorder] : [];
 
-        // Content lines with side borders
-        foreach ($coloredLines as $cl) {
-            $output[] = $border . ' ' . $cl . ' ' . $border;
+        // Content lines with side borders. contentLines() is the single
+        // source render() paints and innerSize() measures, so the reported
+        // height can never drift from the painted row count.
+        foreach ($this->contentLines($contentWidth) as $line) {
+            $padded = $this->padRight($line, $contentWidth);
+            $output[] = $sideWall . $bgSgr . $fgSgr . ' ' . $padded . ' ' . Ansi::reset() . $sideWall;
         }
 
         // Bottom border (only if title present)
@@ -162,6 +158,36 @@ final class Alert implements \SugarCraft\Charts\Plot\Foundation\SizedItem
         }
 
         return implode("\n", $output) . Ansi::reset();
+    }
+
+    /**
+     * The plain (unpadded, uncolored) content lines — the single source
+     * both render() and innerSize() read, so the measured height can never
+     * drift from the painted row count (finding sugar-dashboard-034:
+     * render() word-wrapped the message while innerSize() reported a flat
+     * `title ? 2 : 1`, so a long error under-allocated and the host
+     * clipped the alert surface).
+     *
+     * @return list<string>
+     */
+    private function contentLines(int $contentWidth): array
+    {
+        $prefix = $this->getIcon();
+        $lines = [];
+
+        // Title line if present
+        if ($this->title !== null) {
+            $lines[] = $prefix . ' ' . $this->title;
+        }
+
+        // Message line with word wrapping; the icon rides the message only
+        // when there is no title line already carrying it.
+        $messageText = $this->title !== null ? '  ' . $this->message : $prefix . ' ' . $this->message;
+        foreach ($this->wordWrap($messageText, $contentWidth) as $line) {
+            $lines[] = $line;
+        }
+
+        return $lines;
     }
 
     /**
@@ -193,13 +219,19 @@ final class Alert implements \SugarCraft\Charts\Plot\Foundation\SizedItem
                 if ($currentLine !== '') {
                     $lines[] = $currentLine;
                 }
-                // If a single word is longer than width, break it
-                if (Width::string($word) > $width) {
-                    $lines[] = $word;
-                    $currentLine = '';
-                } else {
-                    $currentLine = $word;
+                // If a single word is longer than width, break it — and
+                // the break now keeps the promise the comment made
+                // (finding sugar-dashboard-034: the code emitted the
+                // over-long word whole and the row overran the frame).
+                // Hard-split it into width-sized pieces; the tail piece
+                // stays on the line so the next word can join it.
+                if ($width > 0 && Width::string($word) > $width) {
+                    do {
+                        $lines[] = Width::takeAnsi($word, $width);
+                        $word = Width::dropAnsi($word, $width);
+                    } while (Width::string($word) > $width);
                 }
+                $currentLine = $word;
             }
         }
 
@@ -235,14 +267,22 @@ final class Alert implements \SugarCraft\Charts\Plot\Foundation\SizedItem
     /**
      * Calculate the natural dimensions of this alert.
      *
+     * The height is the count of the very rows render() paints: the
+     * wrapped content lines plus the top and bottom rules a titled alert
+     * carries (finding sugar-dashboard-034: the old flat `title ? 2 : 1`
+     * ignored wrapping, so a long error under-reported its height and an
+     * allocating host clipped the alert surface).
+     *
      * @return array{0:int,1:int} [width, height]
      */
     public function innerSize(): array
     {
         $width = $this->width ?? 40;
-        $height = $this->title !== null ? 2 : 1;
+        $contentWidth = max(0, $width - 4);
+        $painted = count($this->contentLines($contentWidth))
+            + ($this->title !== null ? 2 : 0);
 
-        return [$width, $height];
+        return [$width, max(1, $painted)];
     }
 
     // ─── Withers ──────────────────────────────────────────────────
@@ -258,6 +298,8 @@ final class Alert implements \SugarCraft\Charts\Plot\Foundation\SizedItem
             title: $this->title,
             color: $this->color,
             borderChar: $this->borderChar,
+            borderColor: $this->borderColor,
+            backgroundColor: $this->backgroundColor,
         );
     }
 
@@ -272,6 +314,8 @@ final class Alert implements \SugarCraft\Charts\Plot\Foundation\SizedItem
             title: $this->title,
             color: $this->color,
             borderChar: $this->borderChar,
+            borderColor: $this->borderColor,
+            backgroundColor: $this->backgroundColor,
         );
     }
 
@@ -286,6 +330,8 @@ final class Alert implements \SugarCraft\Charts\Plot\Foundation\SizedItem
             title: $title,
             color: $this->color,
             borderChar: $this->borderChar,
+            borderColor: $this->borderColor,
+            backgroundColor: $this->backgroundColor,
         );
     }
 
@@ -300,6 +346,8 @@ final class Alert implements \SugarCraft\Charts\Plot\Foundation\SizedItem
             title: $this->title,
             color: $color,
             borderChar: $this->borderChar,
+            borderColor: $this->borderColor,
+            backgroundColor: $this->backgroundColor,
         );
     }
 
@@ -314,6 +362,8 @@ final class Alert implements \SugarCraft\Charts\Plot\Foundation\SizedItem
             title: $this->title,
             color: $this->color,
             borderChar: $this->borderChar,
+            borderColor: $color,
+            backgroundColor: $this->backgroundColor,
         );
     }
 
@@ -328,6 +378,8 @@ final class Alert implements \SugarCraft\Charts\Plot\Foundation\SizedItem
             title: $this->title,
             color: $this->color,
             borderChar: $char,
+            borderColor: $this->borderColor,
+            backgroundColor: $this->backgroundColor,
         );
     }
 
@@ -342,6 +394,8 @@ final class Alert implements \SugarCraft\Charts\Plot\Foundation\SizedItem
             title: $this->title,
             color: $this->color,
             borderChar: $this->borderChar,
+            borderColor: $this->borderColor,
+            backgroundColor: $color,
         );
     }
 }

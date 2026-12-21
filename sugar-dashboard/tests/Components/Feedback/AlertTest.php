@@ -5,14 +5,56 @@ declare(strict_types=1);
 namespace SugarCraft\Dashboard\Tests\Components\Feedback;
 
 use SugarCraft\Dashboard\Components\Feedback\Alert as FeedbackAlert;
+use SugarCraft\Charts\Plot\Foundation\ColorMode;
+use SugarCraft\Core\Util\Color;
+use SugarCraft\Core\Util\ColorProfile;
+use SugarCraft\Core\Util\Width;
 use SugarCraft\Dashboard\Foundation\Item;
 use SugarCraft\Dashboard\Foundation\Sizer;
-use SugarCraft\Core\Util\Color;
-use SugarCraft\Core\Util\Ansi;
 use PHPUnit\Framework\TestCase;
 
+/**
+ * Feedback alert surface. Colors are asserted as SGR parameters with the
+ * profile pinned to truecolor (sibling ModalAlertTest idiom) so the byte
+ * contract is exact, not environment-dependent — finding
+ * sugar-dashboard-034 shipped withBorderColor()/withBackgroundColor() as
+ * literal no-ops and an innerSize() that ignored wrapping, and the old
+ * substring assertions passed over both defects.
+ */
 final class AlertTest extends TestCase
 {
+    protected function setUp(): void
+    {
+        ColorMode::use(ColorProfile::TrueColor);
+    }
+
+    protected function tearDown(): void
+    {
+        ColorMode::use(null);
+    }
+
+    /**
+     * The painted rows, without the closing reset the render appends.
+     *
+     * @return list<string>
+     */
+    private static function rows(string $rendered): array
+    {
+        $body = preg_replace('/\x1b\[0m\z/', '', $rendered) ?? $rendered;
+
+        return explode("\n", $body);
+    }
+
+    private static function fg(string $hex): string
+    {
+        return Color::hex($hex)->toFg(ColorMode::profile());
+    }
+
+    private static function bg(string $hex): string
+    {
+        return Color::hex($hex)->toBg(ColorMode::profile());
+    }
+
     // ═══════════════════════════════════════════════════════════════
     // Interface conformance
     // ═══════════════════════════════════════════════════════════════
@@ -121,25 +163,28 @@ final class AlertTest extends TestCase
     }
 
     // ═══════════════════════════════════════════════════════════════
-    // Color handling
+    // Color handling — the setters must reach the paint (finding
+    // sugar-dashboard-034: border/background colors were dead knobs)
     // ═══════════════════════════════════════════════════════════════
 
-    public function testBorderColorAddsAnsiCodes(): void
+    public function testBorderColorReachesTheBorder(): void
     {
-        $alert = FeedbackAlert::new('Test')
-            ->withBorderColor(Color::ansi(9));
-        $rendered = $alert->render();
+        $sgr = self::fg('#FF8800');
+        $plain = FeedbackAlert::new('Test')->render();
+        $rendered = FeedbackAlert::new('Test')->withBorderColor(Color::hex('#FF8800'))->render();
 
-        $this->assertMatchesRegularExpression('/\x1b\[/', $rendered);
+        $this->assertStringContainsString($sgr, $rendered, 'the border color must open the wall glyphs');
+        $this->assertStringNotContainsString($sgr, $plain, 'the border color must not leak into an uncolored alert');
     }
 
-    public function testBackgroundColorAddsAnsiCodes(): void
+    public function testBackgroundColorReachesTheInterior(): void
     {
-        $alert = FeedbackAlert::new('Test')
-            ->withBackgroundColor(Color::ansi(9));
-        $rendered = $alert->render();
+        $sgr = self::bg('#102030');
+        $plain = FeedbackAlert::new('Test')->render();
+        $rendered = FeedbackAlert::new('Test')->withBackgroundColor(Color::hex('#102030'))->render();
 
-        $this->assertMatchesRegularExpression('/\x1b\[/', $rendered);
+        $this->assertStringContainsString($sgr, $rendered, 'the background color must span the interior');
+        $this->assertStringNotContainsString($sgr, $plain, 'the background color must not leak into an uncolored alert');
     }
 
     public function testColorResetAtEnd(): void
@@ -210,6 +255,20 @@ final class AlertTest extends TestCase
         $this->assertLessThanOrEqual(2, count($lines));
     }
 
+    public function testOverLongWordBreaksToAllocation(): void
+    {
+        // The wordWrap docblock promised to "break it" but the shipped code
+        // emitted the over-long word whole (finding sugar-dashboard-034).
+        $alert = FeedbackAlert::new('antidisestablishmentarianism')->setSize(20, 5);
+
+        foreach (self::rows($alert->render()) as $row) {
+            $this->assertLessThanOrEqual(20, Width::string($row), 'no painted row may exceed the allocation');
+        }
+        $rendered = $alert->render();
+        $this->assertStringContainsString('antidisestablish', $rendered, 'the first piece of the broken word');
+        $this->assertStringContainsString('mentarianism', $rendered, 'the tail piece of the broken word');
+    }
+
     // ═══════════════════════════════════════════════════════════════
     // Withers / fluent API
     // ═══════════════════════════════════════════════════════════════
@@ -231,20 +290,24 @@ final class AlertTest extends TestCase
         $this->assertNotSame($original, $updated);
     }
 
-    public function testWithBorderColorReturnsNewInstance(): void
+    public function testWithBorderColorCarriesItsValue(): void
     {
         $original = FeedbackAlert::new('Test');
-        $updated = $original->withBorderColor(Color::ansi(12));
+        $updated = $original->withBorderColor(Color::hex('#FF8800'));
 
         $this->assertNotSame($original, $updated);
+        $this->assertStringContainsString(self::fg('#FF8800'), $updated->render());
+        $this->assertStringNotContainsString(self::fg('#FF8800'), $original->render());
     }
 
-    public function testWithBackgroundColorReturnsNewInstance(): void
+    public function testWithBackgroundColorCarriesItsValue(): void
     {
         $original = FeedbackAlert::new('Test');
-        $updated = $original->withBackgroundColor(Color::ansi(9));
+        $updated = $original->withBackgroundColor(Color::hex('#102030'));
 
         $this->assertNotSame($original, $updated);
+        $this->assertStringContainsString(self::bg('#102030'), $updated->render());
+        $this->assertStringNotContainsString(self::bg('#102030'), $original->render());
     }
 
     public function testWithBorderCharReturnsNewInstance(): void
@@ -253,6 +316,50 @@ final class AlertTest extends TestCase
         $updated = $original->withBorderChar('#');
 
         $this->assertNotSame($original, $updated);
+    }
+
+    public function testWithersPreserveTheOtherKnobs(): void
+    {
+        $alert = FeedbackAlert::new('Message')
+            ->withTitle('Title')
+            ->withLevel(FeedbackAlert::Error)
+            ->withColor(Color::hex('#112233'))
+            ->withBorderChar('#')
+            ->withBorderColor(Color::hex('#445566'))
+            ->withBackgroundColor(Color::hex('#778899'));
+
+        $rendered = $alert->render();
+        $this->assertStringContainsString('Message', $rendered);
+        $this->assertStringContainsString('Title', $rendered);
+        $this->assertStringContainsString('✖', $rendered);
+        $this->assertStringContainsString('#', $rendered);
+        $this->assertStringContainsString(self::fg('#112233'), $rendered);
+        $this->assertStringContainsString(self::fg('#445566'), $rendered);
+        $this->assertStringContainsString(self::bg('#778899'), $rendered);
+    }
+
+    public function testNoPublicWitherIsADeadKnob(): void
+    {
+        // Acceptance for finding sugar-dashboard-034: every public with*
+        // must change the bytes on the surface — an argument that never
+        // reaches render() is a dead knob.
+        $base = FeedbackAlert::new('Message')->withTitle('Title');
+        $mutants = [
+            'withMessage' => 'Other',
+            'withLevel' => FeedbackAlert::Error,
+            'withTitle' => 'Other Title',
+            'withColor' => Color::hex('#ABCDEF'),
+            'withBorderChar' => '+',
+            'withBorderColor' => Color::hex('#F00F00'),
+            'withBackgroundColor' => Color::hex('#0F0F0F'),
+        ];
+        foreach ($mutants as $method => $arg) {
+            $this->assertNotSame(
+                $base->render(),
+                $base->$method($arg)->render(),
+                "$method is a dead knob — its argument never reaches the paint"
+            );
+        }
     }
 
     public function testOriginalUnchangedAfterWithMessage(): void
@@ -266,7 +373,8 @@ final class AlertTest extends TestCase
     }
 
     // ═══════════════════════════════════════════════════════════════
-    // Inner size calculation
+    // Inner size calculation — honest height (finding
+    // sugar-dashboard-034: the old flat title ? 2 : 1 ignored wrapping)
     // ═══════════════════════════════════════════════════════════════
 
     public function testGetInnerSizeReturnsCorrectDimensions(): void
@@ -287,6 +395,29 @@ final class AlertTest extends TestCase
         [, $h2] = $alertWithTitle->innerSize();
 
         $this->assertGreaterThanOrEqual($h1, $h2);
+    }
+
+    public function testInnerSizeHeightMatchesPaintedRowsForLongError(): void
+    {
+        $alert = FeedbackAlert::error('This is a very long error message that must wrap across several lines inside a narrow allocation to prove the measured height is honest.')->setSize(30, 10);
+
+        $this->assertSame(
+            count(self::rows($alert->render())),
+            $alert->innerSize()[1],
+            'innerSize must report the very row count render() paints'
+        );
+        $this->assertGreaterThan(2, $alert->innerSize()[1], 'a long error is taller than the old flat 1');
+    }
+
+    public function testInnerSizeHeightCountsBorderRulesForTitledAlert(): void
+    {
+        $alert = FeedbackAlert::warning('Short one')->withTitle('Warn');
+
+        $this->assertSame(
+            count(self::rows($alert->render())),
+            $alert->innerSize()[1],
+            'the top and bottom rules a titled alert paints must be in the measured height'
+        );
     }
 
     // ═══════════════════════════════════════════════════════════════
