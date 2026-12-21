@@ -18,6 +18,7 @@ declare(strict_types=1);
 
 require_once __DIR__ . '/../vendor/autoload.php';
 
+use SugarCraft\Pty\Env;
 use SugarCraft\Pty\PtySystemFactory;
 
 $count = (int) ($argv[1] ?? 5);
@@ -37,7 +38,7 @@ try {
 
     $child = $slave->spawn(
         ['/bin/sh', '-c', $script],
-        null,
+        Env::inherited(), // scrub-law inherit — see Env
         80,
         24,
     );

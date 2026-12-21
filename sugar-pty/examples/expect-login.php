@@ -16,6 +16,7 @@ declare(strict_types=1);
 require_once __DIR__ . '/../vendor/autoload.php';
 
 use SugarCraft\Pty\Contract\Child;
+use SugarCraft\Pty\Env;
 use SugarCraft\Pty\Expect;
 use SugarCraft\Pty\PtySystemFactory;
 
@@ -39,7 +40,7 @@ try {
     $token = 'ping-' . \uniqid('', true);
     $child = $pair->slave()->spawn(
         ['/bin/cat'],
-        env: [...(array) getenv(), 'TERM' => 'xterm-256color'],
+        env: Env::inherited(['TERM' => 'xterm-256color']),
     );
 
     $expect = Expect::on($master);

@@ -32,6 +32,16 @@
 <p>Why Drain::untilEof() stopped pulling a master.</p>
 <p>Cases: <code>Quiet</code> · <code>Deadline</code> · <code>Capped</code></p>
 <p>PHP also provides <code>cases()</code>.</p>
+<h4 id="api-sugarcraft-pty-env"><code>Env</code> <small>final class</small></h4>
+<p>Scrub-law environment builder for PTY children.</p>
+<table class="api-table">
+<thead><tr><th>Method</th><th>Summary</th></tr></thead>
+<tbody>
+<tr><td><code>static inherited(?array $overrides = null): array</code></td><td>The parent environment, scrubbed of secret-shaped keys, with overrides.</td></tr>
+<tr><td><code>static without(string ...$names): array</code></td><td>The parent environment, scrubbed of secret-shaped keys AND the named variables.</td></tr>
+<tr><td><code>static scrub(array $env): array</code></td><td>Drop every secret-shaped key from an environment array.</td></tr>
+</tbody>
+</table>
 <h4 id="api-sugarcraft-pty-expect"><code>Expect</code> <small>final class</small></h4>
 <p>Fluent expect-style driver over a MasterPty. Models Python <code>pexpect</code> so callers can script terminal dialogs:</p>
 <p>Not listed: the methods of <code>SugarCraft\Core\Concerns\Mutable</code>, a trait declared outside src/.</p>

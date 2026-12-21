@@ -93,10 +93,11 @@ $master = $pair->master();
 
 // Environment warning: a non-null $env REPLACES the entire parent
 // environment (proc_open 5th-arg semantics). Passing ['TERM' => …]
-// alone leaves the child with no PATH, HOME or LANG. Spread the parent
-// env and override what you mean to. (env: null inherits the parent
-// env wholesale — including any secrets in it; see Security.)
-$env   = [...(array) getenv(), 'TERM' => 'xterm-256color'];
+// alone leaves the child with no PATH, HOME or LANG. Env::inherited()
+// spreads the parent env AND scrubs secret-shaped keys (see Security);
+// pass it the overrides you mean to add. (env: null inherits the parent
+// env wholesale — including any secrets in it, with no scrub.)
+$env   = \SugarCraft\Pty\Env::inherited(['TERM' => 'xterm-256color']);
 $child = $pair->slave()->spawn(
     ['/bin/bash', '-c', 'echo $TERM; uname -s; date'],
     $env,
@@ -604,6 +605,7 @@ $sent = StreamPump::writeStream($pipe, $bytes, 5.0); // bounded, non-blocking wr
 or tmux-style supervisor use-case:
 
 ```php
+use SugarCraft\Pty\Env;
 use SugarCraft\Pty\PtySystemFactory;
 use SugarCraft\Pty\Posix\MultiPump;
 
@@ -618,7 +620,7 @@ foreach ([0, 1] as $idx) {
 
     $child = $pair->slave()->spawn(
         ['/bin/bash', '-i'],
-        [...(array) getenv(), 'TERM' => 'xterm-256color'],  // merge — non-null env replaces
+        Env::inherited(['TERM' => 'xterm-256color']),  // scrub-law inherit
         80, 24,
         controllingTerminal: true,
     );
@@ -662,12 +664,13 @@ application can drive PTY sessions without stalling its loop:
 
 ```php
 use React\EventLoop\Loop;
+use SugarCraft\Pty\Env;
 use SugarCraft\Pty\Posix\ReactPump;
 use SugarCraft\Pty\PtySystemFactory;
 use SugarCraft\Pty\PumpOptions;
 
 $pair  = PtySystemFactory::new()->open(80, 24);
-$child = $pair->slave()->spawn(['/usr/bin/top'], [...(array) getenv(), 'TERM' => 'xterm-256color'], 80, 24);
+$child = $pair->slave()->spawn(['/usr/bin/top'], Env::inherited(['TERM' => 'xterm-256color']), 80, 24);
 
 $pump = new ReactPump();                     // Loop::get() by default; injectable
 $pump->start(
@@ -964,7 +967,7 @@ $system = PtySystemFactory::new();
 $pair   = $system->open();
 $child  = $pair->slave()->spawn(
     ['/bin/bash', '-i'],
-    env: [...(array) getenv(), 'TERM' => 'xterm-256color'],  // merge — non-null replaces
+    env: \SugarCraft\Pty\Env::inherited(['TERM' => 'xterm-256color']),  // scrub-law inherit
     controllingTerminal: true,    // claim slave as the child's ctty
 );
 $pair->master()->write("\x03");  // Ctrl+C → SIGINT to the child
@@ -1124,8 +1127,15 @@ composer manifests — the manifests are the oracle, not this list):
   terminal shim `pcntl_exec()`s the argv verbatim.
 - **`env: null` hands the child your entire environment** — API keys,
   tokens and paths included. The replace-semantics footgun documented
-  in the Quickstart has this mirror image: build an explicit allowlist
-  when a child should not see the parent's secrets. A Windows allowlist
+  in the Quickstart has this mirror image: scrub the parent env before a
+  child sees it. `Env::inherited()` spreads the parent environment minus
+  every secret-shaped key (its deny default — `PASS`/`SECRET`/`TOKEN`/
+  `KEY`/`PASSWORD`/`API`/`CRED`/`AUTH`/`PRIV`, matched anywhere in a name —
+  over-strip rather than leak) and merges the overrides you pass; a scrubbed
+  key cannot be opted back in through them. `Env::without()` drops named
+  variables on top of that scrub. A child that genuinely must receive a
+  credential passes `env:` to `spawn()` directly and owns the consequence.
+  A Windows allowlist
   snapshotted with `Windows\EnvBlock::fromProcess()` is not the whole
   parent env: the encoder refuses `=` in a variable name, so the snapshot
   drops the per-drive current-directory pseudo-vars Windows carries

@@ -25,6 +25,7 @@ declare(strict_types=1);
 
 require_once __DIR__ . '/../vendor/autoload.php';
 
+use SugarCraft\Pty\Env;
 use SugarCraft\Pty\PtySystemFactory;
 
 $cmd = $argv[1] ?? 'echo "TERM=$TERM"; uname -s';
@@ -41,7 +42,7 @@ try {
 
     $child = $slave->spawn(
         ['/bin/bash', '-c', $cmd],
-        [...(array) getenv(), 'TERM' => 'xterm-256color'], // $env REPLACES — spread what you keep
+        Env::inherited(['TERM' => 'xterm-256color']), // scrub-law inherit — see Env
         80,
         24,
         controllingTerminal: true,
