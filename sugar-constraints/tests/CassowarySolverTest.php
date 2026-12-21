@@ -327,4 +327,90 @@ final class CassowarySolverTest extends TestCase
             }
         }
     }
+
+    public function testDemandOfEqualsTheEncodedRowAppetites(): void
+    {
+        // sc-S07: demandOf() is DERIVED FROM THE LP'S OWN ROW SUMS, not a
+        // parallel arithmetic. encode() pins each constraint row to
+        // x_i (± deviations) = target, i.e. row constant −target (row 0 is the
+        // hard sum row Σx_i + u = S and is not an appetite). Summing the
+        // negated constraint-row constants must equal what demandOf reports —
+        // if the derivation ever forks from the encode, this reddens.
+        $constraints = [new Length(20), new Min(10), new Fill(1), new Percentage(30), new Ratio(1, 3), new Max(50)];
+        $span = 100;
+
+        $encode = new \ReflectionMethod(CassowarySolver::class, 'encode');
+        [, $rows] = $encode->invoke(null, $constraints, $span);
+
+        $rowSum = 0.0;
+        for ($i = 1, $n = count($rows); $i < $n; $i++) {
+            $rowSum -= $rows[$i]['expr']->constant();
+        }
+
+        $this->assertSame(143, (int) $rowSum, 'the tour rows encode 20+10+0+30+33+50 of appetite');
+        $this->assertSame(
+            (int) $rowSum,
+            CassowarySolver::new()->demandOf(Region::fromSize($span, 1), Direction::Horizontal, $constraints),
+            'demandOf() must be the encoded row sums'
+        );
+    }
+
+    public function testDemandOfFloorsProportionalsLikeTheDefaultGreedyPolicy(): void
+    {
+        // Cassowary always floors Percentage/Ratio — the same derivation
+        // GreedySolver's DEFAULT policy uses, and the reason a length/percentage
+        // demand pin is solver-independent (pinned across both solvers in
+        // SolverContractTest).
+        $solver = CassowarySolver::new();
+        $this->assertSame(
+            50,
+            $solver->demandOf(Region::fromSize(100, 1), Direction::Horizontal, [new Length(20), new Percentage(30)])
+        );
+        // 50 * 45 / 100 = 22.5 → floor 22.
+        $this->assertSame(
+            22,
+            $solver->demandOf(Region::fromSize(50, 1), Direction::Horizontal, [new Percentage(45)])
+        );
+    }
+
+    public function testDemandOfEmptyListIsZero(): void
+    {
+        $this->assertSame(
+            0,
+            CassowarySolver::new()->demandOf(Region::fromSize(100, 1), Direction::Horizontal, [])
+        );
+    }
+
+    public function testDemandOfSharesTheListGuard(): void
+    {
+        $this->expectException(InvalidArgumentException::class);
+        $this->expectExceptionMessage('Constraints must be a list');
+        /** @phpstan-ignore-next-line intentional non-list shape for the guard */
+        CassowarySolver::new()->demandOf(Region::fromSize(100, 1), Direction::Horizontal, ['a' => new Length(10)]);
+    }
+
+    public function testDemandOfRejectsUnsupportedTypeByIndex(): void
+    {
+        // Same refusal solve() raises (encode()'s default arm), located by index.
+        $this->expectException(InvalidArgumentException::class);
+        $this->expectExceptionMessage('Unsupported constraint type at index 1');
+        /** @phpstan-ignore-next-line intentional wrong type for the guard */
+        CassowarySolver::new()->demandOf(Region::fromSize(100, 1), Direction::Horizontal, [new Length(10), new stdClass()]);
+    }
+
+    public function testDemandOfIsPureAndLeavesTheSolverUsable(): void
+    {
+        $solver = CassowarySolver::new();
+        $constraints = [new Length(30), new Fill(1)];
+
+        $first = $solver->demandOf(Region::fromSize(100, 1), Direction::Horizontal, $constraints);
+        $second = $solver->demandOf(Region::fromSize(100, 1), Direction::Horizontal, $constraints);
+        $this->assertSame($first, $second, 'demandOf() is a pure query');
+        $this->assertSame(30, $first, 'Fill claims only slack, so it adds nothing to appetite');
+
+        // The demand walk builds rows to read their constants but never pivots,
+        // so a later solve() is unaffected.
+        $solved = $solver->solve(Region::fromSize(100, 1), Direction::Horizontal, $constraints);
+        $this->assertSame(100, array_sum(array_map(static fn (Region $r): int => $r->width, $solved)));
+    }
 }

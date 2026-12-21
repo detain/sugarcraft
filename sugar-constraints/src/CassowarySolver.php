@@ -148,6 +148,41 @@ final class CassowarySolver implements LayoutSolver
     }
 
     /**
+     * The integer APPETITE of the set — the LP's own row sums.
+     *
+     * {@see encode()} pins every constraint row to `x_i (± its deviations) =
+     * target`, i.e. row constant −target, so the demand of the set is the sum
+     * of those row targets. The hard sum row Σx_i + u = S is row 0 and is not a
+     * constraint appetite, so it is skipped. Deriving the figure from the rows
+     * the simplex actually builds — rather than a parallel arithmetic — means
+     * the demand walk can never drift from the encode: Length/Min/Max ride
+     * their literal n, Percentage/Ratio floor against the span (Cassowary
+     * always floors, the same derivation {@see GreedySolver}'s DEFAULT policy
+     * uses and the reason a length/percentage demand pin is solver-independent),
+     * and Fill encodes 0 because it claims only slack. Same boundary refusals
+     * as {@see solve()}: the list guard, then encode()'s index-named
+     * unsupported-type throw. The demand walk is pure — it builds rows only to
+     * read their constants, never pivots, and mutates no state.
+     *
+     * @param list<Constraint> $constraints
+     */
+    public function demandOf(Region $area, Direction $dir, array $constraints): int
+    {
+        self::guardConstraintList($constraints);
+
+        $span = $dir === Direction::Horizontal ? $area->width : $area->height;
+
+        [, $rows] = self::encode($constraints, $span);
+
+        $demand = 0.0;
+        for ($i = 1, $n = count($rows); $i < $n; $i++) {
+            $demand -= $rows[$i]['expr']->constant();
+        }
+
+        return (int) $demand;
+    }
+
+    /**
      * Build the LP: one row per constraint plus the hard sum row.
      *
      * sc-S09: columns are integer-indexed ONCE here. Every name gets its

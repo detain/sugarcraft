@@ -340,6 +340,7 @@ foreach ($geometry-&gt;dividerColumns() as $divider) {
 <tr><td><code>static new(): self</code></td><td>Default factory — matches the LayoutSolver convention.</td></tr>
 <tr><td><code>static cassowary(): self</code></td><td>Named factory mirroring GreedySolver::greedy().</td></tr>
 <tr><td><code>solve(Region $region, Direction $dir, array $constraints): array</code></td><td>Solve constraints against a region in the given direction.</td></tr>
+<tr><td><code>demandOf(Region $area, Direction $dir, array $constraints): int</code></td><td>The integer APPETITE of the set — the LP&#039;s own row sums.</td></tr>
 </tbody>
 </table>
 <h4 id="api-sugarcraft-constraints-direction"><code>Direction</code> <small>enum</small></h4>
@@ -378,6 +379,7 @@ foreach ($geometry-&gt;dividerColumns() as $divider) {
 <thead><tr><th>Method</th><th>Summary</th></tr></thead>
 <tbody>
 <tr><td><code>solve(Region $region, Direction $dir, array $constraints): array</code></td><td>Solve constraints against a region in the given direction.</td></tr>
+<tr><td><code>demandOf(Region $area, Direction $dir, array $constraints): int</code></td><td>The integer APPETITE of a constraint set against the area&#039;s solved axis — Length at its exact size, Percentage/Ratio resolved against the span, Min at its floor, Max at its cap, and Fill at 0 (it claims only slack, so it is never left &quot;unmet&quot;). Demand above the axis says the set cannot be satisfied whole: the tiling guarantee above is about to break, and which pane lost what stays the per-frame question this one integer flags but cannot split. Same boundary refusals as solve().</td></tr>
 </tbody>
 </table>
 <h4 id="api-sugarcraft-constraints-region"><code>Region</code> <small>final readonly class</small></h4>

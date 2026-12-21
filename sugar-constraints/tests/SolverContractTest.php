@@ -11,6 +11,7 @@ use SugarCraft\Constraints\Constraint\Fill;
 use SugarCraft\Constraints\Direction;
 use SugarCraft\Constraints\Dock\DockLayout;
 use SugarCraft\Constraints\Dock\Side;
+use SugarCraft\Constraints\CassowarySolver;
 use SugarCraft\Constraints\GreedySolver;
 use SugarCraft\Constraints\LayoutSolver;
 use SugarCraft\Constraints\Region;
@@ -130,5 +131,78 @@ final class SolverContractTest extends TestCase
             'two panes at 100' => [100, 2],
             'three panes at 2026' => [2026, 3],
         ];
+    }
+
+    public function testTheInterfaceDeclaresDemandOf(): void
+    {
+        // sc-S07: the appetite query was a GreedySolver-only extra; it is now
+        // part of the LayoutSolver contract, so an interface-typed host can ask
+        // it without narrowing to a concrete solver.
+        $contract = new \ReflectionClass(LayoutSolver::class);
+
+        $this->assertTrue($contract->hasMethod('demandOf'), 'demandOf() must be on the contract');
+        $demandOf = $contract->getMethod('demandOf');
+        $this->assertTrue($demandOf->isPublic());
+        $this->assertFalse($demandOf->isStatic(), 'demandOf() is an instance method — the contract keeps no static surface');
+
+        // Both implementers satisfy it, so sugar-style's Layout\Solver (which
+        // holds a LayoutSolver from SolverFactory::fromEnvironment()) can call
+        // it polymorphically.
+        foreach ([GreedySolver::new(), CassowarySolver::new()] as $solver) {
+            $this->assertTrue((new \ReflectionObject($solver))->hasMethod('demandOf'));
+        }
+    }
+
+    /**
+     * @return array<string, array{0: LayoutSolver, 1: int, 2: list<Constraint>, 3: int, 4: string}>
+     */
+    public static function solverIndependentDemandPins(): array
+    {
+        $shapes = [
+            'length 20 + percentage 30 on 100' => [100, [Constraint::length(20), Constraint::percentage(30)], 50],
+            'percentage 45 on 50 floors to 22' => [50, [Constraint::percentage(45)], 22],
+            'length 24 + fill 1 on 100 (fill claims nothing)' => [100, [Constraint::length(24), Constraint::fill(1)], 24],
+            'max 60 on 100 (cap ceiling)' => [100, [Constraint::max(60)], 60],
+            'the README tour set on 100' => [100, [
+                Constraint::length(20),
+                Constraint::min(10),
+                Constraint::fill(1),
+                Constraint::percentage(30),
+                Constraint::ratio(1, 3),
+                Constraint::max(50),
+            ], 143],
+        ];
+
+        $solvers = [
+            'greedy' => GreedySolver::new(),
+            'cassowary' => CassowarySolver::new(),
+        ];
+
+        $rows = [];
+        foreach ($solvers as $solverName => $solver) {
+            foreach ($shapes as $shapeName => [$span, $constraints, $expected]) {
+                $rows[$solverName . ': ' . $shapeName] = [$solver, $span, $constraints, $expected, $shapeName];
+            }
+        }
+        return $rows;
+    }
+
+    /**
+     * @param list<Constraint> $constraints
+     */
+    #[DataProvider('solverIndependentDemandPins')]
+    public function testBothSolversAnswerTheDemandPinThroughTheContract(LayoutSolver $solver, int $span, array $constraints, int $expected, string $shape): void
+    {
+        // The length/percentage demand pin, asked THROUGH the interface. For
+        // the shapes both routes share — Length exact, Percentage/Ratio
+        // floored, Min floor, Max cap, Fill 0 — greedy's default policy and
+        // Cassowary's simplex must land on the SAME integer. If either solver
+        // stops satisfying the contract, or the two drift on what a
+        // Percentage "wants", this reddens.
+        $this->assertInstanceOf(LayoutSolver::class, $solver);
+
+        $demand = $solver->demandOf(Region::fromSize($span, 20), Direction::Horizontal, $constraints);
+
+        $this->assertSame($expected, $demand, "the demand for [{$shape}] must be solver-independent");
     }
 }

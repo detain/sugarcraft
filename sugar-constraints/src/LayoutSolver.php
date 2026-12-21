@@ -35,7 +35,8 @@ namespace SugarCraft\Constraints;
  * under the Max reclaim ladder — ratatui's never does; README Tiling
  * guarantee, ladder step 6).
  *
- * The contract is `solve()` alone. Construction lives on the concrete classes
+ * The contract is `solve()` plus the `demandOf()` appetite query. Construction
+ * lives on the concrete classes
  * (`GreedySolver::new()`/`::greedy()`/`::compat()`, the opt-in
  * `CassowarySolver::new()`), so an implementer never has to know — or build —
  * any other solver. PHP interface methods are instance methods: the static
@@ -54,4 +55,27 @@ interface LayoutSolver
      * @return list<Region>      Sub-regions in order.
      */
     public function solve(Region $region, Direction $dir, array $constraints): array;
+
+    /**
+     * The integer APPETITE of a constraint set against the area's solved axis
+     * — Length at its exact size, Percentage/Ratio resolved against the span,
+     * Min at its floor, Max at its cap, and Fill at 0 (it claims only slack, so
+     * it is never left "unmet"). Demand above the axis says the set cannot be
+     * satisfied whole: the tiling guarantee above is about to break, and which
+     * pane lost what stays the per-frame question this one integer flags but
+     * cannot split. Same boundary refusals as {@see solve()}.
+     *
+     * Solver-independent for the shapes both routes share: for a set of Length
+     * and Percentage members the {@see GreedySolver} default policy and
+     * {@see CassowarySolver} return the SAME integer, because Cassowary always
+     * floors Percentage/Ratio exactly as greedy's default does. greedy's
+     * opt-in rounding knobs (compat()/roundSplit) move its answer and have no
+     * Cassowary counterpart — see the README Degradation section.
+     *
+     * @param Region $area      The frame whose solved axis is measured.
+     * @param Direction $dir    Horizontal measures width, vertical height.
+     * @param list<\SugarCraft\Constraints\Constraint\Constraint> $constraints  Ordered list of constraints.
+     * @return int              Total demand along the axis.
+     */
+    public function demandOf(Region $area, Direction $dir, array $constraints): int;
 }

@@ -46,8 +46,11 @@ final class SolverEdgeCaseTest extends TestCase
     {
         $solver = GreedySolver::new();
         $this->assertInstanceOf(LayoutSolver::class, $solver);
-        // The interface contract is solve() alone (Interface Segregation): an
-        // implementer must not be forced to know or build the other concrete
+        // The interface contract is solve() plus demandOf() (sc-S07 promoted
+        // the appetite query onto it so an interface-typed host — sugar-style's
+        // Layout\Solver, SolverFactory::fromEnvironment() — can ask it without
+        // narrowing to a concrete solver). Interface Segregation still holds:
+        // an implementer must not be forced to know or build the other concrete
         // solvers. The factories stay on the concrete classes and each class
         // keeps its own construction story — SC-03 retired the inverted
         // plumbing pair: the cassowary() factory that lived on GreedySolver
@@ -55,13 +58,13 @@ final class SolverEdgeCaseTest extends TestCase
         // greedy() factory that lived on CassowarySolver (the mirror image).
         $contract = new \ReflectionClass(LayoutSolver::class);
         $this->assertSame(
-            ['solve'],
+            ['solve', 'demandOf'],
             array_map(static fn(\ReflectionMethod $m): string => $m->getName(), $contract->getMethods()),
-            'LayoutSolver must declare only solve()'
+            'LayoutSolver must declare solve() and demandOf()'
         );
         $roster = [
-            GreedySolver::class => ['solve', 'new', 'greedy', 'compat'],
-            CassowarySolver::class => ['solve', 'new', 'cassowary'],
+            GreedySolver::class => ['solve', 'demandOf', 'new', 'greedy', 'compat'],
+            CassowarySolver::class => ['solve', 'demandOf', 'new', 'cassowary'],
         ];
         foreach ($roster as $implementor => $methods) {
             foreach ($methods as $method) {
