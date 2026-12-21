@@ -472,4 +472,108 @@ final class DecoderTest extends TestCase
         $this->assertSame('1023 B', Decoder::humanBytes(1023));
         $this->assertSame('1 TiB', Decoder::humanBytes(1024 ** 4));
     }
+
+    /**
+     * sugar-animation-019: peekDimensions() is a header probe — it reads the
+     * Logical Screen Descriptor pair (bytes 6..9) and nothing else.
+     */
+    public function testPeekDimensionsReadsTheLogicalScreenDescriptorOnly(): void
+    {
+        $this->assertSame(
+            ['width' => 123, 'height' => 45],
+            Decoder::peekDimensions($this->lsdHeader(123, 45))
+        );
+        // Little-endian high bytes: the crafted 65535 max the E-01 fixtures use.
+        $this->assertSame(
+            ['width' => 65535, 'height' => 1],
+            Decoder::peekDimensions($this->lsdHeader(65535, 1))
+        );
+        // Everything past byte 9 is invisible to the probe: a garbage tail and a
+        // full frame walk return the SAME dimensions, so no walk happened.
+        $this->assertSame(
+            Decoder::peekDimensions($this->lsdHeader(123, 45)),
+            Decoder::peekDimensions($this->lsdHeader(123, 45, "\xFF\xFE\xFD" . str_repeat("\x2C", 50)))
+        );
+    }
+
+    /**
+     * A probe never throws: bytes that carry no readable Logical Screen
+     * Descriptor are reported as null, not as the RuntimeException
+     * decodeBytes() raises for the same input.
+     */
+    public function testPeekDimensionsReturnsNullForUnreadableHeader(): void
+    {
+        $this->assertNull(Decoder::peekDimensions(''));
+        $this->assertNull(Decoder::peekDimensions('GIF89a' . "\x04\x00\x04")); // 9 bytes, LSD needs 7
+        $this->assertNull(Decoder::peekDimensions('NOT A GIF FILE'));           // 14 bytes, wrong signature
+        // Boundary: a complete 13-byte GIF87a header IS readable.
+        $this->assertSame(
+            ['width' => 4, 'height' => 4],
+            Decoder::peekDimensions('GIF87a' . pack('v', 4) . pack('v', 4) . "\x00\x00\x00")
+        );
+    }
+
+    /**
+     * sugar-animation-019: fitCells() owns the sqrt scale-to-fit clamp against
+     * MAX_CELLS, pinned to the exact gifview/video math at the edges.
+     *
+     * @return array<string, array{0:int,1:int,2:array{0:int,1:int}}>
+     */
+    public static function fitCellsProvider(): array
+    {
+        return [
+            'below ceiling'                => [100, 100, [100, 100]],
+            'exactly at ceiling (wide)'    => [100000, 1, [100000, 1]],
+            'exactly at ceiling (block)'   => [400, 250, [400, 250]],
+            'one cell over ceiling'        => [100001, 1, [100000, 1]],
+            'square over ceiling'          => [400, 300, [365, 273]],
+            'crafted 65535 max'            => [65535, 65535, [316, 316]],
+            'viewer 500x500 box'           => [500, 500, [316, 316]],
+            'terminal pixel box 800x480'   => [800, 480, [408, 244]],
+            'zero axis passes through'     => [0, 5, [0, 5]],
+            'negative axis passes through' => [-1, 10, [-1, 10]],
+            // The existing math's max(1, ...) floor binds on a degenerate
+            // one-cell-wide box, so a >MAX_CELLS-tall strip stays over the line
+            // — preserved verbatim from gifview/video, NOT re-squared.
+            'degenerate thin strip (floor binds)' => [1, 200000, [1, 141421]],
+        ];
+    }
+
+    /**
+     * @dataProvider fitCellsProvider
+     */
+    public function testFitCellsMatchesTheExistingGifviewVideoMath(int $w, int $h, array $expected): void
+    {
+        $this->assertSame($expected, Decoder::fitCells($w, $h));
+    }
+
+    /**
+     * Refusal polarity: fitCells() shrinks exactly where decodeBytes() refuses
+     * and is the identity where decodeBytes() accepts — the strict
+     * `w * h > MAX_CELLS` boundary is shared with the grid gate.
+     */
+    public function testFitCellsMatchesTheDecodeGridRefusalPolarity(): void
+    {
+        // At the ceiling decodeBytes() accepts (not > MAX_CELLS) and fitCells()
+        // is the identity — the strict-`>` polarity is shared.
+        $this->assertSame([400, 250], Decoder::fitCells(400, 250));
+        // One cell over the ceiling is the grid decodeBytes() refuses (the
+        // existing testRejectsOversizedCellGrid shape) ...
+        $this->assertGreaterThan(Decoder::MAX_CELLS, 100001 * 1);
+        // ... and fitCells() lands it back on a grid at the ceiling, which
+        // decodeBytes() would accept.
+        [$fw, $fh] = Decoder::fitCells(100001, 1);
+        $this->assertLessThanOrEqual(Decoder::MAX_CELLS, $fw * $fh);
+        // The gate and the fitter agree on the boundary constant itself.
+        $this->assertSame(100_000, Decoder::MAX_CELLS);
+    }
+
+    /**
+     * Minimal 13-byte GIF89a header (signature + Logical Screen Descriptor,
+     * no GCT) with an optional tail, for the peekDimensions() probes.
+     */
+    private function lsdHeader(int $w, int $h, string $tail = ''): string
+    {
+        return 'GIF89a' . pack('v', $w) . pack('v', $h) . "\x00\x00\x00" . $tail;
+    }
 }

@@ -120,6 +120,80 @@ final class Decoder
     }
 
     /**
+     * Read the GIF logical screen dimensions straight off the header, without
+     * walking a single frame (sugar-animation-019).
+     *
+     * A cheap probe for hosts that only need "how big is it?" before deciding
+     * what grid to ask {@see self::decodeBytes()} for — the shape sugar-video's
+     * `GifDecoder::gifScreenDims()` and sugar-image's
+     * `ImageSource::animatedFramesFromGif()` header read each re-implemented as
+     * a private byte-slice. This is the Logical Screen Descriptor ONLY: bytes
+     * 6..9, little-endian, exactly the pair {@see self::parseHeader()} starts
+     * from. It never enters the block walk, so it reports dimensions for a
+     * stream whose frame walk would be refused (a GCT or Image Descriptor
+     * truncated by EOF), and it never clips a rect or counts a frame — the
+     * structural guarantee DecoderHugeDescriptorTest pins.
+     *
+     * @return array{width: int, height: int}|null  null when the bytes carry no
+     *         readable GIF87a/GIF89a Logical Screen Descriptor (shorter than the
+     *         13-byte header, or a signature the container spec does not name).
+     *         A zero dimension is a VALID read returned as-is — the crafted
+     *         zero-screen refusal stays {@see self::decodeBytes()}'s job, not a
+     *         probe's.
+     */
+    public static function peekDimensions(string $bytes): ?array
+    {
+        if (strlen($bytes) < 13
+            || (substr($bytes, 0, 6) !== 'GIF87a' && substr($bytes, 0, 6) !== 'GIF89a')) {
+            return null;
+        }
+
+        return [
+            'width'  => ord($bytes[6]) | (ord($bytes[7]) << 8),
+            'height' => ord($bytes[8]) | (ord($bytes[9]) << 8),
+        ];
+    }
+
+    /**
+     * The scale-to-fit cell grid for a source box: shrink it UNIFORMLY (an
+     * aspect-preserving `sqrt` fit) until its cell product fits
+     * {@see self::MAX_CELLS}, never below one cell per axis
+     * (sugar-animation-019).
+     *
+     * This is the clamp sugar-video's `GifDecoder::graphicsDecodeGrid()` carried
+     * twice in one method, hoisted here so the residency bound lives in ONE
+     * place next to the constant it bounds. {@see self::MAX_CELLS} is a
+     * residency ceiling, not a presentation choice: {@see CellSampler}
+     * area-averages one `imagecolorat()` per source pixel per cell, so a grid
+     * over the line is a slow, multi-gigabyte way to fail rather than an
+     * instant one.
+     *
+     * The refusal polarity matches {@see self::decodeBytes()}'s grid gate
+     * exactly: the boundary is `w * h > MAX_CELLS` (strictly greater), so a box
+     * of exactly {@see self::MAX_CELLS} cells passes through untouched and one
+     * cell over is scaled down to a grid decodeBytes() would ACCEPT. A
+     * non-positive axis is never over the line (its product is <= 0), so it too
+     * passes through verbatim — fitCells() is a fitter, not a gate; the
+     * positive-dimension refusal stays decodeBytes()'s. The `max(1, ...)` floor
+     * is carried verbatim from the gifview/video math, so a degenerate box that
+     * is one cell wide and more than MAX_CELLS tall still lands on one cell per
+     * axis rather than being re-squared — the formula is preserved, not
+     * re-invented.
+     *
+     * @return array{0: int, 1: int}  the fitted `[width, height]` cell grid.
+     */
+    public static function fitCells(int $w, int $h): array
+    {
+        if ($w * $h > self::MAX_CELLS) {
+            $scale = sqrt(self::MAX_CELLS / ($w * $h));
+            $w = max(1, (int) floor($w * $scale));
+            $h = max(1, (int) floor($h * $scale));
+        }
+
+        return [$w, $h];
+    }
+
+    /**
      * Decode a GIF file on disk into a list of {@see Frame}s.
      *
      * Path ingress is the legacy shape (E-07): the file is read once here and

@@ -180,4 +180,41 @@ final class DecoderHugeDescriptorTest extends TestCase
 
         return "\x03" . $blocks . "\x00";
     }
+
+    /**
+     * sugar-animation-019: peekDimensions() reads ONLY the Logical Screen
+     * Descriptor — the structural no-walk proof. The two shapes that break a
+     * frame walk are the witnesses: a 65535x65535 descriptor parseHeader()
+     * clips, and a GCT reaching past EOF that makes parseHeader() THROW. The
+     * probe neither clips nor walks, so it reports the declared screen for
+     * both — and a flood of descriptors peels to the same two-value answer.
+     */
+    public function testPeekDimensionsReportsDimsWithoutWalkingFrames(): void
+    {
+        // A 65535x65535 frame inside a 4x4 screen: parseHeader() clips it to the
+        // screen remainder (testParseHeaderClipsFrameRects...); the probe never
+        // looks past byte 9 and reports the 4x4 screen verbatim.
+        $clips = $this->framesGif(4, 4, [[0, 0, 65535, 65535]]);
+        self::assertSame(['width' => 4, 'height' => 4], Decoder::peekDimensions($clips));
+
+        // A declared GCT reaching past EOF makes parseHeader() throw
+        // `decoder.truncated` — proven below — while the probe returns the
+        // screen it can read. The divergence IS the call-count/no-walk proof:
+        // peekDimensions never enters that walk.
+        $truncatedGct = 'GIF89a' . pack('v', 320) . pack('v', 240) . "\x87\x00\x00";
+        $parse = new \ReflectionMethod(Decoder::class, 'parseHeader');
+        $threw = false;
+        try {
+            $parse->invoke(null, $truncatedGct);
+        } catch (\RuntimeException $e) {
+            $threw = true;
+        }
+        self::assertTrue($threw, 'parseHeader refuses the truncated GCT — peekDimensions must not walk');
+        self::assertSame(['width' => 320, 'height' => 240], Decoder::peekDimensions($truncatedGct));
+
+        // And it does not count frames: the same 4x4 screen carrying a 300-frame
+        // flood peels to the identical answer the single-frame file gives.
+        $flood = $this->framesGif(4, 4, array_fill(0, 300, [0, 0, 1, 1]));
+        self::assertSame(Decoder::peekDimensions($clips), Decoder::peekDimensions($flood));
+    }
 }

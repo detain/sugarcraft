@@ -350,6 +350,8 @@ echo $art-&gt;sgrText(0), PHP_EOL; // animated files: pick a frame index</code><
 <thead><tr><th>Method</th><th>Summary</th></tr></thead>
 <tbody>
 <tr><td><code>static humanBytes(int $bytes): string</code></td><td>Render a byte count the way the refusal messages promise: &quot;64 MiB&quot;, not &quot;67108864 bytes&quot; (SA-D1, -053). Binary units, up to two decimals with trailing zeros trimmed.</td></tr>
+<tr><td><code>static peekDimensions(string $bytes): ?array</code></td><td>Read the GIF logical screen dimensions straight off the header, without walking a single frame (sugar-animation-019).</td></tr>
+<tr><td><code>static fitCells(int $w, int $h): array</code></td><td>The scale-to-fit cell grid for a source box: shrink it UNIFORMLY (an aspect-preserving <code>sqrt</code> fit) until its cell product fits self::MAX_CELLS, never below one cell per axis (sugar-animation-019).</td></tr>
 <tr><td><code>static decode(string $path, int $cellsW, int $cellsH): array</code></td><td>Decode a GIF file on disk into a list of Frames.</td></tr>
 <tr><td><code>static decodeFile(string $path, int $cellsW, int $cellsH, bool $withCanvasRgba = false): DecodedAnimation</code></td><td>The canonical file decode as a single value (SA-G1 -006): frames, loop policy, and the walk&#039;s stop reason, captured where the truth lives instead of re-guessed by every consumer.</td></tr>
 <tr><td><code>static readFile(string $path): string</code></td><td>Read a GIF file on disk into bytes for self::decodeBytes() and self::loopCount() — the ingress half of self::decode() exposed so a host can read once and feed both the frame stream and the loop-count inspection without a second open of the path.</td></tr>
