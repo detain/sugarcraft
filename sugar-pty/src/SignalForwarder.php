@@ -207,9 +207,9 @@ final class SignalForwarder
     }
 
     /**
-     * Install a `SIGWINCH` handler that calls
-     * `$sizeProvider()` and pipes the returned `[cols, rows]` into
-     * `$pty->resize()`.
+     * Install a `SIGWINCH` handler that flags a pending resize — the
+     * `$sizeProvider()` call and the `$master->resize()` it feeds run on the
+     * next {@see drainResizes()} (or {@see dispatch()}), never on the signal stack.
      *
      * `$sizeProvider` returns `array{cols:int, rows:int}` — typically
      * a thin wrapper over sugar-core's `Util\Tty` instance `size()`
