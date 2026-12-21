@@ -80,8 +80,12 @@ final class ProgressBar implements \SugarCraft\Charts\Plot\Foundation\SizedItem
         }
 
         $ratio = max(0.0, min(1.0, $this->ratio));
-        $filledWidth = (int) floor($ratio * $width);
-        $emptyWidth = $width - $filledWidth;
+        // Finding sugar-dashboard-130 (D-030): the percentage label lives INSIDE
+        // the allocation — the bar shrinks by the label's cells so the painted
+        // line is exactly $width, not allocation + 5 clipping its own row.
+        $barWidth = max(0, $width - $this->labelCells());
+        $filledWidth = (int) floor($ratio * $barWidth);
+        $emptyWidth = $barWidth - $filledWidth;
         $percentage = (int) round($ratio * 100);
 
         // Build the filled and empty portions
@@ -137,24 +141,60 @@ final class ProgressBar implements \SugarCraft\Charts\Plot\Foundation\SizedItem
     /**
      * Calculate the natural dimensions of this progress bar.
      *
+     * The painted line occupies max(allocation, label) cells: render() shrinks
+     * the bar into the allocation for the label, and only a label that cannot
+     * fit overflows it (finding sugar-dashboard-130). A single-line component.
+     *
      * @return array{0:int,1:int} [width, height]
      */
     public function innerSize(): array
     {
         $width = $this->getWidth();
-        // Progress bar is a single-line component
-        $labelOffset = $this->showPercentage ? 5 : 0; // " 100%" = 5 chars max
-        return [max(0, $width + $labelOffset), 1];
+        if ($width <= 0) {
+            return [0, 1];
+        }
+
+        return [max($width, $this->labelCells()), 1];
+    }
+
+    /**
+     * Cells the percentage label claims, separating space included (0 when hidden).
+     */
+    private function labelCells(): int
+    {
+        if (!$this->showPercentage) {
+            return 0;
+        }
+        $percentage = (int) round(max(0.0, min(1.0, $this->ratio)) * 100);
+
+        return Width::of(sprintf('%d%%', $percentage)) + 1;
     }
 
     // ─── Withers ──────────────────────────────────────────────────
+
+    /**
+     * Carry the setSize allocation across a rebuild-withither.
+     *
+     * Finding sugar-dashboard-130 (D-030): every wither below rebuilds through
+     * the constructor, which never sees the mutable $width/$height pair — so
+     * ->setSize(...)->withRatio(...) silently reverted the display width to the
+     * widthConstraint fallthrough. Re-apply the allocation on the fresh
+     * instance: the Canvas.php:365-368 dated pattern (D-98/079 allocation-carry
+     * law), landed for the Sparkline family by sugar-dashboard-143.
+     */
+    private function carry(self $next): self
+    {
+        $next->width = $this->width;
+        $next->height = $this->height;
+        return $next;
+    }
 
     /**
      * Set the width constraint (number of bar characters).
      */
     public function withWidth(int $width): self
     {
-        return new self(
+        return $this->carry(new self(
             ratio: $this->ratio,
             widthConstraint: $width,
             showPercentage: $this->showPercentage,
@@ -163,7 +203,7 @@ final class ProgressBar implements \SugarCraft\Charts\Plot\Foundation\SizedItem
             filledChar: $this->filledChar,
             emptyChar: $this->emptyChar,
             labelAfter: $this->labelAfter,
-        );
+        ));
     }
 
     /**
@@ -171,7 +211,7 @@ final class ProgressBar implements \SugarCraft\Charts\Plot\Foundation\SizedItem
      */
     public function withPercentage(bool $show): self
     {
-        return new self(
+        return $this->carry(new self(
             ratio: $this->ratio,
             widthConstraint: $this->widthConstraint,
             showPercentage: $show,
@@ -180,7 +220,7 @@ final class ProgressBar implements \SugarCraft\Charts\Plot\Foundation\SizedItem
             filledChar: $this->filledChar,
             emptyChar: $this->emptyChar,
             labelAfter: $this->labelAfter,
-        );
+        ));
     }
 
     /**
@@ -188,7 +228,7 @@ final class ProgressBar implements \SugarCraft\Charts\Plot\Foundation\SizedItem
      */
     public function withFilledColor(?Color $color): self
     {
-        return new self(
+        return $this->carry(new self(
             ratio: $this->ratio,
             widthConstraint: $this->widthConstraint,
             showPercentage: $this->showPercentage,
@@ -197,7 +237,7 @@ final class ProgressBar implements \SugarCraft\Charts\Plot\Foundation\SizedItem
             filledChar: $this->filledChar,
             emptyChar: $this->emptyChar,
             labelAfter: $this->labelAfter,
-        );
+        ));
     }
 
     /**
@@ -205,7 +245,7 @@ final class ProgressBar implements \SugarCraft\Charts\Plot\Foundation\SizedItem
      */
     public function withEmptyColor(?Color $color): self
     {
-        return new self(
+        return $this->carry(new self(
             ratio: $this->ratio,
             widthConstraint: $this->widthConstraint,
             showPercentage: $this->showPercentage,
@@ -214,7 +254,7 @@ final class ProgressBar implements \SugarCraft\Charts\Plot\Foundation\SizedItem
             filledChar: $this->filledChar,
             emptyChar: $this->emptyChar,
             labelAfter: $this->labelAfter,
-        );
+        ));
     }
 
     /**
@@ -222,7 +262,7 @@ final class ProgressBar implements \SugarCraft\Charts\Plot\Foundation\SizedItem
      */
     public function withChars(string $filled, string $empty): self
     {
-        return new self(
+        return $this->carry(new self(
             ratio: $this->ratio,
             widthConstraint: $this->widthConstraint,
             showPercentage: $this->showPercentage,
@@ -231,7 +271,7 @@ final class ProgressBar implements \SugarCraft\Charts\Plot\Foundation\SizedItem
             filledChar: $filled,
             emptyChar: $empty,
             labelAfter: $this->labelAfter,
-        );
+        ));
     }
 
     /**
@@ -240,7 +280,7 @@ final class ProgressBar implements \SugarCraft\Charts\Plot\Foundation\SizedItem
     public function withRatio(float $ratio): self
     {
         $ratio = max(0.0, min(1.0, $ratio));
-        return new self(
+        return $this->carry(new self(
             ratio: $ratio,
             widthConstraint: $this->widthConstraint,
             showPercentage: $this->showPercentage,
@@ -249,7 +289,7 @@ final class ProgressBar implements \SugarCraft\Charts\Plot\Foundation\SizedItem
             filledChar: $this->filledChar,
             emptyChar: $this->emptyChar,
             labelAfter: $this->labelAfter,
-        );
+        ));
     }
 
     /**
@@ -257,7 +297,7 @@ final class ProgressBar implements \SugarCraft\Charts\Plot\Foundation\SizedItem
      */
     public function withLabelAfter(bool $after): self
     {
-        return new self(
+        return $this->carry(new self(
             ratio: $this->ratio,
             widthConstraint: $this->widthConstraint,
             showPercentage: $this->showPercentage,
@@ -266,6 +306,6 @@ final class ProgressBar implements \SugarCraft\Charts\Plot\Foundation\SizedItem
             filledChar: $this->filledChar,
             emptyChar: $this->emptyChar,
             labelAfter: $after,
-        );
+        ));
     }
 }

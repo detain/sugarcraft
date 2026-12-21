@@ -8,6 +8,7 @@ use SugarCraft\Dashboard\Foundation\Item;
 use SugarCraft\Dashboard\Components\System\ProgressBar;
 use SugarCraft\Dashboard\Foundation\Sizer;
 use SugarCraft\Core\Util\Color;
+use SugarCraft\Core\Util\Width;
 use PHPUnit\Framework\TestCase;
 
 final class ProgressBarTest extends TestCase
@@ -296,5 +297,83 @@ final class ProgressBarTest extends TestCase
 
         // 33% rounded
         $this->assertStringContainsString('33%', $rendered);
+    }
+
+    // ═══════════════════════════════════════════════════════════════
+    // Allocation honored (sugar-dashboard-130 / D-030)
+    // ═══════════════════════════════════════════════════════════════
+
+    private static function cells(string $rendered): int
+    {
+        $stripped = (string) preg_replace('/\x1b\[[0-9;]*m/', '', $rendered);
+
+        return Width::of($stripped);
+    }
+
+    public function testPaintedLineEqualsAllocationWithPercentage(): void
+    {
+        foreach ([0.0, 0.333, 0.45, 0.5, 0.75, 1.0] as $ratio) {
+            $bar = ProgressBar::new($ratio);
+
+            // The label lives INSIDE the allocation: the bar shrinks by the
+            // label's cells, so the painted line is exactly 30, never 30 + 5.
+            $this->assertSame(30, self::cells($bar->render()), "ratio $ratio");
+        }
+    }
+
+    public function testPaintedLineEqualsSetSizeAllocation(): void
+    {
+        $bar = ProgressBar::new(0.45)->setSize(40, 1);
+
+        $this->assertSame(40, self::cells($bar->render()));
+    }
+
+    public function testInnerSizeAgreesWithRenderedLine(): void
+    {
+        $cases = [
+            'default allocation' => ProgressBar::new(0.5),
+            'setSize allocation' => ProgressBar::new(0.5)->setSize(40, 1),
+            'label hidden' => ProgressBar::new(0.5)->withPercentage(false),
+            'label before bar' => ProgressBar::new(0.5)->withLabelAfter(false),
+            'label cannot fit' => ProgressBar::new(0.5)->withWidth(1),
+            'zero width' => new ProgressBar(0.5, 0),
+        ];
+
+        foreach ($cases as $name => $bar) {
+            $this->assertSame(
+                $bar->innerSize()[0],
+                self::cells($bar->render()),
+                "innerSize/render disagree: $name"
+            );
+        }
+    }
+
+    public function testWithersCarrySetSizeAllocation(): void
+    {
+        $withers = [
+            'withWidth' => fn (ProgressBar $b): ProgressBar => $b->withWidth(12),
+            'withPercentage' => fn (ProgressBar $b): ProgressBar => $b->withPercentage(false),
+            'withFilledColor' => fn (ProgressBar $b): ProgressBar => $b->withFilledColor(Color::ansi(12)),
+            'withEmptyColor' => fn (ProgressBar $b): ProgressBar => $b->withEmptyColor(Color::ansi(8)),
+            'withChars' => fn (ProgressBar $b): ProgressBar => $b->withChars('=', '-'),
+            'withRatio' => fn (ProgressBar $b): ProgressBar => $b->withRatio(0.9),
+            'withLabelAfter' => fn (ProgressBar $b): ProgressBar => $b->withLabelAfter(false),
+        ];
+
+        foreach ($withers as $name => $wither) {
+            $bar = $wither(ProgressBar::new(0.45)->setSize(40, 1));
+
+            // The setSize allocation outranks widthConstraint after a rebuild-
+            // wither (Canvas.php:365-368 carry law) — 40, not the 30 fallthrough.
+            $this->assertSame(40, self::cells($bar->render()), "$name dropped the allocation");
+        }
+    }
+
+    public function testWidthConstraintAppliesWithoutAllocation(): void
+    {
+        $bar = ProgressBar::new(0.5)->withWidth(12);
+
+        $this->assertSame(12, self::cells($bar->render()));
+        $this->assertSame(12, $bar->innerSize()[0]);
     }
 }
