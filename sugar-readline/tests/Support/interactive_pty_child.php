@@ -20,6 +20,14 @@ use SugarCraft\Readline\TextPrompt;
 
 $mode = $argv[1] ?? 'interactive';
 
+// ReadlineInteractiveTest drives its localized-notice arm through here: the
+// child takes the locale the test asks for, and stays 'en' (the registry
+// default) for every other arm.
+$locale = getenv('SRL_TEST_LOCALE');
+if (false !== $locale && '' !== $locale) {
+    \SugarCraft\Core\I18n\T::setLocale($locale);
+}
+
 if (!stream_isatty(STDIN)) {
     echo "NOTTY\n";
     exit(0);

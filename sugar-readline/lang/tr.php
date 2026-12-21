@@ -56,4 +56,6 @@ return array (
   'text.search_line_forward_failed' => '{label}(başarısız i-arama)`{query}\': ',
   'text.search_line_reverse' => '{label}(geri-i-arama)`{query}\': ',
   'text.search_line_reverse_failed' => '{label}(başarısız geri-i-arama)`{query}\': ',
+  'tty.notice_raw_flip_failed' => 'ham moda geçilemedi; kanonik disiplinle sürdürülüyor',
+  'tty.notice_raw_restore_failed' => 'ham mod geri yüklenemedi; terminal hatalı görünüyorsa {cmd}',
 );

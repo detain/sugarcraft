@@ -56,4 +56,6 @@ return array (
   'text.search_line_forward_failed' => '{label}(nieudane i-wyszukiwanie)`{query}\': ',
   'text.search_line_reverse' => '{label}(wyszukiwanie-i-wsteczne)`{query}\': ',
   'text.search_line_reverse_failed' => '{label}(nieudane wyszukiwanie-i-wsteczne)`{query}\': ',
+  'tty.notice_raw_flip_failed' => 'nie można przełączyć w tryb surowy; kontynuacja z dyscypliną kanoniczną',
+  'tty.notice_raw_restore_failed' => 'nie można przywrócić trybu surowego; {cmd} jeśli terminal działa nieprawidłowo',
 );

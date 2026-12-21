@@ -56,4 +56,6 @@ return array (
   'text.search_line_forward_failed' => '{label}(falhado i-pesquisa)`{query}\': ',
   'text.search_line_reverse' => '{label}(pesquisa-i-reversa)`{query}\': ',
   'text.search_line_reverse_failed' => '{label}(falhado pesquisa-i-reversa)`{query}\': ',
+  'tty.notice_raw_flip_failed' => 'não é possível mudar para o modo raw; a continuar com disciplina canónica',
+  'tty.notice_raw_restore_failed' => 'não é possível restaurar o modo raw; {cmd} se o terminal parecer errado',
 );

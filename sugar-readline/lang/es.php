@@ -56,4 +56,6 @@ return array (
   'text.search_line_forward_failed' => '{label}(fallido i-búsqueda)`{query}\': ',
   'text.search_line_reverse' => '{label}(búsqueda-i-inversa)`{query}\': ',
   'text.search_line_reverse_failed' => '{label}(fallido búsqueda-i-inversa)`{query}\': ',
+  'tty.notice_raw_flip_failed' => 'no se pudo cambiar al modo crudo; se continúa con disciplina canónica',
+  'tty.notice_raw_restore_failed' => 'no se pudo restaurar el modo crudo; {cmd} si la terminal se ve rara',
 );

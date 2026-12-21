@@ -56,4 +56,6 @@ return array (
   'text.search_line_forward_failed' => '{label}(فشل i-بحث)`{query}\': ',
   'text.search_line_reverse' => '{label}(بحث-i-عكسي)`{query}\': ',
   'text.search_line_reverse_failed' => '{label}(فشل بحث-i-عكسي)`{query}\': ',
+  'tty.notice_raw_flip_failed' => 'تعذّر التبديل إلى الوضع الخام؛ سيستمر التشغيل بالوضع التقليدي',
+  'tty.notice_raw_restore_failed' => 'تعذّرت استعادة الوضع الخام؛ {cmd} إذا بدا الطرف غير سليم',
 );

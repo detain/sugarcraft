@@ -304,7 +304,7 @@ final class Readline
             $tty->enableRawMode();
         } catch (\Throwable) {
             // No flip means no snapshot to restore: leave it cooked and say so.
-            fwrite(STDERR, "sugar-readline: raw-mode flip failed; running with cooked discipline\n");
+            fwrite(STDERR, 'sugar-readline: ' . Lang::t('tty.notice_raw_flip_failed') . "\n");
             return;
         }
         self::$rawTty = $tty;
@@ -354,10 +354,24 @@ final class Readline
         try {
             $tty->restore();
         } catch (\Throwable) {
-            fwrite(STDERR, "sugar-readline: raw-mode restore failed; run 'stty sane' or reopen the terminal if it looks wrong\n");
+            fwrite(STDERR, 'sugar-readline: ' . Lang::t('tty.notice_raw_restore_failed', ['cmd' => self::rawRemediation()]) . "\n");
         }
     }
 
+    /**
+     * The remediation the restore notice hands the human. `stty` is a POSIX
+     * binary, and naming it as the only cure on exactly the OS where a
+     * botched console-mode restore leaves the terminal weird was finding
+     * 021 — so the phrase is picked per platform here and rides the catalog
+     * as a non-translatable `{cmd}` token: locales place it, they never
+     * re-word it. This is the pump's one surviving platform branch, and it
+     * is copy, not behaviour — the flip itself still routes through the
+     * façade on both.
+     */
+    private static function rawRemediation(): string
+    {
+        return \PHP_OS_FAMILY === 'Windows' ? 'restart your shell' : 'stty sane';
+    }
 
     // -------------------------------------------------------------------------
     // Handler registration

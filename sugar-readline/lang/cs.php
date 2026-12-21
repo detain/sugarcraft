@@ -56,4 +56,6 @@ return array (
   'text.search_line_forward_failed' => '{label}(neúspěšné i-hledání)`{query}\': ',
   'text.search_line_reverse' => '{label}(zpětné-i-hledání)`{query}\': ',
   'text.search_line_reverse_failed' => '{label}(neúspěšné zpětné-i-hledání)`{query}\': ',
+  'tty.notice_raw_flip_failed' => 'přepnutí do surového režimu selhalo; pokračuje se kanonickou disciplínou',
+  'tty.notice_raw_restore_failed' => 'obnova surového režimu selhala; {cmd}, pokud se terminál jeví rozhozeně',
 );

@@ -56,4 +56,6 @@ return array (
   'text.search_line_forward_failed' => '{label}(失敗 i-検索)`{query}\': ',
   'text.search_line_reverse' => '{label}(逆方向-i-検索)`{query}\': ',
   'text.search_line_reverse_failed' => '{label}(失敗 逆方向-i-検索)`{query}\': ',
+  'tty.notice_raw_flip_failed' => 'raw モードへ切り替えられないため、cooked モードで続行します',
+  'tty.notice_raw_restore_failed' => 'raw モードから復元できません。端末が異常な場合は {cmd}',
 );

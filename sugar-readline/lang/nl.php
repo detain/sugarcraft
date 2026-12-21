@@ -56,4 +56,6 @@ return array (
   'text.search_line_forward_failed' => '{label}(mislukt i-zoeken)`{query}\': ',
   'text.search_line_reverse' => '{label}(achterwaarts-i-zoeken)`{query}\': ',
   'text.search_line_reverse_failed' => '{label}(mislukt achterwaarts-i-zoeken)`{query}\': ',
+  'tty.notice_raw_flip_failed' => 'omschakelen naar de raw-modus mislukt; verder met canonieke discipline',
+  'tty.notice_raw_restore_failed' => 'terugzetten van de raw-modus mislukt; {cmd} als de terminal vreemd overkomt',
 );

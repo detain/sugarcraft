@@ -395,8 +395,12 @@ exactly what the code writes, as always.
 On native Windows the same façade routes to the kernel32 console backend,
 so `interactive()` gets a real raw flip there too — arrows and Ctrl chords
 arrive instead of being eaten by the console line discipline. There is no
-stty on Windows, and sugar-readline carries no platform branch of its own:
-platform routing is the façade's job (this closes the library's old
+stty on Windows, so when the restore does fail the notice names `stty sane`
+only on a POSIX device and tells a Windows console user to restart their
+shell; that phrase is a non-translatable `{cmd}` slot filled at the call site
+(see Internationalization). It is the library's only platform branch, and it
+is copy rather than behaviour — the flip itself still carries none, and
+platform routing stays the façade's job (this closes the library's old
 cooked-degradation corner; hosts that need console chords *inside their own*
 flip out-of-tree can still drive `Readline::run()` directly, and
 `interactive()` remains the guarded example of the contract).
@@ -760,6 +764,13 @@ host that wants localized prompts supplies them pre-localized.
 - Switch languages with `T::setLocale('de')` (process-wide) or per call via
   `T::t('readline.confirm.yes', [], 'ja')`. Applications re-theme any string
   with `T::overrideNamespace('readline', $dir)`.
+- The two raw-mode recovery notices on STDERR ride the catalog as well
+  (`tty.notice_raw_flip_failed`, `tty.notice_raw_restore_failed`). They are
+  the library strings that reach the screen without being painted chrome, and
+  the recorded English exemption covers the `error_log()` channels only — not
+  these. The restore notice's `{cmd}` slot is call-site data, not copy: it is
+  `stty sane` on a POSIX device and `restart your shell` on a Windows console,
+  so a locale places the token and never re-words it.
 - `'confirm.hint'` stays `[y/n]` in every locale: it names the literal keys
   you press, not a word. Chrome that carries counts (the filter bar, the page
   footer) is translated as whole sentences with named

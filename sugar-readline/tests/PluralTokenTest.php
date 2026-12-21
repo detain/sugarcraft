@@ -154,4 +154,23 @@ final class PluralTokenTest extends TestCase
             );
         }
     }
+
+    /**
+     * The -021/-028 remediation slot is a named token like every other: the
+     * en render puts it where English puts a command, the de render moves it
+     * where German puts one — reorder, never rename.
+     */
+    public function testTheRawRestoreNoticeInterpolatesItsNamedToken(): void
+    {
+        $this->assertSame(
+            'raw-mode restore failed; stty sane if the terminal looks wrong',
+            Lang::t('tty.notice_raw_restore_failed', ['cmd' => 'stty sane'])
+        );
+
+        T::setLocale('de');
+        $this->assertSame(
+            'Rohmodus konnte nicht wiederhergestellt werden; stty sane, falls das Terminal seltsam aussieht',
+            Lang::t('tty.notice_raw_restore_failed', ['cmd' => 'stty sane'])
+        );
+    }
 }

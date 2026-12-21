@@ -38,6 +38,8 @@ final class LangFoundationTest extends TestCase
         'text.search_line_forward' => '{label}(i-search)`{query}\': ',
         'text.search_line_reverse_failed' => '{label}(failed reverse-i-search)`{query}\': ',
         'text.search_line_forward_failed' => '{label}(failed i-search)`{query}\': ',
+        'tty.notice_raw_flip_failed' => 'raw-mode flip failed; running with cooked discipline',
+        'tty.notice_raw_restore_failed' => 'raw-mode restore failed; {cmd} if the terminal looks wrong',
     ];
 
     public static function tearDownAfterClass(): void
@@ -95,6 +97,41 @@ final class LangFoundationTest extends TestCase
                     basename($file) . ":{$key} token set must ride en.php verbatim"
                 );
             }
+        }
+    }
+
+    /**
+     * The raw-mode notices (findings 021 + 028): `{cmd}` is call-site data,
+     * so no locale may bake the command into its own prose. Exactly the
+     * restore notice carries the token, and only the restore notice carries
+     * a token at all — the flip notice degrades gracefully and names nothing
+     * to run.
+     */
+    public function testTheCmdTokenRidesEveryLocaleUnbaked(): void
+    {
+        $files = glob(dirname(__DIR__) . '/lang/*.php');
+        $this->assertIsArray($files);
+        $this->assertCount(17, $files, 'full fleet locale parity');
+        foreach ($files as $file) {
+            $values = require $file;
+            $name = basename($file);
+
+            preg_match_all('/\{(\w+)\}/', $values['tty.notice_raw_restore_failed'], $tokens);
+            $this->assertSame(
+                ['cmd'],
+                $tokens[1],
+                "{$name}: the restore notice carries exactly the {cmd} token"
+            );
+            $this->assertStringNotContainsString(
+                'stty sane',
+                $values['tty.notice_raw_restore_failed'],
+                "{$name}: the remediation is call-site data, never translated copy"
+            );
+            $this->assertStringNotContainsString(
+                '{',
+                $values['tty.notice_raw_flip_failed'],
+                "{$name}: the flip notice names no command, so it carries no token"
+            );
         }
     }
 

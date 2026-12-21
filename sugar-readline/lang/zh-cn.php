@@ -56,4 +56,6 @@ return array (
   'text.search_line_forward_failed' => '{label}(失败 i-搜索)`{query}\': ',
   'text.search_line_reverse' => '{label}(反向-i-搜索)`{query}\': ',
   'text.search_line_reverse_failed' => '{label}(失败 反向-i-搜索)`{query}\': ',
+  'tty.notice_raw_flip_failed' => '无法切换到原始模式；将以规范模式继续运行',
+  'tty.notice_raw_restore_failed' => '无法恢复原始模式；若终端状态异常，{cmd}',
 );

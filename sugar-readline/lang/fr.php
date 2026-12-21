@@ -56,4 +56,6 @@ return array (
   'text.search_line_forward_failed' => '{label}(échec i-recherche)`{query}\': ',
   'text.search_line_reverse' => '{label}(recherche-i-inverse)`{query}\': ',
   'text.search_line_reverse_failed' => '{label}(échec recherche-i-inverse)`{query}\': ',
+  'tty.notice_raw_flip_failed' => 'passage en mode brut impossible ; poursuite en discipline canonique',
+  'tty.notice_raw_restore_failed' => 'restauration du mode brut impossible ; {cmd} si le terminal semble déréglé',
 );

@@ -56,4 +56,6 @@ return array (
   'text.search_line_forward_failed' => '{label}(сбой i-поиск)`{query}\': ',
   'text.search_line_reverse' => '{label}(обратный-i-поиск)`{query}\': ',
   'text.search_line_reverse_failed' => '{label}(сбой обратный-i-поиск)`{query}\': ',
+  'tty.notice_raw_flip_failed' => 'не удалось переключить в «сырой» режим; продолжение в каноническом режиме',
+  'tty.notice_raw_restore_failed' => 'не удалось восстановить «сырой» режим; {cmd}, если терминал выглядит неверно',
 );

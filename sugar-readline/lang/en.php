@@ -89,4 +89,14 @@ return [
     'text.search_line_forward_failed' => '{label}(failed i-search)`{query}\': ',
     'text.search_line_reverse' => '{label}(reverse-i-search)`{query}\': ',
     'text.search_line_reverse_failed' => '{label}(failed reverse-i-search)`{query}\': ',
+
+    // Raw-mode recovery notices (findings 021 + 028): these two reach the
+    // human holding the keyboard, so they ride the catalog — the recorded
+    // English exemption above is scoped to the error_log() channels and
+    // covers none of the screen. `{cmd}` is the remediation slot: the call
+    // site passes `stty sane` on POSIX and 'restart your shell' elsewhere,
+    // because a Windows console has no stty to run. Locales place the
+    // token; they never re-word it.
+    'tty.notice_raw_flip_failed' => 'raw-mode flip failed; running with cooked discipline',
+    'tty.notice_raw_restore_failed' => 'raw-mode restore failed; {cmd} if the terminal looks wrong',
 ];

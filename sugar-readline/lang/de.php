@@ -56,4 +56,6 @@ return array (
   'text.search_line_forward_failed' => '{label}(fehlgeschlagen i-Suche)`{query}\': ',
   'text.search_line_reverse' => '{label}(rückwärts-i-Suche)`{query}\': ',
   'text.search_line_reverse_failed' => '{label}(fehlgeschlagen rückwärts-i-Suche)`{query}\': ',
+  'tty.notice_raw_flip_failed' => 'Umschaltung in den Rohmodus fehlgeschlagen; weiter mit kanonischer Zeildisziplin',
+  'tty.notice_raw_restore_failed' => 'Rohmodus konnte nicht wiederhergestellt werden; {cmd}, falls das Terminal seltsam aussieht',
 );
