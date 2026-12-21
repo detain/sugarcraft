@@ -6,8 +6,10 @@ namespace SugarCraft\Core;
 
 /**
  * Logical key types emitted by the input parser. {@see KeyType::Char} carries
- * the actual rune in the {@see Msg\KeyMsg::$rune} field; all other cases are
- * named keys whose rune is irrelevant.
+ * the actual rune in the {@see Msg\KeyMsg::$rune} field; every other case is a
+ * named key. {@see KeyType::Space} is the one named key that still carries a
+ * rune — the decoder puts the typed `' '` there, because a space is text — and
+ * for the rest the rune is irrelevant.
  *
  * Keypad / media / lock / system / modifier-as-key cases are reachable via
  * the Kitty progressive keyboard protocol (Private Use Area codepoints
