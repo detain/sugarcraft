@@ -110,9 +110,9 @@ final class Projectile
     }
 
     /**
-     * Advance the simulation by one step. Returns a new Projectile —
-     * the original is untouched. Position += velocity·dt; velocity +=
-     * acceleration·dt.
+     * Advance the simulation by one step. Returns a fresh Projectile, or
+     * the receiver itself at the accepted dt=0 freeze; the original is
+     * never mutated. Position += velocity·dt; velocity += acceleration·dt.
      *
      * Each step builds fresh {@see Point}/{@see Vector} instances, so a
      * state component that overflows to INF mid-simulation is refused by
@@ -135,7 +135,8 @@ final class Projectile
      * **Mutability note.** Upstream `Projectile.Update()` returns a
      * `Point` (the new position only) and mutates the projectile in
      * place. PHP `update()` instead returns a new `Projectile` instance
-     * and leaves the receiver untouched — matching the rest of the
+     * (the receiver itself at the accepted dt=0 freeze) and leaves the
+     * receiver untouched — matching the rest of the
      * SugarCraft stack's immutable-with pattern and avoiding spooky
      * action at a distance: keep a reference to an earlier frame for
      * replay or debugging and it stays exactly that frame.

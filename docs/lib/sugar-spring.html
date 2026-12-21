@@ -441,7 +441,7 @@ $progress = Easing::CubicOut-&gt;ease($t);</code></pre>
 <tbody>
 <tr><td><code>__construct(public readonly float $deltaTime, public readonly Point $position, public readonly Vector $velocity, public readonly Vector $acceleration)</code></td><td></td></tr>
 <tr><td><code>static new(float $deltaTime, Point $position, Vector $velocity, Vector $acceleration): self</code></td><td></td></tr>
-<tr><td><code>update(): self</code></td><td>Advance the simulation by one step. Returns a new Projectile — the original is untouched. Position += velocity·dt; velocity += acceleration·dt.</td></tr>
+<tr><td><code>update(): self</code></td><td>Advance the simulation by one step. Returns a fresh Projectile, or the receiver itself at the accepted dt=0 freeze; the original is never mutated. Position += velocity·dt; velocity += acceleration·dt.</td></tr>
 <tr><td><code>withPosition(Point $position): self</code></td><td>New projectile at $position, same velocity/acceleration/frame time.</td></tr>
 <tr><td><code>withVelocity(Vector $velocity): self</code></td><td>New projectile with $velocity, same position/acceleration/frame time.</td></tr>
 <tr><td><code>withAcceleration(Vector $acceleration): self</code></td><td>New projectile with $acceleration, same position/velocity/frame time.</td></tr>
