@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace SugarCraft\Pty\Posix;
 
+use SugarCraft\Pty\SignalForwarder;
+
 /**
  * Stream-generic read pump: `stream_select()` over any set of plain streams
  * (child pipes, a FIFO, a socket pair, a pty master's stream) with the same
@@ -171,6 +173,9 @@ final class StreamPump
             if (\function_exists('pcntl_signal_dispatch')) {
                 @\pcntl_signal_dispatch();
             }
+            // Dispatch only runs the handlers; the resize they queue is
+            // performed here (sugar-pty-009).
+            SignalForwarder::drainResizes();
 
             if ($this->shouldStop !== null && ($this->shouldStop)()) {
                 return self::STOPPED;

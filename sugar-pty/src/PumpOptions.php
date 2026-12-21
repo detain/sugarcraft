@@ -131,6 +131,12 @@ final class PumpOptions
      * consumer's SignalForwarder, and a session that opened at 0x0
      * (lastKnownCols === 0) never fires it until a size is established.
      * MultiPump::tick() does not deliver it at all.
+     *
+     * Since sugar-pty-009 the SignalForwarder handler only flags a
+     * pending resize and the pump tick performs it through
+     * {@see \SugarCraft\Pty\SignalForwarder::drainResizes()}, so the
+     * change this hook observes was written by the loop, never by a
+     * signal-delivery stack.
      * Null when no callback is registered.
      *
      * (PTY-18: was `onSigwinch` — the old name promised a signal it

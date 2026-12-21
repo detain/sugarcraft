@@ -93,17 +93,35 @@ final class SignalForwarderReactLoopTest extends TestCase
             // queued futureTick callbacks get a chance to fire. The
             // exact timer is the budget; nothing in the test schedules
             // its own work past this.
+            $unitsBefore = SignalForwarder::resizeWorkUnits();
+
             $loop->addTimer(0.05, function () use ($loop): void {
                 $loop->stop();
             });
             $loop->run();
 
+            // sugar-pty-009: the handler no longer resizes inline, so the
+            // loop run proves DELIVERY through the flag and the drain
+            // proves the work. A competing pcntl_signal layer that
+            // double-dispatched is now harmless by construction: the flag
+            // is idempotent and one drain is one resize work unit.
+            $this->assertTrue(
+                SignalForwarder::resizePending(),
+                'the SIGWINCH handler must have run during the loop, before any drain',
+            );
+            $this->assertSame(
+                0,
+                $invocations,
+                'no resize work may be performed on the signal-delivery path',
+            );
+
+            $this->assertSame(1, SignalForwarder::drainResizes(), 'one queued storm drains one work unit');
             $this->assertSame(
                 1,
                 $invocations,
-                'attachSigwinch handler fired ' . $invocations . ' times — expected exactly 1. '
-                . 'ReactPHP loop may have installed a competing pcntl_signal layer.',
+                'attachSigwinch resize fired ' . $invocations . ' times — expected exactly 1.',
             );
+            $this->assertSame($unitsBefore + 1, SignalForwarder::resizeWorkUnits());
         } finally {
             $pty->close();
         }

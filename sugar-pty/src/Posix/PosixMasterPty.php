@@ -8,6 +8,7 @@ use SugarCraft\Pty\Concerns\LibcAccess;
 use SugarCraft\Pty\Contract\MasterPty;
 use SugarCraft\Pty\Libc;
 use SugarCraft\Pty\PtyException;
+use SugarCraft\Pty\SignalForwarder;
 
 /**
  * @see creack/pty.Pty
@@ -403,9 +404,11 @@ final class PosixMasterPty implements MasterPty
                 return false;
             }
             // EINTR: dispatch any pending signal handlers and retry.
-            if (\function_exists('pcntl_signal_dispatch')) {
-                @\pcntl_signal_dispatch();
-            }
+            // SignalForwarder::dispatch() is that, plus the resize work
+            // those handlers queued (sugar-pty-009: the SIGWINCH handler
+            // only raises a flag, so an interrupted read is the earliest
+            // safe point to apply it). It no-ops without pcntl.
+            SignalForwarder::dispatch();
 
             if ($deadline !== null) {
                 $remaining = $deadline - \microtime(true);

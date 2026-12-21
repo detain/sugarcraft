@@ -25,6 +25,26 @@ use SugarCraft\Pty\Contract\MasterPty;
  * already running their own event loop with `pcntl_signal_dispatch()`
  * polling can pass `async: false` to keep dispatch sync.
  *
+ * ## Resize work runs off the signal path
+ *
+ * The `SIGWINCH` handlers installed here do exactly one thing: raise a
+ * dirty flag. The resize itself — consult `$sizeProvider`, apply
+ * `TIOCSWINSZ`, report the pair to `$onResize` — is performed by
+ * {@see drainResizes()}, which {@see dispatch()} runs after it has
+ * pumped the handlers and which every pump-family loop calls at the
+ * head of its tick.
+ *
+ * That is not ceremony, it is the storm defence. On arm64 Darwin the
+ * fixed-arg `ioctl` cdef in {@see \SugarCraft\Pty\SizeIoctl::setSizeViaLibc()}
+ * always fails and falls through to a `stty(1)` `proc_open` — so a
+ * handler that resized inline turned a window drag (dozens of
+ * `SIGWINCH`es per second) into a process-spawn storm on the
+ * signal-delivery stack, with a `catch (\Throwable)` over the evidence.
+ * Deferred, N signals collapse into the one flag and the next drain
+ * performs AT MOST ONE resize work unit for all of them; it also reads
+ * the size only once the storm has settled, which is what the old
+ * bounded two-round apply loop was reaching for and could not deliver.
+ *
  * ## Lifecycle in long-lived processes
  *
  * POSIX signal dispositions are process-global, so this facade is
@@ -65,22 +85,58 @@ final class SignalForwarder
     private static array $attached = [];
 
     /**
+     * The resize work unit the live `SIGWINCH` handler queues, captured
+     * at attach time. `SIGWINCH` owns one process-wide disposition, so
+     * there is one job slot: a later attach replaces the handler and
+     * this closure together. Null means no handler is installed.
+     */
+    private static ?\Closure $winchWork = null;
+
+    /** Raised by the `SIGWINCH` handler; cleared by {@see drainResizes()}. */
+    private static bool $winchDirty = false;
+
+    /** True while a drain runs, so a nested drain cannot double-apply. */
+    private static bool $draining = false;
+
+    /**
+     * Cumulative count of resize work units run since the last full
+     * {@see reset()} — the counted seam the storm pins read. The handler
+     * never moves it; only {@see drainResizes()} does.
+     */
+    private static int $resizeWorkUnits = 0;
+
+    /**
+     * Named resize failures, keyed by the leg that failed
+     * (`sizeProvider`, `apply`, `onResize`). The first occurrence of a
+     * leg warns once; later occurrences only raise `count`, so a storm
+     * cannot shout. This is what replaced the silent catch-all.
+     *
+     * @var array<string, array{count: int, message: string}>
+     */
+    private static array $resizeFailures = [];
+
+    /**
      * Variant of {@see attachSigwinch()} that targets a raw file
      * descriptor instead of a `MasterPty`. Calls
      * `SizeIoctl::setSizeViaLibc()` directly so callers holding a
      * plain `/dev/tty` fd can forward resize events without a PTY.
      *
-     * `$sizeProvider` returns `array{cols:int, rows:int}`. Any
-     * exception it throws is swallowed (signal handlers must not
-     * propagate exceptions across the runtime). The provider may be
-     * consulted twice per delivered signal — once to size the ioctl
-     * and once to check for a resize that raced it — so keep it cheap
-     * and side-effect free.
+     * `$sizeProvider` returns `array{cols:int, rows:int}`. The handler
+     * installed here never calls it: the signal only flags a resize
+     * pending, and the next {@see drainResizes()} consults the provider
+     * exactly ONCE, applies `TIOCSWINSZ` once and reports the pair. Keep
+     * the provider cheap and side-effect free — it runs on the pump tick.
+     *
+     * A failure in any leg no longer disappears. It is recorded under
+     * its leg name in {@see resizeFailures()} (counted, warned once) and
+     * the drain moves on; `$onResize` is skipped whenever the apply
+     * itself failed, so a caller never hears about a size the kernel
+     * refused.
      *
      * @param callable(): array{cols:int, rows:int} $sizeProvider
      * @param callable(int, int): void|null $onResize if provided,
-     *               called once with the last successfully applied
-     *               `(cols, rows)` after a stable resize
+     *               called once by the drain that performed the resize,
+     *               with the `(cols, rows)` that was applied
      * @return bool false means NOT attached — either the host lacks
      *              pcntl/`SIGWINCH` or `pcntl_signal()` refused the
      *              install; callers then fall back to size polling.
@@ -93,39 +149,56 @@ final class SignalForwarder
             return false;
         }
 
-        $handler = static function (int $signo) use ($fd, $sizeProvider, $onResize): void {
+        // The work unit. It runs inside drainResizes() and nowhere else:
+        // this closure is the ONLY thing in the class that reaches
+        // SizeIoctl — and so the only thing that can spawn stty(1) on
+        // the Darwin fallback path.
+        self::$winchWork = static function () use ($fd, $sizeProvider, $onResize): void {
             try {
                 $size = $sizeProvider();
-                for ($round = 1; ; ++$round) {
-                    $cols = (int) $size['cols'];
-                    $rows = (int) $size['rows'];
-                    $ws = \SugarCraft\Pty\SizeIoctl::pack($rows, $cols);
-                    if (\SugarCraft\Pty\SizeIoctl::setSizeViaLibc(self::libc(), $fd, $ws) !== 0) {
-                        return;
-                    }
-                    if ($round >= 2) {
-                        break;
-                    }
-                    // The ioctl above can race a fresh terminal resize:
-                    // re-read the provider and, if it drifted, spend the
-                    // one remaining round on the latest size. Bounded at
-                    // two applies — the kernel coalesces further
-                    // SIGWINCHes, so this is best-effort at-least-once.
-                    $after = $sizeProvider();
-                    if ((int) $after['cols'] === $cols && (int) $after['rows'] === $rows) {
-                        break;
-                    }
-                    $size = $after;
-                }
-                if ($onResize !== null) {
+            } catch (\Throwable $e) {
+                self::recordResizeFailure('sizeProvider', $e->getMessage());
+
+                return;
+            }
+
+            $cols = (int) $size['cols'];
+            $rows = (int) $size['rows'];
+
+            try {
+                $rc = SizeIoctl::setSizeViaLibc(self::libc(), $fd, SizeIoctl::pack($rows, $cols));
+            } catch (\Throwable $e) {
+                self::recordResizeFailure('apply', $e->getMessage());
+
+                return;
+            }
+
+            if ($rc !== 0) {
+                // Used to be a bare `return` in the dark: a doomed ioctl
+                // is precisely the evidence a resize bug hunt needs.
+                self::recordResizeFailure('apply', "ioctl(TIOCSWINSZ) on fd {$fd} returned rc={$rc}");
+
+                return;
+            }
+
+            if ($onResize !== null) {
+                try {
                     $onResize($cols, $rows);
+                } catch (\Throwable $e) {
+                    self::recordResizeFailure('onResize', $e->getMessage());
                 }
-            } catch (\Throwable) {
-                // Signal handlers must not throw — best-effort only.
             }
         };
 
+        $handler = static function (int $signo): void {
+            // Async-signal context: raise the flag and get out. No size
+            // lookup, no ioctl, no callback, no child process.
+            self::$winchDirty = true;
+        };
+
         if (!@\pcntl_signal(SIGWINCH, $handler)) {
+            self::$winchWork = null;
+
             return false;
         }
         self::$attached[SIGWINCH] = true;
@@ -140,9 +213,15 @@ final class SignalForwarder
      *
      * `$sizeProvider` returns `array{cols:int, rows:int}` — typically
      * a thin wrapper over sugar-core's `Util\Tty` instance `size()`
-     * method — `(new Tty(STDIN))->size()`; `size()` is NOT static. Any
-     * exception it throws is swallowed (signal handlers must not
-     * propagate exceptions across the runtime).
+     * method — `(new Tty(STDIN))->size()`; `size()` is NOT static.
+     *
+     * The handler only flags the resize; the provider is consulted and
+     * `$master->resize()` is called by the next {@see drainResizes()},
+     * once per storm rather than once per signal. A provider that throws
+     * therefore never reaches the master: the failure is recorded under
+     * `sizeProvider` in {@see resizeFailures()} and the drain returns.
+     * The same drain skips a master that closed between the signal and
+     * the work — the provider is not consulted for a dead descriptor.
      *
      * @param callable(): array{cols:int, rows:int} $sizeProvider
      * @return bool false means NOT attached — either the host lacks
@@ -158,19 +237,35 @@ final class SignalForwarder
             return false;
         }
 
-        $handler = static function (int $signo) use ($master, $sizeProvider): void {
+        self::$winchWork = static function () use ($master, $sizeProvider): void {
+            // Checked here, at work time, not in the handler: the master
+            // can close between the signal and the drain.
             if ($master->isClosed()) {
                 return;
             }
+
             try {
                 $size = $sizeProvider();
+            } catch (\Throwable $e) {
+                self::recordResizeFailure('sizeProvider', $e->getMessage());
+
+                return;
+            }
+
+            try {
                 $master->resize((int) $size['cols'], (int) $size['rows']);
-            } catch (\Throwable) {
-                // Signal handlers must not throw — best-effort only.
+            } catch (\Throwable $e) {
+                self::recordResizeFailure('apply', $e->getMessage());
             }
         };
 
+        $handler = static function (int $signo): void {
+            self::$winchDirty = true;
+        };
+
         if (!@\pcntl_signal(SIGWINCH, $handler)) {
+            self::$winchWork = null;
+
             return false;
         }
         self::$attached[SIGWINCH] = true;
@@ -316,13 +411,102 @@ final class SignalForwarder
 
     /**
      * Pump pending signals through to their handlers when async mode
-     * is off. No-op if pcntl is missing.
+     * is off, then perform whatever resize work those handlers queued.
+     * No-op if pcntl is missing.
+     *
+     * A host running `pcntl_async_signals(true)` does not need this call
+     * for the flag to be raised — it needs it (or a plain
+     * {@see drainResizes()}, which the pump-family loops run every tick)
+     * for the resize to actually be APPLIED.
      */
     public static function dispatch(): void
     {
         if (\function_exists('pcntl_signal_dispatch')) {
             @\pcntl_signal_dispatch();
         }
+
+        self::drainResizes();
+    }
+
+    /**
+     * Run the resize work the `SIGWINCH` handler has queued — at most
+     * ONE work unit per call, however many signals arrived since the
+     * last one. Returns the number of work units run (0 or 1).
+     *
+     * The flag is cleared BEFORE the work starts, so a `SIGWINCH` that
+     * lands mid-apply re-raises it and is picked up by the next drain
+     * instead of being swallowed behind a spawn.
+     */
+    public static function drainResizes(): int
+    {
+        if (!self::$winchDirty || self::$winchWork === null || self::$draining) {
+            return 0;
+        }
+
+        self::$winchDirty = false;
+        self::$draining = true;
+        ++self::$resizeWorkUnits;
+
+        try {
+            (self::$winchWork)();
+        } catch (\Throwable $e) {
+            // Last line of defence, and it is not the old silent one: a
+            // work unit that throws outside its own legs is named and
+            // counted, and the loop that drained it survives. A resize
+            // must never take a pump down.
+            self::recordResizeFailure('drain', $e->getMessage());
+        } finally {
+            self::$draining = false;
+        }
+
+        return 1;
+    }
+
+    /** True when a `SIGWINCH` arrived whose resize work has not run. */
+    public static function resizePending(): bool
+    {
+        return self::$winchDirty;
+    }
+
+    /**
+     * Resize work units run since the last full {@see reset()}. The
+     * handler never moves this counter — only {@see drainResizes()} can,
+     * which is what makes it the seam a storm pin counts through.
+     */
+    public static function resizeWorkUnits(): int
+    {
+        return self::$resizeWorkUnits;
+    }
+
+    /**
+     * Named resize failures, keyed by leg (`sizeProvider`, `apply`,
+     * `onResize`, `drain`), each holding the first message seen for that
+     * leg and how often it failed.
+     *
+     * @return array<string, array{count: int, message: string}>
+     */
+    public static function resizeFailures(): array
+    {
+        return self::$resizeFailures;
+    }
+
+    /**
+     * Record a failed resize leg: warn once per leg name, count every
+     * occurrence. Called from the drain, never from a signal handler.
+     */
+    private static function recordResizeFailure(string $leg, string $message): void
+    {
+        if (isset(self::$resizeFailures[$leg])) {
+            ++self::$resizeFailures[$leg]['count'];
+
+            return;
+        }
+
+        self::$resizeFailures[$leg] = ['count' => 1, 'message' => $message];
+        @\trigger_error(
+            "sugar-pty: SIGWINCH resize failed in '{$leg}': {$message}",
+            \E_USER_WARNING,
+        );
     }
 
     /**
@@ -352,6 +536,10 @@ final class SignalForwarder
                 \pcntl_async_signals(false);
             }
             self::$asyncEnabled = false;
+            self::$winchWork = null;
+            self::$winchDirty = false;
+            self::$resizeWorkUnits = 0;
+            self::$resizeFailures = [];
         }
 
         foreach ($signals as $signo) {
@@ -364,6 +552,13 @@ final class SignalForwarder
             }
             @\pcntl_signal($signo, \SIG_DFL);
             unset(self::$attached[$signo]);
+            if (\defined('SIGWINCH') && $signo === SIGWINCH) {
+                // The handler is gone, so nothing can raise the flag
+                // again: drop the queued job with it, or a later drain
+                // would resize against a disposition nobody owns.
+                self::$winchWork = null;
+                self::$winchDirty = false;
+            }
         }
     }
 

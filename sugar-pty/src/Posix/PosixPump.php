@@ -10,6 +10,7 @@ use SugarCraft\Pty\Contract\Pump as PumpContract;
 use SugarCraft\Pty\Exception\PumpDeadlineExceededException;
 use SugarCraft\Pty\Lang;
 use SugarCraft\Pty\PumpOptions;
+use SugarCraft\Pty\SignalForwarder;
 
 /**
  * Byte pump that forwards stdin ↔ master PTY with back-pressure,
@@ -338,6 +339,12 @@ final class PosixPump implements PumpContract
         }
 
         while (true) {
+            // The consumer's SignalForwarder handler only raises a flag
+            // (sugar-pty-009): this iteration is where the queued resize
+            // is actually applied — off the signal-delivery stack, once
+            // per storm. Free when nothing is pending.
+            SignalForwarder::drainResizes();
+
             if ($child !== null && $child->exited()) {
                 return false;
             }
@@ -402,9 +409,10 @@ final class PosixPump implements PumpContract
                 if ($opts->onIdle !== null) {
                     ($opts->onIdle)();
                 }
-                // Detect size change — SignalForwarder calls master->resize()
-                // when SIGWINCH fires; the kernel stores the new size so the
-                // next size() call returns updated dimensions.
+                // Detect size change — the loop-head drain above ran
+                // SignalForwarder's queued resize work, so master->resize()
+                // has already written the new size to the kernel by now and
+                // this size() call returns the updated dimensions.
                 if ($opts->onResize !== null && $lastKnownCols !== 0) {
                     try {
                         $current = $master->size();
@@ -691,8 +699,12 @@ final class PosixPump implements PumpContract
     // Design note — SIGWINCH detection lives in the consumer:
     //
     // Real terminal-resize events are detected and propagated by the
-    // consumer's {@see SignalForwarder::attachSigwinch} callback, which
-    // pipes dimensions into `MasterPty::resize()`. The pump loop fires
+    // consumer's {@see SignalForwarder::attachSigwinch} wiring. Its
+    // handler only flags the resize (sugar-pty-009); the dimensions are
+    // piped into `MasterPty::resize()` by {@see SignalForwarder::drainResizes()},
+    // which this loop calls at the head of every iteration — so the
+    // resize work never runs on the signal-delivery stack, and a storm
+    // of signals costs one apply. The pump loop fires
     // {@see PumpOptions::$onIdle} on every idle tick — that is the
     // correct hook for keepalive / polling, not `onResize`. The pump
     // itself is reusable outside interactive-session contexts (e.g.

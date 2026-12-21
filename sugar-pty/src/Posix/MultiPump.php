@@ -12,6 +12,7 @@ use SugarCraft\Pty\Contract\MasterPty;
 use SugarCraft\Pty\Exception\PumpDeadlineExceededException;
 use SugarCraft\Pty\Lang;
 use SugarCraft\Pty\PumpOptions;
+use SugarCraft\Pty\SignalForwarder;
 use SugarCraft\Pty\PtyException;
 
 /**
@@ -415,6 +416,10 @@ final class MultiPump
      */
     private function tickInner(): int
     {
+        // Same contract as PosixPump/ReactPump: the SIGWINCH handler
+        // flags, the tick applies the coalesced resize (sugar-pty-009).
+        SignalForwarder::drainResizes();
+
         $live = [];
         $now = \microtime(true);
         foreach ($this->sessions as $session) {

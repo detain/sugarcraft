@@ -12,6 +12,7 @@ use React\Promise\PromiseInterface;
 use SugarCraft\Pty\Contract\Child;
 use SugarCraft\Pty\Contract\MasterPty;
 use SugarCraft\Pty\PumpOptions;
+use SugarCraft\Pty\SignalForwarder;
 use SugarCraft\Pty\PtyException;
 
 /**
@@ -667,6 +668,11 @@ final class ReactPump
         if (!$this->running) {
             return;
         }
+
+        // The async analogue of PosixPump's loop-head drain: the
+        // consumer's SignalForwarder handler only raises a flag
+        // (sugar-pty-009), so this tick applies the coalesced resize.
+        SignalForwarder::drainResizes();
 
         // Caller-bound: opt-in deadline checked once per poll tick
         // (cadence = selectTimeoutUs, so overshoot is at most one tick).

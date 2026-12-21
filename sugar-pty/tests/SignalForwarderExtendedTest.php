@@ -78,9 +78,12 @@ final class SignalForwarderExtendedTest extends TestCase
             \posix_kill(\posix_getpid(), SIGWINCH);
             SignalForwarder::dispatch();
 
-            // PTY-36: a stable dispatch consults the provider twice —
-            // the ioctl size plus the post-ioctl drift re-check.
-            $this->assertSame(2, $invoked, 'size provider should fire on SIGWINCH (apply + drift re-check)');
+            // sugar-pty-009: one drain consults the provider ONCE. The
+            // post-ioctl drift re-check PTY-36 pinned is gone — reading
+            // the size after the storm settled is what that second read
+            // was reaching for, and the re-armed flag now covers the
+            // race itself (see testResizeThatRacesTheWorkUnitReArmsTheNextDrain).
+            $this->assertSame(1, $invoked, 'size provider must be consulted exactly once per resize work unit');
             $this->assertContains(SIGWINCH, SignalForwarder::attachedSignals());
         } finally {
             $pty->close();
@@ -117,10 +120,21 @@ final class SignalForwarderExtendedTest extends TestCase
         }
     }
 
-    public function testSigwinchReAppliesWhenTerminalDriftsDuringIoctl(): void
+    /**
+     * sugar-pty-009 retired the bounded two-round re-apply: a drain reads
+     * once and applies once, because the read now happens after the storm
+     * settled rather than inside it. The race the second round existed for
+     * still needs a pin, and the honest one is the re-arm — a SIGWINCH
+     * that lands while the work unit is running must be applied by the
+     * NEXT drain, not swallowed behind the current one.
+     */
+    public function testResizeThatRacesTheWorkUnitReArmsTheNextDrain(): void
     {
         $this->requirePtySyscalls();
         $this->requirePcntl();
+
+        // Full reset zeroes the work-unit counter this pin reads.
+        SignalForwarder::reset();
 
         $pair = (new PosixPtySystem())->open();
         $pty = $pair->master();
@@ -129,13 +143,17 @@ final class SignalForwarderExtendedTest extends TestCase
             $applied = null;
             $ok = SignalForwarder::attachSigwinchToFd(
                 $pty->fd(),
-                // Provider double that drifts once: the first read
-                // returns the stale size, every later read the size
-                // the terminal settled on mid-ioctl.
+                // The first read returns the stale size AND raises a fresh
+                // SIGWINCH — that is the resize racing the apply.
                 function () use (&$reads): array {
                     ++$reads;
+                    if ($reads === 1) {
+                        \posix_kill(\posix_getpid(), SIGWINCH);
 
-                    return $reads === 1 ? ['cols' => 80, 'rows' => 24] : ['cols' => 100, 'rows' => 30];
+                        return ['cols' => 80, 'rows' => 24];
+                    }
+
+                    return ['cols' => 100, 'rows' => 30];
                 },
                 function (int $cols, int $rows) use (&$applied): void {
                     $applied = [$cols, $rows];
@@ -148,15 +166,24 @@ final class SignalForwarderExtendedTest extends TestCase
             \posix_kill(\posix_getpid(), SIGWINCH);
             SignalForwarder::dispatch();
 
-            // Two reads: the ioctl size plus the drift re-check; the
-            // bounded second round applies the latest size exactly once
-            // more, the kernel agrees, and onResize sees the final pair.
+            // Drain one: one read, the stale size, the racing signal
+            // still queued behind the work rather than lost inside it.
+            $this->assertSame(1, $reads);
+            $this->assertSame([80, 24], $applied);
+
+            SignalForwarder::dispatch();
+
+            // Drain two: the size that raced it lands, onResize sees the
+            // final pair, and two signals cost two work units — never one
+            // apply per signal and never a second apply inside one drain.
             $this->assertSame(2, $reads);
             $this->assertSame([100, 30], $applied);
+            $this->assertSame(2, SignalForwarder::resizeWorkUnits());
             $size = self::queryWinsize($pty->fd());
             $this->assertSame(100, $size['cols']);
             $this->assertSame(30, $size['rows']);
         } finally {
+            SignalForwarder::reset();
             $pty->close();
         }
     }

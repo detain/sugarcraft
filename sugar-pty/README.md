@@ -203,6 +203,10 @@ exceptions at the package root.
 | `SignalForwarder::pcntlReady(): bool` | False without ext-pcntl; `attachSigwinch()` / `attachSigwinchToFd()` / `attachSigchld()` / `forwardSignalsTo()` then decline (return false) instead of failing, so check this before wiring signals. |
 | `SignalForwarder::forwardableSignals(): array` | The terminal roster INT / TERM / HUP / TSTP / QUIT as signo ints, computed from `defined()` — Windows PHP lacks several of them and the list simply comes back shorter (or empty). |
 | `SignalForwarder::forwardSignalsTo(callable $deliver, ?array $signals = null, bool $async = true): bool` | Arms the roster (or a roster subset) so the host's terminal signals reach a `$deliver($signo)` callback — the `signal.Notify` leg xpty's Go forwarder does. Out-of-roster signs refuse the whole call with zero installs; a refused install rolls back what this call armed. |
+| `SignalForwarder::drainResizes(): int` | Runs the resize work the `SIGWINCH` handler queued — at most ONE work unit per call, so a storm coalesces instead of spawning. Returns `0` or `1`. `dispatch()` and every pump tick call this for you (sugar-pty-009). |
+| `SignalForwarder::resizePending(): bool` | A `SIGWINCH` arrived and its resize work has not run yet. |
+| `SignalForwarder::resizeWorkUnits(): int` | Cumulative work units run since the last full `reset()`. The handler never moves it — the counted seam a storm pin reads. |
+| `SignalForwarder::resizeFailures(): array` | Named resize failures keyed by leg (`sizeProvider` / `apply` / `onResize` / `drain`), each with its first message and how often it failed. This is what the old silent `catch (\Throwable)` in the resize handler owed. |
 | `$master->stream(): resource` | Cached `php://fd/` wrapper around the master fd for direct PHP-stream use. |
 | `$master->close(): void` | Idempotent. `fclose`s the `stream()` wrapper if one was materialised, then always `close(2)`s the original master fd via FFI. Throws `PtyException` if that `close(2)` fails (on either path) or if the `fclose` failed — in the latter case only after the master fd itself was released. |
 | `$child->pid(): int` | OS process id. Contract-typed children (`Contract\Child`) declare the *method* only. The `public readonly int $pid` *property* exists on the concrete `PosixChild`/`PosixProcess` classes, but do not rely on it behind a contract type — calling `$child->pid` on a `Contract\Child` fatals. `ConPtyChild` keeps its pid private and answers `->pid` through a `__get` bridge, so accessor and property spelling agree on every concretive. |
@@ -250,7 +254,8 @@ SignalForwarder::attachSigwinch(
     $master,                              // the Contract\MasterPty from your open
     fn () => $hostTty->size(),            // returns ['cols' => N, 'rows' => N]
 );
-// Now every host SIGWINCH triggers $master->resize($cols, $rows).
+// Every host SIGWINCH now flags a resize, and the next drain applies
+// $master->resize($cols, $rows) — see "Where the resize runs" below.
 ```
 
 For callers that hold a raw `/dev/tty` fd (no `MasterPty` object),
@@ -274,6 +279,32 @@ SignalForwarder::attachSigwinchToFd(
 Both methods default to `pcntl_async_signals(true)` so handlers
 fire between PHP opcodes; pass `async: false` if your event loop
 already polls `pcntl_signal_dispatch()` itself.
+
+### Where the resize runs (sugar-pty-009)
+
+The handler never resizes. It raises one dirty flag and returns, and
+`SignalForwarder::drainResizes()` performs the work — reading the size,
+writing `TIOCSWINSZ`, calling your `$onResize` — at most **one resize
+work unit per call**, however many signals arrived since the last one.
+`SignalForwarder::dispatch()` is `pcntl_signal_dispatch()` followed by
+that drain, and every pump-family loop (`PosixPump`, `ReactPump`,
+`MultiPump`, `StreamPump`) drains at the head of its tick, so a host
+driving a pump needs no extra wiring.
+
+That indirection is the storm defence: on arm64 Darwin the fixed-arg
+`ioctl` cdef always fails and falls through to a `stty(1)` `proc_open`,
+so an inline handler turned a window drag — dozens of `SIGWINCH`es per
+second — into a process-spawn storm on the signal-delivery stack. With
+the work deferred, a 60-signal drag is one flag and one apply, and the
+size is read after the terminal settled instead of racing it.
+
+Nothing about a failed resize disappears either. Each leg is recorded
+under its own name and count in `SignalForwarder::resizeFailures()`
+(`sizeProvider`, `apply`, `onResize`, `drain`) and warned about **once**
+per leg;
+`$onResize` is skipped when the apply itself failed, and
+`SignalForwarder::resizePending()` says whether a queued resize is still
+waiting for its drain.
 
 Caveats for the raw-fd form: the snippet above's `open(2)` fd is **not**
 `O_CLOEXEC`, so it leaks into any child the process later spawns
@@ -312,7 +343,7 @@ that, and each one has cost someone an afternoon:
   so you install the handler yourself: `SignalForwarder::attachSigwinch($master, ...)`
   reads the host size and applies it to the master, which is what fires
   the child's SIGWINCH (see the resize recipe), and the child must
-  handle SIGWINCH.
+  handle SIGWINCH (and the apply lands on the pump tick that drains it).
 
 Accessibility note: assistive tooling consuming PTY output sees this
 cooked stream — echo on, CRLFs present. Decide and document which

@@ -354,4 +354,165 @@ final class SignalForwarderTest extends TestCase
             SignalForwarder::reset();
         }
     }
+
+    /**
+     * sugar-pty-009, the storm shape: N rapid SIGWINCHes raise one flag
+     * and the next drain performs ONE resize work unit. The work unit is
+     * the only path that reaches SizeIoctl — and on arm64 Darwin that
+     * path is the one that spawns stty(1) — so counting work units through
+     * the class seam is what proves a window drag can no longer be a
+     * process-spawn storm.
+     */
+    public function testSigwinchStormCoalescesIntoOneResizeWorkUnit(): void
+    {
+        $this->requirePtySyscalls();
+        $this->requirePcntl();
+        if (!\defined('SIGWINCH')) {
+            $this->markTestSkipped('SIGWINCH is not defined on this host.');
+        }
+
+        // Full reset zeroes the counters these pins read.
+        SignalForwarder::reset();
+
+        $pair = (new PosixPtySystem())->open();
+        $pty = $pair->master();
+        try {
+            $consulted = 0;
+            $reported = 0;
+            $this->assertTrue(SignalForwarder::attachSigwinchToFd(
+                $pty->fd(),
+                function () use (&$consulted): array {
+                    ++$consulted;
+
+                    return ['cols' => 132, 'rows' => 43];
+                },
+                function (int $cols, int $rows) use (&$reported): void {
+                    ++$reported;
+                },
+                async: false,
+            ));
+
+            for ($i = 0; $i < 25; ++$i) {
+                \posix_kill(\posix_getpid(), SIGWINCH);
+            }
+            SignalForwarder::dispatch();
+
+            $this->assertSame(1, $consulted, 'a storm must consult the size provider once, not once per signal');
+            $this->assertSame(1, $reported, 'the resize hook must fire once per storm');
+            $this->assertSame(1, SignalForwarder::resizeWorkUnits(), 'exactly one resize work unit for 25 signals');
+            $this->assertFalse(SignalForwarder::resizePending(), 'the drain cleared the flag');
+            $this->assertSame([], SignalForwarder::resizeFailures(), 'a clean storm resize records no failure');
+
+            $size = $pty->size();
+            $this->assertSame(132, $size['cols']);
+            $this->assertSame(43, $size['rows']);
+        } finally {
+            SignalForwarder::reset();
+            $pty->close();
+        }
+    }
+
+    /**
+     * sugar-pty-009: nothing on the handler path may spawn a child. The
+     * handler runs (async dispatch, mid-opcode) and stops at the flag —
+     * the size provider, the ioctl and the caller hook all wait for the
+     * drain. resizeWorkUnits() is the counted seam: it must not move
+     * while only handlers have executed.
+     */
+    public function testSigwinchHandlerItselfPerformsNoResizeWork(): void
+    {
+        $this->requirePtySyscalls();
+        $this->requirePcntl();
+        if (!\defined('SIGWINCH')) {
+            $this->markTestSkipped('SIGWINCH is not defined on this host.');
+        }
+
+        SignalForwarder::reset();
+
+        $pair = (new PosixPtySystem())->open();
+        $pty = $pair->master();
+        try {
+            $consulted = 0;
+            $this->assertTrue(SignalForwarder::attachSigwinchToFd(
+                $pty->fd(),
+                function () use (&$consulted): array {
+                    ++$consulted;
+
+                    return ['cols' => 118, 'rows' => 38];
+                },
+                null,
+                async: true,
+            ));
+
+            \posix_kill(\posix_getpid(), SIGWINCH);
+            // Async dispatch runs the handler at the next opcode boundary,
+            // so by this line the signal has already been "handled".
+            $this->assertTrue(SignalForwarder::resizePending(), 'the handler must have raised the flag');
+            $this->assertSame(0, $consulted, 'the handler must not consult the size provider');
+            $this->assertSame(0, SignalForwarder::resizeWorkUnits(), 'the handler must not run a resize work unit');
+
+            $this->assertSame(1, SignalForwarder::drainResizes(), 'the drain performs the queued work');
+            $this->assertSame(1, $consulted);
+            $this->assertSame(1, SignalForwarder::resizeWorkUnits());
+            $this->assertFalse(SignalForwarder::resizePending());
+        } finally {
+            SignalForwarder::reset();
+            $pty->close();
+        }
+    }
+
+    /**
+     * sugar-pty-009: the catch-all used to eat every failure. A throwing
+     * size provider is now named, counted, and warned about ONCE per leg,
+     * and the drain never lets it escape into the caller's loop.
+     */
+    public function testResizeFailureIsNamedCountedAndWarnedOnce(): void
+    {
+        $this->requirePtySyscalls();
+        $this->requirePcntl();
+        if (!\defined('SIGWINCH')) {
+            $this->markTestSkipped('SIGWINCH is not defined on this host.');
+        }
+
+        SignalForwarder::reset();
+
+        $pair = (new PosixPtySystem())->open();
+        $pty = $pair->master();
+        $warnings = [];
+        \set_error_handler(static function (int $no, string $msg) use (&$warnings): bool {
+            $warnings[] = $msg;
+
+            return true;
+        });
+
+        try {
+            $this->assertTrue(SignalForwarder::attachSigwinch(
+                $pty,
+                static function (): array {
+                    throw new \RuntimeException('size lookup blew up');
+                },
+                async: false,
+            ));
+
+            for ($storm = 0; $storm < 2; ++$storm) {
+                \posix_kill(\posix_getpid(), SIGWINCH);
+                // Must not throw across the drain: the host's loop survives
+                // a failing resize exactly like it survived the old silent
+                // handler — but now it can ASK what happened.
+                SignalForwarder::dispatch();
+            }
+
+            $failures = SignalForwarder::resizeFailures();
+            $this->assertArrayHasKey('sizeProvider', $failures);
+            $this->assertSame(2, $failures['sizeProvider']['count'], 'every failed leg is counted');
+            $this->assertStringContainsString('size lookup blew up', $failures['sizeProvider']['message']);
+            $this->assertCount(1, $warnings, 'one leg name warns once, however often it fails');
+            $this->assertStringContainsString('sizeProvider', $warnings[0]);
+            $this->assertFalse($pty->isClosed(), 'a swallowed resize must leave the master alone');
+        } finally {
+            \restore_error_handler();
+            SignalForwarder::reset();
+            $pty->close();
+        }
+    }
 }
