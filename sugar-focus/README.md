@@ -311,8 +311,8 @@ perceivable (2.4.7 *Focus Visible*).
 ## Keymaps per region
 
 The ring decides *where* focus is; `FocusKeymap` decides what a key *does*
-there. It is keyed by the same region ids, so routing a key is one lookup fed
-by the ring:
+there. It is keyed by the same region ids, so routing a key is one call that
+takes the ring:
 
 ```php
 use SugarCraft\Focus\FocusKeymap;
@@ -322,8 +322,19 @@ $keys = FocusKeymap::of(...$ring->enabledIds())
     ->bind('editor', 'ctrl+s', 'save')
     ->bind('preview', 'tab', 'toggleWrap');
 
-$action = $keys->actionFor((string) $ring->current(), 'tab'); // per-region meaning
+$action = $keys->actionForRing($ring, 'tab'); // per-region meaning, gated on the wall
 ```
+
+`actionForRing()` is the conjunction, not a convenience. It answers `null` when
+the ring is empty and when focus is *parked* on a disabled region, so a
+shortcut can never fire from a panel traversal deliberately skips. Handing a
+region id to `actionFor()` yourself still works for a host that owns the wall,
+but it carries two silent failure modes the gated verb closes: `disable()` on
+the focused region parks focus there without moving it, and on an empty ring
+`current()` is null — cast to a string that is `''`, which names no region and
+matches no binding, so every keystroke is swallowed instead of answering that
+nothing is reachable. `actionFor()` stays the ungated query: it takes a region
+id and knows nothing about rings.
 
 Keys are opaque strings — sugar-input enum names, normalized `ctrl+k`
 spellings, literal bytes; the host's vocabulary, never a wire format invented
@@ -350,7 +361,7 @@ $keys = $keys->mergeRegionBindings('dialog', [
 ```
 
 `of()`, `addRegion()`/`removeRegion()`, `bind()`/`unbind()`/`replace()`,
-`actionFor()`/`isBound()`/`keysFor()`/`bindingsFor()`, and the
+`actionFor()`/`actionForRing()`/`isBound()`/`keysFor()`/`bindingsFor()`, and the
 `jsonSerialize()`/`restore()`/`fromJson()` snapshot pair are the surface; the
 API table below is the full contract.
 
@@ -395,7 +406,7 @@ API table below is the full contract.
 | Method | Description |
 |---|---|
 | `FocusKeymap::new(): self` | An empty map — the seed before `addRegion()` calls. |
-| `FocusKeymap::of(string ...$regions): self` | A map with regions but no bindings (the usual join: `of(...$ring->enabledIds())`). Throws on an empty list (`new()` is the honest empty map) or a repeated name. |
+| `FocusKeymap::of(string ...$regions): self` | A map with regions but no bindings (the usual join: `of(...$ring->enabledIds())` — see the churn note under this table). Throws on an empty list (`new()` is the honest empty map) or a repeated name. |
 | `FocusKeymap::restore(array $snapshot): self` | Inverse of `jsonSerialize()`; every listed region gets a (possibly empty) table, `bindings` optional. Malformed shapes throw with fixed messages — no caller data ever appears in one. |
 | `FocusKeymap::fromJson(string $json): ?self` | Parse-or-null wrapper over `restore()`: unparseable text answers **null** (disk rot); well-formed-but-corrupt still **throws** (producer bug, not rot). |
 | `addRegion(string ...$regions): self` | Register regions (empty or repeated names throw). Bindings live under them, so they come first. |
@@ -405,6 +416,7 @@ API table below is the full contract.
 | `replace(string $region, array $bindings): self` | Wholesale swap of one region's table (locale rebinds, external stores). |
 | `mergeRegionBindings(string $region, array $additional): self` | Overlay one region's table — the modal ritual's key half: dialog keys land on the dialog region, background regions untouched. |
 | `actionFor(string $region, string $key): ?string` | The routing answer: the bound action, or `null` for an unknown region or unbound key. Queries report, they do not blame. |
+| `actionForRing(FocusRing $ring, string $key): ?string` | The gated join: the action bound to `$key` in the region the ring currently holds, or **null** when the ring is empty or focus is parked on a disabled region. Delegates to `actionFor()` otherwise, so an unbound key answers null the same way. |
 | `isBound(string $region, string $key): bool` | Whether a key names an action in a region. |
 | `keysFor(string $region): list<string>` | The region's keys in binding order (digit-string names come back as strings; the array-key coercion runs identically on lookup). |
 | `bindingsFor(string $region): array<string, string>` | The region's whole table, key names cast to strings. |
@@ -412,6 +424,17 @@ API table below is the full contract.
 | `totalBindings(): int` | Every binding across every region (the modal count a key-hint painter checks). |
 | `count(): int` / `isEmpty(): bool` | Region count (`Countable`) and the empty check. |
 | `jsonSerialize(): array` | `['regions' => …, 'bindings' => …]` snapshot for `json_encode()`; `restore()` reads it back. |
+
+The `of(...$ring->enabledIds())` join reads the ring once, at build time, and
+that is its churn story: the map's regions follow the enabled set *as it stood
+then*. A region disabled afterwards keeps its bindings — the map is a query
+surface, not a second wall, and `actionForRing()` is what gates — while a
+region enabled afterwards is unknown to the map until the host rebuilds it. The
+sharper edge is a `register()` after the join: the new id is not a registered
+region in the map, so `bind()` on it is refused with "The region is not registered in this keymap." `addRegion($id)`
+first, then `bind()`. Rebuilding the whole map through `of()` is the wrong cure
+for that, because it discards every binding laid down by hand in between;
+`addRegion()` is additive and keeps them.
 
 Note the deliberate asymmetry between the two `of()` factories: `FocusRing::of()` de-duplicates first-wins and never throws, because a repeated id in a traversal list carries no second meaning, whereas `FocusKeymap::of()` throws on a repeated name, because region names are the map's unique registration namespace and a clash there is a producer bug the host should hear about.
 

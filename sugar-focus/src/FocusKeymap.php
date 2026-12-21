@@ -29,12 +29,20 @@ use const JSON_THROW_ON_ERROR;
 /**
  * Key bindings indexed by focus region — the routing half that FocusRing stops short of.
  *
- * The ring decides WHERE focus is; this decides what a key DOES there. A host
- * feeds the current focus id in and gets the bound action back:
+ * The ring decides WHERE focus is; this decides what a key DOES there. The
+ * join is one call: hand actionForRing() the ring and the key, and it answers
+ * only for a focus the ring's wall actually lets through.
  *
  * {@code
- *     $action = $keys->actionFor($ring->current() ?? '', 'tab');
+ *     $action = $keys->actionForRing($ring, 'tab');
  * }
+ *
+ * Passing a region id to actionFor() by hand stays available to a host that
+ * owns the wall itself; what it must not do is route keys off a bare
+ * current(). Focus legally PARKS on a disabled region, and on an empty ring
+ * current() is null — cast to a string that is '', which names no region, so
+ * the keystroke is swallowed in silence instead of answering honestly that
+ * nothing here is reachable.
  *
  * This is the keymap-per-region join the README's modal ritual always assumed
  * but never owned: the ring's disabled wall gates WHERE keys may land, the
@@ -431,6 +439,31 @@ final class FocusKeymap implements Countable, JsonSerializable
         $stored = $this->bindings[$region] ?? [];
 
         return $stored[$key] ?? null;
+    }
+
+    /**
+     * What a key means wherever the ring is focused right now — the gated
+     * conjunction of the two surfaces in one named verb.
+     *
+     * Null when the ring is empty (there is no region to route into) or when
+     * its current() is disabled (focus is parked behind the wall traversal
+     * skips), so a parked panel can never fire its shortcuts. Anywhere else
+     * this delegates to actionFor() with the focused id, which keeps the
+     * query doctrine intact: an unbound key still answers null, so the gate
+     * adds the wall and no new failure mode.
+     *
+     * The alternative is every host re-deriving current() plus isEnabled() at
+     * its own call site, which is how the `(string)` cast on a null current()
+     * reached a shipped recipe; naming the conjunction here is what stops it.
+     */
+    public function actionForRing(FocusRing $ring, string $key): ?string
+    {
+        $id = $ring->current();
+        if ($id === null || !$ring->isEnabled($id)) {
+            return null;
+        }
+
+        return $this->actionFor($id, $key);
     }
 
     public function isBound(string $region, string $key): bool

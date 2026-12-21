@@ -425,6 +425,52 @@ final class FocusKeymapTest extends TestCase
         self::assertSame('toggle', $keys->actionFor((string) $moved->current(), 'tab'));
     }
 
+    /**
+     * The gated join, pinned three ways: an empty ring routes nothing, a
+     * parked ring routes nothing, and a live ring delegates to actionFor().
+     */
+    public function testActionForRingAnswersNullOnAnEmptyRing(): void
+    {
+        $ring = FocusRing::new();
+        $keys = FocusKeymap::of('editor')->bind('editor', 'tab', 'submit');
+
+        self::assertTrue($ring->isEmpty(), 'the ring has no regions at all');
+        self::assertNull($ring->current(), 'nothing is focused');
+        self::assertNull($keys->actionForRing($ring, 'tab'), 'an empty ring routes nothing');
+        self::assertSame('submit', $keys->actionFor('editor', 'tab'), 'the ungated query still answers about the region');
+    }
+
+    public function testActionForRingAnswersNullWhenFocusIsParked(): void
+    {
+        $ring = FocusRing::of('editor', 'preview')->disable('editor');
+        $keys = FocusKeymap::of('editor', 'preview')
+            ->bind('editor', 'tab', 'submit')
+            ->bind('preview', 'ctrl+s', 'save');
+
+        self::assertSame('editor', $ring->current(), 'disable() parks focus on the region it just hid');
+        self::assertFalse($ring->isEnabled('editor'), 'the parked region sits behind the wall');
+        self::assertTrue($ring->isParked(), 'and the ring names that state');
+        self::assertNull($keys->actionForRing($ring, 'tab'), 'a parked panel cannot fire its shortcuts');
+        self::assertSame('submit', $keys->actionFor('editor', 'tab'), 'the ungated query is deliberately unchanged by the wall');
+
+        $moved = $ring->next();
+        self::assertSame('preview', $moved->current(), 'traversal steps over the parked region');
+        self::assertSame('save', $keys->actionForRing($moved, 'ctrl+s'), 'the live region routes normally');
+    }
+
+    public function testActionForRingDelegatesToActionForOnTheLiveRegion(): void
+    {
+        $ring = FocusRing::of('editor', 'preview');
+        $keys = FocusKeymap::of('editor', 'preview')
+            ->bind('editor', 'tab', 'submit')
+            ->bind('preview', 'ctrl+s', 'save');
+
+        self::assertSame('submit', $keys->actionForRing($ring, 'tab'), 'of() focuses the first region');
+        self::assertNull($keys->actionForRing($ring, 'ctrl+s'), 'editor binds no ctrl+s');
+        self::assertNull($keys->actionForRing($ring->next(), 'tab'), 'preview binds no tab — delegation, never a fallback to another region');
+        self::assertSame('save', $keys->actionForRing($ring->next(), 'ctrl+s'), 'the live region answers for its own table');
+    }
+
     public function testTheModalRitualNeedsNoKeymapUndo(): void
     {
         $ring = FocusRing::of('editor', 'preview');

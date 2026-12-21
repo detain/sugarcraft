@@ -23,6 +23,7 @@
 <tr><td><code>replace(string $region, array $bindings): self</code></td><td>Replace a region&#039;s whole key table at once — locale rebinds, layout swaps, or a host that stores bindings externally and refreshes them on load. Validated like bind(); always returns a new map.</td></tr>
 <tr><td><code>mergeRegionBindings(string $region, array $additional): self</code></td><td>Overlay bindings onto a region without disturbing the rest — the modal ritual&#039;s helper: merge the dialog&#039;s keys over its region when it opens, and background regions were never touched, so closing needs no undo.</td></tr>
 <tr><td><code>actionFor(string $region, string $key): ?string</code></td><td>What a key means in a region — the routing answer. Null for both an unknown region and an unbound key: queries report, they do not blame.</td></tr>
+<tr><td><code>actionForRing(FocusRing $ring, string $key): ?string</code></td><td>What a key means wherever the ring is focused right now — the gated conjunction of the two surfaces in one named verb.</td></tr>
 <tr><td><code>isBound(string $region, string $key): bool</code></td><td></td></tr>
 <tr><td><code>keysFor(string $region): array</code></td><td>The keys bound in a region, binding order preserved. Digit-string names come back as strings even though PHP stores them as ints (the coercion runs identically on lookup, so both spellings resolve the same action).</td></tr>
 <tr><td><code>bindingsFor(string $region): array</code></td><td>The whole table for one region, key names cast to strings.</td></tr>
