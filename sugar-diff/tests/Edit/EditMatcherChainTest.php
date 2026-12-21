@@ -170,6 +170,34 @@ final class EditMatcherChainTest extends TestCase
         self::assertStringContainsString('never applied to more than one place, replace_all included', (string) $match->refusal);
     }
 
+    /**
+     * sugar-diff-002: a refusal lists at most MAX_LISTED candidate lines, so
+     * it computes line numbers for those alone — the pin asserts the
+     * algorithmic leg count (boxed lines), not wall time; the 3 MB bench
+     * lives in the lane scratch. The message keeps naming the full count and
+     * the trimmed tail byte-for-byte as before.
+     */
+    public function testARefusalBoxesOnlyTheListedLinesAndNamesTheRest(): void
+    {
+        $content = str_repeat("  a();\n  b();\n", 100);
+
+        $match = self::match($content, " a();\n b();", ' x();\n y();');
+
+        self::assertTrue($match->isRefused());
+        self::assertSame(EditMatcher::STAGE_UNIFORM_INDENT, $match->stage);
+        self::assertSame(100, $match->count, 'the full candidate count is still reported');
+        self::assertSame(
+            [1, 3, 5, 7, 9, 11, 13, 15],
+            $match->lines,
+            'at most MAX_LISTED lines are boxed, never the full candidate list',
+        );
+        self::assertStringContainsString(
+            'it matches 100 places (starting at lines 1, 3, 5, 7, 9, 11, 13, 15 and 92 more)',
+            (string) $match->refusal,
+            'the listed lines and the and-N-more tail are unchanged in shape',
+        );
+    }
+
     public function testADisproportionateBlockIsRefused(): void
     {
         $old = implode("\n", ['begin', 'l1', 'l2', 'l3', 'l4', 'l5', 'l6', 'l7', 'end']);

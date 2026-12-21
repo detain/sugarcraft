@@ -149,13 +149,27 @@ final class EditMatcher
 
         if ($ambiguous !== null) {
             [$name, $found] = $ambiguous;
-            $lines = array_map(static fn (MatchCandidate $c): int => self::lineAt($content, $c->offset), $found);
+            // -002: a refusal shows at most MAX_LISTED line numbers, so that
+            // is how many it computes. $found is in ascending offset order
+            // (distinct()), so one forward substr_count() pass from the file
+            // head to the last listed candidate replaces the old per-candidate
+            // lineAt() map: O(N + 8) instead of O(candidates x N), and the
+            // EditMatch boxes only the listed lines, never the full list.
+            $total = \count($found);
+            $lines = [];
+            $scan = 0;
+            $line = 1;
+            foreach (\array_slice($found, 0, self::MAX_LISTED) as $candidate) {
+                $line += substr_count($content, "\n", $scan, $candidate->offset - $scan);
+                $scan = $candidate->offset;
+                $lines[] = $line;
+            }
 
             return new EditMatch(
                 $name,
                 $old,
                 $new,
-                \count($found),
+                $total,
                 null,
                 null,
                 sprintf(
@@ -163,8 +177,8 @@ final class EditMatcher
                     . 'matches exactly one; a forgiving match is never applied to more than one place, replace_all '
                     . 'included',
                     self::LENIENCY[$name] ?? 'loosely',
-                    \count($found),
-                    self::listLines($lines),
+                    $total,
+                    self::listLines($lines, $total),
                 ),
                 $lines,
             );
@@ -254,14 +268,14 @@ final class EditMatcher
     }
 
     /**
-     * @param list<int> $lines
+     * @param list<int> $lines the listed candidates' lines, at most MAX_LISTED
+     * @param int       $total every candidate the ambiguous stage found
      */
-    private static function listLines(array $lines): string
+    private static function listLines(array $lines, int $total): string
     {
-        $shown = \array_slice($lines, 0, self::MAX_LISTED);
-        $text = implode(', ', $shown);
+        $text = implode(', ', $lines);
 
-        return \count($lines) > \count($shown) ? $text . ' and ' . (\count($lines) - \count($shown)) . ' more' : $text;
+        return $total > \count($lines) ? $text . ' and ' . ($total - \count($lines)) . ' more' : $text;
     }
 
     /**
