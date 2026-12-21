@@ -9,11 +9,13 @@ use SugarCraft\Core\I18n\T;
 use SugarCraft\Top\Cli\Help;
 
 /**
- * Finding 143: the checkout-version probe resolves git from a fixed set of
- * absolute candidates and spawns that resolved path under a fixed PATH —
- * the launcher's PATH can no longer steer the probe at a shadowed binary.
- * Both arms are pinned with a scripted stand-in: the spawn record shows
- * which argv the probe chose and which PATH framed it.
+ * Finding 143 + STEP-06: the checkout-version probe resolves git from a fixed
+ * set of absolute candidates (so the launcher's PATH can never steer WHICH git
+ * runs), then spawns that resolved path under the launcher's own PATH filtered
+ * to absolute existing directories — so git's helper lookups survive on every
+ * host where git is not in /usr/bin:/bin, including Windows, where that pin
+ * starved the child outright. The scripted stand-in records the argv the probe
+ * chose and the PATH/HOME that framed it.
  */
 final class HelpGitProbeTest extends TestCase
 {
@@ -28,7 +30,7 @@ final class HelpGitProbeTest extends TestCase
         $this->capture = $this->dir . '/spawn.log';
         $this->script = $this->dir . '/fake-git';
         $this->assertNotFalse(\mkdir($this->dir, 0700, true));
-        $body = "#!/bin/sh\necho \"argv0=\$0 PATH=\$PATH\" >> " . $this->capture . "\n"
+        $body = "#!/bin/sh\necho \"argv0=\$0 PATH=\$PATH HOME=\$HOME\" >> " . $this->capture . "\n"
             . "case \"\$1\" in\n"
             . "  rev-parse) printf 'abcdef1\\n' ;;\n"
             . "  status) printf '' ;;\n"
@@ -49,19 +51,36 @@ final class HelpGitProbeTest extends TestCase
         }
     }
 
-    public function testTheProbeSpawnsTheResolvedBinaryUnderAFixedPath(): void
+    public function testTheProbeSpawnsTheCandidateUnderAnInheritedFilteredPath(): void
     {
         if (\PHP_OS_FAMILY === 'Windows') {
             $this->markTestSkipped('the scripted stand-in is a POSIX shell script');
         }
 
-        Help::pretendGitBinaryForTesting($this->script);
-        $version = Help::versionString();
+        // STEP-06: the child PATH is the launcher's, filtered to absolute
+        // existing directories — not the old /usr/bin:/bin pin. Plant this
+        // fixture's own directory (absolute, exists) beside a relative entry
+        // the walk must refuse, and a HOME the pin must still carry through.
+        $inherited = (string) realpath($this->dir);
+        $previousPath = \getenv('PATH');
+        $previousHome = \getenv('HOME');
+        \putenv('PATH=' . $inherited . ':relative-not-a-dir');
+        \putenv('HOME=' . $inherited);
+        try {
+            Help::pretendGitBinaryForTesting($this->script);
+            $version = Help::versionString();
 
-        $log = (string) \file_get_contents($this->capture);
-        $this->assertStringContainsString('argv0=' . $this->script, $log, 'the probe spawns the resolved absolute candidate, never a bare name');
-        $this->assertStringContainsString('PATH=/usr/bin:/bin', $log, 'the spawn env carries the fixed PATH, not the launcher ambient one');
-        $this->assertStringContainsString('abcdef1', $version, 'the candidate answer reaches the version surface');
+            $log = (string) \file_get_contents($this->capture);
+            $this->assertStringContainsString('argv0=' . $this->script, $log, 'the probe still spawns the resolved absolute candidate, never a bare name');
+            $this->assertStringContainsString('PATH=' . $inherited, $log, 'the launcher PATH is inherited into the spawn env');
+            $this->assertStringNotContainsString('relative-not-a-dir', $log, 'a relative PATH entry is refused, never handed to git');
+            $this->assertStringNotContainsString('PATH=/usr/bin:/bin', $log, 'the fixed /usr/bin:/bin pin is gone');
+            $this->assertStringContainsString('HOME=' . $inherited, $log, 'HOME stays pinned in the child env');
+            $this->assertStringContainsString('abcdef1', $version, 'the candidate answer still reaches the version surface');
+        } finally {
+            \putenv(false === $previousPath ? 'PATH' : 'PATH=' . $previousPath);
+            \putenv(false === $previousHome ? 'HOME' : 'HOME=' . $previousHome);
+        }
     }
 
     public function testAnUnresolvableGitRefusesQuietlyToTheComposerReference(): void

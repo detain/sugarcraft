@@ -6,6 +6,7 @@ namespace SugarCraft\Top\Cli;
 
 use SugarCraft\Core\Util\Proc\WindowsPipes;
 use Composer\InstalledVersions;
+use SugarCraft\Top\Collect\Process\AbsoluteSearchPath;
 use SugarCraft\Top\Support\Version;
 
 /**
@@ -283,7 +284,12 @@ final class Help
      * stray GIT_DIR/GIT_WORK_TREE/GIT_INDEX_FILE in the launching shell can
      * never steer the probe at a different repository (the read-only analogue
      * of candy-code's GitRunner SCRUBBED_GIT_ENV, which needs no shell there
-     * because argv-array spawn lets us rebuild the environment outright).
+     * because argv-array spawn lets us rebuild the environment outright). The
+     * one entry that mirrors the launcher is PATH: which git runs is already
+     * pinned to an absolute candidate by {@see resolveGit()}, so PATH here only
+     * frames the helpers git shells out to, and a base that omits the
+     * launcher's real prefixes starves them — fatally on Windows, where
+     * /usr/bin:/bin does not exist at all.
      *
      * @return array{stdout: string, exitCode: int, timedOut: bool}
      */
@@ -292,10 +298,18 @@ final class Help
         $descriptors = [0 => ['pipe', 'r'], 1 => ['pipe', 'w'], 2 => ['pipe', 'w']];
         $home = \getenv('HOME');
         $env = [
-            // Finding 143: a fixed PATH, not the launcher's — the binary is
-            // already resolved by candidate, and a helper git shells out to
-            // should come from canonical system paths too.
-            'PATH' => '/usr/bin:/bin',
+            // STEP-06 (finding 143, the PATH arm re-opened): inherit the
+            // launcher's PATH instead of pinning /usr/bin:/bin. Which git runs
+            // is decided by resolveGit()'s absolute candidates, so this PATH
+            // never selects the binary — it is the search path git hands its
+            // own helper lookups, and a base that omits the launcher's prefixes
+            // (Homebrew, /usr/local, the Windows Git\cmd dir) starves them.
+            // Filtered through AbsoluteSearchPath — the same absolute,
+            // existing-directory walk the collectors use — so a relative PATH
+            // entry cannot hijack a helper the way it is refused everywhere
+            // else in this package. HOME stays pinned and the git steering
+            // variables stay excluded: only PATH widened.
+            'PATH' => \implode(\PATH_SEPARATOR, AbsoluteSearchPath::directories()),
             'HOME' => \is_string($home) ? $home : '',
             'GIT_OPTIONAL_LOCKS' => '0',
             'GIT_TERMINAL_PROMPT' => '0',
