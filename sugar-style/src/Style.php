@@ -1703,16 +1703,18 @@ final class Style
         // hand those widths to halign() so it never re-measures (finding
         // 029: the explicit branch cached nothing and the maxWidth leg
         // below voided the auto cache, costing 3-4 ANSI-aware re-walks of
-        // every line per render).
+        // every line per render). Both clamp through
+        // truncateAnsiMeasured(), the measure-first door (finding 025): a
+        // line that already fits never reaches the truncation walk.
         $lineWidths = [];
         if ($this->width !== null) {
             $innerWidth = $this->width;
             // Preserve inline ANSI escapes when callers pass pre-styled
             // content (e.g. another Style's render() output).
             foreach ($lines as $i => $l) {
-                $t            = Width::truncateAnsi($l, $innerWidth);
-                $lines[$i]    = $t;
-                $lineWidths[] = Width::string($t);
+                [$l, $w]      = self::truncateAnsiMeasured($l, $innerWidth);
+                $lines[$i]    = $l;
+                $lineWidths[] = $w;
             }
         } else {
             $innerWidth = 0;
@@ -1727,16 +1729,15 @@ final class Style
         // MaxWidth caps innerWidth without padding shorter lines.
         if ($this->maxWidth !== null && $innerWidth > $this->maxWidth) {
             $innerWidth = $this->maxWidth;
-            // truncateAnsi is the identity on any line that already fits:
-            // its walk drops visible clusters ONLY after the budget is
-            // reached and copies every escape verbatim otherwise. So the
-            // cap re-walk runs on over-cap lines alone, and the surviving
-            // cached widths stay honest — no wholesale nulling.
+            // truncateAnsiMeasured is the identity on any line that
+            // already fits: its walk drops visible clusters ONLY after
+            // the budget is reached and copies every escape verbatim
+            // otherwise. So the cap re-walk runs on over-cap lines alone,
+            // and the surviving cached widths stay honest — no wholesale
+            // nulling.
             foreach ($lines as $i => $l) {
                 if ($lineWidths[$i] > $innerWidth) {
-                    $t              = Width::truncateAnsi($l, $innerWidth);
-                    $lines[$i]      = $t;
-                    $lineWidths[$i] = Width::string($t);
+                    [$lines[$i], $lineWidths[$i]] = self::truncateAnsiMeasured($l, $innerWidth);
                 }
             }
         }
@@ -1959,6 +1960,33 @@ final class Style
             ]));
         }
         return $written;
+    }
+
+    /**
+     * Clamp one line to $max display cells and return [text, width]
+     * through a measure-first walk (finding 025).
+     *
+     * Where the old render() shape ran Width::truncateAnsi() on every
+     * line and then re-measured its result, this door asks
+     * Width::string() (memoised) first and pays the truncation pass only
+     * on lines genuinely over budget. Skipping it on a fitting line
+     * cannot change bytes: truncateAnsi()'s walk drops visible clusters
+     * ONLY after the budget is reached and copies every CSI/OSC verbatim
+     * otherwise, so its fitting-line output is the input itself. The
+     * width of a truncated line is re-measured rather than assumed to be
+     * $max, because a wide cluster straddling the budget leaves the
+     * result narrower than the cap.
+     *
+     * @return array{string,int} [text, display width of the text]
+     */
+    private static function truncateAnsiMeasured(string $line, int $max): array
+    {
+        $w = Width::string($line);
+        if ($w <= $max) {
+            return [$line, $w];
+        }
+        $t = Width::truncateAnsi($line, $max);
+        return [$t, Width::string($t)];
     }
 
     /**

@@ -1057,6 +1057,55 @@ final class StyleTest extends TestCase
         $this->assertSame("short     \nexactlyten", $out);
     }
 
+    /**
+     * st-S17 (finding 025): the explicit-width branch clamps through the
+     * measure-first door truncateAnsiMeasured(), so a line that already
+     * fits never reaches the truncation walk. These rows passed
+     * identically before the door landed — the fit path only skips a call
+     * whose output was provably the input — so they are byte-identity
+     * regression guards for the fast path, not fresh claims.
+     */
+    public function testExplicitWidthDoorKeepsFittingLinesVerbatim(): void
+    {
+        // Exact-fit boundary (width == measured): the <= arm keeps the
+        // line verbatim with its SGR pair intact.
+        $this->assertSame(
+            "\x1b[31mhello\x1b[0m",
+            Style::new()->width(5)->render("\x1b[31mhello\x1b[0m"),
+        );
+        // A fitting line under a wider budget pads against the width the
+        // door measured once — six cells of right fill, no truncation.
+        $this->assertSame(
+            "      \x1b[32mok\x1b[0m",
+            Style::new()->width(8)->align(Align::Right)->render("\x1b[32mok\x1b[0m"),
+        );
+    }
+
+    public function testExplicitWidthDoorMixedFitAndOverLongLinesAreByteIdentical(): void
+    {
+        $out = Style::new()->width(4)->render("fit\noverlong\n\x1b[31mred-ish text\x1b[0m");
+        $this->assertSame("fit \nover\n\x1b[31mred-\x1b[0m", $out);
+    }
+
+    public function testExplicitWidthDoorReMeasuresStraddlingWideCluster(): void
+    {
+        // '日本語' is 6 cells; budget 5 keeps 日本 (4 cells) and drops 語
+        // whole. The truncated line is NARROWER than the cap, so the
+        // align pass must see the re-measured 4 — an assumed $max would
+        // centre against 5 and lose the trailing fill space.
+        $out = Style::new()->width(5)->align(Align::Center)->render('日本語');
+        $this->assertSame('日本 ', $out);
+    }
+
+    public function testWordWrappedLinesTakeTheDoorFitPath(): void
+    {
+        // wordWrap breaks every line to <= width before step 2, so only
+        // the door's fit arm fires: each line keeps its bytes and pads to
+        // the budget from the single measure.
+        $out = Style::new()->width(6)->wordWrap()->render('one two three');
+        $this->assertSame("one   \ntwo   \nthree ", $out);
+    }
+
     public function testMaxHeightTruncates(): void
     {
         $out = Style::new()->maxHeight(2)->render("a\nb\nc\nd");
