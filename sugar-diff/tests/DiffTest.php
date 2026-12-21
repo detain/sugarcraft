@@ -576,6 +576,39 @@ final class DiffTest extends TestCase
         $this->assertSame("a\nb\nc\n", $beforeProp->getValue($stringDiff), 'a string side is kept verbatim');
     }
 
+    /**
+     * sugar-diff-029: the named factories spell the string-vs-list channel
+     * choice at the call site. The text channel terminates the last line at
+     * a trailing newline — no double-counted '' line.
+     */
+    public function testFromTextCountsTheTrailingNewlineAsATerminatorNotALine(): void
+    {
+        $diff = Diff::fromText("a\nb\n", "a\nc\n");
+
+        $this->assertSame(2, $diff->beforeCount, 'the trailing "" double-count does not occur on the text channel');
+        $this->assertSame(2, $diff->afterCount);
+        $this->assertTrue($diff->beforeHasFinalNewline);
+        $this->assertSame(Diff::compute("a\nb\n", "a\nc\n")->unified('f'), $diff->unified('f'), 'the named factory IS compute() on this channel');
+    }
+
+    /**
+     * sugar-diff-029: the list channel reads every element as one line, so
+     * the explode residue (a trailing "") counts as a line there — the
+     * mirror pin is that fromLines(explode-with-no-empty) matches the text
+     * channel row for row.
+     */
+    public function testFromLinesMirrorsExplodeWithNoEmptyResidue(): void
+    {
+        $text = Diff::fromText("a\nb\n", "a\nc\n");
+        $lines = Diff::fromLines(explode("\n", "a\nb\n", -1), explode("\n", "a\nc\n", -1));
+
+        $this->assertSame(2, $lines->beforeCount, '-1-limit explode leaves no trailing "" element to double-count');
+        $this->assertSame($text->unified('f'), $lines->unified('f'), 'both doors reach the same patch once the residue is gone');
+
+        $bare = Diff::fromLines(explode("\n", "a\nb\n"), explode("\n", "a\nc\n"));
+        $this->assertSame(3, $bare->beforeCount, 'the bare explode residue IS a third line on the list channel — the trap the docblock names');
+    }
+
     /** @return array{0:string,1:string} */
     private function targetPair(array $range, array $targets): array
     {

@@ -138,6 +138,33 @@ final class Diff
         );
     }
 
+    /**
+     * Diff two raw texts — {@see self::compute()} on the `string` channel,
+     * spelled at the call site: a trailing newline TERMINATES the last line
+     * rather than adding an empty one, so `"a\nb\n"` is 2 lines here where
+     * handing its bare `explode("\n")` result to the list channel counts 3.
+     */
+    public static function fromText(string $before, string $after, ?DiffOptions $options = null): self
+    {
+        return self::compute($before, $after, $options);
+    }
+
+    /**
+     * Diff two pre-split line lists — {@see self::compute()} on the
+     * `list<string>` channel, spelled at the call site: every element is
+     * EXACTLY one line, so the trailing `''` a bare `explode("\n", "a\nb\n")`
+     * leaves behind would be counted as a real third line where the text
+     * channel counts 2 — hand in `file($p, FILE_IGNORE_NEW_LINES)` or
+     * `explode($s, -1)` output, never the raw explode.
+     *
+     * @param list<string> $before
+     * @param list<string> $after
+     */
+    public static function fromLines(array $before, array $after, ?DiffOptions $options = null): self
+    {
+        return self::compute($before, $after, $options);
+    }
+
     /** Whether the two sides are equal under the active comparison options. */
     public function isEmpty(): bool
     {
