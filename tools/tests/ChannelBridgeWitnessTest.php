@@ -40,7 +40,8 @@ declare(strict_types=1);
  * Keys tables go red; neuter a selfcheck fixture and the subprocess leg
  * goes red on the named FAIL line; put Bridge::deliver() back to its
  * fire-and-forget loop (every chunk dispatched on the same tick) and the
- * chunk-chain order arms go red.
+ * chunk-chain order arms go red; unhook the `session.deleted` close seam and
+ * the routing-map arms go red.
  *
  * ONE DOCUMENTED DEVIATION FROM THE SEAT. The seat text says the planted-bad
  * leg must "assert exit 2". The bundle has no exit 2 anywhere: selfcheck.php
@@ -52,6 +53,7 @@ declare(strict_types=1);
 namespace SugarCraft\Tools\Tests;
 
 use ChannelBridge\Bridge;
+use ChannelBridge\Candy\ServeBridge;
 use ChannelBridge\ChannelInterface;
 use ChannelBridge\Keys;
 use ChannelBridge\Log;
@@ -71,6 +73,8 @@ require_once __DIR__ . '/../../scripts/channel-bridge/src/Keys.php';
 require_once __DIR__ . '/../../scripts/channel-bridge/src/ChannelInterface.php';
 require_once __DIR__ . '/../../scripts/channel-bridge/src/Log.php';
 require_once __DIR__ . '/../../scripts/channel-bridge/src/Bridge.php';
+require_once __DIR__ . '/../../scripts/channel-bridge/src/Candy/ServeBridge.php';
+require_once __DIR__ . '/../../scripts/channel-bridge/src/Candy/ServeError.php';
 
 final class ChannelBridgeWitnessTest extends TestCase
 {
@@ -527,6 +531,150 @@ final class ChannelBridgeWitnessTest extends TestCase
         return $seen;
     }
 
+    // ── Bridge close seam: session.deleted prunes the routing maps ──────
+    // (tooling-023: the busy set and both ask maps grew without bound, and a
+    // stale askId→session row could answer a recycled ask against a dead
+    // session. The wire's `session.deleted` is the close signal.)
+
+    public function testSessionDeletedOnTheWireEmptiesTheMapsItOwned(): void
+    {
+        [$bridge, $channel] = $this->witnessLifecycleBridge();
+        $this->seedRouting($bridge, 's-dead', 'ask-dead');
+        $this->seedRouting($bridge, 's-live', 'ask-live');
+
+        $this->wireEvent($bridge, 'session.deleted', ['id' => 's-dead']);
+
+        self::assertSame(['s-live' => 'busy'], $this->routingProp($bridge, 'busy'), 'the gone session leaves the busy set; its live neighbour rides on');
+        self::assertSame(['ask-live' => 's-live'], $this->routingProp($bridge, 'askSession'), 'askSession holds only live asks — the invariant the close seam keeps');
+        self::assertSame(['ask-live'], array_keys($this->routingProp($bridge, 'presentedAsks')));
+        self::assertSame([['ask-dead', '⌛ Question expired']], $channel->retired, 'the platform prompt retires through the same door a resolution uses');
+    }
+
+    public function testTheGrowthProbeReturnsToBaselineAfterCreateCloseCycles(): void
+    {
+        [$bridge, $channel, $serve] = $this->witnessLifecycleBridge();
+
+        for ($i = 0; $i < 5; $i++) {
+            $sessionId = 's-' . $i;
+            $this->seedRouting($bridge, $sessionId, 'ask-' . $i);
+            $serve->follow($sessionId, null)->then(null, static function (): void {
+            });
+            $this->wireEvent($bridge, 'session.deleted', ['id' => $sessionId]);
+        }
+
+        self::assertSame([], $this->routingProp($bridge, 'busy'), 'five create/close cycles must not grow the busy set by one row');
+        self::assertSame([], $this->routingProp($bridge, 'askSession'));
+        self::assertSame([], $this->routingProp($bridge, 'presentedAsks'));
+        self::assertSame([], $serve->followedSessions(), 'a deleted session has nothing left to replay — the follow must not outlive it');
+        self::assertCount(5, $channel->retired, 'every cycle retires its own ask');
+    }
+
+    public function testAnAnswerAfterTheCloseFallsThroughInsteadOfRoutingToTheDeadSession(): void
+    {
+        [$bridge, $channel] = $this->witnessLifecycleBridge();
+        $this->seedRouting($bridge, 's-dead', 'ask-1');
+
+        // Contrast leg: while the row lives, the ask-first door answers
+        // through the stored session — after a close, that is the misroute.
+        $bridge->answerByAskId('ask-1', 'once', ['userId' => 'u-1']);
+        self::assertSame(
+            ['channel-bridge: not connected (permission.respond)'],
+            $this->warnedEvents('approval_answer_failed'),
+            'a live askSession row routes the answer to its session',
+        );
+
+        $this->wireEvent($bridge, 'session.deleted', ['id' => 's-dead']);
+
+        $bridge->answerByAskId('ask-1', 'once', ['userId' => 'u-1']);
+        self::assertSame(
+            ['channel-bridge: not connected (permission.pending)'],
+            $this->warnedEvents('permission_pending_failed'),
+            'with the row pruned, the answer falls through to permission.pending instead of routing to the dead session',
+        );
+        self::assertCount(1, $channel->retired, 'the close retired the prompt once; the later answer must not retire it again');
+    }
+
+    public function testANamelessSessionDeletedEnvelopeIsInert(): void
+    {
+        [$bridge, $channel] = $this->witnessLifecycleBridge();
+        $this->seedRouting($bridge, 's-1', 'ask-1');
+
+        $this->wireEvent($bridge, 'session.deleted', []);
+
+        self::assertSame(['s-1' => 'busy'], $this->routingProp($bridge, 'busy'));
+        self::assertSame(['ask-1' => 's-1'], $this->routingProp($bridge, 'askSession'));
+        self::assertSame([], $channel->retired, 'no id in the envelope, no session to forget');
+    }
+
+    /**
+     * A Bridge wired for the close-seam arms: log, safety, one scripted
+     * channel, and a constructor-less ServeBridge whose `call()` rejects on
+     * the spot while disconnected — which is what makes the answer lanes
+     * observable through the log without a socket, a timer or a loop. The
+     * routing maps are seeded through {@see self::seedRouting()} because the
+     * create-side doors first need a live ServeBridge, a SessionMap and an
+     * event loop; the same WHY-REFLECTION posture the chunk-chain arms
+     * document.
+     *
+     * @return array{0: Bridge, 1: BridgeLifecycleWitnessChannel, 2: ServeBridge}
+     */
+    private function witnessLifecycleBridge(): array
+    {
+        $this->requireReactPromise();
+
+        $channel = new BridgeLifecycleWitnessChannel();
+        $serve = (new \ReflectionClass(ServeBridge::class))->newInstanceWithoutConstructor();
+        $bridge = (new \ReflectionClass(Bridge::class))->newInstanceWithoutConstructor();
+        (new \ReflectionProperty(Bridge::class, 'log'))->setValue($bridge, new Log($this->tmpDir . '/bridge.log', 'warn'));
+        (new \ReflectionProperty(Bridge::class, 'safety'))->setValue($bridge, new TextSafety());
+        (new \ReflectionProperty(Bridge::class, 'channels'))->setValue($bridge, ['witness' => $channel]);
+        (new \ReflectionProperty(Bridge::class, 'serve'))->setValue($bridge, $serve);
+
+        return [$bridge, $channel, $serve];
+    }
+
+    /** The map state a busy session with one presented ask leaves behind. */
+    private function seedRouting(Bridge $bridge, string $sessionId, string $askId): void
+    {
+        $busy = $this->routingProp($bridge, 'busy');
+        $busy[$sessionId] = 'busy';
+        $this->setRoutingProp($bridge, 'busy', $busy);
+        $askSession = $this->routingProp($bridge, 'askSession');
+        $askSession[$askId] = $sessionId;
+        $this->setRoutingProp($bridge, 'askSession', $askSession);
+        $presented = $this->routingProp($bridge, 'presentedAsks');
+        $presented[$askId] = true;
+        $this->setRoutingProp($bridge, 'presentedAsks', $presented);
+    }
+
+    /**
+     * One wire envelope, in the server-scope shape the `session.deleted`
+     * broadcast actually carries: `sessionId: null`, no seq, not durable.
+     *
+     * @param array<string,mixed> $data
+     */
+    private function wireEvent(Bridge $bridge, string $type, array $data): void
+    {
+        (new \ReflectionMethod(Bridge::class, 'handleEvent'))->invoke($bridge, [
+            'sessionId' => null,
+            'type' => $type,
+            'durable' => false,
+            'data' => $data,
+        ]);
+    }
+
+    /** @return array<string,mixed> */
+    private function routingProp(Bridge $bridge, string $name): array
+    {
+        return (new \ReflectionProperty(Bridge::class, $name))->getValue($bridge);
+    }
+
+    /** @param array<string,mixed> $value */
+    private function setRoutingProp(Bridge $bridge, string $name, array $value): void
+    {
+        (new \ReflectionProperty(Bridge::class, $name))->setValue($bridge, $value);
+    }
+
     // ── selfcheck.php: the subprocess polarity legs ──────────────────────
 
     public function testSelfcheckExitsZeroAgainstTheRealBundleFixtures(): void
@@ -718,6 +866,50 @@ final class BridgeChunkWitnessChannel implements ChannelInterface
 
     public function retireApproval(string $askId, string $line): void
     {
+    }
+
+    public function typing(array $ref): void
+    {
+    }
+}
+
+/**
+ * Scripted channel for the close-seam arms: records every retireApproval so
+ * the witness reads the adapter leg off the log of calls, not off timing.
+ * ONE FILE, ONE USER, same law as BridgeChunkWitnessChannel above.
+ */
+final class BridgeLifecycleWitnessChannel implements ChannelInterface
+{
+    /** @var list<array{0: string, 1: string}> [askId, line] per retire call */
+    public array $retired = [];
+
+    public function name(): string
+    {
+        return 'witness';
+    }
+
+    public function textChunkLimit(): int
+    {
+        return 2000;
+    }
+
+    public function maxLinesPerMessage(): int
+    {
+        return 17;
+    }
+
+    public function deliver(array $ref, string $chunk): PromiseInterface
+    {
+        return \React\Promise\resolve(null);
+    }
+
+    public function promptApproval(array $ref, string $sessionId, array $ask): void
+    {
+    }
+
+    public function retireApproval(string $askId, string $line): void
+    {
+        $this->retired[] = [$askId, $line];
     }
 
     public function typing(array $ref): void

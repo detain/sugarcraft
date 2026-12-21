@@ -43,7 +43,7 @@ final class Bridge
     /** @var array<string, true> askId → presented (dedupe double deliveries) */
     private array $presentedAsks = [];
 
-    /** @var array<string, string> askId → sessionId (an answer names only the ask) */
+    /** @var array<string, string> askId → sessionId (an answer names only the ask). INVARIANT: holds only live asks — the close seam prunes a gone session's rows. */
     private array $askSession = [];
 
     public function __construct(
@@ -189,6 +189,14 @@ final class Bridge
         $durable = (bool) ($envelope['durable'] ?? false);
         $seq = isset($envelope['seq']) ? (int) $envelope['seq'] : null;
         $data = \is_array($envelope['data'] ?? null) ? $envelope['data'] : [];
+        if ($type === 'session.deleted') {
+            // Server-scope lifecycle: the gone session rides `data.id`, never
+            // `sessionId`, so it is heard ahead of the session guards below —
+            // which correctly drop every other server-scope envelope.
+            $this->forgetSession((string) ($data['id'] ?? ''));
+
+            return;
+        }
         if ($sessionId === '' || $type === '') {
             return;
         }
@@ -250,6 +258,41 @@ final class Bridge
             default:
                 break;
         }
+    }
+
+    /**
+     * The close seam, mirroring the resolve seam in `permission.resolved`: a
+     * session the wire says is gone owns no live state. Drop it from `busy`,
+     * drop its rows from both ask maps, and let every channel retire its
+     * still-open approval prompts exactly as a resolution would — the Discord
+     * adapter's `approvalMessages` is cleared through that door. Without this
+     * seam the maps grow monotonically over the daemon's weeks-long life, and
+     * a stale askId→session row answers a recycled ask against the dead
+     * session instead of falling through to `permission.pending`.
+     */
+    private function forgetSession(string $sessionId): void
+    {
+        if ($sessionId === '') {
+            return;
+        }
+        unset($this->busy[$sessionId]);
+        $orphaned = [];
+        foreach ($this->askSession as $askId => $owner) {
+            if ($owner === $sessionId) {
+                $orphaned[] = (string) $askId;
+            }
+        }
+        foreach ($orphaned as $askId) {
+            unset($this->askSession[$askId], $this->presentedAsks[$askId]);
+        }
+        foreach ($this->channels as $channel) {
+            foreach ($orphaned as $askId) {
+                $channel->retireApproval($askId, '⌛ Question expired');
+            }
+        }
+        // A deleted session has nothing left to replay: stop following it, or
+        // every reconnect re-subscribes to a feed the server already dropped.
+        $this->serve->unfollow($sessionId);
     }
 
     private static function resolvedLine(string $verdict, array $data): string
