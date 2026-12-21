@@ -53,4 +53,5 @@ return [
     'ui.form_mines' => 'mine',
     'ui.form_hint' => 'digita cifre · Tab al prossimo · Invio su mine inizia · Esc indietro',
     'ui.fit_notice' => 'candy-minesweeper richiede un terminale alto {need} righe; questo ne ha {have}. Ingrandisci la finestra: il gioco riprende appena lo spazio basta. q per uscire, o n per una griglia più piccola.',
+    'ui.fit_notice_cols' => 'candy-minesweeper richiede un terminale largo {need} colonne; questo ne ha {have}. Ingrandisci la finestra: il gioco riprende appena lo spazio basta. q per uscire, o n per una griglia più piccola.',
 ];

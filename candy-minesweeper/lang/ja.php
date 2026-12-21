@@ -53,4 +53,5 @@ return [
     'ui.form_mines' => '地雷',
     'ui.form_hint' => '数字を入力 · Tab で次へ · 地雷で Enter が開始 · Esc で戻る',
     'ui.fit_notice' => 'candy-minesweeper には高さ {need} 行のターミナルが必要です。現在は {have} 行です。ウィンドウを広げると、収まり次第ゲームに復帰します。q で終了、n でより小さい盤面に。',
+    'ui.fit_notice_cols' => 'candy-minesweeper には幅 {need} 列のターミナルが必要です。現在は {have} 列です。ウィンドウを広げると、収まり次第ゲームに復帰します。q で終了、n でより小さい盤面に。',
 ];

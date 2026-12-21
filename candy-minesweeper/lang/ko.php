@@ -53,4 +53,5 @@ return [
     'ui.form_mines' => '지뢰',
     'ui.form_hint' => '숫자 입력 · Tab 다음 · 지뢰에서 Enter 시작 · Esc 뒤로',
     'ui.fit_notice' => 'candy-minesweeper에는 {need}줄 높이의 터미널이 필요합니다. 현재 {have}줄입니다. 창을 키우면 게임이 곧바로 재개됩니다. q로 종료, n으로 더 작은 판.',
+    'ui.fit_notice_cols' => 'candy-minesweeper에는 {need}열 너비의 터미널이 필요합니다. 현재 {have}열입니다. 창을 키우면 게임이 곧바로 재개됩니다. q로 종료, n으로 더 작은 판.',
 ];

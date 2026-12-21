@@ -53,4 +53,5 @@ return [
     'ui.form_mines' => '地雷',
     'ui.form_hint' => '输入数字 · Tab 下一项 · 在雷数处 Enter 开始 · Esc 返回',
     'ui.fit_notice' => 'candy-minesweeper 需要 {need} 行高的终端；当前只有 {have} 行。放大窗口即可继续游戏。按 q 退出，或按 n 换更小的棋盘。',
+    'ui.fit_notice_cols' => 'candy-minesweeper 需要 {need} 列宽的终端；当前只有 {have} 列。放大窗口即可继续游戏。按 q 退出，或按 n 换更小的棋盘。',
 ];

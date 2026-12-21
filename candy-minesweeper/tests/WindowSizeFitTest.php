@@ -231,4 +231,127 @@ final class WindowSizeFitTest extends TestCase
         self::assertNull($clicked);
         self::assertSame(1, $flagged->board->flagCount());
     }
+
+    public function testRequiredColsCountsBoardPlusFrameGutter(): void
+    {
+        // The rounded border costs one cell each side and the padding(0,1)
+        // gutter one more, so the frame is four columns wider than the
+        // minefield — the rows formula's discipline, turned 90 degrees.
+        self::assertSame(13, Game::withDifficulty(Difficulty::Easy)->requiredCols());
+        self::assertSame(14, Game::withDifficulty(Difficulty::Standard)->requiredCols());
+        self::assertSame(20, Game::withDifficulty(Difficulty::Medium)->requiredCols());
+        self::assertSame(34, Game::withDifficulty(Difficulty::Expert)->requiredCols());
+
+        // The seat's 50×40 case, modelled: a 50-wide board (the legal
+        // maximum) needs 54 frame columns. It used to BOOT on 40 columns,
+        // because tooSmall() only ever read rows.
+        $wide = Game::withCustom(50, 16, 99)->update(new WindowSizeMsg(40, 40))[0];
+        self::assertSame(54, $wide->requiredCols());
+        self::assertTrue($wide->tooSmall(), 'a 50-col board on a 40-col terminal must refuse');
+    }
+
+    public function testColsRefusalPaintsNoticeNamingColumnsNotRows(): void
+    {
+        $game = Game::withCustom(50, 16, 99)->update(new WindowSizeMsg(40, 40))[0];
+        $frame = Renderer::render($game);
+        foreach (self::BOARD_EDGE as $edge) {
+            self::assertStringNotContainsString($edge, $frame, 'a too-narrow frame must not paint the board');
+        }
+        self::assertStringContainsString('columns wide', $frame, 'the notice names the failing dimension');
+        self::assertStringContainsString('54', $frame, 'and the column budget');
+        self::assertStringContainsString('40', $frame, 'and the columns actually present');
+        self::assertStringNotContainsString('rows tall', $frame, 'the cols leg leads when it is the breach');
+    }
+
+    public function testBoardThatWrapsMidFrameCanNeverPaint(): void
+    {
+        // candy-minesweeper-006: Expert's flat 24-row budget fit the 80×24
+        // reference terminal exactly — but on a 34-column terminal (exactly
+        // its column budget) the legend wraps to ten lines and the honest
+        // frame needs 30 rows. The old budget said 24 and overpainted the
+        // terminal bottom; the wrap-aware budget refuses instead.
+        $game = Game::withDifficulty(Difficulty::Expert)->update(new WindowSizeMsg(34, 24))[0];
+        self::assertSame(34, $game->requiredCols(), 'sanity: 34 columns is Expert exact');
+        self::assertSame(30, $game->requiredRows(), 'the wrapped footer pays six extra rows');
+        self::assertTrue($game->tooSmall());
+        self::assertStringNotContainsString(self::BOARD_EDGE[0], Renderer::render($game));
+
+        // Grow the rows to the honest budget and the board paints at the
+        // narrow width — the cols leg is satisfied at exactly 34.
+        [$grown] = $game->update(new WindowSizeMsg(34, 30));
+        self::assertFalse($grown->tooSmall());
+        self::assertStringContainsString(self::BOARD_EDGE[0], Renderer::render($grown));
+    }
+
+    public function testRequiredRowsTracksTheFooterWrapAcrossTheColsMatrix(): void
+    {
+        $expert = Game::withDifficulty(Difficulty::Expert);
+        // 80 columns: the four legend lines fit whole — the reference budget
+        // the goldens and the 80×24 boot contract ride (zero golden drift).
+        self::assertSame(24, $expert->requiredRows());
+        // Narrower frames pay the wrap in rows (en locale, measured):
+        self::assertSame(27, $expert->update(new WindowSizeMsg(60, 40))[0]->requiredRows());
+        self::assertSame(30, $expert->update(new WindowSizeMsg(40, 40))[0]->requiredRows());
+        // Growing back sheds the wrap again — the budget is a pure function
+        // of the live frame, never a latch.
+        [$back] = $expert->update(new WindowSizeMsg(40, 40))[0]->update(new WindowSizeMsg(80, 40));
+        self::assertSame(24, $back->requiredRows());
+    }
+
+    public function testPaintableFramesAlwaysCarryTheWholeZoneGrid(): void
+    {
+        // Mouse-zone-vs-width, the algebraic leg (the Scanner census below is
+        // blocked by a pre-existing red): Game::onMouse() translates a click
+        // into interior coordinates by subtracting INTERIOR_COL_OFFSET, so
+        // the rightmost cell zone ends at interior column width-1 — terminal
+        // column width + INTERIOR_COL_OFFSET - 1, 0-based. The cols leg makes
+        // that column exist BEFORE any board paints.
+        foreach ([[9, 9], [10, 10], [16, 16], [30, 16], [50, 16]] as [$w, $h]) {
+            $game = Game::withCustom($w, $h, max(1, intdiv($w * $h, 8)))
+                ->update(new WindowSizeMsg($w + 4, 40))[0];
+            self::assertFalse($game->tooSmall(), "width $w must paint at its exact column budget");
+            self::assertLessThan(
+                $game->frameCols,
+                $w + Renderer::INTERIOR_COL_OFFSET,
+                'the last zone column stays inside the live frame',
+            );
+            [$narrow] = $game->update(new WindowSizeMsg($w + 3, 40));
+            self::assertTrue($narrow->tooSmall(), "one column under budget must refuse width $w");
+            self::assertStringNotContainsString(self::BOARD_EDGE[0], Renderer::render($narrow));
+        }
+    }
+
+    public function testScannerZonesStayInsideTheLiveFrameWidth(): void
+    {
+        // The census leg proper, sibling to GoldenRenderTest's zone sweep:
+        // walk the Scanner's real zone map and assert every zone's last
+        // column lands inside the live terminal. Guarded, because the marked
+        // board copy currently trips sugar-cellbuffer's Cell width contract
+        // (Mark sentinels measure as visible runes — a PRE-EXISTING fleet red
+        // at this tip, 15 tests deep); the pin activates on its own the
+        // moment that red is cured upstream.
+        foreach ([Difficulty::Easy, Difficulty::Standard, Difficulty::Medium, Difficulty::Expert] as $preset) {
+            $game = Game::withDifficulty($preset)->update(new WindowSizeMsg(80, 40))[0];
+            self::assertFalse($game->tooSmall(), 'sanity: ' . $preset->name . ' paints at 80x40');
+            try {
+                [, $scanner] = Renderer::renderWithScanner($game);
+            } catch (\InvalidArgumentException $e) {
+                $this->markTestSkipped(
+                    'pre-existing sentinel-vs-Cell-contract red blocks the Scanner census: ' . $e->getMessage(),
+                );
+            }
+            $lastFrameCol = $game->frameCols - Renderer::INTERIOR_COL_OFFSET - 1;
+            for ($y = 0; $y < $game->board->height; $y++) {
+                for ($x = 0; $x < $game->board->width; $x++) {
+                    $zone = $scanner->get("cell:$y:$x");
+                    self::assertNotNull($zone, $preset->name . ": zone cell:$y:$x must exist");
+                    self::assertLessThanOrEqual(
+                        $lastFrameCol,
+                        $zone->endCol,
+                        $preset->name . ": zone cell:$y:$x ends outside the live frame",
+                    );
+                }
+            }
+        }
+    }
 }

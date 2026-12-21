@@ -53,4 +53,5 @@ return [
     'ui.form_mines' => 'minas',
     'ui.form_hint' => 'teclea dígitos · Tab siguiente · Enter en minas inicia · Esc atrás',
     'ui.fit_notice' => 'candy-minesweeper necesita una terminal de {need} filas; esta tiene {have}. Amplía la ventana: la partida se reanuda en cuanto quepa. Pulsa q para salir, o pulsa n para un tablero más pequeño.',
+    'ui.fit_notice_cols' => 'candy-minesweeper necesita una terminal de {need} columnas; esta tiene {have}. Amplía la ventana: la partida se reanuda en cuanto quepa. Pulsa q para salir, o pulsa n para un tablero más pequeño.',
 ];

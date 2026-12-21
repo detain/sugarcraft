@@ -53,4 +53,5 @@ return [
     'ui.form_mines' => 'miny',
     'ui.form_hint' => 'wpisz cyfry · Tab dalej · Enter przy minach startuje · Esc wraca',
     'ui.fit_notice' => 'candy-minesweeper potrzebuje terminala o wysokości {need} wierszy; ten ma {have}. Powiększ okno — gra wznowi się, gdy tylko się zmieści. q kończy, a n wybierze mniejszą planszę.',
+    'ui.fit_notice_cols' => 'candy-minesweeper potrzebuje terminala o szerokości {need} kolumn; ten ma {have}. Powiększ okno — gra wznowi się, gdy tylko się zmieści. q kończy, a n wybierze mniejszą planszę.',
 ];

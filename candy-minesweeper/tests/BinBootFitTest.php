@@ -17,12 +17,50 @@ final class BinBootFitTest extends TestCase
 {
     public function testTooSmallTerminalRefusesBootWithPlainExitOne(): void
     {
-        // Easy needs 17 rows; 12 offered → refuse BEFORE the alt screen.
+        // Easy needs 17 rows on 80 columns; on the 60-column pty the footer
+        // wraps and the honest budget is 20 (candy-minesweeper-006).
+        // 12 offered → refuse BEFORE the alt screen.
         [$code, $output] = PtyLaunch::run(['--easy'], 12, 60);
         self::assertSame(1, $code, 'output was: ' . PtyLaunch::printable($output));
         self::assertStringContainsString('needs a terminal', $output);
-        self::assertStringContainsString('17', $output);
+        self::assertStringContainsString('20', $output, 'the refusal quotes the wrap-aware row budget');
         self::assertStringNotContainsString("\x1b[?1049h", $output, 'refusal must not enter the alt screen');
+
+        // The same refusal on an 80-column pty quotes the un-wrapped 17.
+        [$code80, $output80] = PtyLaunch::run(['--easy'], 12, 80);
+        self::assertSame(1, $code80, 'output was: ' . PtyLaunch::printable($output80));
+        self::assertStringContainsString('17', $output80);
+    }
+
+    public function testTooNarrowTerminalRefusesBootOnTheColsLeg(): void
+    {
+        // candy-minesweeper-005: a 50-column board needs 54 frame columns
+        // (border + gutter, both sides). The rows-only gate booted it on a
+        // 40-column terminal, the minefield wrapped, and the mouse zones
+        // desynced from the painted cells. Now: an honest translated
+        // refusal naming the column budget, before any paint.
+        [$code, $output] = PtyLaunch::run(['50', '16', '99'], 40, 40);
+        self::assertSame(1, $code, 'output was: ' . PtyLaunch::printable($output));
+        self::assertStringContainsString('columns wide', $output);
+        self::assertStringContainsString('54', $output);
+        self::assertStringNotContainsString("\x1b[?1049h", $output, 'refusal must not enter the alt screen');
+    }
+
+    public function testExpertBootsOnTheExactTwoDimensionalFit(): void
+    {
+        // Expert (30×16) at its exact 34-column budget wraps the legend to
+        // ten lines — the honest row budget is then 30. 34×30 must boot;
+        // 34×24 (the old flat number) must not.
+        [$code, $output] = PtyLaunch::run(['--expert'], 30, 34, 'q');
+        self::assertStringNotContainsString('needs a terminal', $output, PtyLaunch::printable($output));
+        self::assertStringContainsString("\x1b[?1049h", $output, 'the admitted boot must enter the alt screen');
+        self::assertSame(0, $code, 'output was: ' . PtyLaunch::printable($output));
+
+        [$code2, $output2] = PtyLaunch::run(['--expert'], 24, 34);
+        self::assertSame(1, $code2, 'output was: ' . PtyLaunch::printable($output2));
+        self::assertStringContainsString('needs a terminal', $output2);
+        self::assertStringContainsString('30', $output2, 'the wrapped row budget is what refuses');
+        self::assertStringNotContainsString('columns wide', $output2, 'the cols leg is satisfied at 34');
     }
 
     public function testFittingTerminalBootsAndQuits(): void

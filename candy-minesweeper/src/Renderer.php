@@ -208,6 +208,75 @@ final class Renderer
     }
 
     /**
+     * The footer's plain legend lines in paint order — the single source
+     * for both {@see frame()} (which renders them) and
+     * {@see footerRows()} (which counts them into the fit budget). Every
+     * bound key AND mouse action names itself here — left-click reveal
+     * included — the footer is the app's only discoverability surface
+     * (there is no separate help screen). The mouse pair names the full
+     * marker cycle (flag/?), and the session line names n
+     * (candy-minesweeper-003). One dated exception: the row-jump nav
+     * twins (Home/End/PgUp/PgDn) stay out of the legend — Game carries
+     * the "80-cell legend has no room" note — and FooterWidthGuardTest's
+     * census names those four as the ONLY map verbs the legend may omit,
+     * so a fifth omission goes red. Values ship translated in all 16
+     * locales, and every locale's lines fit an 80-column terminal —
+     * FooterWidthGuardTest enforces that budget across the whole set so a
+     * translation can never silently overflow it again.
+     *
+     * The rules line leads the footer so a first-timer reads the win
+     * condition before the key legend — TeachToPlayTest pins that this
+     * copy reaches every frame via this call site. On an exploded board
+     * the board-legend line swaps for one that teaches the post-mortem
+     * marks ('✗ wrong flag · * missed mine'), because the overlay
+     * introduces two symbols the normal legend never mentions — and it
+     * must name the glyph the active bin actually painted, so {mark}
+     * rides wrongFlagGlyph().
+     *
+     * @return list<string>
+     */
+    public static function helpLines(Game $g): array
+    {
+        return [
+            Lang::t('ui.help_rules'),
+            Lang::t('ui.help_moves'),
+            $g->board->exploded
+                ? Lang::t('ui.help_loss', ['mark' => self::wrongFlagGlyph()])
+                : Lang::t('ui.help_board'),
+            Lang::t('ui.help_session'),
+        ];
+    }
+
+    /**
+     * The column budget the footer wraps inside on the live frame: the
+     * whole terminal width minus the INTERIOR_COL_OFFSET indent every
+     * line carries. The 20-cell floor keeps Width::wrapWords() legally
+     * fed even on a terminal so narrow the frame itself has long since
+     * been refused.
+     */
+    public static function footerBudget(Game $g): int
+    {
+        return max(20, $g->frameCols - self::INTERIOR_COL_OFFSET);
+    }
+
+    /**
+     * Rows the footer actually consumes on the live frame: every legend
+     * line counted at its wrapped height, not the flat four the 80-column
+     * budget hides (candy-minesweeper-006: requiredRows() booked four
+     * lines regardless of frameCols while a 40-column frame paid eight to
+     * ten, so the fit budget promised rows the frame then overpainted).
+     */
+    public static function footerRows(Game $g): int
+    {
+        $budget = self::footerBudget($g);
+        $rows = 0;
+        foreach (self::helpLines($g) as $line) {
+            $rows += count(Width::wrapWords($line, $budget));
+        }
+        return $rows;
+    }
+
+    /**
      * Wrap the minefield interior in the rounded border + status + help
      * footer that make up the full view. While the terminal cannot host
      * the board whole, nothing of the board is painted at all — the frame
@@ -231,36 +300,7 @@ final class Renderer
         // padding cell — so status and footer line up under the first
         // interior column. Each footer line carries it, not just the first.
         $indent = str_repeat(' ', self::INTERIOR_COL_OFFSET);
-        // Every bound key AND mouse action names itself here — left-click
-        // reveal included — the footer is the app's only
-        // discoverability surface (there is no separate help screen). The
-        // mouse pair names the full marker cycle (flag/?), and the session
-        // line names n (candy-minesweeper-003). One dated exception:
-        // the row-jump nav twins (Home/End/PgUp/PgDn) stay out of
-        // the legend — Game carries the "80-cell legend has no room" note —
-        // and FooterWidthGuardTest's census names those four as the ONLY
-        // map verbs the legend may omit, so a fifth omission goes red.
-        // Values
-        // ship translated in all 16 locales, and every locale's lines fit
-        // an 80-column terminal — FooterWidthGuardTest enforces that budget
-        // across the whole set so a translation can never silently overflow
-        // it again.
-        // The rules line leads the footer so a first-timer reads the
-        // win condition before the key legend — TeachToPlayTest pins that
-        // this copy reaches every frame via this call site.
-        // On an exploded board the board-legend line swaps for
-        // one that teaches the post-mortem marks ('✗ wrong flag · * missed
-        // mine'), because the overlay introduces two symbols the normal
-        // legend never mentions — and it must name the glyph the active bin
-        // actually painted, so {mark} rides wrongFlagGlyph().
-        $helpPlain = [
-            Lang::t('ui.help_rules'),
-            Lang::t('ui.help_moves'),
-            $g->board->exploded
-                ? Lang::t('ui.help_loss', ['mark' => self::wrongFlagGlyph()])
-                : Lang::t('ui.help_board'),
-            Lang::t('ui.help_session'),
-        ];
+        $helpPlain = self::helpLines($g);
         $helpStyle = SugarStyle::new()->foreground(Color::hex(self::ink('#7d6e98', '#5b4a7f')));
         // Toast: save/load/restart outcomes (and the boot resume hint)
         // ride the ONE spare line the fit budget already reserves between
@@ -278,7 +318,7 @@ final class Renderer
         // byte-identically to the pre-fit contract; on a narrower one the
         // lines word-wrap inside the budget instead of reflowing the
         // terminal under the player.
-        $budget = max(20, $g->frameCols - self::INTERIOR_COL_OFFSET);
+        $budget = self::footerBudget($g);
         $fits = static fn(array $lines): bool => (bool) array_reduce(
             $lines,
             static fn(bool $ok, string $l): bool => $ok && Width::of($l) <= $budget,
@@ -461,17 +501,27 @@ final class Renderer
 
     /**
      * Plain-text notice replacing the whole frame while the terminal is
-     * below the board's row budget — zero board painting, zero spoilers,
-     * wrapped so it stays readable on the very terminal that cannot host
-     * the game. Growing the window re-arms a WindowSizeMsg and the real
-     * frame returns at once.
+     * below the board's budget in either dimension — zero board painting,
+     * zero spoilers, wrapped so it stays readable on the very terminal
+     * that cannot host the game. Growing the window re-arms a
+     * WindowSizeMsg and the real frame returns at once. The cols leg
+     * leads when both fail: a terminal too narrow for the minefield is
+     * the harder constraint (no number of extra rows hosts a wrapped
+     * grid), and naming it is the one enlargement that fixes both.
      */
     private static function tooSmallNotice(Game $g): string
     {
-        $text = Lang::t('ui.fit_notice', [
-            'need' => $g->requiredRows(),
-            'have' => $g->frameRows,
-        ]);
+        if ($g->frameCols < $g->requiredCols()) {
+            $text = Lang::t('ui.fit_notice_cols', [
+                'need' => $g->requiredCols(),
+                'have' => $g->frameCols,
+            ]);
+        } else {
+            $text = Lang::t('ui.fit_notice', [
+                'need' => $g->requiredRows(),
+                'have' => $g->frameRows,
+            ]);
+        }
         return implode("\n", Width::wrapWords($text, max(20, $g->frameCols))) . "\n";
     }
 

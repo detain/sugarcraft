@@ -53,4 +53,5 @@ return [
     'ui.form_mines' => 'Minen',
     'ui.form_hint' => 'Ziffern tippen · Tab weiter · bei Minen startet Enter · Esc zurück',
     'ui.fit_notice' => 'candy-minesweeper benötigt einen Terminal mit {need} Zeilen; dieser hat {have}. Fenster vergrößern — das Spiel setzt ein, sobald es passt. q beendet, oder n für ein kleineres Spielfeld.',
+    'ui.fit_notice_cols' => 'candy-minesweeper benötigt einen Terminal mit {need} Spalten; dieser hat {have}. Fenster vergrößern — das Spiel setzt ein, sobald es passt. q beendet, oder n für ein kleineres Spielfeld.',
 ];

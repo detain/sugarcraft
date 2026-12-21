@@ -184,23 +184,46 @@ final class Game implements Model
 
     /**
      * Terminal rows the current frame consumes: board height, the rounded
-     * border (2), the status line (1), the four-line help footer, and a
-     * spare line. A toast rides INSIDE that spare line — the Renderer
-     * paints it between the board and the status (Renderer::frame) — so a
-     * notice never grows the budget (candy-minesweeper-002: the old +1
-     * double-counted it and bricked Expert mid-toast on the 24-row
-     * reference terminal). Below this the board cannot be shown whole,
-     * and the game refuses rather than painting a clipped minefield.
+     * border (2), the status line (1), the help footer, and a spare line.
+     * The footer is counted at its REAL height on the live column width —
+     * four lines on any terminal wide enough to carry the legend whole
+     * (80 columns ships that way in every locale), one more row per
+     * wrapped legend line below that — so the budget cannot lie to a
+     * narrow terminal (candy-minesweeper-006: the flat +8 booked four
+     * lines regardless of frameCols while a 40-column frame actually
+     * consumed eight to ten). A toast rides INSIDE that spare line — the
+     * Renderer paints it between the board and the status
+     * (Renderer::frame) — so a notice never grows the budget
+     * (candy-minesweeper-002: the old +1 double-counted it and bricked
+     * Expert mid-toast on the 24-row reference terminal). Below this the
+     * board cannot be shown whole, and the game refuses rather than
+     * painting a clipped minefield.
      */
     public function requiredRows(): int
     {
-        return $this->board->height + 8;
+        return $this->board->height + 4 + Renderer::footerRows($this);
     }
 
-    /** True when the live terminal cannot host the full frame. */
+    /**
+     * Terminal columns the current frame consumes: the board width plus
+     * the rounded border (one cell each side) and the padding(0,1) gutter
+     * (one cell each side) — twice {@see Renderer::INTERIOR_COL_OFFSET}.
+     * Below this the minefield itself cannot be shown whole: its right
+     * columns would wrap onto the next terminal rows and the mouse zones
+     * would desync from the painted cells. Same discipline as
+     * {@see requiredRows()} — refuse at boot and in tooSmall(), never
+     * paint a clipped board (candy-minesweeper-005).
+     */
+    public function requiredCols(): int
+    {
+        return $this->board->width + 2 * Renderer::INTERIOR_COL_OFFSET;
+    }
+
+    /** True when the live terminal cannot host the full frame in either dimension. */
     public function tooSmall(): bool
     {
-        return $this->frameRows < $this->requiredRows();
+        return $this->frameRows < $this->requiredRows()
+            || $this->frameCols < $this->requiredCols();
     }
 
     /** Seed the live viewport at boot (the runtime then owns updates). */
