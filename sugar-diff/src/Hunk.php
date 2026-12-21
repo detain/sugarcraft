@@ -52,9 +52,8 @@ final class Hunk
         /**
          * @internal Dual row surface of {@see self::lines()} — the method is
          * canonical. The property stays public only because retiring it is a
-         * BC break, and it retires solely by the OG-3/SD-20 owner ruling the
-         * README references (sugar-diff-035, marked 2026-12-20); new callers
-         * take lines().
+         * BC break (recorded 2026-12-20, sugar-diff-035); new callers take
+         * lines().
          *
          * @var list<Line>
          */
