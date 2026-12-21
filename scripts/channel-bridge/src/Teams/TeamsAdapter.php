@@ -13,6 +13,8 @@ use Psr\Http\Message\ServerRequestInterface;
 use React\EventLoop\LoopInterface;
 use React\Http\HttpServer;
 use React\Http\Message\Response;
+use React\Http\Middleware\RequestBodyBufferMiddleware;
+use React\Http\Middleware\StreamingRequestMiddleware;
 use React\Promise\PromiseInterface;
 use React\Socket\SocketServer;
 
@@ -40,6 +42,9 @@ use React\Socket\SocketServer;
 final class TeamsAdapter implements ChannelInterface
 {
     private ?SocketServer $socket = null;
+
+    /** 4 MiB — the ceiling the inbound strlen check always intended (tooling-003). */
+    private const MAX_BODY_BYTES = 4_194_304;
 
     public function __construct(
         private readonly string $account,
@@ -79,7 +84,19 @@ final class TeamsAdapter implements ChannelInterface
         $handler = function (ServerRequestInterface $request) use ($path): PromiseInterface {
             return $this->handle($request, $path);
         };
-        $server = new HttpServer($handler);
+        // tooling-003: the default HttpServer chain buffers each body up to
+        // post_max_size (64 MiB on this daemon's CLI ini) BEFORE the handler —
+        // pre-auth flooders paid it in full. The streaming marker opts out of
+        // that ini-derived buffering; LimitBodySize answers a declared oversize
+        // with 413 before a body byte is buffered and before the JWT door, and
+        // RequestBodyBufferMiddleware caps chunked bodies at the same ceiling
+        // (overflow discards, so the handler then sees the bad-JSON 400).
+        $server = new HttpServer(
+            new StreamingRequestMiddleware(),
+            new LimitBodySize(self::MAX_BODY_BYTES),
+            new RequestBodyBufferMiddleware(self::MAX_BODY_BYTES),
+            $handler,
+        );
         $socket = new SocketServer($host . ':' . $port, [], $this->loop);
         $server->listen($socket);
         $this->socket = $socket;
@@ -142,7 +159,7 @@ final class TeamsAdapter implements ChannelInterface
         }
 
         $raw = (string) $request->getBody();
-        if (\strlen($raw) > 419_4304) {
+        if (\strlen($raw) > self::MAX_BODY_BYTES) { // defense-in-depth behind the transport gate
             return \React\Promise\resolve(new Response(413, ['Content-Type' => 'application/json'], '{"error":"too large"}'));
         }
         try {

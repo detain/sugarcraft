@@ -37,6 +37,7 @@ use ChannelBridge\Discord\Rest;
 use ChannelBridge\Teams\BotToken;
 use ChannelBridge\Teams\ConnectorApi;
 use ChannelBridge\Teams\JwtValidator;
+use ChannelBridge\Teams\LimitBodySize;
 use ChannelBridge\Teams\TeamsAdapter;
 use ChannelBridge\TextSafety;
 use React\EventLoop\Loop;
@@ -68,6 +69,11 @@ function check(string $name, bool $ok, string $detail = ''): void
     }
     $GLOBALS['fail']++;
     echo "  FAIL {$name}" . ($detail !== '' ? " :: {$detail}" : '') . "\n";
+}
+
+function first_line_of(string $response): string
+{
+    return explode("\r\n", $response)[0];
 }
 
 function skipped(string $name, string $why): void
@@ -665,6 +671,113 @@ check('minor m3 store lands mode 0600', $m3stat !== false && (($m3stat['mode'] &
 $m3json = is_file($m3storeFile) ? json_decode((string) file_get_contents($m3storeFile), true) : null;
 check('minor m3 token round-trips into the store', is_array($m3json) && (string) ($m3json['platforms']['discord']['accounts']['default']['token'] ?? '') === 's3cr3t-m3-token');
 check('minor m3 secret never rode the command line', !in_array('s3cr3t-m3-token', $m3cmd, true));
+
+// -- 3i. tooling-STEP-04: Teams ingress pre-auth hardening --------------
+
+echo "tooling-STEP-04 ingress pins...\n";
+
+// Live webhook on an ephemeral port, same composition as the M2 leg.
+$s4Dir = $stateDir . '/s4';
+@mkdir($s4Dir, 0700, true);
+$s4Log = new Log($s4Dir . '/teams.log', 'info');
+$s4Serve = new ServeBridge('ws://127.0.0.1:9/ws', 'x', 'subprotocol', $s4Log, $loop);
+$s4Bridge = new Bridge($s4Serve, new SessionMap($s4Dir . '/s4.sqlite3'), $s4Log, new TextSafety(), $loop, []);
+$s4Connector = new ConnectorApi(new BotToken($appId, 'pw', 'tenant', $s4Log), $s4Log);
+$s4Adapter = new TeamsAdapter(
+    'default',
+    $s4Connector,
+    new JwtValidator($appId, $keySource, false),
+    $s4Bridge,
+    ['host' => '127.0.0.1', 'port' => 0, 'path' => '/api/messages'],
+    $s4Log,
+    $loop,
+);
+$s4Adapter->listen();
+$s4SocketProp = new ReflectionProperty(TeamsAdapter::class, 'socket');
+$s4SocketProp->setAccessible(true);
+$s4Port = (int) (parse_url((string) $s4SocketProp->getValue($s4Adapter)?->getAddress(), PHP_URL_PORT) ?: 0);
+
+// Leg 1 (tooling-003): a framed flood is refused BEFORE any body byte
+// arrives. Raw socket, headers only — Content-Length declares 5 MiB and we
+// send none of it. The middleware gate answers 413 from the framing alone;
+// with the gate neutered the chain waits for the missing body and no
+// response ever lands. This is the handler-side-counter witness in its
+// strongest form: the handler cannot have buffered what was never sent.
+$s4resp = '';
+$s4sock = @stream_socket_client("tcp://127.0.0.1:{$s4Port}", $s4errno, $s4errstr, 5.0);
+if (is_resource($s4sock)) {
+    stream_set_blocking($s4sock, false);
+    fwrite($s4sock, "POST /api/messages HTTP/1.1\r\nHost: 127.0.0.1\r\nContent-Type: application/json\r\nContent-Length: 5242880\r\n\r\n");
+    $s4deadline = microtime(true) + 8.0;
+    while (microtime(true) < $s4deadline && !str_contains($s4resp, "\r\n\r\n")) {
+        $loop->run();
+        $chunk = fread($s4sock, 4096);
+        if ($chunk !== false && $chunk !== '') {
+            $s4resp .= $chunk;
+        } else {
+            usleep(2000);
+        }
+    }
+    fclose($s4sock);
+}
+check(
+    'STEP-04 oversized pre-auth body is answered 413 from the framing, before a byte of body',
+    str_starts_with($s4resp, 'HTTP/1.1 413'),
+    $s4sock === false ? 'connect failed' : ($s4resp === '' ? 'no response (gate neutered: chain waits for the absent body)' : first_line_of($s4resp)),
+);
+
+// Leg 2: the middleware unit arm with a framed stream — the 413 short-
+// circuits the chain, and an in-ceiling frame still reaches next().
+$s4NextCalls = 0;
+$s4Next = static function ($req) use (&$s4NextCalls) {
+    $s4NextCalls++;
+
+    return new \React\Http\Message\Response(204);
+};
+$s4Mw = new LimitBodySize(4 * 1024 * 1024);
+$s4Big = new \React\Http\Message\ServerRequest('POST', '/api/messages', ['Content-Length' => (string) (4 * 1024 * 1024 + 1)], '');
+$s4BigResp = ($s4Mw)($s4Big, $s4Next);
+check(
+    'STEP-04 LimitBodySize frames 413 and never calls next',
+    $s4BigResp instanceof \Psr\Http\Message\ResponseInterface && $s4BigResp->getStatusCode() === 413 && $s4NextCalls === 0,
+    'next calls=' . $s4NextCalls,
+);
+$s4Small = new \React\Http\Message\ServerRequest('POST', '/api/messages', ['Content-Length' => '2'], '{}');
+$s4OkResp = ($s4Mw)($s4Small, $s4Next);
+check(
+    'STEP-04 LimitBodySize passes an in-ceiling frame to next',
+    $s4NextCalls === 1 && $s4OkResp instanceof \Psr\Http\Message\ResponseInterface && $s4OkResp->getStatusCode() === 204,
+    'next calls=' . $s4NextCalls,
+);
+
+// Leg 3: the chain is intact for normal traffic — healthz still answers 200
+// and a small bearer-less POST still reaches the JWT door (401), i.e. the
+// gate did not eat the webhook it guards.
+$s4Http = (new \React\Http\Browser())->withTimeout(8.0);
+[$s4dH, $s4rH] = await($s4Http->request('GET', "http://127.0.0.1:{$s4Port}/healthz"), 8.0);
+check('STEP-04 GET /healthz still answers 200 through the new chain', $s4dH && $s4rH instanceof \Psr\Http\Message\ResponseInterface && $s4rH->getStatusCode() === 200, !$s4dH ? 'timeout' : ($s4rH instanceof \Throwable ? get_class($s4rH) . ': ' . $s4rH->getMessage() : 'got HTTP ' . $s4rH->getStatusCode()));
+[$s4dB, $s4rB] = await($s4Http->request('POST', "http://127.0.0.1:{$s4Port}/api/messages", ['Authorization' => 'Bearer aaa.bbb'], '{}'), 8.0);
+$s4bCode = $s4rB instanceof \Psr\Http\Message\ResponseInterface ? $s4rB->getStatusCode() : ($s4rB instanceof \React\Http\Message\ResponseException ? $s4rB->getCode() : -1);
+check('STEP-04 small framed POST still reaches the JWT door (401)', $s4dB && $s4bCode === 401, !$s4dB ? 'timeout' : 'got HTTP ' . $s4bCode);
+
+// Leg 4 (tooling-006): the connector gate refuses an attacker-aimed
+// serviceUrl with the GATE's own message — a neutered gate would instead
+// fail deeper on the token endpoint (or a dial), never with this wording,
+// so the refusal also witnesses zero off-allowlist requests.
+[$s4dS, $s4rS] = await($s4Connector->sendActivity(['serviceUrl' => 'https://evil.example', 'conversation' => ['id' => 'c1']], ['type' => 'typing']), 10.0);
+check(
+    'STEP-04 connector send to an attacker host refuses at the gate (no dial)',
+    $s4dS && $s4rS instanceof \RuntimeException && str_contains($s4rS->getMessage(), 'untrusted serviceUrl'),
+    $s4rS instanceof \Throwable ? get_class($s4rS) . ': ' . $s4rS->getMessage() : 'resolved: ' . json_encode($s4rS),
+);
+check(
+    'STEP-04 allowlist trusts the real service hosts and refuses look-alikes',
+    ConnectorApi::isTrustedServiceUrl('https://smb.botframework.com')
+        && ConnectorApi::isTrustedServiceUrl('https://nordisch.skype.com')
+        && !ConnectorApi::isTrustedServiceUrl('http://smb.botframework.com')
+        && !ConnectorApi::isTrustedServiceUrl('https://smb.botframework.com@evil.example'),
+);
+$s4Adapter->stop();
 
 echo "\n";
 // -- 4. summary -----------------------------------------------------------

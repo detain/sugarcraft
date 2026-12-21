@@ -20,6 +20,47 @@ use React\Promise\PromiseInterface;
  */
 final class ConnectorApi
 {
+    /**
+     * Domains the connector dial may target (tooling-006): Microsoft's Bot
+     * Framework service endpoints live under these. The serviceUrl is INBOUND
+     * activity data — TeamsAdapter::referenceOf() copies it verbatim — so
+     * without a send-side gate any requestor aims
+     * `POST {serviceUrl}/v3/conversations/...` at an arbitrary host, and that
+     * dial carries `Authorization: Bearer <bot token>` plus the full activity
+     * body (approval summaries quote tool names and arguments).
+     */
+    private const TRUSTED_SERVICE_HOSTS = ['botframework.com', 'skype.com'];
+
+    /**
+     * Pure send-path gate: https scheme + apex-or-subdomain of a trusted
+     * host. The match is on parse_url's HOST component, never a substring of
+     * the raw URL, so userinfo/path look-alikes
+     * ("https://smb.botframework.com@evil.example") cannot satisfy it.
+     * Consulted by sendActivity() BEFORE the token fetch, so a refusal dials
+     * nothing, and being on the send path it holds regardless of the
+     * allowUnsignedEmulator door shape. Disclosed consequence: a local
+     * emulator serviceUrl (http://localhost:...) is now refused too —
+     * proactive replies need a real (or tunnelled https) Bot Framework host.
+     */
+    public static function isTrustedServiceUrl(string $serviceUrl): bool
+    {
+        $parts = \parse_url($serviceUrl);
+        if (!\is_array($parts) || ($parts['scheme'] ?? '') !== 'https') {
+            return false;
+        }
+        $host = \strtolower((string) ($parts['host'] ?? ''));
+        if ($host === '') {
+            return false;
+        }
+        foreach (self::TRUSTED_SERVICE_HOSTS as $trusted) {
+            if ($host === $trusted || \str_ends_with($host, '.' . $trusted)) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
     public function __construct(
         private readonly BotToken $tokens,
         private readonly Log $log,
@@ -38,6 +79,11 @@ final class ConnectorApi
         $conversationId = (string) ($reference['conversation']['id'] ?? '');
         if ($serviceUrl === '' || $conversationId === '') {
             return \React\Promise\reject(new \RuntimeException('incomplete conversationReference'));
+        }
+        // tooling-006: refuse before the token fetch — an off-allowlist host
+        // must cost zero dials and never see the bearer token (or the body).
+        if (!self::isTrustedServiceUrl($serviceUrl)) {
+            return \React\Promise\reject(new \RuntimeException('connector send refused: untrusted serviceUrl host'));
         }
 
         return $this->tokens->token()->then(function (string $token) use ($serviceUrl, $conversationId, $activity, $reference): PromiseInterface {
