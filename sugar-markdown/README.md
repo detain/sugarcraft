@@ -17,7 +17,7 @@
 ![demo](.vhs/render.gif)
 
 sugar-markdown — a Markdown → ANSI renderer for PHP 8.3+, built on
-`league/commonmark` and sugar-style.
+`league/commonmark`, sugar-style and sugar-core.
 
 ```sh
 composer require sugarcraft/sugar-markdown
@@ -110,13 +110,13 @@ schema and routes through `StyleGuide`, which decodes the full element
 `element()` / `chroma()` / `indentToken()` / `theme()` — so you can
 drive the guide itself, not just the `Theme::fromJsonString()` door.
 
-**Projection.** `theme()` projects sixteen element names (`h1`–`h6`,
-`paragraph`, `strong`, `emph`, `codespan`, `code_block`, `link`,
-`block_quote`, `list`, `hr`, `strikethrough`), four chroma slots
-(keyword, string, number, comment), and the `inline_image` /
-`block_image` pair into the alt-text slot — twenty keys in all, two of
-them fallback aliases: `heading` feeds every `h1`–`h6` whose own block
-is absent, and `blockquote` is an alternate spelling of `block_quote`.
+**Projection.** `theme()` projects twenty element names and four chroma
+slots (keyword, string, number, comment). The twenty: sixteen styled
+names (`h1`–`h6`, `paragraph`, `strong`, `emph`, `codespan`,
+`code_block`, `link`, `block_quote`, `list`, `hr`, `strikethrough`), the
+two fallback aliases (`heading` feeds every `h1`–`h6` whose own block is
+absent, `blockquote` is an alternate spelling of `block_quote`), and the
+`inline_image` / `block_image` pair, which lands on the alt-text slot.
 Heading casing carries across too: `"uppercase": true` /
 `"lowercase": true` on any `h1`–`h6` block feeds the Theme's
 `headingCase` selector, and a document spelling both lands on upper —
@@ -275,7 +275,9 @@ foreach ($renderer->stream(["# Heading\n\n", "body prose\n\n## Next heading\n"])
 A section is proven complete when the next top-level ATX heading
 arrives in column one, after a blank line. One edge case: a heading on
 the line directly after a closing code fence proves the split with no
-blank line at all (the authority is `src/Render/SectionScanner.php`).
+blank line at all. Three refusals run the other way: a heading directly
+after a blockquote, an indented code block, or a table row is not a
+boundary. (The authority is `src/Render/SectionScanner.php`.)
 And the tail rule: after the final heading the input ending is what
 proves the last section — the tail never emits before the stream
 finishes. A
@@ -408,6 +410,10 @@ echo $reflow->renderAt(40); // same tree, narrower wrap, nothing re-parsed
 ## What it renders
 
 - Headings 1-6, paragraphs, `**bold**`, `_italic_`, `~~strike~~`.
+  Headings keep their literal `#` prefix under every stock theme —
+  `headingPrefix` is opt-in and no shipped theme sets it — a dated
+  divergence from glamour, which renders styled heading text without
+  the source hashes (2026-12, sugar-markdown-011).
 - Inline code, fenced code blocks (with regex syntax highlighting for
   PHP / JS / TS / JSON / Python / Go / Bash / SQL / Rust / Java / C / C++ /
   Ruby / YAML / HTML / CSS — a curated subset: 16 languages and four
@@ -508,13 +514,23 @@ constructor slots in order, derived from the same reflection the
 `with()` / `mapStyles()` cascade applies, so the message and the
 roster cannot drift), or pass a full
 constructor call as in the example. Scalar decorations such as
-`headingPrefix` / `headingCase` stay constructor parameters.
+`headingPrefix` / `headingCase` stay constructor parameters, and the
+decoration integers (`documentMargin`, `documentIndent`,
+`listLevelIndent`, `horizontalRuleLength`) saturate at
+`Theme::MAX_DOCUMENT_DECORATION` (256) at construction — a forgetful
+producer clamps instead of exhausting memory, while `StyleGuide`
+refuses an over-limit value by name.
 
 `Theme::resolve($name)` is the one public name door over the whole set:
 the stock roster plus the bundled catalog slugs (`solarized`, `monokai`,
 `github`), loose spelling (case, hyphens, underscores and spaces
 ignored), `null` for anything unknown. `auto` is deliberately not a
 `resolve()` name — it stays a `fromEnvironment()` channel.
+
+`Theme::isStock($theme)` answers whether a theme is one of the memoised
+stock instances — identity, not value equality: a custom theme that
+happens to match a stock theme's bytes deliberately stays outside the
+render-bundle cache.
 
 `Theme::fromEnvironment(?$default)` (also `Renderer::fromEnvironment()`)
 resolves the theme from the environment without code changes: a
@@ -538,7 +554,8 @@ NO_COLOR=1 php examples/render.php
 
 User-facing strings route through the shipped i18n surface —
 `Lang::t()` (`src/Lang.php`) across the 16 locales in `lang/`; candy-mdview
-consumes localized messages such as `theme.read_failed`.
+consumes localized messages such as `theme.json_invalid`, thrown by the
+`Theme::fromJsonString()` door its theme-config loader rides.
 
 ## Frontmatter
 
@@ -602,8 +619,10 @@ handed out stays valid after its entry is evicted.
 ## Theme catalog
 
 `Theme::catalog()` returns every named theme the package ships, keyed by slug:
-the stock roster (`Theme::names()`) and the bundled glamour-style files
-`solarized`, `monokai` and `github`. Each entry is loaded once, through
+the stock roster (`Theme::names()`) and the bundled `solarized`, `monokai`
+and `github` themes — glamour-derived, authored in this library's flat
+schema (see **Two schemas** above), not glamour `styles.json` payloads.
+Each entry is loaded once, through
 the guarded door: `Theme::fromFile($path)` enforces the
 `StyleGuide::MAX_CONFIG_BYTES` ceiling by default (an explicit `null`
 lifts it), so a consumer loading its own theme file should call it —
@@ -719,7 +738,8 @@ once.
 
 - **In-repo dependents.** candy-mdview renders documents through this
   library's theme files and localized messages (`Lang::t()` keys such
-  as `theme.read_failed`); candy-code consumes the `Theme` slots via
+  as `theme.json_invalid`, thrown by the `Theme::fromJsonString()` door
+  its theme-config loader rides); candy-code consumes the `Theme` slots via
   the `mapStyles()` projection above and ships a markdown chat bridge.
 - **When not to.** This library renders ANSI for terminals. If you
   want HTML output, use plain `league/commonmark` — the parser this
