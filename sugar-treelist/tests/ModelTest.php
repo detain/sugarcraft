@@ -2636,20 +2636,63 @@ final class ModelTest extends TestCase
         $this->assertSame('ab', (string) $kept->cursorItem());
     }
 
+    /**
+     * sugar-treelist-024: the wall this test leaned on (elapsed < 2.0 s) sat
+     * ABOVE the regression it exists to catch — the degenerate pre-fix path
+     * measured 1.17 s in the audit and 1.02 s on this runner, so a clean revert
+     * of the budget cap passed with seconds of margin and the test could never
+     * go red. The clock is replaced by the house work-count seam:
+     * Prefixer::prefix() runs once per LAID-OUT ROW (see
+     * sugar-treelist/src/Prefixer.php), so its call count IS the layout work
+     * the cap bounds — 5 rows with it, 200,000 without (measured both; the
+     * emitted frame is byte-identical either way, which is exactly why cost,
+     * not output, is what has to be pinned). The discriminator is
+     * machine-independent, so it neither flakes on a loaded runner nor sleeps
+     * through a slower one, and both legs are upper bounds: an optimisation
+     * that lays out fewer rows stays green.
+     */
     public function testRowBudgetCapsLayoutWorkForPathologicalValues(): void
     {
         // 200k logical lines, viewport height 5, wrap 0: the frame shows at
         // most the budget; layout must stop there (the old code wrapped the
         // whole value first — measured 1.17s + 41MB per frame).
-        $huge = new StringItem(implode("\n", array_fill(0, 200_000, 'filler line')));
-        $m = $this->model->withViewport(20, 5)->withItem($huge)->withItem(new StringItem('tail'));
+        $work = new class implements Prefixer {
+            public int $rows = 0;
+            public int $widestItem = 0;
 
-        $started = \microtime(true);
+            public function initPrefixer(
+                \Stringable $value,
+                int $currentIndex,
+                int $cursorIndex,
+                int $lineOffset,
+                int $width,
+                int $height,
+                int $totalItems,
+            ): int {
+                return 0;
+            }
+
+            public function prefix(int $currentLine, int $totalLines): string
+            {
+                $this->rows++;
+                $this->widestItem = max($this->widestItem, $totalLines);
+                return '';
+            }
+        };
+
+        $huge = new StringItem(implode("\n", array_fill(0, 200_000, 'filler line')));
+        $m = $this->model->withViewport(20, 5)->withItem($huge)->withItem(new StringItem('tail'))
+            ->withPrefixer($work);
+
         $lines = $m->withCursor(0)->lines();
-        $elapsed = \microtime(true) - $started;
 
         $this->assertLessThanOrEqual(5, count($lines));
-        $this->assertLessThan(2.0, $elapsed, 'wrap ignored the row budget');
+        $this->assertLessThanOrEqual(5, $work->rows, 'wrap ignored the row budget: layout work scaled with the value');
+        $this->assertLessThanOrEqual(
+            5,
+            $work->widestItem,
+            'an item reported more laid-out rows than the viewport shows',
+        );
 
         // Same for the explicit wrap knob: the huge item is truncated to its
         // wrap rows and the next item still gets the remaining window. The

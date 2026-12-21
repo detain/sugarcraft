@@ -25,11 +25,28 @@ final class LangTest extends TestCase
         $this->assertSame('The viewport has zero width or height, so the list cannot be displayed.', $result);
     }
 
+    /**
+     * sugar-treelist-025: this leg used to assert `is_string()` on a key with
+     * no placeholder — the raw-key fallback is a string too, so a dead bundle,
+     * a broken locale chain or params silently dropped all stayed green, and
+     * the name promised param coverage the en catalogue could not deliver.
+     * sugar-treelist-018 shipped a real placeholder key (list.no_matches_query),
+     * so the params door is now pinned on it: the exact resolved sentence,
+     * typographic quotes and all. A lookup break reddens it.
+     */
     public function testTranslateWithParams(): void
     {
-        // The en.php doesn't have params, but we test the method still works
-        $result = Lang::t('list.no_items', []);
-        $this->assertIsString($result);
+        $this->assertSame(
+            'No items match “apic”.',
+            Lang::t('list.no_matches_query', ['query' => 'apic']),
+        );
+
+        // Params are substitution, not formatting: a key with no placeholder
+        // comes back as its own copy even when a value is offered for one.
+        $this->assertSame(
+            'The list has no items to display.',
+            Lang::t('list.no_items', ['query' => 'ignored']),
+        );
     }
 
     public function testTranslateKeyWithNonexistentFallback(): void
@@ -39,12 +56,34 @@ final class LangTest extends TestCase
         $this->assertSame('treelist.nonexistent.key', $result);
     }
 
-    public function testTranslationNamespaceIsIdempotent(): void
+    /**
+     * sugar-treelist-026: the leg this replaces called t() twice with the SAME
+     * args and asserted the two results were equal — a static catalogue read
+     * that exercises no transition, so it could not go red. The hazard its
+     * name pointed at is real and lives in the lazy path: Lang::t() re-registers
+     * the namespace on every call, and sugar-core's T caches each
+     * (namespace, locale) file on FIRST lookup — a cache write that overwrote
+     * the namespace instead of merging its locale slot would drop the keys an
+     * earlier lookup had already resolved. Pin it across two DISTINCT keys and
+     * re-read the first after the second resolved.
+     */
+    public function testADistinctKeyStillResolvesAfterTheFirstLookup(): void
     {
-        // Calling t() multiple times should work (registration is idempotent)
-        $result1 = Lang::t('list.no_items');
-        $result2 = Lang::t('list.no_items');
-        $this->assertSame($result1, $result2);
+        $first = Lang::t('list.no_items');
+        $this->assertSame('The list has no items to display.', $first);
+
+        $second = Lang::t('list.zero_viewport');
+        $this->assertSame(
+            'The viewport has zero width or height, so the list cannot be displayed.',
+            $second,
+            'a second key resolves against the lazily registered namespace',
+        );
+
+        $this->assertSame(
+            'The list has no items to display.',
+            Lang::t('list.no_items'),
+            'the first key still resolves after the second lookup — lazy init merges, it never overwrites',
+        );
     }
 
     /**
