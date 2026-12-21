@@ -110,6 +110,8 @@
 <tr><td><code>shouldEmitFull(int $width, int $height): bool</code></td><td></td></tr>
 <tr><td><code>rememberFull(string $output, int $width, int $height): void</code></td><td>Remember a full-frame output string and clear the diff buffer (used when emitting a full frame or after a resize).</td></tr>
 <tr><td><code>lastFullFrame(): ?string</code></td><td>The FULL frame behind the most recent emission, or null if nothing has been painted through this session yet.</td></tr>
+<tr><td><code>rememberCompositeRect(?array $rect): void</code></td><td>Record the rect the compositor is about to paint for this frame (sugar-overlay-004). Veil::place() folds the painted extent from the same resolvePlacement() arithmetic it paints with and hands it here, so self::lastCompositeRect() answers exactly where composite() drew the overlay — no re-derived splitLines/centering on the host.</td></tr>
+<tr><td><code>lastCompositeRect(): ?array</code></td><td>The painted rect of the most recent composite()/place() through this session, or null when it painted nothing (or nothing has been painted yet). 0-based paint cells — the same space as Veil::coveredCells(); add one per axis to meet the 1-based zone family (see Veil::zoneRects()&#039;s afterMasking arm).</td></tr>
 <tr><td><code>diff(string $output, int $width, int $height, callable $bufferFactory, ?callable $rowFactory = null): DiffResult</code></td><td>Diff the given full output against the remembered frame and return the typed emission contract (sugar-overlay-018).</td></tr>
 <tr><td><code>reset(): void</code></td><td>Reset all session state, forcing the next composite to emit a full frame.</td></tr>
 </tbody>
@@ -165,6 +167,7 @@
 <tr><td><code>withoutZoneMarkers(): self</code></td><td>Return a copy whose mark() emits no zone envelopes at all.</td></tr>
 <tr><td><code>withReducedMotion(bool $reduced = true): self</code></td><td>Honour the user&#039;s reduced-motion preference.</td></tr>
 <tr><td><code>lastFullFrame(): ?string</code></td><td>The FULL (non-delta) frame the last composite()/animate() emitted, or null if none has been painted through this veil&#039;s session yet.</td></tr>
+<tr><td><code>lastCompositeRect(): ?array</code></td><td>Where the most recent composite()/place()/animate() actually painted, or null when it painted no cell on the canvas (or nothing has been painted through this veil&#039;s session yet).</td></tr>
 <tr><td><code>vPosition(): ?Position</code></td><td>Read-only accessor for vertical position anchor.</td></tr>
 <tr><td><code>hPosition(): ?Position</code></td><td>Read-only accessor for horizontal position anchor.</td></tr>
 <tr><td><code>positionX(): int</code></td><td>Read-only accessor for X position offset in columns.</td></tr>
@@ -174,7 +177,7 @@
 <tr><td><code>scan(string $rendered): self</code></td><td>Feed a rendered output string to the internal scanner so that subsequent hit-testing can determine which zone contains a given coordinate pair.</td></tr>
 <tr><td><code>hit(int $col, int $row): ?Zone</code></td><td>Return the zone at the given terminal cell, or null if no zone contains it. Columns and rows are 1-based (sugar-mouse zone space).</td></tr>
 <tr><td><code>lastZoneRect(string $id): ?array</code></td><td>The rect the current scan registered for $id — the focus-ring door (sugar-overlay-030): a host that carries a focused zone id can paint its ring from published geometry without owning the Scanner.</td></tr>
-<tr><td><code>zoneRects(): array</code></td><td>Every zone the current scan registered, in the Scanner&#039;s scan order, as {id, x, y, w, h} paint rects (the same 1-based space as lastZoneRect()). Tab/arrow cycling walks this list; the ring of the selected entry is drawn from lastZoneRect(). Empty on a markerless scan.</td></tr>
+<tr><td><code>zoneRects(bool $afterMasking = false): array</code></td><td>Every zone the current scan registered, in the Scanner&#039;s scan order, as {id, x, y, w, h} paint rects (the same 1-based space as lastZoneRect()). Tab/arrow cycling walks this list; the ring of the selected entry is drawn from lastZoneRect(). Empty on a markerless scan.</td></tr>
 <tr><td><code>mark(string $id, string $content): string</code></td><td>Wrap $content with a zone marker so the scanner can later extract its bounding box.</td></tr>
 <tr><td><code>animate(string $foreground, string $background, Position $vertical, Position $horizontal, float $progress, int $xOffset = 0, int $yOffset = 0): string</code></td><td>Apply animation and composite the overlay onto the background.</td></tr>
 <tr><td><code>coveredCells(string $foreground, string $background, Position $vertical, Position $horizontal, int $xOffset = 0, int $yOffset = 0): ?array</code></td><td>Which canvas cells the composite actually covers — the rect zone-lift hosts need to know which hot zones an overlay hides (sugar-overlay-012).</td></tr>

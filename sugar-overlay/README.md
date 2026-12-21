@@ -108,13 +108,25 @@ rows), not upstream behavior.
 
 A host that needs to know which canvas cells an overlay covers — to lift
 click zones underneath it, say — can ask `coveredCells($foreground,
-$background, $vertical, $horizontal)`: it returns the clipped paint rect
-(the exact anchor arithmetic `composite()` runs) or null when the overlay
-paints nothing. The rect's `x`/`y` are **0-based** canvas cells — the
-paint space `composite()` indexes — while the hit-test family below
-(`hit()`, `zoneRects()`, `lastZoneRect()`) is **1-based**, so add one to
-each axis before intersecting a `coveredCells()` rect with zone geometry;
-comparing them as-returned is off by one cell on both axes. And `overflowFor(...)` (same arguments) returns the
+$background, $vertical, $horizontal)` BEFORE the paint: it returns the
+clipped paint rect (the exact anchor arithmetic `composite()` runs) or null
+when the overlay paints nothing. AFTER a paint, `lastCompositeRect()`
+answers the same rect for the frame that just went out — the rect the
+compositor folded from the very `resolvePlacement()` it painted with, so the
+host never re-derives the anchor math (the splitLines/centering rules a
+consumer copy-pasting this arithmetic would silently drift from). Ask it
+without re-running `splitLines()` or `Position::CENTER->yOffset()`: the door
+is the after-the-fact twin of `coveredCells()`. The rect's `x`/`y` are
+**0-based** canvas cells — the paint space `composite()` indexes — while the
+hit-test family below (`hit()`, `zoneRects()`, `lastZoneRect()`) is
+**1-based**, so add one to each axis before intersecting a rect with zone
+geometry; comparing them as-returned is off by one cell on both axes.
+`zoneRects(afterMasking: true)` bridges that gap for you and answers the
+**surviving spans** of backdrop zones the last composite clipped: a zone the
+overlay splits keeps its left span, a zone it swallows whole drops out, and a
+zone with any row the overlay never reaches rides those columns unchanged —
+so a host that lifts zones out from under an overlay reads them back from the
+lib instead of recomputing the placement by hand. And `overflowFor(...)` (same arguments) returns the
 per-side overhang — `clippedLeft`/`clippedRight`/`clippedTop`/
 `clippedBottom` in cells — or null when everything lands on-canvas:
 measure before rendering a wide dialog on a narrow terminal instead of
@@ -973,12 +985,13 @@ instance; the instance also carries a private render session (see
 | `scan(string $rendered): self` | record the zone geometry of a rendered frame (returns the scanned clone) |
 | `hit(int $col, int $row): ?Zone` | which marked zone covers a terminal cell (after `scan()`) |
 | `lastZoneRect(string $id): ?array` | the clipped rect zone `$id` actually painted |
-| `zoneRects(): array` | every scanned zone's rect as a scan-ordered list of `{id,x,y,w,h}` — use `lastZoneRect($id)` for the id-keyed door |
+| `zoneRects(bool $afterMasking = false): array` | every scanned zone's rect as a scan-ordered list of `{id,x,y,w,h}` — use `lastZoneRect($id)` for the id-keyed door; `afterMasking: true` answers the spans that SURVIVE the last composite's overlay (each zone clipped against `lastCompositeRect()`: split zones keep their left span, swallowed zones drop, un-covered rows ride whole) |
 | `isClickOutside(\SugarCraft\Core\Msg\MouseMsg $mouse): bool` | click-outside dismissal verdict; throws if the veil was never scanned |
 | `splitLines(string $text): array` | line split with the trailing-newline rule shared by `Lines::split()` |
 | `maxLineWidth(array $lines): int` | widest display width across lines |
 | `lineWidth(string $line): int` | display width of one line (ANSI-aware) |
 | `lastFullFrame(): ?string` | the remembered full frame (`null` on a pristine session) |
+| `lastCompositeRect(): ?array` | where the last `composite()`/`place()`/`animate()` painted, as `array{x, y, w, h}` with **0-based** `x`/`y` (the same space as `coveredCells()`) — `null` when it painted no cell, or before the first paint; the after-the-fact placement door (`zoneRects(afterMasking: true)` clips backdrop zones against it) |
 | `resetPreviousFrame(): void` | forget the remembered frame (next `composite()` re-emits full) |
 | `withoutSession(): self` | copy with a fresh render session — resets the remembered frame, preserves everything else |
 
@@ -1039,6 +1052,8 @@ Owns no terminal: it answers *what to emit*, `sugar-cellbuffer` encodes it.
 | `shouldEmitFull(int $width, int $height): bool` | **deprecated** consuming alias of `beginFullFrame()` (`E_USER_DEPRECATED`) |
 | `rememberFull(string $output, int $width, int $height): void` | store a full frame as the diff baseline |
 | `lastFullFrame(): ?string` | the stored frame (`null` until first remember) |
+| `rememberCompositeRect(?array $rect): void` | store the painted rect for the frame about to emit (called by `Veil::place()`; hosts read it back through `Veil::lastCompositeRect()`) |
+| `lastCompositeRect(): ?array` | the last painted rect (`null` until a composite paints a cell, or after `reset()`) |
 | `diff(string $output, int $width, int $height, callable $bufferFactory, ?callable $rowFactory = null): DiffResult` | typed emission: `Full`/`Delta` bytes are safe to paint; `ColdPrime` means no baseline — the call painted and remembered nothing (a no-change `Delta` ships zero bytes, MM03) |
 | `reset(): void` | forget everything (next emit is full) |
 

@@ -647,6 +647,45 @@ final class Veil
         return $this->session->lastFullFrame();
     }
 
+    /**
+     * Where the most recent composite()/place()/animate() actually painted,
+     * or null when it painted no cell on the canvas (or nothing has been
+     * painted through this veil's session yet).
+     *
+     * THE PLACEMENT-INTROSPECTION DOOR (sugar-overlay-004). Because the
+     * canvas is the backdrop's bounding box and the overlay overwrites the
+     * zone markers beneath it, a host that needs to know which hot zones an
+     * overlay hides had to re-derive the lib's own arithmetic — the
+     * {@see Position::CENTER} offset over a splitLines() count, the trailing
+     * empty-line rule, the widest-visible-line centring — to find the painted
+     * rect. candy-code's flagship renderer carries three private helpers
+     * (padForOverlay / liftZonesUnderOverlay / restoreLiftedZones) that do
+     * exactly that, and any drift in this library's splitLines/centering
+     * rules silently breaks its hit-testing. This door answers the question
+     * the host should never have had to re-ask: it is the rect the compositor
+     * folded from the same resolvePlacement() it painted with.
+     *
+     * COORDINATE BASIS: 0-based paint cells, the same space as
+     * {@see coveredCells()} — NOT the 1-based space of the zone family
+     * ({@see hit()}, {@see lastZoneRect()}, {@see zoneRects()}). Add one to
+     * each axis to bridge; {@see zoneRects()}'s afterMasking arm does that
+     * clip for you.
+     *
+     * Like {@see lastFullFrame()}, a veil that only ever renders through a
+     * {@see VeilStack} keeps this NULL: the stack composites throwaway
+     * withoutSession() clones, so no rect is remembered on the member's own
+     * session.
+     *
+     * @return null|array{x: int, y: int, w: int, h: int} x/y 0-based, w/h counts
+     *
+     * @see coveredCells() for the same rect asked BEFORE the paint
+     * @see RenderSession::lastCompositeRect()
+     */
+    public function lastCompositeRect(): ?array
+    {
+        return $this->session->lastCompositeRect();
+    }
+
     /** Read-only accessor for vertical position anchor. */
     public function vPosition(): ?Position
     {
@@ -827,24 +866,115 @@ final class Veil
      * of the selected entry is drawn from lastZoneRect(). Empty on a
      * markerless scan.
      *
+     * PASS THRESHOLD (sugar-overlay-004): with `$afterMasking: true` the
+     * list answers the SPANS THAT SURVIVE the last composite's overlay —
+     * each zone clipped against {@see lastCompositeRect()} the way the
+     * compositor hides it. A zone whose every row the overlay covers loses
+     * its covered columns and keeps the surviving side (a zone clipped on
+     * BOTH sides keeps its LEFT span, since a zone id may register only
+     * once); a zone the overlay swallows whole drops out of the list, and a
+     * zone with any row the overlay never reaches rides those un-masked
+     * columns unchanged. This is the surviving-span door candy-code's
+     * restoreLiftedZones() hand-computes — the host asks the lib instead of
+     * re-deriving the anchor arithmetic. `$afterMasking: false` (the
+     * default, byte-for-byte the pre-004 list) reports the raw scanned
+     * geometry; before any composite has painted, the masked list answers
+     * the raw geometry too (there is nothing to clip against).
+     *
+     * @param bool $afterMasking clip the spans against the last composite's
+     *        painted overlay (see {@see lastCompositeRect()})
      * @return list<array{id: string, x: int, y: int, w: int, h: int}> x/y 1-based, w/h counts
      *
      * @see lastZoneRect()
+     * @see lastCompositeRect()
      */
-    public function zoneRects(): array
+    public function zoneRects(bool $afterMasking = false): array
     {
+        $mask = $afterMasking ? $this->session->lastCompositeRect() : null;
+
         $rects = [];
         foreach ($this->scanner->all() as $zone) {
-            $rects[] = [
+            $rect = [
                 'id' => $zone->id,
                 'x'  => $zone->startCol,
                 'y'  => $zone->startRow,
                 'w'  => $zone->width(),
                 'h'  => $zone->height(),
             ];
+
+            if ($mask !== null) {
+                $surviving = self::clipZoneByMask($rect, $mask);
+                if ($surviving === null) {
+                    continue;
+                }
+                $rect = $surviving;
+            }
+
+            $rects[] = $rect;
         }
 
         return $rects;
+    }
+
+    /**
+     * Clip one 1-based zone rect against the overlay's 0-based painted rect,
+     * returning the surviving span or null when the overlay swallows it.
+     *
+     * The bridge the coordinate-basis contract demands (coveredCells /
+     * lastCompositeRect are 0-based paint cells; the zone family is 1-based):
+     * the overlay covers 1-based half-open columns [x+1, x+1+w) and rows
+     * [y+1, y+1+h). The clip mirrors candy-code's restoreLiftedZones(): a
+     * zone wholly under the overlay is dropped; a zone clipped on both
+     * sides keeps its left span (one id, one zone); otherwise the part to
+     * the left or right of the overlay survives. The vertical leg is the
+     * bounding-box reading of the same rule — the overlay only masks a zone
+     * when it covers EVERY row of the zone's box; a zone with any un-covered
+     * row keeps its columns, because its envelope still rides that row.
+     *
+     * @param array{id: string, x: int, y: int, w: int, h: int} $zone  1-based
+     * @param array{x: int, y: int, w: int, h: int}             $mask  0-based
+     * @return ?array{id: string, x: int, y: int, w: int, h: int} 1-based
+     */
+    private static function clipZoneByMask(array $zone, array $mask): ?array
+    {
+        $zx0 = $zone['x'];
+        $zx1 = $zone['x'] + $zone['w'];
+        $zy0 = $zone['y'];
+        $zy1 = $zone['y'] + $zone['h'];
+
+        // 0-based overlay rect bridged to the zone's 1-based half-open space.
+        $ox0 = $mask['x'] + 1;
+        $ox1 = $ox0 + $mask['w'];
+
+        // 0-based overlay rows bridged the same way.
+        $oy0 = $mask['y'] + 1;
+        $oy1 = $oy0 + $mask['h'];
+
+        // The overlay must cover every row of the zone to mask its columns;
+        // a zone with any row the overlay never reaches rides those columns.
+        if ($zy0 < $oy0 || $zy1 > $oy1) {
+            return $zone;
+        }
+
+        if ($zx0 < $ox0) {
+            $zx1 = \min($zx1, $ox0);
+        } elseif ($zx1 > $ox1) {
+            $zx0 = \max($zx0, $ox1);
+        } else {
+            return null; // wholly under the overlay
+        }
+
+        if ($zx1 <= $zx0) {
+            return null;
+        }
+
+        return [
+            'id' => $zone['id'],
+            'x'  => $zx0,
+            'y'  => $zone['y'],
+            'w'  => $zx1 - $zx0,
+            'h'  => $zone['h'],
+        ];
     }
 
     /**
@@ -1098,7 +1228,23 @@ final class Veil
         int $xOffset = 0,
         int $yOffset = 0,
     ): ?array {
-        $p        = $this->resolvePlacement($foreground, $background, Placement::new($vertical, $horizontal, $xOffset, $yOffset));
+        return self::paintedRect(
+            $this->resolvePlacement($foreground, $background, Placement::new($vertical, $horizontal, $xOffset, $yOffset)),
+        );
+    }
+
+    /**
+     * The rect the composite loop paints for an already-resolved placement —
+     * the single fold behind both {@see coveredCells()} (the host's
+     * before-the-fact probe) and the {@see lastCompositeRect()} door
+     * (after-the-fact, captured during place()). One source for the painted
+     * extent so the two can never disagree (sugar-overlay-004).
+     *
+     * @param array $p a resolvePlacement() result
+     * @return ?array{x: int, y: int, w: int, h: int} x/y 0-based, w/h counts
+     */
+    private static function paintedRect(array $p): ?array
+    {
         $fgWidths = $p['fgWidths'];
 
         if ($p['canvasEmpty']) {
@@ -1313,6 +1459,14 @@ final class Veil
     {
         $p = $this->resolvePlacement($foreground, $background, $at ?? $this->placement());
 
+        // The placement-introspection door (sugar-overlay-004): the rect this
+        // composite paints, folded from the SAME resolvePlacement() result the
+        // loop below paints with, remembered on the session so a host can ask
+        // where the overlay landed (lastCompositeRect()) and clip its zones
+        // against it (zoneRects(afterMasking: true)) without re-deriving the
+        // anchor arithmetic. Null when the overlay paints no cell on canvas.
+        $rect = self::paintedRect($p);
+
         $bgLines  = $p['bgLines'];
         $bgSegs   = $p['bgSegs'];
         $bgWidths = $p['bgWidths'];
@@ -1334,10 +1488,10 @@ final class Veil
             // real canvas and an empty fg the rows fall through to dimLine(),
             // so a backdrop>0 dims the whole frame instead of shipping bg.
             if ($fgHeight === 0 || $p['fgWidth'] === 0) {
-                return $this->emitFrame($background, 0, 0);
+                return $this->emitFrame($background, 0, 0, $rect);
             }
 
-            return $this->emitFrame(\implode("\n", $p['fgLines']), $p['fgWidth'], $fgHeight);
+            return $this->emitFrame(\implode("\n", $p['fgLines']), $p['fgWidth'], $fgHeight, $rect);
         }
 
         // Build the output a row at a time. Each foreground line is overlaid as a
@@ -1440,7 +1594,7 @@ final class Veil
                 . MarkedFrame::isolationSegments($fgCarried) . $this->dimLine($suffix);
         }
 
-        return $this->emitFrame(\implode("\n", $output), $bgWidth, $bgHeight);
+        return $this->emitFrame(\implode("\n", $output), $bgWidth, $bgHeight, $rect);
     }
 
     /**
@@ -1455,9 +1609,18 @@ final class Veil
      * The beginFullFrame() gate above takes every ColdPrime and grant-armed
      * answer first, so the diff() below only ever reports the Delta case;
      * its bytes are what composite() returns (sugar-overlay-018).
+     *
+     * $compositeRect is the painted extent for this frame (the
+     * {@see lastCompositeRect()} door, sugar-overlay-004): place() folds it
+     * from the same resolvePlacement() the paint loop runs, and it is
+     * remembered on the session here — the one point every frame routes
+     * through. It is null exactly when the frame is zero-area, so the reset
+     * below never clears a rect a real composite just armed.
      */
-    private function emitFrame(string $fullOutput, int $width, int $height): string
+    private function emitFrame(string $fullOutput, int $width, int $height, ?array $compositeRect = null): string
     {
+        $this->session->rememberCompositeRect($compositeRect);
+
         if ($width === 0 || $height === 0) {
             $this->session->reset();
 

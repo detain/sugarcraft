@@ -36,6 +36,17 @@ final class RenderSession
     private ?int $prevHeight = null;
 
     /**
+     * The painted rect of the most recent composite()/place() through this
+     * session (sugar-overlay-004), or null when that composite painted no
+     * cells on the canvas. The placement-introspection door: a host reads
+     * WHERE the overlay landed without re-deriving the anchor arithmetic.
+     * 0-based paint cells, the same space as Veil::coveredCells().
+     *
+     * @var null|array{x: int, y: int, w: int, h: int}
+     */
+    private ?array $lastCompositeRect = null;
+
+    /**
      * Flag set to true by rememberFull() (which clears previousFrame) so that
      * the next full-frame decision answers true even when dimensions match —
      * the diff buffer was just invalidated and the next composite must emit
@@ -172,6 +183,35 @@ final class RenderSession
     public function lastFullFrame(): ?string
     {
         return $this->previousOutput;
+    }
+
+    /**
+     * Record the rect the compositor is about to paint for this frame
+     * (sugar-overlay-004). Veil::place() folds the painted extent from the
+     * same resolvePlacement() arithmetic it paints with and hands it here,
+     * so {@see self::lastCompositeRect()} answers exactly where composite()
+     * drew the overlay — no re-derived splitLines/centering on the host.
+     *
+     * @param null|array{x: int, y: int, w: int, h: int} $rect 0-based paint
+     *        cells; null when the overlay painted no cell on the canvas.
+     */
+    public function rememberCompositeRect(?array $rect): void
+    {
+        $this->lastCompositeRect = $rect;
+    }
+
+    /**
+     * The painted rect of the most recent composite()/place() through this
+     * session, or null when it painted nothing (or nothing has been painted
+     * yet). 0-based paint cells — the same space as
+     * {@see Veil::coveredCells()}; add one per axis to meet the 1-based
+     * zone family (see {@see Veil::zoneRects()}'s afterMasking arm).
+     *
+     * @return null|array{x: int, y: int, w: int, h: int}
+     */
+    public function lastCompositeRect(): ?array
+    {
+        return $this->lastCompositeRect;
     }
 
     /**
@@ -322,6 +362,7 @@ final class RenderSession
         $this->previousOutput = null;
         $this->prevWidth = null;
         $this->prevHeight = null;
+        $this->lastCompositeRect = null;
         // Clear the transient flags too: a session reset must not leave a
         // one-shot justClearedFrame grant or a stale diffWasCalled armed for
         // the next frame (both are masked today by previousOutput !== null
