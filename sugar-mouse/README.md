@@ -929,8 +929,10 @@ click interval (default 500 ms — a pointer-timing tolerance, not a law:
 `MultiClickTracker::new($manager, clickIntervalMs: N)` widens the window, and
 apps should consider exposing it as a setting for users with tremor or
 reduced dexterity, per the Accessibility section). The streak resets when the interval
-expires or when a PRESS lands in a different zone (or outside every zone);
-hover movement never touches the streak, and wheel reports are inert. Presses arrive
+expires or when a PRESS lands in a different zone (or outside every zone)
+or with a different button — the streak is keyed on (zone id, button)
+(sugar-mouse-013, 2026-12-20); hover movement never touches the streak,
+and wheel reports are inert. Presses arrive
 with plain mode-`1000` reporting (see
 [Mouse-tracking modes](#mouse-tracking-modes)):
 
@@ -965,6 +967,9 @@ receiving `DoubleClickMsg`, schedule the word action only after the
 remaining interval elapses with no third press (or hold word selection
 until the window closes). The counter itself stays immediate-delivery;
 an opt-in `deferDoubleClick` was declined in favor of this recipe.
+Button identity is part of the streak key, so a left-click followed by a
+quick right-click inside a word is a click plus a context menu, never a
+spurious word selection — the button change restarts the count at 1.
 
 **State accessors:**
 - `clickCount()` — current streak count (0 when no streak is active)

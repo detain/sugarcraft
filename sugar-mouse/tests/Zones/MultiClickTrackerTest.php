@@ -16,9 +16,9 @@ use PHPUnit\Framework\TestCase;
 
 final class MultiClickTrackerTest extends TestCase
 {
-    private function press(int $x, int $y): MouseMsg
+    private function press(int $x, int $y, MouseButton $button = MouseButton::Left): MouseMsg
     {
-        return new MouseMsg($x, $y, MouseButton::Left, MouseAction::Press);
+        return new MouseMsg($x, $y, $button, MouseAction::Press);
     }
 
     private function move(int $x, int $y): MouseMsg
@@ -397,5 +397,66 @@ final class MultiClickTrackerTest extends TestCase
             \get_class($viaAlias),
             'the deprecated alias must resolve to the renamed class, not a duplicate',
         );
+    }
+    /**
+     * sugar-mouse-013 regression: the streak is keyed on (zone id, button).
+     * A Left press followed by a Right press in the same zone within the
+     * interval is a click plus a context menu — it must NOT emit
+     * DoubleClickMsg; the streak restarts at 1 on the button change.
+     */
+    public function testMixedButtonStreakRestartsAtOne(): void
+    {
+        $m = $this->buildManager();
+        $counter = new MultiClickTracker($m);
+
+        [$counter, $msg] = $counter->update($this->press(2, 1));
+        $this->assertNull($msg);
+        $this->assertSame(1, $counter->clickCount());
+
+        [$counter, $msg] = $counter->update($this->press(2, 1, MouseButton::Right));
+
+        $this->assertNull($msg, 'a Left+Right pair is not a double click');
+        $this->assertSame(1, $counter->clickCount());
+    }
+
+    /**
+     * sugar-mouse-013: the README double=word recipe regression — a user who
+     * left-clicks, right-clicks (context menu), then left-clicks again must
+     * not get a word selection: each button change restarts the streak, so
+     * the third press sits at count 1 and only a following same-button press
+     * doubles.
+     */
+    public function testWordSelectRecipeSurvivesRightClickInterrupt(): void
+    {
+        $m = $this->buildManager();
+        $counter = new MultiClickTracker($m);
+
+        [$counter] = $counter->update($this->press(2, 1));                       // Left  -> 1
+        [$counter] = $counter->update($this->press(2, 1, MouseButton::Right));  // Right -> 1
+        [$counter, $msg] = $counter->update($this->press(2, 1));                // Left  -> 1, no double
+        $this->assertNull($msg);
+        $this->assertSame(1, $counter->clickCount());
+
+        [$counter, $msg] = $counter->update($this->press(2, 1));                // Left  -> genuine double
+        $this->assertInstanceOf(DoubleClickMsg::class, $msg);
+        $this->assertSame(2, $counter->clickCount());
+    }
+
+    /**
+     * sugar-mouse-013: a button change also denies the TRIPLE threshold —
+     * Left, Left, Middle never emits TripleClickMsg even though all three
+     * presses land in one zone inside one interval.
+     */
+    public function testThirdPressWithDifferentButtonEmitsNoTriple(): void
+    {
+        $m = $this->buildManager();
+        $counter = new MultiClickTracker($m);
+
+        [$counter] = $counter->update($this->press(2, 1));
+        [$counter] = $counter->update($this->press(2, 1));
+        [$counter, $msg] = $counter->update($this->press(2, 1, MouseButton::Middle));
+
+        $this->assertNull($msg);
+        $this->assertSame(1, $counter->clickCount());
     }
 }

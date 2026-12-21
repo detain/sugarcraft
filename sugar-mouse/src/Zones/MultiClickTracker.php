@@ -7,6 +7,7 @@ namespace SugarCraft\Mouse\Zones;
 use SugarCraft\Core\Msg;
 use SugarCraft\Core\Msg\MouseMsg;
 use SugarCraft\Core\Msg\MouseWheelMsg;
+use SugarCraft\Core\MouseButton;
 use SugarCraft\Mouse\Zones\Msg\DoubleClickMsg;
 use SugarCraft\Mouse\Zones\Msg\TripleClickMsg;
 
@@ -51,6 +52,9 @@ final class MultiClickTracker
 
     /** Zone id of the last click, used to detect same-zone rapid clicks. */
     private ?string $lastClickZoneId = null;
+
+    /** Button of the last click — the streak is keyed on (zone id, button). */
+    private ?MouseButton $lastClickButton = null;
 
     /** Streak clock (see ctor); normalized so the property type is legal.
      *  null selects the monotonic default, never a wall-clock read. */
@@ -121,11 +125,15 @@ final class MultiClickTracker
      * would let every wheel tick advance the streak (a scroll across a zone
      * would "double-click" it). The {@see MouseWheelMsg} gate is this layer's
      * defense; the root cause is the core seam (InputReader hardcodes Press).
-     * When two presses occur in the same zone within the click interval,
-     * a {@see DoubleClickMsg} is emitted on the second press, and a
-     * {@see TripleClickMsg} is emitted on the third press. The streak
-     * resets after the interval expires or when a press occurs in a
-     * different zone.
+     * When two presses of the SAME button occur in the same zone within the
+     * click interval, a {@see DoubleClickMsg} is emitted on the second press,
+     * and a {@see TripleClickMsg} is emitted on the third press. The streak
+     * is keyed on (zone id, button): it resets after the interval expires
+     * or when a press occurs in a different zone or with a different
+     * button. Button identity is what makes the README's double=word
+     * recipe safe — a quick Left-then-Right (or Right-then-Left) pair is a
+     * click plus a context menu, not a word selection; DragTracker gates on
+     * the same identity (see sugar-mouse-013, 2026-12-20).
      *
      * @return array{0: self, 1: ?Msg}
      */
@@ -147,22 +155,23 @@ final class MultiClickTracker
 
         // Click outside any zone — no streak possible.
         if ($hit === null) {
-            return [$this->withState(0, 0.0, null), null];
+            return [$this->withState(0, 0.0, null, null), null];
         }
 
         $now = $this->nowSeconds();
 
-        // Detect zone change: starting a new streak.
-        if ($hit->id !== $this->lastClickZoneId) {
-            return [$this->withState(1, $now, $hit->id), null];
+        // Detect streak-key change: a different zone or a different button
+        // starts a new streak.
+        if ($hit->id !== $this->lastClickZoneId || $msg->button !== $this->lastClickButton) {
+            return [$this->withState(1, $now, $hit->id, $msg->button), null];
         }
 
-        // Same zone — check if within interval.
+        // Same zone and button — check if within interval.
         $elapsedMs = ($now - $this->lastClickTime) * 1000;
 
         if ($elapsedMs > $this->clickIntervalMs) {
             // Interval expired — restart streak.
-            return [$this->withState(1, $now, $hit->id), null];
+            return [$this->withState(1, $now, $hit->id, $msg->button), null];
         }
 
         // Within interval — advance streak.
@@ -170,16 +179,16 @@ final class MultiClickTracker
 
         if ($newCount === 3) {
             // Triple click.
-            return [$this->withState(3, $now, $hit->id), new TripleClickMsg($hit)];
+            return [$this->withState(3, $now, $hit->id, $msg->button), new TripleClickMsg($hit)];
         }
 
         if ($newCount === 2) {
             // Double click.
-            return [$this->withState(2, $now, $hit->id), new DoubleClickMsg($hit)];
+            return [$this->withState(2, $now, $hit->id, $msg->button), new DoubleClickMsg($hit)];
         }
 
         // More than triple — just keep counting but only emit once per threshold.
-        return [$this->withState($newCount, $now, $hit->id), null];
+        return [$this->withState($newCount, $now, $hit->id, $msg->button), null];
     }
 
     /**
@@ -194,6 +203,7 @@ final class MultiClickTracker
         $new->clickCount      = $this->clickCount;
         $new->lastClickTime   = $this->lastClickTime;
         $new->lastClickZoneId = $this->lastClickZoneId;
+        $new->lastClickButton = $this->lastClickButton;
         return $new;
     }
 
@@ -204,12 +214,13 @@ final class MultiClickTracker
      * get_object_vars()" claim was fiction: the readonly ctor properties
      * were set by the ctor, never by the loop.
      */
-    private function withState(int $clickCount, float $lastClickTime, ?string $lastClickZoneId): self
+    private function withState(int $clickCount, float $lastClickTime, ?string $lastClickZoneId, ?MouseButton $lastClickButton): self
     {
         $new = new self($this->manager, $this->clickIntervalMs, $this->now);
         $new->clickCount      = $clickCount;
         $new->lastClickTime   = $lastClickTime;
         $new->lastClickZoneId = $lastClickZoneId;
+        $new->lastClickButton = $lastClickButton;
         return $new;
     }
 }
