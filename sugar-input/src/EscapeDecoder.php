@@ -33,6 +33,13 @@ use SugarCraft\Input\Event\TerminalReplyEvent;
  *    {@see \SugarCraft\Input\Event\TerminalReplyEvent}, never left in the
  *    buffer and never mis-parsed as a keystroke.
  *
+ * Every DoS ceiling is a public const — {@see self::MAX_SEQUENCE_LENGTH},
+ * {@see self::MAX_STRING_LENGTH}, {@see self::MAX_STRING_ABANDON} and
+ * {@see self::MAX_RAW_RETENTION} (paste rides {@see PasteEvent::MAX_SIZE}) —
+ * so a host wired to an adversarial pipe can size its own buffers without
+ * source-diving. They are read-only knowledge, not tunables: the values are
+ * law, and no construction path takes a replacement.
+ *
  * Mirrors charmbracelet/bubbletea's sequence parser — the key.go and
  * parse.go legs that mint its `tea.KeyMsg`/`tea.MouseMsg` values.
  */
@@ -50,7 +57,7 @@ final class EscapeDecoder
      * stream (e.g. "ESC [" plus an endless run of parameter bytes with no final
      * byte) and is discarded rather than buffered without limit.
      */
-    private const MAX_SEQUENCE_LENGTH = 128;
+    public const MAX_SEQUENCE_LENGTH = 128;
 
     /**
      * Upper bound on how many bytes of an OSC/DCS/APC/PM **string** payload we will
@@ -59,7 +66,7 @@ final class EscapeDecoder
      * so a hostile never-terminated `ESC P` cannot grow memory without limit —
      * the same rationale as MAX_SEQUENCE_LENGTH, sized for string payloads.
      */
-    private const MAX_STRING_LENGTH = 1024;
+    public const MAX_STRING_LENGTH = 1024;
 
     /**
      * Upper bound on how many bytes past MAX_STRING_LENGTH we keep swallowing
@@ -68,7 +75,7 @@ final class EscapeDecoder
      * drained; a truly unterminated hostile flood is bounded and the decoder
      * resyncs on its own instead of poisoning the stream forever.
      */
-    private const MAX_STRING_ABANDON = 65536;
+    public const MAX_STRING_ABANDON = 65536;
 
     /**
      * SS3 (ESC O <final>) application-cursor/keypad table. Stateless by law:
@@ -1853,7 +1860,7 @@ final class EscapeDecoder
      * applies to payloads, stated at the reply seam instead of trusting the
      * driver's 8 KiB chunk slice.
      */
-    private const MAX_RAW_RETENTION = 64;
+    public const MAX_RAW_RETENTION = 64;
 
     /**
      * Consume a recognized terminal reply and surface it as a TerminalReplyEvent.

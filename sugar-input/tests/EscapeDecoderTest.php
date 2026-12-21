@@ -2151,6 +2151,22 @@ final class EscapeDecoderTest extends TestCase
         ];
     }
 
+    // ─── Published ceilings (public consts, sugar-input-052) ──────────────────
+
+    public function testDecoderCeilingsArePublicConsts(): void
+    {
+        // These bounds were private, so an integrator arming a defence against an
+        // adversarial pipe had to source-dive for them. They are read-only
+        // knowledge, not tunables — which is why the pins are the literals
+        // themselves: moving one has to be a deliberate edit in two places.
+        $this->assertSame(128, EscapeDecoder::MAX_SEQUENCE_LENGTH);
+        $this->assertSame(1024, EscapeDecoder::MAX_STRING_LENGTH);
+        $this->assertSame(65536, EscapeDecoder::MAX_STRING_ABANDON);
+        $this->assertSame(64, EscapeDecoder::MAX_RAW_RETENTION);
+        // The paste ceiling was already public and stays where it lives.
+        $this->assertSame(1 << 20, PasteEvent::MAX_SIZE);
+    }
+
     // ─── MAX_SEQUENCE_LENGTH cap on $remainder ────────────────────────────────
 
     public function testOversizedIncompleteCsiIsDiscarded(): void

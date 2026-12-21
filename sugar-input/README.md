@@ -388,14 +388,22 @@ probers, nested-TMUX diagnostics) get `params` and the `raw` bytes as drained �
 for a `string` reply clipped at the cap, `raw` covers only the drained head and
 `body` is the authoritative payload slice.
 
-`string` payloads are bounded: a reply longer than 1 KiB — whether it arrives
-in one read or across many — is surfaced exactly once with `truncated` set and
-`body` clipped to 1 KiB. The decoder then keeps swallowing the rest of that
-open OSC/DCS until its terminator (even a terminator split across the chunk
-boundary) rather than resuming key decoding mid-string, which would leak the
-tail as keystrokes. That swallowing is bounded by the **abandon budget** — 64 KiB
-of swallowed payload: a stream that never terminates the string is abandoned
-when the budget is spent, so keystrokes resume. The abandon counts
+A drained **CSI** reply frame is capped at the same seam: `raw` keeps its first
+`EscapeDecoder::MAX_RAW_RETENTION` bytes (64) and the event rides with `truncated`
+set — the tail is consumed but never retained, so a forged whole-blob private CSI
+cannot key the library's retained memory off its size. Check `truncated` before
+parsing `raw` on any reply you did not ask for.
+
+`string` payloads are bounded by `EscapeDecoder::MAX_STRING_LENGTH` (1 KiB): a
+reply longer than that — whether it arrives in one read or across many — is
+surfaced exactly once with `truncated` set and `body` clipped to 1 KiB. The
+decoder then keeps swallowing the rest of that open OSC/DCS until its
+terminator (even a terminator split across the chunk boundary) rather than
+resuming key decoding mid-string, which would leak the tail as keystrokes. That
+swallowing is bounded by the **abandon budget**
+(`EscapeDecoder::MAX_STRING_ABANDON`) — 64 KiB of swallowed payload: a stream
+that never terminates the string is abandoned when the budget is spent, so
+keystrokes resume. The abandon counts
 the still-in-hand body past the boundary as **one** drop rather than replaying
 it as a flood of printable keys. A single read that carries more than the budget
 can still surface part of that residue as keys in the same call, so the key count
@@ -535,9 +543,20 @@ field as hostile bytes:
   through `Sanitize::untrustedForMarkedFrames()` when its paste sanitization
   is on.)
 
-The decoder's own caps (128-byte partial sequences, 1 MiB paste, 1 KiB/64 KiB
-string replies) contain parser resource use; they do not make the content
-trustworthy.
+The ceilings are published consts — read-only knowledge for a host sizing its own
+buffers, never tunables:
+
+| Cap | Value | Bounds |
+|---|---|---|
+| `EscapeDecoder::MAX_SEQUENCE_LENGTH` | 128 bytes | an incomplete sequence held in the buffer between `decode()` calls |
+| `PasteEvent::MAX_SIZE` | 1 MiB (1048576 bytes) | a bracketed paste body |
+| `EscapeDecoder::MAX_STRING_LENGTH` | 1024 bytes | an OSC/DCS/APC/PM string reply payload |
+| `EscapeDecoder::MAX_STRING_ABANDON` | 65536 bytes | how far past that payload cap an unterminated string keeps being swallowed before the decoder abandons it and resumes keystrokes |
+| `EscapeDecoder::MAX_RAW_RETENTION` | 64 bytes | the `raw` bytes a drained CSI reply event retains |
+
+The decoder's own caps (128-byte partial sequences, 1 MiB paste, 1024-byte
+string payloads, a 65536-byte abandon budget and 64-byte reply raw retention)
+contain parser resource use; they do not make the content trustworthy.
 The fleet-wide contract lives in
 [`docs/TRUST-BOUNDARY.md`](https://github.com/detain/sugarcraft/blob/master/docs/TRUST-BOUNDARY.md).
 
