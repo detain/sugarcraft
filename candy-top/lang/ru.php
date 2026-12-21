@@ -471,7 +471,7 @@ return [
     'overlay.title.warning' => 'предупреждение',
     'app.unsupported.os' => 'В candy-top нет сборщиков данных для {os}.',
     'app.unsupported.degrade' => 'Все показания ниже останутся n/a; интерфейс при этом работает.',
-    'app.unsupported.tested' => 'Проверенные хосты: только Linux и FreeBSD.',
+    'app.unsupported.tested' => 'Linux протестирован в CI; FreeBSD — по возможности.',
     'app.root.running' => 'candy-top работает от имени root.',
     'app.root.scope' => 'Управление процессами достает до любого PID в системе:',
     'app.root.hedge' => 'kill, signal и renice — не только для ваших.',

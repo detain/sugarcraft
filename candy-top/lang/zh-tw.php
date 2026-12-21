@@ -471,7 +471,7 @@ return [
     'overlay.title.warning' => '警告',
     'app.unsupported.os' => 'candy-top 沒有適用於 {os} 的收集器。',
     'app.unsupported.degrade' => '下面所有讀數都將保持 n/a；介面仍可執行。',
-    'app.unsupported.tested' => '已測試的主機：僅 Linux 和 FreeBSD。',
+    'app.unsupported.tested' => 'Linux 在 CI 中測試；FreeBSD 盡力支援。',
     'app.root.running' => 'candy-top 正以 root 身分執行。',
     'app.root.scope' => '程序控制可觸及本機每個 PID:',
     'app.root.hedge' => 'kill、signal、renice 不限自有程序。',

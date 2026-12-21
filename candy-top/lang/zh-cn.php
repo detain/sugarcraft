@@ -471,7 +471,7 @@ return [
     'overlay.title.warning' => '警告',
     'app.unsupported.os' => 'candy-top 没有适用于 {os} 的采集器。',
     'app.unsupported.degrade' => '下面所有读数都将保持 n/a；界面仍可运行。',
-    'app.unsupported.tested' => '已测试的主机：仅 Linux 和 FreeBSD。',
+    'app.unsupported.tested' => 'Linux 在 CI 中测试；FreeBSD 尽力支持。',
     'app.root.running' => 'candy-top 正以 root 身份运行。',
     'app.root.scope' => '进程控制可触及本机每个 PID:',
     'app.root.hedge' => 'kill、signal、renice 不限自有进程。',

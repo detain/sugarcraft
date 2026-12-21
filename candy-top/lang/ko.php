@@ -471,7 +471,7 @@ return [
     'overlay.title.warning' => '경고',
     'app.unsupported.os' => 'candy-top에는 {os}용 수집기가 없습니다.',
     'app.unsupported.degrade' => '아래 모든 값은 n/a로 남지만 UI는 계속 실행됩니다.',
-    'app.unsupported.tested' => '테스트된 호스트: Linux와 FreeBSD만.',
+    'app.unsupported.tested' => 'Linux는 CI에서 테스트했고 FreeBSD는 최선 노력입니다.',
     'app.root.running' => 'candy-top이 root로 실행 중입니다.',
     'app.root.scope' => '프로세스 제어는 이 머신의 모든 PID에 적용됩니다:',
     'app.root.hedge' => 'kill, signal, renice는 본인 프로세스에 국한되지 않습니다.',

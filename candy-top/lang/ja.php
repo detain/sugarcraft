@@ -471,7 +471,7 @@ return [
     'overlay.title.warning' => '警告',
     'app.unsupported.os' => 'candy-top には {os} 向けのコレクターがありません。',
     'app.unsupported.degrade' => '以下の読み取り値はすべて n/a のままですが、UI は動作します。',
-    'app.unsupported.tested' => '動作確認済みのホスト: Linux と FreeBSD のみ。',
+    'app.unsupported.tested' => 'Linux は CI でテスト済み、FreeBSD は尽力対応。',
     'app.root.running' => 'candy-top は root で実行されています。',
     'app.root.scope' => 'プロセス制御はマシンの全 PID に及びます:',
     'app.root.hedge' => 'kill, signal, renice は自分のプロセスに限りません。',

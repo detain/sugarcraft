@@ -280,7 +280,7 @@ final class AppOverlayTest extends TestCase
         $this->assertSame('warning', $box->title);
         $text = implode("\n", $app->surface()?->plainLines() ?? []);
         $this->assertStringContainsString('candy-top has no collectors for Darwin.', $text);
-        $this->assertStringContainsString('Tested hosts: Linux and FreeBSD only.', $text);
+        $this->assertStringContainsString('Linux tested in CI; FreeBSD best-effort.', $text);
 
         // Dismissed like any Ok box, and it never comes back.
         [$app] = $app->update(self::keyMsg('enter'));

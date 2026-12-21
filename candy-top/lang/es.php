@@ -471,7 +471,7 @@ return [
     'overlay.title.warning' => 'aviso',
     'app.unsupported.os' => 'candy-top no tiene recolectores para {os}.',
     'app.unsupported.degrade' => 'Todas las lecturas siguientes permanecen n/a; la interfaz sigue funcionando.',
-    'app.unsupported.tested' => 'Hosts probados: solo Linux y FreeBSD.',
+    'app.unsupported.tested' => 'Linux probado en CI; FreeBSD al mejor esfuerzo.',
     'app.root.running' => 'candy-top se ejecuta como root.',
     'app.root.scope' => 'Los controles de proceso alcanzan a cada PID de la',
     'app.root.hedge' => 'máquina: kill, signal y renice no son solo los tuyos.',

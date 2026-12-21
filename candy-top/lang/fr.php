@@ -471,7 +471,7 @@ return [
     'overlay.title.warning' => 'avertissement',
     'app.unsupported.os' => "candy-top n'a aucun collecteur pour {os}.",
     'app.unsupported.degrade' => "Toutes les mesures ci-dessous restent n/a ; l'interface fonctionne quand même.",
-    'app.unsupported.tested' => 'Hôtes testés : Linux et FreeBSD uniquement.',
+    'app.unsupported.tested' => 'Linux testé dans la CI ; FreeBSD en best effort.',
     'app.root.running' => 'candy-top fonctionne en tant que root.',
     'app.root.scope' => 'Les contrôles de processus touchent chaque PID de la',
     'app.root.hedge' => 'machine : kill, signal et renice sans limite.',
