@@ -249,8 +249,9 @@ final class Palette
         // body and this lib's own docblocks promise to keep.
         $profile = $chain->toColorProfile();
 
-        // TTY detection — Palette-specific (Probe and TerminalProbe don't
-        // check TTY). Only applies when the caller hands us a stream: with
+        // TTY detection — mirrored by Probe::forStream() since step-35
+        // (TerminalProbe doesn't check TTY). Only applies when the caller
+        // hands us a stream: with
         // $stream === null detection is env-only. The iTerm upgrade is now
         // part of the ladder, so a piped stream demotes iTerm.app to NoTTY
         // exactly like every other NON-FORCED rung — the old code returned

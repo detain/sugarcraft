@@ -240,10 +240,12 @@ surfaces). `ProfileWriter::wrap($stream, …)`
 inherits the gate because it delegates to `Palette::detect($stream, …)`, and a
 `NoTTY` answer makes `ProfileWriter::write()` strip the ANSI. The claims
 below, that a force variable outranks every color-suppressing variable,
-therefore hold literally: the force legs outrank the gate too. Surfaces that gate: `Palette::detect($stream, …)` and `ProfileWriter`
-with a non-TTY stream. Surfaces that never gate: `Probe`, `AsyncProbe` and
-`Probe\TerminalProbe` — they report what the environment *can* do, not where
-the bytes are about to land.
+therefore hold literally: the force legs outrank the gate too. Surfaces that
+gate: `Palette::detect($stream, …)`, `Probe::forStream($stream, …)` and
+`ProfileWriter` with a non-TTY stream. Surfaces that never gate: `Probe`'s
+env-anchored doors (`colorProfile()`, `isNoColor()`, `isForceColor()`,
+`reducedMotion()`), `AsyncProbe` and `Probe\TerminalProbe` — they report what
+the environment *can* do, not where the bytes are about to land.
 
 **Phase 2 (infocmp) — probe surfaces only:** `Probe`/`AsyncProbe` consult
 `infocmp -1` only when the ladder answers `Ansi` or `Ansi256`; `Tc`/`RGB`
@@ -533,8 +535,9 @@ if (Probe::reducedMotion()) {
     // Skip animations, spinners, and other motion
 }
 
-// Every door above takes an optional trailing hermetic $env map
-// (colorProfile(array $env = []), isNoColor(...), isForceColor(...),
+// Every door above and the stream-gated forStream($stream, …) take an
+// optional trailing hermetic $env map (colorProfile(array $env = []),
+// forStream($stream, array $env = []), isNoColor(...), isForceColor(...),
 // reducedMotion(...)): a NON-EMPTY map REPLACES the ambient environment
 // entirely (Env::resolve() grammar, shared with Palette::detect and
 // DetectionChain::detect); [] — the default — reads the ambient one.
@@ -548,7 +551,8 @@ through phase 2, the terminfo database the `infocmp` child consults. Two byte
 bounds stand between a hostile `TERM` and those inputs, and they guard
 different paths. The **256-byte** `TERM_MAX_BYTES` clamp on
 `DetectionChain::term()` bounds the exec-argument path — that accessor is where
-`TERM` leaves the chain, and the env-anchored doors (`Probe`'s phase-2 leg,
+`TERM` leaves the chain, and the env-anchored doors (`Probe`'s phase-2 leg —
+`Probe::forStream()` reaches it only past its stream gate — and
 `AsyncProbe::colorProfile()`) pass the clamped string as the child's argv,
 export it as the child's `TERM` and key their memos on it. The clamp strips
 nothing and is not a shape check: `isSafeTermName()` is what keeps an
