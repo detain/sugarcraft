@@ -524,10 +524,17 @@ final class BufferTest extends TestCase
 
     public function testSetStringUnicodeCharacters(): void
     {
-        $buffer = Buffer::new(3, 3)->setString(0, 0, '日本語');
+        // sugar-charts-STEP-103 canon through the fused Foundation alias:
+        // a wide glyph consumes its display cells, the consumed column
+        // holds an empty-rune continuation marker, and the row stays one
+        // slot per grid column.
+        $buffer = Buffer::new(6, 3)->setString(0, 0, '日本語');
         $this->assertSame('日', $buffer->cell(0, 0)->rune);
-        $this->assertSame('本', $buffer->cell(1, 0)->rune);
-        $this->assertSame('語', $buffer->cell(2, 0)->rune);
+        $this->assertSame('', $buffer->cell(1, 0)->rune);
+        $this->assertSame('本', $buffer->cell(2, 0)->rune);
+        $this->assertSame('', $buffer->cell(3, 0)->rune);
+        $this->assertSame('語', $buffer->cell(4, 0)->rune);
+        $this->assertSame('', $buffer->cell(5, 0)->rune);
     }
 
     public function testFillBasic(): void

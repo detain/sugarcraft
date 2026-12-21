@@ -4,7 +4,9 @@ declare(strict_types=1);
 
 namespace SugarCraft\Charts\Plot\Foundation;
 
+use SugarCraft\Charts\Buffer\BufferHelper;
 use SugarCraft\Core\Util\Ansi;
+use SugarCraft\Core\Util\Width;
 
 /**
  * Sugar-dash immutable ANSI renderer Buffer (Sizer/Drawable pattern).
@@ -14,6 +16,13 @@ use SugarCraft\Core\Util\Ansi;
  * stores terminal state during emulation.
  *
  * See sugar-dashboard/CALIBER_LEARNINGS.md entry [pattern:dual-buffer-roles].
+ *
+ * Verb law (finding sugar-charts-003): the string door is
+ * {@see self::withString()} — a wither per the house `with*` law; the
+ * historical `setString()` spelling stays as a deprecated forwarder for
+ * the CH-43 window (REMOVED-IN: 2.0.0). `setCell()`/`fill()` carry the
+ * sugar-dash heritage naming and are withers too: calling any of them
+ * and ignoring the return value writes nothing.
  */
 final class Buffer implements Drawable, SizedItem
 {
@@ -110,18 +119,35 @@ final class Buffer implements Drawable, SizedItem
     }
 
     /**
-     * Set a string starting at the given coordinates (wither).
+     * Lay a string along row `$y` starting at column `$x` (wither).
      *
-     * Each character of the string becomes a Cell with the given style.
-     * Characters that would exceed buffer boundaries are truncated.
+     * The string is split into display clusters via
+     * {@see BufferHelper::clusters()} and the cursor advances by
+     * {@see Width::of()} per cluster, so a wide glyph consumes its two
+     * columns instead of nudging the rest of the row one cell left of
+     * where the terminal paints it (finding sugar-charts-003 — the old
+     * `mb_str_split` leg laid one cell per codepoint). Each consumed
+     * column is parked with an empty-rune continuation marker — the
+     * Donut `paintCenterLine` idiom — so the row still emits exactly one
+     * slot per grid column whatever the glyph mix. A zero-width mark
+     * merges into the base cell just written (the Canvas::setRunes law)
+     * and a mark arriving before any base is dropped: a combining or ZWJ
+     * sequence never re-emits an isolated cell. A wide glyph that would
+     * straddle the right edge is dropped whole, as in the hole window.
+     *
+     * The wither contract is the door, not an accident: `set*` names are
+     * the house law for in-place writes, and this one mints a clone and
+     * leaves the receiver untouched — calling it and ignoring the return
+     * value writes nothing. {@see self::setString()} is the deprecated
+     * spelling of this method.
      *
      * @param int    $x     X coordinate
      * @param int    $y     Y coordinate
-     * @param string $str   The string to set
-     * @param Style  $style The style to apply to each character
-     * @return self A new Buffer with the string set
+     * @param string $str   The string to lay
+     * @param Style  $style The style to apply to each cluster
+     * @return self A new Buffer with the string laid
      */
-    public function setString(int $x, int $y, string $str, ?Style $style = null): self
+    public function withString(int $x, int $y, string $str, ?Style $style = null): self
     {
         $style ??= new Style();
 
@@ -132,16 +158,42 @@ final class Buffer implements Drawable, SizedItem
         $clone = clone $this;
         $clone->grid = array_map(fn(array $row) => [...$row], $this->grid);
 
-        $chars = mb_str_split($str);
-        foreach ($chars as $i => $char) {
-            $posX = $x + $i;
-            if ($posX >= $this->width) {
-                break;
+        $col = $x;
+        $baseCol = null;
+        foreach (BufferHelper::clusters($str) as $cluster) {
+            $cells = Width::of($cluster);
+            if ($cells === 0) {
+                $base = $baseCol === null ? null : $clone->grid[$y][$baseCol];
+                if ($base !== null) {
+                    $clone->grid[$y][$baseCol] = new Cell($base->rune . $cluster, $base->style);
+                }
+                continue;
             }
-            $clone->grid[$y][$posX] = new Cell($char, $style);
+            if ($col + $cells > $this->width) {
+                break; // the run stops at the frame edge; a wide glyph never straddles it
+            }
+            $clone->grid[$y][$col] = new Cell($cluster, $style);
+            for ($c = 1; $c < $cells; $c++) {
+                $clone->grid[$y][$col + $c] = new Cell('', $style);
+            }
+            $baseCol = $col;
+            $col += $cells;
         }
 
         return $clone;
+    }
+
+    /**
+     * @deprecated The clone-write trap named it wrong: this door mints a
+     *             new Buffer while the `set*` spelling is the house law
+     *             for in-place writes. Use {@see self::withString()} —
+     *             same behaviour, honest verb. REMOVED-IN: 2.0.0 (the
+     *             CH-43 in-lib window: docblock-only, no runtime
+     *             E_USER_DEPRECATED).
+     */
+    public function setString(int $x, int $y, string $str, ?Style $style = null): self
+    {
+        return $this->withString($x, $y, $str, $style);
     }
 
     /**

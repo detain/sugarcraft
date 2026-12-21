@@ -1635,7 +1635,8 @@
 <tr><td><code>cell(int $x, int $y): Cell</code></td><td>Get the Cell at the given coordinates.</td></tr>
 <tr><td><code>setCell(int $x, int $y, Cell $cell): self</code></td><td>Set a cell at the given coordinates (wither).</td></tr>
 <tr><td><code>fill(Rect $rect, Cell $cell): self</code></td><td>Fill a rectangular region with a cell (wither).</td></tr>
-<tr><td><code>setString(int $x, int $y, string $str, ?Style $style = null): self</code></td><td>Set a string starting at the given coordinates (wither).</td></tr>
+<tr><td><code>withString(int $x, int $y, string $str, ?Style $style = null): self</code></td><td>Lay a string along row <code>$y</code> starting at column <code>$x</code> (wither).</td></tr>
+<tr><td><code>setString(int $x, int $y, string $str, ?Style $style = null): self</code></td><td></td></tr>
 <tr><td><code>setRect(Rect $rect): self</code></td><td>Set the rectangle this buffer should fill (from Drawable).</td></tr>
 <tr><td><code>rect(): Rect</code></td><td>Get the rectangle this buffer occupies (from Drawable).</td></tr>
 <tr><td><code>draw(Buffer $buffer): void</code></td><td>Draw this buffer&#039;s content into the target buffer (from Drawable).</td></tr>
