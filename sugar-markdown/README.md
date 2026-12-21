@@ -58,10 +58,11 @@ marker different from the inner fence it contains, which is what
 makes the nesting legal under CommonMark.
 
 > Note: `render()`'s output deliberately carries no trailing newline — a
-> one-chunk document renders through `stream()` to exactly those same bytes.
-> The example's `echo` supplies its own `"\n"` as a second operand —
-> `echo` itself appends nothing. `write()` and `Writer` follow the
-> same law.
+> one-chunk document renders through `stream()` to exactly the bytes
+> `render()` returns. The example below still ends with a newline
+> because its `echo` passes its own `"\n"` alongside the rendered
+> string — `echo` itself appends nothing. `write()` and `Writer`
+> follow the same law.
 
 ~~~php
 use SugarCraft\Markdown\Renderer;
@@ -162,8 +163,9 @@ JSON shape (flat): an object keyed by element name (`heading1`–`heading6`, `pa
 `definitionTerm`, `definitionDescription`, `text`, `autolink`); each
 value carries `foreground` / `background` (hex / `ansi:N` /
 `ansi256:N`) plus the SGR flags (`bold`, `italic`, `underline`,
-`strike`, `faint`, `blink` — parity-supported, discouraged, see
-Accessibility — `reverse`).
+`strike`, `faint`, `blink`, `reverse`). The `strike`, `faint` and
+`blink` flags are parity-supported but discouraged — see
+Accessibility.
 
 ## Word-wrap + OSC 8 hyperlinks
 
@@ -198,8 +200,8 @@ opens an OSC-8 target, so a hostile document cannot execute code
 through a click: the link text and its `(url)` suffix still render,
 visible and inert. Every other scheme passes the scheme gate
 **untouched** — the only universal transformation is the control-byte
-strip below — and reaches the terminal's opener as-is: treat non-
-`http(s)` / `mailto` targets the way you would treat a raw terminal.
+strip below — and reaches the terminal's opener as-is: treat
+non-`http(s)` / `mailto` targets the way you would treat a raw terminal.
 Control bytes (C0, DEL, ESC, BEL) are
 stripped from every URL unconditionally, and so are the invisible
 formatting characters (soft hyphen, Mongolian vowel separator, zero
@@ -331,7 +333,8 @@ $writer->close();
 
 ### Reflow: re-wrap without re-parse
 
-`Reflow` is the same parse-once pair packaged for the resize case: parse
+`Reflow` is the streaming family's parse-once pair — `parseSection()`
+then `renderParsedSection()` — packaged for the resize case: parse
 a document once, then render the held tree at any wrap width. The parsed
 `Document` is re-read on every render (the renderer is immutable, so each
 width is a `withWordWrap()` clone), and the output is byte-identical to a
@@ -426,20 +429,21 @@ echo $reflow->renderAt(40); // same tree, narrower wrap, nothing re-parsed
 
 ## What it renders
 
-- Headings 1-6, paragraphs, `**bold**`, `_italic_`, `~~strike~~`.
+- Headings 1–6, paragraphs, `**bold**`, `_italic_`, `~~strike~~`.
   Headings keep their literal `#` prefix under every stock theme —
   `headingPrefix` is opt-in and no shipped theme sets it — a dated
   divergence from glamour, which renders styled heading text without
   the source hashes (2026-12, sugar-markdown-011).
-- Inline code, fenced code blocks (with regex syntax highlighting for
-  PHP / JS / TS / JSON / Python / Go / Bash / SQL / Rust / Java / C / C++ /
-  Ruby / YAML / HTML / CSS — a curated subset: 16 languages and four
-  token kinds against chroma's full lexer catalogue; a fence naming
-  anything else degrades to the plain code-block style, dated 2026-11),
-  indented code.
-- Bullet + ordered + nested lists — items always render tight; loose-list
-  spacing (blank lines between items) is not honoured, unlike CommonMark and
-  glamour — a dated port decision (see the `renderList()` docblock).
+- Inline code, fenced code blocks, indented code. Fenced blocks carry
+  regex syntax highlighting for PHP / JS / TS / JSON / Python / Go /
+  Bash / SQL / Rust / Java / C / C++ / Ruby / YAML / HTML / CSS — a
+  curated subset: 16 languages and four token kinds against chroma's
+  full lexer catalogue. A fence naming anything else degrades to the
+  plain code-block style (dated 2026-11).
+- Bullet, ordered and nested lists. Items always render tight:
+  loose-list spacing (blank lines between items) is not honoured,
+  unlike CommonMark and glamour — a dated port decision (see the
+  `renderList()` docblock).
 - Block quotes (▎-prefixed).
 - GFM tables (rounded border, via the sugar-style table renderer
   `SugarCraft\Style\Table\Table`).
@@ -507,7 +511,7 @@ The full slot reference (read the constructor left to right):
 | Paragraphs | `paragraph` (+ `paragraphPrefix` / `paragraphSuffix`) |
 | Inline | `bold` · `italic` · `strike` · `code` · `link` · `linkText` · `autolink` · `image` · `imageText` · `text` |
 | Block | `codeBlock` · `blockquote` · `blockquoteGlyph` · `rule` · `listMarker` · `htmlBlock` · `htmlSpan` |
-| Document | `documentMargin` · `documentIndent` · `documentBlockPrefix` / `Suffix` |
+| Document | `documentMargin` · `documentIndent` · `documentBlockPrefix` · `documentBlockSuffix` |
 | Lists | `orderedListMarker` · `unorderedListMarker` · `orderedListMarkerFormat` · `unorderedListMarkerGlyph` · `listLevelIndent` |
 | Task list | `taskTickedGlyph` · `taskUntickedGlyph` |
 | Horizontal rule | `horizontalRuleGlyph` · `horizontalRuleLength` |
@@ -515,8 +519,8 @@ The full slot reference (read the constructor left to right):
 | Definition lists | `definitionTerm` · `definitionDescription` · `definitionList` |
 | Syntax highlighting | `keyword` · `string` · `number` · `comment` |
 
-`tableHeader` defaults to `null` = no header styling (set it explicitly
-for bold headers). `tableSeparator` is reserved: borders draw their
+`tableHeader` is `null` by default, meaning no header styling (set it
+explicitly for bold headers). `tableSeparator` is reserved: borders draw their
 glyphs from `tableColumnSeparator` / `tableCenterSeparator` /
 `tableRowSeparator`, and the style slot is not applied to them yet.
 
@@ -549,7 +553,8 @@ stock instances — identity, not value equality: a custom theme that
 happens to match a stock theme's bytes deliberately stays outside the
 render-bundle cache.
 
-`Theme::fromEnvironment(?$default)` (also `Renderer::fromEnvironment()`)
+`Theme::fromEnvironment(?Theme $default = null)` (also
+`Renderer::fromEnvironment()`)
 resolves the theme from the environment without code changes: a
 non-empty `NO_COLOR` wins first and returns `plain()`; otherwise
 `GLAMOUR_STYLE` names a theme — resolved through `Theme::resolve()`, so
@@ -558,8 +563,8 @@ stock preset (case-insensitive, hyphen / underscore tolerant) — the
 literal `auto` picks `dark()` when stdout is a TTY and
 `notty()` when it is not, and an unknown name is announced once per
 process on stderr (raw English — an operator's shell typo, not
-user-facing copy) before falling back to `$default` (default
-`ansi()`). `new Renderer()` keeps its own `ansi()` hard default —
+user-facing copy) before falling back to `$default`, which itself
+defaults to `ansi()`. `new Renderer()` keeps its own `ansi()` hard default —
 honouring the environment is exactly what this factory is for.
 `examples/render.php` prints an extra section when either variable is
 set:
@@ -585,8 +590,8 @@ is a line of `---` (spaces and tabs allowed after it); `----` is not one.
 An empty block (`---` then `---`) is a valid block with empty `meta`.
 Whitespace-only lines are dropped from the start of `meta` and from the start
 of the body; trailing blank lines in `meta` are kept as written, so trim it
-yourself if you need it exact. CRLF documents work. A byte-order mark is not stripped: strip it first if your
-input may carry one.
+yourself if you need it exact. CRLF documents work. A byte-order mark is not stripped; strip it first if
+your input may carry one.
 
 This strict grammar is deliberately not the fleet's only one (dated 2026-12, sugar-markdown-062): it is the correct rule for callers of
 `Frontmatter::split`, while candy-mdview's glow-parity reader (`candy-mdview/src/FrontMatter.php`) is correct inside that pager — it also
@@ -647,26 +652,35 @@ the deprecated `Theme::fromJson($path, $maxBytes)` alias forwards the
 same ceiling — instead of re-implementing a size-guarded read. Use
 `Theme::catalogByName($name)` for a loose lookup: case, hyphens, underscores
 and spaces are ignored, so `Tokyo-Night` and `tokyonight` name the same theme.
-It returns `null` for anything else. CLI aliases such as `no` are not part of
-the catalog.
+It returns `null` for anything else. CLI aliases are not part of the
+catalog.
 
 ## HTML to Markdown
 
 `Html\HtmlToMarkdown::convert($html, $baseUrl, $charset)` converts an HTML
 document to Markdown: headings, paragraphs, emphasis, links, lists, code,
-quotes and simple tables. It drops `script`, `style`, `nav`, `svg`, `iframe`,
-`noscript`, `template`, `noembed` and `noframes` subtrees whole, and also drops
-any element the page hides itself: one with the `hidden` attribute or an inline
-`display:none` style. Hiding by a stylesheet rule or a class is not evaluated, so
-text a page hides only through its CSS still reaches the model; that is an
-accepted gap. Resolves links against `$baseUrl` with
-`Html\UrlReference::resolve($base, $reference)`, an RFC 3986 resolver. A non-block element that holds
-paragraphs (`details`, `center`, a `span` around blocks) keeps their breaks. The converter returns
-`null` when the caller should fall back to the raw body: for empty input, when
-`ext-dom` is absent, for a body over 512 KiB (refused before parsing), for a body
-the parser refuses, and for a body holding no renderable text (a lone `script`,
-say). The raw bytes that follow a `null` include the text the drop rule removed;
-that is the fallback contract `candy-code`'s WebFetch pins.
+quotes and simple tables.
+
+- **Drops.** `script`, `style`, `nav`, `svg`, `iframe`, `noscript`,
+  `template`, `noembed` and `noframes` subtrees go whole, and so does
+  any element the page hides itself: one with the `hidden` attribute or
+  an inline `display:none` style.
+- **Hiding gap.** Hiding by a stylesheet rule or a class is not
+  evaluated, so text a page hides only through its CSS still reaches
+  the output — and from there the downstream LLM model that consumes
+  it (`candy-code`'s WebFetch feeds converted pages to its model);
+  that is an accepted gap.
+- **Link resolution.** Links resolve against `$baseUrl` through
+  `Html\UrlReference::resolve($base, $reference)`, an RFC 3986 resolver.
+- **Block breaks.** A non-block element that holds paragraphs
+  (`details`, `center`, a `span` around blocks) keeps their breaks.
+- **Null fallback.** The converter returns `null` when the caller
+  should fall back to the raw body: for empty input, when `ext-dom` is
+  absent, for a body over 512 KiB (refused before parsing), for a body
+  the parser refuses, and for a body holding no renderable text (a lone
+  `script`, say). The raw bytes that follow a `null` include the text
+  the drop rule removed; that is the fallback contract `candy-code`'s
+  WebFetch pins.
 
 ## Renderer options
 
@@ -746,7 +760,8 @@ once.
   `auto` is not a `byName` slug — it is a `fromEnvironment()` channel,
   so a name lookup never probes the terminal. `Theme::fromFile()`
   and `Theme::fromJsonString()` complete the theme file/inline pair
-  (`fromJson()` remains as a deprecated alias),
+  (`fromJson()` remains as a deprecated alias for `fromFile()`; its
+  argument is still a path),
   and `Theme::mapStyles(callable)` rewrites every `Style` slot through
   one callback — the projection candy-code feeds through its
   `Theme::pair` colour bridge.
