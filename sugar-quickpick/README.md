@@ -253,6 +253,16 @@ SugarCraft\QuickPick
     └── WidthMemo       — shared auto-width holder (one cache across the clone family)
 ```
 
+**Static memos.** `Support\AnsiWalk::pieces()` and `Support\UntrustedText::guard()`
+each cache per string in a process-static table, and a long-lived host (PHP-FPM
+worker, ReactPHP daemon) carries that residency for its whole lifetime. Both
+tables are bounded on two axes (-021): at most 4096 entries, oldest dropped, AND
+no key longer than 8 KiB is written through at all — past the gate the transform
+re-runs per call. The entry cap bounds the COUNT of retained rows only; a memo
+value grows with its key, so the byte gate is what puts a ceiling under retained
+bytes. A normal item row is a few hundred bytes and stays on the cached path
+either way, and every answer is byte-identical with or without a hit.
+
 The `examples/` directory in the repository is package-internal: it exists to
 drive the VHS demo tapes and is not shipped as a runnable template.
 

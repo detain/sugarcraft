@@ -128,6 +128,27 @@ final class UntrustedTextTest extends TestCase
         self::assertSame('host', $first);
     }
 
+    public function testOversizedInputIsNeverWrittenToTheGuardMemo(): void
+    {
+        // -021: GUARD_CACHE_LIMIT bounds ENTRIES, not bytes, and on this path
+        // both sides of a slot are host-sized strings — a megabyte item value
+        // caches a megabyte answer. Write-through is refused past the gate; an
+        // ordinary row (the shape the memo exists for) still lands in it.
+        $row = "h\x1b[31mx";
+        UntrustedText::guard($row);
+        self::assertArrayHasKey($row, self::memoTable(), 'an ordinary row is written through');
+
+        $huge = "\x1b[1m" . \str_repeat('x', 1024 * 1024);
+        $before = \count(self::memoTable());
+        $passes = self::transformPasses();
+        $first = UntrustedText::guard($huge);
+        self::assertSame($before, \count(self::memoTable()), 'a megabyte-scale input does not grow the memo');
+        self::assertArrayNotHasKey($huge, self::memoTable(), 'the oversized key is refused, not evicted later');
+        self::assertSame($passes + 1, self::transformPasses(), 'and the sweep re-runs on every call');
+        self::assertSame($first, UntrustedText::guard($huge), 'the answer is byte-identical without a hit');
+        self::assertStringNotContainsString("\x1b", $first, 'the gate must not weaken the guard');
+    }
+
     public function testGuardFastPathSkipsTheSweepForPureAscii(): void
     {
         $before = self::transformPasses();

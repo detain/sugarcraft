@@ -122,6 +122,43 @@ final class AnsiWalkTest extends TestCase
         );
     }
 
+    /** @return array<string, list<array{escape: bool, text: string}>> the live memo table */
+    private static function pieceCache(): array
+    {
+        $property = new \ReflectionProperty(AnsiWalk::class, 'pieceCache');
+        $property->setAccessible(true);
+        /** @var array<string, list<array{escape: bool, text: string}>> $value */
+        $value = $property->getValue();
+        return $value;
+    }
+
+    public function testOversizedInputIsNeverWrittenToThePieceMemo(): void
+    {
+        // -021: PIECE_CACHE_LIMIT bounds ENTRIES, not bytes, and a piece list
+        // grows with its key — one megabyte item value caches ~10^6 arrays — so
+        // the write-through itself must be refused past the byte gate. A styled
+        // row (the shape the memo exists for) still lands in it.
+        $row = "\x1b[1m" . \str_repeat('a', 400) . "\x1b[0m";
+        AnsiWalk::pieces($row);
+        self::assertArrayHasKey($row, self::pieceCache(), 'an ordinary row is written through');
+
+        // Past the gate at 8 KiB: the megabyte-scale hostile shape first (an
+        // OSC payload the walker must swallow whole), then a long plain run,
+        // whose value would be one piece per byte.
+        $before = \count(self::pieceCache());
+        foreach ([16 * 1024, 1024 * 1024] as $bytes) {
+            $huge = "\x1b]0;" . \str_repeat('x', $bytes) . "\x07";
+            $first = AnsiWalk::pieces($huge);
+            self::assertSame($before, \count(self::pieceCache()), "{$bytes}-byte input does not grow the memo");
+            self::assertArrayNotHasKey($huge, self::pieceCache(), 'the oversized key is refused, not evicted later');
+            self::assertSame($first, AnsiWalk::pieces($huge), 'the answer is byte-identical without a hit');
+        }
+
+        $plain = \str_repeat('a', 16 * 1024);
+        AnsiWalk::pieces($plain);
+        self::assertArrayNotHasKey($plain, self::pieceCache(), 'a long plain run is refused too');
+    }
+
     public function testTruncatedStringSequenceSwallowsPayload(): void
     {
         // Unterminated OSC at end of input: everything after the introducer is

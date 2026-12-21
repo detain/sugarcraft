@@ -34,14 +34,27 @@ use SugarCraft\Core\Util\Width;
  * over raw disk bytes can still reach this walker unguarded.
  *
  * Piece lists are memoized per string (-070): `paint()` ran once per styled
- * row per frame and each call re-split the whole row. The cache is bounded
- * with oldest-drop, and every public answer is byte-identical with or
- * without a hit.
+ * row per frame and each call re-split the whole row. The cache is bounded on
+ * TWO axes (-021): at most PIECE_CACHE_LIMIT entries with oldest-drop, and no
+ * key longer than PIECE_CACHE_MAX_KEY_BYTES is written through at all — a
+ * value's size scales with its key, so an entry count alone says nothing about
+ * retained bytes. Every public answer is byte-identical with or without a hit.
  */
 final class AnsiWalk
 {
     /** Bound on the pieces() memo — oldest entry drops on overflow. */
     private const PIECE_CACHE_LIMIT = 4096;
+
+    /**
+     * Key-length gate on the pieces() memo (-021): the limit above bounds
+     * ENTRIES, not bytes, and a piece list grows with its key — one megabyte
+     * item value caches ~10^6 arrays, so a count-only cap lets a single hostile
+     * string retain gigabytes over a PHP-FPM/ReactPHP lifetime. Nothing real is
+     * that long: a styled row is a few hundred bytes even at 500 cells, so 8
+     * KiB keeps two orders of magnitude of headroom while fixing the ceiling at
+     * 4096 x (8 KiB key + answer). Oversized input re-splits per call.
+     */
+    private const PIECE_CACHE_MAX_KEY_BYTES = 8192;
 
     /** @var array<string, list<array{escape: bool, text: string}>> */
     private static array $pieceCache = [];
@@ -59,10 +72,12 @@ final class AnsiWalk
         }
 
         $out = self::split($text);
-        if (\count(self::$pieceCache) >= self::PIECE_CACHE_LIMIT) {
-            unset(self::$pieceCache[\array_key_first(self::$pieceCache)]);
+        if (\strlen($text) <= self::PIECE_CACHE_MAX_KEY_BYTES) {
+            if (\count(self::$pieceCache) >= self::PIECE_CACHE_LIMIT) {
+                unset(self::$pieceCache[\array_key_first(self::$pieceCache)]);
+            }
+            self::$pieceCache[$text] = $out;
         }
-        self::$pieceCache[$text] = $out;
 
         return $out;
     }

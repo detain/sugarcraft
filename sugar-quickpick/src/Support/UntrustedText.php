@@ -51,6 +51,18 @@ final class UntrustedText
      */
     private const GUARD_CACHE_LIMIT = 4096;
 
+    /**
+     * Key-length gate on the guard() memo (-021): the limit above bounds
+     * ENTRIES, not bytes, and on this path both sides of a slot are host-sized
+     * strings — a megabyte item value caches a megabyte key AND a megabyte
+     * answer, so a count-only cap leaves the residency ceiling at "however long
+     * the corpus happens to be". Rows are a few hundred bytes, so 8 KiB keeps
+     * two orders of magnitude of headroom and fixes the ceiling at 4096 x
+     * (8 KiB key + answer). An oversized input re-runs the sweep on every call:
+     * CPU its own bytes already priced, traded for residency none can stretch.
+     */
+    private const GUARD_CACHE_MAX_KEY_BYTES = 8192;
+
     /** @var array<string, string> exact input => guarded bytes */
     private static array $memo = [];
 
@@ -70,7 +82,9 @@ final class UntrustedText
      * documented sweep; hoisting the `mb_substitute_character` triple out
      * of it as a permanent class-init side effect was rejected on purpose:
      * that mutates a PROCESS-GLOBAL for the whole host. Instead the memo
-     * guarantees the triple runs at most once per distinct dirty input.
+     * guarantees the triple runs at most once per distinct dirty input — up to
+     * the byte gate below, past which an input is re-swept rather than cached,
+     * so the table's retained bytes cannot scale with the corpus.
      */
     public static function guard(string $value): string
     {
@@ -90,10 +104,12 @@ final class UntrustedText
             $result = self::transform($value);
         }
 
-        if (\count(self::$memo) >= self::GUARD_CACHE_LIMIT) {
-            unset(self::$memo[\array_key_first(self::$memo)]);
+        if (\strlen($value) <= self::GUARD_CACHE_MAX_KEY_BYTES) {
+            if (\count(self::$memo) >= self::GUARD_CACHE_LIMIT) {
+                unset(self::$memo[\array_key_first(self::$memo)]);
+            }
+            self::$memo[$value] = $result;
         }
-        self::$memo[$value] = $result;
 
         return $result;
     }
