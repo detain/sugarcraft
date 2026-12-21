@@ -37,7 +37,7 @@ use SugarCraft\Log\Formatter\TextFormatter;
  * plus the cap from the end.
  *
  * Immutable: every with*() returns a new reader through mutate(). Rotation
- * (SL-ROT-1) is understood: tail() reads back through the kept generations
+ * is understood: tail() reads back through the kept generations
  * (`path.1`, `path.2`, …) when the current file holds fewer lines than
  * asked, and follow() notices a rename-to-`.1` — a cursor whose inode now
  * lives in a generation is served the rest of that generation and the whole
@@ -178,8 +178,8 @@ final readonly class LogReader
      * reader hand-rolls today — and `.1` never opened when the current
      * file's tail already fills the count. Default 0 leaves tailWindow()
      * single-file, its behavior before this knob. {@see tail()} and
-     * {@see follow()} are untouched by it: their SL-ROT-1 walk is bounded by
-     * the keep ceiling, not by this number.
+     * {@see follow()} are untouched by it: their generation walk is bounded
+     * by the keep ceiling, not by this number.
      *
      * @throws \InvalidArgumentException When $max is negative.
      */
@@ -234,7 +234,7 @@ final readonly class LogReader
             $records = $this->backwards($handle, (int) (\fstat($handle)['size'] ?? 0), $n, $filter);
 
             // Rotated generations hold the lines the current file lost by
-            // being renamed away (SL-ROT-1): walk `.1`, `.2`, … from newest
+            // being renamed away: walk `.1`, `.2`, … from newest
             // to oldest and prepend until the tail is full or a generation
             // is missing (the keep ceiling).
             for ($i = 1; count($records) < $n; ++$i) {
@@ -483,8 +483,8 @@ final readonly class LogReader
             }
 
             // The inode under the cursor may now live in a rotated
-            // generation: the file was renamed to `.1` (SL-ROT-1), not
-            // replaced. Serve the rest of that generation plus the current
+            // generation: the file was renamed to `.1`, not replaced.
+            // Serve the rest of that generation plus the current
             // file as one continuous, non-fresh chunk.
             if ($from !== null) {
                 $generation = $this->generationHolding($from->inode);

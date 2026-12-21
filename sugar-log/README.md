@@ -17,7 +17,7 @@ sugar-log — a minimal, colorful leveled logging library for PHP 8.3+.
 ## Features
 
 - **Leveled logging** — `Debug`, `Info`, `Warn`, `Error`, `Fatal` levels
-- **Colorful human-readable output** — styled when the destination is a color-capable terminal; the per-write gate is tty-ness plus `CLICOLOR_FORCE` (any non-empty value other than `0`), while `NO_COLOR` and `FORCE_COLOR` act at construction time through the color-profile probe — see [Styling](#styling)
+- **Colorful output when the terminal supports it** — see [Styling](#styling) for the exact rules
 - **Multiple formatters** — `TextFormatter` (default), `JsonFormatter`, `LogfmtFormatter`
 - **Structured key/value pairs** — pass arbitrary context with every log call
 - **Sub-loggers** — `with([...])` creates a child logger with persistent fields (a channel analogue: give each subsystem its own `withPrefix()`/`with()` child)
@@ -56,7 +56,7 @@ $log->warn('Almost ready', ['batch' => 2]);
 $log->error('Temperature too low', ['err' => 'underheated']);
 ```
 
-Every `Logger` constructor call also takes `formatter:`/`stream:`/`prefix:` — see [Output and streams](#output-and-streams). The `err` field has sugar: `withError()` writes the same shape from a string (as-is) or a `Throwable` (rendered `Class: message`) — as a persistent field the record context may still override.
+Every `Logger` constructor call also takes `formatter:`/`stream:`/`prefix:` — see [Output and streams](#output-and-streams). `err` has a dedicated helper: `withError()` writes the same shape from a string (as-is) or a `Throwable` (rendered `Class: message`). Stored as a persistent field, it can still be overridden by the per-record context.
 
 ## Levels
 
@@ -103,22 +103,24 @@ method — all sharing the shape `(string $format, mixed $context = [], mixed ..
 use SugarCraft\Log\Logger;
 
 $log = Logger::new();
-$log->infof('batch %d done', 4);                      // scalar slot two = first sprintf arg
-$log->infof('%d of %d loaves', ['oven' => 1], 7, 8);  // array slot two = context fields
+$log->infof('batch %d done', 4);                      // scalar second arg = first sprintf arg
+$log->infof('%d of %d loaves', ['oven' => 1], 7, 8);  // array second arg = context fields
 ```
 
-Slot two is `mixed` on purpose: an array there is the record's context fields
-(the shape every unformatted method takes); anything else is the first
-`sprintf` argument — so `infof('count %d', 7)` formats the way the name
-promises instead of `TypeError`-ing. For context alongside real arguments,
-pass the array in slot two and the arguments after it (second line above).
+The second parameter is `mixed` on purpose: an array there is the record's
+context fields (the shape every unformatted method takes); anything else is
+the first `sprintf` argument — so `infof('count %d', 7)` formats the way the
+name promises instead of throwing `TypeError`. For context alongside real
+arguments, pass the array second and the arguments after it (second line
+above).
 
 The five level-bound helpers consult `enabled($level)` *before* running
 `sprintf`, so a call the level filter would drop pays neither the formatting
-cost nor the side effects of building its arguments (a `__toString()` spy
-never gets called). `enabled(Level $level)` answers publicly whether a level
-passes the current `minLevel`. `printf()` skips the guard exactly like
-`print()` — it always renders — but still accepts the mixed slot two.
+cost nor the side effects of building its arguments (a `__toString()` never
+gets invoked). `enabled(Level $level)` returns whether a level passes the
+current `minLevel`. `printf()` skips the guard exactly like
+`print()` — it always renders — but still accepts the same `mixed` second
+parameter.
 
 ## Static facade
 
@@ -201,7 +203,7 @@ validation.
 | Rotation | `withRotation(Rotator)` | `setRotation(Rotator)` |
 
 Most knobs have one spelling each, the clone form: there is no
-`setFormatter()` or `setMinLevel()`, and as of SL-API-1 (2026-12-10) the
+`setFormatter()` or `setMinLevel()`, and since 2026-12-10 the
 in-place `setPrefix()`, `setPartsOrder()`, `setOutput()`, `setErrorStream()`
 and `setTimeFormat()` twins are removed too. The remaining in-place setters —
 `setReportTimestamp()`, `setReportCaller()`, `setStyles()` and `setRotation()`
@@ -236,15 +238,19 @@ shape, so change it deliberately, not casually. A `TextFormatter` line's
 timestamp defaults to `Y/m/d H:i:s` — full date, then time (the sample output
 below shows that default).
 Mid-process changes exist too: `withTimeFormat()` (the only spelling
-since SL-API-1) re-seeds a live `TextFormatter` through its immutable wither (class and every
-other option preserved); `Json`/`Logfmt` keep the format they resolved at
+since 2026-12-10) re-seeds a live `TextFormatter` through its non-mutating
+setter (class and every other option preserved); `Json`/`Logfmt` keep the format they resolved at
 construction. Inside a **text** line,
 array context values render as `[a b c]`: elements joined positionally,
 associative keys not shown — use JSON or logfmt when key names matter.
 
 ### Writing a formatter
 
-`Formatter` is a single method — `format(Level, string, array, DateTimeImmutable, ?string $caller, ?string $prefix): string` — and you own the entire rendered line: label, layout, escaping and the terminator, which must be a **bare `\n`** (`Logger::emit()` writes your bytes untouched, and `PHP_EOL` would bake CRLF into shared logs; the interface docblock carries the same contract). Two record-integrity rules are yours to reproduce: fold context keys through `RecordKeys::claim()`, which namespaces reserved names, empty keys and repeats to a `ctx_…` spelling, and note that the `PartsOrder` honor contract is `TextFormatter`-only — a custom formatter's part order is whatever `format()` emits.
+`Formatter` is a single method — `format(Level, string, array, DateTimeImmutable, ?string $caller, ?string $prefix): string` — and you own the entire rendered line: label, layout, escaping and terminator. Three rules are safety-critical:
+
+- The terminator must be a **bare `\n`** — `Logger::emit()` writes your bytes untouched, so `PHP_EOL` would bake CRLF into shared logs (the interface docblock carries the same contract).
+- Fold context keys through `RecordKeys::claim()`, which namespaces reserved names, empty keys and repeats to a `ctx_…` spelling.
+- The `PartsOrder` honor contract applies to `TextFormatter` only — a custom formatter's part order is whatever `format()` emits.
 
 ```php
 use SugarCraft\Log\Formatter;
@@ -285,7 +291,7 @@ different layers decide that — they read different variables:
   things: `CLICOLOR_FORCE` (any non-empty value other than `0`, such as `1` or `true`; unset, empty or `0` is ignored)
   and whether the stream is a TTY. It never reads `NO_COLOR` or
   `FORCE_COLOR` — plain bytes reach files and pipes by design, and a TTY user
-  who exports `NO_COLOR` after construction is not plain-ified per write.
+  who exports `NO_COLOR` after construction does not get plain output per write.
 
 In short: `NO_COLOR` is honored at construction (and at panic-handler
 install, which re-probes), never inside the per-write gate. A standalone
@@ -297,8 +303,9 @@ Override level styles via `Logger::styles()`:
 > **Style ownership:** a logger built without styles owns an independent
 > snapshot, so mutating `Logger::styles()` changes that logger only. The
 > process-wide `Styles::shared()` singleton is opt-in: explicitly installed
-> via `setStyles(Styles::shared())`, it couples every rider. To stay private
-> anyway, pick one of three sources and install it with `setStyles()`:
+> via `setStyles(Styles::shared())`, it couples every logger sharing it. To
+> stay private anyway, pick one of three sources and install it with
+> `setStyles()`:
 >
 > 1. Build a fresh `Styles`.
 > 2. Start from `Styles::snapshot()` — a private copy (mutable arrays fresh,
@@ -414,10 +421,9 @@ records optionally split). Under a web SAPI (php-fpm)
 those constants are not defined at all: every STDIO touch resolves lazily to
 `php://stdout` / `php://stderr` (never `php://output` — output buffering would
 capture the notice channel) and degrades to silence when the stream cannot be
-opened, rather than crashing on an undefined constant. Either knob also accepts a file path string, which is opened append-mode on assignment (each assignment opens its own handle); an unopenable path throws with the path named, and a path that already exists
-but is not a regular file (a symlink, FIFO or device) is refused rather than
-written through. Two knobs change where
-records go:
+opened, rather than crashing on an undefined constant. Two knobs change where
+records go: the destination (`stream:` at construction, `withOutput()` on a
+live logger) and the severe-record split (`errorStream:`/`withErrorStream()`):
 
 ```php
 use SugarCraft\Log\Formatter\TextFormatter;
@@ -440,6 +446,15 @@ $log = Logger::new(errorStream: $err);                              // Error+Fat
 $log = Logger::new(errorStream: $err, errorStreamAt: Level::Warn); // Warn and above → STDERR
 $one = $log->withErrorStream(null);                                // back to a single stream
 ```
+
+Either knob also accepts a file path string, which is opened append-mode on
+assignment (each assignment opens its own handle); an unopenable path throws
+with the path named, and a path that already exists but is not a regular file
+(a symlink, FIFO or device) is refused rather than written through.
+
+A path-opened handle is owned by the logger for its lifetime: rotation
+reopens it, and nothing else closes it. A rotation attempt that fails
+announces itself on STDERR per attempt and never throws.
 
 Routing is decided per record when it is emitted; `Fatal` still throws
 `RuntimeException` after writing. Constructor and `withOutput()`/
@@ -464,9 +479,9 @@ paths instead of truncating through a planted symlink.
 
 ## Rotation
 
-A logger that opened its own stream can rotate it by size (plan step
-SL-ROT-1, owner answer H: "size rotation on write (keep N)"). The policy is
-a `Rotator`: a byte bound plus the number of generations to keep.
+A logger that opened its own stream can rotate it by size: rotation triggers
+on write size and keeps N generations. The policy is a `Rotator`: a byte
+bound plus the number of generations to keep.
 
 ```php
 use SugarCraft\Log\Logger;
@@ -531,7 +546,7 @@ Untrusted data can never forge or reshape a record:
   *real* level, time and message no matter what a context array contains.
 - **Hostile shapes** — reference cycles in context terminate at a depth cap
   (`[...]`), non-finite floats become `'INF'`/`'-INF'`/`'NAN'`, a throwing
-  `__toString()` is contained (the object reports its class name), and if an
+  `__toString()` is handled (the object reports its class name), and if an
   encode fails anyway the JSON fallback drops only the offending field — the
   envelope and every other entry survive, flagged by `_encode_error`.
 
@@ -542,19 +557,29 @@ Untrusted data can never forge or reshape a record:
 in fixed chunks, so tailing a large log costs the lines asked for, not the
 file size; `tail($n, $filter)` returns the last `$n` records a `LogFilter`
 keeps, reading back as far as it takes to find them. `follow($cursor, $n,
-$filter, $limit)` reads on from a `LogCursor`: the matching records written
-since it (at most the newest `$limit`), or, with no cursor or when the file
-was truncated or replaced, the last `$n` from the tail (`$chunk->fresh` says
-which). It takes complete lines only, so a line still being written is left
-for the next read, and the `LogChunk` it returns carries the next cursor. `LogFormat::Json` and `LogFormat::Logfmt` recover the level,
-message, time, prefix, caller and context fields; `LogFormat::Text` keeps the
-line as the message and lifts only the level: the short label the text
-formatter writes (`WRN`), with any color stripped first, looked for where the
-writer's `PartsOrder` puts it (pass the same order as the third argument, or
-`withPartsOrder()`, when the logger used a non-default one such as
-`PartsOrder::messageFirst()`). Blank lines are not records, a
-file nobody has written yet has none, and a line the format cannot parse comes
-back with a null level and the raw line as its message.
+$filter, $limit)` reads on from a `LogCursor`, and one of two arms runs:
+
+- with a valid cursor: the matching records written since it, at most the
+  newest `$limit`;
+- with no cursor, or when the file was truncated or replaced: the last `$n`
+  from the tail.
+
+`$chunk->fresh` says which arm ran. `follow()` takes complete lines only, so
+a line still being written is left for the next read, and the `LogChunk` it
+returns carries the next cursor. What a line becomes depends on the format:
+
+- `LogFormat::Json` and `LogFormat::Logfmt` recover the level, message, time,
+  prefix, caller and context fields;
+- `LogFormat::Text` keeps the line as the message and lifts only the level.
+
+For the text format, the level decision: what is parsed is the short label
+the text formatter writes (`WRN`), with any color stripped first; it is
+looked for wherever the writer's `PartsOrder` puts the level part; and when
+the logger used a non-default order such as `PartsOrder::messageFirst()`,
+pass that same order as the third parameter of `LogReader::new()`, or via
+`withPartsOrder()`. Blank lines are not records, a file nobody has written
+yet has none, and a line the format cannot parse comes back with a null
+level and the raw line as its message.
 
 `LogFilter::new()->withMinLevel($level)->withField($key, $value)` keeps the
 records meeting every condition. Field values compare by their written form,
@@ -568,7 +593,7 @@ the fingerprint and size continuity alone vouch for cursor validity, a
 zero-inode cursor is never matched to a rotated generation, a zero-bits
 `lstat` falls through to the post-open file check instead of refusing the
 read, and a `LogTailWindow` whose path exists but cannot be opened announces
-a `[sugar-log] log tail unreadable:` notice on STDERR before answering its
+a `[sugar-log] log tail unreadable:` notice on STDERR before returning its
 `[[], 0]`.
 
 ```php
@@ -601,10 +626,10 @@ generation together with the current file as one continuous chunk.
 The reader drops every carriage return at the end of a line, before its
 newline, and skips blank and whitespace-only lines by default
 (`LineMode::Trimmed`). The raw-line mode,
-`withLineMode(LineMode::Raw)`, is the opt-in for a reader that must answer
+`withLineMode(LineMode::Raw)`, is the opt-in for a reader that must return
 the lines exactly as written: every line keeps its carriage return, and a
 whitespace-only line is a record that counts toward `tail()`'s `$n` and
-`follow()`'s `$n` and `$limit`, so a log ending in a blank line answers that
+`follow()`'s `$n` and `$limit`, so a log ending in a blank line returns that
 line. Only a line with no bytes at all is still skipped. The rest is the same
 in both modes: `tail()` returns a final line still missing its newline,
 `follow()` leaves it for the next read, and the read stays bounded by the
@@ -625,33 +650,35 @@ assert($trimmed[0]->line === 'boot' && $trimmed[1]->line === 'ready');
 unlink($path);
 ```
 
-The byte-window mode, `tailWindow($n, ByteWindow::new())`, is the opt-in
-for a reader that reads back by bytes rather than by lines asked for. It
-reads only a window at the end of the file: the last 64 KiB first
-(`ByteWindow::FIRST_BYTES`, `withFirstBytes()`), and, while the window does
-not start at offset 0 or just after a newline (`WindowBoundary::LineStart`,
-`withBoundary()`), a window 4 times as long (`ByteWindow::GROWTH`,
-`withGrowth()`), so its first line is always whole. The read is not
-bounded: a file with no newline near its end (one very long last line) grows
-the window until it starts after a newline or at offset 0, so that line, or
-the whole file, is read. It returns a
-`WindowTail`: the last `$n` complete lines inside the window as records
-(`->records`), the offset the window began at (`->start`), and `->cut()`,
-which says whether the file holds older bytes the window left out. Fewer
-than `$n` lines may come back; when the window was not cut, the whole file
-was read, and older lines can only be in another file, such as a rotated
-generation. A final line still missing its newline is dropped, the line
-mode applies as in `tail()`, and `tail()` and `follow()` never use the
-window. With `LineMode::Raw` and the defaults it takes the lines
-candy-code's audit log reader takes from one file. Like that reader it
-checks the path with lstat and refuses a symlink, even one to a regular
-file, where `tail()` and `follow()` follow it. `tailWindow()` throws a
-`RuntimeException` for every path it refuses, but that reader sizes the file
-through any link first and answers unreadable only when the size is not
-zero: a symlink to a non-empty file, a directory, or a non-empty file it
-cannot open. For a fifo, a dangling symlink, a symlink to an empty file, or
-an empty file it cannot open, it answers no rows, not unreadable. A missing
-file is no records in both.
+The byte-window mode, `tailWindow($n, ByteWindow::new())`, is the opt-in for
+a reader that reads back by bytes rather than by lines asked for. Its
+contract, per concern:
+
+- **Window semantics.** The reader takes only a window at the end of the
+  file: the last 64 KiB first (`ByteWindow::FIRST_BYTES`,
+  `withFirstBytes()`), and, while the window does not start at offset 0 or
+  just after a newline (`WindowBoundary::LineStart`, `withBoundary()`), a
+  window 4 times as long (`ByteWindow::GROWTH`, `withGrowth()`), so the
+  window's first line is always whole. The read is not bounded: a file with
+  no newline near its end (one very long last line) grows the window until
+  it starts after a newline or at offset 0, so that line, or the whole file,
+  is read.
+- **Result.** `tailWindow()` returns a `WindowTail`: the last `$n` complete
+  lines inside the window as records (`->records`), the offset the window
+  began at (`->start`), and `->cut()`, which says whether the file holds
+  older bytes the window left out. Fewer than `$n` lines may come back;
+  when the window was not cut, the whole file was read, and older lines can
+  only be in another file, such as a rotated generation.
+- **Line mode.** A final line still missing its newline is dropped. The
+  reader's `LineMode` applies to the window as it does in `tail()`.
+  `tail()` and `follow()` never use the window.
+- **Symlink and FIFO policy.** `tailWindow()` checks the path with `lstat`
+  and refuses a symlink, even one to a regular file, although `tail()` and
+  `follow()` follow it. Every refusal — a symlink, a FIFO, a directory, or
+  a regular file that cannot be opened — throws a `RuntimeException` naming
+  the path.
+- **Missing file.** A path that does not exist is not a refusal: the window
+  comes back with no records and start offset 0.
 
 ```php
 use SugarCraft\Log\ByteWindow;
@@ -678,7 +705,7 @@ window's first line is dropped, since it may start before the window. Blank
 and whitespace-only lines are lines and count toward `$n` (only the newlines
 at the very end of the file are trimmed), a carriage return before a newline
 stays on its line, and a path that is missing, unreadable or not a regular
-file answers `[[], 0]` rather than throwing. It is immutable like the reader.
+file returns `[[], 0]` rather than throwing. It is immutable like the reader.
 
 ```php
 use SugarCraft\Log\LogTailWindow;
@@ -782,11 +809,45 @@ Log::installPanicHandler(PanicFormatter::plain(true, ['/etc/secrets']));
 Log::restoreTerminal();
 ```
 
-The panic handler catches uncaught exceptions and fatal PHP errors (`E_ERROR`, `E_PARSE`, `E_CORE_ERROR`, `E_COMPILE_ERROR`, `E_USER_ERROR`), restores the terminal to a usable state, and prints a banner with the error class, message, and backtrace. Styling is decided once, at install time, from whether STDERR is a color-capable terminal then (NO_COLOR suppresses it unless CLICOLOR_FORCE overrides); it is not re-evaluated per report, so a report captured to a file after a TTY install still carries ANSI unless you pass `PanicFormatter::plain()` explicitly. All four banner roles (`title`, `exception`, `backtrace`, `muted`) are replaceable per instance with `withTitleStyle()`, `withExceptionStyle()`, `withBacktraceStyle()` and `withMutedStyle()`, so the crash report's colors can be retuned without subclassing the formatter. Both factories take two knobs, `$showLocals` and `$redactPaths` — the latter a list of secret substrings (paths, tokens, any literal) replaced with `[redacted]` wherever it can surface — and those knobs configure only the formatter chosen by default: combining an explicit formatter with non-default knobs throws `InvalidArgumentException` rather than silently ignoring the caller's privacy settings. The exception message is treated as untrusted input: terminal-control bytes are swept and newlines flattened, so a message that embeds user data can never forge extra report rows and no escape sequences are emitted into whatever displays the output. `redactPaths` substrings are stripped from the message as they are from frames and locals under one policy: exact-substring matching on raw bytes (case-folded on Windows, where path case carries no meaning) before the control sweep, compared against both the configured spelling and its `realpath` when that path resolves, with empty entries ignored. Re-installing replaces the previous sugar-log handler instead of stacking. Internal frames with no file/line render honestly as `?:?`, and the report ends with a neutral footer identifying sugar-log for issue filing. `showLocals` dumps call arguments only for traces that carry them — PHP's engine omits `args` from exception traces, so for plain uncaught exceptions there are no locals to show; the knob is live for manually injected frame arrays.
+The panic handler catches uncaught exceptions and fatal PHP errors (`E_ERROR`, `E_PARSE`, `E_CORE_ERROR`, `E_COMPILE_ERROR`, `E_USER_ERROR`), restores the terminal to a usable state, and prints a banner with the error class, message, and backtrace. The details:
+
+- **Styling is decided once, at install time,** from whether STDERR is a
+  color-capable terminal then (NO_COLOR suppresses it unless CLICOLOR_FORCE
+  overrides); it is not re-evaluated per report, so a report captured to a
+  file after a TTY install still carries ANSI unless you pass
+  `PanicFormatter::plain()` explicitly.
+- **All four banner roles** (`title`, `exception`, `backtrace`, `muted`) are
+  replaceable per instance with `withTitleStyle()`, `withExceptionStyle()`,
+  `withBacktraceStyle()` and `withMutedStyle()`, so the crash report's
+  colors can be retuned without subclassing the formatter.
+- **The two factory knobs:** both factories take `$showLocals` and
+  `$redactPaths` — the latter a list of secret substrings (paths, tokens,
+  any literal) replaced with `[redacted]` wherever it can surface — and
+  they configure only the formatter chosen by default: combining an
+  explicit formatter with non-default knobs throws `InvalidArgumentException`
+  rather than silently ignoring the caller's privacy settings.
+- **Untrusted messages:** the exception message has its terminal-control
+  bytes swept and its newlines flattened, so a message that embeds user
+  data can never forge extra report rows and no escape sequences are
+  emitted into whatever displays the output.
+- **`redactPaths` matching:** substrings are stripped from the message as
+  they are from frames and locals under one policy — exact-substring
+  matching on raw bytes (case-folded on Windows, where path case carries no
+  meaning) before the control sweep, compared against both the configured
+  spelling and its `realpath` when that path resolves, with empty entries
+  ignored.
+- **Install and report shape:** re-installing replaces the previous
+  sugar-log handler instead of stacking; frames render as `?:?` when no
+  file/line exists, and the report ends with a neutral footer identifying
+  sugar-log for issue filing.
+- **`showLocals` scope:** call arguments are dumped only for traces that
+  carry them — PHP's engine omits `args` from exception traces, so for
+  plain uncaught exceptions there are no locals to show; the knob is live
+  for manually injected frame arrays.
 
 ## PSR-3 bridge
 
-`PsrBridge` wraps a `Logger` instance and **implements** `Psr\Log\LoggerInterface`: all nine methods (`emergency`, `alert`, `critical`, `error`, `warning`, `notice`, `info`, `debug`, `log`) are real interface methods, so the bridge satisfies a `LoggerInterface` type-hint anywhere a PSR-3 logger is expected. The eight severity methods never throw — a hostile `__toString()` or a formatter that raises is contained and announced as a sanitized notice on STDERR, and the `RuntimeException` that backs `Fatal` is contained silently (its record already went out on the wire, so there is nothing to announce). Nothing propagates into the caller. Only `log()`, which takes the PSR-3 spec's `mixed $level`, may raise: an unrecognized or non-string level is an `InvalidArgumentException`, as PSR-3 itself prescribes for that method:
+`PsrBridge` wraps a `Logger` instance and **implements** `Psr\Log\LoggerInterface`: all nine methods (`emergency`, `alert`, `critical`, `error`, `warning`, `notice`, `info`, `debug`, `log`) are real interface methods, so the bridge satisfies a `LoggerInterface` type-hint anywhere a PSR-3 logger is expected. The eight severity methods never throw — a hostile `__toString()` or a formatter that raises is handled and announced as a sanitized notice on STDERR, and the `RuntimeException` that backs `Fatal` is handled silently (its record already went out on the wire, so there is nothing to announce). Nothing propagates into the caller. Only `log()`, which takes the PSR-3 spec's `mixed $level`, may raise: an unrecognized or non-string level is an `InvalidArgumentException`, as PSR-3 itself prescribes for that method:
 
 ```php
 use SugarCraft\Log\Logger;
@@ -813,10 +874,10 @@ stream exists and every level is written to STDOUT, see
 The bridge also fires registered hooks after the write attempt (see
 [Hook system](#hook-system)), enabling middleware-style interceptors. A failed
 write that was announced as an internal notice still reaches the hooks — they
-are part of the observability surface — but records the level filter drops, and
-messages whose `__toString()` explodes before a write is ever attempted, never
-fire them. A hook
-that throws is contained per-handler the same way — one hostile callback can
+are part of the observability surface. Records the level filter drops never
+fire hooks, and neither do messages whose `__toString()` throws before a
+write is attempted. A hook
+that throws is handled per-handler the same way — one hostile callback can
 never cancel the walk or eat the log line.
 
 ## Hook system
@@ -932,7 +993,7 @@ plus `errorf()` as the twin of `Logger::errorf()` (Go stdlog never had an
 Errorf) — over a sugar-log `Logger`. Be honest about the boundary: PHP has
 no `*log.Logger` interface and no `net/http`, so the adapter implements **no
 contract**; it is a call-pattern bridge (hand it to code written against
-that method roster):
+that method set):
 
 ```php
 use SugarCraft\Log\Level;
@@ -975,12 +1036,14 @@ time=2026-11-03T07:15:04+00:00 level=INFO msg="Starting oven" prefix=bakery degr
 
 ## Translations
 
-Error-path prose — the messages thrown by `Logger`, `PsrBridge`, `PartsOrder` and `Log`'s
-fatal labels (`logger.fatal`,
-`logger.invalid_stream`, `logger.unopenable_stream`, `psrbridge.not_string`, `psrbridge.unknown_level`,
-`parts.unknown`, `parts.duplicate` and the `log.fatal_*` labels) — is resolved through `sugar-core`'s `Lang` lookup in
-`en` plus 15 locales (exact → base → `en` → raw). Log content (level labels,
-timestamps, field text) is never translated. Selection is the **host
+Thrown messages are translated through `sugar-core`'s `Lang` lookup in `en`
+plus 15 locales (exact → base → `en` → raw). The translated family is the
+error messages: those thrown by `Logger`, `PsrBridge` and `PartsOrder`
+(`logger.invalid_stream`, `logger.unopenable_stream`, `psrbridge.not_string`,
+`psrbridge.unknown_level`, `parts.unknown`, `parts.duplicate`), the
+`logger.fatal` message, and the `log.fatal_*` fatal error-type names `Log`
+renders. Log content — level labels, timestamps, field text — is never
+translated. Selection is the **host
 application's duty**: sugar-log never changes locale on its own — set it
 through `sugar-core`'s i18n entry point at process start, and the routed
 messages resolve accordingly.
