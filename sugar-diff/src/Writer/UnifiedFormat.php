@@ -45,12 +45,14 @@ final class UnifiedFormat
 
     /**
      * The full patch text — `--- +++` headers plus every hunk. '' when the
-     * sides are equal, so callers can treat empty output as "no change".
+     * sides are equal, so callers can treat empty output as "no change" —
+     * except under `devNullOnEmptySide`, where equal EMPTY sides are the
+     * creation shape and get the `--- /dev/null` / `+++ b/<path>` label pair
+     * on their own instead of '' (sugar-diff-003).
      *
-     * The `/dev/null` option narrows that promise at the shape candy-git
-     * hand-forges around: an empty OLD side is a creation, and the creation of
-     * an EMPTY file carries no hunk to hang the claim on, so it gets the
-     * header pair on its own instead of '' (sugar-diff-003). Measured against
+     * The narrowing is the shape candy-git hand-forges around: an empty OLD
+     * side is a creation, and the creation of an EMPTY file carries no hunk
+     * to hang the claim on, so the label pair is all it has. Measured against
      * git 2.43 for disclosure: git prints no `--- /dev/null` pair at all for a
      * zero-line creation (only its `diff --git`/`new file mode` envelope) and
      * `git apply` refuses a patch with no hunk, so this pair is the label
@@ -89,9 +91,12 @@ final class UnifiedFormat
     /**
      * The full patch as ROWS — {@see self::write()} split on the newlines it
      * emitted: one entry per physical row, no trailing-'' phantom row, and
-     * [] for equal sides (the writer's "no change" shape). Line-oriented
-     * consumers get the row vocabulary the readers already speak without
-     * re-exploding the string themselves (sugar-diff-036).
+     * [] for equal sides (the writer's "no change" shape) — except under
+     * `devNullOnEmptySide`, where equal EMPTY sides emit the creation
+     * label-pair rows instead of [], the envelope {@see self::write()} gives
+     * them. Line-oriented consumers get the row vocabulary the readers
+     * already speak without re-exploding the string themselves
+     * (sugar-diff-036).
      *
      * @return list<string>
      */

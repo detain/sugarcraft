@@ -238,8 +238,10 @@ final class Diff
     /**
      * The full `diff -u` text for this change: two header rows plus every
      * hunk. Returns '' when the sides are equal, exactly like the ported
-     * `unifiedDiff()` — a caller can trust "no output" to mean "no change".
-     * The render is memoized after its first call (sugar-diff-019); the memo
+     * `unifiedDiff()` — a caller can trust "no output" to mean "no change",
+     * except under `devNullOnEmptySide`, where equal EMPTY sides emit the
+     * creation label-pair envelope instead of '' (sugar-diff-003). The render
+     * is memoized after its first call (sugar-diff-019); the memo
      * is keyed by its arguments, so a different label re-renders instead of
      * serving a stale header.
      */
@@ -257,8 +259,9 @@ final class Diff
     /**
      * {@see self::unified()} as rows: the patch text split on the newlines
      * it emitted — one entry per physical row, no trailing-'' phantom, []
-     * for equal sides — memoized per label pair on top of the unified()
-     * render cache (sugar-diff-036).
+     * for equal sides except under `devNullOnEmptySide`, where equal EMPTY
+     * sides emit the creation label-pair rows — memoized per label pair on
+     * top of the unified() render cache (sugar-diff-036).
      *
      * @return list<string>
      */
