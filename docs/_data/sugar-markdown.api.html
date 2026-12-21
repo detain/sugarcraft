@@ -248,7 +248,7 @@
 <tr><td><code>__clone()</code></td><td></td></tr>
 <tr><td><code>push(string $chunk): array</code></td><td>Absorb one chunk; answer the bodies of the sections it made final.</td></tr>
 <tr><td><code>finish(): array</code></td><td>End of document: answer every body not answered yet. Held sections are rendered with every definition the document has. Terminal: a stream is not fed after this.</td></tr>
-<tr><td><code>preview(): array</code></td><td>What finish() would answer right now, without disturbing this stream: the frames of a growing reply concatenate their released bodies with this preview and byte-match a full render of everything fed so far. Internally a clone finishes, so the held-section replay (M4) is the same code the real finish runs — no second implementation to drift. The open tail is re-parsed per call; past SectionScanner::MAX_SECTION_BYTES the tail is capped, so an unbounded preview ladder is bounded per frame by construction (SM-S15).</td></tr>
+<tr><td><code>preview(): array</code></td><td>What finish() would answer right now, without disturbing this stream: the frames of a growing reply concatenate their released bodies with this preview and byte-match a full render of everything fed so far. The answer is incremental (SMD-S02): the queued bodies are one cached block ($previewCache) and a frame re-parses only the open tail, so per-frame cost is O(new bytes), not O(document) — the whole-queue clone+finish replay (M4) runs only on the rare frame whose tail carries a definition a held section is waiting for, and it is the same code the real finish runs, so the channels cannot drift.</td></tr>
 </tbody>
 </table>
 <h4 id="api-sugarcraft-markdown-render-tokenwrap"><code>TokenWrap</code> <small>final class</small></h4>
