@@ -34,8 +34,9 @@ use SugarCraft\Forms\Validator\Validator;
  * the refusal messages name.
  *
  * Vocabulary bridge: the fields are width then height then
- * mines — the CLI order; {@see submit()} performs the rows=height /
- * cols=width translation at this boundary and nowhere else.
+ * mines — the CLI order; {@see submit()} and the blame parking in
+ * {@see withError()} perform the rows=height / cols=width translation at
+ * this boundary and nowhere else.
  */
 final class CustomForm
 {
@@ -159,6 +160,19 @@ final class CustomForm
         return $this->field === self::FIELD_MINES;
     }
 
+    /** Shift+Tab / b: step back to the previous field; on the width
+     *  field there is no previous — Esc back to the picker is the retreat
+     *  off this screen. Mirrors {@see advanced()} in both directions of
+     *  the walk, including clearing the refusal line: it blamed a digit
+     *  the player has now stepped away from either way. */
+    public function retreated(): self
+    {
+        if ($this->field <= self::FIELD_WIDTH) {
+            return $this;
+        }
+        return new self($this->width, $this->height, $this->mines, $this->field - 1, null);
+    }
+
     /**
      * Validate the typed shape. Throws the translated refusal (the
      * ui wording names rows/columns — the bridge sentence above maps that
@@ -176,13 +190,30 @@ final class CustomForm
     }
 
     /** Attach a refusal message without touching the typed digits, and
-     *  park the cursor back on the width field: the form advances only
-     *  (Enter walks forward), so a player told "columns must be at
-     *  least 2" must find the editing cursor where the fix begins,
-     *  not stranded on the field that just submitted. */
-    public function withError(string $error): self
+     *  park the editing cursor on the field the refusal blames: a player
+     *  told "rows must be at most 50" must find the cursor on the height
+     *  field, not re-walk the form from width past digits that were
+     *  never wrong. A blame no single field owns — the validator's joint
+     *  'area' floor, or the live-fit refusal, which never came from the
+     *  validator at all — parks at the walk's start, width.
+     *
+     *  @param string $blame the validator's axis name ('rows', 'cols',
+     *         'mines', 'area'); '' for an unattributed refusal. */
+    public function withError(string $error, string $blame = ''): self
     {
-        return new self($this->width, $this->height, $this->mines, self::FIELD_WIDTH, $error);
+        return new self($this->width, $this->height, $this->mines, $this->fieldForBlame($blame), $error);
+    }
+
+    /** The rows/cols/mines → width/height/mines leg of the vocabulary
+     *  bridge: the validator speaks board axes, the form edits fields,
+     *  and the translation lives here beside {@see submit()}'s. */
+    private function fieldForBlame(string $blame): int
+    {
+        return match ($blame) {
+            'rows'  => self::FIELD_HEIGHT,
+            'mines' => self::FIELD_MINES,
+            default => self::FIELD_WIDTH,
+        };
     }
 
     private function edit(int $field, string $value): self

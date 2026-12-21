@@ -58,34 +58,37 @@ final class CustomDifficulty
     /**
      * Build from raw input values. Throws on validation failure.
      *
-     * @throws \InvalidArgumentException
+     * @throws CustomDifficultyException the \InvalidArgumentException
+     *         family, carrying which axis ('rows'/'cols'/'mines', or
+     *         'area' when the sub-10-cell floor blames both sides at
+     *         once) the shape broke on
      */
     public static function fromInput(int $rows, int $cols, int $mines): self
     {
         if ($rows < 2) {
-            throw new \InvalidArgumentException(Lang::t('custom.min_rows'));
+            throw new CustomDifficultyException(Lang::t('custom.min_rows'), 'rows');
         }
         if ($cols < 2) {
-            throw new \InvalidArgumentException(Lang::t('custom.min_cols'));
+            throw new CustomDifficultyException(Lang::t('custom.min_cols'), 'cols');
         }
         if ($rows > 50) {
-            throw new \InvalidArgumentException(Lang::t('custom.max_rows'));
+            throw new CustomDifficultyException(Lang::t('custom.max_rows'), 'rows');
         }
         if ($cols > 50) {
-            throw new \InvalidArgumentException(Lang::t('custom.max_cols'));
+            throw new CustomDifficultyException(Lang::t('custom.max_cols'), 'cols');
         }
         // The honest floor, stated as its own rule before any
         // mine logic — a sub-10-cell board cannot host a safe 3×3 plus a
         // mine, no matter what mine count (typed or derived) is offered.
         if ($rows * $cols < 10) {
-            throw new \InvalidArgumentException(Lang::t('custom.min_area'));
+            throw new CustomDifficultyException(Lang::t('custom.min_area'), 'area');
         }
         $maxMines = $rows * $cols - 9;
         if ($mines < 1) {
-            throw new \InvalidArgumentException(Lang::t('custom.min_mines'));
+            throw new CustomDifficultyException(Lang::t('custom.min_mines'), 'mines');
         }
         if ($mines > $maxMines) {
-            throw new \InvalidArgumentException(Lang::t('custom.max_mines'));
+            throw new CustomDifficultyException(Lang::t('custom.max_mines'), 'mines');
         }
         return new self($rows, $cols, $mines);
     }

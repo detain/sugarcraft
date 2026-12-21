@@ -1429,6 +1429,94 @@ final class GameTest extends TestCase
         $g = $press($g, KeyType::Enter);
         $g = $press($g, KeyType::Enter);          // submit 91×9/10
         $this->assertStringContainsString(Lang::t('custom.max_cols'), $g->form?->error ?? '', 'the width axis blames columns, not rows (-07 law, form door)');
+        $this->assertSame(CustomForm::FIELD_WIDTH, $g->form?->field, 'the cols blame parks the cursor on width');
+    }
+
+    public function testBackStepFixesTheRowsFieldWithoutReEnteringTheForm(): void
+    {
+        // candy-minesweeper-018/025: the walk used to be forward-only, so
+        // a typo at rows meant finish-and-restart. Seed 9/9, walk to the
+        // submit field, step BACK to rows with 'b', retype it to 10,
+        // submit — accepted, no re-march through fields that were fine.
+        $press = static fn(Game $x, KeyMsg $k): Game => $x->update($k)[0];
+        $g = $press(self::picker(Game::start(5, 5, 3)), new KeyMsg(KeyType::Char, 'c'));
+        $g = $press($g, new KeyMsg(KeyType::Enter));              // width → height
+        $g = $press($g, new KeyMsg(KeyType::Enter));              // height → mines
+        $g = $press($g, new KeyMsg(KeyType::Char, 'b'));          // back to height
+        $this->assertSame(CustomForm::FIELD_HEIGHT, $g->form?->field);
+        $g = $press($g, new KeyMsg(KeyType::Backspace));
+        $g = $press($g, new KeyMsg(KeyType::Char, '1'));
+        $g = $press($g, new KeyMsg(KeyType::Char, '0'));          // rows now 10
+        $g = $press($g, new KeyMsg(KeyType::Tab));                // height → mines
+        $g = $press($g, new KeyMsg(KeyType::Enter));              // submit 9×10/10
+
+        $this->assertNull($g->form, 'the back-stepped fix submits clean');
+        $this->assertFalse($g->picking);
+        $this->assertSame(9, $g->board->width);
+        $this->assertSame(10, $g->board->height, 'rows=height: the bridge holds across the back-step');
+    }
+
+    public function testShiftTabRetreatsAndCapsAtTheWidthField(): void
+    {
+        // The CSI Z report decodes to Tab with shift set; plain Tab must
+        // keep walking forward, and the retreat must stop dead on width.
+        $press = static fn(Game $x, KeyMsg $k): Game => $x->update($k)[0];
+        $g = $press(self::picker(Game::start(5, 5, 3)), new KeyMsg(KeyType::Char, 'c'));
+        $this->assertSame(CustomForm::FIELD_WIDTH, $g->form?->field, 'the form opens on width');
+
+        $inert = $press($g, new KeyMsg(KeyType::Tab, '', shift: true));
+        $this->assertSame(CustomForm::FIELD_WIDTH, $inert->form?->field, 'no field before width to back into');
+
+        $g = $press($g, new KeyMsg(KeyType::Tab));                // width → height
+        $g = $press($g, new KeyMsg(KeyType::Tab));                // height → mines
+        $g = $press($g, new KeyMsg(KeyType::Tab, '', shift: true)); // back to height
+        $this->assertSame(CustomForm::FIELD_HEIGHT, $g->form?->field, 'shift+Tab steps back where Tab stepped forward');
+    }
+
+    public function testInvalidSubmitKeepsTheOffendingFieldTextAndCursor(): void
+    {
+        // 99 typed into rows: the refusal blames the rows axis, so the
+        // cursor stays THERE with the text. Pre-fix it reset to width
+        // silently and the fix meant re-walking past digits that were
+        // never wrong.
+        $press = static fn(Game $x, KeyMsg $k): Game => $x->update($k)[0];
+        $g = $press(self::picker(Game::start(5, 5, 3)), new KeyMsg(KeyType::Char, 'c'));
+        $g = $press($g, new KeyMsg(KeyType::Enter));              // width → height
+        $g = $press($g, new KeyMsg(KeyType::Backspace));
+        $g = $press($g, new KeyMsg(KeyType::Char, '9'));
+        $g = $press($g, new KeyMsg(KeyType::Char, '9'));          // rows 99
+        $g = $press($g, new KeyMsg(KeyType::Enter));              // height → mines
+        $g = $press($g, new KeyMsg(KeyType::Enter));              // submit → max_rows
+
+        $this->assertTrue($g->picking, 'the refusal keeps the form open');
+        $this->assertSame(Lang::t('custom.max_rows'), $g->form?->error);
+        $this->assertSame('99', $g->form?->height, 'the offending text is kept for the fix');
+        $this->assertSame(CustomForm::FIELD_HEIGHT, $g->form?->field, 'the cursor parks on the blamed field');
+
+        // Fix in place and submit — no re-march: 99 → 9, forward, Enter.
+        $g = $press($g, new KeyMsg(KeyType::Backspace));          // "9"; the edit answers the blame
+        $this->assertNull($g->form?->error);
+        $g = $press($g, new KeyMsg(KeyType::Enter));              // height → mines
+        $g = $press($g, new KeyMsg(KeyType::Enter));              // submit 9×9/10
+        $this->assertNull($g->form, 'the in-place fix starts the board');
+        $this->assertSame(9, $g->board->height);
+    }
+
+    public function testEscFromTheFormReturnsToThePickerNotTheBoard(): void
+    {
+        // The retreat one step stays form → picker even beside the new
+        // back-step key: Esc inside the form closes the form and leaves
+        // the preset list up, it never touches the board underneath.
+        $press = static fn(Game $x, KeyMsg $k): Game => $x->update($k)[0];
+        $g = $press(self::picker(Game::start(5, 5, 3)), new KeyMsg(KeyType::Char, 'c'));
+        $g = $press($g, new KeyMsg(KeyType::Char, 'b'));          // retreat is inert on width…
+        $this->assertNotNull($g->form, '…and never doubles as the form door');
+
+        [$back] = $g->update(self::key(KeyType::Escape));
+        $this->assertNull($back->form, 'Esc drops the form');
+        $this->assertTrue($back->picking, 'the picker stays up one step behind it');
+        [$quiet] = $back->update(self::key(KeyType::Char, 'q'));
+        $this->assertFalse($quiet->picking, 'and q from the picker walks back to the board');
     }
 
     public function testPickerKeepsCtrlCAndSilencesMouseAndMovement(): void

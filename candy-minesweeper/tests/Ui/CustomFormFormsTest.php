@@ -7,6 +7,7 @@ namespace SugarCraft\Minesweeper\Tests\Ui;
 use PHPUnit\Framework\TestCase;
 use SugarCraft\Forms\Validator\Validator;
 use SugarCraft\Minesweeper\Ui\CustomDifficulty;
+use SugarCraft\Minesweeper\Ui\CustomDifficultyException;
 use SugarCraft\Minesweeper\Ui\CustomForm;
 
 /**
@@ -169,5 +170,87 @@ final class CustomFormFormsTest extends TestCase
 
         $difficulty = CustomDifficulty::fromInput(50, 50, 1000);
         self::assertSame(1000, $difficulty->mines, 'the validator accepts what the form cannot type');
+    }
+
+    public function testTheValidatorRefusalsCarryTheirAxisBlame(): void
+    {
+        // The interactive door routes the cursor by these tokens, so each
+        // refusal must name the axis it tripped — while every leg stays
+        // catchable as the plain InvalidArgumentException the CLI door sees.
+        $blames = [
+            'rows'  => static fn(): int => CustomDifficulty::fromInput(1, 9, 10)->rows,
+            'cols'  => static fn(): int => CustomDifficulty::fromInput(9, 1, 10)->cols,
+            'area'  => static fn(): int => CustomDifficulty::fromInput(3, 3, 1)->rows,
+            'mines' => static fn(): int => CustomDifficulty::fromInput(9, 9, 0)->mines,
+        ];
+        foreach ($blames as $axis => $door) {
+            try {
+                $door();
+                self::fail("expected a {$axis} refusal");
+            } catch (CustomDifficultyException $e) {
+                self::assertSame($axis, $e->blame);
+                self::assertInstanceOf(\InvalidArgumentException::class, $e);
+            }
+        }
+
+        // The over-cap twins blame their axis too.
+        try {
+            CustomDifficulty::fromInput(99, 9, 10);
+            self::fail('expected a max_rows refusal');
+        } catch (CustomDifficultyException $e) {
+            self::assertSame('rows', $e->blame);
+        }
+        try {
+            CustomDifficulty::fromInput(9, 9, 9999);
+            self::fail('expected a max_mines refusal');
+        } catch (CustomDifficultyException $e) {
+            self::assertSame('mines', $e->blame);
+        }
+    }
+
+    public function testRetreatedWalksBackOneFieldAtATimeAndStopsAtWidth(): void
+    {
+        $atMines = (new CustomForm())->advanced()->advanced();
+        self::assertSame(CustomForm::FIELD_MINES, $atMines->field);
+
+        $toHeight = $atMines->retreated();
+        self::assertSame(CustomForm::FIELD_HEIGHT, $toHeight->field);
+        self::assertSame($toHeight->height, $atMines->height, 'the walk back edits, it does not erase');
+
+        $toWidth = $toHeight->retreated();
+        self::assertSame(CustomForm::FIELD_WIDTH, $toWidth->field);
+        self::assertSame($toWidth, $toWidth->retreated(), 'there is no field before width');
+    }
+
+    public function testRetreatedAnswersTheRefusalLineLikeAdvancedDoes(): void
+    {
+        $blamed = (new CustomForm(width: '9', height: '99', mines: '10'))->withError('boom', 'rows');
+        self::assertSame('boom', $blamed->error);
+
+        $back = $blamed->retreated();
+        self::assertNull($back->error, 'stepping away answers the blame line');
+        self::assertSame('99', $back->height, 'the digits themselves survive the move');
+    }
+
+    public function testWithErrorParksTheCursorOnTheBlamedField(): void
+    {
+        $form = new CustomForm(width: '9', height: '99', mines: '10');
+
+        $rows = $form->withError('boom', 'rows');
+        self::assertSame(CustomForm::FIELD_HEIGHT, $rows->field);
+        self::assertSame('boom', $rows->error);
+        self::assertSame('9', $rows->width, 'selection truth: no digit moves');
+        self::assertSame('99', $rows->height);
+        self::assertSame('10', $rows->mines);
+
+        self::assertSame(CustomForm::FIELD_MINES, $form->withError('boom', 'mines')->field);
+        self::assertSame(CustomForm::FIELD_WIDTH, $form->withError('boom', 'cols')->field);
+
+        // A blame no single field owns — the joint area floor — and an
+        // unattributed refusal (the live-fit door, or any plain
+        // InvalidArgumentException) park at the walk's start: the
+        // pre-fix shape, kept honest where nothing names one field.
+        self::assertSame(CustomForm::FIELD_WIDTH, $form->withError('boom', 'area')->field);
+        self::assertSame(CustomForm::FIELD_WIDTH, $form->withError('boom')->field);
     }
 }

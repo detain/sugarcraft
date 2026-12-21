@@ -18,6 +18,7 @@ use SugarCraft\Core\Msg\WindowSizeMsg;
 use SugarCraft\Core\Util\AtomicJsonFile;
 use SugarCraft\Minesweeper\Stats\DifficultyStats;
 use SugarCraft\Minesweeper\Ui\CustomDifficulty;
+use SugarCraft\Minesweeper\Ui\CustomDifficultyException;
 use SugarCraft\Minesweeper\Support\Keymap;
 use SugarCraft\Minesweeper\Ui\CustomForm;
 
@@ -578,9 +579,11 @@ final class Game implements Model
     /**
      * Digit entry inside the custom-board form. Esc/q retreat one step
      * (form → picker), digits and Backspace edit the active field,
-     * Enter/Tab advance — and on the mines field, submit. A refused
-     * submit keeps every typed digit and shows the translated rule that
-     * blamed it (the custom validator is the same law the CLI door uses).
+     * Enter/Tab advance, Shift+Tab/'b' step back a field — and on the
+     * mines field, Enter submits. A refused submit keeps every typed
+     * digit, parks the cursor on the field the refusal blames, and shows
+     * the translated rule that blamed it (the custom validator is the
+     * same law the CLI door uses).
      * A shape that passes the sides law but the live terminal cannot
      * paint is refused the same way, in-form, with the translated fit
      * copy the notice screen would speak (candy-minesweeper-007).
@@ -597,15 +600,30 @@ final class Game implements Model
         if ($msg->type === KeyType::Backspace) {
             return $this->mutate(['form' => $form->withBackspace()]);
         }
+        // Back-step. Shift+Tab reaches here as Tab with shift set (the
+        // CSI Z report is the one modified Tab that carries its modifier
+        // in the final byte), and 'b' rides the Keymap's single-letter
+        // idiom — h/j/k/l and the arrows name board axes, so b is the
+        // free word for "back" and no gameplay verb claims it.
+        if (($msg->type === KeyType::Tab && $msg->shift)
+            || ($msg->type === KeyType::Char && $char === 'b')) {
+            return $this->mutate(['form' => $form->retreated()]);
+        }
         if ($msg->type === KeyType::Enter || $msg->type === KeyType::Tab) {
             if (!$form->atSubmitField()) {
                 return $this->mutate(['form' => $form->advanced()]);
             }
             try {
                 $custom = $form->submit();
-            } catch (\InvalidArgumentException $e) {
+            } catch (CustomDifficultyException $e) {
                 // Translated by the validator itself — the form carries
-                // the message verbatim, never a second English copy.
+                // the message verbatim, never a second English copy —
+                // and the cursor parks on the axis the refusal blames,
+                // so the fix edits the failing field, not a re-march.
+                return $this->mutate(['form' => $form->withError($e->getMessage(), $e->blame)]);
+            } catch (\InvalidArgumentException $e) {
+                // A refusal from any other InvalidArgumentException door
+                // carries no axis name: park at the walk's start.
                 return $this->mutate(['form' => $form->withError($e->getMessage())]);
             }
             // cols=width, rows=height: the bridge CustomForm documented.

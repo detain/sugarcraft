@@ -470,6 +470,14 @@ $cell = $board->cell(0, 0);                    // Cell|null, read-only</code></p
 <tr><td><code>static labelShape(int $width, int $height, int $mines): string</code></td><td>The single shape formatter: every surface that names a board as &quot;{width}×{height} · {mines} mines&quot; routes here, so the width-first convention and the translation cannot drift per-call.</td></tr>
 </tbody>
 </table>
+<h4 id="api-sugarcraft-minesweeper-ui-customdifficultyexception"><code>CustomDifficultyException</code> <small>final class</small></h4>
+<p>A custom-board shape refusal that names the axis which broke.</p>
+<table class="api-table">
+<thead><tr><th>Method</th><th>Summary</th></tr></thead>
+<tbody>
+<tr><td><code>__construct(string $message, public readonly string $blame = &#039;&#039;, ?\Throwable $previous = null)</code></td><td></td></tr>
+</tbody>
+</table>
 <h4 id="api-sugarcraft-minesweeper-ui-customform"><code>CustomForm</code> <small>final class</small></h4>
 <p>The in-game custom-board form state: three digit fields — width, height, mines — typed one field at a time, submitted through CustomDifficulty::fromInput() so the interactive door and the CLI positional door share one validation law.</p>
 <table class="api-table">
@@ -484,8 +492,9 @@ $cell = $board->cell(0, 0);                    // Cell|null, read-only</code></p
 <tr><td><code>withBackspace(): self</code></td><td>Delete the last digit of the active field; empty stays empty.</td></tr>
 <tr><td><code>advanced(): self</code></td><td>Enter/Tab: move to the next field; on the mines field there is no next — the caller submits. The refusal line clears with the move: it blamed a digit the player has now stepped away from.</td></tr>
 <tr><td><code>atSubmitField(): bool</code></td><td></td></tr>
+<tr><td><code>retreated(): self</code></td><td>Shift+Tab / b: step back to the previous field; on the width field there is no previous — Esc back to the picker is the retreat off this screen. Mirrors advanced() in both directions of the walk, including clearing the refusal line: it blamed a digit the player has now stepped away from either way.</td></tr>
 <tr><td><code>submit(): CustomDifficulty</code></td><td>Validate the typed shape. Throws the translated refusal (the ui wording names rows/columns — the bridge sentence above maps that vocabulary onto the field labels the player sees).</td></tr>
-<tr><td><code>withError(string $error): self</code></td><td>Attach a refusal message without touching the typed digits, and park the cursor back on the width field: the form advances only (Enter walks forward), so a player told &quot;columns must be at least 2&quot; must find the editing cursor where the fix begins, not stranded on the field that just submitted.</td></tr>
+<tr><td><code>withError(string $error, string $blame = &#039;&#039;): self</code></td><td>Attach a refusal message without touching the typed digits, and park the editing cursor on the field the refusal blames: a player told &quot;rows must be at most 50&quot; must find the cursor on the height field, not re-walk the form from width past digits that were never wrong. A blame no single field owns — the validator&#039;s joint &#039;area&#039; floor, or the live-fit refusal, which never came from the validator at all — parks at the walk&#039;s start, width.</td></tr>
 </tbody>
 </table>
 
