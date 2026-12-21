@@ -10,6 +10,7 @@ use ReflectionProperty;
 use SugarCraft\Image\ImageSource;
 use SugarCraft\Image\Renderer\ChafaBinary;
 use SugarCraft\Image\Renderer\ChafaRenderer;
+use SugarCraft\Image\Tests\Support\RootDropLeg;
 
 /**
  * Finding 112's structural cure: every chafa sink is created inside a
@@ -167,8 +168,14 @@ final class ChafaRendererScratchDirTest extends TestCase
 
     public function testALoosenedOrForeignDirectoryIsRefusedForBareSystemTemp(): void
     {
-        if (!function_exists('posix_getuid') || posix_getuid() === 0) {
-            $this->markTestSkipped('the ownership gate is meaningless running as root');
+        if (!function_exists('posix_getuid')) {
+            $this->markTestSkipped('without ext-posix our own uid is unreadable and the gate cannot be adjudicated here');
+        }
+
+        if (posix_getuid() === 0) {
+            $this->refusalLegUnderDroppedChild();
+
+            return;
         }
 
         $sink = $this->sinkDir();
@@ -185,6 +192,55 @@ final class ChafaRendererScratchDirTest extends TestCase
         ChafaRenderer::reset();
         chmod($this->ownedDir(), 0700);
         $this->assertSame($this->ownedDir(), $this->sinkDir());
+    }
+
+    /**
+     * Root CI shape (si-S24 / sugar-image-014): the arm does NOT skip —
+     * the refusals run inside a forked child that has irreversibly
+     * dropped to uid 65534, for whom the root-owned scratch is exactly
+     * the stranger the gate must refuse. posix_setuid, not the seat's
+     * quoted posix_seteuid: sinkDir() compares posix_getuid() — the
+     * REAL uid — so an euid-only drop would leave that comparison
+     * untouched. Green-under-root therefore carries the named verdicts
+     * below, and only an infeasible drop on a root host skips, loudly.
+     */
+    private function refusalLegUnderDroppedChild(): void
+    {
+        $sink = $this->sinkDir();
+        $this->assertSame($this->ownedDir(), $sink, 'root creates its own 0700 scratch before the plant');
+
+        chmod($sink, 0777); // the planted shared scratch — the exact named threat
+
+        [$plantedFeasible, $planted] = RootDropLeg::run(fn (): string => $this->sinkDirVerdict());
+        if (!$plantedFeasible) {
+            // ACCEPTED-UNCOVERED (2026-12-21, si-S24): root host AND the
+            // uid drop refused here — the arm names its verdict rather
+            // than pretending green.
+            $this->markTestSkipped('ACCEPTED-UNCOVERED: root host, uid-drop leg infeasible — ' . $planted);
+        }
+        $this->assertSame('REFUSED', $planted, 'named verdict: the planted-0777 scratch is refused by the uid-dropped child');
+
+        // The ownership leg: restored to exact 0700, the dir is still a
+        // stranger's to the dropped child — mode alone must not adopt it.
+        chmod($this->ownedDir(), 0700);
+        [$foreignFeasible, $foreign] = RootDropLeg::run(fn (): string => $this->sinkDirVerdict());
+        if (!$foreignFeasible) {
+            $this->markTestSkipped('ACCEPTED-UNCOVERED: root host, uid-drop leg infeasible — ' . $foreign);
+        }
+        $this->assertSame('REFUSED', $foreign, 'named verdict: a root-owned 0700 scratch is foreign to uid ' . RootDropLeg::DROP_UID);
+
+        // Sticky-correct at full privilege too: the root parent re-adopts
+        // its own exact-0700 directory once the child has said its piece.
+        ChafaRenderer::reset();
+        $this->assertSame($this->ownedDir(), $this->sinkDir(), 'named verdict: root re-adopts its own exact-0700 scratch');
+    }
+
+    /** sinkDir() under the CURRENT process identity: REFUSED is the fallback to bare system temp. */
+    private function sinkDirVerdict(): string
+    {
+        ChafaRenderer::reset(); // the child must not inherit the parent's memo
+
+        return $this->sinkDir() === sys_get_temp_dir() ? 'REFUSED' : 'ADOPTED';
     }
 
     /**

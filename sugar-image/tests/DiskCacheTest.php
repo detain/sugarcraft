@@ -7,6 +7,8 @@ namespace SugarCraft\Image\Tests;
 use PHPUnit\Framework\TestCase;
 use SugarCraft\Image\DiskCache;
 use SugarCraft\Image\ImageSource;
+use SugarCraft\Image\Lang;
+use SugarCraft\Image\Tests\Support\RootDropLeg;
 
 final class DiskCacheTest extends TestCase
 {
@@ -508,7 +510,9 @@ final class DiskCacheTest extends TestCase
     public function testPutOnUnwritableDirectoryRefusesWithoutSystemTmpLitter(): void
     {
         if (function_exists('posix_geteuid') && posix_geteuid() === 0) {
-            $this->markTestSkipped('root ignores directory write permissions — the refusal cannot be simulated');
+            $this->refusalLegUnderDroppedChild();
+
+            return;
         }
 
         // Finding 110's law: a refused write must be refused INSIDE the
@@ -533,6 +537,53 @@ final class DiskCacheTest extends TestCase
         $this->assertStringContainsString('Failed to write cache entry', $threw->getMessage());
         $this->assertSame($litterBefore, count(glob(sys_get_temp_dir() . '/mc-*') ?: []), 'a refused put must not touch the system temp');
         $this->assertSame([], glob($this->dir . '/mc-*') ?: [], 'nor leave an orphan beside the target');
+    }
+
+    /**
+     * Root CI shape (si-S24 / sugar-image-014): root's DAC_OVERRIDE makes
+     * a 0500 directory writable, so the refusal cannot be simulated
+     * inline — it runs inside a forked child that has irreversibly
+     * dropped to uid 65534 (RootDropLeg::run). The parent pre-warms the
+     * class graph because the child must not autoload after the drop:
+     * the DiskCache constructor evaluates the ImageSource::MAX_BYTES
+     * constant default, and the Lang call loads the message catalog the
+     * refusal path formats. Green-under-root carries the named verdict.
+     */
+    private function refusalLegUnderDroppedChild(): void
+    {
+        mkdir($this->dir, 0o700);
+        chmod($this->dir, 0o500);
+        $litterBefore = count(glob(sys_get_temp_dir() . '/mc-*') ?: []);
+        new DiskCache($this->dir);
+        Lang::t('disk_cache.write_failed', ['dir' => 'warm']);
+
+        [$feasible, $verdict] = RootDropLeg::run(function () use ($litterBefore): string {
+            try {
+                (new DiskCache($this->dir))->put('k', 'v');
+
+                return 'NO-THROW';
+            } catch (\Throwable $e) {
+                if (!$e instanceof \RuntimeException || !str_contains($e->getMessage(), 'Failed to write cache entry')) {
+                    return 'BAD-THROW ' . $e::class . ': ' . $e->getMessage();
+                }
+
+                $clean = $litterBefore === count(glob(sys_get_temp_dir() . '/mc-*') ?: [])
+                    && (glob($this->dir . '/mc-*') ?: []) === [];
+
+                return $clean ? 'THREW-CLEAN' : 'THREW-LITTER';
+            }
+        });
+
+        chmod($this->dir, 0o700); // restore before assertions so tearDown can reach the dir
+
+        if (!$feasible) {
+            // ACCEPTED-UNCOVERED (2026-12-21, si-S24): root host AND the
+            // uid drop refused here — the arm names its verdict rather
+            // than pretending green.
+            $this->markTestSkipped('ACCEPTED-UNCOVERED: root host, uid-drop leg infeasible — ' . $verdict);
+        }
+
+        $this->assertSame('THREW-CLEAN', $verdict, 'named verdict: root-CI leg — the write was refused under uid ' . RootDropLeg::DROP_UID . ', without system-temp litter');
     }
 
     public function testPutEntryModeIsSixHundredUnderPermissiveUmask(): void
