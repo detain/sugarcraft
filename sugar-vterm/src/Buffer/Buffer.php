@@ -12,8 +12,9 @@ use SugarCraft\Vterm\Hyperlink\Hyperlink;
  * The one 2D cell grid — shared by the emulator ({@see \SugarCraft\Vterm\Handler\ScreenHandler})
  * and the vcr renderer path ({@see \SugarCraft\Vterm\Terminal}).
  *
- * Rows are stored as vec-optimized arrays. Buffer is MUTABLE: `put()` writes
- * in place; `resize()` and `clear()` return fresh instances and leave this
+ * Rows are stored as vec-optimized arrays. Buffer is MUTABLE: `put()` and
+ * {@see self::fillRect()} write in place; `resize()` and `clear()` return
+ * fresh instances and leave this
  * one untouched. The immutable frame view is Snapshot / copy-on-write, not
  * this class.
  *
@@ -88,6 +89,22 @@ final class Buffer
             'minCol' => $this->minCol,
             'maxCol' => $this->maxCol,
         ];
+    }
+
+    /**
+     * @internal Dirty-box extension count — see {@see DirtyWriteLedger::$count}.
+     */
+    public static function dirtyWriteCount(): int
+    {
+        return DirtyWriteLedger::$count;
+    }
+
+    /**
+     * @internal Zero the dirty-write census before a measured window.
+     */
+    public static function resetDirtyWriteCount(): void
+    {
+        DirtyWriteLedger::$count = 0;
     }
 
     /**
@@ -185,6 +202,53 @@ final class Buffer
         return [$start, $end];
     }
 
+    /**
+     * Fill the closed rectangle [rowStart..rowEnd] x [colStart..colEnd] with
+     * one uniform cell: whole rows are rewritten via a single array splice
+     * each, and the dirty box extends ONCE for the whole rectangle instead of
+     * once per cell. This is the bulk arm the ED(0/1)/EL(0/1/2)/ECH erases and
+     * the DCH/ICH blank fills route through (VT-PERF-003 — the per-cell walk
+     * cost rows*cols bounds checks plus four dirty-box min/max each); a
+     * DirtyWriteLedger census pins that the extension stays one per rect.
+     *
+     * Bounds policy mirrors {@see self::put()}: coordinates outside the grid
+     * are ignored silently, so a span running off the edge writes — and
+     * dirties — exactly its intersection with the grid. An empty intersection
+     * (inverted or fully out-of-bounds) is a no-op that leaves the box alone.
+     *
+     * The fill is uniform by contract: every erased blank in this lib is one
+     * shared immutable Cell (the {@see Cell::empty()} singleton, or one
+     * EraseHandler::blankCell() per operation), which is what makes a bulk
+     * row write byte-identical to the per-cell loop it replaces.
+     */
+    public function fillRect(int $rowStart, int $rowEnd, int $colStart, int $colEnd, Cell $blank): void
+    {
+        $rowStart = max(0, $rowStart);
+        $rowEnd = min($rowEnd, $this->rows - 1);
+        $colStart = max(0, $colStart);
+        $colEnd = min($colEnd, $this->cols - 1);
+        if ($rowStart > $rowEnd || $colStart > $colEnd) {
+            return;
+        }
+
+        $width = $colEnd - $colStart + 1;
+        $fill = array_fill(0, $width, $blank);
+        for ($r = $rowStart; $r <= $rowEnd; $r++) {
+            // Splice a local row copy: the grid slot is replaced wholesale,
+            // and the fill array shares the one blank Cell across every slot
+            // (arrays copy by value, Cell is readonly) — no per-cell writes.
+            $row = $this->grid[$r];
+            array_splice($row, $colStart, $width, $fill);
+            $this->grid[$r] = $row;
+        }
+
+        $this->minRow = min($this->minRow, $rowStart);
+        $this->maxRow = max($this->maxRow, $rowEnd);
+        $this->minCol = min($this->minCol, $colStart);
+        $this->maxCol = max($this->maxCol, $colEnd);
+        DirtyWriteLedger::$count++;
+    }
+
     /** A fresh empty grid of the same dimensions; this instance is untouched. */
     public function clear(): self
     {
@@ -209,6 +273,7 @@ final class Buffer
             return;
         }
         $this->grid[$row][$col] = $cell;
+        DirtyWriteLedger::$count++;
         $this->minRow = min($this->minRow, $row);
         $this->maxRow = max($this->maxRow, $row);
         $this->minCol = min($this->minCol, $col);
@@ -327,6 +392,7 @@ final class Buffer
      */
     private function markRowsDirty(int $fromRow, int $toRow): void
     {
+        DirtyWriteLedger::$count++;
         $this->minRow = min($this->minRow, $fromRow);
         $this->maxRow = max($this->maxRow, $toRow);
         $this->minCol = min($this->minCol, 0);

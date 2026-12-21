@@ -825,19 +825,16 @@ final class CsiHandlerImpl implements GridAwareCsiHandler
             // glyphs (shared Buffer::widenPairSpan rule, EraseHandler mirror);
             // full-width rows need no widening.
             [$s0, $e0] = $this->grid->widenPairSpan($row, $col, $this->grid->cols - 1);
-            for ($r = $row; $r < $this->grid->rows; $r++) {
-                for ($c = ($r === $row ? $s0 : 0); $c <= ($r === $row ? $e0 : $this->grid->cols - 1); $c++) {
-                    $this->grid->put($r, $c, Cell::empty());
-                }
-            }
+            // Bulk arm (VT-PERF-003): the widened cursor-row span and the
+            // full-width block below it each take ONE Buffer::fillRect with
+            // one dirty-box extension; the renderer has no BCE, so every
+            // blank is the shared Cell::empty() singleton.
+            $this->grid->fillRect($row, $row, $s0, $e0, Cell::empty());
+            $this->grid->fillRect($row + 1, $this->grid->rows - 1, 0, $this->grid->cols - 1, Cell::empty());
         } elseif ($mode === 1) {
             [$s1, $e1] = $this->grid->widenPairSpan($row, 0, $col);
-            for ($r = 0; $r <= $row; $r++) {
-                $endCol = $r === $row ? $e1 : $this->grid->cols - 1;
-                for ($c = 0; $c <= $endCol; $c++) {
-                    $this->grid->put($r, $c, Cell::empty());
-                }
-            }
+            $this->grid->fillRect(0, $row - 1, 0, $this->grid->cols - 1, Cell::empty());
+            $this->grid->fillRect($row, $row, 0, $e1, Cell::empty());
         } elseif ($mode === 2) {
             $this->grid = $this->grid->clear();
         }
@@ -850,18 +847,14 @@ final class CsiHandlerImpl implements GridAwareCsiHandler
 
         if ($mode === 0) {
             [$s, $e] = $this->grid->widenPairSpan($row, $col, $this->grid->cols - 1);
-            for ($c = $s; $c <= $e; $c++) {
-                $this->grid->put($row, $c, Cell::empty());
-            }
+            $this->grid->fillRect($row, $row, $s, $e, Cell::empty());
         } elseif ($mode === 1) {
             [$s, $e] = $this->grid->widenPairSpan($row, 0, $col);
-            for ($c = $s; $c <= $e; $c++) {
-                $this->grid->put($row, $c, Cell::empty());
-            }
+            $this->grid->fillRect($row, $row, $s, $e, Cell::empty());
         } elseif ($mode === 2) {
-            for ($c = 0; $c < $this->grid->cols; $c++) {
-                $this->grid->put($row, $c, Cell::empty());
-            }
+            // Full row: widenPairSpan cannot move a [0, cols-1] span, so the
+            // bulk arm is unconditional (VT-PERF-003).
+            $this->grid->fillRect($row, $row, 0, $this->grid->cols - 1, Cell::empty());
         }
     }
 
@@ -1092,9 +1085,10 @@ final class CsiHandlerImpl implements GridAwareCsiHandler
         if ($clipTail) {
             $this->grid->put($row, $cols - 1, Cell::empty());
         }
-        for ($c = $start; $c < $start + $count; $c++) {
-            $this->grid->put($row, $c, Cell::empty());
-        }
+        // The inserted gap is one uniform run of the shared empty cell:
+        // ONE fillRect with one dirty-box extension (VT-PERF-003). The right
+        // shift above stays per-cell — it moves live cells.
+        $this->grid->fillRect($row, $row, $start, $start + $count - 1, Cell::empty());
     }
 
     /**
@@ -1124,9 +1118,10 @@ final class CsiHandlerImpl implements GridAwareCsiHandler
         for ($c = $start; $c < $cols - $count; $c++) {
             $this->grid->put($row, $c, $this->grid->cell($row, $c + $count));
         }
-        for ($c = $cols - $count; $c < $cols; $c++) {
-            $this->grid->put($row, $c, Cell::empty());
-        }
+        // The vacated right edge is one uniform run: ONE fillRect with one
+        // dirty-box extension (VT-PERF-003). The left shift above stays
+        // per-cell — it moves live cells.
+        $this->grid->fillRect($row, $row, $cols - $count, $cols - 1, Cell::empty());
     }
 
     /**

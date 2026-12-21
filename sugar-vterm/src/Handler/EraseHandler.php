@@ -77,20 +77,14 @@ final class EraseHandler
         switch ($mode) {
             case 0:
                 $this->fillRow($buf, $cur->row, $cur->col, $buf->cols - 1, $sgr, $pending);
-                for ($r = $cur->row + 1; $r < $buf->rows; $r++) {
-                    $this->fillRow($buf, $r, 0, $buf->cols - 1, $sgr, $pending);
-                }
+                $this->fillBlock($buf, $cur->row + 1, $buf->rows - 1, $sgr, $pending);
                 return;
             case 1:
-                for ($r = 0; $r < $cur->row; $r++) {
-                    $this->fillRow($buf, $r, 0, $buf->cols - 1, $sgr, $pending);
-                }
+                $this->fillBlock($buf, 0, $cur->row - 1, $sgr, $pending);
                 $this->fillRow($buf, $cur->row, 0, $cur->col, $sgr, $pending);
                 return;
             case 2:
-                for ($r = 0; $r < $buf->rows; $r++) {
-                    $this->fillRow($buf, $r, 0, $buf->cols - 1, $sgr, $pending);
-                }
+                $this->fillBlock($buf, 0, $buf->rows - 1, $sgr, $pending);
                 return;
             case 3:
                 // ED 3 = erase scrollback — no grid effect; the caller
@@ -134,6 +128,14 @@ final class EraseHandler
             $this->putOrQueue($buf, $cur->row, $c, $buf->cell($cur->row, $c + $shift), $pending);
         }
         $blank = $this->blankCell($sgr);
+        if ($pending === null) {
+            // The vacated right edge is one uniform run: one fillRect, one
+            // dirty-box extension (VT-PERF-003). The left shift above stays
+            // per-cell — it moves live cells, so the pair-atomic widening
+            // must read them.
+            $buf->fillRect($cur->row, $cur->row, $buf->cols - $shift, $buf->cols - 1, $blank);
+            return;
+        }
         for ($c = $buf->cols - $shift; $c < $buf->cols; $c++) {
             $this->putOrQueue($buf, $cur->row, $c, $blank, $pending);
         }
@@ -167,6 +169,13 @@ final class EraseHandler
             $this->putOrQueue($buf, $cur->row, $buf->cols - 1, $this->blankCell($sgr), $pending);
         }
         $blank = $this->blankCell($sgr);
+        if ($pending === null) {
+            // The inserted gap is one uniform run: one fillRect
+            // (VT-PERF-003); the right shift above stays per-cell (it moves
+            // live cells).
+            $buf->fillRect($cur->row, $cur->row, $start, $start + $shift - 1, $blank);
+            return;
+        }
         for ($c = $start; $c < $start + $shift; $c++) {
             $this->putOrQueue($buf, $cur->row, $c, $blank, $pending);
         }
@@ -208,8 +217,46 @@ final class EraseHandler
         // tail (Buffer::widenPairSpan is the shared rule for both engines).
         [$start, $end] = $buf->widenPairSpan($row, $start, $end);
         $blank = $this->blankCell($sgr);
+        if ($pending === null) {
+            // Bulk arm: the widened span is one uniform fill, so it lands as
+            // ONE Buffer::fillRect with one dirty-box extension (VT-PERF-003).
+            // Per-cell stays only where the operation moves live cells (the
+            // pair-atomic DCH/ICH shifts) or where synchronized output queues
+            // the erase — the queue is an ordered list of cell mutations.
+            $buf->fillRect($row, $row, $start, $end, $blank);
+            return;
+        }
         for ($c = $start; $c <= $end; $c++) {
             $this->putOrQueue($buf, $row, $c, $blank, $pending);
+        }
+    }
+
+    /**
+     * Fill whole rows [$rowStart..$rowEnd] across the full width — the
+     * end-of-screen/end-of-display spans of ED(0/1/2). Direct writes take
+     * the whole rectangle in ONE {@see Buffer::fillRect()}; the
+     * synchronized-output queue keeps the per-cell entry shape (and the
+     * row-major order the flush contract relies on). A full-width span
+     * never widens (widenPairSpan cannot pull left from column 0 or push
+     * right past the last column), so no fillRow call is dropped here.
+     *
+     * @param list<array{row: int, col: int, cell: Cell}>|null $pending
+     *   Synchronized-output queue; see {@see self::apply()}.
+     */
+    private function fillBlock(Buffer $buf, int $rowStart, int $rowEnd, ?Sgr $sgr, ?array &$pending): void
+    {
+        if ($rowStart > $rowEnd) {
+            return;
+        }
+        $blank = $this->blankCell($sgr);
+        if ($pending === null) {
+            $buf->fillRect($rowStart, $rowEnd, 0, $buf->cols - 1, $blank);
+            return;
+        }
+        for ($r = $rowStart; $r <= $rowEnd; $r++) {
+            for ($c = 0; $c < $buf->cols; $c++) {
+                $this->putOrQueue($buf, $r, $c, $blank, $pending);
+            }
         }
     }
 

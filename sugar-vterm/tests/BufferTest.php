@@ -407,4 +407,120 @@ final class BufferTest extends TestCase
         $buf = new Buffer(10, 1);
         $this->assertSame([5, 4], $buf->widenPairSpan(0, 5, 4));
     }
+
+    // ─── fillRect: the bulk erase arm (VT-PERF-003, sugar-vterm-STEP-30) ───
+
+    /** @return list<string> the grid read back as grapheme rows */
+    private function rowChars(Buffer $buf): array
+    {
+        $out = [];
+        for ($r = 0; $r < $buf->rows; $r++) {
+            $line = '';
+            for ($c = 0; $c < $buf->cols; $c++) {
+                $line .= $buf->cell($r, $c)->grapheme;
+            }
+            $out[] = $line;
+        }
+        return $out;
+    }
+
+    private function lettered(int $cols, int $rows): Buffer
+    {
+        $buf = new Buffer($cols, $rows);
+        foreach (['a', 'b', 'c', 'd', 'e'] as $r => $ch) {
+            if ($r >= $rows) {
+                break;
+            }
+            for ($c = 0; $c < $cols; $c++) {
+                $buf->put($r, $c, new Cell(grapheme: $ch));
+            }
+        }
+        return $buf;
+    }
+
+    public function testFillRectBlanksTheClosedRectangleOnly(): void
+    {
+        $buf = $this->lettered(4, 5);
+
+        $buf->fillRect(1, 3, 1, 2, Cell::empty());
+
+        $this->assertSame(['aaaa', 'b  b', 'c  c', 'd  d', 'eeee'], $this->rowChars($buf));
+    }
+
+    public function testFillRectExtendsDirtyBoxOnceForTheWholeRect(): void
+    {
+        // The box is the union the per-cell walk produced — one extension
+        // for the whole rectangle is the STEP-30 census (AllocationTest
+        // counts the ops; this pins the resulting bounds).
+        $buf = new Buffer(6, 4);
+        $buf->fillRect(1, 2, 2, 5, Cell::empty());
+
+        $dirty = $buf->dirtyRegion();
+        $this->assertSame(1, $dirty['minRow']);
+        $this->assertSame(2, $dirty['maxRow']);
+        $this->assertSame(2, $dirty['minCol']);
+        $this->assertSame(5, $dirty['maxCol']);
+    }
+
+    public function testFillRectMergesWithPriorWritesIntoOneBox(): void
+    {
+        $buf = new Buffer(6, 4);
+        $buf->put(3, 0, new Cell(grapheme: 'x'));
+        $buf->fillRect(0, 1, 2, 4, Cell::empty());
+
+        $dirty = $buf->dirtyRegion();
+        $this->assertSame(0, $dirty['minRow']);
+        $this->assertSame(3, $dirty['maxRow']);
+        $this->assertSame(0, $dirty['minCol']);
+        $this->assertSame(4, $dirty['maxCol']);
+    }
+
+    public function testFillRectClampsToTheGridLikePut(): void
+    {
+        // put() ignores out-of-bounds coordinates silently; the rect arm
+        // writes — and dirties — exactly its intersection with the grid.
+        $buf = new Buffer(4, 3);
+        $buf->put(0, 0, new Cell(grapheme: 'z'));
+        $buf->fillRect(-2, 99, -5, 99, Cell::empty());
+
+        $dirty = $buf->dirtyRegion();
+        $this->assertSame(0, $dirty['minRow']);
+        $this->assertSame(2, $dirty['maxRow']);
+        $this->assertSame(0, $dirty['minCol']);
+        $this->assertSame(3, $dirty['maxCol']);
+        $this->assertSame(' ', $buf->cell(0, 0)->grapheme, 'the oversized rect covers the whole grid');
+
+        $buf = new Buffer(4, 3);
+        $buf->put(1, 0, new Cell(grapheme: 'k'));
+        $buf->fillRect(1, 1, 2, 20, Cell::empty());
+
+        $this->assertSame('k', $buf->cell(1, 0)->grapheme, 'slot left of the rect stays');
+        $this->assertSame(3, $buf->dirtyRegion()['maxCol'], 'box maxes at the real last column, not the request');
+    }
+
+    public function testFillRectFullyOutOfBoundsOrInvertedLeavesGridAndSentinelsAlone(): void
+    {
+        $buf = new Buffer(4, 3);
+        $buf->fillRect(5, 9, 0, 3, Cell::empty());   // below the grid
+        $buf->fillRect(0, 2, 7, 9, Cell::empty());   // right of the grid
+        $buf->fillRect(2, 1, 0, 3, Cell::empty());   // inverted rows
+        $buf->fillRect(0, 0, 3, 2, Cell::empty());   // inverted cols
+
+        $dirty = $buf->dirtyRegion();
+        $this->assertSame(PHP_INT_MAX, $dirty['minRow']);
+        $this->assertSame(-1, $dirty['maxRow']);
+    }
+
+    public function testFillRectSlotsShareTheGivenCellInstance(): void
+    {
+        // The bulk row write fills from one array of the same reference —
+        // the identity proof behind "uniform blank is safe to bulk".
+        $blank = new Cell(grapheme: '~');
+        $buf = new Buffer(4, 3);
+        $buf->fillRect(0, 2, 0, 3, $blank);
+
+        foreach ($buf->each() as $slot) {
+            $this->assertSame($blank, $slot['cell'], 'every filled slot is the passed instance');
+        }
+    }
 }

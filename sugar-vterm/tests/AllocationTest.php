@@ -186,6 +186,95 @@ final class AllocationTest extends TestCase
         $this->assertTrue(Color::equalsOrBothNull(Color::indexed16(1), $threaded->background), 'carried bg survives');
     }
 
+    // ─── Bulk-erase dirty-write census (VT-PERF-003, sugar-vterm-STEP-30) ───
+
+    public function testFillRectIsOneDirtyWriteForTheWholeRectangle(): void
+    {
+        // The op-counter pin: a 100-cell rect extends the dirty box ONCE,
+        // while put() still counts one extension per cell. The pre-STEP-30
+        // walk dirtied rows*cols times for the same work.
+        Buffer::resetDirtyWriteCount();
+        $buffer = new Buffer(10, 10);
+        $buffer->fillRect(0, 9, 0, 9, Cell::empty());
+        $this->assertSame(1, Buffer::dirtyWriteCount(), 'one rect is ONE dirty-box extension');
+
+        $buffer->put(5, 5, new Cell(grapheme: 'x'));
+        $this->assertSame(2, Buffer::dirtyWriteCount(), 'put() remains one dirty write per cell');
+    }
+
+    /**
+     * Feed content, home the cursor, zero the census, then run one erase
+     * sequence through either façade and read the dirty-write count back.
+     *
+     * @param Terminal|RendererTerminal $terminal
+     */
+    private function dirtyWritesForErase(object $terminal, string $sequence): int
+    {
+        $terminal->feed(str_repeat("abcdefghij\r\n", 4) . 'abcdefghij');
+        $terminal->feed("\x1b[3;4H"); // row 2, col 3 — mid-grid, mid-row
+        Buffer::resetDirtyWriteCount();
+        $terminal->feed($sequence);
+
+        return Buffer::dirtyWriteCount();
+    }
+
+    public function testRendererEraseModesExtendTheDirtyBoxOncePerSpan(): void
+    {
+        // ED(0/1) = widened cursor-row span + full-width block = 2 spans;
+        // EL(0/1/2) = one row span = 1; ED 2 = the Buffer::clear() mint —
+        // zero extensions on the swapped-in pristine grid (pre-existing arm).
+        $expected = [
+            "\x1b[K" => 1,
+            "\x1b[1K" => 1,
+            "\x1b[2K" => 1,
+            "\x1b[0J" => 2,
+            "\x1b[1J" => 2,
+            "\x1b[2J" => 0,
+        ];
+        foreach ($expected as $sequence => $count) {
+            $terminal = RendererTerminal::new(10, 5);
+            $this->assertSame($count, $this->dirtyWritesForErase($terminal, $sequence), "renderer {$sequence}");
+        }
+    }
+
+    public function testEmulatorEraseModesExtendTheDirtyBoxOncePerSpan(): void
+    {
+        // Same span census through the emulator's EraseHandler. ED 2 differs
+        // from the renderer by design: this engine erases in place via one
+        // full-grid rect (1 extension) instead of minting a fresh Buffer.
+        $expected = [
+            "\x1b[K" => 1,
+            "\x1b[1K" => 1,
+            "\x1b[2K" => 1,
+            "\x1b[0J" => 2,
+            "\x1b[1J" => 2,
+            "\x1b[2J" => 1,
+        ];
+        foreach ($expected as $sequence => $count) {
+            $terminal = Terminal::new(10, 5);
+            $this->assertSame($count, $this->dirtyWritesForErase($terminal, $sequence), "emulator {$sequence}");
+        }
+    }
+
+    public function testDchIchShiftsStayPerCellWhileTheBlankRunIsOneRect(): void
+    {
+        // The pair-atomic shift still moves live cells per-cell (the
+        // widening logic reads them); the uniform blank run behind it lands
+        // as ONE fillRect. DCH 3 from col 3 on a 10-wide row: 4 shift puts
+        // + 1 rect = 5; ICH 3: 4 shift puts + 1 rect = 5 (pre-STEP-30 both
+        // were 10 dirty writes). Identical census on both engines.
+        foreach ([RendererTerminal::class, Terminal::class] as $facade) {
+            foreach (["\x1b[3P" => 5, "\x1b[3@" => 5] as $sequence => $count) {
+                $terminal = $facade::new(10, 5);
+                $this->assertSame(
+                    $count,
+                    $this->dirtyWritesForErase($terminal, $sequence),
+                    "{$facade} {$sequence}: live moves per-cell, blank run one rect"
+                );
+            }
+        }
+    }
+
     public function testCopyAndRowDetachAtTheCallerViaCopyOnWrite(): void
     {
         // Buffer::copy()/row() hand out the grid by value: PHP separates on
