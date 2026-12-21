@@ -467,8 +467,10 @@ final class Decoder
         // screen-sized GD buffer for EVERY frame, whether or not any frame in
         // the stream ever asked for a restore. A stream that names no
         // disposal 3 pays nothing at all; one that does allocates the buffer
-        // ONCE and re-copies it per frame (a full-screen imagecopy overwrites
-        // every pixel, so the per-frame re-fill was dead work).
+        // ONCE. -067: the unconditional re-copy was the same waste one level
+        // down — a snapshot is read only by the restore at the top of the
+        // NEXT iteration, keyed on the disposal the snapshotted frame itself
+        // declares, so the walk now copies only for those frames.
         $snapshot = self::streamNeedsSnapshot($header['frameInfos'])
             ? self::makeSnapshot($screenW, $screenH, $transparentBg)
             : null;
@@ -478,7 +480,7 @@ final class Decoder
         $emitted = 0;
 
         try {
-            foreach ($header['frameInfos'] as $info) {
+            foreach ($header['frameInfos'] as $index => $info) {
                 // SA-D3 -013: canvas writes since the last yield are exactly
                 // (a) the previous frame's disposal effect applied below and
                 // (b) this frame's composited rect. Track their union; a
@@ -522,8 +524,10 @@ final class Decoder
 
                 // Snapshot before painting this frame (for DISPOSAL_PREVIOUS
                 // of the next frame) — only when some frame names the restore
-                // (-002) and only after a successful decode (-026).
-                if ($snapshot !== null) {
+                // (-002), only after a successful decode (-026), and only
+                // when THIS frame's own declaration is the one the next
+                // restore reads back (-067).
+                if ($snapshot !== null && self::frameNeedsSnapshot($header['frameInfos'], $index)) {
                     imagecopy($snapshot, $canvas, 0, 0, 0, 0, $screenW, $screenH);
                 }
 
@@ -674,6 +678,32 @@ final class Decoder
         }
 
         return false;
+    }
+
+    /**
+     * Does the snapshot taken before painting frame $index ever get read
+     * back? (sugar-animation-067.)
+     *
+     * The reader is the DISPOSAL_PREVIOUS restore at the top of the next
+     * iteration — and that restore is keyed on the disposal THIS frame
+     * declares (walkBytes checks prevInfo, the frame the copy was taken
+     * for), not on the next frame's. A frame that names no restore needs
+     * no full-screen copy. The one-past-end peek at the already-
+     * materialised list answers the companion question — is there a next
+     * frame to run the restore at all? Past the tail the peek wraps to
+     * the first frame: a looping reel restores the last frame's
+     * DISPOSAL_PREVIOUS when the reel restarts, so a last-frame
+     * declaration still pays for its copy.
+     *
+     * @param list<array<string, int|bool>> $frameInfos
+     */
+    private static function frameNeedsSnapshot(array $frameInfos, int $index): bool
+    {
+        if (($frameInfos[$index]['disposal'] ?? -1) !== Frame::DISPOSAL_PREVIOUS) {
+            return false;
+        }
+
+        return ($frameInfos[$index + 1] ?? $frameInfos[0] ?? null) !== null;
     }
 
     /** Allocate the persistent DISPOSAL_PREVIOUS snapshot buffer (SA-D2 -002). */

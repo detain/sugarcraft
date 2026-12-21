@@ -274,6 +274,76 @@ final class DecoderCompositingTest extends TestCase
     }
 
     /**
+     * sugar-animation-067: the walk re-copied the full-screen
+     * DISPOSAL_PREVIOUS snapshot before EVERY frame once any frame in the
+     * stream named the restore (-002 gated only the allocation). The copy
+     * is read by the restore at the top of the next iteration — keyed on
+     * the disposal the snapshotted frame itself declares — so the per-frame
+     * gate is exactly "does THIS frame name the restore, and is there a
+     * next frame to read it back". The pin drives that gate through the
+     * reflection door (sugar-animation-046 seam discipline) over the REAL
+     * parsed fixture list: a 3-frame reel with one DISPOSAL_PREVIOUS pays
+     * one copy, not three. The wrap arm covers the one-past-end peek: with
+     * the declaration on the LAST frame the peek wraps to the first — a
+     * looping reel still pays.
+     */
+    public function testSnapshotCopyCountEqualsNeededNotFrames(): void
+    {
+        if (extension_loaded('gd') === false) {
+            $this->markTestSkipped('ext-gd not available');
+        }
+
+        $parse = new \ReflectionMethod(Decoder::class, 'parseHeader');
+        $needs = new \ReflectionMethod(Decoder::class, 'frameNeedsSnapshot');
+
+        $frameInfos = $parse->invoke(null, $this->buildDisposalPreviousGif())['frameInfos'];
+        $this->assertSame(
+            [Frame::DISPOSAL_NONE, Frame::DISPOSAL_PREVIOUS, Frame::DISPOSAL_NONE],
+            array_column($frameInfos, 'disposal'),
+            'fixture must be a 3-frame reel with exactly one DISPOSAL_PREVIOUS',
+        );
+
+        $copies = 0;
+        foreach (array_keys($frameInfos) as $index) {
+            if ($needs->invoke(null, $frameInfos, $index)) {
+                $copies++;
+            }
+        }
+        $this->assertSame(1, $copies, 'snapshot copies == needed (1), not frames (3)');
+        $this->assertFalse($needs->invoke(null, $frameInfos, 0), 'frame 0 names no restore — no copy');
+        $this->assertTrue($needs->invoke(null, $frameInfos, 1), 'frame 1 declares the restore its copy feeds');
+        $this->assertFalse($needs->invoke(null, $frameInfos, 2), 'frame 2 names no restore — no copy');
+
+        // Wrap-to-first cover: move the declaration onto the LAST frame.
+        $lastPrev = $frameInfos;
+        $lastPrev[1]['disposal'] = Frame::DISPOSAL_NONE;
+        $lastPrev[2]['disposal'] = Frame::DISPOSAL_PREVIOUS;
+        $this->assertTrue(
+            $needs->invoke(null, $lastPrev, 2),
+            'a last-frame DISPOSAL_PREVIOUS still pays: the one-past-end peek wraps to the first frame of the looping reel',
+        );
+
+        // A reel that names the restore nowhere pays zero copies.
+        $noPrev = $frameInfos;
+        $noPrev[1]['disposal'] = Frame::DISPOSAL_NONE;
+        $this->assertSame([false, false, false], array_map(
+            static fn (int $i): bool => $needs->invoke(null, $noPrev, $i),
+            [0, 1, 2],
+        ), 'no declaration — no copies');
+
+        // The gate is not decoration: the walk's single snapshot-copy site
+        // must ask the predicate. The byte legs cannot tell the gated walk
+        // from the unconditional one (both composite identically — the
+        // skipped copies were dead work), so the wiring itself is pinned.
+        $walk = file_get_contents(__DIR__ . '/../src/Decoder.php');
+        $this->assertStringContainsString(
+            "if (\$snapshot !== null && self::frameNeedsSnapshot(\$header['frameInfos'], \$index)) {",
+            $walk,
+            'the walk must gate its snapshot copy through frameNeedsSnapshot',
+        );
+    }
+
+    /**
      * @param array{0:int,1:int,2:int}      $expected
      * @param array{0:int,1:int,2:int}|null $actual
      */

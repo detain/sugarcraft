@@ -75,7 +75,7 @@ use PHPUnit\Framework\TestCase;
  * mirrors the test bodies' own gates (the exemplar's law: "the predicate IS
  * the body gate, so roster and skip cannot drift"):
  *
- *  - `gd` (69 keys): every `ext-gd not available` / `decode-back needs
+ *  - `gd` (70 keys): every `ext-gd not available` / `decode-back needs
  *    ext-gd` body gate, the `setUp()`-level gd gates (DecoderLocalColor,
  *    GifFrameDifferencing, GifLzw, PerFrameTiming), PixelRowsTest's
  *    class-level `@requires extension gd` (MEASURED on this box, PHPUnit
@@ -165,6 +165,7 @@ final class SkipRosterCensusTest extends TestCase
         self::TEST_NAMESPACE . 'DecoderCompositingTest::testFailedFrameBindsNoDisposalAndKeepsGoodPixels'                                     => self::FAMILY_GD,
         self::TEST_NAMESPACE . 'DecoderCompositingTest::testFrameCapTruncatesLongAnimation'                                                   => self::FAMILY_GD,
         self::TEST_NAMESPACE . 'DecoderCompositingTest::testNonZeroLeftTopIsStoredInFrameInfos'                                               => self::FAMILY_GD,
+        self::TEST_NAMESPACE . 'DecoderCompositingTest::testSnapshotCopyCountEqualsNeededNotFrames'                                           => self::FAMILY_GD,
         self::TEST_NAMESPACE . 'DecoderCompositingTest::testTwoFrameGifWithOffsetCompositesCorrectly'                                         => self::FAMILY_GD,
         self::TEST_NAMESPACE . 'DecoderHugeDescriptorTest::testHostileHugeDescriptorDecodesClippedOnASelfGuardedBudget'                       => self::FAMILY_GD,
         self::TEST_NAMESPACE . 'DecoderLocalColorTest::testAssembledFrameWritesDescriptorBeforeLocalTable'                                    => self::FAMILY_GD,
@@ -250,7 +251,7 @@ final class SkipRosterCensusTest extends TestCase
      * recorded at the scan). A new site on an ALREADY-rostered key cannot
      * change the key set — this count is what catches it.
      */
-    private const EXPECTED_SITE_COUNT = 52;
+    private const EXPECTED_SITE_COUNT = 53;
 
     public function testEverySkipSiteOnDiskIsRosteredAndEveryRosterEntryIsBackedByASite(): void
     {
@@ -319,7 +320,7 @@ final class SkipRosterCensusTest extends TestCase
     public function testTheGdGateMovesOnlyItsOwnFamilyInBothPolarities(): void
     {
         $gdKeys = array_keys(array_filter(self::EXPECTED, static fn (string $f): bool => $f === self::FAMILY_GD));
-        self::assertCount(69, $gdKeys, 'the gd family shrank or grew without this pin moving');
+        self::assertCount(70, $gdKeys, 'the gd family shrank or grew without this pin moving');
 
         $degraded = self::expectedForEnvironment(['gd' => true, 'tty' => false, 'pty' => false, 'corpus' => false, 'goldens' => false]);
         self::assertEqualsCanonicalizing($gdKeys, $degraded, 'a gd-less shape must roster exactly the gd family');
