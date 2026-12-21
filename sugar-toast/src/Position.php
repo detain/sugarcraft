@@ -24,7 +24,7 @@ enum Position
     /**
      * Compute the X offset in a viewport of given dimensions.
      *
-     * Right/centre arms return a NEGATIVE offset when $alertWidth exceeds
+     * Right/center arms return a NEGATIVE offset when $alertWidth exceeds
      * $viewportWidth; view() clamps it via max(0) — hosts calling this
      * accessor directly must clamp the same way — or call
      * {@see xOffsetClamped()}, which does it for them. The negative return

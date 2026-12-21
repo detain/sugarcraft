@@ -22,7 +22,7 @@ use PHPUnit\Framework\TestCase;
  * fences against the renderer silently starting to drop (or split) the
  * 3-byte sequences, which would un-pair every host zone it overlaps.
  *
- * Inline SGR in a message remains an honoured styling feature (re-encoded
+ * Inline SGR in a message remains an honored styling feature (re-encoded
  * through the grid), so the negative pins here are deliberately scoped to
  * the non-CSI classes: OSC strings, BEL, and bare ESC payloads.
  */
@@ -154,7 +154,7 @@ final class ToastTrustBoundaryTest extends TestCase
         $this->assertStringNotContainsString("\x1b]", $out);
         $this->assertStringNotContainsString("\x07", $out);
         $this->assertStringNotContainsString("\x09", $out, 'raw TAB byte on the wire');
-        // LF cannot tear the frame: "Z\nQ" normalises to "ZQ" inside [ ... ].
+        // LF cannot tear the frame: "Z\nQ" normalizes to "ZQ" inside [ ... ].
         $this->assertStringContainsString('[XZQ]', (string) \preg_replace(
             '/\x1b\[[0-9;?]*[ -\/]*[@-~]/',
             '',

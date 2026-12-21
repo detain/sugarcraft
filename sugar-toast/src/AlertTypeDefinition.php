@@ -8,7 +8,7 @@ use SugarCraft\Core\Util\Color;
 
 /**
  * One custom alert type: the key hosts pass to alert()/progressToast(), the
- * glyph/prefix that leads the header, and an optional icon colour.
+ * glyph/prefix that leads the header, and an optional icon color.
  *
  * Mirrors DaltonSW/bubbleup's `AlertDefinition{Key, ForeColor, Prefix}` as
  * consumed by `RegisterNewAlertType` — with one honest addition: a custom
@@ -28,7 +28,7 @@ final class AlertTypeDefinition
     /**
      * @param string $key         Lower-case `[a-z][a-z0-9_-]*` — the string hosts pass as the type
      * @param string $prefix      Glyph or short prefix shown before the message (e.g. '🚀', '[D]')
-     * @param Color|null $color   Icon colour (null = the base type's severity colour)
+     * @param Color|null $color   Icon color (null = the base type's severity color)
      * @param ToastType $base     Built-in type supplying the severity word and the ASCII fallback letter
      * @param string|null $label  Severity word for `withAccessibleText()` (null = the base type's translated label)
      * @param string|null $asciiPrefix  Prefix under SymbolSet::Ascii (null = the base type's `[E]`-style prefix)

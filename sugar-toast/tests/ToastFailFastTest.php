@@ -179,7 +179,7 @@ final class ToastFailFastTest extends TestCase
     public function testFiniteOutOfRangeProgressStillClampsAsDocumented(): void
     {
         // 2026-11-03 policy: only NON-FINITE dies; out-of-range clamping is
-        // pinned behaviour elsewhere (AlertTest -5.0 -> 0, ToastProgressTest
+        // pinned behavior elsewhere (AlertTest -5.0 -> 0, ToastProgressTest
         // 1.5 -> full) and stays.
         $this->assertSame(0.0, (new Alert(ToastType::Info, 'm'))->withProgress(-5.0)->progress);
         $this->assertSame(1.0, (new Alert(ToastType::Info, 'm'))->withProgress(1.5)->progress);

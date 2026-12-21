@@ -12,7 +12,7 @@ use SugarCraft\Toast\{Action, Alert, Overflow, Position, Toast, ToastType};
  * Stacking truth + recovery-account pins.
  *
  * The deep-stack legs are POLICY pins: they pin the CURRENTLY DOCUMENTED
- * behaviour (README "Stacking & the frame") so any future change to growth,
+ * behavior (README "Stacking & the frame") so any future change to growth,
  * clamping, or occlusion is a disclosed decision instead of a silent drift.
  * The a11y P5 leg pins the index fix: cancelAlert()/extendAlert() address
  * activeAlerts() order, never the invisible raw queue.
@@ -205,7 +205,7 @@ final class ToastStackingRecoveryTest extends TestCase
         // ONE box (the newest, per DropOldest) plus the one-row '+5 hidden'
         // fold, 5 rows for EVERY anchor (it used to grow to 18 with the
         // newest box at frame row 0 on bottom anchors). Top stacks run
-        // downward, Bottom stacks hug the bottom edge, Middle centres. y
+        // downward, Bottom stacks hug the bottom edge, Middle centers. y
         // values are [box, fold].
         $layout = new \ReflectionMethod(Toast::class, 'layout');
         $expected = [

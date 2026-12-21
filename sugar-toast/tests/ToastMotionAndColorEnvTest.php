@@ -12,7 +12,7 @@ use SugarCraft\Toast\{Alert, Position, Toast, ToastType};
  *
  * Before this pass REDUCE_MOTION changed nothing — an SGR 5 smuggled in via
  * untrusted message text reached the wire as blink — and NO_COLOR / CLICOLOR
- * were ignored, so a colour-blind or low-contrast host got byte-identical
+ * were ignored, so a color-blind or low-contrast host got byte-identical
  * truecolor. Both gates are ENV-ONLY (toast is a compositing library; it
  * never queries a TTY, its host prints) and fleet-idiom truthiness
  * (set && !== '' && !== '0'; CLICOLOR_FORCE overrides NO_COLOR).
@@ -111,7 +111,7 @@ final class ToastMotionAndColorEnvTest extends TestCase
 
     public function testNoColorKeepsAttributes(): void
     {
-        // NO_COLOR is about COLOUR; the bold wire shape stays.
+        // NO_COLOR is about COLOR; the bold wire shape stays.
         \putenv('NO_COLOR=1');
         $this->assertStringContainsString("\x1b[0;1m", $this->frame("\x1b[1mB\x1b[0m"));
     }
@@ -137,7 +137,7 @@ final class ToastMotionAndColorEnvTest extends TestCase
 
     public function testCustomAlertColoursAreSuppressedToo(): void
     {
-        // A host-pinned backgroundColor is colour output as much as the
+        // A host-pinned backgroundColor is color output as much as the
         // severity palette is — NO_COLOR wins over author intent.
         $alert = (new Alert(ToastType::Info, 'styled'))
             ->withBackgroundColor(\SugarCraft\Core\Util\Color::hex('#102030'))
@@ -160,7 +160,7 @@ final class ToastMotionAndColorEnvTest extends TestCase
         // TST-ENVPERF: scan/apply helpers take the booleans computed once per
         // layout pass. With the live environment NEUTRAL (setUp guarantees
         // that), an explicit ctx must decide the decode — if any helper ever
-        // re-reads env instead of honouring the threaded pair, THIS reddens
+        // re-reads env instead of honoring the threaded pair, THIS reddens
         // (the perf threading then silently becomes the observable contract,
         // which is the point: one verdict per render, from one evaluation).
         $apply = new \ReflectionMethod(Toast::class, 'applySgr');
@@ -169,7 +169,7 @@ final class ToastMotionAndColorEnvTest extends TestCase
         $suppressed = $apply->invoke($toast, null, '31', [true, false]);
         $kept = $apply->invoke($toast, null, '31', [false, false]);
         $this->assertNull($suppressed?->fg(), 'ctx[0]=true must suppress the fg with NO_COLOR unset');
-        $this->assertNotNull($kept?->fg(), 'ctx[0]=false must keep the colour with NO_COLOR unset');
+        $this->assertNotNull($kept?->fg(), 'ctx[0]=false must keep the color with NO_COLOR unset');
 
         $reduced = $apply->invoke($toast, null, '5', [false, true]);
         $blinking = $apply->invoke($toast, null, '5', [false, false]);
@@ -215,7 +215,7 @@ final class ToastMotionAndColorEnvTest extends TestCase
 
     public function testLiveColourNarrowDropsPrefixToBorderChannelAlone(): void
     {
-        // Without colour suppression the border carries severity, so the
+        // Without color suppression the border carries severity, so the
         // documented icon-drop is unchanged: no letter injected.
         $out = Toast::new(4)->alert(ToastType::Error, 'Disk full')->view('', 40, 8);
         $this->assertStringNotContainsString('E', $out, 'letter retreat belongs to the monochrome case only');

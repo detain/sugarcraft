@@ -40,8 +40,8 @@ final class Alert
      *        member rode through to the renderer's `$action->label` where it
      *        fatalled far from the caller who passed it)
      * @param Color|null $backgroundColor  Optional box background fill (null = no fill, plain render)
-     * @param Color|null $foregroundColor  Optional message-text colour (null = terminal default)
-     * @param Color|null $borderColor  Optional box-glyph (border) colour (null = terminal default)
+     * @param Color|null $foregroundColor  Optional message-text color (null = terminal default)
+     * @param Color|null $borderColor  Optional box-glyph (border) color (null = terminal default)
      * @param bool $persistent  Explicit never-expire sentinel. When true, the
      *        queueing doors skip duration inheritance entirely. An explicit
      *        withExpiry()/withExtendedExpiry() clears it (a timer was asked
@@ -266,7 +266,7 @@ final class Alert
     /**
      * Re-arm the expiry: the alert now expires $additionalSeconds from NOW.
      * This is a reset, not a push-back — extending an alert that still has
-     * 30 s left by 5 s leaves it with 5 s, the behaviour a pointer-hover
+     * 30 s left by 5 s leaves it with 5 s, the behavior a pointer-hover
      * re-show wants. Clears persistence alongside (a timer was asked for).
      *
      * @throws \InvalidArgumentException when $additionalSeconds is not a
@@ -361,7 +361,7 @@ final class Alert
     }
 
     /**
-     * Set the box background-fill colour (null clears it → plain render).
+     * Set the box background-fill color (null clears it → plain render).
      *
      * Additive styling consumed by the Toast renderer; when null the alert
      * renders byte-identically to the un-styled path.
@@ -372,7 +372,7 @@ final class Alert
     }
 
     /**
-     * Set the message-text (foreground) colour (null = terminal default).
+     * Set the message-text (foreground) color (null = terminal default).
      */
     public function withForegroundColor(?Color $color): self
     {
@@ -380,7 +380,7 @@ final class Alert
     }
 
     /**
-     * Set the box-glyph (border) colour (null = terminal default).
+     * Set the box-glyph (border) color (null = terminal default).
      */
     public function withBorderColor(?Color $color): self
     {
@@ -403,7 +403,7 @@ final class Alert
     /**
      * Override the type glyph for THIS alert (null = inherit the type's icon
      * or the custom definition's prefix). The override rides the same SGR
-     * colour run and the same accessible-word/width-degrade laws as the
+     * color run and the same accessible-word/width-degrade laws as the
      * inherited glyph.
      */
     public function withIcon(?string $icon): self

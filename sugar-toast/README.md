@@ -15,7 +15,7 @@ sugar-toast — a floating alert notification component for terminal UIs on PHP 
 ## Features
 
 - **9 positions**: TopLeft, TopCenter, TopRight, BottomLeft, BottomCenter, BottomRight, MiddleLeft, MiddleCenter, MiddleRight
-- **4 alert types**: Error, Warning, Info, Success — severity carried by icon + colour (add `withAccessibleText()` for a plain-text word; box shape and border glyphs are the same across types)
+- **4 alert types**: Error, Warning, Info, Success — severity carried by icon + color (add `withAccessibleText()` for a plain-text word; box shape and border glyphs are the same across types)
 - **Dynamic width**: full `maxWidth` by default; auto-fit to content engages ONLY via the fit-content master switch — `withFitContent(n)` (or its BC alias `withMinWidth(n>0)`) — and `withFixedWidth()` disengages it. A floor above the cap is meaningless: the cap wins (no throw — the doors cannot see each other). Stacked boxes then anchor at ragged per-message offsets (shrink-to-fit vs stack-alignment trade)
 - **Symbol sets**: NerdFont (icons), Unicode (symbols), Ascii (plain text end
   to end). Ascii routes the whole frame through ASCII: icons `[E]` `[W]` `[I]`
@@ -25,13 +25,13 @@ sugar-toast — a floating alert notification component for terminal UIs on PHP 
 - **Multiple alerts**: queue of toasts rendered in order
 - **Progress toasts**: inline progress bar (renders 0–100%; pass 0.0–1.0)
   beneath the message body
-- **Accessible text mode**: `withAccessibleText()` names the severity in words and prints progress percentages — a text channel beside the frame's colour/glyph language (WCAG 1.4.1) — recommended for any host whose output may be read as plain text (screen readers, copy-paste, log extraction); see Accessibility
+- **Accessible text mode**: `withAccessibleText()` names the severity in words and prints progress percentages — a text channel beside the frame's color/glyph language (WCAG 1.4.1) — recommended for any host whose output may be read as plain text (screen readers, copy-paste, log extraction); see Accessibility
 - **Action buttons**: `[Label]` buttons attached to an alert with closure callbacks
-- **Styled alerts**: per-alert background/foreground/border colour overrides
+- **Styled alerts**: per-alert background/foreground/border color overrides
 - **History log**: immutable, bounded record of dismissed, overflow-evicted and refused (DropNewest) alerts (default cap 100)
 - **Pure renderer**: outputs ANSI strings; works with any TUI framework
-- **Accessibility environment variables**: `REDUCE_MOTION`/`PREFERS_REDUCED_MOTION` drop blink; `NO_COLOR`/`CLICOLOR=0` drop all colour bytes (renderer palette, custom alert colours, inline message SGR); `CLICOLOR_FORCE` overrides
-  - The gates are deliberately not spec-literal — a literal `NO_COLOR=0` counts as unset (suppression off), and `CLICOLOR` must read exactly `0` to drop colour (`CLICOLOR=00` keeps it); the divergence law lives in the colour-decision docblock
+- **Accessibility environment variables**: `REDUCE_MOTION`/`PREFERS_REDUCED_MOTION` drop blink; `NO_COLOR`/`CLICOLOR=0` drop all color bytes (renderer palette, custom alert colors, inline message SGR); `CLICOLOR_FORCE` overrides
+  - The gates are deliberately not spec-literal — a literal `NO_COLOR=0` counts as unset (suppression off), and `CLICOLOR` must read exactly `0` to drop color (`CLICOLOR=00` keeps it); the divergence law lives in the color-decision docblock
   - Environment-only checks — sugar-toast composites for its host and never probes a TTY itself
 
 ## Install
@@ -102,7 +102,7 @@ to route a Debug case into while "operation completed" is a message hosts
 surface. The upstream spelling is one registry entry away: an
 `AlertTypeDefinition` keyed `debug`.
 
-Each type also provides a localised label via `ToastType::label()` (e.g.
+Each type also provides a localized label via `ToastType::label()` (e.g.
 `ToastType::Success->label()` → `"Success"` in English).
 
 `ToastType` is string-backed: all four cases are backed by their lower-case
@@ -169,7 +169,7 @@ Control the maximum number of concurrent alerts with `withMaxConcurrent(int|null
   host calls `clear()` or `dismiss()`
 
 When the cap is reached, the configured `Overflow` strategy determines
-behaviour. `Enqueue`'s surplus is NOT transient: persistent (non-expiring)
+behavior. `Enqueue`'s surplus is NOT transient: persistent (non-expiring)
 alerts accumulate in the queue and stay there until the host clears or
 replaces them, so under `Enqueue` the queue length only ever grows.
 
@@ -208,7 +208,7 @@ never outgrows it. The fold-to-fit legs of these laws are pinned by
   then re-`alert()` the critical message so it paints again.
 - **A stack that fits is unchanged.** It paints byte-for-byte as it always did,
   and the fold row carries no button and never lands in `actionRects()`.
-- **Middle anchors pile UP from the centre**, so a middle stack stops fitting
+- **Middle anchors pile UP from the center**, so a middle stack stops fitting
   well before its height reaches the canvas (that is where the old pile-up
   occlusion lived) and folds earlier than the top/bottom families.
 - **Expiry reflow still MOVES surviving boxes** (no stable anchors), so hosts
@@ -228,11 +228,11 @@ Three placement laws ride the same geometry:
   clears the whole styled prefix — icon and the accessible severity word
   (`withAccessibleText()`) go together, with the line indent — and
   message/action content degrades instead of vanishing. One carve-out: under
-  colour suppression a box too narrow for the icon keeps the bracketless
+  color suppression a box too narrow for the icon keeps the bracketless
   severity letter (`E`, one cell) beside the message — the zero-channel
   retreat — and at an inner width of one cell even that letter goes, the
   message owning the cell (see Accessibility).
-- **`Position::xOffset()` is honest about oversize.** Its right/centre arms go
+- **`Position::xOffset()` is honest about oversize.** Its right/center arms go
   **negative** when a box is wider than the viewport; `view()` clamps with
   `max(0)`, and hosts calling the accessor directly must clamp the same way.
 
@@ -273,7 +273,7 @@ the duration with `withDuration(null)`.
 **The queueing doors take two expiry knobs.** `$expiresAt` is an *absolute*
 epoch instant (`microtime(true)` space): a duration-shaped (sub-epoch) value
 is born expired and NAN/INF never expire — the duration-shaped instant and
-the non-finite values are each refused outright, not honoured in silence. `$ttlSeconds` is the *relative* form: the door resolves
+the non-finite values are each refused outright, not honored in silence. `$ttlSeconds` is the *relative* form: the door resolves
 it against the current clock itself, and the two knobs are mutually exclusive
 — passing both throws, naming both parameters. With neither, the door
 inherits `withDuration()`; with one, the alert carries exactly what you gave
@@ -289,9 +289,9 @@ sentinel (asking for a timer is asking for a timer). `Toast::cancelAlert()`
 routes through the same sentinel.
 
 **Why `Alert` has no `$XSet` companions.** Nullable fields (`expiresAt`,
-`progress`, the three colours) deliberately carry no "was it set?" flags: where
+`progress`, the three colors) deliberately carry no "was it set?" flags: where
 null and unset would be observably different the lib already pairs a real state
-flag (`persistent` beside `expiresAt`), and for `progress` and the colours the
+flag (`persistent` beside `expiresAt`), and for `progress` and the colors the
 two states render identical bytes. This is a pinned, deliberate divergence from
 the house sentinel rule, not an oversight — see `AlertTest`.
 
@@ -512,7 +512,7 @@ $toast = $toast->alert(ToastType::Error, 'Connection lost', actions: [$action]);
 
 The library renders the `[Label]` buttons; dispatching them is the host's
 job — and sugar-toast ships the geometry to do it with. `Action` is a value object
-with `readonly string $label` (normalised at construction: only inline SGR
+with `readonly string $label` (normalized at construction: only inline SGR
 survives, see Security & Trust Boundary) and `readonly \Closure(): void
 $callback`. `actionRects()` returns a hit-test rectangle for every rendered
 button — `{action, alert, alertIndex, actionIndex, row, col, width, fold}` in the
@@ -598,9 +598,9 @@ So parsing rendered ANSI to locate (or inset) the box is no longer required.
 
 ## Styled Alerts
 
-Each alert accepts explicit background, foreground, and border colours; an
+Each alert accepts explicit background, foreground, and border colors; an
 unset (`null`) override means UNSTYLED — no fill, terminal-default text and
-border. It is deliberately NOT the type palette: the type's colour reaches
+border. It is deliberately NOT the type palette: the type's color reaches
 only the icon.
 
 ```php
@@ -617,9 +617,9 @@ $toast = $toast->push($alert);
 ```
 
 One consequence to know before relying on theme remaps: the type palette and
-the 16-colour SGR codes reach the terminal as packed 24-bit RGB (the renderer
+the 16-color SGR codes reach the terminal as packed 24-bit RGB (the renderer
 decodes them through sugar-core's canonical table), not as `31`/`33`-style
-slot numbers — so a user's 16-colour theme remaps will restyle the rest of the
+slot numbers — so a user's 16-color theme remaps will restyle the rest of the
 frame but will **not** restyle toasts.
 
 ## Titles & Icons
@@ -630,7 +630,7 @@ as plain body lines below it, so title and message truncate independently.
 `withTitle(null)` (the default) keeps the box byte-identical to the untitled
 path — hosts no longer need to fold the title into the message blob.
 `withIcon()` swaps the type/definition glyph for one alert only; the override
-rides the same severity colour run and the accessible-word channel, and
+rides the same severity color run and the accessible-word channel, and
 `withIcon(null)` inherits again.
 
 ```php
@@ -641,7 +641,7 @@ $alert = Alert::new(ToastType::Info, 'Build finished in 42 s')
 
 ## Accessibility
 
-The frame speaks in glyphs and colour; sugar-toast hands hosts the knobs that
+The frame speaks in glyphs and color; sugar-toast hands hosts the knobs that
 carry the same meaning without either. The renderer itself handles no input
 and owns no screen-reader surface, so the pieces below form the recommended
 HOST CONTRACT:
@@ -658,19 +658,19 @@ HOST CONTRACT:
    Internationalization).
 4. **A text channel for severity.** `withAccessibleText()` writes the
    severity word into each header and numeric percentages onto progress
-   rows — the only text beside the glyph/colour language, and the knob that
+   rows — the only text beside the glyph/color language, and the knob that
    keeps meaning alive for screen readers, copy-paste and log extraction
    (WCAG 1.4.1). Default off keeps every frame byte-identical.
 
 Environment policy: `REDUCE_MOTION`/`PREFERS_REDUCED_MOTION` drop blink and
-`NO_COLOR`/`CLICOLOR=0` drop every colour byte (gates and their deliberate
+`NO_COLOR`/`CLICOLOR=0` drop every color byte (gates and their deliberate
 non-spec-literal edges are spelled out in the Features list above).
 Suppression keeps the glyph: the icon rides the header plain, never replaced
 by a letter. The bracketed `[E]`/`[W]`/`[I]`/`[S]` prefixes belong to the
 `Ascii` symbol set only — that set keeps icon, border and progress bar ASCII
 end-to-end, the other two assume UTF-8 output. A single BRACKETLESS severity
 letter (`E`, one cell wide) exists only in frames too narrow for the icon AND
-only under colour suppression — the zero-channel retreat — and at an inner
+only under color suppression — the zero-channel retreat — and at an inner
 width of one cell even that letter goes: the message owns the cell outright,
 no severity channel surviving that floor. These ladder rungs are pinned by
 `tests/ToastMotionAndColorEnvTest.php:186-227`.
@@ -780,16 +780,16 @@ already over the new cap survive until the next push evicts them.
 | `Alert` | `->progress: ?float` | Bar 0.0–1.0 or `null`; the constructor stores as given, `withProgress()` clamps, NAN/INF throw |
 | `Alert` | `->actions: list<Action>` | Clickable action buttons |
 | `Alert` | `->backgroundColor: ?Color` | Box background fill (`null` = UNSTYLED, see Styled Alerts) |
-| `Alert` | `->foregroundColor: ?Color` | Message-text colour (`null` = UNSTYLED, see Styled Alerts) |
-| `Alert` | `->borderColor: ?Color` | Box-glyph (border) colour (`null` = UNSTYLED, see Styled Alerts) |
+| `Alert` | `->foregroundColor: ?Color` | Message-text color (`null` = UNSTYLED, see Styled Alerts) |
+| `Alert` | `->borderColor: ?Color` | Box-glyph (border) color (`null` = UNSTYLED, see Styled Alerts) |
 | `Alert` | `->persistent: bool` | Explicit never-expire sentinel — queueing doors skip duration inheritance while it stands, see Persistent Alerts |
 | `Alert` | `->id: ?string` | Stable identity for update-in-place — see Progress Toasts |
 | `Alert` | `withoutExpiry()` | DEPRECATED forwarder to `withCancelledExpiry()` (kept working until 2.x) |
 | `Alert` | `withCancelledExpiry()` | Canonical persistence door: set the sentinel + clear the expiry (used by `Toast::cancelAlert()`) |
 | `Alert` | `withExtendedExpiry(float)` | Reset the expiry to N seconds from NOW |
 | `Alert` | `withBackgroundColor(?Color)` | Override box background (`null` = no fill, plain render) |
-| `Alert` | `withForegroundColor(?Color)` | Override text colour (`null` = terminal default, not the type colour) |
-| `Alert` | `withBorderColor(?Color)` | Override border colour (`null` = terminal default, not the type colour) |
+| `Alert` | `withForegroundColor(?Color)` | Override text color (`null` = terminal default, not the type color) |
+| `Alert` | `withBorderColor(?Color)` | Override border color (`null` = terminal default, not the type color) |
 | `Alert` | `withTitle(?string)` | Dedicated bold title row inside the box header (`null` clears → untitled render is byte-identical) — see Titles & Icons |
 | `Alert` | `withIcon(?string)` | Per-alert glyph override at header paint (`null` = inherit the type/definition icon) — see Titles & Icons |
 | `Alert` | `->title: ?string` | Title row text (`null` = no title row; public readonly) |
@@ -799,7 +799,7 @@ already over the new cap survive until the next push evicts them.
 | `AlertTypeRegistry` | `with(AlertTypeDefinition): self` | A registry with the definition added (same key replaces) |
 | `AlertTypeRegistry` | `resolve(string $key): ?AlertTypeDefinition` | Case-insensitive lookup |
 | `AlertTypeRegistry` | `keys(): list<string>` | Registered keys |
-| `AlertTypeDefinition` | `new(string $key, string $prefix, ?Color $color = null, ToastType $base = Info, ?string $label = null, ?string $asciiPrefix = null): self` | Custom type: key, header glyph/prefix, icon colour, base severity; validated at construction |
+| `AlertTypeDefinition` | `new(string $key, string $prefix, ?Color $color = null, ToastType $base = Info, ?string $label = null, ?string $asciiPrefix = null): self` | Custom type: key, header glyph/prefix, icon color, base severity; validated at construction |
 | `Action` | `new(string $label, \Closure(): void $callback)` | Factory |
 | `Action` | `->label: non-empty-string` | Button label (non-empty string; readonly) — inline SGR kept, other control/escape constructs stripped, printable-empty refused |
 | `Action` | `->callback: \Closure(): void` | Callback (readonly) |
@@ -809,7 +809,7 @@ already over the new cap survive until the next push evicts them.
 | `HistoryLog` | `pushAll(array $alerts, ?int $limit = null): self` | Append every alert in one merge, evicting oldest past `$limit`; new log — result-equivalent to repeated `push()` |
 | `HistoryLog` | `all(): list<Alert>` | Return all entries |
 | `HistoryLog` | `count(): int` | Entry count |
-| `Position` | `xOffset(int $alertWidth, int $viewportWidth): int` | X offset of a box in a viewport (left 0, centre floored, right flush) — **negative** when the box outgrows the viewport, clamp like `view()` — see Stacking & The Frame |
+| `Position` | `xOffset(int $alertWidth, int $viewportWidth): int` | X offset of a box in a viewport (left 0, center floored, right flush) — **negative** when the box outgrows the viewport, clamp like `view()` — see Stacking & The Frame |
 | `Position` | `xOffsetClamped(int $alertWidth, int $viewportWidth): int` | `xOffset()` floored at column 0 — the exact column `view()` paints at; use it instead of hand-clamping |
 | `Position` | `yOffset(int $alertHeight, int $viewportHeight, int $stackedHeightBefore = 0): int` | Y offset; top families stack downward, bottom/middle upward against `$stackedHeightBefore`, clamped to row 0 |
 | `ToastType` | `label(): string` | Translated severity word (`Lang::t('type.*')`) — surfaced by `withAccessibleText()` |
@@ -817,7 +817,7 @@ already over the new cap survive until the next push evicts them.
 | `ToastType` | `nerdIcon(): string` | NerdFont icon symbol for the type |
 | `ToastType` | `unicodeIcon(): string` | Unicode symbol (✖ ⚠ ℹ ✔) — fallback when no NerdFont |
 | `ToastType` | `asciiPrefix(): string` | Plain ASCII prefix (`[E]` `[W]` `[I]` `[S]`) |
-| `ToastType` | `color(): string` | ANSI SGR colour code for the type's icon (31/33/34/32 — emitted as packed RGB, see Styled Alerts) |
+| `ToastType` | `color(): string` | ANSI SGR color code for the type's icon (31/33/34/32 — emitted as packed RGB, see Styled Alerts) |
 
 | Enum | Cases |
 |-------|-------|
@@ -829,7 +829,7 @@ already over the new cap survive until the next push evicts them.
 ## Shared Foundations
 
 - **[sugar-core](https://github.com/sugarcraft/sugar-core)** — the runtime
-  foundation the API tables already lean on: cell width/font metrics, colour
+  foundation the API tables already lean on: cell width/font metrics, color
   conversion (`Color::hex`), the `Sanitize` choke point, and the `I18n` base
   behind `Lang`.
 
@@ -878,7 +878,7 @@ are.
   or label styling — and nothing else (a host OSC-8 run living in the background
   frame is a different channel and IS re-emitted intact — see the hyperlink
   bullet below). A forged `\e[2J` inside a message survives only as styled cells.
-- **Inline SGR in a message is honoured as styling** (bold/colour etc. are
+- **Inline SGR in a message is honored as styling** (bold/color etc. are
   re-encoded through the grid). Treat that as a feature boundary: if the text
   is attacker-authored, sanitise before enqueueing —
   `SugarCraft\Core\Util\Sanitize::untrusted()` (or `untrustedForDisplay()`)

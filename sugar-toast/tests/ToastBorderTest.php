@@ -16,7 +16,7 @@ use PHPUnit\Framework\TestCase;
  * substr). A box border like '╭' . str_repeat('─', 48) . '╮' is 50
  * display cells but 150 UTF-8 bytes, so a byte cut at column 50 sliced
  * the 16th '─' mid-grapheme — producing a stray dangling byte. These
- * tests fail on that old behaviour.
+ * tests fail on that old behavior.
  */
 final class ToastBorderTest extends TestCase
 {

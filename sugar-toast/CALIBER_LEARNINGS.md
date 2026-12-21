@@ -119,7 +119,7 @@ ensure no default duration is configured (or configure `withDuration(null)`).
 
 ---
 
-## [pattern:toast-overflow-strategy] Overflow enum controls queue bound behaviour
+## [pattern:toast-overflow-strategy] Overflow enum controls queue bound behavior
 
 
 
@@ -238,7 +238,7 @@ normalized diff before unifying). `Toast::nextCluster()` is reduced to a
 one-line delegate — the verbatim copy of the invalid-UTF-8 guards (ICU-position
 `substr_compare` rejection + continuation-byte validation) is deleted, and the
 malformed-walk pins (`ToastNextClusterInvalidUtf8Test`,
-`ToastRenderingTest::invokeNextCluster`) keep defending behaviour through the
+`ToastRenderingTest::invokeNextCluster`) keep defending behavior through the
 delegate seam unchanged. Standing law: never re-fork a canonical core helper —
 if a promotion is blocked, say so in a follow-up note like this one was and
 keep the copy provably verbatim until the core lane lands.
@@ -286,9 +286,9 @@ Bottom/Middle stacking contract.
 ## [decision:toast-no-xset-sentinels] Nullable fields stay sentinel-free on purpose
 
 `Alert::$expiresAt` (null = inherit the toast duration), `$progress`, and the
-three colours carry no `$XSet` companions. Where null and "unset" would be
+three colors carry no `$XSet` companions. Where null and "unset" would be
 observably different the lib already pairs a real state flag
-(`bool $persistent` beside `$expiresAt`); for progress and colours the two
+(`bool $persistent` beside `$expiresAt`); for progress and colors the two
 states render identical bytes, so a retrofit would change public shape for no
 observable gain. The audit (TST-XSET) ruled NOT to retrofit; the root
 AGENTS.md rule wording ("nullable where null and unset are observably

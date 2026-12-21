@@ -19,7 +19,7 @@ use SugarCraft\Toast\{Alert, Position, Toast, ToastType};
  * as a dismissal.
  *
  * M15 rides the same pass: withoutExpiry()/withCancelledExpiry() now set an
- * explicit persistent sentinel that the queueing doors honour, so the
+ * explicit persistent sentinel that the queueing doors honor, so the
  * documented per-alert escape hatch is true even on a toast with
  * withDuration() configured — previously push() re-inherited the expiry off
  * the shared null sentinel and the alert auto-dismissed anyway.
@@ -35,7 +35,7 @@ final class ToastProgressLifecycleTest extends TestCase
 
     public function testRepeatedTickWithoutIdAppendsASecondBox(): void
     {
-        // The documented legacy behaviour, pinned so the semantics of an
+        // The documented legacy behavior, pinned so the semantics of an
         // anonymous re-queue never silently change under this fix.
         $toast = Toast::new(60)
             ->progressToast(ToastType::Info, 'Downloading...', 0.65)

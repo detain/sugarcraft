@@ -168,7 +168,7 @@ final class GoldenRenderTest extends TestCase
                     // One file, both non-top families: a single view() places
                     // the whole stack at one anchor, so the scene is the two
                     // renders back to back over one blank separator row —
-                    // bottom-centred first, middle-centred second.
+                    // bottom-centered first, middle-centered second.
                     $bg = \str_repeat("line\n", 12);
 
                     $bottom = Toast::new(50)

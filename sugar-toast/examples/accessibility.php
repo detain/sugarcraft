@@ -5,15 +5,15 @@ declare(strict_types=1);
 /**
  * sugar-toast — accessibility surface demo.
  *
- * withAccessibleText() adds a plain-text severity word beside the colour
+ * withAccessibleText() adds a plain-text severity word beside the color
  * and glyph channels, so an alert still reads when both are lost.
  *
- * Environment rules honoured at paint time — environment-only, because
+ * Environment rules honored at paint time — environment-only, because
  * sugar-toast composites for its host and never probes a TTY, so each
  * render below is driven with putenv, the same effect your terminal's
  * settings have in real use:
  *  - REDUCE_MOTION / PREFERS_REDUCED_MOTION drop blink
- *  - NO_COLOR and CLICOLOR=0 strip colour bytes (CLICOLOR_FORCE overrides)
+ *  - NO_COLOR and CLICOLOR=0 strip color bytes (CLICOLOR_FORCE overrides)
  *
  * Run: php examples/accessibility.php
  */
@@ -33,13 +33,13 @@ $base = Toast::new(50)
     ->withSymbolSet(SymbolSet::Unicode)
     ->alert(ToastType::Warning, 'Disk usage at 85%');
 
-echo "=== Accessible text OFF — severity carried by icon + colour ===\n";
+echo "=== Accessible text OFF — severity carried by icon + color ===\n";
 echo $base->view($bg, 80, 20) . "\n\n";
 
 echo "=== Accessible text ON — plain severity word rides beside the channel ===\n";
 echo $base->withAccessibleText()->view($bg, 80, 20) . "\n\n";
 
-echo "=== NO_COLOR — every colour byte suppressed; glyphs and layout survive ===\n";
+echo "=== NO_COLOR — every color byte suppressed; glyphs and layout survive ===\n";
 putenv('NO_COLOR=1');
 echo $base->view($bg, 80, 20) . "\n\n";
 putenv('NO_COLOR');

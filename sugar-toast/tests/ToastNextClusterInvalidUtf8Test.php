@@ -15,7 +15,7 @@ use PHPUnit\Framework\TestCase;
  * the core method to public): with the core's invalid-UTF-8 guards (ICU
  * position rejection + continuation-byte validation) the cluster walk must
  * reproduce malformed input byte-for-byte, and a stray lead byte must never
- * swallow the ASCII that follows it. These pins defend behaviour, not
+ * swallow the ASCII that follows it. These pins defend behavior, not
  * implementation — they hold whatever the seam delegates through.
  */
 final class ToastNextClusterInvalidUtf8Test extends TestCase

@@ -191,7 +191,7 @@ final class AlertTest extends TestCase
         $this->assertSame('New', $replaced->actions[0]->label);
     }
 
-    // ─── Immutability of colour withers already in ToastStyledRenderTest ──
+    // ─── Immutability of color withers already in ToastStyledRenderTest ──
 
     public function testAllWithersReturnNewInstance(): void
     {
@@ -246,7 +246,7 @@ final class AlertTest extends TestCase
     public function testExplicitNullOverrideClearsTheFieldNotFallsThrough(): void
     {
         // mutate() tests key PRESENCE, not nullness: with* setters must be
-        // able to SET null (clear the colour / cancel the expiry). A
+        // able to SET null (clear the color / cancel the expiry). A
         // `?? $this->field` shortcut would read "no override" here and
         // leave the old value riding along.
         $alert = Alert::new(ToastType::Warning, 'x')
@@ -256,7 +256,7 @@ final class AlertTest extends TestCase
         $this->assertNotNull($alert->expiresAt);
 
         $cleared = $alert->withForegroundColor(null)->withCancelledExpiry();
-        $this->assertNull($cleared->foregroundColor, 'explicit null override must clear the colour');
+        $this->assertNull($cleared->foregroundColor, 'explicit null override must clear the color');
         $this->assertNull($cleared->expiresAt, 'cancelling expiry must write null through the override');
         $this->assertTrue($cleared->persistent);
     }
@@ -323,7 +323,7 @@ final class AlertTest extends TestCase
 
     public function testNullColourFieldsMeanInheritAndExplicitNullIsTheSameState(): void
     {
-        // Colours: unset and explicit-null are one state by design (inherit the
+        // Colors: unset and explicit-null are one state by design (inherit the
         // terminal/type default), so no $XSet is needed — same bytes.
         $unset = Alert::new(ToastType::Info, 'c');
         $explicit = $unset->withBorderColor(null)->withForegroundColor(null)->withBackgroundColor(null);

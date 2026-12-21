@@ -9,11 +9,11 @@ use SugarCraft\Toast\{Alert, Overflow, Position, SymbolSet, Toast, ToastType};
 use PHPUnit\Framework\TestCase;
 
 /**
- * Coverage for the additive per-alert bg/fg/border colour styling on the
+ * Coverage for the additive per-alert bg/fg/border color styling on the
  * Toast renderer (W18 foundation for the sugar-dashboard toast migration).
  *
- * The plain (colour-less) render path MUST stay byte-identical to the
- * pre-styling behaviour — proven by comparing a push()'d bare Alert to the
+ * The plain (color-less) render path MUST stay byte-identical to the
+ * pre-styling behavior — proven by comparing a push()'d bare Alert to the
  * existing alert() path.
  */
 final class ToastStyledRenderTest extends TestCase
@@ -72,8 +72,8 @@ final class ToastStyledRenderTest extends TestCase
 
     public function testStyledAlertKeepsIconSeverityColour(): void
     {
-        // Info icon renders red-free but coloured (SGR 34 → truecolor);
-        // the icon must retain its own colour, not be overwritten by fg.
+        // Info icon renders red-free but colored (SGR 34 → truecolor);
+        // the icon must retain its own color, not be overwritten by fg.
         // Toast::ansiColorToRgb indexes sugar-core Color::ANSI16_RGB, so
         // 34 (slot 4) → #0000EE "blue2" → 38;2;0;0;238.
         $out = Toast::new(50)
@@ -108,11 +108,11 @@ final class ToastStyledRenderTest extends TestCase
             ->push(new Alert(ToastType::Info, 'Plain message'))
             ->view($this->bg(), 80, 12);
 
-        // No background colour set ⇒ no 48;2;… (bg) SGR anywhere.
+        // No background color set ⇒ no 48;2;… (bg) SGR anywhere.
         $this->assertStringNotContainsString('48;2;', $out);
     }
 
-    // ─── Alert colour withers: immutability + propagation ───────────────
+    // ─── Alert color withers: immutability + propagation ───────────────
 
     public function testWithBackgroundColorIsImmutable(): void
     {
@@ -160,7 +160,7 @@ final class ToastStyledRenderTest extends TestCase
 
     public function testExistingWithersPreserveColours(): void
     {
-        // withProgress/withActions/withExpiry must carry the new colour
+        // withProgress/withActions/withExpiry must carry the new color
         // fields forward — regression guard for the propagation edits.
         $alert = (new Alert(ToastType::Info, 'msg'))
             ->withBackgroundColor(Color::hex('#0A0B0C'))
@@ -183,7 +183,7 @@ final class ToastStyledRenderTest extends TestCase
         $this->assertNull($alert->backgroundColor);
     }
 
-    // ─── push() honours queue policy ────────────────────────────────────
+    // ─── push() honors queue policy ────────────────────────────────────
 
     public function testPushHonoursConfiguredDuration(): void
     {
@@ -368,9 +368,9 @@ final class ToastStyledRenderTest extends TestCase
     public function testIconOverrideRidesTheSeverityColourRun(): void
     {
         // The override replaces the GLYPH, not the severity channel: Info's
-        // colour (SGR 34 → truecolor 38;2;0;0;238, as
+        // color (SGR 34 → truecolor 38;2;0;0;238, as
         // testStyledAlertKeepsIconSeverityColour establishes) must still be
-        // painted — the icon cell keeps its own colour.
+        // painted — the icon cell keeps its own color.
         $out = Toast::new(50)
             ->withPosition(Position::TopLeft)
             ->push((new Alert(ToastType::Info, 'msg'))->withIcon('◆'))
@@ -404,12 +404,12 @@ final class ToastStyledRenderTest extends TestCase
 
     public function testBorderColourMatchesFramePositionNotMessageRunes(): void
     {
-        // sugar-toast-028 (st-S15): the border-colour leg used to identify
+        // sugar-toast-028 (st-S15): the border-color leg used to identify
         // chrome by RUNE membership. Under SymbolSet::Ascii the chrome runes
         // ARE '-' and '|', so a hyphen or pipe inside the message was painted
-        // with the border colour. Border colour now matches the frame by
+        // with the border color. Border color now matches the frame by
         // POSITION (grid row 0/last, col 0/last); interior cells keep the
-        // foreground colour whatever they spell.
+        // foreground color whatever they spell.
         $alert = (new Alert(ToastType::Info, 'alpha bravo charlie-delta|echo'))
             ->withForegroundColor(Color::hex(self::FG))
             ->withBorderColor(Color::hex(self::BORDER));
@@ -431,7 +431,7 @@ final class ToastStyledRenderTest extends TestCase
         $this->assertNotNull($messageRow, 'message row must render');
 
         // Message-styled: the word survives inside ONE foreground run —
-        // pre-fix every '-'/'|' split it into border-coloured single cells.
+        // pre-fix every '-'/'|' split it into border-colored single cells.
         $this->assertStringContainsString(
             "\x1b[0;38;2;229;231;235m alpha bravo charlie-delta|echo",
             $messageRow,
@@ -439,7 +439,7 @@ final class ToastStyledRenderTest extends TestCase
         );
 
         // Chrome still border-styled: the side wall opening the message row
-        // and the top frame row carry the border colour.
+        // and the top frame row carry the border color.
         $this->assertStringStartsWith("\x1b[0;38;2;59;130;246m|", $messageRow);
         $this->assertStringStartsWith("\x1b[0;38;2;59;130;246m+", $rows[0]);
     }

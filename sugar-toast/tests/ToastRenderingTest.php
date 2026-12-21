@@ -328,7 +328,7 @@ final class ToastRenderingTest extends TestCase
         // re-decode of its own output must reproduce the style, not null it.
         yield 'reset preamble then bold survives' => ['0;1', ['fg' => null, 'bg' => null, 'attrs' => Style::ATTR_BOLD]];
         // Fail-soft: malformed extended payloads stop the walk without
-        // inventing colours (old decoder turned 38;2;10;20;30 into black).
+        // inventing colors (old decoder turned 38;2;10;20;30 into black).
         yield 'malformed selector' => ['38;9', null];
         yield 'truncated rgb' => ['38;2;10;20', null];
         yield '256 truncated' => ['48;5', null];
@@ -381,12 +381,12 @@ final class ToastRenderingTest extends TestCase
     public function testSgrStateCarriesAcrossSequencesWhilePainting(): void
     {
         // The pre-fix decoder REPLACED the style per sequence, so a bold
-        // opener followed by a colour reset each other. Terminals accumulate.
+        // opener followed by a color reset each other. Terminals accumulate.
         $bold = $this->invokeApplySgr(null, '1');
         $this->assertNotNull($bold);
         $boldRed = $this->invokeApplySgr($bold, '31');
         $this->assertNotNull($boldRed);
-        $this->assertSame(Style::ATTR_BOLD, $boldRed->attrs(), 'bold survives the later colour sequence');
+        $this->assertSame(Style::ATTR_BOLD, $boldRed->attrs(), 'bold survives the later color sequence');
         $this->assertSame(0xCD0000, $boldRed->fg());
 
         $buf = $this->invokePlaceAnsiStringAt(

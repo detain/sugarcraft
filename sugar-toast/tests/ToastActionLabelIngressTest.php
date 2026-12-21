@@ -8,14 +8,14 @@ use PHPUnit\Framework\TestCase;
 use SugarCraft\Toast\{Action, Alert, Position, Toast, ToastType};
 
 /**
- * Pins the label ingress normalisation.
+ * Pins the label ingress normalization.
  *
  * Before this law held, a TAB inside an action label was charged one cell by
  * graphemeWidth() and emitted VERBATIM onto the wire (hex proof was
  * `5b 61 09 62 5d` for label "a\tb") — a raw C0 control desyncing every later
  * column to the terminal's tab stops. Newlines in a label gained the box a
  * row the stack geometry never budgeted. Inline SGR, by contrast, was
- * DROPPED in labels while the message channel honoured it — an undocumented
+ * DROPPED in labels while the message channel honored it — an undocumented
  * asymmetry that silently un-reddened a red "Delete" button.
  *
  * The contract now: labels are parsed at Action construction into printable
@@ -72,7 +72,7 @@ final class ToastActionLabelIngressTest extends TestCase
     {
         $torn = $this->render([Action::new("a\nb", static function () {})]);
         $plain = $this->render([Action::new("ab", static function () {})]);
-        // Normalisation folds the label to "ab", so the frame is byte-identical
+        // Normalization folds the label to "ab", so the frame is byte-identical
         // to the unannotated one — no extra row, no lost border, no sentinel
         // breakage (qa M4 / security MINOR-1, both fixed at ingress).
         $this->assertSame($plain, $torn);
@@ -81,7 +81,7 @@ final class ToastActionLabelIngressTest extends TestCase
     public function testInlineSgrInLabelIsHonouredLikeTheMessageChannel(): void
     {
         // m7: previously Action("\x1b[31mRED\x1b[0m") rendered with NO style
-        // byte while the same styling in a message was honoured.
+        // byte while the same styling in a message was honored.
         $styled = $this->render([Action::new("\x1b[31mDelete\x1b[0m", static function () {})]);
         $bare = $this->render([Action::new('Delete', static function () {})]);
         $this->assertStringContainsString('Delete', self::sgrStrip($styled));
@@ -171,7 +171,7 @@ final class ToastActionLabelIngressTest extends TestCase
     }
 
     // ------------------------------------------------------------------
-    // ACTION LIST INGRESS (TST-ACTIONS): the Alert ctor honours its own
+    // ACTION LIST INGRESS (TST-ACTIONS): the Alert ctor honors its own
     // list<Action> signature. Before this law held, ['Retry','Ignore']
     // (raw strings) or a string-keyed map rode through un-inspected until
     // the renderer reached for $action->label and fataled several frames

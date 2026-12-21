@@ -322,7 +322,7 @@ final class Toast
      * Register custom alert types (bubbleup's `RegisterNewAlertType`, as a
      * value). String types passed to alert()/progressToast() then resolve
      * registry-first and fall back to the four built-ins, so a registered
-     * `deploy` type paints its own prefix/colour while an unregistered
+     * `deploy` type paints its own prefix/color while an unregistered
      * unknown string still throws.
      */
     public function withTypeRegistry(?AlertTypeRegistry $registry): self
@@ -344,7 +344,7 @@ final class Toast
 
     /**
      * Opt into a text channel for information the frame otherwise carries
-     * ONLY as colour, glyph, or block-run length:
+     * ONLY as color, glyph, or block-run length:
      * the severity word (`Warning`, `Error`, … via `ToastType::label()`, so
      * it follows the active locale) joins the header, and progress rows
      * print the numeric percentage beside the bar. Default OFF — the plain
@@ -466,13 +466,13 @@ final class Toast
      * "use the default", not "never expire". For a persistent alert keep the
      * toast's duration unset (the default, or withDuration(null)), queue a
      * ->withCancelledExpiry() Alert via push() (that sets the explicit persistent
-     * sentinel, which the inheritance door honours),
+     * sentinel, which the inheritance door honors),
      * or call cancelAlert() on a queued alert. Accepts a ToastType or a
      * string type name (case-insensitive).
      *
-     * The message text is app-supplied: inline SGR sequences in it are honoured
+     * The message text is app-supplied: inline SGR sequences in it are honored
      * as styling (re-encoded through the cell grid), but raw control bytes can
-     * never reach the output — action labels obey the same law, normalised at
+     * never reach the output — action labels obey the same law, normalized at
      * Action construction (only inline SGR survives there) — see the README
      * "Security & Trust Boundary" section for the host-side Sanitize contract.
      *
@@ -586,9 +586,9 @@ final class Toast
      * Enqueue a pre-built (optionally styled) Alert.
      *
      * Companion to {@see alert()} for callers that construct an Alert
-     * directly — e.g. to attach background/foreground/border colours via
+     * directly — e.g. to attach background/foreground/border colors via
      * {@see Alert::withBackgroundColor()} / {@see Alert::withForegroundColor()}
-     * / {@see Alert::withBorderColor()}. Honours the configured duration
+     * / {@see Alert::withBorderColor()}. Honors the configured duration
      * (when the alert carries no expiry of its own), the expired-on-write
      * prune, and the maxConcurrent/overflow policy, exactly like {@see alert()}.
      *
@@ -612,7 +612,7 @@ final class Toast
     }
 
     /**
-     * Append an alert to a queue copy honouring the maxConcurrent/overflow
+     * Append an alert to a queue copy honoring the maxConcurrent/overflow
      * policy — the shared engine behind {@see alert()}, {@see progressToast()}
      * and {@see push()}.
      *
@@ -1286,7 +1286,7 @@ final class Toast
     }
 
     /**
-     * Colour-suppression request (the fleet-wide NO_COLOR /
+     * Color-suppression request (the fleet-wide NO_COLOR /
      * CLICOLOR family). Checked ENV-ONLY, never against a TTY: sugar-toast
      * is a compositing library — it does not print, its HOST does, so probing
      * this process's own stdout would query the wrong terminal entirely.
@@ -1324,7 +1324,7 @@ final class Toast
      * xOffset()/yOffset() contract: the extra argument is the cumulative
      * height of the boxes placed BEFORE this one (top families stack
      * downward from it, bottom/middle stack upward against it), and the
-     * box's REAL width is passed to xOffset so centre/right offsets become
+     * box's REAL width is passed to xOffset so center/right offsets become
      * non-zero.
      *
      * @return null|array{viewport:Buffer, boxes:list<array{alert:?Alert,buffer:Buffer,x:int,y:int,index:int,fold:int}>,frameWidth:int,contentHeight:int}
@@ -1343,7 +1343,7 @@ final class Toast
 
         $bgLines = $this->splitLines($background);
         // TST-ENVPERF: the env predicates are evaluated ONCE for this render
-        // and threaded through the scan/apply helpers ([c0]=colour-suppression,
+        // and threaded through the scan/apply helpers ([c0]=color-suppression,
         // [c1]=reduced-motion). The docblock's "read per render, not cached"
         // cadence holds — every call below happens inside this single pass;
         // the NEXT view() re-reads, so a host flipping NO_COLOR between frames
@@ -1447,7 +1447,7 @@ final class Toast
      * anchor) paint inside $canvasHeight rows WITHOUT overlapping? Asked of
      * the position's own yOffset() so the answer can never disagree with the
      * placement: Top/Bottom stacks fit when their heights sum to the canvas,
-     * but the middle families pile UPWARD from the centre and clamp to row 0,
+     * but the middle families pile UPWARD from the center and clamp to row 0,
      * so a middle stack stops fitting well before its height reaches the
      * canvas (boxes painting 1:1 over each other was the old middle-pile-up
      * occlusion).
@@ -1903,7 +1903,7 @@ final class Toast
         // Inner content width (between the two vertical borders).
         $inner = \max(1, $width - 2);
 
-        // SGR prefix routed through sugar-core Ansi so the icon's colour
+        // SGR prefix routed through sugar-core Ansi so the icon's color
         // is emitted byte-identically to a hand-built CSI sequence. Under
         // NO_COLOR/CLICOLOR=0 the icon rides plain — Width::string
         // of the prefix therefore also collapses, giving the message one
@@ -1913,7 +1913,7 @@ final class Toast
             : Ansi::CSI . $color . 'm' . $icon . Ansi::reset() . ' ';
 
         if ($this->accessibleText) {
-            // Meaning must survive colour-blindness, a palette-less
+            // Meaning must survive color-blindness, a palette-less
             // terminal, and text-only extraction. The word rides AFTER the
             // icon's reset — plain cells, never styled chrome — and the
             // icon-drop degrade below can remove it along with the icon at
@@ -1931,7 +1931,7 @@ final class Toast
 
         $middleLines = [];
 
-        // Header line: coloured icon + first slice of the title (when set,
+        // Header line: colored icon + first slice of the title (when set,
         // bold) or of the message, padded to the inner cell width (Width::*
         // are ANSI- and multibyte-aware). Null message renders as empty
         // string — never "null". With a title set the message rides plain
@@ -1943,13 +1943,13 @@ final class Toast
             // never DELETE: at cols<=4 the styled prefix consumed the whole
             // inner width and the message's leading characters vanished
             // silently. Dropping the icon is the honest degrade — while
-            // colour is live the severity still shows in the border; under
+            // color is live the severity still shows in the border; under
             // NO_COLOR (or a CLICOLOR-disabled host) the icon was the only
             // severity channel left, so the narrow box loses it too.
             $prefix = '';
             $iconCells = 0;
             if (($envCtx[0] ?? $this->coloursSuppressed())) {
-                // finding 056: zero-channel guard. With colour suppressed
+                // finding 056: zero-channel guard. With color suppressed
                 // AND the icon dropped, a critical alert in a monochrome
                 // narrow terminal carried NO severity signal at all.
                 // Retreat to the symbol set's ASCII letter, space-free so
@@ -2017,7 +2017,7 @@ final class Toast
                 // Same ellipsize-never-delete law as the header: a
                 // button that cannot fit shows '…', not silence. Styling is
                 // dropped on this edge path — a truncated button is already
-                // degraded, and cell-exact width beats colour there.
+                // degraded, and cell-exact width beats color there.
                 $middleLines[] = $v . Width::padRight(Width::truncateMiddle(Ansi::strip($label), $inner), $inner) . $v;
             } else {
                 $middleLines[] = $v . Width::padRight(Width::truncateAnsi($label, $inner), $inner) . $v;
@@ -2064,7 +2064,7 @@ final class Toast
         $marker = ' ' . Lang::t('truncated');
         $cut = Width::truncateAnsi($message, self::MAX_MESSAGE_CELLS - Width::string($marker));
         // truncateAnsi may leave inline styling open; close it before the
-        // marker so the truncation marker never inherits hostile colour.
+        // marker so the truncation marker never inherits hostile color.
         return $cut . Ansi::reset() . $marker;
     }
 
@@ -2119,7 +2119,7 @@ final class Toast
             }
         }
 
-        // Additive: overlay optional per-alert bg/fg/border colours. When
+        // Additive: overlay optional per-alert bg/fg/border colors. When
         // all three are null (the default) this pass is skipped and the
         // buffer stays byte-identical to the plain render path.
         if ($alert->backgroundColor !== null
@@ -2148,19 +2148,19 @@ final class Toast
     }
 
     /**
-     * Overlay a queued Alert's optional bg/fg/border colours onto its grid:
+     * Overlay a queued Alert's optional bg/fg/border colors onto its grid:
      * every box cell gains the background fill; the frame — grid row 0/last
-     * and column 0/last — takes the border colour BY POSITION (the grid is
+     * and column 0/last — takes the border color BY POSITION (the grid is
      * exactly the box); remaining interior text takes the foreground
-     * colour. Cells that already carry a colour — the
-     * severity-coloured icon and any inline-SGR message spans — keep it.
+     * color. Cells that already carry a color — the
+     * severity-colored icon and any inline-SGR message spans — keep it.
      * sugar-dashboard's Toast adapter DELEGATES to this renderer — the
      * styled box originates here (PR #1289 folded dashboard's rendering
      * into this lib; an earlier 'mirrors sugar-dashboard' cite had the
      * direction inverted). The grid-native pass is the single truth the
      * production build calls directly; its former Buffer-shaped wrapper
      * went unreferenced and was deleted rather than left holding a
-     * reflection-pinned claim no test honoured — the honest seam pins are
+     * reflection-pinned claim no test honored — the honest seam pins are
      * placeAnsiStringAt/sgrToBufferStyle in ToastRenderingTest.
      *
      * @param list<Cell> $grid
@@ -2169,9 +2169,9 @@ final class Toast
     private function colorAlertGrid(array $grid, int $bufWidth, Alert $alert, array $lines, ?array $envCtx = null): array
     {
         if (($envCtx[0] ?? $this->coloursSuppressed())) {
-            // Custom background/foreground/border colours are colour
+            // Custom background/foreground/border colors are color
             // output too — under NO_COLOR the alert keeps its glyphs, layout
-            // and (non-colour) attributes, the palette stays off the wire.
+            // and (non-color) attributes, the palette stays off the wire.
             return $grid;
         }
 
@@ -2181,11 +2181,11 @@ final class Toast
 
         $height   = (int) (\count($grid) / max(1, $bufWidth));
         $lineCount = \count($lines);
-        // Border colour matches the frame BY POSITION (sugar-toast-028). The
+        // Border color matches the frame BY POSITION (sugar-toast-028). The
         // former rune-membership test matched the chrome glyphs themselves —
         // under SymbolSet::Ascii those runes are '-' and '|', two of the most
         // common characters in real messages, so every hyphen/pipe inside the
-        // message text was painted with the border colour. The grid is
+        // message text was painted with the border color. The grid is
         // exactly boxWidth × this box's height, so row 0/last and col 0/last
         // ARE the chrome, whatever glyphs the active symbol set draws.
         $lastRow = \min($height, $lineCount) - 1;
@@ -2209,7 +2209,7 @@ final class Toast
                     }
                 } elseif ($newFg === null && $fg !== null) {
                     // Plain interior text/padding — icon and inline-styled
-                    // cells (non-null fg) keep their own colour.
+                    // cells (non-null fg) keep their own color.
                     $newFg = $fg;
                 }
 
@@ -2225,7 +2225,7 @@ final class Toast
 
     /**
      * Pack a sugar-core {@see Color} into a 24-bit 0xRRGGBB int, the shape
-     * sugar-cellbuffer's {@see Style} stores fg/bg colours in.
+     * sugar-cellbuffer's {@see Style} stores fg/bg colors in.
      */
     private function colorToRgb(Color $color): int
     {
@@ -2240,7 +2240,7 @@ final class Toast
      * 32KB hostile message kill the process past 120s (security MAJOR-2)).
      *
      * The walker itself is unchanged in semantics: OSC/DCS/2-char escapes
-     * consumed (links honoured only on the host-frame path), CSI-SGR folded
+     * consumed (links honored only on the host-frame path), CSI-SGR folded
      * cumulatively, wide runes paired with a continuation cell, and the row
      * stops at $maxCols cells. A wide rune straddling the LAST column takes
      * the blank substitute (sugar-cellbuffer's own boundary law, mirrored
@@ -2263,14 +2263,14 @@ final class Toast
             $b = $s[$i];
 
             // OSC / DCS / other string sequences and 2-char escapes are
-            // consumed HERE, never printed: an earlier walker recognised
-            // recognised only CSI, so a host frame carrying an OSC-8 link
+            // consumed HERE, never printed: an earlier walker recognized
+            // recognized only CSI, so a host frame carrying an OSC-8 link
             // came back as printable "]8;;url \\ CLICKY" garbage — the ESCs
             // dropped by the width guard while the framing survived). On the
             // background path an OSC-8 also re-attaches a real Hyperlink to
             // the covered cells so toAnsi() re-emits the frame (the host's
             // link survives the toast); on the alert-box path (content) the
-            // framing is dropped without honouring it — hostile text can
+            // framing is dropped without honoring it — hostile text can
             // neither forge a clickable link nor spray escape bytes.
             if ($b === "\x1b" && ($s[$i + 1] ?? '') === ']') {
                 [$payload, $i] = $this->consumeStringSequence($s, $i, $len);
@@ -2434,14 +2434,14 @@ final class Toast
      * semantics: every code mutates only the facet it names.
      *
      * The old decoder REPLACED the whole style per sequence and understood
-     * only fg-16/bold/reset, so 256-colour (`38;5;n`), truecolour
+     * only fg-16/bold/reset, so 256-color (`38;5;n`), truecolor
      * (`38;2;r;g;b`), backgrounds and the underline/reverse/dim/overline
      * family were silently dropped — and `38;2;10;20;30` even mis-parsed its
      * payload as a palette index, painting text black. Supported now:
      * 1-9/53 on, 22-29/55 off, 30-37/90-97/39 foreground, 40-47/100-107/49
-     * background, 38/48 extended colours (index 5 → sugar-core's canonical
+     * background, 38/48 extended colors (index 5 → sugar-core's canonical
      * xterm-256 table, index 2 → packed truecolor). An empty parameter list
-     * means SGR 0 (reset) per spec; a STRUCTURALLY malformed extended-colour
+     * means SGR 0 (reset) per spec; a STRUCTURALLY malformed extended-color
      * payload (missing components) stops the walk fail-soft like a real
      * terminal; an out-of-range component SATURATES to 0-255 in parity with
      * sugar-cellbuffer's decoder. Unknown codes are skipped without
@@ -2449,9 +2449,9 @@ final class Toast
      *
      * NOTE (seam row): this decoder is one of three
      * fleet forks (here, sugar-cellbuffer styleFromSgr, sugar-overlay
-     * penFromSgr); colour-value parity is pinned against cellbuffer, but the
+     * penFromSgr); color-value parity is pinned against cellbuffer, but the
      * fleet still owes ONE public decoder boundary (candy-ansi-parser or a
-     * widened cellbuffer ingestion). This surface additionally honours attrs
+     * widened cellbuffer ingestion). This surface additionally honors attrs
      * 22-29 (individual off) and 53/55 (overline) that cellbuffer lacks — a
      * documented superset, not a silent drift.
      */
@@ -2476,8 +2476,8 @@ final class Toast
         for ($k = 0; $k < $count; $k++) {
             $code = $params[$k];
 
-            // NO_COLOR legs: extended-colour payloads must still be
-            // CONSUMED so later codes stay aligned; the 16/256 colour sets
+            // NO_COLOR legs: extended-color payloads must still be
+            // CONSUMED so later codes stay aligned; the 16/256 color sets
             // are skipped outright; 39/49 resets no-op on already-null
             // facets and fall through untouched.
             if ($suppressColour && ($code === 38 || $code === 48)) {
@@ -2519,7 +2519,7 @@ final class Toast
             } elseif ($code === 5) {
                 // Reduced motion: blink is the only CARRIED animation
                 // this renderer emits, and it can arrive via UNTRUSTED
-                // message text — WCAG 2.2.2 says honour the user's flag.
+                // message text — WCAG 2.2.2 says honor the user's flag.
                 // 25 (blink off) stays unconditional; nothing else is motion.
                 if (!$reducedMotion) {
                     $attrs |= Style::ATTR_BLINK;
@@ -2609,7 +2609,7 @@ final class Toast
 
     /**
      * xterm-256 index → packed RGB via sugar-core's canonical table, so the
-     * 16-colour slots can never fork away from {@see ansiColorToRgb()}.
+     * 16-color slots can never fork away from {@see ansiColorToRgb()}.
      */
     private function ansi256ToRgb(int $idx): int
     {
@@ -2618,7 +2618,7 @@ final class Toast
     }
 
     /**
-     * Map an SGR colour index (0-7, bright variant when {@see $bright}) to a
+     * Map an SGR color index (0-7, bright variant when {@see $bright}) to a
      * packed 24-bit RGB int. The triples come from sugar-core's canonical
      * xterm table — slot 4 = `#0000EE` (`main.h DEF_COLOR4 "blue2"`), slot 12
      * = `#5C5CFF` (`DEF_COLOR12 "rgb:5c/5c/ff"`) — indexed from
@@ -2656,7 +2656,7 @@ final class Toast
         // they are skipped at placement instead of being charged a cell and
         // emitted: the old one-cell TAB special-case put raw 0x09 on
         // the wire, desyncing the terminal's own tab stops.
-        // Action labels are normalised at construction, so this guard is
+        // Action labels are normalized at construction, so this guard is
         // the second door shared with the message channel.
         if (\strlen($g) === 1 && (\ord($g) < 0x20 || \ord($g) === 0x7f)) return 0;
         if (\preg_match('/^[\x{80}-\x{9f}]$/u', $g) === 1) return 0;

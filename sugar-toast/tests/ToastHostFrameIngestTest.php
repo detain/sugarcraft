@@ -10,7 +10,7 @@ use SugarCraft\Toast\{Position, Toast, ToastType};
 /**
  * Pins the host-frame escape ingestion.
  *
- * placeAnsiStringAt() used to recognise only CSI. A background row carrying
+ * placeAnsiStringAt() used to recognize only CSI. A background row carrying
  * an OSC-8 hyperlink came back with the ESCs dropped by the control-byte
  * guard and the framing printed as LITERAL cells — "]8;;url \ CLICKY" —
  * corrupting rows the toast never touched, and destroying the link. (With
@@ -21,7 +21,7 @@ use SugarCraft\Toast\{Position, Toast, ToastType};
  * escapes are consumed, never printed. On the BACKGROUND path an OSC-8
  * re-attaches a real Hyperlink to its run, so toAnsi() re-emits the frame
  * and the host's link survives the composite; on the alert-content path the
- * framing is dropped without honouring it — hostile text can neither forge
+ * framing is dropped without honoring it — hostile text can neither forge
  * a clickable link nor spray escape bytes.
  */
 final class ToastHostFrameIngestTest extends TestCase
@@ -114,7 +114,7 @@ final class ToastHostFrameIngestTest extends TestCase
 
     public function testAlertContentNeverBuildsLinks(): void
     {
-        // Message-channel duty: consume the framing, honour NOTHING.
+        // Message-channel duty: consume the framing, honor NOTHING.
         $toast = Toast::new(60)
             ->withPosition(Position::TopLeft)
             ->alert(ToastType::Warning, "see \x1b]8;;" . self::URL . "\x1b\\CLICK\x1b]8;;\x1b\\ now");

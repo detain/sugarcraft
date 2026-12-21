@@ -14,7 +14,7 @@ use PHPUnit\Framework\TestCase;
  * mutate() helper, so every valid-index path raised a TypeError and the
  * suite could only exercise the out-of-bounds early returns. The fix rewrote
  * them to copy the queue array and mutate the clone via mutate(['queue'=>…]),
- * so the valid paths are now first-class behaviour covered below.
+ * so the valid paths are now first-class behavior covered below.
  *
  * Semantic note: a persistent alert (expiresAt === null) has no timer to
  * extend, so extendAlert() is a no-op on it — matching extendAll()'s existing

@@ -30,12 +30,12 @@ final class PositionMiddleTest extends TestCase
     public function testOversizeAlertNegativeXOffsetLawIsPinnedForAllNineAnchors(): void
     {
         // TST-XOFF (findings 040/055, pin-the-negative leg): the
-        // right/centre arms INTENTIONALLY report a negative offset when the
+        // right/center arms INTENTIONALLY report a negative offset when the
         // box outgrows the viewport — view() clamps via max(0). A future
         // 'convenience clamp' inside the accessor would flip the documented
         // public semantics while every render test stayed green, so the raw
         // values are pinned per anchor here. alertWidth 100 vs viewport 80:
-        // left 0, centre floor((80-100)/2) = -10, right 80-100 = -20.
+        // left 0, center floor((80-100)/2) = -10, right 80-100 = -20.
         $cases = [
             [Position::TopLeft, 0],
             [Position::TopCenter, -10],

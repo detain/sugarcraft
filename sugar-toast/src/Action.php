@@ -17,10 +17,10 @@ namespace SugarCraft\Toast;
  * inherits a detached copy of the scope — host persistence layers must
  * store labels, not Action objects.
  *
- * The label is normalised at construction — the single ingress point the
+ * The label is normalized at construction — the single ingress point the
  * whole label channel flows through. Inline CSI-SGR styling survives (a
  * red "Delete" is a legitimate design ask, and the message channel already
- * honours it); every other control construct is stripped, so a label sourced
+ * honors it); every other control construct is stripped, so a label sourced
  * from hostile text can never emit raw TAB/LF bytes, OSC framing,
  * colon-subparameter SGR (`38:2::1:2:3m` — the kept arm is canonical-only),
  * or non-styling escapes onto the wire. sugar-mouse
@@ -30,13 +30,13 @@ namespace SugarCraft\Toast;
  */
 final class Action
 {
-    /** User-visible button label, normalised at construction. @var non-empty-string */
+    /** User-visible button label, normalized at construction. @var non-empty-string */
     public readonly string $label;
 
     /**
      * @param string $label  User-visible button label; must retain at least
      *                       one printable character after control/escape
-     *                       normalisation (psalm's non-empty-string made
+     *                       normalization (psalm's non-empty-string made
      *                       literal)
      * @param \Closure(): void $callback  Invoked when action is triggered
      */
@@ -124,7 +124,7 @@ final class Action
         if (\trim($visible) === '') {
             throw new \InvalidArgumentException(
                 'Action label must contain at least one printable character '
-                . 'after control/escape normalisation'
+                . 'after control/escape normalization'
             );
         }
 

@@ -9,8 +9,8 @@ use SugarCraft\Toast\{Action, Position, Toast, ToastType};
 
 /**
  * Pins the opt-in accessible text channel: severity
- * lived ONLY as icon colour+glyph (four identical-shaped boxes to a
- * colour-blind or text-extracting reader), and the "inline progress bar
+ * lived ONLY as icon color+glyph (four identical-shaped boxes to a
+ * color-blind or text-extracting reader), and the "inline progress bar
  * (0-100%)" promise never printed a number. withAccessibleText() adds the
  * word and the percentage; DEFAULT OFF must stay byte-identical or the
  * whole golden corpus would churn under an accessibility flag.
