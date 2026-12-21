@@ -660,6 +660,14 @@ final readonly class PosterCard
      * method-static instead — semantically one process-wide cache, just the only
      * form PHP permits mutable shared state to take inside a readonly class.
      *
+     * Process-wide is the SCOPE as well as the location: this memo is not the
+     * door {@see PosterGrid::withCache()} wires. An injected {@see PosterCache}
+     * governs the grid's boxed cells only, so a cache swap leaves these rows
+     * warm — never stale, since a body key names content plus geometry, but
+     * outside the store the owner holds (sugar-gallery-023 / sg-S15, dated
+     * 2026-12-20; the widening that would route them is the Phase-5 row at
+     * {@see PosterCache}). {@see clearFitCache()} is their only lever.
+     *
      * @return array<string, list<string>>
      */
     private static function &fitCacheRef(): array

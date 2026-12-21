@@ -112,6 +112,52 @@ final class PosterGridCacheInjectionTest extends TestCase
         self::assertSame($plain, $released);
     }
 
+    /**
+     * sugar-gallery-023 / sg-S15 (dated 2026-12-20): the door's coverage claim
+     * is the boxed cells, and the card's fitted-body memo stays ambient. Three
+     * legs, in the order the caveat sells them — the store only ever holds a
+     * boxed cell (cellHeight lines, where a fitted body is posterHeight, so a
+     * body row provably never travels here); a render through a wired cache
+     * still warms the ambient memo; and swapping the cache between two frames
+     * re-warms that memo through the fresh empty store while answering
+     * byte-identically, so the swap neither governs the memo nor serves a
+     * stale row through it.
+     */
+    public function testTheInjectedCacheNeverGovernsTheCardFitMemo(): void
+    {
+        $first = $this->cacheSpy();
+        $grid = $this->injectionFixture($first);
+
+        PosterCard::clearFitCache();
+        $frameOne = $grid->render();
+
+        self::assertGreaterThan(
+            0,
+            PosterCard::clearFitCache(),
+            'a render through a wired cache must still warm the ambient card fit memo'
+        );
+
+        self::assertNotEmpty($first->store, 'the box door must have been warmed');
+        foreach ($first->store as $key => $boxed) {
+            self::assertSame(
+                $grid->cellHeight(),
+                count(explode("\n", $boxed)),
+                'the door carries boxed cells only — nothing under key ' . $key . ' is one'
+            );
+        }
+
+        $second = $this->cacheSpy();
+        $frameTwo = $grid->withCache($second)->render();
+
+        self::assertNotEmpty($second->sets, 'an empty replacement store must be re-warmed through the door');
+        self::assertGreaterThan(
+            0,
+            PosterCard::clearFitCache(),
+            'the swap must not reach the ambient fit memo — the refit lands outside the new store'
+        );
+        self::assertSame($frameOne, $frameTwo, 'a cache swap must never change a rendered byte');
+    }
+
     public function testNavigationClonesCarryTheInjection(): void
     {
         $spy = $this->cacheSpy();

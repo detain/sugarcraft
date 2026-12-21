@@ -452,7 +452,7 @@ echo $card->render(focused: true, width: 16, posterHeight: 9);</code></pre>
 </tbody>
 </table>
 <h4 id="api-sugarcraft-gallery-postercache"><code>PosterCache</code> <small>interface</small></h4>
-<p>The injectable box-memo door for PosterGrid (P3-13b).</p>
+<p>The injectable box-memo door for PosterGrid (P3-13b): the grid&#039;s boxed cells, and only those — the card&#039;s fitted-body memo stays ambient.</p>
 <table class="api-table">
 <thead><tr><th>Method</th><th>Summary</th></tr></thead>
 <tbody>
@@ -503,7 +503,7 @@ echo $card->render(focused: true, width: 16, posterHeight: 9);</code></pre>
 <tr><td><code>withItem(int $index, PosterCard $card): self</code></td><td>Set (or replace) a single card by absolute index — e.g. an async poster arriving. Accumulate a page of responses and splice it once: for bulk arrival use <code>withItems</code>/splicing — each call copies the COW table. 500 arrivals cost ~66× the batched splice.</td></tr>
 <tr><td><code>withoutItemsOutside(array $range): self</code></td><td>Evict every loaded card whose absolute index falls OUTSIDE the inclusive [$start, $end] window, keeping the sparse $items map bounded to the live region. The map otherwise only ever grows — each range fetch accumulates cards forever, even after the user scrolls far past them — so an owner paging a very large library should prune off-screen cards after each move, typically passing a widened visibleRange() (a superset of what will be re-fetched). Returns the receiver unchanged when the window already covers every loaded card (nothing to evict), so a caller can cheaply detect the no-op by identity.</td></tr>
 <tr><td><code>withViewport(int $cols, int $rows): self</code></td><td>Resize the rendered area (cells), re-clamping the scroll to keep the cursor visible.</td></tr>
-<tr><td><code>withCache(?PosterCache $cache): self</code></td><td>Route this grid&#039;s box memo through an injected cache instead of the process-wide statics; pass null to return to the default door.</td></tr>
+<tr><td><code>withCache(?PosterCache $cache): self</code></td><td>Route this grid&#039;s box memo through an injected cache instead of the process-wide box static; pass null to return to the default door. The card&#039;s own fitted-body memo is NOT this call&#039;s to govern — it stays ambient and process-wide (sugar-gallery-023; the caveat and the Phase-5 widening sit at PosterCache).</td></tr>
 <tr><td><code>left(): self</code></td><td></td></tr>
 <tr><td><code>right(): self</code></td><td></td></tr>
 <tr><td><code>up(): self</code></td><td></td></tr>

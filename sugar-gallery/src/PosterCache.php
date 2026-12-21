@@ -5,7 +5,8 @@ declare(strict_types=1);
 namespace SugarCraft\Gallery;
 
 /**
- * The injectable box-memo door for {@see PosterGrid} (P3-13b).
+ * The injectable box-memo door for {@see PosterGrid} (P3-13b): the grid's
+ * boxed cells, and only those — the card's fitted-body memo stays ambient.
  *
  * The grid's fit boxes — a poster cell's bytes joined to its geometry —
  * are by construction content-free once a card's content key is fixed:
@@ -14,6 +15,25 @@ namespace SugarCraft\Gallery;
  * embedder (phlix hosting many rails and grids over one process) wants one
  * bounded store with a deliberate lifetime, not an ambient per-class static
  * it cannot see or reset. This contract is that door.
+ *
+ * CAVEAT (sugar-gallery-023 / sg-S15, dated 2026-12-20): the card's own
+ * fitted-body memo is NOT behind this door. It lives in the by-reference
+ * method-static under `PosterCard::render()` and answers every card render in
+ * the process, grid or not, so `withCache()` governs the box memo and never
+ * those rows; {@see PosterCard::clearFitCache()} is their only lever. Routing
+ * them here is not a wording fix but an API widening: this contract carries
+ * `string` values while a fitted body is a `list<string>`, `PosterCard` is a
+ * `final readonly` value object with no field that could hold a cache, and its
+ * `render()` is reached by `Rail::render()` — which has no cache door at all —
+ * and by direct caller code as well as by the grid, so no grid-side injection
+ * could govern the whole memo even given the parameter. **Phase-5 decision
+ * row**: the owner may order that widening (an optional `?PosterCache` leg on
+ * `PosterCard::render()` plus a door on `Rail`, or the finding's
+ * `withCardCache()`); until it lands, this paragraph is the coverage claim.
+ *
+ * What the caveat does not imply is staleness: a body key names content plus
+ * geometry, so a cache swap can only ever re-serve the bytes that same content
+ * renders. Pinned in `tests/PosterGridCacheInjectionTest.php`.
  *
  * Keys are the grid's full box keys (the content key joined to card width
  * and cell height by {@see PosterGrid::boxKey()}), so a single cache can

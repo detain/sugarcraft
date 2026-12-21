@@ -302,7 +302,10 @@ final class PosterGrid
 
     /**
      * Route this grid's box memo through an injected cache instead of the
-     * process-wide statics; pass null to return to the default door.
+     * process-wide box static; pass null to return to the default door. The
+     * card's own fitted-body memo is NOT this call's to govern — it stays
+     * ambient and process-wide (sugar-gallery-023; the caveat and the
+     * Phase-5 widening sit at {@see PosterCache}).
      *
      * The cached bytes are keyed by geometry and content only, so switching
      * doors never rewrites anything an existing clone holds — the injected
