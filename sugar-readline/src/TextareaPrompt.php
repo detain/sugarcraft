@@ -38,6 +38,14 @@ final class TextareaPrompt implements PromptInterface, SizingInterface
 
     private string $labelStyle  = Styles::LABEL;
     private string $cursorStyle = Styles::CURSOR;
+    private string $dimStyle    = Styles::DIM;
+
+    /**
+     * Dim hint riding the caret row while the whole buffer is a single
+     * empty line (finding 033, promptkit `WithPlaceholder` parity):
+     * display-only state, never part of value() or the line list.
+     */
+    private string $placeholder = '';
 
     /** @var int|null Display bound in cells; null = unset (width-adoption eligible), 0 = explicit unbounded. */
     private ?int $displayWidth = null;
@@ -87,6 +95,29 @@ final class TextareaPrompt implements PromptInterface, SizingInterface
     public function withCursorStyle(Style|string $style): self
     {
         return $this->mutate(['cursorStyle' => Styles::code($style)]);
+    }
+
+    /**
+     * Dim auxiliary slot — sr-S20's palette seam on this carrier; the
+     * placeholder hint rides it.
+     */
+    public function withDimStyle(Style|string $style): self
+    {
+        return $this->mutate(['dimStyle' => Styles::code($style)]);
+    }
+
+    /**
+     * Paint a dim placeholder hint on the caret row while the whole
+     * buffer is a single empty line; typing hides it and clearing back
+     * to empty re-shows it (promptkit `WithPlaceholder` parity, finding
+     * 033). The hint never joins the line list, so it cannot reach
+     * value(), the max-line clamp or a break-line split. Empty (the
+     * default) paints nothing and keeps every existing frame
+     * byte-identical.
+     */
+    public function withPlaceholder(string $hint): self
+    {
+        return $this->mutate(['placeholder' => $hint]);
     }
 
     public function withDefault(string $value): self
@@ -319,11 +350,19 @@ final class TextareaPrompt implements PromptInterface, SizingInterface
             $before = self::sliceChars($text, 0, $this->col);
             $under  = self::sliceChars($text, $this->col, $caretEnd - $this->col);
             $after  = self::sliceChars($text, $caretEnd);
-            $out[]  = RowFit::row([
+            $segments = [
                 [$before, null],
                 [$under === '' ? ' ' : $under, $this->cursorStyle],
                 [$after, null],
-            ], $bound);
+            ];
+            // Placeholder hint (finding 033): painted only while the
+            // whole buffer is a single empty line; RowFit clips it into
+            // the remaining cells like every other segment, so a narrow
+            // bound truncates with '…' instead of wrapping the frame.
+            if ($this->placeholder !== '' && $this->lines === ['']) {
+                $segments[] = [Ansi::sanitize($this->placeholder), $this->dimStyle];
+            }
+            $out[] = RowFit::row($segments, $bound);
         }
         if ($showIndicators && $last < count($this->lines)) {
             $out[] = RowFit::row([['…', null]], $bound);

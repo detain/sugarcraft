@@ -19,7 +19,7 @@ open G5 adoption call.
 
 ## Features
 
-- **TextPrompt** — single-line input with validation, autocomplete, hidden/password mode, char limit, default value, history navigation, and an optional display-width viewport
+- **TextPrompt** — single-line input with validation, autocomplete, hidden/password mode, char limit, default value, placeholder hint, history navigation, and an optional display-width viewport
 - **SelectionPrompt** — filtered list with type-to-filter, cursor navigation and pagination
 - **MultiSelectPrompt** — filtered multi-choice with min/max enforcement and FIFO rollover at the cap
 - **Dynamic choice lists** — `withChoices($choices, $preserveCursor = true)` on both list prompts replaces the options at runtime and re-applies the active filter; `$preserveCursor` decides whether the cursor stays put (clamped to what survives) or homes to the start
@@ -121,6 +121,13 @@ instance:
   order-independent: whichever of `withDefault()` and `withCharLimit()`
   runs last enforces the clamp (`withMaxLines()` behaves the same way on
   the textarea).
+- `withPlaceholder(string)` paints a dim hint on the caret row while the
+  buffer is empty (promptkit parity): typing hides it, clear-to-empty
+  re-shows it, and it never enters `value()`, the char-limit clamp, the
+  completion prefix or an undo frame. Unlike the autosuggest and
+  completion echoes, a hidden prompt still paints it — the hint is host
+  wording, not buffered input, and a password field is exactly where an
+  expected-format hint belongs.
 - `withHidden()` masks input (for secrets) and disables history pushes and
   completion echoes. The masked frame renders one glyph per typed character
   (`*` by default; `withMask()` or the setter's nullable `$mask` argument
@@ -809,6 +816,7 @@ goes red.
 | --- | --- |
 | `__construct()` / `new()` | `(string $label)` — required, no default; the static factory mirrors upstream |
 | `withDefault()` | initial buffer text; re-clamped by `withCharLimit()` whenever the later setter runs |
+| `withPlaceholder()` | dim hint on the caret row while the buffer is empty; display-only — never in `value()` or the char-limit clamp |
 | `withCharLimit()` | buffer cap in characters; order-independent against `withDefault()` |
 | `withHidden()` | secret mode: masks rendering, never pushes history, never frames undo; optional second `?string $mask` argument sets the mask glyph as it enables |
 | `withMask()` | replaces the mask glyph alone (`withHidden(false)` keeps it) |
@@ -849,8 +857,9 @@ goes red.
 | --- | --- |
 | `__construct()` / `new()` | `(string $label)` — required, no default |
 | `withDefault()` | seeds the lines; order-independent against `withMaxLines()` |
+| `withPlaceholder()` | dim hint on the caret row while the buffer is a single empty line; display-only |
 | `withMaxLines()` | hard line cap; slicing on shrink, caret follows |
-| `withLabelStyle()` / `withCursorStyle()` | chrome style slots |
+| `withLabelStyle()` / `withCursorStyle()` / `withDimStyle()` | chrome style slots |
 | `withViewportRows()` / `viewportRows()` | windowed rows; unset adopts `LINES`/TTY |
 | `withDisplayWidth()` / `displayWidth()` | the width seat |
 | `handleKey()` / `handleChar()` / `insertPastedText()` | same dispatch law as `TextPrompt`; Enter submits, Shift+Enter/Alt+Enter/Ctrl+J break lines |

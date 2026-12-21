@@ -106,6 +106,15 @@ final class TextPrompt implements PromptInterface, SizingInterface
     private string $hideMask        = '*';
 
     /**
+     * Dim hint text riding the caret row while the buffer is empty
+     * (finding 033, promptkit `WithPlaceholder` parity). Pure display
+     * state: it never enters the line buffer, so value(), the char-limit
+     * clamp, kill deletes, the Tab completion prefix and undo frames
+     * structurally cannot see it.
+     */
+    private string $placeholder = '';
+
+    /**
      * Visible width in terminal CELLS for view()'s single-line buffer row,
      * or null when the caller has not chosen one. null means "auto":
      * Readline::run() adopts COLUMNS for a prompt left at null. A non-null
@@ -262,6 +271,26 @@ final class TextPrompt implements PromptInterface, SizingInterface
     public function withDimStyle(Style|string $style): self
     {
         return $this->mutate(['dimStyle' => Styles::code($style)]);
+    }
+
+    /**
+     * Paint a dim placeholder hint on the caret row while the buffer is
+     * empty; typing hides it and clear-to-empty re-shows it (promptkit
+     * `WithPlaceholder` parity, finding 033). The hint is display-only:
+     * it never joins value(), the char-limit math, the completion
+     * prefix, the kill register or an undo frame, and it leaves
+     * `withDefault()` semantics byte-untouched — a seeded default is a
+     * real value, so the placeholder never paints over it.
+     *
+     * A hidden (password) prompt still paints it: the hint is host
+     * wording, not buffered input, and hinting the expected format
+     * without seeding the buffer is the motivating case of the finding.
+     * Empty (the default) paints nothing and keeps every existing frame
+     * byte-identical.
+     */
+    public function withPlaceholder(string $hint): self
+    {
+        return $this->mutate(['placeholder' => $hint]);
     }
 
     public function withDefault(string $value): self
@@ -1103,6 +1132,26 @@ final class TextPrompt implements PromptInterface, SizingInterface
               . $before
               . Ansi::wrap($under === '' ? ' ' : $under, $this->cursorStyle)
               . $after;
+
+        // Placeholder hint (finding 033): dim text after the caret cell,
+        // painted ONLY while the buffer is empty — clear-to-empty
+        // re-shows it. It never enters LineBuffer, so value(), the
+        // char-limit clamp, kill deletes, the completion prefix and undo
+        // frames cannot see it by construction. Bounded like every other
+        // cell of the frame: the caret ' ' costs one cell, and when no
+        // cell is left the hint does not paint rather than soft-wrap the
+        // row into the repaint staircase.
+        if ($this->placeholder !== '' && $this->line->text() === '') {
+            $hint = Ansi::sanitize($this->placeholder);
+            if ($this->displayWidth === null || $this->displayWidth <= 0) {
+                $line .= Ansi::wrap($hint, $this->dimStyle);
+            } else {
+                $room = $this->displayWidth - Width::of(Ansi::sanitize($this->label)) - 1;
+                if ($room >= 1) {
+                    $line .= Ansi::wrap(self::clipToCells($hint, $room), $this->dimStyle);
+                }
+            }
+        }
 
         $lines = [$line];
 
