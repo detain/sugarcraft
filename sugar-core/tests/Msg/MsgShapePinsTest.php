@@ -20,8 +20,10 @@ use SugarCraft\Core\Msg\MouseWheelMsg;
  * Reflection matrix over src/Msg value objects (sc-25 / finding
  * sugar-core-046 finality+readonly leg): every message class is final
  * except the two documented family bases, and every promoted
- * constructor property is readonly. A new non-final class or a mutable
- * promoted property reddens this file.
+ * constructor property is readonly — spelled per-property, the family
+ * shape, never class-wide (finding sugar-core-066 leg). A new non-final
+ * class, a class-wide readonly drift, or a mutable promoted property
+ * reddens this file.
  */
 final class MsgShapePinsTest extends TestCase
 {
@@ -55,8 +57,13 @@ final class MsgShapePinsTest extends TestCase
 
     public function testPromotedCtorPropertiesAreReadonly(): void
     {
+        $checked = 0;
         foreach (self::msgClasses() as $class) {
             $reflection = new ReflectionClass($class);
+            $this->assertFalse(
+                $reflection->isReadOnly(),
+                "{$class} spells readonly class-wide; the family shape is promoted-per-property readonly",
+            );
             $ctor = $reflection->getConstructor();
             if ($ctor === null) {
                 continue;
@@ -66,12 +73,13 @@ final class MsgShapePinsTest extends TestCase
                     continue;
                 }
                 $this->assertTrue(
-                    $param->isDefaultValueAvailable() || $reflection->getProperty($param->getName())->isReadOnly(),
+                    $reflection->getProperty($param->getName())->isReadOnly(),
                     "{$class}::\${$param->getName()} promoted property must be readonly",
                 );
+                $checked++;
             }
         }
-        $this->assertTrue(true);
+        $this->assertGreaterThan(50, $checked, 'readonly census must actually walk the promoted properties');
     }
 
     public function testKeyFamilyExtendsTheDocumentedBase(): void

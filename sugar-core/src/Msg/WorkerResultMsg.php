@@ -10,7 +10,7 @@ use SugarCraft\Core\Msg;
  * Dispatched when a worker finishes executing a callable, carrying
  * the result (or exception) back to the calling model.
  */
-final readonly class WorkerResultMsg implements Msg
+final class WorkerResultMsg implements Msg
 {
     /**
      * @param mixed $result The serialized return value of the worker callable
@@ -42,9 +42,9 @@ final readonly class WorkerResultMsg implements Msg
      * @param int $workerId Which worker processed this job (for debugging/logging)
      */
     public function __construct(
-        public mixed $result,
-        public ?\Throwable $error = null,
-        public int $workerId = 0,
+        public readonly mixed $result,
+        public readonly ?\Throwable $error = null,
+        public readonly int $workerId = 0,
     ) {
     }
 

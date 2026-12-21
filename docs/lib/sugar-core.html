@@ -1287,12 +1287,12 @@ echo var_export($cmd !== null, true), "\n";</code></pre>
 <tr><td><code>get(string $key, ?string $default = null): ?string</code></td><td>Convenience accessor with optional default.</td></tr>
 </tbody>
 </table>
-<h4 id="api-sugarcraft-core-msg-exceptionmsg"><code>ExceptionMsg</code> <small>final readonly class</small></h4>
+<h4 id="api-sugarcraft-core-msg-exceptionmsg"><code>ExceptionMsg</code> <small>final class</small></h4>
 <p>Dispatched when the runtime faults. One producer is the async-command reject path (\SugarCraft\Core\AsyncCmd, whose <code>$onFailure</code> closure replaces this channel); most producers are synchronous refusals — input-decode overflow, a screen-stack message reaching a root that owns no stack, suspend without the pcntl set, and output-backlog overflow. Models must not read it as &quot;the last async job failed, retry&quot;.</p>
 <table class="api-table">
 <thead><tr><th>Method</th><th>Summary</th></tr></thead>
 <tbody>
-<tr><td><code>__construct(public \Throwable $exception)</code></td><td></td></tr>
+<tr><td><code>__construct(public readonly \Throwable $exception)</code></td><td></td></tr>
 </tbody>
 </table>
 <h4 id="api-sugarcraft-core-msg-execmsg"><code>ExecMsg</code> <small>final class</small></h4>
@@ -1490,12 +1490,12 @@ echo var_export($cmd !== null, true), "\n";</code></pre>
 <tr><td><code>__construct(public readonly int $cols, public readonly int $rows)</code></td><td></td></tr>
 </tbody>
 </table>
-<h4 id="api-sugarcraft-core-msg-workerresultmsg"><code>WorkerResultMsg</code> <small>final readonly class</small></h4>
+<h4 id="api-sugarcraft-core-msg-workerresultmsg"><code>WorkerResultMsg</code> <small>final class</small></h4>
 <p>Dispatched when a worker finishes executing a callable, carrying the result (or exception) back to the calling model.</p>
 <table class="api-table">
 <thead><tr><th>Method</th><th>Summary</th></tr></thead>
 <tbody>
-<tr><td><code>__construct(public mixed $result, public ?\Throwable $error = null, public int $workerId = 0)</code></td><td></td></tr>
+<tr><td><code>__construct(public readonly mixed $result, public readonly ?\Throwable $error = null, public readonly int $workerId = 0)</code></td><td></td></tr>
 <tr><td><code>ok(): bool</code></td><td>True when the job completed without a failure: the conjunction is exactly <code>$error === null</code> — no exit code to agree with, unlike ExecMsg::ok(). Under the exclusivity law stated on the constructor, a non-null $error always rides result: null, so ok() false means the $error carries the reason; and by the single-channel law (resolveJob rejects rather than resolves on error) a message a model actually receives is always ok() true.</td></tr>
 </tbody>
 </table>

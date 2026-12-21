@@ -15,10 +15,10 @@ use SugarCraft\Core\Msg;
  * output-backlog overflow. Models must not read it as "the last async
  * job failed, retry".
  */
-final readonly class ExceptionMsg implements Msg
+final class ExceptionMsg implements Msg
 {
     public function __construct(
-        public \Throwable $exception,
+        public readonly \Throwable $exception,
     ) {
     }
 }
