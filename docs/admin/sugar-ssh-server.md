@@ -150,6 +150,38 @@ snippet): `is_writable()` on each directory and existing file, and log
 | `SSH_SERVER_LOG` | Where `Logger::auto()` appends. Unset, the logger falls back to stderr — which under `ForceCommand` is the connecting client's channel |
 | `LANG` | Read into `Session->$lang` when sshd's `AcceptEnv` allows it. Peer-asserted; never consulted to pick the server's message language |
 
+### TRUSTED-ENV: every env name the lib consumes
+
+The table above is the operational view; this is the trust view — every
+environment name the library reads, who actually puts it there, and what
+the value is worth as evidence. The control is sshd's: a name becomes
+peer-settable the moment it appears in an `AcceptEnv` line, and
+`Match`-scoped `AcceptEnv`/`AllowEnv` (with `SetEnv` for the forced
+account's own values) is how you decide what reaches the forced command.
+Names stock OpenSSH does not export arrive only through a wrapper, a
+compromised hop, or exactly such an `AcceptEnv` line — and the library
+cannot tell which, so *present is never proven*.
+
+| Env name | Read by | Stock OpenSSH producer | Trust posture |
+|----------|---------|------------------------|---------------|
+| `SSH_USER_KEY_FINGERPRINT` | `Auth` fingerprint allowlist | none — a wrapper must supply it | bare presented string; a match proves string equality, not key ownership (see the trust-boundary note under [Authentication methods](#authentication-methods)) |
+| `KEY_FINGERPRINT` | `Auth` fingerprint allowlist | none — a wrapper must supply it | as above |
+| `SSH_USER_AUTH` | `Auth` (fingerprint extracted from the blob); `InProcessTransport` (`authMethod` sniff) | only with sshd `ExposeAuthInfo` enabled, and then written *after* sshd cryptographically verified the key | the pairing law applies: flat `keyFingerprints` cross-multiply with `users`; use `userKeys` for real binding. Without `ExposeAuthInfo` the name is absent on a stock daemon — any value present was put there by something else |
+| `SSL_CLIENT_CERT` | `CertificateAuth` (`ENV_KEYS`, probed in this order) | none | any value is wrapper work or peer supply; `required: true` denies absence loudly, `required: false` passes with the same notice — a control that is a no-op on a stock sshd |
+| `SSH_CLIENT_CERT` | `CertificateAuth` | none | as above |
+| `CERTIFICATE` | `CertificateAuth` | none | as above — a generic plausible name, and the first candidate to audit out of any `AcceptEnv` line |
+| `SSH_PASSWORD` | `PasswordAuth` | none | **never in `AcceptEnv`** — see the `SSH_PASSWORD` caveat under [Authentication methods](#authentication-methods); the post-read scrub is best-effort only |
+| `SSH_CLIENT_VERSION` / `SSH_SERVER_VERSION` | `InProcessTransport` protocol metadata | none — names stock OpenSSH does not export (audit MAJOR 21) | a column only for a deployment that supplies one out of band; never evidence |
+| `SSH_CONNECTION` / `SSH_CLIENT` | `Session::fromEnvironment` (`clientHost` / `clientPort`) | yes | what the daemon saw on its socket — the strongest entry on this list, but still the daemon's observation, not the peer's proof |
+| `USER` / `LOGNAME` | `Session::fromEnvironment` (authenticated account) | yes | sshd's accepted account; under `ForceCommand` the forced user |
+| `SSH_ORIGINAL_COMMAND` | `Session::$command` | yes | peer-chosen argv — default-closed gates only (see the exec contract above) |
+| `SSH_TTY` | `Session::fromEnvironment` | yes | informational |
+| `TERM` / `COLUMNS` / `LINES` | `Session::fromEnvironment`; `DefaultChannelHandler` | yes (`TERM`; sizes arrive with the PTY request when present) | peer geometry; declared sizes are clamped (`Session::declaredSize`) |
+| `LANG` | `Session::fromEnvironment` | only if `AcceptEnv` lists it | peer-asserted; never consulted to pick the server's message language |
+| `SHELL` / `PATH` | `DefaultChannelHandler` (fallback shell; child `PATH`) | yes — from the account, not the peer | process environment, never peer environment: client-supplied copies are stripped (`DANGEROUS_VARS`) and merged only through the handler's own `$acceptEnv` allowlist |
+| `SSH_SERVER_LOG` | `Logger::auto()` sink | none — service/wrapper config | operator config; see [Monitoring](#monitoring) |
+| `SUGARCRAFT_PTY_BACKEND` | PTY backend selection (`sugar-pty`) | none | operator config |
+
 ### Language
 
 Sixteen catalogs ship under `sugar-ssh-server/lang/`, and **nothing in
@@ -186,7 +218,7 @@ by sshd `ForceCommand`. Configuration is entirely through the PHP API:
 ```php
 Server::new()
     ->withTransport(new InProcessTransport())        // or HostSshdTransport
-    ->withKeepalive(30)                                // idle NUL into the child's stdin, not an SSH keepalive
+    ->withKeepalive(30)                                // idle NUL onto the session output channel (supervisor stdout, out to the client), never into the child's input; not an SSH-level keepalive — and under HostSshdTransport there is no pump to arm, so use sshd ClientAliveInterval
     ->use(new Logger('/var/log/wish.jsonl'))
     ->use(new Auth(users: ['wishuser']))
     ->use(new RateLimit('/var/lib/wish/buckets.json', burst: 5, ratePerSec: 0.5))
@@ -262,8 +294,14 @@ password from `SSH_PASSWORD` via `$_SERVER`/`getenv`. This repo does not set tha
 and whether sshd's ForceCommand path exports it is unverified against OpenSSH. The variable
 is expected to reach this process from a wrapper that launches the entry script and exports
 it, or from a client-supplied value an operator lets through with `AcceptEnv`; that
-`AcceptEnv` value is peer-asserted rather than proven. The gate does not authenticate the
-peer by itself.
+`AcceptEnv` value is peer-asserted rather than proven. **`SSH_PASSWORD` must never appear
+in an sshd `AcceptEnv` line.** An AcceptEnv-able password name means the connecting peer
+supplies the secret the gate compares — a credential chosen by the client, not a wrapper
+export. The class docblock (`src/Middleware/Auth/PasswordAuth.php`, "Password environment
+exposure") already treats even the benign wrapper shape as best-effort — the post-read
+scrub stops later reads and child inheritance, but it cannot erase the kernel's copy of
+the initial environment — so a peer-pushed value is strictly worse than the exposure
+that caveat describes. The gate does not authenticate the peer by itself.
 To use this middleware you must inject the secret yourself (for
 example from a wrapper or PAM exec), which means the password is
 visible in that process's `/proc/<pid>/environ`, is inherited by any
@@ -532,6 +570,20 @@ peer's channel — see [Sinks](#sinks-who-actually-reads-what-you-write) in the
 library README). The process-level answer to a refusal is the exit code
 (`Server::EXIT_DENIED`, see [Exit status](#exit-status)); a per-event audit
 trail of denials is a seam you have to write yourself.
+
+Before you write that seam, note that the controls which close it for
+free live in `sshd`, not in this stack. `LogLevel INFO` (or higher) makes
+the daemon log the authentication failures — refused keys, bad signatures,
+exhausted attempts — in its own journal, before your forced command ever
+starts: exactly the denial trail the library cannot emit from inside the
+session. `MaxAuthTries` caps how many attempts one connection may make at
+the daemon. Both act *pre*-`ForceCommand`, and that is the distinction to
+keep straight: `RateLimit` throttles post-`ForceCommand` traffic only —
+by the time a bucket could charge an attempt, `sshd` has already
+authenticated the peer — so the throttle never bounds the auth dialogue
+and cannot stand in for either control. `LogLevel` and `MaxAuthTries`
+cover the auth trail and the attempt ceiling; `RateLimit` (plus your own
+seam logger, if you still want one) covers the served traffic.
 
 ### Healthcheck
 

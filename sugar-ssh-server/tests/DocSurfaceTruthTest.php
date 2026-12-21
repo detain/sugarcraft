@@ -530,7 +530,13 @@ final class DocSurfaceTruthTest extends TestCase
         }
 
         $guide = (string) \preg_replace('/\s+/', ' ', $guide);
-        self::assertStringContainsString("idle NUL into the child's stdin", $guide);
+        // Finding 024: the guide comment used to carry the retired
+        // child-stdin story, and the old pin kept that lie in place. The
+        // guide now rides the same output-channel truth as the README, so
+        // the stdin story is forbidden here too and the true wording is
+        // required.
+        self::assertStringNotContainsString("idle NUL into the child's stdin", $guide);
+        self::assertStringContainsString('output channel', $guide);
         self::assertStringNotContainsString('SSH-level keepalive interval', $guide);
     }
 
