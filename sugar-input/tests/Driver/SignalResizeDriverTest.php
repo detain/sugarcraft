@@ -6,6 +6,7 @@ namespace SugarCraft\Input\Tests\Driver;
 
 use PHPUnit\Framework\TestCase;
 use SugarCraft\Input\Driver\SignalResizeDriver;
+use SugarCraft\Input\Driver\SignalResizeOptions;
 use SugarCraft\Input\Event\ResizeEvent;
 
 /**
@@ -93,7 +94,7 @@ final class SignalResizeDriverTest extends TestCase
         $asyncBefore = pcntl_async_signals();
         $handlerBefore = pcntl_signal_get_handler(SIGWINCH);
 
-        new SignalResizeDriver($runner);
+        self::driver($runner);
 
         $this->assertSame(0, $calls, 'construction must not shell out to tput');
         $this->assertSame($asyncBefore, pcntl_async_signals());
@@ -117,7 +118,7 @@ final class SignalResizeDriverTest extends TestCase
         }
 
         $calls = 0;
-        $driver = new SignalResizeDriver(static function (string $command) use (&$calls): string {
+        $driver = self::driver(static function (string $command) use (&$calls): string {
             $calls++;
             return "80\n";
         }, self::ttySilent());
@@ -134,20 +135,74 @@ final class SignalResizeDriverTest extends TestCase
     }
 
     /**
-     * When pcntl_signal is not available (Windows, some CI environments),
-     * read() must return null without throwing.
+     * 043: the documented "works without ext-pcntl" contract, executed on a
+     * host that HAS pcntl. The hasSignals seam answers the pcntl decision, so
+     * the degraded arm — arm() false, read() null forever, disarm() reporting
+     * nothing to undo, and no probe ever run — is reachable on any runner.
+     * This replaces the test that used to markTestSkipped here whenever pcntl
+     * was loaded (i.e. every Linux/macOS CI leg), which left the lib's
+     * `suggest` promise with no executing witness anywhere in the matrix.
      */
-    public function testReadReturnsNullWithoutPcntl(): void
+    public function testDegradedArmRunsWhenTheHostHasNoPcntl(): void
     {
-        // If pcntl_signal doesn't exist, the driver gracefully returns null
-        if (function_exists('pcntl_signal')) {
-            $this->markTestSkipped('pcntl_signal available; this test is for non-pcntl environments');
+        $probes = 0;
+        $driver = self::driver(
+            static function (string $command) use (&$probes): string {
+                $probes++;
+
+                return "80\n";
+            },
+            static function () use (&$probes): array {
+                $probes++;
+
+                return ['cols' => 0, 'rows' => 0];
+            },
+            hasSignals: static fn (): bool => false,
+        );
+
+        $this->assertFalse($driver->arm(), 'no pcntl: arm() must report the refusal, not half-start');
+        $this->assertNull($driver->read(), 'no pcntl: read() stays null');
+        $this->assertFalse($driver->disarm(), 'no pcntl: nothing was installed to undo');
+        $this->assertSame(0, $probes, 'the degraded arm must never probe dimensions');
+    }
+
+    /**
+     * 043 witness for the other polarity: the seam is a decision, not a
+     * switch-off. With hasSignals true on a pcntl host the driver arms, and
+     * the degraded answers above are the seam's doing rather than the host's.
+     */
+    public function testSeamAnsweringTrueStillArmsOnAPcntlHost(): void
+    {
+        if (!function_exists('pcntl_signal')) {
+            $this->markTestSkipped('the true-polarity witness needs pcntl');
         }
 
-        $driver = new SignalResizeDriver();
-        $result = $driver->read();
+        $driver = self::driver(
+            static fn (string $command): string => "80\n",
+            self::ttySilent(),
+            hasSignals: static fn (): bool => function_exists('pcntl_signal'),
+        );
 
-        $this->assertNull($result);
+        $this->assertTrue($driver->arm());
+        $this->assertTrue($driver->disarm());
+    }
+
+    /**
+     * Build a driver through the options carrier — the seams are named fields
+     * of one object (027), never the driver's positional public surface.
+     */
+    private static function driver(
+        ?callable $commandRunner = null,
+        ?callable $ttyProbe = null,
+        ?callable $hasSignals = null,
+        ?callable $onWindows = null,
+    ): SignalResizeDriver {
+        return new SignalResizeDriver(new SignalResizeOptions(
+            commandRunner: $commandRunner,
+            ttyProbe: $ttyProbe,
+            hasSignals: $hasSignals,
+            onWindows: $onWindows,
+        ));
     }
 
     /**
@@ -164,12 +219,12 @@ final class SignalResizeDriverTest extends TestCase
         }
 
         $callsA = 0;
-        $driverA = new SignalResizeDriver(static function (string $command) use (&$callsA): string {
+        $driverA = self::driver(static function (string $command) use (&$callsA): string {
             $callsA++;
             return str_contains($command, 'lines') ? "30\n" : "100\n";
         }, self::ttySilent());
         $callsB = 0;
-        $driverB = new SignalResizeDriver(static function (string $command) use (&$callsB): string {
+        $driverB = self::driver(static function (string $command) use (&$callsB): string {
             $callsB++;
             return str_contains($command, 'lines') ? "50\n" : "200\n";
         }, self::ttySilent());
@@ -223,7 +278,7 @@ final class SignalResizeDriverTest extends TestCase
         }
 
         $calls = 0;
-        $driver = new SignalResizeDriver(static function (string $command) use (&$calls): string {
+        $driver = self::driver(static function (string $command) use (&$calls): string {
             $calls++;
             return "80\n";
         }, self::ttySilent());
@@ -257,7 +312,7 @@ final class SignalResizeDriverTest extends TestCase
         }
 
         $calls = 0;
-        $driver = new SignalResizeDriver(
+        $driver = self::driver(
             static function (string $command) use (&$calls): string {
                 $calls++;
                 return "80\n";
@@ -297,7 +352,7 @@ final class SignalResizeDriverTest extends TestCase
             $this->markTestSkipped('fallback pin needs pcntl and posix');
         }
 
-        $driver = new SignalResizeDriver(
+        $driver = self::driver(
             static fn (string $command): string => str_contains($command, 'lines') ? "40\n" : "120\n",
             static function (): array {
                 throw new \RuntimeException('no terminal to ask');
@@ -336,7 +391,7 @@ final class SignalResizeDriverTest extends TestCase
         pcntl_signal(SIGWINCH, $marker);
         $this->assertSame($marker, pcntl_signal_get_handler(SIGWINCH));
 
-        $driver = new SignalResizeDriver(static fn (string $command): string => "80\n", self::ttySilent());
+        $driver = self::driver(static fn (string $command): string => "80\n", self::ttySilent());
         $this->assertTrue($driver->arm());
         $this->assertNotSame(
             $marker,
@@ -356,7 +411,7 @@ final class SignalResizeDriverTest extends TestCase
         $this->assertNotSame($marker, pcntl_signal_get_handler(SIGWINCH));
 
         // Disarming a driver that never registered is a harmless no-op.
-        $neverArmed = new SignalResizeDriver(static fn (string $command): string => "80\n", self::ttySilent());
+        $neverArmed = self::driver(static fn (string $command): string => "80\n", self::ttySilent());
         $this->assertTrue($neverArmed->disarm());
 
         // Hand the process back clean for any later test.

@@ -96,34 +96,38 @@ final class SignalResizeDriver implements InputDriver
     /** Last known terminal rows */
     private int $rows = 24;
 
-    /**
-     * @var callable(string): (string|null|false) Executes one built command;
-     *      seam so tests can capture the command string without a
-     *      shell. Defaults to `shell_exec()`.
-     * @internal Test seam, not public API — PHP cannot seal a constructor
-     *      parameter, so the boundary is stated here and in the README.
-     */
-    private $commandRunner;
+    /** Executes one built command; seam so tests capture the command string without a shell. */
+    private \Closure $commandRunner;
+
+    /** First-arm probe of the kernel terminal size; seam so tests keep the tput last resort reachable. */
+    private \Closure $ttyProbe;
+
+    /** Whether this host carries `pcntl_signal()`; seam for the degraded arm (sugar-input-043). */
+    private \Closure $hasSignals;
+
+    /** Platform gate behind the `tput` stderr-redirect spelling; seam for the Windows arm (sugar-input-022). */
+    private \Closure $onWindows;
 
     /**
-     * @var callable(): (array{cols:int, rows:int}) First-arm probe of the
-     *      kernel terminal size; seam so tests keep the tput last
-     *      resort reachable on hosts whose terminal answers the real ioctl.
-     *      Defaults to sugar-core's Tty over STDOUT.
-     * @internal Test seam, not public API — same boundary note as above.
+     * @param SignalResizeOptions|null $options The driver's platform seams in one
+     *        carrier; null — the production shape — uses the real
+     *        `shell_exec()`/`Tty`/pcntl/OS answers. Passing the carrier by name
+     *        is the whole point of sugar-input-027: the seams are no longer the
+     *        positional public surface, so a further one is a new field rather
+     *        than a breaking insert. They stay test plumbing, not API, and
+     *        {@see SignalResizeOptions} says so at each field.
      */
-    private $ttyProbe;
-
-    /**
-     * @param (callable(string): (string|null|false))|null $commandRunner test seam, not public API
-     * @param (callable(): (array{cols:int, rows:int}))|null $ttyProbe    test seam, not public API
-     */
-    public function __construct(?callable $commandRunner = null, ?callable $ttyProbe = null)
+    public function __construct(?SignalResizeOptions $options = null)
     {
-        $this->commandRunner = $commandRunner
+        $options ??= new SignalResizeOptions();
+        $this->commandRunner = $options->commandRunner
             ?? static fn (string $command): string|false|null => @\shell_exec($command);
-        $this->ttyProbe = $ttyProbe
+        $this->ttyProbe = $options->ttyProbe
             ?? static fn (): array => (new \SugarCraft\Core\Util\Tty(STDOUT))->size();
+        $this->hasSignals = $options->hasSignals
+            ?? static fn (): bool => \function_exists('pcntl_signal');
+        $this->onWindows = $options->onWindows
+            ?? static fn (): bool => \PHP_OS_FAMILY === 'Windows';
     }
 
     /**
@@ -140,11 +144,13 @@ final class SignalResizeDriver implements InputDriver
      *
      * @return bool false when ext-pcntl is absent — the driver cannot detect
      *               resizes in that environment and read() will always return
-     *               null (M8: no silent half-start).
+     *               null (M8: no silent half-start). The presence answer comes
+     *               from the hasSignals seam, so the degraded arm is executable
+     *               (and pinned) on a host that does have pcntl.
      */
     public function arm(): bool
     {
-        if (!function_exists('pcntl_signal')) {
+        if (!($this->hasSignals)()) {
             return false;
         }
 
@@ -181,7 +187,7 @@ final class SignalResizeDriver implements InputDriver
      */
     public function disarm(): bool
     {
-        if (!function_exists('pcntl_signal')) {
+        if (!($this->hasSignals)()) {
             return false;
         }
 
@@ -254,7 +260,7 @@ final class SignalResizeDriver implements InputDriver
      */
     public function read(): Event|null
     {
-        if (!function_exists('pcntl_signal')) {
+        if (!($this->hasSignals)()) {
             return null;
         }
 
@@ -329,7 +335,7 @@ final class SignalResizeDriver implements InputDriver
      */
     private function probeTput(string $capability): int
     {
-        $output = ($this->commandRunner)(self::tputCommand($capability));
+        $output = ($this->commandRunner)($this->tputCommand($capability));
         if ($output === null || $output === '') {
             return 0;
         }
@@ -348,7 +354,7 @@ final class SignalResizeDriver implements InputDriver
      *                   well-formed terminfo name — it is never passed to
      *                   the shell.
      */
-    private static function tputCommand(string $capability): string
+    private function tputCommand(string $capability): string
     {
         if (\preg_match(self::CAPABILITY_PATTERN, $capability) !== 1) {
             // The message quotes the offender (control bytes folded to '.')
@@ -369,6 +375,16 @@ final class SignalResizeDriver implements InputDriver
         // as "keep last known dimensions". POSIX-sh idiom — on cmd.exe the
         // redirect is inert and the error text lands on stdout, where the
         // numeric cast yields 0: the same safe answer by a different road.
-        return 'tput ' . \escapeshellarg($capability) . (\PHP_OS_FAMILY === 'Windows' ? ' 2>NUL' : ' 2>/dev/null');
+        //
+        // Dated 2026-12-21 (sugar-input-040): the Windows spelling below is
+        // unreachable in production TODAY — ext-pcntl never loads on Windows
+        // and arm()/disarm()/read() refuse without it, so probeTput() is never
+        // reached there. It is kept (not deleted) because the command builder
+        // is the probe ladder's last resort for any future non-pcntl consumer,
+        // and it is no longer invisible: the onWindows seam runs both arms on
+        // any host, and SignalResizeDriverCapabilityGateTest pins both
+        // spellings, so a refactor of either leg ships red instead of silent
+        // (sugar-input-022).
+        return 'tput ' . \escapeshellarg($capability) . (($this->onWindows)() ? ' 2>NUL' : ' 2>/dev/null');
     }
 }

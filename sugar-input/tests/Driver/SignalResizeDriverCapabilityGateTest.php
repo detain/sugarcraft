@@ -6,6 +6,7 @@ namespace SugarCraft\Input\Tests\Driver;
 
 use PHPUnit\Framework\TestCase;
 use SugarCraft\Input\Driver\SignalResizeDriver;
+use SugarCraft\Input\Driver\SignalResizeOptions;
 
 /**
  * Guard pins for SignalResizeDriver's tput capability (shell-injection guard).
@@ -26,18 +27,28 @@ final class SignalResizeDriverCapabilityGateTest extends TestCase
      * Build a driver whose runner records commands into $recorder and
      * answers $runnerOutput; the log starts drained of construction probes.
      *
+     * The carrier also answers the platform question, so BOTH redirect
+     * spellings are reachable from this POSIX host (022/040): production can
+     * never run the Windows arm — probeTput() is behind the pcntl refusal and
+     * Windows has no pcntl — which is exactly why the spelling used to sit
+     * unpinned. Here it is executed and asserted, not read out of the source.
+     *
      * @param \ArrayObject<int, string>|null $recorder
      */
-    private function makeDriver(?object &$recorder, string $runnerOutput = "80\n"): SignalResizeDriver
-    {
+    private function makeDriver(
+        ?object &$recorder,
+        string $runnerOutput = "80\n",
+        bool $onWindows = false,
+    ): SignalResizeDriver {
         $recorder = new \ArrayObject();
-        $driver = new SignalResizeDriver(
-            static function (string $command) use ($recorder, $runnerOutput): string {
+        $driver = new SignalResizeDriver(new SignalResizeOptions(
+            commandRunner: static function (string $command) use ($recorder, $runnerOutput): string {
                 $recorder->append($command);
 
                 return $runnerOutput;
-            }
-        );
+            },
+            onWindows: static fn (): bool => $onWindows,
+        ));
         $recorder->exchangeArray([]);
 
         return $driver;
@@ -54,13 +65,14 @@ final class SignalResizeDriverCapabilityGateTest extends TestCase
     }
 
     /**
-     * Invoke the private static guard+builder directly.
+     * Invoke the private guard+builder directly, on a driver whose platform
+     * seam answers $onWindows.
      */
-    private function build(string $capability): string
+    private function build(string $capability, bool $onWindows = false): string
     {
         $method = new \ReflectionMethod(SignalResizeDriver::class, 'tputCommand');
 
-        return $method->invoke(null, $capability);
+        return $method->invoke($this->makeDriver($ignored, onWindows: $onWindows), $capability);
     }
 
     public function testLegitCapabilitiesProduceExactlyQuotedCommands(): void
@@ -156,5 +168,33 @@ final class SignalResizeDriverCapabilityGateTest extends TestCase
         $this->assertSame("tput 'cols' 2>/dev/null", $this->build('cols'));
         $this->assertSame("tput 'x9' 2>/dev/null", $this->build('x9'));
         $this->assertSame("tput 'abcde' 2>/dev/null", $this->build('abcde'));
+    }
+
+    /**
+     * 022/040: the two redirect spellings, both executed here. POSIX gets the
+     * sh idiom; the Windows arm of the ternary — dead in production because
+     * probeTput() sits behind the pcntl refusal Windows never passes — is now
+     * a pinned, running branch instead of an unpinned string. Swapping the two
+     * arms of the ternary reddens this test.
+     */
+    public function testRedirectSpellingFollowsThePlatformSeam(): void
+    {
+        $this->assertSame("tput 'cols' 2>/dev/null", $this->build('cols', onWindows: false));
+        $this->assertSame("tput 'cols' 2>NUL", $this->build('cols', onWindows: true));
+        $this->assertSame("tput 'lines' 2>NUL", $this->build('lines', onWindows: true));
+    }
+
+    /**
+     * The same law observed through the real call path: the command the
+     * runner receives on the Windows arm carries the cmd.exe spelling, and the
+     * numeric parse still answers.
+     */
+    public function testWindowsArmReachesTheRunnerWithItsOwnSpelling(): void
+    {
+        $driver = $this->makeDriver($recorder, "120\n", onWindows: true);
+        $value = (new \ReflectionMethod($driver, 'probeTput'))->invoke($driver, 'cols');
+
+        $this->assertSame(["tput 'cols' 2>NUL"], $this->commands($recorder));
+        $this->assertSame(120, $value);
     }
 }

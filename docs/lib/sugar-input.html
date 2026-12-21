@@ -466,10 +466,18 @@ while (!$driver->isEof()) {
 <table class="api-table">
 <thead><tr><th>Method</th><th>Summary</th></tr></thead>
 <tbody>
-<tr><td><code>__construct(?callable $commandRunner = null, ?callable $ttyProbe = null)</code></td><td></td></tr>
+<tr><td><code>__construct(?SignalResizeOptions $options = null)</code></td><td></td></tr>
 <tr><td><code>arm(): bool</code></td><td>Opt in to the driver&#039;s process-global side effects.</td></tr>
 <tr><td><code>disarm(): bool</code></td><td>Undo arm() for this instance (m3: arming used to be a one-way door).</td></tr>
 <tr><td><code>read(): Event|null</code></td><td>Read the next resize event, or null if no resize has been detected.</td></tr>
+</tbody>
+</table>
+<h4 id="api-sugarcraft-input-driver-signalresizeoptions"><code>SignalResizeOptions</code> <small>final class</small></h4>
+<p>Platform seams for SignalResizeDriver, passed as one optional carrier.</p>
+<table class="api-table">
+<thead><tr><th>Method</th><th>Summary</th></tr></thead>
+<tbody>
+<tr><td><code>__construct(?callable $commandRunner = null, ?callable $ttyProbe = null, ?callable $hasSignals = null, ?callable $onWindows = null)</code></td><td></td></tr>
 </tbody>
 </table>
 <h4 id="api-sugarcraft-input-driver-streaminputdriver"><code>StreamInputDriver</code> <small>final class</small></h4>
@@ -477,13 +485,21 @@ while (!$driver->isEof()) {
 <table class="api-table">
 <thead><tr><th>Method</th><th>Summary</th></tr></thead>
 <tbody>
-<tr><td><code>__construct(private readonly mixed $stream, ?EscapeDecoderOptions $options = null)</code></td><td></td></tr>
+<tr><td><code>__construct(private readonly mixed $stream, ?EscapeDecoderOptions $options = null, ?StreamInputOptions $seams = null)</code></td><td></td></tr>
 <tr><td><code>__destruct()</code></td><td></td></tr>
 <tr><td><code>escapeDecoder(): EscapeDecoder</code></td><td>The decoder instance behind this driver — the seam for hosts that need reset() after a forged unterminated paste, flushDeferredEscape() on an input-idle timer (with deferTrailingEscape), or the drop/drain counters.</td></tr>
 <tr><td><code>isEof(): bool</code></td><td>True once the stream has reached end-of-file AND every buffered and remainder event has been handed out. A partial sequence stranded in the decoder at EOF keeps this false until eofDrainedPartial() drains it — the hatch for a writer that died mid-sequence.</td></tr>
 <tr><td><code>eofDrainedPartial(): bool</code></td><td>EOF escape hatch for a partial sequence stranded in the decoder.</td></tr>
 <tr><td><code>hasPending(): bool</code></td><td>True when more events are already decoded and waiting (driver buffer or decoder remainder) — distinguishes &quot;keep pulling&quot; from a true idle.</td></tr>
 <tr><td><code>read(): Event|null</code></td><td>Read the next Event from the stream, or null when the non-blocking read found no data (also returned forever after EOF once buffers are drained).</td></tr>
+</tbody>
+</table>
+<h4 id="api-sugarcraft-input-driver-streaminputoptions"><code>StreamInputOptions</code> <small>final class</small></h4>
+<p>Platform-leg seams for StreamInputDriver, passed as one optional carrier.</p>
+<table class="api-table">
+<thead><tr><th>Method</th><th>Summary</th></tr></thead>
+<tbody>
+<tr><td><code>__construct(?callable $consoleProvider = null, ?callable $pipeReader = null, ?callable $onWindows = null)</code></td><td></td></tr>
 </tbody>
 </table>
 <h3 id="sugarcraft-input-event">SugarCraft\Input\Event</h3>

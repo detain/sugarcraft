@@ -194,10 +194,14 @@ if ($resize->arm()) {                 // false without ext-pcntl: degrade, don't
 }
 ```
 
-Both `SignalResizeDriver` constructor parameters are `@internal` test
-seams (`$commandRunner`, `$ttyProbe`); production construction takes no
-arguments, and PHP cannot seal a constructor parameter, so the boundary
-lives in the docblocks and here.
+`SignalResizeDriver` takes its platform answers — `$commandRunner`,
+`$ttyProbe`, `$hasSignals`, `$onWindows` — in one optional
+`SignalResizeOptions` carrier, and production construction takes no
+arguments. They stay `@internal` test seams, not API (PHP cannot seal a
+constructor parameter, so the boundary lives in the carrier's docblocks and
+here); as named fields of the carrier, a further seam is a new field rather
+than a breaking positional insert. `StreamInputDriver` carries the same
+shape for its Windows legs in `StreamInputOptions`.
 
 ### Terminal setup is the host's duty
 

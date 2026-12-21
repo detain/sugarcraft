@@ -48,15 +48,33 @@ final class StreamInputDriver implements InputDriver
     /** Latched once eofDrainedPartial() has drained a partial stranded at EOF. */
     private bool $drainedPartial = false;
 
-    /** Windows only: stdin when it is a console (read as INPUT_RECORDs). */
-    private ?\SugarCraft\Core\Util\Tty\WindowsConsoleInput $console = null;
+    /**
+     * Windows only: the console leg's reader, set when stdin IS a console (its
+     * INPUT_RECORDs drained by the provider). Null means there is no console
+     * leg, so the pipe leg answers the read.
+     */
+    private ?\Closure $consoleReader = null;
 
     /** Windows only: a pipe never reports EOF to feof() without blocking. */
     private bool $pipeLike = false;
 
     /**
+     * Resolved platform legs (sugar-input-022): the console provider, the pipe
+     * reader, and the gate both sit behind. The defaults are sugar-core's real
+     * classes; a {@see StreamInputOptions} carrier swaps them for fakes so
+     * either arm is executable — and pinned — on a host that is not Windows.
+     */
+    private \Closure $consoleProvider;
+    private \Closure $pipeReader;
+    private \Closure $onWindows;
+
+    /**
      * @param resource              $stream  A readable stream resource (STDIN, fopen('php://stdin', 'r'), etc.)
      * @param EscapeDecoderOptions|null $options Decoder protocol options; null uses all-defaults
+     * @param StreamInputOptions|null $seams   Platform-leg seams (console/pipe/gate); null — the
+     *                                         production shape — uses the real sugar-core classes.
+     *                                         Pass it by name: it is the third parameter and the
+     *                                         carrier's own fields are named-only.
      *
      * The driver needs a non-blocking stream and therefore clears the blocking
      * flag on the CALLER's resource; the previous state is remembered and put
@@ -71,6 +89,7 @@ final class StreamInputDriver implements InputDriver
     public function __construct(
         private readonly mixed $stream,
         ?EscapeDecoderOptions $options = null,
+        ?StreamInputOptions $seams = null,
     ) {
         // Parse, don't validate: a non-resource is a usage error at the
         // boundary, not a condition read() can recover from.
@@ -81,22 +100,30 @@ final class StreamInputDriver implements InputDriver
             ));
         }
 
+        $seams ??= new StreamInputOptions();
+        $this->consoleProvider = $seams->consoleProvider ?? self::defaultConsoleProvider();
+        $this->pipeReader = $seams->pipeReader ?? self::defaultPipeReader();
+        $this->onWindows = $seams->onWindows ?? self::defaultWindowsProbe();
+
         $this->decoder = new EscapeDecoder($options);
         $meta = @stream_get_meta_data($this->stream);
         if (is_array($meta) && ($meta['blocked'] ?? false) === true) {
             $this->restoresBlocking = true;
         }
-        if (PHP_OS_FAMILY === 'Windows') {
+        if (($this->onWindows)()) {
             // stream_set_blocking() fails on Windows stdio pipes and the console,
             // and select() calls an empty pipe ready. So: a console stdin is read
             // as INPUT_RECORDs (sugar-core's WindowsConsoleInput), and a pipe or
             // file with fstat-sized reads that never park. Neither needs the
             // non-blocking switch, so none is attempted and none is restored.
+            //
+            // The uri test below and the console-before-pipe dispatch in
+            // readNonBlocking() are the leg-selection law sugar-input-042 used
+            // to guard with a source-text scan; StreamInputDriverTest now pins
+            // it by driving both legs with fakes.
             $this->restoresBlocking = false;
             $uri = is_array($meta) ? (string) ($meta['uri'] ?? '') : '';
-            if ($uri === 'php://stdin') {
-                $this->console = \SugarCraft\Core\Util\Tty\WindowsConsoleInput::forStdin();
-            }
+            $this->consoleReader = $uri === 'php://stdin' ? ($this->consoleProvider)() : null;
             $stat = @fstat($this->stream);
             $this->pipeLike = is_array($stat) && (((int) ($stat['mode'] ?? 0)) & 0170000) === 0010000;
 
@@ -200,7 +227,7 @@ final class StreamInputDriver implements InputDriver
             // decoder is still holding (e.g. the "\r" that followed a
             // bracketed-paste terminator) instead of returning null forever.
             // A live stream keeps the remainder buffered awaiting more bytes.
-            if ($this->console === null && !$this->pipeLike && feof($this->stream)) {
+            if ($this->consoleReader === null && !$this->pipeLike && feof($this->stream)) {
                 $this->eof = true;
                 $this->primeBuffer($this->decoder->decode(''));
             }
@@ -271,16 +298,19 @@ final class StreamInputDriver implements InputDriver
         // as unreliable there, so the Windows leg runs without any
         // non-blocking switch — the constructor returns before attempting
         // one. A console stdin is read as INPUT_RECORDs; a pipe or file is
-        // read with fstat-sized reads that never park. Lifting blocking,
-        // and loudly refusing at construction a stream whose blocking cannot
-        // be lifted, is the POSIX leg's law — never a silent half-switch
-        // here.
-        if (PHP_OS_FAMILY === 'Windows') {
-            if ($this->console !== null) {
-                return $this->console->read();
+        // read with fstat-sized reads that never park. The console leg is
+        // consulted FIRST and the pipe leg only answers when there is no
+        // console: that order is the law the 042 pins watch (swap the two
+        // arms here and testWindowsConsoleLegOutranksThePipeLeg goes red).
+        // Lifting blocking, and loudly refusing at construction a stream whose
+        // blocking cannot be lifted, is the POSIX leg's law — never a silent
+        // half-switch here.
+        if (($this->onWindows)()) {
+            if ($this->consoleReader !== null) {
+                return ($this->consoleReader)();
             }
 
-            return \SugarCraft\Core\Util\Proc\WindowsPipes::readAvailable($this->stream, 8192);
+            return ($this->pipeReader)($this->stream, 8192);
         }
 
         $read = [$this->stream];
@@ -299,5 +329,37 @@ final class StreamInputDriver implements InputDriver
         }
 
         return fread($this->stream, 8192);
+    }
+
+    /**
+     * The real console leg: sugar-core's INPUT_RECORD reader over this
+     * process's stdin, wrapped as the byte-returning closure the driver reads
+     * through. `forStdin()` answers null wherever there is no console handle
+     * (a piped stdin, any non-Windows host), which is what hands the read to
+     * the pipe leg.
+     */
+    private static function defaultConsoleProvider(): \Closure
+    {
+        return static function (): ?\Closure {
+            $console = \SugarCraft\Core\Util\Tty\WindowsConsoleInput::forStdin();
+
+            return $console === null ? null : static fn (): string => $console->read();
+        };
+    }
+
+    /**
+     * The real pipe leg: sugar-core's never-blocking, fstat-sized read, so an
+     * empty Windows pipe costs one stat instead of parking the poll loop.
+     */
+    private static function defaultPipeReader(): \Closure
+    {
+        return static fn (mixed $stream, int $max): string|false
+            => \SugarCraft\Core\Util\Proc\WindowsPipes::readAvailable($stream, $max);
+    }
+
+    /** The real platform gate the two legs sit behind. */
+    private static function defaultWindowsProbe(): \Closure
+    {
+        return static fn (): bool => \PHP_OS_FAMILY === 'Windows';
     }
 }

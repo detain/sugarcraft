@@ -6,6 +6,7 @@ namespace SugarCraft\Input\Tests\Driver;
 
 use PHPUnit\Framework\TestCase;
 use SugarCraft\Input\Driver\StreamInputDriver;
+use SugarCraft\Input\Driver\StreamInputOptions;
 use SugarCraft\Input\Event\KeyEvent;
 
 /**
@@ -281,14 +282,20 @@ final class StreamInputDriverTest extends TestCase
         $this->assertGreaterThanOrEqual(1, $driver->escapeDecoder()->droppedUnknownCount());
     }
 
-    public function testSelectErrorAndIdleAreDistinguishableBranches(): void
+    /**
+     * 042/022 (demoted structural census, POSIX half): the select leg's shape
+     * cannot be driven behaviorally here — a real `stream_select()` error is
+     * not injectable on Linux (PHP 8 raises TypeError on dead resources before
+     * select ever answers), so the false-vs-zero split stays a source census.
+     * The Windows half of this test used to assert `PHP_OS_FAMILY === 'Windows'`
+     * appears in the source and precedes the select arm — a text scan that
+     * false-reds on an innocent reformat and stays green through a semantic
+     * swap of the two legs. That law is pinned behaviorally below through the
+     * console/pipe seams, so the scan is gone; what remains checks only what no
+     * seam can reach.
+     */
+    public function testPosixSelectErrorAndIdleRemainDistinguishableBranches(): void
     {
-        // SI-04: the POSIX leg must split stream_select's `false` (hard
-        // select error — surfaced) from its `0` (idle — ''), and the Windows
-        // leg must bypass stream_select for a direct fread. A real select
-        // error is not injectable on Linux (PHP 8 raises TypeError on dead
-        // resources before select ever answers), so the branch shape is
-        // pinned from the genuine method source.
         $ref = new \ReflectionMethod(StreamInputDriver::class, 'readNonBlocking');
         $src = implode('', array_slice(
             file($ref->getFileName()),
@@ -299,12 +306,6 @@ final class StreamInputDriverTest extends TestCase
         $this->assertStringContainsString('if ($changed === false) {', $src, 'false arm must be its own branch');
         $this->assertStringContainsString('throw new \\RuntimeException', $src, 'the false arm must surface, not launder into idle');
         $this->assertStringNotContainsString('$changed === false || $changed === 0', $src);
-        $this->assertStringContainsString("PHP_OS_FAMILY === 'Windows'", $src, 'Windows must skip stream_select entirely');
-        $this->assertLessThan(
-            strpos($src, '$read = [$this->stream];'),
-            strpos($src, "PHP_OS_FAMILY === 'Windows'"),
-            'the Windows direct-read arm must precede the select arm',
-        );
 
         // Idle really still reads as idle (no throw) on a live quiet stream.
         [$r, $w] = $this->createPipe();
@@ -312,6 +313,183 @@ final class StreamInputDriverTest extends TestCase
         $this->assertNull($driver->read());
         fclose($w);
         fclose($r);
+    }
+
+    /**
+     * 022: the Windows console leg, executed on a POSIX host through the
+     * consoleProvider seam. stdin-shaped uri + an answering provider means the
+     * driver reads INPUT_RECORD bytes through the fake and never consults the
+     * pipe leg or the real stream.
+     */
+    public function testWindowsConsoleLegReadsRecordBytesFromTheProvider(): void
+    {
+        $consoleCalls = 0;
+        $pipeCalls = 0;
+        $driver = new StreamInputDriver(
+            $this->stdinStream(),
+            null,
+            new StreamInputOptions(
+                consoleProvider: static function () use (&$consoleCalls): ?\Closure {
+                    $consoleCalls++;
+
+                    return static fn (): string => "\x1b[C";
+                },
+                pipeReader: static function ($stream, int $max) use (&$pipeCalls): string {
+                    $pipeCalls++;
+
+                    return 'x';
+                },
+                onWindows: static fn (): bool => true,
+            ),
+        );
+
+        $this->assertSame(1, $consoleCalls, 'the console provider is consulted once, at construction');
+
+        $event = $driver->read();
+        $this->assertInstanceOf(KeyEvent::class, $event);
+        $this->assertSame('ArrowRight', $event->key, 'console bytes must reach the decoder');
+        $this->assertSame(0, $pipeCalls, 'a console stdin must never fall through to the pipe leg');
+    }
+
+    /**
+     * 022: the Windows pipe leg. The provider answers null (the real
+     * `WindowsConsoleInput::forStdin()` does exactly that when stdin is a pipe
+     * or file), so the read goes through the injected pipe reader with the
+     * driver's own stream and 8192-byte ceiling.
+     */
+    public function testWindowsPipeLegDrainsThroughThePipeReader(): void
+    {
+        $seen = [];
+        $stream = $this->stdinStream();
+        $driver = new StreamInputDriver(
+            $stream,
+            null,
+            new StreamInputOptions(
+                consoleProvider: static fn (): ?\Closure => null,
+                pipeReader: static function ($pipe, int $max) use (&$seen): string {
+                    $seen[] = [$pipe, $max];
+
+                    return 'a';
+                },
+                onWindows: static fn (): bool => true,
+            ),
+        );
+
+        $event = $driver->read();
+        $this->assertInstanceOf(KeyEvent::class, $event);
+        $this->assertSame('a', $event->key);
+        $this->assertCount(1, $seen);
+        $this->assertSame($stream, $seen[0][0], 'the pipe leg must read the caller stream');
+        $this->assertSame(8192, $seen[0][1], 'with the driver read ceiling');
+    }
+
+    /**
+     * 042: leg-per-stream-kind, behaviorally. A non-stdin stream must not be
+     * offered the console leg at all — the uri gate, not the provider's good
+     * faith, decides. Swap the two Windows arms in readNonBlocking() and this
+     * goes red along with the ordering pin below.
+     */
+    public function testConsoleLegIsOfferedOnlyToAStdinStream(): void
+    {
+        [$r, $w] = $this->createPipe();
+        $consoleCalls = 0;
+        $driver = new StreamInputDriver(
+            $r,
+            null,
+            new StreamInputOptions(
+                consoleProvider: static function () use (&$consoleCalls): ?\Closure {
+                    $consoleCalls++;
+
+                    return static fn (): string => 'Z';
+                },
+                pipeReader: static fn ($pipe, int $max): string => 'b',
+                onWindows: static fn (): bool => true,
+            ),
+        );
+
+        $this->assertSame(0, $consoleCalls, 'a socket pair is not a console stdin');
+        $event = $driver->read();
+        $this->assertInstanceOf(KeyEvent::class, $event);
+        $this->assertSame('b', $event->key, 'the pipe leg answers for a non-stdin stream');
+    }
+
+    /**
+     * 042: the ordering law itself. Both legs could answer the same read — the
+     * console must be consulted FIRST, so a console stdin is never drained
+     * through the pipe reader (which would park on a Windows console).
+     */
+    public function testWindowsConsoleLegOutranksThePipeLeg(): void
+    {
+        $pipeCalls = 0;
+        $driver = new StreamInputDriver(
+            $this->stdinStream(),
+            null,
+            new StreamInputOptions(
+                consoleProvider: static fn (): ?\Closure => static fn (): string => 'k',
+                pipeReader: static function ($pipe, int $max) use (&$pipeCalls): string {
+                    $pipeCalls++;
+
+                    return 'P';
+                },
+                onWindows: static fn (): bool => true,
+            ),
+        );
+
+        $event = $driver->read();
+        $this->assertInstanceOf(KeyEvent::class, $event);
+        $this->assertSame('k', $event->key, 'console bytes outrank the pipe leg');
+        $this->assertNotSame('P', $event->key);
+        $this->assertSame(0, $pipeCalls, 'the pipe leg must stay untouched once a console answers');
+    }
+
+    /**
+     * 022: the gate is the only door to the Windows legs. On the POSIX arm
+     * neither fake is consulted and the real select/fread path answers — so a
+     * host that is not Windows cannot be steered into the console reader.
+     */
+    public function testPosixLegIgnoresBothWindowsSeams(): void
+    {
+        [$r, $w] = $this->createPipe();
+        fwrite($w, 'q');
+        $consoleCalls = 0;
+        $pipeCalls = 0;
+        $driver = new StreamInputDriver(
+            $r,
+            null,
+            new StreamInputOptions(
+                consoleProvider: static function () use (&$consoleCalls): ?\Closure {
+                    $consoleCalls++;
+
+                    return static fn (): string => 'Z';
+                },
+                pipeReader: static function ($pipe, int $max) use (&$pipeCalls): string {
+                    $pipeCalls++;
+
+                    return 'P';
+                },
+                onWindows: static fn (): bool => false,
+            ),
+        );
+
+        $event = $driver->read();
+        $this->assertInstanceOf(KeyEvent::class, $event);
+        $this->assertSame('q', $event->key, 'the posix leg must read the real stream');
+        $this->assertSame(0, $consoleCalls);
+        $this->assertSame(0, $pipeCalls);
+    }
+
+    /**
+     * A stdin-shaped stream resource: the uri is what routes the console leg,
+     * and it is the one resource a POSIX test host always has. Nothing is ever
+     * read from it — the fakes answer every read in these tests.
+     */
+    private function stdinStream()
+    {
+        $stream = fopen('php://stdin', 'r');
+        $this->assertIsResource($stream);
+        $this->openStreams[] = $stream;
+
+        return $stream;
     }
 
     /**
