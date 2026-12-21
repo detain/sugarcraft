@@ -102,8 +102,10 @@ further guarantees:
   the host's own diagnostics instead, and `setLogSink(null)` restores the
   default. The hook-failure sites are the cancellation callbacks
   (`CancellationToken`), the `retry` `onRetry:` and `pendingNotice` hooks
-  (`AsyncOps`), and the disposal pass behind
-  `Subscriptions::unsubscribe()`.
+  (`AsyncOps`), the disposal pass behind
+  `Subscriptions::unsubscribe()`, and the `ForkChannel` frame and close
+  handlers (a throwing frame handler additionally closes the channel, so no
+  half-delivered frame stream survives it).
   `CancellationToken::none()` is a shared never-cancelled
   sentinel for "no token here" plumbing: its `onCancel()` hands back an
   already-spent handle and nothing is ever retained.
@@ -577,7 +579,7 @@ The loop-side primitives that used to be hand-rolled in each app:
 | `Semaphore::new($permits, $loop, $maxWaiters)` | Counting async gate: `acquire($label)` resolves on the next tick when a permit is free, queues FIFO otherwise; `release()` wakes exactly one waiter, `tryAcquire()` takes an open permit synchronously, and `with($use)` releases on every outcome (return, rejection, or a factory throw). Cancelling a waiter removes it and rejects it with `OperationCancelledException` — a cancelled waiter never strands the next one, and leaving the queue costs one unset, never a rebuild of the waiters behind it. Back-pressure: at most `$maxWaiters` waiters park behind the permits (default `Semaphore::DEFAULT_MAX_WAITERS`, 1024) and the next is refused with `OverflowException` before it is retained, because a burst against a saturated gate otherwise queues for the life of the gate — `maxWaiters: null` lifts the ceiling and takes that accumulation on the caller's head, with `waiting()` as its only readout. An acquire that finds a permit free never joins the queue and is never refused. |
 | `TaskPool::new($limit, $loop, $maxQueue)` | Bounded-concurrency pool: `submit($factory)` runs up to `$limit` tasks at once and queues the rest FIFO; slot handoff is synchronous at settle, so no run ever exceeds the cap. Cancelling a submission rejects its future immediately — a queued entry never starts, and cancelling a started one abandons only the caller's view while the task drains its slot normally. Back-pressure: at most `$maxQueue` submissions wait for a slot (default `TaskPool::DEFAULT_MAX_QUEUE`, 1024) and the next is refused with `OverflowException` before its factory or Deferred is retained — `maxQueue: null` lifts the ceiling and takes that accumulation on the caller's head, with `queued()` as its only readout. |
 | `LoopDeadline::arm($loop, $seconds, $onFire)` | One-shot deadline on the loop; `fired()` and `disarm()`. |
-| `ForkChannel::pair()` and `ForkedTask::run(...)` | A length-prefixed frame channel over a socket pair, and a forked child whose frames reach the parent loop. Settles with the child's exit status; a token or deadline kills the child with SIGKILL. Needs ext-pcntl and ext-posix. |
+| `ForkChannel::pair()` and `ForkedTask::run(...)` | A length-prefixed frame channel over a socket pair, and a forked child whose frames reach the parent loop. Settles with the child's exit status; a token or deadline kills the child with SIGKILL. Needs ext-pcntl and ext-posix. Send-timeout knob: `send($frame, $timeoutSeconds)` puts a wall-clock budget on the whole write — when a reader-less peer wedges the socket buffer the bound closes the channel and throws `TimeoutException` (which carries the bound on `seconds()`); without the argument the write waits on the kernel forever, as it always has. Frame and close handlers that throw are logged and the channel closes, never escaping the loop tick. |
 
 `AsyncOps` keeps its public names, now forwarding to `Timeouts` (`withTimeout`, `withDeadline`), `Pending` (`pendingNotice`, `boundWait`) and `Retry` (`retry`). `AsyncCache` evicts the least-recently-stored entry when `maxEntries` is exceeded and exposes `generation()`, an epoch advanced by `invalidate()` and `clear()`.
 

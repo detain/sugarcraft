@@ -264,9 +264,9 @@
 <tbody>
 <tr><td><code>static pair(): array</code></td><td>A connected pair. Windows cannot pair AF_UNIX sockets, so it uses the loopback-TCP emulation PHP provides there instead.</td></tr>
 <tr><td><code>isOpen(): bool</code></td><td>True until close() runs or the peer goes away.</td></tr>
-<tr><td><code>send(string $frame): void</code></td><td>Write one frame, blocking until the kernel has taken all of it.</td></tr>
+<tr><td><code>send(string $frame, ?float $timeoutSeconds = null): void</code></td><td>Write one frame, blocking until the kernel has taken all of it.</td></tr>
 <tr><td><code>onFrame(callable $onFrame, LoopInterface $loop): void</code></td><td>Deliver each complete inbound frame to $onFrame, read on $loop.</td></tr>
-<tr><td><code>onClose(callable $onClose): void</code></td><td>Run $onClose once when the channel stops, whether the peer hung up or close() ran.</td></tr>
+<tr><td><code>onClose(callable $onClose): void</code></td><td>Run $onClose once when the channel stops, whether the peer hung up or close() ran. A handler that throws is logged, never propagated.</td></tr>
 <tr><td><code>close(): void</code></td><td>Stop reading and release the stream. Idempotent.</td></tr>
 </tbody>
 </table>
