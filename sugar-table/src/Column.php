@@ -22,7 +22,7 @@ final class Column
     public readonly string $title;      // display header
     public readonly int $width;         // total cell width
 
-    /** 0 = fixed, >0 = flexible width share */
+    /** 0 = fixed, >0 = flexible width share. */
     public readonly int $flexibleWidth;
 
     /** Hard cap for horizontal scrolling. 0 = no max. */

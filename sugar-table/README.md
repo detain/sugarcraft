@@ -1423,107 +1423,132 @@ this list of deliberate gaps:
 ## Full API at a Glance
 
 Every public member of the five surface classes, mechanically re-derived from
-the source's reflection data — signature plus its docblock lead line. Members
-the render pipeline owns (`@internal`: `Column::renderHeader()` /
-`renderCell()`, and the `RenderCanvas` / `CellLineMemo` layout plumbing) are
-excluded on rule, not by omission: they are machinery for `view()`, not API
-surface. A public member that appears here without a prose section elsewhere
-in this README is still documented — this table is the completeness floor.
+the source — signature plus the first COMPLETE sentence of the member's own
+docblock. (The section used to grab the first docblock LINE, which cut rows
+mid-phrase; the sentence is the unit now, and the `src/Table.php` +
+`src/Column.php` lead lines carry one terminal period apiece so the two agree.)
+A member with no docblock of its own carries —; the six `KEY_*` constants
+share one roster docblock, shown on its first declaration. Public `readonly`
+state carries its docblock sentence, or `public state` where only an inline
+comment documents it. Members the render pipeline owns (`@internal`:
+`Column::renderHeader()`, `Column::renderCell()`, `Column::formatText()`, and
+the `RenderCanvas` / `CellLineMemo` layout plumbing) are excluded on rule, not
+by omission: they are machinery for `view()`, not API surface. The TEA `Model`
+contract entries (`init()`, `subscriptions()`, `step()`, `update()`), the
+mouse-zone setters and the key-name constants are rows like every other
+member — nothing public outside `@internal` is left out, and a member that
+appears here without a prose section elsewhere in this README is still
+documented: this table is the completeness floor.
 
 ### Table
 
-| Member | Purpose (docblock lead line) |
+| Member | Purpose (first complete sentence of the docblock) |
 |---|---|
 | `static fromColumns(array $columns): self` | — |
 | `withRows(array $rows): self` | Replace the whole row set in ONE bulk copy. |
+| `toggleChecked(?int $viewIndex = null): self` | Toggle the multi-row selection (checked set) of the row under the cursor, or of the row at `$viewIndex` in the page-global filtered/sorted view (OG-5 / ST-38). |
+| `withRowChecked(Row $row, bool $checked = true): self` | Set one Row's checked state explicitly; a Row not in the table throws. |
+| `withAllRowsChecked(): self` | Check every row of the filtered/sorted view (all pages). |
+| `withAllRowsUnchecked(): self` | Clear the checked set. |
+| `checked(Row $row): bool` | — |
+| `checkedRows(): array` | The checked rows in view order (rows filtered out of the view are excluded but stay checked). |
+| `withCheckMarks(string $unchecked = '[ ]', string $checked = '[x]'): self` | Show a checkbox gutter before the first column: `$unchecked` / `$checked` are the per-row marks (default '[ ]' / '[x]'). |
+| `withoutCheckMarks(): self` | Remove the checkbox gutter (the checked set itself is kept). |
 | `withColumns(array $columns): self` | Replace all columns with a new set. |
-| `withBaseStyle(string\|Style\|TextStyle $ansiStyle): self` | — |
-| `withMissingIndicator(StyledCell\|string $s): self` | Set the placeholder that paints any cell whose value is missing |
-| `withBorderStyle(string\|Style\|TextStyle $ansiStyle): self` | — |
+| `withBaseStyle(string\|Style\|TextStyle $ansiStyle): self` | Base SGR style painted under every cell. |
+| `withMissingIndicator(string\|StyledCell $s): self` | Set the placeholder that paints any cell whose value is missing (raw null or StyledCell(null) — one no-value law). |
+| `withBorderStyle(string\|Style\|TextStyle $ansiStyle): self` | Apply an ANSI SGR style to the default border (e.g. "1;32" for bold green). |
 | `withSelectable(bool $v = true): self` | — |
-| `withPageSize(int $n): self` | Rows per page. $n <= 0 disables pagination entirely — the whole view |
-| `withPage(int $n): self` | Navigate to a page, clamped to the valid range, and park the cursor on |
+| `withPageSize(int $n): self` | Rows per page. |
+| `withPage(int $n): self` | Navigate to a page, clamped to the valid range, and park the cursor on that page's first row (audit finding #9: an out-of-range page used to leak — a negative page made array_slice count from the END). |
 | `withFrozenCols(array $indices): self` | Pin columns by index so they remain visible during horizontal scroll. |
-| `withFrozenKeys(array $keys): self` | Key-addressed companion of {@see self::withFrozenCols()} (audit ST-24): |
+| `withFrozenKeys(array $keys): self` | Key-addressed companion of {@see self::withFrozenCols()}: resolves each key to its original column index — unknown keys throw naming the key — then applies the identical contiguous-prefix law. |
 | `withScrollX(int $offset): self` | Set the horizontal scroll offset for non-frozen columns. |
-| `withMaxLines(int $lines): self` | Line budget for the data region (whole rows; 0 = off) |
-| `maxLines(): int` | The configured line budget |
-| `renderedLineCount(): int` | Lines the current frame paints |
-| `withViewportHeight(int $height): self` | Visible-row window for viewport virtualization. Negatives clamp to 0 |
+| `withViewportHeight(int $height): self` | Visible-row window for viewport virtualization. |
+| `withMaxLines(int $lines): self` | Line budget for the data region (OG-3 / ST-20). |
+| `maxLines(): int` | — |
+| `renderedLineCount(): int` | Total lines the current frame paints (border, header, data rows at their wrapped heights, footer) — 0 when nothing renders. |
 | `withScrollY(int $offset): self` | — |
 | `scrollY(): int` | — |
 | `withZebra(bool $v = true): self` | — |
-| `withZebraStyleEven(string\|Style\|TextStyle $style): self` | Even stripe style (default `30;47`) |
-| `withZebraStyleOdd(string\|Style\|TextStyle $style): self` | Odd stripe style (default none) |
-| `withHeaderStyle(string\|Style\|TextStyle $s): self` | — |
+| `withZebraStyleEven(string\|Style\|TextStyle $style): self` | Style of the EVEN zebra stripe (default black on light-gray, '30;47'). |
+| `withZebraStyleOdd(string\|Style\|TextStyle $style): self` | Style of the ODD zebra stripe (default none); see {@see withZebraStyleEven()}. |
+| `withHeaderStyle(string\|Style\|TextStyle $s): self` | Header row style (default "1;37"). |
 | `withShowHeader(bool $v): self` | — |
 | `withShowFooter(bool $v): self` | — |
 | `withFooterType(FooterType $type): self` | Set the footer display type. |
-| `withMaxTotalWidth(int $cells): self` | Cap the content span; window scrollable columns |
-| `withOverflowArrows(bool $v = true): self` | '«'/'»' header overflow marks |
-| `scrollX(): int` | Horizontal scroll offset |
-| `scrollLeft(): self` / `scrollRight(): self` | Pan one scrollable column |
-| `toggleChecked(?int $viewIndex = null): self` | Toggle a row in the checked set (cursor row by default) |
-| `withRowChecked(Row $row, bool $checked = true): self` | Set one row's checked state |
-| `withAllRowsChecked(): self` / `withAllRowsUnchecked(): self` | Check / clear every row |
-| `checked(Row $row): bool` | Is this row checked |
-| `checkedRows(): array` | Checked rows in view order |
-| `withCheckMarks(string $unchecked = '[ ]', string $checked = '[x]'): self` | Checkbox gutter marks |
-| `withoutCheckMarks(): self` | Remove the gutter |
-| `withStrictPercent(bool $v = true): self` | Throw when visible Percent columns sum past 100 |
-| `withRowSeparator(bool $v = true): self` | Rule between data rows |
-| `withStaticFooter(string $text): self` | Fixed footer text replacing the Page/Rows label |
-| `withPaginationWrap(bool $v = true): self` | Cycle cursor/pages instead of clamping |
-| `withFilterFunc(?callable $fn): self` | Host predicate replacing the global-search substring match |
 | `withBorder(Border $border): self` | Set the border character family for the table. |
 | `withMultilineMode(bool $multiline = true): self` | Toggle multi-line row rendering. |
 | `withStyleFunc(?callable $fn): self` | Set a per-cell style callback. |
 | `withCellPadding(int $padding): self` | Set inner cell padding. |
-| `withMarkedFrameSanitization(bool $v = true): self` | Route every content/header ingress through the marked-frame policy |
+| `withMarkedFrameSanitization(bool $v = true): self` | Route every content/header ingress through the marked-frame policy (strict Private-Use sweep). |
 | `withBorderless(bool $v = true): self` | — |
-| `withWidth(int $cols): self` | Pin the total render width (in cells). Flex columns fill exactly the room |
+| `withWidth(int $cols): self` | Pin the total render width (in cells). |
 | `withHiddenCols(array $indices): self` | Hide columns by index without removing them from the table. |
-| `withHiddenKeys(array $keys): self` | Key-addressed companion of {@see self::withHiddenCols()} (audit ST-24): |
+| `withStrictPercent(bool $v = true): self` | Opt-in strict percent budgeting (OG-9 arm B / ST-61): with it on, a VISIBLE Percent set summing past 100 throws InvalidArgumentException when it is configured (here, withColumns(), withHiddenCols()) instead of being scaled down at solve time (the default, arm A: over-subscribed percents are normalised so the set never exceeds the table width). |
+| `withHiddenKeys(array $keys): self` | Key-addressed companion of {@see self::withHiddenCols()}: resolves each key to its original column index — unknown keys throw naming the key — then applies the identical validation. |
 | `withExpandedRows(array $indices): self` | Set which rows are expanded on the current page. |
 | `toggleExpanded(int $rowIndex): self` | Toggle the expanded state of a row on the current page. |
 | `isExpanded(int $rowIndex): bool` | Check if a row on the current page is currently expanded. |
-| `addRow(Row\|array $row): self` | Append ONE row (audit ST-65, finding 081): each call is an immutable |
-| `addRows(array $rows): self` | Append rows in ONE bulk copy (the counterpart to the single-add |
+| `addRow(Row\|array $row): self` | Append ONE row: each call is an immutable copy of the row set, so building N rows by looping this method is O(N²) copies — load bulk with withRows() or addRows(). |
+| `addRows(array $rows): self` | Append rows in ONE bulk copy (the counterpart to the single-add quadratic above; see withRows() for the replace-all form). |
 | `selectNext(): self` | — |
 | `selectPrevious(): self` | — |
-| `withSelectedIndex(int $index): self` | Move the selection directly to a 0-based index in the PAGE-GLOBAL |
-| `selectPage(int $page): self` | Jump to a page and park the cursor on its first row. Same semantics as |
+| `withSelectedIndex(int $index): self` | Move the selection directly to a 0-based index in the PAGE-GLOBAL filtered/sorted view, clamped to it, and auto-page so the cursor stays visible (page = intdiv(index, pageSize)) — exactly what a caller tracking its own cursor needs. |
+| `selectPage(int $page): self` | Jump to a page and park the cursor on its first row. |
 | `nextPage(): self` | — |
 | `previousPage(): self` | — |
+| `withPaginationWrap(bool $v = true): self` | Cycle instead of clamp (OG-5 / ST-68): with wrapping on, selectNext() past the last row lands on the first, selectPrevious() before the first lands on the last, and nextPage()/previousPage() cycle the page ring. |
+| `withMaxTotalWidth(int $cells): self` | Cap the content span (columns plus gaps, excluding the outer border) at `$cells` and window the scrollable columns to what fits, measured on declared widths; the rest sit off-screen until scrollRight(). |
+| `withOverflowArrows(bool $v = true): self` | Mark horizontal overflow in the header (OG-5 / ST-70): '«' leads the first scrolled header cell while columns are scrolled off on the left, '»' ends the last one while withMaxTotalWidth() cuts columns on the right. |
+| `scrollX(): int` | — |
+| `maxScrollX(): int` | The largest scrollX the current view can show — exactly the offset a scrollRight() chain reaches and stops on. |
+| `scrollLeft(): self` | Pan one scrollable column left; clamps at 0. |
+| `scrollRight(): self` | Pan one scrollable column right; stops once the last column is the window's first (never scrolls past the data) and, with withMaxTotalWidth(), once nothing overflows on the right any more. |
+| `withRowSeparator(bool $v = true): self` | Draw a horizontal rule between data rows (OG-5 / ST-71), the same rule the header uses, never after the last row. |
+| `withStaticFooter(string $text): self` | Fixed footer text (OG-5 / ST-69) replacing the Page/Rows label. |
+| `const KEY_ARROW_UP = 'arrowUp'` | Key constants for scrollYForKey() and handleKey() — a sugar-table extension: upstream ships no key vocabulary (no input routing). |
+| `const KEY_ARROW_DOWN = 'arrowDown'` | — |
+| `const KEY_PAGE_UP = 'pageUp'` | — |
+| `const KEY_PAGE_DOWN = 'pageDown'` | — |
+| `const KEY_HOME = 'home'` | — |
+| `const KEY_END = 'end'` | — |
 | `scrollYForKey(string\|KeyEvent $key): int` | Return the new scrollY value for a given keyboard key. |
-| `handleScrollKey(string\|KeyEvent $key): self` | Scroll-only key handler; no-op without a viewport. |
-| `handleKey(string\|KeyEvent $key): self` | Deprecated alias of `handleScrollKey()`. |
+| `handleScrollKey(string\|KeyEvent $key): self` | Return a new Table with scrollY adjusted for the given keyboard key. |
+| `handleKey(string\|KeyEvent $key): self` | Delegating alias of {@see handleScrollKey()}, kept because the old name promised navigation while only ever scrolling. |
 | `maxScrollY(): int` | The largest scrollY the current view can show. |
-| `sortBy(string $colKey, bool $ascending = true, bool $primary = true): self` | Sort by $colKey, deterministically: the $ascending flag decides the direction. |
-| `toggleSort(string $colKey): self` | Flip $colKey's direction the way a header click does: the sole active sort toggles asc/desc, otherwise the key becomes the primary ascending sort. |
+| `withZoneManager(?Manager $manager): self` | Attach (or detach, with null) a sugar-mouse zone manager. |
+| `withZoneId(string $id): self` | Zone id namespace for the stamps (default 'table'). |
+| `init(): ?\Closure` | Model contract: the table has no startup side effects. |
+| `subscriptions(): ?Subscriptions` | Model contract: the table subscribes to nothing on the shared loop. |
+| `step(Msg $msg): TableStep` | Apply one input or intent message, reporting what happened. |
+| `update(Msg $msg): array` | Model contract: one message in, the next table out. |
+| `sortBy(string $colKey, bool $ascending = true, bool $primary = true): self` | Sort by $colKey, deterministically: the $ascending flag decides the direction, so calling this twice with the same arguments yields the same state (sugar-table-001 — the flag used to be a suggestion the prior state could overrule, which turned a host re-applying its sort across a refresh into an accidental flip). |
+| `toggleSort(string $colKey): self` | Flip $colKey's direction the way a header click does: when it is the sole active sort its asc/desc toggles; otherwise it becomes the primary ascending sort. |
 | `clearSort(): self` | — |
 | `filter(string $colKey, string $text): self` | — |
 | `clearFilter(string $colKey): self` | — |
 | `clearAllFilters(): self` | — |
 | `search(string $text): self` | Global full-text search (case-insensitive). |
+| `withFilterFunc(?callable $fn): self` | Replace the global search's substring match with a host predicate (OG-5 / ST-37): `fn(Row $row, string $searchText): bool`, called once per row while search() text is non-empty; true keeps the row. |
 | `clearSearch(): self` | Clear the global search. |
 | `columns(): array` | — |
 | `column(string $key): ?Column` | Return the column with the given key, or null if not found. |
 | `rows(): array` | — |
 | `filteredSortedRows(): array` | — |
 | `pagedRows(): array` | — |
-| `currentRow(): ?Row` | The selected row in the PAGE-GLOBAL filtered/sorted view (audit #5: |
+| `currentRow(): ?Row` | The selected row in the PAGE-GLOBAL filtered/sorted view (audit #5: it used to index the page-local slice while withSelectedIndex clamped globally — a cursor past page 0 read null). |
 | `currentRowData(): ?RowData` | — |
-| `selectedRow(): ?Row` | The currently selected Row from the filtered/sorted view, or null when |
+| `selectedRow(): ?Row` | The currently selected Row from the filtered/sorted view, or null when the view is empty. |
 | `totalRows(): int` | — |
 | `totalPages(): int` | — |
 | `selectedIndex(): int` | — |
 | `currentPage(): int` | — |
 | `pageSize(): int` | — |
-| `sortColumns(): array` | Active sort stack in priority order: the first entry is the primary |
-| `activeFilters(): array` | Active per-column filter texts, keyed by column key (the state |
-| `searchText(): string` | — |
-| `totalWidth(): int` | Total rendered width of the table in columns (pinned width when |
+| `sortColumns(): array` | Active sort stack in priority order: the first entry is the primary key, later entries tie-break it (the state sortBy() and clearSort() mutate was write-only; hosts re-tracked it blind). |
+| `activeFilters(): array` | Active per-column filter texts, keyed by column key (the state filter()/clearFilter() mutate; an empty map means unfiltered). |
+| `searchText(): string` | Active global search needle ('' when unset). |
+| `totalWidth(): int` | Total rendered width of the table in columns (pinned width when set, else the solved content widths plus inter-column borders) — the pre-render budget readout candy-sql hand-computes today (audit finding 075; cross-lib note is report-only, out of group). |
 | `pageFooter(): string` | — |
 | `rowsFooter(): string` | Return a "Showing X to Y of Z rows" footer string. |
 | `computeColumnWidths(int $tableWidth): array` | Compute actual column widths based on ColumnWidth enum values. |
@@ -1531,49 +1556,52 @@ in this README is still documented — this table is the completeness floor.
 
 ### Column
 
-| Member | Purpose (docblock lead line) |
+| Member | Purpose (first complete sentence of the docblock) |
 |---|---|
+| `readonly string $key` | public state |
+| `readonly string $title` | public state |
+| `readonly int $width` | public state |
+| `readonly int $flexibleWidth` | 0 = fixed, >0 = flexible width share. |
+| `readonly int $maxWidth` | Hard cap for horizontal scrolling. |
+| `readonly bool $filterable` | Whether this column participates in filtering. |
+| `readonly bool $alignLeft` | Left-align instead of right-align. |
+| `readonly string $style` | Column-level ANSI style. |
+| `readonly ColumnWidth $columnWidth` | Column width specification (Fixed/Percent/Dynamic/Content/Flex). |
+| `readonly float $percentValue` | Percentage value (0-100) when columnWidth is Percent. |
+| `readonly WrapMode $wrapMode` | Text wrapping mode. |
+| `readonly SortType $sortType` | How the column's values compare when sorted (OG-5 / ST-36). |
+| `readonly ?\Closure $sortFunc` | Custom comparator overriding $sortType; see {@see withSortFunc()}. |
+| `readonly string $formatString` | sprintf template applied to the displayed value; '' = none (OG-5 / ST-69). |
 | `static new(string $key, string $title, int $width): self` | — |
 | `withFlexibleWidth(int $share): self` | — |
-| `withFlexWidth(int $share): self` | Alias of withFlexibleWidth() under the Go flex-width name, so ports |
+| `withFlexWidth(int $share): self` | Alias of withFlexibleWidth() under the Go flex-width name, so ports read 1:1. |
 | `withMaxWidth(int $max): self` | — |
 | `withFilterable(bool $v = true): self` | — |
 | `withAlignLeft(bool $v = true): self` | — |
 | `withStyle(string $ansiStyle): self` | — |
 | `withColumnWidth(ColumnWidth $columnWidth, float $percentValue = 0.0): self` | — |
-| `withWidthMode(ColumnWidth $mode, ?float $percent = null): self` | The single spelling for (re)declaring a column's width mechanism |
+| `withWidthMode(ColumnWidth $mode, ?float $percent = null): self` | The single spelling for (re)declaring a column's width mechanism: mode plus, for Percent only, the percentage. |
 | `withWrapMode(WrapMode $wrapMode): self` | — |
-| `withSortType(SortType $type): self` | Auto / Text / Natural comparison |
-| `withSortFunc(?callable $fn): self` | Per-column comparator hook (raw values) |
-| `withFormatString(string $format): self` | sprintf display template (display only) |
-| `static clipToWidth(string $text, int $width): string` | Clamp one line of text to a display-width budget, announcing the cut |
+| `withSortType(SortType $type): self` | Choose how this column's values compare under Table::sortBy() (OG-5 / ST-36). |
+| `withSortFunc(?callable $fn): self` | Per-column comparator hook; null restores $sortType. |
+| `withFormatString(string $format): self` | sprintf template for the displayed value ('%.2f', '$%s'); '' clears it. |
+| `static clipToWidth(string $text, int $width): string` | Clamp one line of text to a display-width budget, announcing the cut with '…' (U+2026, 1 cell) so truncated content is never silent. |
 | `static splitClusters(string $text): array` | Split text into clusters for character-level wrapping and width fitting. |
-| `readonly string $key` | public state |
-| `readonly string $title` | public state |
-| `readonly int $width` | public state |
-| `readonly int $flexibleWidth` | public state |
-| `readonly int $maxWidth` | public state |
-| `readonly bool $filterable` | public state |
-| `readonly bool $alignLeft` | public state |
-| `readonly string $style` | public state |
-| `readonly ColumnWidth $columnWidth` | public state |
-| `readonly float $percentValue` | public state |
-| `readonly WrapMode $wrapMode` | public state |
 
 ### Row
 
-| Member | Purpose (docblock lead line) |
+| Member | Purpose (first complete sentence of the docblock) |
 |---|---|
-| `static new(RowData $data): self` | — |
-| `withStyle(string $ansiStyle): self` | — |
-| `withZebra(bool $on = true): self` | Opt this row into (or out of) the ODD zebra stripe, overriding its |
 | `readonly RowData $data` | public state |
 | `readonly string $style` | public state |
 | `readonly bool $zebra` | public state |
+| `static new(RowData $data): self` | — |
+| `withStyle(string $ansiStyle): self` | — |
+| `withZebra(bool $on = true): self` | Opt this row into (or out of) the ODD zebra stripe, overriding its positional parity. |
 
 ### RowData
 
-| Member | Purpose (docblock lead line) |
+| Member | Purpose (first complete sentence of the docblock) |
 |---|---|
 | `static from(array $data): self` | — |
 | `get(string $key): mixed` | Get a cell value by column key. |
@@ -1583,13 +1611,38 @@ in this README is still documented — this table is the completeness floor.
 
 ### StyledCell
 
-| Member | Purpose (docblock lead line) |
+| Member | Purpose (first complete sentence of the docblock) |
 |---|---|
-| `static new(mixed $value, string $ansiStyle = ''): self` | — |
-| `withStyle(string $ansiStyle): self` | — |
-| `(string) cast` | stringifies with the cell's raw SGR wrapper — see String-cast warning |
 | `readonly mixed $value` | public state |
 | `readonly string $style` | public state |
+| `static new(mixed $value, string $ansiStyle = ''): self` | Sole construction door: value objects are built via ::new(). |
+| `withStyle(string $ansiStyle): self` | — |
+| `__toString(): string` | `(string)` cast — stringifies with the cell's raw SGR wrapper; see String-cast warning. |
+
+### Intents (message classes)
+
+The shared `Table` intents: what `TableKeyMap::resolve()` produces from key
+and wheel events, and what a host may route straight into `update()`/`step()`
+itself. Payloads are public `readonly` properties. Unless stated otherwise, a
+row index is in the PAGE-GLOBAL filtered/sorted view domain — the same number
+`selectedIndex()` reports — and an out-of-range cursor-addressed index clamps
+exactly like `withSelectedIndex()`.
+
+| Class | Constructor | Payload | Purpose (first complete sentence of the docblock) |
+|---|---|---|---|
+| `ClickRowMsg` | `__construct(int $viewIndex)` | `readonly int $viewIndex` — the clicked view row; the host-less click path (hit-test, then send) | Intent: a row was clicked. |
+| `RowSelectedMsg` | `__construct(int $selectedIndex)` | `readonly int $selectedIndex` — page-global, same domain as `selectedIndex()`; emitted through the `Cmd` channel, never sent by a host | Announcement: the cursor moved to a different row. |
+| `ScrollByMsg` | `__construct(int $delta = 1)` | `readonly int $delta` — lines; positive scrolls down, wheel notches land here | Intent: scroll the viewport by rows, leaving the cursor alone. |
+| `ScrollColumnMsg` | `__construct(int $delta = 1)` | `readonly int $delta` — column steps; positive pans right, each step re-clamped | Intent: pan the columns horizontally. |
+| `SortColumnMsg` | `__construct(string $columnKey)` | `readonly string $columnKey` — unknown key throws the `InvalidArgumentException` `sortBy()` documents | Intent: sort by a column, toggling the direction when it is already the sole primary sort. |
+| `ToggleCheckMsg` | `__construct(?int $viewIndex = null)` | `readonly ?int $viewIndex` — null means the cursor row (the space-bar path); an explicit missing row throws `OutOfBoundsException` | Intent: flip the checkbox on one row. |
+| `RowNextMsg` | `__construct()` (parameterless) | — | Intent: move the row cursor one row down. |
+| `RowPrevMsg` | `__construct()` (parameterless) | — | Intent: move the row cursor one row up. |
+| `RowFirstMsg` | `__construct()` (parameterless) | — | Intent: park the row cursor on the first row of the filtered/sorted view. |
+| `RowLastMsg` | `__construct()` (parameterless) | — | Intent: park the row cursor on the last row of the filtered/sorted view. |
+| `PageNextMsg` | `__construct()` (parameterless) | — | Intent: turn one page forward. |
+| `PagePrevMsg` | `__construct()` (parameterless) | — | Intent: turn one page backward. |
+| `ClearSortMsg` | `__construct()` (parameterless) | — | Intent: drop every active sort, restoring natural row order. |
 
 ## Accessors
 
