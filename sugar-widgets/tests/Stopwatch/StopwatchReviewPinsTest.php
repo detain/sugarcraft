@@ -7,7 +7,7 @@ namespace SugarCraft\Widgets\Tests\Stopwatch;
 use PHPUnit\Framework\TestCase;
 use SugarCraft\Core\TickRequest;
 use SugarCraft\Widgets\Stopwatch\Stopwatch;
-use SugarCraft\Widgets\Stopwatch\TickMsg;
+use SugarCraft\Widgets\Stopwatch\StopwatchTick;
 
 /**
  * Pins for the 2026-11 review findings on Stopwatch: M12 (restart forked a
@@ -77,12 +77,12 @@ final class StopwatchReviewPinsTest extends TestCase
         self::assertStringNotContainsString('wall-clock seconds since', $doc);
     }
 
-    private static function unwrap(\Closure $cmd): TickMsg
+    private static function unwrap(\Closure $cmd): StopwatchTick
     {
         $req = $cmd();
         self::assertInstanceOf(TickRequest::class, $req);
         $msg = ($req->produce)();
-        self::assertInstanceOf(TickMsg::class, $msg);
+        self::assertInstanceOf(StopwatchTick::class, $msg);
         return $msg;
     }
 }

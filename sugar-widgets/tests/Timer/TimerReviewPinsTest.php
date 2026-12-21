@@ -5,7 +5,7 @@ declare(strict_types=1);
 namespace SugarCraft\Widgets\Tests\Timer;
 
 use PHPUnit\Framework\TestCase;
-use SugarCraft\Widgets\Timer\TickMsg;
+use SugarCraft\Widgets\Timer\TimerTick;
 use SugarCraft\Widgets\Timer\Timer;
 use SugarCraft\Core\TickRequest;
 
@@ -23,7 +23,7 @@ final class TimerReviewPinsTest extends TestCase
         [$running, $cmd] = $timer->start();
         self::assertNotNull($cmd);
 
-        // Capture the produced TickMsg BEFORE the stop/start flip: this is
+        // Capture the produced TimerTick BEFORE the stop/start flip: this is
         // the in-flight tick a real event loop may deliver after a restart.
         $stale = self::closureOf($cmd);
 
@@ -57,10 +57,10 @@ final class TimerReviewPinsTest extends TestCase
 
     public function testLegacyZeroEpochTickStillCountsForZeroEpochChain(): void
     {
-        // A host that constructed TickMsg by hand (epoch default 0) against a
+        // A host that constructed TimerTick by hand (epoch default 0) against a
         // never-started-but-running=false timer sees no change; against a
         // generation-0 running state it must count (BC with pre-fix callers).
-        $tick = new TickMsg(7);
+        $tick = new TimerTick(7);
         self::assertSame(0, $tick->epoch);
     }
 
@@ -73,12 +73,12 @@ final class TimerReviewPinsTest extends TestCase
     }
 
     /** Fire a Cmd::tick closure and unwrap the TickRequest into its Msg. */
-    private static function closureOf(\Closure $cmd): TickMsg
+    private static function closureOf(\Closure $cmd): TimerTick
     {
         $req = $cmd();
         self::assertInstanceOf(TickRequest::class, $req);
         $msg = ($req->produce)();
-        self::assertInstanceOf(TickMsg::class, $msg);
+        self::assertInstanceOf(TimerTick::class, $msg);
         return $msg;
     }
 }

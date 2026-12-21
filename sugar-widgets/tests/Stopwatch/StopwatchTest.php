@@ -5,7 +5,7 @@ declare(strict_types=1);
 namespace SugarCraft\Widgets\Tests\Stopwatch;
 
 use SugarCraft\Widgets\Stopwatch\Stopwatch;
-use SugarCraft\Widgets\Stopwatch\TickMsg;
+use SugarCraft\Widgets\Stopwatch\StopwatchTick;
 use SugarCraft\Core\TickRequest;
 use PHPUnit\Framework\TestCase;
 
@@ -44,7 +44,7 @@ final class StopwatchTest extends TestCase
         Stopwatch::setClock(static function () use (&$now): float { return $now; });
         [$s, ] = Stopwatch::new()->start();
         $now = 1001.0;
-        [$next, $cmd] = $s->update(new TickMsg($s->id, $s->epoch));
+        [$next, $cmd] = $s->update(new StopwatchTick($s->id, $s->epoch));
         $this->assertSame(1.0, $next->elapsed());
         $this->assertNotNull($cmd);
     }
@@ -62,7 +62,7 @@ final class StopwatchTest extends TestCase
     {
         [$s, ] = Stopwatch::new()->start();
         $s = $s->stop();
-        [$next, $cmd] = $s->update(new TickMsg($s->id, $s->epoch));
+        [$next, $cmd] = $s->update(new StopwatchTick($s->id, $s->epoch));
         $this->assertSame($s, $next);
         $this->assertNull($cmd);
     }
@@ -70,8 +70,8 @@ final class StopwatchTest extends TestCase
     public function testResetZeros(): void
     {
         [$s, ] = Stopwatch::new()->start();
-        [$s, ] = $s->update(new TickMsg($s->id, $s->epoch));
-        [$s, ] = $s->update(new TickMsg($s->id, $s->epoch));
+        [$s, ] = $s->update(new StopwatchTick($s->id, $s->epoch));
+        [$s, ] = $s->update(new StopwatchTick($s->id, $s->epoch));
         $reset = $s->reset();
         $this->assertSame(0.0, $reset->elapsed());
         $this->assertFalse($reset->isRunning());
@@ -85,7 +85,7 @@ final class StopwatchTest extends TestCase
         Stopwatch::setClock(static function () use (&$now): float { return $now; });
         [$s, ] = Stopwatch::new(0.5)->start();
         $now += 0.5;
-        [$next, ] = $s->update(new TickMsg($s->id, $s->epoch));
+        [$next, ] = $s->update(new StopwatchTick($s->id, $s->epoch));
         $this->assertSame(0.5, $next->elapsed());
     }
 
@@ -118,7 +118,7 @@ final class StopwatchTest extends TestCase
         $s = Stopwatch::new(0.5);
         [$s, ] = $s->start();
         $now += 0.5;
-        [$s, ] = $s->update(new TickMsg($s->id, $s->epoch));
+        [$s, ] = $s->update(new StopwatchTick($s->id, $s->epoch));
         $this->assertSame(0.5, $s->elapsed());
     }
 
@@ -174,9 +174,9 @@ final class StopwatchTest extends TestCase
         $s = Stopwatch::new(1.0);
         [$s, ] = $s->start();
         $now += 1.0;
-        [$s, ] = $s->update(new TickMsg($s->id, $s->epoch));
+        [$s, ] = $s->update(new StopwatchTick($s->id, $s->epoch));
         $now += 1.0;
-        [$s, ] = $s->update(new TickMsg($s->id, $s->epoch));
+        [$s, ] = $s->update(new StopwatchTick($s->id, $s->epoch));
         $view = $s->view();
         // Scripted 2.0 true seconds elapsed; running carries no state tag
         // (W-19 zero-move contract) — the exact bytes pin.
@@ -205,7 +205,7 @@ final class StopwatchTest extends TestCase
     {
         $fresh = Stopwatch::new(1.0);
         [$running, ] = $fresh->start();
-        [$moved, ] = $running->update(new TickMsg($running->id, $running->epoch));
+        [$moved, ] = $running->update(new StopwatchTick($running->id, $running->epoch));
         $stopped = $moved->stop();
         $this->assertSame('', $running->stateLabel());
         $this->assertStringNotContainsString("\x1b[2m", $running->view(), 'running bytes are a zero-move');
@@ -216,11 +216,21 @@ final class StopwatchTest extends TestCase
         $this->assertStringContainsString(" \x1b[2mpaused\x1b[0m", $stopped->view());
     }
 
-    public function testTickRenamedClassResolvesThroughTheDeprecatedAlias(): void
+    /**
+     * Re-homed value-object pins (SW-W12, sugar-widgets-013): id, the
+     * optional epoch slot, the legacy zero-epoch default, zero as a valid
+     * id, and distinct instances — coverage that lived in the deleted
+     * alias-only TickMsgTest, now on the canonical class. Alias resolution
+     * itself is pinned in AliasesTest only.
+     */
+    public function testTickValueObjectCarriesIdAndEpoch(): void
     {
-        $legacy = new TickMsg(3, 1);
-        $this->assertInstanceOf(\SugarCraft\Widgets\Stopwatch\StopwatchTick::class, $legacy);
-        $this->assertSame(3, $legacy->id);
+        $tick = new StopwatchTick(42);
+        $this->assertSame(42, $tick->id);
+        $this->assertSame(0, $tick->epoch, 'legacy ticks minted without an epoch default to 0');
+        $this->assertNotSame($tick, new StopwatchTick(42), 'each tick is its own value object');
+        $this->assertSame(0, (new StopwatchTick(0))->id, 'zero id is a valid tick target');
+        $this->assertSame(1, (new StopwatchTick(3, 1))->epoch);
     }
 
     // ─── W-37 wall-clock truth ──────────────────────────────────────
@@ -235,7 +245,7 @@ final class StopwatchTest extends TestCase
         [$s, ] = Stopwatch::new(1.0)->start();
         foreach ([0.5, 2.25, 0.125, 1.875, 7.25] as $step) {
             $now += $step;
-            [$s, ] = $s->update(new TickMsg($s->id, $s->epoch));
+            [$s, ] = $s->update(new StopwatchTick($s->id, $s->epoch));
         }
         $this->assertSame(12.0, $s->elapsed());
     }
@@ -248,7 +258,7 @@ final class StopwatchTest extends TestCase
         Stopwatch::setClock(static function () use (&$now): float { return $now; });
         [$s, ] = Stopwatch::new(1.0)->start();
         $now += 5.0;
-        [$s, ] = $s->update(new TickMsg($s->id, $s->epoch));
+        [$s, ] = $s->update(new StopwatchTick($s->id, $s->epoch));
         $this->assertSame(5.0, $s->elapsed());
     }
 
@@ -258,12 +268,12 @@ final class StopwatchTest extends TestCase
         Stopwatch::setClock(static function () use (&$now): float { return $now; });
         [$s, ] = Stopwatch::new(1.0)->start();
         $now += 2.0;
-        [$s, ] = $s->update(new TickMsg($s->id, $s->epoch));
+        [$s, ] = $s->update(new StopwatchTick($s->id, $s->epoch));
         $stopped = $s->stop();
         $now += 100.0; // a long idle stretch while stopped
         $this->assertSame(2.0, $stopped->elapsed());
         $this->assertSame("0:02 \x1b[2mpaused\x1b[0m", $stopped->view());
-        [$same, $cmd] = $stopped->update(new TickMsg($stopped->id, $stopped->epoch));
+        [$same, $cmd] = $stopped->update(new StopwatchTick($stopped->id, $stopped->epoch));
         $this->assertSame($stopped, $same);
         $this->assertNull($cmd);
     }
@@ -277,12 +287,12 @@ final class StopwatchTest extends TestCase
         Stopwatch::setClock(static function () use (&$now): float { return $now; });
         [$s, ] = Stopwatch::new(1.0)->start();
         $now = 1001.0;
-        [$s, ] = $s->update(new TickMsg($s->id, $s->epoch));
+        [$s, ] = $s->update(new StopwatchTick($s->id, $s->epoch));
         $s = $s->stop();
         $now = 1101.0;                        // 100s spent while stopped
         [$s, ] = $s->start();                 // resume re-baselines at 1101
         $now = 1102.0;
-        [$s, ] = $s->update(new TickMsg($s->id, $s->epoch));
+        [$s, ] = $s->update(new StopwatchTick($s->id, $s->epoch));
         $this->assertSame(2.0, $s->elapsed(), 'the stopped gap is excluded; live time after resume counts');
         $frozen = $s->stop();
         $now += 50.0;
@@ -305,12 +315,12 @@ final class StopwatchTest extends TestCase
         Stopwatch::setClock(static function () use (&$now): float { return $now; });
         [$s, ] = Stopwatch::new(1.0)->start();
         $now += 1.0;
-        [$s, ] = $s->update(new TickMsg($s->id, $s->epoch));
+        [$s, ] = $s->update(new StopwatchTick($s->id, $s->epoch));
         $now += 0.0;                          // immediate repaint, +0 real time
-        [$s, ] = $s->update(new TickMsg($s->id, $s->epoch));
+        [$s, ] = $s->update(new StopwatchTick($s->id, $s->epoch));
         $this->assertSame(1.0, $s->elapsed(), 'a zero-time repaint adds zero seconds');
         $now += 1.0;
-        [$s, ] = $s->update(new TickMsg($s->id, $s->epoch));
+        [$s, ] = $s->update(new StopwatchTick($s->id, $s->epoch));
         $this->assertSame(2.0, $s->elapsed());
     }
 }

@@ -19,7 +19,10 @@ use PHPUnit\Framework\TestCase;
  * this package only.
  *
  * The map below is exhaustive over `grep -r "class_alias(" sugar-widgets/src`.
- * Add a row whenever a new alias is introduced.
+ * Add a row whenever a new alias is introduced. This file is also the ONLY
+ * test allowed to reference the aliases (SW-W12 tripwire below) — every
+ * other suite names the canonical class, so the 2.0 shim removal cannot
+ * fatal any test file.
  */
 final class AliasesTest extends TestCase
 {
@@ -86,6 +89,44 @@ final class AliasesTest extends TestCase
             $expected,
             \array_keys($actual),
             'the AliasesTest provider must be exhaustive over the class_alias shims in src/ (both directions)',
+        );
+    }
+
+    /**
+     * Source-scan tripwire (SW-W12, sugar-widgets-013): no test file other
+     * than this one may reference the deprecated `TickMsg` aliases. The
+     * scan is over the alias FQNs, not the bare word — a `use` import, an
+     * inline `::class` and a `class_exists()` string all carry the full
+     * name, and a bare `TickMsg` only resolves to the alias through one of
+     * those, so no real reference can hide. Canonical spellings
+     * (`TimerTick`/`StopwatchTick`) and the unrelated `SpringTickMsg` pass.
+     */
+    public function testNoOtherTestFileReferencesTheTickMsgAliases(): void
+    {
+        $self = (new \ReflectionClass($this))->getFileName();
+        $aliases = [
+            'SugarCraft\Widgets\Timer\TickMsg',
+            'SugarCraft\Widgets\Stopwatch\TickMsg',
+        ];
+        $offenders = [];
+        $files = new \RecursiveIteratorIterator(new \RecursiveDirectoryIterator(\dirname(__DIR__) . '/tests'));
+        foreach ($files as $file) {
+            if (!$file->isFile() || $file->getExtension() !== 'php' || $file->getRealPath() === $self) {
+                continue;
+            }
+            $src = (string) file_get_contents($file->getPathname());
+            foreach ($aliases as $alias) {
+                if (\strpos($src, $alias) !== false) {
+                    $offenders[] = \basename($file->getPathname()) . ' references ' . $alias;
+                }
+            }
+        }
+
+        $this->assertSame(
+            [],
+            $offenders,
+            'tests outside AliasesTest must import the canonical tick classes (sugar-widgets-013): '
+                . implode('; ', $offenders),
         );
     }
 }

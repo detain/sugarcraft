@@ -192,8 +192,8 @@ final class DocumentedApiTest extends TestCase
     public function testTickMessagesCarryTheDocumentedEpochSlot(): void
     {
         foreach ([
-            \SugarCraft\Widgets\Timer\TickMsg::class,
-            \SugarCraft\Widgets\Stopwatch\TickMsg::class,
+            \SugarCraft\Widgets\Timer\TimerTick::class,
+            \SugarCraft\Widgets\Stopwatch\StopwatchTick::class,
         ] as $msg) {
             $ctor = new \ReflectionMethod($msg, '__construct');
             $params = $ctor->getParameters();

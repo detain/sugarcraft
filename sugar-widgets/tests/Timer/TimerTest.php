@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace SugarCraft\Widgets\Tests\Timer;
 
-use SugarCraft\Widgets\Timer\TickMsg;
+use SugarCraft\Widgets\Timer\TimerTick;
 use SugarCraft\Widgets\Timer\TimeoutMsg;
 use SugarCraft\Widgets\Timer\Timer;
 use SugarCraft\Core\TickRequest;
@@ -45,7 +45,7 @@ final class TimerTest extends TestCase
     public function testTickDecrements(): void
     {
         [$t, ] = Timer::new(3.0)->start();
-        [$next, $cmd] = $t->update(new TickMsg($t->id, $t->epoch));
+        [$next, $cmd] = $t->update(new TimerTick($t->id, $t->epoch));
         $this->assertSame(2.0, $next->remaining);
         $this->assertTrue($next->isRunning());
         $this->assertNotNull($cmd);
@@ -54,7 +54,7 @@ final class TimerTest extends TestCase
     public function testTimeoutEmitsAndStops(): void
     {
         [$t, ] = Timer::new(1.0, 1.0)->start();
-        [$next, $cmd] = $t->update(new TickMsg($t->id, $t->epoch));
+        [$next, $cmd] = $t->update(new TimerTick($t->id, $t->epoch));
         $this->assertSame(0.0, $next->remaining);
         $this->assertFalse($next->isRunning());
         $this->assertTrue($next->timedOut());
@@ -76,7 +76,7 @@ final class TimerTest extends TestCase
     {
         [$a, ] = Timer::new(5.0)->start();
         $b     = Timer::new(5.0);
-        [$next, $cmd] = $a->update(new TickMsg($b->id));
+        [$next, $cmd] = $a->update(new TimerTick($b->id));
         $this->assertSame($a, $next);
         $this->assertNull($cmd);
     }
@@ -86,7 +86,7 @@ final class TimerTest extends TestCase
         [$t, ] = Timer::new(5.0)->start();
         $t = $t->stop();
         $this->assertFalse($t->isRunning());
-        [$next, $cmd] = $t->update(new TickMsg($t->id, $t->epoch));
+        [$next, $cmd] = $t->update(new TimerTick($t->id, $t->epoch));
         $this->assertSame($t, $next);
         $this->assertNull($cmd);
     }
@@ -94,7 +94,7 @@ final class TimerTest extends TestCase
     public function testResetRestoresDuration(): void
     {
         [$t, ] = Timer::new(5.0)->start();
-        [$t, ] = $t->update(new TickMsg($t->id, $t->epoch));
+        [$t, ] = $t->update(new TimerTick($t->id, $t->epoch));
         $reset = $t->reset(10.0);
         $this->assertSame(10.0, $reset->remaining);
         $this->assertFalse($reset->isRunning());
@@ -187,7 +187,7 @@ final class TimerTest extends TestCase
     public function testWithIntervalCarriesEveryConstructorField(): void
     {
         [$src, ] = Timer::new(5.0, 1.0)->start();
-        [$src, ] = $src->update(new \SugarCraft\Widgets\Timer\TimerTick($src->id, 1));
+        [$src, ] = $src->update(new TimerTick($src->id, 1));
 
         $derived = $src->withInterval(0.25);
 
@@ -306,7 +306,7 @@ final class TimerTest extends TestCase
         [$running, ] = $fresh->start();
         $t = $running;
         for ($i = 0; $i < 10 && !$t->timedOut(); $i++) {
-            [$t, ] = $t->update(new TickMsg($t->id, $t->epoch));
+            [$t, ] = $t->update(new TimerTick($t->id, $t->epoch));
         }
         $this->assertTrue($t->timedOut(), 'ticks drove the timer to timeout');
         // Running bytes are the zero-move contract: no tag, no dim SGR.
@@ -322,15 +322,22 @@ final class TimerTest extends TestCase
         $this->assertStringEndsWith("timeout\x1b[0m", $timeout);
     }
 
-    public function testTickRenamedClassResolvesThroughTheDeprecatedAlias(): void
+    /**
+     * Re-homed value-object pins (SW-W12, sugar-widgets-013): id and the
+     * optional epoch slot, the legacy zero-epoch default, zero as a valid
+     * id, and distinct instances — coverage that lived in the deleted
+     * alias-only TickMsgTest, now on the canonical class. Alias resolution
+     * itself is pinned in AliasesTest only.
+     */
+    public function testTickValueObjectCarriesIdAndEpoch(): void
     {
-        $legacy = new TickMsg(3, 1);
-        $this->assertInstanceOf(\SugarCraft\Widgets\Timer\TimerTick::class, $legacy);
-        $this->assertSame(3, $legacy->id);
-        $this->assertSame(1, $legacy->epoch);
-        // A bare TimerTick passes the update() gate the same way (whole
-        // suite still drives the alias import — BC coverage by volume).
-        [$next, $cmd] = Timer::new(5.0)->update(new \SugarCraft\Widgets\Timer\TimerTick(0));
+        $tick = new TimerTick(42);
+        $this->assertSame(42, $tick->id);
+        $this->assertSame(0, $tick->epoch, 'legacy ticks minted without an epoch default to 0');
+        $this->assertNotSame($tick, new TimerTick(42), 'each tick is its own value object');
+        $this->assertSame(0, (new TimerTick(0))->id, 'zero id is a valid tick target');
+
+        [$next, $cmd] = Timer::new(5.0)->update(new TimerTick(3, 1));
         $this->assertInstanceOf(Timer::class, $next);
     }
 
