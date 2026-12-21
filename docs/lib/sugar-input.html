@@ -188,7 +188,7 @@
     </nav>
 
     <div class="docs-body">
-<p class="lede" style="margin-top: 28px;">The missing input layer for PHP TUI. <code>EscapeDecoder</code> consumes raw TTY bytes and emits typed <code>Event</code> objects — plain and legacy keys (including modified xterm forms), Kitty keyboard protocol, SGR 1006/1016 + urxvt 1015 + X10 mouse, focus events, bracketed paste, and a typed drain for terminal replies (DA, DSR/CPR, mode reports, Kitty flags). Reentrant and fuzz-friendly, chunk-invariant in the events it emits once <code>deferTrailingEscape</code> holds a lone ESC, with counters that make dropped or discarded input observable.</p>
+<p class="lede" style="margin-top: 28px;">The fleet's byte-level input decoder — one of two input stacks in SugarCraft, the sibling being sugar-core's <code>InputReader</code>, which runs on every sugar-core <code>Program</code>. <code>EscapeDecoder</code> consumes raw TTY bytes and emits typed <code>Event</code> objects — plain and legacy keys (including modified xterm forms), Kitty keyboard protocol, SGR 1006/1016 + urxvt 1015 + X10 mouse, focus events, bracketed paste, and a typed drain for terminal replies (DA, DSR/CPR, mode reports, Kitty flags). Reentrant and fuzz-friendly, chunk-invariant in the events it emits once <code>deferTrailingEscape</code> holds a lone ESC, with counters that make dropped or discarded input observable.</p>
 
     <h3 id="install" style="margin-top: 32px;">Install</h3>
     <pre class="code"><code class="language-shell">composer require sugarcraft/sugar-input</code></pre>
