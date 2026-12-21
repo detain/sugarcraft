@@ -307,6 +307,14 @@ final class SymbolMap
     private ?array $sortedWideDefs = null;
 
     /**
+     * The whole wide selection as a candidate list, built once per map by
+     * {@see exhaustiveWideCandidates()}.
+     *
+     * @var ?list<array{0:WideSymbolDef, 1:bool}>
+     */
+    private ?array $exhaustiveWideCandidates = null;
+
+    /**
      * Per-map memo of {@see findCandidates()} answers, keyed on
      * (bitmap, allowInverse, limit). The walk is a pure function of the
      * corpus, which is readonly here, so an answer never goes stale; the
@@ -327,7 +335,32 @@ final class SymbolMap
      */
     private array $blankCandidateMemo = [];
 
-    /** Growth ceiling for {@see $candidateMemo}; past it the walk runs unmemoised. */
+    /**
+     * Blank-pair answers ({@see findWideCandidates()} with both halves 0),
+     * kept in a slot of their own for the reason {@see $blankCandidateMemo}
+     * states: a run of empty cells asks the same joint query over and over,
+     * and it must not compete with the bounded memo for room.
+     *
+     * @var array<string, list<array{0:WideSymbolDef, 1:bool}>>
+     */
+    private array $blankWideCandidateMemo = [];
+
+    /**
+     * Per-map memo of {@see findWideCandidates()} answers, keyed on
+     * (bitmapLeft, bitmapRight, allowInverse, limit). The joint walk is as
+     * pure a function of the wide corpus as the narrow one is — the corpus
+     * is readonly here and the constructor paths all build a new instance,
+     * so an answer never goes stale. Bounded by the same
+     * {@see CANDIDATE_MEMO_MAX}.
+     *
+     * @var array<string, list<array{0:WideSymbolDef, 1:bool}>>
+     */
+    private array $wideCandidateMemo = [];
+
+    /**
+     * Growth ceiling for {@see $candidateMemo} and {@see $wideCandidateMemo};
+     * past it the walk runs unmemoised.
+     */
     private const CANDIDATE_MEMO_MAX = 4096;
 
     /**
@@ -547,6 +580,28 @@ final class SymbolMap
         }
 
         return $this->sortedWideDefs;
+    }
+
+    /**
+     * Chafa's exhaustive wide trial list: every symbol2 entry scored with
+     * its direct (non-inverted) coverage, in {@see wideCorpus()} order —
+     * the same shape {@see findWideCandidates()} returns, with the whole
+     * corpus instead of the Hamming window. It is a pure function of this
+     * map, so it is built once here rather than re-mapped for every
+     * adjacent pair the renderer's wide pass trials.
+     *
+     * @return list<array{0:WideSymbolDef, 1:bool}>
+     */
+    public function exhaustiveWideCandidates(): array
+    {
+        if ($this->exhaustiveWideCandidates === null) {
+            $this->exhaustiveWideCandidates = array_map(
+                static fn (WideSymbolDef $def): array => [$def, false],
+                $this->wideCorpus(),
+            );
+        }
+
+        return $this->exhaustiveWideCandidates;
     }
 
     /**
@@ -1187,6 +1242,11 @@ final class SymbolMap
      * structural byte-freeze door: the renderer's wide pass can never
      * commit over a narrow pair when no wide candidate exists.
      *
+     * The answer is memoised per (bitmapLeft, bitmapRight, allowInverse,
+     * limit), exactly as {@see findCandidates()} memoises its own: the
+     * renderer asks the same adjacent pair once per scored pair per frame,
+     * and a fully blank pair answers from its own slot.
+     *
      * @return list<array{0:WideSymbolDef, 1:bool}> sorted ascending by joint distance
      *
      * @throws \InvalidArgumentException on a limit below 1
@@ -1197,6 +1257,37 @@ final class SymbolMap
             throw new \InvalidArgumentException('candidate limit must be >= 1, got ' . $limit);
         }
 
+        $key   = $bitmapLeft . ':' . $bitmapRight . ($allowInverse ? '|i|' : '|n|') . $limit;
+        $blank = $bitmapLeft === 0 && $bitmapRight === 0;
+
+        if ($blank) {
+            if (isset($this->blankWideCandidateMemo[$key])) {
+                return $this->blankWideCandidateMemo[$key];
+            }
+
+            return $this->blankWideCandidateMemo[$key]
+                = $this->scanWideCandidates($bitmapLeft, $bitmapRight, $allowInverse, $limit);
+        }
+
+        if (isset($this->wideCandidateMemo[$key])) {
+            return $this->wideCandidateMemo[$key];
+        }
+
+        $out = $this->scanWideCandidates($bitmapLeft, $bitmapRight, $allowInverse, $limit);
+        if (count($this->wideCandidateMemo) < self::CANDIDATE_MEMO_MAX) {
+            $this->wideCandidateMemo[$key] = $out;
+        }
+
+        return $out;
+    }
+
+    /**
+     * The uncached joint Hamming walk behind {@see findWideCandidates()}.
+     *
+     * @return list<array{0:WideSymbolDef, 1:bool}>
+     */
+    private function scanWideCandidates(int $bitmapLeft, int $bitmapRight, bool $allowInverse, int $limit): array
+    {
         // chafa sorts symbols2 once at init; memoized per map instance.
         $sorted = $this->wideCorpus();
         if ($sorted === []) {

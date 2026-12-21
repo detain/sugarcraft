@@ -12,7 +12,6 @@ use SugarCraft\Image\ImageSource;
 use SugarCraft\Image\Symbol\CanvasMode;
 use SugarCraft\Image\Symbol\SymbolDef;
 use SugarCraft\Image\Symbol\SymbolMap;
-use SugarCraft\Image\Symbol\WideSymbolDef;
 use SugarCraft\Image\Support\OutputOptimizer;
 
 /**
@@ -567,7 +566,7 @@ final class SymbolMapRenderer implements Renderer, AcceptsOptimization, ConfigFi
         $bitmapR = $this->bitmapFromPair($pixelsB, $bg, $fg);
 
         $candidates = self::isExhaustiveWorkFactor($this->workFactor)
-            ? array_map(static fn (WideSymbolDef $def): array => [$def, false], $this->map->wideCorpus())
+            ? $this->map->exhaustiveWideCandidates()
             : $this->map->findWideCandidates($bitmapL, $bitmapR, !$fgOnly, self::candidateLimit($this->workFactor));
         if ($candidates === []) {
             return null;
