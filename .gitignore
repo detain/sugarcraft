@@ -20,6 +20,14 @@
 .idea/
 .vscode/
 *.log
+# tooling-STEP-21: the bridge's log/db defaults moved to ~/.channel-bridge/,
+# so a daemon run lands no bytes in the worktree. The sqlite trio stays
+# ignored anyway: an operator with a pre-move config.json, or an explicit
+# repo-relative `db` value, still gets a bridge.sqlite (+ -wal/-shm) beside
+# the bundle, and `*.log` above covers only that config's log half.
+/scripts/channel-bridge/bridge.sqlite
+/scripts/channel-bridge/bridge.sqlite-wal
+/scripts/channel-bridge/bridge.sqlite-shm
 .cache/
 .claude/settings.local.json
 .claude/shell-snapshots

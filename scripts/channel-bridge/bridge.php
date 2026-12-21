@@ -60,7 +60,12 @@ if (!\is_file($configPath)) {
 }
 
 $config = Config::readFile($configPath);
-$log = new Log($config->path('log', 'scripts/channel-bridge/bridge.log'), $config->string('level', 'info'));
+$log = new Log(
+    $config->path('log', Config::stateHome() . '/bridge.log'),
+    $config->string('level', 'info'),
+    $config->int('logMaxBytes', Log::MAX_BYTES),
+    $config->int('logKeep', Log::KEEP),
+);
 $log->open();
 $log->info('bridge_boot', ['config' => $configPath]);
 
@@ -72,7 +77,7 @@ try {
     exit(1);
 }
 
-$map = new SessionMap($config->path('db', 'scripts/channel-bridge/bridge.sqlite'));
+$map = new SessionMap($config->path('db', Config::stateHome() . '/bridge.sqlite'));
 $policy = $config->section('policy');
 $safety = (new TextSafety())->withSecrets(\array_map('strval', (array) ($policy['secrets'] ?? [])));
 
@@ -211,8 +216,15 @@ if (\function_exists('pcntl_signal')) {
     \pcntl_signal(13, SIG_IGN); // SIGPIPE: a dead socket must not kill the daemon
 }
 
-$map->pruneSeen((int) $config->int('policy.dedupeKeepDays', 7));
-$loop->addPeriodicTimer(3600, fn () => $map->pruneSeen((int) $config->int('policy.dedupeKeepDays', 7)));
+// One hourly sweep bounds all three tables (tooling-022): the dedupe
+// ledger at policy.dedupeKeepDays, and the binding/reply-address tables —
+// which had no delete path at all before this — at policy.bindingKeepDays.
+$prune = function () use ($map, $config): void {
+    $map->pruneSeen((int) $config->int('policy.dedupeKeepDays', 7));
+    $map->pruneStale((int) $config->int('policy.bindingKeepDays', SessionMap::BINDING_KEEP_DAYS));
+};
+$prune();
+$loop->addPeriodicTimer(3600, $prune);
 
 $log->info('bridge_running', [
     'discord' => (int) (($discordCfg['enabled'] ?? false) === true),

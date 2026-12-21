@@ -42,7 +42,9 @@ declare(strict_types=1);
  * fire-and-forget loop (every chunk dispatched on the same tick) and the
  * chunk-chain order arms go red; unhook the `session.deleted` close seam and
  * the routing-map arms go red; revert the dot-path resolver or the
- * empty-path refusal and the Config arms go red.
+ * empty-path refusal and the Config arms go red; move the state home back
+ * into the worktree, drop the rotator's roll or the stale-binding prune,
+ * and the STEP-21 state-hygiene arms go red.
  *
  * ONE DOCUMENTED DEVIATION FROM THE SEAT. The seat text says the planted-bad
  * leg must "assert exit 2". The bundle has no exit 2 anywhere: selfcheck.php
@@ -60,6 +62,7 @@ use ChannelBridge\Config;
 use ChannelBridge\Keys;
 use ChannelBridge\Log;
 use ChannelBridge\OutboundChunker;
+use ChannelBridge\SessionMap;
 use ChannelBridge\TextSafety;
 use PHPUnit\Framework\TestCase;
 use React\Promise\Deferred;
@@ -75,6 +78,7 @@ require_once __DIR__ . '/../../scripts/channel-bridge/src/Keys.php';
 require_once __DIR__ . '/../../scripts/channel-bridge/src/Config.php';
 require_once __DIR__ . '/../../scripts/channel-bridge/src/ChannelInterface.php';
 require_once __DIR__ . '/../../scripts/channel-bridge/src/Log.php';
+require_once __DIR__ . '/../../scripts/channel-bridge/src/SessionMap.php';
 require_once __DIR__ . '/../../scripts/channel-bridge/src/Bridge.php';
 require_once __DIR__ . '/../../scripts/channel-bridge/src/Candy/ServeBridge.php';
 require_once __DIR__ . '/../../scripts/channel-bridge/src/Candy/ServeError.php';
@@ -740,6 +744,164 @@ final class ChannelBridgeWitnessTest extends TestCase
         self::assertNotNull($thrown, 'a present-but-empty path must throw, not warn and mis-path');
         self::assertStringContainsString('log', $thrown->getMessage());
         self::assertSame([], $diagnostics, 'the empty-path read must emit no PHP warning');
+    }
+
+    // ── State hygiene: the state home, the rotator, the stale prune ──────
+    // (tooling-STEP-21 / tooling-022: the daemon's log/sidecar defaults
+    // landed INSIDE the git worktree, nothing rotated the log, and the
+    // bindings/last_conversation tables had no delete path.)
+
+    public function testStateHomeAnchorsAtTheBridgeHomeNotTheWorktree(): void
+    {
+        $home = $this->tmpDir . '/home';
+        if (!mkdir($home, 0o777, true)) {
+            self::fail('could not create the fixture home');
+        }
+        $previous = (string) \getenv('HOME');
+        try {
+            \putenv('HOME=' . $home);
+            self::assertSame($home . '/.channel-bridge', Config::stateHome(), 'the state home is ONE decision, made in one place');
+            \putenv('HOME=' . $home . '/');
+            self::assertSame($home . '/.channel-bridge', Config::stateHome(), 'a trailing slash on HOME does not double it');
+        } finally {
+            \putenv('HOME=' . $previous);
+        }
+    }
+
+    /**
+     * The shipped sample's `log`/`db` values must resolve INTO the state
+     * home under the bridge's own path law (`~` expands, absolute passes
+     * through): the copy-paste on-ramp cannot be the thing that puts daemon
+     * state back inside the checkout.
+     */
+    public function testSampleConfigPathsResolveIntoTheStateHome(): void
+    {
+        $home = $this->tmpDir . '/home';
+        if (!mkdir($home, 0o777, true)) {
+            self::fail('could not create the fixture home');
+        }
+        $previous = (string) \getenv('HOME');
+        \putenv('HOME=' . $home);
+        try {
+            $config = Config::readFile(self::REPO_ROOT . 'scripts/channel-bridge/config.sample.json');
+
+            self::assertSame($home . '/.channel-bridge/bridge.log', $config->path('log', 'fallback.log'));
+            self::assertSame($home . '/.channel-bridge/bridge.sqlite', $config->path('db', 'fallback.sqlite'));
+        } finally {
+            \putenv('HOME=' . $previous);
+        }
+    }
+
+    public function testLogRollsAtTheCeilingAndKeepsTheDocumentedGenerations(): void
+    {
+        $path = $this->tmpDir . '/rotating.log';
+        $log = new Log($path, 'info', 4096, 2);
+        $log->open();
+        for ($i = 0; $i < 400; $i++) {
+            $tag = $i === 0 ? 'gen-zero-marker' : ($i === 399 ? 'last-marker' : (string) $i);
+            $log->info('evt', ['pad' => str_repeat('x', 80), 'n' => $tag]);
+        }
+        $log->close();
+
+        self::assertFileExists($path . '.1', 'a log past the ceiling must have rolled');
+        self::assertFileExists($path . '.2', 'the generation chain must shift, not overwrite .1');
+        self::assertFileDoesNotExist($path . '.3', 'keep=2 retains exactly two generations');
+        foreach ([$path, $path . '.1', $path . '.2'] as $gen) {
+            self::assertLessThanOrEqual(4096 + 200, filesize($gen), 'one line may overshoot the ceiling; a segment may not');
+        }
+        $chain = (string) file_get_contents($path) . (string) file_get_contents($path . '.1') . (string) file_get_contents($path . '.2');
+        self::assertStringNotContainsString('gen-zero-marker', $chain, 'older than the kept generations must fall off the chain');
+        self::assertStringContainsString('last-marker', (string) file_get_contents($path) . (string) file_get_contents($path . '.1'), 'the newest line cannot have fallen off a two-generation chain');
+    }
+
+    public function testKeepZeroLeavesTheAppendForeverPostureToTheOperator(): void
+    {
+        $path = $this->tmpDir . '/logrotate.log';
+        $log = new Log($path, 'info', 4096, 0);
+        $log->open();
+        for ($i = 0; $i < 400; $i++) {
+            $log->info('evt', ['pad' => str_repeat('x', 80)]);
+        }
+        $log->close();
+
+        self::assertFileDoesNotExist($path . '.1', 'logKeep: 0 means an external rotator owns the file');
+        self::assertGreaterThan(4096, (int) filesize($path), 'with the in-process rotator off, the log just grows');
+    }
+
+    public function testPruneStaleDropsAgedRowsAndKeepsFreshOnBothTables(): void
+    {
+        if (!\extension_loaded('pdo_sqlite')) {
+            self::markTestSkipped('designed-skip: pdo_sqlite is not loaded on this box, and SessionMap is built on PDO sqlite');
+        }
+        $map = new SessionMap($this->tmpDir . '/prune.sqlite');
+        $map->bind('discord:default:c-old', 's-old', 'p1');
+        $map->bind('discord:default:c-new', 's-new', 'p2');
+        $map->rememberConversation('s-old', 'discord:default:c-old', ['channelId' => 'c-old']);
+        $map->rememberConversation('s-new', 'discord:default:c-new', ['channelId' => 'c-new']);
+
+        // Age the OLD rows past the TTL by rewinding the very columns the
+        // shipped doors stamp — the class takes no clock injection, so the
+        // fixture moves time, not the shipped write path.
+        $fixture = new \PDO('sqlite:' . $this->tmpDir . '/prune.sqlite');
+        $fixture->exec("UPDATE bindings SET updated_at = updated_at - 100 * 86400 WHERE key = 'discord:default:c-old'");
+        $fixture->exec("UPDATE last_conversation SET updated_at = updated_at - 100 * 86400 WHERE session_id = 's-old'");
+        unset($fixture);
+
+        self::assertSame(2, $map->pruneStale(30), 'one aged binding + one aged reply address = two rows out');
+        self::assertNull($map->sessionIdFor('discord:default:c-old'), 'the aged binding is gone');
+        self::assertSame('s-new', $map->sessionIdFor('discord:default:c-new'), 'the fresh binding rides on');
+        self::assertNull($map->lastConversation('s-old'), 'the aged reply address is gone');
+        self::assertNotNull($map->lastConversation('s-new'), 'the fresh reply address rides on');
+        self::assertSame(0, $map->pruneStale(30), 'a second sweep finds nothing — the prune is idempotent');
+    }
+
+    /**
+     * The acceptance leg, end to end: a bounded bridge run with NO log/db
+     * keys in the config adds ZERO files to the bundle directory — state
+     * lands under the fixture HOME instead — and exits 1 on the missing
+     * serve exactly as before. The child boots through src/autoload.php,
+     * so this leg takes the same designed skip as the selfcheck legs where
+     * no product vendor is installed.
+     */
+    public function testAFreshBridgeRunWritesNoBytesIntoTheWorktree(): void
+    {
+        $this->requireBridgeVendor();
+
+        $home = $this->tmpDir . '/home';
+        if (!mkdir($home, 0o777, true)) {
+            self::fail('could not create the fixture home');
+        }
+        $configPath = $this->tmpDir . '/config.json';
+        if (file_put_contents($configPath, '{}') === false) {
+            self::fail('could not write the fixture config');
+        }
+        $bundleDir = (string) realpath(self::REPO_ROOT . 'scripts/channel-bridge');
+        $before = scandir($bundleDir);
+
+        $env = array_merge((array) getenv(), [
+            'HOME' => $home,
+            'CANDY_CODE_SERVER_DIR' => $this->tmpDir . '/no-live-serve',
+        ]);
+        $proc = proc_open(
+            [\PHP_BINARY, $bundleDir . '/bridge.php', '--config=' . $configPath],
+            [0 => ['file', '/dev/null', 'r'], 1 => ['pipe', 'w'], 2 => ['redirect', 1]],
+            $pipes,
+            $bundleDir,
+            $env,
+        );
+        if (!\is_resource($proc)) {
+            self::fail('could not spawn bridge.php');
+        }
+        $out = stream_get_contents($pipes[1]);
+        fclose($pipes[1]);
+        $rc = proc_close($proc);
+
+        self::assertSame(1, $rc, 'a bridge with no live serve must exit 1; output:' . "\n" . $out);
+        self::assertStringContainsString('no live candy-code serve', (string) $out);
+        self::assertFileExists($home . '/.channel-bridge/bridge.log', 'the boot log lands in the state home');
+        self::assertGreaterThan(0, (int) filesize($home . '/.channel-bridge/bridge.log'));
+        self::assertFileExists($home . '/.channel-bridge/bridge.sqlite', 'the sidecar lands in the state home');
+        self::assertSame($before, scandir($bundleDir), 'a bounded bridge run must add ZERO files to the bundle directory');
     }
 
     // ── selfcheck.php: the subprocess polarity legs ──────────────────────

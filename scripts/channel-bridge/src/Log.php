@@ -19,9 +19,17 @@ final class Log
     /** @var resource|null */
     private $handle = null;
 
+    /** Per-file ceiling before the in-process rotator rolls (tooling-022). */
+    public const MAX_BYTES = 8 * 1024 * 1024;
+
+    /** Rotated generations kept beside the live file; 0 disables rotation. */
+    public const KEEP = 4;
+
     public function __construct(
         private readonly string $path,
         private readonly string $level = 'info',
+        private readonly int $maxBytes = self::MAX_BYTES,
+        private readonly int $keep = self::KEEP,
     ) {
     }
 
@@ -79,6 +87,40 @@ final class Log
             $line = '{"ts":"' . \date('c') . '","level":"error","event":"log_encode_failed"}';
         }
         \fwrite($this->handle, $line . "\n");
+        $this->maybeRotate();
+    }
+
+    /**
+     * Size-based rotation, in-process: the append-forever JSON line file was
+     * one unbounded growth axis of tooling-022. The live file becomes `.1`,
+     * the generation chain shifts, the oldest kept generation falls off.
+     *
+     * WHY @-SUPPRESSED although the doctrine says fail loud: this runs on
+     * the write path of a daemon whose log is its only diagnostic — a roll
+     * refused by a filesystem hiccup must degrade to "the log keeps
+     * growing" (the pre-STEP-21 status quo), not crash the bridge between
+     * two channel messages.
+     */
+    private function maybeRotate(): void
+    {
+        if ($this->handle === null || $this->keep < 1 || $this->maxBytes < 1) {
+            return;
+        }
+        $stat = \fstat($this->handle);
+        if ($stat === false || (int) $stat['size'] < $this->maxBytes) {
+            return;
+        }
+        $this->close();
+        @\unlink($this->path . '.' . $this->keep);
+        for ($gen = $this->keep - 1; $gen >= 1; $gen--) {
+            if (\is_file($this->path . '.' . $gen)) {
+                @\rename($this->path . '.' . $gen, $this->path . '.' . ($gen + 1));
+            }
+        }
+        // A failed rename leaves the live file in place, and open() reopens
+        // it in append mode: unbounded, but lossless.
+        @\rename($this->path, $this->path . '.1');
+        $this->open();
     }
 
     public function close(): void

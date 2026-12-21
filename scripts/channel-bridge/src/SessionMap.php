@@ -25,6 +25,9 @@ namespace ChannelBridge;
  */
 final class SessionMap
 {
+    /** Default TTL for stale binding/reply-address rows (tooling-022). */
+    public const BINDING_KEEP_DAYS = 90;
+
     private \PDO $db;
 
     public function __construct(
@@ -200,6 +203,28 @@ final class SessionMap
     {
         $stmt = $this->db->prepare('DELETE FROM seen_inbound WHERE seen_at < :cutoff');
         $stmt->execute(['cutoff' => \time() - $days * 86_400]);
+    }
+
+    /**
+     * Trim stale bindings + last-conversation rows so the sidecar stays
+     * bounded on its second growth axis (tooling-022: pruneSeen covered
+     * only seen_inbound — these two tables had no delete path at all). A
+     * binding whose channel has not spoken for $days is dead weight: the
+     * next inbound re-binds it and resumes from seq 0 like any fresh
+     * conversation, and a reply address older than that is stale by the
+     * same yardstick.
+     *
+     * @return int rows removed across both tables
+     */
+    public function pruneStale(int $days = self::BINDING_KEEP_DAYS): int
+    {
+        $cutoff = \time() - \max(1, $days) * 86_400;
+        $bindings = $this->db->prepare('DELETE FROM bindings WHERE updated_at < :cutoff');
+        $bindings->execute(['cutoff' => $cutoff]);
+        $conversations = $this->db->prepare('DELETE FROM last_conversation WHERE updated_at < :cutoff');
+        $conversations->execute(['cutoff' => $cutoff]);
+
+        return $bindings->rowCount() + $conversations->rowCount();
     }
 
     /** @return list<string> */

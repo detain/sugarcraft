@@ -24,13 +24,33 @@ php scripts/channel-bridge/bridge.php --config=scripts/channel-bridge/config.jso
 Verify after any edit: `php scripts/channel-bridge/selfcheck.php` (fixture +
 unit lanes always; a live-serve lane when a serve is reachable).
 
+## State and logs
+
+The daemon's mutable state lives **outside the checkout** by default, under
+`~/.channel-bridge/` — a long-running bridge dirties no `git status` and two
+clones never contend on one sidecar (tooling-STEP-21):
+
+| File | Default | Hygiene |
+|------|---------|---------|
+| log | `~/.channel-bridge/bridge.log` | one JSON object per line, no transcript text; rotates in-process at 8 MiB keeping four generations (`bridge.log.1` … `.4`), tunable with config `logMaxBytes` / `logKeep` |
+| sidecar | `~/.channel-bridge/bridge.sqlite` (+ `-wal`/`-shm`) | an hourly sweep trims the dedupe ledger to `policy.dedupeKeepDays` (7) and stale bindings / reply-address rows to `policy.bindingKeepDays` (90) |
+
+Config `log` / `db` override either location (`~` expands; a relative value
+anchors at the config file's directory). Repo-local state stays gitignored
+as the belt for a pre-move `config.json`. **Unit-file posture:** no systemd
+unit ships with the bundle — run `php …/bridge.php --config=…` under
+whatever supervisor you prefer; a user unit works out of the box now that
+state rides `$HOME` rather than a worktree. With `logKeep: 0` the in-process
+rotator is off; if you prefer logrotate, use `copytruncate`, because the
+daemon holds the log handle open.
+
 ## The three doors
 
 | Door | File | Law |
 |------|------|-----|
 | config | `config.json` | enablement + policy only — **never** credentials |
 | credentials | `~/.candy-code/channels.json` | 0600, temp+rename atomic write, refuses group/world bits or a foreign `version`; shape `{version:1, platforms:{discord:{accounts:{name:{token}}}, msteams:{accounts:{name:{appId,appPassword,tenantId}}}}}` (ruling D4; P1 reuses it) |
-| serve | `~/.candy-code/server.json` + token | the product's discovery record: `isLive()` (pid + start-time) gates every use — a stale record is a corpse, not a door. The bridge dials `wss://…/ws` with subprotocol `candy-code.auth.<token>` and follows sessions with a durable cursor stored in `bridge.sqlite` |
+| serve | `~/.candy-code/server.json` + token | the product's discovery record: `isLive()` (pid + start-time) gates every use — a stale record is a corpse, not a door. The bridge dials `wss://…/ws` with subprotocol `candy-code.auth.<token>` and follows sessions with a durable cursor stored in the state sidecar (`~/.channel-bridge/bridge.sqlite` by default) |
 
 ## Discord bot setup
 
@@ -103,7 +123,8 @@ harmless, and answered asks are retired in-channel.
 
 ## Sessions and recovery
 
-`bridge.sqlite` maps `<platform>:<account>:<channel-or-thread-id>` → session
+The state sidecar (`~/.channel-bridge/bridge.sqlite` by default) maps
+`<platform>:<account>:<channel-or-thread-id>` → session
 id and stores the durable cursor + the last reply address per session. A
 crash or serve restart resumes each followed session from its stored seq:
 replayed events advance the cursor but are NOT re-posted to the channel,

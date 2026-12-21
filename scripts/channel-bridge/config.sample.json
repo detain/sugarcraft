@@ -1,8 +1,8 @@
 {
     "_about": "candy-code channel bridge - enablement and policy ONLY. Credentials live in the 0600 channels.json store (bridge.php creds set ...), never here.",
-    "log": "bridge.log",
+    "log": "~/.channel-bridge/bridge.log",
     "level": "info",
-    "db": "bridge.sqlite",
+    "db": "~/.channel-bridge/bridge.sqlite",
     "credentials": "~/.candy-code/channels.json",
     "serve": {
         "_about": "Leave stateDir/token empty to use CANDY_CODE_SERVER_DIR / CANDY_CODE_SERVER_TOKEN / the default ~/.candy-code/server discovery. authDoor: subprotocol (proven) or bearer.",

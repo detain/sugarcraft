@@ -144,4 +144,24 @@ final class Config
 
         return $home . \substr($path, 1);
     }
+
+    /**
+     * The bridge's state home: `~/.channel-bridge/` (tooling-022, STEP-21).
+     *
+     * The daemon's log and sidecar DEFAULT to living here, not inside the
+     * checkout: a weeks-long process must not dirty every `git status` of
+     * the tree it was launched from, and two clones sharing a path must not
+     * contend on one sqlite file. Relative config values still anchor at
+     * the config dir (the drop-in sample law); this is the default HOME,
+     * not a re-anchoring rule.
+     *
+     * The HOME-unset fallback mirrors `CredentialStore::defaultPath`'s
+     * current shape (sys_get_temp_dir()); tooling-STEP-32 owns turning
+     * that pair into a loud refusal, and it lands HERE so every default
+     * path shares one home decision — this method is that ONE decision.
+     */
+    public static function stateHome(): string
+    {
+        return \rtrim((string) (\getenv('HOME') ?: \sys_get_temp_dir()), '/') . '/.channel-bridge';
+    }
 }
