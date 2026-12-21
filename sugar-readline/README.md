@@ -239,14 +239,27 @@ behaviour.
 than replacing it, and registering the same key twice keeps the latest
 handler for that key. `ctrl_c` still aborts the prompt itself.
 
+A handler announces through `printAbove()`, never a bare `echo` or `print`.
+The pump remembers how many rows its last frame painted and climbs that many
+rows to redraw, so a raw write from a handler — which lands *below* the frame
+— is overwritten by the next repaint, one row lower than it started.
+`printAbove()` writes the notice above the frame and repaints the frame
+underneath, so the notice stays legible. It clamps the bookkeeping of the
+running object, so handlers reach that object through a by-reference holder:
+the fluent chain hands back a clone at every step, and only the instance
+handed to `run()` is live.
+
 ```php
 use SugarCraft\Readline\Readline;
 use SugarCraft\Readline\TextPrompt;
 
-$result = Readline::fromStdin()
-    ->onKey('ctrl_c', fn($event) => print("aborted\n"))
-    ->onKey('ctrl_u', fn($event) => print("cleared\n"))
-    ->run(TextPrompt::new('> '), STDOUT);
+$live = null;
+$readline = Readline::fromStdin()
+    ->onKey('ctrl_c', fn($event) => $live->printAbove("aborted"))
+    ->onKey('ctrl_u', fn($event) => $live->printAbove("cleared"));
+$live = $readline;
+
+$result = $readline->run(TextPrompt::new('> '), STDOUT);
 
 echo $result->value;
 ```
@@ -883,6 +896,7 @@ goes red.
 | `interactive()` | canonical recipe: guarded `Tty` raw-mode flip, run, restore; `$output` carries the same `self::PAINT_DEFAULT` polarity as `run()` — omitted paints STDOUT with a one-time notice, explicit `null` stays headless |
 | `run()` | drives one prompt to submit/abort/EOF; `mixed $output = self::PAINT_DEFAULT` (omitted paints STDOUT with a one-time notice, explicit `null` stays headless); returns a `ReadlineResult` |
 | `onKey()` / `onMouse()` / `onFocus()` / `onPaste()` | extra event handlers, additive, latest registration wins |
+| `printAbove()` | `(string $message)` — the repaint-aware notice channel those handlers announce through: climbs to the top of the live frame, erases it, writes the sanitized notice, and repaints the frame below it, so a mid-run write never stomps the prompt |
 | `withMouseFrameTop()` | absolute terminal row of the frame's top; opts the list prompts' own mouse arms into pump routing (null = handler-only, the default) |
 | `stop()` | requests loop exit within one idle poll (non-blocking drivers) |
 | `isStopped()` | whether a stop is pending |

@@ -38,17 +38,29 @@ echo "Type 'quit' to exit.\n\n";
 
 $history = new InMemoryHistory();
 
+// Handler notices go through printAbove(), NOT a bare echo. The pump paints
+// the prompt's frame and remembers how many rows it took; an echo from a
+// handler lands below that frame, and the next repaint climbs back over the
+// notice and draws the prompt on top of it — the announce flickers out
+// mid-session. printAbove() writes above the frame and redraws it underneath,
+// so both stay legible. The handlers run inside the object handed to
+// interactive() below, so they reach it through $live rather than a stale
+// clone from the fluent chain.
+$live = null;
+
 $readline = Readline::fromStdin()
-    ->onKey('ctrl_c', function ($event) {
+    ->onKey('ctrl_c', function ($event) use (&$live) {
         // Notification only; the prompt aborts through its own binding.
-        echo "\n[Ctrl+C — abort]\n";
+        $live->printAbove('[Ctrl+C — abort]');
     })
-    ->onPaste(function ($event) {
-        echo "\n[pasted: " . strlen($event->content) . " chars]\n";
+    ->onPaste(function ($event) use (&$live) {
+        $live->printAbove('[pasted: ' . strlen($event->content) . ' chars]');
     })
-    ->onFocus(function ($event) {
-        echo "\n[" . ($event->gained ? 'focus gained' : 'focus lost') . "]\n";
+    ->onFocus(function ($event) use (&$live) {
+        $live->printAbove('[' . ($event->gained ? 'focus gained' : 'focus lost') . ']');
     });
+
+$live = $readline;
 
 // Simple interactive loop. run() paints the prompt's view() as it changes;
 // omitting the output argument paints STDOUT — STDOUT is spelled here only

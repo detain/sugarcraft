@@ -149,6 +149,7 @@
 <tr><td><code>isStopped(): bool</code></td><td>Whether stop() has been requested for this instance.</td></tr>
 <tr><td><code>static idlePollDelayMicroseconds(int $consecutiveEmptyReads): int</code></td><td>Sleep duration in microseconds for the Nth consecutive empty read: 1ms floor, doubling per pass, 20ms cap (idle backoff ladder).</td></tr>
 <tr><td><code>run(object $prompt, mixed $output = self::PAINT_DEFAULT): ReadlineResult</code></td><td>Run the readline loop over a prompt object.</td></tr>
+<tr><td><code>printAbove(string $message): void</code></td><td>Write a host notice ABOVE the frame the pump is painting, without stomping it (finding 027).</td></tr>
 <tr><td><code>__destruct()</code></td><td>Free the lazily-owned stdin descriptor when the instance dies (finding 071): the fd is released at end of object life no matter how individual runs ended.</td></tr>
 </tbody>
 </table>

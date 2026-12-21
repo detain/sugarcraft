@@ -95,6 +95,20 @@ final class Readline
     private ?string $dumbTerm = null;
 
     /**
+     * The live run's paint state: the sink it is painting to and the prompt
+     * object it repaints, plus the flag telling them apart from a finished
+     * run's leftovers. printAbove() reads them to sequence a foreign write
+     * against the frame instead of echoing over it; outside a run there is no
+     * frame to protect. run()'s finally clears all three so a dead run never
+     * keeps a stream or a prompt alive on the instance.
+     *
+     * @var mixed
+     */
+    private $paintSink = null;
+    private ?object $activePrompt = null;
+    private bool $inRun = false;
+
+    /**
      * Sentinel default of {@see run()}: OMITTING the output argument now
      * paints to STDOUT (finding 039 — the safest-looking call was the
      * broken one: a fresh user typed blind). An explicit `null` keeps the
@@ -665,6 +679,8 @@ final class Readline
         $this->adoptedCols = null;
         $this->adoptedRows = null;
         $this->dumbTerm = self::dumbTerminal($output);
+        $this->paintSink = $output;
+        $this->inRun = true;
         $prompt = $this->fitPromptToWidth($prompt, $output);
         $prompt = $this->fitPromptToHeight($prompt, $output);
         $bracketedPaste = $this->enableBracketedPaste($output, $this->dumbTerm);
@@ -688,6 +704,79 @@ final class Readline
             if (\is_resource($this->ownedStream) && feof($this->ownedStream)) {
                 $this->closeOwnedPump();
             }
+            $this->inRun = false;
+            $this->paintSink = null;
+            $this->activePrompt = null;
+        }
+    }
+
+    /**
+     * Write a host notice ABOVE the frame the pump is painting, without
+     * stomping it (finding 027).
+     *
+     * A bare echo from an onKey()/onPaste()/onFocus() handler lands BELOW the
+     * current frame, and the pump's next repaint() climbs `lastPaintedRows`
+     * from wherever that echo left the cursor — so the frame is redrawn on
+     * top of the notice, one row lower than before. This channel sequences the
+     * write instead: climb to the top of the frame, erase it, write the
+     * notice, then repaint the frame directly below. The notice stays legible,
+     * the frame keeps its seat, and both hold the moment this returns rather
+     * than only after the next repaint — which is what the abort path needs,
+     * since the loop exits there without one.
+     *
+     * Call it on the instance that is running the prompt (the object handed to
+     * run() or interactive(), not an earlier clone off the fluent chain): the
+     * frame bookkeeping it clamps lives on the running object.
+     *
+     * Outside a run there is nothing to protect, so the message goes plain to
+     * STDOUT; a headless run (explicit null output) has no screen and is a
+     * no-op, the same polarity run() documents. Text is sanitized at write
+     * time under the HasNotice law for foreign strings — TAB and LF survive,
+     * every other control byte (ESC above all) drops, so host data cannot
+     * move the pump's cursor. A message with nothing left to announce writes
+     * nothing at all.
+     */
+    public function printAbove(string $message): void
+    {
+        $body = Ansi::sanitize($message);
+        if ($body === '') {
+            return;
+        }
+
+        $output = $this->inRun ? $this->paintSink : self::stdoutHandle();
+        if (!\is_resource($output)) {
+            return;
+        }
+
+        // The run's own classification inside a run; outside one, judge the
+        // handle this call is about to write to.
+        $dumb = ($this->inRun ? $this->dumbTerm : self::dumbTerminal($output)) !== null;
+        if ($dumb) {
+            // Same class as the repaint gate (finding 023): a terminal that
+            // cannot act on CSIs gets the notice as a plain line.
+            \fwrite($output, $body . "\n");
+
+            return;
+        }
+
+        // Only a LIVE frame may be climbed over: a previous run's row count is
+        // worthless against whatever the host wrote after it (the finding-080
+        // frame contract resets it at run() start for the same reason).
+        $rows = $this->inRun ? $this->lastPaintedRows : 0;
+        // repaint()'s newline discipline: a TTY with OPOST cleared needs the
+        // CR+LF pair from the writer, a log sink takes the bare LF it wrote.
+        $newline = stream_isatty($output) ? "\r\n" : "\n";
+        $sequence = "\r";
+        if ($rows > 0) {
+            $sequence .= "\x1b[" . $rows . "A\x1b[0J";
+        }
+        $this->lastPaintedRows = 0;
+        \fwrite($output, $sequence . $body . $newline);
+
+        if ($this->inRun && $this->activePrompt !== null) {
+            // Redraw the frame under the notice immediately — the prompt must
+            // not blink out between the notice and the next keystroke.
+            $this->repaint($this->activePrompt, $output);
         }
     }
 
@@ -881,11 +970,17 @@ final class Readline
         }
 
         // Initial frame: repaint before entering the loop
+        $this->activePrompt = $prompt;
         $this->repaint($prompt, $output);
 
         $consecutiveEmptyReads = 0;
 
         while (true) {
+            // Keep the prompt printAbove() repaints in step with the loop's
+            // own $prompt: every arm below reassigns it and the next pass
+            // picks the new object up here, before any handler can run.
+            $this->activePrompt = $prompt;
+
             if ($this->stopped) {
                 // Cancel ceiling: stop() from a signal handler, watchdog, or
                 // this process. Last prompt state, untouched.
