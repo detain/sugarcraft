@@ -67,6 +67,12 @@ use SugarCraft\Core\Util\Proc\WindowsPipes;
  * releases the handle at shutdown while a blind proc_close() would freeze
  * the live loop on the wedged child. No reachable rung leaves a worker
  * outliving the pool's wait.
+ *
+ * Kill-tree scope (sugar-core-042): the ladder signals the worker PROCESS
+ * the pool spawned — proc_terminate() reaches that pid alone. A task that
+ * itself spawns OS children (shell-outs, proc_open) leaves them OUTSIDE
+ * the pool's kill-tree: they are the task's children, and tasks own their
+ * children's cleanup — there is no setsid + group-kill rung today.
  */
 final class WorkerPool
 {
@@ -106,6 +112,18 @@ final class WorkerPool
      * worst-case pool memory to cap x concurrency.
      */
     private const MAX_WORKER_LINE_BYTES = 8 * 1024 * 1024;
+
+    /**
+     * sugar-core-043: age bound for the opportunistic sweep of stranded
+     * worker scripts at create time. A pool unlinks its own script in
+     * releaseWorkerAfterReap(); only a parent SIGKILLed or aborted
+     * mid-flight strands one, and such a corpse stops being anybody's
+     * live file long before a day. 24h is deliberately generous: a
+     * YOUNGER sc_worker_* may belong to a concurrent pool in another
+     * process, and the sweep must spare it.
+     */
+    private const STALE_WORKER_SCRIPT_SECONDS = 24 * 60 * 60;
+
     /**
      * sc-33 (ASYNC-RC-17): soft cap on outstanding work — pending + queued.
      * The maps were unbounded, so a caller dispatching in a hot loop grew
@@ -1063,6 +1081,8 @@ while (!feof($fd)) {
 exit(0);
 PHP;
 
+        $this->sweepStaleWorkerScripts();
+
         $path = tempnam(sys_get_temp_dir(), 'sc_worker_');
         if ($path === false) {
             return false;
@@ -1074,6 +1094,34 @@ PHP;
         }
         chmod($path, 0700);
         return $path;
+    }
+
+    /**
+     * sugar-core-043: the temp scripts live in the SHARED system temp dir
+     * and the only unlink is releaseWorkerAfterReap() in the owning
+     * process, so a parent SIGKILLed mid-flight strands its script there
+     * forever. Sweep opportunistically on create: match the pool's own
+     * tempnam prefix, spare anything younger than the age bound (a live
+     * concurrent pool's script survives), and keep the sweep unable to
+     * change create()'s outcome — every filesystem call is guarded and a
+     * failed glob simply sweeps nothing.
+     */
+    private function sweepStaleWorkerScripts(): void
+    {
+        $cutoff = time() - self::STALE_WORKER_SCRIPT_SECONDS;
+        $candidates = @glob(sys_get_temp_dir() . '/sc_worker_*');
+        if (!is_array($candidates)) {
+            return;
+        }
+        foreach ($candidates as $path) {
+            if (!is_file($path)) {
+                continue;
+            }
+            $mtime = @filemtime($path);
+            if ($mtime !== false && $mtime < $cutoff) {
+                @unlink($path);
+            }
+        }
     }
 
     private function hasIdleWorker(): bool
