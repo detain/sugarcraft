@@ -351,4 +351,198 @@ final class ProbeTest extends TestCase
         $this->assertSame([], $memo->getValue(), 'the deprecated alias must reach the same drain');
         $this->assertNull($path->getValue(), 'the deprecated alias must clear the path too');
     }
+
+    // -------------------------------------------------------------------------
+    // cp-S35 (sugar-colorprofile-047): Probe::forStream composing door
+    // -------------------------------------------------------------------------
+
+    /**
+     * The gate matrix on a NON-TTY stream. Forced legs cross (the CLICOLOR_FORCE
+     * spellings follow the {@see \SugarCraft\ColorProfile\Env::isForceValue()}
+     * grammar pinned by testIsForceColor — 'true'/'yes'/'on' force, '0'/'' do
+     * not); capability reads and suppressions stay gated onto NoTTY. The suite
+     * runs non-interactively and a real TTY cannot be constructed here, so the
+     * gate's pass-through arms ride the documented $stream === null contract
+     * (same control idiom as PaletteTest::testForcedRungsCrossTheStreamGate).
+     *
+     * @return array<string, array{0: array<string, string|null>, 1: ColorProfile}>
+     */
+    public static function forStreamGateMatrixProvider(): array
+    {
+        return [
+            // Force legs cross the pipe gate (CP-07: `Detect(w) = isatty() || forced()`).
+            'non-tty clicolor_force 1 crosses as truecolor' => [
+                ['CLICOLOR_FORCE' => '1', 'TERM' => 'dumb', 'NO_COLOR' => '1'],
+                ColorProfile::TrueColor,
+            ],
+            'non-tty clicolor_force true crosses (isForceValue grammar)' => [
+                ['CLICOLOR_FORCE' => 'true', 'TERM' => 'dumb'],
+                ColorProfile::TrueColor,
+            ],
+            'non-tty clicolor_force yes crosses' => [
+                ['CLICOLOR_FORCE' => 'yes'],
+                ColorProfile::TrueColor,
+            ],
+            'non-tty clicolor_force on crosses' => [
+                ['CLICOLOR_FORCE' => 'on'],
+                ColorProfile::TrueColor,
+            ],
+            'non-tty force_color 2 crosses as ansi256' => [
+                ['FORCE_COLOR' => '2'],
+                ColorProfile::Ansi256,
+            ],
+            'non-tty falsy force_color 0 crosses colorless' => [
+                ['FORCE_COLOR' => '0'],
+                ColorProfile::Ascii,
+            ],
+
+            // Not a force value per Env::isForceValue — the gate applies.
+            'non-tty clicolor_force 0 is not force' => [
+                ['CLICOLOR_FORCE' => '0', 'TERM' => 'xterm'],
+                ColorProfile::NoTTY,
+            ],
+            'non-tty clicolor_force empty export is unset' => [
+                ['CLICOLOR_FORCE' => '', 'TERM' => 'xterm'],
+                ColorProfile::NoTTY,
+            ],
+
+            // Capability reads are reports, not commands — gated.
+            'non-tty term 256color stays gated' => [
+                ['TERM' => 'xterm-256color'],
+                ColorProfile::NoTTY,
+            ],
+            'non-tty colorterm truecolor stays gated' => [
+                ['COLORTERM' => 'truecolor'],
+                ColorProfile::NoTTY,
+            ],
+
+            // Suppressions ask for LESS, never for escape sequences past a pipe.
+            'non-tty no_color stays gated' => [
+                ['NO_COLOR' => '1', 'TERM' => 'xterm-256color'],
+                ColorProfile::NoTTY,
+            ],
+            'non-tty term dumb stays gated' => [
+                ['TERM' => 'dumb'],
+                ColorProfile::NoTTY,
+            ],
+        ];
+    }
+
+    /**
+     * @covers \SugarCraft\ColorProfile\Probe::forStream
+     * @dataProvider forStreamGateMatrixProvider
+     */
+    public function testForStreamGateMatrix(array $env, ColorProfile $expected): void
+    {
+        // php://memory is never a TTY — the gate's firing arm.
+        $pipe = fopen('php://memory', 'rb');
+        $this->assertNotFalse($pipe);
+        try {
+            $this->assertSame($expected, Probe::forStream($pipe, $env));
+        } finally {
+            fclose($pipe);
+        }
+    }
+
+    /**
+     * The gate's pass-through arm (documented null = env-only, the TTY arm's
+     * stand-in): the chain answer stands, and NO_COLOR lands on the colorless
+     * Ascii rung — suppression outranks the COLORTERM capability read.
+     *
+     * @covers \SugarCraft\ColorProfile\Probe::forStream
+     */
+    public function testForStreamWithoutTheGateAnswersColorlessUnderNoColor(): void
+    {
+        $this->assertSame(
+            ColorProfile::Ascii,
+            Probe::forStream(null, ['NO_COLOR' => '1', 'COLORTERM' => 'truecolor']),
+        );
+        $this->assertSame(ColorProfile::Ascii, Probe::forStream(null, ['NO_COLOR' => '1']));
+    }
+
+    /**
+     * @covers \SugarCraft\ColorProfile\Probe::forStream
+     */
+    public function testForStreamRunsTheTerminfoPhaseOnlyPastTheGate(): void
+    {
+        // Seed the shared dump memo (the in-suite hermetic idiom this file
+        // already uses) so 'xterm' WOULD promote through phase 2 without any
+        // exec; setUp has pinned the binary path to its absent sentinel, so
+        // nothing here can spawn a child.
+        $memo = new \ReflectionProperty(InfocmpBinary::class, 'dumpMemo');
+        $memo->setValue(null, ['xterm' => "\tTc,\n"]);
+
+        // Past the gate (null control): the Ansi rung promotes to TrueColor.
+        $this->assertSame(ColorProfile::TrueColor, Probe::forStream(null, ['TERM' => 'xterm']));
+
+        // The gate fires BEFORE phase 2: a piped stream answers NoTTY and the
+        // seeded promotion never applies — a pipe must never spawn infocmp.
+        $pipe = fopen('php://memory', 'rb');
+        $this->assertNotFalse($pipe);
+        try {
+            $this->assertSame(ColorProfile::NoTTY, Probe::forStream($pipe, ['TERM' => 'xterm']));
+        } finally {
+            fclose($pipe);
+        }
+    }
+
+    /**
+     * Ambient vs injected env at the composing door: [] reads the ambient
+     * snapshot (the forced leg crosses the pipe), while a NON-EMPTY map
+     * REPLACES that world entirely and the same pipe answers off the gated
+     * TERM rung. Contained putenv/$_ENV dance with restore in finally (the
+     * AsyncProbeBoundedTest idiom) — the suite-wide twelve-key setUp/tearDown
+     * is what cp-S06 removed, not the ability to pin one ambient row.
+     *
+     * @covers \SugarCraft\ColorProfile\Probe::forStream
+     */
+    public function testForStreamAmbientVersusInjectedEnv(): void
+    {
+        $savedGetenv = \getenv('CLICOLOR_FORCE');
+        $hadEnvKey = \array_key_exists('CLICOLOR_FORCE', $_ENV);
+        $savedEnvKey = $_ENV['CLICOLOR_FORCE'] ?? null;
+
+        \putenv('CLICOLOR_FORCE=1');
+        $_ENV['CLICOLOR_FORCE'] = '1';
+
+        $pipe = fopen('php://memory', 'rb');
+        $this->assertNotFalse($pipe);
+        try {
+            $this->assertSame(
+                ColorProfile::TrueColor,
+                Probe::forStream($pipe),
+                'the ambient forced leg must cross the gate',
+            );
+            $this->assertSame(
+                ColorProfile::NoTTY,
+                Probe::forStream($pipe, ['TERM' => 'xterm']),
+                'a non-empty injected map replaces the ambient world — CLICOLOR_FORCE must not leak in',
+            );
+        } finally {
+            fclose($pipe);
+            if ($savedGetenv === false) {
+                \putenv('CLICOLOR_FORCE');
+            } else {
+                \putenv("CLICOLOR_FORCE={$savedGetenv}");
+            }
+            if ($hadEnvKey) {
+                $_ENV['CLICOLOR_FORCE'] = $savedEnvKey;
+            } else {
+                unset($_ENV['CLICOLOR_FORCE']);
+            }
+        }
+    }
+
+    /**
+     * @covers \SugarCraft\ColorProfile\Probe::forStream
+     */
+    public function testForStreamRefusesANonResourceShape(): void
+    {
+        // -057/DX-16 parity with Palette's construction-time guard: the
+        // shape fails at this boundary, not inside stream_isatty().
+        $this->expectException(\InvalidArgumentException::class);
+        $this->expectExceptionMessageMatches('~Probe~');
+
+        Probe::forStream('not-a-stream');
+    }
 }

@@ -56,32 +56,60 @@ final class Probe
      */
     public static function colorProfile(array $env = []): ColorProfile
     {
-        $chain = DetectionChain::detect($env);
-        $profile = $chain->toColorProfile();
+        return self::terminfoUpgrade(DetectionChain::detect($env));
+    }
 
-        // Phase 2: infocmp Tc/RGB upgrade (Probe-specific). Gated on ANY
-        // color rung below TrueColor — the old gate ran it only from Ansi,
-        // so an xterm-kitty/ghostty/256color TERM could never reach
-        // TrueColor through Probe although TerminalProbe could.
-        //
-        // Dated divergence ruling (cp-S17, 2026-12-17, finding -015):
-        // upstream Detect/Terminfo answer max(env, terminfo, tmux) and ask
-        // the database whatever the env chain said. This fork gates the
-        // child on the chain rung instead: suppression-first (NO_COLOR /
-        // CLICOLOR=0 / TERM=dumb / falsy FORCE_COLOR → Ascii floor)
-        // short-circuits the exec by design, and an unknown TERM family
-        // (chain step 14) accepts that floor without a lookup — so an
-        // unknown-but-capable TERM can reach TrueColor upstream and cannot
-        // here. Adjudicated: suppression is a decision, not one input
-        // among many, and the floor is the honest answer for a terminal
-        // type this library does not recognize.
-        if ($profile === ColorProfile::Ansi || $profile === ColorProfile::Ansi256) {
-            if (self::terminfoHasTrueColor($chain->term())) {
-                return ColorProfile::TrueColor;
+    /**
+     * The composed answer for one output stream: ladder + stream-TTY gate +
+     * terminfo, the four doors' union in a single call.
+     *
+     * Mirrors charmbracelet/colorprofile.Detect(w). Before this door the
+     * composition lived nowhere in the lib as one call — the env ladder +
+     * terminfo answer came from {@see self::colorProfile()}, the ladder +
+     * TTY gate from {@see Palette::detect()}, and a consumer wiring both
+     * plus the force leg had to hand-compose them, which is exactly what
+     * sugar-log's ColorGate did (sugar-colorprofile-047). This class now
+     * owns the whole walk: the chain rung, the step-0 hardware gate below
+     * it, and the phase-2 terminfo promotion on top.
+     *
+     * The gate yields to the force legs only (CP-07 parity, `Detect(w) =
+     * isatty(w) || forced()`): an operator who PINNED color through
+     * CLICOLOR_FORCE/FORCE_COLOR keeps that rung across a pipe, while
+     * capability reads (COLORTERM, TERM rungs) and suppressions (NO_COLOR,
+     * CLICOLOR=0, TERM=dumb) stay gated — a suppression asks for LESS
+     * output, never for escape sequences past a pipe. The gate short-circuits
+     * BEFORE phase 2, so a piped stream never spawns infocmp.
+     *
+     * @param resource|null $stream  Stream whose TTY-ness gates color;
+     *                               null = env-only, no TTY check (the
+     *                               documented {@see Palette::detect()}
+     *                               contract — the gate's pass-through arm).
+     * @param array<string,string|null> $env  Hermetic override map; a NON-EMPTY
+     *                               map REPLACES the ambient environment
+     *                               entirely ({@see Env::resolve()}). [] = ambient.
+     */
+    public static function forStream($stream, array $env = []): ColorProfile
+    {
+        // Parse, don't validate late (-057/DX-16): the same shape guard
+        // Palette's constructor runs — a wrong value fails at this boundary,
+        // not three frames deep inside stream_isatty().
+        if ($stream !== null && !is_resource($stream)) {
+            throw new \InvalidArgumentException(Lang::t('stream.invalid_resource', ['label' => 'Probe']));
+        }
+
+        $chain = DetectionChain::detect($env);
+
+        // Step-0 hardware gate: a non-TTY stream demotes every NON-FORCED
+        // rung to NoTTY. isForced() enumerates by SOURCE, not depth, so the
+        // falsy FORCE_COLOR=0 spelling crosses colorless — no pipe ever sees
+        // color vomit through the seam.
+        if ($stream !== null && \function_exists('stream_isatty')) {
+            if (!@\stream_isatty($stream) && !$chain->isForced()) {
+                return ColorProfile::NoTTY;
             }
         }
 
-        return $profile;
+        return self::terminfoUpgrade($chain);
     }
 
     /**
@@ -159,6 +187,39 @@ final class Probe
     private static function getEnv(string $name, array $env = []): ?string
     {
         return Env::value(Env::resolve($env), $name);
+    }
+
+    /**
+     * Phase 2 on a chain answer: the infocmp Tc/RGB upgrade (Probe-specific
+     * leg, shared by {@see self::colorProfile()} and {@see self::forStream()}
+     * so the two doors cannot drift apart).
+     *
+     * Dated divergence ruling (cp-S17, 2026-12-17, finding -015):
+     * upstream Detect/Terminfo answer max(env, terminfo, tmux) and ask
+     * the database whatever the env chain said. This fork gates the
+     * child on the chain rung instead: suppression-first (NO_COLOR /
+     * CLICOLOR=0 / TERM=dumb / falsy FORCE_COLOR → Ascii floor)
+     * short-circuits the exec by design, and an unknown TERM family
+     * (chain step 14) accepts that floor without a lookup — so an
+     * unknown-but-capable TERM can reach TrueColor upstream and cannot
+     * here. Adjudicated: suppression is a decision, not one input
+     * among many, and the floor is the honest answer for a terminal
+     * type this library does not recognize.
+     */
+    private static function terminfoUpgrade(DetectionChain $chain): ColorProfile
+    {
+        $profile = $chain->toColorProfile();
+
+        // Gated on ANY color rung below TrueColor — the old gate ran it only
+        // from Ansi, so an xterm-kitty/ghostty/256color TERM could never
+        // reach TrueColor through Probe although TerminalProbe could.
+        if ($profile === ColorProfile::Ansi || $profile === ColorProfile::Ansi256) {
+            if (self::terminfoHasTrueColor($chain->term())) {
+                return ColorProfile::TrueColor;
+            }
+        }
+
+        return $profile;
     }
 
     /**

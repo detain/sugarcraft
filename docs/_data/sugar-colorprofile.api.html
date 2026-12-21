@@ -178,6 +178,7 @@
 <thead><tr><th>Method</th><th>Summary</th></tr></thead>
 <tbody>
 <tr><td><code>static colorProfile(array $env = []): ColorProfile</code></td><td>Negotiated color profile after walking every environment variable in the canonical precedence order, then the optional infocmp phase-2 upgrade.</td></tr>
+<tr><td><code>static forStream($stream, array $env = []): ColorProfile</code></td><td>The composed answer for one output stream: ladder + stream-TTY gate + terminfo, the four doors&#039; union in a single call.</td></tr>
 <tr><td><code>static isNoColor(array $env = []): bool</code></td><td>NO_COLOR is set to a non-empty value. An empty string means UNSET per the no-color.org convention the whole ecosystem follows.</td></tr>
 <tr><td><code>static isForceColor(array $env = []): bool</code></td><td>CLICOLOR_FORCE carries a force value — set, non-empty, and not exactly &#039;0&#039; (the termenv/chafa grammar owned by Env::isForceValue(), shared with DetectionChain step 1 and TerminalProbe) — forcing TrueColor regardless of other settings.</td></tr>
 <tr><td><code>static reducedMotion(array $env = []): bool</code></td><td>Reduced motion preference — checks REDUCE_MOTION then PREFERS_REDUCED_MOTION. Explicit negative spellings (0/false/no/off, case-insensitive) mean &quot;not reduced&quot;; any other non-empty value means reduced. The old polarity treated REDUCE_MOTION=false as TRUE, inverting the operator&#039;s declared preference.</td></tr>
