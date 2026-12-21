@@ -155,6 +155,7 @@ final class StubSlavePty implements SlavePty
         ?int $cols = null,
         ?int $rows = null,
         bool $controllingTerminal = false,
+        ?string $cwd = null,
     ): Child {
         return new StubChild();
     }

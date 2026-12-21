@@ -38,6 +38,11 @@ interface SlavePty
      * @param ?int                      $cols               requested window width; null keeps current
      * @param ?int                      $rows               requested window height; null keeps current
      * @param bool                      $controllingTerminal claim slave as child's ctty (Ctrl+C → SIGINT)
+     * @param ?string                   $cwd                child's working directory; null inherits the
+     *                                   parent's cwd (creack/pty via exec.Cmd.Dir, portable-pty
+     *                                   CommandBuilder::cwd(), node-pty options.cwd). A path that is not
+     *                                   an existing directory REFUSES the spawn with a PtyException
+     *                                   before any side effect — no geometry write, no child.
      *
      * @see creack/pty.Start()
      * @see portable-pty.SlavePty.Start()
@@ -48,5 +53,6 @@ interface SlavePty
         ?int $cols = null,
         ?int $rows = null,
         bool $controllingTerminal = false,
+        ?string $cwd = null,
     ): Child;
 }

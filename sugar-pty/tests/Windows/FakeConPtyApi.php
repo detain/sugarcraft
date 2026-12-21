@@ -298,10 +298,13 @@ final class FakeConPtyApi implements ConPtyApi
         }
 
         $this->transcript[] = \sprintf(
-            'createProcess(%s,%s,env=%s,flags=0x%X,job=%s)',
+            'createProcess(%s,%s,env=%s,cwd=%s,flags=0x%X,job=%s)',
             $applicationName,
             $commandLine,
             $environment === null ? 'null' : '[' . \count($environment) . ']',
+            // '' is the binding's inherit signal (lpCurrentDirectory = NULL);
+            // 'none' keeps that discriminable from a named directory at the seam.
+            $workingDirectory === '' ? 'none' : $workingDirectory,
             $creationFlags,
             $job === null ? 'none' : (string) $job,
         );

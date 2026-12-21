@@ -636,7 +636,7 @@ $pair-&gt;master()-&gt;write("\x03");  // Ctrl+C → SIGINT to the child</code><
 <thead><tr><th>Method</th><th>Summary</th></tr></thead>
 <tbody>
 <tr><td><code>path(): string</code></td><td>Return the kernel-assigned slave device path.</td></tr>
-<tr><td><code>spawn(array $cmd, ?array $env = null, ?int $cols = null, ?int $rows = null, bool $controllingTerminal = false): Child</code></td><td>Spawn a child process with its stdio wired to the slave PTY.</td></tr>
+<tr><td><code>spawn(array $cmd, ?array $env = null, ?int $cols = null, ?int $rows = null, bool $controllingTerminal = false, ?string $cwd = null): Child</code></td><td>Spawn a child process with its stdio wired to the slave PTY.</td></tr>
 </tbody>
 </table>
 <h4 id="api-sugarcraft-pty-contract-termios"><code>Termios</code> <small>interface</small></h4>
@@ -836,7 +836,7 @@ $pair-&gt;master()-&gt;write("\x03");  // Ctrl+C → SIGINT to the child</code><
 <tbody>
 <tr><td><code>__construct(private readonly string $path, private readonly ?PosixMasterPty $master = null)</code></td><td></td></tr>
 <tr><td><code>path(): string</code></td><td></td></tr>
-<tr><td><code>spawn(array $cmd, ?array $env = null, ?int $cols = null, ?int $rows = null, bool $controllingTerminal = false): \SugarCraft\Pty\Contract\Child</code></td><td>Spawn <code>$cmd</code> on this slave.</td></tr>
+<tr><td><code>spawn(array $cmd, ?array $env = null, ?int $cols = null, ?int $rows = null, bool $controllingTerminal = false, ?string $cwd = null): \SugarCraft\Pty\Contract\Child</code></td><td>Spawn <code>$cmd</code> on this slave.</td></tr>
 </tbody>
 </table>
 <h4 id="api-sugarcraft-pty-posix-posixtermios"><code>PosixTermios</code> <small>final class</small></h4>
@@ -996,7 +996,7 @@ $pair-&gt;master()-&gt;write("\x03");  // Ctrl+C → SIGINT to the child</code><
 <tbody>
 <tr><td><code>__construct(private readonly ConPtyMasterPty $master)</code></td><td></td></tr>
 <tr><td><code>path(): string</code></td><td>&quot;conpty:&lt;HPCON handle&gt;&quot; — a stable identity, not a path.</td></tr>
-<tr><td><code>spawn(array $cmd, ?array $env = null, ?int $cols = null, ?int $rows = null, bool $controllingTerminal = false): Child</code></td><td>Attach a child to the pseudo console.</td></tr>
+<tr><td><code>spawn(array $cmd, ?array $env = null, ?int $cols = null, ?int $rows = null, bool $controllingTerminal = false, ?string $cwd = null): Child</code></td><td>Attach a child to the pseudo console.</td></tr>
 </tbody>
 </table>
 <h4 id="api-sugarcraft-pty-windows-conptysystem"><code>ConPtySystem</code> <small>final class</small></h4>

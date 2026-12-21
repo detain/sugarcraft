@@ -22,6 +22,7 @@ return [
     'spawn.slave_open_failed'  => 'failed to open slave PTY "{path}" for the child stdio',
     'spawn.proc_open_failed'   => 'proc_open() returned false for command: {cmd}',
     'spawn.no_pid'             => 'proc_open() succeeded but proc_get_status() reported no pid for: {cmd}',
+    'spawn.cwd_not_found'      => 'refusing to spawn: working directory "{path}" does not exist or is not a directory',
     'process.spawn_failed'     => 'proc_open() returned false while spawning non-PTY process: {cmd}',
     'process.no_pid'           => 'proc_open() succeeded but proc_get_status() reported no pid for non-PTY spawn: {cmd}',
     'spawn.shim_pcntl_required' => 'controllingTerminal:true requires ext-pcntl; install it or set controllingTerminal:false',

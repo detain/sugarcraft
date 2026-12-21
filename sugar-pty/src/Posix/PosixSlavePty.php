@@ -6,7 +6,9 @@ namespace SugarCraft\Pty\Posix;
 
 use SugarCraft\Pty\Contract\Child;
 use SugarCraft\Pty\Contract\SlavePty;
+use SugarCraft\Pty\Lang;
 use SugarCraft\Pty\Master;
+use SugarCraft\Pty\PtyException;
 use SugarCraft\Pty\Spawn;
 
 /**
@@ -46,6 +48,12 @@ final class PosixSlavePty implements SlavePty
      * is what lets "no geometry requested" be told apart from an explicit
      * 80x24; a parameter may accept more than its interface does.
      *
+     * `$cwd` names the child's working directory and rides straight into
+     * `proc_open()`'s 4th argument (spawns without it inherited the parent's
+     * cwd through the slot's hard-null, creack/pty's exec.Cmd.Dir equivalent).
+     * A `$cwd` that is not an existing directory is refused HERE, before the
+     * geometry write — a refused spawn must not leave the pair resized.
+     *
      * @see creack/pty.Start()
      * @see creack/pty.StartWithSize()
      * @see portable-pty.SlavePty.Start()
@@ -56,9 +64,14 @@ final class PosixSlavePty implements SlavePty
         ?int $cols = null,
         ?int $rows = null,
         bool $controllingTerminal = false,
+        ?string $cwd = null,
     ): \SugarCraft\Pty\Contract\Child {
         if ($this->master === null) {
             throw new \RuntimeException('Cannot spawn without a master PTY');
+        }
+
+        if ($cwd !== null && !\is_dir($cwd)) {
+            throw new PtyException(Lang::t('spawn.cwd_not_found', ['path' => $cwd]));
         }
 
         $geometry = null;
@@ -79,7 +92,7 @@ final class PosixSlavePty implements SlavePty
 
         $master = new Master($this->master->fd(), $this->path);
 
-        $child = Spawn::proc($master, $cmd, $env, $controllingTerminal);
+        $child = Spawn::proc($master, $cmd, $env, $controllingTerminal, $cwd);
 
         if ($geometry !== null) {
             // Re-assert AFTER proc_open has opened the slave path: macOS

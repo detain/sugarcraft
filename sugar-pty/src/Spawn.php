@@ -57,6 +57,14 @@ final class Spawn
      *                                  milliseconds (an unmeasured
      *                                  estimate) and only interactive
      *                                  shells / editors actually need it.
+     * @param ?string                   $cwd  child's working directory
+     *                                  forwarded to proc_open()'s 4th
+     *                                  argument; null (default) keeps the
+     *                                  historical hard-null = inherit the
+     *                                  parent's cwd. Existence is validated
+     *                                  by the public entry
+     *                                  ({@see PosixSlavePty::spawn()})
+     *                                  before geometry is touched.
      * @see creack/pty.Start()
      * @see portable-pty.SlavePty.Start()
      */
@@ -65,6 +73,7 @@ final class Spawn
         array $cmd,
         ?array $env = null,
         bool $controllingTerminal = false,
+        ?string $cwd = null,
     ): PosixChild {
         if ($cmd === []) {
             throw new \InvalidArgumentException('Spawn::proc requires a non-empty command');
@@ -128,7 +137,7 @@ final class Spawn
                 $cmd,
                 $descriptors,
                 $pipes,
-                null,
+                $cwd,
                 $env,
                 null,
             );

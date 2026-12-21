@@ -62,6 +62,11 @@ final class ConPtySlavePty implements SlavePty
      *     inheritance; it now encodes the empty block (EnvBlock::encode([])
      *     is a valid double-terminator block) and sets
      *     CREATE_UNICODE_ENVIRONMENT like any other explicit map.
+     * @param ?string $cwd the child's working directory, forwarded to
+     *     CreateProcessW's lpCurrentDirectory slot ('' = inherit, the
+     *     Kernel32ConPty binding's null-pointer encoding). A $cwd that is
+     *     not an existing directory is refused before the job object is
+     *     created — the same no-side-effect refusal the POSIX entry keeps.
      */
     public function spawn(
         array $cmd,
@@ -69,6 +74,7 @@ final class ConPtySlavePty implements SlavePty
         ?int $cols = null,
         ?int $rows = null,
         bool $controllingTerminal = false,
+        ?string $cwd = null,
     ): Child {
         if ($cmd === []) {
             throw new \InvalidArgumentException('spawn requires at least one argv element (the program)');
@@ -82,6 +88,10 @@ final class ConPtySlavePty implements SlavePty
 
         if ($this->master->isClosed()) {
             throw new PtyException(Lang::t('windows.slave.closed_spawn'));
+        }
+
+        if ($cwd !== null && !\is_dir($cwd)) {
+            throw new PtyException(Lang::t('spawn.cwd_not_found', ['path' => $cwd]));
         }
 
         if ($cols !== null || $rows !== null) {
@@ -108,7 +118,7 @@ final class ConPtySlavePty implements SlavePty
                     CommandLine::fromArgv($cmd),
                     $attributeList,
                     $env,
-                    '',
+                    $cwd ?? '',
                     // NOT CREATE_NO_WINDOW: that flag leaves the child with no
                     // console handle at all, so it never attaches to the
                     // pseudoconsole and the output pipe stays silent (measured

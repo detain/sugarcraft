@@ -152,4 +152,70 @@ final class SpawnTest extends TestCase
         $this->assertNotNull($constructor);
         $this->assertTrue($constructor->isPrivate(), 'Spawn must not be instantiable');
     }
+
+    public function testSpawnRunsChildInRequestedCwd(): void
+    {
+        $this->requirePtySyscalls();
+
+        // /bin/pwd (the external binary, not the shell builtin) reads the
+        // child's ACTUAL working directory — a null-cwd regression would
+        // leave the child in the parent's cwd, and $PWD inherited through
+        // the env could not be trusted to say otherwise.
+        $dir = \realpath(\sys_get_temp_dir());
+        $this->assertNotFalse($dir);
+
+        $pair = (new PosixPtySystem())->open();
+        $pty = $pair->master();
+        try {
+            $child = $pair->slave()->spawn(
+                ['/bin/sh', '-c', 'test "$(/bin/pwd)" = ' . \escapeshellarg($dir)],
+                cwd: $dir,
+            );
+            $this->assertSame(0, $child->wait(), 'child must run with its cwd at the requested directory');
+        } finally {
+            $pty->close();
+        }
+    }
+
+    public function testSpawnRefusesNonExistentCwd(): void
+    {
+        $this->requirePtySyscalls();
+
+        $missing = \sys_get_temp_dir() . '/sugar-pty-no-such-dir-' . \uniqid('', true);
+
+        $pair = (new PosixPtySystem())->open();
+        $pty = $pair->master();
+        try {
+            $this->expectException(PtyException::class);
+            $this->expectExceptionMessageMatches('/working directory.*does not exist or is not a directory/');
+            $pair->slave()->spawn(['/bin/true'], cwd: $missing);
+        } finally {
+            $pty->close();
+        }
+    }
+
+    public function testCwdRefusalHappensBeforeGeometryIsTouched(): void
+    {
+        $this->requirePtySyscalls();
+
+        // The refusal must be the FIRST thing the spawn does: a caller whose
+        // cwd was rejected must not also find the pair resized (the geometry
+        // write is a side effect on shared state, and a refused call is no
+        // call at all).
+        $pair = (new PosixPtySystem())->open(cols: 120, rows: 50);
+        $pty = $pair->master();
+        try {
+            try {
+                $pair->slave()->spawn(['/bin/true'], cols: 90, cwd: '/definitely/not/here-' . \uniqid('', true));
+                $this->fail('expected the named cwd refusal');
+            } catch (PtyException) {
+                // expected
+            }
+            $size = $pty->size();
+            $this->assertSame(120, $size['cols'], 'a refused spawn must not have resized the pair');
+            $this->assertSame(50, $size['rows']);
+        } finally {
+            $pty->close();
+        }
+    }
 }

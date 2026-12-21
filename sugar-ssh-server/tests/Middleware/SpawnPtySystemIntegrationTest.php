@@ -177,6 +177,7 @@ final class SpySlavePty implements SlavePty
         ?int $cols = null,
         ?int $rows = null,
         bool $controllingTerminal = false,
+        ?string $cwd = null,
     ): Child {
         $this->sys->spawnCalls++;
         $this->sys->lastSpawnCmd = $cmd;

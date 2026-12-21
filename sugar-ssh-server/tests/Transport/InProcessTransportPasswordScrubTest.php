@@ -168,6 +168,7 @@ final class ScrubRecordingSlavePty implements SlavePty
         ?int $cols = null,
         ?int $rows = null,
         bool $controllingTerminal = false,
+        ?string $cwd = null,
     ): Child {
         $this->spawnCalled = true;
         $this->capturedEnv = $env;

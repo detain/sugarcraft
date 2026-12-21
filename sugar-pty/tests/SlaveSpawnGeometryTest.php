@@ -30,6 +30,17 @@ final class SlaveSpawnGeometryTest extends TestCase
         $this->assertNull($rows->getDefaultValue(), 'SlavePty::spawn $rows must default to null (keep current)');
     }
 
+    public function testContractTeachesCwdDefaultNull(): void
+    {
+        $params = (new \ReflectionMethod(SlavePty::class, 'spawn'))->getParameters();
+
+        $this->assertCount(6, $params, 'SlavePty::spawn must teach a $cwd parameter (sp-S16)');
+        $cwd = $params[5];
+        $this->assertSame('cwd', $cwd->getName());
+        $this->assertTrue($cwd->getType()?->allowsNull(), 'SlavePty::spawn $cwd must be nullable');
+        $this->assertNull($cwd->getDefaultValue(), 'SlavePty::spawn $cwd must default to null (inherit the parent cwd)');
+    }
+
     public function testSlaveSpawnKeepsOpenGeometryWhenGeometryOmitted(): void
     {
         if (!PtyCapability::ptySyscallsUsable()) {

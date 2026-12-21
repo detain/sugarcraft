@@ -211,6 +211,48 @@ final class ConPtyChildTest extends TestCase
         self::assertCount($before, $this->api->callsMatching('closeJob(' . $job . ')'), 'released once by wait() must suffice');
     }
 
+    public function testSpawnForwardsCwdToTheCreateProcessWorkingDirectory(): void
+    {
+        $dir = \realpath(\sys_get_temp_dir());
+        self::assertNotFalse($dir);
+
+        $pair = (new ConPtySystem($this->api))->open(80, 24);
+        $pair->slave()->spawn(['cmd', '/c', 'cd'], cwd: $dir);
+
+        $created = $this->api->callsMatching('createProcess(')[0];
+        self::assertStringContainsString('cwd=' . $dir, $created,
+            'the requested working directory must reach the CreateProcessW lpCurrentDirectory slot');
+    }
+
+    public function testSpawnWithoutCwdInheritsTheParentWorkingDirectory(): void
+    {
+        $this->spawnOne();
+
+        $created = $this->api->callsMatching('createProcess(')[0];
+        // '' is the binding's inherit signal (it passes NULL for
+        // lpCurrentDirectory); the transcript spells it 'none' so an omitted
+        // cwd stays discriminable from a named directory at the seam.
+        self::assertStringContainsString('cwd=none', $created);
+    }
+
+    public function testSpawnRefusesNonExistentCwdBeforeTouchingTheApi(): void
+    {
+        $missing = \sys_get_temp_dir() . '/sugar-pty-no-such-dir-' . \uniqid('', true);
+
+        $pair = (new ConPtySystem($this->api))->open(80, 24);
+
+        try {
+            $pair->slave()->spawn(['cmd'], cwd: $missing);
+            self::fail('expected the named cwd refusal');
+        } catch (PtyException $e) {
+            self::assertMatchesRegularExpression('/working directory.*does not exist or is not a directory/', $e->getMessage());
+        }
+
+        // The refusal precedes the kill-on-close job: a rejected spawn leaves
+        // no binding call behind, exactly as on POSIX.
+        self::assertSame([], $this->api->callsMatching('createJob'));
+    }
+
     private function indexOfTranscript(string $exact): int
     {
         $position = \array_search($exact, $this->api->transcript, true);

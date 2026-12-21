@@ -468,6 +468,7 @@ final class InProcessTransportContextTest extends TestCase
                 ?int $cols = null,
                 ?int $rows = null,
                 bool $controllingTerminal = false,
+            ?string $cwd = null,
             ): Child {
                 return $this->child;
             }
