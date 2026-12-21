@@ -148,7 +148,7 @@
 <tr><td><code>lines(): array</code></td><td>Render the visible lines of the list within the viewport.</td></tr>
 <tr><td><code>eachLine(): \Generator</code></td><td>Renders the list and yields the laid-out rows one at a time.</td></tr>
 <tr><td><code>linesStream(): \Generator</code></td><td></td></tr>
-<tr><td><code>view(?LoggerInterface $logger = null): string</code></td><td>Render the list and return as a single newline-joined string.</td></tr>
+<tr><td><code>view(?LoggerInterface $logger = null): string</code></td><td>Render the list and return the frame as a single string.</td></tr>
 <tr><td><code>resetPreviousFrame(): void</code></td><td>Reset the previous-frame row memo, forcing the next view() to emit a full frame (used on window resize or cursor-position-lost events).</td></tr>
 </tbody>
 </table>

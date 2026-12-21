@@ -1734,7 +1734,16 @@ final class Model
     }
 
     /**
-     * Render the list and return as a single newline-joined string.
+     * Render the list and return the frame as a single string.
+     *
+     * Frame terminator protocol (sugar-treelist-016): intra-frame rows are
+     * joined with bare LFs (no carriage return — dumb-consumer hosts ride the
+     * terminal's ONLCR mapping), but the LAST written row of every frame
+     * carries no trailing LF. Rows are addressed absolutely, so the next
+     * frame re-homes via CUP wherever the cursor sits, while a trailing LF
+     * emitted ON the terminal's bottom row would scroll the whole painted
+     * frame up one line — a full-height list leaves the terminal's last row
+     * unterminated by design.
      *
      * On the first render (or after a resize or a failed frame) emits the
      * FULL output. On subsequent renders with the same dimensions emits a
@@ -1801,7 +1810,7 @@ final class Model
             // First frame or resize: emit full output and memoise its rows.
             if ($this->previousRows === null) {
                 $this->previousRows = $lines;
-                return \implode("\n", $lines) . "\n";
+                return \implode("\n", $lines);
             }
 
             // Subsequent frames with the same dimensions: rewrite only the
@@ -1861,8 +1870,10 @@ final class Model
      * a list that shrinks to empty (withCleared(), or a filter matching
      * nothing) painted its message over a ghost of the old rows. Each row
      * reuses the delta path's addressing — CUP homes the row, swept prose (or
-     * nothing) writes it, CSI K erases the stale tail. With no usable height
-     * (a zero viewport is itself a refusal) the message stands alone.
+     * nothing) writes it, CSI K erases the stale tail — and ends unterminated
+     * per the {@see self::view()} terminator protocol
+     * (sugar-treelist-016). With no usable height (a zero viewport is itself
+     * a refusal) the message stands alone.
      *
      * The row memo (sugar-treelist-034): a prose frame IS what the screen now
      * shows, so its rows are memoized and a second identical-state view()
@@ -1883,7 +1894,7 @@ final class Model
             $this->prevWidth    = null;
             $this->prevHeight   = null;
 
-            return \implode("\n", \explode("\n", $swept)) . "\n";
+            return \implode("\n", \explode("\n", $swept));
         }
 
         $rowCap = \min($this->height, self::MAX_PROSE_ROWS);
@@ -1914,19 +1925,20 @@ final class Model
     /**
      * Full frame in the delta path's addressing: one CUP-homed,
      * erase-to-end write per row, so a frame replacing a taller one leaves no
-     * stale row behind.
+     * stale row behind. Writes are joined with bare LFs; the last write
+     * carries no terminator (sugar-treelist-016).
      *
      * @param list<string> $rows
      */
     private function addressedFrame(array $rows): string
     {
-        $frame = '';
+        $writes = [];
         foreach ($rows as $index => $content) {
             // CSI <row>;1 H homes the write; CSI K clears the stale tail.
-            $frame .= Ansi::CSI . ($index + 1) . ';1H' . $content . Ansi::CSI . 'K' . "\n";
+            $writes[] = Ansi::CSI . ($index + 1) . ';1H' . $content . Ansi::CSI . 'K';
         }
 
-        return $frame;
+        return \implode("\n", $writes);
     }
 
     /**
@@ -1934,14 +1946,15 @@ final class Model
      * changed are rewritten, each at its absolute screen position with its
      * stale tail erased. The content path and the prose frames share this one
      * sink — that is what lets a repeated prose frame cost zero bytes
-     * (sugar-treelist-034).
+     * (sugar-treelist-034). The last written row carries no trailing LF
+     * (sugar-treelist-016).
      *
      * @param list<string> $previous
      * @param list<string> $rows
      */
     private function deltaRows(array $previous, array $rows): string
     {
-        $delta = '';
+        $writes = [];
         $rowCount = \max(\count($rows), \count($previous));
         for ($row = 0; $row < $rowCount; $row++) {
             $newRow = $rows[$row] ?? '';
@@ -1949,10 +1962,10 @@ final class Model
                 continue;
             }
             // CSI <row>;1 H homes the write; CSI K clears the stale tail.
-            $delta .= Ansi::CSI . ($row + 1) . ';1H' . $newRow . Ansi::CSI . 'K' . "\n";
+            $writes[] = Ansi::CSI . ($row + 1) . ';1H' . $newRow . Ansi::CSI . 'K';
         }
 
-        return $delta;
+        return \implode("\n", $writes);
     }
 
     // -------------------------------------------------------------------------

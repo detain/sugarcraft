@@ -600,12 +600,16 @@ exist only for back-compat.
 (`?list<string> $previousRows` — styled row text, one entry per emitted frame
 line). The first render emits a full frame; each later render compares rows one
 by one and repaints **only the changed rows**, each addressed absolutely: one
-cursor-position before the row's own bytes and one erase-line after them. Frame
-lines are joined and terminated with bare `\n` (no carriage return), relying on
-the host terminal's `ONLCR` mapping to wrap each line — the same convention the
-full frame uses. Unchanged
-rows cost nothing; a changed row costs its own content plus a fixed addressing
-overhead. A resize, a filter transition, `resetPreviousFrame()`, or a failed
+cursor-position before the row's own bytes and one erase-line after them.
+Intra-frame rows are joined with bare `\n` (no carriage return), relying on the
+host terminal's `ONLCR` mapping to wrap each line — the same convention the
+full frame uses — but the LAST written row of every frame carries no trailing
+`\n`: a full-height list leaves the terminal's last row unterminated by design.
+Rows are addressed absolutely, so the next frame re-homes via CUP wherever the
+cursor sits, while a trailing `\n` emitted ON the terminal's bottom row would
+scroll the whole painted frame up one line and drop its first row off-screen.
+Unchanged rows cost nothing; a changed row costs its own content plus a fixed
+addressing overhead. A resize, a filter transition, `resetPreviousFrame()`, or a failed
 frame clears the memo and forces the next `view()` to emit a full repaint.
 
 Because rows are written whole, styled rows round-trip exactly — wide glyphs
@@ -625,8 +629,9 @@ onto the same terminal region, call `resetPreviousFrame()` on the fork you are
 about to render — otherwise it diffs against its sibling's last frame. Same
 rule after any out-of-band write to the list's screen area.
 
-**Dumb and raw hosts:** frame lines are terminated with bare `\n` and delta
-writes open with absolute CUP, assuming a cooked, cursor-addressable terminal
+**Dumb and raw hosts:** intra-frame lines are separated by bare `\n` (the
+frame tail is unterminated) and delta writes open with absolute CUP, assuming a
+cooked, cursor-addressable terminal
 (ONLCR on). If your stream is anything else — `TERM=dumb`, or a raw-mode pipe
 where `opost`/`onlcr` are off (this repo's own `tools/ansi-view` staircase
 incident is exactly that class) — render via `lines()` and terminate the rows

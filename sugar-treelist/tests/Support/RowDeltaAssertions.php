@@ -46,21 +46,22 @@ trait RowDeltaAssertions
 
     /**
      * Replay a row delta over a frame's text: each write is
-     * CUP <row>;1H content EL newline and replaces that screen row.
-     * Fails loudly if the delta carries bytes outside row writes.
+     * CUP <row>;1H content EL, writes are newline-separated and the LAST one
+     * carries no terminator (sugar-treelist-016); each replaces its screen
+     * row. Fails loudly if the delta carries bytes outside row writes.
      */
     private function applyRowDelta(string $frame, string $delta): string
     {
         $rows = \explode("\n", \rtrim($frame, "\n"));
-        $matched = \preg_match_all('/\x1b\[(\d+);1H(.*?)\x1b\[K\n/s', $delta, $writes, PREG_SET_ORDER);
+        $matched = \preg_match_all('/\x1b\[(\d+);1H(.*?)\x1b\[K(?:\n|\z)/s', $delta, $writes, PREG_SET_ORDER);
         Assert::assertGreaterThan(0, $matched, 'delta carried no row writes');
         foreach ($writes as $write) {
             $row = (int) $write[1] - 1;
             Assert::assertLessThan(count($rows), $row, 'delta wrote outside the frame');
             $rows[$row] = $write[2];
         }
-        $stripped = \preg_replace('/\x1b\[(\d+);1H(.*?)\x1b\[K\n/s', '', $delta);
+        $stripped = \preg_replace('/\x1b\[(\d+);1H(.*?)\x1b\[K(?:\n|\z)/s', '', $delta);
         Assert::assertSame('', $stripped, 'delta carried bytes outside row writes');
-        return \implode("\n", $rows) . "\n";
+        return \implode("\n", $rows);
     }
 }

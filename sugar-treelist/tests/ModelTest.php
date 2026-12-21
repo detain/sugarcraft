@@ -1961,16 +1961,16 @@ final class ModelTest extends TestCase
         // that every row of it fits the viewport. The neutral sentence wraps
         // to two rows at 20 columns; the frame still addresses all 10 viewport
         // rows through the delta path's CUP+EL scheme so the taller frame it
-        // replaces is rewritten or erased row by row, and the trailing "\n" of
-        // the last row makes the explode see 11 cells.
+        // replaces is rewritten or erased row by row, and the last row carries
+        // no trailing LF (sugar-treelist-016), so the explode sees 10 cells.
         $frameRows = \explode("\n", $frame);
-        $this->assertCount(11, $frameRows, 'a caught frame is exactly height rows plus the trailing terminator');
+        $this->assertCount(10, $frameRows, 'a caught frame is exactly height rows, the last one unterminated');
         $this->assertSame("\x1b[1;1HThe list could not\x1b[K", $frameRows[0], 'neutral prose row 1 rides the absolute CUP/erase-line addressing');
         $this->assertSame("\x1b[2;1Hbe rendered.\x1b[K", $frameRows[1], 'neutral prose row 2 — wrapped, never 31 cells wide');
         foreach (\range(2, 9) as $i) {
             $this->assertSame("\x1b[" . ($i + 1) . ";1H\x1b[K", $frameRows[$i], "viewport row " . ($i + 1) . ' is an erase-only cleared row');
         }
-        $this->assertSame('', $frameRows[10], 'the frame terminates with a trailing "\n"');
+        $this->assertStringEndsWith("\x1b[K", $frameRows[9], 'the frame tail ends after the last addressed row\'s CSI K');
     }
 
     /**
@@ -1991,7 +1991,7 @@ final class ModelTest extends TestCase
             "\x1b[1;1Hlayout\x1b[K\n"
             . "\x1b[2;1Hbroke\x1b[K\n"
             . "\x1b[3;1Hnow\x1b[K\n"
-            . "\x1b[4;1H\x1b[K\n",
+            . "\x1b[4;1H\x1b[K",
             $frame,
             'three folded rows, then the erase-only row that completes the viewport height',
         );
@@ -2068,11 +2068,11 @@ final class ModelTest extends TestCase
             $m = $m->withItem(new StringItem("row $i"));
         }
         $painted = $m->view();
-        $this->assertCount(25, \explode("\n", $painted), 'the healthy frame is 24 rows plus the terminator');
+        $this->assertCount(24, \explode("\n", $painted), 'the healthy frame is 24 rows, the last unterminated (sugar-treelist-016)');
 
         $emptyFrame = $m->withCleared()->view();
         $rows = \explode("\n", $emptyFrame);
-        $this->assertCount(25, $rows, 'the caught frame keeps the viewport-height invariant');
+        $this->assertCount(24, $rows, 'the caught frame keeps the viewport-height invariant');
         for ($row = 1; $row <= 24; $row++) {
             $this->assertStringStartsWith("\x1b[$row;1H", $rows[$row - 1], "viewport row $row is addressed — it cannot ghost");
             $this->assertStringEndsWith("\x1b[K", $rows[$row - 1], "viewport row $row erases its stale tail");
@@ -2085,7 +2085,7 @@ final class ModelTest extends TestCase
         foreach (\range(2, 23) as $i) {
             $this->assertSame("\x1b[" . ($i + 1) . ";1H\x1b[K", $rows[$i], 'only erase-only cleared rows stand below the message');
         }
-        $this->assertSame('', $rows[24], 'the frame terminates with a trailing "\n"');
+        $this->assertStringEndsWith("\x1b[K", $rows[23], 'the frame tail ends after the last addressed row\'s CSI K');
     }
 
     public function testGutterRefusalPaintsTheHeightTallErrorFrame(): void
@@ -2103,7 +2103,7 @@ final class ModelTest extends TestCase
 
         $frame = $m->view();
         $rows  = \explode("\n", $frame);
-        $this->assertCount(4, $rows, 'the caught frame keeps the viewport-height invariant');
+        $this->assertCount(3, $rows, 'the caught frame keeps the viewport-height invariant, last row unterminated');
         // sugar-treelist-014 re-pin (disclosed): the refusal is STILL the
         // frame copy — it is library-authored localized prose, marked as such
         // — but it is hard-wrapped to the 7-column pane instead of painting 77
@@ -2207,7 +2207,7 @@ final class ModelTest extends TestCase
         // was blank on both sides and is not re-transmitted. A first empty
         // frame on a cold lineage is still the full height-tall golden
         // (IntegrationTest::testFilteredToEmptyFrameIsTheHeightTallErrorSinkBytePin).
-        $this->assertCount(3, $rows, 'the wrapped message owns rows 1-2; the already-blank row 3 deltas away to nothing');
+        $this->assertCount(2, $rows, 'the wrapped message owns rows 1-2, the last unterminated (sugar-treelist-016); the already-blank row 3 deltas away to nothing');
         $this->assertSame("\x1b[1;1HThe list has no\x1b[K", $rows[0], 'row 1 carries the localized sentence, hard-wrapped');
         $this->assertSame("\x1b[2;1Hitems to display.\x1b[K", $rows[1], 'row 2 carries the wrapped remainder');
 
@@ -2216,7 +2216,7 @@ final class ModelTest extends TestCase
         // (sugar-treelist-034), so the sentence's second row is erased too.
         $refill = $empty->withItem(new StringItem('back'));
         $this->assertSame(
-            "\x1b[1;1Hback\x1b[K\n\x1b[2;1H\x1b[K\n",
+            "\x1b[1;1Hback\x1b[K\n\x1b[2;1H\x1b[K",
             $refill->view(),
             'the memoized prose rows are rewritten or erased row by row',
         );
@@ -2455,11 +2455,11 @@ final class ModelTest extends TestCase
         // would score against the empty string (r2 MINOR-1 vacuity).
         $frame = $m->view();
 
-        // A full frame legitimately ENDS rows with a bare "\n" (the join plus
-        // trailing terminator documented in the README delta section — hosts
-        // ride ONLCR), so the sweep guarantee is per ROW: explode on the
-        // legitimate terminators, then no forbidden byte may survive inside
-        // any frame row.
+        // A full frame legitimately SEPARATES rows with a bare "\n" (the join
+        // documented in the README delta section — hosts ride ONLCR; the
+        // frame tail is unterminated, sugar-treelist-016), so the sweep
+        // guarantee is per ROW: explode on the legitimate separators, then no
+        // forbidden byte may survive inside any frame row.
         $frameRows = \explode("\n", $frame);
         foreach (["\x1b", "\x07", "\r", "\n"] as $forbidden) {
             $this->assertStringNotContainsString($forbidden, $lines[0]);
@@ -2468,11 +2468,12 @@ final class ModelTest extends TestCase
             }
         }
         // Shape legs stand in for the "\n" byte where a per-row content scan
-        // is vacuous by construction: the frame is exactly its rows plus
-        // terminators (one smuggled break would add a fragment), and the
-        // trailing-terminator convention is what makes the explode honest.
-        $this->assertCount(2, $frameRows, 'extension returns must never fragment a frame row');
-        $this->assertSame('', $frameRows[1], 'a full frame terminates with a trailing "\n"');
+        // is vacuous by construction: the frame is exactly its rows joined by
+        // the legitimate separators (one smuggled break would add a
+        // fragment), and the unterminated tail is what makes the explode see
+        // exactly the row count.
+        $this->assertCount(1, $frameRows, 'extension returns must never fragment a frame row');
+        $this->assertSame(\implode("\n", $lines), $frame, 'the frame is exactly its rows joined — the tail carries no trailing LF (sugar-treelist-016)');
     }
 
     public function testOverrunningGuttersNeverPushARowPastTheViewport(): void
@@ -3266,7 +3267,9 @@ final class ModelTest extends TestCase
             $redFull ??= $red;
             $inter .= $red . '|' . $mBlue->view() . "\n";
         }
-        $this->assertSame('573b48bc6f8a453b7bfd3b2bfd49b9ca', md5($inter));
+        // sugar-treelist-016 re-pin (disclosed): the frame tail lost its
+        // trailing LF, so the interleaved transcript bytes moved; re-measured.
+        $this->assertSame('5706825a71b247b446646a439e3c680a', md5($inter));
         $this->assertSame($freshRed->view(), $redFull, 'interleaving never bends the red frame');
     }
     // -------------------------------------------------------------------------
@@ -3363,7 +3366,7 @@ final class ModelTest extends TestCase
         $this->assertSame(
             "\x1b[1;1HThe list could not\x1b[K\n"
             . "\x1b[2;1Hbe rendered.\x1b[K\n"
-            . "\x1b[3;1H\x1b[K\n",
+            . "\x1b[3;1H\x1b[K",
             $frame,
             'the neutral sentence fills the frame, hard-wrapped to the viewport',
         );

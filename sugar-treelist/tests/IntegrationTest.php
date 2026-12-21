@@ -477,7 +477,7 @@ final class IntegrationTest extends TestCase
             // 1-2 and the erase-only tail starts at row 3.
             "\x1b[1;1HThe list has no\x1b[K\n"
             . "\x1b[2;1Hitems to display.\x1b[K\n"
-            . "\x1b[3;1H\x1b[K\n",
+            . "\x1b[3;1H\x1b[K",
             $frame,
         );
     }

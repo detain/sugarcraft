@@ -49,7 +49,9 @@ final class RowDeltaTest extends TestCase
     /**
      * First frame is the full newline-joined output; the cursor move rewrites
      * EXACTLY the two rows whose bytes changed, each at its absolute position,
-     * each terminated with erase-to-end-of-line.
+     * each terminated with erase-to-end-of-line. Frame terminator protocol
+     * (sugar-treelist-016): the frame tail ends after the last addressed
+     * row's `CSI K` — no trailing LF.
      */
     public function testCursorMoveRewritesExactlyTheChangedRowsWithExactBytes(): void
     {
@@ -58,17 +60,17 @@ final class RowDeltaTest extends TestCase
             ->withCurrentStyle('1')
             ->withItemsFromArray(['a', 'b', 'c']);
 
-        $this->assertSame("\x1b[1ma\x1b[0m\nb\nc\n", $m->view(), 'first frame must be the full output');
+        $this->assertSame("\x1b[1ma\x1b[0m\nb\nc", $m->view(), 'first frame must be the full output');
 
         $m2 = $m->withCursor(1);
         $this->assertSame(
-            "\x1b[1;1Ha\x1b[K\n\x1b[2;1H\x1b[1mb\x1b[0m\x1b[K\n",
+            "\x1b[1;1Ha\x1b[K\n\x1b[2;1H\x1b[1mb\x1b[0m\x1b[K",
             $m2->view(),
         );
 
         $m3 = $m2->withCursor(2);
         $this->assertSame(
-            "\x1b[2;1Hb\x1b[K\n\x1b[3;1H\x1b[1mc\x1b[0m\x1b[K\n",
+            "\x1b[2;1Hb\x1b[K\n\x1b[3;1H\x1b[1mc\x1b[0m\x1b[K",
             $m3->view(),
         );
     }
@@ -91,10 +93,10 @@ final class RowDeltaTest extends TestCase
     public function testRemovedTailRowIsClearedNotLeftStale(): void
     {
         $m = Model::new()->withViewport(10, 3)->withItemsFromArray(['a', 'b', 'c']);
-        $this->assertSame("a\nb\nc\n", $m->view());
+        $this->assertSame("a\nb\nc", $m->view());
 
         $shrunk = $m->removeItem(2);
-        $this->assertSame("\x1b[3;1H\x1b[K\n", $shrunk->view());
+        $this->assertSame("\x1b[3;1H\x1b[K", $shrunk->view());
     }
 
     /**
@@ -161,7 +163,7 @@ final class RowDeltaTest extends TestCase
     public function testFailedFrameResetsMemoAndNextRenderRepaintsFull(): void
     {
         $m = Model::new()->withViewport(10, 3)->withItemsFromArray(['a', 'b', 'c']);
-        $this->assertSame("a\nb\nc\n", $m->view());
+        $this->assertSame("a\nb\nc", $m->view());
 
         $broken = $m->withViewport(10, 0);
         $error = $broken->view();
@@ -169,7 +171,7 @@ final class RowDeltaTest extends TestCase
 
         $repaired = $broken->withViewport(10, 3);
         $frame = $repaired->view();
-        $this->assertSame("a\nb\nc\n", $frame, 'after a failed frame the next view must be a full repaint');
+        $this->assertSame("a\nb\nc", $frame, 'after a failed frame the next view must be a full repaint');
         $this->assertStringNotContainsString("\x1b[", $frame);
     }
 
@@ -192,7 +194,7 @@ final class RowDeltaTest extends TestCase
         };
 
         $base = Model::new()->withViewport(10, 2)->withItemsFromArray(['a', 'b']);
-        $this->assertSame("a\nb\n", $base->view()); // memo established
+        $this->assertSame("a\nb", $base->view()); // memo established
 
         // The poison sits at index 2 — off a 2-row window anchored at the
         // start. Moving the cursor to the end pulls it into the window, so
@@ -206,7 +208,7 @@ final class RowDeltaTest extends TestCase
         // this pin is about — the catch-path memo reset — is unchanged.
         $this->assertStringNotContainsString('boom-mid-render', $error);
         $this->assertSame(
-            "\x1b[1;1HThe list\x1b[K\n\x1b[2;1Hcould not\x1b[K\n",
+            "\x1b[1;1HThe list\x1b[K\n\x1b[2;1Hcould not\x1b[K",
             $error,
             'the neutral localized sentence fills the frame, wrapped to the 10-column pane',
         );
@@ -214,7 +216,7 @@ final class RowDeltaTest extends TestCase
         $fixed = $atEnd->removeItem(2);
         $frame = $fixed->view();
         $this->assertSame(
-            "a\nb\n",
+            "a\nb",
             $frame,
             'a frame that failed at unchanged dims must still force a full repaint',
         );
@@ -286,8 +288,8 @@ final class RowDeltaTest extends TestCase
             ->withItem(new StringItem('beta'));
 
         $start = \hrtime(true);
-        $this->assertSame("alpha\n", $m->view());
-        $this->assertSame("\x1b[1;1Hbeta\x1b[K\n", $m->withCursor(1)->view());
+        $this->assertSame("alpha", $m->view());
+        $this->assertSame("\x1b[1;1Hbeta\x1b[K", $m->withCursor(1)->view());
         $this->assertLessThan(5.0, (\hrtime(true) - $start) / 1e9);
     }
 
