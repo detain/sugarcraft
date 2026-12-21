@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace SugarCraft\Image;
 
 use SugarCraft\Core\Util\Proc\WindowsPipes;
+use SugarCraft\Image\Support\ChildReaper;
 use SugarCraft\Image\Support\TmuxBinary;
 
 /**
@@ -391,9 +392,11 @@ final class TmuxPassthrough
      * Run one tmux subcommand, argv-array form (no shell in between).
      *
      * Bounded: the read loop carries {@see EXEC_DEADLINE_SECONDS}, an
-     * overrunning child walks the house TERM→grace-poll→KILL ladder, and
-     * EVERY path ends in proc_close() so no child or zombie outlives this
-     * call (child-lifetime law; see tools/check-child-lifetimes.php).
+     * overrunning child walks the shared TERM→grace-poll→KILL ladder
+     * ({@see ChildReaper::escalateBounded()} — si-S18 folded this file's
+     * hand-copy onto it), and EVERY path ends in proc_close() so no child or
+     * zombie outlives this call (child-lifetime law; see
+     * tools/check-child-lifetimes.php).
      * stderr goes to /dev/null — failure is reported by the exit code alone,
      * and a reader-less stderr pipe would SIGPIPE the child mid-command.
      *
@@ -472,7 +475,7 @@ final class TmuxPassthrough
         fclose($pipes[1]);
 
         if (!$completed) {
-            self::terminateBounded($proc);
+            ChildReaper::escalateBounded($proc, self::TERM_GRACE_SECONDS);
             proc_close($proc);
             return null;
         }
@@ -480,62 +483,9 @@ final class TmuxPassthrough
         // EOF is reached; the child still has to exit for a stable exit code.
         $status = proc_get_status($proc);
         if ($status['running']) {
-            self::terminateBounded($proc);
+            ChildReaper::escalateBounded($proc, self::TERM_GRACE_SECONDS);
         }
 
         return ['stdout' => $stdout, 'exit' => proc_close($proc)];
-    }
-
-    /**
-     * SIGTERM, poll through the grace window, SIGKILL, poll for the reap.
-     * Never waits longer than TERM_GRACE_SECONDS × 2 in the worst case.
-     *
-     * Signals are INTEGER LITERALS (15, 9), never the `SIGTERM`/`SIGKILL`
-     * constants, because those are only defined with ext-pcntl or
-     * ext-posix loaded — the same rule sugar-core's BoundedShutdown walks
-     * (sugar-core/src/Util/Proc/BoundedShutdown.php:34-37). proc_terminate()
-     * accepts the numbers directly, so no signal-extension dependency is
-     * added to the lib.
-     *
-     * @param resource $proc
-     */
-    private static function terminateBounded($proc): void
-    {
-        $status = proc_get_status($proc);
-        if (!$status['running']) {
-            return;
-        }
-
-        proc_terminate($proc, 15);
-        if (self::awaitExit($proc, self::TERM_GRACE_SECONDS)) {
-            return;
-        }
-
-        // Signal 9 as an integer literal — see the doc-block above.
-        // proc_terminate carries the escalation too, so this file needs no
-        // ext-posix at all (posix_kill would, and the posix extension is
-        // not a declared requirement of sugar-image).
-        proc_terminate($proc, 9);
-        self::awaitExit($proc, self::TERM_GRACE_SECONDS);
-    }
-
-    /**
-     * Poll the child's status until it reports not-running or the budget
-     * expires. One poll happens before the first sleep and one after the
-     * last, so the return is the measured liveness, not a hope.
-     *
-     * @param resource $proc
-     */
-    private static function awaitExit($proc, float $budgetSeconds): bool
-    {
-        $deadline = hrtime(true) / 1_000_000_000 + $budgetSeconds;
-        do {
-            if (!proc_get_status($proc)['running']) {
-                return true;
-            }
-            usleep(10_000);
-        } while (hrtime(true) / 1_000_000_000 < $deadline);
-
-        return !proc_get_status($proc)['running'];
     }
 }

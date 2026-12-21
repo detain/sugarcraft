@@ -8,6 +8,7 @@ use SugarCraft\Core\Util\Proc\WindowsPipes;
 use SugarCraft\ColorProfile\Probe\Capability as ProbeCapability;
 use SugarCraft\ColorProfile\Probe\TerminalProbe;
 use SugarCraft\Core\Util\TtyDetect;
+use SugarCraft\Image\Support\ChildReaper;
 use SugarCraft\Image\Support\SttyBinary;
 use SugarCraft\Image\Support\TmuxBinary;
 
@@ -794,7 +795,9 @@ final class Detect
      * between), stdin and stderr both /dev/null (a reader-less stderr pipe
      * would SIGPIPE the child mid-command), a deadline-bounded read, and a
      * TERM→grace-poll→KILL escalation that ends in proc_close() on EVERY
-     * path so no child or zombie outlives this call.
+     * path so no child or zombie outlives this call — the escalation itself
+     * is the shared ladder ({@see ChildReaper::escalateBounded()}, si-S18),
+     * not a copy of runTmux's.
      *
      * The command carries NO -S socket argument on purpose: tmux client
      * commands take their server from $TMUX, which probeTmuxTermFeatures()
@@ -880,7 +883,7 @@ final class Detect
         fclose($pipes[1]);
 
         if (!$completed) {
-            self::terminateBoundedChild($proc);
+            ChildReaper::escalateBounded($proc, self::TERMFEATURES_TERM_GRACE_SECONDS);
             proc_close($proc);
             return null;
         }
@@ -889,7 +892,7 @@ final class Detect
         if ($status['running']) {
             // EOF arrived but the child lingers (issue #62 lesson generalized:
             // a still-running writer never yields a stable exit code).
-            self::terminateBoundedChild($proc);
+            ChildReaper::escalateBounded($proc, self::TERMFEATURES_TERM_GRACE_SECONDS);
         }
 
         $exit = proc_close($proc);
@@ -898,48 +901,6 @@ final class Detect
         }
 
         return $stdout;
-    }
-
-    /**
-     * SIGTERM, poll through the grace window, SIGKILL, poll for the reap —
-     * the integer-literal signals (15, 9) are the same no-ext-pcntl choice
-     * {@see TmuxPassthrough::terminateBounded()} documents.
-     *
-     * @param resource $proc
-     */
-    private static function terminateBoundedChild($proc): void
-    {
-        if (!proc_get_status($proc)['running']) {
-            return;
-        }
-
-        proc_terminate($proc, 15);
-        if (self::awaitChildExit($proc, self::TERMFEATURES_TERM_GRACE_SECONDS)) {
-            return;
-        }
-
-        proc_terminate($proc, 9);
-        self::awaitChildExit($proc, self::TERMFEATURES_TERM_GRACE_SECONDS);
-    }
-
-    /**
-     * Poll the child's status until it reports not-running or the budget
-     * expires — one poll before the first sleep and one after the last, so
-     * the return is measured liveness, not hope.
-     *
-     * @param resource $proc
-     */
-    private static function awaitChildExit($proc, float $budgetSeconds): bool
-    {
-        $end = hrtime(true) / 1_000_000_000 + $budgetSeconds;
-        do {
-            if (!proc_get_status($proc)['running']) {
-                return true;
-            }
-            usleep(10_000);
-        } while (hrtime(true) / 1_000_000_000 < $end);
-
-        return !proc_get_status($proc)['running'];
     }
 
     /**

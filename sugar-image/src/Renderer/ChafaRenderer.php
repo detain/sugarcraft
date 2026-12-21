@@ -13,6 +13,7 @@ use SugarCraft\Core\Util\Proc\WindowsPipes;
 use SugarCraft\Core\Util\Sanitize;
 use SugarCraft\Image\ImageSource;
 use SugarCraft\Image\Lang;
+use SugarCraft\Image\Support\ChildReaper;
 use function React\Promise\reject;
 use function React\Promise\resolve;
 
@@ -607,8 +608,12 @@ final class ChafaRenderer implements Renderer, ConfigFingerprintProvider
 
     /**
      * Reap ladder for a child whose stdout has already EOF-ed: poll for a
-     * natural exit, escalate TERM(15) -> KILL(9), always end in
-     * proc_close() so the wait happens there regardless.
+     * natural exit, then walk the ONE ladder —
+     * {@see ChildReaper::reapBounded()}, whose TERM→grace-poll→KILL rungs are
+     * sugar-core's {@see \SugarCraft\Core\Util\Proc\BoundedShutdown}, the same ladder sugar-async's
+     * {@see ChildRun} kills a deadline-expired child through (si-S18: the
+     * count of hand-copied ladders in this lib is zero). The budgets stay
+     * here as this file's constants (seam-overridable); only the rungs moved.
      *
      * The deadlines here are a test/slice budget, NEVER a kill-on-request-
      * time policy (the no-blanket-timeout rule): this function puts no bound
@@ -616,35 +621,18 @@ final class ChafaRenderer implements Renderer, ConfigFingerprintProvider
      * long a legitimate encode takes (a poster may run minutes). It bounds
      * only the wait for a child that has ALREADY closed stdout to leave the
      * process table; past that point, waiting forever can never rescue slow
-     * work, only mask a wedged process. Signal numbers are literals because
-     * ext-pcntl is not a requirement of this lib.
+     * work, only mask a wedged process. Signal numbers stay integer literals,
+     * inside the shared ladder — ext-pcntl is not a requirement of this lib.
      *
      * @param resource $process
      */
     private static function reap($process): int
     {
-        $deadline = microtime(true) + (self::$reapWaitMs ?? self::REAP_WAIT_MS) / 1000;
-        while (self::childRunning($process) && microtime(true) < $deadline) {
-            usleep(10_000);
-        }
-
-        if (self::childRunning($process)) {
-            proc_terminate($process, 15);
-            $grace = microtime(true) + (self::$termGraceMs ?? self::TERM_GRACE_MS) / 1000;
-            while (self::childRunning($process) && microtime(true) < $grace) {
-                usleep(10_000);
-            }
-            if (self::childRunning($process)) {
-                proc_terminate($process, 9);
-            }
-        }
-
-        return proc_close($process);
-    }
-
-    private static function childRunning($process): bool
-    {
-        return proc_get_status($process)['running'];
+        return ChildReaper::reapBounded(
+            $process,
+            (self::$reapWaitMs ?? self::REAP_WAIT_MS) / 1000,
+            (self::$termGraceMs ?? self::TERM_GRACE_MS) / 1000,
+        );
     }
 
     /**

@@ -922,6 +922,15 @@
 </tbody>
 </table>
 <h3>SugarCraft\Image\Support</h3>
+<h4 id="api-sugarcraft-image-support-childreaper"><code>ChildReaper</code> <small>final class</small></h4>
+<p>The one place sugar-image states how long it waits for a child to leave.</p>
+<table class="api-table">
+<thead><tr><th>Method</th><th>Summary</th></tr></thead>
+<tbody>
+<tr><td><code>static reapBounded(mixed $process, float $naturalWaitSeconds, float $termGraceSeconds): int</code></td><td>Reap a child whose output this process has already finished reading.</td></tr>
+<tr><td><code>static escalateBounded(mixed $process, float $graceSeconds): bool</code></td><td>TERM, bounded grace poll, KILL, bounded poll — and STOP THERE: never reap.</td></tr>
+</tbody>
+</table>
 <h4 id="api-sugarcraft-image-support-gdavailability"><code>GdAvailability</code> <small>final class</small></h4>
 <p>Single decision point for &quot;is the GD extension usable right now&quot;.</p>
 <table class="api-table">
