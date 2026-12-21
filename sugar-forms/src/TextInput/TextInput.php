@@ -19,7 +19,7 @@ use SugarCraft\Core\Model;
 use SugarCraft\Core\Msg;
 use SugarCraft\Core\Msg\KeyMsg;
 use SugarCraft\Core\Msg\PasteMsg;
-use SugarCraft\Core\Util\Width;
+use SugarCraft\Forms\Util\Clusters;
 use SugarCraft\Forms\Util\RenderSafe;
 use SugarCraft\Forms\Validator\Pattern;
 use SugarCraft\Style\Style;
@@ -538,7 +538,7 @@ final class TextInput implements Model
         }
 
         $display = $this->displayedValue();
-        $runs    = self::graphemeRuns($display);
+        $runs    = Clusters::runs($display);
         $count   = count($runs);
         $totalCp = $count > 0 ? $runs[$count - 1]['cpEnd'] : 0;
         $pos     = min($this->cursorPos, $totalCp);
@@ -1189,43 +1189,12 @@ final class TextInput implements Model
     }
 
     // ---- grapheme-cluster + cell math -----------------
-
-    /**
-     * Walk $text one grapheme cluster at a time (ICU segmentation via
-     * Width::nextCluster — the same helper Viewport and TextArea run on),
-     * scoring each cluster its terminal-cell cost. A ZWJ family is ONE
-     * entry costing two cells, not three entries costing six; `e` + U+0301
-     * is one entry costing one cell. Every cursor move, deletion and window
-     * slice quantizes through this walk, so the cursor never sits inside a
-     * cluster for user-driven motion and the width budget counts cells,
-     * never codepoints.
-     *
-     * @return list<array{text:string, cells:int, cpStart:int, cpEnd:int}>
-     */
-    private static function graphemeRuns(string $text): array
-    {
-        $runs  = [];
-        $byte  = 0;
-        $cp    = 0;
-        $bytes = strlen($text);
-        while ($byte < $bytes) {
-            $cluster = Width::nextCluster($text, $byte);
-            if ($cluster === '') {
-                // A stray byte is a run of one; advancing by strlen of a
-                // refused answer would stall the walk on invalid input.
-                $cluster = substr($text, $byte, 1);
-            }
-            $runs[] = [
-                'text'    => $cluster,
-                'cells'   => Width::of($cluster),
-                'cpStart' => $cp,
-                'cpEnd'   => $cp + mb_strlen($cluster, 'UTF-8'),
-            ];
-            $byte += strlen($cluster);
-            $cp   += mb_strlen($cluster, 'UTF-8');
-        }
-        return $runs;
-    }
+    //
+    // The walker itself is hoisted to the shared SugarCraft\Forms\Util\Clusters
+    // (sugar-forms-003): TextArea had to run the identical quantization, and a
+    // second copy of the walk would drift from the first. What is left here is
+    // the buffer-bound edge of it — `$this->value` is the string every offset
+    // below indexes.
 
     /**
      * Ascending codepoint offsets of the cluster boundaries of the buffer:
@@ -1238,11 +1207,7 @@ final class TextInput implements Model
      */
     private function clusterBoundaries(): array
     {
-        $bounds = [0];
-        foreach (self::graphemeRuns($this->value) as $run) {
-            $bounds[] = $run['cpEnd'];
-        }
-        return $bounds;
+        return Clusters::boundaries($this->value);
     }
 
     /**
@@ -1253,14 +1218,7 @@ final class TextInput implements Model
      */
     private function prevClusterStart(int $pos): int
     {
-        $target = 0;
-        foreach ($this->clusterBoundaries() as $bound) {
-            if ($bound >= $pos) {
-                break;
-            }
-            $target = $bound;
-        }
-        return $target;
+        return Clusters::prevStart($this->value, $pos);
     }
 
     /**
@@ -1269,25 +1227,13 @@ final class TextInput implements Model
      */
     private function nextClusterStart(int $pos): int
     {
-        foreach ($this->clusterBoundaries() as $bound) {
-            if ($bound > $pos) {
-                return $bound;
-            }
-        }
-        return $this->length();
+        return Clusters::nextStart($this->value, $pos);
     }
 
     /** $pos snapped down to the start of the cluster it sits in (identity at a boundary). */
     private function snapToClusterStart(int $pos): int
     {
-        $target = 0;
-        foreach ($this->clusterBoundaries() as $bound) {
-            if ($bound > $pos) {
-                break;
-            }
-            $target = $bound;
-        }
-        return $target;
+        return Clusters::snapDown($this->value, $pos);
     }
 
     /**
@@ -1300,13 +1246,7 @@ final class TextInput implements Model
      */
     private function backwardClusterSpan(int $pos): array
     {
-        $bounds = $this->clusterBoundaries();
-        for ($i = 1, $count = count($bounds); $i < $count; $i++) {
-            if ($bounds[$i] >= $pos) {
-                return [$bounds[$i - 1], $bounds[$i]];
-            }
-        }
-        return [0, 0];
+        return Clusters::backwardSpan($this->value, $pos);
     }
 
     /**
@@ -1318,13 +1258,7 @@ final class TextInput implements Model
      */
     private function forwardClusterSpan(int $pos): ?array
     {
-        $bounds = $this->clusterBoundaries();
-        for ($i = 1, $count = count($bounds); $i < $count; $i++) {
-            if ($bounds[$i] > $pos) {
-                return [$bounds[$i - 1], $bounds[$i]];
-            }
-        }
-        return null;
+        return Clusters::forwardSpan($this->value, $pos);
     }
 
     /**

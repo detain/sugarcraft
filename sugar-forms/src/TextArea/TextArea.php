@@ -8,6 +8,7 @@ use SugarCraft\Forms\Cursor\BlinkMsg;
 use SugarCraft\Forms\Cursor\Cursor;
 use SugarCraft\Forms\Cursor\Mode;
 use SugarCraft\Forms\HasKeyOverrides;
+use SugarCraft\Forms\Util\Clusters;
 use SugarCraft\Forms\Util\ViewportPan;
 use SugarCraft\Forms\Vim\VimAction;
 use SugarCraft\Forms\Vim\VimKeyHandler;
@@ -27,8 +28,11 @@ use SugarCraft\Core\Util\Width;
 /**
  * Multi-line text input. Holds a list of lines and a (row, col) cursor.
  * Enter splits the current line; Backspace at the start of a line merges
- * with the previous one. All edits are multibyte-safe (`mb_substr` /
- * `mb_strlen`), so wide characters (`日本`) navigate as single graphemes.
+ * with the previous one. Caret, selection and editing are quantized to
+ * GRAPHEME CLUSTERS through the shared walker
+ * `SugarCraft\Forms\Util\Clusters`: a wide character (`日本`), a base plus its
+ * combining mark (`e` + U+0301) and a ZWJ family each move, paint and delete
+ * as ONE cell-group, never as half of one.
  *
  * Column / row navigation: ←→↑↓, Home/End (line), Ctrl+Home / Ctrl+End
  * (document), Ctrl+A / Ctrl+E (line), Ctrl+U (delete to start of line),
@@ -498,7 +502,7 @@ final class TextArea implements Model
         $col     = $this->col;
 
         if ($rune === 'a') {
-            $col = min($lineLen, $col + 1);
+            $col = Clusters::nextStart($this->lines[$this->row], $col);
         } elseif ($rune === 'A') {
             $col = $lineLen;
         } elseif ($rune === 'I') {
@@ -593,9 +597,14 @@ final class TextArea implements Model
             return $this;
         }
 
+        $span = Clusters::forwardSpan($line, $this->col);
+        if ($span === null) {
+            return $this;
+        }
+        [$cut, $end] = $span;
         $newLines             = $this->lines;
-        $newLines[$this->row] = mb_substr($line, 0, $this->col, 'UTF-8')
-            . mb_substr($line, $this->col + 1, null, 'UTF-8');
+        $newLines[$this->row] = mb_substr($line, 0, $cut, 'UTF-8')
+            . mb_substr($line, $end, null, 'UTF-8');
 
         return $this->mutate(lines: $newLines);
     }
@@ -734,7 +743,11 @@ final class TextArea implements Model
             $rest    = mb_substr($line, $consumed, null, 'UTF-8');
             $segment = Width::truncate($rest, $width);
             if ($segment === '') {
-                $segment = mb_substr($rest, 0, 1, 'UTF-8');
+                // Over-wide: hand the glyph its own piece. One CODEPOINT
+                // here would cut a multi-codepoint cluster across two visual
+                // rows, and a piece edge is exactly where the paint helpers
+                // are allowed to open an SGR run.
+                $segment = Width::nextCluster($rest, 0);
             }
             $segLen   = mb_strlen($segment, 'UTF-8');
             $pieces[] = [
@@ -1430,11 +1443,17 @@ final class TextArea implements Model
         $line   = $this->lines[$this->row];
         $before = mb_substr($line, 0, $this->col, 'UTF-8');
         $after  = mb_substr($line, $this->col, null, 'UTF-8');
-        $newLines           = $this->lines;
+        $newLines             = $this->lines;
         $newLines[$this->row] = $before . $rune . $after;
         return $this->mutate(
             lines: $newLines,
-            col: $this->col + mb_strlen($rune, 'UTF-8'),
+            // Advance by whole clusters. The arithmetic offset is already an
+            // edge for anything that does not fuse with the text behind it;
+            // snapping UP covers the one case that does — a typed base
+            // character landing in front of a trailing combining mark now
+            // belongs to that mark's cluster, and the caret must clear all of
+            // it rather than sit inside the newly fused glyph.
+            col: Clusters::snapUp($newLines[$this->row], $this->col + mb_strlen($rune, 'UTF-8')),
         );
     }
 
@@ -1456,12 +1475,15 @@ final class TextArea implements Model
     private function backspace(): self
     {
         if ($this->col > 0) {
-            $line   = $this->lines[$this->row];
-            $before = mb_substr($line, 0, $this->col - 1, 'UTF-8');
-            $after  = mb_substr($line, $this->col, null, 'UTF-8');
-            $newLines           = $this->lines;
-            $newLines[$this->row] = $before . $after;
-            return $this->mutate(lines: $newLines, col: $this->col - 1);
+            $line = $this->lines[$this->row];
+            // Whole cluster, never one codepoint of it: cutting a base
+            // character out from under its combining mark leaves an orphan
+            // mark that fuses onto whatever is typed next.
+            [$cut, $end] = Clusters::backwardSpan($line, $this->col);
+            $newLines             = $this->lines;
+            $newLines[$this->row] = mb_substr($line, 0, $cut, 'UTF-8')
+                . mb_substr($line, $end, null, 'UTF-8');
+            return $this->mutate(lines: $newLines, col: $cut);
         }
         if ($this->row === 0) {
             return $this;
@@ -1481,10 +1503,14 @@ final class TextArea implements Model
         $line = $this->lines[$this->row];
         $len  = mb_strlen($line, 'UTF-8');
         if ($this->col < $len) {
-            $before = mb_substr($line, 0, $this->col, 'UTF-8');
-            $after  = mb_substr($line, $this->col + 1, null, 'UTF-8');
-            $newLines = $this->lines;
-            $newLines[$this->row] = $before . $after;
+            $span = Clusters::forwardSpan($line, $this->col);
+            if ($span === null) {
+                return $this;
+            }
+            [$cut, $end] = $span;
+            $newLines             = $this->lines;
+            $newLines[$this->row] = mb_substr($line, 0, $cut, 'UTF-8')
+                . mb_substr($line, $end, null, 'UTF-8');
             return $this->mutate(lines: $newLines);
         }
         if ($this->row >= count($this->lines) - 1) {
@@ -1539,9 +1565,19 @@ final class TextArea implements Model
             return null;
         }
         if ($ar < $br || ($ar === $br && $ac < $bc)) {
-            return [$ar, $ac, $br, $bc];
+            [$r0, $c0, $r1, $c1] = [$ar, $ac, $br, $bc];
+        } else {
+            [$r0, $c0, $r1, $c1] = [$br, $bc, $ar, $ac];
         }
-        return [$br, $bc, $ar, $ac];
+        // Quantize the ORDERED pair to cluster edges — start DOWN, end UP —
+        // so a span that touches any part of a glyph covers all of it and the
+        // reverse run always begins and ends on a cell boundary (the caret
+        // itself is already on one; a host-anchored selection is not). The
+        // emptiness test above deliberately reads the RAW pair, so a caret
+        // parked on its own anchor never grows into a one-cluster selection.
+        $c0 = Clusters::snapDown($this->lines[$r0], $c0);
+        $c1 = Clusters::snapUp($this->lines[$r1], $c1);
+        return [$r0, $c0, $r1, $c1];
     }
 
     /**
@@ -1602,14 +1638,15 @@ final class TextArea implements Model
      */
     private function renderCursorAndSpan(string $line, array $span, int $base = 0): string
     {
-        $lineLen = mb_strlen($line, 'UTF-8');
-        $col     = max(0, min($lineLen, $this->col - $base));
-        $before  = mb_substr($line, 0, $col, 'UTF-8');
-        $charAt  = $col < $lineLen ? mb_substr($line, $col, 1, 'UTF-8') : ' ';
-        $after   = $col < $lineLen ? mb_substr($line, $col + 1, null, 'UTF-8') : '';
-        return $this->paintSpan($before, $span, $base)
-            . $this->cursor->setChar($charAt)->view()
-            . $this->paintSpan($after, $span, $base + $col + 1);
+        $col     = max(0, min(Clusters::length($line), $this->col - $base));
+        $cluster = self::caretCluster($line, $col);
+        return $this->paintSpan(mb_substr($line, 0, $cluster['cpStart'], 'UTF-8'), $span, $base)
+            . $this->cursor->setChar($cluster['text'])->view()
+            . $this->paintSpan(
+                mb_substr($line, $cluster['cpEnd'], null, 'UTF-8'),
+                $span,
+                $base + $cluster['cpEnd'],
+            );
     }
 
     /**
@@ -1669,7 +1706,9 @@ final class TextArea implements Model
     private function moveLeft(): self
     {
         if ($this->col > 0) {
-            return $this->mutate(col: $this->col - 1);
+            // One CLUSTER per press: a stop between a base character and its
+            // combining mark is a column that no reader can see.
+            return $this->mutate(col: Clusters::prevStart($this->lines[$this->row], $this->col));
         }
         if ($this->row > 0) {
             $prevLen = $this->lineLen($this->row - 1);
@@ -1682,7 +1721,7 @@ final class TextArea implements Model
     {
         $lineLen = $this->lineLen($this->row);
         if ($this->col < $lineLen) {
-            return $this->mutate(col: $this->col + 1);
+            return $this->mutate(col: Clusters::nextStart($this->lines[$this->row], $this->col));
         }
         if ($this->row < count($this->lines) - 1) {
             return $this->mutate(row: $this->row + 1, col: 0);
@@ -1694,7 +1733,12 @@ final class TextArea implements Model
     {
         $row = max(0, min(count($this->lines) - 1, $row));
         $col = max(0, min($this->lineLen($row), $col));
-        return $this->mutate(row: $row, col: $col);
+        // This is the door every jump lands on — arrows across rows, Home/End,
+        // Ctrl+A/E, page moves, vim motions, `setCursor()` from a host
+        // restoring a draft — so a caller-supplied column is snapped DOWN to
+        // the edge of the cluster it fell inside, and no other path has to
+        // re-derive the quantization.
+        return $this->mutate(row: $row, col: Clusters::snapDown($this->lines[$row], $col));
     }
 
     private function lineLen(int $row): int
@@ -1774,24 +1818,52 @@ final class TextArea implements Model
     }
 
     /**
-     * Render one physical line with the cursor cell spliced in.
+     * The cluster the caret paints on within `$line`, as its text plus the
+     * codepoint range it occupies. Past the last cluster the caret rides a
+     * virtual single-space cell (an empty-line caret still has to show),
+     * whose range is empty so the whole line stays on its left.
      *
-     * Cursor::view() renders exactly ONE cell (the char handed via
-     * setChar), so the before/after split around that cell is inherently
-     * the buffer renderer's job — moving it into Cursor would invert the
-     * layering (primitive learning about lines). The apparent "manual
-     * ANSI" is only line composition; the cell itself already delegates
-     * to the cursor primitive. Past the line end the
-     * cursor paints a space so an empty-line caret still shows.
+     * @return array{text: string, cpStart: int, cpEnd: int}
+     */
+    private static function caretCluster(string $line, int $col): array
+    {
+        $span = Clusters::forwardSpan($line, $col);
+        if ($span === null) {
+            $end = Clusters::length($line);
+            return ['text' => ' ', 'cpStart' => $end, 'cpEnd' => $end];
+        }
+        return [
+            'text'    => mb_substr($line, $span[0], $span[1] - $span[0], 'UTF-8'),
+            'cpStart' => $span[0],
+            'cpEnd'   => $span[1],
+        ];
+    }
+
+    /**
+     * Render one physical line with the cursor CLUSTER spliced in.
+     *
+     * Cursor::view() paints exactly what setChar handed it, and after
+     * sugar-forms-003 what it hands is the WHOLE cluster under the caret,
+     * never one codepoint of it: `e` + U+0301 and a five-codepoint ZWJ family
+     * each arrive as one string, so the reverse-video bar wraps the glyph and
+     * no SGR byte lands inside it (sugar-forms-064). The "renders exactly ONE
+     * cell" claim this docblock used to make was false for wide and
+     * multi-codepoint glyphs alike.
+     *
+     * The before/after split around that cluster is inherently the buffer
+     * renderer's job — moving it into Cursor would invert the layering
+     * (primitive learning about lines). The apparent "manual ANSI" is only
+     * line composition; the cell itself already delegates to the cursor
+     * primitive. Past the line end the cursor paints a space so an empty-line
+     * caret still shows.
      */
     private function renderCursorLine(string $line, int $base = 0): string
     {
-        $lineLen = mb_strlen($line, 'UTF-8');
-        $col     = max(0, min($lineLen, $this->col - $base));
-        $before  = mb_substr($line, 0, $col, 'UTF-8');
-        $charAt  = $col < $lineLen ? mb_substr($line, $col, 1, 'UTF-8') : ' ';
-        $after   = $col < $lineLen ? mb_substr($line, $col + 1, null, 'UTF-8') : '';
-        return $before . $this->cursor->setChar($charAt)->view() . $after;
+        $col     = max(0, min(Clusters::length($line), $this->col - $base));
+        $cluster = self::caretCluster($line, $col);
+        return mb_substr($line, 0, $cluster['cpStart'], 'UTF-8')
+            . $this->cursor->setChar($cluster['text'])->view()
+            . mb_substr($line, $cluster['cpEnd'], null, 'UTF-8');
     }
 
     /**

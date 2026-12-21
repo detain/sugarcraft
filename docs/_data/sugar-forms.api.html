@@ -1307,7 +1307,7 @@
 </table>
 <h3>SugarCraft\Forms\TextArea</h3>
 <h4 id="api-sugarcraft-forms-textarea-textarea"><code>TextArea</code> <small>final class</small></h4>
-<p>Multi-line text input. Holds a list of lines and a (row, col) cursor. Enter splits the current line; Backspace at the start of a line merges with the previous one. All edits are multibyte-safe (<code>mb_substr</code> / <code>mb_strlen</code>), so wide characters (<code>日本</code>) navigate as single graphemes.</p>
+<p>Multi-line text input. Holds a list of lines and a (row, col) cursor. Enter splits the current line; Backspace at the start of a line merges with the previous one. Caret, selection and editing are quantized to GRAPHEME CLUSTERS through the shared walker <code>SugarCraft\Forms\Util\Clusters</code>: a wide character (<code>日本</code>), a base plus its combining mark (<code>e</code> + U+0301) and a ZWJ family each move, paint and delete as ONE cell-group, never as half of one.</p>
 <p>Not listed: the methods of <code>SugarCraft\Core\Concerns\Mutable</code>, a trait declared outside src/.</p>
 <table class="api-table">
 <thead><tr><th>Method</th><th>Summary</th></tr></thead>
@@ -1485,6 +1485,22 @@
 <p>Cases: <code>None</code> · <code>Blur</code> · <code>Change</code> · <code>Submit</code></p>
 <p>PHP also provides <code>cases()</code>, <code>from()</code> and <code>tryFrom()</code>.</p>
 <h3>SugarCraft\Forms\Util</h3>
+<h4 id="api-sugarcraft-forms-util-clusters"><code>Clusters</code> <small>final class</small></h4>
+<p>Grapheme-cluster walker shared by the text widgets.</p>
+<table class="api-table">
+<thead><tr><th>Method</th><th>Summary</th></tr></thead>
+<tbody>
+<tr><td><code>static runs(string $text): array</code></td><td>Walk <code>$text</code> one grapheme cluster at a time, scoring each cluster its terminal-cell cost. A ZWJ family is ONE entry costing two cells, not five entries costing ten; <code>e</code> + U+0301 is one entry costing one cell.</td></tr>
+<tr><td><code>static boundaries(string $text): array</code></td><td>Ascending codepoint offsets of <code>$text</code>&#039;s cluster boundaries: 0 first, then one end-offset per cluster (so the last entry is the length). For text with no multi-codepoint clusters this is just 0..n — the unit the pre-cluster editors used, which is why a plain-ASCII caller sees this walk as the identity.</td></tr>
+<tr><td><code>static prevStart(string $text, int $pos): int</code></td><td>The boundary just LEFT of <code>$pos</code> — where a Left press lands, and the start of the cluster a backspace doomed. 0 at (or left of) the start.</td></tr>
+<tr><td><code>static nextStart(string $text, int $pos): int</code></td><td>The next boundary strictly RIGHT of <code>$pos</code> — where a Right press lands. The length at (or past) the end.</td></tr>
+<tr><td><code>static snapDown(string $text, int $pos): int</code></td><td><code>$pos</code> snapped DOWN to the start of the cluster it sits in — identity when it is already an edge. The quantizer for a caret a caller placed by hand (<code>setCursor()</code>, a restored draft, a clipped paste).</td></tr>
+<tr><td><code>static snapUp(string $text, int $pos): int</code></td><td><code>$pos</code> snapped UP to the end of the cluster it sits in — identity when it is already an edge. The quantizer for the two places where landing short of the edge would cut a glyph in half: the far end of a selection (which must cover every cluster it touches, so the reverse run never opens mid-glyph) and the column <code>insert()</code> reports after dropping a payload whose tail fuses with the text behind it.</td></tr>
+<tr><td><code>static backwardSpan(string $text, int $pos): array</code></td><td>The cluster immediately LEFT of <code>$pos</code>, as <code>[start, end]</code> codepoint offsets. When <code>$pos</code> sits inside a cluster the whole containing cluster IS the doomed span — a backspace must never orphan a combining mark. Caller guarantees <code>$pos &gt; 0</code>.</td></tr>
+<tr><td><code>static forwardSpan(string $text, int $pos): ?array</code></td><td>The cluster UNDER <code>$pos</code>, as <code>[start, end]</code> codepoint offsets, or null past the end. Boundary-exact <code>$pos</code> deletes the run starting there (one cluster in ASCII — identical to the old <code>+1</code> math); a <code>$pos</code> left mid-cluster by a caller deletes its whole cluster rather than leaving a mark behind.</td></tr>
+<tr><td><code>static length(string $text): int</code></td><td>Codepoint length — the unit every offset above is expressed in.</td></tr>
+</tbody>
+</table>
 <h4 id="api-sugarcraft-forms-util-rendersafe"><code>RenderSafe</code> <small>final class</small></h4>
 <p>Strips C0 control bytes and every ESC-introduced sequence *except* true SGR from untrusted display strings.</p>
 <table class="api-table">
