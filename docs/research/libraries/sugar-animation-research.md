@@ -24,22 +24,58 @@
 | `TickMsg.php` | Per-frame animation tick message |
 | `Lang.php` | i18n wrapper |
 
-### Current Limitations
+### Limitations at survey time
 
-1. **Decoder uses temp files** — `renderSingleFrame()` writes full GIF to temp file for each frame, then GD reads it. This is slow for multi-frame GIFs.
+> **Corrected 2026-12-20 (sugar-animation-STEP-13).** The items below describe the
+> original May-era `candy-flip` tree (temp-file decode, point sampling —
+> `7970a1250b`, 2026-05-03) and were already stale at this survey's own commit
+> (2026-10-16, the rename to `sugar-animation`): the in-memory decode and GCE
+> timing landed in `a0acfdf64c` and area downsampling, local color tables and
+> transparency in `01de6004ca` (both 2026-05-20), player/renderer adaptive sizing
+> from `0922547615` (2026-06-29), with the `Renderer::adaptiveSize()` door named
+> by `sugar-animation-STEP-02` (2026-12-17). Each item is now checked against the
+> current `src/`: claims false-as-present are marked LANDED with their shipped-code
+> cite, claims still true are left standing. §3 and §5 agree with this section —
+> every P/R row states its status.
 
-2. **Naive downsampling** — Point-sampling at cell centers (`$sx = (int)(($cx + 0.5) * $w / $cellsW)`). No averaging or anti-aliasing.
+1. ~~**Decoder uses temp files**~~ — **LANDED.** `renderSingleFrame()` no longer
+   touches disk: frames decode from in-memory bytes via `imagecreatefromstring()`
+   over reconstructed single-frame GIF payloads (`src/Decoder.php:10`, `:813`,
+   `:1081`; the in-memory entry is `Decoder::decodeBytes()` at `:343`, and
+   `assembleFrameGif()` at `:1065` spells it out — "no temp files needed").
 
-3. **No dithering** — Renderer uses either solid blocks (24-bit color) or simple luminance-to-ASCII ramp. No error-diffusion or ordered dithering.
+2. ~~**Naive downsampling**~~ — **LANDED.** Point-sampling at cell centers was
+   replaced by area-averaged sampling: `CellSampler::sampleCell()` sums every
+   source pixel in the cell window and rounds per channel
+   (`src/CellSampler.php:146-189`), driven incrementally from the compositing
+   walk (`src/Decoder.php:601-611`).
 
-4. **GD-only frame extraction** — `imagecreatefromgif` only reads the first frame. The hand-rolled parser only finds `,` (image descriptor) byte offsets — it does NOT handle:
-   - Graphic Control Extensions (disposal methods, transparency)
-   - Local color tables
-   - Frame timing/duration
+3. **No dithering** — STILL TRUE. The Renderer still emits either solid blocks
+   (24-bit color) or the simple luminance-to-ASCII ramp (`src/Renderer.php:13-18`,
+   `RAMP` at `:36`). No error-diffusion or ordered dithering. (P4/P8/P9, R4/R8
+   stay open.)
 
-5. **No color palette optimization** — No quantization or palette reduction.
+4. ~~**GD-only frame extraction**~~ — **LANDED.** The hand-rolled walk reads the
+   full GIF89a extension stream, not just `,` (image descriptor) byte offsets:
+   - Graphic Control Extensions — delay, disposal method and transparent index
+     are parsed per frame (`src/Decoder.php:950-963`) and carried onto `Frame`
+     (`:613`).
+   - Local color tables — detected from the descriptor packed byte
+     (`src/Decoder.php:995-998`) and re-emitted with the frame (`:882-883`).
+   - Frame timing/duration — the GCE centisecond delay drives each tick through
+     `Player::framePeriod()` (`src/Player.php:781-788`, scheduled at `:335`).
 
-6. **Fixed cell size** — Cannot adapt to terminal dimensions; default is 60×24.
+5. **No color palette optimization (render path)** — STILL TRUE for the
+   decode→ANSI route: cells are emitted as truecolor with no quantization or
+   palette reduction. (The write path grew its own histogram quantization —
+   see P11/R11, LANDED.)
+
+6. ~~**Fixed cell size**~~ — **LANDED.** The renderer adapts to the terminal:
+   `Renderer::adaptiveSize()` queries the window size via `ioctl(TIOCGWINSZ)` —
+   no shell-out to `tput` (`src/Renderer.php:73-79`, `:124`) — with a documented
+   non-TTY fallback box of 80×23 (`:44-53`), and the Player re-clamps its
+   renderer on every `WindowSizeMsg` (`src/Player.php:424-429`). There is no
+   fixed 60×24 default in `src/` any more.
 
 ---
 
@@ -200,30 +236,24 @@
 
 ### 3.1 High-Priority Improvements
 
-#### P1: Replace Temp-File Frame Extraction with in-memory GD via StringIO
+#### P1: Replace Temp-File Frame Extraction with in-memory GD via StringIO — ✅ LANDED
 
-**Current**: `renderSingleFrame()` writes entire GIF to temp file, then GD reads it for each frame.
-**Better**: Use `imagecreatefromstring()` with reconstructed single-frame GIF bytes.
-**Effort**: Low (1-2 hours)
-**Impact**: Significant speedup for multi-frame GIFs
+**Was**: `renderSingleFrame()` wrote the entire GIF to temp file, then GD read it for each frame.
+**Shipped**: `imagecreatefromstring()` over reconstructed single-frame GIF bytes, fully in memory (`src/Decoder.php:813`, `:1081`; `assembleFrameGif()` at `:1065`); in-memory entry `Decoder::decodeBytes()` (`:343`).
 
-#### P2: Proper Frame Timing from GIF Metadata
+#### P2: Proper Frame Timing from GIF Metadata — ✅ LANDED
 
-**Current**: All frames displayed at fixed interval (default 0.1s or 0.08s).
-**Better**: Parse Graphic Control Extension for per-frame delay (in centiseconds).
-**Effort**: Medium (3-4 hours)
-**Impact**: Correct playback speed for animations with variable timing
+**Was**: All frames displayed at fixed interval (default 0.1s or 0.08s).
+**Shipped**: The GCE centisecond delay is parsed per frame (`src/Decoder.php:957-960`), carried on `Frame` (`:613`), and drives each tick via `Player::framePeriod()` (`src/Player.php:781-788`, scheduled at `:335`/`:370`); a zero-delay frame inherits the previous delay and every tick is floored at `MIN_TICK_CS`.
 
-#### P3: Area-Averaged Downsampling
+#### P3: Area-Averaged Downsampling — ✅ LANDED
 
-**Current**: Point-sample at cell center.
-**Better**: Average all source pixels in each cell region.
-**Effort**: Low (2-3 hours)
-**Impact**: Reduced aliasing, smoother visuals
+**Was**: Point-sample at cell center.
+**Shipped**: `CellSampler::sampleCell()` averages every source pixel in the cell window with per-channel rounding (`src/CellSampler.php:146-189`); the walk re-averages only dirty cells incrementally (`src/Decoder.php:601-611`).
 
 ### 3.2 Medium-Priority Improvements
 
-#### P4: Error-Diffusion Dithering for Density Preset
+#### P4: Error-Diffusion Dithering for Density Preset — OPEN
 
 **Current**: Simple luminance ramp with no dithering.
 **Better**: Floyd-Steinberg serpentine dithering to 2-3 color ramp levels.
@@ -231,53 +261,50 @@
 **Effort**: Medium (4-6 hours)
 **Impact**: Much better grayscale gradient representation
 
-#### P5: Local Color Table Support
+#### P5: Local Color Table Support — ✅ LANDED
 
-**Current**: Only global color table handled.
-**Better**: Parse Local Color Table in image descriptors when present.
-**Effort**: Medium (4-5 hours)
-**Impact**: Correct colors for GIFs using local palettes
+**Was**: Only global color table handled.
+**Shipped**: The LCT is detected from the image-descriptor packed byte (`src/Decoder.php:995-998`) and re-emitted ahead of the frame data in the reconstructed single-frame GIF (`:882-883`), so GD resolves the frame against its own palette.
 
-#### P6: Transparency Handling
+#### P6: Transparency Handling — ✅ LANDED
 
-**Current**: Transparent pixels not explicitly handled.
-**Better**: Parse transparency index from Graphic Control Extension, composite against previous frame per disposal method.
-**Effort**: Medium-High (6-8 hours)
-**Impact**: Correct rendering of transparent GIFs
+**Was**: Transparent pixels not explicitly handled.
+**Shipped**: The GCE transparency flag and index are parsed (`src/Decoder.php:951-953`) and the walk composites onto a truecolor alpha canvas per disposal method (`:460-463` canvas; `DISPOSAL_BACKGROUND` clear, `DISPOSAL_PREVIOUS` snapshot); transparent cells render as the terminal background (`TRANSPARENT_CELL`, `src/Renderer.php:41-42`).
 
-#### P7: Adaptive Cell Size Based on Terminal Dimensions
+#### P7: Adaptive Cell Size Based on Terminal Dimensions — ✅ LANDED
 
-**Current**: Fixed 60×24 cells.
-**Better**: Query terminal size via `exec('tput cols lines')` and adjust.
-**Effort**: Low (1-2 hours)
-**Impact**: Better fit to user's terminal
+**Was**: Fixed 60×24 cells at survey time.
+**Shipped**: Adaptive to the live terminal — `Renderer::adaptiveSize()` queries the window size via `ioctl(TIOCGWINSZ)`, no `tput` shell-out (`src/Renderer.php:73-79`, `:124`), with a documented non-TTY fallback box of 80×23 (`:44-53`); the Player re-clamps its renderer on every `WindowSizeMsg` (`src/Player.php:424-429`).
 
 ### 3.3 Low-Priority / Future Work
 
-#### P8: Floyd-Steinberg for Full-Color Mode
+#### P8: Floyd-Steinberg for Full-Color Mode — OPEN
 
 Implement serpentine error diffusion for truecolor-to-palette reduction when using a reduced palette.
 
-#### P9: Ordered (Bayer) Dithering
+#### P9: Ordered (Bayer) Dithering — OPEN
 
 - Faster than Floyd-Steinberg
 - Better for animation (no temporal jitter)
 - Could replace current density ramp entirely
 
-#### P10: kitty/WezTerm Graphics Protocol Support
+#### P10: kitty/WezTerm Graphics Protocol Support — OPEN
 
 Add fallback output path using terminal graphics protocol for zero-CPU playback.
 **Note**: This would make sugar-animation a terminal-dependent feature rather than universal ANSI.
+**Status (2026-12-20)**: deliberately unported — gifterm's kitty passthrough is out of scope for the SugarCraft port; see the README `Credits & inspiration` divergence note (sugar-animation-STEP-32).
 
-#### P11: GIF Optimization on Write
+#### P11: GIF Optimization on Write — ✅ LANDED
 
 Add ability to save downsampled/dithered frames as new GIF.
 Uses libvips or cgif for high-quality palette optimization.
+**Status (2026-12-20)**: shipped as `GifEncoder` — a pure-PHP GIF89a encoder with histogram-quantized per-frame Local Colour Tables, integer-keyed LZW and dirty-rectangle differencing (`src/GifEncoder.php:8-12`); no libvips/cgif dependency was needed.
 
-#### P12: Frame Cache
+#### P12: Frame Cache — OPEN
 
 Cache decoded/downsampled frames to disk (like gifterm's `~/.cache/gifterm/`).
 SHA-256 key based on source file hash + cell dimensions.
+**Status (2026-12-20)**: deliberately unported — gifterm's frame cache is out of scope for the SugarCraft port; see the README `Credits & inspiration` divergence note (sugar-animation-STEP-32).
 
 ---
 
@@ -379,35 +406,35 @@ SHA-256 key based on source file hash + cell dimensions.
 
 ### Immediate (Next Sprint)
 
-| # | Recommendation | Effort | Impact | Approach |
-|---|---------------|--------|--------|----------|
-| R1 | **Replace temp-file I/O with imagecreatefromstring()** | Low (1-2h) | High | Reconstruct single-frame GIF bytes in memory, pass to GD |
-| R2 | **Add per-frame timing from Graphic Control Extension** | Medium (3-4h) | High | Parse GCE for delay-centiseconds, pass to Player |
-| R3 | **Area-averaged downsampling** | Low (2-3h) | Medium | Sum RGB in cell region, divide by pixel count |
+| # | Recommendation | Status | Effort | Impact | Approach |
+|---|---------------|--------|--------|--------|----------|
+| R1 | **Replace temp-file I/O with imagecreatefromstring()** | ✅ LANDED | Low (1-2h) | High | Reconstruct single-frame GIF bytes in memory, pass to GD |
+| R2 | **Add per-frame timing from Graphic Control Extension** | ✅ LANDED | Medium (3-4h) | High | Parse GCE for delay-centiseconds, pass to Player |
+| R3 | **Area-averaged downsampling** | ✅ LANDED | Low (2-3h) | Medium | Sum RGB in cell region, divide by pixel count |
 
 ### Short-term (1-2 Sprints)
 
-| # | Recommendation | Effort | Impact | Approach |
-|---|---------------|--------|--------|----------|
-| R4 | **Add Floyd-Steinberg serpentine dithering** | Medium (4-6h) | High | Implement or adapt from dither.go |
-| R5 | **Local Color Table support** | Medium (4-5h) | Medium | Parse LCT from image descriptors, use per-frame |
-| R6 | **Terminal-size adaptive cells** | Low (1-2h) | Medium | `tput cols lines` on init |
+| # | Recommendation | Status | Effort | Impact | Approach |
+|---|---------------|--------|--------|--------|----------|
+| R4 | **Add Floyd-Steinberg serpentine dithering** | OPEN | Medium (4-6h) | High | Implement or adapt from dither.go |
+| R5 | **Local Color Table support** | ✅ LANDED | Medium (4-5h) | Medium | Parse LCT from image descriptors, use per-frame |
+| R6 | **Terminal-size adaptive cells** | ✅ LANDED | Low (1-2h) | Medium | ioctl(TIOCGWINSZ) query — `Renderer::adaptiveSize()` (not the `tput` shell-out this row proposed) |
 
 ### Medium-term (Following Sprints)
 
-| # | Recommendation | Effort | Impact | Approach |
-|---|---------------||--------|--------|----------|
-| R7 | **Transparency + disposal method handling** | Medium-High (6-8h) | High | Composite frames per disposal method |
-| R8 | **Bayer ordered dithering for animation** | Medium (4-5h) | Medium | Pre-computed 8×8 matrix, parallelizable |
-| R9 | **Frame caching to disk** | Medium (4-5h) | Medium | SHA-256(file+dimensions) → cache file |
+| # | Recommendation | Status | Effort | Impact | Approach |
+|---|---------------|--------|--------|--------|----------|
+| R7 | **Transparency + disposal method handling** | ✅ LANDED | Medium-High (6-8h) | High | Composite frames per disposal method |
+| R8 | **Bayer ordered dithering for animation** | OPEN | Medium (4-5h) | Medium | Pre-computed 8×8 matrix, parallelizable |
+| R9 | **Frame caching to disk** | OPEN (deliberately unported — see P12) | Medium (4-5h) | Medium | SHA-256(file+dimensions) → cache file |
 
 ### Long-term / exploratory
 
-| # | Recommendation | Effort | Impact | Approach |
-|---|---------------|--------|--------|----------|
-| R10 | **kitty graphics protocol fallback** | High (8-10h) | Medium | Use sixel or temp-file transfer |
-| R11 | **GIF write/export** | Medium (5-6h) | Low | Use libvips CLI or cgif via FFI |
-| R12 | **Sybio/GifFrameExtractor integration** | Low (2-3h) | Medium | Replace hand-rolled decoder with tested library |
+| # | Recommendation | Status | Effort | Impact | Approach |
+|---|---------------|--------|--------|--------|----------|
+| R10 | **kitty graphics protocol fallback** | OPEN (deliberately unported — see P10) | High (8-10h) | Medium | Use sixel or temp-file transfer |
+| R11 | **GIF write/export** | ✅ LANDED | Medium (5-6h) | Low | Pure-PHP `GifEncoder` — no libvips/cgif needed (see P11) |
+| R12 | **Sybio/GifFrameExtractor integration** | OPEN | Low (2-3h) | Medium | Replace hand-rolled decoder with tested library |
 
 ---
 
