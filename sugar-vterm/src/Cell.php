@@ -454,7 +454,6 @@ final readonly class Cell
             && $a->blink === $b->blink
             && $a->reverse === $b->reverse
             && $a->dim === $b->dim
-            && $a->hidden === $b->hidden
-            && $a->invisible === $b->invisible;
+            && $a->hidden === $b->hidden;
     }
 }

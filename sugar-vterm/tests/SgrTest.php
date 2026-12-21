@@ -21,7 +21,6 @@ final class SgrTest extends TestCase
         $this->assertFalse($s->reverse);
         $this->assertFalse($s->dim);
         $this->assertFalse($s->hidden);
-        $this->assertFalse($s->invisible);
         $this->assertNull($s->foreground);
         $this->assertNull($s->background);
     }

@@ -13,8 +13,10 @@ use SugarCraft\Vterm\Buffer\Buffer;
 use SugarCraft\Vterm\Cell as RendererCell;
 use SugarCraft\Vterm\Cell;
 use SugarCraft\Vterm\Cursor;
+use SugarCraft\Vterm\Color\Color;
 use SugarCraft\Vterm\Parser\CsiHandlerImpl;
 use SugarCraft\Vterm\Parser\PenForwardingOscHandler;
+use SugarCraft\Vterm\Sgr\Sgr;
 use SugarCraft\Vterm\Screen\Screen;
 use SugarCraft\Vterm\Screen\Scrollback;
 use SugarCraft\Vterm\Terminal as RendererTerminal;
@@ -120,6 +122,68 @@ final class AllocationTest extends TestCase
         }
 
         $this->assertSame(1, $distinct->count(), 'all empty slots must be one shared immutable Cell');
+    }
+
+    public function testSgrEmptyIsMemoisedSingleton(): void
+    {
+        // The Sgr twin of the Cell::empty() pin above. Sgr::empty() used to
+        // `new Sgr()` on every call while the emulator seeds its pen from it
+        // on every reset — the same allocation asymmetry, now closed by a
+        // process-wide memoised singleton (Sgr is a fully readonly VO, so one
+        // shared default instance is safe for every consumer). A regression
+        // that re-instantiates per call jumps this census from 1 to N and
+        // reddens here.
+        $distinct = new SplObjectStorage();
+        for ($i = 0; $i < 500; $i++) {
+            $distinct->attach(Sgr::empty());
+        }
+
+        $this->assertSame(1, $distinct->count(), 'Sgr::empty() must hand out one shared immutable pen');
+    }
+
+    public function testColorHeavySequenceConstructsExactlyOneSgr(): void
+    {
+        // Structural counter pin (finding 030): a color-heavy
+        // `CSI 1;4;7;38;5;196;48;5;21m` walk must allocate EXACTLY one Sgr,
+        // not a throwaway pen per matched parameter. applyParams accumulates
+        // onto plain pen fields and constructs once at the end; the ledger
+        // census proves it. The singleton is warmed first so its lazy
+        // construction is outside the measured window.
+        Sgr::empty();
+        Sgr::resetConstructionCount();
+
+        $sgr = Sgr::applyParams([1, 4, 7, 38, 5, 196, 48, 5, 21]);
+
+        $this->assertSame(1, Sgr::constructionCount(), 'one SGR sequence must build exactly one pen');
+        // Liveness: the single pen must actually carry the whole sequence,
+        // else the assertion above would pass on a walk that built nothing.
+        $this->assertTrue($sgr->bold);
+        $this->assertTrue($sgr->underline);
+        $this->assertTrue($sgr->reverse);
+        $this->assertTrue(Color::equalsOrBothNull(Color::indexed256(196), $sgr->foreground), 'fg 38;5;196');
+        $this->assertTrue(Color::equalsOrBothNull(Color::indexed256(21), $sgr->background), 'bg 48;5;21');
+    }
+
+    public function testSgrResetAndThreadedPenEachConstructExactlyOneSgr(): void
+    {
+        // The reset arm (SGR 0) and the threaded-pen form both fold onto the
+        // same single construction: seeding from the memoised empty() or from
+        // a carried $current adds no pen, and the walk builds one at the end.
+        Sgr::empty();
+
+        Sgr::resetConstructionCount();
+        $reset = Sgr::applyParams([0]);
+        $this->assertSame(1, Sgr::constructionCount(), 'a bare reset builds one pen');
+        $this->assertTrue($reset->equals(Sgr::empty()));
+
+        $current = Sgr::empty()->withBold(true)->withBackground(Color::indexed16(1));
+        Sgr::resetConstructionCount();
+        $threaded = Sgr::applyParams([3, 7], $current);
+        $this->assertSame(1, Sgr::constructionCount(), 'threading an existing pen adds no intermediate');
+        $this->assertTrue($threaded->bold, 'carried bold survives the walk');
+        $this->assertTrue($threaded->italic);
+        $this->assertTrue($threaded->reverse);
+        $this->assertTrue(Color::equalsOrBothNull(Color::indexed16(1), $threaded->background), 'carried bg survives');
     }
 
     public function testCopyAndRowDetachAtTheCallerViaCopyOnWrite(): void

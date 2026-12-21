@@ -493,8 +493,8 @@
 <table class="api-table">
 <thead><tr><th>Method</th><th>Summary</th></tr></thead>
 <tbody>
-<tr><td><code>__construct(public bool $bold = false, public bool $italic = false, public bool $underline = false, public UnderlineStyle $underlineStyle = UnderlineStyle::None, public bool $strikethrough = false, public bool $blink = false, public bool $reverse = false, public bool $dim = false, public bool $hidden = false, public bool $invisible = false, public ?Color $foreground = null, public ?Color $background = null, public ?Color $underlineColor = null)</code></td><td></td></tr>
-<tr><td><code>static empty(): self</code></td><td></td></tr>
+<tr><td><code>__construct(public bool $bold = false, public bool $italic = false, public bool $underline = false, public UnderlineStyle $underlineStyle = UnderlineStyle::None, public bool $strikethrough = false, public bool $blink = false, public bool $reverse = false, public bool $dim = false, public bool $hidden = false, public ?Color $foreground = null, public ?Color $background = null, public ?Color $underlineColor = null)</code></td><td></td></tr>
+<tr><td><code>static empty(): self</code></td><td>The shared default pen — one memoised instance per process.</td></tr>
 <tr><td><code>withBold(bool $v): self</code></td><td></td></tr>
 <tr><td><code>withItalic(bool $v): self</code></td><td></td></tr>
 <tr><td><code>withUnderline(bool $v): self</code></td><td></td></tr>

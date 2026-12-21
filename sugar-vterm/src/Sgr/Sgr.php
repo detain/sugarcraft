@@ -12,6 +12,12 @@ use SugarCraft\Vterm\Color\Palette;
  * Select Graphic Rendition flags — bold, italic, underline, etc.
  *
  * Mirrors charmbracelet/x/vt SGR.
+ *
+ * @phpstan-type Pen array{
+ *     bold: bool, italic: bool, underline: bool, underlineStyle: UnderlineStyle,
+ *     strikethrough: bool, blink: bool, reverse: bool, dim: bool, hidden: bool,
+ *     foreground: ?Color, background: ?Color, underlineColor: ?Color
+ * }
  */
 final readonly class Sgr
 {
@@ -27,7 +33,6 @@ final readonly class Sgr
         public bool $reverse = false,
         public bool $dim = false,
         public bool $hidden = false,
-        public bool $invisible = false,
         public ?Color $foreground = null,
         public ?Color $background = null,
         /**
@@ -38,11 +43,42 @@ final readonly class Sgr
          */
         public ?Color $underlineColor = null,
     ) {
+        SgrConstructionLedger::$count++;
     }
 
+    /**
+     * The shared default pen — one memoised instance per process.
+     *
+     * Sgr is a fully readonly value object whose every field defaults to the
+     * "no SGR" state, so one shared instance is safe to hand to every
+     * consumer (all mutation returns a fresh pen via with*()/mutate()). This
+     * is the Sgr twin of {@see \SugarCraft\Vterm\Cell::empty()}: the emulator
+     * seeds its pen from here on every reset, so the old `new Sgr()` per call
+     * was exactly the allocation asymmetry AllocationTest already pins for
+     * cells.
+     */
     public static function empty(): self
     {
-        return new Sgr();
+        /** @var self|null $empty */
+        static $empty = null;
+
+        return $empty ??= new self();
+    }
+
+    /**
+     * @internal Live Sgr construction count — see {@see SgrConstructionLedger::$count}.
+     */
+    public static function constructionCount(): int
+    {
+        return SgrConstructionLedger::$count;
+    }
+
+    /**
+     * @internal Zero the construction census before a measured window.
+     */
+    public static function resetConstructionCount(): void
+    {
+        SgrConstructionLedger::$count = 0;
     }
 
     public function withBold(bool $v): self
@@ -146,9 +182,6 @@ final readonly class Sgr
         if ($this->hidden !== $other->hidden) {
             return false;
         }
-        if ($this->invisible !== $other->invisible) {
-            return false;
-        }
 
         return Color::equalsOrBothNull($this->foreground, $other->foreground)
             && Color::equalsOrBothNull($this->background, $other->background)
@@ -161,6 +194,11 @@ final readonly class Sgr
      * Consumers that carried their own copies fold onto this method; the
      * renderer path keeps its deliberately divergent pen-tuple walk,
      * pinned by candy-vcr's parity suite.
+     *
+     * The walk accumulates onto plain pen fields (a {@see Pen} shape carried
+     * by reference through the step/helper arms) and constructs exactly ONE
+     * Sgr at the end, so a multi-parameter sequence never pays a throwaway
+     * pen per attribute the way the old `withBold(true)->...` chain did.
      *
      * The optional $malformed policy governs TOP-LEVEL malformed slots
      * only ({@see MalformedPolicy}); the default keeps vterm's historical
@@ -193,7 +231,8 @@ final readonly class Sgr
         bool $underlineColorSurface = false,
         ?Palette $indexedPalette = null,
     ): self {
-        $sgr = $current ?? self::empty();
+        /** @var Pen $pen */
+        $pen = self::fields($current ?? self::empty());
         if (empty($params)) {
             $params = [0];
         }
@@ -215,80 +254,172 @@ final readonly class Sgr
                 // the empty slot resolves to SGR 0 and resets the pen.
                 $p = 0;
             }
-            [$sgr, $i] = self::step($p, $i, $params, $sgr, $subparams, $underlineColorSurface, $indexedPalette);
+            $i = self::step($p, $i, $params, $pen, $subparams, $underlineColorSurface, $indexedPalette);
         }
-        return $sgr;
+
+        return new self(...$pen);
     }
 
     /**
+     * Project a pen onto the mutable accumulator shape the walk threads.
+     *
+     * @return Pen
+     */
+    private static function fields(self $sgr): array
+    {
+        return [
+            'bold' => $sgr->bold,
+            'italic' => $sgr->italic,
+            'underline' => $sgr->underline,
+            'underlineStyle' => $sgr->underlineStyle,
+            'strikethrough' => $sgr->strikethrough,
+            'blink' => $sgr->blink,
+            'reverse' => $sgr->reverse,
+            'dim' => $sgr->dim,
+            'hidden' => $sgr->hidden,
+            'foreground' => $sgr->foreground,
+            'background' => $sgr->background,
+            'underlineColor' => $sgr->underlineColor,
+        ];
+    }
+
+    /**
+     * Apply one SGR parameter to the pen under construction, returning the
+     * next parameter index. Every arm mutates the $pen accumulator in place
+     * — no intermediate Sgr is allocated on the walk.
+     *
      * @param list<int> $params
      * @param list<bool>|null $subparams
-     * @return array{0: Sgr, 1: int}
+     * @param Pen $pen
      */
     private static function step(
         int $p,
         int $i,
         array $params,
-        Sgr $sgr,
+        array &$pen,
         ?array $subparams,
         bool $underlineColorSurface,
         ?Palette $indexedPalette = null,
-    ): array {
-        return match (true) {
-            $p === 0 => [Sgr::empty(), $i + 1],
-            $p === 1 => [$sgr->withBold(true), $i + 1],
-            $p === 2 => [$sgr->withDim(true), $i + 1],
-            $p === 3 => [$sgr->withItalic(true), $i + 1],
-            $p === 4 => self::underlineStyle($i, $params, $sgr, $subparams, $underlineColorSurface),
-            $p === 5, $p === 6 => [$sgr->withBlink(true), $i + 1], // slow + rapid both fold to blink
-            $p === 7 => [$sgr->withReverse(true), $i + 1],
-            $p === 8 => [$sgr->withHidden(true), $i + 1],
-            $p === 9 => [$sgr->withStrikethrough(true), $i + 1],
-            $p === 22 => [$sgr->withBold(false)->withDim(false), $i + 1],
-            $p === 23 => [$sgr->withItalic(false), $i + 1],
-            $p === 24 => [$sgr->withUnderline(false)->withUnderlineStyle(UnderlineStyle::None), $i + 1],
-            $p === 25 => [$sgr->withBlink(false), $i + 1],
-            $p === 27 => [$sgr->withReverse(false), $i + 1],
-            $p === 28 => [$sgr->withHidden(false), $i + 1],
-            $p === 29 => [$sgr->withStrikethrough(false), $i + 1],
+    ): int {
+        switch (true) {
+            case $p === 0:
+                $pen = self::fields(self::empty());
+                return $i + 1;
+            case $p === 1:
+                $pen['bold'] = true;
+                return $i + 1;
+            case $p === 2:
+                $pen['dim'] = true;
+                return $i + 1;
+            case $p === 3:
+                $pen['italic'] = true;
+                return $i + 1;
+            case $p === 4:
+                return self::underlineStyle($i, $params, $pen, $subparams, $underlineColorSurface);
+                // slow + rapid both fold to blink
+            case $p === 5:
+            case $p === 6:
+                $pen['blink'] = true;
+                return $i + 1;
+            case $p === 7:
+                $pen['reverse'] = true;
+                return $i + 1;
+            case $p === 8:
+                $pen['hidden'] = true;
+                return $i + 1;
+            case $p === 9:
+                $pen['strikethrough'] = true;
+                return $i + 1;
 
-            $p >= 30 && $p <= 37 => [$sgr->withForeground(Color::indexed16($p - 30)), $i + 1],
-            $p === 38 => self::extended($i, $params, $sgr, $subparams, fg: true, indexedPalette: $indexedPalette),
-            $p === 39 => [$sgr->withForeground(Color::default()), $i + 1],
+            case $p === 22:
+                $pen['bold'] = false;
+                $pen['dim'] = false;
+                return $i + 1;
+            case $p === 23:
+                $pen['italic'] = false;
+                return $i + 1;
+            case $p === 24:
+                self::setStyle($pen, UnderlineStyle::None);
+                return $i + 1;
+            case $p === 25:
+                $pen['blink'] = false;
+                return $i + 1;
+            case $p === 27:
+                $pen['reverse'] = false;
+                return $i + 1;
+            case $p === 28:
+                $pen['hidden'] = false;
+                return $i + 1;
+            case $p === 29:
+                $pen['strikethrough'] = false;
+                return $i + 1;
 
-            $p >= 40 && $p <= 47 => [$sgr->withBackground(Color::indexed16($p - 40)), $i + 1],
-            $p === 48 => self::extended($i, $params, $sgr, $subparams, fg: false, indexedPalette: $indexedPalette),
-            $p === 49 => [$sgr->withBackground(Color::default()), $i + 1],
+            case $p >= 30 && $p <= 37:
+                $pen['foreground'] = Color::indexed16($p - 30);
+                return $i + 1;
+            case $p === 38:
+                return self::extended($i, $params, $pen, $subparams, fg: true, indexedPalette: $indexedPalette);
+            case $p === 39:
+                $pen['foreground'] = Color::default();
+                return $i + 1;
 
-            $p >= 90 && $p <= 97 => [$sgr->withForeground(Color::indexed16($p - 90 + 8)), $i + 1],
-            $p >= 100 && $p <= 107 => [$sgr->withBackground(Color::indexed16($p - 100 + 8)), $i + 1],
+            case $p >= 40 && $p <= 47:
+                $pen['background'] = Color::indexed16($p - 40);
+                return $i + 1;
+            case $p === 48:
+                return self::extended($i, $params, $pen, $subparams, fg: false, indexedPalette: $indexedPalette);
+            case $p === 49:
+                $pen['background'] = Color::default();
+                return $i + 1;
 
-            // SGR 58/59 — underline colour (ECMA-48 8.4.43 set / 8.4.44 reset,
-            // xterm ctlseqs). The extended triplet MUST be consumed either
-            // way: without an arm here, `58;5;33` fell through to the default
-            // case as three independent SGRs and repainted the foreground
-            // green (33 - 30). Slot consumption is unchanged and guarded
-            // identically in
-            // {@see \SugarCraft\Vterm\Parser\CsiHandlerImpl::sgrExtendedDiscard()}.
-            // Under the opt-in surface 58 additionally STORES the resolved
-            // colour on the pen (Sgr::$underlineColor) — pen data only: no
-            // Cell or renderer path serializes it — and 59 resets it; an
-            // unresolved (malformed) 58 form leaves it as-is, matching
-            // xterm's ignore-the-whole-form rule. The DEFAULT arm is the
-            // historical consume-only shape: the pen never gains an
-            // underline colour, so default consumers' bytes are untouched.
-            $p === 58 => $underlineColorSurface
-                ? [
-                    self::captureUnderlineColour($i, $params, $sgr, $subparams),
-                    self::extendedLength($i, $params, $subparams),
-                ]
-                : [$sgr, self::extendedLength($i, $params, $subparams)],
-            $p === 59 => $underlineColorSurface
-                ? [$sgr->withUnderlineColor(null), $i + 1]
-                : [$sgr, $i + 1],
+            case $p >= 90 && $p <= 97:
+                $pen['foreground'] = Color::indexed16($p - 90 + 8);
+                return $i + 1;
+            case $p >= 100 && $p <= 107:
+                $pen['background'] = Color::indexed16($p - 100 + 8);
+                return $i + 1;
 
-            default => [$sgr, $i + 1],
-        };
+                // SGR 58/59 — underline colour (ECMA-48 8.4.43 set / 8.4.44 reset,
+                // xterm ctlseqs). The extended triplet MUST be consumed either
+                // way: without an arm here, `58;5;33` fell through to the default
+                // case as three independent SGRs and repainted the foreground
+                // green (33 - 30). Slot consumption is unchanged and guarded
+                // identically in
+                // {@see \SugarCraft\Vterm\Parser\CsiHandlerImpl::sgrExtendedDiscard()}.
+                // Under the opt-in surface 58 additionally STORES the resolved
+                // colour on the pen (Sgr::$underlineColor) — pen data only: no
+                // Cell or renderer path serializes it — and 59 resets it; an
+                // unresolved (malformed) 58 form leaves it as-is, matching
+                // xterm's ignore-the-whole-form rule. The DEFAULT arm is the
+                // historical consume-only shape: the pen never gains an
+                // underline colour, so default consumers' bytes are untouched.
+            case $p === 58:
+                if ($underlineColorSurface) {
+                    self::captureUnderlineColour($i, $params, $pen, $subparams);
+                }
+                return self::extendedLength($i, $params, $subparams);
+            case $p === 59:
+                if ($underlineColorSurface) {
+                    $pen['underlineColor'] = null;
+                }
+                return $i + 1;
+
+            default:
+                return $i + 1;
+        }
+    }
+
+    /**
+     * Apply an underline style to the pen under construction: a non-None
+     * style implies the underline attribute, None clears it — the exact rule
+     * {@see withUnderlineStyle()} carries.
+     *
+     * @param Pen $pen
+     */
+    private static function setStyle(array &$pen, UnderlineStyle $style): void
+    {
+        $pen['underlineStyle'] = $style;
+        $pen['underline'] = $style !== UnderlineStyle::None;
     }
 
     /**
@@ -308,53 +439,44 @@ final readonly class Sgr
      *
      * @param list<int> $params
      * @param list<bool>|null $subparams
-     * @return array{0: Sgr, 1: int}
+     * @param Pen $pen
      */
     private static function underlineStyle(
         int $i,
         array $params,
-        Sgr $sgr,
+        array &$pen,
         ?array $subparams,
         bool $underlineColorSurface,
-    ): array {
+    ): int {
         if (!isset($params[$i + 1]) || $params[$i + 1] === -1) {
             // Plain 4 (no subparam) → single underline.
-            return [$sgr->withUnderlineStyle(UnderlineStyle::Single), $i + 1];
+            self::setStyle($pen, UnderlineStyle::Single);
+            return $i + 1;
         }
         $colon = $subparams !== null && ($subparams[$i] ?? false);
         if (!$colon) {
             // `4;N` — semicolon form: N is an INDEPENDENT SGR, not a style.
-            return [$sgr->withUnderlineStyle(UnderlineStyle::Single), $i + 1];
+            self::setStyle($pen, UnderlineStyle::Single);
+            return $i + 1;
         }
         if ($underlineColorSurface) {
-            return self::consumeUnderlineColour($i, $params, $sgr, $subparams);
+            return self::consumeUnderlineColour($i, $params, $pen, $subparams);
         }
         // Historical per-subparam colon walk (the default surface): ONE
         // subparam, two slots total. `4:1` becomes a single underline HERE
         // — if the subparam were not consumed, the `1` would replay as
         // bold on the next step. Tail slots ride on as independent SGRs.
         $sub = $params[$i + 1] ?? -1;
-        if ($sub === 1) {
-            return [$sgr->withUnderlineStyle(UnderlineStyle::Single), $i + 2];
-        }
-        // Subparam 0 means "no underline".
-        if ($sub === 0) {
-            return [$sgr->withUnderlineStyle(UnderlineStyle::None), $i + 2];
-        }
-        if ($sub === 2) {
-            return [$sgr->withUnderlineStyle(UnderlineStyle::Double), $i + 2];
-        }
-        if ($sub === 3) {
-            return [$sgr->withUnderlineStyle(UnderlineStyle::Curly), $i + 2];
-        }
-        if ($sub === 4) {
-            return [$sgr->withUnderlineStyle(UnderlineStyle::Dotted), $i + 2];
-        }
-        if ($sub === 5) {
-            return [$sgr->withUnderlineStyle(UnderlineStyle::Dashed), $i + 2];
-        }
-        // Unknown subparameter — treat as single underline.
-        return [$sgr->withUnderlineStyle(UnderlineStyle::Single), $i + 2];
+        self::setStyle($pen, match ($sub) {
+            0 => UnderlineStyle::None,
+            2 => UnderlineStyle::Double,
+            3 => UnderlineStyle::Curly,
+            4 => UnderlineStyle::Dotted,
+            5 => UnderlineStyle::Dashed,
+            // Subparam 1 (single) and any unknown subparameter → single underline.
+            default => UnderlineStyle::Single,
+        });
+        return $i + 2;
     }
 
     /**
@@ -374,13 +496,13 @@ final readonly class Sgr
      * @param list<bool> $subparams non-null by contract: every call site
      *                               arrives through the $colon guard, which
      *                               requires the continuation flags to exist.
-     * @return array{0: Sgr, 1: int}
+     * @param Pen $pen
      */
-    private static function consumeUnderlineColour(int $i, array $params, Sgr $sgr, array $subparams): array
+    private static function consumeUnderlineColour(int $i, array $params, array &$pen, array $subparams): int
     {
         $end = self::colonGroupEnd($i, $params, $subparams);
         $group = array_slice($params, $i, $end - $i + 1);
-        $sgr = $sgr->withUnderlineStyle(match ($group[1] ?? -1) {
+        self::setStyle($pen, match ($group[1] ?? -1) {
             0 => UnderlineStyle::None,
             2 => UnderlineStyle::Double,
             3 => UnderlineStyle::Curly,
@@ -390,9 +512,9 @@ final readonly class Sgr
         });
         $colour = self::underlineColonColour($group);
         if ($colour !== null) {
-            $sgr = $sgr->withUnderlineColor($colour);
+            $pen['underlineColor'] = $colour;
         }
-        return [$sgr, $end + 1];
+        return $end + 1;
     }
 
     /**
@@ -428,11 +550,14 @@ final readonly class Sgr
      *
      * @param list<int> $params
      * @param list<bool>|null $subparams
+     * @param Pen $pen
      */
-    private static function captureUnderlineColour(int $i, array $params, Sgr $sgr, ?array $subparams): Sgr
+    private static function captureUnderlineColour(int $i, array $params, array &$pen, ?array $subparams): void
     {
         $colour = self::colourAt($i, $params, $subparams);
-        return $colour === null ? $sgr : $sgr->withUnderlineColor($colour);
+        if ($colour !== null) {
+            $pen['underlineColor'] = $colour;
+        }
     }
 
     /**
@@ -496,12 +621,12 @@ final readonly class Sgr
      *
      * @param list<int> $params
      * @param list<bool>|null $subparams
-     * @return array{0: Sgr, 1: int}
+     * @param Pen $pen
      */
-    private static function extended(int $i, array $params, Sgr $sgr, ?array $subparams, bool $fg, ?Palette $indexedPalette = null): array
+    private static function extended(int $i, array $params, array &$pen, ?array $subparams, bool $fg, ?Palette $indexedPalette = null): int
     {
         if ($subparams !== null && ($subparams[$i] ?? false) === true) {
-            return self::extendedColon($i, $params, $sgr, $subparams, $fg, $indexedPalette);
+            return self::extendedColon($i, $params, $pen, $subparams, $fg, $indexedPalette);
         }
         $n = count($params);
         $kind = $params[$i + 1] ?? -1;
@@ -510,10 +635,15 @@ final readonly class Sgr
             if ($idx === null) {
                 // Missing or out-of-range index: xterm ignores the whole form
                 // (no -1→0 black resolve, no clamp-to-255 paint).
-                return [$sgr, min($i + 3, $n)];
+                return min($i + 3, $n);
             }
             $color = $indexedPalette?->tryColor($idx) ?? Color::indexed256($idx);
-            return [$fg ? $sgr->withForeground($color) : $sgr->withBackground($color), $i + 3];
+            if ($fg) {
+                $pen['foreground'] = $color;
+            } else {
+                $pen['background'] = $color;
+            }
+            return $i + 3;
         }
         if ($kind === 2) {
             $r = self::colourByte($params[$i + 2] ?? -1);
@@ -521,16 +651,21 @@ final readonly class Sgr
             $b = self::colourByte($params[$i + 4] ?? -1);
             if ($r === null || $g === null || $b === null) {
                 // Incomplete or out-of-range triplet: ignore the form whole.
-                return [$sgr, min($i + 5, $n)];
+                return min($i + 5, $n);
             }
             $color = Color::truecolor($r, $g, $b);
-            return [$fg ? $sgr->withForeground($color) : $sgr->withBackground($color), $i + 5];
+            if ($fg) {
+                $pen['foreground'] = $color;
+            } else {
+                $pen['background'] = $color;
+            }
+            return $i + 5;
         }
         // Unknown sub-form — xterm ignores the whole extended specification:
         // consume the marker AND its invalid sub-form slot so a following
         // byte (e.g. `38;7`) cannot replay as an independent SGR (7 would
         // otherwise paint reverse).
-        return [$sgr, min($i + 2, $n)];
+        return min($i + 2, $n);
     }
 
     /**
@@ -550,9 +685,9 @@ final readonly class Sgr
      *
      * @param list<int> $params
      * @param list<bool> $subparams
-     * @return array{0: Sgr, 1: int}
+     * @param Pen $pen
      */
-    private static function extendedColon(int $i, array $params, Sgr $sgr, array $subparams, bool $fg, ?Palette $indexedPalette = null): array
+    private static function extendedColon(int $i, array $params, array &$pen, array $subparams, bool $fg, ?Palette $indexedPalette = null): int
     {
         $end = self::colonGroupEnd($i, $params, $subparams);
         $group = array_slice($params, $i, $end - $i + 1);
@@ -564,10 +699,15 @@ final readonly class Sgr
         if ($kind === 5) {
             $idx = self::colourByte($group[2] ?? -1);
             if ($idx === null) {
-                return [$sgr, $next]; // invalid index: group consumed, pen untouched
+                return $next; // invalid index: group consumed, pen untouched
             }
             $color = $indexedPalette?->tryColor($idx) ?? Color::indexed256($idx);
-            return [$fg ? $sgr->withForeground($color) : $sgr->withBackground($color), $next];
+            if ($fg) {
+                $pen['foreground'] = $color;
+            } else {
+                $pen['background'] = $color;
+            }
+            return $next;
         }
         if ($kind === 2 && count($group) >= 5) {
             $o = count($group) === 5 ? 2 : 3;
@@ -575,12 +715,17 @@ final readonly class Sgr
             $g = self::colourByte($group[$o + 1] ?? -1);
             $b = self::colourByte($group[$o + 2] ?? -1);
             if ($r === null || $g === null || $b === null) {
-                return [$sgr, $next]; // invalid triplet: group consumed, pen untouched
+                return $next; // invalid triplet: group consumed, pen untouched
             }
             $color = Color::truecolor($r, $g, $b);
-            return [$fg ? $sgr->withForeground($color) : $sgr->withBackground($color), $next];
+            if ($fg) {
+                $pen['foreground'] = $color;
+            } else {
+                $pen['background'] = $color;
+            }
+            return $next;
         }
-        return [$sgr, $next];
+        return $next;
     }
 
     /**
