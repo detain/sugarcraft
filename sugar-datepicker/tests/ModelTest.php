@@ -14,6 +14,8 @@ use SugarCraft\Core\MouseButton;
 use SugarCraft\Core\Msg\KeyMsg;
 use SugarCraft\Core\Msg\MouseClickMsg;
 use SugarCraft\Core\Msg\MouseWheelMsg;
+use SugarCraft\Core\Msg\WindowSizeMsg;
+use SugarCraft\Core\Util\Width;
 use PHPUnit\Framework\TestCase;
 
 final class ModelTest extends TestCase
@@ -1099,5 +1101,120 @@ final class ModelTest extends TestCase
             $this->assertIsString($row['action']);
             $this->assertNotSame('', trim($row['action']));
         }
+    }
+
+    /**
+     * The widest rendered line, SGR stripped and scored with the canonical
+     * display-width table — the same oracle the width-band pins use.
+     */
+    private static function maxLineWidth(string $view): int
+    {
+        $plain = (string) preg_replace('/\x1b\[[0-9;]*m/', '', $view);
+        $widest = 0;
+        foreach (explode("\n", $plain) as $line) {
+            $widest = max($widest, Width::of($line));
+        }
+
+        return $widest;
+    }
+
+    public function testResizeRefitsTheGridToTheLiveColumnCount(): void
+    {
+        // dp-016 acceptance: width 120 (which the band renders at its 63-cell
+        // ceiling) is replaced by the live 60 columns, so nothing painted by
+        // the model is wider than the terminal it sits in.
+        $model = Model::new(picker: DatePicker::new(new \DateTimeImmutable('2026-05-01'))
+            ->withWidth(120));
+        $this->assertSame(63, $model->picker()->renderWidth(), '120 clamps DOWN to the band ceiling');
+
+        [$next, $cmd] = $model->update(new WindowSizeMsg(60, 24));
+
+        $this->assertNull($cmd, 'the resize leg stays command-less, like every other arm');
+        $this->assertSame(60, $next->picker()->renderWidth());
+        $this->assertLessThanOrEqual(60, self::maxLineWidth($next->view()), 'no line may overflow the terminal');
+        $this->assertStringContainsString('31', $next->view(), 'refitting must not drop the last day column');
+        $this->assertNotSame($model->picker(), $next->picker(), 'the picker is replaced, never mutated');
+        $this->assertSame(63, $model->picker()->renderWidth(), 'the original model is untouched');
+    }
+
+    public function testResizeSubtractsTheWeekGutterFromTheTotal(): void
+    {
+        // The gutter is part of the TOTAL, so storing the raw column count on
+        // a week-number picker would overflow the terminal by four cells —
+        // the same wrap garbage the seam exists to stop, four cells smaller.
+        $model = Model::new(picker: DatePicker::new(new \DateTimeImmutable('2026-05-01'))
+            ->withWidth(120)
+            ->withShowWeekNumbers(true));
+
+        [$next, $cmd] = $model->update(new WindowSizeMsg(60, 24));
+
+        $this->assertNull($cmd);
+        $this->assertSame(60, $next->picker()->renderWidth());
+        $this->assertLessThanOrEqual(60, self::maxLineWidth($next->view()));
+    }
+
+    public function testResizeBelowTheNaturalFloorKeepsTheBandLaw(): void
+    {
+        // A terminal narrower than the grid cannot be honoured: the silent
+        // clamp floors at 21 (25 with the gutter) and renders wider than
+        // asked — the documented law, unchanged by the seam.
+        $model = Model::new(picker: DatePicker::new(new \DateTimeImmutable('2026-05-01'))
+            ->withWidth(120));
+
+        [$narrow, ] = $model->update(new WindowSizeMsg(10, 24));
+        $this->assertSame(21, $narrow->picker()->renderWidth());
+        $this->assertLessThanOrEqual(21, self::maxLineWidth($narrow->view()));
+
+        $guttered = $model->withPicker(static fn (DatePicker $p): DatePicker => $p->withShowWeekNumbers(true));
+        [$narrowWeek, ] = $guttered->update(new WindowSizeMsg(10, 24));
+        $this->assertSame(25, $narrowWeek->picker()->renderWidth());
+        $this->assertLessThanOrEqual(25, self::maxLineWidth($narrowWeek->view()));
+    }
+
+    public function testResizeIgnoresANonPositiveColumnCount(): void
+    {
+        // 0×0 is a failed measurement (a headless driver), not a size: the
+        // configured width stands rather than being floored away.
+        $model = Model::new(picker: DatePicker::new(new \DateTimeImmutable('2026-05-01'))
+            ->withWidth(40));
+
+        [$next, $cmd] = $model->update(new WindowSizeMsg(0, 0));
+
+        $this->assertSame($model, $next, 'an unknowable size returns the same model');
+        $this->assertNull($cmd);
+        $this->assertSame(40, $next->picker()->renderWidth());
+    }
+
+    public function testResizeRecordsNoEventsAndOutlivesLaterKeys(): void
+    {
+        // A width change is not a cursor, selection or month transition, and
+        // the refitted intent must persist through the arms that follow.
+        $store = new EventStore();
+        $model = Model::new(
+            picker: DatePicker::new(new \DateTimeImmutable('2026-05-01'))->withWidth(120),
+            store: $store,
+        );
+
+        [$next, ] = $model->update(new WindowSizeMsg(48, 24));
+        $this->assertFalse($store->hasEvents(), 'the resize leg is geometry only');
+
+        [$after, ] = $next->update(new KeyMsg(KeyType::PageDown));
+        $this->assertSame(48, $after->picker()->renderWidth(), 'the live width outlives the key arm');
+        $this->assertLessThanOrEqual(48, self::maxLineWidth($after->view()));
+        $this->assertSame([PickerEvent::MONTH_CHANGED], array_column($store->release(), 'type'));
+    }
+
+    public function testStartupWindowSizeMsgSizesAnUnconfiguredPicker(): void
+    {
+        // sugar-core dispatches one WindowSizeMsg at startup, so a host that
+        // never calls withWidth() gets a grid sized to the real terminal — in
+        // both directions, which is what "the message is the source of truth"
+        // costs and what makes the shrink leg honest.
+        $model = Model::new(new \DateTimeImmutable('2026-05-01'));
+        $this->assertSame(21, $model->picker()->renderWidth(), 'the natural grid is the pre-resize default');
+
+        [$wide, ] = $model->update(new WindowSizeMsg(40, 24));
+        $this->assertSame(40, $wide->picker()->renderWidth());
+        $this->assertLessThanOrEqual(40, self::maxLineWidth($wide->view()));
     }
 }

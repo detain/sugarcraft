@@ -8,6 +8,7 @@ use SugarCraft\Core\KeyType;
 use SugarCraft\Core\Msg;
 use SugarCraft\Core\Msg\KeyMsg;
 use SugarCraft\Core\Msg\MouseClickMsg;
+use SugarCraft\Core\Msg\WindowSizeMsg;
 use SugarCraft\Core\MouseButton;
 use SugarCraft\Core\Subscriptions;
 
@@ -22,7 +23,10 @@ use SugarCraft\Core\Subscriptions;
  * wheel, release, motion and non-left clicks are ignored. The full
  * vocabulary — keyboard arms plus the click seam — ships as
  * machine-readable data via {@see Model::keymap()} for hosts to render
- * their own help surface.
+ * their own help surface. dp-016 folds the terminal's own size into the
+ * loop: a {@see WindowSizeMsg} refits the render width to the live column
+ * count, so a shrink never leaves the grid wider than the terminal it is
+ * painted on.
  */
 final class Model implements \SugarCraft\Core\Model
 {
@@ -96,8 +100,12 @@ final class Model implements \SugarCraft\Core\Model
     }
 
     /**
-     * Handle a KeyMsg (or a mouse left-click, P2-11), returning
-     * [nextModel, optionalCmd].
+     * Handle a KeyMsg, a mouse left-click (P2-11) or a window resize
+     * (dp-016), returning [nextModel, optionalCmd].
+     *
+     * The resize arm is geometry-only: it stores the live column count as
+     * the picker's render width and records nothing — see
+     * {@see applyResize()} for the band law it follows.
      *
      * Maps arrow keys to cursor movement, PageUp/PageDown to previous/next
      * month, Enter to selectDate (non-range mode) or range-start/end (range
@@ -134,6 +142,10 @@ final class Model implements \SugarCraft\Core\Model
     {
         if ($msg instanceof MouseClickMsg) {
             return $this->applyClick($msg);
+        }
+
+        if ($msg instanceof WindowSizeMsg) {
+            return $this->applyResize($msg);
         }
 
         if (!$msg instanceof KeyMsg) {
@@ -204,6 +216,47 @@ final class Model implements \SugarCraft\Core\Model
         $this->recordTransitions($mid, $next, true);
 
         return [new self($next, $this->store), null];
+    }
+
+    /**
+     * dp-016 — the resize seam. A sugar-core `Program` dispatches one
+     * {@see WindowSizeMsg} at startup and another on every terminal resize;
+     * before this arm the message fell through update()'s early return, so a
+     * picker configured for a wide terminal kept drawing that width after a
+     * shrink — lines longer than the terminal, which the terminal wraps
+     * mid-frame.
+     *
+     * The terminal size is the source of truth for size, so the live column
+     * count replaces whatever `withWidth()` had stored, in both directions.
+     * What gets stored is the CALENDAR-AREA intent, not the column count:
+     * `renderWidth()` adds the optional week gutter to the intent and clamps
+     * the TOTAL, so a naive `withWidth($msg->cols)` on a
+     * `withShowWeekNumbers(true)` picker still measures four cells past the
+     * terminal — the same wrap garbage, four cells smaller. The gutter's cost
+     * comes off the public oracle at a zero-width request
+     * (`renderWidth(0)` answers the band floor for the stored week state),
+     * which keeps the resize law in this file and DatePicker's constants
+     * private.
+     *
+     * Two edges stay honest to the documented clamp law rather than inventing
+     * a new one: below the natural floor the grid cannot shrink further (21
+     * columns, 25 with the gutter) and renders wider than asked; and a
+     * non-positive `$cols` is a failed measurement, not a size (a headless
+     * driver reports 0×0), so the configured width stands. Height is ignored
+     * by design — every render is nine rows and clipping is the host's duty
+     * (README "Sizing for hosts"). Nothing is recorded: a width change is not
+     * a cursor, selection or month transition, and the event census is those
+     * plus refusals.
+     */
+    private function applyResize(WindowSizeMsg $msg): array
+    {
+        if ($msg->cols <= 0) {
+            return [$this, null];
+        }
+
+        $gutter = $this->picker->renderWidth(0) - DatePicker::MIN_TOTAL_WIDTH;
+
+        return [new self($this->picker->withWidth($msg->cols - $gutter), $this->store), null];
     }
 
     /**

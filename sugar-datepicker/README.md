@@ -266,6 +266,19 @@ Every render is exactly nine rows:
   clamps UP (a host asking for 10 columns receives 21, or 25 with the week
   gutter — more than asked), and a request above 63 clamps DOWN to
   `MAX_TOTAL_WIDTH`. `renderWidth()` is the oracle of that law.
+- **A resize reaches the grid.** `Model::update()` consumes `WindowSizeMsg`
+  (sugar-core's startup dispatch and every terminal resize) and refits the
+  render width to the live column count: the terminal is the source of truth
+  for size, so a shrink after `withWidth(120)` renders 60 columns, not 63
+  cells of wrap garbage — and a wide terminal grows an unconfigured picker
+  the same way. The week gutter is part of the total, so it comes off first:
+  a resize to 60 on a `withShowWeekNumbers(true)` picker stores 56 and
+  measures 60. The band law still wins at the edges (below 21 columns, or 25
+  with the gutter, the grid renders its natural minimum), and a non-positive
+  column count is a failed measurement, not a size, so the configured width
+  stands. A bare (non-TEA) host owns the same arithmetic itself:
+  `withWidth($cols)`, or `withWidth($cols - 4)` with the week gutter, then
+  `renderWidth()` to confirm.
 - **Height never clips or scrolls.** On a six-row region (rows 0–5 visible),
   rows 6–8 simply fall off the bottom — measuring the container is the host's
   duty; reserve nine rows (or place the widget in scrollable chrome).
@@ -578,7 +591,9 @@ Beyond `DatePicker` itself, the shipped public classes are:
 - **`Model`** — the TEA wrapper (`init()`/`update($msg)`/`view()`/
   `subscriptions()`). Its `update()` command is **always null** — a host learns
   the outcome by polling `picker()->selectedDate()`/`rangeStart()`/`rangeEnd()`
-  after each update, never from a returned command. The `EventStore` is a
+  after each update, never from a returned command. The messages it consumes
+  are `KeyMsg`, left `MouseClickMsg` and `WindowSizeMsg` (the resize seam —
+  see *Sizing for hosts*); everything else is ignored. The `EventStore` is a
   complete mirror — every transition the picker makes, range-mode cancel and
   restart paths included, all eight kinds (see Events above) — but it stays a
   convenience channel, so polling remains authoritative. The shared
