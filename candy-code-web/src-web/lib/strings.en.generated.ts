@@ -198,6 +198,7 @@ export const WEB_STRINGS_EN: Record<string, string> = {
     "web.chrome.sidebar.incognito_label": "incognito",
     "web.chrome.sidebar.loading": "Loading sessions…",
     "web.chrome.sidebar.new": "+ New",
+    "web.chrome.sidebar.pinned_title": "Pinned session",
     "web.chrome.sidebar.pr_title": "PR #{number} ({state}) — CI: {checks}",
     "web.chrome.sidebar.restore": "Restore",
     "web.chrome.sidebar.revoke_share": "Revoke share {prefix}… · {when}",

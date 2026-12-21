@@ -347,6 +347,7 @@ export interface SessionSummary {
   spendUnpriced?: boolean
   archived?: boolean
   ephemeral?: boolean
+  pinned?: boolean
   /** Set by the serve gateway on a session another project root's workspace host answered for. */
   root?: string
 }
