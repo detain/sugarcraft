@@ -7,6 +7,8 @@ namespace SugarCraft\Charts\Tests\Plot\Chart;
 use PHPUnit\Framework\TestCase;
 use SugarCraft\Charts\Plot\Chart\Waterfall;
 use SugarCraft\Charts\Plot\Chart\WaterfallItem;
+use SugarCraft\Charts\Plot\Foundation\ColorMode;
+use SugarCraft\Core\Util\Color;
 use SugarCraft\Core\Util\Width;
 use SugarCraft\Testing\Snapshot\Assertions;
 
@@ -97,19 +99,84 @@ $items = [
     }
 
     /**
-     * SC-HH01 snapshot byte pin: the bordered rendering is escape-free
-     * by construction (Waterfall draws no SGR), so the golden pins the
-     * exact frame bytes of the row-first layout.
+     * SC-HH01 snapshot byte pin: the golden pins the exact frame BYTES of the
+     * row-first layout. STEP-115 made Waterfall's seven colour knobs live, so
+     * the default palette now wraps those bytes in SGR; the pin strips the
+     * escapes before comparing, which keeps its intent — the row-first frame
+     * lays out the cells it declares — while the colour itself is pinned by
+     * testColorKnobsPaintTheirOwnRuns.
      */
     public function testProbeFixtureBorderedRenderingGoldenBytes(): void
     {
         $output = $this->renderProbeFixture();
 
         $this->assertNotEmpty($output);
-        $this->assertStringNotContainsString("\x1b", $output, 'the frame draws no SGR');
+        $this->assertMatchesRegularExpression(
+            '/^(?:[^\x1b]|\x1b\[[0-9;]*m)*$/D',
+            $output,
+            'the only escapes the frame emits are SGR runs',
+        );
         Assertions::assertGoldenAnsi(
             __DIR__ . '/../../fixtures/waterfall-probe.golden',
-            $output,
+            preg_replace('/\x1b\[[0-9;]*m/', '', $output),
+        );
+    }
+
+    /**
+     * SC-DD02: the seven colour knobs are read by render(). Each paints its
+     * own run, and a chart whose palette is all null (the bare constructor)
+     * draws no SGR at all — the knob, not the glyph layout, decides colour.
+     */
+    public function testColorKnobsPaintTheirOwnRuns(): void
+    {
+        $items = [
+            WaterfallItem::positive('gain', 500.0),
+            WaterfallItem::negative('spend', -200.0),
+            WaterfallItem::subtotal('sub', 100.0),
+            WaterfallItem::total('Total', 300.0),
+        ];
+
+        $colorless = (new Waterfall())->withItems($items)->setSize(70, 15)->render();
+        $this->assertStringNotContainsString("\x1b", $colorless, 'an all-null palette draws no SGR');
+
+        $profile = ColorMode::profile();
+        $sgr = static fn(string $hex): string => Color::hex($hex)->toFg($profile);
+        $colored = Waterfall::new()->withItems($items)->setSize(70, 15)->render();
+        foreach ([
+            'positive' => '#A6E3A1',
+            'negative' => '#F38BA8',
+            'total' => '#89B4FA',
+            'subtotal' => '#CBA6F7',
+            'grid' => '#45475A',
+            'text' => '#CDD6F4',
+        ] as $name => $hex) {
+            $this->assertStringContainsString($sgr($hex), $colored, "$name color must reach the paint pass");
+        }
+
+        $this->assertStringContainsString(
+            Color::hex('#1E1E2E')->toBg($profile),
+            $colored,
+            'backgroundColor paints the blank plot cells',
+        );
+
+        $retinted = Waterfall::new()
+            ->withPositiveColor(Color::hex('#FF0000'))
+            ->withItems($items)
+            ->setSize(70, 15)
+            ->render();
+        $this->assertStringContainsString($sgr('#FF0000'), $retinted, 'withPositiveColor repaints the bar');
+        $this->assertStringNotContainsString(
+            $sgr('#F38BA8') . '▓',
+            $retinted,
+            'the negative bar keeps its own colour run',
+        );
+        // Glyph layout is untouched by colour: stripping the runs gives the
+        // same frame the colourless chart drew.
+        $strip = static fn(string $s): string => (string) preg_replace('/\x1b\[[0-9;]*m/', '', $s);
+        $this->assertSame(
+            $strip($colorless),
+            $strip($colored),
+            'colour rides the frame without moving a cell',
         );
     }
 
@@ -133,7 +200,15 @@ $items = [
     private static function secondBorderColumn(string $line): int
     {
         $seen = 0;
-        for ($col = 0, $byte = 0; $byte < strlen($line); $col++) {
+        for ($col = 0, $byte = 0; $byte < strlen($line);) {
+            if ($line[$byte] === "\x1b" && preg_match('/\x1b\[[0-9;]*[A-Za-z]/A', substr($line, $byte), $sgr) === 1) {
+                // STEP-115: the frame carries SGR runs now. nextCluster is not
+                // escape-aware — it walks one grapheme at a time and would
+                // score the CSI bytes as cells — so a sequence is skipped here
+                // rather than counted, keeping the column a CELL column.
+                $byte += strlen($sgr[0]);
+                continue;
+            }
             $cluster = Width::nextCluster($line, $byte);
             if ($cluster === '│') {
                 $seen++;
@@ -142,6 +217,7 @@ $items = [
                 }
             }
             $byte += strlen($cluster);
+            $col++;
         }
 
         return -1;

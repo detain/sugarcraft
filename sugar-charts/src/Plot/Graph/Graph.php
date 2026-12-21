@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace SugarCraft\Charts\Plot\Graph;
 
+use SugarCraft\Charts\Plot\Foundation\ColorMode;
 use SugarCraft\Core\Util\Ansi;
 use SugarCraft\Core\Util\Color;
 use SugarCraft\Core\Util\Sanitize;
@@ -215,7 +216,17 @@ final class Graph implements \SugarCraft\Charts\Plot\Foundation\SizedItem
 
         [$tl, $tr, $bl, $br, $h, $v] = $this->getStyleChars();
 
-        $textColor = $this->textColor ?? Color::hex('#CDD6F4');
+        // SC-DD02: the colour knobs reach the paint pass. Rows are laid out
+        // as plain cells and wrapped into runs only at emission, so the
+        // cell splices in buildChartContent() keep counting real cells and
+        // stripping the SGR reproduces the exact same geometry.
+        $profile = ColorMode::profile();
+        $fg = static fn(?Color $c): string => $c === null ? '' : $c->toFg($profile);
+        $plotSgr = $fg($this->lineColor);
+        $gridSgr = $fg($this->gridColor);
+        $textSgr = $fg($this->textColor);
+        $bgSgr = $this->backgroundColor === null ? '' : $this->backgroundColor->toBg($profile);
+        $reset = Ansi::reset();
 
         $result = '';
 
@@ -233,7 +244,7 @@ final class Graph implements \SugarCraft\Charts\Plot\Foundation\SizedItem
         // Build chart content
         $chartContent = $this->buildChartContent($chartWidth, $chartHeight);
         foreach ($chartContent as $line) {
-            $result .= $v . $line . $v . "\n";
+            $result .= $v . $this->paintRow($line, $plotSgr, $gridSgr, $textSgr, $bgSgr, $reset) . $v . "\n";
         }
 
         // Bottom border
@@ -241,7 +252,8 @@ final class Graph implements \SugarCraft\Charts\Plot\Foundation\SizedItem
 
         // X-axis labels
         if ($this->labels !== []) {
-            $result .= $this->renderXLabels($chartWidth);
+            $xLabels = $this->renderXLabels($chartWidth);
+            $result .= $textSgr === '' ? $xLabels : $textSgr . $xLabels . $reset;
         }
 
         return $result;
@@ -273,6 +285,15 @@ final class Graph implements \SugarCraft\Charts\Plot\Foundation\SizedItem
     private function buildChartContent(int $width, int $height): array
     {
         $data = $this->data !== [] ? $this->data : [0];
+
+        // SC-DD02: maxDataPoints windows the PAINTED series to its newest
+        // samples (a graph wants the tail, unlike Waterfall's head cap). The
+        // axis keeps spanning the full data set — recalculateMinMax() reads
+        // every value — so the window cannot rescale itself into a lie.
+        if ($this->maxDataPoints !== null) {
+            $data = array_slice($data, -max(1, $this->maxDataPoints));
+        }
+
         $minVal = $this->minValue ?? 0;
         $maxVal = $this->maxValue ?? 100;
         $range = $maxVal - $minVal;
@@ -311,6 +332,18 @@ final class Graph implements \SugarCraft\Charts\Plot\Foundation\SizedItem
         // Plot data
         $plotWidth = $width - 10; // Leave space for Y-axis labels
 
+        // SC-DD02: graphType now decides what the series paints. Line and
+        // Bar cap each sample with the ● marker (Bar adds a block column
+        // below it), Area fills under the marker, Scatter marks the samples
+        // with open circles — points without an implied path.
+        $pointChar = $this->graphType === GraphType::Scatter ? '○' : '●';
+        $fillChar = match ($this->graphType) {
+            GraphType::Bar => '█',
+            GraphType::Area => '▄',
+            default => null,
+        };
+        $baseline = $height - 2; // last plotted row
+
         foreach ($data as $index => $value) {
             if ($range == 0) {
                 $normalizedY = 0.5;
@@ -324,12 +357,28 @@ final class Graph implements \SugarCraft\Charts\Plot\Foundation\SizedItem
             $xPos = intval($index * $plotWidth / max(1, count($data) - 1));
             $xPos = max(0, min($plotWidth - 1, $xPos));
 
-            $lineIndex = $height - 2 - $yPos;
+            // $yPos already counts rows from the top (0 = the maxVal row,
+            // which the Y-label pass below also paints first), so it IS the
+            // line index. The old `height - 2 - $yPos` flipped it a second
+            // time and drew the highest sample on the lowest row — the
+            // Bar/Area fill arms need a true baseline, so the flip is gone.
+            $lineIndex = $yPos;
             if ($lineIndex >= 0 && $lineIndex < count($lines)) {
                 $line = $lines[$lineIndex];
                 // Cell-aware splice: $xPos counts cells, so a codepoint cut
                 // would drift on any styled row (sugar-charts-004).
-                $lines[$lineIndex] = Width::truncateAnsi($line, $xPos) . '●' . Width::dropAnsi($line, $xPos + 1);
+                $lines[$lineIndex] = Width::truncateAnsi($line, $xPos) . $pointChar . Width::dropAnsi($line, $xPos + 1);
+
+                // Bar/Area: the column under the marker down to the baseline.
+                if ($fillChar !== null) {
+                    for ($k = $lineIndex + 1; $k <= $baseline; $k++) {
+                        if (!isset($lines[$k])) {
+                            continue;
+                        }
+                        $line = $lines[$k];
+                        $lines[$k] = Width::truncateAnsi($line, $xPos) . $fillChar . Width::dropAnsi($line, $xPos + 1);
+                    }
+                }
             }
         }
 
@@ -341,6 +390,60 @@ final class Graph implements \SugarCraft\Charts\Plot\Foundation\SizedItem
         }
 
         return $lines;
+    }
+
+    /**
+     * Wrap one plain-cell content row into styled runs.
+     *
+     * The first six cells are the Y-axis label (textColor); after that a
+     * glyph class decides the run: plot glyphs take lineColor, grid dots
+     * gridColor, blank cells the backgroundColor. A class change opens a new
+     * run, so colour never moves a cell — the row measured before painting
+     * and after stripping the SGR are the same bytes.
+     */
+    private function paintRow(
+        string $row,
+        string $plotSgr,
+        string $gridSgr,
+        string $textSgr,
+        string $bgSgr,
+        string $reset,
+    ): string {
+        if ($plotSgr === '' && $gridSgr === '' && $textSgr === '' && $bgSgr === '') {
+            return $row;
+        }
+
+        $out = '';
+        $col = 0;
+        $byte = 0;
+        $len = strlen($row);
+        $open = null;
+
+        while ($byte < $len) {
+            $cluster = Width::nextCluster($row, $byte);
+            $style = match (true) {
+                $col < 6 => $textSgr,
+                $cluster === '·' => $gridSgr . $bgSgr,
+                $cluster === '●' || $cluster === '○' || $cluster === '█' || $cluster === '▄' => $plotSgr . $bgSgr,
+                $cluster === ' ' => $bgSgr,
+                default => '',
+            };
+            if ($style !== $open) {
+                if ($open !== null && $open !== '') {
+                    $out .= $reset;
+                }
+                $out .= $style;
+                $open = $style;
+            }
+            $out .= $cluster;
+            $byte += strlen($cluster);
+            $col++;
+        }
+        if ($open !== null && $open !== '') {
+            $out .= $reset;
+        }
+
+        return $out;
     }
 
     /**

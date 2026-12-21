@@ -123,6 +123,14 @@ final class Gauge implements \SugarCraft\Charts\Plot\Foundation\SizedItem
             $bar .= Ansi::reset();
         }
 
+        // SC-DD02: the height allocation paints. Gauge is a one-line
+        // component by nature; a taller box is honoured by stacking the
+        // painted line to the allocated rows.
+        $rows = max(1, $this->height ?? 1);
+        if ($rows > 1) {
+            return implode("\n", array_fill(0, $rows, $bar));
+        }
+
         return $bar;
     }
 
@@ -146,9 +154,10 @@ final class Gauge implements \SugarCraft\Charts\Plot\Foundation\SizedItem
     public function innerSize(): array
     {
         $width = $this->getWidth();
-        // Gauge is a single-line component
+        // The height leg equals the render row count (SC-DD02): one line
+        // by default, one per allocated row once setSize() spoke.
         $labelOffset = $this->showPercentage ? 5 : 0; // " 100% " = 5 chars max
-        return [max(0, $width + $labelOffset), 1];
+        return [max(0, $width + $labelOffset), max(1, $this->height ?? 1)];
     }
 
     // ─── Withers ──────────────────────────────────────────────────

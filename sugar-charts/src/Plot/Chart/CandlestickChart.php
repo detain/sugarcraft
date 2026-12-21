@@ -91,9 +91,9 @@ final class CandlestickChart implements \SugarCraft\Charts\Plot\Foundation\Sized
     /**
      * Add a candlestick by parameters.
      */
-    public function addCandle(string $label, float $open, float $high, float $low, float $close): self
+    public function addCandle(string $label, float $open, float $high, float $low, float $close, ?float $volume = null): self
     {
-        $candle = new Candlestick($label, $open, $high, $low, $close);
+        $candle = new Candlestick($label, $open, $high, $low, $close, null, $volume);
         return $this->withCandle($candle);
     }
 
@@ -274,12 +274,15 @@ final class CandlestickChart implements \SugarCraft\Charts\Plot\Foundation\Sized
                 $openY = $this->priceToY($candle->open, $chartHeight);
                 $closeY = $this->priceToY($candle->close, $chartHeight);
 
-                // Draw wick (vertical line from low to high)
+                // Draw wick (vertical line from low to high). SC-DD02: the
+                // wick carries wickColor when one is set — the knob shipped a
+                // colour in new() that nothing ever read.
+                $wickColor = $this->wickColor ?? $color;
                 for ($y = $lowY; $y <= $highY; $y++) {
                     $rowIndex = $chartHeight - 1 - $y;
                     if ($rowIndex >= 0 && $rowIndex < $chartHeight) {
                         $grid[$rowIndex][$x] = '│';
-                        $cellColors[$rowIndex][$x] = $color;
+                        $cellColors[$rowIndex][$x] = $wickColor;
                     }
                 }
 
@@ -303,23 +306,40 @@ final class CandlestickChart implements \SugarCraft\Charts\Plot\Foundation\Sized
             // back in as runs (OHLC::render idiom) — one open + one reset per
             // distinct run, so the escape count is linear in the row's colour
             // runs, never in how often the row was drawn over.
+            // SC-DD02: backgroundColor paints the field the candles sit on.
+            // The field is opened once per row and re-opened after every
+            // glyph run closes, so a row costs one open/reset pair per colour
+            // transition — never one per cell.
+            $bgOpen = $this->backgroundColor !== null
+                ? $this->backgroundColor->toBg(ColorMode::profile())
+                : '';
+
             foreach ($grid as $rowIndex => $cells) {
                 $row = '';
                 $currentColor = null;
+                $styleOpen = $bgOpen !== '';
+                if ($styleOpen) {
+                    $row .= $bgOpen;
+                }
                 foreach ($cells as $col => $cell) {
                     $cellColor = $cellColors[$rowIndex][$col];
                     if ($cellColor !== $currentColor) {
-                        if ($currentColor !== null) {
+                        if ($styleOpen) {
                             $row .= Ansi::reset();
+                        }
+                        if ($bgOpen !== '') {
+                            $row .= $bgOpen;
+                            $styleOpen = true;
                         }
                         if ($cellColor !== null) {
                             $row .= $cellColor->toFg(ColorMode::profile());
+                            $styleOpen = true;
                         }
                         $currentColor = $cellColor;
                     }
                     $row .= $cell;
                 }
-                if ($currentColor !== null) {
+                if ($styleOpen) {
                     $row .= Ansi::reset();
                 }
                 $priceY = $this->maxPrice - (($this->maxPrice - $this->minPrice) * $rowIndex / max(1, $chartHeight - 1));
@@ -328,10 +348,47 @@ final class CandlestickChart implements \SugarCraft\Charts\Plot\Foundation\Sized
             }
         }
 
+        // SC-DD02: showVolume() paints the volume ladder under the price
+        // window — one block per candle slot, binned against the loudest
+        // candle. A candle whose feed carries no volume paints a gap.
+        if ($this->showVolume && $candleCount > 0) {
+            $result .= "\n" . $v . $this->renderVolumeRow($candles, $candleWidth, $innerWidth) . $v;
+        }
+
         // Bottom border
         $result .= $bl . str_repeat($h, $useWidth - 2) . $br;
 
         return $result;
+    }
+
+    /**
+     * The volume ladder: ▁..█ binned over the window's largest reading.
+     *
+     * @param list<Candlestick> $candles
+     */
+    private function renderVolumeRow(array $candles, int $candleWidth, int $innerWidth): string
+    {
+        $blocks = ['▁', '▂', '▃', '▄', '▅', '▆', '▇', '█'];
+        $maxVolume = 0.0;
+        foreach ($candles as $candle) {
+            $maxVolume = max($maxVolume, (float) ($candle->volume ?? 0.0));
+        }
+
+        $row = '';
+        foreach ($candles as $index => $candle) {
+            $x = $index * ($candleWidth + 1);
+            if ($x >= $innerWidth) {
+                break;
+            }
+            if ($candle->volume === null || $maxVolume <= 0.0) {
+                $row .= str_repeat(' ', $candleWidth) . ' ';
+                continue;
+            }
+            $level = (int) round(($candle->volume / $maxVolume) * (count($blocks) - 1));
+            $row .= str_repeat($blocks[max(0, min(count($blocks) - 1, $level))], $candleWidth) . ' ';
+        }
+
+        return \SugarCraft\Core\Util\Width::padRight($row, $innerWidth);
     }
 
     /**

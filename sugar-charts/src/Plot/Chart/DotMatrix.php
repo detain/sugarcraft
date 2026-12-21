@@ -437,7 +437,8 @@ final class DotMatrix implements \SugarCraft\Charts\Plot\Foundation\SizedItem
         $memoKey = $this->content . "\0" . $this->cellSize . "\0" . ($this->showFrame ? '1' : '0')
             . "\0" . ($this->onColor?->toFg($profile) ?? '-')
             . "\0" . ($this->offColor?->toFg($profile) ?? '-')
-            . "\0" . $profile->name;
+            . "\0" . $profile->name
+            . "\0" . ($this->width ?? '-') . "\0" . ($this->sizerHeight ?? '-');
         if ($this->renderMemo !== null && $this->renderMemoKey === $memoKey) {
             return $this->renderMemo;
         }
@@ -487,6 +488,12 @@ final class DotMatrix implements \SugarCraft\Charts\Plot\Foundation\SizedItem
             $rows[] = $frameBottom;
         }
 
+        // SC-DD02: honour the allocation in the paint pass — a sized grid
+        // clips over-wide rows and pads the box out to the slot it was given.
+        // innerSize() keeps reporting the intrinsic grid (the SizedItem
+        // contract); this is the render side of the same allocation.
+        $rows = $this->fitToAllocation($rows);
+
         $result = implode("\n", $rows);
 
         // Ensure color reset at end if colors were used
@@ -498,6 +505,40 @@ final class DotMatrix implements \SugarCraft\Charts\Plot\Foundation\SizedItem
         $this->renderMemo = $result;
 
         return $result;
+    }
+
+    /**
+     * Clip/pad painted rows into the setSize() box. Unset allocations leave
+     * the rows untouched, so an unsized render stays byte-identical.
+     *
+     * @param list<string> $rows
+     * @return list<string>
+     */
+    private function fitToAllocation(array $rows): array
+    {
+        $width = $this->width;
+        if ($width !== null) {
+            $rows = array_map(
+                static fn (string $row): string => Width::padRight(Width::clipCells($row, $width), $width),
+                $rows
+            );
+        }
+
+        $height = $this->sizerHeight;
+        if ($height === null) {
+            return $rows;
+        }
+
+        if ($height < count($rows)) {
+            return array_slice($rows, 0, $height);
+        }
+
+        $blank = str_repeat(' ', $width ?? ($rows === [] ? 0 : Width::string($rows[0])));
+        while (count($rows) < $height) {
+            $rows[] = $blank;
+        }
+
+        return $rows;
     }
 
     /**

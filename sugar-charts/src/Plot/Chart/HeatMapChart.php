@@ -137,21 +137,36 @@ final class HeatMapChart implements \SugarCraft\Charts\Plot\Foundation\SizedItem
     /**
      * Render a single cell.
      */
-    private function renderCell(float $value): string
+    private function renderCell(float $value, int $cellWidth = 1): string
     {
-        $char = $this->getHeatChar($value);
+        $char = str_repeat($this->getHeatChar($value), max(1, $cellWidth));
 
-        if ($char === ' ') {
+        if (trim($char) === '') {
             return $char;
         }
 
-        $color = $this->interpolateColor($value);
+        $color = $this->interpolateColor($this->scaleRatio($value));
 
         if ($color !== null) {
             return $color->toFg(ColorMode::profile()) . $char . Ansi::reset();
         }
 
         return $char;
+    }
+
+    /**
+     * SC-DD02: the scale knob. 'sequential' (the shipped default) is the
+     * straight low→high ramp the trait paints; 'diverging' folds the value
+     * into a 0.5 midpoint first, so both halves of the range ramp away from
+     * the centre instead of across it.
+     */
+    private function scaleRatio(float $value): float
+    {
+        if ($this->scale !== 'diverging') {
+            return $value;
+        }
+
+        return abs($value - 0.5) * 2.0;
     }
 
     /**
@@ -168,6 +183,11 @@ final class HeatMapChart implements \SugarCraft\Charts\Plot\Foundation\SizedItem
 
         $result = '';
 
+        // SC-DD02: cellWidth/cellHeight scale the painted glyph, so a coarse
+        // grid reads as chunky cells instead of a 1-cell mosaic.
+        $cellWidth = max(1, $this->cellWidth);
+        $cellHeight = max(1, $this->cellHeight);
+
         // Column labels header
         if ($this->showLabels && $this->columnLabels !== null) {
             $labelRow = str_repeat(' ', 4); // Row label space
@@ -177,7 +197,7 @@ final class HeatMapChart implements \SugarCraft\Charts\Plot\Foundation\SizedItem
                 // replaced padded bytes and cut codepoints, so '日本' took 5
                 // cells where 'US' took 3 and the header drifted off its
                 // columns (sugar-charts-009).
-                $labelRow .= Truncate::fit($label, 2) . ' ';
+                $labelRow .= Truncate::fit($label, 2 * $cellWidth) . str_repeat(' ', $cellWidth);
             }
             $result .= $labelRow . "\n";
         }
@@ -191,19 +211,21 @@ final class HeatMapChart implements \SugarCraft\Charts\Plot\Foundation\SizedItem
                 $label = $this->rowLabels[$r] ?? '';
                 // 3-cell slot + 1 separator = the 4 columns the gutter is
                 // budgeted above and in innerSize(), for every script.
-                $row .= Truncate::fit($label, 3) . ' ';
+                $row .= Truncate::fit($label, 3 * $cellWidth) . str_repeat(' ', $cellWidth);
             }
 
             // Cells
             for ($c = 0; $c < $cols; $c++) {
                 $value = $this->data[$r][$c] ?? 0.0;
-                $row .= $this->renderCell($value);
+                $row .= $this->renderCell($value, $cellWidth);
                 if ($c < $cols - 1) {
-                    $row .= ' '; // Gap between cells
+                    $row .= str_repeat(' ', $cellWidth); // Gap between cells
                 }
             }
 
-            $result .= $row . "\n";
+            for ($band = 0; $band < $cellHeight; $band++) {
+                $result .= $row . "\n";
+            }
         }
 
         // Color scale legend
@@ -211,7 +233,31 @@ final class HeatMapChart implements \SugarCraft\Charts\Plot\Foundation\SizedItem
             $result .= $this->renderLegend();
         }
 
-        return rtrim($result, "\n");
+        return rtrim($this->clipToAllocation($result), "\n");
+    }
+
+    /**
+     * SC-DD02: hold the painted frame inside the setSize() box. Unset
+     * allocations leave every row untouched, so an unsized render is
+     * byte-identical to the intrinsic grid.
+     */
+    private function clipToAllocation(string $frame): string
+    {
+        $rows = explode("\n", $frame);
+
+        $allocWidth = $this->width;
+        if ($allocWidth !== null) {
+            $rows = array_map(
+                static fn (string $row): string => \SugarCraft\Core\Util\Width::clipCells($row, max(0, $allocWidth)),
+                $rows
+            );
+        }
+
+        if ($this->height !== null && $this->height < count($rows)) {
+            $rows = array_slice($rows, 0, max(1, $this->height));
+        }
+
+        return implode("\n", $rows);
     }
 
     /**

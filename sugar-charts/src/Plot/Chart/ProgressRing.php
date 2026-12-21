@@ -77,9 +77,10 @@ final class ProgressRing implements \SugarCraft\Charts\Plot\Foundation\SizedItem
         // Ratio was parsed into trusted [0.0, 1.0] state by the constructor
         // (the single clamp boundary) — render reads it raw.
         $ratio = $this->ratio;
-        $diameter = $this->radius * 2;
-        $centerX = $this->radius;
-        $centerY = $this->radius;
+        $radius = $this->drawRadius();
+        $diameter = $radius * 2;
+        $centerX = $radius;
+        $centerY = $radius;
 
         // Build the ring row by row
         $rows = [];
@@ -89,7 +90,7 @@ final class ProgressRing implements \SugarCraft\Charts\Plot\Foundation\SizedItem
                 $dx = $x - $centerX + 0.5;
                 $dy = $y - $centerY + 0.5;
                 $dist = sqrt($dx * $dx + $dy * $dy);
-                $normalizedDist = $dist / $this->radius;
+                $normalizedDist = $dist / $radius;
 
                 // Ring is between 0.5 and 1.0 of radius
                 if ($normalizedDist >= 0.45 && $normalizedDist <= 1.0) {
@@ -143,13 +144,36 @@ final class ProgressRing implements \SugarCraft\Charts\Plot\Foundation\SizedItem
     }
 
     /**
+     * The radius the frame paints: the configured radius, shrunk to fit
+     * the allocated box when setSize() spoke (SC-DD02 — the width and
+     * height allocations now reach the ring geometry; the ring is drawn
+     * into the allocated box, radius from min(width, height) when both
+     * are set).
+     */
+    private function drawRadius(): int
+    {
+        $fit = $this->radius;
+        if ($this->width !== null) {
+            $fit = min($fit, intdiv(max(0, $this->width), 2));
+        }
+        if ($this->sizerHeight !== null) {
+            // The percentage label row is painted too; the ring must fit
+            // the box without it.
+            $usable = max(0, $this->sizerHeight - ($this->showPercentage ? 1 : 0));
+            $fit = min($fit, intdiv($usable, 2));
+        }
+
+        return max(1, $fit);
+    }
+
+    /**
      * Calculate the natural dimensions of this ring.
      *
      * @return array{0:int,1:int} [width, height]
      */
     public function innerSize(): array
     {
-        $diameter = $this->radius * 2;
+        $diameter = $this->drawRadius() * 2;
         $labelHeight = $this->showPercentage ? 2 : 0;
         return [$diameter, $diameter + $labelHeight];
     }

@@ -370,10 +370,16 @@ final class Donut implements \SugarCraft\Charts\Plot\Foundation\SizedItem
         // runes and uncolored cells cannot take a background paint, so they
         // keep the foreground glyph path and close any open run first.
         $backgroundFill = $this->fillStyle === self::FILL_BACKGROUND;
+        // SC-DD02: backgroundColor is the field the ring sits on. In
+        // FILL_BACKGROUND mode the ring already owns the background channel
+        // (a cell cannot carry two bg colours), so the field only paints in
+        // the default foreground-fill mode.
+        $fieldColor = $backgroundFill ? null : $this->backgroundColor;
         $result = '';
         for ($y = 0; $y < $size; $y++) {
             /** @var Color|null $runColor identity of the open background run's color */
             $runColor = null;
+            $fieldOpen = false;
             for ($x = 0; $x < $size; $x++) {
                 $cell = $grid[$y][$x];
 
@@ -393,6 +399,18 @@ final class Donut implements \SugarCraft\Charts\Plot\Foundation\SizedItem
                     $result .= Ansi::reset();
                     $runColor = null;
                 }
+                if ($cell['char'] === ' ' && $cell['color'] === null && $fieldColor !== null) {
+                    if (!$fieldOpen) {
+                        $result .= $fieldColor->toBg(ColorMode::profile());
+                        $fieldOpen = true;
+                    }
+                    $result .= ' ';
+                    continue;
+                }
+                if ($fieldOpen) {
+                    $result .= Ansi::reset();
+                    $fieldOpen = false;
+                }
                 if ($cell['color'] !== null) {
                     $result .= $cell['color']->toFg(ColorMode::profile());
                 }
@@ -402,6 +420,9 @@ final class Donut implements \SugarCraft\Charts\Plot\Foundation\SizedItem
                 }
             }
             if ($runColor !== null) {
+                $result .= Ansi::reset();
+            }
+            if ($fieldOpen) {
                 $result .= Ansi::reset();
             }
             $result .= "\n";

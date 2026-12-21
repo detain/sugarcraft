@@ -18,6 +18,12 @@ final class Candlestick
         public readonly float $low,
         public readonly float $close,
         public readonly ?Color $color = null,
+        /**
+         * Traded volume for the period, when the feed carries one. Null means
+         * "no volume to plot": CandlestickChart::withVolume() paints nothing
+         * for that candle rather than inventing a bar.
+         */
+        public readonly ?float $volume = null,
     ) {
         // SC-HH02: single ingress choke for a candle label; CandlestickChart's
         // addCandle/withCandle/withCandles build or carry these objects.
@@ -37,5 +43,22 @@ final class Candlestick
     public function isBullish(): bool
     {
         return $this->close >= $this->open;
+    }
+
+    /**
+     * The same candle with a volume reading (SC-DD02: the chart's showVolume
+     * knob needed a value object that could carry one).
+     */
+    public function withVolume(?float $volume): self
+    {
+        return new self(
+            $this->label,
+            $this->open,
+            $this->high,
+            $this->low,
+            $this->close,
+            $this->color,
+            $volume,
+        );
     }
 }

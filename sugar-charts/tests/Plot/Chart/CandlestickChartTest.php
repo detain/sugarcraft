@@ -8,6 +8,7 @@ use PHPUnit\Framework\TestCase;
 use SugarCraft\Charts\Plot\Chart\CandlestickChart;
 use SugarCraft\Charts\Plot\Chart\Candlestick;
 use SugarCraft\Charts\Plot\Foundation\ColorMode;
+use SugarCraft\Core\Util\Color;
 use SugarCraft\Charts\Tests\Support\WellFormedSgr;
 use SugarCraft\Core\Util\ColorProfile;
 use SugarCraft\Testing\Snapshot\Assertions;
@@ -316,11 +317,14 @@ $candles = [
                 $rendered = $this->renderOverlappedChart($n);
                 WellFormedSgr::assert("CandlestickChart n=$n", $rendered);
 
-                // One open + one reset per colour run at most; each candle
-                // contributes at most one run to a row.
+                // One open + one reset per colour run at most. Since SC-DD02
+                // the field background is painted too: every transition closes
+                // the open run and re-opens the field, so a candle slot costs
+                // its glyph run (reset + bg + fg) plus the field gap that
+                // follows it (reset + bg) — six escapes per candle, linear.
                 foreach (explode("\n", $rendered) as $line) {
                     $this->assertLessThanOrEqual(
-                        2 * $n + 2,
+                        6 * $n + 8,
                         substr_count($line, "\x1b"),
                         "row escape count must stay bounded by colour runs at n=$n",
                     );
@@ -353,7 +357,18 @@ $candles = [
         ColorMode::use(ColorProfile::TrueColor);
         try {
             $plain = CandlestickChart::new();
-            $capped = new CandlestickChart(maxCandles: 4);
+            // SC-DD02 made the palette paint, so both sides must carry the
+            // same one: the bare ctor leaves every colour null while new()
+            // ships the palette, and this claim is about the candle window.
+            $capped = new CandlestickChart(
+                maxCandles: 4,
+                bullishColor: Color::hex('#A6E3A1'),
+                bearishColor: Color::hex('#F38BA8'),
+                wickColor: Color::hex('#CDD6F4'),
+                gridColor: Color::hex('#45475A'),
+                textColor: Color::hex('#CDD6F4'),
+                backgroundColor: Color::hex('#1E1E2E'),
+            );
             for ($i = 0; $i < 16; $i++) {
                 $candle = $i % 2 === 0
                     ? new Candlestick(sprintf('c%02d', $i), 105.0, 115.0, 95.0, 105.0)

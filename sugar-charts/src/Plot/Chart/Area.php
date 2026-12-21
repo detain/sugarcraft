@@ -270,7 +270,11 @@ final class Area implements \SugarCraft\Charts\Plot\Foundation\SizedItem
                     $density = min(3, intval(($valueHeight - $threshold + 1) / max(1, $valueHeight - $baselineHeight) * 4));
                     $fillChar = self::FILL_BLOCKS[$density];
 
-                    $color = $this->color;
+                    // SC-DD02: the fill run reads the layer colour when the
+                    // chart stacks layers, else the series colour, else
+                    // fillColor — the knob a bare `new self()` carries and
+                    // which nothing painted before.
+                    $color = $this->color ?? $this->fillColor;
                     if (!empty($this->layerColors)) {
                         $color = $this->layerColors[$col % count($this->layerColors)];
                     }
@@ -325,6 +329,38 @@ final class Area implements \SugarCraft\Charts\Plot\Foundation\SizedItem
             $output .= $line;
         }
 
+        // SC-DD02: showValues() paints the numeric row the labels stand under.
+        if ($this->showValues) {
+            $line = str_repeat(' ', 7);
+            $perPoint = max(1, intdiv($chartWidth, max(1, $dataCount)));
+            foreach ($this->dataPoints as $point) {
+                $line .= \SugarCraft\Core\Util\Width::padRight(number_format($point->value, 1), $perPoint);
+            }
+            if ($labelColor !== null) {
+                $line = $labelColor->toFg(ColorMode::profile()) . $line . Ansi::reset();
+            }
+            $output .= "\n" . $line;
+        }
+
+        // SC-DD02: showLegend() keys each point's label to the colour that
+        // fills its column — the layer ladder when one is set, the series
+        // colour otherwise. Labels are AreaPoint text, swept at its choke.
+        if ($this->showLegend) {
+            $cells = [];
+            foreach ($this->dataPoints as $index => $point) {
+                $color = !empty($this->layerColors)
+                    ? $this->layerColors[$index % count($this->layerColors)]
+                    : ($this->color ?? $this->fillColor);
+                $cell = '█ ' . $point->label;
+                $cells[] = $color !== null
+                    ? $color->toFg(ColorMode::profile()) . $cell . Ansi::reset()
+                    : $cell;
+            }
+            if ($cells !== []) {
+                $output .= "\n" . str_repeat(' ', 7) . implode('  ', $cells);
+            }
+        }
+
         return trim($output);
     }
 
@@ -355,7 +391,9 @@ final class Area implements \SugarCraft\Charts\Plot\Foundation\SizedItem
     public function innerSize(): array
     {
         $width = $this->width ?? $this->getChartWidth() + 10;
-        $height = $this->sizerHeight ?? $this->getChartHeight() + 2;
+        $height = $this->sizerHeight ?? $this->getChartHeight() + 2
+            + ($this->showValues ? 1 : 0)
+            + ($this->showLegend ? 1 : 0);
 
         return [$width, $height];
     }

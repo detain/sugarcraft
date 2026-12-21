@@ -171,6 +171,25 @@ final class RadarChart implements \SugarCraft\Charts\Plot\Foundation\SizedItem
             $this->drawSeries($grid, $centerX, $centerY, $radius, $series, $numAxes);
         }
 
+        // SC-DD02: showLabels() puts each axis caption on the frame. The
+        // labels were stored, sanitized and budgeted by innerSize() but
+        // never painted — the toggle was byte-inert.
+        if ($this->showLabels) {
+            foreach ($this->labels as $index => $label) {
+                if ($label === '') {
+                    continue;
+                }
+                $angle = $this->getAxisAngle($index, $numAxes);
+                $this->drawAxisLabel(
+                    $grid,
+                    (int) round($centerX + ($radius + 1) * cos($angle)),
+                    (int) round($centerY - ($radius + 1) * sin($angle)),
+                    $label,
+                    cos($angle) >= 0
+                );
+            }
+        }
+
         // Convert grid to string
         $result = '';
         for ($y = 0; $y < $gridHeight; $y++) {
@@ -188,6 +207,35 @@ final class RadarChart implements \SugarCraft\Charts\Plot\Foundation\SizedItem
         }
 
         return rtrim($result, "\n");
+    }
+
+    /**
+     * Paint one axis caption outward from its tip, one rune per cell, never
+     * leaving the grid. The walk is rune- and cell-aware: mb_substr/str_pad
+     * pairs cut codepoints and padded bytes (finding sugar-charts-009).
+     *
+     * @param array<array<array{char:string, color:Color|null}>> $grid
+     */
+    private function drawAxisLabel(array &$grid, int $x, int $y, string $label, bool $rightward): void
+    {
+        $width = count($grid[0]);
+        $height = count($grid);
+        $runes = mb_str_split($label, 1, 'UTF-8');
+        $start = $rightward ? $x : $x - count($runes) + 1;
+
+        // A tip on the frame edge has no room outside it: the caption is
+        // pinned to the border instead of dropped, so every axis keeps its
+        // name whatever the chart size.
+        $start = max(0, min($start, $width - count($runes)));
+        $y = max(0, min($y, $height - 1));
+
+        foreach ($runes as $offset => $rune) {
+            $col = $start + $offset;
+            if ($col < 0 || $col >= $width) {
+                continue;
+            }
+            $grid[$y][$col] = ['char' => $rune, 'color' => Color::hex('#CDD6F4')];
+        }
     }
 
     /**

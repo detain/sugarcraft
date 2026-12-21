@@ -135,6 +135,12 @@ final class GaugeChart implements \SugarCraft\Charts\Plot\Foundation\SizedItem
 
         $result = '';
 
+        // SC-DD02: showLabel() paints the (already swept) caption above the
+        // arc. Default off, so an untouched gauge renders as before.
+        if ($this->showLabel && $this->label !== null && $this->label !== '') {
+            $result .= str_pad($this->label, $useWidth, ' ', STR_PAD_BOTH) . "\n";
+        }
+
         // Top arc (simplified as corners)
         $result .= '╭' . str_repeat('─', $gaugeWidth) . '╮';
         $result .= "\n";
@@ -158,8 +164,10 @@ final class GaugeChart implements \SugarCraft\Charts\Plot\Foundation\SizedItem
             $result .= "\n";
         }
 
-        // Bottom value display
-        $valueStr = $this->formatValue();
+        // Bottom value display — SC-DD02: showValue() is the paint gate for
+        // this caption; off leaves the row (the frame keeps its height) and
+        // blanks its text.
+        $valueStr = $this->showValue ? $this->formatValue() : '';
         $paddedValue = str_pad($valueStr, $gaugeWidth, ' ', STR_PAD_BOTH);
         $result .= '╰' . str_repeat('─', $gaugeWidth) . '╯';
         $result .= "\n";

@@ -32,6 +32,13 @@ final class SparkArea implements \SugarCraft\Charts\Plot\Foundation\SizedItem
 {
     private ?int $width = null;
 
+    /**
+     * Light-to-heavy block ramp the gradient arm paints with: the area fades
+     * downward, so the bottom rows read as the body of the fill and the top
+     * row as its edge.
+     */
+    private const GRADIENT_RAMP = ['▁', '▂', '▃', '▄', '▅', '▆', '▇', '█'];
+
     public function __construct(
         private readonly array $values,
         private readonly int $chartHeight = 3,
@@ -117,10 +124,12 @@ final class SparkArea implements \SugarCraft\Charts\Plot\Foundation\SizedItem
             $topY = (int) round($normalized * ($this->chartHeight - 1));
             $topY = $this->chartHeight - 1 - $topY; // Flip
 
-            // Fill from topY to bottom
+            // Fill from topY to bottom. `$gradient` picks the glyph: on, the
+            // cell shades with its row so the fill fades downward; off, the
+            // whole column is the flat lower-half block.
             for ($y = $topY; $y < $this->chartHeight; $y++) {
                 if ($y >= 0 && $y < $this->chartHeight && $x < $useWidth) {
-                    $grid[$y][$x] = '▄';
+                    $grid[$y][$x] = $this->gradient ? $this->gradientGlyph($y) : '▄';
                 }
             }
         }
@@ -143,6 +152,22 @@ final class SparkArea implements \SugarCraft\Charts\Plot\Foundation\SizedItem
         }
 
         return rtrim($result, "\n");
+    }
+
+    /**
+     * The gradient glyph for one painted row: the row's depth through the
+     * box, mapped onto the block ramp. A single-row box lands mid-ramp,
+     * which is the flat block the solid arm paints.
+     */
+    private function gradientGlyph(int $y): string
+    {
+        if ($this->chartHeight <= 1) {
+            return '▄';
+        }
+
+        $shade = intdiv($y * 8, $this->chartHeight);
+
+        return self::GRADIENT_RAMP[max(0, min(7, $shade))];
     }
 
     // ─── Withers ──────────────────────────────────────────────────

@@ -108,7 +108,10 @@ final class PlotLabelInjectionTest extends TestCase
         'Plot/Chart/Funnel.php',
         'Plot/Chart/FunnelStage.php',
         'Plot/Chart/GaugeChart.php',
+        // SC-DD02: the row/column label formats are Heatmap's first string
+        // ingress, and they paint, so the census now counts it.
         'Plot/Chart/HeatMapChart.php',
+        'Plot/Chart/Heatmap.php',
         'Plot/Chart/Meter.php',
         'Plot/Chart/RadarChart.php',
         'Plot/Chart/SparklineBar.php',
@@ -133,10 +136,11 @@ final class PlotLabelInjectionTest extends TestCase
     /**
      * Renderers that expose no user-text ingress today (numeric data only).
      * They carry a render-cleanliness floor, not a label-injection pin.
+     * Heatmap left this list when its label formats became live (SC-DD02).
      *
      * @var list<string>
      */
-    private const TEXTLESS = ['Heatmap', 'GaugeCircle', 'Sparkline', 'SparklineArea', 'SparkArea', 'ProgressRing'];
+    private const TEXTLESS = ['GaugeCircle', 'Sparkline', 'SparklineArea', 'SparkArea', 'ProgressRing'];
 
     // ── family-1 / already-guarded set (pre-existing pins) ──────────────
 
@@ -412,8 +416,9 @@ final class PlotLabelInjectionTest extends TestCase
     {
         $gauge = new GaugeChart(value: 50.0, showLabel: true, label: self::PAYLOAD);
 
-        // GaugeChart does not paint the label today, but the field is
-        // attacker-adjacent: it must already be swept in storage.
+        // GaugeChart's label is attacker-adjacent: it must already be swept
+        // in storage, and the paint pass (showLabel, SC-DD02) never sees a
+        // raw byte.
         $this->assertSame('WIT', $this->readProp($gauge, 'label'));
         $this->assertStringNotContainsString("\x1b[2J", $gauge->render());
     }

@@ -323,4 +323,33 @@ final class SparklineTest extends TestCase
             'a zero height clamps to one row rather than erasing the series',
         );
     }
-}
+
+    /** SC-DD02: render() paints the allocated rows, fill and the point rail. */
+    public function testRenderPaintsTheAllocatedRows(): void
+    {
+        $sparkline = Sparkline::new(6)->pushAll([10.0, 30.0, 50.0, 70.0, 90.0]);
+
+        $one = explode("\n", $sparkline->render());
+        $this->assertCount(1, $one, 'the default height paints one row');
+        $this->assertTrue(mb_check_encoding($sparkline->render(), 'UTF-8'), 'the block ramp is real runes, not byte fragments');
+
+        $three = explode("\n", $sparkline->withHeight(3)->render());
+        $this->assertCount(3, $three, 'a three-row allocation is three painted rows');
+        $this->assertSame([6, 3], $sparkline->withHeight(3)->innerSize(), 'innerSize matches the painted rows');
+
+        $this->assertSame(
+            $sparkline->render(),
+            $sparkline->withFill(true)->render(),
+            'fill is byte-neutral at height 1 — the boundary row is the only row',
+        );
+        $this->assertNotSame(
+            $sparkline->withHeight(3)->render(),
+            $sparkline->withHeight(3)->withFill(true)->render(),
+            'fill shades the rows under the boundary',
+        );
+
+        $railed = $sparkline->withDataPoints(true)->render();
+        $this->assertStringContainsString('•', $railed, 'showDataPoints paints its marker rail');
+        $this->assertStringNotContainsString('•', $sparkline->render(), 'the rail is off by default');
+        $this->assertSame([6, 2], $sparkline->withDataPoints(true)->innerSize(), 'the rail row is measured');
+    }}

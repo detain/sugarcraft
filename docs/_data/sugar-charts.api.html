@@ -1042,10 +1042,11 @@
 <table class="api-table">
 <thead><tr><th>Method</th><th>Summary</th></tr></thead>
 <tbody>
-<tr><td><code>__construct(string $label, public readonly float $open, public readonly float $high, public readonly float $low, public readonly float $close, public readonly ?Color $color = null)</code></td><td></td></tr>
+<tr><td><code>__construct(string $label, public readonly float $open, public readonly float $high, public readonly float $low, public readonly float $close, public readonly ?Color $color = null, public readonly ?float $volume = null)</code></td><td></td></tr>
 <tr><td><code>static bullish(string $label, float $open, float $high, float $low, float $close): self</code></td><td></td></tr>
 <tr><td><code>static bearish(string $label, float $open, float $high, float $low, float $close): self</code></td><td></td></tr>
 <tr><td><code>isBullish(): bool</code></td><td></td></tr>
+<tr><td><code>withVolume(?float $volume): self</code></td><td>The same candle with a volume reading (SC-DD02: the chart&#039;s showVolume knob needed a value object that could carry one).</td></tr>
 </tbody>
 </table>
 <h4 id="api-sugarcraft-charts-plot-chart-candlestickchart"><code>CandlestickChart</code> <small>final class</small></h4>
@@ -1057,7 +1058,7 @@
 <tr><td><code>static new(): self</code></td><td>Create a new candlestick chart with default styling.</td></tr>
 <tr><td><code>setSize(int $width, int $height): \SugarCraft\Charts\Plot\Foundation\Sizer</code></td><td>Set the allocated dimensions for this candlestick chart.</td></tr>
 <tr><td><code>withCandle(Candlestick $candle): self</code></td><td>Add a candlestick to the chart.</td></tr>
-<tr><td><code>addCandle(string $label, float $open, float $high, float $low, float $close): self</code></td><td>Add a candlestick by parameters.</td></tr>
+<tr><td><code>addCandle(string $label, float $open, float $high, float $low, float $close, ?float $volume = null): self</code></td><td>Add a candlestick by parameters.</td></tr>
 <tr><td><code>withCandles(array $candles): self</code></td><td>Set all candles at once.</td></tr>
 <tr><td><code>withShowGrid(bool $show): self</code></td><td>Show or hide grid.</td></tr>
 <tr><td><code>withShowVolume(bool $show): self</code></td><td>Show or hide volume bars.</td></tr>
@@ -1316,7 +1317,7 @@
 <table class="api-table">
 <thead><tr><th>Method</th><th>Summary</th></tr></thead>
 <tbody>
-<tr><td><code>__construct(private readonly array $data, private readonly bool $showLegend = true, private readonly bool $showValues = false, private readonly ?Color $lowColor = null, private readonly ?Color $highColor = null, private readonly string $rowLabelFormat = &#039;&#039;, private readonly string $colLabelFormat = &#039;&#039;)</code></td><td></td></tr>
+<tr><td><code>__construct(private readonly array $data, private readonly bool $showLegend = true, private readonly bool $showValues = false, private readonly ?Color $lowColor = null, private readonly ?Color $highColor = null, string $rowLabelFormat = &#039;&#039;, string $colLabelFormat = &#039;&#039;)</code></td><td></td></tr>
 <tr><td><code>static new(array $data): self</code></td><td>Create a new heat map with default styling.</td></tr>
 <tr><td><code>static sample(int $rows = 5, int $cols = 7): self</code></td><td>Create a sample heat map for demonstration.</td></tr>
 <tr><td><code>setSize(int $width, int $height): \SugarCraft\Charts\Plot\Foundation\Sizer</code></td><td>Set the allocated dimensions for this heat map.</td></tr>
@@ -1444,7 +1445,7 @@
 <table class="api-table">
 <thead><tr><th>Method</th><th>Summary</th></tr></thead>
 <tbody>
-<tr><td><code>__construct(array $segments, private readonly bool $showLabels = true, private readonly bool $showPercentages = true, private readonly string $segmentSeparator = &#039;&#039;)</code></td><td></td></tr>
+<tr><td><code>__construct(array $segments, private readonly bool $showLabels = true, private readonly bool $showPercentages = true, string $segmentSeparator = &#039;&#039;)</code></td><td></td></tr>
 <tr><td><code>static new(float $ratio): self</code></td><td>Create a new progress bar with default styling.</td></tr>
 <tr><td><code>static segmented(array $segments): self</code></td><td>Create a multi-segment progress bar.</td></tr>
 <tr><td><code>setSize(int $width, int $height): \SugarCraft\Charts\Plot\Foundation\Sizer</code></td><td>Set the allocated dimensions for this progress bar.</td></tr>

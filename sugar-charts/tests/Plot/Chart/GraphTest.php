@@ -202,4 +202,60 @@ final class GraphTest extends TestCase
     {
         return (string) preg_replace('/\x1b\[[0-9;]*m/', '', $rendered);
     }
-}
+
+    /** SC-DD02: each graphType arm paints differently off the same data. */
+    public function testGraphTypeArmsPaintDistinctly(): void
+    {
+        $base = Graph::new()->setSize(40, 10)->withData([10.0, 90.0]);
+        $strip = static fn(string $s): string => (string) preg_replace('/\x1b\[[0-9;]*m/', '', $s);
+
+        $line = $strip($base->render());
+        $this->assertSame(1, substr_count($line, '●'), 'line paints the marker only');
+        $this->assertStringNotContainsString('█', $line);
+        $this->assertStringNotContainsString('▄', $line);
+
+        $bar = $strip($base->withGraphType(GraphType::Bar)->render());
+        $this->assertStringContainsString('█', $bar, 'bar fills a block column under the marker');
+
+        $area = $strip($base->withGraphType(GraphType::Area)->render());
+        $this->assertStringContainsString('▄', $area, 'area fills under the marker');
+
+        $scatter = $strip($base->withGraphType(GraphType::Scatter)->render());
+        $this->assertStringContainsString('○', $scatter, 'scatter marks points with open circles');
+        $this->assertStringNotContainsString('●', $scatter);
+    }
+
+    /** SC-DD02: maxDataPoints windows the painted series to its newest tail. */
+    public function testMaxDataPointsWindowsToTheNewestSamples(): void
+    {
+        $base = Graph::new()->setSize(40, 10)->withData([10.0, 20.0, 90.0]);
+        $strip = static fn(string $s): string => (string) preg_replace('/\x1b\[[0-9;]*m/', '', $s);
+
+        // Three samples spread across the plot: two markers land visibly
+        // (the first column is underneath the Y-axis label), one with the
+        // window narrowed to the last two.
+        $this->assertSame(2, substr_count($strip($base->render()), '●'));
+
+        $capped = new Graph(maxDataPoints: 2);
+        $capped = $capped->setSize(40, 10)->withData([10.0, 20.0, 90.0]);
+        $this->assertSame(1, substr_count($strip($capped->render()), '●'), 'the dropped head sample leaves the frame');
+
+        // The axis keeps spanning the full data set (10..90 + padding = 98),
+        // so the window cannot rescale the values it still shows.
+        $this->assertStringContainsString('98.0', $strip($capped->render()));
+    }
+
+    /** SC-DD02: the graphType wiring needed a true baseline — the axis flip is gone. */
+    public function testHighValuesPlotTowardTheTopRow(): void
+    {
+        $lines = explode("\n", (string) preg_replace('/\x1b\[[0-9;]*m/', '', Graph::new()->setSize(40, 10)->withData([0.0, 100.0])->render()));
+        // Content rows start at index 1; the maxVal label row is the first.
+        $markerRow = -1;
+        for ($i = 1; $i < count($lines) - 1; $i++) {
+            if (str_contains($lines[$i], '●')) {
+                $markerRow = $i;
+                break;
+            }
+        }
+        $this->assertSame(1, $markerRow, 'the 100.0 sample lands on the top content row (110.0)');
+    }}

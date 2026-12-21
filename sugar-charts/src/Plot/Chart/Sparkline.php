@@ -38,8 +38,12 @@ final class Sparkline implements \SugarCraft\Charts\Plot\Foundation\SizedItem
     /**
      * Unicode block characters for 8-step vertical scaling.
      * ▁▂▃▄▅▆▇█ → indices 0..7 (lowest to highest)
+     *
+     * An array, not a string: indexing the UTF-8 literal by codepoint offset
+     * hands back a single byte, so the old string form made render() emit
+     * invalid UTF-8 fragments (e.g. "\xe2\x81\xe2" for two low samples).
      */
-    private const BLOCK_CHARS = '▁▂▃▄▅▆▇█';
+    private const BLOCK_CHARS = ['▁', '▂', '▃', '▄', '▅', '▆', '▇', '█'];
 
     /**
      * Dim block character for left padding when buffer has fewer samples than width.
@@ -124,79 +128,134 @@ final class Sparkline implements \SugarCraft\Charts\Plot\Foundation\SizedItem
             return '';
         }
 
-        $values = $this->buffer->toArray();
+        $columns = $this->columns($displayWidth);
+        $lines = [$this->paintRows($columns)];
 
-        if ($this->dimEdge) {
-            return $this->renderWithDimEdge($values, $displayWidth);
+        if ($this->showDataPoints) {
+            $lines[] = $this->paintPointRail($columns);
         }
 
-        return $this->renderToBlocks($values, $displayWidth);
+        return implode("\n", $lines);
     }
 
     /**
-     * Render with dim-edge padding.
-     *
-     * Left-pads with dim characters to keep right edge anchored on most recent data.
-     * Example:░░░▁▂▃▄▅▆▇█ (right edge shows latest data)
-     *
-     * @param list<float|null> $values
+     * The allocated row count the renderer paints (and innerSize() reports).
      */
-    private function renderWithDimEdge(array $values, int $width): string
+    private function rows(): int
     {
-        $result = '';
+        return max(1, $this->height);
+    }
+
+    /**
+     * One entry per display column: the 0-7 block level of the sample that
+     * lands there, or null for a column that carries no data. Dim-edge
+     * padding columns are marked so the baseline row can paint them.
+     *
+     * @return list<array{level: ?int, dim: bool}>
+     */
+    private function columns(int $width): array
+    {
+        $values = $this->buffer->toArray();
         $count = count($values);
 
-        // Count non-null values for right-alignment
+        if (!$this->dimEdge) {
+            $columns = [];
+            for ($i = 0; $i < $width; $i++) {
+                $columns[] = $i < $count
+                    ? ['level' => $this->valueToIndex((float) ($values[$i] ?? 0)), 'dim' => false]
+                    : ['level' => null, 'dim' => false];
+            }
+
+            return $columns;
+        }
+
+        // Dim edge: left-pad so the newest sample lands on the right edge.
         $nonNullCount = 0;
         foreach ($values as $v) {
             if ($v !== null) {
                 $nonNullCount++;
             }
         }
-
-        // Calculate padding needed
         $padding = max(0, $width - $nonNullCount);
 
-        // Render dim padding
-        for ($i = 0; $i < $padding; $i++) {
-            $result .= self::DIM_CHAR;
+        $columns = [];
+        for ($i = 0; $i < $width; $i++) {
+            if ($i < $padding) {
+                $columns[] = ['level' => null, 'dim' => true];
+                continue;
+            }
+            $source = $i - $padding;
+            $columns[] = $source < $nonNullCount
+                ? ['level' => $this->valueToIndex((float) ($values[$source] ?? 0)), 'dim' => false]
+                : ['level' => null, 'dim' => false];
         }
 
-        // Render actual values
-        for ($i = 0; $i < $nonNullCount && strlen($result) < $width; $i++) {
-            $value = $values[$i] ?? 0;
-            $idx = $this->valueToIndex($value);
-            $result .= self::BLOCK_CHARS[$idx];
-        }
-
-        return $result;
+        return $columns;
     }
 
     /**
-     * Render values to 8-block character string.
+     * Paint the series into the allocated rows.
      *
-     * Scales 0-100 to index 0-7 using the formula:
-     *   idx = int(v / 100 * 7)  // ▁▂▃▄▅▆▇█ → 0..7
+     * A column at level L is a bar filling (L+1)/8 of the box's height; the
+     * boundary row is the topmost row the bar reaches and carries the
+     * matching 8-step block glyph. Rows below the boundary are solid blocks
+     * when $fill is on and blank when it is off. At the default height of one
+     * row the boundary is the only row, so fill is byte-neutral there.
      *
-     * @param list<float|null> $values
+     * @param list<array{level: ?int, dim: bool}> $columns
      */
-    private function renderToBlocks(array $values, int $width): string
+    private function paintRows(array $columns): string
     {
-        $result = '';
-        $count = count($values);
+        $rows = $this->rows();
+        $lines = [];
 
-        for ($i = 0; $i < $width; $i++) {
-            if ($i < $count) {
-                $value = $values[$i] ?? 0;
-                $idx = $this->valueToIndex($value);
-                $result .= self::BLOCK_CHARS[$idx];
-            } else {
-                $result .= ' ';
+        for ($r = 0; $r < $rows; $r++) {
+            $line = '';
+            foreach ($columns as $col) {
+                if ($col['dim']) {
+                    // The dim rail sits on the baseline row only.
+                    $line .= $r === $rows - 1 ? self::DIM_CHAR : ' ';
+                    continue;
+                }
+                if ($col['level'] === null) {
+                    $line .= ' ';
+                    continue;
+                }
+                $cellFill = (($col['level'] + 1) / 8) * $rows - ($rows - 1 - $r);
+                if ($cellFill > 0 && $cellFill <= 1) {
+                    $line .= $cellFill >= 1
+                        ? self::BLOCK_CHARS[7]
+                        : self::BLOCK_CHARS[max(0, min(7, ((int) floor($cellFill * 8)) - 1))];
+                } elseif ($cellFill > 1 && $this->fill) {
+                    $line .= self::BLOCK_CHARS[7];
+                } else {
+                    $line .= ' ';
+                }
             }
+            $lines[] = $line;
         }
 
-        return $result;
+        return implode("\n", $lines);
     }
+
+    /**
+     * The $showDataPoints rail: one marker cell under every column that
+     * carries a sample, so the eye can tell where the series actually has
+     * data inside its allocation. Off by default, and it adds a row the
+     * measurement pass reports through innerSize().
+     *
+     * @param list<array{level: ?int, dim: bool}> $columns
+     */
+    private function paintPointRail(array $columns): string
+    {
+        $line = '';
+        foreach ($columns as $col) {
+            $line .= $col['level'] === null ? ' ' : '•';
+        }
+
+        return $line;
+    }
+
 
     /**
      * Convert a 0-100 value to block index 0-7.
@@ -226,12 +285,13 @@ final class Sparkline implements \SugarCraft\Charts\Plot\Foundation\SizedItem
     public function innerSize(): array
     {
         $width = $this->getWidth();
+        $height = $this->rows() + ($this->showDataPoints ? 1 : 0);
 
         if ($width <= 0 || $this->buffer->isEmpty()) {
-            return [0, $this->height];
+            return [0, $height];
         }
 
-        return [$width, $this->height];
+        return [$width, $height];
     }
 
     // ─── Withers ──────────────────────────────────────────────────

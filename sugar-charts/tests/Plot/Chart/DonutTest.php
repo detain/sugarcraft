@@ -109,68 +109,81 @@ final class DonutTest extends TestCase
      * RAW render (SGR escapes included — S6 rewrites the SGR emission path, so
      * an ANSI-stripped oracle would not pin it) of
      * `Donut::mocha(ORACLE_DATA)->withSize(21)` captured from the committed
-     * post-S5 code at f14fefece (md5 46616bb05591866bcd5921ff8f7a9c7d), the
+     * post-S5 code at f14fefece, recaptured at sugar-charts-STEP-115 (md5 21261ba70014e53d2e3fd1aacd52923c), the
      * default-fill oracle for S6: the fill style must not move a single byte of
-     * legacy output. Base64-chunked per the S4/S5 style.
+     * legacy output. Recaptured because backgroundColor became a live paint
+     * pass in STEP-115 — the field the ring sits on now carries its SGR.
+     * Base64-chunked per the S4/S5 style.
      */
     private const PRE_S6_RAW_FILLED_21 =
-        'ICAgICAgICAgICAgICAgICAgICAgCiAgICAgICAgICAgICAgICAgICAgIAogICAgICAgICAgICAg'
-         . 'ICAgICAgICAKICAgICAgICAgICAgICAgICAgICAgCiAgICAgICAgICAgICAgICAgICAgIAogICAg'
-         . 'ICAgICAgICAgICAgICAgICAKICAgICAgG1szODsyOzEzNzsxODA7MjUwbeKWiBtbMG0bWzM4OzI7'
+        'G1s0ODsyOzQ5OzUwOzY4bSAgICAgICAgICAgICAgICAgICAgIBtbMG0KG1s0ODsyOzQ5OzUwOzY4'
+         . 'bSAgICAgICAgICAgICAgICAgICAgIBtbMG0KG1s0ODsyOzQ5OzUwOzY4bSAgICAgICAgICAgICAg'
+         . 'ICAgICAgIBtbMG0KG1s0ODsyOzQ5OzUwOzY4bSAgICAgICAgICAgICAgICAgICAgIBtbMG0KG1s0'
+         . 'ODsyOzQ5OzUwOzY4bSAgICAgICAgICAgICAgICAgICAgIBtbMG0KG1s0ODsyOzQ5OzUwOzY4bSAg'
+         . 'ICAgICAgICAgICAgICAgICAgIBtbMG0KG1s0ODsyOzQ5OzUwOzY4bSAgICAgIBtbMG0bWzM4OzI7'
          . 'MTM3OzE4MDsyNTBt4paIG1swbRtbMzg7MjsxMzc7MTgwOzI1MG3ilogbWzBtG1szODsyOzEzNzsx'
          . 'ODA7MjUwbeKWiBtbMG0bWzM4OzI7MTM3OzE4MDsyNTBt4paIG1swbRtbMzg7MjsxMzc7MTgwOzI1'
          . 'MG3ilogbWzBtG1szODsyOzEzNzsxODA7MjUwbeKWiBtbMG0bWzM4OzI7MTM3OzE4MDsyNTBt4paI'
-         . 'G1swbRtbMzg7MjsxMzc7MTgwOzI1MG3ilogbWzBtICAgICAgCiAgICAbWzM4OzI7MTY2OzIyNzsx'
-         . 'NjFt4paIG1swbRtbMzg7MjsxNjY7MjI3OzE2MW3ilogbWzBtG1szODsyOzE2NjsyMjc7MTYxbeKW'
-         . 'iBtbMG0bWzM4OzI7MTM3OzE4MDsyNTBt4paIG1swbRtbMzg7MjsxMzc7MTgwOzI1MG3ilogbWzBt'
-         . 'G1szODsyOzEzNzsxODA7MjUwbeKWiBtbMG0bWzM4OzI7MTM3OzE4MDsyNTBt4paIG1swbRtbMzg7'
-         . 'MjsxMzc7MTgwOzI1MG3ilogbWzBtG1szODsyOzEzNzsxODA7MjUwbeKWiBtbMG0bWzM4OzI7MTM3'
+         . 'G1swbRtbMzg7MjsxMzc7MTgwOzI1MG3ilogbWzBtG1szODsyOzEzNzsxODA7MjUwbeKWiBtbMG0b'
+         . 'WzQ4OzI7NDk7NTA7NjhtICAgICAgG1swbQobWzQ4OzI7NDk7NTA7NjhtICAgIBtbMG0bWzM4OzI7'
+         . 'MTY2OzIyNzsxNjFt4paIG1swbRtbMzg7MjsxNjY7MjI3OzE2MW3ilogbWzBtG1szODsyOzE2Njsy'
+         . 'Mjc7MTYxbeKWiBtbMG0bWzM4OzI7MTM3OzE4MDsyNTBt4paIG1swbRtbMzg7MjsxMzc7MTgwOzI1'
+         . 'MG3ilogbWzBtG1szODsyOzEzNzsxODA7MjUwbeKWiBtbMG0bWzM4OzI7MTM3OzE4MDsyNTBt4paI'
+         . 'G1swbRtbMzg7MjsxMzc7MTgwOzI1MG3ilogbWzBtG1szODsyOzEzNzsxODA7MjUwbeKWiBtbMG0b'
+         . 'WzM4OzI7MTM3OzE4MDsyNTBt4paIG1swbRtbMzg7MjsxMzc7MTgwOzI1MG3ilogbWzBtG1szODsy'
+         . 'OzEzNzsxODA7MjUwbeKWiBtbMG0bWzM4OzI7MTM3OzE4MDsyNTBt4paIG1swbRtbNDg7Mjs0OTs1'
+         . 'MDs2OG0gICAgG1swbQobWzQ4OzI7NDk7NTA7NjhtICAbWzBtG1szODsyOzE2NjsyMjc7MTYxbeKW'
+         . 'iBtbMG0bWzM4OzI7MTY2OzIyNzsxNjFt4paIG1swbRtbMzg7MjsxNjY7MjI3OzE2MW3ilogbWzBt'
+         . 'G1szODsyOzE2NjsyMjc7MTYxbeKWiBtbMG0bWzM4OzI7MTY2OzIyNzsxNjFt4paIG1swbRtbMzg7'
+         . 'MjsxNjY7MjI3OzE2MW3ilogbWzBtG1szODsyOzEzNzsxODA7MjUwbeKWiBtbMG0bWzM4OzI7MTM3'
          . 'OzE4MDsyNTBt4paIG1swbRtbMzg7MjsxMzc7MTgwOzI1MG3ilogbWzBtG1szODsyOzEzNzsxODA7'
-         . 'MjUwbeKWiBtbMG0bWzM4OzI7MTM3OzE4MDsyNTBt4paIG1swbSAgICAKICAbWzM4OzI7MTY2OzIy'
-         . 'NzsxNjFt4paIG1swbRtbMzg7MjsxNjY7MjI3OzE2MW3ilogbWzBtG1szODsyOzE2NjsyMjc7MTYx'
-         . 'beKWiBtbMG0bWzM4OzI7MTY2OzIyNzsxNjFt4paIG1swbRtbMzg7MjsxNjY7MjI3OzE2MW3ilogb'
-         . 'WzBtG1szODsyOzE2NjsyMjc7MTYxbeKWiBtbMG0bWzM4OzI7MTM3OzE4MDsyNTBt4paIG1swbRtb'
-         . 'Mzg7MjsxMzc7MTgwOzI1MG3ilogbWzBtG1szODsyOzEzNzsxODA7MjUwbeKWiBtbMG0bWzM4OzI7'
-         . 'MTM3OzE4MDsyNTBt4paIG1swbRtbMzg7MjsxMzc7MTgwOzI1MG3ilogbWzBtG1szODsyOzEzNzsx'
-         . 'ODA7MjUwbeKWiBtbMG0bWzM4OzI7MTM3OzE4MDsyNTBt4paIG1swbRtbMzg7MjsxMzc7MTgwOzI1'
-         . 'MG3ilogbWzBtG1szODsyOzEzNzsxODA7MjUwbeKWiBtbMG0bWzM4OzI7MTM3OzE4MDsyNTBt4paI'
-         . 'G1swbRtbMzg7MjsxMzc7MTgwOzI1MG3ilogbWzBtICAKICAbWzM4OzI7MTY2OzIyNzsxNjFt4paI'
-         . 'G1swbRtbMzg7MjsxNjY7MjI3OzE2MW3ilogbWzBtG1szODsyOzE2NjsyMjc7MTYxbeKWiBtbMG0b'
-         . 'WzM4OzI7MTY2OzIyNzsxNjFt4paIG1swbRtbMzg7MjsxNjY7MjI3OzE2MW3ilogbWzBtICAgICAg'
-         . 'IBtbMzg7MjsxMzc7MTgwOzI1MG3ilogbWzBtG1szODsyOzEzNzsxODA7MjUwbeKWiBtbMG0bWzM4'
+         . 'MjUwbeKWiBtbMG0bWzM4OzI7MTM3OzE4MDsyNTBt4paIG1swbRtbMzg7MjsxMzc7MTgwOzI1MG3i'
+         . 'logbWzBtG1szODsyOzEzNzsxODA7MjUwbeKWiBtbMG0bWzM4OzI7MTM3OzE4MDsyNTBt4paIG1sw'
+         . 'bRtbMzg7MjsxMzc7MTgwOzI1MG3ilogbWzBtG1szODsyOzEzNzsxODA7MjUwbeKWiBtbMG0bWzM4'
+         . 'OzI7MTM3OzE4MDsyNTBt4paIG1swbRtbNDg7Mjs0OTs1MDs2OG0gIBtbMG0KG1s0ODsyOzQ5OzUw'
+         . 'OzY4bSAgG1swbRtbMzg7MjsxNjY7MjI3OzE2MW3ilogbWzBtG1szODsyOzE2NjsyMjc7MTYxbeKW'
+         . 'iBtbMG0bWzM4OzI7MTY2OzIyNzsxNjFt4paIG1swbRtbMzg7MjsxNjY7MjI3OzE2MW3ilogbWzBt'
+         . 'G1szODsyOzE2NjsyMjc7MTYxbeKWiBtbMG0bWzQ4OzI7NDk7NTA7NjhtICAgICAgIBtbMG0bWzM4'
          . 'OzI7MTM3OzE4MDsyNTBt4paIG1swbRtbMzg7MjsxMzc7MTgwOzI1MG3ilogbWzBtG1szODsyOzEz'
-         . 'NzsxODA7MjUwbeKWiBtbMG0gIAogG1szODsyOzE2NjsyMjc7MTYxbeKWiBtbMG0bWzM4OzI7MTY2'
-         . 'OzIyNzsxNjFt4paIG1swbRtbMzg7MjsxNjY7MjI3OzE2MW3ilogbWzBtG1szODsyOzE2NjsyMjc7'
-         . 'MTYxbeKWiBtbMG0bWzM4OzI7MTY2OzIyNzsxNjFt4paIG1swbRtbMzg7MjsxNjY7MjI3OzE2MW3i'
-         . 'logbWzBtICAgICAgIBtbMzg7MjsyNDM7MTM5OzE2OG3ilogbWzBtG1szODsyOzI0MzsxMzk7MTY4'
-         . 'beKWiBtbMG0bWzM4OzI7MjQzOzEzOTsxNjht4paIG1swbRtbMzg7MjsyNDM7MTM5OzE2OG3ilogb'
-         . 'WzBtG1szODsyOzI0MzsxMzk7MTY4beKWiBtbMG0bWzM4OzI7MjQzOzEzOTsxNjht4paIG1swbSAK'
-         . 'ICAbWzM4OzI7MTY2OzIyNzsxNjFt4paIG1swbRtbMzg7MjsxNjY7MjI3OzE2MW3ilogbWzBtG1sz'
-         . 'ODsyOzE2NjsyMjc7MTYxbeKWiBtbMG0bWzM4OzI7MTY2OzIyNzsxNjFt4paIG1swbRtbMzg7Mjsx'
-         . 'NjY7MjI3OzE2MW3ilogbWzBtICAgICAgIBtbMzg7MjsyNDM7MTM5OzE2OG3ilogbWzBtG1szODsy'
-         . 'OzI0MzsxMzk7MTY4beKWiBtbMG0bWzM4OzI7MjQzOzEzOTsxNjht4paIG1swbRtbMzg7MjsyNDM7'
-         . 'MTM5OzE2OG3ilogbWzBtG1szODsyOzI0MzsxMzk7MTY4beKWiBtbMG0gIAogIBtbMzg7MjsxNjY7'
-         . 'MjI3OzE2MW3ilogbWzBtG1szODsyOzE2NjsyMjc7MTYxbeKWiBtbMG0bWzM4OzI7MTY2OzIyNzsx'
-         . 'NjFt4paIG1swbRtbMzg7MjsxNjY7MjI3OzE2MW3ilogbWzBtG1szODsyOzE2NjsyMjc7MTYxbeKW'
-         . 'iBtbMG0bWzM4OzI7MTY2OzIyNzsxNjFt4paIG1swbRtbMzg7MjsyNDM7MTM5OzE2OG3ilogbWzBt'
-         . 'G1szODsyOzI0MzsxMzk7MTY4beKWiBtbMG0bWzM4OzI7MjQzOzEzOTsxNjht4paIG1swbRtbMzg7'
+         . 'NzsxODA7MjUwbeKWiBtbMG0bWzM4OzI7MTM3OzE4MDsyNTBt4paIG1swbRtbMzg7MjsxMzc7MTgw'
+         . 'OzI1MG3ilogbWzBtG1s0ODsyOzQ5OzUwOzY4bSAgG1swbQobWzQ4OzI7NDk7NTA7NjhtIBtbMG0b'
+         . 'WzM4OzI7MTY2OzIyNzsxNjFt4paIG1swbRtbMzg7MjsxNjY7MjI3OzE2MW3ilogbWzBtG1szODsy'
+         . 'OzE2NjsyMjc7MTYxbeKWiBtbMG0bWzM4OzI7MTY2OzIyNzsxNjFt4paIG1swbRtbMzg7MjsxNjY7'
+         . 'MjI3OzE2MW3ilogbWzBtG1szODsyOzE2NjsyMjc7MTYxbeKWiBtbMG0bWzQ4OzI7NDk7NTA7Njht'
+         . 'ICAgICAgIBtbMG0bWzM4OzI7MjQzOzEzOTsxNjht4paIG1swbRtbMzg7MjsyNDM7MTM5OzE2OG3i'
+         . 'logbWzBtG1szODsyOzI0MzsxMzk7MTY4beKWiBtbMG0bWzM4OzI7MjQzOzEzOTsxNjht4paIG1sw'
+         . 'bRtbMzg7MjsyNDM7MTM5OzE2OG3ilogbWzBtG1szODsyOzI0MzsxMzk7MTY4beKWiBtbMG0bWzQ4'
+         . 'OzI7NDk7NTA7NjhtIBtbMG0KG1s0ODsyOzQ5OzUwOzY4bSAgG1swbRtbMzg7MjsxNjY7MjI3OzE2'
+         . 'MW3ilogbWzBtG1szODsyOzE2NjsyMjc7MTYxbeKWiBtbMG0bWzM4OzI7MTY2OzIyNzsxNjFt4paI'
+         . 'G1swbRtbMzg7MjsxNjY7MjI3OzE2MW3ilogbWzBtG1szODsyOzE2NjsyMjc7MTYxbeKWiBtbMG0b'
+         . 'WzQ4OzI7NDk7NTA7NjhtICAgICAgIBtbMG0bWzM4OzI7MjQzOzEzOTsxNjht4paIG1swbRtbMzg7'
          . 'MjsyNDM7MTM5OzE2OG3ilogbWzBtG1szODsyOzI0MzsxMzk7MTY4beKWiBtbMG0bWzM4OzI7MjQz'
-         . 'OzEzOTsxNjht4paIG1swbRtbMzg7MjsyNDM7MTM5OzE2OG3ilogbWzBtG1szODsyOzI0MzsxMzk7'
-         . 'MTY4beKWiBtbMG0bWzM4OzI7MjQzOzEzOTsxNjht4paIG1swbRtbMzg7MjsyNDM7MTM5OzE2OG3i'
-         . 'logbWzBtG1szODsyOzI0MzsxMzk7MTY4beKWiBtbMG0gIAogICAgG1szODsyOzE2NjsyMjc7MTYx'
-         . 'beKWiBtbMG0bWzM4OzI7MTY2OzIyNzsxNjFt4paIG1swbRtbMzg7MjsxNjY7MjI3OzE2MW3ilogb'
-         . 'WzBtG1szODsyOzI0MzsxMzk7MTY4beKWiBtbMG0bWzM4OzI7MjQzOzEzOTsxNjht4paIG1swbRtb'
-         . 'Mzg7MjsyNDM7MTM5OzE2OG3ilogbWzBtG1szODsyOzI0MzsxMzk7MTY4beKWiBtbMG0bWzM4OzI7'
-         . 'MjQzOzEzOTsxNjht4paIG1swbRtbMzg7MjsyNDM7MTM5OzE2OG3ilogbWzBtG1szODsyOzI0Mzsx'
-         . 'Mzk7MTY4beKWiBtbMG0bWzM4OzI7MjQzOzEzOTsxNjht4paIG1swbRtbMzg7MjsyNDM7MTM5OzE2'
-         . 'OG3ilogbWzBtG1szODsyOzI0MzsxMzk7MTY4beKWiBtbMG0gICAgCiAgICAgIBtbMzg7MjsyNDM7'
-         . 'MTM5OzE2OG3ilogbWzBtG1szODsyOzI0MzsxMzk7MTY4beKWiBtbMG0bWzM4OzI7MjQzOzEzOTsx'
+         . 'OzEzOTsxNjht4paIG1swbRtbMzg7MjsyNDM7MTM5OzE2OG3ilogbWzBtG1s0ODsyOzQ5OzUwOzY4'
+         . 'bSAgG1swbQobWzQ4OzI7NDk7NTA7NjhtICAbWzBtG1szODsyOzE2NjsyMjc7MTYxbeKWiBtbMG0b'
+         . 'WzM4OzI7MTY2OzIyNzsxNjFt4paIG1swbRtbMzg7MjsxNjY7MjI3OzE2MW3ilogbWzBtG1szODsy'
+         . 'OzE2NjsyMjc7MTYxbeKWiBtbMG0bWzM4OzI7MTY2OzIyNzsxNjFt4paIG1swbRtbMzg7MjsxNjY7'
+         . 'MjI3OzE2MW3ilogbWzBtG1szODsyOzI0MzsxMzk7MTY4beKWiBtbMG0bWzM4OzI7MjQzOzEzOTsx'
          . 'Njht4paIG1swbRtbMzg7MjsyNDM7MTM5OzE2OG3ilogbWzBtG1szODsyOzI0MzsxMzk7MTY4beKW'
          . 'iBtbMG0bWzM4OzI7MjQzOzEzOTsxNjht4paIG1swbRtbMzg7MjsyNDM7MTM5OzE2OG3ilogbWzBt'
-         . 'G1szODsyOzI0MzsxMzk7MTY4beKWiBtbMG0bWzM4OzI7MjQzOzEzOTsxNjht4paIG1swbSAgICAg'
-         . 'IAogICAgICAgICAgICAgICAgICAgICAKICAgICAgICAgICAgICAgICAgICAgCiAgICAgICAgICAg'
-         . 'ICAgICAgICAgIAogICAgICAgICAgICAgICAgICAgICAKICAgICAgICAgICAgICAgICAgICAgCiAg'
-         . 'ICAgICAgICAgICAgICAgICAgIA==';
+         . 'G1szODsyOzI0MzsxMzk7MTY4beKWiBtbMG0bWzM4OzI7MjQzOzEzOTsxNjht4paIG1swbRtbMzg7'
+         . 'MjsyNDM7MTM5OzE2OG3ilogbWzBtG1szODsyOzI0MzsxMzk7MTY4beKWiBtbMG0bWzM4OzI7MjQz'
+         . 'OzEzOTsxNjht4paIG1swbRtbNDg7Mjs0OTs1MDs2OG0gIBtbMG0KG1s0ODsyOzQ5OzUwOzY4bSAg'
+         . 'ICAbWzBtG1szODsyOzE2NjsyMjc7MTYxbeKWiBtbMG0bWzM4OzI7MTY2OzIyNzsxNjFt4paIG1sw'
+         . 'bRtbMzg7MjsxNjY7MjI3OzE2MW3ilogbWzBtG1szODsyOzI0MzsxMzk7MTY4beKWiBtbMG0bWzM4'
+         . 'OzI7MjQzOzEzOTsxNjht4paIG1swbRtbMzg7MjsyNDM7MTM5OzE2OG3ilogbWzBtG1szODsyOzI0'
+         . 'MzsxMzk7MTY4beKWiBtbMG0bWzM4OzI7MjQzOzEzOTsxNjht4paIG1swbRtbMzg7MjsyNDM7MTM5'
+         . 'OzE2OG3ilogbWzBtG1szODsyOzI0MzsxMzk7MTY4beKWiBtbMG0bWzM4OzI7MjQzOzEzOTsxNjht'
+         . '4paIG1swbRtbMzg7MjsyNDM7MTM5OzE2OG3ilogbWzBtG1szODsyOzI0MzsxMzk7MTY4beKWiBtb'
+         . 'MG0bWzQ4OzI7NDk7NTA7NjhtICAgIBtbMG0KG1s0ODsyOzQ5OzUwOzY4bSAgICAgIBtbMG0bWzM4'
+         . 'OzI7MjQzOzEzOTsxNjht4paIG1swbRtbMzg7MjsyNDM7MTM5OzE2OG3ilogbWzBtG1szODsyOzI0'
+         . 'MzsxMzk7MTY4beKWiBtbMG0bWzM4OzI7MjQzOzEzOTsxNjht4paIG1swbRtbMzg7MjsyNDM7MTM5'
+         . 'OzE2OG3ilogbWzBtG1szODsyOzI0MzsxMzk7MTY4beKWiBtbMG0bWzM4OzI7MjQzOzEzOTsxNjht'
+         . '4paIG1swbRtbMzg7MjsyNDM7MTM5OzE2OG3ilogbWzBtG1szODsyOzI0MzsxMzk7MTY4beKWiBtb'
+         . 'MG0bWzQ4OzI7NDk7NTA7NjhtICAgICAgG1swbQobWzQ4OzI7NDk7NTA7NjhtICAgICAgICAgICAg'
+         . 'ICAgICAgICAgG1swbQobWzQ4OzI7NDk7NTA7NjhtICAgICAgICAgICAgICAgICAgICAgG1swbQob'
+         . 'WzQ4OzI7NDk7NTA7NjhtICAgICAgICAgICAgICAgICAgICAgG1swbQobWzQ4OzI7NDk7NTA7Njht'
+         . 'ICAgICAgICAgICAgICAgICAgICAgG1swbQobWzQ4OzI7NDk7NTA7NjhtICAgICAgICAgICAgICAg'
+         . 'ICAgICAgG1swbQobWzQ4OzI7NDk7NTA7NjhtICAgICAgICAgICAgICAgICAgICAgG1swbQ==';
 
     /**
      * Same RAW capture for the empty placeholder ring,
@@ -829,7 +842,10 @@ final class DonutTest extends TestCase
             ['label' => 'A', 'value' => 30],
             ['label' => 'B', 'value' => 70],
         ])->withSize(21)->withCenterValue('42')->render();
-        $lines = explode("\n", $rendered);
+        // SC-DD02: the field background is live, so these pins read the frame
+        // as CELLS (colours stripped) — the geometry claim they make is about
+        // where the readout sits, not about how the SGR is spelled.
+        $lines = explode("\n", self::stripAnsi($rendered));
 
         $this->assertCount(21, $lines, 'Center text must not add or drop rows.');
 
@@ -837,8 +853,8 @@ final class DonutTest extends TestCase
         // hole columns 7-13 (innerRadius 4 around centerX 10); '42' (2 chars)
         // centers left-biased onto columns 9-10.
         $this->assertSame(' ██████  42   ██████ ', $lines[10]);
-        $this->assertSame(1, substr_count($rendered, '4'));
-        $this->assertSame(1, substr_count($rendered, '2'));
+        $this->assertSame(1, substr_count(self::stripAnsi($rendered), '4'));
+        $this->assertSame(1, substr_count(self::stripAnsi($rendered), '2'));
     }
 
     public function testShowPercentageFallsBackToFirstSegmentShareAndCenterValueTakesPrecedence(): void
@@ -847,7 +863,8 @@ final class DonutTest extends TestCase
             ['label' => 'A', 'value' => 30],
             ['label' => 'B', 'value' => 70],
         ])->withSize(21);
-        $centerRow = static fn(string $rendered): string => explode("\n", $rendered)[10];
+        // Cell read, not byte read — see testCenterValueRendersCenteredInHole.
+        $centerRow = static fn(string $rendered): string => self::stripAnsi(explode("\n", $rendered)[10]);
 
         $this->assertSame(
             ' ██████  30%  ██████ ',
@@ -874,7 +891,7 @@ final class DonutTest extends TestCase
             ->withSize(21)
             ->withCenterValue('日本語テキストデス')
             ->render();
-        $line = explode("\n", $rendered)[10];
+        $line = self::stripAnsi(explode("\n", $rendered)[10]);
 
         // Cell budget, not codepoint budget (finding sugar-dashboard-191):
         // this hole row spans 7 CELLS, so the truthful cut is the widest
@@ -894,7 +911,8 @@ final class DonutTest extends TestCase
         // innerRadius 2 → the center hole row spans exactly 3 columns, which
         // is where '85%' belongs.
         $centerRow = static function (Donut $donut, int $size): string {
-            $lines = explode("\n", $donut->render());
+            // Cells, not bytes: the field background paints since SC-DD02.
+            $lines = explode("\n", self::stripAnsi($donut->render()));
 
             return $lines[intdiv($size, 2)];
         };
@@ -934,11 +952,14 @@ final class DonutTest extends TestCase
             ->withCenterValue('7')
             ->withCenterLabel('LB')
             ->render();
-        $lines = explode("\n", $rendered);
+
+        // Cells, not bytes — see testCenterValueRendersCenteredInHole.
+        $frame = self::stripAnsi($rendered);
+        $lines = explode("\n", $frame);
 
         $this->assertSame('   7   ', mb_substr($lines[10], 7, 7), 'Primary sits centered on the center row.');
         $this->assertSame('  LB   ', mb_substr($lines[11], 7, 7), 'Label takes the line directly below, centered.');
-        $this->assertSame(1, substr_count($rendered, 'L'));
+        $this->assertSame(1, substr_count($frame, 'L'));
     }
 
     public function testCenterTextOmittedWhenHoleTooNarrow(): void
@@ -960,12 +981,13 @@ final class DonutTest extends TestCase
         // Size 10: innerRadius 2 → primary fits (2 cells) but the row below is
         // entirely ring at aspect 2.0, so the label is omitted, not smeared.
         $small = Donut::new([['label' => 'A', 'value' => 1]])->withSize(10);
-        $withBoth = explode("\n", $small->withCenterValue('AB')->withCenterLabel('CD')->render());
+        // Cells, not bytes — the field background paints since SC-DD02.
+        $withBoth = explode("\n", Ansi::strip($small->withCenterValue('AB')->withCenterLabel('CD')->render()));
 
         $this->assertSame(' ███AB ███', $withBoth[5]);
         $this->assertSame(0, substr_count(implode('', $withBoth), 'C'), 'Label must be omitted on the narrow hole.');
         $this->assertSame(
-            explode("\n", $small->render())[6],
+            Ansi::strip(explode("\n", $small->render())[6]),
             $withBoth[6],
             'The ring row under the center must stay untouched when the label is dropped.'
         );
@@ -980,7 +1002,7 @@ final class DonutTest extends TestCase
             ->withCenterValue('V')
             ->withCenterLabel('ABCDE12')
             ->render();
-        $wideLine = explode("\n", $wide)[11];
+        $wideLine = explode("\n", self::stripAnsi($wide))[11];
 
         $this->assertSame('ABCDE', mb_substr($wideLine, 8, 5), 'Label must cut to the 5-cell hole span of its row.');
         $this->assertSame('█', mb_substr($wideLine, 7, 1), 'Column 7 is ring on that row and must stay a block.');

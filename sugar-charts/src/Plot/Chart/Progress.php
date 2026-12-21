@@ -9,6 +9,7 @@ use SugarCraft\Core\Util\Color;
 use SugarCraft\Core\Util\Sanitize;
 use SugarCraft\Core\Util\Width;
 use SugarCraft\Charts\Plot\Foundation\ColorMode;
+use SugarCraft\Charts\Support\UntrustedText;
 
 /**
  * A multi-segment progress bar component.
@@ -27,6 +28,9 @@ final class Progress implements \SugarCraft\Charts\Plot\Foundation\SizedItem
     private ?int $width = null;
     private ?int $height = null;
 
+    /** Painted between segments when non-empty; swept by the ctor (SC-HH02). */
+    private readonly string $segmentSeparator;
+
     /**
      * @var list<array{label: string, ratio: float, color: Color|null}>
      */
@@ -39,7 +43,7 @@ final class Progress implements \SugarCraft\Charts\Plot\Foundation\SizedItem
         array $segments,
         private readonly bool $showLabels = true,
         private readonly bool $showPercentages = true,
-        private readonly string $segmentSeparator = '',
+        string $segmentSeparator = '',
     ) {
         // Entry-point law (finding sugar-dashboard-191): segment labels are
         // external data; ESC/OSC bytes used to paint straight into the bar.
@@ -50,6 +54,10 @@ final class Progress implements \SugarCraft\Charts\Plot\Foundation\SizedItem
         }
         unset($segment);
         $this->segments = $segments;
+        // SC-HH02 entry-point law: the separator is painted between every
+        // segment, so the ctor sweeps it once (the SparklineBar::$separator
+        // choke, same reasoning).
+        $this->segmentSeparator = UntrustedText::guard($segmentSeparator);
     }
 
     /**
@@ -125,12 +133,17 @@ final class Progress implements \SugarCraft\Charts\Plot\Foundation\SizedItem
         // Normalize if total exceeds 1.0
         $normalizationFactor = $totalRatio > 0 ? 1.0 / $totalRatio : 1.0;
 
+        // SC-DD02: the separator costs cells, so the bar budget shrinks
+        // by the gaps it paints — the row still measures the allocation.
+        $sepCells = $this->segmentSeparator === '' ? 0 : Width::string($this->segmentSeparator);
+        $segmentCount = count($this->segments);
+        $barWidth = max(0, $useWidth - ($segmentCount - 1) * $sepCells);
+
         $result = '';
         $currentPosition = 0;
-
-        foreach ($this->segments as $segment) {
+        foreach ($this->segments as $segIndex => $segment) {
             $normalizedRatio = $segment['ratio'] * $normalizationFactor;
-            $segmentWidth = (int) floor($normalizedRatio * $useWidth);
+            $segmentWidth = (int) floor($normalizedRatio * $barWidth);
 
             if ($segmentWidth <= 0) {
                 continue;
@@ -165,12 +178,19 @@ final class Progress implements \SugarCraft\Charts\Plot\Foundation\SizedItem
                 $result .= Ansi::reset();
             }
 
+            // SC-DD02: segmentSeparator paints between segments (never after
+            // the last one) — the SparklineBar::$separator choke point.
+            if ($this->segmentSeparator !== '' && $segIndex < $segmentCount - 1) {
+                $result .= $this->segmentSeparator;
+                $currentPosition += Width::string($this->segmentSeparator);
+            }
+
             $currentPosition += $segmentWidth;
         }
 
         // Fill remaining space with empty character
-        $filledWidth = (int) floor(($totalRatio > 1.0 ? 1.0 : $totalRatio) * $useWidth);
-        $remainingWidth = $useWidth - $filledWidth;
+        $filledWidth = (int) floor(($totalRatio > 1.0 ? 1.0 : $totalRatio) * $barWidth);
+        $remainingWidth = $barWidth - $filledWidth;
         if ($remainingWidth > 0) {
             $result .= str_repeat('░', $remainingWidth);
         }
@@ -184,7 +204,22 @@ final class Progress implements \SugarCraft\Charts\Plot\Foundation\SizedItem
         // Reset ANSI
         $result .= Ansi::reset();
 
-        return $result;
+        // SC-DD02: the height allocation stacks the painted line to the
+        // requested rows.
+        return $this->stackRows($result);
+    }
+
+    /**
+     * Stack one painted line to the allocated row count (SC-DD02).
+     */
+    private function stackRows(string $line): string
+    {
+        $rows = max(1, $this->height ?? 1);
+        if ($rows > 1) {
+            return implode("\n", array_fill(0, $rows, $line));
+        }
+
+        return $line;
     }
 
     /**
@@ -207,7 +242,11 @@ final class Progress implements \SugarCraft\Charts\Plot\Foundation\SizedItem
     {
         $width = $this->getWidth();
         $percentageOffset = $this->showPercentages ? 5 : 0; // " 100%" = 5 chars max
-        return [$width + $percentageOffset, 1];
+        if ($this->segmentSeparator !== '' && count($this->segments) > 1) {
+            // The painted separators ride the width leg (SC-DD02).
+            $width += (count($this->segments) - 1) * Width::string($this->segmentSeparator);
+        }
+        return [$width + $percentageOffset, max(1, $this->height ?? 1)];
     }
 
     // ─── Withers ──────────────────────────────────────────────────

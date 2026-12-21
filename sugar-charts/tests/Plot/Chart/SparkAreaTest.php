@@ -45,4 +45,31 @@ final class SparkAreaTest extends TestCase
             'a later wither rebuild keeps the height allocation',
         );
     }
-}
+
+    /** SC-DD02: the gradient knob shades the fill rows instead of one flat block. */
+    public function testGradientArmShadesTheFillRows(): void
+    {
+        $area = SparkArea::new([1.0, 3.0, 2.0, 4.0]);
+        $strip = static fn(string $s): string => (string) preg_replace('/\x1b\[[0-9;]*m/', '', $s);
+
+        $gradient = explode("\n", $strip($area->render()));
+        $solid = explode("\n", $strip($area->withGradient(false)->render()));
+
+        $this->assertCount(count($solid), $gradient, 'the gradient arm paints the same rows');
+        $this->assertNotSame($solid, $gradient, 'gradient and solid are observably different paints');
+        $flat = implode('', $solid);
+        $this->assertStringNotContainsString('▁', $flat, 'the solid arm keeps its flat block');
+        $this->assertStringNotContainsString('▆', $flat);
+        $ramped = implode('', $gradient);
+        $this->assertStringContainsString('▁', $ramped, 'the gradient arm fades from a light top row');
+        $this->assertStringContainsString('▆', $ramped, 'to a heavy bottom row');
+        foreach ($gradient as $i => $row) {
+            $this->assertSame(
+                substr_count($solid[$i], '▄'),
+                substr_count($row, '▁') + substr_count($row, '▂') + substr_count($row, '▃')
+                    + substr_count($row, '▄') + substr_count($row, '▅') + substr_count($row, '▆')
+                    + substr_count($row, '▇') + substr_count($row, '█'),
+                "gradient row $i fills exactly where the solid one did",
+            );
+        }
+    }}

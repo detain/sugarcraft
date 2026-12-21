@@ -357,6 +357,29 @@ final class Bubble implements \SugarCraft\Charts\Plot\Foundation\SizedItem
             $result .= $labelLine;
         }
 
+        // SC-DD02: showLegend() paints the category key — one swatch per
+        // distinct category in first-seen order, in the colour its points
+        // were plotted with.
+        if ($this->showLegend) {
+            $cells = [];
+            $seen = [];
+            foreach ($this->points as $point) {
+                $category = $point->category;
+                if ($category === null || $category === '' || isset($seen[$category])) {
+                    continue;
+                }
+                $seen[$category] = true;
+                $color = $point->color ?? $this->color;
+                $cell = '● ' . $category;
+                $cells[] = $color !== null
+                    ? $color->toFg(ColorMode::profile()) . $cell . Ansi::reset()
+                    : $cell;
+            }
+            if ($cells !== []) {
+                $result .= ($this->showLabels ? "\n" : '') . str_repeat(' ', 7) . implode('  ', $cells);
+            }
+        }
+
         return $result;
     }
 
@@ -369,7 +392,10 @@ final class Bubble implements \SugarCraft\Charts\Plot\Foundation\SizedItem
     {
         $x = $this->mapX($point->x, $chartWidth);
         $y = $this->mapY($point->y, $chartHeight);
-        $size = $this->mapSize($point->size);
+        // SC-DD02: showSizes() is the knob that says whether the point's
+        // size value drives the glyph at all; off plots every point as the
+        // single-cell dot. It ships on, so the default frame is unchanged.
+        $size = $this->showSizes ? $this->mapSize($point->size) : 1;
 
         $color = $point->color ?? $this->color;
 

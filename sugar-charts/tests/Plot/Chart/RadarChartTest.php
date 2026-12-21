@@ -45,68 +45,92 @@ final class RadarChartTest extends TestCase
 
     /**
      * TrueColor render() of the fixed fixture (5 labels, 2 series, size
-     * 20 → 30×30 grid), captured at the sugar-charts-STEP-17 tip
-     * (md5 4780564e29e9ac93d0168b41109b3e76). Base64-chunked so trailing
-     * row padding survives whitespace linting (DonutTest idiom).
+     * 20 → 30×30 grid), recaptured at sugar-charts-STEP-115 when showLabels
+     * became a live paint pass (md5 a13460f80e0cae967dc902f9a0ddf74e; the
+     * STEP-17 capture was 4780564e29e9ac93d0168b41109b3e76). Base64-chunked
+     * so trailing row padding survives whitespace linting (DonutTest idiom).
      */
     private const SNAPSHOT_5X2 =
-        'ICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgCiAgICAgICAgICAbWzM4OzI7MTA4OzExMjsxMzRtwrcbWzBtICAgICAgICAg'
-        . 'ICAgICAgICAgIAogICAgICAbWzM4OzI7MTA4OzExMjsxMzRtwrcbWzBtG1szODsyOzEwODsxMTI7MTM0bcK3G1swbRtbMzg7Mjsx'
-        . 'MDg7MTEyOzEzNG3CtxtbMG0bWzM4OzI7MTA4OzExMjsxMzRtwrcbWzBtIBtbMzg7MjsxMDg7MTEyOzEzNG3CtxtbMG0bWzM4OzI7'
-        . 'MTA4OzExMjsxMzRtwrcbWzBtG1szODsyOzEwODsxMTI7MTM0bcK3G1swbRtbMzg7MjsxMDg7MTEyOzEzNG3CtxtbMG0gICAgICAg'
-        . 'ICAgICAgICAKICAgICAbWzM4OzI7MDsxNzA7MjU1beKXjxtbMG0bWzM4OzI7MDsxNzA7MjU1beKUgBtbMG0gICAgICAgIBtbMzg7'
-        . 'MjsxMDg7MTEyOzEzNG3ilIAbWzBtICAgICAgICAgICAgICAKICAgIBtbMzg7MjsxMDg7MTEyOzEzNG3CtxtbMG0bWzM4OzI7MDsx'
-        . 'NzA7MjU1beKUgBtbMG0bWzM4OzI7MTA4OzExMjsxMzRt4pSAG1swbRtbMzg7MjswOzE3MDsyNTVt4pSAG1swbRtbMzg7MjswOzE3'
-        . 'MDsyNTVt4pSAG1swbSAbWzM4OzI7MTA4OzExMjsxMzRtwrcbWzBtICAgG1szODsyOzEwODsxMTI7MTM0beKUgBtbMG0gG1szODsy'
-        . 'OzEwODsxMTI7MTM0bcK3G1swbSAgICAgICAgICAgICAKICAgG1szODsyOzEwODsxMTI7MTM0bcK3G1swbSAgG1szODsyOzA7MTcw'
-        . 'OzI1NW3ilIAbWzBtG1szODsyOzEwODsxMTI7MTM0bcK3G1swbRtbMzg7MjsxMDg7MTEyOzEzNG3CtxtbMG0bWzM4OzI7MDsxNzA7'
-        . 'MjU1beKUgBtbMG0bWzM4OzI7MDsxNzA7MjU1beKUgBtbMG0bWzM4OzI7MDsxNzA7MjU1beKUgBtbMG0bWzM4OzI7MTA4OzExMjsx'
-        . 'MzRtwrcbWzBtG1szODsyOzEwODsxMTI7MTM0bcK3G1swbRtbMzg7MjsyNTU7MDs4NW3il48bWzBtICAbWzM4OzI7MTA4OzExMjsx'
-        . 'MzRtwrcbWzBtICAgICAgICAgICAgCiAgG1szODsyOzEwODsxMTI7MTM0bcK3G1swbSAgIBtbMzg7MjswOzE3MDsyNTVt4pSAG1sw'
-        . 'bRtbMzg7MjsxMDg7MTEyOzEzNG3ilIAbWzBtICAbWzM4OzI7MTA4OzExMjsxMzRtwrcbWzBtIBtbMzg7MjswOzE3MDsyNTVt4pSA'
-        . 'G1swbRtbMzg7MjswOzE3MDsyNTVt4pePG1swbRtbMzg7MjsyNTU7MDs4NW3ilIAbWzBtICAgG1szODsyOzEwODsxMTI7MTM0bcK3'
-        . 'G1swbSAgICAgICAgICAgCiAgICAgG1szODsyOzEwODsxMTI7MTM0bcK3G1swbRtbMzg7MjswOzE3MDsyNTVt4pSAG1swbSAbWzM4'
-        . 'OzI7MTA4OzExMjsxMzRt4pSAG1swbRtbMzg7MjsxMDg7MTEyOzEzNG3CtxtbMG0gG1szODsyOzI1NTswOzg1beKUgBtbMG0bWzM4'
-        . 'OzI7MjU1OzA7ODVt4pSAG1swbSAbWzM4OzI7MDsxNzA7MjU1beKUgBtbMG0bWzM4OzI7MTA4OzExMjsxMzRtwrcbWzBtICAgICAg'
-        . 'ICAgICAgICAKICAgICAgIBtbMzg7MjswOzE3MDsyNTVt4pSAG1swbSAbWzM4OzI7MTA4OzExMjsxMzRt4pSAG1swbRtbMzg7Mjsy'
-        . 'NTU7MDs4NW3ilIAbWzBtG1szODsyOzEwODsxMTI7MTM0beKUgBtbMG0gG1szODsyOzI1NTswOzg1beKUgBtbMG0bWzM4OzI7MDsx'
-        . 'NzA7MjU1beKUgBtbMG0gICAgICAgICAgICAgICAKICAgICAgIBtbMzg7MjswOzE3MDsyNTVt4pSAG1swbSAbWzM4OzI7MjU1OzA7'
-        . 'ODVt4pePG1swbSAbWzM4OzI7MTA4OzExMjsxMzRt4pSAG1swbSAbWzM4OzI7MjU1OzA7ODVt4pSAG1swbSAbWzM4OzI7MDsxNzA7'
-        . 'MjU1beKUgBtbMG0gICAgICAgICAgICAgIAogG1szODsyOzEwODsxMTI7MTM0bcK3G1swbSAgG1szODsyOzEwODsxMTI7MTM0bcK3'
-        . 'G1swbSAbWzM4OzI7MTA4OzExMjsxMzRtwrcbWzBtG1szODsyOzI1NTswOzg1beKUgBtbMG0bWzM4OzI7MDsxNzA7MjU1beKUgBtb'
-        . 'MG0bWzM4OzI7MTA4OzExMjsxMzRt4pSAG1swbRtbMzg7MjsxMDg7MTEyOzEzNG3ilIAbWzBtG1szODsyOzEwODsxMTI7MTM0beKU'
-        . 'gBtbMG0bWzM4OzI7MTA4OzExMjsxMzRtwrcbWzBtG1szODsyOzI1NTswOzg1beKUgBtbMG0bWzM4OzI7MTA4OzExMjsxMzRtwrcb'
-        . 'WzBtIBtbMzg7MjswOzE3MDsyNTVt4pSAG1swbSAgG1szODsyOzEwODsxMTI7MTM0bcK3G1swbSAgICAgICAgICAKICAgICAgG1sz'
-        . 'ODsyOzI1NTswOzg1beKUgBtbMG0bWzM4OzI7MTA4OzExMjsxMzRt4pSAG1swbRtbMzg7MjswOzE3MDsyNTVt4pePG1swbRtbMzg7'
-        . 'MjsxMDg7MTEyOzEzNG3CtxtbMG0bWzM4OzI7MTA4OzExMjsxMzRt4pSAG1swbRtbMzg7MjsxMDg7MTEyOzEzNG3CtxtbMG0bWzM4'
-        . 'OzI7MTA4OzExMjsxMzRt4pSAG1swbRtbMzg7MjsyNTU7MDs4NW3il48bWzBtG1szODsyOzEwODsxMTI7MTM0beKUgBtbMG0gG1sz'
-        . 'ODsyOzA7MTcwOzI1NW3ilIAbWzBtICAgICAgICAgICAgIAogICAbWzM4OzI7MTA4OzExMjsxMzRt4pSAG1swbRtbMzg7MjsxMDg7'
-        . 'MTEyOzEzNG3ilIAbWzBtG1szODsyOzI1NTswOzg1beKXjxtbMG0gG1szODsyOzEwODsxMTI7MTM0bcK3G1swbSAbWzM4OzI7MDsx'
-        . 'NzA7MjU1beKUgBtbMG0bWzM4OzI7MTA4OzExMjsxMzRt4pSAG1swbSAgG1szODsyOzI1NTswOzg1beKUgBtbMG0bWzM4OzI7MDsx'
-        . 'NzA7MjU1beKUgBtbMG0bWzM4OzI7MDsxNzA7MjU1beKUgBtbMG0bWzM4OzI7MDsxNzA7MjU1beKUgBtbMG0bWzM4OzI7MDsxNzA7'
-        . 'MjU1beKXjxtbMG0gICAgICAgICAgICAKIBtbMzg7MjsxMDg7MTEyOzEzNG3ilIAbWzBtG1szODsyOzEwODsxMTI7MTM0beKUgBtb'
-        . 'MG0gIBtbMzg7MjsxMDg7MTEyOzEzNG3CtxtbMG0bWzM4OzI7MjU1OzA7ODVt4pSAG1swbSAbWzM4OzI7MTA4OzExMjsxMzRtwrcb'
-        . 'WzBtG1szODsyOzEwODsxMTI7MTM0bcK3G1swbRtbMzg7MjswOzE3MDsyNTVt4pSAG1swbRtbMzg7MjswOzE3MDsyNTVt4pSAG1sw'
-        . 'bRtbMzg7MjswOzE3MDsyNTVt4pSAG1swbRtbMzg7MjswOzE3MDsyNTVt4pSAG1swbSAbWzM4OzI7MTA4OzExMjsxMzRtwrcbWzBt'
-        . 'ICAbWzM4OzI7MTA4OzExMjsxMzRt4pSAG1swbRtbMzg7MjsxMDg7MTEyOzEzNG3ilIAbWzBtICAgICAgICAgIAogIBtbMzg7Mjsx'
-        . 'MDg7MTEyOzEzNG3CtxtbMG0gICAbWzM4OzI7MTA4OzExMjsxMzRtwrcbWzBtG1szODsyOzI1NTswOzg1beKUgBtbMG0gIBtbMzg7'
-        . 'MjsxMDg7MTEyOzEzNG3ilIAbWzBtIBtbMzg7MjsyNTU7MDs4NW3ilIAbWzBtIBtbMzg7MjsxMDg7MTEyOzEzNG3CtxtbMG0gICAb'
-        . 'WzM4OzI7MTA4OzExMjsxMzRtwrcbWzBtICAgICAgICAgICAKICAgG1szODsyOzEwODsxMTI7MTM0bcK3G1swbSAgIBtbMzg7Mjsy'
-        . 'NTU7MDs4NW3ilIAbWzBtG1szODsyOzEwODsxMTI7MTM0bcK3G1swbRtbMzg7MjsxMDg7MTEyOzEzNG3CtxtbMG0bWzM4OzI7MTA4'
-        . 'OzExMjsxMzRt4pSAG1swbRtbMzg7MjsyNTU7MDs4NW3ilIAbWzBtG1szODsyOzEwODsxMTI7MTM0bcK3G1swbRtbMzg7MjsxMDg7'
-        . 'MTEyOzEzNG3CtxtbMG0gICAbWzM4OzI7MTA4OzExMjsxMzRtwrcbWzBtICAgICAgICAgICAgCiAgICAbWzM4OzI7MTA4OzExMjsx'
-        . 'MzRtwrcbWzBtICAgG1szODsyOzI1NTswOzg1beKUgBtbMG0gG1szODsyOzEwODsxMTI7MTM0beKUgBtbMG0bWzM4OzI7MjU1OzA7'
-        . 'ODVt4pSAG1swbSAgICAbWzM4OzI7MTA4OzExMjsxMzRtwrcbWzBtICAgICAgICAgICAgIAogICAgIBtbMzg7MjsxMDg7MTEyOzEz'
-        . 'NG3CtxtbMG0gICAbWzM4OzI7MjU1OzA7ODVt4pSAG1swbRtbMzg7MjsyNTU7MDs4NW3ilIAbWzBtICAgIBtbMzg7MjsxMDg7MTEy'
-        . 'OzEzNG3CtxtbMG0gICAgICAgICAgICAgIAogICAgICAbWzM4OzI7MTA4OzExMjsxMzRtwrcbWzBtG1szODsyOzEwODsxMTI7MTM0'
-        . 'bcK3G1swbRtbMzg7MjsxMDg7MTEyOzEzNG3CtxtbMG0bWzM4OzI7MTA4OzExMjsxMzRtwrcbWzBtG1szODsyOzI1NTswOzg1beKU'
-        . 'gBtbMG0bWzM4OzI7MTA4OzExMjsxMzRtwrcbWzBtG1szODsyOzEwODsxMTI7MTM0bcK3G1swbRtbMzg7MjsxMDg7MTEyOzEzNG3C'
-        . 'txtbMG0bWzM4OzI7MTA4OzExMjsxMzRtwrcbWzBtICAgICAgICAgICAgICAgCiAgICAgICAgICAbWzM4OzI7MTA4OzExMjsxMzRt'
-        . '4pSAG1swbSAgICAgICAgICAgICAgICAgICAKICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgCiAgICAgICAgICAgICAgICAg'
-        . 'ICAgICAgICAgICAgIAogICAgICAgICAgICAgICAgICAgICAgICAgICAgICAKICAgICAgICAgICAgICAgICAgICAgICAgICAgICAg'
-        . 'CiAgICAgICAgICAgICAgICAgICAgICAgICAgICAgIAogICAgICAgICAgICAgICAgICAgICAgICAgICAgICAKICAgICAgICAgICAg'
-        . 'ICAgICAgICAgICAgICAgICAgCiAgICAgICAgICAgICAgICAgICAgICAgICAgICAgIAogICAgICAgICAgICAgICAgICAgICAgICAg'
-        . 'ICAgICAKICAgICAgICAgICAgICAgICAgICAgICAgICAgICAg'
+        'ICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgCiAgICAgICAgICAbWzM4OzI7MTA4OzExMjsx'
+        . 'MzRtwrcbWzBtICAgICAgICAgICAgICAgICAgIAogICAbWzM4OzI7MjA1OzIxNDsyNDRtaRtbMG0b'
+        . 'WzM4OzI7MjA1OzIxNDsyNDRtbxtbMG0gG1szODsyOzEwODsxMTI7MTM0bcK3G1swbRtbMzg7Mjsx'
+        . 'MDg7MTEyOzEzNG3CtxtbMG0bWzM4OzI7MTA4OzExMjsxMzRtwrcbWzBtG1szODsyOzEwODsxMTI7'
+        . 'MTM0bcK3G1swbSAbWzM4OzI7MTA4OzExMjsxMzRtwrcbWzBtG1szODsyOzEwODsxMTI7MTM0bcK3'
+        . 'G1swbRtbMzg7MjsxMDg7MTEyOzEzNG3CtxtbMG0bWzM4OzI7MTA4OzExMjsxMzRtwrcbWzBtIBtb'
+        . 'Mzg7MjsyMDU7MjE0OzI0NG1uG1swbRtbMzg7MjsyMDU7MjE0OzI0NG1lG1swbRtbMzg7MjsyMDU7'
+        . 'MjE0OzI0NG10G1swbSAgICAgICAgICAgCiAgICAgG1szODsyOzA7MTcwOzI1NW3il48bWzBtG1sz'
+        . 'ODsyOzA7MTcwOzI1NW3ilIAbWzBtICAgICAgICAbWzM4OzI7MTA4OzExMjsxMzRt4pSAG1swbSAg'
+        . 'ICAgICAgICAgICAgCiAgICAbWzM4OzI7MTA4OzExMjsxMzRtwrcbWzBtG1szODsyOzA7MTcwOzI1'
+        . 'NW3ilIAbWzBtG1szODsyOzEwODsxMTI7MTM0beKUgBtbMG0bWzM4OzI7MDsxNzA7MjU1beKUgBtb'
+        . 'MG0bWzM4OzI7MDsxNzA7MjU1beKUgBtbMG0gG1szODsyOzEwODsxMTI7MTM0bcK3G1swbSAgIBtb'
+        . 'Mzg7MjsxMDg7MTEyOzEzNG3ilIAbWzBtIBtbMzg7MjsxMDg7MTEyOzEzNG3CtxtbMG0gICAgICAg'
+        . 'ICAgICAgCiAgIBtbMzg7MjsxMDg7MTEyOzEzNG3CtxtbMG0gIBtbMzg7MjswOzE3MDsyNTVt4pSA'
+        . 'G1swbRtbMzg7MjsxMDg7MTEyOzEzNG3CtxtbMG0bWzM4OzI7MTA4OzExMjsxMzRtwrcbWzBtG1sz'
+        . 'ODsyOzA7MTcwOzI1NW3ilIAbWzBtG1szODsyOzA7MTcwOzI1NW3ilIAbWzBtG1szODsyOzA7MTcw'
+        . 'OzI1NW3ilIAbWzBtG1szODsyOzEwODsxMTI7MTM0bcK3G1swbRtbMzg7MjsxMDg7MTEyOzEzNG3C'
+        . 'txtbMG0bWzM4OzI7MjU1OzA7ODVt4pePG1swbSAgG1szODsyOzEwODsxMTI7MTM0bcK3G1swbSAg'
+        . 'ICAgICAgICAgIAogIBtbMzg7MjsxMDg7MTEyOzEzNG3CtxtbMG0gICAbWzM4OzI7MDsxNzA7MjU1'
+        . 'beKUgBtbMG0bWzM4OzI7MTA4OzExMjsxMzRt4pSAG1swbSAgG1szODsyOzEwODsxMTI7MTM0bcK3'
+        . 'G1swbSAbWzM4OzI7MDsxNzA7MjU1beKUgBtbMG0bWzM4OzI7MDsxNzA7MjU1beKXjxtbMG0bWzM4'
+        . 'OzI7MjU1OzA7ODVt4pSAG1swbSAgIBtbMzg7MjsxMDg7MTEyOzEzNG3CtxtbMG0gICAgICAgICAg'
+        . 'IAogICAgIBtbMzg7MjsxMDg7MTEyOzEzNG3CtxtbMG0bWzM4OzI7MDsxNzA7MjU1beKUgBtbMG0g'
+        . 'G1szODsyOzEwODsxMTI7MTM0beKUgBtbMG0bWzM4OzI7MTA4OzExMjsxMzRtwrcbWzBtIBtbMzg7'
+        . 'MjsyNTU7MDs4NW3ilIAbWzBtG1szODsyOzI1NTswOzg1beKUgBtbMG0gG1szODsyOzA7MTcwOzI1'
+        . 'NW3ilIAbWzBtG1szODsyOzEwODsxMTI7MTM0bcK3G1swbSAgICAgICAgICAgICAgCiAgICAgICAb'
+        . 'WzM4OzI7MDsxNzA7MjU1beKUgBtbMG0gG1szODsyOzEwODsxMTI7MTM0beKUgBtbMG0bWzM4OzI7'
+        . 'MjU1OzA7ODVt4pSAG1swbRtbMzg7MjsxMDg7MTEyOzEzNG3ilIAbWzBtIBtbMzg7MjsyNTU7MDs4'
+        . 'NW3ilIAbWzBtG1szODsyOzA7MTcwOzI1NW3ilIAbWzBtICAgICAgICAgICAgICAgCiAgICAgICAb'
+        . 'WzM4OzI7MDsxNzA7MjU1beKUgBtbMG0gG1szODsyOzI1NTswOzg1beKXjxtbMG0gG1szODsyOzEw'
+        . 'ODsxMTI7MTM0beKUgBtbMG0gG1szODsyOzI1NTswOzg1beKUgBtbMG0gG1szODsyOzA7MTcwOzI1'
+        . 'NW3ilIAbWzBtICAgICAgICAgICAgICAKIBtbMzg7MjsxMDg7MTEyOzEzNG3CtxtbMG0gIBtbMzg7'
+        . 'MjsxMDg7MTEyOzEzNG3CtxtbMG0gG1szODsyOzEwODsxMTI7MTM0bcK3G1swbRtbMzg7MjsyNTU7'
+        . 'MDs4NW3ilIAbWzBtG1szODsyOzA7MTcwOzI1NW3ilIAbWzBtG1szODsyOzEwODsxMTI7MTM0beKU'
+        . 'gBtbMG0bWzM4OzI7MTA4OzExMjsxMzRt4pSAG1swbRtbMzg7MjsxMDg7MTEyOzEzNG3ilIAbWzBt'
+        . 'G1szODsyOzEwODsxMTI7MTM0bcK3G1swbRtbMzg7MjsyNTU7MDs4NW3ilIAbWzBtG1szODsyOzEw'
+        . 'ODsxMTI7MTM0bcK3G1swbSAbWzM4OzI7MDsxNzA7MjU1beKUgBtbMG0gIBtbMzg7MjsxMDg7MTEy'
+        . 'OzEzNG3CtxtbMG0gICAgICAgICAgCiAgICAgIBtbMzg7MjsyNTU7MDs4NW3ilIAbWzBtG1szODsy'
+        . 'OzEwODsxMTI7MTM0beKUgBtbMG0bWzM4OzI7MDsxNzA7MjU1beKXjxtbMG0bWzM4OzI7MTA4OzEx'
+        . 'MjsxMzRtwrcbWzBtG1szODsyOzEwODsxMTI7MTM0beKUgBtbMG0bWzM4OzI7MTA4OzExMjsxMzRt'
+        . 'wrcbWzBtG1szODsyOzEwODsxMTI7MTM0beKUgBtbMG0bWzM4OzI7MjU1OzA7ODVt4pePG1swbRtb'
+        . 'Mzg7MjsxMDg7MTEyOzEzNG3ilIAbWzBtIBtbMzg7MjswOzE3MDsyNTVt4pSAG1swbSAgICAgICAg'
+        . 'ICAgICAKICAgG1szODsyOzEwODsxMTI7MTM0beKUgBtbMG0bWzM4OzI7MTA4OzExMjsxMzRt4pSA'
+        . 'G1swbRtbMzg7MjsyNTU7MDs4NW3il48bWzBtIBtbMzg7MjsxMDg7MTEyOzEzNG3CtxtbMG0gG1sz'
+        . 'ODsyOzA7MTcwOzI1NW3ilIAbWzBtG1szODsyOzEwODsxMTI7MTM0beKUgBtbMG0gIBtbMzg7Mjsy'
+        . 'NTU7MDs4NW3ilIAbWzBtG1szODsyOzA7MTcwOzI1NW3ilIAbWzBtG1szODsyOzA7MTcwOzI1NW3i'
+        . 'lIAbWzBtG1szODsyOzA7MTcwOzI1NW3ilIAbWzBtG1szODsyOzA7MTcwOzI1NW3il48bWzBtICAg'
+        . 'ICAgICAgICAgChtbMzg7MjsyMDU7MjE0OzI0NG1nG1swbRtbMzg7MjsyMDU7MjE0OzI0NG1wG1sw'
+        . 'bRtbMzg7MjsyMDU7MjE0OzI0NG11G1swbSAgG1szODsyOzEwODsxMTI7MTM0bcK3G1swbRtbMzg7'
+        . 'MjsyNTU7MDs4NW3ilIAbWzBtIBtbMzg7MjsxMDg7MTEyOzEzNG3CtxtbMG0bWzM4OzI7MTA4OzEx'
+        . 'MjsxMzRtwrcbWzBtG1szODsyOzA7MTcwOzI1NW3ilIAbWzBtG1szODsyOzA7MTcwOzI1NW3ilIAb'
+        . 'WzBtG1szODsyOzA7MTcwOzI1NW3ilIAbWzBtG1szODsyOzA7MTcwOzI1NW3ilIAbWzBtIBtbMzg7'
+        . 'MjsxMDg7MTEyOzEzNG3CtxtbMG0gIBtbMzg7MjsxMDg7MTEyOzEzNG3ilIAbWzBtG1szODsyOzEw'
+        . 'ODsxMTI7MTM0beKUgBtbMG0bWzM4OzI7MjA1OzIxNDsyNDRtbRtbMG0bWzM4OzI7MjA1OzIxNDsy'
+        . 'NDRtZRtbMG0bWzM4OzI7MjA1OzIxNDsyNDRtbRtbMG0gICAgICAgCiAgG1szODsyOzEwODsxMTI7'
+        . 'MTM0bcK3G1swbSAgIBtbMzg7MjsxMDg7MTEyOzEzNG3CtxtbMG0bWzM4OzI7MjU1OzA7ODVt4pSA'
+        . 'G1swbSAgG1szODsyOzEwODsxMTI7MTM0beKUgBtbMG0gG1szODsyOzI1NTswOzg1beKUgBtbMG0g'
+        . 'G1szODsyOzEwODsxMTI7MTM0bcK3G1swbSAgIBtbMzg7MjsxMDg7MTEyOzEzNG3CtxtbMG0gICAg'
+        . 'ICAgICAgIAogICAbWzM4OzI7MTA4OzExMjsxMzRtwrcbWzBtICAgG1szODsyOzI1NTswOzg1beKU'
+        . 'gBtbMG0bWzM4OzI7MTA4OzExMjsxMzRtwrcbWzBtG1szODsyOzEwODsxMTI7MTM0bcK3G1swbRtb'
+        . 'Mzg7MjsxMDg7MTEyOzEzNG3ilIAbWzBtG1szODsyOzI1NTswOzg1beKUgBtbMG0bWzM4OzI7MTA4'
+        . 'OzExMjsxMzRtwrcbWzBtG1szODsyOzEwODsxMTI7MTM0bcK3G1swbSAgIBtbMzg7MjsxMDg7MTEy'
+        . 'OzEzNG3CtxtbMG0gICAgICAgICAgICAKICAgIBtbMzg7MjsxMDg7MTEyOzEzNG3CtxtbMG0gICAb'
+        . 'WzM4OzI7MjU1OzA7ODVt4pSAG1swbSAbWzM4OzI7MTA4OzExMjsxMzRt4pSAG1swbRtbMzg7Mjsy'
+        . 'NTU7MDs4NW3ilIAbWzBtICAgIBtbMzg7MjsxMDg7MTEyOzEzNG3CtxtbMG0gICAgICAgICAgICAg'
+        . 'CiAgICAgG1szODsyOzEwODsxMTI7MTM0bcK3G1swbSAgIBtbMzg7MjsyNTU7MDs4NW3ilIAbWzBt'
+        . 'G1szODsyOzI1NTswOzg1beKUgBtbMG0gICAgG1szODsyOzEwODsxMTI7MTM0bcK3G1swbSAgICAg'
+        . 'ICAgICAgICAgCiAgICAgIBtbMzg7MjsxMDg7MTEyOzEzNG3CtxtbMG0bWzM4OzI7MTA4OzExMjsx'
+        . 'MzRtwrcbWzBtG1szODsyOzEwODsxMTI7MTM0bcK3G1swbRtbMzg7MjsxMDg7MTEyOzEzNG3Ctxtb'
+        . 'MG0bWzM4OzI7MjU1OzA7ODVt4pSAG1swbRtbMzg7MjsxMDg7MTEyOzEzNG3CtxtbMG0bWzM4OzI7'
+        . 'MTA4OzExMjsxMzRtwrcbWzBtG1szODsyOzEwODsxMTI7MTM0bcK3G1swbRtbMzg7MjsxMDg7MTEy'
+        . 'OzEzNG3CtxtbMG0gICAgICAgICAgICAgICAKICAgICAgICAgIBtbMzg7MjsxMDg7MTEyOzEzNG3i'
+        . 'lIAbWzBtICAgICAgICAgICAgICAgICAgIAogICAgICAgIBtbMzg7MjsyMDU7MjE0OzI0NG1jG1sw'
+        . 'bRtbMzg7MjsyMDU7MjE0OzI0NG1wG1swbRtbMzg7MjsyMDU7MjE0OzI0NG11G1swbSAgICAgICAg'
+        . 'ICAgICAgICAgICAKICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgCiAgICAgICAgICAgICAg'
+        . 'ICAgICAgICAgICAgICAgIAogICAgICAgICAgICAgICAgICAgICAgICAgICAgICAKICAgICAgICAg'
+        . 'ICAgICAgICAgICAgICAgICAgICAgCiAgICAgICAgICAgICAgICAgICAgICAgICAgICAgIAogICAg'
+        . 'ICAgICAgICAgICAgICAgICAgICAgICAgICAKICAgICAgICAgICAgICAgICAgICAgICAgICAgICAg'
+        . 'CiAgICAgICAgICAgICAgICAgICAgICAgICAgICAgIAogICAgICAgICAgICAgICAgICAgICAgICAg'
+        . 'ICAgICA='
         ;
 
     protected function setUp(): void
@@ -179,16 +203,25 @@ final class RadarChartTest extends TestCase
     }
 
     /**
-     * render() never draws the axis labels — showLabels has no consumer in
-     * the class today, so the toggle is byte-inert. Pinned as-is (the seat
-     * prose expected an observable label arm; the code has none).
+     * SC-DD02: showLabels() is a live paint pass — every axis caption lands
+     * at its tip, and off keeps them all off. The captions are one SGR run
+     * per cell, so the pins read the frame with colours stripped.
      */
-    public function testShowLabelsToggleIsCurrentlyInert(): void
+    public function testShowLabelsPaintsTheAxisCaptions(): void
     {
-        $default = RadarChart::new(self::LABELS, self::SERIES)->render();
-        $hidden = RadarChart::new(self::LABELS, self::SERIES)->withShowLabels(false)->render();
+        $with = Ansi::strip(RadarChart::new(self::LABELS, self::SERIES)->render());
+        $without = Ansi::strip(RadarChart::new(self::LABELS, self::SERIES)->withShowLabels(false)->render());
 
-        $this->assertSame($default, $hidden);
+        foreach (self::LABELS as $label) {
+            $this->assertStringContainsString($label, $with, "axis caption '{$label}' paints");
+            $this->assertStringNotContainsString($label, $without, "showLabels(false) keeps '{$label}' off");
+        }
+
+        $this->assertSame(
+            substr_count($without, "\n"),
+            substr_count($with, "\n"),
+            'the toggle fills cells, it never adds a row'
+        );
     }
 
     public function testGridLinesZeroSuppressesRingsWithoutDivisionError(): void

@@ -160,11 +160,14 @@ final class ChromeI18nTest extends TestCase
         }
         self::assertStringContainsString('Q4 revenue', $lines[0], 'the flattened title must still read');
 
-        self::assertStringNotContainsString(
-            "\x1b",
-            self::waterfall(Waterfall::new()->withTitle("\x1b[31mred\x1b[0m"))->render(),
-            'a smuggled SGR sequence survived title ingress',
-        );
+        // STEP-115 made Waterfall's palette live, so the frame itself now
+        // emits SGR — the blanket "no ESC anywhere" probe is no longer the
+        // right door check. Name the smuggled sequence instead: the guard
+        // strips control bytes at ingress, so the chart's own runs can
+        // never carry the injected red.
+        $raw = self::waterfall(Waterfall::new()->withTitle("\x1b[31mred\x1b[0m"))->render();
+        self::assertStringNotContainsString("\x1b[31m", $raw, 'a smuggled SGR sequence survived title ingress');
+        self::assertStringContainsString('red', $raw, 'the guarded title text still reads');
     }
 
     public function testFunnelTitleRowIsOptInAndObservable(): void

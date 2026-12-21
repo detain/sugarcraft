@@ -6,7 +6,9 @@ namespace SugarCraft\Charts\Plot\Chart;
 
 use SugarCraft\Core\Util\Ansi;
 use SugarCraft\Core\Util\Color;
+use SugarCraft\Core\Util\Width;
 use SugarCraft\Charts\Plot\Foundation\ColorMode;
+use SugarCraft\Charts\Support\UntrustedText;
 
 /**
  * A heat map visualization component.
@@ -42,9 +44,42 @@ final class Heatmap implements \SugarCraft\Charts\Plot\Foundation\SizedItem
         private readonly bool $showValues = false,
         private readonly ?Color $lowColor = null,
         private readonly ?Color $highColor = null,
-        private readonly string $rowLabelFormat = '',
-        private readonly string $colLabelFormat = '',
-    ) {}
+        string $rowLabelFormat = '',
+        string $colLabelFormat = '',
+    ) {
+        // SC-HH02/SC-DD02: the two label formats are the only strings this
+        // renderer owns and both paint, so the constructor is their single
+        // choke (every wither rebuilds through it). A format that does not
+        // carry exactly one conversion would fatal mid-paint, so it is
+        // refused at the setter instead of at the row.
+        $this->rowLabelFormat = self::guardLabelFormat($rowLabelFormat);
+        $this->colLabelFormat = self::guardLabelFormat($colLabelFormat);
+    }
+
+    private readonly string $rowLabelFormat;
+
+    private readonly string $colLabelFormat;
+
+    /**
+     * Sweep a sprintf label format and prove it takes the one index it is
+     * handed. The empty format means "paint no gutter" and stays empty.
+     */
+    private static function guardLabelFormat(string $format): string
+    {
+        $format = UntrustedText::guard($format);
+        if ($format === '') {
+            return '';
+        }
+
+        $conversions = preg_match_all('/%[-+ 0]*[0-9]*(?:\.[0-9]+)?[diouxXfeEgGcs]/', $format);
+        if ($conversions !== 1) {
+            throw new \InvalidArgumentException(
+                'Heatmap label formats must carry exactly one conversion; got ' . $conversions . ' in "' . $format . '".'
+            );
+        }
+
+        return $format;
+    }
 
     /**
      * Create a new heat map with default styling.
@@ -136,9 +171,26 @@ final class Heatmap implements \SugarCraft\Charts\Plot\Foundation\SizedItem
 
         $result = '';
 
+        // SC-DD02: colLabelFormat paints a header band, rowLabelFormat a left
+        // gutter; both default to '' and paint nothing, so the shipped frame
+        // is unchanged.
+        $cellCells = $this->showValues ? 4 : 1;
+        $gutter = $this->rowLabelFormat === ''
+            ? ''
+            : str_repeat(' ', max(1, Width::string(sprintf($this->rowLabelFormat, $_rows - 1))));
+        $gutterPad = $gutter === '' ? '' : $gutter . ' ';
+
+        if ($this->colLabelFormat !== '') {
+            $header = $gutterPad;
+            for ($c = 0; $c < $_cols; $c++) {
+                $header .= Width::padRight(sprintf($this->colLabelFormat, $c), $cellCells);
+            }
+            $result .= $header . "\n";
+        }
+
         // Render the heat map grid
         foreach ($this->data as $_rowIndex => $row) {
-            $rowStr = '';
+            $rowStr = $gutterPad;
             foreach ($row as $value) {
                 if ($this->showValues) {
                     // Show numeric value
@@ -155,7 +207,9 @@ final class Heatmap implements \SugarCraft\Charts\Plot\Foundation\SizedItem
                     $rowStr .= $this->renderCell($value);
                 }
             }
-            $result .= $rowStr . "\n";
+            $result .= $rowStr
+                . ($this->rowLabelFormat === '' ? '' : ' ' . sprintf($this->rowLabelFormat, $_rowIndex))
+                . "\n";
         }
 
         // Add legend if enabled
@@ -207,8 +261,9 @@ final class Heatmap implements \SugarCraft\Charts\Plot\Foundation\SizedItem
         $rows = count($this->data);
         $cols = count($this->data[0]);
 
-        $width = $this->showValues ? ($cols * 6) : $cols;
-        $height = $rows + ($this->showLegend ? 2 : 0);
+        $gutterCells = $this->rowLabelFormat === '' ? 0 : 1 + max(1, Width::string(sprintf($this->rowLabelFormat, $rows - 1)));
+        $width = ($this->showValues ? ($cols * 6) : $cols) + $gutterCells;
+        $height = $rows + ($this->showLegend ? 2 : 0) + ($this->colLabelFormat === '' ? 0 : 1);
 
         return [$width, $height];
     }

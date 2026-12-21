@@ -264,24 +264,40 @@ final class OHLC implements \SugarCraft\Charts\Plot\Foundation\SizedItem
                 }
             }
 
+            // SC-DD02: backgroundColor is the field the bars sit on; it opens
+            // once per row and re-opens after each glyph run, so the frame
+            // costs one open/reset pair per transition.
+            $bgOpen = $this->backgroundColor !== null
+                ? $this->backgroundColor->toBg(ColorMode::profile())
+                : '';
+
             // Emit the composed chart, splicing per-cell colors back in.
             for ($row = 0; $row < $chartHeight; $row++) {
                 $line = $v;
                 $currentColor = null;
+                $styleOpen = $bgOpen !== '';
+                if ($styleOpen) {
+                    $line .= $bgOpen;
+                }
                 for ($col = 0; $col < $innerWidth; $col++) {
                     $cellColor = $cellColors[$row][$col];
                     if ($cellColor !== $currentColor) {
-                        if ($currentColor !== null) {
+                        if ($styleOpen) {
                             $line .= Ansi::reset();
+                        }
+                        if ($bgOpen !== '') {
+                            $line .= $bgOpen;
+                            $styleOpen = true;
                         }
                         if ($cellColor !== null) {
                             $line .= $cellColor->toFg(ColorMode::profile());
+                            $styleOpen = true;
                         }
                         $currentColor = $cellColor;
                     }
                     $line .= mb_substr($grid[$row], $col, 1, 'UTF-8');
                 }
-                if ($currentColor !== null) {
+                if ($styleOpen) {
                     $line .= Ansi::reset();
                 }
                 $line .= $v;

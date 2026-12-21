@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace SugarCraft\Charts\Plot\Chart;
 
 use SugarCraft\Charts\Lang;
+use SugarCraft\Charts\Plot\Foundation\ColorMode;
 use SugarCraft\Charts\Support\UntrustedText;
 use SugarCraft\Core\Util\Ansi;
 use SugarCraft\Core\Util\Color;
@@ -203,6 +204,29 @@ final class Waterfall implements \SugarCraft\Charts\Plot\Foundation\SizedItem
 
         [$tl, $tr, $bl, $br, $h, $v] = $this->getStyleChars();
 
+        // SC-DD02: the seven colour knobs reach the paint pass here. A run is
+        // wrapped only when its colour is set, so the bare `new Waterfall()`
+        // palette (all null) still draws escape-free bytes, and the probe's
+        // default palette colours the frame it has always laid out.
+        $profile = ColorMode::profile();
+        $reset = Ansi::reset();
+        $fg = static fn(?Color $c): string => $c === null ? '' : $c->toFg($profile);
+        $bg = $this->backgroundColor === null ? '' : $this->backgroundColor->toBg($profile);
+        $text = $fg($this->textColor);
+        $grid = $fg($this->gridColor);
+        $paint = static function (string $style, string $run) use ($reset): string {
+            if ($run === '' || $style === '') {
+                return $run;
+            }
+
+            return $style . $run . $reset;
+        };
+        $blank = static function (int $cells) use ($bg, $reset): string {
+            $run = str_repeat(' ', max(0, $cells));
+
+            return $bg === '' ? $run : $bg . $run . $reset;
+        };
+
         $labelWidth = 8;
         $barAreaWidth = $useWidth - 2 - $labelWidth - 1;
         $gridLines = $this->showGrid ? min($useHeight - 5, 5) : 0;
@@ -216,14 +240,14 @@ final class Waterfall implements \SugarCraft\Charts\Plot\Foundation\SizedItem
         // would have pushed the box past the width it declares.
         $interior = $useWidth - 2;
         $title = Width::truncate($this->title ?? Lang::t('chart.waterfall.title'), $interior);
-        $rows[] = $tl . Width::padCenter($title, $interior) . $tr;
+        $rows[] = $paint($grid, $tl) . $paint($text, Width::padCenter($title, $interior)) . $paint($grid, $tr);
 
         // Header row with labels — same catalog route, and the header rides
         // the shared $labelWidth: a long translation is cut to the column
         // instead of moving the right border SC-HH01 pinned.
         $header = Width::truncate(Lang::t('chart.waterfall.label_header'), $labelWidth);
-        $rows[] = $v . Width::padRight($header, $labelWidth)
-            . $v . str_repeat('─', $barAreaWidth) . $v;
+        $rows[] = $paint($grid, $v) . $paint($text, Width::padRight($header, $labelWidth))
+            . $paint($grid, $v . str_repeat('─', $barAreaWidth) . $v);
 
         // Grid lines — label column derived from the same $labelWidth so the
         // right border lands in the header's column.
@@ -232,8 +256,9 @@ final class Waterfall implements \SugarCraft\Charts\Plot\Foundation\SizedItem
         for ($i = 0; $i < $gridLines; $i++) {
             $labelY = $maxValue - (($maxValue - $minValue) * $i / max(1, $gridLines - 1));
             $labelStr = sprintf('%5.1f', $labelY);
-            $rows[] = $v . Width::padRight(Width::truncate($labelStr, $labelWidth), $labelWidth)
-                . $v . str_repeat('·', $barAreaWidth) . $v;
+            $rows[] = $paint($grid, $v)
+                . $paint($text, Width::padRight(Width::truncate($labelStr, $labelWidth), $labelWidth))
+                . $paint($grid, $v . str_repeat('·', $barAreaWidth) . $v);
         }
 
         // One vertical slot per item: [lo, hi] value extent, fill glyph and
@@ -245,7 +270,7 @@ final class Waterfall implements \SugarCraft\Charts\Plot\Foundation\SizedItem
         $barWidth = max(1, $slotWidth - 1);
         $span = max(0.01, $maxValue - $minValue);
 
-        /** @var list<array{lo: float, hi: float, char: string, label: string}> $bars */
+        /** @var list<array{lo: float, hi: float, char: string, sgr: string, label: string}> $bars */
         $bars = [];
         /** @var list<int> $connectorRows boundary index => data row, -1 when no connector */
         $connectorRows = [];
@@ -266,6 +291,12 @@ final class Waterfall implements \SugarCraft\Charts\Plot\Foundation\SizedItem
                 'lo' => $lo,
                 'hi' => $hi,
                 'char' => $item->type === WaterfallBarType::Negative ? '▓' : '█',
+                'sgr' => $fg(match ($item->type) {
+                    WaterfallBarType::Positive => $this->positiveColor,
+                    WaterfallBarType::Negative => $this->negativeColor,
+                    WaterfallBarType::Total => $this->totalColor,
+                    WaterfallBarType::Subtotal => $this->subtotalColor,
+                }),
                 'label' => mb_substr($item->label, 0, $labelWidth - 1),
             ];
 
@@ -300,20 +331,27 @@ final class Waterfall implements \SugarCraft\Charts\Plot\Foundation\SizedItem
                     $labelDrawn[$index] = true;
                 }
                 $segment .= $visible
-                    ? str_repeat($bar['char'], $barWidth)
-                    : str_repeat(' ', $barWidth);
+                    ? $paint($bar['sgr'] . $bg, str_repeat($bar['char'], $barWidth))
+                    : $blank($barWidth);
                 if ($index < $barCount - 1) {
-                    $segment .= $connectorRows[$index] === $row ? '─' : ' ';
+                    $segment .= $connectorRows[$index] === $row
+                        ? $paint($grid . $bg, '─')
+                        : $blank(1);
                 }
             }
 
-            $rows[] = $v . Width::padRight($lineLabel, $labelWidth) . $v
-                . Width::padRight(Width::truncate($segment, $barAreaWidth), $barAreaWidth) . $v;
+            // The slots are laid out to fit the bar area (intdiv floors the
+            // slot width), so the remainder is padding rather than a clip:
+            // building it as a run keeps the SGR inside the line intact,
+            // which Width::truncate would strip.
+            $segment .= $blank($barAreaWidth - ($barCount * $barWidth + max(0, $barCount - 1)));
+
+            $rows[] = $paint($grid, $v) . $paint($text, Width::padRight($lineLabel, $labelWidth)) . $paint($grid, $v)
+                . $segment . $paint($grid, $v);
         }
 
         // Bottom border
-        $rows[] = $bl . str_repeat($h, $useWidth - 2) . $br;
-
+        $rows[] = $paint($grid, $bl . str_repeat($h, $useWidth - 2) . $br);
         return implode("\n", $rows);
     }
 
