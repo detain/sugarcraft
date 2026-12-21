@@ -98,4 +98,79 @@ final class GlobTest extends TestCase
         $v = new Glob('a*?b.md');
         $this->assertSame('#^a.*.b\.md$#u', $v->regex);
     }
+
+    // --- STEP-24 pins: delimiter escaping, compile probe, scoped PCRE budget ---
+
+    public function testHashIsEscapedNotTreatedAsDelimiter(): void
+    {
+        // '#' is the translation's own delimiter: unescaped, 'notes#1*'
+        // truncated the regex body mid-pattern ('Unknown modifier' warning)
+        // and every input — including the real filename it names — read as a
+        // mismatch. It must come back as a literal.
+        $v = new Glob('notes#1*');
+        $this->assertSame('#^notes\#1.*$#u', $v->regex);
+        $this->assertSame(true, $v->validate('notes#1.txt'));
+        $this->assertSame(true, $v->validate('notes#1'));
+        $this->assertSame('Input does not match the pattern notes#1*', $v->validate('other.txt'));
+    }
+
+    public function testHashInsideClassIsLiteral(): void
+    {
+        // PHP's parser ends the body at an unescaped '#' even inside [...],
+        // so the class leg needs the same escape.
+        $v = new Glob('[a#b]x');
+        $this->assertSame(true, $v->validate('#x'));
+        $this->assertSame(true, $v->validate('ax'));
+        $this->assertSame('Input does not match the pattern [a#b]x', $v->validate('zx'));
+    }
+
+    public function testDoorCompileProbesTranslation(): void
+    {
+        // [z-a] balances its [] but PCRE rejects the inverted range; without
+        // the probe the invalid regex only surfaces as a match-time warning.
+        $this->expectException(InvalidArgumentException::class);
+        $this->expectExceptionMessage('Invalid regex pattern: #^page[z-a]$#u');
+        new Glob('page[z-a]');
+    }
+
+    public function testBudgetIsScopedNotAmbient(): void
+    {
+        // A starved ambient pcre.backtrack_limit must not leak into the
+        // match: the validator raises its own budget for the preg_match and
+        // hands the ambient values back unchanged. Base run records the
+        // unbounded today — with ambient '1' the pre-fix match exhausted and
+        // this same valid input was rejected.
+        $backBefore = ini_get('pcre.backtrack_limit');
+        $recBefore  = ini_get('pcre.recursion_limit');
+        try {
+            $v = new Glob('*x*');
+            ini_set('pcre.backtrack_limit', '1');
+            // 50 chars ahead of the interior 'x' cost more than one backtrack.
+            $this->assertSame(true, $v->validate(\str_repeat('a', 50) . 'x' . \str_repeat('a', 50)));
+            $this->assertSame('1', ini_get('pcre.backtrack_limit'), 'ambient restored unchanged');
+            $this->assertSame($recBefore, ini_get('pcre.recursion_limit'), 'ambient restored unchanged');
+        } finally {
+            ini_set('pcre.backtrack_limit', (string) $backBefore);
+            ini_set('pcre.recursion_limit', (string) $recBefore);
+        }
+    }
+
+    public function testBacktrackExhaustionFailsClosed(): void
+    {
+        // Many '*' legs against a long pasted value multiply into a
+        // catastrophic backtracker the translation can emit. Under the scoped
+        // budget the work is bounded and the answer is INVALID (fail closed)
+        // even when the ambient ini is generous.
+        $backBefore = ini_get('pcre.backtrack_limit');
+        $pattern    = \str_repeat('*', 12) . 'x';
+        try {
+            $v = new Glob($pattern);
+            ini_set('pcre.backtrack_limit', '10000000');
+            $result = $v->validate('x' . \str_repeat('a', 200));
+            $this->assertSame('Input does not match the pattern ' . $pattern, $result);
+            $this->assertSame('10000000', ini_get('pcre.backtrack_limit'), 'ambient restored unchanged');
+        } finally {
+            ini_set('pcre.backtrack_limit', (string) $backBefore);
+        }
+    }
 }
