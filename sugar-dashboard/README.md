@@ -33,6 +33,24 @@ composer require sugarcraft/sugar-dashboard
 
 ## Foundation Namespace
 
+> **Presentation contract ownership (decision, dated 2026-12-21).** The shared
+> Foundation family — the render/sizing contracts (`Item`, `Sizer`, `SizedItem`,
+> `Drawable`) and the primitives they traffic in (`Buffer`, `Cell`, `Rect`,
+> `Style`, `Theme`, `ColorMode`, `Threshold`, `GradientStore`, `NetAutoScale`) —
+> is owned by `sugar-charts`: the canonical declarations live under
+> `SugarCraft\Charts\Plot\Foundation\`, and every present class in this library
+> implements those canonical interfaces directly — deliberate interop, not
+> accidental coupling: one sizing/draw contract family shared across the two
+> presentation libraries, so a chart and a dashboard card measure and paint
+> through the same types. The thirteen `SugarCraft\Dashboard\Foundation\`
+> spellings are `@deprecated` `class_alias` transition shims (P3-12 identity
+> fusion, owner GAP-2 ruling 2026-12-10) that keep old `use` lines resolving
+> unchanged; new code names the canonical FQN, and the shims are scheduled for
+> removal at 2.0. The identity roster is fail-closed guarded by
+> `tests/FoundationIdentityFusionTest.php`. Foundation types that remain
+> genuinely dashboard-local: `Measurable`, `EnumCoerce`, `EdgeStyle`,
+> `DivergingScale`, `Segment`, `StyleParser`.
+
 ### Interfaces & Contracts
 
 | Type | Description | Key Methods |
@@ -47,19 +65,19 @@ composer require sugarcraft/sugar-dashboard
 
 | Type | Description | Key Methods |
 |------|-------------|-------------|
-| `Cell` | Single terminal cell (rune + Style) — the package's own single source of truth, distinct from `\SugarCraft\Vterm\Cell\Cell` | |
-| `Buffer` | Cell grid buffer for drawing — the package's own single source of truth, distinct from `\SugarCraft\Vterm\Buffer\Buffer` | `cell(x,y)`, `setCell(x,y,Cell)`, `fill(rect,Cell)` |
+| `Cell` | Single terminal cell (rune + Style) — canonical `\SugarCraft\Charts\Plot\Foundation\Cell`; the dash name is a deprecated alias (see the ownership decision above); distinct from `\SugarCraft\Vterm\Cell\Cell` | |
+| `Buffer` | Cell grid buffer for drawing — canonical `\SugarCraft\Charts\Plot\Foundation\Buffer`; the dash name is a deprecated alias (see the ownership decision above); distinct from `\SugarCraft\Vterm\Buffer\Buffer` | `cell(x,y)`, `setCell(x,y,Cell)`, `fill(rect,Cell)` |
 | `Rect` | Rectangle geometry (rectmath bounds model: minX/minY/maxX/maxY) — distinct from `\SugarCraft\Core\Rect` (offset+size model) | `contains()`, `intersect()`, `dx()`, `dy()` |
-| `Style` | Terminal styling (inline foreground/background Color slots) — the package's own single source of truth, distinct from `\SugarCraft\Style\Style` (padding/margin/borders) | `withForeground()`, `withBackground()`, `withBold()`, `toAnsi()` |
+| `Style` | Terminal styling (inline foreground/background Color slots) — canonical `\SugarCraft\Charts\Plot\Foundation\Style`; the dash name is a deprecated alias (see the ownership decision above); distinct from `\SugarCraft\Style\Style` (padding/margin/borders) | `withForeground()`, `withBackground()`, `withBold()`, `toAnsi()` |
 | `StyleParser` | Parses `[text](fg:red,bg:blue)` into Dash Cell arrays — the package's own single source of truth, NOT drop-in compatible with `\SugarCraft\Style\StyleParser` | |
-| `Theme` | Pre-defined theme palettes (9 color slots + helpers; `fg()`/`bg()` emit at the process-wide `ColorMode` capability, `NO_COLOR` → empty string) — the package's own single source of truth, distinct from `\SugarCraft\Style\Theme` (13 slots, readonly properties, immutable `with*()` builders, no render helpers) | `dark()`, `dracula()`, `oneDark()`, `githubDark()`, `light()` |
+| `Theme` | Pre-defined theme palettes (9 color slots + helpers; `fg()`/`bg()` emit at the process-wide `ColorMode` capability, `NO_COLOR` → empty string) — canonical `\SugarCraft\Charts\Plot\Foundation\Theme`; the dash name is a deprecated alias (see the ownership decision above); distinct from `\SugarCraft\Style\Theme` (13 slots, readonly properties, immutable `with*()` builders, no render helpers) | `dark()`, `dracula()`, `oneDark()`, `githubDark()`, `light()` |
 | `ColorMode` | Process-wide color capability gate for every renderer in the library — charts, gauges and chrome route through it instead of each deciding on its own — the one capability authority; it deliberately diverges from `ColorProfile::detect()` in three documented, probe-pinned places, see Color Environment | `use(?ColorProfile): void`, `profile(): ColorProfile` |
 | `Threshold` | Maps a numeric value (typically a 0..1 ratio) to a `Color` via ordered stops — the shared "green below 60%, yellow below 80%, red above" pattern that gauges, meters and status indicators would otherwise each reinvent; `health()` is the preset triple | `of(array $stops)`, `health(?ok, ?warn, ?critical)`, `colorFor(float): Color`, `stops()` |
 | `EnumCoerce` | Accept-both coercion for knobs converging from a stringly vocabulary onto the enum that already models it (D-147): enum cases pass through, legacy case-value strings resolve with an `E_USER_DEPRECATED` notice, unknown values throw at the boundary instead of silently defaulting; string-backed enums only | `from(BackedEnum\|string, class-string, string): BackedEnum` |
 | `EdgeStyle` | String enum `Solid`/`Dashed`/`Dotted`/`Bold` — currently dormant: no consumers in the library (the live tree-edge variant is `Components\Tree\EdgeStyle`, which carries `Double` in place of `Bold` and is consumed by `Network`) | |
 | `Segment` | 7-segment display component (digital-clock/calculator style) — renders characters from horizontal and vertical segments | `new(string)`, `withDigitWidth()`, `withShowColon()`, `withOnColor()`, `withOffColor()`, `withContent()` | ![](https://raw.githubusercontent.com/detain/sugarcraft/master/sugar-dashboard/.vhs/segment.gif) |
 
-> **Dual-source-of-truth (SSOT) note.** Five Foundation primitives (`Style`/`Theme`/`Rect`/`Buffer`/`Cell`) plus `StyleParser` are intentionally distinct from same-named canonical types in `sugar-style`/`sugar-core`/`sugar-vterm`. The two families have distinct design lineages and the API shapes diverge. Only `Color` was a true duplicate; its `class_alias` shim was removed in the 2.0 cleanup — import `\SugarCraft\Core\Util\Color` directly. See `CALIBER_LEARNINGS.md` entries `[pattern:dual-foundation-ssot]`, `[pattern:dual-style-ssot]`, `[pattern:dual-theme-ssot]`, `[pattern:dual-rect-models]`, `[pattern:dual-buffer-roles]`, `[pattern:dual-cell-shapes]`.
+> **Dual-source-of-truth (SSOT) note.** The Foundation family (`Style`/`Theme`/`Rect`/`Buffer`/`Cell` among the thirteen names fused by the ownership decision above) is canonical in `sugar-charts`; that charts-side family stays intentionally distinct from the same-named types in `sugar-style`/`sugar-core`/`sugar-vterm` — distinct design lineages, diverging API shapes. `StyleParser` is dashboard-local and NOT drop-in compatible with `\SugarCraft\Style\StyleParser`. `Color` was a true duplicate of `\SugarCraft\Core\Util\Color`; unlike the thirteen fused Foundation shims (which ride to 2.0), its `class_alias` was removed outright in the 2.0 cleanup — import `\SugarCraft\Core\Util\Color` directly. See `CALIBER_LEARNINGS.md` entries `[pattern:dual-foundation-ssot]`, `[pattern:presentation-contract-charts-owned]`, `[pattern:dual-style-ssot]`, `[pattern:dual-theme-ssot]`, `[pattern:dual-rect-models]`, `[pattern:dual-buffer-roles]`, `[pattern:dual-cell-shapes]`.
 
 ---
 
