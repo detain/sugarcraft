@@ -15,6 +15,9 @@ use SugarCraft\Image\ImageSource;
  * plain render with the previous frame's delete in front, and renderRgb()
  * routes the raw RGBA through an ImageSource. Kitty and iTerm2 override
  * renderRgb() with a direct encoder so the PNG container is never built.
+ *
+ * Mirrors no upstream — SugarCraft addition. The gate SI-44 counts among
+ * the Concerns gates: an id-less backend's default, not an upstream shape.
  */
 trait ImageSourceRgbFallback
 {

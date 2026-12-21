@@ -13,6 +13,9 @@ namespace SugarCraft\Image;
  * one decode, not N (rank 71). Tile dimensions are the sheet's dimensions
  * divided by the grid, rounded down; any remainder pixels on the right or
  * bottom edge belong to no tile.
+ *
+ * Mirrors no upstream — SugarCraft addition. Neither chafa nor x/mosaic
+ * packs or reads a tile grid; this is a crop-over-cache composition.
  */
 final class SpriteSheet
 {

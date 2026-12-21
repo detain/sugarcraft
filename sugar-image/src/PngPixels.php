@@ -23,6 +23,10 @@ use SugarCraft\Image\Codec\RawRgba;
  * ApngDecoder's frame path rather than kept as a second copy, and
  * {@see verify()} checks a whole stream through the same walk and inflate
  * without building pixels.
+ *
+ * Mirrors no upstream — SugarCraft addition. The container law is the
+ * PNG spec (ISO/IEC 15948) walked by hand; neither chafa nor x/mosaic
+ * ships a pure-PHP pixel decoder to mirror.
  */
 final class PngPixels
 {

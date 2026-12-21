@@ -24,6 +24,10 @@ use SugarCraft\Image\Concerns\ForceTrueColor;
  * is not retained, so a very large sheet is decoded on each call instead of
  * being held in memory. PHP frees a GdImage with its last reference, so an
  * unretained handle is released when the caller returns.
+ *
+ * Mirrors no upstream — SugarCraft addition. Neither upstream keeps
+ * decoded handles warm across calls; the LRU is this library's decode
+ * economy.
  */
 final class DecodedImageCache
 {

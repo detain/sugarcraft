@@ -12,6 +12,10 @@ namespace SugarCraft\Image;
  * Positions before the start clamp to tile 0 and positions at or past the end
  * clamp to the last tile, so a scrubber that overshoots still lands on a
  * real thumbnail.
+ *
+ * Mirrors no upstream — SugarCraft addition. A position→tile mapper over
+ * a {@see SpriteSheet} clip; neither upstream has a timeline type to
+ * mirror.
  */
 final class Timeline
 {

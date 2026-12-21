@@ -19,6 +19,11 @@ use SugarCraft\Image\Optimization;
  * Provenance rides {@see Optimization}: the bit field it carries mirrors
  * chafa's ChafaOptimizations (chafa-common.h). The carrier trait is pure
  * PHP plumbing with no upstream counterpart.
+ *
+ * Consumers: {@see \SugarCraft\Image\Renderer\HalfBlockRenderer},
+ * {@see \SugarCraft\Image\Renderer\QuarterBlockRenderer},
+ * {@see \SugarCraft\Image\Renderer\SymbolMapRenderer} and
+ * {@see \SugarCraft\Image\Renderer\AsciiRenderer}.
  */
 trait OptimizationCarrierTrait
 {

@@ -11,9 +11,18 @@ use SugarCraft\Image\Lang;
 /**
  * Shared validation and height-computation for renderers.
  *
- * Mirrors charmbracelet/mosaic render — all 7 renderers duplicate the same
+ * Mirrors charmbracelet/mosaic render — all eight renderers duplicate the same
  * 4-line validation + height-computation block. Extracting it here ensures
  * consistent error messages and reduces maintenance burden.
+ *
+ * Consumers: {@see \SugarCraft\Image\Renderer\KittyRenderer},
+ * {@see \SugarCraft\Image\Renderer\SixelRenderer},
+ * {@see \SugarCraft\Image\Renderer\Iterm2Renderer},
+ * {@see \SugarCraft\Image\Renderer\ChafaRenderer},
+ * {@see \SugarCraft\Image\Renderer\HalfBlockRenderer},
+ * {@see \SugarCraft\Image\Renderer\QuarterBlockRenderer},
+ * {@see \SugarCraft\Image\Renderer\SymbolMapRenderer} and
+ * {@see \SugarCraft\Image\Renderer\AsciiRenderer}.
  */
 trait RenderValidationTrait
 {

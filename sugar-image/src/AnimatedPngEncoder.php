@@ -1,5 +1,11 @@
 <?php
 
+declare(strict_types=1);
+
+namespace SugarCraft\Image;
+
+use InvalidArgumentException;
+
 /**
  * AnimatedPngEncoder — pure-PHP APNG (Animated Portable Network Graphics)
  * raster encoder.
@@ -22,14 +28,10 @@
  *    it; the decoder pairs frame bodies by stream position, not by number).
  *  - deterministic: same input, same bytes.
  *
+ * Mirrors the APNG spec (Mozilla, feature spec + pngspec ext-fcTL/ext-fdAT/ext-acTL).
+ *
  * @package sugar-image
  */
-
-declare(strict_types=1);
-
-namespace SugarCraft\Image;
-
-use InvalidArgumentException;
 
 final class AnimatedPngEncoder
 {

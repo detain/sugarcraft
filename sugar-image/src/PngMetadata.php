@@ -10,7 +10,7 @@ use InvalidArgumentException;
  * PNG container codec for the A1111 infotext round-trip — no SD server, no
  * library, pure byte work over the chunk framing of ISO/IEC 15948.
  *
- * Ported from candy-code Media\Png (S-N02 / R11). "stamp/read the `parameters` tEXt chunk
+ * Mirrors no upstream twin — ported from candy-code Media\Png (S-N02 /\n * R11). "stamp/read the `parameters` tEXt chunk
  * ourselves and encode gd→PNG bytes". Payload text itself is produced and
  * consumed by {@see Infotext} — this class only moves opaque strings through
  * the container (W1.6 is the payload origin, so the dependency direction is

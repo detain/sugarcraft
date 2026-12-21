@@ -25,6 +25,9 @@ use SugarCraft\Image\Support\GdAvailability;
  * enforces (one shared ingest from pixel resolution through to raw pixels)
  * is why the trait exists; upstream decoders need no such seam because
  * their image types already are raw.
+ *
+ * Consumers: {@see \SugarCraft\Image\Renderer\KittyRenderer} and
+ * {@see \SugarCraft\Image\Renderer\Iterm2Renderer}.
  */
 trait ResolvesRawPixelsTrait
 {
