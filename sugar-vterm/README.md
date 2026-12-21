@@ -1184,13 +1184,25 @@ vendor/bin/php-cs-fixer fix --config=../.php-cs-fixer.dist.php  # lint + auto-fi
 ## Snapshot tests
 
 Render output is covered by golden-file snapshot tests. The fixture set is
-exactly two files in `tests/fixtures/` — `terminal-cleared.golden` and
-`terminal-parsed-text.golden` — both compared against actual ANSI byte
-output by `tests/GoldenRenderTest.php` via
-`SugarCraft\Testing\Snapshot\Assertions::assertGoldenAnsi()`; no other
-fixture files are read. To re-record a fixture after an intentional output
-change, delete it and re-run the test once with `UPDATE_GOLDENS=1` (or its
-more explicit spelling, `SUGAR_TESTING_UPDATE_GOLDENS=1`):
+nine files in `tests/fixtures/` — four `.golden` baselines and five `.ansi`
+byte streams — read by two test files:
+
+- `tests/GoldenRenderTest.php` compares actual ANSI byte output against
+  `terminal-parsed-text.golden`, `terminal-cleared.golden` and
+  `wide-erase-boundary.golden` via
+  `SugarCraft\Testing\Snapshot\Assertions::assertGoldenAnsi()`.
+- `tests/FuzzCorpusTest.php` replays every `tests/fixtures/*.ansi` stream
+  (`scroll-wrap`, `osc-heavy`, `combining-wide`, `decstbm-decscusr`,
+  `osc52-clipboard`) through the renderer and baselines the concatenated
+  rendition dump against `corpus-replay.golden` with the same helper.
+  `combining-wide.ansi` and the `osc-heavy` title are additionally asserted
+  by name; the other three streams are read through the glob only.
+
+So an emulator-output change (or adding/renaming a `.ansi` file) can redden
+`corpus-replay.golden` in CI even though no test source names that file.
+To re-record a fixture after an intentional output change, delete it and
+re-run the test once with `UPDATE_GOLDENS=1` (or its more explicit
+spelling, `SUGAR_TESTING_UPDATE_GOLDENS=1`):
 
 ```sh
 rm tests/fixtures/<name>.golden
@@ -1200,6 +1212,13 @@ UPDATE_GOLDENS=1 vendor/bin/phpunit --filter <TestName>
 The flag arms creation only — an existing golden is never rewritten, and a
 missing golden without the flag is a hard failure, so a CI run can never
 silently re-baseline itself.
+
+> Phase-4 note (test-file hygiene, out of doc scope): the three `.ansi`
+> streams no test names (`decstbm-decscusr.ansi`, `osc52-clipboard.ansi`,
+> `scroll-wrap.ansi`) are live corpus inputs via the glob, not dead files;
+> whether to keep them glob-only (document-as-corpus, this section's
+> reading) or reference them explicitly in test source / dispose of them is
+> a follow-up decision for the suite, not this README.
 
 Code style is enforced by `php-cs-fixer` via the root `.php-cs-fixer.dist.php` (PSR-12 + `declare_strict_types` + `strict_param` + short array syntax). Append `--dry-run --diff` to preview without writing.
 
