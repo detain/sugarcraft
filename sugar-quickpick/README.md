@@ -1008,8 +1008,9 @@ Originally inspired by [Genekkion/theHermit](https://github.com/Genekkion/theHer
 
 ### Divergences from the antecedent
 
-Three upstream behaviors were consciously not ported; each is a design
-stance, not a gap (dated 2026-11, reviewed against the whole surface):
+Four upstream behaviors were consciously not ported as-is; each is a
+design stance, not a gap (the first three dated 2026-11, the fourth
+2026-12-21, reviewed against the whole surface):
 
 - **No `title`/`titleStyle` channel** — upstream's framed heading row above
   the list has no equivalent here. The header IS the prompt+filter line;
@@ -1025,6 +1026,13 @@ stance, not a gap (dated 2026-11, reviewed against the whole surface):
   (no SGR at all, border off), because the overlay is designed to sit on
   arbitrary host output without repainting it; border and style are opt-in
   (`withBorder()`, `withStyle()`, `withMatchStyle()`).
+- **Numbered by default** (dated 2026-12-21) — upstream's ordinals are
+  opt-in: its model carries an `isNumbered` flag gating the printed `N.`
+  prefix. The default here is inverted — rows carry their ordinal out of
+  the box and `withNumbered(false)` is the opt-out. On a shortlist the
+  number IS a selection affordance, so it ships printed; switched off,
+  the item formatter is handed number 0 for every row and the house
+  default renders dot-only.
 
 ### Where it fits
 

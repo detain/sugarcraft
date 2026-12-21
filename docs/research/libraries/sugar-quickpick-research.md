@@ -26,6 +26,15 @@
 > there is no auto-centering (offset is manual `withOffset()`), and the
 > default is frameless/colorless rather than bordered/colored. Shipped
 > reality: `sugar-quickpick/README.md` + `docs/MATCHUPS.md`.
+>
+> **Dated addendum (2026-12-21), appended without touching the text
+> above:** the NON-port list is now four — upstream numbering is opt-in
+> (`isNumbered`), ordinals are ON by default here and `withNumbered(false)`
+> is the opt-out (README "Divergences from the antecedent", §1.3 row).
+> And history relocated to sugar-readline `FileHistory` in P2-10 (commit
+> 2cc84f34ac, 2026-12-09) — the §3.3 cite predates the move, and the
+> `src/History.php` named in the §3.3 recommendation and the §5 layout
+> listings never shipped in this package.
 
 ---
 
@@ -67,11 +76,12 @@ the ❌/🔴 column below is the 2026-05-13 reading and must not be cited._
 | Tea.Model integration | ✅ Full BubbleTea | ✅ Package-local `QuickPickHost` contract, tuple-carried | ✅ shipped |
 | Item interface | ✅ `Item` interface with `Title()` | ✅ `Item` + `FilteredItem` | ✅ shipped |
 | Border styling | ✅ Lipgloss borders | ✅ sugar-style `withBorder()`/`withStyle()` | ✅ shipped |
-| Numbered items | ✅ Yes | ✅ ordinals rendered by the item formatter | ✅ shipped |
+| Numbered items | ✅ Yes — opt-in (`isNumbered` flag) | ✅ ordinals rendered by the item formatter — ON by default here, `withNumbered(false)` is the opt-out (dated 2026-12-21; README "Divergences from the antecedent") | ✅ shipped |
 | Window auto-resize | ✅ `tea.WindowSizeMsg` | ✅ width memo + SIGWINCH attach + row-budget clamp (centering deliberately manual) | ✅ shipped |
 | Fuzzy match highlighting | ❌ Basic | ✅ ANSI SGR codes | ✅ Better |
 | Filter algorithm | ❌ Simple substring | ✅ Anchor-biased fuzzy + `withFilterFn()` + sugar-fuzzy `withRanker()` | ✅ Better |
 | Background compositing | ✅ Yes | ✅ Yes | ✅ Equal |
+| Persistent history | ❌ None | ✅ shipped here as `History\FileHistory`, relocated to sugar-readline `FileHistory` in P2-10 — the §3.3 cite predates the move (dated 2026-12-21) | ✅ shipped (in sugar-readline) |
 
 ### 1.4 The Hermit `Model` Struct (Go upstream for reference)
 
@@ -481,6 +491,12 @@ final class History {
 **Effort:** 4-5 hours
 **Files:** New `src/History.php`
 
+> **Dated annotation (2026-12-21):** history relocated to sugar-readline
+> `FileHistory` in P2-10 — this §3.3 cite predates the move. The
+> `src/History.php` recommended above and named in the **Files:** line
+> never shipped in this package; the store that did,
+> `History\FileHistory`, now lives in sugar-readline.
+
 ---
 
 ### 3.4 Priority 4: Border/Style Struct
@@ -678,6 +694,10 @@ sugar-quickpick/src/History.php       # Persistent history
 sugar-quickpick/src/HelpBar.php       # Help display
 sugar-quickpick/src/KeyMap.php        # Key binding config
 ```
+
+> **Dated annotation (2026-12-21):** the `src/History.php` line above
+> never shipped — history relocated to sugar-readline `FileHistory` in
+> P2-10; the §3.3 cite predates the move.
 
 ### 5.2 Files to Modify
 
