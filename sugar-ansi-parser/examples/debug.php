@@ -25,7 +25,7 @@ function show(string $family, string $stream): void
     echo "   stream: " . addcslashes($stream, "\x00-\x1f\x7f-\x9f") . "\n";
 
     $handler = new DebugHandler();
-    (new Parser($handler))->parseComplete($stream);
+    (Parser::new($handler))->parseComplete($stream);
 
     foreach ($handler->log as $entry) {
         $detail = is_array($entry['detail']) || is_string($entry['detail'])

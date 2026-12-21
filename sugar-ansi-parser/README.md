@@ -38,7 +38,7 @@ The lib stops at abstract events: it recognizes bytes and hands them over. Cell 
 
 **Implementing `CsiHandler`** — the interface is not just cursor and color callbacks: it also requires `printable(string $rune)` (one complete UTF-8 codepoint per call — see [Handler interface](#handler-interface)) and `gridRows()`/`gridCols(): int`. The adapter consults `gridRows()` for the DECSTBM bottom-margin default when that param is omitted, and SCO save/restore clamping is the handler's obligation against the grid it reports.
 
-**Sieve & `$fallback` escape hatch** — the `HandlerAdapter` that bridges `Handler` events onto `CsiHandler`/`OscHandler` is a deliberate **sieve**: beyond those unmapped finals it also drops the whole ESC family, DCS, SOS/PM/APC payloads, and every execute except HT/LF/CR/BS (BEL, VT, FF, and the C1 band stop there too). Pass the optional third constructor argument — `new HandlerAdapter($csi, $osc, $fallback)` — and a fallback `Handler` recovers everything the sieve did not consume (the SCO-gated `CSI ? s` / `CSI ? u` discard is considered consumed and stays dropped on purpose). For code that must not accidentally build the silent-drop shape, `HandlerAdapter::wired($csi, $osc, $fallback)` is the named constructor with the fallback as a **required** argument, and `withFallback($fallback)` returns a *new* adapter with recovery wired in — the original is untouched.
+**Sieve & `$fallback` escape hatch** — the `HandlerAdapter` that bridges `Handler` events onto `CsiHandler`/`OscHandler` is a deliberate **sieve**: beyond those unmapped finals it also drops the whole ESC family, DCS, SOS/PM/APC payloads, and every execute except HT/LF/CR/BS (BEL, VT, FF, and the C1 band stop there too). Pass the optional `fallback:` named argument — `new HandlerAdapter($csi, $osc, fallback: $fallback)` — and a fallback `Handler` recovers everything the sieve did not consume (the SCO-gated `CSI ? s` / `CSI ? u` discard is considered consumed and stays dropped on purpose). For code that must not accidentally build the silent-drop shape, `HandlerAdapter::wired($csi, $osc, $fallback)` is the named constructor with the fallback as a **required** argument, and `withFallback($fallback)` returns a *new* adapter with recovery wired in — the original is untouched.
 
 **OSC 8** — the adapter accepts both the canonical `8;params;uri` form and the backtick-terminated OSC 8 form `8;uri` + `` ` ``; a malformed `8;…` payload closes the current link rather than being dropped. `RecordingOscHandler` ships here as a ready-made `OscHandler` — it stores the window title and tracks the current hyperlink pair — wired as `new HandlerAdapter($csi, new RecordingOscHandler())`. `Parser\OscHandlerImpl` remains loadable here as a deprecated alias of `RecordingOscHandler` (renamed 2026-11-13; the old FQN resolves to the same class through a `class_alias`, pinned by `RecordingOscHandlerTest::testOldNameIsTheSameClass` — new code must name `RecordingOscHandler` directly).
 
@@ -62,7 +62,10 @@ $handler = new DebugHandler();
 // Bounded-first: the ctor default installs the MAX_LOG_ROWS keep-newest
 // ring. For the unbounded fixture shape, opt in explicitly with
 // new DebugHandler(maxLogRows: null).
-$parser  = new Parser($handler);
+// Parser::new() is the factory (the ctor stays public); the optional
+// policy flags read best as named arguments:
+//   Parser::new($handler, replaceMalformed: true, maxStringBuffer: 65536)
+$parser  = Parser::new($handler);
 
 // parseComplete() feeds then flushes end-of-stream: an in-flight OSC/DCS/
 // SOS/PM/APC string still dispatches with the payload collected so far (and
@@ -246,7 +249,7 @@ The parser is positioned for untrusted byte streams; the bounds are the
 product:
 
 - **Payload cap:** DCS/OSC/SOS/PM/APC payload stops accumulating at **64 KiB**
-  (default; the `$maxStringBuffer` constructor argument changes it — any positive
+  (default; `Parser::new($handler, maxStringBuffer: N)` changes it — any positive
   int, so smaller values tighten the cap — by explicit consumer choice;
   sugar-vterm keeps the default). Past the cap, payload bytes are dropped —
   both the per-byte path and the bulk sweep — and the drop is **signalable**:
@@ -298,7 +301,7 @@ product:
   byte-sequences are forwarded **verbatim** to `printChar()` — overlong,
   surrogate and >U+10FFFF encodings included. A handler relying on the
   interface's "one rune" contract should pass
-  `$replaceMalformed = true` (e.g. `new Parser($handler, replaceMalformed: true)`)
+  `$replaceMalformed = true` (e.g. `Parser::new($handler, replaceMalformed: true)`)
   for U+FFFD replacement instead; that mode calls
   `mb_check_encoding()`, whose `ext-mbstring` is declared as a composer
   *suggest* — with the extension absent the constructor throws when the flag

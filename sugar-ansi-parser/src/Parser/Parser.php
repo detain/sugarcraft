@@ -174,6 +174,12 @@ final class Parser
     private readonly ?BulkPrintHandler $bulkSink;
 
     /**
+     * Prefer named arguments at the call site: the two optional parameters
+     * are independent policy flags whose position carries no meaning, so
+     * `replaceMalformed: true` states what a bare positional `true` hides.
+     * Canonical construction is {@see self::new()}; this constructor stays
+     * public for zero consumer churn.
+     *
      * @param int $maxStringBuffer Cap (in bytes) on the DCS/OSC/SOS/PM/APC
      *                             payload accumulator. Defaults to 64 KiB;
      *                             emulator front-ends (e.g. sugar-vterm) may raise
@@ -211,6 +217,23 @@ final class Parser
         }
         $this->subparamsSink = $handler instanceof SubparamsAwareHandler ? $handler : null;
         $this->bulkSink = $handler instanceof BulkPrintHandler ? $handler : null;
+    }
+
+    /**
+     * Named-constructor factory (AGENTS.md `::new()` convention; finding
+     * sugar-ansi-parser-009 cheap half, finding sugar-ansi-parser-027):
+     * delegates to the public constructor unchanged, so it is identical in
+     * behavior to `new Parser(...)` — the ctor stays public for zero
+     * consumer churn, and this is the spelling the docs and examples use.
+     * The policy flags prefer named arguments:
+     * `Parser::new($handler, replaceMalformed: true)`.
+     */
+    public static function new(
+        Handler $handler,
+        bool $replaceMalformed = false,
+        int $maxStringBuffer = self::MAX_STRING_BUFFER,
+    ): self {
+        return new self($handler, $replaceMalformed, $maxStringBuffer);
     }
 
     /**

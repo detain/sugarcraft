@@ -49,6 +49,28 @@ final class ParserCtorGuardTest extends TestCase
         self::assertSame('0', $handler->filter('osc')[0]['detail'] ?? null, 'cap 1 keeps only the first payload byte');
     }
 
+    public function testNewFactoryBuildsAParser(): void
+    {
+        self::assertInstanceOf(Parser::class, Parser::new(new DebugHandler()));
+    }
+
+    public function testNewFactoryIsBehaviourallyIdenticalToTheConstructor(): void
+    {
+        // One feed through each spelling, named arguments on both so the
+        // flags cannot be transposed by the delegation: the handler logs
+        // must be row-for-row equal.
+        $stream = "hello\x1b[31mworld\x07\x1b]0;t\x07";
+
+        $viaFactory = new DebugHandler();
+        Parser::new($viaFactory, replaceMalformed: true, maxStringBuffer: 4096)->feed($stream);
+
+        $viaCtor = new DebugHandler();
+        (new Parser($viaCtor, replaceMalformed: true, maxStringBuffer: 4096))->feed($stream);
+
+        self::assertSame($viaCtor->log, $viaFactory->log,
+            'Parser::new() must dispatch exactly what new Parser() dispatches on one feed');
+    }
+
     public function testMbstringGuardRefusesReplacementModeWithoutTheExtension(): void
     {
         // The runtime leg is unreachable on any box that has ext-mbstring

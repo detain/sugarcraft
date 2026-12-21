@@ -261,11 +261,11 @@ function run(CallSink $sink, string $label, callable $wire): void
 $adapter = new HandlerAdapter($csi, $osc);
 
 run($sink, 'DECSET fan-out: CSI ? 1000 ; 1006 h', static function () use ($adapter): void {
-    (new Parser($adapter))->parseComplete("\x1b[?1000;1006h");
+    (Parser::new($adapter))->parseComplete("\x1b[?1000;1006h");
 });
 
 run($sink, 'OSC 8 open/close pair', static function () use ($adapter): void {
-    (new Parser($adapter))->parseComplete(
+    (Parser::new($adapter))->parseComplete(
         "\x1b]8;id=cr;https://example.org\x1b\\click me\x1b]8;;\x1b\\",
     );
 });
@@ -273,14 +273,14 @@ run($sink, 'OSC 8 open/close pair', static function () use ($adapter): void {
 run($sink, 'The sieve: BEL + ESC family, no fallback', static function () use ($csi, $osc): void {
     // A fresh fallback-less adapter: the notice latches once per instance,
     // so this demo shows its own.
-    (new Parser(new HandlerAdapter($csi, $osc)))->parseComplete("hi\x07\x1bM");
+    (Parser::new(new HandlerAdapter($csi, $osc)))->parseComplete("hi\x07\x1bM");
 });
 
 $fallbackDebug = new DebugHandler();
 $wired = new HandlerAdapter($csi, $osc, $fallbackDebug);
 
 run($sink, 'Same stream, $fallback = DebugHandler', static function () use ($sink, $wired, $fallbackDebug): void {
-    (new Parser($wired))->parseComplete("hi\x07\x1bM");
+    (Parser::new($wired))->parseComplete("hi\x07\x1bM");
     foreach ($fallbackDebug->log as $entry) {
         $detail = is_array($entry['detail'])
             ? json_encode($entry['detail'])
