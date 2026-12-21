@@ -702,6 +702,41 @@ grows RSS until the producer finishes. `gum` full-buffers the same way;
 this is parity, not a regression, but bound unbounded generators behind
 `head` (or `sort -u` if you need dedup) when payload size is in play.
 
+## Platform and process-spawn
+
+Every subcommand except `spin` is pure PHP plus terminal IO and runs
+wherever PHP 8.3 does — including native Windows, where the launcher is
+a PHP file (`bin/candy-scriptui`), not a shell script, and the pager is
+built in: no external pager binary (`less`) is ever spawned or expected
+on `PATH`.
+
+`spin` runs its child through `RealProcess`, which needs POSIX process
+control. The honest ladder:
+
+- The child's argv[0] and the `setsid` wrapper are located by a `PATH`
+  walk (falling back to `/usr/bin:/bin:/usr/sbin:/sbin` when `PATH` is
+  unset); nothing resolves through a shell. A child binary that cannot
+  execute refuses at spawn with a plain sentence (exit `1`).
+- Cancel/timeout signalling prefers the whole process group. The detach
+  wrapper arms in a ladder: util-linux `setsid -w --` first, else a PHP
+  helper needing **both ext-posix and ext-pcntl** (`posix_setsid` +
+  `pcntl_exec`), else a plain spawn. On that last rung the child stays
+  in our group and signals reach the direct child only — grandchildren
+  (`sh -c 'sleep 27 & sleep 27'`) survive a cancel as orphans. Both
+  extensions are `suggest` entries, not requires: 14 of the 15
+  subcommands never spawn, so a hard `ext-posix` require would exclude
+  Windows hosts that lose nothing by it.
+- Signal delivery itself (`kill(2)`) routes through sugar-pty's `Libc`,
+  which prefers `posix_kill()` when ext-posix is loaded and falls back
+  to libc-over-FFI — so signalling works without ext-posix wherever
+  FFI does.
+- On native Windows `spin` refuses up front (exit `1`, localized
+  sentence): the `/dev/null` stdio, FFI signalling and group-kill
+  ladder have no Windows backend. The other commands are unaffected.
+- `ext-pcntl` is also what maps SIGINT/SIGTERM to the conventional
+  `130`/`143` exits with graceful child teardown; without it signals
+  take the default disposition (see `suggest` in composer.json).
+
 ## Compatibility with `gum` invocations
 
 Most `gum X` invocations work as `candy-scriptui X` verbatim. Known
@@ -842,10 +877,12 @@ path that honours explicit widths, the sizing bullet flips to match.
 
 ## Internals
 
-`spin` runs its child through the `RealProcess` wrapper, which is
-`@deprecated` in favour of sugar-pty's `PosixProcess`; `SpinCommand` is
-currently its only consumer and the wrapper is kept for that path until
-the port lands.
+`spin` runs its child through `RealProcess`, this package's canonical
+non-PTY child handle: one copy owns the whole lifecycle (spawn → drain
+→ signal → reap) so every fix in the spin process chain lands exactly
+once (scriptui-01 folded the old deprecated shim over sugar-pty's
+`PosixProcess` into it). `SpinCommand` is its only consumer; see
+Platform and process-spawn above for the host ladder it selects.
 
 ## Related
 

@@ -53,7 +53,8 @@
         "brianium/paratest": "~7.4.9"
     },
     "suggest": {
-        "ext-pcntl": "Install ext-pcntl so SIGINT/SIGTERM are caught and mapped to the conventional 130/143 exits with graceful child teardown (scriptui-07). Without it signals take the default disposition: the process dies instantly, skipping the exit mapping \u2014 the try/finally ladders and the 124-timeout verdict still run for their own paths."
+        "ext-pcntl": "Install ext-pcntl so SIGINT/SIGTERM are caught and mapped to the conventional 130/143 exits with graceful child teardown (scriptui-07). Without it signals take the default disposition: the process dies instantly, skipping the exit mapping \u2014 the try/finally ladders and the 124-timeout verdict still run for their own paths.",
+        "ext-posix": "Install ext-posix (alongside ext-pcntl) so spin's PHP setsid-helper arm can detach the child into its own process group on hosts without a usable setsid(1) - stock macOS ships none. Without both extensions the detach wrapper degrades to a plain spawn: cancel/timeout signals reach the direct child only and grandchildren can outlive the reap. See the README's Platform and process-spawn section; 14 of the 15 subcommands never spawn, so this stays a suggest, not a require."
     },
     "autoload": {
         "psr-4": {
