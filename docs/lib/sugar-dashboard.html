@@ -2456,7 +2456,7 @@ vendor/bin/phpunit</code></pre>
 <table class="api-table">
 <thead><tr><th>Method</th><th>Summary</th></tr></thead>
 <tbody>
-<tr><td><code>__construct(private readonly \SugarCraft\Charts\Plot\Foundation\Item|string $content, private readonly ?string $title = null, private readonly ?Color $borderColor = null, private readonly ?Color $bgColor = null, private readonly string $style = &#039;single&#039;, private readonly bool $showClose = true, private readonly string $closeLabel = &#039;×&#039;)</code></td><td></td></tr>
+<tr><td><code>__construct(private readonly \SugarCraft\Charts\Plot\Foundation\Item|string $content, private readonly ?string $title = null, private readonly ?Color $borderColor = null, private readonly ?Color $bgColor = null, private readonly string $style = &#039;single&#039;, private readonly bool $showClose = true, private readonly string $closeLabel = &#039;×&#039;, private readonly ?string $closeHint = null)</code></td><td></td></tr>
 <tr><td><code>static new(\SugarCraft\Charts\Plot\Foundation\Item|string $content): self</code></td><td>Create a new modal with default styling.</td></tr>
 <tr><td><code>static titled(\SugarCraft\Charts\Plot\Foundation\Item|string $content, string $title): self</code></td><td>Create a modal with a title.</td></tr>
 <tr><td><code>setSize(int $width, int $height): \SugarCraft\Charts\Plot\Foundation\Sizer</code></td><td>Set the allocated dimensions for this modal.</td></tr>
@@ -2469,6 +2469,7 @@ vendor/bin/phpunit</code></pre>
 <tr><td><code>withStyle(string $style): self</code></td><td>Set the border style.</td></tr>
 <tr><td><code>withShowClose(bool $show): self</code></td><td>Show or hide the close button.</td></tr>
 <tr><td><code>withCloseLabel(string $label): self</code></td><td>Set the close button label.</td></tr>
+<tr><td><code>withCloseHint(?string $hint): self</code></td><td>Set the close-hint row painted inside the box, above the bottom border (null: no hint row - the default).</td></tr>
 </tbody>
 </table>
 <h4 id="api-sugarcraft-dashboard-components-modal-multiselectmodal"><code>MultiselectModal</code> <small>final class</small></h4>

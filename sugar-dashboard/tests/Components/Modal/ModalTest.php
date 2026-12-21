@@ -13,6 +13,24 @@ use SugarCraft\Core\Util\Width;
 use SugarCraft\Dashboard\Foundation\ColorMode;
 use PHPUnit\Framework\TestCase;
 
+/**
+ * Test-local content probe: counts render() invocations so the canvas
+ * single-pass pin (finding sugar-dashboard-262) can observe the modal's
+ * materialization from the outside. Only ModalTest consumes it.
+ */
+final class ModalCountingItem implements Item
+{
+    public int $renders = 0;
+
+    public function __construct(private readonly string $text) {}
+
+    public function render(): string
+    {
+        $this->renders++;
+
+        return $this->text;
+    }
+}
 final class ModalTest extends TestCase
 {
     // ═══════════════════════════════════════════════════════════════
@@ -360,5 +378,150 @@ final class ModalTest extends TestCase
     {
         $rendered = Modal::new('Hello')->withBgColor(null)->setSize(40, 8)->render();
         $this->assertFalse(str_contains($rendered, "\x1b[48;"), 'no bg SGR without a bgColor');
+    }
+
+    // ═══════════════════════════════════════════════════════════════
+    // S41 (D6): announced tail-drop, ellipsized over-wide rows, painted
+    // close hint, single-pass canvas materialize
+    // (findings sugar-dashboard-124 / 256 / 262)
+    // ═══════════════════════════════════════════════════════════════
+
+    public function testDroppedRowsAreAnnouncedWithAMarkerRow(): void
+    {
+        $content = new ModalCountingItem(
+            implode("\n", array_map(static fn(int $i): string => "Row {$i} of tall content", range(1, 10)))
+        );
+        // setSize(40, 8): modalH = 6, interior budget 4 - three rows plus
+        // the marker. Item content bypasses wrapText, so the drop count is
+        // exact: 10 - 3 = 7 rows announced.
+        $rows = explode("\n", Modal::new($content)->setSize(40, 8)->render());
+
+        $marker = null;
+        foreach ($rows as $row) {
+            if (str_contains($row, '…')) {
+                $marker = $row;
+            }
+        }
+        $this->assertNotNull($marker, 'the tail-drop carries a marker row');
+        $this->assertStringContainsString('+7 rows', $marker, 'the marker announces the dropped count');
+        $this->assertStringContainsString('│', $marker, 'the marker lives inside the frame walls');
+        $this->assertCount(8, $rows, 'the box keeps its allocation height');
+    }
+
+    public function testOverWideContentRowKeepsItsWallsAndEllipsizes(): void
+    {
+        // 20 CJK glyphs = 40 cells into a 22-cell content budget. Before
+        // S41 the row sailed through renderContentLines unclamped and the
+        // build-loop truncateAnsi ate the RIGHT WALL with its tail.
+        $modal = Modal::new(str_repeat('日', 20))
+            ->setSize(30, 10)
+            ->withBorderColor(null)
+            ->withBgColor(null);
+        $rows = explode("\n", $modal->render());
+
+        $seen = 0;
+        foreach ($rows as $row) {
+            if (!str_contains($row, '日')) {
+                continue;
+            }
+            $seen++;
+            $this->assertStringContainsString('日…', $row, 'the clipped tail is announced with an ellipsis');
+            $this->assertStringEndsWith('│', rtrim($row, ' '), 'the right wall survives an over-wide row');
+        }
+        $this->assertSame(1, $seen, 'the CJK row was inspected');
+    }
+
+    public function testLongWordLossIsAnnouncedNotSilent(): void
+    {
+        // wrapText hands a single 200-cell word to the row mapper; the row
+        // must come back bounded WITH the ellipsis, not hard-cut.
+        $rendered = Modal::new(str_repeat('x', 200))->setSize(40, 8)->render();
+
+        $this->assertStringContainsString(Width::ELLIPSIS, $rendered, 'the lost tail is marked');
+        foreach (explode("\n", $rendered) as $row) {
+            $this->assertLessThanOrEqual(40, Width::string($row), 'no row overruns the allocation');
+        }
+    }
+
+    public function testCloseHintIsPaintedAboveTheBottomBorder(): void
+    {
+        $rows = explode("\n", Modal::new('Body')->setSize(40, 8)->withCloseHint('Esc or × closes')->render());
+
+        $hintRow = null;
+        $bottomRow = null;
+        foreach ($rows as $i => $row) {
+            if (str_contains($row, 'Esc or × closes')) {
+                $hintRow = $i;
+            }
+            if (str_contains($row, '└')) {
+                $bottomRow = $i;
+            }
+        }
+        $this->assertNotNull($hintRow, 'the close hint is painted');
+        $this->assertSame($bottomRow - 1, $hintRow, 'the hint sits directly above the bottom border');
+    }
+
+    public function testCloseHintIsHostOwnedAndDefaultsToNothing(): void
+    {
+        // The library renders the affordance but never dispatches: a
+        // defaulted "press Esc" row would advertise a binding the host may
+        // not implement (README: dismissal is host-bound). Null-by-default
+        // keeps the hint honest.
+        $this->assertStringNotContainsString('Esc', Modal::new('Body')->setSize(40, 8)->render());
+    }
+
+    public function testCloseHintNeedsTheCloseGlyph(): void
+    {
+        $rendered = Modal::new('Body')
+            ->setSize(40, 8)
+            ->withCloseHint('Esc closes')
+            ->withShowClose(false)
+            ->render();
+
+        $this->assertStringNotContainsString('Esc closes', $rendered, 'no hint row once the close affordance is hidden');
+    }
+
+    public function testCloseHintSurvivesContentOverflow(): void
+    {
+        $content = new ModalCountingItem(
+            implode("\n", array_map(static fn(int $i): string => "Row {$i} of tall content", range(1, 10)))
+        );
+        $rendered = Modal::new($content)->setSize(40, 8)->withCloseHint('Esc closes')->render();
+
+        // The hint is chrome: it keeps its reserved slot while the drop
+        // marker announces the rows that did not fit.
+        $this->assertStringContainsString('Esc closes', $rendered);
+        $this->assertStringContainsString('… +', $rendered);
+    }
+
+    public function testWithCloseHintCarriesAllocationAndSurvivesOtherWithers(): void
+    {
+        $modal = Modal::new('Body')
+            ->setSize(50, 12)
+            ->withCloseHint('Esc closes')
+            ->withTitle('T')
+            ->withBorderColor(Color::hex('#FFFFFF'));
+
+        $this->assertSame([40, 9], $modal->innerSize(), 'the hint wither carries the setSize allocation');
+        $this->assertStringContainsString('Esc closes', $modal->render(), 'later withers propagate the hint');
+    }
+
+    public function testContentItemRendersExactlyOncePerRepaint(): void
+    {
+        // Finding sugar-dashboard-262 render-count probe: the old pipeline
+        // imploded the box only to explode it again; the canvas is now
+        // materialized in a single pass, and the content must be rendered
+        // once - and only once - per Modal::render().
+        $content = new ModalCountingItem("alpha\nbeta");
+        $modal = Modal::new($content)->setSize(40, 8);
+
+        $modal->innerSize();
+        $this->assertSame(0, $content->renders, 'sizing must not materialize the content');
+
+        $modal->render();
+        $this->assertSame(1, $content->renders, 'one repaint, one content render');
+
+        $modal->render();
+        $this->assertSame(2, $content->renders, 'the second repaint adds exactly one more');
     }
 }
