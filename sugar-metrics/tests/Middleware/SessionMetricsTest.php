@@ -5,6 +5,9 @@ declare(strict_types=1);
 namespace SugarCraft\Metrics\Tests\Middleware;
 
 use SugarCraft\Metrics\Backend\InMemoryBackend;
+use SugarCraft\Metrics\Backend\PrometheusFileBackend;
+use SugarCraft\Metrics\Backend\StatsdBackend;
+use SugarCraft\Metrics\Descriptor;
 use SugarCraft\Metrics\Middleware\SessionMetrics;
 use SugarCraft\Metrics\Registry;
 use SugarCraft\SshServer\Context;
@@ -31,9 +34,9 @@ final class SessionMetricsTest extends TestCase
 
         $this->assertSame(
             1.0,
-            $b->counterValue('ssh.session.connect', ['user' => 'alice', 'term' => 'xterm-256color']),
+            $b->counterValue('ssh_session_connect', ['user' => 'alice', 'term' => 'xterm-256color']),
         );
-        $samples = $b->histogramValues('ssh.session.duration', ['user' => 'alice', 'term' => 'xterm-256color']);
+        $samples = $b->histogramValues('ssh_session_duration', ['user' => 'alice', 'term' => 'xterm-256color']);
         $this->assertCount(1, $samples);
         $this->assertGreaterThan(0.0, $samples[0]);
     }
@@ -57,12 +60,12 @@ final class SessionMetricsTest extends TestCase
         // vacuously. Propagation is now asserted explicitly.
         self::assertNotNull($propagated, 'the session throwable must propagate to the caller');
         $this->assertSame('boom', $propagated->getMessage());
-        $errs = $b->counterValue('ssh.session.error', [
+        $errs = $b->counterValue('ssh_session_error', [
             'user' => 'alice', 'term' => 'xterm-256color', 'exception' => \RuntimeException::class,
         ]);
         $this->assertSame(1.0, $errs);
         // Connect counter still incremented before the throw.
-        $this->assertSame(1.0, $b->counterValue('ssh.session.connect', ['user' => 'alice', 'term' => 'xterm-256color']));
+        $this->assertSame(1.0, $b->counterValue('ssh_session_connect', ['user' => 'alice', 'term' => 'xterm-256color']));
     }
 
     public function testHostileSessionTagsAreCappedAndSanitized(): void
@@ -80,7 +83,7 @@ final class SessionMetricsTest extends TestCase
         $mw->handle(Context::background(), $this->session($hostileUser, $hostileTerm), fn() => null);
 
         // The raw hostile values are never recorded verbatim.
-        $this->assertSame(0.0, $b->counterValue('ssh.session.connect', [
+        $this->assertSame(0.0, $b->counterValue('ssh_session_connect', [
             'user' => $hostileUser, 'term' => $hostileTerm,
         ]));
 
@@ -88,14 +91,14 @@ final class SessionMetricsTest extends TestCase
         // bounded and free of separator/injection bytes.
         $connectKeys = array_values(array_filter(
             array_keys($b->counters()),
-            static fn(string $k): bool => str_starts_with($k, 'ssh.session.connect'),
+            static fn(string $k): bool => str_starts_with($k, 'ssh_session_connect'),
         ));
         $this->assertCount(1, $connectKeys);
         $key = $connectKeys[0];
         $this->assertDoesNotMatchRegularExpression('/[\r\n\t ]/', $key, 'no control/whitespace bytes may survive');
 
         // Pull the user=<value> and term=<value> segments out of the storage key
-        // (format: ssh.session.connect|term=<...>|user=<...>) and assert each
+        // (format: ssh_session_connect|term=<...>|user=<...>) and assert each
         // value is charset-clamped and length-capped to 64.
         foreach (['user', 'term'] as $tag) {
             $matched = preg_match('/(?:^|\|)' . $tag . '=([^|]*)/', $key, $m);
@@ -114,7 +117,7 @@ final class SessionMetricsTest extends TestCase
 
         $this->assertSame(
             1.0,
-            $b->counterValue('ssh.session.connect', [
+            $b->counterValue('ssh_session_connect', [
                 'user' => 'alice', 'term' => 'xterm-256color', 'client_subnet' => '127.0.0.0/24',
             ]),
         );
@@ -129,7 +132,7 @@ final class SessionMetricsTest extends TestCase
 
         $this->assertSame(
             1.0,
-            $b->counterValue('ssh.session.connect', [
+            $b->counterValue('ssh_session_connect', [
                 'user' => 'alice', 'term' => 'xterm-256color',
             ]),
         );
@@ -148,7 +151,7 @@ final class SessionMetricsTest extends TestCase
 
         $keys = array_values(array_filter(
             array_keys($b->counters()),
-            static fn(string $k): bool => str_starts_with($k, 'ssh.session.connect'),
+            static fn(string $k): bool => str_starts_with($k, 'ssh_session_connect'),
         ));
         $this->assertCount(1, $keys);
         $this->assertStringContainsString('user=' . $exactUser, $keys[0]);
@@ -167,7 +170,7 @@ final class SessionMetricsTest extends TestCase
 
         $keys = array_values(array_filter(
             array_keys($b->counters()),
-            static fn(string $k): bool => str_starts_with($k, 'ssh.session.connect'),
+            static fn(string $k): bool => str_starts_with($k, 'ssh_session_connect'),
         ));
         $this->assertCount(1, $keys);
         $this->assertStringContainsString('user=' . str_repeat('b', 64), $keys[0]);
@@ -183,7 +186,7 @@ final class SessionMetricsTest extends TestCase
             usleep(5000); // 5ms
         });
 
-        $samples = $b->histogramValues('ssh.session.duration', [
+        $samples = $b->histogramValues('ssh_session_duration', [
             'user' => 'alice', 'term' => 'xterm-256color',
         ]);
         $this->assertCount(1, $samples);
@@ -211,10 +214,10 @@ final class SessionMetricsTest extends TestCase
         // and assert propagation explicitly instead.
         self::assertNotNull($propagated, 'the session throwable must propagate to the caller');
         $this->assertSame('boom', $propagated->getMessage());
-        $this->assertSame(1.0, $b->counterValue('ssh.session.error', [
+        $this->assertSame(1.0, $b->counterValue('ssh_session_error', [
             'user' => 'alice', 'term' => 'xterm-256color', 'exception' => 'RuntimeException',
         ]));
-        $this->assertSame(0.0, $b->counterValue('ssh.session.error', [
+        $this->assertSame(0.0, $b->counterValue('ssh_session_error', [
             'user' => 'alice', 'term' => 'xterm-256color', 'exception' => 'forged',
         ]));
     }
@@ -380,10 +383,10 @@ final class SessionMetricsTest extends TestCase
         $mw = new SessionMetrics($r, fn (Session $s): array => ['user' => 'mallory', 'region' => 'eu-1']);
         $mw->handle(Context::background(), $this->session(), fn () => null);
 
-        $this->assertSame(1.0, $b->counterValue('ssh.session.connect', [
+        $this->assertSame(1.0, $b->counterValue('ssh_session_connect', [
             'region' => 'eu-1', 'user' => 'alice', 'term' => 'xterm-256color',
         ]));
-        $this->assertSame(0.0, $b->counterValue('ssh.session.connect', [
+        $this->assertSame(0.0, $b->counterValue('ssh_session_connect', [
             'region' => 'eu-1', 'user' => 'mallory', 'term' => 'xterm-256color',
         ]));
     }
@@ -411,7 +414,7 @@ final class SessionMetricsTest extends TestCase
             'subnet' => '10.0.0_1_evil_2__rm',
             'clean' => 'v1.2.3-rc_1',
         ];
-        $this->assertSame(1.0, $b->counterValue('ssh.session.connect',
+        $this->assertSame(1.0, $b->counterValue('ssh_session_connect',
             $expected + ['user' => 'alice', 'term' => 'xterm-256color']));
         foreach ($expected as $key => $value) {
             $this->assertLessThanOrEqual(64, strlen($value), $key);
@@ -435,8 +438,8 @@ final class SessionMetricsTest extends TestCase
             // expected
         }
         $base = ['user' => 'alice', 'term' => 'xterm-256color'];
-        $this->assertSame(1.0, $b->counterValue('ssh.session.error', $base + ['exception' => 'ProbeException']));
-        $this->assertSame(0.0, $b->counterValue('ssh.session.error', $base + [
+        $this->assertSame(1.0, $b->counterValue('ssh_session_error', $base + ['exception' => 'ProbeException']));
+        $this->assertSame(0.0, $b->counterValue('ssh_session_error', $base + [
             'exception' => 'SugarCraft_Metrics_Tests_Middleware_ProbeException',
         ]));
 
@@ -448,9 +451,87 @@ final class SessionMetricsTest extends TestCase
         } catch (ProbeException) {
             // expected
         }
-        $this->assertSame(1.0, $bf->counterValue('ssh.session.error', $base + [
+        $this->assertSame(1.0, $bf->counterValue('ssh_session_error', $base + [
             'exception' => 'SugarCraft_Metrics_Tests_Middleware_ProbeException',
         ]));
+    }
+    /**
+     * sugar-metrics-016 — the cross-leg pin. These three names are fixed
+     * points of BOTH shipped folds, so one emit is one family on every wire:
+     * the textfile leg no longer republishes them with dots turned to
+     * underscores behind the emit site, and the StatsD leg no longer keeps a
+     * spelling the Prometheus leg never shows. `exposedName()` is the answer
+     * you can ask before emitting, and it agrees with what each backend
+     * actually puts on its line.
+     */
+    public function testEmittedFamiliesAreFoldFixedPointsOnBothBackendLegs(): void
+    {
+        $promPath = sys_get_temp_dir() . '/sugar-metrics-session-' . uniqid() . '.prom';
+        $prom = new PrometheusFileBackend($promPath);
+        $rp = Registry::new($prom);
+
+        $sock = fopen('php://memory', 'w+');
+        $this->assertIsResource($sock);
+        $statsd = new StatsdBackend(existingSocket: $sock);
+        $rs = Registry::new($statsd);
+
+        foreach (['ssh_session_connect', 'ssh_session_duration', 'ssh_session_error'] as $name) {
+            // One name, one answer: the introspection agrees across legs,
+            // and both answers are the spelling the emit site uses.
+            $this->assertSame($name, $rp->exposedName($name));
+            $this->assertSame($name, $rs->exposedName($name));
+        }
+
+        (new SessionMetrics($rp))->handle(Context::background(), $this->session(), fn() => null);
+        (new SessionMetrics($rs))->handle(Context::background(), $this->session(), fn() => null);
+
+        $exposition = $prom->exposition();
+        $this->assertStringContainsString('ssh_session_connect{term="xterm-256color",user="alice"} 1', $exposition);
+        $this->assertStringContainsString('ssh_session_duration_bucket{', $exposition);
+        $this->assertStringNotContainsString('ssh.session', $exposition, 'no dotted ghost may survive on the textfile leg');
+
+        $statsd->flush();
+        rewind($sock);
+        $payload = (string) stream_get_contents($sock);
+        fclose($sock);
+        $this->assertStringContainsString('ssh_session_connect:1|c', $payload);
+        $this->assertStringContainsString('ssh_session_duration:', $payload);
+        $this->assertStringNotContainsString('ssh.session', $payload, 'the StatsD leg carries the same underscores');
+
+        unset($prom);
+        if (is_file($promPath)) {
+            unlink($promPath);
+        }
+    }
+
+    /**
+     * The dance the README used to make callers perform — register the
+     * hand-folded name while emitting the dotted one — is now expressible as
+     * a fold: `Descriptor::newFromEmitName()` on the name the middleware
+     * emits lands on the family the samples occupy, TYPE/HELP and all.
+     */
+    public function testDescriptorRegisteredFromTheEmitNameLandsOnTheEmittedFamily(): void
+    {
+        $path = sys_get_temp_dir() . '/sugar-metrics-session-desc-' . uniqid() . '.prom';
+        $b = new PrometheusFileBackend($path);
+        $r = Registry::new($b);
+        $r->register(Descriptor::newFromEmitName('ssh_session_connect', 'SSH connect attempts', 'counter', ['user', 'term']));
+        $r->register(Descriptor::newFromEmitName('ssh_session_duration', 'Seconds each session stayed open', 'histogram', ['user', 'term']));
+
+        (new SessionMetrics($r))->handle(Context::background(), $this->session(), function (): void {
+            usleep(1000);
+        });
+
+        $exposition = $b->exposition();
+        $this->assertStringContainsString('# TYPE ssh_session_connect counter', $exposition);
+        $this->assertStringContainsString('# TYPE ssh_session_duration histogram', $exposition);
+        $this->assertStringContainsString('ssh_session_connect{term="xterm-256color",user="alice"} 1', $exposition);
+        $this->assertStringNotContainsString('ssh.session', $exposition);
+
+        unset($b);
+        if (is_file($path)) {
+            unlink($path);
+        }
     }
 }
 
@@ -462,3 +543,4 @@ final class SessionMetricsTest extends TestCase
 final class ProbeException extends \RuntimeException
 {
 }
+

@@ -336,20 +336,20 @@ Per session this emits:
 
 | Metric                    | Type      | Tags                              |
 |---------------------------|-----------|-----------------------------------|
-| `ssh.session.connect`     | counter   | `user`, `term`                    |
-| `ssh.session.duration`    | histogram | `user`, `term`                    |
-| `ssh.session.error`       | counter   | `user`, `term`, `exception`       |
+| `ssh_session_connect`     | counter   | `user`, `term`                    |
+| `ssh_session_duration`    | histogram | `user`, `term`                    |
+| `ssh_session_error`       | counter   | `user`, `term`, `exception`       |
 
 `user` and `term` are attacker-controllable, so they are normalised to `[A-Za-z0-9._:@/-]` (everything else collapses to `_`) and clamped to 64 bytes. The same clamp is applied to every value your `extraTags` closure returns — the closure contributes tag *keys* freely, but its values cannot smuggle unbounded or control bytes into the scraped label space. Base `user`/`term` stay authoritative: an `extraTags` entry returning a `user` key can never rewrite the normalised session identity. The `exception` tag carries the throwable class **basename** normalised the same way — a public scrape should not fingerprint your dependency layout through full FQCNs — and it is assigned *after* the merge, so a closure can never shadow it either; operators on a private sink can restore full names with `new($registry, extraTags: …, fullExceptionClass: true)` (backslashes fold to `_`).
 
 Pass `extraTags` (a callable receiving the `Session`) to add things like client subnet, geo, build version.
 
-The middleware only *emits* — it registers no `Descriptor`s, so a textfile sink shows nothing for a family until its first session (sugar-metrics-010). To publish `# TYPE`/`# HELP` up front, pre-register the names the *backend* will see: the dotted emit names above arrive at the exposition folded, dots to underscores (see *Descriptor registration* — the descriptor door refuses raw dots):
+The middleware only *emits* — it registers no `Descriptor`s, so a textfile sink shows nothing for a family until its first session (sugar-metrics-010). To publish `# TYPE`/`# HELP` up front, pre-register the names it emits; each is spelled with underscores because that is the name both shipped folds answer with (`Registry::exposedName()` asks that question without emitting, and `Descriptor::newFromEmitName()` folds-and-validates the emit name into the descriptor, so there is no manual fold left to get wrong — see *Names on the wire* and *Descriptor registration*):
 
 ```php
-$reg->register(Descriptor::new('ssh_session_connect',  'SSH connect attempts',             'counter',   ['user', 'term']));
-$reg->register(Descriptor::new('ssh_session_duration', 'Seconds each session stayed open', 'histogram', ['user', 'term']));
-$reg->register(Descriptor::new('ssh_session_error',    'Sessions ended by an exception',   'counter',   ['user', 'term', 'exception']));
+$reg->register(Descriptor::newFromEmitName('ssh_session_connect',  'SSH connect attempts',             'counter',   ['user', 'term']));
+$reg->register(Descriptor::newFromEmitName('ssh_session_duration', 'Seconds each session stayed open', 'histogram', ['user', 'term']));
+$reg->register(Descriptor::newFromEmitName('ssh_session_error',    'Sessions ended by an exception',   'counter',   ['user', 'term', 'exception']));
 ```
 
 The bundled `examples/ssh-server-with-metrics.php` honours `SSH_METRICS_TEXTFILE=<path>` and publishes textfile exposition there alongside its StatsD packets; the library itself never reads the environment (sugar-metrics-061).
@@ -371,6 +371,21 @@ Seventeen locales ship: `ar`, `cs`, `de`, `en`, `es`, `fr`, `it`, `ja`, `ko`, `n
 Feature-complete and in production use: all seven instrument kinds holdable (`newCounter`/`newGauge`/`newHistogram`/`newSummary` join the async trio), Registry cardinality tracking with FIFO eviction and backend reclaim, exposition-integrity guards, incremental exposition render with a pure scrape surface (`PrometheusFileBackend::exposition()`) and an HTTP response wrapper (`HttpExposition`), packed StatsD datagram writes, Prometheus summary quantile rendering from a bounded reservoir, fsync-before-rename durability, a structured read surface (`snapshot()`/`histogramSummary()`), and five backends — `InMemory`, `JsonStream`, `Statsd`, `PrometheusFile` and `Multi`. 344 tests (1,795 assertions; ≈25 s full run measured on the P3-6 lane host — the two-process staging and append pins cost real wall time; pure unit legs stay a few seconds): Registry, each backend, the incremental-render and HTTP-framing pins, SessionMetrics middleware, wire-format and tag-key collision pins, hex-level forgery pins, i18n locale parity across all 17 shipped locales, and example smoke checks.
 
 ## Breaking changes
+
+**SessionMetrics wire names: `ssh.session.*` → `ssh_session_*` (2026-12-21).**
+The middleware now emits the underscore spelling it has always *reached* the
+Prometheus textfile under, so one session publishes one family name on every
+wire instead of one name per dialect. **Prometheus output is byte-identical**
+— the textfile backend folded the dots at the exposition, and the folded
+spelling is what it still shows. **StatsD is the breaking leg**: this backend
+keeps dots, so `ssh.session.connect:1|c` on the wire is now
+`ssh_session_connect:1|c`, and any dashboard, alert rule or capture filter that
+matched the dotted name must be re-pointed (the change is a rename, not a
+re-typed or re-tagged series — the value, kind and tags ride unchanged). The
+old manual-fold dance is gone with it: pre-register with
+`Descriptor::newFromEmitName()` on the name you emit, and ask
+`Registry::exposedName()` for the spelling a backend will answer with
+(sugar-metrics-016).
 
 **Value vocabulary: `$value` on all seven direct emits, async `observe()` →
 `sample()` (2026-12).** The seven Registry emit doors now all name their

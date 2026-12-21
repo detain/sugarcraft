@@ -18,9 +18,20 @@ use SugarCraft\SshServer\Session;
  *
  * Per session:
  *
- *   - `ssh.session.connect`    counter — total connect attempts
- *   - `ssh.session.duration`   histogram — seconds the session was open
- *   - `ssh.session.error`      counter — incremented if `\$next` threw
+ *   - `ssh_session_connect`    counter — total connect attempts
+ *   - `ssh_session_duration`   histogram — seconds the session was open
+ *   - `ssh_session_error`      counter — incremented if `\$next` threw
+ *
+ * The three names are spelled with underscores on purpose
+ * (sugar-metrics-016): each is a fixed point of BOTH shipped name folds, so
+ * one emit is one family name on every wire. The dotted spelling was the
+ * finding — `PrometheusFileBackend` folded `ssh` + `session` + `connect`
+ * onto underscores at the exposition while StatsD kept the dots, so the same
+ * session published a different family name per sink, and the only way to
+ * pre-declare the Prometheus `TYPE`/`HELP` was to hand-fold the name into a
+ * spelling the emit site never used (which the backend's untagged collision
+ * guard then refused as an impostor). Nothing here folds or renames at emit
+ * time: what you read at the call site is what both legs carry.
  *
  * Tags on every emit: `user`, `term`; the error emit also carries
  * `exception` — the thrown class's basename, normalized (pass
@@ -97,14 +108,14 @@ final class SessionMetrics implements Middleware
         }
 
         try {
-            $this->registry->counter('ssh.session.connect', 1.0, $tags);
+            $this->registry->counter('ssh_session_connect', 1.0, $tags);
         } catch (\Throwable) {
             // Registry failures must not prevent session handling.
         }
 
         $stop = null;
         try {
-            $stop = $this->registry->time('ssh.session.duration', $tags);
+            $stop = $this->registry->time('ssh_session_duration', $tags);
         } catch (\Throwable) {
             // Registry failures must not prevent session handling.
         }
@@ -130,7 +141,7 @@ final class SessionMetrics implements Middleware
                     $thrown = end($segments);
                 }
                 $errorTags['exception'] = self::normalizeTag($thrown);
-                $this->registry->counter('ssh.session.error', 1.0, $errorTags);
+                $this->registry->counter('ssh_session_error', 1.0, $errorTags);
             } catch (\Throwable) {
                 // Registry failures must not suppress the original exception.
             }
