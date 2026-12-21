@@ -59,11 +59,24 @@ final readonly class KeyEvent implements Event
 
     /**
      * A named key (ArrowUp, Enter, F5, ...). Null $modifiers means none held;
-     * empty $raw falls back to the bare ESC byte, which is honest only for
-     * Escape itself — callers with real wire bytes should pass them.
+     * $raw defaults to '' — the factory fabricates no wire bytes, so callers
+     * holding the real escape sequence should pass it.
+     */
+    public static function named(string $key, ?KeyModifier $modifiers = null, string $raw = ''): self
+    {
+        return new self($key, $modifiers ?? KeyModifier::none(), $raw);
+    }
+
+    /**
+     * @deprecated 2026-12-20 (sugar-input-STEP-19, finding -026) — the name
+     *             claimed an escape-sequence provenance the factory never
+     *             had; use {@see self::named()}. This bridge is a
+     *             same-behaviour passthrough — honest empty-$raw default
+     *             included, no bare-ESC fabrication — pinned by
+     *             KeyEventTest and removable one release after this lands.
      */
     public static function esc(string $key, ?KeyModifier $modifiers = null, string $raw = ''): self
     {
-        return new self($key, $modifiers ?? KeyModifier::none(), $raw ?: "\x1b");
+        return self::named($key, $modifiers, $raw);
     }
 }

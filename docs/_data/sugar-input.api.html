@@ -121,7 +121,8 @@
 <tr><td><code>__construct(public string $key, public KeyModifier $modifiers, public string $raw, public bool $isRepeat = false)</code></td><td></td></tr>
 <tr><td><code>isRelease(): bool</code></td><td>True when this is a key RELEASE event: the name is the &quot;Release&quot; prefix followed by the press name with its first letter capitalised (&quot;ReleaseA&quot;, &quot;ReleaseArrowUp&quot;). Only the Kitty protocol can report releases, so this is false for every other source.</td></tr>
 <tr><td><code>static plain(string $char, ?KeyModifier $modifiers = null): self</code></td><td>A bare printable key: the character IS the event, so $raw defaults to $char and a null $modifiers means &quot;no modifiers held&quot; (KeyModifier::none() — PHP cannot default a parameter to a method call, hence the nullable).</td></tr>
-<tr><td><code>static esc(string $key, ?KeyModifier $modifiers = null, string $raw = &#039;&#039;): self</code></td><td>A named key (ArrowUp, Enter, F5, ...). Null $modifiers means none held; empty $raw falls back to the bare ESC byte, which is honest only for Escape itself — callers with real wire bytes should pass them.</td></tr>
+<tr><td><code>static named(string $key, ?KeyModifier $modifiers = null, string $raw = &#039;&#039;): self</code></td><td>A named key (ArrowUp, Enter, F5, ...). Null $modifiers means none held; $raw defaults to &#039;&#039; — the factory fabricates no wire bytes, so callers holding the real escape sequence should pass it.</td></tr>
+<tr><td><code>static esc(string $key, ?KeyModifier $modifiers = null, string $raw = &#039;&#039;): self</code></td><td></td></tr>
 </tbody>
 </table>
 <h4 id="api-sugarcraft-input-event-mouseevent"><code>MouseEvent</code> <small>final readonly class</small></h4>

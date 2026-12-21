@@ -80,57 +80,57 @@ final class KeyEventTest extends TestCase
         $this->assertTrue($event->modifiers->includes(KeyModifier::CTRL));
     }
 
-    // --- esc() factory tests ---
+    // --- named() factory tests ---
 
-    public function testEscCreatesEventWithKeyAndModifiers(): void
+    public function testNamedCreatesEventWithKeyAndModifiers(): void
     {
         $modifiers = KeyModifier::none();
-        $event = KeyEvent::esc('ArrowUp', $modifiers);
+        $event = KeyEvent::named('ArrowUp', $modifiers);
 
         $this->assertSame('ArrowUp', $event->key);
-        $this->assertSame("\x1b", $event->raw);
+        $this->assertSame('', $event->raw);
     }
 
-    public function testEscCreatesEventWithCtrlModifier(): void
+    public function testNamedCreatesEventWithCtrlModifier(): void
     {
         $modifiers = KeyModifier::ctrl();
-        $event = KeyEvent::esc('ArrowDown', $modifiers);
+        $event = KeyEvent::named('ArrowDown', $modifiers);
 
         $this->assertSame('ArrowDown', $event->key);
         $this->assertTrue($event->modifiers->includes(KeyModifier::CTRL));
     }
 
-    public function testEscUsesProvidedRawWhenSpecified(): void
+    public function testNamedUsesProvidedRawWhenSpecified(): void
     {
         $modifiers = KeyModifier::alt();
         $raw = "\x1b[1;3A"; // Alt+ArrowUp in Kitty format
-        $event = KeyEvent::esc('ArrowUp', $modifiers, $raw);
+        $event = KeyEvent::named('ArrowUp', $modifiers, $raw);
 
         $this->assertSame('ArrowUp', $event->key);
         $this->assertSame($raw, $event->raw);
     }
 
-    public function testEscUsesDefaultRawWhenEmptyStringProvided(): void
+    public function testNamedDoesNotFabricateBareEscForEmptyRaw(): void
     {
-        $event = KeyEvent::esc('Escape', KeyModifier::none(), '');
+        $event = KeyEvent::named('Escape', KeyModifier::none(), '');
 
         $this->assertSame('Escape', $event->key);
-        $this->assertSame("\x1b", $event->raw);
+        $this->assertSame('', $event->raw);
     }
 
-    public function testEscWithFunctionKey(): void
+    public function testNamedWithFunctionKey(): void
     {
-        $event = KeyEvent::esc('F1', KeyModifier::none());
+        $event = KeyEvent::named('F1', KeyModifier::none());
 
         $this->assertSame('F1', $event->key);
-        $this->assertSame("\x1b", $event->raw);
+        $this->assertSame('', $event->raw);
     }
 
-    public function testEscWithModifierAndComplexRaw(): void
+    public function testNamedWithModifierAndComplexRaw(): void
     {
         $modifiers = KeyModifier::altCtrl();
         $raw = "\x1b[1;5D"; // Alt+Ctrl+ArrowLeft in Kitty format
-        $event = KeyEvent::esc('ArrowLeft', $modifiers, $raw);
+        $event = KeyEvent::named('ArrowLeft', $modifiers, $raw);
 
         $this->assertSame('ArrowLeft', $event->key);
         $this->assertTrue($event->modifiers->includes(KeyModifier::ALT));
@@ -138,20 +138,20 @@ final class KeyEventTest extends TestCase
         $this->assertSame($raw, $event->raw);
     }
 
-    public function testEscWithShiftModifier(): void
+    public function testNamedWithShiftModifier(): void
     {
         $modifiers = KeyModifier::shift();
-        $event = KeyEvent::esc('Home', $modifiers);
+        $event = KeyEvent::named('Home', $modifiers);
 
         $this->assertSame('Home', $event->key);
         $this->assertTrue($event->modifiers->includes(KeyModifier::SHIFT));
     }
 
-    public function testEscWithAltShiftModifiers(): void
+    public function testNamedWithAltShiftModifiers(): void
     {
         $modifiers = KeyModifier::altShift();
         $raw = "\x1b[1;4A"; // Alt+Shift+ArrowUp
-        $event = KeyEvent::esc('ArrowUp', $modifiers, $raw);
+        $event = KeyEvent::named('ArrowUp', $modifiers, $raw);
 
         $this->assertSame('ArrowUp', $event->key);
         $this->assertTrue($event->modifiers->includes(KeyModifier::ALT));
@@ -171,13 +171,44 @@ final class KeyEventTest extends TestCase
         $this->assertInstanceOf(KeyModifier::class, $event->modifiers);
     }
 
-    public function testEscWithoutModifierDefaultsToNone(): void
+    public function testNamedWithoutModifierDefaultsToNone(): void
     {
-        $event = KeyEvent::esc('F1');
+        $event = KeyEvent::named('F1');
 
         $this->assertSame('F1', $event->key);
-        $this->assertSame("\x1b", $event->raw);
+        $this->assertSame('', $event->raw);
         $this->assertSame(KeyModifier::NONE, $event->modifiers->value());
         $this->assertInstanceOf(KeyModifier::class, $event->modifiers);
+    }
+
+    // --- deprecated esc() alias tests (sugar-input-STEP-19) ---
+
+    public function testDeprecatedEscAliasStillBuildsNamedEvent(): void
+    {
+        $event = KeyEvent::esc('ArrowUp');
+
+        $this->assertSame('ArrowUp', $event->key);
+        $this->assertSame(KeyModifier::NONE, $event->modifiers->value());
+        $this->assertSame('', $event->raw);
+    }
+
+    public function testDeprecatedEscAliasPassesThroughModifiersAndRaw(): void
+    {
+        $modifiers = KeyModifier::alt();
+        $raw = "\x1b[1;3A";
+        $event = KeyEvent::esc('ArrowUp', $modifiers, $raw);
+
+        $this->assertSame($raw, $event->raw);
+        $this->assertTrue($event->modifiers->includes(KeyModifier::ALT));
+    }
+
+    public function testDeprecatedEscAliasCarriesDeprecatedDocblock(): void
+    {
+        $method = new \ReflectionMethod(KeyEvent::class, 'esc');
+        $doc = (string) $method->getDocComment();
+
+        $this->assertStringContainsString('@deprecated', $doc);
+        $this->assertStringContainsString('2026-12-20', $doc);
+        $this->assertStringContainsString('self::named()', $doc);
     }
 }

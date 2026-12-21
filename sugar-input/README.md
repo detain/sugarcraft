@@ -254,7 +254,7 @@ never re-surfaced as its own event.
 | `TerminalReplyEvent` | `family`, `params` (head-clamped to `MAX_PARAMS`, overflow counted in `paramsDropped`), `raw`, `body`, `truncated` |
 
 Every event class is also host-constructable: the named factories
-`KeyEvent::plain()` / `KeyEvent::esc()` and `MouseEvent::scrollUp()` /
+`KeyEvent::plain()` / `KeyEvent::named()` and `MouseEvent::scrollUp()` /
 `scrollDown()` / `scrollLeft()` / `scrollRight()` cover the common shapes,
 and the `MouseEvent::ACTION_*` / `MouseEvent::BUTTON_*` constants make a
 direct `MouseEvent` constructor call readable.
