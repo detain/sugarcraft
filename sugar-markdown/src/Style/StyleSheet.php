@@ -27,6 +27,18 @@ final class StyleSheet
     /** @var array<string, array<int, Style>> BlockKind name => depth => Style */
     protected array $styles = [];
 
+    /**
+     * Resolved style per "BlockKind name:depth", filled by {@see for()}.
+     *
+     * Every `with*()` override clones through {@see mutate()}, which builds a
+     * fresh instance, so a sheet that has been overridden starts with an
+     * empty memo and a stale answer cannot outlive the sheet that produced
+     * it. Only the one instance's own lookups are cached.
+     *
+     * @var array<string, Style>
+     */
+    private array $resolved = [];
+
     /** The shared base sheet {@see base()} hands out. */
     private static ?self $base = null;
 
@@ -73,8 +85,21 @@ final class StyleSheet
      * Returns the explicitly-set style at that depth, or the nearest
      * ancestor depth's style if nothing was set at this depth.
      * Returns Style::new() if no style found at any depth.
+     *
+     * Memoized per (kind, depth): the answer is a pure function of this
+     * immutable sheet and those two inputs, and the miss paths below
+     * allocate a fresh `Style::new()` — handing the same object back is
+     * what lets the renderer's cascade memo key on style identity
+     * (sugar-markdown-007).
      */
     public function for(BlockKind $kind, int $depth): Style
+    {
+        $key = $kind->name . ':' . $depth;
+
+        return $this->resolved[$key] ??= $this->resolve($kind, $depth);
+    }
+
+    private function resolve(BlockKind $kind, int $depth): Style
     {
         $name = $kind->name;
 

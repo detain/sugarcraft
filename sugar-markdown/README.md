@@ -427,6 +427,50 @@ echo $reflow->renderAt(40); // same tree, narrower wrap, nothing re-parsed
   parsed tree no longer shows — keeps the pessimistic bound:
   re-rendered on each later definition event.
 
+## Throughput
+
+A render costs its parse, not its styling. On a 2 MB mixed document —
+headings, styled inline prose, nested lists, quotes, a highlighted fence,
+a table — `Renderer::ansi()` takes about 6.4 s and peaks at 85 MB:
+roughly 320 KB/s, 41× the input bytes. The audit that opened this row
+recorded ~172 KB/s, a 177 MB peak and ~126 µs per line of a highlighted
+fence; the same fence now costs ~52 µs a line, and a plain paragraph
+~26 µs against the 76 µs recorded. Most of that gap is reuse that landed
+before this note: one `StyleSheet::base()` per session, one
+`ParserBundle` shared by a whole `with*()` family, `cached()` handing out
+a renderer per theme and width. The cascade memo added here takes the
+merged `Style` allocations on that document from 72,674 to 15,578 and
+about a tenth of the wall clock with them.
+
+What the memo does not reach, largest cost first:
+
+- The CommonMark AST. Parsing 2 MB retains ~79 MB of nodes and the render
+  walks the tree it just built, so the parse is ~93% of the peak and no
+  style cache touches it. Size a caller's `memory_limit` to the input,
+  not to the output — `tests/MixedDocumentPeakMemoryTest.php` pins the
+  ceiling at 60× the input bytes.
+- The AST outlives the render. league/commonmark's `MarkdownParser` keeps
+  the block parsers of the parse it just finished, so a reused renderer
+  holds the previous document's tree — the same ~79 MB — until its next
+  `render()` replaces it. A child process per document keeps that out of
+  a resident set (dated 2026-12, sugar-markdown-007).
+- One entry per (block kind, depth), revalidated against the parent
+  style. Consecutive siblings share a parent and cost one merge, but a
+  block whose parent is a fresh object every time — a list item under its
+  own list context — misses, which is why 15,578 merges remain where
+  72,674 were. The memo lives on the renderer instance, so a `with*()`
+  clone starts cold, and a parent that alternates at one pair thrashes
+  that entry rather than growing the memo.
+- Structural units still cost 3–12× a paragraph: a list item ~96 µs, a
+  link ~88 µs, a table ~270 µs at this tip. The audit measured stream and
+  one-shot at parity, so this is the shared node path rather than the
+  channel — the 23-arm `instanceof` dispatch in `renderNode()` and the
+  per-section highlight are where the rest of it sits.
+
+An interactive consumer should budget ~300 KB/s: a document a few hundred
+kilobytes across is already a frame of synchronous work.
+
+
 ## What it renders
 
 - Headings 1–6, paragraphs, `**bold**`, `_italic_`, `~~strike~~`.

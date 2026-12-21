@@ -201,6 +201,18 @@ final class Renderer
     /** Cascading stylesheet for per-depth block styling. */
     private ?StyleSheet $styleSheet = null;
 
+    /**
+     * Cascaded style already built per "BlockKind name:depth", paired with
+     * the parent style that answer was built against — see
+     * {@see cascadeFor()}. Empty until the first block of a render needs one.
+     *
+     * @var array<string, array{Style, Style}> kind:depth => [parent, cascaded]
+     */
+    private array $cascadeMemo = [];
+
+    /** The sheet {@see $cascadeMemo} was built against, null before the first. */
+    private ?StyleSheet $cascadeMemoSheet = null;
+
     /** Caller cascade supplied by {@see withStyleSheet()}; null = fresh base per render (unset or cleared). */
     private readonly ?StyleSheet $styleSheetOverride;
 
@@ -1101,8 +1113,9 @@ final class Renderer
      * lazily-filled memo: the parser bundle ($bundle) is shared across the
      * whole `with*()` family and re-seated by hand after construction, and
      * the render-mutable state ($blockStack, $styleSheet, $sourceLines,
-     * $textCase, $inTableCell, $textIsPlain) is not constructor input, so
-     * the trait's get_object_vars() splat would pass every one of those as
+     * $textCase, $inTableCell, $textIsPlain, $cascadeMemo, $cascadeMemoSheet)
+     * is not constructor input, so the trait's get_object_vars() splat would
+     * pass every one of those as
      * a named argument and fatal on the unknown parameter. Every with*() on
      * this class already routes through this one mutate(), which is what
      * the S-X06 wither sweep checks.
@@ -1282,6 +1295,58 @@ final class Renderer
             $node instanceof Newline       => "\n",
             default                        => $this->renderChildren($node),
         };
+    }
+
+    /**
+     * The style a block of this kind at this depth renders under: the
+     * sheet's style for (kind, depth) cascaded onto the parent's.
+     *
+     * Memoized per (blockKind, depth) and revalidated against the parent.
+     * `Style` is fully immutable, so object identity answers for value
+     * equality, and siblings share one parent instance: every top-level
+     * paragraph hangs off the same `Theme::$paragraph` object, and every
+     * item of one list off the same context style. Without this, a 2 MB
+     * mixed document merged a fresh Style per block — 72,674 of them, each
+     * a ~40-argument constructor plus the closure `Style::inherit()` builds
+     * for the same answer over and over (sugar-markdown-007).
+     *
+     * Two things make the cache safe rather than merely convenient. Each
+     * entry holds its parent style by strong reference, so the identity it
+     * compares against cannot be recycled out from under it; and the whole
+     * memo is re-seated whenever the sheet changes, because a different
+     * sheet can answer a different style for the same pair.
+     *
+     * One entry per (kind, depth), holding the most recent parent seen
+     * there: blocks render in document order, so a run of siblings under one
+     * parent is consecutive and costs a single merge, while a parent change
+     * replaces the entry. The limits worth stating to a caller are that an
+     * alternating parent sequence at one pair thrashes it (never worse than
+     * not memoizing), that it lives on the renderer instance so a `with*()`
+     * clone starts cold, and that entries are only stored while depth is
+     * inside the nesting ceiling the block renderers enforce — which bounds
+     * the memo at one entry per (kind, depth), 8 block kinds × 33 depths,
+     * however long the document.
+     */
+    private function cascadeFor(BlockKind $kind, int $depth, Style $parentStyle): Style
+    {
+        $sheet = $this->styleSheet ?? StyleSheet::base();
+        if ($sheet !== $this->cascadeMemoSheet) {
+            $this->cascadeMemoSheet = $sheet;
+            $this->cascadeMemo = [];
+        }
+
+        $key = $kind->name . ':' . $depth;
+        $hit = $this->cascadeMemo[$key] ?? null;
+        if ($hit !== null && $hit[0] === $parentStyle) {
+            return $hit[1];
+        }
+
+        $cascaded = StyleCascade::merge($parentStyle, $sheet->for($kind, $depth));
+        if ($depth <= self::MAX_NESTED_BLOCK_DEPTH) {
+            $this->cascadeMemo[$key] = [$parentStyle, $cascaded];
+        }
+
+        return $cascaded;
     }
 
     /**
@@ -1703,8 +1768,7 @@ final class Renderer
         $parentCtx = $this->blockStack->peek();
         $depth = $this->blockStack->depth();
         $parentStyle = $parentCtx?->cascadedStyle ?? ($this->theme->paragraph ?? Style::new());
-        $blockStyle = $this->styleSheet->for(BlockKind::Paragraph, $depth);
-        $cascadedStyle = StyleCascade::merge($parentStyle, $blockStyle);
+        $cascadedStyle = $this->cascadeFor(BlockKind::Paragraph, $depth, $parentStyle);
 
         // A paragraph prefixes nothing; the stack sums every context's own
         // indent, so copying the parent's here would charge it twice.
@@ -1887,8 +1951,7 @@ final class Renderer
         $parentCtx = $this->blockStack->peek();
         $depth = $this->blockStack->depth();
         $parentStyle = $parentCtx?->cascadedStyle ?? ($this->theme->paragraph ?? Style::new());
-        $blockStyle = $this->styleSheet->for(BlockKind::Heading, $depth);
-        $cascadedStyle = StyleCascade::merge($parentStyle, $blockStyle);
+        $cascadedStyle = $this->cascadeFor(BlockKind::Heading, $depth, $parentStyle);
 
         $newCtx = new BlockContext(
             BlockKind::Heading,
@@ -1978,8 +2041,7 @@ final class Renderer
         $parentCtx = $this->blockStack->peek();
         $depth = $this->blockStack->depth();
         $parentStyle = $parentCtx?->cascadedStyle ?? ($this->theme->paragraph ?? Style::new());
-        $blockStyle = $this->styleSheet->for(BlockKind::BlockQuote, $depth);
-        $cascadedStyle = StyleCascade::merge($parentStyle, $blockStyle);
+        $cascadedStyle = $this->cascadeFor(BlockKind::BlockQuote, $depth, $parentStyle);
 
         // The stack charges every BlockQuote a 2-cell margin, which is the
         // whole bar column (Theme::$blockquoteGlyph plus one space, `▎ `
@@ -2036,8 +2098,7 @@ final class Renderer
         $parentCtx = $this->blockStack->peek();
         $depth = $this->blockStack->depth();
         $parentStyle = $parentCtx?->cascadedStyle ?? ($this->theme->paragraph ?? Style::new());
-        $blockStyle = $this->styleSheet->for(BlockKind::ListItem, $depth);
-        $cascadedStyle = StyleCascade::merge($parentStyle, $blockStyle);
+        $cascadedStyle = $this->cascadeFor(BlockKind::ListItem, $depth, $parentStyle);
 
         $newCtx = new BlockContext(
             BlockKind::ListItem,
@@ -2078,8 +2139,7 @@ final class Renderer
         $parentCtx = $this->blockStack->peek();
         $depth = $this->blockStack->depth();
         $parentStyle = $parentCtx?->cascadedStyle ?? ($this->theme->paragraph ?? Style::new());
-        $blockStyle = $this->styleSheet->for(BlockKind::List, $depth);
-        $cascadedStyle = StyleCascade::merge($parentStyle, $blockStyle);
+        $cascadedStyle = $this->cascadeFor(BlockKind::List, $depth, $parentStyle);
 
         $newCtx = new BlockContext(
             BlockKind::List,
