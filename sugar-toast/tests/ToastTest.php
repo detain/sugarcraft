@@ -109,7 +109,7 @@ final class ToastTest extends TestCase
     {
         $t = Toast::new(50)->success('x')->dismiss();
         $bg = "background\ncontent";
-        $this->assertSame($bg, $t->View($bg));
+        $this->assertSame($bg, $t->view($bg));
     }
 
     public function testViewCompositesAlertOnBackground(): void
@@ -119,7 +119,7 @@ final class ToastTest extends TestCase
             ->alert(ToastType::Info, 'Hello');
 
         $bg = \str_repeat("background line\n", 10);
-        $result = $t->View($bg, 80, 10);
+        $result = $t->view($bg, 80, 10);
 
         $this->assertIsString($result);
         $this->assertStringContainsString('Hello', $result);
@@ -130,7 +130,7 @@ final class ToastTest extends TestCase
     {
         $t = Toast::new(50)->success('a')->error('b')->clear();
         $bg = "x";
-        $this->assertSame($bg, $t->View($bg));
+        $this->assertSame($bg, $t->view($bg));
     }
 
     public function testFluentSetters(): void
@@ -178,7 +178,7 @@ final class ToastTest extends TestCase
             ->alert(ToastType::Success, 'bottom right');
 
         $bg = \str_repeat("line\n", 10);
-        $result = $t->View($bg, 80, 10);
+        $result = $t->view($bg, 80, 10);
 
         // Audit M3/M4 (was a contains-string pin that stayed green while the
         // box emitted BELOW the viewport at column 0): one 3-row toast on a
@@ -208,7 +208,7 @@ final class ToastTest extends TestCase
             ->alert(ToastType::Info, str_repeat('word ', 30));
 
         $bg = \str_repeat("line\n", 20);
-        $result = $t->View($bg, 80, 20);
+        $result = $t->view($bg, 80, 20);
 
         $this->assertIsString($result);
         $this->assertStringContainsString('word', $result);

@@ -63,7 +63,7 @@ final class ToastPersistentTest extends TestCase
             ->alert(ToastType::Success, 'never goes away');
 
         $bg = \str_repeat("background\n", 10);
-        $result = $t->View($bg);
+        $result = $t->view($bg);
 
         $this->assertStringContainsString('never goes away', $result);
         $this->assertStringContainsString('background', $result);

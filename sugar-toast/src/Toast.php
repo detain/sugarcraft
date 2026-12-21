@@ -2149,9 +2149,10 @@ final class Toast
 
     /**
      * Overlay a queued Alert's optional bg/fg/border colours onto its grid:
-     * every box cell gains the background fill; box-drawing glyphs
-     * (╭ ─ ╮ │ ╰ ╯) take the border colour; remaining interior text takes
-     * the foreground colour. Cells that already carry a colour — the
+     * every box cell gains the background fill; the frame — grid row 0/last
+     * and column 0/last — takes the border colour BY POSITION (the grid is
+     * exactly the box); remaining interior text takes the foreground
+     * colour. Cells that already carry a colour — the
      * severity-coloured icon and any inline-SGR message spans — keep it.
      * sugar-dashboard's Toast adapter DELEGATES to this renderer — the
      * styled box originates here (PR #1289 folded dashboard's rendering
@@ -2174,18 +2175,21 @@ final class Toast
             return $grid;
         }
 
-        $chrome = $this->chrome();
-        $borderGlyphs = [
-            $chrome['tl'] => true, $chrome['h'] => true, $chrome['tr'] => true,
-            $chrome['v'] => true, $chrome['bl'] => true, $chrome['br'] => true,
-        ];
-
         $bg     = $alert->backgroundColor !== null ? $this->colorToRgb($alert->backgroundColor) : null;
         $fg     = $alert->foregroundColor !== null ? $this->colorToRgb($alert->foregroundColor) : null;
         $border = $alert->borderColor !== null ? $this->colorToRgb($alert->borderColor) : null;
 
         $height   = (int) (\count($grid) / max(1, $bufWidth));
         $lineCount = \count($lines);
+        // Border colour matches the frame BY POSITION (sugar-toast-028). The
+        // former rune-membership test matched the chrome glyphs themselves —
+        // under SymbolSet::Ascii those runes are '-' and '|', two of the most
+        // common characters in real messages, so every hyphen/pipe inside the
+        // message text was painted with the border colour. The grid is
+        // exactly boxWidth × this box's height, so row 0/last and col 0/last
+        // ARE the chrome, whatever glyphs the active symbol set draws.
+        $lastRow = \min($height, $lineCount) - 1;
+        $lastCol = $bufWidth - 1;
 
         for ($row = 0; $row < $height && $row < $lineCount; $row++) {
             $cols = \min($bufWidth, Width::string($lines[$row]));
@@ -2199,7 +2203,7 @@ final class Toast
                 $newFg = $existing?->fg();
                 $attrs = $existing?->attrs() ?? 0;
 
-                if (isset($borderGlyphs[$cell->rune()])) {
+                if ($row === 0 || $row === $lastRow || $col === 0 || $col === $lastCol) {
                     if ($border !== null) {
                         $newFg = $border;
                     }

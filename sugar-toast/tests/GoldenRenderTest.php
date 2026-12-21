@@ -11,7 +11,7 @@ use PHPUnit\Framework\TestCase;
 /**
  * Golden-file snapshot tests for Toast Buffer rendering.
  *
- * These tests capture the byte-exact ANSI output of View() to detect
+ * These tests capture the byte-exact ANSI output of view() to detect
  * unintended changes to terminal rendering.
  */
 final class GoldenRenderTest extends TestCase
@@ -27,7 +27,7 @@ final class GoldenRenderTest extends TestCase
     {
         $t = Toast::new(50)->withPosition(Position::TopLeft);
         $bg = \str_repeat("line\n", 12);
-        $output = $t->View($bg, 80, 12);
+        $output = $t->view($bg, 80, 12);
 
         $this->assertNotEmpty($output);
         Assertions::assertGoldenAnsi(
@@ -42,7 +42,7 @@ final class GoldenRenderTest extends TestCase
             ->withPosition(Position::TopLeft)
             ->info('Operation completed successfully');
         $bg = \str_repeat("line\n", 12);
-        $output = $t->View($bg, 80, 12);
+        $output = $t->view($bg, 80, 12);
 
         $this->assertNotEmpty($output);
         Assertions::assertGoldenAnsi(
@@ -59,7 +59,7 @@ final class GoldenRenderTest extends TestCase
             ->warning('This is a warning')
             ->info('Here is some information');
         $bg = \str_repeat("line\n", 12);
-        $output = $t->View($bg, 80, 12);
+        $output = $t->view($bg, 80, 12);
 
         $this->assertNotEmpty($output);
         Assertions::assertGoldenAnsi(
@@ -78,7 +78,7 @@ final class GoldenRenderTest extends TestCase
             ->info('Alert 3')
             ->info('Alert 4'); // This one should be dropped (DropOldest)
         $bg = \str_repeat("line\n", 12);
-        $output = $t->View($bg, 80, 12);
+        $output = $t->view($bg, 80, 12);
 
         $this->assertNotEmpty($output);
         Assertions::assertGoldenAnsi(

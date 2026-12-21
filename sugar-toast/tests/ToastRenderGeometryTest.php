@@ -88,7 +88,7 @@ final class ToastRenderGeometryTest extends TestCase
         // background row lost cells 50-59 and the emitted rows were narrower
         // than the viewport. Now only the box is capped; the frame is wide.
         $bg = \str_repeat(\str_repeat('0123456789', 6) . "\n", 12);
-        $rows = $this->clean(Toast::new(50)->alert(ToastType::Info, 'msg')->View($bg, 80, 12));
+        $rows = $this->clean(Toast::new(50)->alert(ToastType::Info, 'msg')->view($bg, 80, 12));
 
         // Row 0 is the box top border (cols 0-49); the band right of the box
         // keeps the background's second '0123456789' run.
@@ -106,7 +106,7 @@ final class ToastRenderGeometryTest extends TestCase
         // cells right of a narrow box were blitted OVER the background.
         $bg = \str_repeat(\str_repeat('B', 30) . "\n", 12);
         $rows = $this->clean(
-            Toast::new(50)->withMinWidth(10)->alert(ToastType::Info, 'Hi')->View($bg, 40, 12)
+            Toast::new(50)->withMinWidth(10)->alert(ToastType::Info, 'Hi')->view($bg, 40, 12)
         );
 
         // Box occupies cells 0-9 (minWidth 10); background 'B' survives from
@@ -124,7 +124,7 @@ final class ToastRenderGeometryTest extends TestCase
         // single bottom toast emitted BELOW the caller's content.
         $rows = $this->clean(
             Toast::new(50)->withPosition(Position::BottomCenter)
-                ->alert(ToastType::Info, 'one')->View(self::bg(12), 80, 12)
+                ->alert(ToastType::Info, 'one')->view(self::bg(12), 80, 12)
         );
 
         $this->assertCount(12, $rows, 'a 3-row bottom toast must not grow a 12-row frame');
@@ -141,7 +141,7 @@ final class ToastRenderGeometryTest extends TestCase
         foreach (['x1', 'x2', 'x3'] as $message) {
             $toast = $toast->alert(ToastType::Info, $message);
         }
-        $rows = $this->clean($toast->View(self::bg(24), 80, 24));
+        $rows = $this->clean($toast->view(self::bg(24), 80, 24));
 
         $this->assertCount(24, $rows, 'three stacked bottom toasts must stay inside the 24-row viewport');
         $tops = [];
@@ -165,7 +165,7 @@ final class ToastRenderGeometryTest extends TestCase
         // maxWidth 100 on a 40-wide viewport: the box shrinks to the frame
         // instead of overflowing it (resolveWidth's capWidth parameter).
         $rows = $this->clean(
-            Toast::new(100)->alert(ToastType::Info, 'msg')->View(self::bg(12), 40, 12)
+            Toast::new(100)->alert(ToastType::Info, 'msg')->view(self::bg(12), 40, 12)
         );
 
         $this->assertSame('╭' . \str_repeat('─', 38) . '╮', $rows[0]);
@@ -186,7 +186,7 @@ final class ToastRenderGeometryTest extends TestCase
             ))
             ->withMinWidth(10);
 
-        $rows = $this->clean($toast->alert('deploy', 'hi')->View('', 60, 6));
+        $rows = $this->clean($toast->alert('deploy', 'hi')->view('', 60, 6));
         $this->assertStringContainsString('DEPLOY!!', $rows[1], 'fit-content grows around the 8-cell prefix');
         $this->assertStringContainsString('hi', $rows[1], 'the message keeps its cell next to the wide prefix');
         // message 2 + prefix 8 + space 1 + borders/padding 4 = 15 cells.
@@ -194,7 +194,7 @@ final class ToastRenderGeometryTest extends TestCase
 
         // The narrow-viewport degrade law still drops gracefully: cap 10
         // leaves inner 8 < icon 9 + one content cell.
-        $narrow = $this->clean($toast->alert('deploy', 'hi')->View('', 10, 6));
+        $narrow = $this->clean($toast->alert('deploy', 'hi')->view('', 10, 6));
         $this->assertStringNotContainsString('DEPLOY!!', $narrow[1], 'a viewport that cannot fit the glyph still degrades');
     }
 
@@ -222,7 +222,7 @@ final class ToastRenderGeometryTest extends TestCase
         // reaches scanLine.
         $toast = Toast::new()->alert(ToastType::Info, 'msg');
         foreach ([\str_repeat('漢', 40), 'a' . \str_repeat('漢', 40)] as $bgLine) {
-            $rows = $this->clean($toast->View(\str_repeat($bgLine . "\n", 4), $width, 4));
+            $rows = $this->clean($toast->view(\str_repeat($bgLine . "\n", 4), $width, 4));
 
             foreach ($rows as $i => $row) {
                 $this->assertLessThanOrEqual(
@@ -241,7 +241,7 @@ final class ToastRenderGeometryTest extends TestCase
         // comes back byte-exact at its full 79 cells.
         $bgLine = \str_repeat('漢', 39) . 'a';
         $rows = $this->clean(
-            Toast::new()->alert(ToastType::Info, 'msg')->View(\str_repeat($bgLine . "\n", 4), 79, 4)
+            Toast::new()->alert(ToastType::Info, 'msg')->view(\str_repeat($bgLine . "\n", 4), 79, 4)
         );
 
         // Row 3 is below the 3-row TopLeft box: pure background scan.
@@ -255,7 +255,7 @@ final class ToastRenderGeometryTest extends TestCase
     private function rows(Position $position): array
     {
         return $this->clean(
-            Toast::new(50)->withPosition($position)->alert(ToastType::Info, 'm')->View(self::bg(24), 80, 24)
+            Toast::new(50)->withPosition($position)->alert(ToastType::Info, 'm')->view(self::bg(24), 80, 24)
         );
     }
 

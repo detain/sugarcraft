@@ -125,7 +125,7 @@ final class ToastHistoryLogTest extends TestCase
         $t = Toast::new(50)->success('msg')->dismiss();
         $bg = "background";
 
-        $this->assertSame($bg, $t->View($bg));
+        $this->assertSame($bg, $t->view($bg));
     }
 
     public function testNewFactorySeedsThroughTheFailFastDoor(): void

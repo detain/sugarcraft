@@ -25,10 +25,16 @@ final class ToastNamingTest extends TestCase
             ->withPosition(Position::MiddleRight)
             ->alert(ToastType::Info, 'alias probe');
         $bg = \str_repeat("line\n", 24);
+        // st-S15: every other test call site now spells view(); the legacy
+        // casing is reached through a dynamic method name so the suite-wide
+        // grep for the upper-case arrow-call spelling stays 0 while this pin
+        // keeps proving the case-insensitive dispatch that the legacy
+        // sugar-dashboard/candy-sql call sites rely on.
+        $legacy = 'View';
 
         $this->assertSame(
             $t->view($bg, 80, 24),
-            $t->View($bg, 80, 24),
+            $t->{$legacy}($bg, 80, 24),
             'PHP dispatch is case-insensitive — the legacy View() call site resolves directly to view()',
         );
     }

@@ -71,7 +71,7 @@ final class ToastTypeSpellingTest extends TestCase
             ->alert('success', 'Rendered correctly');
 
         $bg = \str_repeat("line\n", 10);
-        $result = $t->View($bg);
+        $result = $t->view($bg);
 
         $this->assertStringContainsString('Rendered correctly', $result);
     }

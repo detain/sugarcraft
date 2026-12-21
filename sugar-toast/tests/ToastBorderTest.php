@@ -61,7 +61,7 @@ final class ToastBorderTest extends TestCase
             ->info('Hello world');
 
         $bg = \str_repeat("line\n", 12);
-        $rows = $this->rows($t->View($bg, 80, 12));
+        $rows = $this->rows($t->view($bg, 80, 12));
 
         $expectedTop    = '╭' . \str_repeat('─', $width - 2) . '╮';
         $expectedBottom = '╰' . \str_repeat('─', $width - 2) . '╯';
@@ -76,7 +76,7 @@ final class ToastBorderTest extends TestCase
             ->withPosition(Position::TopLeft)
             ->info('Hello world');
 
-        $rendered = $t->View(\str_repeat("line\n", 12), 80, 12);
+        $rendered = $t->view(\str_repeat("line\n", 12), 80, 12);
 
         // U+FFFD REPLACEMENT CHARACTER would appear if a multibyte grapheme
         // were sliced mid-byte and re-decoded.
@@ -97,7 +97,7 @@ final class ToastBorderTest extends TestCase
             ->withPosition(Position::TopLeft)
             ->info('Hello world');
 
-        $rows = $this->rows($t->View(\str_repeat("line\n", 12), 80, 12));
+        $rows = $this->rows($t->view(\str_repeat("line\n", 12), 80, 12));
 
         // Each border line is exactly $width cells (1 corner + N dashes + 1).
         $this->assertSame($width, Width::string($this->topBorder($rows)));
@@ -111,7 +111,7 @@ final class ToastBorderTest extends TestCase
             ->withPosition(Position::TopLeft)
             ->info('Hello world');
 
-        $rows = $this->rows($t->View(\str_repeat("line\n", 12), 80, 12));
+        $rows = $this->rows($t->view(\str_repeat("line\n", 12), 80, 12));
 
         // Find the header row (between the borders) — contains the message.
         $header = null;
@@ -141,7 +141,7 @@ final class ToastBorderTest extends TestCase
             ->withPosition(Position::TopLeft)
             ->warning('Café — 状態 update — déjà vu');
 
-        $rows = $this->rows($t->View(\str_repeat("line\n", 12), 80, 12));
+        $rows = $this->rows($t->view(\str_repeat("line\n", 12), 80, 12));
 
         $this->assertTrue(\mb_check_encoding(\implode("\n", $rows), 'UTF-8'));
         $this->assertSame($width, Width::string($this->topBorder($rows)));
@@ -168,7 +168,7 @@ final class ToastBorderTest extends TestCase
             ->withPosition(Position::TopLeft)
             ->success($styled);
 
-        $rendered = $t->View(\str_repeat("line\n", 12), 80, 12);
+        $rendered = $t->view(\str_repeat("line\n", 12), 80, 12);
         $rows = $this->rows($rendered);
 
         $this->assertTrue(\mb_check_encoding($rendered, 'UTF-8'));
@@ -195,7 +195,7 @@ final class ToastBorderTest extends TestCase
             ->info('first toast')
             ->error('second toast');
 
-        $rows = $this->rows($t->View(\str_repeat("line\n", 20), 80, 20));
+        $rows = $this->rows($t->view(\str_repeat("line\n", 20), 80, 20));
 
         foreach ($rows as $r) {
             $clean = Ansi::strip($r);
@@ -227,7 +227,7 @@ final class ToastBorderTest extends TestCase
             ->withPosition(Position::TopLeft)
             ->info('Hi');  // short message
 
-        $rows = $this->rows($t->View(\str_repeat("line\n", 12), 80, 12));
+        $rows = $this->rows($t->view(\str_repeat("line\n", 12), 80, 12));
         $borderWidth = Width::string($this->topBorder($rows));
 
         $this->assertGreaterThanOrEqual($minWidth, $borderWidth);
@@ -257,8 +257,8 @@ final class ToastBorderTest extends TestCase
             ->withPosition(Position::TopLeft)
             ->info('Hi');
 
-        $rowsAscii = $this->rows($tAscii->View(\str_repeat("line\n", 12), 80, 12));
-        $rowsNerd = $this->rows($tNerd->View(\str_repeat("line\n", 12), 80, 12));
+        $rowsAscii = $this->rows($tAscii->view(\str_repeat("line\n", 12), 80, 12));
+        $rowsNerd = $this->rows($tNerd->view(\str_repeat("line\n", 12), 80, 12));
 
         $widthAscii = Width::string($this->topBorder($rowsAscii));
         $widthNerd = Width::string($this->topBorder($rowsNerd));

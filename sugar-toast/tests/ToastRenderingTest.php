@@ -215,7 +215,7 @@ final class ToastRenderingTest extends TestCase
             ->alert(ToastType::Info, 'Hello world');
 
         $bg = \str_repeat("background line\n", 10);
-        $result = $t->View($bg, 80, 10);
+        $result = $t->view($bg, 80, 10);
 
         $this->assertIsString($result);
         $this->assertStringContainsString('Hello world', $result);
@@ -231,7 +231,7 @@ final class ToastRenderingTest extends TestCase
             ->push(new Alert(ToastType::Info, null));
 
         $bg = \str_repeat("background line\n", 10);
-        $result = $t->View($bg, 80, 10);
+        $result = $t->view($bg, 80, 10);
 
         $this->assertStringContainsString('╭', $result, 'the empty box must still render');
         $this->assertStringContainsString('background line', $result);
@@ -475,7 +475,7 @@ final class ToastRenderingTest extends TestCase
         $view = $this->toast
             ->withPosition(Position::TopLeft)
             ->alert(ToastType::Info, 'party 🎉')
-            ->View(\str_repeat("line\n", 12), 80, 12);
+            ->view(\str_repeat("line\n", 12), 80, 12);
 
         foreach (\explode("\n", $view) as $row) {
             $clean = \rtrim(Ansi::strip($row), ' ');

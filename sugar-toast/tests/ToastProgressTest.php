@@ -16,7 +16,7 @@ final class ToastProgressTest extends TestCase
             ->progressToast(ToastType::Info, 'Uploading...', 0.5);
 
         $bg = \str_repeat("background line\n", 10);
-        $result = $t->View($bg, 80, 10);
+        $result = $t->view($bg, 80, 10);
 
         $this->assertStringContainsString('Uploading...', $result);
         // Progress bar contains ▰ and █ / ░ characters
@@ -30,7 +30,7 @@ final class ToastProgressTest extends TestCase
             ->progressToast(ToastType::Info, 'Test', -0.5);
 
         $bg = \str_repeat("x\n", 5);
-        $result = $t->View($bg, 80, 10);
+        $result = $t->view($bg, 80, 10);
         $this->assertStringContainsString('Test', $result);
     }
 
@@ -41,7 +41,7 @@ final class ToastProgressTest extends TestCase
             ->progressToast(ToastType::Info, 'Test', 1.5);
 
         $bg = \str_repeat("x\n", 5);
-        $result = $t->View($bg, 80, 10);
+        $result = $t->view($bg, 80, 10);
         $this->assertStringContainsString('Test', $result);
     }
 

@@ -5,7 +5,7 @@ declare(strict_types=1);
 namespace SugarCraft\Toast\Tests;
 
 use SugarCraft\Core\Util\Color;
-use SugarCraft\Toast\{Alert, Overflow, Position, Toast, ToastType};
+use SugarCraft\Toast\{Alert, Overflow, Position, SymbolSet, Toast, ToastType};
 use PHPUnit\Framework\TestCase;
 
 /**
@@ -42,7 +42,7 @@ final class ToastStyledRenderTest extends TestCase
         $out = Toast::new(50)
             ->withPosition(Position::TopLeft)
             ->push($this->styledAlert())
-            ->View($this->bg(), 80, 12);
+            ->view($this->bg(), 80, 12);
 
         // #1E3A5F background → SGR 48;2;30;58;95
         $this->assertStringContainsString('48;2;30;58;95', $out);
@@ -53,7 +53,7 @@ final class ToastStyledRenderTest extends TestCase
         $out = Toast::new(50)
             ->withPosition(Position::TopLeft)
             ->push($this->styledAlert())
-            ->View($this->bg(), 80, 12);
+            ->view($this->bg(), 80, 12);
 
         // #3B82F6 border → SGR 38;2;59;130;246 on the box glyphs
         $this->assertStringContainsString('38;2;59;130;246', $out);
@@ -64,7 +64,7 @@ final class ToastStyledRenderTest extends TestCase
         $out = Toast::new(50)
             ->withPosition(Position::TopLeft)
             ->push($this->styledAlert())
-            ->View($this->bg(), 80, 12);
+            ->view($this->bg(), 80, 12);
 
         // #E5E7EB text → SGR 38;2;229;231;235 on the message text
         $this->assertStringContainsString('38;2;229;231;235', $out);
@@ -79,7 +79,7 @@ final class ToastStyledRenderTest extends TestCase
         $out = Toast::new(50)
             ->withPosition(Position::TopLeft)
             ->push($this->styledAlert())
-            ->View($this->bg(), 80, 12);
+            ->view($this->bg(), 80, 12);
 
         $this->assertStringContainsString('38;2;0;0;238', $out);
     }
@@ -91,12 +91,12 @@ final class ToastStyledRenderTest extends TestCase
         $viaPush = Toast::new(50)
             ->withPosition(Position::TopLeft)
             ->push(new Alert(ToastType::Info, 'Plain message'))
-            ->View($this->bg(), 80, 12);
+            ->view($this->bg(), 80, 12);
 
         $viaAlert = Toast::new(50)
             ->withPosition(Position::TopLeft)
             ->info('Plain message')
-            ->View($this->bg(), 80, 12);
+            ->view($this->bg(), 80, 12);
 
         $this->assertSame($viaAlert, $viaPush);
     }
@@ -106,7 +106,7 @@ final class ToastStyledRenderTest extends TestCase
         $out = Toast::new(50)
             ->withPosition(Position::TopLeft)
             ->push(new Alert(ToastType::Info, 'Plain message'))
-            ->View($this->bg(), 80, 12);
+            ->view($this->bg(), 80, 12);
 
         // No background colour set ⇒ no 48;2;… (bg) SGR anywhere.
         $this->assertStringNotContainsString('48;2;', $out);
@@ -299,7 +299,7 @@ final class ToastStyledRenderTest extends TestCase
         $out = Toast::new(50)
             ->withPosition(Position::TopLeft)
             ->push((new Alert(ToastType::Info, 'plain body'))->withTitle('Deploy'))
-            ->View($this->bg(), 80, 12);
+            ->view($this->bg(), 80, 12);
 
         // The title renders inside the box and the message keeps its own row.
         $this->assertStringContainsString('Deploy', $out);
@@ -332,12 +332,12 @@ final class ToastStyledRenderTest extends TestCase
         $plain = Toast::new(50)
             ->withPosition(Position::TopLeft)
             ->push(new Alert(ToastType::Info, 'Styled message'))
-            ->View($this->bg(), 80, 12);
+            ->view($this->bg(), 80, 12);
 
         $explicitNull = Toast::new(50)
             ->withPosition(Position::TopLeft)
             ->push((new Alert(ToastType::Info, 'Styled message'))->withTitle(null))
-            ->View($this->bg(), 80, 12);
+            ->view($this->bg(), 80, 12);
 
         $this->assertSame($plain, $explicitNull);
     }
@@ -349,7 +349,7 @@ final class ToastStyledRenderTest extends TestCase
         $out = Toast::new(50)
             ->withPosition(Position::TopLeft)
             ->push((new Alert(ToastType::Info, 'msg'))->withIcon('◆'))
-            ->View($this->bg(), 80, 12);
+            ->view($this->bg(), 80, 12);
 
         $this->assertStringContainsString('◆', $out);
         $this->assertStringNotContainsString('ℹ', $out);
@@ -360,7 +360,7 @@ final class ToastStyledRenderTest extends TestCase
         $out = Toast::new(50)
             ->withPosition(Position::TopLeft)
             ->push((new Alert(ToastType::Info, 'msg'))->withIcon(null))
-            ->View($this->bg(), 80, 12);
+            ->view($this->bg(), 80, 12);
 
         $this->assertStringContainsString('ℹ', $out);
     }
@@ -374,7 +374,7 @@ final class ToastStyledRenderTest extends TestCase
         $out = Toast::new(50)
             ->withPosition(Position::TopLeft)
             ->push((new Alert(ToastType::Info, 'msg'))->withIcon('◆'))
-            ->View($this->bg(), 80, 12);
+            ->view($this->bg(), 80, 12);
 
         $this->assertStringContainsString('◆', $out);
         $this->assertStringContainsString('38;2;0;0;238', $out);
@@ -388,7 +388,7 @@ final class ToastStyledRenderTest extends TestCase
             ->withPosition(Position::TopLeft)
             ->withAccessibleText()
             ->push((new Alert(ToastType::Warning, 'body text'))->withTitle('Heads up'))
-            ->View($this->bg(), 80, 12);
+            ->view($this->bg(), 80, 12);
 
         $stripped = (string) \preg_replace('/\x1b\[[0-9;?]*[ -\/]*[@-~]/', '', $out);
         $headerLine = '';
@@ -400,6 +400,48 @@ final class ToastStyledRenderTest extends TestCase
         }
         $this->assertMatchesRegularExpression('/⚠.*Warning.*Heads/', $headerLine);
         $this->assertStringContainsString('body text', $stripped);
+    }
+
+    public function testBorderColourMatchesFramePositionNotMessageRunes(): void
+    {
+        // sugar-toast-028 (st-S15): the border-colour leg used to identify
+        // chrome by RUNE membership. Under SymbolSet::Ascii the chrome runes
+        // ARE '-' and '|', so a hyphen or pipe inside the message was painted
+        // with the border colour. Border colour now matches the frame by
+        // POSITION (grid row 0/last, col 0/last); interior cells keep the
+        // foreground colour whatever they spell.
+        $alert = (new Alert(ToastType::Info, 'alpha bravo charlie-delta|echo'))
+            ->withForegroundColor(Color::hex(self::FG))
+            ->withBorderColor(Color::hex(self::BORDER));
+
+        $out = Toast::new(50)
+            ->withPosition(Position::TopLeft)
+            ->withSymbolSet(SymbolSet::Ascii)
+            ->push($alert)
+            ->view($this->bg(), 80, 12);
+
+        $rows = \explode("\n", $out);
+        $messageRow = null;
+        foreach ($rows as $row) {
+            if (\str_contains($row, 'charlie')) {
+                $messageRow = $row;
+                break;
+            }
+        }
+        $this->assertNotNull($messageRow, 'message row must render');
+
+        // Message-styled: the word survives inside ONE foreground run —
+        // pre-fix every '-'/'|' split it into border-coloured single cells.
+        $this->assertStringContainsString(
+            "\x1b[0;38;2;229;231;235m alpha bravo charlie-delta|echo",
+            $messageRow,
+            'hyphen/pipe inside the message must stay foreground-styled',
+        );
+
+        // Chrome still border-styled: the side wall opening the message row
+        // and the top frame row carry the border colour.
+        $this->assertStringStartsWith("\x1b[0;38;2;59;130;246m|", $messageRow);
+        $this->assertStringStartsWith("\x1b[0;38;2;59;130;246m+", $rows[0]);
     }
 
     /** The text between the first and second box wall of a content row. */

@@ -12,9 +12,10 @@ use PHPUnit\Framework\TestCase;
  * actions is injected into the live queue (reflection seam mirroring what
  * push()/alert(actions:) install) and view() must paint each `[Label]`.
  *
- * The upper-case `View()` spellings here are deliberate: they double as
- * coverage for PHP's case-insensitive method dispatch, which keeps the
- * legacy sugar-dashboard/candy-sql call sites resolving to `view()`.
+ * All call sites spell the canonical lower-case `view()` (st-S15 sweep);
+ * the case-insensitive dispatch that keeps the legacy sugar-dashboard/
+ * candy-sql `View()` call sites resolving is pinned once, in
+ * ToastNamingTest, not smeared across the suite.
  * There is no animation surface in this lib — the file is named for what
  * it actually pins.
  */
@@ -35,7 +36,7 @@ final class ToastActionButtonRenderTest extends TestCase
         $queueProperty->setValue($t, [$alert]);
 
         $bg = \str_repeat("line\n", 10);
-        $result = $t->View($bg, 80, 10);
+        $result = $t->view($bg, 80, 10);
 
         $this->assertStringContainsString('[OK]', $result);
     }
@@ -53,7 +54,7 @@ final class ToastActionButtonRenderTest extends TestCase
         $queueProperty->setValue($t, [$alert]);
 
         $bg = \str_repeat("line\n", 10);
-        $result = $t->View($bg, 80, 10);
+        $result = $t->view($bg, 80, 10);
 
         $this->assertStringContainsString('[Yes]', $result);
         $this->assertStringContainsString('[No]', $result);
