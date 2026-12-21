@@ -217,9 +217,21 @@ final class Manager
      * is also responsible for disabling it on every exit path — see the
      * lifecycle note in README's Mouse-tracking modes section.
      *
-     * Mirrors bubblezone's `Manager::SetMotionTracking` (which emits
-     * the bare 1003 pair; this lib ships the 1006 companion), named after
-     * the house `Ansi::mouseAllMotion*` spelling it delegates to.
+     * Verification basis (raw fetch of lrstanley/bubblezone @ master
+     * 3179700, 2026-12-21): there is no upstream `SetMotionTracking` to
+     * mirror — manager.go:73-242 lists checkInitialized, Close,
+     * SetEnabled, Enabled, NewPrefix, Mark, Clear, Get, getReverse,
+     * zoneWorker, Scan — and no mouse-mode byte string appears in
+     * manager.go, manager_global.go, messages.go, scanner.go or
+     * zoneinfo.go; the Ruby port marcoroth/bubblezone-ruby ships none
+     * either. Upstream hands motion reporting to bubbletea's own
+     * `MouseMode` (bubblezone README:177-178: `view.MouseMode =
+     * tea.MouseModeCellMotion`). The former "emits the bare 1003 pair"
+     * assertion was phantom and is retired under this 2026-12-21
+     * date-stamp, shared by README's "Motion tracking escape sequences"
+     * section and the P4 amendment in the zones research doc. This
+     * method is the lib's own byte builder, named after the house
+     * `Ansi::mouseAllMotion*` spelling it delegates to.
      */
     public function motionTrackingAnsi(bool $on): string
     {

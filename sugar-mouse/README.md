@@ -1006,6 +1006,17 @@ the TTY to activate motion reporting before processing mouse move
 events. This manager does not directly emit — it is a
 text-processing component that produces the raw CSI sequence.
 
+The 1003+1006 pairing is this lib's own design, not an upstream mirror:
+verified 2026-12-21 against lrstanley/bubblezone @ master 3179700, its
+`Manager` ships no `SetMotionTracking` (manager.go:73-242) and no
+mouse-mode bytes in any of its Go sources — upstream hands motion
+reporting to bubbletea's own `MouseMode` (bubblezone README:177-178:
+`view.MouseMode = tea.MouseModeCellMotion`). So the 1006 companion is an
+addition to a byte sequence upstream never emitted, not a departure from
+a "bare 1003 pair"; the Manager docblock and the P4 amendment in
+`docs/research/libraries/sugar-mouse-zones-research.md` carry the same
+2026-12-21 truth.
+
 ### Event vocabularies
 
 Three action vocabularies meet here, and mixing them up is the classic

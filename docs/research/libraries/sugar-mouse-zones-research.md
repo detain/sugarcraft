@@ -454,6 +454,22 @@ shipped as the pure byte-builder `motionTrackingAnsi()`, renamed from
 
 **Effort:** ~1-2 hours
 
+> **Amendment (2026-12-21, sugar-mouse-STEP-15).** The
+> `motionTrackingAnsi()` docblock once asserted upstream "emits the bare
+> 1003 pair"; that claim is retired. Verified 2026-12-21 against
+> lrstanley/bubblezone @ master 3179700: `Manager` has no
+> `SetMotionTracking` — manager.go:73-242 lists checkInitialized, Close,
+> SetEnabled, Enabled, NewPrefix, Mark, Clear, Get, getReverse,
+> zoneWorker, Scan — and no mouse-mode byte string appears in
+> manager.go, manager_global.go, messages.go, scanner.go or zoneinfo.go
+> (the Ruby port marcoroth/bubblezone-ruby ships none either). Item 3
+> above was the accurate half: motion tracking is bubbletea's
+> `MouseMode` concept, which upstream's README (:177-178,
+> `view.MouseMode = tea.MouseModeCellMotion`) leaves to the host. The
+> shipped `motionTrackingAnsi()` is this lib's own byte builder pairing
+> 1003+1006 — one dated truth now shared by the Manager docblock,
+> README's "Motion tracking escape sequences" section, and this note.
+
 ---
 
 ## 5. Implementation Plan
