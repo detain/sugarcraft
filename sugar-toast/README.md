@@ -673,9 +673,7 @@ letter (`E`, one cell wide) exists only in frames too narrow for the icon AND
 only under colour suppression — the zero-channel retreat — and at an inner
 width of one cell even that letter goes: the message owns the cell outright,
 no severity channel surviving that floor. These ladder rungs are pinned by
-`tests/ToastMotionAndColorEnvTest.php:186-227`; with colour live the same
-narrow drop leaves severity on the border instead (see Stacking & The
-Frame).
+`tests/ToastMotionAndColorEnvTest.php:186-227`.
 
 Deep stacks fold into a `+N hidden` row rather than occluding each other, but
 expiry reflow moves boxes, so accessibility-critical hosts should cap
