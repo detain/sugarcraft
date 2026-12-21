@@ -31,6 +31,28 @@ open G5 adoption call.
 - **Translated chrome** — filter bar, page footer, Yes/No, the search indicator and the default validation message ride a `lang/` catalog (namespace `readline`); your labels, choices and validator messages stay opaque (see Internationalization)
 - **Capability gating** — the pump probes the terminal before it speaks: dumb or unrecognized surfaces get plain-text frames with no private-mode pushes, and non-TTY sinks keep escape frames because they *are* the recording (full discipline under Terminal mode)
 
+### Upstream parity notes (2026-12-21)
+
+- **Non-templated view.** promptkit renders each prompt through a
+  host-replaceable Go `text/template` (`Template`/`ResultTemplate`); here
+  frame composition is deliberately fixed — hosts restyle through the
+  `Styles` slots and relabel through the `lang/` catalog, but cannot
+  rearrange the frame. This is a deliberate simplification, not an
+  oversight: `view()` is stateless and the goldens are byte-pinned, so a
+  fixed chrome is what keeps them honest. It mirrors, in the opposite
+  direction, how the vi/emacs modes record their beyond-upstream additions
+  (`src/Mode/ViMode.php`, `src/Mode/EmacsMode.php`).
+- **No per-rune input filter — upstream either.** The parity hypothesis
+  that promptkit offers a per-rune keystroke filter (a `SetFilter`
+  equivalent, so unwanted characters never enter the buffer) was checked
+  against the antecedent's source on 2026-12-21 and is false: textinput
+  exposes no rune filter, and submit-time validation is its only rejection
+  layer — exactly as here. There is no divergence to close; the validator
+  stays the semantic layer. A digits-only host wraps `handleChar()` itself
+  today; an opt-in `withRuneFilter` (applied in `handleChar` AND
+  `insertPastedText`, paste running the same law, with pins) would be a
+  beyond-upstream feature and needs its own funded step.
+
 ## Install
 
 ```bash

@@ -2,7 +2,7 @@
 
 ## Executive Summary
 
-This research analyzes terminal readline/input history libraries across Go, Rust, Python, and Node.js to identify patterns and features that could improve `sugar-readline` (PHP 8.3+). The current implementation provides solid text input with completions but lacks history persistence, vi mode, syntax highlighting, and advanced auto-suggest features found in mature libraries.
+This research analyzes terminal readline/input history libraries across Go, Rust, Python, and Node.js to identify patterns and features that could improve `sugar-readline` (PHP 8.3+). The current implementation provides solid text input with completions, and the gap-list this document originally carried has largely closed: history persistence, history navigation, vi/emacs modes, auto-suggest and undo/redo have since shipped (dated status flips with commit anchors in *What's Missing* below, verified 2026-12-21). Syntax highlighting remains genuinely absent and is recorded there as an explicit beyond-promptkit roadmap note, not a parity defect.
 
 ---
 
@@ -24,17 +24,26 @@ This research analyzes terminal readline/input history libraries across Go, Rust
 | ANSI styling | ✅ | `Ansi::wrap()` |
 | Key handling | ✅ | `Key` constants (Left, Right, etc.) |
 
-### What's Missing
+### What's Missing — dated status flips (verified 2026-12-21; finding sugar-readline-034)
 
-| Feature | Priority | Impact |
-|---------|----------|--------|
-| History persistence | **HIGH** | User experience |
-| History navigation (↑/↓) | **HIGH** | Core readline feature |
-| Vi mode | MEDIUM | Power user expectation |
-| Emacs mode | MEDIUM | Default for many |
-| Auto-suggest from history | MEDIUM | UX enhancement |
-| Syntax highlighting | LOW | Specific use cases |
-| Undo/redo | MEDIUM | Common expectation |
+Every row this table originally listed as missing but has since shipped is flipped below with its commit anchor, so a stale in-repo authority never sends a future implementer re-building shipped features.
+
+| Feature | Priority | Impact | Status (2026-12-21) |
+|---------|----------|--------|---------------------|
+| History persistence | **HIGH** | User experience | ✅ landed — `History/FileHistory` + `InMemoryHistory` (63ba9540a0) |
+| History navigation (↑/↓) | **HIGH** | Core readline feature | ✅ landed — same commit as persistence (63ba9540a0) |
+| Vi mode | MEDIUM | Power user expectation | ✅ landed — `Mode/ViMode` + `ViModeState` (f236b5b77a) |
+| Emacs mode | MEDIUM | Default for many | ✅ landed — `Mode/EmacsMode` (f236b5b77a) |
+| Auto-suggest from history | MEDIUM | UX enhancement | ✅ landed — `withAutoSuggest` + `AUTOSUGGEST_SCAN_WINDOW` (d2d3e4a3b8) |
+| Syntax highlighting | LOW | Specific use cases | ❌ open — **explicit beyond-promptkit roadmap note, not a parity gap**: the named antecedent erikgeiser/promptkit ships no highlighter (verified 2026-12-21 against promptkit main); rec #10's sources are reedline/prompt_toolkit |
+| Undo/redo | MEDIUM | Common expectation | ✅ landed — `UndoManager` + Ctrl+Z/Ctrl+Y (d2d3e4a3b8) |
+
+Also shipped since this document was written, though never in the table above: incremental history search (`Ctrl-R`, `History/SearchDirection`; 58520251b4) and word-based movement (Alt+B/F in `Mode/EmacsMode`).
+
+**Verified non-gaps (2026-12-21).** Two parity hypotheses were checked against a fresh clone of the named antecedent (erikgeiser/promptkit, main) and found not to exist upstream, so neither is a parity defect here:
+
+- **Terminal bell on rejection/limit** (finding sugar-readline-080, hedged at record time): no bell code exists anywhere in promptkit — zero BEL/`\a` emissions, no `WithBell` option (whole-repo grep, 2026-12-21). Upstream never had the affordance, so this is a **verified non-gap**; refusal here is visual (error style + `text.invalid_input` chrome), which is everything upstream offers. A bell build would be a beyond-upstream feature needing its own owner ruling; parity demands none.
+- **Per-rune input filter** (finding sugar-readline-077): promptkit's textinput exposes no `SetFilter` equivalent — zero rune/filter API hits in `textinput/` (verified 2026-12-21). Submit-time validation is upstream's only rejection layer too, so there is no divergence to close; the digits-only-host ergonomics (`withRuneFilter` applied in `handleChar` AND `insertPastedText` with pins) remains an unfunded beyond-upstream idea, not a port obligation. Dated parity note in `sugar-readline/README.md`.
 
 ---
 
@@ -306,7 +315,7 @@ private static function sliceChars(string $s, int $start, ?int $length = null): 
 
 | # | Feature | Description | Effort | Source |
 |---|---------|-------------|--------|--------|
-| 10 | **Syntax Highlighting** | Pluggable `Highlighter` interface | 3 days | reedline, prompt_toolkit |
+| 10 | **Syntax Highlighting** | Pluggable `Highlighter` interface | 3 days | reedline, prompt_toolkit — **beyond-promptkit**: the named antecedent ships no highlighter (verified 2026-12-21); kept as an explicit roadmap note, not parity debt |
 | 11 | **Async Completions** | Debounced async completion provider | 2 days | Inquirer.js |
 | 12 | **Multiple History Sources** | Cycle through history banks | 2 days | reeflective/readline |
 | 13 | **History Timestamps** | Store/display when commands ran | 1 day | reedline, bash |
@@ -314,6 +323,8 @@ private static function sliceChars(string $s, int $start, ?int $length = null): 
 ---
 
 ## 5. Implementation Roadmap
+
+**Status (2026-12-21):** Phases 1–3 shipped in full (anchors in the *What's Missing* flips above). Phase 4 shipped undo/redo and incremental search; syntax highlighting (beyond-promptkit, rec 10) and multiple history banks / history timestamps (recs 12–13) remain open.
 
 ### Phase 1: History Foundation (Week 1)
 
