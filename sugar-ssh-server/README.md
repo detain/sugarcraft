@@ -655,6 +655,7 @@ the chain continues.
 
 ```php
 use SugarCraft\SshServer\Context;
+use SugarCraft\SshServer\Lang;
 use SugarCraft\SshServer\Middleware\AsyncMiddleware;
 use SugarCraft\SshServer\Session;
 use React\Promise\PromiseInterface;
@@ -669,7 +670,7 @@ final class LdapAuth extends AsyncMiddleware
     {
         return $this->ldap->verify($session->user)->then(
             fn () => $next($ctx, $session),
-            fn (\Throwable $e) => throw new \RuntimeException('auth failed: ' . $e->getMessage(), 0, $e),
+            fn (\Throwable $e) => throw new \RuntimeException(Lang::t('middleware.async_auth_failed', ['why' => 'ldap']), 0, $e),
         );
     }
 }

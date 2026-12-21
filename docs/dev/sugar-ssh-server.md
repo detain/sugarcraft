@@ -74,6 +74,7 @@ Extend `SugarCraft\SshServer\Middleware\AsyncMiddleware` for async middleware:
 
 ```php
 use SugarCraft\SshServer\Context;
+use SugarCraft\SshServer\Lang;
 use SugarCraft\SshServer\Middleware\AsyncMiddleware;
 use SugarCraft\SshServer\Session;
 use React\Promise\PromiseInterface;
@@ -89,7 +90,7 @@ abstract class MyAsyncAuth extends AsyncMiddleware
         // reject to short-circuit.
         return $this->ldap->verify($session->user)->then(
             fn () => $next($ctx, $session),
-            fn (\Throwable $e) => throw new AuthFailedException($e->getMessage()),
+            fn (\Throwable $e) => throw new \RuntimeException(Lang::t('middleware.async_auth_failed', ['why' => 'ldap']), 0, $e),
         );
     }
 }
