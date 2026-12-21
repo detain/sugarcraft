@@ -41,11 +41,15 @@ use RuntimeException;
  * is consumed as ONE sequence (its intermediates ignored, exactly like a
  * terminal) instead of leaking its body as glyph cells, and an `ESC[`-led
  * run that matches no grammar is still consumed through its first final
- * byte (or to end of row when none arrives). Residual known limit: an OSC
- * string carrying a bare ESC inside its payload (before any BEL/ST
- * terminator) is truncated at the orphan-ESC skip boundary, so its remaining
- * printable tail can re-enter as glyph cells. Dropped
- * bytes are documented per site below. Unknown or truncated SGR parameters
+ * byte (or to end of row when none arrives). An OSC string that never
+ * terminates before the row end is dropped from its `]` to the end of the row
+ * (SA-S27, -054), which covers both truncation shapes: a bare ESC inside the
+ * payload (before any BEL/ST, which the OSC scan rejects) and a plain
+ * unterminated OSC with no terminator at all (a truncated file, or an
+ * `ESC]0;title` + newline as some art tools emit). Neither leaks its payload
+ * as glyph cells; the cost is that any printable cells after the unterminated
+ * `ESC]` on the SAME row are dropped with it (the next row still parses).
+ * Dropped bytes are documented per site below. Unknown or truncated SGR parameters
  * are ignored gracefully and never corrupt the cumulative state.
  *
  * Parsing is bounded (SA-A1, -014): bytes handed to {@see self::fromString()}
@@ -58,13 +62,23 @@ use RuntimeException;
  * codepoint-per-cell (box-drawing, half/full blocks, and ASCII), and the
  * generating renderer wrote one SGR run per cell region — clustering would
  * merge adjacent same-colour codepoints that a terminal paints separately.
+ * Consequently {@see self::width()} counts CODEPOINTS, not painted columns: a
+ * wide glyph (CJK, emoji) occupies two columns on a real terminal but one cell
+ * here, so `fromString("漢字漢字")` reports width 4 for a picture that paints 8
+ * columns. Glyph widths are not interpreted — pairing each cell with sugar-core
+ * {@see \SugarCraft\Core\Util\Width} at paint time, or restricting input to
+ * the logo corpus, is the host's job (SA-S27, -053).
  *
  * Immutable fixed document: all state is built in {@see fromString()} and
  * never mutated afterwards; no `with*()` surface is meaningful for artwork.
  */
 final class AnsiArt
 {
-    /** Cursor-up + carriage-return header introducing each redraw frame. */
+    /**
+     * Cursor-up + carriage-return header introducing each redraw frame; the
+     * captured `(\d+)` is the declared full height H, checked against the
+     * frame's parsed rows at {@see self::fromString()} (SA-S27, -052).
+     */
     private const FRAME_HEADER = '/\A\x1b\[(\d+)A\r/';
 
     /**
@@ -175,12 +189,33 @@ final class AnsiArt
                 continue; // empty chunk between adjacent headers: not a frame
             }
             $header = [];
+            $declared = null;
             if (preg_match(self::FRAME_HEADER, $chunk, $header) === 1) {
+                $declared = (int) $header[1];
                 $chunk = substr($chunk, strlen($header[0]));
             }
             $frame = self::parseFrame($chunk, $width, $sgrCursor, $cellsSeen);
             if ($frame === []) {
                 continue; // keep only frames that render >=1 row
+            }
+            // SA-S27 (-052): the `\x1b[<H>A` header declares the full height H
+            // the redraw is about to repaint. The class has always ASSUMED a
+            // redraw stays within it (see height()), but never checked, so a
+            // frame painting more rows than the box silently overflowed the
+            // rectangle a consumer draws by height(). Refuse at parse when a
+            // redraw overpaints EITHER bound — its own declared H, or frame 0's
+            // row count, which is what height() reports. In the corpus the two
+            // are the same number, so this only ever bites hostile input; a
+            // shorter (partial) repaint stays honoured, exactly as the corpus's
+            // own partial repaints.
+            if ($declared !== null) {
+                $limit = $frames === [] ? $declared : min($declared, count($frames[0]));
+                if (count($frame) > $limit) {
+                    throw new RuntimeException(Lang::t('ansiart.height_mismatch', [
+                        'declared' => (string) $limit,
+                        'painted' => (string) count($frame),
+                    ]));
+                }
             }
             $frames[] = $frame;
         }
@@ -237,7 +272,12 @@ final class AnsiArt
         return $this->width;
     }
 
-    /** Row count of frame 0; redraw frames are assumed full-height by the corpus. */
+    /**
+     * Row count of frame 0; redraw frames are assumed full-height by the
+     * corpus, and a redraw that overpaints its declared `\x1b[<H>A` height or
+     * this count is refused at parse (SA-S27, -052), so height() is a box no
+     * frame overflows.
+     */
     public function height(): int
     {
         return $this->height;
@@ -378,6 +418,18 @@ final class AnsiArt
                     $offset += strlen($matched[0]); // complete OSC (BEL- or ST-terminated): dropped
                     continue;
                 }
+                // SA-S27 (-054): an OSC that never terminates before the row
+                // end — `ESC ]` with no BEL/ST, whether truncated at the row
+                // boundary or carrying a bare ESC that OSC_AT rejects. A real
+                // terminal swallows the rest of the line as string payload; do
+                // the same and drop from ']' to end of row, so a truncated file
+                // (or the `ESC]0;title` + newline some art tools emit) can never
+                // print its escape payload as art glyphs. Only the row is spent
+                // — the next row still parses.
+                if ($offset + 1 < $length && $line[$offset + 1] === ']') {
+                    $offset = $length;
+                    continue;
+                }
                 if (preg_match(self::OTHER_CSI_AT, $line, $matched, 0, $offset) === 1) {
                     $offset += strlen($matched[0]); // unknown CSI: dropped, see class docblock
                     continue;
@@ -477,6 +529,9 @@ final class AnsiArt
      * family). Semicolon and colon sub-parameter forms of 38/48 are both
      * honoured. Unknown, out-of-range, or truncated parameters are ignored
      * gracefully — the state is never corrupted, matching terminal behaviour.
+     * A run carrying an ECMA-48 private-parameter byte (0x3C-0x3F: `< = > ?`)
+     * is a private sequence a terminal ignores, so the WHOLE run is dropped
+     * without touching the state (SA-S27, -008) — never coerced to code 0.
      *
      * @param array $state current cumulative state
      * @return array state after applying every parameter in the run
@@ -490,7 +545,22 @@ final class AnsiArt
         if ($params !== '' && $params !== '0') {
             $codes = '';
             for ($i = 0, $len = strlen($params); $i < $len; $i++) {
-                if (ord($params[$i]) >= 0x30) {
+                $ord = ord($params[$i]);
+                // SA-S27 (-008): ECMA-48 private-parameter bytes (`< = > ?`,
+                // 0x3C-0x3F) are NOT parameters — a real terminal treats an
+                // `ESC[?…m` run as a private sequence and ignores it. The
+                // widened SGR scan class (\x20-\x3F) lets these bytes reach
+                // here, and the old keep-filter (ord >= 0x30) admitted them,
+                // so intval('?') === 0 fell through to applySgrCode(0) and
+                // reset the whole cumulative style. Drop the run WITHOUT any
+                // state change — the same shape as the OTHER_CSI drop — so a
+                // private byte can never poison the style that should persist.
+                if ($ord >= 0x3c) {
+                    return $state;
+                }
+                // Keep only the bytes a terminal honours as parameters: digits,
+                // ':' and ';' (0x30-0x3B). Intermediates below 0x30 stay dropped.
+                if ($ord >= 0x30) {
                     $codes .= $params[$i];
                 }
             }

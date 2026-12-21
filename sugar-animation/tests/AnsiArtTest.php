@@ -610,4 +610,116 @@ final class AnsiArtTest extends TestCase
         );
         AnsiArt::fromString(str_repeat("\u{00E9}", AnsiArt::MAX_CELLS + 1));
     }
+
+    // ---------------------------------------------------------------- SA-S27
+    // (wire robustness: private-parameter SGR drop, declared-H check,
+    //  codepoint-boundary pin, truncated OSC drop)
+
+    /**
+     * SA-S27 (-008): an ECMA-48 private-parameter byte (`< = > ?`, 0x3C-0x3F)
+     * inside an SGR run marks a private sequence a real terminal ignores. The
+     * widened SGR scan class lets these bytes reach applySgr, where the old
+     * keep-filter (ord >= 0x30) admitted them and intval coerced `?` to code 0
+     * — a full style reset. The whole run must now drop WITHOUT touching the
+     * cumulative state, exactly like the OTHER_CSI drop.
+     */
+    public function testPrivateParameterSgrRunIsDroppedWithoutStateChange(): void
+    {
+        // The seat's discriminating pin: the private `ESC[<1m` run must not
+        // erase the carried `1;31` — B keeps base-red.
+        $art = AnsiArt::fromString("\x1b[1;31mA\x1b[<1mB");
+        $row = $art->frameCells(0)[0];
+        self::assertSame(['A', 'B'], array_map(static fn (AnsiCell $c): string => $c->glyph, $row));
+        self::assertSame("\x1b[1;31m", $row[0]->sgr, 'A opens the red run');
+        self::assertSame("\x1b[1;31m", $row[1]->sgr, 'B survives the private-parameter run untouched');
+
+        // `?` (DEC private) is the same story; a real run AFTER the dropped one
+        // still applies, proving the drop is state-neutral, not a halt.
+        $art = AnsiArt::fromString("\x1b[1;31mA\x1b[?5mB\x1b[32mC");
+        $row = $art->frameCells(0)[0];
+        self::assertSame("\x1b[1;31m", $row[1]->sgr, 'B keeps the red past the dropped ?-run');
+        // The green run applies over the carried bold (cumulative state), which
+        // proves the dropped `?-run` was state-neutral rather than a reset.
+        self::assertSame("\x1b[1;32m", $row[2]->sgr, 'the green run after the dropped private sequence applies');
+    }
+
+    /**
+     * SA-S27 (-052): a redraw header declares the full height H it is about to
+     * repaint; a frame that paints MORE rows than H overflows the box a
+     * consumer draws by height(), so it is refused at parse with a typed,
+     * Lang-keyed refusal.
+     */
+    public function testRedrawFrameOverpaintingDeclaredHeightIsRefused(): void
+    {
+        $this->expectException(RuntimeException::class);
+        $this->expectExceptionMessage('sugar-animation: redraw frame declares 1 rows but paints 2');
+        // frame 0 is 2 rows tall; the redraw declares H=1 yet paints 2 rows.
+        AnsiArt::fromString("A\nB\n\x1b[1A\rC\nD\n");
+    }
+
+    /**
+     * SA-S27 (-052): the refusal is directional — a partial repaint (fewer rows
+     * than the declared H) is the corpus's own behaviour and must still parse.
+     */
+    public function testPartialRedrawUnderDeclaredHeightIsTolerated(): void
+    {
+        // frame 0 is 2 rows; the redraw declares H=3 but paints 2 (<= H).
+        $art = AnsiArt::fromString("A\nB\n\x1b[3A\rC\nD\n");
+        self::assertSame(2, $art->frameCount());
+        self::assertSame(2, $art->height());
+    }
+
+    /**
+     * SA-S27 (-052): the check is not only against the header's own H — a
+     * generous H cannot license a redraw to overflow frame 0, because frame 0's
+     * row count IS the height() box consumers draw by.
+     */
+    public function testRedrawFrameOverflowingFrameZeroHeightIsRefusedEvenUnderAGenerousH(): void
+    {
+        $this->expectException(RuntimeException::class);
+        $this->expectExceptionMessage('sugar-animation: redraw frame declares 1 rows but paints 2');
+        // H=9 is generous, but frame 0 is a single row.
+        AnsiArt::fromString("A\n\x1b[9A\rB\nC\n");
+    }
+
+    /**
+     * SA-S27 (-053): the codepoint-per-cell model is the class's intent, not an
+     * accident — width() counts codepoints, so a wide CJK picture reports its
+     * cell count (4), not the 8 columns a terminal paints. Nailed as intent;
+     * glyph-width pairing with sugar-core Width is the host's job.
+     */
+    public function testCodepointWidthIsPinnedAsIntent(): void
+    {
+        $art = AnsiArt::fromString("\u{6F22}\u{5B57}\u{6F22}\u{5B57}");
+        self::assertSame(4, $art->width(), 'one cell per codepoint: 4 cells for a 4-glyph string');
+        self::assertSame(4, count($art->frameCells(0)[0]), 'four cells, no grapheme clustering');
+    }
+
+    /**
+     * SA-S27 (-054): a terminated OSC drops its payload and the glyphs after it
+     * survive; an UNTERMINATED OSC (no BEL/ST before row end) now drops from
+     * `]` to the end of its row, so its payload never re-enters as art glyphs.
+     * The two truncation shapes are discriminated: only the terminated one lets
+     * the same row continue, and the next row survives in both.
+     */
+    public function testUnterminatedOscDropsToRowEnd(): void
+    {
+        // Terminated: BEL closes the OSC, so B is a real cell on the same row.
+        $art = AnsiArt::fromString("A\x1b]0;t\x07B");
+        $row = $art->frameCells(0)[0];
+        self::assertSame(['A', 'B'], array_map(static fn (AnsiCell $c): string => $c->glyph, $row), 'terminated OSC payload is dropped, B survives');
+
+        // Unterminated: no terminator reaches the row end, so `]0;t` is dropped
+        // to the row end (it never leaks as glyphs) and the next row survives.
+        $art = AnsiArt::fromString("A\x1b]0;t\nrest");
+        $rows = $art->frameCells(0);
+        self::assertSame(['A'], array_map(static fn (AnsiCell $c): string => $c->glyph, $rows[0]), 'unterminated OSC swallows the rest of its row');
+        self::assertSame(['r', 'e', 's', 't'], array_map(static fn (AnsiCell $c): string => $c->glyph, $rows[1]), 'the following row still parses');
+
+        // A bare ESC inside the payload (the OSC scan rejects it) is the second
+        // truncation shape: it too drops to the row end, not re-entering.
+        $art = AnsiArt::fromString("A\x1b]0;t\x1bXrest");
+        $row = $art->frameCells(0)[0];
+        self::assertSame(['A'], array_map(static fn (AnsiCell $c): string => $c->glyph, $row), 'bare-ESC-in-payload OSC drops to row end too');
+    }
 }

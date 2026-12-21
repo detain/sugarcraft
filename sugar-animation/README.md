@@ -111,6 +111,13 @@ at the terminal's detected colour depth with a kind/depth cascade (wide form
 preferred; depth fallback is adjacent-first). `ArtLoop` is pure pacing math:
 no timers, `frameAt(elapsedSeconds)` maps wall-clock offset to frame index.
 
+`AnsiArt::width()` counts codepoints, not painted columns: the model is
+codepoint-per-cell with no grapheme clustering and no glyph-width
+interpretation, so a wide CJK/emoji glyph occupies two terminal columns but
+one cell here (`fromString("漢字漢字")` reports width 4 for an 8-column
+picture). Pair each cell with sugar-core `Width` at paint time, or restrict
+input to the logo corpus.
+
 ```php
 use SugarCraft\Core\Util\ColorProfile;
 use SugarCraft\Animation\ArtLibrary;

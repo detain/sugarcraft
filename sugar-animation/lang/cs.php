@@ -35,4 +35,5 @@ return [
     'player.preset.solid' => 'Plný',
     'player.preset.density' => 'Hustota',
     'ansiart.too_large' => 'sugar-animation: vstup .ansi je příliš velký (maximálně {max})',
+    'ansiart.height_mismatch' => 'sugar-animation: rámec překreslení deklaruje {declared} řádků, ale vykresluje {painted}',
 ];

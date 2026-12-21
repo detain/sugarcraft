@@ -35,4 +35,5 @@ return [
     'player.preset.solid' => 'Fläche',
     'player.preset.density' => 'Dichte',
     'ansiart.too_large' => 'sugar-animation: .ansi-Eingabe zu groß (maximal {max})',
+    'ansiart.height_mismatch' => 'sugar-animation: Neuzeichnungsrahmen deklariert {declared} Zeilen, zeichnet aber {painted}',
 ];

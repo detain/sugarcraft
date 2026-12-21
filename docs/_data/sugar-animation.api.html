@@ -22,7 +22,7 @@
 <tr><td><code>static fromString(string $bytes): self</code></td><td></td></tr>
 <tr><td><code>static fromFile(string $path): self</code></td><td></td></tr>
 <tr><td><code>width(): int</code></td><td>Max cell count over every row of every frame (half-blocks are single cells).</td></tr>
-<tr><td><code>height(): int</code></td><td>Row count of frame 0; redraw frames are assumed full-height by the corpus.</td></tr>
+<tr><td><code>height(): int</code></td><td>Row count of frame 0; redraw frames are assumed full-height by the corpus, and a redraw that overpaints its declared <code>\x1b[&lt;H&gt;A</code> height or this count is refused at parse (SA-S27, -052), so height() is a box no frame overflows.</td></tr>
 <tr><td><code>frameCount(): int</code></td><td></td></tr>
 <tr><td><code>isAnimated(): bool</code></td><td></td></tr>
 <tr><td><code>frameCells(int $frame): array</code></td><td>Rows of cells for one frame. Row lengths are kept NATURAL (ragged): trailing default-background spaces are absent in the corpus, and padding them would invent cells the artwork never painted.</td></tr>

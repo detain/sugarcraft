@@ -35,4 +35,5 @@ return [
     'player.preset.solid' => 'Sólido',
     'player.preset.density' => 'Densidad',
     'ansiart.too_large' => 'sugar-animation: entrada .ansi demasiado grande (máximo {max})',
+    'ansiart.height_mismatch' => 'sugar-animation: el marco de redibujado declara {declared} filas pero pinta {painted}',
 ];

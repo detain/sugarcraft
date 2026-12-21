@@ -35,4 +35,5 @@ return [
     'player.preset.solid' => 'Pełny',
     'player.preset.density' => 'Gęstość',
     'ansiart.too_large' => 'sugar-animation: dane wejściowe .ansi są zbyt duże (maksymalnie {max})',
+    'ansiart.height_mismatch' => 'sugar-animation: klatka przemalowania deklaruje {declared} wierszy, ale rysuje {painted}',
 ];

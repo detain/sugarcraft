@@ -35,4 +35,5 @@ return [
     'player.preset.solid' => 'Dolu',
     'player.preset.density' => 'Yoğunluk',
     'ansiart.too_large' => 'sugar-animation: .ansi girdisi çok büyük (en fazla {max})',
+    'ansiart.height_mismatch' => 'sugar-animation: yeniden çizme çerçevesi {declared} satır bildiriyor ama {painted} çiziyor',
 ];

@@ -35,4 +35,5 @@ return [
     'player.preset.solid' => 'Sólido',
     'player.preset.density' => 'Densidade',
     'ansiart.too_large' => 'sugar-animation: entrada .ansi grande demais (máximo {max})',
+    'ansiart.height_mismatch' => 'sugar-animation: o quadro de redesenho declara {declared} linhas mas pinta {painted}',
 ];

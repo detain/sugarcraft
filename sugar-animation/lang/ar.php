@@ -35,4 +35,5 @@ return [
     'player.preset.solid' => 'صلب',
     'player.preset.density' => 'كثافة',
     'ansiart.too_large' => 'sugar-animation: إدخال .ansi كبير جدًا (الحد الأقصى {max})',
+    'ansiart.height_mismatch' => 'sugar-animation: إطار إعادة الرسم يعلن {declared} صفوف لكنه يرسم {painted}',
 ];

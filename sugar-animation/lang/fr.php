@@ -35,4 +35,5 @@ return [
     'player.preset.solid' => 'Plein',
     'player.preset.density' => 'Densité',
     'ansiart.too_large' => 'sugar-animation : entrée .ansi trop volumineuse (maximum {max})',
+    'ansiart.height_mismatch' => 'sugar-animation : la trame de redessin déclare {declared} lignes mais en dessine {painted}',
 ];

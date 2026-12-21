@@ -35,4 +35,5 @@ return [
     'player.preset.solid' => 'ベタ',
     'player.preset.density' => '密度',
     'ansiart.too_large' => 'sugar-animation: .ansi 入力が大きすぎます (最大 {max})',
+    'ansiart.height_mismatch' => 'sugar-animation: 再描画フレームは {declared} 行を宣言していますが {painted} 行を描画します',
 ];

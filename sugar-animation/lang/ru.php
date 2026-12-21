@@ -35,4 +35,5 @@ return [
     'player.preset.solid' => 'Сплошной',
     'player.preset.density' => 'Плотность',
     'ansiart.too_large' => 'sugar-animation: входные данные .ansi слишком велики (максимум {max})',
+    'ansiart.height_mismatch' => 'sugar-animation: кадр перерисовки объявляет {declared} строк, но рисует {painted}',
 ];

@@ -35,4 +35,5 @@ return [
     'player.preset.solid' => '단색',
     'player.preset.density' => '밀도',
     'ansiart.too_large' => 'sugar-animation: .ansi 입력이 너무 큽니다 (최대 {max})',
+    'ansiart.height_mismatch' => 'sugar-animation: 다시 그리기 프레임이 {declared}행을 선언했지만 {painted}행을 그림',
 ];

@@ -35,4 +35,5 @@ return [
     'player.preset.solid' => '实心',
     'player.preset.density' => '密度',
     'ansiart.too_large' => 'sugar-animation: .ansi 输入过大（最大 {max}）',
+    'ansiart.height_mismatch' => 'sugar-animation: 重绘帧声明 {declared} 行但绘制了 {painted} 行',
 ];

@@ -35,4 +35,5 @@ return [
     'player.preset.solid' => 'Vlak',
     'player.preset.density' => 'Dichtheid',
     'ansiart.too_large' => 'sugar-animation: .ansi-invoer te groot (maximaal {max})',
+    'ansiart.height_mismatch' => 'sugar-animation: herbetekeningkader declareert {declared} rijen maar tekent {painted}',
 ];
