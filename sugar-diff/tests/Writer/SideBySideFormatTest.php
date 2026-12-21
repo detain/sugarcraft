@@ -7,6 +7,7 @@ namespace SugarCraft\Diff\Tests\Writer;
 use PHPUnit\Framework\TestCase;
 use SugarCraft\Diff\Diff;
 use SugarCraft\Diff\DiffOptions;
+use SugarCraft\Diff\Line;
 use SugarCraft\Diff\LineKind;
 use SugarCraft\Diff\Writer\SideBySideFormat;
 use SugarCraft\Diff\Writer\SideBySideRow;
@@ -323,5 +324,198 @@ final class SideBySideFormatTest extends TestCase
             $elapsedNs,
             sprintf('pairing %d rows cost %.1f ms — the quadratic shift shape is back', $n, $elapsedNs / 1e6),
         );
+    }
+
+    /**
+     * sd-S15: the rows door pairs a caller-held `list<Line>` directly — no
+     * implode-to-text, no re-parse — and hands back the GIVEN instances on
+     * the sides, so a host can trust object identity through the door.
+     */
+    public function testFromRowsPairsACallerHeldRowListWithoutATextRoundTrip(): void
+    {
+        $keep = new Line(LineKind::Equal, 'keep', 1, 1);
+        $gone = new Line(LineKind::Delete, 'gone', 2, null);
+        $extra = new Line(LineKind::Delete, 'also-gone', 3, null);
+        $added = new Line(LineKind::Insert, 'new', null, 2);
+
+        $paired = SideBySideFormat::fromRows([$keep, $gone, $extra, $added]);
+
+        $this->assertSame(
+            [['keep', 'keep'], ['gone', 'new'], ['also-gone', null]],
+            self::shape($paired),
+            'the same pairing rule as the other doors: context passes through, oldest removal pairs first, leftover stands alone',
+        );
+        $this->assertSame($keep, $paired[0]->left, 'the door pairs the given instances, never a copy');
+        $this->assertSame($keep, $paired[0]->right);
+        $this->assertSame($gone, $paired[1]->left);
+        $this->assertSame($added, $paired[1]->right);
+        $this->assertSame($extra, $paired[2]->left);
+        $this->assertNull($paired[2]->right);
+    }
+
+    /**
+     * sd-S15: the load-bearing identity quirk gets its own pin — a context
+     * row rides BOTH sides of its output row as the SAME immutable Line
+     * instance. Consumers count coverage through `spl_object_id()` on the
+     * strength of exactly this.
+     */
+    public function testFromRowsCarriesContextAsOneInstanceAcrossBothSides(): void
+    {
+        $context = new Line(LineKind::Equal, 'shared', 1, 1);
+        $paired = SideBySideFormat::fromRows([$context, new Line(LineKind::Delete, 'x', 2, null)]);
+
+        $this->assertSame($context, $paired[0]->left);
+        $this->assertSame($context, $paired[0]->right);
+        $this->assertSame(
+            $paired[0]->left,
+            $paired[0]->right,
+            'context is one instance on both halves, not two equal instances',
+        );
+        $this->assertSame('x', $paired[1]->left?->text);
+        $this->assertNull($paired[1]->right);
+    }
+
+    /**
+     * sd-S15 completeness pin: every input row appears on exactly one
+     * output row's side (context riding both sides as one instance), so the
+     * total side-membership count is `count(input) + count(context)` and the
+     * unique-object coverage is exactly the input set — the candy-code
+     * renderer's spl_object_id oracle collapsed to a count check. Mutation
+     * alarm: dropping (or duplicating) a row from the walk reddens one of
+     * the two counts here.
+     */
+    #[\PHPUnit\Framework\Attributes\DataProvider('parityFixtures')]
+    public function testFromRowsCoversEveryInputRowExactlyOnce(
+        string $before,
+        string $after,
+        ?DiffOptions $options,
+    ): void {
+        $diff = Diff::compute($before, $after, $options);
+
+        $inputs = [];
+        $paired = [];
+        foreach ($diff->hunks as $hunk) {
+            $lines = $hunk->lines();
+            foreach ($lines as $line) {
+                $inputs[] = $line;
+            }
+            foreach (SideBySideFormat::fromRows($lines) as $row) {
+                $paired[] = $row;
+            }
+        }
+
+        $this->assertNotSame([], $inputs, 'vacuity arm: the fixture must carry hunk rows');
+
+        $context = 0;
+        foreach ($inputs as $line) {
+            if ($line->kind === LineKind::Equal) {
+                $context++;
+            }
+        }
+
+        $sideIds = [];
+        foreach ($paired as $row) {
+            if ($row->left !== null) {
+                $sideIds[] = spl_object_id($row->left);
+            }
+            if ($row->right !== null) {
+                $sideIds[] = spl_object_id($row->right);
+            }
+        }
+
+        $this->assertCount(
+            count($inputs) + $context,
+            $sideIds,
+            'total side membership: each row once, plus the second half of every context row',
+        );
+        $inputIds = array_map('spl_object_id', $inputs);
+        sort($inputIds);
+        $covered = array_unique($sideIds);
+        sort($covered);
+        $this->assertSame(
+            $inputIds,
+            $covered,
+            'every input instance is covered exactly once and nothing foreign appears',
+        );
+    }
+
+    /**
+     * The GNU hunk-header parity corpus (tests/fixtures/gnu-hunk-headers.php):
+     * 14 cases captured from `diff -U<n>` — old/new text, the context width
+     * and GNU's own hunk bytes.
+     *
+     * @return array<string, array{0:string, 1:string, 2:int, 3:string}>
+     */
+    public static function gnuCorpus(): array
+    {
+        $cases = require __DIR__ . '/../fixtures/gnu-hunk-headers.php';
+
+        $out = [];
+        foreach ($cases as $name => $case) {
+            $out[$name] = [$case['old'], $case['new'], $case['context'], $case['hunks']];
+        }
+
+        return $out;
+    }
+
+    /**
+     * sd-S15 parity: fromUnified (over GNU's recorded bytes) and fromRows
+     * (over the same change's hunk lines, walked one hunk at a time) agree
+     * row-for-row on the whole GNU fixture corpus — and object identity is
+     * preserved through both doors: every context row rides both sides of
+     * its row as one instance on each side of the comparison.
+     */
+    #[\PHPUnit\Framework\Attributes\DataProvider('gnuCorpus')]
+    public function testFromRowsAndFromUnifiedAgreeRowForRowAtTheGnuCorpus(
+        string $old,
+        string $new,
+        int $context,
+        string $hunks,
+    ): void {
+        $diff = Diff::compute($old, $new, DiffOptions::new()->withContextLines($context));
+
+        $fromText = SideBySideFormat::fromUnified($hunks);
+        $fromRows = [];
+        foreach ($diff->hunks as $hunk) {
+            foreach (SideBySideFormat::fromRows($hunk->lines()) as $row) {
+                $fromRows[] = $row;
+            }
+        }
+
+        $this->assertEquals($fromText, $fromRows, 'both doors agree row-for-row');
+        $this->assertNotSame([], $fromRows, 'vacuity arm: the case must pair something');
+        foreach ($fromText as $row) {
+            if ($row->left?->kind === LineKind::Equal) {
+                $this->assertSame($row->left, $row->right, 'identity through the text door');
+            }
+        }
+        foreach ($fromRows as $row) {
+            if ($row->left?->kind === LineKind::Equal) {
+                $this->assertSame($row->left, $row->right, 'identity through the rows door');
+            }
+        }
+    }
+
+    /**
+     * sd-S15 guard law (rides sugar-diff-009): a keyed array is refused, not
+     * silently index-ignored, and the message names the door.
+     */
+    public function testFromRowsRefusesAKeyedArray(): void
+    {
+        $this->expectException(\InvalidArgumentException::class);
+        $this->expectExceptionMessage('diff rows must be a list of Lines (side-by-side rows input)');
+
+        SideBySideFormat::fromRows(['k' => new Line(LineKind::Equal, 'a', 1, 1)]);
+    }
+
+    /** sd-S15 guard law: a non-Line element is refused naming its index. */
+    public function testFromRowsNamesTheIndexOfANonLineElement(): void
+    {
+        $this->expectException(\InvalidArgumentException::class);
+        $this->expectExceptionMessage(
+            'diff rows must contain only Lines; element 1 of the side-by-side rows input is not a Line',
+        );
+
+        SideBySideFormat::fromRows([new Line(LineKind::Equal, 'a', 1, 1), '-raw row']);
     }
 }

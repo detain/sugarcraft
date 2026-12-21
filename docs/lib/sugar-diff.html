@@ -564,6 +564,7 @@ foreach (SideBySideFormat::rows($diff) as $row) {
 <tbody>
 <tr><td><code>static rows(Diff $diff): array</code></td><td>Side-by-side rows for a computed diff: every hunk body walked with the pairing rule, hunks emitted in order. Empty for an unchanged pair.</td></tr>
 <tr><td><code>static fromUnified(string|array $patch): array</code></td><td>Side-by-side rows for an already-rendered unified patch — raw text or its rows — numbered through UnifiedScan::lines() and classified by its row kind, so a viewer that only ever holds patch text (git output, a stored diff) gets the same layout as one that holds a computed Diff. The scan and the raw rows stay row-for-row (both split via UnifiedScan::rowsOf() for strings) — that zip is the invariant this method relies on; never re-split the text by other means here.</td></tr>
+<tr><td><code>static fromRows(array $rows): array</code></td><td>Side-by-side rows for a caller-held list of classified diff rows — \SugarCraft\Diff\Hunk::lines(), \SugarCraft\Diff::lines() or any <code>list&lt;Line&gt;</code> a host already keeps. The given instances walk the same pairing rule as the other doors: a consumer holding rows never re-implodes them to patch text and re-parses them (sugar-diff-013).</td></tr>
 </tbody>
 </table>
 <h4 id="api-sugarcraft-diff-writer-sidebysiderow"><code>SideBySideRow</code> <small>final class</small></h4>

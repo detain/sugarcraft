@@ -25,10 +25,12 @@ use SugarCraft\Diff\Reader\UnifiedScan;
  * two independent regions, and joining their runs would show a removal from
  * one hunk as replaced by an addition from another.
  *
- * Both entry points agree by construction: `fromUnified($diff->unified(...))`
+ * All three entry points agree by construction: `fromUnified($diff->unified(...))`
  * returns the same rows as `rows($diff)`, including when the writer annotates
  * unterminated end-of-file rows — the `\ No newline` row is skipped inside
- * the run rather than treated as a boundary. Which side a scanned row
+ * the run rather than treated as a boundary — and `fromRows()` walks a
+ * caller-held `list<Line>` through the same pairing rule with no text round
+ * trip. Which side a scanned row
  * belongs to is taken from the scanner's row {@see \SugarCraft\Diff\Reader\ScanRowKind},
  * never re-inferred from counter nullability, so scanner and pairing share one
  * rule set: rows the scanner cannot attribute to a hunk (file headers, `@@`
@@ -36,6 +38,16 @@ use SugarCraft\Diff\Reader\UnifiedScan;
  * {@see \SugarCraft\Diff\Reader\UnifiedScan::MAX_LINE_NUMBER_DIGITS}) are
  * boundaries or omissions — the same fail-closed posture. A wrong pairing
  * would print a confidently wrong column; declining is safe.
+ *
+ * Completeness is the contract of the rows door, and it is structural: the
+ * walk never synthesises, clones or drops a Line. Every input row lands on
+ * exactly one output row's side — with one load-bearing quirk: a context row
+ * rides BOTH sides of its row as the SAME immutable instance (`left ===
+ * right`). That identity is what makes the quirk safe to consume: a host
+ * counting side memberships through `spl_object_id()` sees each context row
+ * once, so a total side-membership count is a one-line proof that nothing
+ * vanished or doubled — the shape the candy-code split renderer hand-rolls
+ * today (its collapse onto this door is OUT-OF-GROUP here).
  *
  * Pure data: the caller owns widths, truncation and colour (see
  * {@see SideBySideRow}). The candy-code TUI split-diff renderer consumes this
@@ -138,6 +150,56 @@ final class SideBySideFormat
         self::appendPairRun($rows, $run);
 
         return $rows;
+    }
+
+    /**
+     * Side-by-side rows for a caller-held list of classified diff rows —
+     * {@see \SugarCraft\Diff\Hunk::lines()}, {@see \SugarCraft\Diff::lines()}
+     * or any `list<Line>` a host already keeps. The given instances walk the same
+     * pairing rule as the other doors: a consumer holding rows never
+     * re-implodes them to patch text and re-parses them (sugar-diff-013).
+     *
+     * Completeness is the contract (see the class docblock): every input row
+     * appears on exactly one output row's side, a context row riding both
+     * sides as the SAME instance, so a missing or duplicated row is
+     * structurally impossible, not merely unpinned.
+     *
+     * One flat list is one region chain: this door cannot see hunk
+     * boundaries, so a consumer holding several hunks walks them one at a
+     * time and concatenates — exactly what {@see self::rows()} does over
+     * `Diff::$hunks`. Joining two regions would show a removal from one hunk
+     * as replaced by an addition from another, the error the boundary pins
+     * guard on every door.
+     *
+     * The input rides the package guard law ({@see \SugarCraft\Diff\BoundaryGuard},
+     * sugar-diff-009): a keyed array or a non-Line element is refused with an
+     * InvalidArgumentException naming the side-by-side rows input and the
+     * element index, in the same message family as the other doors. The
+     * check itself is door-local because it is an `instanceof Line` test,
+     * not the string one — BoundaryGuard owns `list<string>` intakes.
+     *
+     * @param list<Line> $rows
+     * @return list<SideBySideRow>
+     */
+    public static function fromRows(array $rows): array
+    {
+        if (!array_is_list($rows)) {
+            throw new \InvalidArgumentException(
+                'diff rows must be a list of Lines (side-by-side rows input)',
+            );
+        }
+        foreach ($rows as $index => $row) {
+            if (!$row instanceof Line) {
+                throw new \InvalidArgumentException(
+                    "diff rows must contain only Lines; element {$index} of the side-by-side rows input is not a Line",
+                );
+            }
+        }
+
+        $paired = [];
+        self::appendPairRun($paired, $rows);
+
+        return $paired;
     }
 
     /**
