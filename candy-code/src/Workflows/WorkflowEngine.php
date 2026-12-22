@@ -579,6 +579,15 @@ final class WorkflowEngine implements WorkflowEngineInterface
      */
     private ?LedgerWriter $ledgerWriter = null;
 
+    /**
+     * The outermost run's record while one of its `uses:` stages is in flight:
+     * the included run keeps none, so what must survive a kill goes there.
+     */
+    private ?LedgerWriter $includingWriter = null;
+
+    /** @var array<array-key, array<string, mixed>> {@see QueueWave::included()} of the record this run resumed, each until its map takes it up */
+    private array $includedWaves = [];
+
     /** @var ?\Closure(string): void see {@see setCheckpointObserver()} */
     private ?\Closure $checkpointObserver = null;
 
@@ -834,6 +843,7 @@ final class WorkflowEngine implements WorkflowEngineInterface
         $this->spentTokens += $result->tokensUsed;
         $this->spentCost += $result->costUsd;
         $this->agentObserver?->settledInParent($result);
+        $this->includingWriter?->spent($this->spentSoFar());
     }
 
     /** @return array{dispatched: int, tokens: int, cost: float} what the run has used, for a line of its item journal */
@@ -1873,8 +1883,8 @@ final class WorkflowEngine implements WorkflowEngineInterface
 
     /**
      * The recorded wave of $stage, keyed by its name, when it is a queue map
-     * the record stopped inside of and its fan-out is still the one declared;
-     * else []. A record that says how the run ended (failed, cancelled) left no
+     * the record stopped inside of and its fan-out is still the one declared,
+     * or those taken inside it when it is a `uses:` stage; else []. A record that says how the run ended (failed, cancelled) left no
      * claim behind: that stage settled or released every row, and re-running it
      * takes the rows that are ready now.
      *
@@ -1885,9 +1895,15 @@ final class WorkflowEngine implements WorkflowEngineInterface
     private static function inFlightQueueWave(array $data, mixed $stage, ?array $mapProgress): array
     {
         $name = is_array($stage) ? (string) ($stage['name'] ?? '') : '';
-        $wave = is_array($data['dynamicWaves'] ?? null) ? ($data['dynamicWaves'][$name] ?? null) : null;
-        if (!is_array($stage) || !isset($stage['from']['queue']) || !is_array($wave)
-            || !in_array($data['status'] ?? null, [WorkflowStatus::Paused->value, WorkflowStatus::Running->value], true)) {
+        $waves = is_array($data['dynamicWaves'] ?? null) ? $data['dynamicWaves'] : [];
+        $wave = $waves[$name] ?? null;
+        if (!is_array($stage) || !in_array($data['status'] ?? null, [WorkflowStatus::Paused->value, WorkflowStatus::Running->value], true)) {
+            return [];
+        }
+        if (isset($stage['uses'])) {
+            return array_filter(QueueWave::included($waves), static fn (array $wave): bool => $wave['included'] === $name);
+        }
+        if (!isset($stage['from']['queue']) || !is_array($wave)) {
             return [];
         }
         // A record older than the wave's own identity has the item ledger's.
@@ -3021,9 +3037,9 @@ final class WorkflowEngine implements WorkflowEngineInterface
         $journalBase = null;
         if ($mapProgress !== []) {
             $data['mapProgress'] = $mapProgress;
-            if ($journal !== null) {
-                $data['itemJournal'] = $journalBase = ItemJournal::newBase();
-            }
+        }
+        if ($journal !== null && ($mapProgress !== [] || ($outermost && $this->includingWriter !== null))) {
+            $data['itemJournal'] = $journalBase = ItemJournal::newBase();
         }
         // P0-3: the run-wide dispatch count, so a resume keeps counting
         // against config.maxAgents instead of starting a fresh allowance.
@@ -3374,6 +3390,7 @@ final class WorkflowEngine implements WorkflowEngineInterface
             $this->outermostRunId = $resolvedWorkflowId;
             $this->agentsDispatched = $prior['agentsDispatched'] ?? 0;
             $this->agentCeiling = $workflow->maxAgents;
+            $this->includedWaves = QueueWave::included($prior['dynamicWaves'] ?? []);
             // P1-6: presets are re-read per run, so an edited preset file
             // (or a re-wired roster) is what the next run uses.
             $this->stagePresets = [];
@@ -3731,7 +3748,7 @@ final class WorkflowEngine implements WorkflowEngineInterface
                         // C4: inside the do-body on purpose — a looped uses
                         // stage re-dispatches the included workflow per round.
                         if (array_key_exists('uses', $stage)) {
-                            $stageResult = $this->executeIncludedWorkflow($stage, $context, $workflow, $stageStartedAt);
+                            $stageResult = $this->executeRecordedInclude($stage, $context, $workflow, $stageStartedAt, $liveToken, $loadPath === null ? null : fn () => $this->writePauseFile($interruptId, $snapshot(WorkflowStatus::Running), $loadPath, false));
                         } elseif ($stageType === 'stage') {
                             $stageResult = $this->executeStage($stage, $context, $dispatched, $workflow->timeout);
                         } elseif ($stageType === 'map' || $stageType === 'parallel') {
@@ -7977,6 +7994,36 @@ final class WorkflowEngine implements WorkflowEngineInterface
     }
 
     /**
+     * A `uses:` stage, with what the included run must not lose to a kill kept
+     * on the record of the outermost one: its spend, as each agent settles, and
+     * the rows its queue maps took ({@see QueueWave}). The rows are forgotten
+     * once the stage has ended; one that a budget or a cancel stopped goes on
+     * with them.
+     *
+     * @param array<array-key, mixed> $stage
+     * @param array<array-key, mixed> $context
+     * @param ?\Closure(): void $write rewrites the run record; null for a run that keeps none
+     */
+    private function executeRecordedInclude(array $stage, array $context, Workflow $workflow, \DateTimeImmutable $stageStartedAt, int|string $liveToken, ?\Closure $write): StageResult
+    {
+        if ($this->usesChain !== []) {
+            return $this->executeIncludedWorkflow($stage, $context, $workflow, $stageStartedAt);
+        }
+        $journal = $this->liveRuns[$liveToken]['itemJournal'] ?? null;
+        $journal?->detach();
+        $this->includingWriter = $write === null || $journal === null ? null : new LedgerWriter($write, $journal);
+        try {
+            return $this->executeIncludedWorkflow($stage, $context, $workflow, $stageStartedAt);
+        } finally {
+            $this->includingWriter = null;
+            if ($this->budgetStop === null && $this->runCancellation?->isCancelled() !== true) {
+                $waves = $this->liveRuns[$liveToken]['dynamicWaves'];
+                $this->liveRuns[$liveToken]['dynamicWaves'] = array_diff_key($waves, QueueWave::included($waves));
+            }
+        }
+    }
+
+    /**
      * #26: the persisted settled-rounds state of an accumulate loop, when it is
      * usable for the stage about to run: the same stage at the same index with
      * an unchanged declaration and a well-formed set of at least one settled
@@ -8187,6 +8234,7 @@ final class WorkflowEngine implements WorkflowEngineInterface
         $label = "plan queue \"{$from['queue']}\"";
 
         try {
+            $claimId = $this->usesChain === [] ? null : QueueWave::includedClaim($this->runRecordDirectory(), $this->outermostRunId, $this->usesChain, $stageName);
             $recorded = $waveLedger[$stageName] ?? null;
             $record = function (array $wave) use (&$waveLedger, $stageName): void {
                 if ($waveLedger !== null) {
@@ -8194,6 +8242,20 @@ final class WorkflowEngine implements WorkflowEngineInterface
                     $this->ledgerWriter?->now();
                 }
             };
+            $including = array_key_first($this->liveRuns);
+            if ($claimId !== null && $including !== null) {
+                // A map that is reached again in this run takes rows of its own.
+                $recorded = $this->includedWaves[$claimId] ?? null;
+                unset($this->includedWaves[$claimId]);
+                $tag['included'] = (string) ($this->liveRuns[$including]['currentStage'] ?? '');
+                if ($recorded !== null && array_intersect_key($recorded, $tag) != $tag) {
+                    $recorded = null;
+                }
+                $record = function (array $wave) use ($including, $claimId): void {
+                    $this->liveRuns[$including]['dynamicWaves'][$claimId] = $wave;
+                    $this->includingWriter?->now();
+                };
+            }
             $wave = $recorded !== null
                 ? QueueWave::replay($real, $from, $recorded, $record)
                 : QueueWave::take(
@@ -8202,7 +8264,7 @@ final class WorkflowEngine implements WorkflowEngineInterface
                     $tag,
                     $record,
                     $this->checkpoint(...),
-                    $this->usesChain === [] ? null : QueueWave::includedClaim($this->runRecordDirectory(), $this->outermostRunId, $this->usesChain, $stageName),
+                    $claimId,
                 );
             if ($wave === null) {
                 return $fail("Stage '{$stageName}' resumed with a queue record it cannot replay — refusing to re-read {$label}, which may have changed");

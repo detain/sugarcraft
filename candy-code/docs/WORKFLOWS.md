@@ -1362,9 +1362,14 @@ the rows the dead run still held first go back to `pending`. In both cases a row
 whose item had finished without the board taking its write is settled first, so
 its work is not done twice.
 
-A queue map inside a `uses:` stage has no record of its own. A resume runs that
-stage from its start: the rows its killed run still held go back to `pending`
-and are taken again, and an item that was running starts over.
+A queue map inside a `uses:` stage has no record of its own, so the including
+run's record keeps its claimed rows and what its agents used. A resume runs that
+stage from its start, and the map takes up the same rows: one that reads `done`
+is reported completed with a `note` saying so, so a later stage sees every row,
+but not what that item had answered. An item that was running starts over whole.
+When the map was killed in a later round of its `loop:`, or its `from:` was
+edited since, the rows the dead run still held go back to `pending` and the rows
+ready now are taken.
 
 Every write goes through a sidecar lock beside the file and is
 compare-and-swap. A row changed underneath since it was read is refused, never

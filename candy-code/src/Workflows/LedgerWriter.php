@@ -10,6 +10,7 @@ namespace SugarCraft\Code\Workflows;
  *
  * - {@see item()} for one item's row: a line in the {@see ItemJournal}, or the
  *   whole record when the journal asks for it.
+ * - {@see spent()} for what the run has used, when the items are on no record.
  * - {@see now()} for anything else on the record, such as the rows a queue map
  *   is about to claim: the whole record.
  *
@@ -51,6 +52,14 @@ final class LedgerWriter
     public function item(int $index, array $row, array $spent): void
     {
         if ($this->owedSince !== null || !$this->journal->append($index, $row, $spent)) {
+            $this->now();
+        }
+    }
+
+    /** @param array{dispatched: int, tokens: int, cost: float} $spent the run's agent count and spend so far */
+    public function spent(array $spent): void
+    {
+        if ($this->owedSince !== null || !$this->journal->spent($spent)) {
             $this->now();
         }
     }

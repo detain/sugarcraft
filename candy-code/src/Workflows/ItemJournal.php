@@ -17,7 +17,8 @@ namespace SugarCraft\Code\Workflows;
  * ONE LINE says which item, its row without its steps, and only the steps that
  * are new since the item's last line (all of them, marked `whole`, when an
  * earlier one went away). `dispatched`, `tokens` and `cost` are the run's agent
- * count and spend at that moment.
+ * count and spend at that moment. They also stand alone, for a `uses:` stage:
+ * its items are on no record, but what they used is ({@see spent()}).
  *
  * WHAT SURVIVES A KILL. A line is written with one call, before the caller goes
  * on, so an outcome is here before the plan board or the next item can depend
@@ -120,10 +121,31 @@ final class ItemJournal
      */
     public function append(int $index, array $row, array $spent): bool
     {
+        if (!$this->write(self::change($this->known[$index] ?? null, $row) + ['i' => $index] + $spent)) {
+            return false;
+        }
+        $this->known[$index] = $row;
+
+        return true;
+    }
+
+    /**
+     * Put down what the run has used; false as for {@see append()}.
+     *
+     * @param array{dispatched: int, tokens: int, cost: float} $spent the whole run's, so far
+     */
+    public function spent(array $spent): bool
+    {
+        return $this->write($spent);
+    }
+
+    /** @param array<string, mixed> $change */
+    private function write(array $change): bool
+    {
         if ($this->base === null || $this->bytes >= $this->limit || !$this->continuesTheRecord()) {
             return false;
         }
-        $line = $this->encode(self::change($this->known[$index] ?? null, $row) + ['i' => $index] + $spent);
+        $line = $this->encode($change);
         if ($line === null || !$this->open()) {
             return false;
         }
@@ -134,7 +156,6 @@ final class ItemJournal
             return false;
         }
         $this->bytes += \strlen($line);
-        $this->known[$index] = $row;
 
         return true;
     }
@@ -149,7 +170,7 @@ final class ItemJournal
     public static function fold(string $recordFile, array $record): array
     {
         $path = self::pathFor($recordFile);
-        if (!\is_string($record['itemJournal'] ?? null) || !\is_array($record['mapProgress'] ?? null) || is_link($path) || !is_file($path)) {
+        if (!\is_string($record['itemJournal'] ?? null) || is_link($path) || !is_file($path)) {
             return $record;
         }
         $handle = @fopen($path, 'r');
@@ -163,11 +184,10 @@ final class ItemJournal
             $items = \is_array($record['mapProgress']['items'] ?? null) ? $record['mapProgress']['items'] : [];
             while (($line = fgets($handle)) !== false) {
                 $change = self::decode($line);
-                if ($change === null || !\is_int($change['i'] ?? null) || !\is_array($change['row'] ?? null) || !\is_array($change['steps'] ?? null)) {
-                    continue;
+                if (\is_int($change['i'] ?? null) && \is_array($change['row'] ?? null) && \is_array($change['steps'] ?? null)) {
+                    $before = ($change['whole'] ?? false) === true ? [] : ($items[$change['i']]['steps'] ?? []);
+                    $items[$change['i']] = $change['row'] + ['steps' => array_replace(\is_array($before) ? $before : [], $change['steps'])];
                 }
-                $before = ($change['whole'] ?? false) === true ? [] : ($items[$change['i']]['steps'] ?? []);
-                $items[$change['i']] = $change['row'] + ['steps' => array_replace(\is_array($before) ? $before : [], $change['steps'])];
                 if (\is_int($change['dispatched'] ?? null)) {
                     $record['agentsDispatched'] = $change['dispatched'];
                 }
@@ -177,7 +197,9 @@ final class ItemJournal
                     }
                 }
             }
-            $record['mapProgress']['items'] = $items;
+            if ($items !== []) {
+                $record['mapProgress']['items'] = $items;
+            }
         } finally {
             fclose($handle);
         }

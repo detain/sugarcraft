@@ -42,13 +42,16 @@ use SugarCraft\Code\Workflows\Workflow;
  * the item settled, and with one missing the row is reported done with that
  * said ({@see withheld()}), since the work is not to be done twice.
  *
- * A map inside a `uses:` stage has no record: the including run keeps one row
- * for the whole stage, and a resume runs the stage from its start. Its claim id
- * is therefore not drawn but derived ({@see includedClaim()}), so the resumed
- * stage finds the dead one's claims on the board, puts them back and takes the
- * rows that are ready. Rows settled before the kill stay settled. What does NOT
+ * A map inside a `uses:` stage has no items on a record: the including run
+ * keeps one row for the whole stage, and a resume runs the stage from its
+ * start. Its wave is on the including run's record, under a claim id that is
+ * not drawn but derived ({@see includedClaim()}), so the resumed stage takes up
+ * the same rows; one the board reads `done` is reported as that. What does NOT
  * survive there is an item's credit: one that was running, or had finished
- * without its row being written, runs again whole.
+ * without its row being written, runs again whole, and what a finished one
+ * answered is not known any more. Without the wave (the kill came in another
+ * round of the map, or its `from:` was edited since) the stage puts the dead
+ * run's rows back and takes the ones that are ready.
  */
 final class QueueWave
 {
@@ -122,6 +125,18 @@ final class QueueWave
     public static function includedClaim(string $recordDirectory, string $runId, array $chain, string $stage): string
     {
         return 'wf-' . substr(hash('sha256', (string) json_encode([gethostname(), $recordDirectory, $runId, $chain, $stage], \JSON_INVALID_UTF8_SUBSTITUTE)), 0, 12);
+    }
+
+    /**
+     * The waves among $waves that queue maps took inside a `uses:` stage of the
+     * recorded run, by claim id. Each says which stage in `included`.
+     *
+     * @param array<array-key, mixed> $waves
+     * @return array<array-key, array<string, mixed>>
+     */
+    public static function included(array $waves): array
+    {
+        return array_filter($waves, static fn (mixed $wave): bool => \is_array($wave) && \is_string($wave['included'] ?? null));
     }
 
     /**

@@ -770,6 +770,68 @@ final class WorkflowKillResumeTest extends TestCase
         self::assertSame($expected, $ran);
     }
 
+    /** @return iterable<string, array{string, int}> the point and which pass of it */
+    public static function includedReportPoints(): iterable
+    {
+        yield 'inside the last item' => ['run work F', 1];
+        yield 'the map settled, inside the stage after it' => ['run after', 1];
+    }
+
+    /**
+     * The map itself is run again from its start, but for its rows the board answers.
+     *
+     * @dataProvider includedReportPoints
+     */
+    public function testTheStageAfterAnIncludedQueueMapSeesTheRowsFinishedBeforeTheKill(string $point, int $pass): void
+    {
+        file_put_contents($this->root . '/workflows/drive.yaml', self::QUEUE_PLAN . "\n  - {name: after, agent: coder, prompt: \"after\", when: {stage: rows, pointer: /items/0/key, equals: B}}\n");
+        $this->boardLines(["B\t-\t-\tpending", "D\t-\t-\tpending", "F\t-\t-\tpending", "G\tF\t-\tpending"]);
+        $plan = "name: outer\nstages:\n  - {name: all, uses: drive}\n  - {name: again, uses: drive}\n";
+        $runId = $this->runKilledAt($plan, $point, $pass);
+        unlink($this->root . '/prompts');
+
+        $resumed = $this->engine()->resumePlan($runId);
+
+        self::assertSame(WorkflowStatus::Completed, $resumed->status, (string) $resumed->firstFailure()?->error);
+        self::assertSame("rows: completed\nafter: completed", $resumed->stageResults[0]->output);
+        self::assertSame("rows: completed\nafter: skipped", $resumed->stageResults[1]->output);
+        self::assertSame(
+            [...($point === 'run after' ? [] : ['work F', 'check F']), 'after', 'work G', 'check G'],
+            $this->prompts(),
+            'and the same workflow, included once more, takes the rows ready then',
+        );
+    }
+
+    /** Both includes of it are the same words in the same place, but only one of them was killed. */
+    public function testAnIncludedQueueMapReachedTwiceTakesItsRecordedRowsOnce(): void
+    {
+        file_put_contents($this->root . '/workflows/drive.yaml', self::QUEUE_PLAN);
+        file_put_contents($this->root . '/workflows/mid.yaml', "name: mid\nstages:\n  - {name: one, uses: drive}\n  - {name: two, uses: drive}\n");
+        $this->boardLines(["B\t-\t-\tpending", "F\t-\t-\tpending", "G\tF\t-\tpending"]);
+        $runId = $this->runKilledAt("name: outer\nstages:\n  - {name: all, uses: mid}\n", 'run work F');
+        unlink($this->root . '/prompts');
+
+        self::assertSame(WorkflowStatus::Completed, $this->engine()->resumePlan($runId)->status);
+        self::assertSame(['work F', 'check F', 'work G', 'check G'], $this->prompts());
+    }
+
+    /** The included run keeps no record, so the including one has to say what its agents used. */
+    public function testTheCeilingOfARunHoldsOverAKillInAnIncludedStage(): void
+    {
+        file_put_contents($this->root . '/workflows/drive.yaml', self::QUEUE_PLAN);
+        file_put_contents($this->root . '/workflows/outer.yaml', "name: outer\nconfig: {maxTokens: 4}\nstages:\n  - {name: all, uses: drive}\n");
+        $this->killedAt(static fn (WorkflowEngine $engine): WorkflowResult => $engine->run('outer'), 'run check D');
+        [$record] = glob($this->root . '/workflows/.running/*.json') ?: [''];
+        $fold = ItemJournal::fold($record, json_decode((string) file_get_contents($record), true));
+        self::assertSame([3, 3], [$fold['totalTokens'], $fold['agentsDispatched']]);
+
+        $paused = $this->engine()->resume('outer');
+
+        self::assertSame(WorkflowStatus::Paused, $paused->status);
+        self::assertSame(4, $paused->totalTokens);
+        self::assertSame(['work B', 'check B', 'work D', 'check D', 'work D'], $this->prompts());
+    }
+
     public function testAnIncludedClaimIsOneRunsOwn(): void
     {
         $claim = QueueWave::includedClaim('/r', 'plan-1', ['outer'], 'rows');
