@@ -30,6 +30,8 @@ final readonly class WorkflowResult
      *                                         minSuccess casualties, budget stops, the agent ceiling).
      * @param int               $stagesCarried P1-8: how many leading stages a Workflow-tool resume carried from the
      *                                         run's record without dispatching (0 for every other run).
+     * @param int               $tokensBefore  What the calls before this resume of a Workflow-tool run used: a ceiling
+     *                                         of the run counts it, {@see $totalTokens} does not (0 for every other run).
      */
     public function __construct(
         public string                $workflowId,
@@ -42,12 +44,19 @@ final readonly class WorkflowResult
         public ?\DateTimeImmutable   $completedAt = null,
         public array                 $announcements = [],
         public int                   $stagesCarried = 0,
+        public int                   $tokensBefore = 0,
     ) {}
 
     /** P1-8: this result with $count leading stages marked as carried from a record. */
     public function withStagesCarried(int $count): self
     {
         return $this->mutate(['stagesCarried' => max(0, $count)]);
+    }
+
+    /** This result with $tokens named as what the run's earlier calls used. */
+    public function withTokensBefore(int $tokens): self
+    {
+        return $this->mutate(['tokensBefore' => max(0, $tokens)]);
     }
 
     /**

@@ -989,7 +989,12 @@ final readonly class WorkflowTool implements Tool, BuildsFromCatalog, DelegatesT
     {
         $stageCount = count($workflow->stages);
         $succeeded = count(array_filter($result->stageResults, static fn (StageResult $s): bool => $s->isSuccess()));
-        $ceiling = $budget === null ? $maxTokens : ($maxTokens === null ? $budget : min($budget, $maxTokens));
+        // The plan's own ceiling holds for the run ID, a budget for this call,
+        // so each is compared, and shown, with the spend it counts.
+        $runSpend = $result->tokensBefore + $result->totalTokens;
+        $planCeiling = $maxTokens !== null && ($budget === null || $maxTokens - $result->tokensBefore <= $budget);
+        $ceiling = $planCeiling ? $maxTokens : $budget;
+        $spent = $planCeiling ? $runSpend : $result->totalTokens;
         $headline = sprintf(
             "Workflow '%s' %s: %d of %d stage%s succeeded, %d tokens%s, $%.4f.",
             $workflow->name,
@@ -997,8 +1002,9 @@ final readonly class WorkflowTool implements Tool, BuildsFromCatalog, DelegatesT
             $succeeded,
             $stageCount,
             $stageCount === 1 ? '' : 's',
-            $result->totalTokens,
-            $ceiling === null ? '' : sprintf(' of a %d-token budget', $ceiling),
+            $spent,
+            $ceiling === null ? '' : sprintf(' of a %d-token budget', $ceiling)
+                . ($spent === $result->totalTokens ? '' : sprintf(' (%d in this call)', $result->totalTokens)),
             $result->totalCost,
         );
         if ($result->stagesCarried > 0) {
@@ -1009,7 +1015,13 @@ final readonly class WorkflowTool implements Tool, BuildsFromCatalog, DelegatesT
         }
         $lines = [$headline];
         if ($result->status === WorkflowStatus::Paused) {
-            $lines[] = sprintf('The run is paused; call again with resumeFrom: %s (and a larger budget when a budget stopped it).', $result->workflowId);
+            $lines[] = sprintf(
+                $planCeiling && $spent >= $ceiling
+                    ? 'The run is paused; raise config.maxTokens in the plan (its %2$d tokens are spent) and call again with resumeFrom: %1$s.'
+                    : 'The run is paused; call again with resumeFrom: %1$s (and a larger budget when a budget stopped it).',
+                $result->workflowId,
+                $ceiling ?? 0,
+            );
         }
 
         $warnings = $lint === null ? '' : self::lintWarningHeader($lint);
@@ -1055,7 +1067,7 @@ final readonly class WorkflowTool implements Tool, BuildsFromCatalog, DelegatesT
             // P1-8: the record's ID — pass it back as `resumeFrom`.
             'runId' => $result->workflowId,
             'carried' => $result->stagesCarried,
-            'budget' => $ceiling === null ? null : ['tokens' => $ceiling, 'spent' => $result->totalTokens],
+            'budget' => $ceiling === null ? null : ['tokens' => $ceiling, 'spent' => $spent],
             'announcements' => $result->announcements,
             'stages' => $stages,
         ];

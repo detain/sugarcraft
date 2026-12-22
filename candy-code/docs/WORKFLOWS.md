@@ -2774,7 +2774,9 @@ stage(s) did not run.` when the run stopped early, and a fenced
 - `runId` is the record's ID — pass it back as `resumeFrom`. `carried` is how
   many leading stages a resume carried (each such row also has `carried:
   true`); `budget` is `{tokens, spent}` against the effective token ceiling
-  (the `budget` input or `config.maxTokens`, whichever is tighter), or `null`
+  (the `budget` input or `config.maxTokens`, whichever is tighter): `spent`
+  counts the whole run, across its resumes, against `config.maxTokens`, and
+  this call alone against `budget`. It is `null`
   with neither; `announcements` lists the run's
   [announcements](#announce-and-the-runs-announcements), which also stream
   onto the call's live activity line while it runs.

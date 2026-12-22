@@ -135,7 +135,21 @@ final class WorkflowToolResumeTest extends TestCase
         // The tighter of budget and config.maxTokens wins.
         $plan = "config:\n  maxTokens: 120\n" . WorkflowPlanRunRecordTest::PLAN;
         $tight = WorkflowToolTest::document($tool->execute(['plan' => $plan, 'budget' => 5000])->content());
-        $this->assertSame(120, $tight['budget']['tokens']);
+        $this->assertSame(['tokens' => 120, 'spent' => 200], $tight['budget']);
+
+        // The plan's ceiling holds for the run ID, so its spend is the whole run's.
+        $plan = str_replace('120', '250', $plan);
+        $resumed = $tool->execute(['plan' => $plan, 'resumeFrom' => $tight['runId']])->content();
+        $this->assertSame(['tokens' => 250, 'spent' => 300], WorkflowToolTest::document($resumed)['budget']);
+        $this->assertStringContainsString('300 tokens of a 250-token budget (100 in this call)', $resumed);
+
+        // A budget is this call's, and so is what is shown against it.
+        $first = WorkflowToolTest::document($tool->execute(['plan' => $plan, 'budget' => 50])->content());
+        $second = WorkflowToolTest::document($tool->execute(['plan' => $plan, 'resumeFrom' => $first['runId'], 'budget' => 60])->content());
+        $this->assertSame(['tokens' => 60, 'spent' => 100], $second['budget']);
+        $third = $tool->execute(['plan' => str_replace('250', '200', $plan), 'resumeFrom' => $first['runId']])->content();
+        $this->assertSame(['tokens' => 200, 'spent' => 200], WorkflowToolTest::document($third)['budget']);
+        $this->assertStringContainsString('raise config.maxTokens in the plan (its 200 tokens are spent)', $third);
 
         foreach ([0, -5, '100', 1.5] as $bad) {
             $refused = $tool->execute(['plan' => WorkflowPlanRunRecordTest::PLAN, 'budget' => $bad]);

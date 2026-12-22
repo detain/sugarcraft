@@ -1878,7 +1878,7 @@ final class WorkflowEngine implements WorkflowEngineInterface
             return $this->underBudget(
                 $budgetTokens,
                 fn (): WorkflowResult => $this->runPlanFrom($runId, $workflow, $runContext, $carry, $prior, $cancellation, $saved),
-            )->withStagesCarried($carry);
+            )->withStagesCarried($carry)->withTokensBefore($prior['spentBefore']['tokens']);
         } finally {
             WorkflowRunLease::release(\dirname($planFile), $runId);
         }
