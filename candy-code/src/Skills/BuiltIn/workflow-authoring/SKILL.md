@@ -153,7 +153,7 @@ stages:                       # a LIST; names unique, [a-zA-Z_][a-zA-Z0-9_]* to 
 | **map** | `type: map` + `from:` + `steps: [...]` | each item flows through `steps` **independently, with no barrier** |
 | pipeline | `type: pipeline` + `stages: [...]` | sequential steps for **one** item (not the per-item kind; that is `map`) |
 | verification | `type: verification` + `task:` + `verifier:` | the task, then a verifier (or a vote panel) judges it |
-| command | `type: command` + `command: [bin, arg…]` | one argv list run directly — no shell, no model, no booking |
+| command | `type: command` + `command: [bin, arg…]` | one argv list run directly — no shell, no model, no booking; optional `timeout:`, `cwd:`, `retries:` |
 | **review-fix** | `type: review-fix` + `reviewers: [...]` + `fixer: {...}` (+ `judge:`) | review, then fix only if unclean, until a round raises nothing blocking (§8) |
 | include | `uses: <workflow>` + `with: {k: "{{x.output}}"}` | another saved workflow as this stage's body (depth ≤ 3, no cycles) |
 
@@ -171,6 +171,10 @@ stages:                       # a LIST; names unique, [a-zA-Z_][a-zA-Z0-9_]* to 
   (one loop per item, each converging at its own round). Parallel, map,
   pipeline and `uses:` steps are refused, as are `loop`,
   `minSuccess`, `capture`, `from` and the like on a step. Every step needs a unique `name`.
+- A command's `cwd:` is a directory inside the project root (`cwd: "libs/{{item.id}}"`); the
+  permission gate then judges `cd ./libs/<id> && <command>`. A failed command runs again only if
+  you write `retries:`. Write it for a clone, a download or a test run; never for a push, a
+  commit, a message or anything else that must not happen twice.
 - The first failing step **drops that item**; the other items carry on. A skipped step
   (`when:`) passes `{{prevResult}}` through unchanged.
 - A map's output (and its typed row) is one JSON document:
@@ -507,8 +511,10 @@ branches to merge. In a monorepo, run the touched package's suite, not the root'
 board's ready rows: pending, prereqs done, locks free. The rows are claimed `running` at stage
 entry, and each item's row is settled `done` or `blocked` as it finishes.
 `settle: {done: {when: <step clause>, note: "…"}}` keeps a completed item whose review step says
-"not clean" off `done`. Phase one is a snapshot: a row that becomes ready mid-stage waits for the
-next run, so put the stage under `loop:` or run the workflow again. The `PlanQueue` tool reads and
+"not clean" off `done`. Each pass is a snapshot: a row that becomes ready mid-stage waits for the
+next one. To drain the board, loop the stage until a round claims nothing:
+`loop: {max: 20, until: {stage: rows, pointer: /items, empty: true}}`, where `rows` is the
+stage's own name. Without the `until:` the empty rounds run on to `max`. The `PlanQueue` tool reads and
 settles the same board from a session.
 
 **Implement, then review-fix.** For each unit of work: a map whose steps are an `impl` step (a
@@ -528,7 +534,7 @@ only failures at `high` behind a `when:`) compose from the same keys.
 3. Does every hand-off use `outputSchema` + pointers instead of prose re-parsing?
 4. Are barriers only where cross-item context is needed, with `map` everywhere else?
 5. Is every claim that matters verified by ≥2 independent votes or lenses?
-6. Do writers have disjoint files or worktrees? Are retries only on idempotent agents?
+6. Do writers have disjoint files or worktrees? Are retries only on idempotent agents and commands?
 7. Is `Bash` argument-scoped, and does every stage have an explicit, minimal `tools:` list?
 8. Are width, `max:`, `minSuccess`, `maxTokens`/`maxCost` set, and is every cap announced?
 9. Are names `snake_case` so `{{name.results}}` resolves? Do fan-outs read `/items` after an
@@ -544,13 +550,14 @@ only failures at `high` behind a `when:`) compose from the same keys.
   result's totals and `budget` count only this call's spend.
 - Saved runs: `/workflow pause|resume|status <runId|name>` (headless `candy-code workflow
   resume <id>`). Resume continues after the last successful stage; a budget pause resumes under a
-  raised ceiling. Granularity is one whole stage, except that a parallel stage settles agent by
-  agent and a map stage item by item: a parallel stage re-runs only the agents that did not
-  complete, and an interrupted
-  map carries its already-settled items and continues each unfinished item at its first step
-  whose declaration is unchanged; a review-fix loop continues at its next round with
-  `{{history}}` intact; a looped stage restarts at round 1 (a queue map in its own round), a `when:` skip stays
-  skipped. `cache: true` additionally carries an unchanged stage's recorded result.
+  raised ceiling. A stage that was interrupted runs again from its start, except:
+  - a parallel stage re-runs only the agents that did not complete;
+  - a map keeps its settled items and continues each unfinished one at the first step that did
+    not complete or whose declaration changed;
+  - a review-fix loop continues at its next round with `{{history}}` intact;
+  - a looped stage starts over at round 1, unless it uses `accumulate` or is a queue map: those
+    continue in the round they were in.
+- A `when:` skip stays skipped. `cache: true` additionally carries an unchanged stage's recorded result.
 - Capture files live under `<workflowsPath>/.running/<runId>.stages/<n>-<stage>.txt` and outlive
   the run. Before concluding a stage "returned nothing", **read its capture file**.
 - Common load errors: a `stages:` map instead of a list · `agent:` inside `agents:` (use
