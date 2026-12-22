@@ -31,7 +31,7 @@ use SugarCraft\Code\Tools\UserTools\UserToolSpec;
  * that pins only one of the two directions. MEASURED: adding an eleventh `Tool`
  * implementor (`src/Tools/BuiltIn/Notify.php`) and NOT listing it in
  * {@see \SugarCraft\Code\Cli\Bootstrap::tools()} left
- * `BinCandyCodeWiringTest` at `OK (298 tests, 1692 assertions)` and the whole
+ * `BinCandyCodeWiringTest` at `OK` with all of its tests and the whole
  * Integration tier green — while `tests/Tools/BuiltInToolTest.php`'s "all
  * built-in tools" provider listed only NINE of the ten that existed, `SkillTool`
  * absent. Nothing scanned the directory. The omitted-from-the-array direction is
