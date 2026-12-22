@@ -1747,7 +1747,10 @@ failed result) in the order made. A host can stream them as they happen:
 `WorkflowEngine::setAnnouncementSink(\Closure)` is called with `($line,
 ['kind' => 'announce'|'truncation'|'casualties'|'budget'|'ceiling'|'messages'|'command-retry'|'review-round',
 'stage' => ?string, 'workflowId' => string])`; a sink that throws is ignored, and with
-no sink the run is unchanged apart from the result field. Announcements are
+no sink the run is unchanged apart from the result field. When a run ends, each
+stage whose agents were refused three or more `Bash` calls by its own `tools:`
+adds a line (`refusals` in the progress journal, not sent to the sink) with the
+count and the patterns to add. Announcements are
 not hook events — the [lifecycle events](#stage-lifecycle-events) stay
 observe-only stage transitions. Where each surface shows them:
 

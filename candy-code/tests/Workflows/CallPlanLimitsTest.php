@@ -25,6 +25,8 @@ use SugarCraft\Code\Tools\ToolCall;
 use SugarCraft\Code\Tools\ToolResult;
 use SugarCraft\Code\Workflows\BackgroundWorkflowRun;
 use SugarCraft\Code\Workflows\CallPlanLimits;
+use SugarCraft\Code\Workflows\RefusedCommands;
+use SugarCraft\Code\Workflows\WorkflowProgressJournal;
 use SugarCraft\Code\Workflows\WorkflowResumeRequest;
 
 /**
@@ -239,6 +241,30 @@ final class CallPlanLimitsTest extends TestCase
             self::assertSame(isset($source['workflow']) ? self::TRIED : ['git log -1'], $this->resumed($id[0], $lead));
             $stored = json_decode((string) file_get_contents($records . $id[0] . '.plan'), true);
             self::assertSame([isset($source['workflow']), 'the-session'], [$stored['saved'], $stored['session']], 'the store keeps both');
+        }
+    }
+
+    /** Reduced from a real run: its agents were refused `git grep` all night, and nothing said so ({@see RefusedCommands}). */
+    public function testARunSaysWhichCommandsItsStagesOwnListsRefused(): void
+    {
+        $plan = static fn (string $tools): string => "stages:\n  - {name: audit, type: parallel, from: {context: rows}, tools: {$tools}, prompt: 'look at {{item}}'}\n";
+        $said = function (string $tools, array $rows, ?Agent $lead = null) use ($plan): array {
+            $content = $this->tool(new ScriptedProvider(self::script()), $lead, self::bash())->execute(['plan' => $plan($tools), 'context' => ['rows' => $rows]])->content();
+            preg_match('/plan-[0-9a-f]{8}-\d+/', $content, $id);
+            self::assertArrayHasKey(0, $id, $content);
+            $journal = (string) file_get_contents(WorkflowProgressJournal::pathFor($this->root . '/user/.running', $id[0]));
+
+            return [$content, $journal];
+        };
+
+        [$content, $journal] = $said("['Bash(git log*)']", ['a', 'b']);
+        $line = "Stage 'audit': 4 Bash calls were refused because its tools: does not allow them, 2 of them for Bash(npm publish). If its agents may run them, add to tools: ";
+        self::assertStringContainsString($line, $content);
+        self::assertStringContainsString('Bash(git push)', $content);
+        self::assertStringContainsString('"kind":"refusals","stage":"audit"', $journal);
+
+        foreach ([[['a'], "['Bash(git log*)']", null], [['a', 'b'], '[Bash]', null], [['a', 'b'], '[Bash]', RosterAgent::named('lead', self::LEAD)]] as [$rows, $tools, $lead]) {
+            self::assertStringNotContainsString('calls were refused', $said($tools, $rows, $lead)[0], 'two calls, no limit, or a limit that is not the stage\'s');
         }
     }
 

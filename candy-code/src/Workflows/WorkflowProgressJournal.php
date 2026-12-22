@@ -42,6 +42,9 @@ use SugarCraft\Code\Support\LineAppends;
  *  - `announce` a line the run announced: `line`, `kind` (`announce` for the
  *             plan's own, else what the engine reports: `truncation`,
  *             `casualties`, `budget`, …) and, when it is about one, `stage`.
+ *  - `refused` an agent's Bash call was refused by its own `tools:`: `agent`,
+ *             `stage` and `patterns`, those that would have allowed it
+ *             ({@see RefusedCommands}).
  *  - `end`    the leg ended: `status`, `tokens`, `cost`.
  *
  * {@see WorkflowStepFeed} reads them back as steps and {@see
@@ -87,6 +90,7 @@ final class WorkflowProgressJournal
     public const E_STAGE = 'stage';
     public const E_AGENT = 'agent';
     public const E_ANNOUNCE = 'announce';
+    public const E_REFUSED = 'refused';
     public const E_END = 'end';
 
     private function __construct(
@@ -145,6 +149,12 @@ final class WorkflowProgressJournal
     public function announced(string $line, string $kind, ?string $stage = null): bool
     {
         return $this->append(self::E_ANNOUNCE, ['line' => self::clip($line, self::ANNOUNCE_MAX), 'kind' => $kind] + ($stage === null ? [] : ['stage' => $stage]));
+    }
+
+    /** @param list<string> $patterns {@see RefusedCommands::patterns()} */
+    public function commandRefused(string $agentId, string $stage, array $patterns): bool
+    {
+        return $this->append(self::E_REFUSED, ['agent' => $agentId, 'stage' => $stage, 'patterns' => array_map(self::clip(...), \array_slice($patterns, 0, 8))]);
     }
 
     /** The agent $agentId began attempt $attempt. */

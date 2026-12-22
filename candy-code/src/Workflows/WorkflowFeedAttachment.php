@@ -57,7 +57,7 @@ final class WorkflowFeedAttachment
         $engine->setRunStartedSink($feed->started(...));
         $result = null;
         try {
-            return $result = $run();
+            return $result = $feed->advised($run());
         } finally {
             $engine->setRunStartedSink(null);
             $engine->setProgressSink(null);
@@ -72,6 +72,17 @@ final class WorkflowFeedAttachment
                 WorkflowRunLease::release($engine->runRecordDirectory(), $feed->leased);
             }
         }
+    }
+
+    /** $result with what its agents were refused, said in the journal too. */
+    private function advised(WorkflowResult $result): WorkflowResult
+    {
+        $advice = $this->journal === null ? [] : RefusedCommands::advice($this->journal->path());
+        foreach ($advice as ['stage' => $stage, 'line' => $line]) {
+            $this->journal?->announced($line, 'refusals', $stage);
+        }
+
+        return $result->withAnnouncements(array_column($advice, 'line'));
     }
 
     private function started(string $runId, Workflow $workflow, ?string $session): void
@@ -96,7 +107,7 @@ final class WorkflowFeedAttachment
             }
         }
         $this->engine->setProgressSink($journal->sink());
-        $this->engine->setAgentObserver(new WorkflowAgentObserver($journal, $runId, $this->transcriptRoot, $unfinished));
+        $this->engine->setAgentObserver(new WorkflowAgentObserver($journal, $runId, $this->transcriptRoot, $unfinished, $this->engine->surroundings()->root));
         if ($this->onStarted !== null) {
             ($this->onStarted)($runId, $workflow, $journal->path());
         }

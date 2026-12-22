@@ -71,17 +71,22 @@ final class WorkflowAgentObserver
 
     private string $sessionModel = '';
 
+    /** @var array<string, array<string, string>> the Bash lines each running agent has asked for, by call id */
+    private array $commands = [];
+
     /**
      * @param ?string $transcriptScope the directory segment the transcripts are kept under (the run id);
      *        null keeps none
      * @param ?string $transcriptRoot  where transcripts live; null is {@see SubAgentTranscriptLog::defaultRoot()}
      * @param UnfinishedSteps $unfinished what the agents take over from, a resumed run's earlier legs first
+     * @param ?string $projectRoot where the agents' commands run, to tell which of them only read inside it
      */
     public function __construct(
         private readonly ?WorkflowProgressJournal $journal = null,
         private readonly ?string $transcriptScope = null,
         private readonly ?string $transcriptRoot = null,
         private readonly UnfinishedSteps $unfinished = new UnfinishedSteps(),
+        private readonly ?string $projectRoot = null,
     ) {
     }
 
@@ -148,11 +153,22 @@ final class WorkflowAgentObserver
     {
         ($this->recorders[$agent->id] ?? null)?->close();
         ($this->logs[$agent->id] ?? null)?->toolCall($event->toolCallId, $event->toolName, $event->arguments);
+        if ($event->toolName === 'Bash' && \is_string($event->arguments['command'] ?? null)) {
+            $this->commands[$agent->id][$event->toolCallId] = $event->arguments['command'];
+        }
     }
 
     public function toolFinished(SubAgent $agent, ToolFinished $event): void
     {
         ($this->logs[$agent->id] ?? null)?->toolResult($event->toolCallId, $event->toolName, !$event->result->isError(), $event->result->content());
+        $command = $this->commands[$agent->id][$event->toolCallId] ?? null;
+        unset($this->commands[$agent->id][$event->toolCallId]);
+        if ($command !== null && $event->result->isError() && $agent->step !== null) {
+            $patterns = RefusedCommands::patterns($agent, $command, $event->result->content(), $this->projectRoot);
+            if ($patterns !== null) {
+                $this->journal?->commandRefused($agent->id, $agent->step->stage, $patterns);
+            }
+        }
     }
 
     public function settled(SubAgent $agent, AgentResult $result): void
@@ -166,7 +182,7 @@ final class WorkflowAgentObserver
         if (isset($this->dispatched[$agent->id])) {
             $this->settledHere[$agent->id] = $agent->attempt;
         }
-        unset($this->logs[$agent->id], $this->recorders[$agent->id], $this->inboxes[$agent->id]);
+        unset($this->logs[$agent->id], $this->recorders[$agent->id], $this->inboxes[$agent->id], $this->commands[$agent->id]);
     }
 
     /**

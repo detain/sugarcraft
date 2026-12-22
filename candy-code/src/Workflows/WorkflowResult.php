@@ -53,6 +53,12 @@ final readonly class WorkflowResult
         return $this->mutate(['stagesCarried' => max(0, $count)]);
     }
 
+    /** @param list<string> $lines said after what the run announced itself */
+    public function withAnnouncements(array $lines): self
+    {
+        return $lines === [] ? $this : $this->mutate(['announcements' => [...$this->announcements, ...$lines]]);
+    }
+
     /** This result with $tokens named as what the run's earlier calls used. */
     public function withTokensBefore(int $tokens): self
     {
