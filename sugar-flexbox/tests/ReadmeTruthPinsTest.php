@@ -45,8 +45,9 @@ final class ReadmeTruthPinsTest extends TestCase
     /**
      * Per-control-byte truth for "a{ctl}b": the swept output the cell
      * paints and the RAW measuredWidth the FlexBox reserves. Derived
-     * from the sanitizer's real switch (Column::sanitize) and the
-     * measurement ingress (FlexItem::measuredWidth), not from prose —
+     * from the sanitizer's real switch (Support\CellText::sanitize, the
+     * single home of the sweep) and the measurement ingress
+     * (FlexItem::measuredWidth), not from prose —
      * FBX-46.
      *
      * @return array<string, array{0: string, 1: string, 2: int}>
@@ -119,11 +120,13 @@ final class ReadmeTruthPinsTest extends TestCase
     {
         $input = 'a' . $ctl . 'b';
 
-        // The render-side sweep, straight from the sanitizer's switch.
-        $method = new \ReflectionMethod(\SugarCraft\Flexbox\Table\Column::class, 'sanitize');
-        $method->setAccessible(true);
-        $column = \SugarCraft\Flexbox\Table\Column::new('t', 4);
-        $this->assertSame($swept, $method->invoke($column, $input), "swept output for {$ctl}");
+        // The render-side sweep, straight from the sanitizer's single home
+        // (Column and FlexBox both route their cell content through it).
+        $this->assertSame(
+            $swept,
+            \SugarCraft\Flexbox\Support\CellText::sanitize($input),
+            "swept output for {$ctl}",
+        );
 
         // The measure-side truth the README contrasts it with: the RAW
         // string, same ingress the layout math uses.

@@ -10,8 +10,9 @@ use SugarCraft\Flexbox\Flex\FlexItem;
 use SugarCraft\Flexbox\Table\Column;
 
 /**
- * Adversarial regression tests for the data-origin sanitizers in
- * {@see Column::sanitize()} and {@see FlexBox::sanitize()}.
+ * Adversarial regression tests for the data-origin sweep —
+ * {@see \SugarCraft\Flexbox\Support\CellText::sanitize()}, the single home
+ * Column and FlexBox each used to carry a private copy of.
  *
  * Both are now routed through the canonical C1-aware
  * {@see \SugarCraft\Core\Util\Sanitize::untrusted()}. Before that they used

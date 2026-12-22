@@ -719,7 +719,7 @@ final class FlexboxTest extends TestCase
     // ---- Data-origin sanitization ------------------------------------------
 
     /**
-     * Column::sanitize() (reached via format()/padded()) strips OSC/DCS/ESC and
+     * The cell sweep (CellText::sanitize, reached via format()/padded()) strips OSC/DCS/ESC and
      * C0 control characters from cell data so untrusted row values cannot inject
      * terminal control sequences.
      */
@@ -741,7 +741,7 @@ final class FlexboxTest extends TestCase
     }
 
     /**
-     * FlexBox::sanitize() (reached via render()) strips OSC/DCS/ESC and C0
+     * The same sweep on the flex side (CellText::sanitize, reached via render()) strips OSC/DCS/ESC and C0
      * control characters from item content so untrusted panel data cannot inject
      * terminal control sequences.
      */

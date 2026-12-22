@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace SugarCraft\Flexbox\Table;
 
 use SugarCraft\Flexbox\Flex\Align;
+use SugarCraft\Flexbox\Support\CellText;
 use SugarCraft\Flexbox\Support\Sgr;
 
 /**
@@ -58,7 +59,7 @@ final class Column
         // newline/tab flattening, so a title can never inflate the single
         // header row into extra physical lines. Header colours arrive
         // through Table::withHeaderStyle(), never through the title.
-        $this->title = $this->sanitize($title);
+        $this->title = CellText::sanitize($title);
         $this->formatter = $formatter;
     }
 
@@ -261,44 +262,7 @@ final class Column
         }
 
         // Sanitize data-origin content. Width clamping is done in padded().
-        return $this->sanitize($result);
-    }
-
-    /**
-     * Neutralize data-origin cell content before it reaches the terminal.
-     *
-     * Delegates to the canonical {@see \SugarCraft\Core\Util\Sanitize::untrusted()}
-     * — `Ansi::strip()` over the whole ECMA-48 family in BOTH 7-bit and 8-bit
-     * form (CSI/OSC/SGR + DCS/SOS/PM/APC payloads + lone C1 bytes, fail-closed
-     * on an unterminated sequence) followed by a C0-minus-{\t,\n,\r} + DEL sweep,
-     * valid UTF-8 (e.g. CJK `東京`) preserved.
-     *
-     * A full strip — INCLUDING \x1b[...m SGR — is correct here, not
-     * over-aggressive, because the library adds its OWN styling DOWNSTREAM of
-     * this method: {@see Table::buildLines()} wraps the `padded()` output (which
-     * already ran through here) in `applyStyle()`, and `padded()` truncates/pads
-     * by ANSI-aware `Width::`. So a hostile or stale escape living in the raw
-     * value must never reach the terminal, while the cell's real colour is
-     * applied afterward and is untouched. The column title rides this same
-     * sweep at ingress, so a break-bearing title can never inflate the
-     * single header row into extra physical lines.
-     * The pre-hardening hand-rolled regexes
-     * this replaces were \x1b-only: blind to 8-bit C1 (`\x9b` CSI → cursor-move /
-     * sixel / title-set without ever using \x1b) and they leaked unterminated
-     * DCS/APC payload text.
-     */
-    private function sanitize(string $s): string
-    {
-        // Control bytes must not survive into a cell: an embedded newline
-        // or tab forges extra physical lines/columns on the terminal that
-        // the cell grid never sees, desynchronising full-frame from delta
-        // paint for the rest of the session. Line breaking is the
-        // container's job; a cell contributes one visual line only.
-        return \str_replace(
-            ["\r\n", "\n", "\t", "\r"],
-            [' ', ' ', ' ', ''],
-            \SugarCraft\Core\Util\Sanitize::untrusted($s),
-        );
+        return CellText::sanitize($result);
     }
 
     public function padded(string $value, int $rowIndex): string

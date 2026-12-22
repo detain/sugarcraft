@@ -5,8 +5,8 @@ declare(strict_types=1);
 namespace SugarCraft\Flexbox\Flex;
 
 use SugarCraft\Core\Concerns\Mutable;
-use SugarCraft\Core\Util\Ansi;
 use SugarCraft\Flexbox\Support\CellPad;
+use SugarCraft\Flexbox\Support\CellText;
 
 /**
  * CSS flexbox-like layout for terminal UIs.
@@ -419,11 +419,11 @@ final readonly class FlexBox
             $column    = [];
             for ($line = 0; $line < $maxHeight; $line++) {
                 // Sanitize data-origin content before rendering.
-                $raw = $this->sanitize($itemLines[$line] ?? '');
+                $raw = CellText::sanitize($itemLines[$line] ?? '');
                 // Align within allocated width
                 $cellStr = $this->alignCell($raw, $aw, $this->align);
                 if ($style !== '') {
-                    $cellStr = $this->applyStyle($cellStr, $style);
+                    $cellStr = CellText::applyStyle($cellStr, $style);
                 }
                 $column[] = $cellStr;
             }
@@ -588,10 +588,10 @@ final readonly class FlexBox
                 : \min($m['width'], $totalWidth);
 
             foreach ($itemLines as $line) {
-                $line = $this->sanitize($line);
+                $line = CellText::sanitize($line);
                 $lineStr = $this->alignCell($line, $maxW, $this->align);
                 if ($m['item']->style !== '') {
-                    $lineStr = $this->applyStyle($lineStr, $m['item']->style);
+                    $lineStr = CellText::applyStyle($lineStr, $m['item']->style);
                 }
                 // Cell-based padding: a byte-based str_pad under-padded lines
                 // carrying wide (CJK/emoji) glyphs. alignCell's (styled)
@@ -819,39 +819,4 @@ final readonly class FlexBox
         };
     }
 
-    private function applyStyle(string $s, string $style): string
-    {
-        if ($style === '') return $s;
-        return Ansi::CSI . $style . 'm' . $s . Ansi::reset();
-    }
-
-    /**
-     * Neutralize data-origin content before it reaches the terminal.
-     *
-     * Delegates to the canonical {@see \SugarCraft\Core\Util\Sanitize::untrusted()}
-     * — `Ansi::strip()` over the whole ECMA-48 family in BOTH 7-bit and 8-bit
-     * form (CSI/OSC/SGR + DCS/SOS/PM/APC payloads + lone C1 bytes, fail-closed
-     * on an unterminated sequence) followed by a C0-minus-{\t,\n,\r} + DEL sweep,
-     * valid UTF-8 (e.g. CJK `東京`) preserved. `renderRow()`/`renderColumn()` run
-     * this on each item line BEFORE `alignCell()` (ANSI-aware truncate/pad) and
-     * BEFORE `applyStyle()` wraps the result in `CSI <style> m … reset`, so the
-     * box's own colour is applied downstream of the strip and survives it —
-     * exactly as {@see \SugarCraft\Flexbox\Table\Column::sanitize()} relies on.
-     * The pre-hardening hand-rolled regexes this replaces were \x1b-only: blind
-     * to 8-bit C1 (`\x9b` CSI → cursor-move / sixel / title-set without ever
-     * using \x1b) and they leaked unterminated DCS/APC payload text.
-     */
-    private function sanitize(string $s): string
-    {
-        // Control bytes must not survive into a cell: an embedded newline
-        // or tab forges extra physical lines/columns on the terminal that
-        // the cell grid never sees, desynchronising full-frame from delta
-        // paint for the rest of the session. Line breaking is the
-        // container's job; a cell contributes one visual line only.
-        return \str_replace(
-            ["\r\n", "\n", "\t", "\r"],
-            [' ', ' ', ' ', ''],
-            \SugarCraft\Core\Util\Sanitize::untrusted($s),
-        );
-    }
 }

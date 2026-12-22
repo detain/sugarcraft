@@ -474,6 +474,15 @@ $vp = Viewport::fromContent($document, width: 80, height: 20)
 <tr><td><code>static pad(string $line, int $knownWidth, int $cells, string $side): string</code></td><td>Pad a line of KNOWN width to exactly $cells on $side without re-measuring. Distribution matches core&#039;s padCenter to the space: an odd gap sends the surplus to the right.</td></tr>
 </tbody>
 </table>
+<h4 id="api-sugarcraft-flexbox-support-celltext"><code>CellText</code> <small>final class</small></h4>
+<p>Single home for the two text legs every painted cell shares: the data-origin sanitizer and the style wrapper (finding 029).</p>
+<table class="api-table">
+<thead><tr><th>Method</th><th>Summary</th></tr></thead>
+<tbody>
+<tr><td><code>static sanitize(string $s): string</code></td><td>Neutralize data-origin content before it reaches the terminal.</td></tr>
+<tr><td><code>static applyStyle(string $s, string $style): string</code></td><td>Wrap a laid-out line in <code>CSI &lt;style&gt; m … reset</code>.</td></tr>
+</tbody>
+</table>
 <h4 id="api-sugarcraft-flexbox-support-sgr"><code>Sgr</code> <small>final class</small></h4>
 <p>Shared validation + canonicalization door for SGR parameter strings.</p>
 <table class="api-table">

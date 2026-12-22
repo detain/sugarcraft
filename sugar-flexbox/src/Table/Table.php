@@ -5,8 +5,8 @@ declare(strict_types=1);
 namespace SugarCraft\Flexbox\Table;
 
 use SugarCraft\Flexbox\Lang;
+use SugarCraft\Flexbox\Support\CellText;
 use SugarCraft\Flexbox\Support\Sgr;
-use SugarCraft\Core\Util\Ansi;
 use SugarCraft\Core\Util\Width;
 
 /**
@@ -920,7 +920,7 @@ final class Table
 
             $titleStr = $this->padHeader($title, $cell['w'], $col->align);
             if ($this->headerStyle !== '') {
-                $titleStr = $this->applyStyle($titleStr, $this->headerStyle);
+                $titleStr = CellText::applyStyle($titleStr, $this->headerStyle);
             }
             $headerCols[] = $titleStr;
         }
@@ -1016,7 +1016,7 @@ final class Table
             // Per-column style reaches every data cell — the knob was
             // once stored but never rendered.
             if ($col->ansiStyle !== '') {
-                $cellStr = $this->applyStyle($cellStr, $col->ansiStyle);
+                $cellStr = CellText::applyStyle($cellStr, $col->ansiStyle);
             }
 
             // Non-colour focus marker (finding-023): prepend like the
@@ -1044,7 +1044,7 @@ final class Table
         // wrap left every ' │ ' joint bare between reset runs, so the
         // focused row rendered striped instead of solid.
         if ($isCursor && $this->cursorStyle !== '') {
-            $line = $this->applyStyle($line, $this->cursorStyle);
+            $line = CellText::applyStyle($line, $this->cursorStyle);
         }
 
         return $line;
@@ -1736,12 +1736,6 @@ final class Table
             'center' => Width::padCenter($v, $cells),
             default  => Width::padRight($v, $cells),
         };
-    }
-
-    private function applyStyle(string $s, string $style): string
-    {
-        if ($style === '') return $s;
-        return Ansi::CSI . $style . 'm' . $s . Ansi::reset();
     }
 
     /**
