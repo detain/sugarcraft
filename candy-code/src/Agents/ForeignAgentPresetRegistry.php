@@ -10,6 +10,7 @@ use SugarCraft\Code\Support\Frontmatter;
 use SugarCraft\Code\Support\HomeDirectory;
 use SugarCraft\Code\Support\Log;
 use SugarCraft\Code\Permissions\PermissionMode;
+use SugarCraft\Code\Permissions\PermissionRule;
 use SugarCraft\Code\Skills\SkillSource;
 use SugarCraft\Markdown\Frontmatter as MarkdownFrontmatter;
 
@@ -971,13 +972,8 @@ final class ForeignAgentPresetRegistry
 
             return $agents === [] ? [$declaration] : array_map(static fn (string $agent): string => "Task({$agent})", array_values($agents));
         }
-        if (preg_match('/^(\w+)\(([^()]*):\*\)$/', $declaration, $parts) !== 1) {
-            return [$declaration];
-        }
-        [, $tool, $prefix] = $parts;
-        $withArguments = "{$tool}({$prefix} *)";
 
-        return $tool === 'Bash' && trim($prefix, '* ') !== '' ? ["{$tool}({$prefix})", $withArguments] : [$withArguments];
+        return PermissionRule::fromClaudePrefix($declaration);
     }
 
     /**

@@ -11,6 +11,9 @@ use SugarCraft\Code\Config\ClaudeSettingsImport;
 use SugarCraft\Code\Config\Settings\SettingsTier;
 use SugarCraft\Code\Config\Settings\SettingsWriter;
 use SugarCraft\Code\Lang;
+use SugarCraft\Code\Permissions\PermissionAction;
+use SugarCraft\Code\Permissions\PermissionRule;
+use SugarCraft\Code\ToolCall;
 
 /**
  * C-TUI-5.b: the `candy-code import claude` translation table.
@@ -82,8 +85,10 @@ final class ClaudeSettingsImportTest extends TestCase
         // Deny rows first, then ask, then allow — the first-match-wins launch
         // gate reads in order, so the translated precedence must be the order.
         $this->assertSame([
+            ['pattern' => 'Bash(rm)', 'action' => 'deny'],
             ['pattern' => 'Bash(rm *)', 'action' => 'deny'],
             ['pattern' => 'Write(//private/**)', 'action' => 'ask'],
+            ['pattern' => 'Bash(git)', 'action' => 'allow'],
             ['pattern' => 'Bash(git *)', 'action' => 'allow'],
             ['pattern' => 'Read', 'action' => 'allow'],
         ], $report['rules']);
@@ -91,6 +96,28 @@ final class ClaudeSettingsImportTest extends TestCase
         $this->assertContains('Bash(git *)', $report['widenings']);
         $this->assertContains('Read', $report['widenings']);
         $this->assertSame([], $report['dropped']);
+    }
+
+    /** What Claude's `git push:*` covers, the plain command included, is covered here too. */
+    public function testAPrefixAlsoCoversTheCommandWithNothingAfterIt(): void
+    {
+        foreach (['deny', 'ask', 'allow'] as $action) {
+            $rules = array_map(
+                static fn (array $row): PermissionRule => new PermissionRule($row['pattern'], PermissionAction::from($row['action'])),
+                ClaudeSettingsImport::inspect([$this->writeJsonDoc('a.json', ['permissions' => [$action => ['Bash(git push:*)']]])])['rules'],
+            );
+            $covers = static fn (string $command): bool => array_filter(
+                $rules,
+                static fn (PermissionRule $rule): bool => $rule->matches(new ToolCall('Bash', ['command' => $command])),
+            ) !== [];
+
+            $this->assertTrue($covers('git push'), $action);
+            $this->assertTrue($covers('git push --force origin'), $action);
+            $this->assertFalse($covers('git pushy'), $action);
+            $this->assertFalse($covers('git pull'), $action);
+        }
+        $rows = ClaudeSettingsImport::inspect([$this->writeJsonDoc('b.json', ['permissions' => ['ask' => ['Bash(:*)', 'Bash(git push *)', 'WebFetch(domain:x.com)']]])])['rules'];
+        $this->assertSame(['Bash( *)', 'Bash(git push *)', 'WebFetch(domain:x.com)'], array_column($rows, 'pattern'), 'nothing else becomes two');
     }
 
     public function testDenyWinsAndTheVetoedAllowIsStillSeen(): void
@@ -104,11 +131,13 @@ final class ClaudeSettingsImportTest extends TestCase
         $report = ClaudeSettingsImport::inspect([$a]);
 
         $this->assertSame([
+            ['pattern' => 'Bash(git)', 'action' => 'deny'],
             ['pattern' => 'Bash(git *)', 'action' => 'deny'],
+            ['pattern' => 'Bash(rm)', 'action' => 'deny'],
             ['pattern' => 'Bash(rm *)', 'action' => 'deny'],
         ], $report['rules']);
         // The one allow in the document was vetoed by the deny list...
-        $this->assertSame(['Bash(git *)'], $report['dropped']);
+        $this->assertSame(['Bash(git)', 'Bash(git *)'], $report['dropped']);
         // ...and the vetoed widening is still enumerated for the preview —
         // the operator sees what the document ASKED to widen.
         $this->assertContains('Bash(git *)', $report['widenings']);

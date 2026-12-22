@@ -1429,4 +1429,21 @@ final class PermissionRule
 
         return is_string($translated) ? $translated : $pattern;
     }
+
+    /**
+     * The same translation without a loss: Claude's `Bash(git push:*)` also
+     * covers `git push` with nothing after it, which `Bash(git push *)` does
+     * not, so a prefix of a shell command becomes two patterns. A `deny` with
+     * the second alone would leave the plain command open.
+     *
+     * @return non-empty-list<string>
+     */
+    public static function fromClaudePrefix(string $pattern): array
+    {
+        $withArguments = self::fromClaudePrefixDialect($pattern);
+
+        return $withArguments !== $pattern && preg_match('/^Bash\(([^()]*[^()* ][^()]*):\*\)$/D', $pattern, $parts) === 1
+            ? ["Bash({$parts[1]})", $withArguments]
+            : [$withArguments];
+    }
 }

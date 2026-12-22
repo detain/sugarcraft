@@ -821,8 +821,9 @@ shows as `project` — cosmetic only, the rule is in both lists.
 `--project` is spelled — and translates what candy-code has a home for:
 
 - `permissions.allow` / `permissions.deny` / `permissions.ask` become
-  `permissionRules` entries through `PermissionRule::fromClaudePrefixDialect()`,
-  the same `(prefix:*)` → `(prefix *)` spelling the loader accepts. Patterns
+  `permissionRules` entries through `PermissionRule::fromClaudePrefix()`.
+  `Bash(git push:*)` becomes two, `Bash(git push)` and `Bash(git push *)`,
+  because it also covers the command with nothing after it. Patterns
   candy-code's grammar rejects are **named and skipped**, never applied.
 - **Deny wins.** A pattern that arrives in more than one list lands with the
   stricter action, and every vetoed `allow` is printed as such in the preview —

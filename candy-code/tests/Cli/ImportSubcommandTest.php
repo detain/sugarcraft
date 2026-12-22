@@ -231,7 +231,7 @@ final class ImportSubcommandTest extends TestCase
         self::assertSame(NonInteractive::EXIT_FAILURE, $code);
         self::assertStringContainsString('preview (nothing written yet)', $out);
         self::assertStringContainsString('  allow  Bash(git *)', $out);
-        self::assertStringContainsString('1 of these are allow rules that WIDEN', $out);
+        self::assertStringContainsString('2 of these are allow rules that WIDEN', $out);
         self::assertStringContainsString('Refusing to write without confirmation', $out,
             'a piped stdin must never stand in for the typed confirmation');
         self::assertSame($before, file_get_contents($this->configPath));
@@ -275,12 +275,14 @@ final class ImportSubcommandTest extends TestCase
         // skip rather than a config entry nothing reads.
         self::assertStringContainsString('skipped   model', $out);
         self::assertStringContainsString('no provider selected yet', $out);
-        self::assertStringContainsString('Wrote 2 new rule(s)', $out);
+        self::assertStringContainsString('Wrote 4 new rule(s)', $out);
 
         $after = $this->readConfig();
         self::assertSame('dark', $after['theme'] ?? null, 'unrelated keys survive');
         self::assertSame([
+            ['pattern' => 'Bash(git)', 'action' => 'deny'],
             ['pattern' => 'Bash(git *)', 'action' => 'deny'],
+            ['pattern' => 'Bash(rm)', 'action' => 'deny'],
             ['pattern' => 'Bash(rm *)', 'action' => 'deny'],
         ], $after['permissionRules'] ?? null);
         self::assertArrayNotHasKey('model', $after, 'candy-code has no scalar model key');
@@ -298,8 +300,8 @@ final class ImportSubcommandTest extends TestCase
      * rules that LAND as allow, not the whole widenings list. A document
      * mixing one allow that survives with one allow the same document's deny
      * vetoes prints both enumerated (the vetoed one as a rule row and a
-     * vetoed row) yet only one printed rule widens: the landed allow.
-     * Counting `widenings` here would print 2 and overstate the write.
+     * vetoed row) yet only the landed allow widens, in its two rows.
+     * Counting `widenings` here would print 4 and overstate the write.
      */
     public function testTheWideningNoteCountsLandedAllowsNotTheVetoedOnes(): void
     {
@@ -317,14 +319,16 @@ final class ImportSubcommandTest extends TestCase
         self::assertStringContainsString('  deny  Bash(npm *)', $out);
         self::assertStringContainsString('vetoed    Bash(npm *)', $out);
         // ...but the note counts what the write actually widens with.
-        self::assertStringContainsString('1 of these are allow rules that WIDEN', $out);
-        self::assertStringNotContainsString('2 of these are allow rules', $out);
-        self::assertStringContainsString('Wrote 2 new rule(s)', $out);
+        self::assertStringContainsString('2 of these are allow rules that WIDEN', $out);
+        self::assertStringNotContainsString('4 of these are allow rules', $out);
+        self::assertStringContainsString('Wrote 4 new rule(s)', $out);
 
         $after = $this->readConfig();
         self::assertSame('dark', $after['theme'] ?? null, 'unrelated keys survive');
         self::assertSame([
+            ['pattern' => 'Bash(npm)', 'action' => 'deny'],
             ['pattern' => 'Bash(npm *)', 'action' => 'deny'],
+            ['pattern' => 'Bash(git)', 'action' => 'allow'],
             ['pattern' => 'Bash(git *)', 'action' => 'allow'],
         ], $after['permissionRules'] ?? null, 'the vetoed allow never lands as an allow');
     }
@@ -391,7 +395,7 @@ final class ImportSubcommandTest extends TestCase
         self::assertStringContainsString('vetoed    Bash(git *)', $out,
             'the project deny vetoes the user allow across files');
         $after = $this->readConfig();
-        self::assertSame([['pattern' => 'Bash(git *)', 'action' => 'deny']], $after['permissionRules'] ?? null);
+        self::assertSame([['pattern' => 'Bash(git)', 'action' => 'deny'], ['pattern' => 'Bash(git *)', 'action' => 'deny']], $after['permissionRules'] ?? null);
     }
 
     // ------------------------------------------------------------ fail-loud

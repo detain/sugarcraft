@@ -22,8 +22,8 @@ use SugarCraft\Code\Lang;
  * and maps the few keys candy-code has a home for:
  *
  *  - `permissions.allow` / `.deny` / `.ask` onto `permissionRules` rows,
- *    through {@see PermissionRule::fromClaudePrefixDialect()}'s `(prefix:*)`
- *    → `(prefix *)` translator, judged by the grammar gate
+ *    through {@see PermissionRule::fromClaudePrefix()}, which makes a
+ *    `Bash(prefix:*)` the two rows `(prefix)` and `(prefix *)`, judged by the grammar gate
  *    {@see PermissionRule::patternRejectionReason()};
  *  - `model` onto candy-code's own per-provider `models` map (decision D9),
  *    through the same door `/model` uses, under the selected provider.
@@ -165,17 +165,18 @@ final class ClaudeSettingsImport
                         if (!\is_string($entry)) {
                             throw new RuntimeException(Lang::t('cli.sub.import.list_entry', ['path' => $source, 'list' => $action]));
                         }
-                        $pattern = PermissionRule::fromClaudePrefixDialect($entry);
-                        $reason = PermissionRule::patternRejectionReason($pattern);
-                        if ($reason !== null) {
-                            $rejected[] = ['source' => $source, 'pattern' => $entry, 'reason' => $reason];
+                        foreach (PermissionRule::fromClaudePrefix($entry) as $pattern) {
+                            $reason = PermissionRule::patternRejectionReason($pattern);
+                            if ($reason !== null) {
+                                $rejected[] = ['source' => $source, 'pattern' => $entry, 'reason' => $reason];
 
-                            continue;
-                        }
-                        $previous = $chosen[$pattern] ?? null;
-                        $chosen[$pattern] = self::stricter($previous, $action);
-                        if ($action === 'allow') {
-                            $widening[] = $pattern;
+                                continue 2;
+                            }
+                            $previous = $chosen[$pattern] ?? null;
+                            $chosen[$pattern] = self::stricter($previous, $action);
+                            if ($action === 'allow') {
+                                $widening[] = $pattern;
+                            }
                         }
                     }
                 }
