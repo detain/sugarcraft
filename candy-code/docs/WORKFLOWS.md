@@ -2123,9 +2123,14 @@ the run is handed. Each finding says what to write instead:
 | `from: {queue: file}` where the file is missing or is not a plan queue | error; warning when an earlier stage could write it |
 | `{{item.x}}` that is in none of the items (or none of the board's rows) | warning |
 | `{{a.shaa}}`, a `from.pointer` or a `when:`/`until:` pointer that the `outputSchema` of `a` does not declare (a schema with `additionalProperties`, `anyOf`, `$ref` and the like leaves room and says nothing) | warning |
-| A command stage the permission gate would refuse or ask about, with the rule that would allow it | error; warning for a map step, and for a command with `{{tokens}}` when the words around them are not allowed |
+| A command stage the permission gate would refuse or ask about, with the narrowest rule that would allow it (none is offered when the program or its code is filled in at run time) | error; warning for a map step, and for a command with `{{tokens}}` when the words around them are not allowed |
 | An agent with no tool but Bash whose prompt says to run exactly one command: it should be a `type: command` stage | warning |
 | A prompt that says to run a command which the task's own `tools:` does not allow | warning |
+
+Commands are judged by the permission mode in force now, not by the one the
+session was launched in, and a run whose command the background's own gate would
+refuse stays in the turn. On a resume only the stages still to run are judged: a
+finished stage whose board is gone since does not stop it.
 
 A stage with a `when:` may be skipped, so for it the errors of this table are
 warnings. `/workflow lint <name>` and a `dryRun` without `context` do not know the

@@ -19,7 +19,8 @@ use SugarCraft\Code\Workflows\WorkflowRegistry;
  * What the lint says once it is told what the run will meet: the data it is
  * handed, the boards under its root and the gate on its commands
  * ({@see \SugarCraft\Code\Workflows\PlanDataLint}, {@see \SugarCraft\Code\Workflows\PlanCommandLint},
- * {@see \SugarCraft\Code\Workflows\PlanPromptLint}, {@see \SugarCraft\Code\Workflows\FanOutSource}).
+ * {@see \SugarCraft\Code\Workflows\CommandRule}, {@see \SugarCraft\Code\Workflows\PlanPromptLint},
+ * {@see \SugarCraft\Code\Workflows\FanOutSource}).
  */
 final class PlanSurroundingsLintTest extends TestCase
 {
@@ -160,7 +161,7 @@ final class PlanSurroundingsLintTest extends TestCase
 
         $refused = $this->findings($plan("    command: [make, test]\n"), $gate());
         self::assertSame(['error'], array_column($refused, 'severity'));
-        self::assertSame('command refused by the permission gate (ask): make test. A command stage cannot ask. To let it run, add this to "permissions" in the settings: {"pattern":"Bash(make test)","action":"allow"}.', $refused[0]['message']);
+        self::assertSame('command refused by the permission gate (ask): make test. A command stage cannot ask. To let it run, add this to "permissionRules" in ~/.candy-code/config.json, which a session reads when it starts: {"pattern":"Bash(make test)","action":"allow"}.', $refused[0]['message']);
         self::assertSame([], $this->findings($plan("    command: [make, test]\n"), $gate('Bash(make test)')));
 
         $moved = $this->findings($plan("    command: [make, test]\n    cwd: sub\n"), $gate('Bash(make *)'));
@@ -174,6 +175,44 @@ final class PlanSurroundingsLintTest extends TestCase
         self::assertSame([], $this->findings($plan("    command: [make, '{{target}}']\n"), $gate('Bash(make *)')));
         self::assertSame(['warning'], array_column($this->findings($plan("    command: [make]\n    when: {stage: x, contains: y}\n"), $gate()), 'severity'));
         self::assertSame([], $this->findings($plan("    command: [make]\n")), 'no gate to ask');
+    }
+
+    /** @return iterable<string, array{string, ?string}> a command stage's keys, the pattern offered, null when none is */
+    public static function offeredRules(): iterable
+    {
+        yield 'every literal word before the first token' => ["command: [php, /x/review-board.php, sweep, --run, '{{run}}']", 'Bash(php /x/review-board.php sweep --run *)'];
+        yield 'a word that is part token' => ["command: [make, 'target-{{run}}', fast]", 'Bash(make *)'];
+        yield 'the code of a shell' => ["command: [bash, -c, 'rm -r {{run}}']", null];
+        yield 'the code of php' => ["command: [php, -d, 'memory_limit=1G', -r, 'f({{run}});']", null];
+        yield 'an argument of fixed code' => ["command: [bash, -c, 'make \"\$1\"', x, '{{run}}']", "Bash(bash -c 'make \"\$1\"' x *)"];
+        yield 'the script of an interpreter' => ["command: [/usr/bin/python3.12, '{{run}}']", null];
+        yield 'the program' => ["command: ['{{run}}', now]", null];
+        yield 'the program behind env' => ["command: [env, A=b, '{{run}}']", null];
+        yield 'a directory' => ["command: [make, all]\n    cwd: 'libs/{{run}}'", 'Bash(cd ./libs/* && make all)'];
+        yield 'a directory and a word' => ["command: [make, '{{run}}']\n    cwd: libs", 'Bash(cd ./libs && make *)'];
+        yield 'a quote' => ["command: [make, \"it's\"]", null];
+        yield 'a line break' => ['command: [sh, -c, "make a\nmake b"]', null];
+        yield 'a known line' => ["command: [sh, -c, 'make a && make b']", "Bash(sh -c 'make a && make b')"];
+    }
+
+    /** @dataProvider offeredRules */
+    public function testTheRuleALintOffersIsNarrowAndLetsTheCommandRun(string $keys, ?string $rule): void
+    {
+        $plan = "name: c\nstages:\n  - name: go\n    type: command\n    {$keys}\n";
+        $around = static fn (array $rules): PlanSurroundings => new PlanSurroundings(gate: new PermissionGate(PermissionMode::Default, $rules));
+        $found = $this->findings($plan, $around([]));
+        self::assertCount(1, $found);
+        if ($rule === null) {
+            self::assertStringNotContainsString('"pattern"', $found[0]['message']);
+            self::assertMatchesRegularExpression('/Name the program or the script in the plan|Put it in a script file/', $found[0]['message']);
+
+            return;
+        }
+
+        self::assertSame(1, preg_match('/starts: (\{.*\})\./', $found[0]['message'], $offered), $found[0]['message']);
+        $row = json_decode($offered[1], true);
+        self::assertSame(['pattern' => $rule, 'action' => 'allow'], $row);
+        self::assertSame([], $this->findings($plan, $around([new PermissionRule($row['pattern'], PermissionAction::from($row['action']))])));
     }
 
     /** Reduced from a real pipeline: an agent paid to run one line and to report its failure as an answer. */

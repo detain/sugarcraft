@@ -5,8 +5,11 @@ declare(strict_types=1);
 namespace SugarCraft\Code\Workflows;
 
 use SugarCraft\Code\Hooks\HookDispatcher;
+use SugarCraft\Code\Permissions\PermissionAction;
 use SugarCraft\Code\Permissions\PermissionDecision;
 use SugarCraft\Code\Permissions\PermissionGate;
+use SugarCraft\Code\Permissions\PermissionRule;
+use SugarCraft\Code\Permissions\SafetyClassifier;
 use SugarCraft\Code\ToolCall;
 use SugarCraft\Code\Tools\BuiltIn\Bash;
 
@@ -104,22 +107,38 @@ final class PlanCommandLint
             return null;
         }
 
-        $argv = array_map('strval', is_array($command['command'] ?? null) ? $command['command'] : []);
-        $moved = str_starts_with((string) $line, 'cd ');
+        $argv = array_values(array_map('strval', is_array($command['command'] ?? null) ? $command['command'] : []));
+        $cwd = is_string($command['cwd'] ?? null) ? $command['cwd'] : null;
         $shown = $filled ? CommandStageRunner::commandLine($argv) : $line;
-        $rule = $filled ? ($moved ? substr($line, 0, strpos($line, ' && ') + 4) : '') . CommandStageRunner::commandLine(array_slice($argv, 0, 1)) . ' *' : $line;
         $severity = $reached && !$filled && $this->hooks?->hasForeignHookFor(Bash::NAME) !== true ? 'error' : 'warning';
         $refused = $filled
             ? "the permission gate would refuse this command ({$verdict->value}), judged without the values its tokens get at run time: {$shown}."
             : "command refused by the permission gate ({$verdict->value}): {$shown}.";
-        $fix = $verdict === PermissionDecision::Deny
-            ? ' Use a command this session\'s permissions allow, or change the rule or mode that denies it.'
-            : ' A command stage cannot ask. To let it run, add this to "permissions" in the settings: '
-                . json_encode(['pattern' => "Bash({$rule})", 'action' => 'allow'], JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE | JSON_INVALID_UTF8_SUBSTITUTE) . '.';
+        if ($verdict === PermissionDecision::Deny) {
+            return [$severity, $refused . ' Use a command this session\'s permissions allow, or change the rule or mode that denies it.'];
+        }
 
-        return [$severity, $refused . $fix . ($moved
-            ? ' With "cwd" the gate reads `cd ./<dir> && <command>`, so a rule for the command alone does not match.'
-            : '')];
+        $rule = $filled ? CommandRule::template($argv, $cwd, $this->root) : CommandRule::line($line);
+        if ($rule === null || !$this->allowedBy($rule, $line)) {
+            return [$severity, "{$refused} A command stage cannot ask, and " . ($filled
+                ? 'no permission rule lets it run without letting every other command run too, since the program or its code is filled in at run time. Name the program or the script in the plan, before the first token.'
+                : 'no permission rule matches this line. Put it in a script file and run that.')];
+        }
+
+        return [$severity, "{$refused} A command stage cannot ask. To let it run, add this to \"permissionRules\" in ~/.candy-code/config.json, which a session reads when it starts: "
+            . json_encode(['pattern' => $rule, 'action' => 'allow'], JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE | JSON_INVALID_UTF8_SUBSTITUTE) . '.'
+            . (str_starts_with($rule, 'Bash(cd ') ? ' With "cwd" the gate reads `cd ./<dir> && <command>`, so a rule for the command alone does not match.' : '')];
+    }
+
+    /** Whether $line runs once $rule is among the user's own: a rule that asks, or a finding of a safety check, may outrank it. */
+    private function allowedBy(string $rule, string $line): bool
+    {
+        if ($this->gate === null) {
+            return true;
+        }
+        $with = new PermissionGate($this->gate->mode(), [new PermissionRule($rule, PermissionAction::Allow), ...$this->gate->rules()], new SafetyClassifier());
+
+        return $with->foresee(new ToolCall(Bash::NAME, ['command' => $line]), $this->root ?? (getcwd() ?: null)) === PermissionDecision::Allow;
     }
 
     /** What the gates would refuse $line with, or null when they let it run or cannot say yet. */
