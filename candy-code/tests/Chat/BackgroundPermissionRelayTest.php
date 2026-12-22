@@ -7,11 +7,17 @@ namespace SugarCraft\Code\Tests\Chat;
 use PHPUnit\Framework\TestCase;
 use SugarCraft\Core\KeyType;
 use SugarCraft\Core\Msg\KeyMsg;
+use SugarCraft\Code\Agents\Live\AgentLiveRegistry;
 use SugarCraft\Code\App\BackgroundTickMsg;
+use SugarCraft\Code\App\ToolEventPumpMsg;
 use SugarCraft\Code\Background\BackgroundSupervisor;
 use SugarCraft\Code\Background\ForegroundAskRelayBridge;
 use SugarCraft\Code\Backend\PendingAsk;
 use SugarCraft\Code\Chat;
+use SugarCraft\Code\Events\ToolStarted;
+use SugarCraft\Code\Lang;
+use SugarCraft\Code\Renderer;
+use SugarCraft\Core\Util\Ansi;
 use SugarCraft\Code\Agents\Agent;
 use ReflectionProperty;
 
@@ -206,6 +212,40 @@ final class BackgroundPermissionRelayTest extends TestCase
         $this->assertSame('a1b2c3d4e5f60711', $rows[0]['askId']);
         $this->assertSame('once', $rows[0]['reply']);
         $this->assertSame('tttttttttttttttttttttttttttttttt', $rows[0]['askToken'] ?? null);
+    }
+
+    /** The question is another run's: the turn on screen goes on, and says so. */
+    public function testAQuestionOverAWorkingTurnLeavesItsRowAndItsClockGoing(): void
+    {
+        $now = 1000.0;
+        $inbox = new \ArrayObject();
+        AgentLiveRegistry::of($inbox, static function () use (&$now): float {
+            return $now;
+        });
+        [$chat] = $this->relayChat('a1b2c3d4e5f60718', 'touch the deploy file', null, $inbox);
+        $chat = $chat->withSize(160, 60);
+        self::assertTrue($chat->permissionRelayed(), 'fixture: the question is up');
+        // The daemon's call has the id c1 as well.
+        $inbox[] = [1, new ToolStarted('c1', 'Read', ['file_path' => '/a'])];
+        for ($i = 0; $i < 10; ++$i) {
+            $now += 1.0;
+            [$chat] = $chat->update(new ToolEventPumpMsg());
+        }
+
+        $glyph = $chat->agentLive()->spinnerFrame();
+        $rows = explode("\n", Ansi::strip(Renderer::render($chat)));
+        $bar = (string) array_pop($rows);
+        $transcript = implode("\n", $rows);
+        self::assertStringContainsString(AgentLiveRegistry::spinnerGlyph($glyph) . ' ' . Lang::t('tui.chat.assistant_thinking') . ' · 0:10', $transcript);
+        self::assertStringContainsString(AgentLiveRegistry::spinnerGlyph($glyph) . ' running: ', $transcript, 'the turn\'s own call is not the one asked about');
+        self::assertStringNotContainsString(Lang::t('tui.status.waiting_for_answer'), $transcript);
+        self::assertStringContainsString(Lang::t('tui.status.waiting_for_answer') . ' · ' . Lang::t('tui.status.esc_rejects'), $bar);
+
+        $now += 90.0;
+        [$chat] = $chat->update(new KeyMsg(KeyType::Char, 'y'));
+        self::assertNull($chat->pendingPermission(), 'fixture: answered');
+        [$chat] = $chat->update(new ToolEventPumpMsg());
+        self::assertStringContainsString(Lang::t('tui.chat.assistant_thinking') . ' · 1:40', Ansi::strip(Renderer::render($chat)));
     }
 
     public function testADenialOfARelayedQuestionRidesTheAnswerFileAsReject(): void
@@ -412,7 +452,7 @@ final class BackgroundPermissionRelayTest extends TestCase
     /**
      * @return array{0: Chat, 1: BackgroundSupervisor, 2: string}
      */
-    private function relayChat(string $askId, string $reason, ?\SugarCraft\Async\CancellationSource $turn = null): array
+    private function relayChat(string $askId, string $reason, ?\SugarCraft\Async\CancellationSource $turn = null, ?\ArrayObject $workingTurn = null): array
     {
         $root = (string) realpath(\sys_get_temp_dir());
         $runDir = $root . '/relay-fold-' . bin2hex(\random_bytes(6));
@@ -491,6 +531,9 @@ final class BackgroundPermissionRelayTest extends TestCase
             history: [\SugarCraft\Code\Message::user('go')],
             backend: new \SugarCraft\Code\Backend\EchoBackend(),
             inFlightCancellation: $turn,
+            inFlight: $workingTurn !== null,
+            generation: 1,
+            liveToolEvents: $workingTurn,
         );
         [$armed] = $chat->update(new BackgroundTickMsg());
 

@@ -15,8 +15,12 @@ use SugarCraft\Code\Role;
  * ONLY WORK COUNTS. The turn starts when its prompt is sent, on a clock read
  * at that moment: the registry's stored one stands still between turns, so a
  * start taken from it would charge the turn for the whole idle gap before
- * it. While a prompt waits for the user's answer both figures stand still,
- * and go on where they stopped once it is answered.
+ * it. While the turn waits for the user ({@see TurnWait}) its time stands
+ * still, and goes on where it stopped once the prompt is answered.
+ *
+ * ONLY THE MODEL IS SILENT. A turn waiting on a tool, a sub-agent or the user
+ * expects nothing of the model, so there is no silence to measure then. It is
+ * counted from the moment the model is the one to move again.
  *
  * ONE PER CHAT ({@see of()}), kept by the live inbox every clone of a Chat
  * shares, so two tabs with a turn each have a clock each. Deliberately
@@ -37,6 +41,8 @@ final class TurnClock
     private int $streamed = 0;
 
     private ?float $waitingSince = null;
+
+    private TurnWait $wait = TurnWait::Model;
 
     private ?int $generation = null;
 
@@ -76,6 +82,7 @@ final class TurnClock
             }
             $this->startedAt = $this->lastTokenAt = $live->animatedNow();
             $this->waitingSince = null;
+            $this->wait = TurnWait::of($chat);
             $this->streamed = $streamed;
             $this->generation = $generation;
             $this->prompt = self::prompt($chat);
@@ -84,16 +91,16 @@ final class TurnClock
         }
 
         $now = $live->animatedNow();
-        if ($streamed !== $this->streamed) {
+        $before = $this->wait;
+        $this->wait = TurnWait::of($chat);
+        if ($streamed !== $this->streamed || $before !== TurnWait::Model) {
             $this->streamed = $streamed;
             $this->lastTokenAt = $now;
         }
-        if ($chat->pendingPermission() !== null) {
+        if ($this->wait === TurnWait::User) {
             $this->waitingSince ??= $now;
         } elseif ($this->waitingSince !== null) {
-            $waited = $now - $this->waitingSince;
-            $this->startedAt += $waited;
-            $this->lastTokenAt = min($now, $this->lastTokenAt + $waited);
+            $this->startedAt += $now - $this->waitingSince;
             $this->waitingSince = null;
         }
     }
@@ -104,10 +111,19 @@ final class TurnClock
         return $this->startedAt;
     }
 
-    /** When the model last wrote anything, moved on by every wait for the user; null with no turn. */
-    public function lastTokenAt(): ?float
+    /**
+     * Since when the turn has waited for the model without a word from it;
+     * null with no turn, or while the turn waits for something else.
+     */
+    public function silentSince(): ?float
     {
-        return $this->startedAt === null ? null : $this->lastTokenAt;
+        return $this->startedAt === null || $this->wait !== TurnWait::Model ? null : $this->lastTokenAt;
+    }
+
+    /** What the turn waited for when last looked at. */
+    public function wait(): TurnWait
+    {
+        return $this->wait;
     }
 
     /**

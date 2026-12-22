@@ -57,6 +57,7 @@ use SugarCraft\Code\Agents\AgentManager;
 use SugarCraft\Code\Agents\Live\AgentLiveRegistry;
 use SugarCraft\Code\Agents\Live\AnimatedCells;
 use SugarCraft\Code\Agents\Live\TurnClock;
+use SugarCraft\Code\Agents\Live\TurnWait;
 use SugarCraft\Code\Permissions\PermissionPromptStage;
 use SugarCraft\Code\App\Tabs\TabStatus;
 use SugarCraft\Code\Commands\KeyBinding;
@@ -2034,7 +2035,8 @@ final class Renderer
         // value that is chat state rather than frame geometry.
         $drawing = self::publishedFrame()->beginNext();
         $asked = $chat->pendingPermission();
-        $drawing->noteWaitingCall($asked === null ? null : $asked->pendingAsk->toolCallId ?? $asked->toolCall->id);
+        // A background run's question names a call of that run, not one of this transcript's.
+        $drawing->noteWaitingCall($asked === null || $chat->permissionRelayed() ? null : $asked->pendingAsk->toolCallId ?? $asked->toolCall->id);
         $drawing->noteCtrlOThoughtKey($chat->latestThoughtKey());
         // One number, named once. Every producer that writes into $blocks below
         // is held to it, and fitToPane() is the backstop for the ones whose
@@ -3297,19 +3299,21 @@ final class Renderer
 
     /**
      * The in-chat "still working" row: the live glyph, and — ISS-103 — how
-     * long the turn has run. After {@see THINKING_STALL_SECONDS} without a
-     * single token landing, the row says so in words, because a frozen
-     * spinner and a slow model look identical otherwise.
+     * long the turn has run. After {@see THINKING_STALL_SECONDS} of waiting
+     * for the model without a single token landing, the row says so in words,
+     * because a frozen spinner and a slow model look identical otherwise.
      *
-     * With a prompt open nobody is thinking: the row says the turn waits for
-     * the user, without a spinner. {@see TurnClock} holds both figures still
-     * meanwhile, so neither counts the wait once the turn goes on.
+     * When the turn waits for the user and nothing in it works, the row says
+     * that, without a spinner. {@see TurnClock} decides both, so a wait never
+     * counts once the turn goes on. A prompt that leaves work going (one of
+     * several sub-agents asks, or a background run does) changes only the
+     * status bar.
      */
     private static function thinkingLine(Chat $chat): string
     {
         $turn = $chat->turnClock();
         $turn->observe($chat);
-        if (TabStatus::of($chat) === WindowAttention::Waiting) {
+        if ($turn->wait() === TurnWait::User) {
             return WindowAttention::Waiting->glyph() . ' ' . Lang::t('tui.status.waiting_for_answer');
         }
 
@@ -3324,9 +3328,9 @@ final class Renderer
             $line .= ' · ' . AnimatedCells::since($started, $now, self::turnClockSpan(...));
         }
 
-        $lastToken = $turn->lastTokenAt() ?? $now;
-        if ($live->passed($lastToken + self::THINKING_STALL_SECONDS)) {
-            $line .= ' · ' . Lang::t('tui.chat.thinking_stalled', ['gap' => AnimatedCells::since($lastToken, $now, self::turnClockSpan(...))]);
+        $silent = $turn->silentSince();
+        if ($silent !== null && $live->passed($silent + self::THINKING_STALL_SECONDS)) {
+            $line .= ' · ' . Lang::t('tui.chat.thinking_stalled', ['gap' => AnimatedCells::since($silent, $now, self::turnClockSpan(...))]);
         }
 
         return $line;

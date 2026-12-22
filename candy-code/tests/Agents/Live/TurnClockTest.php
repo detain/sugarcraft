@@ -7,6 +7,7 @@ namespace SugarCraft\Code\Tests\Agents\Live;
 use PHPUnit\Framework\TestCase;
 use SugarCraft\Code\Agents\Live\AgentLiveRegistry;
 use SugarCraft\Code\Agents\Live\TurnClock;
+use SugarCraft\Code\Agents\Live\TurnWait;
 use SugarCraft\Code\App\AssistantMsg;
 use SugarCraft\Code\App\PermissionReplyMsg;
 use SugarCraft\Code\App\ToolEventPumpMsg;
@@ -14,13 +15,17 @@ use SugarCraft\Code\Backend\EchoBackend;
 use SugarCraft\Code\Backend\PendingAsk;
 use SugarCraft\Code\Chat;
 use SugarCraft\Code\Events\PermissionAsked;
+use SugarCraft\Code\Events\SubAgentActivity;
 use SugarCraft\Code\Events\TokenDelta;
+use SugarCraft\Code\Events\ToolFinished;
 use SugarCraft\Code\Events\ToolStarted;
 use SugarCraft\Code\Lang;
 use SugarCraft\Code\Message;
+use SugarCraft\Code\Permissions\AskOrigin;
 use SugarCraft\Code\Permissions\PermissionReply;
 use SugarCraft\Code\Renderer;
 use SugarCraft\Code\Tools\BuiltIn\AskUserTool;
+use SugarCraft\Code\Tools\ToolResult;
 use SugarCraft\Core\KeyType;
 use SugarCraft\Core\Msg\KeyMsg;
 use SugarCraft\Core\Util\Ansi;
@@ -82,7 +87,70 @@ final class TurnClockTest extends TestCase
         self::assertStringContainsString(Lang::t('tui.chat.assistant_thinking') . ' · 0:24', $resumed);
         self::assertStringNotContainsString('no tokens', $resumed);
 
-        self::assertStringContainsString('1:04 · no tokens for 1:04', self::frame($this->pump($chat, 40.0)), 'silence on either side of the wait adds up');
+    }
+
+    /** A long test run is not a silent model; a model that says nothing after it is. */
+    public function testOnlyTheModelsOwnSilenceRaisesTheStallWarning(): void
+    {
+        $chat = $this->turn();
+        $this->inbox[] = [1, new ToolStarted('call_1', 'Bash', ['command' => 'make test'])];
+        $chat = $this->pump($chat, 1.0);
+        for ($i = 0; $i < 30; ++$i) {
+            $chat = $this->pump($chat, 10.0);
+            self::assertStringNotContainsString('no tokens', self::frame($chat));
+        }
+        self::assertStringContainsString(Lang::t('tui.chat.assistant_thinking') . ' · 5:01', self::frame($chat), 'the turn\'s time is still the turn\'s');
+
+        $this->inbox[] = [1, new ToolFinished('call_1', 'Bash', new ToolResult('call_1', 'ok'))];
+        $chat = $this->pump($chat, 0.0);
+        self::assertStringNotContainsString('no tokens', self::frame($this->pump($chat, 59.0)));
+        self::assertStringContainsString('no tokens for 1:01', self::frame($this->pump($chat, 2.0)), 'counted from the end of the tool');
+    }
+
+    public function testASubAgentAtWorkIsNotASilentModel(): void
+    {
+        $chat = $this->delegate($this->turn(), 'a');
+        self::assertSame(TurnWait::Work, $chat->turnClock()->wait());
+        self::assertStringNotContainsString('no tokens', self::frame($this->pump($chat, 400.0)));
+    }
+
+    /** Two sub-agents, one asks: the other works on, so the turn does too. */
+    public function testAPromptThatLeavesASubAgentWorkingDoesNotStopTheTurn(): void
+    {
+        $chat = $this->pump($this->delegate($this->delegate($this->turn(), 'a'), 'b'), 5.0);
+        $chat = $this->openPrompt($chat, 'nested_1', 'Bash', ['command' => 'ls'], new AskOrigin('run_a', 'explore', 'task_a'));
+        $chat = $this->pump($chat, 13.0);
+
+        self::assertStringContainsString(Lang::t('tui.chat.assistant_thinking') . ' · 0:18', self::frame($chat));
+        self::assertStringContainsString(Lang::t('tui.status.waiting_for_answer') . ' · ' . Lang::t('tui.status.esc_rejects'), self::bar($chat));
+
+        // The other one ends: now everything waits for the answer.
+        $this->inbox[] = [1, $this->beat('finished', 'b', 2)];
+        $this->inbox[] = [1, new ToolFinished('task_b', 'Task', new ToolResult('task_b', 'done'))];
+        $chat = $this->pump($this->pump($chat, 0.0), 0.0);
+        $chat = $this->pump($chat, 60.0);
+        self::assertSame(TurnWait::User, $chat->turnClock()->wait());
+        self::assertStringNotContainsString(Lang::t('tui.chat.assistant_thinking'), self::frame($chat));
+
+        [$chat] = $chat->update(new PermissionReplyMsg(PermissionReply::Once));
+        self::assertStringContainsString(Lang::t('tui.chat.assistant_thinking') . ' · 0:20', self::frame($this->pump($chat, 2.0)), 'the minute was the user\'s');
+    }
+
+    /** A lone sub-agent's question names no origin; it is still the only one at work. */
+    public function testALoneSubAgentThatAsksStopsTheTurn(): void
+    {
+        $chat = $this->openPrompt($this->delegate($this->turn(), 'a'), 'nested_1', 'Bash', ['command' => 'ls']);
+        self::assertSame(TurnWait::User, $chat->turnClock()->wait());
+    }
+
+    /** A run waiting for the run it delegated to is not at work itself. */
+    public function testANestedSubAgentThatAsksStopsTheTurn(): void
+    {
+        $chat = $this->delegate($this->turn(), 'a');
+        $this->inbox[] = [1, new SubAgentActivity('started', 'run_deep', 'explore', '', 1, '', parentCallId: 'inner', parentAgentId: 'run_a')];
+        $chat = $this->pump($chat, 0.0);
+        $chat = $this->openPrompt($chat, 'nested_2', 'Bash', ['command' => 'ls'], new AskOrigin('run_deep', 'explore', 'inner'));
+        self::assertSame(TurnWait::User, $chat->turnClock()->wait());
     }
 
     public function testATokenEndsTheSilenceAndNotTheTurn(): void
@@ -92,7 +160,7 @@ final class TurnClockTest extends TestCase
         $chat = $this->pump($chat, 0.0);
 
         self::assertSame(1000.0, $chat->turnClock()->startedAt());
-        self::assertSame(1050.0, $chat->turnClock()->lastTokenAt());
+        self::assertSame(1050.0, $chat->turnClock()->silentSince());
     }
 
     /** A queued prompt is sent in the update that ends the turn before it: its clock is its own. */
@@ -160,9 +228,16 @@ final class TurnClockTest extends TestCase
     private function ask(Chat $chat, string $tool = 'Bash', array $arguments = ['command' => 'ls']): Chat
     {
         $this->inbox[] = [1, new ToolStarted('call_1', $tool, $arguments)];
+
+        return $this->openPrompt($chat, 'call_1', $tool, $arguments);
+    }
+
+    /** $chat with the prompt open for call $callId, which $origin's run made when one is given. */
+    private function openPrompt(Chat $chat, string $callId, string $tool, array $arguments, ?AskOrigin $origin = null): Chat
+    {
         $this->inbox[] = [1, new PermissionAsked(new PendingAsk(
-            PendingAsk::askId('call_1', $tool, $arguments),
-            'call_1',
+            PendingAsk::askId($callId, $tool, $arguments),
+            $callId,
             $tool,
             $arguments,
             'needs approval',
@@ -172,6 +247,7 @@ final class TurnClockTest extends TestCase
             ['tool' => $tool],
             static function (): void {
             },
+            $origin,
         ))];
         for ($i = 0; $i < 3; ++$i) {
             $chat = $this->pump($chat, 0.0);
@@ -179,6 +255,20 @@ final class TurnClockTest extends TestCase
         self::assertNotNull($chat->pendingPermission(), 'fixture: the prompt is open');
 
         return $chat;
+    }
+
+    /** $chat with a Task call `task_$id` and its run `run_$id` going. */
+    private function delegate(Chat $chat, string $id): Chat
+    {
+        $this->inbox[] = [1, new ToolStarted('task_' . $id, 'Task', ['agent' => 'explore', 'description' => 'look'])];
+        $this->inbox[] = [1, $this->beat('started', $id, 1)];
+
+        return $this->pump($this->pump($chat, 0.0), 0.0);
+    }
+
+    private function beat(string $op, string $id, int $seq): SubAgentActivity
+    {
+        return new SubAgentActivity($op, 'run_' . $id, 'explore', '', $seq, '', parentCallId: 'task_' . $id);
     }
 
     private static function frame(Chat $chat): string
