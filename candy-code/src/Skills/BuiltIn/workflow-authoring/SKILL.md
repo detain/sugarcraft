@@ -715,7 +715,10 @@ only failures at `high` behind a `when:`) compose from the same keys.
   raised ceiling. A stage that was interrupted runs again from its start, except:
   - a parallel stage re-runs only the agents that did not complete;
   - a map keeps its settled items and continues each unfinished one at the first step that did
-    not complete or whose declaration changed;
+    not complete or whose declaration changed; an unfinished item that was itself changed starts
+    over, and the run says which (`started over` on its row);
+  - a `uses:` stage goes on inside the workflow it includes, at any depth, with the same rules
+    there: finished stages, items and rounds are not repeated;
   - a review-fix loop continues at its next round with `{{history}}` intact;
   - a looped stage starts over at round 1, unless it uses `accumulate` or is a queue map: those
     continue in the round they were in.

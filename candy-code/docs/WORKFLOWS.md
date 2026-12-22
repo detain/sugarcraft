@@ -242,11 +242,29 @@ template) and on PHP's `->tools([...])`:
     `mkdir`, `date` or `sleep`, which run nothing else.
 
   A script is a file of the project: a path that leads out of it, also by `..` or
-  through a link, may name any program. And a script can itself be told to run
-  something. So a value is no data behind `-c`, `-e`, `-r`, `--eval`, `--exec`,
-  `--execute`, `--run`, `--command` or the words `eval`, `exec`, `run`, `runner`,
-  `shell` and `tinker` (`[python3, manage.py, shell, -c, "{{code}}"]`,
-  `[./artisan, tinker, "--execute={{code}}"]`), nor when it is such an option itself.
+  through a link, may name any program. What was installed into the project, below
+  `vendor/`, `node_modules/` or `.venv/`, is no script of it either, except the
+  usual test and lint tools (`phpunit`, `phpstan`, `eslint`, `vitest`, `jest`,
+  `pytest`), there or in a directory of the system's programs; a file of the
+  project that is only named like one is a script. And a script can itself be told
+  to run something. The command is judged with its values filled in, and a value is
+  no data
+  - behind a short option with one of the letters c, e, r, p and x (`-c`, `-lc`,
+    `-p`);
+  - behind a long option whose name says so: `--run`, `--exec-command`, `--code`,
+    `--runCommand`, `--script`, `--require`, `--bootstrap`, but not `--dry-run` or
+    `--no-exec`;
+  - anywhere behind a word that names a command that does, also when that word is
+    a value itself: `eval`, `exec`, `run`, `runner`, `shell`, `tinker`, one of
+    those letters alone, or a program such as `bash`, `npx`, `make`, `sed`,
+    `composer` or `docker` (`[python3, manage.py, shell, -c, "{{code}}"]`). Behind
+    a test tool such words are data;
+  - when it looks like an option itself (`--x`).
+
+  An option that is given a file or a number covers only that: in
+  `[vendor/bin/phpunit, -c, phpunit.xml, "{{test}}"]` and `[./serve.sh, -p, "8080",
+  "{{name}}"]` the last word is data. What a script inside the project does with a
+  plain word that is handed to it is its owner's code, and is not judged further.
 
   Every other shape counts as one that could run the value: another program
   (`git`, `make`, `find`), a wrapper (`env`, `timeout`), code after `-c`, `-e` or
@@ -260,10 +278,13 @@ template) and on PHP's `->tools([...])`:
   items `from: {stage: base}`, for `{{prevResult}}` and an earlier step's output in
   a `type: map`, for a workflow included with such a value in its `with:`, through
   any number of stages, and for `{{run.error}}` and the output of a fan-out over
-  the caller's items, which name them. What an agent answers is the workflow's
-  own, because the user wrote what it is asked.
+  the caller's items, which name them. In a stage with rounds that works on the
+  caller's values, `{{previous}}`, `{{seen}}` and `{{fresh}}` are his too, and so is
+  the `{{input}}` of an agent whose `input:` names such a stage. What an
+  agent answers is the workflow's own, because the user wrote what it is asked, also
+  when it was told nothing but `{{file}}`.
 
-  An agent's prompt that is nothing but tokens of the context is
+  An agent whose prompt is nothing but tokens filled with the caller's values is
   held too; `Fix {{task}}` is not. A stage that takes
   its tools from the preset of a user's agent file keeps them too, unless the caller's
   `Task(...)` rules refuse that agent. A built-in preset does when the caller
@@ -1288,9 +1309,17 @@ after four stages of real work.
 
 An inner run is driven by the same engine, on the same call stack: Esc Esc
 stops it with the run around it, and its live frame is deliberately not
-selectable by `pause()`. That carries the one honest limit of v1 composition:
-a pause during an inner run replays the WHOLE inner stage on resume (inner
-stage results land in the outer pause snapshot only at stage settle).
+selectable by `pause()`; pause the run around it. After a pause, a failure or a
+kill a resume goes on inside the included workflow, at any depth: its finished
+stages, the finished items of a map and the finished rounds of a loop in it are
+not run again. An inner stage that was edited runs again with all after it, and so
+does one that reads a `with:` value that is another one now. A stage with
+`always: true` inside runs once in each call that ends early. The preview of a
+resume (`dryRun` with `resumeFrom`) says `resumes with 2 of 3 stages of "inner"
+finished`, and which finished stages run again and why: `1 finished stage of
+"inner" runs again, since what it is handed changed in "topic"`, or `since its file
+changed`. A value that reads what another stage answers counts as unchanged there,
+until that stage is reached. A record written by an older version starts the `uses:` stage over.
 
 The loader keeps one-body-per-stage honest: `uses:` cannot sit beside `agent:`,
 `tasks:`, `task:`, `agents:` or `stages:`, cannot accompany `parallel: true` or
@@ -1417,8 +1446,8 @@ name.
 `{{item}}` — a string verbatim, a boolean as `true`/`false`, a number as text,
 anything else as compact JSON — `{{item.<pointer>}}` for one leaf of it
 (containers render as JSON, a miss stays verbatim) and `{{index}}`, the
-item's **0-based** position. They are spliced in after every other pass, so
-item data — usually some model's output — is never re-scanned for `{{…}}`, and
+item's **0-based** position. Like every value they are spliced in after the last
+pass, so item data — usually some model's output — is never read for `{{…}}`, and
 the item wins over a context key or result named `item` or `index`. Inside a
 fan-out `{{item.output}}` and `{{item.results}}` are item pointers too.
 
@@ -1670,9 +1699,9 @@ its work is not done twice.
 
 A queue map inside a `uses:` stage has no record of its own, so the including
 run's record keeps its claimed rows, its items and what its agents used. A resume
-runs that stage from its start, and the map takes up the same rows as one
-declared directly: finished items with their answers, an unfinished one at the
-step it was in. When the map was killed in a later round of its `loop:`, or its
+[goes on inside the included workflow](#uses--with-compose-one-workflow-into-another),
+and the map takes up the same rows as one declared directly: finished items with
+their answers, an unfinished one at the step it was in. When the map was killed in a later round of its `loop:`, or its
 `from:` was edited since, the rows the dead run still held go back to
 `pending` and the rows ready now are taken.
 
@@ -2056,7 +2085,7 @@ A blank or non-string template fails the load (`"announce" must be a
 non-empty template string, got …`), and the linter mirrors it. `announce` is
 presentation: it is not part of a stage's resume identity.
 
-Beside the author's lines, the engine makes seven **mandatory** announcements
+Beside the author's lines, the engine makes these **mandatory** announcements
 — the decisions a plan would otherwise take silently:
 
 | Kind | When | Line |
@@ -2069,12 +2098,13 @@ Beside the author's lines, the engine makes seven **mandatory** announcements
 | optional | a stage or a map step with `optional: true` failed and the run went on | `Stage 'scan' failed and is optional, so the run goes on without it: …` / `Stage 'each': the optional step 'note' failed for 2 of 9 items, which went on without it: …` |
 | result | the run's `result:` names a place where there is nothing, or not everywhere | `The run has no result: the answer of stage 'verify' has nothing at "/confirmed"` |
 | closing | stages with `always: true` were left out, because the user cancelled again or their time after a cancel was up | `Closing stages not run: log. The closing stages were cancelled too.` |
+| started-over | a map was resumed with an unfinished item that is another one now; its row in the stage's result has a `note` as well | `Stage 'fix': 1 unfinished item was changed since the run stopped and starts over; the steps done before run again: b (impl)` |
 | command-retry | a `type: command` with `retries:` failed and runs again | `Command 'clone' failed (command exited with code 128: …); running it again, retry 1 of 2` |
 
 Every line lands on `WorkflowResult::$announcements` (also on a paused or
 failed result) in the order made. A host can stream them as they happen:
 `WorkflowEngine::setAnnouncementSink(\Closure)` is called with `($line,
-['kind' => 'announce'|'truncation'|'casualties'|'budget'|'ceiling'|'messages'|'optional'|'result'|'command-retry'|'review-round',
+['kind' => 'announce'|'truncation'|'casualties'|'budget'|'ceiling'|'messages'|'optional'|'result'|'started-over'|'command-retry'|'review-round',
 'stage' => ?string, 'workflowId' => string])`; a sink that throws is ignored, and with
 no sink the run is unchanged apart from the result field. When a run ends, each
 stage whose agents were refused three or more `Bash` calls by its own `tools:`
@@ -2225,8 +2255,9 @@ so the number in an error is the one you count to in the file.
 ### Interpolation
 
 Four passes, in this order (`WorkflowEngine::interpolateContext()`), after the
-item tokens of a fan-out have been lifted out (they are spliced back last, so
-item data is never re-scanned):
+item tokens of a fan-out. Only the tokens the plan itself wrote are filled in:
+every value is spliced in after the last pass, so a `{{…}}` in what an agent
+answered, a command printed or the context holds is text, and stays as it is:
 
 | Form | Resolves to |
 |---|---|
@@ -2271,8 +2302,7 @@ time as a typed row, and the pointer form reads one leaf of that document by
 RFC 6901: `{{build.summary}}` reaches a member, `{{build.items/0/id}}` nests
 with `/` and indexes arrays, and the leading-`/` from-root spelling
 (`{{build./items/0/id}}`) addresses the same document. A list or an object is
-filled in as compact JSON, as `{{item}}` is, and what stands in it is not read
-for tokens again; in a `command:` it is the one argument it was written in.
+filled in as compact JSON, as `{{item}}` is; in a `command:` it is the one argument it was written in.
 Escapes decode `~1`
 to `/` first and `~0` to `~` second — so `~01` names the key `~1`, not `/`.
 Dots carry no structure: `{{build.a.b}}` names one key spelled `a.b`.
@@ -2282,10 +2312,7 @@ Misses stay loud like every other form: an unknown stage, leaf or index, a
 leave the `{{…}}` as written. The tails `results` and `output` are never
 pointers — they belong to their own forms — so reaching a document member
 actually named `output` takes the from-root spelling `{{build./output}}`.
-Pass order is visible in emitted text: the pointer pass runs before the
-`{{stageName.output}}` pass (a leaf whose value is `{{c.output}}` resolves)
-and after the `{{name.results}}` one (a leaf spelling `{{b.results}}` does
-not re-resolve and survives verbatim).
+A leaf whose value is spelled `{{c.output}}` is filled in as that text.
 
 #### What `{{name.results}}` is named by
 
@@ -2501,7 +2528,10 @@ warnings. `/workflow lint <name>` and a `dryRun` without `context` do not know t
 data: the first says nothing of it, the second warns that a list is needed. The
 engine refuses a command stage by the same judgement before the first stage is
 dispatched, included workflows as well, so no agent is paid for ahead of a
-command that cannot run.
+command that cannot run. A finding about a command of an included workflow is at
+the stage that includes it, and names the stage in it, its file and, further down,
+each stage and file between: `in stage "build" of .candy-code/workflows/inner.yaml,
+included by stage "deep" of .candy-code/workflows/mid.yaml: …`.
 
 **The shared-checkout warning** fires only when **two or more agents of one
 parallel stage can write AND are not `isolation: worktree`** — a lone writer,
@@ -2620,7 +2650,7 @@ stored plan `<runId>.plan` and the capture directory `<runId>.stages/`
 A registry-backed run (`/workflow run`, and any `resume()`) refreshes that same
 record after **every stage that completes** — not only at pause boundaries. A
 `SIGKILL`, a machine that dies, or a dropped container can then lose at most the
-in-flight stage: `resume()` replays from the first stage the record does not
+in-flight stage, and of that not what the exceptions below keep: `resume()` replays from the first stage the record does not
 count, and skips the prefix it does. The record is withdrawn whenever the run
 ends without a standing pause (completed, failed, or cancelled), so an
 undisturbed run still leaves no file behind — a budget stop is a pause and
@@ -2629,8 +2659,11 @@ every terminal.) Honest limit: a stage that was
 mid-flight when the process died **re-runs in full** — records are per whole
 stage, and there is no partial credit inside one. Two shapes are exceptions: a
 `map` stage's item ledger carries settled items and steps (see
-[`type: map`](#type-map-streams-each-item-through-its-steps)), and a `parallel`
-stage's carries the agents that completed.
+[`type: map`](#type-map-streams-each-item-through-its-steps)), a `parallel`
+stage's carries the agents that completed, and a `uses:` stage goes on inside the
+workflow it includes. What was kept also survives a power cut: of a map over a list
+or files the last few hundredths of a second can be lost, of a plan board or a
+parallel stage nothing.
 
 Every record is stamped with the identity of the process that wrote it: its
 pid, plus that process's start time where the platform can read one. That is
