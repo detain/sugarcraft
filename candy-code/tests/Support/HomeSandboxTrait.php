@@ -63,6 +63,12 @@ trait HomeSandboxTrait
         putenv('HOME=' . $dir);
         $_SERVER['HOME'] = $dir;
 
+        // A settings baseline left by an earlier test in this process belongs
+        // to another home. While one is set, writing a config first reads the
+        // merged settings, and that read freezes the new home's trust lists
+        // before the write that fills them.
+        \SugarCraft\Code\Config\SettingsFileWatch::resetForTesting();
+
         return $dir;
     }
 

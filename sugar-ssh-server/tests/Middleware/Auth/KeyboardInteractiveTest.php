@@ -61,7 +61,7 @@ final class KeyboardInteractiveTest extends TestCase
      */
     private function silentPeerStream(): array
     {
-        $pair = stream_socket_pair(STREAM_PF_UNIX, STREAM_SOCK_STREAM, STREAM_SOCK_STREAM);
+        $pair = stream_socket_pair(STREAM_PF_UNIX, STREAM_SOCK_STREAM, STREAM_IPPROTO_IP);
         $this->assertIsArray($pair);
         return [$pair[0], $pair[1], static function () use ($pair): void {
             fclose($pair[0]);
@@ -149,7 +149,7 @@ final class KeyboardInteractiveTest extends TestCase
         // The pass-side of the byte read: readiness-driven reads must
         // still assemble the line (including CRLF trim) exactly as the
         // legacy fgets did.
-        $pair = stream_socket_pair(STREAM_PF_UNIX, STREAM_SOCK_STREAM, STREAM_SOCK_STREAM);
+        $pair = stream_socket_pair(STREAM_PF_UNIX, STREAM_SOCK_STREAM, STREAM_IPPROTO_IP);
         $this->assertIsArray($pair);
         fwrite($pair[1], "hunter2\r\n");
         [$out] = $this->stdout();

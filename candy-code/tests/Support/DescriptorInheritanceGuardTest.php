@@ -469,6 +469,12 @@ final class DescriptorInheritanceGuardTest extends TestCase
      * descriptors than any runner's limit. If the marker ever lands above THIS
      * number the first assertion below reds, which is why that message names the
      * window rather than only the two causes it used to offer.
+     *
+     * IT IS NOW THE SMALLEST WINDOW, NOT THE WHOLE ONE. With four workers on CI
+     * the marker did land above 128: the in-process servers of earlier test
+     * files keep their sockets until PHP collects their cycles, and a worker
+     * was measured at 150 open descriptors. {@see probeCeilingFor()} therefore
+     * collects first and widens the window to wherever the marker is.
      */
     private const PROBE_FD_CEILING = 128;
 
@@ -1970,7 +1976,7 @@ final class DescriptorInheritanceGuardTest extends TestCase
      * Identity is `fstat()`'s dev+ino pair rather than a path or an fd number,
      * because the child is asked whether it can reach the same FILE, which is
      * the property that matters. The child probes fd 3 up to
-     * {@see PROBE_FD_CEILING} through `php://fd/N`, which is POSIX and does
+     * {@see probeCeilingFor()} through `php://fd/N`, which is POSIX and does
      * not need procfs. Three specs are compared: bare, one high fd named, and
      * every fd in that window named.
      *
@@ -1996,6 +2002,10 @@ final class DescriptorInheritanceGuardTest extends TestCase
             // target, and a Windows proc_open has no descriptor 3 to name.
             self::markTestSkipped('the fd-3 identity probe stats /dev/null and Windows proc_open takes no descriptor 3; the POSIX run pins the inheritance control');
         }
+        // Sockets of finished tests sit in uncollected cycles; closing them
+        // keeps the window below, and the every-named child, small.
+        \gc_collect_cycles();
+
         // Opened FIRST so the marker cannot be the fd the "named" spec below
         // replaces. Without this the whole comparison is luck.
         //
@@ -2051,10 +2061,13 @@ final class DescriptorInheritanceGuardTest extends TestCase
                 . 'any real file instead.',
         );
 
+        $ceiling = self::PROBE_FD_CEILING;
+
         try {
-            $withBareSpec = $this->descriptorsVisibleToAChild([]);
-            $withHighFdNamed = $this->descriptorsVisibleToAChild([3]);
-            $withEveryFdNamed = $this->descriptorsVisibleToAChild(\range(3, self::PROBE_FD_CEILING));
+            $ceiling = $this->probeCeilingFor($identity);
+            $withBareSpec = $this->descriptorsVisibleToAChild([], $ceiling);
+            $withHighFdNamed = $this->descriptorsVisibleToAChild([3], $ceiling);
+            $withEveryFdNamed = $this->descriptorsVisibleToAChild(\range(3, $ceiling), $ceiling);
         } finally {
             \fclose($handle);
             \fclose($spacer);
@@ -2089,8 +2102,8 @@ final class DescriptorInheritanceGuardTest extends TestCase
                 . 'a file this process holds open. Nothing below means anything if this fails. '
                 . 'THREE causes, and the cheapest to check is listed first because it is not a '
                 . 'defect at all: (1) the marker landed above fd '
-                . self::PROBE_FD_CEILING . ', which is the whole window the child searches, so '
-                . 'it was never looked for - raise PROBE_FD_CEILING and re-run before reading '
+                . $ceiling . ', which is the whole window the child searches, so '
+                . 'it was never looked for - see probeCeilingFor() before reading '
                 . 'this as anything; (2) the probe is broken; (3) descriptors stopped being '
                 . 'inherited across execve, and that one would retire this entire guard.',
         );
@@ -2110,11 +2123,37 @@ final class DescriptorInheritanceGuardTest extends TestCase
             $identity,
             $withEveryFdNamed,
             'The positive control for the mechanism: naming fd 3 through '
-                . self::PROBE_FD_CEILING . ' DOES take the '
+                . $ceiling . ' DOES take the '
                 . 'marker away, which is what proves the two assertions above are about "the '
                 . 'spec did not name that fd" rather than about a probe that cannot see '
                 . 'anything.',
         );
+    }
+
+    /**
+     * How far the child has to look to pass the descriptor holding `$identity`:
+     * at least {@see PROBE_FD_CEILING}, further when this process holds more.
+     * Opening `php://fd/N` takes the lowest free number, never one above the
+     * search, so the search itself does not move the answer.
+     */
+    private function probeCeilingFor(string $identity): int
+    {
+        $limit = \function_exists('posix_getrlimit') ? (\posix_getrlimit()['soft openfiles'] ?? 1024) : 1024;
+        $limit = \min(4096, \is_int($limit) ? $limit : 4096);
+
+        for ($fd = 3; $fd < $limit; $fd++) {
+            $probe = @\fopen('php://fd/' . $fd, 'r');
+            if ($probe === false) {
+                continue;
+            }
+            $stat = \fstat($probe);
+            \fclose($probe);
+            if (\is_array($stat) && $stat['dev'] . ':' . $stat['ino'] === $identity) {
+                return \max(self::PROBE_FD_CEILING, $fd);
+            }
+        }
+
+        return self::PROBE_FD_CEILING;
     }
 
     /**
@@ -2137,9 +2176,10 @@ final class DescriptorInheritanceGuardTest extends TestCase
      * 3 and above.
      *
      * @param list<int> $highFds fd numbers to point at /dev/null in the child
+     * @param int       $ceiling the last fd the child looks at
      * @return array<int, string> child fd number => `dev:ino` of what it reaches
      */
-    private function descriptorsVisibleToAChild(array $highFds): array
+    private function descriptorsVisibleToAChild(array $highFds, int $ceiling): array
     {
         $probe = <<<'CHILD'
             $seen = [];
@@ -2159,7 +2199,7 @@ final class DescriptorInheritanceGuardTest extends TestCase
         // match would leave the child scanning a literal that no longer
         // exists, and a probe that scans nothing reports "not inherited",
         // which is this guard's one dangerous answer.
-        $probe = \str_replace('__CEILING__', (string) self::PROBE_FD_CEILING, $probe);
+        $probe = \str_replace('__CEILING__', (string) $ceiling, $probe);
         self::assertStringNotContainsString(
             '__CEILING__',
             $probe,
