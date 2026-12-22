@@ -2081,7 +2081,8 @@ prints the same line, and its JSON document has them under `result.progress`
 `/workflow view <id>` opens a run in the workflow view: its steps, each with its
 transcript, read only. It opens a run that is over or that was cut off by a
 restart just as well as one that goes on, and the box under it says why nothing
-can be sent there. `/workflow list` names the last ten runs of the session with
+can be sent there. A run that is resumed while its view is open, here or
+elsewhere, goes on in it. `/workflow list` names the last ten runs of the session with
 that command, and so do a run's report and the row of a `Workflow` tool call; a
 click on the line does the same. A client without a terminal gets the steps as a
 list.

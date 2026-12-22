@@ -13,6 +13,7 @@ use SugarCraft\Code\Agents\Live\AgentMessage;
 use SugarCraft\Code\Agents\Live\AgentRunCards;
 use SugarCraft\Code\Agents\Live\AgentTranscriptTail;
 use SugarCraft\Code\Agents\Live\BackgroundRunProjection;
+use SugarCraft\Code\Agents\Live\RunHome;
 use SugarCraft\Code\Agents\Live\SubAgentTranscriptLog;
 use SugarCraft\Code\Agents\Live\WorkflowRunProjection;
 use SugarCraft\Code\Background\BackgroundSession;
@@ -357,6 +358,32 @@ final class BackgroundRunProjectionTest extends TestCase
             WorkflowRunProjection::of($registry)->sync($registry, $supervisor),
             'an active run folds once; later polls add nothing',
         );
+    }
+
+    /** A run belongs to the conversation that started it while that is open, else to one that is, and stays with it. */
+    public function testARunIsShownInOneOpenConversation(): void
+    {
+        foreach ([['bg'], ['workflow', 'workflow-run:wf-1']] as $tags) {
+            $id = self::sessionId();
+            $supervisor = new BackgroundSupervisor(tempRoot: $this->root);
+            $supervisor->addSession(self::session($id, tags: [...$tags, 'parent:' . self::PARENT]));
+            $registry = $this->registry();
+            $shown = function (array $open, ?string $current) use ($registry, $supervisor, $id): ?string {
+                BackgroundRunProjection::of($registry)->sync($registry, $supervisor, $open, $current, $this->logs, $this->cards);
+                WorkflowRunProjection::of($registry)->sync($registry, $supervisor, $open, $current);
+
+                return $registry->get($id)?->parentSessionId;
+            };
+
+            self::assertSame(self::PARENT, $shown(['one', self::PARENT], 'one'), 'its own tab is open beside this one');
+            self::assertSame('one', $shown(['one', 'two'], 'one'), 'that tab was closed');
+            self::assertSame('one', $shown(['one', 'two'], 'two'), 'a look at another tab does not move it');
+            self::assertSame('two', $shown(['two'], 'two'));
+            self::assertSame(self::PARENT, $shown(['two', self::PARENT], 'two'));
+            self::assertSame(self::PARENT, $shown([], null), 'a host shows each only where it was started');
+        }
+        self::assertSame('two', RunHome::of(null, null, ['one', 'two'], 'two'), 'a schedule names no conversation');
+        self::assertNull(RunHome::of(null, null, [], null));
     }
 
     public function testAWorkflowRowFollowsItsStagesFromTheRunsJournal(): void

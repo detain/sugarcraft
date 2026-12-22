@@ -161,6 +161,20 @@ final class WorkflowDaemonControlTest extends TestCase
         self::assertTrue($stored['saved'], 'the user\'s own workflow, so no agent\'s lists hold its stages');
     }
 
+    /** The engine a slash command gets has no session of its own; the run is the conversation's all the same, so its lists show it. */
+    public function testARunAndAResumeNameTheConversationTheyWereTypedIn(): void
+    {
+        $this->saved('ship.yaml', "name: ship\nstages:\n  - {name: a, prompt: go}\n");
+        foreach (['/workflow run ship', '/workflow resume ' . $this->claim()] as $command) {
+            $result = (new WorkflowCommand())->run($this->context(new BackgroundSupervisor(tempRoot: $this->dir), engineSession: null), $command);
+
+            $spawn = ($result->effects[0] ?? self::fail($command))->run();
+            $arguments = (new \ReflectionFunction($spawn))->getStaticVariables()['arguments'] ?? [];
+            self::assertContains(BackgroundSession::PARENT_TAG_PREFIX . 'conv-1', $arguments['tags'] ?? [], $command);
+            self::assertSame('conv-1', $arguments['delegation']['scope'] ?? null, $command);
+        }
+    }
+
     /** @return iterable<string, array{string, bool, bool}> the command, whether the plan could ask, whether the setting is off */
     public static function runsInTheTurn(): iterable
     {
@@ -255,9 +269,9 @@ final class WorkflowDaemonControlTest extends TestCase
     }
 
     /** @param list<Tool> $tools */
-    private function context(BackgroundSupervisor $supervisor, array $tools = [], ?PermissionGate $gate = null): CommandContext
+    private function context(BackgroundSupervisor $supervisor, array $tools = [], ?PermissionGate $gate = null, ?string $engineSession = 'conv-1'): CommandContext
     {
-        $backend = EngineBackend::new(new ScriptedProvider([]), 'm')->withTools($tools)->withSessionId('conv-1');
+        $backend = EngineBackend::new(new ScriptedProvider([]), 'm')->withTools($tools)->withSessionId($engineSession);
 
         return CommandContext::new(
             sessionId: 'conv-1',

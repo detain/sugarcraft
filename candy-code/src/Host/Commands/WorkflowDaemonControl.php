@@ -116,7 +116,7 @@ final class WorkflowDaemonControl
         // The daemon resumes the record this engine keeps, so it is handed the
         // directory that record lives under.
         return CommandResult::reply($inputText, Lang::t('host.workflow.resume_background', ['id' => $runId]))
-            ->withEffect(self::spawn($supervisor, $inputText, $launch->arguments($runId, $workflow->name, $backend, \dirname($recordDirectory), $recordDirectory)));
+            ->withEffect(self::spawn($supervisor, $inputText, $launch->arguments($runId, $workflow->name, self::inConversation($backend, $context), \dirname($recordDirectory), $recordDirectory)));
     }
 
     /**
@@ -154,11 +154,21 @@ final class WorkflowDaemonControl
         }
         $recordDirectory = $engine->runRecordDirectory();
         $arguments = (new WorkflowBackgroundLaunch($supervisor, $context->root ?? ''))
-            ->arguments($runId, $workflow->name, $backend, $registry->workflowsPath(), $recordDirectory);
+            ->arguments($runId, $workflow->name, self::inConversation($backend, $context), $registry->workflowsPath(), $recordDirectory);
         $answer = Lang::t('host.workflow.run_background', ['name' => $name, 'id' => $runId]);
 
         return CommandResult::reply($inputText, $warnings === '' ? $answer : $answer . "\n\n" . rtrim($warnings))
             ->withEffect(self::spawn($supervisor, $inputText, $arguments));
+    }
+
+    /**
+     * $backend as the engine of the conversation the command was typed in. A
+     * command's own has none, and a run that names no conversation is in no
+     * list of runs and answers to none.
+     */
+    private static function inConversation(EngineBackend $backend, CommandContext $context): EngineBackend
+    {
+        return $backend->sessionId() === null ? $backend->withSessionId($context->sessionId) : $backend;
     }
 
     /** The `workflow.background` setting; on when it is unset, as for the `Workflow` tool. */

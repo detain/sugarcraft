@@ -40,7 +40,8 @@ use SugarCraft\Code\Tui\DisplayPath;
  * ({@see BackgroundSession::parentSessionId()}) is the run's parent, the one
  * the strip and the tab badge scope it to. For one that does not say, it is
  * the first of the given scopes holding the run's card
- * ({@see AgentRunCards}), and the fallback until a card is found.
+ * ({@see AgentRunCards}), and the fallback until a card is found. A run
+ * whose parent is not open here is shown with one that is ({@see RunHome}).
  * The card also names the log: a resumed run goes on in the log of the run it
  * continues, and the logs in its own directory are then its sub-agents'.
  *
@@ -76,7 +77,7 @@ final class BackgroundRunProjection
      * Run id (the background session id) → what has been read of it.
      *
      * @var array<string, array{name: string, description: string, task: string, startedAt: float, paths: DisplayPath,
-     *                          tail: ?AgentTranscriptTail, runId: string, scope: ?string, carded: bool, fromCard: bool,
+     *                          tail: ?AgentTranscriptTail, runId: string, scope: ?string, home: ?string, carded: bool, fromCard: bool,
      *                          seq: int, tools: int, calls: array<string, float>,
      *                          outcome: string, error: ?string, lines: list<string>}>
      */
@@ -143,6 +144,7 @@ final class BackgroundRunProjection
                 'tail' => null,
                 'runId' => '',
                 'scope' => $session->parentSessionId(),
+                'home' => null,
                 'carded' => false,
                 'fromCard' => false,
                 'seq' => 0,
@@ -161,9 +163,9 @@ final class BackgroundRunProjection
             $startedBy = $session?->parentSessionId();
             $items = $this->read($id, $logRoot, $cardRoot, $startedBy === null ? $scopes : [$startedBy]);
             $run = $this->runs[$id];
-            $parent = $run['scope'] ?? $fallback;
+            $parent = $this->runs[$id]['home'] = RunHome::of($run['scope'], $run['home'], $scopes, $fallback);
             $first = $run['seq'] === 0;
-            if ($first || $items !== [] || $run['carded']) {
+            if ($first || $items !== [] || $run['carded'] || $parent !== $run['home']) {
                 $this->runs[$id]['carded'] = false;
                 // A frame holds at most MAX_ITEMS items, so a long catch-up
                 // goes in several; a first sighting or a newly found card

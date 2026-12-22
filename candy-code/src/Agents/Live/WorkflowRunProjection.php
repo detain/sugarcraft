@@ -65,7 +65,7 @@ final class WorkflowRunProjection
      * Rows being followed, keyed by session id. Each carries the fields a
      * frame needs plus the sequence number the registry demands.
      *
-     * @var array<string, array{name: string, description: string, task: string, startedAt: float, runId: string, seq: int}>
+     * @var array<string, array{name: string, description: string, task: string, startedAt: float, runId: string, seq: int, home: ?string}>
      */
     private array $runs = [];
 
@@ -96,8 +96,11 @@ final class WorkflowRunProjection
      * Fold every workflow run $supervisor knows about into $registry, opening
      * rows for newly sighted runs and finishing rows whose session settled or
      * vanished. Returns whether any frame was applied.
+     *
+     * @param list<string> $open    the conversations this launch has open
+     * @param ?string      $current the one that shows a run of none of them ({@see RunHome}); null leaves each with the one it names
      */
-    public function sync(AgentLiveRegistry $registry, ?\SugarCraft\Code\Background\BackgroundSupervisor $supervisor): bool
+    public function sync(AgentLiveRegistry $registry, ?\SugarCraft\Code\Background\BackgroundSupervisor $supervisor, array $open = [], ?string $current = null): bool
     {
         if ($supervisor === null || (\count($this->runs) === \count($this->local) && $supervisor->activeSessions() === [])) {
             return false;
@@ -120,6 +123,7 @@ final class WorkflowRunProjection
                 'startedAt' => (float) $session->createdAt->getTimestamp(),
                 'runId' => $runId,
                 'seq' => 0,
+                'home' => null,
             ];
             $journal = self::journalPath($session->tags);
             if ($journal !== null) {
@@ -132,11 +136,14 @@ final class WorkflowRunProjection
             $session = $supervisor->session($id);
             $settled = $session === null || !$session->isActive() || $session->isSettled();
             $registry->noteStalled($id, $session?->status === BackgroundSessionStatus::Stalled);
+            $was = $this->runs[$id]['home'];
+            $this->runs[$id]['home'] = $session === null ? $was : RunHome::of($session->parentSessionId(), $was, $open, $current);
             if ($this->runs[$id]['seq'] === 0) {
                 $registry->apply($this->frame($id, SubAgentActivity::OP_STARTED, $session));
                 $folded = true;
+                $was = $this->runs[$id]['home'];
             }
-            if (!$settled && isset($this->tails[$id]) && $this->tails[$id]->poll()) {
+            if (!$settled && ((isset($this->tails[$id]) && $this->tails[$id]->poll()) || $was !== $this->runs[$id]['home'])) {
                 $registry->apply($this->frame($id, SubAgentActivity::OP_PROGRESS, $session));
                 $folded = true;
             }
@@ -180,6 +187,7 @@ final class WorkflowRunProjection
             'startedAt' => $registry->now(),
             'runId' => $runId,
             'seq' => 0,
+            'home' => $sessionId,
         ];
         $this->local[$id] = $sessionId;
         $this->tails[$id] = WorkflowProgressTail::at($journal);
@@ -338,7 +346,6 @@ final class WorkflowRunProjection
         $run = $this->runs[$id];
         $seq = $run['seq'] + 1;
         $this->runs[$id]['seq'] = $seq;
-        $parent = $session?->parentSessionId() ?? $this->local[$id] ?? null;
         $tail = $this->tails[$id] ?? null;
         // The last frame is the row's last word: all the journal says, however
         // much that is, and nobody of a run that is over still running.
@@ -362,7 +369,7 @@ final class WorkflowRunProjection
             outcome: $outcome,
             error: $error,
             transcriptLog: '',
-            parentSessionId: $parent,
+            parentSessionId: $run['home'],
             workflowRunId: $run['runId'],
             workflowJournal: isset($this->tails[$id]) ? $this->tails[$id]->path() : null,
         );

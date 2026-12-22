@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace SugarCraft\Code\Tests\App;
 
+use PHPUnit\Framework\Attributes\TestWith;
 use PHPUnit\Framework\TestCase;
 use SugarCraft\Code\Agents\Agent;
 use SugarCraft\Code\Agents\Live\AgentInbox;
@@ -97,6 +98,43 @@ final class BackgroundAgentRunsTest extends TestCase
         self::assertStringContainsString('agents:', $frame, 'the strip lists it');
         self::assertStringContainsString('⇣ bg Port it (@coder)', $frame, 'a running background Task gets a tile though its session printed nothing');
         self::assertStringContainsString('Bash git status', $frame, 'the tile shows what the log said it is doing');
+    }
+
+    /**
+     * The list shows what runs, whoever started it: a run that names no open
+     * conversation is listed in the one on screen, where its result arrives too.
+     *
+     * @param list<string> $tags
+     */
+    #[TestWith([['parent:here'], 'bg'])]
+    #[TestWith([['fork', 'session:here', 'parent:here'], 'fork'])]
+    #[TestWith([['parent:closed'], 'bg'])]
+    #[TestWith([['schedule', 'schedule:nightly'], 'bg'])]
+    #[TestWith([['workflow', 'workflow-run:plan-0000000a-1', 'parent:here'], 'workflow'])]
+    #[TestWith([['workflow', 'workflow-run:plan-0000000a-1', 'parent:closed'], 'workflow'])]
+    #[TestWith([['workflow', 'workflow-run:plan-0000000a-1'], 'workflow'])]
+    #[TestWith([['task', 'agent:reviewer', 'parent:closed'], 'reviewer'])]
+    public function testEveryBackgroundRunOfThisLaunchIsInTheRunList(array $tags, string $name): void
+    {
+        $id = 'sess_20261216222329_' . bin2hex(random_bytes(4));
+        $this->supervisor->addSession(new BackgroundSession(
+            id: $id,
+            name: 'a run',
+            agent: new Agent(name: 'coder', description: 'codes', prompt: '', model: 'm', provider: 'p', tools: [], skillNames: [], hooks: [], isActive: false),
+            task: 'a task',
+            workingDirectory: '/tmp',
+            tags: $tags,
+            status: BackgroundSessionStatus::Running,
+        ));
+        $app = $this->app();
+        [$app] = $app->withChat(new Chat(backgroundSupervisor: $this->supervisor, currentSessionId: 'here'))->update(new BackgroundTickMsg());
+
+        $listed = [];
+        foreach ($app->runEntries() as $entry) {
+            $listed[$entry->state->id] = $entry->state->name;
+        }
+        self::assertSame($name, $listed[$id] ?? null);
+        self::assertCount(2, $listed);
     }
 
     public function testANewLogLineMovesTheRunOnTheNextPoll(): void

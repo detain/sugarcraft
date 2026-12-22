@@ -4479,7 +4479,7 @@ final class App implements Model, RevisionCapable
         \SugarCraft\Code\Agents\Live\BackgroundRunProjection::of($registry)
             ->sync($registry, $chat->backgroundSupervisor(), $scopes, $fallback);
         \SugarCraft\Code\Agents\Live\WorkflowRunProjection::of($registry)
-            ->sync($registry, $chat->backgroundSupervisor());
+            ->sync($registry, $chat->backgroundSupervisor(), $scopes, $fallback);
         foreach ($this->tabsByRegistry() as $tab) {
             \SugarCraft\Code\Agents\Live\AgentLinger::of($tab->agentLive())->stampSettled($tab->agentLive(), $tab->backgroundSupervisor());
         }

@@ -352,6 +352,14 @@ name, task and activity, elapsed time and tokens, with a run's own sub-agents
 indented under it. A long list scrolls with its selection (`↑ 12 more`), and a
 narrow terminal leaves out the figures first, then the task.
 
+It lists what this candy-code runs for the tab: agents, workflows (`/workflow
+run` with and without `--wait`, the `Workflow` tool), `/bg` and `/fork` sessions
+and what a schedule or `/loop` started. A background run that no open tab started,
+such as one of an earlier launch or of a closed tab, is in the list of the tab on
+screen when it is first seen. What another candy-code runs, a second terminal, a
+server or `candy-code workflow run`, is in that one's list only;
+`/workflow view <id>` opens such a workflow run here.
+
 | Key | Does |
 |---|---|
 | `↓` on a blank prompt, or `Alt+↓` with a draft in the box | Open the list |
