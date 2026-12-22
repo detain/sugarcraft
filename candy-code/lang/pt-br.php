@@ -2909,6 +2909,7 @@ TXT,
     // rows answer `/agent use <preset|default>` and the Alt+A cycle.
     'host.agents.unknown_tools' => 'a lista `tools` cita {tools}, que não corresponde a nenhuma ferramenta',
     'host.agents.use_default' => 'De volta ao padrão de sessão simples — nada que um /agent use anterior tenha restringido permanece aplicado.',
+    'host.agents.use_not_held' => 'Este provedor não consegue limitar o agente {name} às suas ferramentas e permissões. Execute primeiro /agent use default e depois troque.',
     'host.agents.use_refused' => '{name} não pode ser o agente principal: {reason}. Corrija a definição e troque novamente.',
     'host.agents.use_switched' => '{name} é agora o agente principal desta sessão — suas ferramentas, modelo e piso de permissões vigoram até você voltar; uma reinicialização executa o padrão de sessão simples.',
     'host.agents.use_turn_running' => 'Um turno está em execução — o agente principal muda entre turnos, como uma troca de modo de permissão.',

@@ -2902,6 +2902,7 @@ TXT,
     // rows answer `/agent use <preset|default>` and the Alt+A cycle.
     'host.agents.unknown_tools' => '其 `tools` 列表中的 {tools} 不匹配任何工具',
     'host.agents.use_default' => '已恢复为普通会话默认——之前 /agent use 所限定的内容不再生效。',
+    'host.agents.use_not_held' => '此提供商无法将代理 {name} 限制在其工具和权限之内。请先运行 /agent use default，然后再切换。',
     'host.agents.use_refused' => '{name} 不能作为主代理：{reason}。请修正其定义后再次切换。',
     'host.agents.use_switched' => '{name} 现为本次会话的主代理——其工具、模型和权限下限持续生效，直到你切回；重启后恢复普通会话默认。',
     'host.agents.use_turn_running' => '当前有轮次正在运行——主代理在轮次之间切换，类似权限模式切换。',

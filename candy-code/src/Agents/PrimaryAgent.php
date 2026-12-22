@@ -4,8 +4,10 @@ declare(strict_types=1);
 
 namespace SugarCraft\Code\Agents;
 
+use SugarCraft\Code\Backend;
 use SugarCraft\Code\Backend\EngineBackend;
 use SugarCraft\Code\Hooks\BuiltIn\SubAgentGrantHook;
+use SugarCraft\Code\Lang;
 use SugarCraft\Code\Permissions\PermissionGate;
 use SugarCraft\Code\Tools\Tool;
 
@@ -141,10 +143,7 @@ final class PrimaryAgent
 
         $gate = $narrowed->permissionGate();
         if ($gate !== null) {
-            $narrowedMode = $gate->mode()->stricterOf($agent->permissionMode);
-            if ($narrowedMode !== $gate->mode()) {
-                $narrowed = $narrowed->withPermissionGate($gate->withMode($narrowedMode, self::GATE_SOURCE));
-            }
+            $narrowed = $narrowed->withPermissionGate($record->narrowedGate($gate));
         }
 
         $instructions = trim($agent->prompt) === '' ? null : $agent->prompt;
@@ -155,6 +154,86 @@ final class PrimaryAgent
         $narrowed = $narrowed->withAgentInstructions($instructions);
 
         return [$record, $narrowed];
+    }
+
+    /**
+     * Put a session that leaves the backend $from for $to (a provider or model
+     * switch) under the same limits there: its permission gate, whose mode the
+     * user may have changed since the launch that $to was built from, and its
+     * primary agent, applied anew because the tools, the models and the launch
+     * values of $to are its own.
+     *
+     * A backend the agent cannot run on is refused rather than run without the
+     * agent: the session's badge would go on naming limits nothing enforces.
+     *
+     * @param ?PermissionGate $sessionGate the gate the session judges by, for
+     *        a $from that holds none
+     * @param ?string $model the model the user chose with the switch; it wins
+     *        over the one the agent names
+     *
+     * @return array{0: ?self, 1: Backend} the record to keep, and $to under the limits
+     *
+     * @throws \RuntimeException with the reason, in the user's language
+     */
+    public static function carry(?self $current, Backend $from, Backend $to, ?PermissionGate $sessionGate, ?AgentManager $manager, ?string $model = null): array
+    {
+        if ($current !== null && ($manager === null || !$to instanceof EngineBackend)) {
+            throw new \RuntimeException(Lang::t('host.agents.use_not_held', ['name' => $current->agent->name]));
+        }
+        if (!$to instanceof EngineBackend) {
+            return [null, $to];
+        }
+        if ($from instanceof EngineBackend) {
+            // Without the agent's own narrowing, which is not the session's.
+            $sessionGate = ($current?->revert($from) ?? $from)->permissionGate() ?? $sessionGate;
+        }
+        if ($sessionGate !== null && $to->permissionGate() !== null) {
+            $to = $to->withPermissionGate($sessionGate);
+        }
+        if ($model !== null) {
+            $to = $to->withModel($model);
+        }
+        if ($current === null || $manager === null) {
+            return [null, $to];
+        }
+
+        try {
+            [$record, $narrowed] = self::apply($to, $manager, $current->agent);
+        } catch (\RuntimeException | \InvalidArgumentException $refusal) {
+            throw new \RuntimeException(Lang::t('host.agents.use_refused', [
+                'name' => $current->agent->name,
+                'reason' => AgentGrantRefused::reason($refusal),
+            ]), previous: $refusal);
+        }
+
+        return [$record, $model === null ? $narrowed : $narrowed->withModel($model)];
+    }
+
+    /**
+     * $backend judged by $gate, the session's gate after a mode switch, or by
+     * a stricter one when $current asks for it. The record returned hands
+     * $gate back on {@see revert()}, not the one the session was launched with.
+     *
+     * @return array{0: ?self, 1: EngineBackend}
+     */
+    public static function regate(?self $current, EngineBackend $backend, PermissionGate $gate): array
+    {
+        if ($current === null) {
+            return [null, $backend->withPermissionGate($gate)];
+        }
+
+        return [
+            new self($current->agent, $current->launchTools, $current->launchModel, $current->launchEffort, $gate),
+            $backend->withPermissionGate($current->narrowedGate($gate)),
+        ];
+    }
+
+    /** $gate in the stricter of its own mode and the agent's; $gate itself when that is its own. */
+    private function narrowedGate(PermissionGate $gate): PermissionGate
+    {
+        $mode = $gate->mode()->stricterOf($this->agent->permissionMode);
+
+        return $mode === $gate->mode() ? $gate : $gate->withMode($mode, self::GATE_SOURCE);
     }
 
     /**

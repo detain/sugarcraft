@@ -2988,6 +2988,7 @@ TXT,
     // rows answer `/agent use <preset|default>` and the Alt+A cycle.
     'host.agents.unknown_tools' => 'its `tools` list names {tools}, which matches no tool',
     'host.agents.use_default' => 'Back to the plain session default — nothing a previous /agent use narrowed stays applied.',
+    'host.agents.use_not_held' => 'This provider cannot hold agent {name} to its tools and permissions. Run /agent use default first, then switch.',
     'host.agents.use_refused' => '{name} cannot be the primary agent: {reason}. Fix its definition, then switch to it again.',
     'host.agents.use_switched' => '{name} is this session\'s primary agent now — its tools, model and permission floor ride until you switch back; a restart runs the plain session default.',
     'host.agents.use_turn_running' => 'A turn is running — the primary agent switches between turns, like a permission-mode switch.',

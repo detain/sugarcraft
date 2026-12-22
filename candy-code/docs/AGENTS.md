@@ -61,6 +61,13 @@ refused with a row naming the preset and the entry, the current agent stays,
 and `Alt+A` steps over it. A tool that exists but that this session does not
 offer is left out instead.
 
+The agent stays in place when the model or the provider changes: its tools,
+rules, mode and instructions are applied to the new provider too, on the model
+you chose with the switch. A provider that cannot be held to them is refused,
+and the session stays on the old one. A permission mode you choose while the
+agent is active never lifts the agent's own stricter mode, and it stays yours
+when you leave the agent.
+
 The choice is session-scoped. It is never written to config, a restart runs
 the plain session default, and switching sessions reverts it with the
 session, same as the "always" grants. On served sessions the host records

@@ -12,6 +12,7 @@ use SugarCraft\Code\Backend\EchoBackend;
 use SugarCraft\Code\Backend\EngineBackend;
 use SugarCraft\Code\Chat;
 use SugarCraft\Code\Lang;
+use SugarCraft\Code\Permissions\PermissionGate;
 use SugarCraft\Code\Permissions\PermissionMode;
 use SugarCraft\Code\Role;
 use SugarCraft\Code\Skills\SkillRegistry;
@@ -60,6 +61,95 @@ final class PrimaryAgentSwitchTest extends TestCase
         if ($this->sandbox !== '' && is_dir($this->sandbox)) {
             exec('rm -rf ' . escapeshellarg($this->sandbox) . ' 2>&1');
         }
+    }
+
+    // ---------------------------------------------- another provider or model
+
+    /**
+     * The new engine is built from the launch's collaborators and knows
+     * nothing of the agent: its limits, and a mode chosen since the launch,
+     * have to be put on it.
+     */
+    public function testAProviderSwitchKeepsThePrimaryAgentsLimits(): void
+    {
+        $launchGate = new PermissionGate(PermissionMode::BypassPermissions);
+        $registry = [$this->probeTool('Bash'), $this->probeTool('drop')];
+        $chat = $this->chat(registry: $registry, agents: [
+            $this->agent('scoped', tools: ['Bash(git log*)'], permissionMode: PermissionMode::AcceptEdits, inheritsModel: true),
+        ], factory: static fn (string $name): Backend => EngineBackend::new(new ScriptedProvider([]), 'other-model')
+            ->withTools($registry)->withPermissionGate($launchGate), gate: $launchGate);
+
+        [$used] = $chat->runCommand('/agent use scoped');
+        foreach (['/model anthropic', '/model anthropic chosen'] as $command) {
+            [$switched] = $used->runCommand($command);
+
+            self::assertSame('scoped', $switched->primaryAgentName());
+            $backend = $switched->backend();
+            self::assertInstanceOf(EngineBackend::class, $backend);
+            self::assertSame($command === '/model anthropic' ? 'other-model' : 'chosen', $backend->model());
+            self::assertSame(['Bash'], array_map(static fn (Tool $t): string => $t->name(), $backend->tools()));
+            self::assertNotNull($backend->agentInstructions());
+            self::assertSame(PermissionMode::AcceptEdits, $backend->permissionGate()?->mode());
+            self::assertNotNull((new \ReflectionProperty(EngineBackend::class, 'primaryGrant'))->getValue($backend), 'scoped rules hold on every call');
+
+            [$back] = $switched->runCommand('/agent use default');
+            $plain = $back->backend();
+            self::assertInstanceOf(EngineBackend::class, $plain);
+            self::assertSame(['Bash', 'drop'], array_map(static fn (Tool $t): string => $t->name(), $plain->tools()));
+            self::assertSame($command === '/model anthropic' ? 'other-model' : 'chosen', $plain->model(), 'default means the new provider, not the launch');
+            self::assertSame(PermissionMode::BypassPermissions, $plain->permissionGate()?->mode());
+        }
+    }
+
+    public function testASwitchToABackendThatCannotHoldTheAgentIsRefused(): void
+    {
+        $chat = $this->chat(registry: [$this->probeTool('keep')], agents: [$this->agent('worker', tools: ['keep'])], factory: static fn (string $name): Backend => new EchoBackend());
+        [$used] = $chat->runCommand('/agent use worker');
+
+        [$refused] = $used->runCommand('/model anthropic');
+
+        self::assertSame('worker', $refused->primaryAgentName());
+        self::assertSame($used->backend(), $refused->backend(), 'the session stays where its limits hold');
+        $row = $refused->history[\count($refused->history) - 1];
+        self::assertTrue($row->error);
+        self::assertStringContainsString(Lang::t('host.agents.use_not_held', ['name' => 'worker']), $row->content);
+
+        [$plain] = $chat->runCommand('/model anthropic');
+        self::assertInstanceOf(EchoBackend::class, $plain->backend(), 'without an agent there is nothing to hold');
+    }
+
+    /** The factory hands out the gate of the launch, and the user may have left its mode. */
+    public function testAModeChosenThisSessionSurvivesTheProviderSwitchAndTheAgent(): void
+    {
+        $launchGate = new PermissionGate(PermissionMode::Default);
+        $chat = $this->chat(agents: [$this->agent('worker', permissionMode: PermissionMode::AcceptEdits)], factory: static fn (string $name): Backend => EngineBackend::new(new ScriptedProvider([]), 'm')
+            ->withPermissionGate($launchGate), gate: $launchGate);
+        $mode = static fn (Chat $c): ?PermissionMode => $c->backend() instanceof EngineBackend ? $c->backend()->permissionGate()?->mode() : null;
+
+        [$planned] = $chat->runCommand('/permissions mode plan');
+        self::assertSame(PermissionMode::Plan, $mode($planned));
+        [$switched] = $planned->runCommand('/model anthropic');
+        self::assertSame(PermissionMode::Plan, $mode($switched));
+
+        [$used] = $chat->runCommand('/agent use worker');
+        [$planned] = $used->runCommand('/permissions mode plan');
+        [$back] = $planned->runCommand('/agent use default');
+        self::assertSame(PermissionMode::Plan, $mode($back), 'leaving the agent does not undo the mode chosen under it');
+    }
+
+    /** An agent that plans does not start editing because the session's mode was loosened. */
+    public function testALooserModeDoesNotLiftTheAgentsOwn(): void
+    {
+        $chat = $this->chat(agents: [$this->agent('planner', permissionMode: PermissionMode::Plan)], gate: new PermissionGate(PermissionMode::Default));
+
+        [$used] = $chat->runCommand('/agent use planner');
+        [$loosened] = $used->runCommand('/permissions mode accept-edits');
+        self::assertInstanceOf(EngineBackend::class, $loosened->backend());
+        self::assertSame(PermissionMode::Plan, $loosened->backend()->permissionGate()?->mode());
+
+        [$back] = $loosened->runCommand('/agent use default');
+        self::assertInstanceOf(EngineBackend::class, $back->backend());
+        self::assertSame(PermissionMode::AcceptEdits, $back->backend()->permissionGate()?->mode());
     }
 
     // ------------------------------------------------------ the typed command
@@ -297,7 +387,10 @@ final class PrimaryAgentSwitchTest extends TestCase
         array $registry = [],
         array $agents = [],
         bool $inFlight = false,
+        ?\Closure $factory = null,
+        ?PermissionGate $gate = null,
     ): Chat {
+        $engine = EngineBackend::new(new ScriptedProvider([]), 'session-model')->withTools($registry);
         $manager = new AgentManager(
             new ScriptedProvider([]),
             new SkillRegistry(),
@@ -311,9 +404,10 @@ final class PrimaryAgentSwitchTest extends TestCase
         return (new Chat(
             // The launch roster is the registry itself, so a revert has a
             // non-empty slice to restore — the same shape a real launch has.
-            backend: $backend ?? EngineBackend::new(new ScriptedProvider([]), 'session-model')->withTools($registry),
+            backend: $backend ?? ($gate === null ? $engine : $engine->withPermissionGate($gate)),
             agentManager: $manager,
             inFlight: $inFlight,
+            backendFactory: $factory,
         ))->withSize(120, 40);
     }
 
@@ -325,6 +419,7 @@ final class PrimaryAgentSwitchTest extends TestCase
         array $tools = [],
         ?string $sourcePath = null,
         PermissionMode $permissionMode = PermissionMode::Default,
+        bool $inheritsModel = false,
     ): Agent {
         return new Agent(
             name: $name,
@@ -338,6 +433,7 @@ final class PrimaryAgentSwitchTest extends TestCase
             isActive: true,
             permissionMode: $permissionMode,
             sourcePath: $sourcePath,
+            inheritsModel: $inheritsModel,
         );
     }
 

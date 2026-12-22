@@ -8671,11 +8671,9 @@ final class Chat implements Model
             // per-keystroke state — dropped here, the second typed character
             // would silently fall the open routes back to in-place switches.
             'tabHosted' => $this->tabHosted,
-            // C-AGT-4.b: the record is carried by value. The backend it
-            // narrowed rides the ordinary `backend` slot — every route that
-            // replaces the backend replaces both together (withBackend /
-            // mutate callers pass the narrowed engine), and the session-
-            // identity choke below is where a hand-over undoes it.
+            // C-AGT-4.b: the record of what narrowed `backend`. A route that
+            // builds another engine moves both ({@see PrimaryAgent::carry()});
+            // the session-identity choke below undoes it on a hand-over.
             'primaryAgent' => $this->primaryAgent,
             // C-SES-7.c: launch identity, carried by value like 'tabHosted'.
             // Dropped here, the first keystroke would silently turn an
@@ -18254,7 +18252,8 @@ final class Chat implements Model
 
         $chat = $this;
         if ($this->backend instanceof \SugarCraft\Code\Backend\EngineBackend && $this->backend->permissionGate() !== null) {
-            $chat = $chat->withBackend($this->backend->withPermissionGate($next));
+            [$primaryAgent, $gated] = \SugarCraft\Code\Agents\PrimaryAgent::regate($this->primaryAgent, $this->backend, $next);
+            $chat = $chat->mutate(['primaryAgent' => $primaryAgent])->withBackend($gated);
         }
 
         [$history, $from] = self::withoutUnsentModeNotice($this->history, $current);
@@ -18451,9 +18450,7 @@ final class Chat implements Model
             if ($model !== null && !$backend instanceof \SugarCraft\Code\Backend\EngineBackend) {
                 throw new \RuntimeException(Lang::t('chat.provider.no_model_choice'));
             }
-            if ($model !== null) {
-                $backend = $backend->withModel($model);
-            }
+            [$primaryAgent, $backend] = \SugarCraft\Code\Agents\PrimaryAgent::carry($this->primaryAgent, $this->backend, $backend, $this->permissionGate(), $this->agentManager, $model);
         } catch (\Throwable $e) {
             // A model choice saved before the build failed stays saved (it is
             // a valid entry for a real provider), so the reply says so rather
@@ -18498,6 +18495,7 @@ final class Chat implements Model
         return $this->withContextRemeasure([$this->mutate([
             'palette' => null,
             'backend' => $backend,
+            'primaryAgent' => $primaryAgent,
             'summaryBackend' => $this->summaryBackendFollowing($backend),
             // The pool {@see executeAgents()} builds from this config forks
             // workers that construct `workerProvider` themselves — the launch

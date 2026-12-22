@@ -2905,6 +2905,7 @@ TXT,
     // rows answer `/agent use <preset|default>` and the Alt+A cycle.
     'host.agents.unknown_tools' => '`tools` リストの {tools} に一致するツールがありません',
     'host.agents.use_default' => '通常のセッションデフォルトに戻りました — 以前の /agent use で絞り込んだ内容はすべて解除されます。',
+    'host.agents.use_not_held' => 'このプロバイダーではエージェント {name} をそのツールと権限の範囲に制限できません。先に /agent use default を実行してから切り替えてください。',
     'host.agents.use_refused' => '{name} をプライマリエージェントにできません: {reason}。定義を修正してから、もう一度切り替えてください。',
     'host.agents.use_switched' => '{name} がこのセッションのプライマリエージェントになりました — ツール・モデル・権限フロアは切り替えるまで有効です。再起動すると通常のセッションデフォルトに戻ります。',
     'host.agents.use_turn_running' => 'ターン実行中 — プライマリエージェントの切り替えはターンの間に行われます（権限モード切替と同様）。',
