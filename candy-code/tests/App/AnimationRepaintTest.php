@@ -169,7 +169,7 @@ final class AnimationRepaintTest extends TestCase
             agent: RosterAgent::named('bg'),
             task: 'a task',
             workingDirectory: '/tmp',
-            createdAt: new \DateTimeImmutable('-20 seconds'),
+            createdAt: new \DateTimeImmutable('@980'),
             status: BackgroundSessionStatus::Running,
         ));
         $inbox = new \ArrayObject();

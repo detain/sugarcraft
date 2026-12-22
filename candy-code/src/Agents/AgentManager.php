@@ -941,8 +941,10 @@ final class AgentManager
      * {@see AgentWorkerPool}, so summing them would report several minutes of
      * "elapsed" for an agent that has been busy for thirty seconds.
      * Returns 0 when the agent has no started sub-agents, retained or retired.
+     *
+     * @param float|null $now see {@see SubAgent::elapsedSeconds()}
      */
-    public function elapsedSeconds(string $agentName): int
+    public function elapsedSeconds(string $agentName, ?float $now = null): int
     {
         $started = array_filter(
             $this->subAgentsOf($agentName),
@@ -959,7 +961,7 @@ final class AgentManager
             $begin = $startedAt->getTimestamp();
             // A still-running sub-agent pins the end of the span to now, so
             // the display ticks up instead of freezing at the last completion.
-            $end = $subAgent->completedAt?->getTimestamp() ?? time();
+            $end = $subAgent->completedAt?->getTimestamp() ?? (int) ($now ?? time());
 
             $earliest = $earliest === null ? $begin : min($earliest, $begin);
             $latest = $latest === null ? $end : max($latest, $end);

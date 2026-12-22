@@ -332,10 +332,12 @@ final class BackgroundSession
 
     /**
      * Seconds the session ran: created to settled, or to now while it runs.
+     *
+     * @param float|null $now see {@see \SugarCraft\Code\Agents\SubAgent::elapsedSeconds()}
      */
-    public function runtimeSeconds(): int
+    public function runtimeSeconds(?float $now = null): int
     {
-        $end = $this->completedAt?->getTimestamp() ?? time();
+        $end = $this->completedAt?->getTimestamp() ?? (int) ($now ?? time());
 
         return max(0, $end - $this->createdAt->getTimestamp());
     }
@@ -472,9 +474,9 @@ final class BackgroundSession
      * ended row that lingers in the agents pane, or a timed-out one in
      * `/tasks`, says how long it ran rather than counting on.
      */
-    public function elapsedSeconds(): int
+    public function elapsedSeconds(?float $now = null): int
     {
-        return $this->runtimeSeconds();
+        return $this->runtimeSeconds($now);
     }
 
     /**

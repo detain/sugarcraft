@@ -106,7 +106,7 @@ final class TasksCommand implements HostCommand
      * @param ?BackgroundSupervisor $supervisor the background supervisor, if wired
      * @param ?AgentLiveRegistry $agents the session's live sub-agent registry, if wired
      * @param ?string $owner the session whose shells and agent runs are listed
-     * @param float $now the clock agent ages are measured against (microtime)
+     * @param float $now the time session and agent ages are measured against
      * @return array{shells: list<string>, sessions: list<string>, workflows: list<string>, agents: list<string>}
      */
     public static function groups(
@@ -147,7 +147,7 @@ final class TasksCommand implements HostCommand
                         'name' => Chat::reportField(preg_replace('/^workflow:\s*/', '', $session->name) ?? $session->name),
                         'progress' => $ended ?? ($summary === '' ? Lang::t('host.tasks.workflow_starting') : Chat::reportField($summary)),
                         'session' => (string) $id,
-                        'age' => self::sessionAge($session),
+                        'age' => self::sessionAge($session, $now),
                     ]);
                     continue;
                 }
@@ -155,7 +155,7 @@ final class TasksCommand implements HostCommand
                     'id' => (string) $id,
                     'name' => Chat::reportField($session->name),
                     'state' => $ended ?? $session->status->value,
-                    'age' => self::sessionAge($session),
+                    'age' => self::sessionAge($session, $now),
                 ]);
             }
         }
@@ -229,11 +229,11 @@ final class TasksCommand implements HostCommand
     }
 
     /** How long $session has run: counting on in the pane while it works, fixed once it settled or stalled. */
-    private static function sessionAge(BackgroundSession $session): string
+    private static function sessionAge(BackgroundSession $session, float $now): string
     {
         return $session->isSettled() || $session->status === BackgroundSessionStatus::Stalled
-            ? $session->elapsedDisplay()
-            : AnimatedCells::age($session->elapsedSeconds(), static fn (float $seconds): string => BackgroundSession::elapsedText((int) $seconds));
+            ? BackgroundSession::elapsedText($session->elapsedSeconds($now))
+            : AnimatedCells::age($session->elapsedSeconds($now), static fn (float $seconds): string => BackgroundSession::elapsedText((int) $seconds));
     }
 
     /**

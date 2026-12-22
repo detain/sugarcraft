@@ -33,6 +33,9 @@ use SugarCraft\Core\Util\Width;
  */
 final class PaneDataWiringTest extends TestCase
 {
+    /** When the runs of a fixture with a clock of its own began. */
+    private const STARTED_AT = 1_700_000_000;
+
     private ProviderInterface $provider;
 
     protected function setUp(): void
@@ -489,14 +492,27 @@ final class PaneDataWiringTest extends TestCase
         $manager->register(\SugarCraft\Code\Tests\Support\RosterAgent::named('reviewer')->withActive(false));
         for ($i = 0; $i < 6; $i++) {
             $manager->projectRemoteSubAgent(new \SugarCraft\Code\Events\SubAgentActivity('started', 'r' . $i, 'reviewer', 'Audit ' . $i, 1, ''));
+            $manager->subAgent('r' . $i)->startedAt = new \DateTimeImmutable('@' . self::STARTED_AT);
         }
+        // Two paints are compared, so neither may read the time of day: every
+        // pane's figures come from the live registry's clock.
+        $inbox = new \ArrayObject();
+        $live = \SugarCraft\Code\Agents\Live\AgentLiveRegistry::of($inbox, static fn (): float => self::STARTED_AT + 75.0);
+        $live->apply(new \SugarCraft\Code\Events\SubAgentActivity('started', 'r0', 'reviewer', 'Audit 0', 1, '', stats: ['startedAt' => (float) self::STARTED_AT]));
+        $live->advance();
         $registry = new SkillRegistry();
         $registry->register(['on-disk' => $this->skill('on-disk', SkillSource::Native)]);
         $app = App::new($this->provider, 'test-model')
-            ->withChat((new Chat($history, agentManager: $manager))->toggleToolOutput('c11')->toggleToolOutput('c9'))
+            ->withChat((new Chat($history, agentManager: $manager, liveToolEvents: $inbox))->toggleToolOutput('c11')->toggleToolOutput('c9'))
             ->withAvailableSkills($registry)
             ->withEnabledSkills(['plain', "two\nlines", 'three'])
             ->toggleAgentExpanded('r5');
+
+        $this->assertStringContainsString('1m15s', implode("\n", \SugarCraft\Code\Tui\Components\TasksPane::lines($app)));
+        $this->assertSame([75], array_values(array_unique(array_map(
+            static fn (\SugarCraft\Code\Tui\AgentOutputState $entry): int => $entry->elapsedSeconds,
+            \SugarCraft\Code\Tui\Components\AgentDashboardPane::entries($app),
+        ))), 'the agents pane says the same');
 
         $planner = new \ReflectionMethod(Renderer::class, 'panePlanner');
         $lone = new \ReflectionMethod(Renderer::class, 'renderPane');

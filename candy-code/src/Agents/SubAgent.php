@@ -326,14 +326,18 @@ final class SubAgent
      * value, not a placeholder. Once complete/stopped the span freezes at
      * startedAt -> completedAt; while running it keeps counting against the
      * current time so a long-running agent's status line ticks up.
+     *
+     * @param float|null $now the current time; a view passes the clock its
+     *        whole frame reads ({@see Live\AgentLiveRegistry::animatedNow()}),
+     *        so two rows of one run agree. Null reads the system's.
      */
-    public function elapsedSeconds(): int
+    public function elapsedSeconds(?float $now = null): int
     {
         if ($this->startedAt === null) {
             return 0;
         }
 
-        $end = $this->completedAt?->getTimestamp() ?? time();
+        $end = $this->completedAt?->getTimestamp() ?? (int) ($now ?? time());
 
         return max(0, $end - $this->startedAt->getTimestamp());
     }

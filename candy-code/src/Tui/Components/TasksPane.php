@@ -94,7 +94,8 @@ final class TasksPane
             $chat?->backgroundSupervisor(),
             $chat?->agentLive(),
             $owner,
-            \microtime(true),
+            // The frame's own clock, so a run is as old here as in the strip.
+            $chat?->agentLive()->animatedNow() ?? \microtime(true),
         );
 
         $lines = [];

@@ -2456,6 +2456,7 @@ final class Renderer
             $agentCols,
             $rows,
             $a->paneScroll(self::SPLIT_SCROLL_ID),
+            $a->chat?->agentLive()->animatedNow(),
         );
 
         // Unreachable by construction — agentSplitWidth() returned non-zero, so

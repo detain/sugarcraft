@@ -127,10 +127,11 @@ final class AgentSplitColumn
      * row does.
      *
      * @param list<\SugarCraft\Code\Agents\SubAgent|AgentOutputState> $runs
+     * @param float|null $now the frame's clock; see {@see \SugarCraft\Code\Agents\SubAgent::elapsedSeconds()}
      *
      * @return array{0: string, 1: list<?string>}
      */
-    public static function layoutRuns(array $runs, Theme $theme, int $width, int $rows, int $skip = 0): array
+    public static function layoutRuns(array $runs, Theme $theme, int $width, int $rows, int $skip = 0, ?float $now = null): array
     {
         $skip = max(0, min($skip, count($runs) - 1));
         // CL-2 FIX 4: fold over the FULL run set before the scroll slice, so
@@ -138,7 +139,7 @@ final class AgentSplitColumn
         // "… sugar-dashboard". Fresh states, whole set in hand — the sibling seam
         // is AgentDashboardPane::managerEntries().
         $states = AgentLabelFolding::apply(array_map(
-            static fn (\SugarCraft\Code\Agents\SubAgent|AgentOutputState $run): AgentOutputState => $run instanceof AgentOutputState ? $run : self::runState($run),
+            static fn (\SugarCraft\Code\Agents\SubAgent|AgentOutputState $run): AgentOutputState => $run instanceof AgentOutputState ? $run : self::runState($run, $now),
             $runs,
         ));
         if ($skip === 0) {
@@ -243,7 +244,7 @@ final class AgentSplitColumn
      * One run's display state: its roster agent's name and model, but the
      * run's OWN task, status, telemetry and output.
      */
-    private static function runState(\SugarCraft\Code\Agents\SubAgent $run): AgentOutputState
+    private static function runState(\SugarCraft\Code\Agents\SubAgent $run, ?float $now): AgentOutputState
     {
         return AgentOutputState::fromDisplayState(
             AgentDisplayState::new(
@@ -253,7 +254,7 @@ final class AgentSplitColumn
                 // how it ended until it closes.
                 status: self::runStatus($run),
                 operation: self::safe($run->task),
-                elapsedSeconds: $run->elapsedSeconds(),
+                elapsedSeconds: $run->elapsedSeconds($now),
                 counting: $run->isCounting(),
                 tokensUsed: $run->tokensUsed,
                 costUsd: $run->costUsd,

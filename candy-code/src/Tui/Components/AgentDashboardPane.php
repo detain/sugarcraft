@@ -165,7 +165,7 @@ final class AgentDashboardPane
             foreach (AgentLinger::of($live)->listedSessions($live, $supervisor, $seconds) as $session) {
                 // Keyed by session id because that is the key
                 // BackgroundSupervisor::onSessionStreaming() tracks under.
-                $entries[] = self::sessionEntry($session, $warnings[$session->id] ?? null, projected: self::projected($chat, $session));
+                $entries[] = self::sessionEntry($session, $warnings[$session->id] ?? null, projected: self::projected($chat, $session), now: $live->animatedNow());
             }
         }
 
@@ -207,7 +207,7 @@ final class AgentDashboardPane
                 continue;
             }
             $warnings ??= $supervisor->stallWarnings();
-            $tiles[] = self::sessionEntry($session, $warnings[$session->id] ?? null, badge: true, projected: $projected);
+            $tiles[] = self::sessionEntry($session, $warnings[$session->id] ?? null, badge: true, projected: $projected, now: $registry->animatedNow());
         }
 
         return $tiles;
@@ -240,18 +240,19 @@ final class AgentDashboardPane
         $entries = [];
         $listedIds = [];
         $seconds ??= AgentLinger::seconds();
+        $now = $live?->animatedNow();
         foreach ($manager->all() as $agent) {
             $runs = AgentLinger::runsOf($manager, $agent->name, $live, $seconds);
             if ($runs !== []) {
                 foreach ($runs as $run) {
-                    $entries[] = self::runEntry($run);
+                    $entries[] = self::runEntry($run, $now);
                     $listedIds[$run->id] = true;
                 }
 
                 continue;
             }
             if ($agent->isActive) {
-                $entries[] = self::agentEntry($agent, $manager);
+                $entries[] = self::agentEntry($agent, $manager, $now);
             }
         }
 
@@ -270,7 +271,7 @@ final class AgentDashboardPane
                 continue;
             }
 
-            $entries[] = self::runEntry($run);
+            $entries[] = self::runEntry($run, $now);
         }
 
         // CL-2 FIX 4: colliding prompt prefixes fold to show their
@@ -299,13 +300,13 @@ final class AgentDashboardPane
         $manager = $chat->agentManager();
         $run = $manager?->subAgent($id);
         if ($run !== null && $manager !== null) {
-            return (!$run->isComplete() && !$run->isStopped()) || $manager->isProjected($id) ? self::runEntry($run) : null;
+            return (!$run->isComplete() && !$run->isStopped()) || $manager->isProjected($id) ? self::runEntry($run, $chat->agentLive()->animatedNow()) : null;
         }
 
         $supervisor = $chat->backgroundSupervisor();
         $session = $supervisor?->session(str_starts_with($id, self::SESSION_KEY_PREFIX) ? substr($id, \strlen(self::SESSION_KEY_PREFIX)) : $id);
         if ($supervisor !== null && $session !== null) {
-            $entry = self::sessionEntry($session, $supervisor->stallWarnings()[$session->id] ?? null, projected: self::projected($chat, $session));
+            $entry = self::sessionEntry($session, $supervisor->stallWarnings()[$session->id] ?? null, projected: self::projected($chat, $session), now: $chat->agentLive()->animatedNow());
             if ($entry->key === $id) {
                 return $entry;
             }
@@ -700,7 +701,7 @@ final class AgentDashboardPane
      * measurement has to come first: something on the AgentManager path has to
      * call `track()`.
      */
-    private static function agentEntry(Agent $agent, \SugarCraft\Code\Agents\AgentManager $manager): AgentOutputState
+    private static function agentEntry(Agent $agent, \SugarCraft\Code\Agents\AgentManager $manager, ?float $now): AgentOutputState
     {
         return AgentOutputState::fromDisplayState(
             AgentDisplayState::new(
@@ -709,7 +710,7 @@ final class AgentDashboardPane
                 operation: self::safe($agent->description),
                 // Telemetry lookups key off the RAW name — sanitising is a
                 // display concern, and a sanitised key would miss the map.
-                elapsedSeconds: $manager->elapsedSeconds($agent->name),
+                elapsedSeconds: $manager->elapsedSeconds($agent->name, $now),
                 counting: $manager->isCounting($agent->name),
                 tokensUsed: $manager->tokensUsed($agent->name),
                 costUsd: $manager->costUsd($agent->name),
@@ -733,14 +734,14 @@ final class AgentDashboardPane
      * roll-ups {@see agentEntry()} reports, which would show every sibling's
      * tokens on each row.
      */
-    private static function runEntry(SubAgent $run): AgentOutputState
+    private static function runEntry(SubAgent $run, ?float $now): AgentOutputState
     {
         return AgentOutputState::fromDisplayState(
             AgentDisplayState::new(
                 name: self::safe($run->agent->name),
                 status: $run->stepCapped ? 'step_cap' : self::runStatus($run->status),
                 operation: self::safe($run->task),
-                elapsedSeconds: $run->elapsedSeconds(),
+                elapsedSeconds: $run->elapsedSeconds($now),
                 counting: $run->isCounting(),
                 tokensUsed: $run->tokensUsed,
                 costUsd: $run->costUsd,
@@ -803,7 +804,7 @@ final class AgentDashboardPane
      *        keyed by its run id, so the row and tile open its Agent View
      *        and take its stop
      */
-    private static function sessionEntry(BackgroundSession $session, ?StallWarning $stall = null, bool $badge = false, ?array $projected = null): AgentOutputState
+    private static function sessionEntry(BackgroundSession $session, ?StallWarning $stall = null, bool $badge = false, ?array $projected = null, ?float $now = null): AgentOutputState
     {
         $output = $projected !== null && $session->output === '' ? implode("\n", $projected) : $session->output;
 
@@ -812,7 +813,7 @@ final class AgentDashboardPane
                 name: ($badge ? Lang::t('tui.agents.bg_badge') . ' ' : '') . self::safe($session->name),
                 status: self::sessionStatus($session->status),
                 operation: self::safe($session->task),
-                elapsedSeconds: $session->elapsedSeconds(),
+                elapsedSeconds: $session->elapsedSeconds($now),
                 counting: !$session->isSettled() && $session->status !== BackgroundSessionStatus::Stalled,
                 tokensUsed: $session->tokensUsed,
                 costUsd: $session->costUsd,
