@@ -1967,6 +1967,7 @@ TXT,
     'cmd.notices.grants.unavailable' => '代理工具授權縮減：不可用——此工作階段未接入代理管理器。',
     'cmd.notices.launch' => '啟動通知（{count}）：',
     'cmd.notices.none' => '無',
+    'cmd.notices.notes' => '說明，非警告（{count}）：',
     'cmd.notices.subtitle' => '記錄會截斷與裁剪通知列；/notices 會完整重述每一條。',
     'cmd.notices.title' => '/notices — 此啟動產生的所有警告，完整且不截斷。',
     'cmd.output-style.description' => '列出輸出樣式，或為此工作階段選取一個；`off` 清除選取',
@@ -4359,8 +4360,8 @@ TXT,
     // identity in the launch-notices store, like the bypass banner. Names the
     // opt-out and owns up to the money. No trailing period — STDERR_LINE_FORMAT
     // adds one (LaunchNoticeOwnPeriodTest).
-    'appLaunch.notice.auto_review_default' => '⚠ autoReview 在本次啟動中預設開啟：被標記的 auto-mode 呼叫會由標題模型審查，每次審查都是付費模型呼叫。請在 ~/.candy-code/config.json 中將 autoReview 設為 false 以退出',
-    'appLaunch.notice.paid_side_defaults' => '⚠ autoTitle、提示建議與離席回顧預設開啟：每項都會增加少量付費標題模型呼叫。可用對應的 CANDY_CODE_DISABLE_* 變數或在 /settings 視圖（使用者設定）中關閉並任一項',
+    'appLaunch.notice.auto_review_default' => 'ℹ autoReview 在本次啟動中預設開啟：被標記的 auto-mode 呼叫會由標題模型審查，每次審查都是付費模型呼叫。請在 ~/.candy-code/config.json 中將 autoReview 設為 false 以退出',
+    'appLaunch.notice.paid_side_defaults' => 'ℹ autoTitle、提示建議與離席回顧預設開啟：每項都會增加少量付費標題模型呼叫。可用對應的 CANDY_CODE_DISABLE_* 變數或在 /settings 視圖（使用者設定）中關閉並任一項',
     // C-SEC-6.b: names the file, what it added, and what could not be honoured.
     // No trailing period — STDERR_LINE_FORMAT adds one (LaunchNoticeOwnPeriodTest).
     'appLaunch.notice.project_narrowing_rules' => '⚠ {file} 縮小了本次啟動的權限：先載入 {count} 條 deny/ask 規則，{dropped} 條 allow 規則已捨棄 — 專案檔案無法授予 allow',

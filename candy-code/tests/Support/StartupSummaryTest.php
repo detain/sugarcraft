@@ -733,6 +733,25 @@ final class StartupSummaryTest extends TestCase
         );
     }
 
+    public function testNoticesAloneGoUnderTheSummaryInsteadOfReplacingIt(): void
+    {
+        $chat = (new Chat())->withSize(100, 30)->withLaunchNotices(['a skill file could not be read'], [], ['a default makes paid calls']);
+        $frame = (string) preg_replace('/\e\[[0-9;]*m/', '', Renderer::render($chat));
+
+        $order = array_map(static fn(string $part): int|false => strpos($frame, $part), [
+            'Tip: ',
+            'notice: 1 startup warning',
+            'notice: a default makes paid calls',
+        ]);
+        $this->assertNotContains(false, $order, $frame);
+        $sorted = $order;
+        sort($sorted);
+        $this->assertSame($sorted, $order, 'the summary opens the frame, the notices follow');
+
+        $asked = (new Chat(history: [...$chat->history, \SugarCraft\Code\Message::user('hello')]))->withSize(100, 30);
+        $this->assertStringNotContainsString('Tip: ', Renderer::render($asked), 'the first prompt replaces it');
+    }
+
     public function testRenderIsReachableFromTheShellOnlyWhileHistoryIsEmpty(): void
     {
         $framed = Renderer::render((new Chat())->withSize(100, 30));

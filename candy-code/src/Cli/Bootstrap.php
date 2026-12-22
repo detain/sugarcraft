@@ -853,7 +853,7 @@ final class Bootstrap
      * a private const; nothing in `src/` branches on it, and nothing should —
      * see {@see warnPermissionConfigInTranscript()} for the seam itself.
      */
-    public const TRANSCRIPT_SEAM_CALL_SITES = 38;
+    public const TRANSCRIPT_SEAM_CALL_SITES = 37;
 
     /**
      * Every directory this launch refused to read, keyed by the path as
@@ -1583,7 +1583,7 @@ final class Bootstrap
 
         // LAST, so every warning the build raised is in hand — including
         // reportProjectTierRefusals() immediately above, which is one of the
-        // THIRTY-EIGHT call sites now routed onto the transcript seam. This said
+        // THIRTY-SEVEN call sites now routed onto the transcript seam. This said
         // SIXTEEN, counting reportPrunedSessions()'s retention summary (E78,
         // round 42) as the last one until E86 (round 43) added the sixteenth,
         // in mcpClient()'s start-then-throw catch, and P7.S3 added the
@@ -1634,7 +1634,7 @@ final class Bootstrap
             LaunchNotices::record(Lang::t('chat.ctrlc.draft_restored', ['chars' => $draftChars]), self::launchNoticeLimit());
         }
 
-        $chat = $chat->withLaunchNotices(self::launchNotices(), LaunchNotices::blockingRows());
+        $chat = $chat->withLaunchNotices(self::launchNotices(), LaunchNotices::blockingRows(), \SugarCraft\Code\Support\PaidDefaultsNotice::rowsToShow());
 
         // C3 (RS-AGENT): `--agent <name>` lands between the warnings and the
         // lock, its row second-to-last on the first frame; the hook and its
@@ -5738,7 +5738,7 @@ public static function useMaxCost(?string $maxCost): void
             // user meets that as `/skill` not offering something they wrote. ONE
             // ROW, whatever the count: this message is already an aggregate, which
             // is what makes it safe to put in a transcript that also has to carry
-            // thirty-seven other sources. THIS SAID ELEVEN. Round 44 could not correct
+            // thirty-six other sources. THIS SAID ELEVEN. Round 44 could not correct
         // it — this file was outside that lane's ownership, which is the whole
         // reason, and not how long the sentence had been wrong — so it asserted
         // the gap instead, with a test whose failure message was the
@@ -7574,8 +7574,8 @@ public static function useMaxCost(?string $maxCost): void
                 $reviewer = \SugarCraft\Code\Permissions\ExecReviewer::new($reviewBackend)->withTranscript(
                     static fn (string $sessionId): array => \SugarCraft\Code\Host\TranscriptStore::new(self::sessionStore(prune: false))->load($sessionId),
                 );
-                foreach (\SugarCraft\Code\Host\TitleService::launchPaidSideNotices($autoReviewImplicit) as $paidNotice) {
-                    self::warnPermissionConfigInTranscript($paidNotice);
+                foreach (\SugarCraft\Code\Support\PaidDefaultsNotice::raise($autoReviewImplicit) as $paidNotice) {
+                    self::warnPermissionConfigOnce($paidNotice);
                 }
             }
         }
@@ -9303,7 +9303,7 @@ public static function useMaxCost(?string $maxCost): void
             ));
 
             // REACHABILITY AT THIS SITE IS DRIVEN, not inherited from the other
-            // thirty-seven call sites: {@see chat()} holds no `self::tools(` call of
+            // thirty-six call sites: {@see chat()} holds no `self::tools(` call of
             // its own and gets here transitively through `backend()` ->
             // `tools()` -> {@see mcpTools()} -> this method, then reads
             // {@see launchNotices()} on its last line — so a row recorded now is

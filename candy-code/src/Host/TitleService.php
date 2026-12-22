@@ -477,8 +477,8 @@ final class TitleService
      * the operator's own word, and the implicit announce is owner-ruled
      * territory (t212) reproduced verbatim, never reworded here. The
      * defaults row rides when any of the three default-on dials (autoTitle,
-     * prompt suggestions, away recap) is effectively on. Rows fold into
-     * {@see \SugarCraft\Code\Cli\Bootstrap}'s existing notice channel —
+     * prompt suggestions, away recap) is effectively on. When the rows are
+     * said is {@see \SugarCraft\Code\Support\PaidDefaultsNotice}'s —
      * nothing in this method starts a call.
      *
      * @return list<string>
@@ -497,6 +497,20 @@ final class TitleService
         }
 
         return $notices;
+    }
+
+    /**
+     * The settings behind {@see launchPaidSideNotices()} as one short word: a
+     * launch whose word is unchanged has nothing new to disclose.
+     */
+    public static function paidSideState(bool $autoReviewImplicit): string
+    {
+        return implode(' ', array_keys(array_filter([
+            'autoReview' => $autoReviewImplicit,
+            'autoTitle' => self::autoTitleEnabled(),
+            'promptSuggestions' => self::promptSuggestionsEnabled(),
+            'awayRecap' => \SugarCraft\Code\Tui\AwayTracker::recapEnabled(),
+        ])));
     }
 
     /**

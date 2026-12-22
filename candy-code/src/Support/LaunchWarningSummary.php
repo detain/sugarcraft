@@ -53,10 +53,11 @@ final class LaunchWarningSummary
      * @param list<Message> $history
      * @param list<string>  $notices  this pass's warnings, in raise order
      * @param list<string>  $blocking the warnings among them that keep a row of their own
+     * @param list<string>  $notes    rows that are no warnings: appended whole, last, uncounted
      *
      * @return list<Message>
      */
-    public static function fold(array $history, array $notices, array $blocking = []): array
+    public static function fold(array $history, array $notices, array $blocking = [], array $notes = []): array
     {
         $blockingSet = [];
         foreach ($blocking as $notice) {
@@ -87,6 +88,10 @@ final class LaunchWarningSummary
             } else {
                 $history[] = Message::notice(self::summaryText($count));
             }
+        }
+
+        foreach ($notes as $note) {
+            $whole[] = Message::notice($note);
         }
 
         return $whole === [] ? $history : [...$history, ...$whole];

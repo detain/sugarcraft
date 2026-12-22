@@ -180,6 +180,15 @@ final class LaunchNotices
     private static array $blocking = [];
 
     /**
+     * What this launch has to tell the user that is no warning, keyed by row.
+     * Never counted into the warnings' summary row and never charged against
+     * their cap. Launch-scoped.
+     *
+     * @var array<string, true>
+     */
+    private static array $notes = [];
+
+    /**
      * Empty the launch-scoped shelves. Called by {@see Bootstrap::chat()} at
      * the top of each launch, before any warning can be raised — what the
      * transcript being built carries is a fact about THIS launch.
@@ -189,6 +198,19 @@ final class LaunchNotices
         self::$launchNotices = [];
         self::$launchNoticesDropped = [];
         self::$blocking = [];
+        self::$notes = [];
+    }
+
+    /** Record a row that informs rather than warns. */
+    public static function note(string $message): void
+    {
+        self::$notes[$message] = true;
+    }
+
+    /** @return list<string> the rows of {@see note()}, in raise order */
+    public static function noteRows(): array
+    {
+        return array_keys(self::$notes);
     }
 
     /**

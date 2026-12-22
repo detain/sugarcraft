@@ -1561,6 +1561,10 @@ final class ReadPathCensusTest extends TestCase
             'NAMES_ONLY — tidy() lists the cache directories beside the one in use; only names this class makes are '
                 . 'looked at further, and no content is read',
         ],
+        'Support/PaidDefaultsNotice.php|file_get_contents' => [
+            'SELF_LOCATED — the shown-once stamp at a fixed name under the owned home\'s cache/; it is compared with '
+                . 'one short word and goes no further, and an unreadable stamp only shows the notes again',
+        ],
         'Support/PrivateRetainedDir.php|fopen' => [
             'SELF_LOCATED — the `wb` open of a partial in a store directory verified() created 0700 and checked ours, after lstat refused a stranded partial; write-only, nothing is read',
         ],

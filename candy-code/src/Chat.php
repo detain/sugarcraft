@@ -8860,7 +8860,7 @@ final class Chat implements Model
      * already correct at every width, instead of a banner that would have to
      * learn all of that again.
      *
-     * THIRTY-EIGHT OF {@see \SugarCraft\Code\Cli\Bootstrap}'S LAUNCH-WARNING CALL
+     * THIRTY-SEVEN OF {@see \SugarCraft\Code\Cli\Bootstrap}'S LAUNCH-WARNING CALL
      * SITES ARE ROUTED HERE, and the rest deliberately are not.
      *
      * WHERE THAT NUMBER COMES FROM — do not `grep` for it. The identifier
@@ -8921,10 +8921,11 @@ final class Chat implements Model
      *
      * @param list<string> $notices  sentences, without trailing punctuation
      * @param list<string> $blocking the notices among them that block the user, shown whole
+     * @param list<string> $notes    rows that inform rather than warn: shown whole, never counted
      */
-    public function withLaunchNotices(array $notices, array $blocking = []): self
+    public function withLaunchNotices(array $notices, array $blocking = [], array $notes = []): self
     {
-        $history = Support\LaunchWarningSummary::fold($this->history, $notices, $blocking);
+        $history = Support\LaunchWarningSummary::fold($this->history, $notices, $blocking, $notes);
 
         // rv-enduser-4 (2026-10-14 review): a first run with no provider
         // resolves to the offline echo backend SILENTLY — Bootstrap::backend()

@@ -1970,6 +1970,7 @@ TXT,
     'cmd.notices.grants.unavailable' => '에이전트 도구 권한 축소: 사용 불가 — 이 세션에 에이전트 관리자가 연결되지 않았습니다.',
     'cmd.notices.launch' => '실행 알림 ({count}개):',
     'cmd.notices.none' => '없음',
+    'cmd.notices.notes' => '참고 사항, 경고 아님 ({count}):',
     'cmd.notices.subtitle' => '트랜스크립트는 알림 행을 상한·절단합니다; /notices로 전체 내용을 다시 확인할 수 있습니다.',
     'cmd.notices.title' => '/notices — 이 실행의 모든 경고를 상한 없이 원본 그대로 표시.',
     'cmd.output-style.description' => '출력 스타일 목록 표시 또는 이 세션의 스타일 선택; `off`로 해제',
@@ -4362,8 +4363,8 @@ TXT,
     // identity in the launch-notices store, like the bypass banner. Names the
     // opt-out and owns up to the money. No trailing period — STDERR_LINE_FORMAT
     // adds one (LaunchNoticeOwnPeriodTest).
-    'appLaunch.notice.auto_review_default' => '⚠ autoReview가 이번 실행에서 기본적으로 켜져 있습니다: 플래그된 auto 모드 호출은 타이틀 모델이 검토하며, 모든 검토는 유료 모델 호출입니다. ~/.candy-code/config.json에서 autoReview를 false로 설정하여 비활성화하세요',
-    'appLaunch.notice.paid_side_defaults' => '⚠ autoTitle, 프롬프트 제안, 재자리 요약이 기본으로 켜져 있습니다: 각각 타이틀 모델에 대한 작은 유료 호출을 추가합니다. CANDY_CODE_DISABLE_* 변수나 /settings 보기(사용자 설정)에서 끈니다',
+    'appLaunch.notice.auto_review_default' => 'ℹ autoReview가 이번 실행에서 기본적으로 켜져 있습니다: 플래그된 auto 모드 호출은 타이틀 모델이 검토하며, 모든 검토는 유료 모델 호출입니다. ~/.candy-code/config.json에서 autoReview를 false로 설정하여 비활성화하세요',
+    'appLaunch.notice.paid_side_defaults' => 'ℹ autoTitle, 프롬프트 제안, 재자리 요약이 기본으로 켜져 있습니다: 각각 타이틀 모델에 대한 작은 유료 호출을 추가합니다. CANDY_CODE_DISABLE_* 변수나 /settings 보기(사용자 설정)에서 끈니다',
     // C-SEC-6.b: names the file, what it added, and what could not be honoured.
     // No trailing period — STDERR_LINE_FORMAT adds one (LaunchNoticeOwnPeriodTest).
     'appLaunch.notice.project_narrowing_rules' => '⚠ {file}이 이번 실행의 권한을 축소했습니다: {count}개 deny/ask 규칙이 먼저 로드됨, {dropped}개 allow 규칙 폐기 — 프로젝트 파일은 allow를 부여할 수 없음',

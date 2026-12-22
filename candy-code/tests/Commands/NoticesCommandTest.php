@@ -58,7 +58,7 @@ final class NoticesCommandTest extends TestCase
      * and every section always prints AT LEAST one line (entries, or the
      * `  - none` sentinel). The forgery guard counts against this.
      */
-    private const SKELETON_LINES = 8;
+    private const SKELETON_LINES = 10;
 
     private string $sandbox = '';
 
@@ -170,6 +170,14 @@ final class NoticesCommandTest extends TestCase
         self::assertStringContainsString('Narrowed agent tool grants (0)', $report);
     }
 
+    public function testNotesAreListedApartFromTheWarnings(): void
+    {
+        $report = NoticesCommand::compose(['a warning'], [], null, ['a default makes paid calls']);
+
+        self::assertStringContainsString("Launch notices (1):\n  1. a warning\n", $report);
+        self::assertStringContainsString("Notes, not warnings (1):\n  1. a default makes paid calls\n", $report);
+    }
+
     public function testNoManagerDegradesOnlyTheGrantsSection(): void
     {
         $report = NoticesCommand::compose(['a notice'], [], null);
@@ -209,7 +217,7 @@ final class NoticesCommandTest extends TestCase
         $report = NoticesCommand::compose([$hostile], [], []);
 
         self::assertSame(
-            self::SKELETON_LINES + 1 + 1 + 1,
+            self::SKELETON_LINES + 1 + 1 + 1 + 1,
             substr_count($report, "\n") + 1,
             'one entry may never add two lines — the newline must arrive escaped',
         );

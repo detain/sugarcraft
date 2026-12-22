@@ -1974,6 +1974,7 @@ TXT,
     'cmd.notices.grants.unavailable' => 'Concessões de ferramentas do agente reduzidas: indisponível — nenhum gerenciador de agentes está conectado a esta sessão.',
     'cmd.notices.launch' => 'Avisos da inicialização ({count}):',
     'cmd.notices.none' => 'nenhum',
+    'cmd.notices.notes' => 'Notas, não avisos ({count}):',
     'cmd.notices.subtitle' => 'O transcript limita e corta suas linhas de aviso; /notices reproduz cada uma delas por completo.',
     'cmd.notices.title' => '/notices — todos os avisos que esta inicialização gerou, por inteiro e sem limite.',
     'cmd.output-style.description' => 'Lista os estilos de saída, ou seleciona um para esta sessão; `off` o limpa',
@@ -4366,8 +4367,8 @@ TXT,
     // identity in the launch-notices store, like the bypass banner. Names the
     // opt-out and owns up to the money. No trailing period — STDERR_LINE_FORMAT
     // adds one (LaunchNoticeOwnPeriodTest).
-    'appLaunch.notice.auto_review_default' => '⚠ autoReview está ativado por padrão nesta execução: chamadas de modo automático sinalizadas são revisadas pelo modelo de título, e cada revisão é uma chamada de modelo paga. Defina autoReview como false em ~/.candy-code/config.json para desativar',
-    'appLaunch.notice.paid_side_defaults' => '⚠ autoTitle, sugestões de prompt e resumo de ausência estão ativados por padrão: cada um adiciona pequenas chamadas pagas ao modelo de título. Desative qualquer um com sua variável CANDY_CODE_DISABLE_* ou na visualização /settings (configurações do usuário)',
+    'appLaunch.notice.auto_review_default' => 'ℹ autoReview está ativado por padrão nesta execução: chamadas de modo automático sinalizadas são revisadas pelo modelo de título, e cada revisão é uma chamada de modelo paga. Defina autoReview como false em ~/.candy-code/config.json para desativar',
+    'appLaunch.notice.paid_side_defaults' => 'ℹ autoTitle, sugestões de prompt e resumo de ausência estão ativados por padrão: cada um adiciona pequenas chamadas pagas ao modelo de título. Desative qualquer um com sua variável CANDY_CODE_DISABLE_* ou na visualização /settings (configurações do usuário)',
     // C-SEC-6.b: names the file, what it added, and what could not be honoured.
     // No trailing period — STDERR_LINE_FORMAT adds one (LaunchNoticeOwnPeriodTest).
     'appLaunch.notice.project_narrowing_rules' => '⚠ {file} restringiu as permissões desta execução: {count} regra(s) de negar/perguntar carregada(s) primeiro, {dropped} regra(s) de permitir descartada(s) — um arquivo de projeto não pode conceder permitir',

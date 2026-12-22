@@ -616,6 +616,38 @@ final class BootstrapPermissionGateTest extends TestCase
     }
 
     /**
+     * The disclosure of paid defaults is no warning: the first launch shows it
+     * whole and uncounted, the next one not at all, and a real warning is still
+     * counted beside it.
+     */
+    public function testALaunchWithDefaultSettingsDisclosesThePaidCallsOnceAndCountsNoWarning(): void
+    {
+        $config = [
+            'provider' => 'probe17c',
+            'providers' => [
+                'probe17c' => ['type' => 'custom', 'name' => 'Probe17c', 'baseUrl' => 'http://127.0.0.1:9', 'model' => 'probe-model-17c'],
+            ],
+        ];
+        $paid = [Lang::t('appLaunch.notice.auto_review_default'), Lang::t('appLaunch.notice.paid_side_defaults')];
+        $rows = fn(): array => array_map(
+            static fn(\SugarCraft\Code\Message $m): string => $m->content,
+            Bootstrap::chat($this->tempDir)->history,
+        );
+        $this->clearGateNoticeStore();
+
+        try {
+            $this->writeGateConfig($config);
+            $this->assertSame($paid, $rows());
+            $this->assertSame([], $rows(), 'the second launch does not repeat them');
+
+            $this->writeGateConfig($config + ['disabledTools' => ['Bash']]);
+            $this->assertSame([\SugarCraft\Code\Support\LaunchWarningSummary::summaryText(1)], $rows());
+        } finally {
+            $this->clearGateNoticeStore();
+        }
+    }
+
+    /**
      * The silenced warning is ONLY the no-provider case, and it is silenced
      * ONLY for the implicit default: an explicit true that finds no model to
      * review with still says so, because that user asked for something that

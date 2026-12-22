@@ -1970,6 +1970,7 @@ TXT,
     'cmd.notices.grants.unavailable' => 'エージェントツール権限の縮小: 取得不可 — このセッションにエージェントマネージャーが接続されていません。',
     'cmd.notices.launch' => '起動通知（{count}件）:',
     'cmd.notices.none' => 'なし',
+    'cmd.notices.notes' => 'お知らせ (警告ではありません) ({count}):',
     'cmd.notices.subtitle' => 'トランスクリプトは通知行を上限で切り詰めます。/notices は全件を全文で再表示します。',
     'cmd.notices.title' => '/notices — この起動で発生したすべての警告を全文・上限なしで表示。',
     'cmd.output-style.description' => '出力スタイルの一覧表示、またはこのセッションでの選択; `off` で解除',
@@ -4362,8 +4363,8 @@ TXT,
     // identity in the launch-notices store, like the bypass banner. Names the
     // opt-out and owns up to the money. No trailing period — STDERR_LINE_FORMAT
     // adds one (LaunchNoticeOwnPeriodTest).
-    'appLaunch.notice.auto_review_default' => '⚠ autoReview はこの起動でデフォルト有効: フラグ付きauto-mode呼び出しはタイトルモデルでレビューされ、各レビューは有料モデル呼び出しです。~/.candy-code/config.json で autoReview を false に設定して無効化できます',
-    'appLaunch.notice.paid_side_defaults' => '⚠ autoTitle、プロンプト衜き、あいじゅうまとめはデフォルトで有効：それぞれタイトルモデルへの小さな有料呼び出しを追加します。CANDY_CODE_DISABLE_* 変数または /settings ビュー（ユーザー設定）で無効化できます',
+    'appLaunch.notice.auto_review_default' => 'ℹ autoReview はこの起動でデフォルト有効: フラグ付きauto-mode呼び出しはタイトルモデルでレビューされ、各レビューは有料モデル呼び出しです。~/.candy-code/config.json で autoReview を false に設定して無効化できます',
+    'appLaunch.notice.paid_side_defaults' => 'ℹ autoTitle、プロンプト衜き、あいじゅうまとめはデフォルトで有効：それぞれタイトルモデルへの小さな有料呼び出しを追加します。CANDY_CODE_DISABLE_* 変数または /settings ビュー（ユーザー設定）で無効化できます',
     // C-SEC-6.b: names the file, what it added, and what could not be honoured.
     // No trailing period — STDERR_LINE_FORMAT adds one (LaunchNoticeOwnPeriodTest).
     'appLaunch.notice.project_narrowing_rules' => '⚠ {file} によりこの起動の権限が制限されました: {count} 件の deny/ask ルールを優先読込、{dropped} 件の allow ルールを破棄 — プロジェクトファイルは allow を付与できません',

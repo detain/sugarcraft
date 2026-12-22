@@ -5916,6 +5916,23 @@ final class Renderer
     }
 
     /**
+     * Whether every painted row is a notice: a UI-only system row, which the app
+     * wrote and no prompt or command came before.
+     *
+     * @param array<int, Message> $rows
+     */
+    private static function onlyNotices(array $rows): bool
+    {
+        foreach ($rows as $row) {
+            if ($row->role !== Role::System || !$row->uiOnly || $row->content === Chat::COMPACTION_BOUNDARY) {
+                return false;
+            }
+        }
+
+        return $rows !== [];
+    }
+
+    /**
      * @param  list<Message>       $history
      * @param int                 $width     usable columns inside the shell's border +
      *                                       padding, so nested boxes (tool diffs) can
@@ -5936,7 +5953,8 @@ final class Renderer
      *                                       output the model is no longer sent wears a
      *                                       `pruned` / `distilled` badge; null draws none
      * @param ?Chat                 $chat    the chat whose transcript this paints (VIS-1):
-     *                                       when the visible history is empty the frame
+     *                                       when the visible history is empty, or holds
+     *                                       notices only, the frame
      *                                       opens with {@see StartupSummary::render()} for
      *                                       THIS chat; null — an Agent View's row list,
      *                                       which no parent summary describes — keeps the
@@ -5988,6 +6006,15 @@ final class Renderer
             // painted the literal underscores. The faint Style IS the
             // italic mood the delimiters were trying to spell.
             return [Style::new()->faint()->render(Lang::t('tui.chat.empty_conversation'))];
+        }
+        // Notices alone are not a conversation yet: the summary stays, and they
+        // go under it. Uncached like the empty transcript, whose two or three
+        // rows are not worth a layout.
+        if ($chat !== null && self::onlyNotices($history)) {
+            return [
+                StartupSummary::render($chat),
+                ...self::renderHistory($fullHistory, $theme, $width, $expanded, $images, $mosaic, $imageRows, $agents, $ledger, null, $frame),
+            ];
         }
         // The one argument this call used to omit, and the whole reason a
         // 200-column reply rendered as a 200-column ROW in a 100-column

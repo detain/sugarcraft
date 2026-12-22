@@ -7,6 +7,7 @@ namespace SugarCraft\Code\Commands;
 use SugarCraft\Code\Agents\AgentManager;
 use SugarCraft\Code\Chat;
 use SugarCraft\Code\Cli\Bootstrap;
+use SugarCraft\Code\Cli\LaunchNotices;
 use SugarCraft\Code\Lang;
 
 /**
@@ -65,6 +66,7 @@ final class NoticesCommand
             Bootstrap::launchNotices(),
             Bootstrap::launchNoticesDropped(),
             $this->agentManager?->narrowedGrantWarnings(),
+            LaunchNotices::noteRows(),
         );
     }
 
@@ -83,8 +85,9 @@ final class NoticesCommand
      * @param list<string>       $launchNotices whole seated rows from {@see Bootstrap::launchNotices()}
      * @param list<string>       $droppedNotices whole clipped rows past the cap from {@see Bootstrap::launchNoticesDropped()}
      * @param list<string>|null  $grantWarnings the collector's whole sentences; null = no manager wired
+     * @param list<string>       $notes what the launch says that is no warning, shown in the transcript or not
      */
-    public static function compose(array $launchNotices, array $droppedNotices, ?array $grantWarnings): string
+    public static function compose(array $launchNotices, array $droppedNotices, ?array $grantWarnings, array $notes = []): string
     {
         $lines = [
             Lang::t('cmd.notices.title'),
@@ -98,6 +101,10 @@ final class NoticesCommand
         $lines[] = '';
         $lines[] = Lang::t('cmd.notices.dropped', ['count' => \count($droppedNotices)]);
         $lines = self::appendEntries($lines, $droppedNotices);
+
+        $lines[] = '';
+        $lines[] = Lang::t('cmd.notices.notes', ['count' => \count($notes)]);
+        $lines = self::appendEntries($lines, $notes);
 
         $lines[] = '';
         if ($grantWarnings === null) {
