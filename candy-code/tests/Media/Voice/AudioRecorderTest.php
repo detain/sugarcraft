@@ -378,7 +378,9 @@ final class AudioRecorderTest extends TestCase
         AudioRecorder::cancel($recording);
         $issueSeconds = (\hrtime(true) - $began) / 1e9;
 
-        self::assertLessThan(0.2, $issueSeconds, 'cancel must not wait on the TERM grace');
+        // The TERM grace alone is 0.5 s, so a cancel that waits cannot be
+        // faster; a tighter bound only measures how busy the host is.
+        self::assertLessThan(0.5, $issueSeconds, 'cancel must not wait on the TERM grace');
         self::assertFileDoesNotExist($recording->path, 'cancel deletes the take at once');
         self::assertTrue(AudioRecorder::stopping(), 'the dying child is still tracked, so a new take waits for the microphone');
         $late = AudioRecorder::stop($recording)();
