@@ -1,0 +1,103 @@
+<?php
+
+declare(strict_types=1);
+
+namespace SugarCraft\Code\Permissions;
+
+use SugarCraft\Code\Support\HomeDirectory;
+
+/**
+ * The places a policy path of the project or the home directory leads to by a
+ * symbolic link.
+ *
+ * `.candy-code/workflows` may be a link to `wf/`. A write to `wf/deploy.yaml`
+ * then saves a workflow, and its own path says nothing about that. This class
+ * gives such a path the name it has through the link, so that the patterns of
+ * {@see \SugarCraft\Code\Hooks\BuiltIn\ProtectFilesHook} meet it.
+ */
+final readonly class LinkedPolicyPaths
+{
+    /** Every path below a dot directory that the hook's patterns name, and the directories themselves. */
+    private const NAMES = [
+        '.mcp.json',
+        '.candy-code', '.candy-code/config.json', '.candy-code/hooks.yaml',
+        '.candy-code/settings.json', '.candy-code/settings.local.json',
+        '.candy-code/skills', '.candy-code/commands', '.candy-code/rules', '.candy-code/agents',
+        '.candy-code/workflows', '.candy-code/skills-proposed',
+        '.claude', '.claude/settings.json', '.claude/settings.local.json',
+        '.claude/skills', '.claude/agents', '.claude/commands',
+        '.opencode', '.opencode/skills', '.opencode/agents', '.opencode/agent',
+        '.opencode/commands', '.opencode/command',
+    ];
+
+    /** @param array<string, string> $places where a link leads => the policy path that leads there */
+    private function __construct(private string $root, private array $places) {}
+
+    public static function of(string $projectRoot): self
+    {
+        $root = $projectRoot === '' ? (string) getcwd() : $projectRoot;
+        // An earlier call may have made the link; PHP remembers for two minutes.
+        clearstatcache(true);
+        $places = [];
+        foreach (array_unique(array_filter([$root, HomeDirectory::resolved()])) as $base) {
+            $real = realpath($base);
+            if ($real === false) {
+                continue;
+            }
+            foreach (self::NAMES as $name) {
+                $path = rtrim($real, '/') . '/' . $name;
+                $leads = is_link($path) && !file_exists($path)
+                    ? self::target($path) // nothing is there yet, and what is made there counts
+                    : realpath($path);
+                if (is_string($leads) && $leads !== $path) {
+                    $places[$leads] ??= $path;
+                }
+            }
+        }
+        // The nearest place first: one link may lead below another.
+        uksort($places, static fn (string $a, string $b): int => \strlen($b) <=> \strlen($a));
+
+        return new self($root, $places);
+    }
+
+    /** The policy path $path is reached by through a link, or null. */
+    public function nameOf(string $path): ?string
+    {
+        if ($this->places === [] || $path === '' || str_contains($path, "\0")) {
+            return null;
+        }
+        $real = PolicyAskScope::canonical($path, $this->root, false);
+        if ($real === null) {
+            return null;
+        }
+        foreach ($this->places as $place => $name) {
+            if ($real === $place || str_starts_with($real, rtrim($place, '/') . '/')) {
+                return $name . substr($real, \strlen(rtrim($place, '/')));
+            }
+        }
+
+        return null;
+    }
+
+    /**
+     * $paths and the policy path of each that a link leads to.
+     *
+     * @param list<string> $paths
+     * @return list<string>
+     */
+    public function named(array $paths): array
+    {
+        if ($this->places === []) {
+            return $paths;
+        }
+
+        return [...$paths, ...array_values(array_unique(array_filter(array_map($this->nameOf(...), $paths))))];
+    }
+
+    private static function target(string $link): ?string
+    {
+        $target = @readlink($link);
+
+        return $target === false ? null : PolicyAskScope::canonical($target, \dirname($link), false);
+    }
+}

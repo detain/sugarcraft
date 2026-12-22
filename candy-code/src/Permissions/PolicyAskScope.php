@@ -268,6 +268,7 @@ final readonly class PolicyAskScope
             }
         }
 
+        $linked = LinkedPolicyPaths::of($projectRoot);
         $matchedSomething = false;
         $subjects = [];
         foreach (self::mappedWords($parsed) as $word) {
@@ -289,7 +290,10 @@ final readonly class PolicyAskScope
                 // the shell may expand ONTO the surface is the same escape:
                 // dropping it would let a grant over the other subjects
                 // answer for whatever it expands to.
-                if (self::matchPattern($probe, $askPatterns) !== null || self::globMayReachSurface($probe, $base, $command, $parsed)) {
+                // And so is a word in a directory that a link makes a policy
+                // directory: its path is off the surface, the write is not.
+                $spelled = \in_array($probe[0], ['/', '~'], true) ? $probe : $base . '/' . $probe;
+                if (self::matchPattern($probe, $askPatterns) !== null || $linked->nameOf($spelled) !== null || self::globMayReachSurface($probe, $base, $command, $parsed)) {
                     return null;
                 }
 
@@ -449,7 +453,7 @@ final readonly class PolicyAskScope
      * jails its own targets with. $asDir is for directory words, which must
      * name a real directory, not a future file's parent.
      */
-    private static function canonical(string $path, string $base, bool $asDir): ?string
+    public static function canonical(string $path, string $base, bool $asDir): ?string
     {
         $home = \getenv('HOME');
         if (\is_string($home) && $home !== '') {

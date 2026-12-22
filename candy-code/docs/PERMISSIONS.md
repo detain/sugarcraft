@@ -1436,6 +1436,11 @@ allow, like any other `Ask`:
 not say whether it reads or writes, `Bash` gets the write-only rows too:
 `cat .git/hooks/pre-commit` is refused where `Read` of it is not.
 
+A write is also judged by where the links of these directories lead. With
+`.candy-code/workflows` a link to `wf/`, a write to `wf/deploy.yaml` saves a
+workflow, so it is asked about like one under the directory's own name; no
+answer for the rest of the session is offered for it.
+
 `composer.json` and `composer.lock` are deliberately absent: they are committed
 project files, neither secrets nor policy, and guarding them (as this table once
 did) refused even `grep` of a manifest in a Bash command.

@@ -8,6 +8,7 @@ use SugarCraft\Code\Hooks\HookContext;
 use SugarCraft\Code\Hooks\HookEvent;
 use SugarCraft\Code\Hooks\HookInterface;
 use SugarCraft\Code\Hooks\HookResult;
+use SugarCraft\Code\Permissions\LinkedPolicyPaths;
 use SugarCraft\Code\Permissions\PermissionMode;
 use SugarCraft\Code\Permissions\PolicyAskScope;
 use SugarCraft\Code\Permissions\PolicyPathGrants;
@@ -594,6 +595,12 @@ final readonly class ProtectFilesHook implements HookInterface
         // the chain) is NOT bypass: enforce everything, as before.
         $read = $this->modeReader;
         $bypassing = $read !== null && $read() === PermissionMode::BypassPermissions;
+
+        // What a policy directory leads to by a link is that directory, for a
+        // call that writes; reading it needs no more than reading any file.
+        if (!$readOnly) {
+            $inputs = LinkedPolicyPaths::of($context->projectRoot)->named(array_values($inputs));
+        }
 
         foreach ($this->protectedPatterns as $pattern) {
             if ($readOnly && \in_array($pattern, self::WRITE_ONLY_PATTERNS, true)) {

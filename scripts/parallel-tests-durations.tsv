@@ -79,7 +79,6 @@ candy-code/tests/Protocol/PermissionSavedRulesMethodsTest.php	9.156	14
 candy-code/tests/Cli/JsonSchemaEnvelopeTest.php	9.123	10
 candy-code/tests/Host/KeepWarmTest.php	9.053	17
 candy-code/tests/Backend/RemoteBackendTest.php	9.050	15
-candy-code/tests/Backend/RemoteBackendReconnectTest.php	8.000	8
 candy-code/tests/Cli/SessionRetentionWiringTest.php	9.002	17
 candy-code/tests/Cli/GcSubcommandTest.php	8.976	41
 candy-code/tests/Renderer/StatusBarSpendTest.php	8.949	15
@@ -99,6 +98,7 @@ candy-code/tests/Workflows/WorkflowCommandStageTest.php	8.156	35
 candy-code/tests/Server/TokenScopeTest.php	8.139	43
 candy-code/tests/Server/PermissionFirstWinsTest.php	8.127	10
 candy-code/tests/Tui/DiffReview/DiffReviewTest.php	8.122	14
+candy-code/tests/Backend/RemoteBackendReconnectTest.php	8.000	8
 candy-code/tests/Sessions/DaemonKeyTheftTest.php	8.000	4
 candy-code/tests/Server/WorkspaceHostTest.php	7.999	12
 candy-code/tests/Memory/ForeignMemoryImporterTest.php	7.972	42
@@ -1005,6 +1005,7 @@ candy-code/tests/App/SessionNameSurfacesTest.php	0.300	5
 candy-code/tests/Agents/ScopedBashGrantTest.php	0.300	38
 candy-code/tests/Session/OlderBuildGuardTest.php	0.300	19
 candy-code/tests/Session/ReceivedSendsTest.php	0.300	4
+candy-code/tests/Hooks/ProtectFilesLinkedPolicyTest.php	0.300	19
 candy-code/tests/Providers/ProviderFactoryUserTierSettingsTest.php	0.299	33
 candy-code/tests/App/FirstRunWizardWiringTest.php	0.296	16
 candy-code/tests/Server/Pairing/QrEncoderTest.php	0.296	25
