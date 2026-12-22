@@ -33,6 +33,7 @@ use SugarCraft\Code\Workflows\WorkflowProgressJournal;
 use SugarCraft\Code\Workflows\WorkflowProgressTail;
 use SugarCraft\Code\Workflows\WorkflowRegistry;
 use SugarCraft\Code\Workflows\WorkflowResult;
+use SugarCraft\Code\Workflows\WorkflowRunId;
 use SugarCraft\Code\Workflows\WorkflowRunLease;
 use SugarCraft\Code\Workflows\WorkflowRunSidecars;
 use SugarCraft\Code\Workflows\WorkflowStep;
@@ -351,6 +352,34 @@ final class WorkflowStepFeedTest extends TestCase
         self::assertSame($second, $framed($provider->requests[3]), 'and only once');
         self::assertStringContainsString('the user sent the sub-agent 2 direct messages', (string) $this->result?->stageResults[0]->output);
         self::assertStringContainsString('"leave the lock file"', (string) $this->result?->stageResults[0]->output);
+    }
+
+    /** A mailbox name has an end, and a stage's name need not: two agents must not share one. */
+    public function testAgentsOfAVeryLongStageNameEachHaveTheirOwnTranscriptAndMailbox(): void
+    {
+        $runId = '';
+        $stage = str_repeat('long', 35);
+        $feed = $this->runFeed("name: wide\nstages:\n  - name: {$stage}\n    tasks: [{agent: coder, prompt: a}, {agent: coder, prompt: b}]\n", runId: $runId);
+
+        $ids = array_map(static fn (WorkflowStep $s): string => $s->id, $feed->steps());
+        self::assertCount(2, array_unique($ids));
+        $mail = WorkflowAgentObserver::mailboxes($runId, $this->h->dir . '/subagents');
+        self::assertNotNull($mail);
+        $mail->send($ids[0], AgentMessage::new(AgentMessage::FROM_USER, 'for the first'));
+        self::assertGreaterThan(0, $mail->size($ids[0]));
+        self::assertSame(0, $mail->size($ids[1]));
+    }
+
+    /** Nor may two runs of a long name share a directory: the one pruned first would take both. */
+    public function testRunsOfAVeryLongNameEachHaveTheirOwnTranscripts(): void
+    {
+        $name = str_repeat('long', 35);
+        $one = SubAgentTranscriptLog::directoryFor($name . '-0000000a', '/t');
+
+        self::assertNotSame($one, SubAgentTranscriptLog::directoryFor($name . '-0000000b', '/t'));
+        self::assertTrue(WorkflowRunId::isRun(basename($one)), 'the sweep of ended sessions knows it for a run\'s');
+        self::assertSame(128, \strlen(basename($one)));
+        self::assertSame('/t/' . substr($name, 0, 119) . '-0000000a', SubAgentTranscriptLog::directoryFor(substr($name, 0, 119) . '-0000000a', '/t'), 'what fits stays as it is');
     }
 
     /** A later stage parses it: a note in it would be a corrupt document. */

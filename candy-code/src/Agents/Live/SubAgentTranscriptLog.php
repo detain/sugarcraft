@@ -285,11 +285,20 @@ final class SubAgentTranscriptLog
         return null;
     }
 
+    /**
+     * $id as one path segment that can also name a mailbox, which takes 128
+     * characters. What makes an id unique is at its end, so one that has to
+     * be cut is told apart by a hash of the whole, in the shape a workflow
+     * run's id ends in ({@see \SugarCraft\Code\Workflows\WorkflowRunId::isRun()}).
+     */
     private static function segment(string $id): string
     {
         $safe = preg_replace('/[^A-Za-z0-9._-]/', '_', $id) ?? '';
         $safe = trim($safe, '.');
+        if (\strlen($safe) > 128) {
+            $safe = substr($safe, 0, 119) . '-' . substr(hash('sha256', $id), 0, 8);
+        }
 
-        return $safe === '' ? '_' : substr($safe, 0, 128);
+        return $safe === '' ? '_' : $safe;
     }
 }
