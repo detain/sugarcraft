@@ -6,6 +6,7 @@ namespace SugarCraft\Code\Tests\App;
 
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
+use SugarCraft\Async\CancellationSource;
 use SugarCraft\Code\App\App;
 use SugarCraft\Code\App\ClipboardImagePastedMsg;
 use SugarCraft\Code\App\CoveringView;
@@ -14,8 +15,11 @@ use SugarCraft\Code\Backend\EchoBackend;
 use SugarCraft\Code\Backend\EngineBackend;
 use SugarCraft\Code\Backend\PendingAsk;
 use SugarCraft\Code\Chat;
+use SugarCraft\Code\Commands\KeyBindingRegistry;
 use SugarCraft\Code\Config\Trust\TrustTarget;
 use SugarCraft\Code\Events\PermissionAsked;
+use SugarCraft\Code\Events\StepStarted;
+use SugarCraft\Code\Events\SubAgentActivity;
 use SugarCraft\Code\Events\ToolStarted;
 use SugarCraft\Code\Message;
 use SugarCraft\Code\Permissions\PermissionGate;
@@ -26,15 +30,16 @@ use SugarCraft\Code\Providers\EchoProvider;
 use SugarCraft\Code\Providers\ProviderInterface;
 use SugarCraft\Code\Skills\Skill;
 use SugarCraft\Code\Tests\Support\HomeSandboxTrait;
+use SugarCraft\Code\Tui\Components\MenuBar;
 use SugarCraft\Code\Tui\ComposerVim;
 use SugarCraft\Code\Tui\DiffReview\DiffReview;
 use SugarCraft\Code\Tui\DirectoryPicker\DirectoryPicker;
 use SugarCraft\Code\Tui\FirstRunWizard\FirstRunWizard;
 use SugarCraft\Code\Tui\KeyboardHandler;
 use SugarCraft\Code\Tui\MediaForm\MediaForm;
+use SugarCraft\Code\Tui\Menu\PermissionModeMenu;
 use SugarCraft\Code\Tui\Pane;
 use SugarCraft\Code\Tui\Runs\RunListKeys;
-use SugarCraft\Code\Tui\Menu\PermissionModeMenu;
 use SugarCraft\Code\Tui\SessionPicker;
 use SugarCraft\Code\Tui\TrustDialog;
 use SugarCraft\Core\KeyType;
@@ -67,10 +72,12 @@ final class CoveringViewTest extends TestCase
         parent::setUp();
         $this->home = $this->useHomeSandbox(sys_get_temp_dir() . '/covering_view_home_' . uniqid('', true));
         $this->inbox = new \ArrayObject();
+        MenuBar::closeMenu();
     }
 
     protected function tearDown(): void
     {
+        MenuBar::closeMenu();
         $this->restoreHomeSandbox();
         @rmdir($this->home);
         parent::tearDown();
@@ -275,6 +282,135 @@ final class CoveringViewTest extends TestCase
         [$answered] = $armed->update(new KeyMsg(KeyType::Char, 'y'));
         self::assertNull($answered->chat?->pendingPermission(), 'Enter makes the answer keys live');
         self::assertSame($asked->chat?->inputBuf, $answered->chat?->inputBuf, 'and the draft is kept');
+    }
+
+    /**
+     * What Escape closes, each opened over an app: the covering views, the
+     * places that take keys, and what is held elsewhere.
+     * {@see testEveryOverlayIsClosedOverARun()} keeps the list whole.
+     *
+     * @return array<string, \Closure(self, App): App>
+     */
+    private static function overlays(): array
+    {
+        $over = [];
+        foreach (CoveringView::cases() as $view) {
+            $over["view {$view->name}"] = static fn (self $test, App $app): App => $test->with($view, $app);
+        }
+        foreach (self::elsewhere() as $name => [$open]) {
+            $over[$name] = static fn (self $test, App $app): App => $open($app);
+        }
+        // A draft is nothing open, and the list and the view are what the others lie over.
+        unset($over['chat inputBuf'], $over['app runList'], $over['app agentViewLeader']);
+
+        return $over + [
+            'nothing' => static fn (self $test, App $app): App => $app,
+            'a prompt' => static fn (self $test, App $app): App => $test->ask($app),
+            'a prompt with its scope open' => static fn (self $test, App $app): App => $test->ask($app)->update(new KeyMsg(KeyType::Char, 'e'))[0],
+            'a menu' => static function (self $test, App $app): App {
+                [$app] = $app->update(new KeyMsg(KeyType::F10));
+                self::assertNotSame(0, MenuBar::activeMenu(), 'fixture: a menu is open');
+
+                return $app;
+            },
+            'chat slashMenuOwnsTab()' => static fn (self $test, App $app): App => $app->withChat($app->chat?->withDraft('/he', 3)),
+            'chat mentionPopupOpen()' => static fn (self $test, App $app): App => $app->withChat($app->chat?->withDraft('@C', 2)),
+        ];
+    }
+
+    /** @return iterable<string, array{string, list<string>}> */
+    public static function overARun(): iterable
+    {
+        foreach (array_keys(self::overlays()) as $name) {
+            foreach (['the list' => ['list'], 'a view' => ['view'], 'the list over a view' => ['view', 'list']] as $where => $under) {
+                yield "{$name} over {$where}" => [$name, $under];
+            }
+        }
+    }
+
+    /**
+     * Escape until nothing is left to close, and twice more: neither is a
+     * press for the turn, whatever it was that closed.
+     *
+     * @param list<string> $under
+     */
+    #[DataProvider('overARun')]
+    public function testTheEscapeAfterTheLastThingClosedDoesNotReachTheTurn(string $name, array $under): void
+    {
+        $token = new CancellationSource();
+        $app = $this->app(120, 40);
+        foreach (['inFlightCancellation' => $token, 'liveStep' => new StepStarted(2, 1000), 'liveStepGeneration' => 1] as $field => $value) {
+            $app = $app->withChat(self::chatWith($app->chat, $field, $value));
+        }
+        self::assertSame(0, $app->chat?->escapesHeard());
+        [$stopping] = $app->update(new KeyMsg(KeyType::Escape));
+        self::assertSame([true, 1], [$token->isSoftCancelled(), $stopping->chat?->escapesHeard()], 'fixture: Escape alone stops this turn');
+
+        $token = new CancellationSource();
+        $app = $app->withChat(self::chatWith($app->chat, 'inFlightCancellation', $token));
+        $app->chat?->agentLive()->apply(new SubAgentActivity(SubAgentActivity::OP_STARTED, 'run-1', 'explore', '', 1, ''));
+        foreach ($under as $what) {
+            $app = $what === 'view' ? $app->openAgentView('run-1') : $app->update(new KeyMsg(KeyType::Down, alt: true))[0];
+        }
+        self::assertSame([\in_array('view', $under, true), \in_array('list', $under, true)], [$app->agentViewTarget !== null, $app->runList !== null], 'fixture');
+        $before = $app;
+        $app = self::overlays()[$name]($this, $app);
+        self::assertTrue($name === 'nothing' || $app != $before || MenuBar::activeMenu() !== 0, 'fixture: it is open');
+
+        $closed = 0;
+        while ($app->chat?->escapesHeard() === 0 && $closed < 8) {
+            [$app] = $app->update(new KeyMsg(KeyType::Escape));
+            ++$closed;
+        }
+        self::assertGreaterThan(1, $closed, 'the first one closed something');
+        self::assertLessThan(8, $closed, 'and at some time nothing is left');
+        self::assertSame([null, null, null, 0], [$app->agentViewTarget, $app->runList, $app->viewInFront(), MenuBar::activeMenu()]);
+        [$app] = $app->update(new KeyMsg(KeyType::Escape));
+
+        self::assertSame([false, false, true], [$token->isSoftCancelled(), $token->isCancelled(), $app->chat?->inFlight]);
+        self::assertSame([], $token->takeToolCancels());
+    }
+
+    /**
+     * Read from the code: whatever the chat's Escape closes, and every place
+     * the key reference says Escape works in, is opened above.
+     */
+    public function testEveryOverlayIsClosedOverARun(): void
+    {
+        $known = array_keys(self::overlays());
+
+        preg_match('/KeyType::Escape && \(((?:\$this->\w+\(\)(?: \|\| )?)+)\)/', self::source(Chat::class, 'handleKeysMessages'), $popups);
+        preg_match_all('/\w+\(\)/', $popups[1] ?? '', $names);
+        self::assertNotSame([], $names[0], 'fixture: the routing is still read');
+        foreach ($names[0] as $popup) {
+            self::assertContains("chat {$popup}", $known);
+        }
+
+        foreach (KeyBindingRegistry::live() as $binding) {
+            if (preg_match('/\bEsc\b/', $binding->keys) !== 1) {
+                continue;
+            }
+            $where = match ($binding->context) {
+                KeyBindingRegistry::CONTEXT_CHAT, KeyBindingRegistry::CONTEXT_RUN_LIST, KeyBindingRegistry::CONTEXT_AGENT_TRANSCRIPT => null,
+                KeyBindingRegistry::CONTEXT_SHELL, KeyBindingRegistry::CONTEXT_CONTEXT_PANE => 'app pane',
+                KeyBindingRegistry::CONTEXT_PALETTE => 'chat palette',
+                KeyBindingRegistry::CONTEXT_PICKER => 'chat sessionPicker',
+                KeyBindingRegistry::CONTEXT_DIRPICKER => 'chat dirPicker',
+                KeyBindingRegistry::CONTEXT_PERMISSION => 'a prompt',
+                KeyBindingRegistry::CONTEXT_SKILLS => 'app skillPickerOptions',
+                KeyBindingRegistry::CONTEXT_MENU => 'a menu',
+                KeyBindingRegistry::CONTEXT_AGENTS => 'view Agents',
+                KeyBindingRegistry::CONTEXT_SETTINGS => 'view Settings',
+                KeyBindingRegistry::CONTEXT_MEDIA => 'view MediaForm',
+                KeyBindingRegistry::CONTEXT_DIFF_REVIEW => 'view DiffReview',
+                KeyBindingRegistry::CONTEXT_MSG_PICKER => 'view MessagePicker',
+                KeyBindingRegistry::CONTEXT_WIZARD => 'view FirstRunWizard',
+                default => self::fail("Escape works in \"{$binding->context}\": say in overlays() how that is opened"),
+            };
+            if ($where !== null) {
+                self::assertContains($where, $known);
+            }
+        }
     }
 
     /** A tab whose prompt has its scope open for editing comes to the front as it was left. */

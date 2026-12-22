@@ -903,6 +903,8 @@ final class Chat implements Model
          * two quick presses must not stop the turn behind the view.
          */
         private readonly ?float $viewLeftAt = null,
+        /** How many Escapes were meant for the turn, see {@see escapesHeard()}. */
+        private readonly int $escapesHeard = 0,
     /**
          * Timestamp (microtime(true)) of the most recent Ctrl+C that did NOT
          * quit (an interrupt, a draft clear, or the idle "press again" arm);
@@ -8548,6 +8550,7 @@ final class Chat implements Model
             'inFlightCancellation' => $this->inFlightCancellation,
             'lastEscapeAt' => $this->lastEscapeAt,
             'viewLeftAt' => $this->viewLeftAt,
+            'escapesHeard' => $this->escapesHeard,
             'lastCtrlCAt' => $this->lastCtrlCAt,
             'reviewModeRestore' => $this->reviewModeRestore,
             'rows' => $this->rows,

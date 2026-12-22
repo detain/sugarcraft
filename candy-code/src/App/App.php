@@ -4371,10 +4371,12 @@ final class App implements Model, RevisionCapable
         HoverState::beginMessage();
         [$next, $cmd] = $this->armDeck()->updateShell(\SugarCraft\Code\Tui\CtrlJ::of($msg));
         $next = $next->withoutEmptyRunList();
-        // A popup may have taken the place of a view or of the run list, so
-        // the Escape that closed it is no more a press for the turn than theirs.
+        // Whatever lies over the chat or over a run closes with Escape, and
+        // a second quick press is no more meant for the turn than the first.
+        // Asked of the turn, not of a list of what can lie there: an Escape
+        // it did not hear was for something else.
         if ($msg instanceof KeyMsg && $msg->type === KeyType::Escape && $next->chat?->inFlight === true
-            && $this->chat?->closesOnEscape() === true && !$next->chat->closesOnEscape()) {
+            && $this->chat?->escapesHeard() === $next->chat->escapesHeard()) {
             [$chat] = $next->chat->update(new \SugarCraft\Code\App\CloseAgentViewMsg());
             $next = $chat instanceof Chat ? $next->withChat($chat) : $next;
         }

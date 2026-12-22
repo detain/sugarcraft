@@ -511,7 +511,7 @@ trait HandlesKeys
             && $this->historySearch === null
             && !$this->mentionPopupOpen()
         ) {
-            return $this->delegateToInput($msg);
+            return $this->hearingEscape()->delegateToInput($msg);
         }
 
         // C-TUI-6.m (`chat.voice`): a held voice take owns Esc FIRST. A
@@ -536,62 +536,7 @@ trait HandlesKeys
         }
 
         if ($msg->type === KeyType::Escape && $this->palette === null && $this->sessionPicker === null && $this->dirPicker === null && $this->historySearch === null) {
-            if ($this->viewLeftAt !== null && microtime(true) - $this->viewLeftAt <= self::doubleEscapeWindowSeconds()) {
-                return [$this, null];
-            }
-
-            if (!$this->inFlight) {
-                // C-TUI-3.d (GAP-UI-15): the IDLE twin of the double-Escape.
-                // The stamp is stored NEGATIVE while idle — the sign records
-                // which state armed it — so a press that straddles a turn
-                // boundary can never pair with an in-flight stamp, and the
-                // in-flight window check below reads positive stamps only (a
-                // negative one re-arms the soft cancel). Both presses idle,
-                // inside the same window, with an empty draft, and the
-                // message picker opens over the shell.
-                $now = microtime(true);
-                if ($this->lastEscapeAt !== null && $this->lastEscapeAt < 0
-                    && ($now + $this->lastEscapeAt) <= self::doubleEscapeWindowSeconds()
-                    && trim($this->inputBuf) === '') {
-                    return [$this->mutate(['lastEscapeAt' => null]), Cmd::send(new OpenMessagePickerMsg())];
-                }
-
-                return [$this->mutate(['lastEscapeAt' => -$now]), null];
-            }
-
-            $now = microtime(true);
-            // Roadmap 1.C-4: a turn already asked to stop softly is cancelled
-            // HARD by the next Escape, however long after the first it comes
-            // — the status bar says so ("Esc to cancel now") for as long as
-            // the turn takes to reach its boundary.
-            $isSecondPress = ($this->lastEscapeAt !== null
-                && ($now - $this->lastEscapeAt) <= self::doubleEscapeWindowSeconds())
-                || $this->stopRequested();
-
-            if (!$isSecondPress) {
-                // The first Escape is a SOFT cancel when the turn can take one:
-                // an engine turn that reports its steps lets the step's tools
-                // finish and makes no further provider call (`cancel_soft`).
-                // Anything else — a command backend, a workflow, the window
-                // before a turn's first step — keeps the old rule: only a
-                // second Escape inside the window does anything.
-                if ($this->liveStep() !== null) {
-                    $this->inFlightCancellation?->cancelSoft();
-                    // 1.C-4b: and the call running right now stops too
-                    // (`cancel_tool{callId}`), rather than holding the turn
-                    // until it finishes — it settles as cancelled, and the
-                    // turn ends at the boundary with every result in place.
-                    foreach ($this->history as $message) {
-                        if ($message->pendingToolCallId !== null) {
-                            $this->inFlightCancellation?->cancelTool($message->pendingToolCallId);
-                        }
-                    }
-                }
-
-                return [$this->mutate(['lastEscapeAt' => $now]), null];
-            }
-
-            return $this->cancelTurnNow();
+            return $this->hearingEscape()->escapeTurn();
         }
         // MID-TURN KEY POLICY. This used to be
         //
@@ -1514,10 +1459,84 @@ trait HandlesKeys
         return $this->ownsEnter() || VoiceSession::active();
     }
 
-    /** Whether Escape closes something of the chat's own, a permission prompt aside: that one it answers. */
-    public function closesOnEscape(): bool
+    /**
+     * How many Escapes found nothing open to close and so were for the turn,
+     * or for vim's insert mode. The shell compares it: a press that does not
+     * move it went to something over the chat, whatever that is.
+     */
+    public function escapesHeard(): int
     {
-        return $this->ownsEscape() || $this->keyHelp() !== null || $this->palette !== null
-            || $this->sessionPicker !== null || $this->dirPicker !== null || $this->titleEditor !== null;
+        return $this->escapesHeard;
+    }
+
+    private function hearingEscape(): static
+    {
+        return $this->mutate(['escapesHeard' => $this->escapesHeard + 1]);
+    }
+
+    /**
+     * An Escape with nothing open that it would close: the two beats that
+     * stop a running turn, or open the message picker with none.
+     *
+     * @return array{0: static, 1: ?\Closure}
+     */
+    private function escapeTurn(): array
+    {
+        if ($this->viewLeftAt !== null && microtime(true) - $this->viewLeftAt <= self::doubleEscapeWindowSeconds()) {
+            return [$this, null];
+        }
+
+        if (!$this->inFlight) {
+            // C-TUI-3.d (GAP-UI-15): the IDLE twin of the double-Escape.
+            // The stamp is stored NEGATIVE while idle — the sign records
+            // which state armed it — so a press that straddles a turn
+            // boundary can never pair with an in-flight stamp, and the
+            // in-flight window check below reads positive stamps only (a
+            // negative one re-arms the soft cancel). Both presses idle,
+            // inside the same window, with an empty draft, and the
+            // message picker opens over the shell.
+            $now = microtime(true);
+            if ($this->lastEscapeAt !== null && $this->lastEscapeAt < 0
+                && ($now + $this->lastEscapeAt) <= self::doubleEscapeWindowSeconds()
+                && trim($this->inputBuf) === '') {
+                return [$this->mutate(['lastEscapeAt' => null]), Cmd::send(new OpenMessagePickerMsg())];
+            }
+
+            return [$this->mutate(['lastEscapeAt' => -$now]), null];
+        }
+
+        $now = microtime(true);
+        // Roadmap 1.C-4: a turn already asked to stop softly is cancelled
+        // HARD by the next Escape, however long after the first it comes
+        // — the status bar says so ("Esc to cancel now") for as long as
+        // the turn takes to reach its boundary.
+        $isSecondPress = ($this->lastEscapeAt !== null
+            && ($now - $this->lastEscapeAt) <= self::doubleEscapeWindowSeconds())
+            || $this->stopRequested();
+
+        if (!$isSecondPress) {
+            // The first Escape is a SOFT cancel when the turn can take one:
+            // an engine turn that reports its steps lets the step's tools
+            // finish and makes no further provider call (`cancel_soft`).
+            // Anything else — a command backend, a workflow, the window
+            // before a turn's first step — keeps the old rule: only a
+            // second Escape inside the window does anything.
+            if ($this->liveStep() !== null) {
+                $this->inFlightCancellation?->cancelSoft();
+                // 1.C-4b: and the call running right now stops too
+                // (`cancel_tool{callId}`), rather than holding the turn
+                // until it finishes — it settles as cancelled, and the
+                // turn ends at the boundary with every result in place.
+                foreach ($this->history as $message) {
+                    if ($message->pendingToolCallId !== null) {
+                        $this->inFlightCancellation?->cancelTool($message->pendingToolCallId);
+                    }
+                }
+            }
+
+            return [$this->mutate(['lastEscapeAt' => $now]), null];
+        }
+
+        return $this->cancelTurnNow();
     }
 }
