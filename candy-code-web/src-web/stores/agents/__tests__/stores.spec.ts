@@ -5,6 +5,7 @@ import { useAgentsStore } from '../agents'
 import { useBackgroundStore } from '../background'
 import { useMemoryStore } from '../memory'
 import { usePanelsStore } from '../panels'
+import { useSchedulesStore } from '../schedules'
 import { useTodosStore } from '../todos'
 import { parseVars, useWorkflowsStore } from '../workflows'
 import { Wire } from './harness'
@@ -326,6 +327,40 @@ describe('memory store', () => {
     wire.socket().answer({ items: [{ id: 'n1', scope: 'project', content: 'project one', source: 'repo' }] }, late?.id)
     await flush()
     expect(memory.entries.map((entry) => entry.content)).toEqual(['project two'])
+  })
+})
+
+describe('after a reconnect', () => {
+  const next = { name: 'nightly', intervalSeconds: 60 }
+
+  it('the runs of each session on screen are read again, and no other\'s', async () => {
+    await wire.connect(() => useWorkflowsStore())
+    const workflows = useWorkflowsStore()
+    for (const id of ['s1', 's2']) {
+      void workflows.loadRuns(id)
+      await flush()
+      await wire.answer('workflow.runs', { items: [] })
+    }
+    workflows.unwatch('s2')
+    await wire.reconnect()
+    expect(wire.sent('workflow.runs').map((frame) => (frame.params as { sessionId: string }).sessionId)).toEqual(['s1'])
+    await wire.answer('workflow.runs', { items: [{ source: 'command', name: 'review', status: 'completed', running: false }] })
+    expect(workflows.runsFor('s1')).toHaveLength(1)
+  })
+
+  it('the schedules are read again while they are on screen', async () => {
+    await wire.connect(() => useSchedulesStore())
+    const schedules = useSchedulesStore()
+    void schedules.show('s1')
+    await flush()
+    await wire.answer('schedules.list', { items: [], elsewhere: 0, problems: 0 })
+    await wire.reconnect()
+    expect(wire.sent('schedules.list')).toHaveLength(1)
+    await wire.answer('schedules.list', { items: [next], elsewhere: 0, problems: 0 })
+    expect(schedules.items).toHaveLength(1)
+    schedules.hide()
+    await wire.reconnect()
+    expect(wire.sent('schedules.list')).toHaveLength(0)
   })
 })
 

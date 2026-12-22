@@ -39,6 +39,16 @@ export class Wire {
     return connection
   }
 
+  /** Lose the connection, and get a new one the server says hello on. */
+  async reconnect(hello: Record<string, unknown> = {}): Promise<void> {
+    this.socket().drop(1006)
+    this.timers.advance(60_000)
+    await flush()
+    this.socket().open()
+    this.socket().answer(helloResult(hello), 'hello')
+    await flush()
+  }
+
   /** The frames sent with $method, oldest first. */
   sent(method: string): Record<string, unknown>[] {
     return this.socket().sent.filter((frame) => frame.method === method)

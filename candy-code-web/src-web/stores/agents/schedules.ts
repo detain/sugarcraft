@@ -82,6 +82,10 @@ export const useSchedulesStore = defineStore('schedules', () => {
   const set = (action: Exclude<ScheduleAction, 'add'>, name: string): Promise<void> => change({ action, name })
   const add = (schedule: NewSchedule): Promise<void> => change({ action: 'add', ...schedule })
 
+  connection.onHello(() => {
+    if (shown) void load()
+  })
+
   connection.onEvent((envelope) => {
     if (!shown || (envelope.type !== 'bg.started' && envelope.type !== 'bg.completed')) return
     if ((envelope.data as unknown as BackgroundSession).tags?.includes(RUN_TAG)) void load()

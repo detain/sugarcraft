@@ -124,6 +124,8 @@ export const useWorkflowsStore = defineStore('workflows', () => {
 
   connection.onHello(() => {
     void load()
+    // What moved while nothing arrived.
+    for (const sessionId of watched) void loadRuns(sessionId)
   })
 
   connection.onEvent((envelope) => {
