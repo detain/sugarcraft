@@ -10521,6 +10521,9 @@ final class WorkflowEngine implements WorkflowEngineInterface
      * accepts typed values, and a `3` seed reaching the inner run as int 3
      * is the truthful round-trip of what the author wrote.
      *
+     * A string that is one token and nothing else hands a list or an object on
+     * as such, so that the included workflow can fan out over it.
+     *
      * @param mixed $value   A declaration-list value from a `with:` sub-map.
      * @param array $context The composing stage's run context.
      * @return mixed The seed with every string leaf interpolated.
@@ -10537,7 +10540,32 @@ final class WorkflowEngine implements WorkflowEngineInterface
             return $seed;
         }
 
-        return is_string($value) ? $this->interpolateContext($value, $context) : $value;
+        return is_string($value) ? self::containerOf($value, $context) ?? $this->interpolateContext($value, $context) : $value;
+    }
+
+    /**
+     * The list or object that $text names when it is one token and nothing
+     * else, looked up as {@see interpolateContext()} does; null for any other.
+     *
+     * @param array<array-key, mixed> $context
+     */
+    private static function containerOf(string $text, array $context): mixed
+    {
+        if (preg_match('/^\{\{([a-zA-Z_][a-zA-Z0-9_]*)(?:\.([A-Za-z0-9_~\/.\-]+))?\}\}$/D', trim($text), $token) !== 1) {
+            return null;
+        }
+        [$name, $pointer] = [$token[1], $token[2] ?? null];
+        $fanOut = $context[self::FAN_OUT_ITEM_CONTEXT_KEY] ?? null;
+        if ($name === 'item' && is_array($fanOut) && array_key_exists('item', $fanOut)) {
+            $value = $pointer === null ? $fanOut['item'] : JsonPointer::resolve($fanOut['item'], $pointer)['value'];
+        } elseif ($pointer === null) {
+            $value = $context[$name] ?? null;
+        } else {
+            $row = $context[self::TYPED_RESULTS_CONTEXT_KEY][$name] ?? null;
+            $value = is_string($row) && $pointer !== 'results' && !isset($context["{$name}.{$pointer}"]) ? self::jsonPointerValue($row, $pointer) : null;
+        }
+
+        return is_array($value) || is_object($value) ? $value : null;
     }
 
     /**
@@ -10669,6 +10697,13 @@ final class WorkflowEngine implements WorkflowEngineInterface
                 $leaf = self::jsonPointerValue($typed, $matches[2]);
                 if (is_bool($leaf)) {
                     return $leaf ? 'true' : 'false';
+                }
+                if (is_array($leaf)) {
+                    // Spliced like an item: what stands in a list is data, not a template.
+                    $placeholder = $nonce . count($spliced) . "\x00";
+                    $spliced[$placeholder] = self::itemText($leaf);
+
+                    return $placeholder;
                 }
 
                 return self::interpolatable($leaf) ?? $matches[0];
@@ -10900,21 +10935,20 @@ final class WorkflowEngine implements WorkflowEngineInterface
      * pointer leaves, `from: {stage, pointer}` and `loop.accumulate` share,
      * so the four can never disagree about what a pointer addresses.
      *
-     * Returns null for any miss — a missing member, an interior object or
-     * array (only scalars interpolate), a null leaf, or a row that is not
-     * decodable JSON — so the caller leaves the `{{name.pointer}}` reference
-     * verbatim and the typo shows.
+     * Returns null for any miss — a missing member, a null leaf, or a row that
+     * is not decodable JSON — so the caller leaves the `{{name.pointer}}`
+     * reference verbatim and the typo shows.
      *
-     * @return string|int|float|bool|null the interpolatable leaf, or null on miss
+     * @return string|int|float|bool|array<array-key, mixed>|null the value, or null on miss
      */
-    private static function jsonPointerValue(string $typedRow, string $pointer): string|int|float|bool|null
+    private static function jsonPointerValue(string $typedRow, string $pointer): string|int|float|bool|array|null
     {
         if (!is_array(json_decode($typedRow, true))) {
             return null;
         }
         $hit = JsonPointer::resolveJson($typedRow, $pointer);
 
-        return $hit['found'] && is_scalar($hit['value']) ? $hit['value'] : null;
+        return $hit['found'] && (is_scalar($hit['value']) || is_array($hit['value'])) ? $hit['value'] : null;
     }
 
     /**

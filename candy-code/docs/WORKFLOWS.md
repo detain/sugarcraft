@@ -1198,7 +1198,10 @@ stages:
 outer run's settled stages before the inner run begins, and nothing the inner
 workflow names flows back out — later outer stages read the composed body
 through `draft.output` like any other stage's output. The inner run does not
-see the outer run's context — only its `with:` values, each a string. The
+see the outer run's context — only its `with:` values. A value that is one
+token and nothing else hands on what it names, so `rows: "{{find.items}}"` or
+`rows: "{{item}}"` gives the inner workflow a list its own `from: {context: rows}`
+can run over; a token inside a longer text is filled in as text. The
 included name is resolved through the registry's ordinary tiers —
 `<project>/.candy-code/workflows/<name>.yaml`, then
 `~/.candy-code/workflows/<name>.yaml` — the same lookup `run` performs, from
@@ -2182,12 +2185,15 @@ A stage whose task carries an `outputSchema` records its JSON answer a second
 time as a typed row, and the pointer form reads one leaf of that document by
 RFC 6901: `{{build.summary}}` reaches a member, `{{build.items/0/id}}` nests
 with `/` and indexes arrays, and the leading-`/` from-root spelling
-(`{{build./items/0/id}}`) addresses the same document. Escapes decode `~1`
+(`{{build./items/0/id}}`) addresses the same document. A list or an object is
+filled in as compact JSON, as `{{item}}` is, and what stands in it is not read
+for tokens again; in a `command:` it is the one argument it was written in.
+Escapes decode `~1`
 to `/` first and `~0` to `~` second — so `~01` names the key `~1`, not `/`.
 Dots carry no structure: `{{build.a.b}}` names one key spelled `a.b`.
 
 Misses stay loud like every other form: an unknown stage, leaf or index, a
-`null` or interior object, and any answer a schema never shaped into JSON all
+`null`, and any answer a schema never shaped into JSON all
 leave the `{{…}}` as written. The tails `results` and `output` are never
 pointers — they belong to their own forms — so reaching a document member
 actually named `output` takes the from-root spelling `{{build./output}}`.

@@ -430,9 +430,9 @@ final class WorkflowAgentResultsTest extends TestCase
             ->build());
 
         self::assertSame(
-            'S=green I=7 L=green B={{build.bogus}} N={{build.items}} X={{nothere.summary}} D={{build.a.b}}',
+            'S=green I=7 L=green B={{build.bogus}} N=[{"id":7}] X={{nothere.summary}} D={{build.a.b}}',
             end($this->prompts),
-            'a hit resolves, every miss — unknown leaf, interior object, unknown stage, dotted literal — stays loud',
+            'a hit resolves, every miss — unknown leaf, unknown stage, dotted literal — stays loud',
         );
     }
 
@@ -454,7 +454,7 @@ final class WorkflowAgentResultsTest extends TestCase
         self::assertSame('slash|tilde|deep', end($this->prompts));
     }
 
-    public function testScalarLeavesInterpolateAndInteriorOrNullDoNot(): void
+    public function testScalarsAndContainersInterpolateAndNullDoesNot(): void
     {
         $this->script['shape'] = fn (SubAgent $agent): AgentResult => $this->typedResult(
             $agent,
@@ -470,9 +470,9 @@ final class WorkflowAgentResultsTest extends TestCase
             ->build());
 
         self::assertSame(
-            'true|false|12|{{shaped.nothing}}|{{shaped.obj}}',
+            'true|false|12|{{shaped.nothing}}|{"x":1}',
             end($this->prompts),
-            'bools spell true/false; a null leaf and an interior object miss verbatim',
+            'bools spell true/false, an object its JSON; a null leaf misses verbatim',
         );
     }
 
@@ -676,10 +676,10 @@ final class WorkflowAgentResultsTest extends TestCase
             ->build());
 
         self::assertSame(
-            'S=green D={{input.build}}',
+            'S=green D={"summary":"green"}',
             end($this->prompts),
             'as: results injects a typed row so C3 pointers traverse the joined document (slash-pointer law: the '
-            . 'dot only names the row); an interior object leaf stays verbatim exactly as the pointer law spells it',
+            . 'dot only names the row); an object is filled in as JSON',
         );
     }
 
