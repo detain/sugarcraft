@@ -199,8 +199,9 @@ and standing instructions are what it tends to leave out, so the harness copies
 what you typed instead (`Context\Compaction\UserPrompts`): every prompt and
 mid-turn message in the condensed part goes into one row beside the state block,
 and after a step summary below it. Rows the harness wrote itself (turn state,
-background results, reminders) are not among them; each row records who wrote it
-(`Context\RowOrigin`). They may take 10% of the context window, at most 20,000
+background results, `/goal` follow-ups, reminders) are not among them; each row records who wrote it
+(`Context\RowOrigin`). A row of carried messages that lost that record, because an
+older version saved the session, is kept whole but is not read as your words. They may take 10% of the context window, at most 20,000
 tokens. Past that the first message and the newest ones stay, a message too long
 for its share keeps its start and end, and each cut is marked where it was made,
 with the refs `Recall` can bring back while the rows are still in the
