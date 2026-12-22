@@ -40,15 +40,4 @@ final readonly class AgentMessageSentMsg implements Msg
         public ?string $detail = null,
     ) {
     }
-
-    /** The badge the view's row ends with. */
-    public function badge(): string
-    {
-        return match ($this->status) {
-            self::QUEUED => '⧗ queued',
-            self::RESUMING => '↻ follow-up running',
-            self::REPLIED => '↩ replied',
-            default => '✗ ' . ($this->detail ?? 'not sent'),
-        };
-    }
 }

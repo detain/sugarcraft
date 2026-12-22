@@ -141,6 +141,45 @@ final class AgentComposerTest extends TestCase
         $this->assertStringNotContainsString('message explore…', self::plain($this->app()), 'the main view\'s box is the main chat\'s');
     }
 
+    /** The row of a `Workflow` tool call is no agent: the box says so before a word is typed. */
+    public function testTheBoxOfAWorkflowRowSaysThatNobodyReadsItAndKeepsWhatIsTyped(): void
+    {
+        $app = $this->app();
+        $app->chat?->agentLive()->apply(new SubAgentActivity(
+            SubAgentActivity::OP_STARTED, 'workflow-4711-call_2', 'workflow', 'release', 1, '',
+            parentCallId: 'call_2',
+        ));
+        $view = $app->openAgentView('workflow-4711-call_2');
+
+        $this->assertStringContainsString('no message to workflow: a message goes to one step', self::plain($view));
+
+        [$sent, $cmd] = $this->typed($view, 'hurry up')->update(new KeyMsg(KeyType::Enter));
+        $this->assertSame('hurry up', $sent->chat?->inputBuf);
+        $this->assertInstanceOf(\Closure::class, $cmd);
+        $answer = $cmd();
+        $this->assertInstanceOf(AgentMessageSentMsg::class, $answer);
+        $this->assertSame(AgentMessageSentMsg::FAILED, $answer->status);
+        $this->assertSame([], AgentInbox::forSession($this->session)?->drain('workflow-4711-call_2'));
+
+        // A broadcast from an agent's view passes the workflow by.
+        $all = $app->openAgentView('run-1')->consumeShellCmd(new \SugarCraft\Code\Tui\Commands\GroupInputCmd())[0];
+        $this->assertTrue($all->agentBroadcast);
+        $this->assertSame(['run-1', 'run-2'], $all->agentComposerTargets());
+    }
+
+    public function testTheBoxOfAFinishedRunSaysWhetherAMessageGoesOnWithIt(): void
+    {
+        $app = $this->app()->openAgentView('run-2');
+        $end = static fn (string $id, ?string $resumeId): SubAgentActivity => new SubAgentActivity(
+            SubAgentActivity::OP_FINISHED, $id, 'explore', 'a task', 2, '', parentCallId: 'call_1', resumeId: $resumeId,
+        );
+        $app->chat?->agentLive()->apply($end('run-1', null));
+        $app->chat?->agentLive()->apply($end('run-2', 'resume-2'));
+
+        $this->assertStringContainsString('message explore… (it has finished; this continues it)', self::plain($app));
+        $this->assertStringContainsString('no message to explore: it has finished', self::plain($app->openAgentView('run-1')));
+    }
+
     public function testEveryPaintedLineFitsTheTerminal(): void
     {
         $app = $this->app()->openAgentView('run-2');
@@ -175,7 +214,7 @@ final class AgentComposerTest extends TestCase
         $answer = $cmd();
         $this->assertInstanceOf(AgentMessageSentMsg::class, $answer);
         $this->assertSame(AgentMessageSentMsg::FAILED, $answer->status);
-        $this->assertStringContainsString('✗', $answer->badge());
+        $this->assertStringContainsString('✗', \SugarCraft\Code\Tui\Runs\SentRows::badge($answer));
     }
 
     public function testWithoutASessionThereIsNoMailboxToWriteTo(): void

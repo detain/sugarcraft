@@ -330,6 +330,16 @@ final readonly class AgentLiveState
     }
 
     /**
+     * Whether this row stands for a workflow run, which is no agent of its own
+     * but has steps. The row of the `Workflow` tool is there a moment before
+     * the run has its id, so its own id counts too.
+     */
+    public function isWorkflow(): bool
+    {
+        return $this->workflowRunId !== null || \SugarCraft\Code\Workflows\WorkflowNarration::isRow($this->id);
+    }
+
+    /**
      * This row's coarse overlay state as the parsed case (v4-F15). Throws
      * on anything outside the three-value vocabulary — a foreign status
      * reaching the live overlay is a bug, not a state to render.

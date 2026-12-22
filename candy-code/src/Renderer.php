@@ -10939,9 +10939,15 @@ final class Renderer
             // inverting the one fact the ghost exists to name. clipWithEllipsis
             // is the file's existing shared clip (session tabs); it keeps the
             // cut honest as "message all 3 agen…".
+            $room = max(0, $textWidth - Width::of($cursor));
             $ghost = self::clipWithEllipsis(
-                self::oneLine(Lang::t('tui.input.message_agent', ['name' => self::untrusted((string) ($composer['composer'] ?? $composer['name']))])),
-                max(0, $textWidth - Width::of($cursor)),
+                self::oneLine(\SugarCraft\Code\Tui\Runs\ComposerHint::for(
+                    self::untrusted($composer['composer'] ?? $composer['name']),
+                    // A broadcast has several readers, each with its own answer.
+                    $composer['composer'] === null ? $composer['outlook'] : null,
+                    $room,
+                )),
+                $room,
             );
             if (trim($ghost) !== '') {
                 $draft = $cursor . Style::new()->foreground($theme->systemLabel)->faint()->render($ghost);

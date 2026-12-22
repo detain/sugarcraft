@@ -196,6 +196,7 @@ final class ScreenReaderRenderTest extends TestCase
             'state' => null,
             'rows' => [Message::user('child-asks-loudly')],
             'composer' => null,
+            'outlook' => null,
             'attach' => null,
             'siblings' => ['run-1'],
             'transcript' => true,

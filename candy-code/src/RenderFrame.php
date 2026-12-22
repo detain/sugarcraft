@@ -39,7 +39,7 @@ use SugarCraft\Code\Tui\Transcript\TranscriptLayout;
  *
  * What the shell hands the renderer of an open Agent View ({@see \SugarCraft\Code\App\App::agentViewFrame()}):
  *
- * @phpstan-type OpenView array{id: string, name: string, state: ?\SugarCraft\Code\Agents\Live\AgentLiveState, rows: list<Message>, composer: ?string, attach: ?\SugarCraft\Code\Tui\AgentOutputState, siblings: list<string>, transcript: bool}
+ * @phpstan-type OpenView array{id: string, name: string, state: ?\SugarCraft\Code\Agents\Live\AgentLiveState, rows: list<Message>, composer: ?string, outlook: ?\SugarCraft\Code\Host\Runs\RunOutlook, attach: ?\SugarCraft\Code\Tui\AgentOutputState, siblings: list<string>, transcript: bool}
  */
 final class RenderFrame
 {

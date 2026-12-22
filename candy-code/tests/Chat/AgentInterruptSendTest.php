@@ -72,7 +72,7 @@ final class AgentInterruptSendTest extends TestCase
         $this->assertInstanceOf(AgentMessageSentMsg::class, $answer);
         $this->assertSame(AgentMessageSentMsg::QUEUED, $answer->status);
         $this->assertSame("\u{26A1} interrupt", $answer->detail, 'the view renders the detail as the row mark (P-AGENT.b)');
-        $this->assertSame("\u{29D7} queued", $answer->badge(), 'the status itself stays queued: only the row wording differs');
+        $this->assertSame("\u{29D7} queued", \SugarCraft\Code\Tui\Runs\SentRows::badge(new AgentMessageSentMsg($answer->agentId, $answer->name, $answer->text, $answer->status)), 'the status itself stays queued: only the row wording differs');
     }
 
     public function testTheMessageVerbStillSteersUnchanged(): void

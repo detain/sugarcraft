@@ -19,6 +19,7 @@ use SugarCraft\Code\Background\BackgroundSupervisor;
 use SugarCraft\Code\Events\SubAgentActivity;
 use SugarCraft\Code\Host\Runs\RunAddress;
 use SugarCraft\Code\Host\Runs\RunMessenger;
+use SugarCraft\Code\Host\Runs\RunOutlook;
 use SugarCraft\Code\Lang;
 use SugarCraft\Code\Workflows\StepLabel;
 use SugarCraft\Code\Workflows\WorkflowRunLease;
@@ -76,6 +77,27 @@ final class RunMessengerTest extends TestCase
     }
 
     /** A run's steps verify the user by the run, so the daemon that resumes it still can. */
+    /** What the box says before a message is written is what becomes of it. */
+    public function testTheOutlookSaysWhatTheSendWouldDoAndWritesNothing(): void
+    {
+        $running = $this->registry('subagent_1', SubAgentActivity::OP_STARTED);
+        $over = $this->registry('subagent_1', SubAgentActivity::OP_FINISHED);
+        $kept = $this->registry('subagent_1', SubAgentActivity::OP_FINISHED, 'resume-1');
+        $narrated = $this->registry('workflow-4711-call_1', SubAgentActivity::OP_STARTED);
+        $starting = $this->registry(self::DAEMON, SubAgentActivity::OP_STARTED);
+        $says = fn (AgentLiveRegistry $registry, ?string $session = 'conversation'): RunOutlook => $this->messenger()->outlook($registry, array_values($registry->all())[0], $session);
+
+        self::assertEquals(RunOutlook::read(true), $says($running));
+        self::assertEquals(RunOutlook::continues(), $says($kept));
+        self::assertSame(Lang::t('host.runs.refused.no_mailbox'), $says($running, null)->reason);
+        self::assertSame(Lang::t('host.runs.refused.finished'), $says($over)->reason);
+        self::assertSame(Lang::t('host.runs.refused.starting'), $says($starting)->reason);
+        // The row of the tool is there before its run has an id: a message would reach nobody.
+        self::assertSame(Lang::t('host.runs.refused.workflow'), $says($narrated)->reason);
+        self::assertSame(RunAddress::WORKFLOW, $this->messenger()->addressOf($narrated, $narrated->get('workflow-4711-call_1') ?? self::fail(), 'conversation')->refusal);
+        self::assertSame([], glob($this->root . '/boxes/*') ?: []);
+    }
+
     public function testAStepOfADaemonsRunIsWrittenToWithTheRunsKey(): void
     {
         $this->daemon(startedHere: true);

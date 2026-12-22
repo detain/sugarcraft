@@ -377,7 +377,10 @@ above it: `main ▸ explore  ‹ 1 of 3 ›  ⠋ running · step 4/50 · 0:12 ·
 | `Ctrl+G` | Broadcast: the composer sends to every running agent of the batch at once; again to go back |
 
 **Messaging an agent.** While the view is open the input box is that agent's
-composer (`message explore…`). A running agent reads your message at its next
+composer, and while it is empty it says what a message comes to: `message
+explore… (read at its next step)`, that a finished agent is continued by it,
+that the agent gets it as the main agent's (it was started by another launch),
+or `no message to …` with the reason. A running agent reads your message at its next
 step boundary, with your authority — "go ahead and edit X" means what it says
 — and the view shows `you → explore · … ⧗ queued` until it does. `Ctrl+X` `i`
 sends the same draft as an **interrupt** instead: the run takes it at the same

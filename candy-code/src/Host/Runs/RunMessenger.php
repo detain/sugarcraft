@@ -55,37 +55,70 @@ final class RunMessenger
      */
     public function addressOf(AgentLiveRegistry $registry, AgentLiveState $state, ?string $sessionId, ?\Closure $over = null): RunAddress
     {
-        if ($state->workflowRunId !== null) {
-            return RunAddress::refused($state->isFinished() ? RunAddress::FINISHED : RunAddress::WORKFLOW);
+        $refusal = self::refusal($registry, $state, $sessionId);
+        if ($refusal !== null) {
+            return RunAddress::refused($refusal);
+        }
+        if ($state->isFinished()) {
+            return RunAddress::followUp((string) $state->resumeId);
         }
         $projection = BackgroundRunProjection::of($registry);
-        if ($state->isFinished()) {
-            return match (true) {
-                $state->resumeId !== null && $state->resumeId !== '' => RunAddress::followUp($state->resumeId),
-                $projection->isFork($state->id) => RunAddress::refused(RunAddress::FORK_OVER),
-                $projection->isOwnAgent($state->id) => RunAddress::refused(RunAddress::SESSION_OVER),
-                default => RunAddress::refused(RunAddress::FINISHED),
-            };
-        }
         $live = \WeakReference::create($registry);
         $end = static fn (): RunEnd => ($live->get()?->get($state->id)?->isFinished() ?? ($over === null || $over())) ? RunEnd::Over : RunEnd::Going;
         $follow = static fn (AgentInbox $inbox, string $mailbox): \Closure => SentMessages::of($registry)
             ->follow($inbox, $mailbox, $state->id, $state->name, (string) $sessionId, $state->transcriptLog, $end);
         if (!$state->isBackground()) {
-            $inbox = $sessionId === null
-                ? null
-                : ($this->workspace?->agentInbox($sessionId, $this->root) ?? AgentInbox::forSession($sessionId, null, $this->root));
+            $inbox = $this->workspace?->agentInbox((string) $sessionId, $this->root) ?? AgentInbox::forSession((string) $sessionId, null, $this->root);
 
             return $inbox === null ? RunAddress::refused(RunAddress::NO_MAILBOX) : RunAddress::mailbox($inbox, $state->id, true, true, $follow($inbox, $state->id));
         }
 
         $runId = $projection->runIdOf($state->id);
-        if ($runId === '') {
-            return RunAddress::refused(RunAddress::STARTING);
-        }
 
         // A session that is its own agent reads messages, and nothing in it waits for a pause.
         return $this->box($state->id, $this->supervisor?->inboxKey($state->id), $runId, !$projection->isOwnAgent($state->id), $follow);
+    }
+
+    /**
+     * What a message to $state would come to, for whoever says so before it is
+     * written. From memory alone: no mailbox and no transcript is looked at.
+     */
+    public function outlook(AgentLiveRegistry $registry, AgentLiveState $state, ?string $sessionId): RunOutlook
+    {
+        $refusal = self::refusal($registry, $state, $sessionId);
+
+        return match (true) {
+            $refusal !== null => RunOutlook::refused((string) RunAddress::refused($refusal)->reason()),
+            $state->isFinished() => RunOutlook::continues(),
+            default => RunOutlook::read(!$state->isBackground() || $this->supervisor?->inboxKey($state->id) !== null),
+        };
+    }
+
+    /**
+     * Why $state takes no message, or null when it does.
+     *
+     * @return RunAddress::WORKFLOW|RunAddress::FINISHED|RunAddress::FORK_OVER|RunAddress::SESSION_OVER|RunAddress::NO_MAILBOX|RunAddress::STARTING|null
+     */
+    private static function refusal(AgentLiveRegistry $registry, AgentLiveState $state, ?string $sessionId): ?string
+    {
+        if ($state->isWorkflow()) {
+            return $state->isFinished() ? RunAddress::FINISHED : RunAddress::WORKFLOW;
+        }
+        $projection = BackgroundRunProjection::of($registry);
+        if ($state->isFinished()) {
+            return match (true) {
+                $state->resumeId !== null && $state->resumeId !== '' => null,
+                $projection->isFork($state->id) => RunAddress::FORK_OVER,
+                $projection->isOwnAgent($state->id) => RunAddress::SESSION_OVER,
+                default => RunAddress::FINISHED,
+            };
+        }
+
+        return match (true) {
+            !$state->isBackground() => $sessionId === null ? RunAddress::NO_MAILBOX : null,
+            $projection->runIdOf($state->id) === '' => RunAddress::STARTING,
+            default => null,
+        };
     }
 
     /**

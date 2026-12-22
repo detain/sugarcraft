@@ -48,6 +48,12 @@ final class WorkflowNarration
         $this->id = 'workflow-' . (int) getmypid() . '-' . ($toolCallId !== '' ? $toolCallId : bin2hex(random_bytes(4)));
     }
 
+    /** Whether live row $id is one of these, whichever process wrote it. */
+    public static function isRow(string $id): bool
+    {
+        return preg_match('/\Aworkflow-\d+-/', $id) === 1;
+    }
+
     /** @return \Closure(string, array<string, mixed>): void the engine's announcement sink */
     public function sink(): \Closure
     {

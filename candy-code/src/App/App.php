@@ -1536,7 +1536,9 @@ final class App implements Model, RevisionCapable
         $siblings = \count($batch = $this->agentViewSiblings()) > 1 ? $batch : [];
         $running = array_values(array_filter(
             $this->runningAgentIds(),
-            static fn (string $run): bool => $siblings === [] || \in_array($run, $siblings, true),
+            // A workflow row reads nothing itself, so a broadcast passes it by.
+            fn (string $run): bool => ($siblings === [] || \in_array($run, $siblings, true))
+                && $this->chat?->agentLive()->get($run)?->isWorkflow() !== true,
         ));
 
         return $running === [] ? [$id] : $running;
@@ -1884,6 +1886,11 @@ final class App implements Model, RevisionCapable
             'composer' => $this->agentBroadcast && \count($targets = $this->agentComposerTargets()) > 1
                 ? Lang::t('tui.app.composer_all', ['count' => \count($targets)])
                 : null,
+            'outlook' => match (true) {
+                $state !== null => \SugarCraft\Code\Host\Runs\RunMessenger::new($this->chat->backgroundSupervisor(), $this->chat->workspace())
+                    ->outlook($this->chat->agentLive(), $state, $this->chat->currentSessionId()),
+                default => \SugarCraft\Code\Host\Runs\RunOutlook::refused(Lang::t('chat.agents.not_delegated')),
+            },
             'attach' => $attach,
             'siblings' => $this->agentViewSiblings(),
             'transcript' => $transcript,
