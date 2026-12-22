@@ -25,8 +25,11 @@
 #     others (minSuccess).
 #   - "book" gets the path of a file with everything "drive" answered. It exits
 #     non-zero when it booked nothing, so the run cannot end well without it.
-#   - "release" runs in any case and gives back the rows nobody booked. It may
-#     run twice without harm, which a resume can make it do.
+#   - "release" gives back the rows nobody booked, such as one whose agent
+#     failed. It is no `always: true` stage: a run that failed keeps its rows, so
+#     that `/workflow resume <run ID>`, or resumeFrom in the Workflow tool, can
+#     finish and book them. A resume does not claim again. To give a failed run
+#     up, free its rows by hand: php tools/board.php release --run <run ID>
 #   - The agents all work in one checkout. maxConcurrent is 1 for that reason;
 #     raise it when the rows touch different files.
 
@@ -85,7 +88,6 @@ stages:
 
   - name: release
     type: command
-    always: true
     command: [php, tools/board.php, release, --run, "{{run.id}}"]
     timeout: 60
 

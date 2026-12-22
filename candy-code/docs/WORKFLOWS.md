@@ -85,7 +85,7 @@ all of it. Go through them for each stage before you write its prompt:
 2. What must be true before the work starts (rows claimed, a directory made, a
    branch fetched) is the first stage, never a step to remember before the
    launch. Booking the results is a stage too, and cleaning up is one with
-   `always: true`.
+   `always: true`, but not what a resume still needs, such as claimed rows.
 3. A command is judged by its exit status alone: a script that did nothing must
    exit non-zero, or the run counts it as done.
 4. List every command a prompt needs and compare the list with `tools:`. An agent
@@ -97,7 +97,7 @@ all of it. Go through them for each stage before you write its prompt:
 
 `examples/workflows/drive-board.yaml` keeps all five: it claims the open rows of a
 board with a command, drives them, books what was approved and gives back the
-rest. `/workflow lint <name>` finds the mistakes that can be found without
+rest. When it fails, it keeps its rows, so that a resume can finish them. `/workflow lint <name>` finds the mistakes that can be found without
 running anything. To have the model write a workflow, type
 `/workflow-authoring <what it should do>`: it reads the
 [skill](SKILLS.md) with the patterns and the checklist first.
@@ -1574,7 +1574,10 @@ a step of a map:
   before, or has only closing stages left. The report names those that did not run.
 - A **resume** runs the missing stages first and then the closing ones again,
   because their report is about the whole run. So write them such that running
-  twice does no harm. A run whose process is killed, by a signal, a closed
+  twice does no harm, and let none of them undo what a finished stage did for the
+  rest of the run: the resume does not run that stage again. Claimed rows that a
+  closing stage gave back after a failure are worked on by the resumed run, but no
+  longer belong to it. A run whose process is killed, by a signal, a closed
   terminal or with its turn, runs them when it is resumed and ends, and not
   before; a pause, also the one that stopping a background run is, runs none.
 - It is refused on a stage that reads a plan board (`from: {queue}`) and on a map

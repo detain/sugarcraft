@@ -55,7 +55,8 @@ you, so go through them for each stage before you write its prompt:
    exactly that can skip it, reword it, or report its failure as a success.
 2. What must be true before the work starts (rows claimed, a directory made, a branch fetched) is
    the first stage, never a step to remember before the launch. Booking the results is a stage
-   too, and cleaning up is one with `always: true`.
+   too, and cleaning up is one with `always: true`, but not what a resume still needs, such as
+   claimed rows.
 3. A command is judged by its exit status alone: a script that did nothing must exit non-zero, or
    the run counts it as done.
 4. List every command a prompt needs and compare the list with `tools:`. An agent with `Read` and
@@ -77,6 +78,8 @@ How to keep them:
   made elsewhere, and no agent starts on a row the run does not own. "The rows of run X are
   already claimed" in a description is a run that is lost as soon as somebody forgets it. When the
   claim has to stay outside, make the first stage a command that fails unless it was done.
+  Give rows back in an ordinary last stage. With `always: true` it would run after a failure too, and
+  the resume, which does not claim again, would work on rows it no longer owns.
 - **Rule 3.** Read the script before you use it. `book` must fail when it booked no row, `claim`
   when it claimed none; when the script is the user's and does not do so, say it to them.
 - **Rule 4.** To audit a git repository, `tools: [Read, Grep, Glob, "Bash(git fetch *)"]` is enough:
@@ -297,7 +300,7 @@ verification `task:`/`verifier:`.
 | `announce` | A template emitted when the stage settles, e.g. `"{{find.rounds}} rounds"`. Truncations, `minSuccess` casualties, budget stops and the agent ceiling always announce on their own |
 | `uses` / `with` | Include another workflow |
 | `optional` | `true`: the run goes on when the stage (or this map step) fails. It stays `failed` in the report, which says `completed, 1 optional stage failed`; what it would have said reads as empty |
-| `always` | `true`: also runs when the run ended before it: a failed stage, a cancel (five minutes for all such stages together) or a spent ceiling. Not when a background run is stopped (that pauses it) or Esc Esc kills the turn of a `background: false` call: then at the resume. `{{run.status}}` and `{{run.error}}` say how. Put it last; a resume runs it again, so it must be safe to repeat |
+| `always` | `true`: also runs when the run ended before it: a failed stage, a cancel (five minutes for all such stages together) or a spent ceiling. Not when a background run is stopped (that pauses it) or Esc Esc kills the turn of a `background: false` call: then at the resume. `{{run.status}}` and `{{run.error}}` say how. Put it last; a resume runs it again, so it must be safe to repeat, and must not undo what an earlier stage did (claimed rows), which the resume does not do again |
 
 `from: {stage: X}` reads the typed row stored under `X`'s **stage name**, which exists for a
 single-task schema'd stage, an `accumulate` loop (`/items`) or a map (`/items`). A plain parallel
@@ -613,8 +616,8 @@ schema'd `gaps` list (empty = complete). A second round runs
 branches to merge. In a monorepo, run the touched package's suite, not the root's.
 
 **Claim, drive, book, clean up** (the user's own board and script). Nothing here is done by hand
-before the launch, no agent presses a button, and rows nobody finished are free again when the run
-ends, also when it fails:
+before the launch and no agent presses a button. When the run ends well, the rows nobody finished are
+free again. When it fails it keeps its rows, and `resumeFrom` finishes and books them:
 
 ```yaml
 name: drive-board
@@ -627,6 +630,7 @@ schemas:
     type: object
     properties: {approve: {type: boolean}, findings: {type: string}}
     required: [approve, findings]
+config: {maxConcurrent: 1}            # one checkout: raise it when the rows touch different files
 stages:
   - name: claim                       # prints {"rows": [{"id": …, "task": …}]}, fails when there are none
     type: command
@@ -634,7 +638,7 @@ stages:
   - name: drive
     type: map
     from: {stage: claim, pointer: /rows, key: /id}
-    minSuccess: 1                     # a row that fails is booked as such, the others go on
+    minSuccess: 1                     # a row whose agent fails does not stop the others
     steps:
       - name: work
         prompt: "Do {{item.task}} (row {{item.id}}). landed is true only when its tests pass."
@@ -648,9 +652,8 @@ stages:
   - name: book                        # fails when it booked no row
     type: command
     command: [php, tools/board.php, book, --run, "{{run.id}}", --from, "{{drive.capture}}"]
-  - name: release                     # also after a failure or a cancel; safe to run twice
-    type: command
-    always: true
+  - name: release                     # what is left goes back; not `always`, a failed run needs its rows
+    type: command                     # (given up for good? run this command yourself with its run ID)
     command: [php, tools/board.php, release, --run, "{{run.id}}"]
 result: {stage: book}
 ```

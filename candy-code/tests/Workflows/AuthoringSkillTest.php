@@ -193,17 +193,36 @@ final class AuthoringSkillTest extends TestCase
         self::assertSame(['r0' => 'done', 'r1' => 'done', 'r2' => 'review', 'r3' => 'pending'], $status());
         self::assertSame(['r1', 'r2'], array_column($result->result->value['rows'], 'id'));
 
-        // Nothing landed: the run fails, and its rows are free again.
+        // Nothing landed: the run fails and keeps its rows for a resume.
         file_put_contents($board, $rows('pending'));
         $this->answers = ['Do this' => '{"landed":false,"notes":"blocked"}'];
-        self::assertSame(['claim' => 'completed', 'drive' => 'completed', 'book' => 'failed', 'release' => 'completed'], self::statuses($this->runPlan($plan)));
-        self::assertSame(['r0' => 'pending'], $status());
+        self::assertSame(['claim' => 'completed', 'drive' => 'completed', 'book' => 'failed'], self::statuses($this->runPlan($plan)));
+        self::assertSame(['r0' => 'running'], $status());
 
         // Nothing to claim: no agent is asked.
         file_put_contents($board, $rows('done'));
         $asked = \count($this->prompts());
-        self::assertSame(['claim' => 'failed', 'release' => 'completed'], self::statuses($this->runPlan($plan)));
+        self::assertSame(['claim' => 'failed'], self::statuses($this->runPlan($plan)));
         self::assertCount($asked, $this->prompts());
+    }
+
+    /** The rules send whoever saw a run fail to a resume, so the plans they show have to survive one. */
+    public function testAResumeOfABoardPlanBooksEveryRow(): void
+    {
+        $this->allowTheExamples();
+        mkdir($this->root . '/plan');
+        $board = $this->root . '/plan/board.json';
+        foreach (['the example' => (string) file_get_contents(self::SHIPPED_PLANS . '/drive-board.yaml'), 'the skill' => self::wholePlans()['drive-board']] as $where => $plan) {
+            file_put_contents($board, '[{"id":"a","task":"one","status":"pending"},{"id":"b","task":"two","status":"pending"}]');
+            $this->answers = ['Do ' => AgentStatus::Failed];
+            $failed = $this->runPlan($plan);
+            self::assertSame(['claim' => 'completed', 'drive' => 'failed'], self::statuses($failed), $where);
+
+            $this->answers = ['Do ' => '{"landed":true,"notes":"a.php:1"}', 'Review ' => '{"approve":true,"findings":""}'];
+            $resumed = $this->resumePlan($failed->workflowId);
+            self::assertSame(['claim' => 'completed', 'drive' => 'completed', 'book' => 'completed', 'release' => 'completed'], self::statuses($resumed), $where);
+            self::assertSame(['a' => 'done', 'b' => 'done'], array_column(json_decode((string) file_get_contents($board), true), 'status', 'id'), $where);
+        }
     }
 
     public function testTheKeysAStageAndARunCanCarryAreInIt(): void

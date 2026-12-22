@@ -25,7 +25,7 @@ final class WorkflowToolGuide
      */
     public const RULES = [
         'command' => 'A stage with one right command and nothing to judge is `type: command`. An agent told to run exactly that can skip it, reword it, or report its failure as a success.',
-        'first' => 'What must be true before the work starts (rows claimed, a directory made, a branch fetched) is the first stage, never a step to remember before the launch. Booking the results is a stage too, and cleaning up is one with `always: true`.',
+        'first' => 'What must be true before the work starts (rows claimed, a directory made, a branch fetched) is the first stage, never a step to remember before the launch. Booking the results is a stage too, and cleaning up is one with `always: true`, but not what a resume still needs, such as claimed rows.',
         'exit' => 'A command is judged by its exit status alone: a script that did nothing must exit non-zero, or the run counts it as done.',
         'tools' => 'List every command a prompt needs and compare the list with `tools:`. An agent with `Read` and a pattern such as `Bash(git fetch *)` may also run what only reads files of the project (`ls`, `head`, `git grep`). Every other command needs its own pattern, or it is refused while the agent works.',
         'width' => 'Set `maxConcurrent` to the number of items that can really run together. Items that wait for the same lock, or for each other, leave the other lanes idle.',

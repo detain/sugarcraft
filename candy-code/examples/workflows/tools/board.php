@@ -15,6 +15,9 @@ declare(strict_types=1);
  *   php tools/board.php claim   --run ID [--take N]   pending rows become running
  *   php tools/board.php book    --run ID --from FILE  rows on which work landed become done or review
  *   php tools/board.php release --run ID              the run's rows that still run become pending
+ *
+ * A run that failed still owns its rows, for a resume. Release them by hand when
+ * nobody will resume it.
  */
 
 /** @param array<string, mixed> $said */
