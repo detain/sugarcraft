@@ -2418,7 +2418,7 @@ final class Renderer
                     $body = Render\TokenWrap::wrap($body, $this->wrapWidth);
                 }
                 if ($cellStyle !== null) {
-                    $body = $cellStyle->render($body);
+                    $body = $cellStyle->renderAround($body);
                 }
                 $cells[$i] = $body;
             }

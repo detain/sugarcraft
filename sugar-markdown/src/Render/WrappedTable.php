@@ -135,7 +135,7 @@ final class WrappedTable
             : SgrState::balanceRows(explode("\n", TokenWrap::wrap($body, $width)));
 
         foreach ($lines as $i => $line) {
-            $line = LinePainter::paint($style, $line);
+            $line = $line === '' ? '' : $style->renderAround($line);
             $lines[$i] = match ($align) {
                 TableCell::ALIGN_RIGHT => Width::padLeft($line, $width),
                 TableCell::ALIGN_CENTER => Width::padCenter($line, $width),

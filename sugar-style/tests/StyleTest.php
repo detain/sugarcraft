@@ -2433,4 +2433,17 @@ final class StyleTest extends TestCase
             $this->assertStringContainsString('ANSI color names', $e->getMessage());
         }
     }
+
+    /** The reset that ends an inner style ends the outer one too; renderAround() starts it again. */
+    public function testRenderAroundHoldsBehindStyledText(): void
+    {
+        $style = Style::new()->foreground(\SugarCraft\Core\Util\Color::ansi(1));
+
+        $this->assertSame(
+            "\x1b[31ma \x1b[1mb\x1b[0m\x1b[31m c \x1b[0m\n\x1b[31m\x1b[4md\x1b[0m\x1b[31m  e  \x1b[0m",
+            $style->renderAround("a \x1b[1mb\x1b[0m c \n\x1b[4md\x1b[0m  e"),
+        );
+        $this->assertSame($style->render("plain\ntext"), $style->renderAround("plain\ntext"));
+        $this->assertSame("a \x1b[1mb\x1b[0m c", Style::new()->renderAround("a \x1b[1mb\x1b[0m c"));
+    }
 }

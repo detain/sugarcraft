@@ -7,6 +7,7 @@ namespace SugarCraft\Style;
 use SugarCraft\Style\Border\BorderTitle;
 use SugarCraft\Style\Border\TitleAnchor;
 use SugarCraft\Style\Lang;
+use SugarCraft\Core\SgrState;
 use SugarCraft\Core\Util\Ansi;
 use SugarCraft\Core\Util\Color;
 use SugarCraft\Core\Util\ColorProfile;
@@ -2083,6 +2084,25 @@ final class Style
     public function __invoke(string $content): string
     {
         return $this->render($content);
+    }
+
+    /**
+     * {@see render()} for text that is already styled in places: this style
+     * holds again after each of those places ends, where `render()` leaves the
+     * rest of the line plain, because the reset that ends an inner style ends
+     * the outer one too.
+     *
+     * Each line must be self-contained ({@see SgrState::balanceRows()}).
+     * No upstream mirror: lipgloss leaves the text behind a nested style plain.
+     */
+    public function renderAround(string $styled): string
+    {
+        $open = $this->buildContentSgr();
+
+        return $this->render(implode("\n", array_map(
+            static fn (string $line): string => SgrState::within($open, $line),
+            explode("\n", $styled),
+        )));
     }
 
     /**

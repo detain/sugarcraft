@@ -326,6 +326,29 @@ final class SgrStateTest extends TestCase
         );
     }
 
+    /** @return iterable<string, array{string, string}> */
+    public static function linesInsideRed(): iterable
+    {
+        $red = "\x1b[31m";
+        yield 'plain' => ['text', 'text'];
+        yield 'text after a reset' => ["a \x1b[1mb\x1b[0m c", "a \x1b[1mb\x1b[0m{$red} c"];
+        yield 'short reset' => ["\x1b[1mb\x1b[m c", "\x1b[1mb\x1b[m{$red} c"];
+        yield 'nothing after the reset' => ["a \x1b[1mb\x1b[0m", "a \x1b[1mb\x1b[0m"];
+        yield 'reset and restyle in one' => ["\x1b[32ma\x1b[0;1mb", "\x1b[32ma\x1b[0;1m{$red}\x1b[1mb"];
+        yield 'only the color ends' => ["\x1b[1;32ma\x1b[39mb", "\x1b[1;32ma\x1b[39m{$red}\x1b[1mb"];
+        yield 'something else ends' => ["\x1b[1ma\x1b[22mb", "\x1b[1ma\x1b[22mb"];
+        yield 'a color that has 39 in it' => ["\x1b[38;5;39ma", "\x1b[38;5;39ma"];
+        yield 'only a link closes' => ["\x1b]8;;u\x1b\\\x1b[4ma\x1b[0m\x1b]8;;\x1b\\", "\x1b]8;;u\x1b\\\x1b[4ma\x1b[0m\x1b]8;;\x1b\\"];
+        yield 'blanks count' => ["\x1b[1ma\x1b[0m  ", "\x1b[1ma\x1b[0m{$red}  "];
+    }
+
+    /** @dataProvider linesInsideRed */
+    public function testWithinKeepsTheOuterStyleBehindInnerOnes(string $line, string $expected): void
+    {
+        $this->assertSame($expected, SgrState::within("\x1b[31m", $line));
+        $this->assertSame($line, SgrState::within('', $line), 'no outer style, nothing to keep');
+    }
+
     /** An SGR reset leaves a hyperlink open in the terminal, so the row still has to close it. */
     public function testBalanceRowsKeepsALinkOpenPastASgrReset(): void
     {

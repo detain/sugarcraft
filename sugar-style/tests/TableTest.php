@@ -328,11 +328,28 @@ final class TableTest extends TestCase
         $this->assertSame(
             "┌──────┐\n"
             . "│ \x1b[31m\x1b[1mbold\x1b[0m\x1b[0m │\n"
-            . "│ \x1b[31m\x1b[1mrun\x1b[0m \x1b[0m │\n"
+            . "│ \x1b[31m\x1b[1mrun\x1b[0m\x1b[31m \x1b[0m │\n"
             . "└──────┘",
             Table::new()
                 ->row("\x1b[1mbold\nrun\x1b[0m")
                 ->styleFunc(static fn (int $row, int $column): Style => Style::new()->foreground(Color::ansi(1)))
+                ->border(Border::normal())
+                ->render(),
+        );
+    }
+
+    /** Behind the run, and in the blanks that fill the column. */
+    public function testTheCellStyleGoesOnBehindAStyledRun(): void
+    {
+        $this->assertSame(
+            "┌─────────┐\n"
+            . "│ \x1b[41m\x1b[1mbo\x1b[0m\x1b[41m then\x1b[0m │\n"
+            . "│ \x1b[41m\x1b[1mx\x1b[0m\x1b[41m      \x1b[0m │\n"
+            . '└─────────┘',
+            Table::new()
+                ->row("\x1b[1mbo\x1b[0m then")
+                ->row("\x1b[1mx\x1b[0m")
+                ->styleFunc(static fn (int $row, int $column): Style => Style::new()->background(Color::ansi(1)))
                 ->border(Border::normal())
                 ->render(),
         );

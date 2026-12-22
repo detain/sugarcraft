@@ -443,7 +443,7 @@ final class Table
             foreach ($cellLines as $i => $lines) {
                 $aligned = $this->align($lines[$ln] ?? '', $widths[$i], $align);
                 if (isset($styles[$i])) {
-                    $aligned = $styles[$i]->render($aligned);
+                    $aligned = $styles[$i]->renderAround($aligned);
                 }
                 $cells[] = $hasBorder
                     ? ' ' . $aligned . ' '

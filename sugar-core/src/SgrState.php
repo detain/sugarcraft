@@ -403,7 +403,8 @@ final class SgrState
      * a row (a table border, a neighbor cell) needs this first.
      *
      * What a row inherits is opened without a reset in front, so a style the
-     * caller paints around the rows stays in force on all of them.
+     * caller paints around the rows stays in force at the start of each. A
+     * reset in the middle of a row still ends it: see {@see within()}.
      *
      * Rows that inherit nothing and leave nothing open come back unchanged.
      * Unlike {@see apply()} on a single state, a reset inside a row does not
@@ -435,6 +436,49 @@ final class SgrState
         }
 
         return $out;
+    }
+
+    /**
+     * $line with $open, the SGR bytes of a style painted around it, written
+     * again wherever the line's own sequences ended it: `a \e[1mb\e[0m c`
+     * inside red keeps the ` c` red. Written only in front of text, so a line
+     * that ends in a reset gains nothing.
+     */
+    public static function within(string $open, string $line): string
+    {
+        if ($open === '' || !str_contains($line, "\x1b")) {
+            return $line;
+        }
+
+        $outer = self::initial();
+        $outer->applySgr($open);
+        $inner = self::initial();
+        // What the terminal has in force, and what it should have.
+        $actual = clone $outer;
+        $wanted = clone $outer;
+        $out = '';
+        foreach (preg_split('/(\x1b\[[0-9;:]*m)/', $line, -1, PREG_SPLIT_DELIM_CAPTURE) ?: [$line] as $i => $part) {
+            if ($i % 2 === 1) {
+                $inner->applySgr($part);
+                $actual->applySgr($part);
+                $wanted = clone $outer;
+                $wanted->applySgr($inner->reopen());
+                $wanted->underlineColor = $inner->underlineColor === '' ? $outer->underlineColor : $inner->underlineColor;
+            } elseif ($actual != $wanted && Ansi::strip($part) !== '') {
+                $out .= $open . $inner->reopen();
+                $actual = clone $wanted;
+            }
+            $out .= $part;
+        }
+
+        return $out;
+    }
+
+    private function applySgr(string $bytes): void
+    {
+        foreach ((new Parser())->parse($bytes) as $token) {
+            $this->applyCsi($token);
+        }
     }
 
     /** {@see toPrefix()} without its leading reset. */

@@ -148,6 +148,28 @@ final class TableColumnWrapTest extends TestCase
         }
     }
 
+    /** @return iterable<string, array{int, string}> */
+    public static function styledCellWidths(): iterable
+    {
+        $red = "\x1b[31m";
+        yield 'wrapped' => [22, "│ {$red}k\x1b[0m │ {$red}a \x1b[1mbold\x1b[0m{$red} then\x1b[0m    │\n"
+            . "│   │ {$red}plain words\x1b[0m    │\n"];
+        yield 'on one line' => [40, "│ {$red}k\x1b[0m │ {$red}a \x1b[1mbold\x1b[0m{$red} then plain words\x1b[0m │\n"];
+    }
+
+    /** The bold run ends in a reset, which ends the color around it too. */
+    #[DataProvider('styledCellWidths')]
+    public function testTheCellStyleGoesOnBehindAStyledRun(int $width, string $row): void
+    {
+        $theme = new Theme(...['tableCell' => Style::new()->foreground(Color::ansi(1))] + get_object_vars(Theme::ansi()));
+        $markdown = "| h | i |\n|---|---|\n| k | a **bold** then plain words |\n";
+
+        $this->assertStringContainsString($row, (new Renderer($theme, $width))->withTableColumnWrap()->render($markdown));
+        if ($width === 40) {
+            $this->assertStringContainsString($row, (new Renderer($theme, $width))->render($markdown), 'without the option too');
+        }
+    }
+
     public function testAWideCharacterThatDoesNotFitMovesDownWhole(): void
     {
         // Two columns of three cells: each holds one wide character per line.
