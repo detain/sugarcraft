@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace SugarCraft\Code\Agents;
 
 use SugarCraft\Code\Backend\EngineBackend;
+use SugarCraft\Code\Hooks\BuiltIn\SubAgentGrantHook;
 use SugarCraft\Code\Permissions\PermissionGate;
 use SugarCraft\Code\Tools\Tool;
 
@@ -81,9 +82,13 @@ final class PrimaryAgent
      *
      *  - tools: `toolsForPrimary()` returns null when the agent declares no
      *    grants and no `mcpServers` — the session roster is then untouched,
-     *    the same null-law the sub-agent path keeps; a non-null list REPLACES
+     *    the same null-law the sub-agent path keeps, minus any tool its
+     *    `disallowedTools` names outright; a non-null list REPLACES
      *    it (it is already an intersection, never a widening — the method
      *    cannot re-add tools the session's own `disabledTools` removed).
+     *  - per call: a tool schema cannot say "git commands only", so the
+     *    preset's argument-scoped grants and denials ride a
+     *    {@see SubAgentGrantHook} on every turn, as they do on a delegated run.
      *  - model: only when the preset did not say `inherit`
      *    ({@see Agent::$inheritsModel}) and {@see ModelChoice::resolveAsk()}
      *    pins its name: a mapped name runs its target, while an unmapped tier
@@ -112,9 +117,12 @@ final class PrimaryAgent
 
         $narrowed = $backend;
 
-        $tools = $manager->toolsForPrimary($agent);
+        $tools = $manager->toolsForPrimary($agent, $backend->tools());
         if ($tools !== null) {
             $narrowed = $narrowed->withTools($tools);
+        }
+        if ($agent->tools !== [] || $agent->disallowedTools !== [] || $agent->mcpServers !== []) {
+            $narrowed = $narrowed->withPrimaryGrant(new SubAgentGrantHook($manager, new SubAgent('primary', $agent, '')));
         }
 
         if (!$agent->inheritsModel) {
@@ -139,7 +147,12 @@ final class PrimaryAgent
             }
         }
 
-        $narrowed = $narrowed->withAgentInstructions(trim($agent->prompt) === '' ? null : $agent->prompt);
+        $instructions = trim($agent->prompt) === '' ? null : $agent->prompt;
+        $bashNote = ScopedBashGrant::promptNote($agent, $narrowed->tools());
+        if ($bashNote !== null) {
+            $instructions = ltrim($instructions . "\n\n" . $bashNote);
+        }
+        $narrowed = $narrowed->withAgentInstructions($instructions);
 
         return [$record, $narrowed];
     }
@@ -162,6 +175,7 @@ final class PrimaryAgent
             ->withTools($this->launchTools)
             ->withModel($this->launchModel)
             ->withReasoningEffort($this->launchEffort)
+            ->withPrimaryGrant(null)
             ->withAgentInstructions(null);
 
         if ($this->launchGate !== null) {

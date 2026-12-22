@@ -99,7 +99,7 @@ final class AgentsColorAndInterruptTest extends TestCase
 
         self::assertSame('primary', $byName['boss']['mode'] ?? null, 'a preset declaring primary rides');
         self::assertSame('subagent', $byName['scout']['mode'] ?? null, 'and the picker must not offer this one');
-        self::assertSame('all', $byName['dangling']['mode'] ?? null, 'an unreadable preset answers all, the presentsAsPrimary leniency');
+        self::assertSame('all', $byName['dangling']['mode'] ?? null, 'an unreadable preset answers all, the primary cycle\'s leniency');
         foreach (['crimson', 'hexed', 'plain', 'magenta'] as $builtin) {
             self::assertSame('all', $byName[$builtin]['mode'] ?? null, "a built-in names no mode and answers all");
         }

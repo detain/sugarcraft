@@ -5,6 +5,9 @@ declare(strict_types=1);
 namespace SugarCraft\Code\Tests\Agents;
 
 use PHPUnit\Framework\TestCase;
+use SugarCraft\Code\Hooks\BuiltIn\SubAgentGrantHook;
+use SugarCraft\Code\Hooks\HookContext;
+use SugarCraft\Code\Hooks\HookEvent;
 use SugarCraft\Code\Agents\Agent;
 use SugarCraft\Code\Agents\AgentManager;
 use SugarCraft\Code\Agents\PrimaryAgent;
@@ -103,6 +106,76 @@ final class PrimaryAgentTest extends TestCase
         );
 
         $this->assertSame([], array_values($applied->tools()), 'a fully denied grant must not inherit the launch roster');
+    }
+
+    /** The launch wires `Task` and binds live instances after the manager's registry was built. */
+    public function testAGrantIsTakenFromTheToolsTheSessionHolds(): void
+    {
+        $registered = $this->primaryTool('Bash');
+        $live = $this->primaryTool('Bash');
+        $task = $this->primaryTool('Task');
+
+        [, $applied] = PrimaryAgent::apply(
+            $this->backend([$live, $task, $this->primaryTool('Read')]),
+            $this->managerWith([$registered, $this->primaryTool('Read')]),
+            $this->agent(tools: ['Bash', 'Task']),
+        );
+
+        $this->assertSame([$live, $task], array_values($applied->tools()));
+    }
+
+    public function testAToolThisBuildShipsButTheSessionLacksIsLeftOut(): void
+    {
+        $read = $this->primaryTool('Read');
+
+        [, $applied] = PrimaryAgent::apply(
+            $this->backend([$read]),
+            $this->managerWith([$read]),
+            $this->agent(tools: ['Read', 'Task', 'Advisor']),
+        );
+
+        $this->assertSame([$read], array_values($applied->tools()));
+    }
+
+    public function testADenylistAloneTakesItsToolsFromTheMainChat(): void
+    {
+        [$alpha, $beta] = [$this->primaryTool('alpha'), $this->primaryTool('beta')];
+
+        [, $applied] = PrimaryAgent::apply(
+            $this->backend([$alpha, $beta]),
+            $this->managerWith([$alpha, $beta]),
+            $this->agent(disallowedTools: ['beta']),
+        );
+
+        $this->assertSame([$alpha], array_values($applied->tools()));
+    }
+
+    /** `Bash(git *)` puts the whole Bash on the wire, so each call has to be judged. */
+    public function testScopedGrantsAndDenialsHoldOnEveryCallOfTheMainChat(): void
+    {
+        $bash = $this->primaryTool('Bash');
+        $launch = $this->backend([$bash]);
+        $manager = $this->managerWith([$bash]);
+
+        [$record, $scoped] = PrimaryAgent::apply($launch, $manager, $this->agent(tools: ['Bash(git *)']));
+        $this->assertStringContainsString('is outside the tool grant', (string) $this->grantVerdict($scoped, 'npm publish'));
+        $this->assertNull($this->grantVerdict($scoped, 'git status'));
+
+        [, $denied] = PrimaryAgent::apply($launch, $manager, $this->agent(disallowedTools: ['Bash(git push*)']));
+        $this->assertStringContainsString('is refused by the denylist', (string) $this->grantVerdict($denied, 'git status && git push'));
+        $this->assertNull($this->grantVerdict($denied, 'npm publish'));
+
+        $this->assertNull($this->grantVerdict($record->revert($scoped), 'npm publish'), 'the revert takes the check away');
+    }
+
+    /** What the turn's own hook chain says to a Bash call, or null when it lets it through. */
+    private function grantVerdict(EngineBackend $backend, string $command): ?string
+    {
+        $chain = (new \ReflectionMethod(EngineBackend::class, 'resolveHookManager'))->invoke($backend, new \SugarCraft\Code\Backend\ToolCallLoopGuard());
+        $hook = $chain->hook(HookEvent::PreToolUse->value, SubAgentGrantHook::NAME);
+        $result = $hook?->execute(new HookContext('s', 'Bash', ['command' => $command], '', '', 'm', 'p', ''));
+
+        return $result === null || $result->permitsExecution() ? null : $result->message;
     }
 
     public function testApplyCarriesModelAndEffortButNeverAnInheritedModel(): void

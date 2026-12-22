@@ -191,6 +191,25 @@ final class TaskToolArgumentScopedGrantTest extends TestCase
         $this->assertStringContainsString('agent "broken" cannot be applied', $refused->message);
     }
 
+    public function testAnAgentThatNamesTaskMayDelegateInTurn(): void
+    {
+        $roster = function (array $tools, int $maxDepth = 3, array $denied = []): array {
+            $provider = new ScriptedProvider([new CompleteResponse(content: 'done')]);
+            $agent = new Agent(...array_merge(get_object_vars(RosterAgent::named('lead', $tools)), ['disallowedTools' => $denied]));
+            $result = $this->task(self::manager([self::probe('Read'), self::probe('Bash')], $agent), EngineBackend::new($provider, 'm')->withTools([self::probe('Bash')]))
+                ->withDelegationLimits($maxDepth, null)
+                ->execute(self::call('lead'));
+            $this->assertFalse($result->isError(), $result->content());
+
+            return array_map(static fn (Tool $tool): string => $tool->name(), $provider->requests[0]->tools ?? []);
+        };
+
+        $this->assertSame(['Read', 'Task'], $roster(['Read', 'Task']));
+        $this->assertSame(['Read'], $roster(['Read', 'Task'], 1), 'not past the depth cap');
+        $this->assertSame(['Read'], $roster(['Read']));
+        $this->assertSame(['Read'], $roster(['*'], 3, ['Bash', 'Task']));
+    }
+
     private function task(AgentManager $manager, EngineBackend $engine): TaskTool
     {
         return (new TaskTool($manager, suspended: new SuspendedDelegations($this->storeDir)))->withEngine($engine);

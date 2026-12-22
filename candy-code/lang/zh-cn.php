@@ -2900,7 +2900,9 @@ TXT,
     'host.agents.not_configured' => '未配置代理管理器——本次启动未附加子代理运行时，/agents 无法启动或监控代理。普通 `candy-code` 启动始终自带；宿主集成构建必须手动附加。',
     // C-AGT-4.b: the `use` verb. Soft-appended after the block's last row;
     // rows answer `/agent use <preset|default>` and the Alt+A cycle.
+    'host.agents.unknown_tools' => '其 `tools` 列表中的 {tools} 不匹配任何工具',
     'host.agents.use_default' => '已恢复为普通会话默认——之前 /agent use 所限定的内容不再生效。',
+    'host.agents.use_refused' => '{name} 不能作为主代理：{reason}。请修正其定义后再次切换。',
     'host.agents.use_switched' => '{name} 现为本次会话的主代理——其工具、模型和权限下限持续生效，直到你切回；重启后恢复普通会话默认。',
     'host.agents.use_turn_running' => '当前有轮次正在运行——主代理在轮次之间切换，类似权限模式切换。',
     'host.agents.use_unavailable' => '本次会话运行的是普通 echo 后端；没有工具清单或门控可供主代理限定。',

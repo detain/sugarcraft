@@ -8,6 +8,7 @@ use React\EventLoop\Loop;
 use React\EventLoop\TimerInterface;
 use React\Promise\PromiseInterface;
 use SugarCraft\Code\Agents\Live\SessionMailbox;
+use SugarCraft\Code\Agents\AgentGrantRefused;
 use SugarCraft\Code\Agents\PrimaryAgent;
 use SugarCraft\Code\App\AssistantMsg;
 use SugarCraft\Code\Backend;
@@ -2056,9 +2057,22 @@ final class SessionHost
         // The launch slice needs no revert record: the base this folds over
         // was never narrowed in the first place.
 
-        [, $backend] = PrimaryAgent::apply($backend, $manager, $agent);
+        try {
+            [, $narrowed] = PrimaryAgent::apply($backend, $manager, $agent);
+        } catch (\RuntimeException | \InvalidArgumentException $refusal) {
+            // The switch is refused at the command, so this is a definition
+            // that stopped resolving since. Timers read this method too: the
+            // session goes back to its default and says so once.
+            $this->primaryAgentOverride = null;
+            $this->appendNotice(Lang::t('host.agents.use_refused', [
+                'name' => $agent->name,
+                'reason' => AgentGrantRefused::reason($refusal),
+            ]) . ' ' . Lang::t('host.agents.use_default'));
 
-        return $backend;
+            return $backend;
+        }
+
+        return $narrowed;
     }
 
     /**

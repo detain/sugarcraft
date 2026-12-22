@@ -187,6 +187,56 @@ final class PrimaryAgentSwitchTest extends TestCase
         self::assertNull($three->primaryAgentName(), 'three presses walk default→builtinless→seen→default — ghost was never offered');
     }
 
+    public function testAPresetNamingAToolThatDoesNotExistIsRefusedAndTheAgentStays(): void
+    {
+        $chat = $this->chat(registry: [$this->probeTool('keep'), $this->probeTool('drop')], agents: [
+            $this->agent('worker', tools: ['keep']),
+            $this->agent('typo', tools: ['keep', 'Reed', 'Raed']),
+        ]);
+        [$worker] = $chat->runCommand('/agent use worker');
+
+        foreach ([$worker->runCommand('/agent use typo')[0], $worker->withLaunchPrimaryAgent('typo')] as $next) {
+            self::assertSame('worker', $next->primaryAgentName());
+            $backend = $next->backend();
+            self::assertInstanceOf(EngineBackend::class, $backend);
+            self::assertSame(['keep'], \array_map(static fn (Tool $t): string => $t->name(), $backend->tools()));
+            self::assertCount(1, \array_filter(
+                $next->history,
+                static fn ($row): bool => \str_contains($row->content, 'typo cannot be the primary agent')
+                    && \str_contains($row->content, 'names Reed, Raed, which'),
+            ), 'one row names the agent and every wrong entry');
+        }
+    }
+
+    public function testTheChordStepsOverAPresetThatCannotRun(): void
+    {
+        $chat = $this->chat(agents: [
+            $this->agent('alpha', tools: ['Reed']),
+            $this->agent('bravo'),
+            $this->agent('charlie', tools: ['Bash(git *']),
+        ]);
+        $press = new KeyMsg(KeyType::Char, 'a', alt: true);
+
+        [$one] = $chat->update($press);
+        self::assertSame('bravo', $one->primaryAgentName());
+        $said = \implode("\n", \array_map(static fn ($row): string => $row->content, $one->history));
+        self::assertStringContainsString('alpha cannot be the primary agent', $said);
+
+        [$two] = $one->update($press);
+        self::assertNull($two->primaryAgentName(), 'the lap ends at the default instead of stalling on a bad preset');
+        self::assertInstanceOf(EngineBackend::class, $two->backend());
+    }
+
+    public function testARosterOfOnlyBrokenPresetsLeavesTheDefault(): void
+    {
+        $chat = $this->chat(agents: [$this->agent('alpha', tools: ['Reed'])]);
+
+        [$next] = $chat->update(new KeyMsg(KeyType::Char, 'a', alt: true));
+
+        self::assertNull($next->primaryAgentName());
+        self::assertStringContainsString('Reed', $next->history[\count($next->history) - 1]->content);
+    }
+
     public function testTheChordStandsQuietWhenTheRosterIsEmpty(): void
     {
         $chat = $this->chat();

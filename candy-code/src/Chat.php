@@ -13074,7 +13074,11 @@ final class Chat implements Model
         $base = $this->primaryAgent === null
             ? $this->backend
             : $this->primaryAgent->revert($this->backend);
-        [$record, $narrowed] = \SugarCraft\Code\Agents\PrimaryAgent::apply($base, $this->agentManager, $agent);
+        try {
+            [$record, $narrowed] = \SugarCraft\Code\Agents\PrimaryAgent::apply($base, $this->agentManager, $agent);
+        } catch (\RuntimeException | \InvalidArgumentException $refusal) {
+            return [$this->primaryAgentNotice('host.agents.use_refused', ['name' => $agent->name, 'reason' => \SugarCraft\Code\Agents\AgentGrantRefused::reason($refusal)]), null];
+        }
         $next = $this->mutate([
             'backend' => $narrowed,
             'summaryBackend' => $this->summaryBackendFollowing($narrowed),
@@ -13125,76 +13129,25 @@ final class Chat implements Model
     /**
      * Alt+A — cycle this session's primary agent: launch default, then the
      * presets the roster presents for the slot, back to default.
-     * An empty offer (no manager, or every preset subagent-only) leaves the
-     * session default and the press is silent; every real move lands a
+     * An agent whose definition cannot run is stepped over with a row naming
+     * what to fix. An empty offer (no manager, or every preset subagent-only)
+     * leaves the session default and the press is silent; every real move lands a
      * confirmation row so the chord is never a mystery no-op.
      *
      * @return array{0:Chat,1:?\SugarCraft\Core\Cmd}
      */
     private function cyclePrimaryAgent(): array
     {
-        $offered = array_merge(['default'], $this->presentedPrimaryAgents());
-        $current = $this->primaryAgentName() ?? 'default';
-        $at = array_search($current, $offered, true);
-        // A name off the current offer (a preset the file lost since launch)
-        // restarts the cycle from the default rather than stalling.
-        $next = $offered[(($at === false ? 0 : $at) + 1) % \count($offered)];
-
-        return $this->switchPrimaryAgent($next === 'default' ? null : $next, echo: true);
-    }
-
-    /**
-     * The roster names the primary-agent cycle may present.
-     *
-     * Preset MODE is a presenting property that never rides the loaded Agent
-     * (`mode: subagent` in the preset's own frontmatter is its only home —
-     * see {@see \SugarCraft\Code\Tests\Agents\AgentPresetFieldCarryTest}), so the
-     * cycle re-reads that one key from the file the preset came from,
-     * identified through {@see \SugarCraft\Code\Agents\Agent::$sourcePath}.
-     * A launch-trusted file: the roster arm that registered it already
-     * walked the anchored tiers, and reading one more key from an
-     * already-trusted path grants nothing — the SWITCH still resolves
-     * through {@see AgentManager::get()}, the same map delegation uses.
-     * Absence means `all` (the registry's own default), an unreadable file
-     * stays presented (a disk hiccup must not silently reshape the roster),
-     * and a roster entry with no source path at all is a built-in
-     * definition — no preset, no subagent-only claim, presented.
-     *
-     * @return list<string>
-     */
-    private function presentedPrimaryAgents(): array
-    {
-        $manager = $this->agentManager;
-        if ($manager === null) {
-            return [];
+        if ($this->inFlight || $this->agentManager === null) {
+            return $this->switchPrimaryAgent(null);
+        }
+        ['next' => $name, 'skipped' => $skipped] = \SugarCraft\Code\Agents\PrimaryAgentRoster::after($this->agentManager, $this->primaryAgentName());
+        $chat = $this;
+        foreach ($skipped as $refused => $reason) {
+            $chat = $chat->primaryAgentNotice('host.agents.use_refused', ['name' => $refused, 'reason' => $reason]);
         }
 
-        $names = [];
-        foreach ($manager->all() as $agent) {
-            if (self::presentsAsPrimary($agent)) {
-                $names[$agent->name] = true;
-            }
-        }
-        $list = array_keys($names);
-        sort($list, SORT_STRING);
-
-        return $list;
-    }
-
-    /** The per-agent presenting judgment of {@see presentedPrimaryAgents()}. */
-    private static function presentsAsPrimary(\SugarCraft\Code\Agents\Agent $agent): bool
-    {
-        $path = $agent->sourcePath;
-        if ($path === null || $path === '') {
-            return true;
-        }
-        $contents = @file_get_contents($path);
-        if (!is_string($contents)) {
-            return true;
-        }
-        $mode = \SugarCraft\Code\Support\FrontmatterKeyAudit::metaOf($contents)['mode'] ?? null;
-
-        return !(is_string($mode) && strtolower(trim($mode)) === 'subagent');
+        return $chat->switchPrimaryAgent($name, echo: true);
     }
 
     /**

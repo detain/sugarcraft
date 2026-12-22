@@ -2900,7 +2900,9 @@ TXT,
     'host.agents.not_configured' => '代理管理器未設定 — 此啟動未附加子代理執行環境，因此 /agents 無法啟動或監看代理。純 `candy-code` 啟動一律帶有；主機整合建置必須自行附加。',
     // C-AGT-4.b: the `use` verb. Soft-appended after the block's last row;
     // rows answer `/agent use <preset|default>` and the Alt+A cycle.
+    'host.agents.unknown_tools' => '其 `tools` 清單中的 {tools} 不符合任何工具',
     'host.agents.use_default' => '已回到純工作階段預設 — 先前 /agent use 所限定的內容不再生效。',
+    'host.agents.use_refused' => '{name} 不能作為主要代理：{reason}。請修正其定義後再次切換。',
     'host.agents.use_switched' => '{name} 現為本工作階段的主要代理 — 其工具、模型與權限下限持續生效直到你切回；重新啟動則回到純工作階段預設。',
     'host.agents.use_turn_running' => '有一輪正在執行 — 主要代理在輪次之間切換，如同權限模式切換。',
     'host.agents.use_unavailable' => '此工作階段執行純 echo 後端；沒有工具清單或閘門可供主要代理限定。',

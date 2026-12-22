@@ -255,6 +255,12 @@ final class ReadPathCensusTest extends TestCase
             'SELF_LOCATED — an inbox file under the team store this process writes',
             'SELF_LOCATED — the same inbox, re-opened to compact it',
         ],
+        'Agents/PrimaryAgentRoster.php|file_get_contents' => [
+            'CONTAINED_UPSTREAM:Agents/AgentPresetRegistry.php — modeOf() reads the preset body for its '
+                . '`mode:` frontmatter, for the Alt+A cycle and `agents.list`: the path is an '
+                . 'Agent->sourcePath a launch registry set after its containment compares, never a '
+                . 'wire-supplied one',
+        ],
         'Agents/ProcessExecutor.php|file_get_contents' => [
             'PROCESS_DERIVED — `/proc/meminfo`, a kernel interface named by a literal',
         ],
@@ -392,9 +398,6 @@ final class ReadPathCensusTest extends TestCase
                 . 'turn-hook fork alike (both call the one helper)',
             'USER_TYPED — pastedImagePath() sniffs 16 bytes of a path the user pasted or dropped, to '
                 . 'tell an image from text',
-            'CONTAINED_UPSTREAM:Agents/AgentPresetRegistry.php — C-AGT-4.b\'s presentsAsPrimary() '
-                . 'reads the preset body for its `mode:` frontmatter, only ever for an Agent whose '
-                . 'sourcePath the launch registry set after its two containment compares',
         ],
         'Cli/Bootstrap.php|file_get_contents' => [
             'CONTAINED_UPSTREAM:Providers/ProviderFactory.php — the dev provider config, whose '
@@ -1023,12 +1026,6 @@ final class ReadPathCensusTest extends TestCase
                 . 'from a hand-written one; never returned or rendered',
             'SELF_LOCATED — a scope index this store wrote',
             'SELF_LOCATED — an entry this store wrote',
-        ],
-        'Protocol/Methods/AgentsMethods.php|file_get_contents' => [
-            'CONTAINED_UPSTREAM:Agents/AgentPresetRegistry.php — C-AGT-4.c\'s declaredMode() reads '
-                 . 'the preset body for its `mode:` frontmatter, mirroring Chat\'s presentsAsPrimary: '
-                . 'the path is an Agent->sourcePath the launch registry set after its two compares, '
-                 . 'never a wire-supplied one (agents.list params are $empty)',
         ],
         'Protocol/Methods/FilesMethods.php|file_get_contents' => [
             'PATH_JAIL — `files.read` (roadmap O-3b): a path a server client named, resolved through '

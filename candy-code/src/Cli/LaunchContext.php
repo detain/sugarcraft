@@ -1662,18 +1662,7 @@ final class LaunchContext
         // `attribution` can only arrive from the user tier
         // (LayeredSettings::PROJECT_TIER_KEYS does not list it): it is text
         // the model is told to stamp on every commit.
-        $gitConfig = Bootstrap::readUserConfig();
-        $includeGit = $gitConfig['includeGitInstructions'] ?? true;
-        $attribution = $gitConfig['attribution'] ?? [];
-        $attribution = is_array($attribution) ? $attribution : [];
-        $commitTrailer = is_string($attribution['commit'] ?? null) ? $attribution['commit'] : '';
-        $prTrailer = is_string($attribution['pr'] ?? null) ? $attribution['pr'] : '';
-        $tools = array_map(
-            static fn (Tool $tool): Tool => $tool instanceof Bash
-                ? $tool->withGitGuidance(is_bool($includeGit) ? $includeGit : true, $commitTrailer, $prTrailer)
-                : $tool,
-            $tools,
-        );
+        $tools = self::withGitGuidance($tools);
 
         // THE TASK FEED (E675). Appended AFTER the filter, on purpose: the
         // gate on this tool is not a config key but the CALLER holding an
@@ -1725,6 +1714,32 @@ final class LaunchContext
         }
 
         return $tools;
+    }
+
+    /**
+     * $tools with the user's commit and pull-request guidance on their Bash.
+     * A sub-agent's tools are built apart from the session's
+     * ({@see Bootstrap::agentManager()}) and commit just the same.
+     *
+     * @param list<Tool> $tools
+     *
+     * @return list<Tool>
+     */
+    public static function withGitGuidance(array $tools): array
+    {
+        $gitConfig = Bootstrap::readUserConfig();
+        $includeGit = $gitConfig['includeGitInstructions'] ?? true;
+        $attribution = $gitConfig['attribution'] ?? [];
+        $attribution = is_array($attribution) ? $attribution : [];
+        $commitTrailer = is_string($attribution['commit'] ?? null) ? $attribution['commit'] : '';
+        $prTrailer = is_string($attribution['pr'] ?? null) ? $attribution['pr'] : '';
+
+        return array_map(
+            static fn (Tool $tool): Tool => $tool instanceof Bash
+                ? $tool->withGitGuidance(is_bool($includeGit) ? $includeGit : true, $commitTrailer, $prTrailer)
+                : $tool,
+            $tools,
+        );
     }
 
     /**

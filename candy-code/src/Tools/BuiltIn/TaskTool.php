@@ -1776,7 +1776,14 @@ final readonly class TaskTool implements Tool, ParallelSafe, ExemptFromParallelD
         $runNote = $runNotes === [] ? '' : "\n\n[" . implode("]\n[", $runNotes) . ']';
 
         try {
+            // The manager's registry is built before a launch wires `Task`, so
+            // a resolved grant never holds it: added here for an agent that
+            // names it, and dropped below at the depth cap.
             $granted = $manager->grantedToolsFor($subAgent);
+            if ($granted !== null && $manager->grantsDelegation($subAgent->agent)
+                && array_filter($granted, static fn (Tool $tool): bool => $tool instanceof self) === []) {
+                $granted[] = $this;
+            }
             $systemPrompt = $manager->systemPromptFor($subAgent);
         } catch (\RuntimeException $refusal) {
             $this->settle($subAgent, SubAgent::STATUS_FAILED, '', $refusal->getMessage());

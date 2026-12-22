@@ -250,6 +250,15 @@ final class AgentsHostCommand implements HostCommand
             );
         }
 
+        $refusal = $context->agentManager->primaryGrantRefusal($agent);
+        if ($refusal !== null) {
+            return CommandResult::failure(
+                $text,
+                Lang::t('host.agents.use_refused', ['name' => PermissionsCommand::reportField($agent->name), 'reason' => $refusal]),
+                1,
+            );
+        }
+
         return CommandResult::reply($text, Lang::t('host.agents.use_switched', ['name' => $agent->name]))
             ->withEffect(CommandEffect::setPrimaryAgent($agent->name));
     }

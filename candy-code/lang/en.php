@@ -2986,7 +2986,9 @@ TXT,
     'host.agents.not_configured' => 'Agent manager not configured — no sub-agent runtime is attached to this launch, so /agents cannot start or watch agents. A plain `candy-code` launch always has one; a host-integration build must attach it.',
     // C-AGT-4.b: the `use` verb. Soft-appended after the block's last row;
     // rows answer `/agent use <preset|default>` and the Alt+A cycle.
+    'host.agents.unknown_tools' => 'its `tools` list names {tools}, which matches no tool',
     'host.agents.use_default' => 'Back to the plain session default — nothing a previous /agent use narrowed stays applied.',
+    'host.agents.use_refused' => '{name} cannot be the primary agent: {reason}. Fix its definition, then switch to it again.',
     'host.agents.use_switched' => '{name} is this session\'s primary agent now — its tools, model and permission floor ride until you switch back; a restart runs the plain session default.',
     'host.agents.use_turn_running' => 'A turn is running — the primary agent switches between turns, like a permission-mode switch.',
     'host.agents.use_unavailable' => 'This session runs a plain echo backend; there is no tool roster or gate for a primary agent to narrow.',

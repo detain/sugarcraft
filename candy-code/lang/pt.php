@@ -2906,7 +2906,9 @@ TXT,
     'host.agents.not_configured' => 'Gestor de agentes não configurado — nenhum runtime de sub-agente está associado a esta execução, pelo que /agents não pode iniciar nem vigiar agentes. Uma execução simples de `candy-code` tem sempre um; uma compilação de integração com host deve associá-lo.',
     // C-AGT-4.b: the `use` verb. Soft-appended after the block's last row;
     // rows answer `/agent use <preset|default>` and the Alt+A cycle.
+    'host.agents.unknown_tools' => 'a lista `tools` indica {tools}, que não corresponde a nenhuma ferramenta',
     'host.agents.use_default' => 'De volta à predefinição simples da sessão — nada do que um /agent use anterior restringiu permanece aplicado.',
+    'host.agents.use_refused' => '{name} não pode ser o agente primário: {reason}. Corrija a definição e mude novamente.',
     'host.agents.use_switched' => '{name} é agora o agente primário desta sessão — as suas ferramentas, modelo e piso de permissões mantêm-se até voltar a mudar; um reinício executa a predefinição simples da sessão.',
     'host.agents.use_turn_running' => 'Um turno está em execução — o agente primário muda entre turnos, como um comutador de modo de permissão.',
     'host.agents.use_unavailable' => 'Esta sessão executa um backend de eco simples; não há lista de ferramentas nem filtro para um agente primário restringir.',

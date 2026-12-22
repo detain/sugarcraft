@@ -24,6 +24,7 @@ use SugarCraft\Code\Session\SessionStore;
 use SugarCraft\Code\Skills\SkillListingSection;
 use SugarCraft\Code\Skills\SkillMatcher;
 use SugarCraft\Code\Skills\SkillRegistry;
+use SugarCraft\Code\Support\Log;
 use SugarCraft\Code\Support\MediaStore;
 use SugarCraft\Code\Support\SafeDelete;
 use SugarCraft\Code\ToolCall;
@@ -173,6 +174,9 @@ final class AgentManager
 
     /** @var array<string, string> sub-agent id => child session id */
     private array $childSessionIds = [];
+
+    /** @var array<string, array<string, true>> agent => declarations already logged as withheld */
+    private array $withheldGrants = [];
 
     /**
      * @param \Closure(PermissionMode): PermissionGate $permissionGateFactory Factory to create PermissionGate from PermissionMode
@@ -1141,15 +1145,100 @@ final class AgentManager
      * very tool the preset denies on the main chat. Runtime still sends an
      * empty roster on the wire as null (`$app->tools ?: null`).
      *
+     * $sessionTools are the tools the main chat holds now, and the grant is
+     * taken from them when given: the registry carries neither the tools a
+     * launch wires afterwards (`Task`) nor their bound instances (`Workflow`
+     * with its supervisor), so resolving against it alone took those away
+     * from a preset that names them. A preset that only denies keeps the
+     * session's tools minus what it denies.
+     *
+     * @param ?list<Tool> $sessionTools
+     *
      * @return ?list<Tool>
      *
      * @throws \RuntimeException the same unresolved-grant refusal the
      *         delegated path raises — a typo'd `tools:` entry is refused
      *         whether the preset aims at a child or at the main chat.
      */
-    public function toolsForPrimary(Agent $agent): ?array
+    public function toolsForPrimary(Agent $agent, ?array $sessionTools = null): ?array
     {
-        return $this->resolveGrantedTools($agent, emptiedAsAbsent: false);
+        $granted = $this->resolveGrantedTools($agent, emptiedAsAbsent: false, offered: $sessionTools);
+        if ($granted !== null || $sessionTools === null) {
+            return $granted;
+        }
+        $kept = $this->withoutDeniedTools($agent, $sessionTools);
+
+        return \count($kept) === \count($sessionTools) ? null : $kept;
+    }
+
+    /**
+     * Why $agent cannot be this session's primary agent, or null when it can:
+     * its lists hold a malformed entry or name a tool that does not exist.
+     */
+    public function primaryGrantRefusal(Agent $agent): ?string
+    {
+        try {
+            $this->toolsForPrimary($agent, $this->toolRegistry);
+        } catch (\RuntimeException $refusal) {
+            return AgentGrantRefused::reason($refusal);
+        }
+
+        return null;
+    }
+
+    /**
+     * $tools minus the ones $agent's denylist names outright — the roster half
+     * of a denylist for an agent that declares no `tools`, whose grant
+     * resolves to "no narrowing". Argument-scoped denials stay with
+     * {@see grantRefusalFor()}.
+     *
+     * @param list<Tool> $tools
+     *
+     * @return list<Tool>
+     *
+     * @throws \RuntimeException on a malformed or non-string entry
+     */
+    public function withoutDeniedTools(Agent $agent, array $tools): array
+    {
+        $this->namePatterns($agent, $agent->disallowedTools, 'disallowedTools');
+        $denied = self::outrightDenials($agent);
+
+        return $denied === [] ? $tools : \SugarCraft\Code\Tools\BuiltIn\Bash::fitToRoster(array_values(array_filter(
+            $tools,
+            static fn (Tool $tool): bool => array_filter(
+                $denied,
+                static fn (string $pattern): bool => PermissionRule::matchesToolName($pattern, $tool->name()),
+            ) === [],
+        )));
+    }
+
+    /** Whether $agent's `tools` list grants `Task`, so that it may delegate in turn. */
+    public function grantsDelegation(Agent $agent): bool
+    {
+        $names = static fn (array $patterns): bool => array_filter(
+            $patterns,
+            static fn (string $pattern): bool => PermissionRule::matchesToolName($pattern, \SugarCraft\Code\Tools\BuiltIn\TaskTool::NAME),
+        ) !== [];
+
+        return $names($this->namePatterns($agent, $agent->tools, 'tools')) && !$names(self::outrightDenials($agent));
+    }
+
+    /**
+     * The name patterns of $agent's denials that carry no argument half.
+     *
+     * @return list<string>
+     */
+    private static function outrightDenials(Agent $agent): array
+    {
+        $denied = [];
+        foreach ($agent->disallowedTools as $denial) {
+            $rule = new PermissionRule((string) $denial, PermissionAction::Deny);
+            if ($rule->argumentPattern() === null) {
+                $denied[] = $rule->toolNamePattern();
+            }
+        }
+
+        return $denied;
     }
 
     /**
@@ -1252,17 +1341,19 @@ final class AgentManager
      *        measurement at the return; false returns `[]` for a caller that
      *        reads null as "inherit everything" ({@see grantedToolsFor()},
      *        {@see toolsForPrimary()}).
+     * @param ?list<Tool> $offered the tools to grant from; null is the registry
      * @return ?list<Tool>
      * @throws \RuntimeException When a declaration is malformed, resolves to no
      *         tool in the registry, or the registry holds a non-{@see Tool}.
      * @throws \RuntimeException When a non-empty `mcpServers` allowlist meets a
      *         bridge and holds a non-string entry ({@see McpRouter::serverAllowed()}).
      */
-    private function resolveGrantedTools(Agent $agent, bool $emptiedAsAbsent = true): ?array
+    private function resolveGrantedTools(Agent $agent, bool $emptiedAsAbsent = true, ?array $offered = null): ?array
     {
         if ($this->toolRegistry === null) {
             return null;
         }
+        $offered ??= $this->toolRegistry;
 
         $patterns = $this->namePatterns($agent, $agent->tools, 'tools');
         if ($patterns === [] && $agent->mcpServers !== []) {
@@ -1279,7 +1370,7 @@ final class AgentManager
             // EMPTY registry falls through to the null below: there is nothing
             // here to narrow, and a silent-tools run is still not an empty one.
             $allowed = [];
-            foreach ($this->toolRegistry as $index => $tool) {
+            foreach ($offered as $index => $tool) {
                 if (!$tool instanceof Tool) {
                     throw new \RuntimeException(sprintf(
                         'Tool registry entry %s is a %s, not a %s, so a sub-agent grant cannot be resolved against it.',
@@ -1297,7 +1388,7 @@ final class AgentManager
                 $allowed[] = $this->scopeDispatchersFor($agent, $tool);
             }
 
-            if ($this->toolRegistry !== []) {
+            if ($offered !== []) {
                 return $allowed;
             }
         }
@@ -1342,20 +1433,12 @@ final class AgentManager
         // all, which is where `Bash(git push*)` actually bites.
         $this->namePatterns($agent, $agent->disallowedTools, 'disallowedTools');
 
-        $denied = [];
-        foreach ($agent->disallowedTools as $denial) {
-            $rule = new PermissionRule((string) $denial, PermissionAction::Deny);
-            if ($rule->argumentPattern() !== null) {
-                continue;
-            }
-
-            $denied[] = $rule->toolNamePattern();
-        }
+        $denied = self::outrightDenials($agent);
 
         $matched = array_fill_keys(array_keys($patterns), false);
         $granted = [];
 
-        foreach ($this->toolRegistry as $index => $tool) {
+        foreach ($offered as $index => $tool) {
             if (!$tool instanceof Tool) {
                 throw new \RuntimeException(sprintf(
                     'Tool registry entry %s is a %s, not a %s, so a sub-agent grant cannot be resolved against it.',
@@ -1449,33 +1532,19 @@ final class AgentManager
         // throw below is the honest answer — the caller supplied a set it
         // cannot tell policy from typos against. Doc-block above.
         if ($unresolved !== [] && $this->toolUniverse !== null) {
-            $unresolved = $this->minusSessionNarrowing($unresolved);
+            $unresolved = $this->minusSessionNarrowing($unresolved, $agent->name);
         }
 
         if ($unresolved !== []) {
-            throw new \RuntimeException(sprintf(
+            throw new AgentGrantRefused($agent->name, array_values($unresolved), sprintf(
                 'Agent "%s" grants %s, which match no tool this session offers (%s). '
                 . 'A grant that resolves to nothing is refused rather than dropped: dropping it '
                 . 'would hand the sub-agent a smaller roster than its system prompt describes.',
                 $agent->name,
                 implode(', ', array_map(static fn(string $d): string => '"' . $d . '"', $unresolved)),
-                $this->toolRegistry === []
+                $offered === []
                     ? 'the registry is empty'
-                    // THE `array_filter` IS DORMANT, AND IS KEPT DELIBERATELY.
-                    // It can never remove anything: the loop above throws on
-                    // the first non-Tool entry, so reaching this line at all
-                    // means every entry passed that check. It stays because it
-                    // is what makes the `array_map`'s `Tool $t` parameter type
-                    // safe by inspection rather than by an argument about a
-                    // throw thirty lines up — delete it and a later edit that
-                    // softens that throw turns this message into a TypeError
-                    // raised while reporting someone else's error. Written down
-                    // because its SHAPE suggests it is filtering a mixed
-                    // registry, and it is not.
-                    : implode(', ', array_map(
-                        static fn(Tool $t): string => $t->name(),
-                        array_filter($this->toolRegistry, static fn($t): bool => $t instanceof Tool),
-                    )),
+                    : implode(', ', array_map(static fn(Tool $t): string => $t->name(), $offered)),
             ) . ($this->toolUniverse === null
                 ? ''
                 : ' None of them matches the unfiltered ceiling this session was narrowed from '
@@ -1556,16 +1625,23 @@ final class AgentManager
      * same boundary an operator learns about a disabled tool at —
      * {@see narrowedGrantWarnings()} — reports it on request.
      *
+     * A name this build ships but this run is not handed — `Task` on a
+     * registry no launch puts it in, a tool wired only once it is configured —
+     * is explained the same way: it exists, so it is not a typo, and the
+     * agent runs without it. Those are not in the ceiling, so nothing else
+     * reports them: one log line per agent and name.
+     *
      * @param array<array-key, string> $unresolvedDeclarations validated
      *        declaration strings, keyed as {@see namePatterns()} keyed them
      * @return array<array-key, string> the declarations the ceiling cannot explain
      */
-    private function minusSessionNarrowing(array $unresolvedDeclarations): array
+    private function minusSessionNarrowing(array $unresolvedDeclarations, string $agentName): array
     {
         // Beside the ceiling, the tools a launch builds only when they are
         // configured: a preset naming `WebSearch` on a launch with no search
         // backend names a real tool that is absent here, not a typo.
         $ceilingNames = [...$this->universeToolNames(), ...ToolCatalog::CONDITIONAL_BUILDS];
+        $shippedNames = ToolCatalog::names();
 
         foreach ($unresolvedDeclarations as $i => $declaration) {
             // Validated already: every entry here came out of namePatterns()
@@ -1575,6 +1651,16 @@ final class AgentManager
             foreach ($ceilingNames as $name) {
                 if (PermissionRule::matchesToolName($namePattern, $name)) {
                     unset($unresolvedDeclarations[$i]);
+                    continue 2;
+                }
+            }
+            foreach ($shippedNames as $name) {
+                if (PermissionRule::matchesToolName($namePattern, $name)) {
+                    unset($unresolvedDeclarations[$i]);
+                    if (!isset($this->withheldGrants[$agentName][$declaration])) {
+                        $this->withheldGrants[$agentName][$declaration] = true;
+                        Log::sub(Log::AGENT_MANAGER, sprintf('agent "%s" runs without "%s": this session does not offer that tool to it', $agentName, $declaration));
+                    }
                     break;
                 }
             }

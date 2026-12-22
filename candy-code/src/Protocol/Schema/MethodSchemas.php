@@ -661,7 +661,7 @@ final class MethodSchemas
                 'active' => Schema::boolean(),
                 // C-AGT-4.c: the preset's declaring `mode:` frontmatter,
                 // through the same leniency law the TUI's primary cycle
-                // follows (Chat::presentsAsPrimary): a preset naming no mode
+                // follows (PrimaryAgentRoster::presented): a preset naming no mode
                 // — or naming one the enum does not hold — answers `all`.
                 // `subagent` presets are what a web primary-agent picker must
                 // not offer; `all`/`primary` rows may be.

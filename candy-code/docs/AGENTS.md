@@ -52,6 +52,15 @@ accident and nothing stays narrowed by accident. `Alt+A` cycles the same
 choice: default, then each roster preset that presents as a primary (presets
 declaring `mode: subagent` stay delegation-only and are skipped), by name.
 
+The switch takes the preset's `tools` from the tools the session holds, so a
+preset that names `Task` or `Workflow` keeps them. Argument-scoped entries
+(`Bash(git *)`, `disallowedTools: [Bash(git push*)]`) are checked on every call
+of the main chat, as they are on a delegated run. A preset whose `tools` names
+something that is not a tool cannot become the primary agent: the switch is
+refused with a row naming the preset and the entry, the current agent stays,
+and `Alt+A` steps over it. A tool that exists but that this session does not
+offer is left out instead.
+
 The choice is session-scoped. It is never written to config, a restart runs
 the plain session default, and switching sessions reverts it with the
 session, same as the "always" grants. On served sessions the host records
@@ -59,7 +68,9 @@ the name (`SessionHost::primaryAgentOverride()`) and honours it: each turn
 dispatch resolves the name against the live roster and narrows through the
 same `PrimaryAgent::apply()` the terminal uses, recomputed on every read, so
 the badge and the wire agree while the host lives. A name that stops
-resolving — the roster was rebuilt without it — runs un-narrowed.
+resolving — the roster was rebuilt without it — runs un-narrowed, and one
+whose definition no longer applies returns the session to its default with a
+notice.
 
 ## The `Task` tool
 

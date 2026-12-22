@@ -2907,7 +2907,9 @@ TXT,
     'host.agents.not_configured' => 'Gestionnaire d\'agents non configuré — aucun runtime de sous-agent n\'est attaché à ce lancement, /agents ne peut donc pas démarrer ni surveiller d\'agents. Un lancement `candy-code` standard en a toujours un ; une build d\'intégration hôte doit l\'attacher.',
     // C-AGT-4.b: the `use` verb. Soft-appended after the block's last row;
     // rows answer `/agent use <preset|default>` and the Alt+A cycle.
+    'host.agents.unknown_tools' => 'sa liste `tools` nomme {tools}, qui ne correspond à aucun outil',
     'host.agents.use_default' => 'Retour au défaut de session ordinaire — rien de ce qu\'un /agent use précédent avait restreint ne reste appliqué.',
+    'host.agents.use_refused' => '{name} ne peut pas être l\'agent principal : {reason}. Corrigez sa définition, puis basculez de nouveau.',
     'host.agents.use_switched' => '{name} est désormais l\'agent principal de cette session — ses outils, modèle et plancher de permission restent en vigueur jusqu\'à ce que vous reveniez ; un redémarrage exécute le défaut de session ordinaire.',
     'host.agents.use_turn_running' => 'Un tour est en cours — l\'agent principal bascule entre les tours, comme un changement de mode de permission.',
     'host.agents.use_unavailable' => 'Cette session exécute un backend echo ordinaire ; il n\'y a pas de roster d\'outils ni de porte pour qu\'un agent principal restreigne.',

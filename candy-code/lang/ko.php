@@ -2903,7 +2903,9 @@ TXT,
     'host.agents.not_configured' => '에이전트 관리자가 설정되지 않음 — 이 실행에 하위 에이전트 런타임이 연결되어 있지 않아 /agents로 에이전트를 시작하거나 감시할 수 없습니다. 일반 `candy-code` 실행에는 항상 하나 포함되어 있으며, 호스트 통합 빌드는 이를 연결해야 합니다.',
     // C-AGT-4.b: the `use` verb. Soft-appended after the block's last row;
     // rows answer `/agent use <preset|default>` and the Alt+A cycle.
+    'host.agents.unknown_tools' => '`tools` 목록의 {tools}와(과) 일치하는 도구가 없습니다',
     'host.agents.use_default' => '일반 세션 기본값으로 복귀 — 이전 /agent 사용으로 좁혀진 설정이 더 이상 적용되지 않습니다.',
+    'host.agents.use_refused' => '{name}을(를) 주 에이전트로 사용할 수 없습니다: {reason}. 정의를 수정한 뒤 다시 전환하세요.',
     'host.agents.use_switched' => '{name}이(가) 이 세션의 주 에이전트로 설정되었습니다 — 도구, 모델, 권한 하한이 되돌리기 전까지 유지되며, 재시작 시 일반 세션 기본값으로 실행됩니다.',
     'host.agents.use_turn_running' => '턴이 실행 중입니다 — 주 에이전트는 턴 사이에만 전환됩니다(권한 모드 전환과 동일).',
     'host.agents.use_unavailable' => '이 세션은 일반 echo 백엔드로 실행 중입니다 — 주 에이전트가 좁힐 도구 목록이나 게이트가 없습니다.',

@@ -779,6 +779,14 @@ final class EngineBackend implements Backend, ReportsContextWindow, ReportsPromp
          */
         private readonly ?\SugarCraft\Code\Hooks\BuiltIn\SubAgentGrantHook $subAgentGrant = null,
         /**
+         * The declaration of the session's PRIMARY agent, held to every call
+         * of a top-level turn the way {@see $subAgentGrant} holds a delegated
+         * run's. Its own field because $subAgentGrant also says "this turn is
+         * a delegated run" (it ends on `SubagentStop`). A delegated run is
+         * judged by its own declaration instead. @see withPrimaryGrant()
+         */
+        private readonly ?\SugarCraft\Code\Hooks\BuiltIn\SubAgentGrantHook $primaryGrant = null,
+        /**
          * Roadmap P-D1: set ONLY on the copy
          * {@see \SugarCraft\Code\Tools\BuiltIn\TaskTool} runs a delegated
          * sub-agent on — that agent's {@see MailboxTurnInbox}, drained at the
@@ -1515,6 +1523,12 @@ final class EngineBackend implements Backend, ReportsContextWindow, ReportsPromp
     public function withSubAgentGrant(?\SugarCraft\Code\Hooks\BuiltIn\SubAgentGrantHook $grant): self
     {
         return $this->mutate(['subAgentGrant' => $grant]);
+    }
+
+    /** Hold every call of this session's own turns to its primary agent's declaration; null removes it. */
+    public function withPrimaryGrant(?\SugarCraft\Code\Hooks\BuiltIn\SubAgentGrantHook $grant): self
+    {
+        return $this->mutate(['primaryGrant' => $grant]);
     }
 
     /**
@@ -6979,11 +6993,13 @@ final class EngineBackend implements Backend, ReportsContextWindow, ReportsPromp
         // manager, never on the shared one itself. Ahead of the gate so a
         // call outside the grant is refused for that reason, not first put
         // to the user as a question.
-        if ($this->subAgentGrant !== null) {
+        // A top-level turn under a primary agent is held to that agent's.
+        $grant = $this->subAgentGrant ?? $this->primaryGrant;
+        if ($grant !== null) {
             if ($manager === $this->hookManager) {
                 $manager = clone $manager;
             }
-            $manager->register($this->subAgentGrant);
+            $manager->register($grant);
         }
 
         if ($this->permissionGate !== null) {

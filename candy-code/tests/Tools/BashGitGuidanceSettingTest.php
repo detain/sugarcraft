@@ -118,6 +118,21 @@ final class BashGitGuidanceSettingTest extends TestCase
         self::assertSame('', $this->wiredBash()->promptGuidance());
     }
 
+    /** A delegated agent commits too; its tools are resolved from the manager's own registry. */
+    public function testASubAgentsBashCarriesTheSameSettings(): void
+    {
+        $this->writeUserSettings(['attribution' => ['commit' => 'Signed-off-by: Op <op@example.com>']]);
+
+        $manager = Bootstrap::agentManager($this->projectRoot);
+        $bash = array_values(array_filter(
+            (array) $manager->grantedToolsFor($manager->createSubAgent('coder', 'x')),
+            static fn (object $tool): bool => $tool instanceof Bash,
+        ));
+
+        self::assertCount(1, $bash);
+        self::assertStringContainsString('Signed-off-by: Op <op@example.com>', $bash[0]->promptGuidance());
+    }
+
     public function testMalformedValuesAreIgnoredAsIfUnset(): void
     {
         $this->writeUserSettings(['includeGitInstructions' => 'no', 'attribution' => ['commit' => ['x'], 'pr' => 7]]);

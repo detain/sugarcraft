@@ -2763,7 +2763,7 @@ final class Bootstrap
                 // sub-agent's `/permissions` must not claim otherwise.
                 Lang::t('cli.launch_source.preset_mode'),
             ),
-            toolRegistry: self::toolSetUnder($toolUniverse, self::readUserConfig()),
+            toolRegistry: LaunchContext::withGitGuidance(self::toolSetUnder($toolUniverse, self::readUserConfig())),
             toolUniverse: $toolUniverse,
             // The root the tools above resolve against, so a sub-agent's path
             // rules judge the file the tool opens, not just its spelling (F-J3).

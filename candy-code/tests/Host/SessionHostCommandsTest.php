@@ -368,6 +368,36 @@ final class SessionHostCommandsTest extends TestCase
         );
     }
 
+    /** A definition that cannot run must never end the server that holds the session. */
+    public function testAServedUseOfAPresetThatCannotRunIsRefused(): void
+    {
+        $manager = $this->managerWithWorker();
+        $worker = $manager->get('worker');
+        self::assertNotNull($worker);
+        $broken = static fn (string $name): \SugarCraft\Code\Agents\Agent => new \SugarCraft\Code\Agents\Agent(...\array_merge(
+            \get_object_vars($worker),
+            ['name' => $name, 'tools' => ['Reed']],
+        ));
+        $manager->register($broken('typo'));
+        $host = $this->host(backend: EngineBackend::new(new ScriptedProvider([]), 'session-model'), agentManager: $manager);
+
+        $refused = $host->runCommand('agents', 'use typo');
+        self::assertStringContainsString('typo cannot be the primary agent', $refused->rows[\count($refused->rows) - 1]->content);
+        self::assertStringContainsString('Reed', $refused->rows[\count($refused->rows) - 1]->content);
+        self::assertNull($host->primaryAgentOverride());
+
+        // The roster changing under a chosen agent: the next read, a timer's
+        // included, falls back to the default and says so once.
+        self::assertFalse($host->runCommand('agents', 'use worker')->isRefused());
+        $manager->register($broken('worker'));
+        $backend = (new \ReflectionMethod(SessionHost::class, 'backend'))->invoke($host);
+        self::assertInstanceOf(EngineBackend::class, $backend);
+        self::assertSame('session-model', $backend->model());
+        self::assertNull($host->primaryAgentOverride());
+        $rows = $host->history();
+        self::assertStringContainsString('worker cannot be the primary agent', $rows[\count($rows) - 1]->content);
+    }
+
     private function managerWithWorker(): \SugarCraft\Code\Agents\AgentManager
     {
         // A real manager (the terminal's PrimaryAgentSwitchTest shape): the

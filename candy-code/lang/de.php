@@ -2906,7 +2906,9 @@ TXT,
     'host.agents.not_configured' => 'Agent-Manager nicht konfiguriert — keine Sub-Agent-Laufzeitumgebung ist an diesen Start angehängt, daher kann /agents keine Agenten starten oder überwachen. Ein einfacher `candy-code`-Start hat immer eine; ein Host-Integrations-Build muss sie anhängen.',
     // C-AGT-4.b: the `use` verb. Soft-appended after the block's last row;
     // rows answer `/agent use <preset|default>` and the Alt+A cycle.
+    'host.agents.unknown_tools' => 'die `tools`-Liste nennt {tools}, wozu kein Tool passt',
     'host.agents.use_default' => 'Zurück zum Standard der einfachen Sitzung — nichts, was ein vorheriger /agent-Einsatz eingeschränkt hat, bleibt angewendet.',
+    'host.agents.use_refused' => '{name} kann nicht der primäre Agent sein: {reason}. Korrigiere die Definition und wechsle dann erneut.',
     'host.agents.use_switched' => '{name} ist jetzt der primäre Agent dieser Sitzung — seine Tools, sein Modell und seine Berechtigungsuntergrenze gelten, bis du zurückwechselst; ein Neustart nutzt den Standard der einfachen Sitzung.',
     'host.agents.use_turn_running' => 'Eine Runde läuft — der primäre Agent wechselt zwischen Runden, wie ein Berechtigungsmodus-Wechsel.',
     'host.agents.use_unavailable' => 'Diese Sitzung nutzt ein einfaches Echo-Backend; es gibt kein Tool-Roster oder Gate, das ein primärer Agent einschränken könnte.',

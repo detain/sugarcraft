@@ -73,6 +73,9 @@ final class Log
     /** The fork-pool diagnostics' sub-channel label. */
     public const AGENT_WORKER_POOL = 'AgentWorkerPool';
 
+    /** Sub-channel: {@see \SugarCraft\Code\Agents\AgentManager}. */
+    public const AGENT_MANAGER = 'AgentManager';
+
     /** The DSML tool-call envelope heuristics' sub-channel label. */
     public const DSML_TOOL_CALL_PARSER = 'DsmlToolCallParser';
 
