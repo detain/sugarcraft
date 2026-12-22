@@ -160,23 +160,45 @@ final class MenuCascadeTest extends TestCase
         self::assertCount(1, $panels);
 
         $panel = $panels[0];
-        // Shifted up to the top of the band, then windowed: two faint `…`
-        // rows bracket a slice of 8 centred on the highlighted row 8.
-        self::assertSame(0, $panel->row);
-        self::assertSame(12, count($panel->lines));
-        self::assertSame(4, $panel->firstRowIndex);
+        // Under the menu bar, never over it, and windowed: two faint `…`
+        // rows bracket a slice of 7 that ends with the highlighted row 8.
+        self::assertSame(1, $panel->row);
+        self::assertSame(11, count($panel->lines));
+        self::assertSame(2, $panel->firstRowIndex);
+        self::assertSame('menumore:up:2', $panel->zones[1], 'a `…` line answers to the next row behind it');
+        self::assertSame('menumore:down:10', $panel->zones[9]);
 
         $stripped = array_map($this->unmark(...), array_map($this->plain(...), $panel->lines));
         self::assertStringContainsString('…', $stripped[1], 'top ellipsis row');
-        self::assertStringContainsString('…', $stripped[10], 'bottom ellipsis row');
-        self::assertStringContainsString('Item 05', $stripped[2], 'first displayed row');
-        self::assertStringContainsString('Item 12', $stripped[9], 'last displayed row');
+        self::assertStringContainsString('…', $stripped[9], 'bottom ellipsis row');
+        self::assertStringContainsString('Item 03', $stripped[2], 'first displayed row');
+        self::assertStringContainsString('Item 09', $stripped[8], 'the highlighted row is the last displayed one');
         $joined = implode('|', $stripped);
-        self::assertStringNotContainsString('Item 04', $joined, 'the window drops rows above the slice');
-        self::assertStringNotContainsString('Item 13', $joined, 'and rows below it');
-        self::assertStringContainsString('Item 09', $stripped[6], 'the highlighted row sits inside the slice');
+        self::assertStringNotContainsString('Item 02', $joined, 'the window drops rows above the slice');
+        self::assertStringNotContainsString('Item 10', $joined, 'and rows below it');
 
         $this->assertMenuGolden('windowed-40x12', $this->compose($panels, 40, 12));
+    }
+
+    /** Rows that moved on every hover would be pulled away from under the pointer that lights them. */
+    public function testAWindowMovesOnlyAsFarAsTheHighlightAsks(): void
+    {
+        $tree = MenuTree::new([MenuNode::submenu('sub:long', 'Long', $this->sixteenLongRows())]);
+        $first = static function (int $row, int $from) use ($tree): int {
+            $menu = MenuBar::hoverOn(MenuBar::openOn($tree, 1), [$row]);
+            self::assertNotNull($menu);
+
+            return MenuCascade::layout($tree, $menu, Theme::dark(), 1, 1, 40, 12, starts: ['' => $from])[0]->firstRowIndex;
+        };
+
+        foreach (range(4, 10) as $row) {
+            self::assertSame(4, $first($row, 4), "row {$row} is in sight already");
+        }
+        self::assertSame(5, $first(11, 4));
+        self::assertSame(3, $first(3, 4));
+        self::assertSame(0, $first(1, 4), 'a `…` never stands for one row alone');
+        self::assertSame(8, $first(15, 4));
+        self::assertSame(8, $first(15, 99), 'a window kept from a longer list is not used past the end');
     }
 
     public function testHoverPreviewsTheChildAtTheEnteredGeometry(): void

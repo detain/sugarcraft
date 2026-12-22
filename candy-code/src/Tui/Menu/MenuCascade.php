@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace SugarCraft\Code\Tui\Menu;
 
 use SugarCraft\Code\Theme;
+use SugarCraft\Code\Tui\ScreenReaderMode;
 use SugarCraft\Core\Util\Width;
 use SugarCraft\Mouse\Mark;
 use SugarCraft\Style\Style;
@@ -24,9 +25,10 @@ use SugarCraft\Widgets\Menu\Menu;
  *    parent's left border, and when neither side fits it right-aligns to
  *    the screen;
  *  - a panel taller than the band left below its top is first shifted up,
- *    then — still too tall — windowed around the highlighted row with one
- *    faint `…` row per clipped side, the same shape the legacy
- *    `Tui\Renderer::dropdownOverflowLine()` draws for overflow menus;
+ *    as far as `top`, then — still too tall — windowed so that the
+ *    highlighted row shows, with one faint `…` row per clipped side; that
+ *    row's zone ({@see MORE_PREFIX}) names the next row behind it, which is
+ *    how a pointer scrolls the list;
  *  - rows render `✓`/blank check columns for toggles, `icon label` for
  *    everything, a right-aligned ` ▸` on submenu rows, and `├───┤` rules
  *    for separators;
@@ -54,6 +56,16 @@ final class MenuCascade
     public const ZONE_PREFIX = 'menuitem:';
 
     /**
+     * Zone-id prefix of a `…` line: the direction it stands for (`up:` or
+     * `down:`), then the dot-path of the nearest hidden row. Pointing at it
+     * lights that row; it never runs one, since nobody has seen it yet.
+     */
+    public const MORE_PREFIX = 'menumore:';
+
+    /**
+     * @param array<string, int> $starts by {@see MenuPanel::key()}, the first row each panel showed when it was last
+     *                                   painted ({@see MenuPanel::$firstRowIndex}); a panel not in it begins at its top
+     *
      * @return list<MenuPanel> root first, then each entered panel, then the
      *                         hovered preview — paint in this order
      */
@@ -66,6 +78,7 @@ final class MenuCascade
         int $cols,
         int $rows,
         bool $marked = false,
+        array $starts = [],
     ): array {
         if ($menu->isClosed() || $menu->depth() === 0) {
             return [];
@@ -153,11 +166,12 @@ final class MenuCascade
             }
 
             // Shift the whole box up when the band below its top cannot hold
-            // it — before reaching for windowing, exactly the plan's order.
+            // it — before reaching for windowing. Never above the band: the
+            // menu bar stays in sight, and in reach.
             $natural = count($plan['rows']) + 2;
 
             if ($row + $natural > $rows) {
-                $row = max(0, $rows - $natural);
+                $row = max(0, $top, $rows - $natural);
             }
 
             [$lines, $display, $slots, $windowStart, $zones] = self::paint(
@@ -172,6 +186,7 @@ final class MenuCascade
                 $muted,
                 $warn,
                 max(1, $rows - $row - 2),
+                $starts[MenuPanel::keyOf($plan['path'])] ?? 0,
             );
 
             $panels[] = MenuPanel::new($col, $row, $lines, $display, $plan['path'], $windowStart, $zones);
@@ -221,7 +236,7 @@ final class MenuCascade
 
     /**
      * Paint one box at inner width $inner, windowed to at most $interior
-     * content lines around the highlighted row.
+     * content lines, the highlighted row among them ({@see window()}).
      *
      * @param list<MenuNode> $nodeRows
      * @param list<int>      $path dropdown indexes of the panels above
@@ -243,34 +258,11 @@ final class MenuCascade
         Style $muted,
         Style $warn,
         int $interior,
+        int $from,
     ): array {
         $total = count($nodeRows);
 
-        $topEllipsis = false;
-        $bottomEllipsis = false;
-        if ($total <= $interior) {
-            $start = 0;
-            $visible = $total;
-            $topEllipsis = false;
-            $bottomEllipsis = false;
-        } else {
-            $visible = $interior;
-            $start = self::windowStart($highlight, $visible, $total);
-
-            if ($start > 0 && $start + $visible < $total && $visible >= 3) {
-                $visible -= 2;
-                $start = self::windowStart($highlight, $visible, $total);
-                $topEllipsis = true;
-                $bottomEllipsis = true;
-            } elseif ($start > 0 && $visible >= 2) {
-                $visible -= 1;
-                $start = self::windowStart($highlight, $visible, $total);
-                $topEllipsis = true;
-            } elseif ($start + $visible < $total && $visible >= 2) {
-                $visible -= 1;
-                $bottomEllipsis = true;
-            }
-        }
+        [$start, $visible, $topEllipsis, $bottomEllipsis] = self::window($highlight, $interior, $total, $from);
 
         $display = array_slice($nodeRows, $start, max(0, $visible));
 
@@ -281,8 +273,17 @@ final class MenuCascade
         /** @var array<int, string> $contentZones content-line index => zone id */
         $contentZones = [];
 
+        $more = static function (int $rowIndex, int $step) use ($nodeRows, $path, $inner, $dim, $marked, &$content, &$contentZones): void {
+            $line = self::overflowLine($inner, $dim);
+            $zone = self::moreZone($nodeRows, $path, $rowIndex, $step);
+            if ($zone !== null) {
+                $contentZones[count($content)] = $zone;
+            }
+            $content[] = $marked && $zone !== null ? Mark::zone($zone, $line) : $line;
+        };
+
         if ($topEllipsis) {
-            $content[] = self::overflowLine($inner, $dim);
+            $more($start - 1, -1);
         }
 
         foreach (array_values($display) as $offset => $node) {
@@ -318,17 +319,8 @@ final class MenuCascade
             $content[] = $marked && $zone !== null ? Mark::zone($zone, $line) : $line;
         }
 
-        // Windowing always fills its band exactly (the ellipsis budget comes
-        // out of $visible), so filler only guards arithmetic corners; a
-        // NON-windowed panel keeps its natural height and never pads.
-        $fill = $total <= $interior ? 0 : max(0, $interior - count($content) - ($bottomEllipsis ? 1 : 0));
-
-        for ($blank = 0; $blank < $fill; $blank++) {
-            $content[] = self::blankLine($inner, $dim);
-        }
-
         if ($bottomEllipsis) {
-            $content[] = self::overflowLine($inner, $dim);
+            $more($start + $visible, 1);
         }
 
         $lines = [
@@ -346,19 +338,60 @@ final class MenuCascade
         return [$lines, array_values($display), $slots, $start, $zones];
     }
 
-    private static function windowStart(int $highlight, int $visible, int $total): int
+    /**
+     * The rows shown of a list that may be too long: the window it had last,
+     * moved only as far as the highlighted row asks. One that followed the
+     * highlight more closely would pull the rows away from under the pointer
+     * that lights them.
+     *
+     * @param int $from the first row shown last time
+     * @return array{0: int, 1: int, 2: bool, 3: bool} first row, how many, and whether rows are hidden above and below
+     */
+    private static function window(int $highlight, int $interior, int $total, int $from): array
     {
-        return max(0, min($highlight - intdiv($visible, 2), $total - $visible));
+        if ($total <= $interior) {
+            return [0, $total, false, false];
+        }
+        if ($interior < 3) {
+            // No room for a row between two `…` lines.
+            return [min($highlight, $total - $interior), $interior, false, false];
+        }
+
+        $start = min($from, $highlight, $total - $interior + 1);
+        while (true) {
+            // A `…` in the place of the one row it stands for hides it for nothing.
+            $start = $start <= 1 ? 0 : $start;
+            $shown = $interior - ($start > 0 ? 1 : 0);
+            $below = $start + $shown < $total;
+            $shown -= $below ? 1 : 0;
+            if ($highlight < $start + $shown) {
+                return [$start, $shown, $start > 0, $below];
+            }
+            $start = max(2, $start + 1);
+        }
+    }
+
+    /**
+     * What a `…` line answers to: the nearest row hidden behind it that can
+     * be lit, or null when there is none.
+     *
+     * @param list<MenuNode> $nodeRows
+     * @param list<int>      $path
+     */
+    private static function moreZone(array $nodeRows, array $path, int $rowIndex, int $step): ?string
+    {
+        for ($i = $rowIndex; isset($nodeRows[$i]); $i += $step) {
+            if ($nodeRows[$i]->selectable()) {
+                return self::MORE_PREFIX . ($step < 0 ? 'up:' : 'down:') . self::dotPath($path, $i);
+            }
+        }
+
+        return null;
     }
 
     private static function overflowLine(int $inner, Style $dim): string
     {
-        return $dim->render('│ …' . str_repeat(' ', max(0, $inner - 1)) . ' │');
-    }
-
-    private static function blankLine(int $inner, Style $dim): string
-    {
-        return $dim->render('│ ' . str_repeat(' ', $inner) . ' │');
+        return $dim->render(ScreenReaderMode::glyph('│ …' . str_repeat(' ', max(0, $inner - 1)) . ' │'));
     }
 
     /**
@@ -366,9 +399,13 @@ final class MenuCascade
      */
     private static function zoneId(array $path, int $rowIndex): string
     {
-        $numbers = [...$path, $rowIndex];
+        return self::ZONE_PREFIX . self::dotPath($path, $rowIndex);
+    }
 
-        return self::ZONE_PREFIX . implode('.', array_map(static fn(int $i): string => (string) ($i + 1), $numbers));
+    /** @param list<int> $path */
+    private static function dotPath(array $path, int $rowIndex): string
+    {
+        return implode('.', array_map(static fn(int $i): string => (string) ($i + 1), [...$path, $rowIndex]));
     }
 
     private static function clip(string $text, int $limit): string

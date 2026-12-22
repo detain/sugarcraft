@@ -170,6 +170,9 @@ final class MenuBar
      */
     private static ?MenuTree $effective = null;
 
+    /** @var array<string, int> the first row each open panel showed in the last frame, by {@see MenuPanel::key()} */
+    private static array $starts = [];
+
     /**
      * The open menu's state, or null when the menu is shut.
      */
@@ -666,8 +669,9 @@ final class MenuBar
 
     /**
      * Point the open menu at the row a mouse motion crossed (P-MENU.e
-     * hover). $zoneId is a marked-paint zone id: either a
-     * {@see MENU_ITEM_ZONE_PREFIX} 1-based dotted dropdown path, or a
+     * hover). $zoneId is a marked-paint zone id: a
+     * {@see MENU_ITEM_ZONE_PREFIX} 1-based dotted dropdown path, the row a
+     * `…` line stands for ({@see MenuCascade::MORE_PREFIX}), or a
      * {@see PANE_TAB_ZONE_PREFIX} pane value carried by a View ▸ Panes row
      * ({@see \SugarCraft\Code\Tui\Menu\ShellMenu::paneRows()}).
      *
@@ -695,8 +699,8 @@ final class MenuBar
             }
 
             $path = array_slice($absolute, 1);
-        } elseif (str_starts_with($zoneId, self::MENU_ITEM_ZONE_PREFIX)) {
-            $parts = array_map('intval', explode('.', substr($zoneId, strlen(self::MENU_ITEM_ZONE_PREFIX))));
+        } elseif (preg_match('/\A(?:' . self::MENU_ITEM_ZONE_PREFIX . '|' . MenuCascade::MORE_PREFIX . '(?:up|down):)(\d+(?:\.\d+)*+)\z/', $zoneId, $m) === 1) {
+            $parts = array_map('intval', explode('.', $m[1]));
             foreach ($parts as $part) {
                 if ($part < 1) {
                     return false;
@@ -786,6 +790,7 @@ final class MenuBar
     {
         self::$cursor = null;
         self::$effective = null;
+        self::$starts = [];
 
         return 0;
     }
@@ -904,10 +909,9 @@ final class MenuBar
      * these same panels to {@see \SugarCraft\Code\Tui\Menu\PanelZoneComposer},
      * whose per-line `zones` mark the cells the overlay paints.
      *
-     * $rows is the frame the panel is spliced into; null means "as tall as
-     * the list" — the kit's windowing (`…` rows) only arms when the caller
-     * says where the floor is. Today's renderer clips panels itself with its
-     * own continuation row, so it passes nothing and stays byte-identical.
+     * $rows is the height of the frame the panel is spliced into, below
+     * which a longer list is windowed (`…` rows); null means "as tall as the
+     * list".
      *
      * Unlike the pre-kit bar — whose single panel carried empty `nodes` and
      * a zero `firstRowIndex` until a click-routing step filled them — every
@@ -953,7 +957,7 @@ final class MenuBar
         // structural placement serves, rebuilt with $a for the same reason.
         $tree = self::$effective ?? ShellMenu::tree($a);
 
-        return MenuCascade::layout(
+        $panels = MenuCascade::layout(
             $tree,
             $menu,
             $a->theme(),
@@ -962,7 +966,16 @@ final class MenuBar
             $cols,
             $rows ?? PHP_INT_MAX,
             $marked,
+            self::$starts,
         );
+        if ($rows !== null) {
+            self::$starts = [];
+            foreach ($panels as $panel) {
+                self::$starts[$panel->key()] = $panel->firstRowIndex;
+            }
+        }
+
+        return $panels;
     }
 
     /**
@@ -1021,6 +1034,7 @@ final class MenuBar
     private static function start(MenuTree $tree, int $index): void
     {
         self::$shape = $tree->shape();
+        self::$starts = [];
         self::keep(self::openOn($tree, $index));
     }
 

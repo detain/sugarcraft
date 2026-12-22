@@ -265,11 +265,6 @@ final class PermissionModeBadgeClickTest extends TestCase
                     if ($clicks === 0) {
                         [$app] = $app->update(new KeyMsg(KeyType::Enter));
                     } else {
-                        if ($door === 'menu' && $rows < 12) {
-                            // The submenu is cut off above the row, so there is nothing to click.
-                            self::assertNull(TuiRenderer::chromeScanner()->get($zoneId), $at);
-                            continue;
-                        }
                         $row = $this->zone($zoneId);
                         [$x, $y] = [$row->startCol + 2, $row->startRow];
                         [$app] = $app->update(new MouseClickMsg($x, $y, MouseButton::Left, MouseAction::Press));

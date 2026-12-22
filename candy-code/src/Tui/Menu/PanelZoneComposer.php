@@ -58,7 +58,7 @@ final class PanelZoneComposer
         if ($zoneId === null) {
             return false;
         }
-        foreach ([self::INERT_PREFIX, MenuBar::MENU_ITEM_ZONE_PREFIX, MenuBar::PANE_TAB_ZONE_PREFIX, PermissionModeMenu::ROW_ZONE_PREFIX] as $prefix) {
+        foreach ([self::INERT_PREFIX, MenuBar::MENU_ITEM_ZONE_PREFIX, MenuCascade::MORE_PREFIX, MenuBar::PANE_TAB_ZONE_PREFIX, PermissionModeMenu::ROW_ZONE_PREFIX] as $prefix) {
             if (str_starts_with($zoneId, $prefix)) {
                 return true;
             }

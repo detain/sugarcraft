@@ -136,8 +136,9 @@ final class MenuDropdownTest extends TestCase
 
         $this->assertCount($rows, $lines, 'the dropdown must overlay the frame, never change its row count');
 
-        $last = (string) end($lines);
-        $this->assertMatchesRegularExpression('/│ …/u', $last, "the clipped panel must announce the cut on the frame's last row: <{$last}>");
+        $this->assertStringContainsString('└─', (string) end($lines), 'the box is whole');
+        $last = $lines[count($lines) - 2];
+        $this->assertMatchesRegularExpression('/│ …/u', $last, "the clipped panel must announce the cut on its last row: <{$last}>");
 
         // It paints from the top: the first item survives, the tail does not.
         $first = $this->dropdownLabel($panel[1]);

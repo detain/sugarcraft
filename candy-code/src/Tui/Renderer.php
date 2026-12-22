@@ -620,7 +620,7 @@ final class Renderer
             // frame's own marked rows ride along as `under`: a divider seam
             // or pane header beside an open box keeps the cells the box
             // leaves, exactly as the paint leaves them on screen.
-            $composed = PanelZoneComposer::compose(self::floatingPanels($a, $cols, $panelTop), $cols, $frameRows, $dockRows);
+            $composed = PanelZoneComposer::compose(self::floatingPanels($a, $cols, $panelTop, $frameRows), $cols, $frameRows, $dockRows);
             foreach ($composed as $row => $line) {
                 while (count($lines) < $row) {
                     $lines[] = '';
@@ -3291,16 +3291,16 @@ final class Renderer
      * marked clickable is a cell that was spliced here, never one the
      * picture underneath still shows.
      *
-     * When the panel is taller than the rows left below its anchor the
-     * last available row carries a faint `…` continuation instead of the
-     * panel vanishing mid-list into the frame's bottom edge — silent
-     * truncation made a clipped menu indistinguishable from a short one.
+     * A menu longer than the rows below the bar arrives already windowed
+     * ({@see \SugarCraft\Code\Tui\Menu\MenuCascade}). A box that still does
+     * not fit gives its last row to a faint `…` instead of vanishing
+     * mid-list into the frame's bottom edge.
      * The spliced row is clamped to $cols: a shed title could once anchor
      * the box past the terminal's own edge.
      */
     private static function overlayMenu(App $a, string $frame, int $cols, int $top): string
     {
-        $panels = self::floatingPanels($a, $cols, $top);
+        $panels = self::floatingPanels($a, $cols, $top, substr_count($frame, "\n") + 1);
         if ($panels === []) {
             return $frame;
         }
@@ -3358,10 +3358,10 @@ final class Renderer
      *
      * @return list<\SugarCraft\Code\Tui\Menu\MenuPanel>
      */
-    private static function floatingPanels(App $a, int $cols, int $top): array
+    private static function floatingPanels(App $a, int $cols, int $top, int $rows): array
     {
         return [
-            ...MenuBar::panels($a, $cols, $top),
+            ...MenuBar::panels($a, $cols, $top, $rows),
             ...($a->modeMenu?->panels($a->theme(), $cols) ?? []),
         ];
     }

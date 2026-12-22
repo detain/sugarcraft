@@ -4904,18 +4904,22 @@ final class App implements Model, RevisionCapable
         // else it stays the transcript's, as it always was. Down shows more
         // (older calls, later agents), up goes back toward the top.
         if ($msg instanceof MouseWheelMsg) {
-            // An open menu or mode list is painted over the panes: a notch on
-            // one of its cells is the box's, and the box does not scroll.
-            if ((MenuBar::activeMenu() > 0 || $this->modeMenu !== null)
-                && PanelZoneComposer::ownsCell(TuiRenderer::chromeZoneAt($msg->x, $msg->y)?->id)) {
-                return [$this, null];
-            }
+            $over = TuiRenderer::chromeZoneAt($msg->x, $msg->y)?->id;
             $region = TuiRenderer::scrollRegionAt($msg->x, $msg->y);
             $notch = match ($msg->button) {
                 MouseButton::WheelDown => 1,
                 MouseButton::WheelUp => -1,
                 default => 0,
             };
+            // An open menu or mode list is painted over the panes: a notch on
+            // one of its cells is the box's.
+            if ($over !== null && (MenuBar::activeMenu() > 0 || $this->modeMenu !== null) && PanelZoneComposer::ownsCell($over)) {
+                if ($notch !== 0 && MenuBar::activeMenu() > 0) {
+                    MenuPointer::wheel($over, $notch);
+                }
+
+                return [$this, null];
+            }
             if ($region !== null && $notch !== 0) {
                 // A tile is a whole agent; a pane row is a line, so a notch
                 // moves a pane the transcript's usual three.
@@ -5489,6 +5493,12 @@ final class App implements Model, RevisionCapable
         $titles = MenuBar::MENU_TITLE_ZONE_PREFIX;
         if (str_starts_with($zoneId, $titles)) {
             MenuBar::openMenu((int) substr($zoneId, strlen($titles)));
+
+            return [$this, null];
+        }
+
+        if (str_starts_with($zoneId, MenuCascade::MORE_PREFIX)) {
+            MenuPointer::motion($zoneId);
 
             return [$this, null];
         }

@@ -12,6 +12,9 @@ use SugarCraft\Code\Config\Settings\UiSettings;
 use SugarCraft\Code\Providers\ProviderInterface;
 use SugarCraft\Code\Renderer as LiveRenderer;
 use SugarCraft\Code\Tui\Components\MenuBar;
+use SugarCraft\Code\Tui\Menu\MenuNode;
+use SugarCraft\Code\Tui\Menu\MenuNodeKind;
+use SugarCraft\Code\Tui\Menu\PanelZoneComposer;
 use SugarCraft\Code\Tui\Pane;
 use SugarCraft\Code\Tui\Renderer as TuiRenderer;
 use SugarCraft\Code\Tests\Support\CarriesStandardFrameTrait;
@@ -23,6 +26,7 @@ use SugarCraft\Core\Msg\KeyMsg;
 use SugarCraft\Core\Msg\MouseClickMsg;
 use SugarCraft\Core\Msg\MouseMotionMsg;
 use SugarCraft\Core\Msg\MouseReleaseMsg;
+use SugarCraft\Core\Msg\MouseWheelMsg;
 use SugarCraft\Core\Msg\WindowSizeMsg;
 use SugarCraft\Core\Util\Ansi;
 
@@ -247,6 +251,95 @@ final class MenuHoverTest extends TestCase
 
         self::assertSame(array_slice($absolute, 1), MenuBar::rows(), 'the hovered row is the highlighted row of every open panel');
         self::assertFalse(MenuBar::previewing(), 'a toggle row lights itself; it previews nothing');
+    }
+
+    /**
+     * On a screen too low for a list, every row of it can be reached with the
+     * pointer alone, and the `…` in the place of the hidden ones runs nothing.
+     */
+    #[\PHPUnit\Framework\Attributes\TestWith([10, 'wheel'])]
+    #[\PHPUnit\Framework\Attributes\TestWith([10, 'point'])]
+    #[\PHPUnit\Framework\Attributes\TestWith([10, 'click'])]
+    #[\PHPUnit\Framework\Attributes\TestWith([11, 'wheel'])]
+    #[\PHPUnit\Framework\Attributes\TestWith([12, 'wheel'])]
+    public function testEveryRowOfAMenuTallerThanTheScreenIsReachedByThePointer(int $rows, string $gesture): void
+    {
+        $app = $this->app();
+        $scrolled = 0;
+        foreach (MenuBar::tree()->menus as $m => $title) {
+            foreach ([[], ...array_map(static fn (int $r): array => [$r], array_keys(array_filter($title->children, static fn (MenuNode $n): bool => $n->kind === MenuNodeKind::Submenu && $n->selectable())))] as $path) {
+                MenuBar::closeMenu();
+                MenuBar::activateMenu($m + 1);
+                if ($path !== []) {
+                    MenuBar::hover('menuitem:' . ($path[0] + 1));
+                }
+                $wanted = array_filter(MenuBar::tree()->rows([$m, ...$path]), static fn (MenuNode $node): bool => $node->selectable());
+                $seen = [];
+                for ($step = 0; $step < 60; ++$step) {
+                    TuiRenderer::renderView($app, self::FRAME_COLS, $rows);
+                    $zones = TuiRenderer::chromeScanner()->all();
+                    $more = null;
+                    foreach ($zones as $id => $zone) {
+                        $seen[$id] = true;
+                        self::assertTrue($zone->startRow > 1 || !PanelZoneComposer::ownsCell($id), 'the bar stays in sight');
+                        if (str_starts_with($id, 'menumore:down:') && substr_count($id, '.') === \count($path)) {
+                            $more = $zone;
+                        }
+                    }
+                    if ($more === null) {
+                        break;
+                    }
+                    ++$scrolled;
+                    $was = MenuBar::path();
+                    foreach (match ($gesture) {
+                        'wheel' => [new MouseWheelMsg($more->startCol, $more->startRow - 1, MouseButton::WheelDown, MouseAction::Press)],
+                        'point' => [new MouseMotionMsg($more->startCol, $more->startRow, MouseButton::None, MouseAction::Motion)],
+                        'click' => [
+                            new MouseClickMsg($more->startCol, $more->startRow, MouseButton::Left, MouseAction::Press),
+                            new MouseReleaseMsg($more->startCol, $more->startRow, MouseButton::Left, MouseAction::Release),
+                        ],
+                    } as $msg) {
+                        [$next, $cmd] = $app->update($msg);
+                        self::assertNull($cmd, 'nothing runs');
+                        $app = $next;
+                    }
+                    self::assertNotSame($was, MenuBar::path(), 'the list moved on');
+                }
+                foreach ($wanted as $r => $node) {
+                    self::assertArrayHasKey($node->zone ?? 'menuitem:' . implode('.', array_map(static fn (int $i): int => $i + 1, [...$path, $r])), $seen, "{$node->id} at {$rows} rows");
+                }
+            }
+        }
+        self::assertGreaterThan(5, $scrolled, 'fixture: some menus are taller than the screen');
+    }
+
+    /** Up again, and over the parent's own rows while its submenu is in front. */
+    public function testTheWheelScrollsTheListUnderThePointerAndBack(): void
+    {
+        $app = $this->app();
+        MenuBar::activateMenu(1);
+        $paint = static function () use ($app): array {
+            TuiRenderer::renderView($app, self::FRAME_COLS, 10);
+
+            return array_keys(TuiRenderer::chromeScanner()->idsStartingWith('menuitem:'));
+        };
+        $top = $paint();
+        $wheel = static function (MouseButton $button) use ($app, $paint): array {
+            $zone = TuiRenderer::chromeScanner()->get('menupanel:0.0');
+            self::assertNotNull($zone, 'the box\'s own border is the list\'s too');
+            $app->update(new MouseWheelMsg($zone->startCol, $zone->startRow, $button, MouseAction::Press));
+
+            return $paint();
+        };
+        self::assertSame($top, $wheel(MouseButton::WheelUp), 'nothing is hidden above');
+        self::assertNotSame($top, $wheel(MouseButton::WheelDown));
+        for ($i = 0; $i < 4; ++$i) {
+            $wheel(MouseButton::WheelDown);
+        }
+        for ($i = 0; $i < 20; ++$i) {
+            $back = $wheel(MouseButton::WheelUp);
+        }
+        self::assertSame($top, $back);
     }
 
     private static function viewMenuIndex(): int

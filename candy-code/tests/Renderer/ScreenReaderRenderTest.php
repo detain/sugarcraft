@@ -316,7 +316,7 @@ final class ScreenReaderRenderTest extends TestCase
 
         $this->writeConfig(['screenReader' => true]);
         $sr = $this->plainLines(Ansi::strip(TuiRenderer::render($this->plainApp(), 100, 12)));
-        self::assertSame(1, \count(preg_grep('/^\s+…\s{2,}/', $sr)), 'under SR the whole overflow row sheds to bare spaces plus the text ellipsis (dropdownOverflowLine is wired through glyph(); deleting it restores the │ …│ walls and reddens this)');
+        self::assertSame(1, \count(preg_grep('/^\s+…\s{2,}/', $sr)), 'under SR the whole overflow row sheds to bare spaces plus the text ellipsis (the menu overflow line is wired through glyph(); deleting it restores the │ …│ walls and reddens this)');
         self::assertSame([], preg_grep('/│ …+│/', $sr), 'the wired row keeps no walls under SR');
 
         MenuBar::closeMenu();

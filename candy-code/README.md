@@ -493,7 +493,8 @@ pane, clicking the menu bar's `Currently:` indicator opens View ▸ Panes, whose
 docking (see below),
 clicking a palette/picker row selects it, clicking the menu bar opens a
 menu (and clicking a `▸` row opens its submenu; with a menu open, moving the
-pointer over another title switches to that menu), clicking the status bar's
+pointer over another title switches to that menu, and the wheel, or pointing at
+its `…`, scrolls one that is longer than the screen), clicking the status bar's
 permission-mode badge (`plan mode`, `bypass-permissions mode`, …) opens a list
 of the modes above it — choosing a row runs `/permissions mode <mode>`, so mid-turn
 it waits for the turn to end, and switching to bypass prints the same warning, after the
