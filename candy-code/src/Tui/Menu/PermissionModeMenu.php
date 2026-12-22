@@ -88,9 +88,9 @@ final class PermissionModeMenu
 
     /**
      * What choosing `bypass-permissions` opens in place of the list: switch
-     * or stay, with the cursor on staying. Staying is the bottom row, where
-     * the list had the bypass row, so the second press of a double click
-     * lands on it.
+     * or stay, with the cursor on staying. Staying is the bottom row, and
+     * the caller's $floor puts it on the line the bypass row was on, so the
+     * second press of a double click lands on it.
      */
     public static function confirmBypass(PermissionMode $current, int $col, int $floor): self
     {

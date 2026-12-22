@@ -232,6 +232,65 @@ final class PermissionModeBadgeClickTest extends TestCase
         self::assertSame(PermissionMode::Default, $app->chat->currentPermissionMode());
     }
 
+    public function testBypassAsksAtEveryHeightForKeysAndForSingleAndDoubleClicks(): void
+    {
+        $bypass = PermissionModeMenu::ROW_ID_PREFIX . 'bypass-permissions';
+        $cols = 80;
+        for ($rows = 10; $rows <= 40; $rows++) {
+            foreach (['menu', 'list'] as $door) {
+                foreach (['enter' => 0, 'click' => 1, 'double click' => 2] as $how => $clicks) {
+                    $at = "{$door}, {$how}, {$cols}x{$rows}";
+                    MenuBar::closeMenu();
+                    TuiRenderer::setSize($cols, $rows);
+                    [$app] = App::new($this->provider, 'test-model')
+                        ->withChat($this->chat(PermissionMode::Plan))
+                        ->update(new WindowSizeMsg($cols, $rows));
+                    TuiRenderer::renderView($app, $cols, $rows);
+
+                    if ($door === 'menu') {
+                        $path = MenuBar::tree()->pathOf($bypass) ?? [];
+                        $zoneId = 'menuitem:' . ($path[1] + 1) . '.' . ($path[2] + 1);
+                        MenuBar::activateMenu($path[0] + 1);
+                        self::assertTrue(MenuBar::hover('menuitem:' . ($path[1] + 1)));
+                        self::assertTrue(MenuBar::hover($zoneId), $at);
+                    } else {
+                        $zoneId = PermissionModeMenu::ROW_ZONE_PREFIX . 'bypass-permissions';
+                        [$app] = $app->update(new OpenPermissionModeMenuMsg());
+                        foreach ([KeyType::Down, KeyType::Down] as $key) {
+                            [$app] = $app->update(new KeyMsg($key));
+                        }
+                    }
+                    TuiRenderer::renderView($app, $cols, $rows);
+
+                    if ($clicks === 0) {
+                        [$app] = $app->update(new KeyMsg(KeyType::Enter));
+                    } else {
+                        if ($door === 'menu' && $rows < 12) {
+                            // The submenu is cut off above the row, so there is nothing to click.
+                            self::assertNull(TuiRenderer::chromeScanner()->get($zoneId), $at);
+                            continue;
+                        }
+                        $row = $this->zone($zoneId);
+                        [$x, $y] = [$row->startCol + 2, $row->startRow];
+                        [$app] = $app->update(new MouseClickMsg($x, $y, MouseButton::Left, MouseAction::Press));
+                        [$app] = $app->update(new MouseReleaseMsg($x, $y, MouseButton::Left, MouseAction::Release));
+                    }
+                    self::assertTrue($app->modeMenu?->confirming, "{$at}: it asks");
+                    TuiRenderer::renderView($app, $cols, $rows);
+                    $this->zone(PermissionModeMenu::ROW_ZONE_PREFIX . 'bypass-permissions');
+                    $this->zone(PermissionModeMenu::ROW_ZONE_PREFIX . 'plan');
+
+                    if ($clicks === 2) {
+                        [$app] = $app->update(new MouseClickMsg($x, $y, MouseButton::Left, MouseAction::Press));
+                        [$app] = $app->update(new MouseReleaseMsg($x, $y, MouseButton::Left, MouseAction::Release));
+                        self::assertNull($app->modeMenu, "{$at}: the second press answers no");
+                    }
+                    self::assertSame(PermissionMode::Plan, $app->chat->currentPermissionMode(), $at);
+                }
+            }
+        }
+    }
+
     public function testMidTurnTheChoiceWaitsAsTheTypedCommandDoes(): void
     {
         $app = $this->clickBadge($this->app(PermissionMode::Plan));

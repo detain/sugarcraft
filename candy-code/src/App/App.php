@@ -82,6 +82,7 @@ use SugarCraft\Code\Tui\Hover\HoverOverlay;
 use SugarCraft\Code\Tui\Hover\HoverState;
 use SugarCraft\Code\Tui\Hover\HoverTargets;
 use SugarCraft\Code\Tui\Menu\MenuPointer;
+use SugarCraft\Code\Tui\Menu\MenuCascade;
 use SugarCraft\Code\Tui\Menu\PanelZoneComposer;
 use SugarCraft\Code\Tui\Menu\PermissionModeMenu;
 use SugarCraft\Code\Permissions\PermissionMode;
@@ -5479,6 +5480,26 @@ final class App implements Model, RevisionCapable
             : [$badge->startCol + $originCol, $badge->startRow + $originRow - 1];
     }
 
+    /**
+     * Where the question before bypass opens. Chosen in the App menu, the row
+     * may be on any line of the screen, so the question is put where its
+     * bottom row, the one that keeps the mode, is on that line: the second
+     * press of a double click must not land on the row that switches. The
+     * list above the badge has the bypass row there already.
+     *
+     * @return array{0: int, 1: int} {@see permissionModeMenuAnchor()}'s column and floor
+     */
+    private static function bypassQuestionAnchor(): array
+    {
+        $path = MenuBar::tree()->pathOf(PermissionModeMenu::ROW_ID_PREFIX . PermissionMode::BypassPermissions->value);
+        $row = $path === null ? null : TuiRenderer::chromeScanner()->get(
+            MenuCascade::ZONE_PREFIX . implode('.', array_map(static fn (int $at): int => $at + 1, array_slice($path, 1))),
+        );
+
+        // The row's line, its box's bottom border, and the line below that.
+        return $row === null ? self::permissionModeMenuAnchor() : [$row->startCol, $row->startRow + 1];
+    }
+
     private function closePermissionModeMenu(): self
     {
         return $this->modeMenu === null ? $this : $this->mutate(['modeMenu' => null]);
@@ -5502,7 +5523,7 @@ final class App implements Model, RevisionCapable
         if ($current !== null && $mode === PermissionMode::BypassPermissions && !$confirmed) {
             MenuBar::closeMenu();
 
-            return [$this->mutate(['modeMenu' => PermissionModeMenu::confirmBypass($current, ...self::permissionModeMenuAnchor())]), null];
+            return [$this->mutate(['modeMenu' => PermissionModeMenu::confirmBypass($current, ...self::bypassQuestionAnchor())]), null];
         }
 
         return $this->chat === null
