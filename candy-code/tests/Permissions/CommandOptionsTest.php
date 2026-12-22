@@ -62,10 +62,16 @@ final class CommandOptionsTest extends TestCase
     {
         self::assertSame(['a/x', 'b/x', '/x'], ReadTargets::expandBraces('{a,b,}/x'));
         self::assertSame(['a1c', 'a1d', 'a2c', 'a2d'], self::sorted(ReadTargets::expandBraces('a{1,2}{c,d}')));
-        self::assertSame(['f1', 'f9'], ReadTargets::expandBraces('f{1..9}'), 'the ends of a sequence stand for the rest');
+        self::assertSame(['f1', 'f2', 'f3'], ReadTargets::expandBraces('f{1..3}'));
+        self::assertSame(['-01', '000', '001'], ReadTargets::expandBraces('{-01..1}'));
+        self::assertSame(['9', '7', '5'], ReadTargets::expandBraces('{9..5..2}'));
+        self::assertSame(['e', 'd', 'c'], ReadTargets::expandBraces('{e..c}'));
+        self::assertNull(ReadTargets::expandBraces('{1..1001}'), 'too many to judge');
+        self::assertNull(ReadTargets::expandBraces('{Z..a}'), 'the punctuation between the letters');
+        self::assertNull(ReadTargets::expandBraces('{+1..3}'), 'a number bash reads too');
         self::assertSame(['a{2}'], ReadTargets::expandBraces('a{2}'), 'bash leaves a single word in braces alone');
         self::assertNull(ReadTargets::expandBraces('{a,{b,c}}'));
-        self::assertNull(ReadTargets::expandBraces(str_repeat('{a,b}', 9)), 'too many to judge');
+        self::assertNull(ReadTargets::expandBraces(str_repeat('{a,b}', 10)), 'too many to judge');
     }
 
     /**

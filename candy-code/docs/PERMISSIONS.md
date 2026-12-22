@@ -372,7 +372,8 @@ line whose words do not say which files it opens:
 
 - a variable that is not a loop's (`cat $OLDPWD/x`; `echo $PATH` opens nothing
   and runs), a glob that can match `..` (`.*/x`), a brace expansion that makes
-  such a path;
+  such a path or more than 1,000 words, a word with a quoted glob or brace
+  character beside a live one (`\[x]*`);
 - an option a search tool is not known to have, because it decides which word is
   the pattern: in `grep -e. /etc/passwd` the first operand is a file;
 - a script that names files or reads the environment: sed's `r` and `R` with a

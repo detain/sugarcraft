@@ -43,7 +43,7 @@ final class ReadTargets
     ];
 
     /** Most words one brace expansion may make before the word is refused unread. */
-    private const MAX_WORDS = 64;
+    private const MAX_WORDS = 1_000;
 
     /** `jq` options by how many words follow them; a `true` second element makes the last one a file. */
     private const JQ_VALUED = [
@@ -232,8 +232,8 @@ final class ReadTargets
 
     /**
      * The words bash makes of $word by brace expansion: `{a,b}/x` gives `a/x`
-     * and `b/x`, a sequence (`{1..9}`) its two ends, which stand for the rest.
-     * Null for a nested one, or for more words than are worth judging.
+     * and `b/x`, `{1..3}` the numbers from 1 to 3. Null for a nested one, or
+     * for more words than are worth judging.
      *
      * @return list<string>|null
      */
@@ -256,10 +256,16 @@ final class ReadTargets
             }
             if (str_contains($body, ',')) {
                 $parts = explode(',', $body);
-            } elseif (preg_match('/^(-?\d+|[A-Za-z])\.\.(-?\d+|[A-Za-z])(?:\.\.-?\d+)?$/', $body, $ends) === 1) {
-                $parts = [$ends[1], $ends[2]];
-            } elseif (preg_match('/(?:,|\.\.).*\}/s', $after) === 1) {
-                // `{x},y}` is the two words `x}` and `y`.
+            } elseif (preg_match('/^(?:(-?\d+)\.\.(-?\d+)|([A-Za-z])\.\.([A-Za-z]))(?:\.\.(-?\d+))?$/D', $body, $ends, PREG_UNMATCHED_AS_NULL) === 1) {
+                $parts = $ends[1] !== null
+                    ? self::numbers($ends[1], (string) $ends[2], $ends[5] ?? '1')
+                    : self::letters((string) $ends[3], (string) $ends[4], $ends[5] ?? '1');
+                if ($parts === null) {
+                    return null;
+                }
+            } elseif (str_contains($body, '..') || preg_match('/(?:,|\.\.).*\}/s', $after) === 1) {
+                // A sequence spelled in a way not read here, or `{x},y}`,
+                // which is the two words `x}` and `y`.
                 return null;
             } else {
                 // Bash leaves `{x}` alone. The marks stand in for its braces
@@ -278,6 +284,47 @@ final class ReadTargets
             array_map(static fn (string $w): string => strtr($w, "\x01\x02", '{}'), $done),
             static fn (string $w): bool => $w !== '',
         ));
+    }
+
+    /**
+     * `{1..9}`, `{01..10}`, `{9..1..2}` as bash counts them; null for too many.
+     *
+     * @return non-empty-list<string>|null
+     */
+    private static function numbers(string $first, string $last, string $step): ?array
+    {
+        // Longer than any count worth judging, and maybe than an integer.
+        if (max(\strlen($first), \strlen($last), \strlen($step)) > 15) {
+            return null;
+        }
+        $width = preg_match('/^-?0\d/', $first) === 1 || preg_match('/^-?0\d/', $last) === 1
+            ? max(\strlen($first), \strlen($last))
+            : 0;
+        $by = max(1, abs((int) $step));
+        if (abs((int) $last - (int) $first) / $by >= self::MAX_WORDS) {
+            return null;
+        }
+
+        return array_map(
+            static fn (int $number): string => sprintf('%0' . $width . 'd', $number),
+            range((int) $first, (int) $last, (int) $first <= (int) $last ? $by : -$by),
+        );
+    }
+
+    /**
+     * `{a..e}`, `{Z..T..2}`; null for one that runs through the punctuation
+     * between the capitals and the small letters.
+     *
+     * @return non-empty-list<string>|null
+     */
+    private static function letters(string $first, string $last, string $step): ?array
+    {
+        if (ctype_upper($first) !== ctype_upper($last) || \strlen($step) > 15) {
+            return null;
+        }
+        $numbers = self::numbers((string) \ord($first), (string) \ord($last), $step);
+
+        return $numbers === null ? null : array_map(static fn (string $byte): string => \chr((int) $byte), $numbers);
     }
 
     /**

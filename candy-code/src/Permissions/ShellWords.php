@@ -120,6 +120,10 @@ final readonly class ShellWords
      *        {@see $parameterExpansions}: the raw text of each `${…}` / `$[…]`
      *        group from its opener, so a caller can tell a plain `${name}`
      *        (which evaluates nothing) from `${x:=…}` / `${a[i]}` / `${x@P}`.
+     * @param bool $mixesQuotedGlobs Whether some word holds a quoted glob or
+     *        brace character beside a live one (`\[x]*`, `"{a"{,b}`). Quote
+     *        removal makes them the same text, so which files such a word
+     *        names cannot be read off {@see $commands}.
      */
     private function __construct(
         public array $commands,
@@ -133,6 +137,7 @@ final readonly class ShellWords
         public array $terminators = [],
         public array $dollars = [],
         public array $parameterExpansionBodies = [],
+        public bool $mixesQuotedGlobs = false,
     ) {
     }
 
@@ -185,12 +190,20 @@ final readonly class ShellWords
         // Whether any byte of $current came from quoting/escaping — a quoted
         // `'2'>f` is a word followed by `>f`, never an fd number.
         $quoted = false;
+        // The word's quoted text, and the unquoted characters bash may expand
+        // it by: see the $mixesQuotedGlobs constructor parameter.
+        $literal = '';
+        $live = '';
+        $mixesQuotedGlobs = false;
         /** @var ?int $pendingRedirect index into $redirections awaiting a target */
         $pendingRedirect = null;
         /** @var list<array{delimiter: string, stripTabs: bool}> $pendingHeredocs */
         $pendingHeredocs = [];
 
-        $endWord = static function () use (&$words, &$wordFlags, &$current, &$inWord, &$quoted, &$expands, &$pendingRedirect, &$redirections, &$pendingHeredocs, &$wordDollars, &$commandDollars): void {
+        $endWord = static function () use (&$words, &$wordFlags, &$current, &$inWord, &$quoted, &$expands, &$pendingRedirect, &$redirections, &$pendingHeredocs, &$wordDollars, &$commandDollars, &$literal, &$live, &$mixesQuotedGlobs): void {
+            $mixesQuotedGlobs = $mixesQuotedGlobs || self::quotesWhatItExpands($live, $literal);
+            $literal = '';
+            $live = '';
             if (!$inWord) {
                 $wordDollars = [];
 
@@ -249,6 +262,7 @@ final readonly class ShellWords
                     continue; // line continuation
                 }
                 $current .= $next;
+                $literal .= $next;
                 $inWord = true;
                 $quoted = true;
                 continue;
@@ -260,7 +274,9 @@ final readonly class ShellWords
                     $complete = false;
                     $close = $length;
                 }
-                $current .= substr($line, $i + 1, $close - $i - 1);
+                $text = substr($line, $i + 1, $close - $i - 1);
+                $current .= $text;
+                $literal .= $text;
                 $i = $close;
                 $inWord = true;
                 $quoted = true;
@@ -268,7 +284,9 @@ final readonly class ShellWords
             }
 
             if ($char === '"') {
-                $current .= self::readDoubleQuoted($line, $i, $substitutions, $complete, $expands, $parameterExpansions, $parameterExpansionBodies, $wordDollars, strlen($current));
+                $text = self::readDoubleQuoted($line, $i, $substitutions, $complete, $expands, $parameterExpansions, $parameterExpansionBodies, $wordDollars, strlen($current));
+                $current .= $text;
+                $literal .= $text;
                 $inWord = true;
                 $quoted = true;
                 continue;
@@ -282,7 +300,9 @@ final readonly class ShellWords
                 $after = $line[$at] ?? '';
                 if ($after === "'") {
                     $i = $at - 1;
-                    $current .= self::readAnsiC($line, $i, $complete);
+                    $text = self::readAnsiC($line, $i, $complete);
+                    $current .= $text;
+                    $literal .= $text;
                     $inWord = true;
                     $quoted = true;
                     continue;
@@ -397,6 +417,7 @@ final readonly class ShellWords
                 // Unquoted, so bash may glob or brace-expand this word: the
                 // literal text is no longer what the command receives.
                 $expands = true;
+                $live .= $char;
             }
             $current .= $char;
             $inWord = true;
@@ -408,7 +429,24 @@ final readonly class ShellWords
             $complete = false;
         }
 
-        return new self($commands, $redirections, $substitutions, $operators, $complete, $expandable, $parameterExpansions, $sources, $terminators, $dollars, $parameterExpansionBodies);
+        return new self($commands, $redirections, $substitutions, $operators, $complete, $expandable, $parameterExpansions, $sources, $terminators, $dollars, $parameterExpansionBodies, $mixesQuotedGlobs);
+    }
+
+    /**
+     * Does the quoted text $literal of a word hold characters that would do
+     * something in it if they were live, beside the live ones in $live? Those
+     * of a `"${name}"` are its own.
+     */
+    private static function quotesWhatItExpands(string $live, string $literal): bool
+    {
+        if ($live === '' || $literal === '') {
+            return false;
+        }
+        $literal = (string) preg_replace('/\$\{[A-Za-z_][A-Za-z0-9_]*\}/', '', $literal);
+
+        return strpbrk($literal, '*?[]{}\\') !== false
+            || (str_contains($live, '{') && (str_contains($literal, ',') || str_contains($literal, '..')))
+            || (str_contains($live, '[') && strpbrk($literal, '-!^:') !== false);
     }
 
     /**

@@ -445,6 +445,9 @@ final class ReadOnlyCommands
                 return false;
             }
         }
+        if (!$cdAnywhere && $parsed->mixesQuotedGlobs) {
+            return false;
+        }
         // A background job outlives the call that started it (`tail -f x &`
         // would keep running after the tool row says done): plan's judgement
         // is about writes only, the auto-allow also about what it leaves behind.
@@ -568,7 +571,12 @@ final class ReadOnlyCommands
         if (self::hasBraceBeside($word, $refs)) {
             return ReadTargets::OUTSIDE;
         }
+        // Of `"$f"*`, a `[` in the value is no pattern.
+        $isGlob = strpbrk(self::substitute($word, $refs, array_fill_keys(array_keys($names), '')), '*?[') !== false;
         foreach (self::namesOf($word, $refs, $scope) ?? [ReadTargets::OUTSIDE] as $name) {
+            if ($isGlob && preg_match('/[\[\\\\]/', $name) === 1) {
+                return ReadTargets::OUTSIDE;
+            }
             if (!ReadTargets::isInside($name, $projectRoot, $directories)) {
                 return ReadTargets::OUTSIDE;
             }
@@ -666,6 +674,7 @@ final class ReadOnlyCommands
         if (self::namesProcessEnvironment($parsed)) {
             return false;
         }
+        $readOnlyCovers = $readOnlyCovers && !$parsed->mixesQuotedGlobs;
         $structural = ShellCompound::structuralIndices([$item]);
         $commands = array_column(ShellCompound::simpleCommands([$item]), 'index');
         foreach ($parsed->redirections as $redirection) {

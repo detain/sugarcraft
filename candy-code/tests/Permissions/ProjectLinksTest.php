@@ -32,7 +32,7 @@ final class ProjectLinksTest extends TestCase
     {
         $this->base = (string) realpath(sys_get_temp_dir()) . '/links-' . bin2hex(random_bytes(4));
         $this->root = $this->base . '/project';
-        foreach (['/outside/sub', '/project/src/deep', '/project/clean', '/project/sub'] as $directory) {
+        foreach (['/outside/sub', '/project/src/deep', '/project/clean', '/project/sub', '/project/seq'] as $directory) {
             mkdir($this->base . $directory, 0o700, true);
         }
         foreach (['/outside/secret', '/outside/sub/secret', '/project/src/a.php', '/project/clean/a.php', '/project/plain'] as $file) {
@@ -45,11 +45,13 @@ final class ProjectLinksTest extends TestCase
         symlink('plain', $this->root . '/file-in');
         symlink('../clean', $this->root . '/clean/again');
         symlink('nowhere', $this->root . '/dangling');
+        symlink('../../outside/secret', $this->root . '/seq/[x]y');
+        symlink('../../outside/secret', $this->root . '/seq/b');
     }
 
     protected function tearDown(): void
     {
-        foreach (['/file-out', '/dir-out', '/src/deep/out.php', '/sub/hidden', '/file-in', '/clean/again', '/dangling'] as $link) {
+        foreach (['/file-out', '/dir-out', '/src/deep/out.php', '/sub/hidden', '/file-in', '/clean/again', '/dangling', '/seq/[x]y', '/seq/b'] as $link) {
             @unlink($this->root . $link);
         }
         $this->removeDirectory($this->base);
@@ -64,6 +66,8 @@ final class ProjectLinksTest extends TestCase
         yield 'where a link leads' => ['readlink file-out', true];
         yield 'a value in a brace expansion' => ['for f in plain; do cat {$f,clean/a.php}; done', true];
         yield 'braces that expand nothing' => ['cat {plain} clean/{a}.php', true];
+        yield 'a clean sequence' => ['cat seq/{c..d}', true];
+        yield 'a quoted part beside a live glob' => ['for d in clean src; do cat "${d}"/a*; done', true];
         yield 'a clean glob' => ['cat clean/*.php', true];
         yield 'a loop over a clean glob' => ['for f in clean/*.php; do head -1 "$f"; done', true];
         yield 'a loop over directories' => ['for d in clean src; do cat "$d/a.php"; done', true];
@@ -88,6 +92,14 @@ final class ProjectLinksTest extends TestCase
         yield 'a brace expansion with a brace in it' => ['cat {plain},file-out}', false];
         yield 'a brace expansion with a value in it' => ['for f in file-*; do cat {"$f",plain}; done', false];
         yield 'a value with a comma in a brace expansion' => ['for f in a,b; do cat {$f,plain}; done', false];
+        yield 'the middle of a sequence' => ['cat seq/{a..c}', false];
+        yield 'a loop over the middle of a sequence' => ['for f in seq/{a..c}; do cat "$f"; done', false];
+        yield 'a quoted bracket beside a live glob' => ['cat seq/\[x]*', false];
+        yield 'the same in double quotes' => ['cat seq/"[x]"*', false];
+        yield 'the same after <' => ['cat < seq/\[x]?', false];
+        yield 'the same as a list' => ['for f in seq/\[x]*; do cat "$f"; done', false];
+        yield 'a quoted comma beside live braces' => ["cat {plain','x,file-in}", false];
+        yield 'a bracket in the value beside a live glob' => ['for f in seq/[[]*; do cat "$f"*; done', false];
         yield 'a glob for a file' => ['cat file-*', false];
         yield 'a glob for a directory' => ['cat dir*/secret', false];
         yield 'a glob in the middle' => ['cat src/*/*.php', false];
