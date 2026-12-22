@@ -604,10 +604,6 @@ final class ProjectTierRefusalInventoryTest extends TestCase
         // resolves the target as the tool will (symlinks followed) and allows
         // it only inside the root.
         'Permissions/PermissionGate.php|.candy-code/plans' => self::NOT_A_TIER,
-        // The Workflow tool's description names the two `uses:` tiers to the
-        // model in prose; the registry it loads through is
-        // `Bootstrap::workflowRegistry()`'s, classified on Bootstrap's row.
-        'Tools/BuiltIn/WorkflowTool.php|.candy-code/workflows' => self::NOT_A_TIER,
     ];
 
     private const REPOSITORY = 'repository-chosen';
@@ -633,7 +629,7 @@ final class ProjectTierRefusalInventoryTest extends TestCase
      *
      * This walks `src/` with `token_get_all()`, takes every string literal, and
      * pulls out every `.<dot-dir>/<segment>` it contains, KEYED BY THE FILE IT
-     * APPEARS IN. On this tree that is NINETY-FOUR occurrences — one per entry
+     * APPEARS IN. On this tree that is NINETY-THREE occurrences — one per entry
      * in {@see DOT_PATHS} — of SIXTY-TWO distinct paths. THIRTY-EIGHT of those
      * occurrences are repository-chosen by this file's own definition
      * ({@see repositoryChosenPaths()}: class `REPOSITORY` or class `BOTH`), and
