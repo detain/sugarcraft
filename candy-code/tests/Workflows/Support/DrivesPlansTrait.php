@@ -163,6 +163,18 @@ trait DrivesPlansTrait
      */
     protected function killedAt(string $yaml, string $point, int $pass = 1, array $context = []): string
     {
+        $this->childKilledAt(fn (): WorkflowResult => $this->runPlan($yaml, $context), $point, $pass);
+
+        return 'plan-' . substr(hash('sha256', $yaml), 0, 8) . '-1';
+    }
+
+    /**
+     * The same for any run.
+     *
+     * @param \Closure(): WorkflowResult $drive
+     */
+    protected function childKilledAt(\Closure $drive, string $point, int $pass = 1): void
+    {
         if (!\function_exists('pcntl_fork') || !\function_exists('posix_kill')) {
             self::markTestSkipped('needs ext-pcntl and ext-posix');
         }
@@ -175,7 +187,7 @@ trait DrivesPlansTrait
                         posix_kill((int) getmypid(), \SIGKILL);
                     }
                 };
-                $ended = $this->runPlan($yaml, $context)->status->value;
+                $ended = $drive()->status->value;
             } catch (\Throwable $e) {
                 $ended = $e->getMessage();
             }
@@ -185,8 +197,6 @@ trait DrivesPlansTrait
         pcntl_waitpid($pid, $status);
         $this->forgetForkedChild($pid);
         self::assertFileDoesNotExist($this->root . '/ended', (string) @file_get_contents($this->root . '/ended'));
-
-        return 'plan-' . substr(hash('sha256', $yaml), 0, 8) . '-1';
     }
 
     /** @return list<string> every prompt an agent was given, by any process of this test */

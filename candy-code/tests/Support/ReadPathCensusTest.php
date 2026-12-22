@@ -1868,6 +1868,8 @@ final class ReadPathCensusTest extends TestCase
                 . 'when the sysfs list did not answer; only `processor` lines are counted',
         ],
         'Workflows/ItemJournal.php|fopen' => [
+            'SELF_LOCATED — sync(): the directory of the item journal this engine wrote, opened only to have the disk '
+                . 'told of the new file; nothing is read',
             'SELF_LOCATED — fold(): the item journal this engine wrote beside its own '
                 . '`.running/<runId>.json` record, a link refused; folded as data, a malformed line skipped',
             'SELF_LOCATED — open(): exclusive create (`x`) of that same journal under a private mask; '

@@ -7,9 +7,9 @@ namespace SugarCraft\Code\Tests\Workflows;
 use PHPUnit\Framework\TestCase;
 use SugarCraft\Code\Agents\Agent;
 use SugarCraft\Code\Agents\AgentStatus;
-use SugarCraft\Code\Support\ForkedChild;
 use SugarCraft\Code\Tests\Workflows\Support\DrivesPlansTrait;
 use SugarCraft\Code\Workflows\ItemJournal;
+use SugarCraft\Code\Workflows\WorkflowResult;
 use SugarCraft\Code\Workflows\WorkflowStatus;
 
 /**
@@ -123,7 +123,7 @@ final class IncludedResumeTest extends TestCase
         $this->asked();
 
         // Killed at the same place once more, so that what the first resume carried has to be kept too.
-        $this->resumeKilledAt($runId, $point);
+        $this->childKilledAt(fn (): WorkflowResult => $this->resumePlan($runId), $point);
         self::assertSame([substr($point, 4)], $this->asked());
         $resumed = $this->resumePlan($runId);
 
@@ -133,36 +133,12 @@ final class IncludedResumeTest extends TestCase
         self::assertArrayNotHasKey('included', $this->recordOf($runId));
     }
 
-    private function resumeKilledAt(string $runId, string $point): void
-    {
-        $pid = $this->forkTracked();
-        if ($pid === 0) {
-            $this->observer = static function (string $reached) use ($point): void {
-                $reached !== $point ?: posix_kill((int) getmypid(), \SIGKILL);
-            };
-            $this->resumePlan($runId);
-            ForkedChild::exitNow(0);
-        }
-        pcntl_waitpid($pid, $status);
-        $this->forgetForkedChild($pid);
-        self::assertTrue(pcntl_wifsignaled($status));
-    }
-
     /** A saved workflow's run counts all of its calls, so nothing may be in it twice. */
     public function testASavedRunGoesOnInsideTooAndCountsEachAgentOnce(): void
     {
         $this->included(self::THREE);
         $this->included(self::OUTER, 'outer');
-        $pid = $this->forkTracked();
-        if ($pid === 0) {
-            $this->observer = static function (string $reached): void {
-                $reached !== 'run three after ok' ?: posix_kill((int) getmypid(), \SIGKILL);
-            };
-            $this->engine()->run('outer');
-            ForkedChild::exitNow(0);
-        }
-        pcntl_waitpid($pid, $status);
-        $this->forgetForkedChild($pid);
+        $this->childKilledAt(fn (): WorkflowResult => $this->engine()->run('outer'), 'run three after ok');
         $this->asked();
 
         $resumed = $this->engine()->resume('outer');
