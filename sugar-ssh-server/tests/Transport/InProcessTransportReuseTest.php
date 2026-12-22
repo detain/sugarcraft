@@ -141,6 +141,11 @@ final class InProcessTransportReuseTest extends TestCase
      * the channel while keeping the child's input byte-clean: with a
      * `cat > sink` child and a 1 s beat, the sink must stay EMPTY for
      * the whole run while the supervisor's output captures the NUL.
+     *
+     * The supervisor is then killed outright, with no chance to hang up
+     * its child. The kernel has to do it: once the last master descriptor
+     * is gone the child gets SIGHUP. A child that inherited a copy of the
+     * master keeps its own terminal alive and is never reaped.
      */
     public function testTheArmedBeatLeavesTheChildsStdinByteClean(): void
     {
@@ -151,13 +156,14 @@ final class InProcessTransportReuseTest extends TestCase
 
         $sink = \tempnam(\sys_get_temp_dir(), 'ssrv-a4-');
         $this->assertIsString($sink);
+        $pidFile = $sink . '.pid';
         $previous = \getenv('WISH_FIXTURE_KEEPALIVE');
         \putenv('WISH_FIXTURE_KEEPALIVE=1');
         $pipes = [];
         try {
             $proc = \proc_open(
                 [PHP_BINARY, self::RUNCHILD_FIXTURE, '80', '24',
-                    '/bin/sh', '-c', 'exec /bin/cat > ' . \escapeshellarg($sink)],
+                    '/bin/sh', '-c', 'echo $$ > ' . \escapeshellarg($pidFile) . '; exec /bin/cat > ' . \escapeshellarg($sink)],
                 [0 => ['pipe', 'r'], 1 => ['pipe', 'w'], 2 => ['pipe', 'w']],
                 $pipes,
             );
@@ -204,9 +210,32 @@ final class InProcessTransportReuseTest extends TestCase
                 (string) @\file_get_contents($sink),
                 'the beat must not inject a single byte into the child stdin (A4/B2 corruption law)',
             );
+            $childPid = (int) @\file_get_contents($pidFile);
+            $this->assertGreaterThan(1, $childPid, 'the child must have reported its pid');
+            $this->assertTrue(
+                self::exitsWithin($childPid, 5.0),
+                "the child {$childPid} outlived its killed supervisor: something still holds the pty master",
+            );
         } finally {
             @\unlink($sink);
+            @\unlink($pidFile);
         }
+    }
+
+    /** Whether $pid is gone within $seconds; one that is not gets killed, so a failure leaks nothing. */
+    private static function exitsWithin(int $pid, float $seconds): bool
+    {
+        $deadline = \microtime(true) + $seconds;
+        while (@\posix_kill($pid, 0)) {
+            if (\microtime(true) >= $deadline) {
+                \posix_kill($pid, SIGKILL);
+
+                return false;
+            }
+            \usleep(20_000);
+        }
+
+        return true;
     }
 
     /**

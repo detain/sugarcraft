@@ -241,11 +241,27 @@ final class PosixMasterPty implements MasterPty
         // closed since we were constructed — 'r+b' silently succeeds
         // and returns a stream on whatever fd now occupies that number,
         // which can cause us to close an unrelated fd in close().
+        //
+        // fopen('php://fd/N') dup()s the fd, and dup() drops the
+        // close-on-exec flag open() set on the original: a stream taken
+        // before the child is spawned put a second master into that child.
+        // It then held its own terminal open, so a supervisor that died
+        // without closing (SIGKILL) sent it no hangup and it lived forever.
+        // PHP does not say which number the duplicate got, but dup() always
+        // takes the lowest free one, so a probe dup tells it in advance.
+        $libc = self::libc();
+        $copy = $libc->dup($this->fd);
+        if ($copy >= 0) {
+            $libc->close($copy);
+        }
         $stream = @\fopen('php://fd/' . $this->fd, 'w+');
         if (!\is_resource($stream)) {
             throw new PtyException(
                 \SugarCraft\Pty\Lang::t('stream.fopen_failed', ['fd' => $this->fd])
             );
+        }
+        if ($copy >= 0) {
+            $libc->fcntl($copy, PosixPtySystem::F_SETFD, PosixPtySystem::FD_CLOEXEC);
         }
         $this->stream = $stream;
         return $this->stream;

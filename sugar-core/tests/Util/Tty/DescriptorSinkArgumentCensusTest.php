@@ -274,7 +274,22 @@ final class DescriptorSinkArgumentCensusTest extends TestCase
             DescriptorSinkScanner::VARIABLE,
             'CORRECT. Same field, released on close().',
         ],
-        // The ->dup($this->fd) and ->close($stableFd) rows retired here: the
+        'sugar-pty/src/Posix/PosixMasterPty.php::->dup($this->fd)' => [
+            DescriptorSinkScanner::VARIABLE,
+            'CORRECT. stream() probing which number the next dup() takes; $this->fd is the libc '
+            . 'master descriptor this class owns.',
+        ],
+        'sugar-pty/src/Posix/PosixMasterPty.php::->close($copy)' => [
+            DescriptorSinkScanner::VARIABLE,
+            'CORRECT. The int that probe dup() returned, released at once so fopen() takes the '
+            . 'same number.',
+        ],
+        'sugar-pty/src/Posix/PosixMasterPty.php::->fcntl($copy)' => [
+            DescriptorSinkScanner::VARIABLE,
+            'CORRECT. FD_CLOEXEC on the number fopen(\'php://fd/N\') was just given, learned from '
+            . 'the probe above. A genuine int, not a cast of the stream.',
+        ],
+        // An older ->dup($this->fd) and ->close($stableFd) pair retired here: the
         // sugar-pty-038 ghost-hunt deleted the dup/stableFd seam (the
         // "FD reuse race" the pair defended was measured not to exist -- see
         // the HISTORY note at the surviving close() site). Sites gone from the
