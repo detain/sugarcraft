@@ -128,7 +128,8 @@ final class SessionChildrenTest extends TestCase
         $child = $this->fixture->store->createChildSession('s1', SessionKind::Subagent, 'explore', null, 'p', 'm', 'Find the tokenizer (@explore)');
         $client = $this->fixture->client();
 
-        $answer = $client->call('session.list');
+        self::assertArrayNotHasKey('children', $client->call('session.list')['items'][0], 'nobody asked for the counts');
+        $answer = $client->call('session.list', ['runs' => true]);
         self::assertSame(['s1' => ['total' => 2, 'running' => 1]], \array_column($answer['items'], 'children', 'id'));
         $schema = MethodSchemas::result('session.list');
         self::assertNotNull($schema);

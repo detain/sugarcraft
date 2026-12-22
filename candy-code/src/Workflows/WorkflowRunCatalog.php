@@ -22,6 +22,12 @@ final class WorkflowRunCatalog
     /** The first line of a journal is its `run` line; no stage list makes it longer than this. */
     private const HEAD_BYTES = 65_536;
 
+    /** Runs whose files are not opened again while they stay as they are, the oldest read dropped first. */
+    private const MAX_KEPT = 4_096;
+
+    /** @var array<string, array{stamp: string, run: WorkflowRunEntry}> by the path its files begin with */
+    private static array $kept = [];
+
     private function __construct(private readonly string $recordDirectory)
     {
     }
@@ -61,6 +67,49 @@ final class WorkflowRunCatalog
     public function run(string $id): WorkflowRunEntry
     {
         $base = $this->recordDirectory . '/' . $id;
+        [$stamp, $activeAt] = self::stamp($base);
+        $kept = self::$kept[$base] ?? null;
+        if ($stamp !== '' && $kept !== null && $kept['stamp'] === $stamp) {
+            return $kept['run'];
+        }
+        $run = $this->read($id, $base, $activeAt);
+        unset(self::$kept[$base]);
+        // What could not be read may be readable next time, with the files as they are.
+        if ($stamp !== '' && $run->sessionKnown) {
+            self::$kept[$base] = ['stamp' => $stamp, 'run' => $run];
+            if (\count(self::$kept) > self::MAX_KEPT) {
+                self::$kept = \array_slice(self::$kept, -self::MAX_KEPT, null, true);
+            }
+        }
+
+        return $run;
+    }
+
+    /**
+     * What tells one state of a run's files from another, and when the latest
+     * was written. Empty — keep nothing — while one is so young that another
+     * write could leave it with the same time and size.
+     *
+     * @return array{string, int}
+     */
+    private static function stamp(string $base): array
+    {
+        $stamp = '';
+        $activeAt = 0;
+        $changedAt = 0;
+        foreach (['.plan', '.json', WorkflowProgressJournal::SUFFIX] as $suffix) {
+            clearstatcache(true, $base . $suffix);
+            $stat = is_file($base . $suffix) ? @stat($base . $suffix) : false;
+            $stamp .= $stat === false ? '-;' : $stat['ino'] . ':' . $stat['mtime'] . ':' . $stat['ctime'] . ':' . $stat['size'] . ';';
+            $activeAt = max($activeAt, $stat === false ? 0 : $stat['mtime']);
+            $changedAt = max($changedAt, $stat === false ? 0 : $stat['ctime']);
+        }
+
+        return [$changedAt >= time() - 1 ? '' : $stamp, $activeAt];
+    }
+
+    private function read(string $id, string $base, int $activeAt): WorkflowRunEntry
+    {
         $journal = $base . WorkflowProgressJournal::SUFFIX;
         $head = self::head($journal);
         $known = $head !== null;
@@ -82,10 +131,7 @@ final class WorkflowRunCatalog
             name: is_string($head['name'] ?? null) ? $head['name'] : '',
             session: $session,
             journal: $journal,
-            activeAt: max(0, ...array_map(
-                static fn (string $file): int => is_file($file) ? (int) @filemtime($file) : 0,
-                [$base . '.plan', $base . '.json', $journal],
-            )),
+            activeAt: $activeAt,
             sessionKnown: $known || $session !== null,
         );
     }

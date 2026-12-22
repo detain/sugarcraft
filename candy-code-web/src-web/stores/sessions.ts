@@ -1,9 +1,10 @@
 import { defineStore } from 'pinia'
 import { useLayoutStore } from './layout'
-import { computed, ref } from 'vue'
+import { computed, ref, watch } from 'vue'
 import type { Events, MethodResult, PermissionMode, SessionSummary } from '../protocol/generated'
 import { ProtocolError } from '../protocol/jsonrpc'
 import { useConnectionStore } from './connection'
+import { useSessionTreeStore } from './sessionTree'
 
 const PAGE = 200
 const MAX_PAGES = 10
@@ -41,6 +42,7 @@ function stamp(summary: SessionSummary): string {
  */
 export const useSessionsStore = defineStore('sessions', () => {
   const connection = useConnectionStore()
+  const tree = useSessionTreeStore()
   const byId = ref<Record<string, SessionSummary>>({})
   /**
    * C-WEB-3.e: the cross-session live-share listing, in memory only. The
@@ -105,7 +107,8 @@ export const useSessionsStore = defineStore('sessions', () => {
           if (!knownBefore.has(id)) merged[id] = summary
           continue
         }
-        if (stamp(summary) > stamp(pageCopy)) merged[id] = summary
+        // An event's row does not say what only a listing does (its run counts).
+        if (stamp(summary) > stamp(pageCopy)) merged[id] = { ...pageCopy, ...summary }
       }
       byId.value = merged
       loaded.value = true
@@ -119,6 +122,15 @@ export const useSessionsStore = defineStore('sessions', () => {
     }
   }
 
+  /** Counting runs costs the server a look at every one on disk: asked only for a list that shows them. */
+  function counted(): { runs?: true } {
+    return tree.showNested ? { runs: true } : {}
+  }
+
+  watch(() => tree.showNested, (on) => {
+    if (on && connection.connected) void load()
+  })
+
   /**
    * One `session.list` paging walk (C-WEB-7.c's cursor law), merged into
    * $into. $extra carries the tray request (`{ archived: true }`); the
@@ -131,7 +143,7 @@ export const useSessionsStore = defineStore('sessions', () => {
     for (let page = 0; page < MAX_PAGES; page++) {
       const result: { items: SessionSummary[]; nextCursor: string | null } = await connection.request(
         'session.list',
-        cursor === null ? { limit: PAGE, ...extra } : { limit: PAGE, cursor, ...extra },
+        { limit: PAGE, ...(cursor === null ? {} : { cursor }), ...counted(), ...extra },
       )
       for (const summary of result.items) into[summary.id] = summary
       cursor = result.nextCursor
@@ -164,7 +176,7 @@ export const useSessionsStore = defineStore('sessions', () => {
       // flight instead of N+1 round trips behind every handshake.
       await Promise.all(others.map(async (workspace) => {
         try {
-          const result = await connection.request('session.list', { limit: PAGE, root: workspace.root })
+          const result = await connection.request('session.list', { limit: PAGE, root: workspace.root, ...counted() })
           for (const summary of result.items) put({ ...summary, root: summary.root ?? workspace.root })
         } catch {
           // Best effort: see above.
@@ -431,7 +443,7 @@ export const useSessionsStore = defineStore('sessions', () => {
         try {
           const result: { items: SessionSummary[]; nextCursor: string | null } = await connection.request(
             'session.list',
-            { limit: PAGE, query: term, ...(nested ? { nested } : {}) },
+            { limit: PAGE, query: term, ...(nested ? { nested, runs: nested } : {}) },
           )
           if (seq !== searchSeq) return
           searchResults.value = result.items

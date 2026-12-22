@@ -13,6 +13,7 @@ use SugarCraft\Code\Session\EnhancedSessionStore;
 use SugarCraft\Code\Session\SessionKind;
 use SugarCraft\Code\Tests\Server\Support\ProtocolFixture;
 use SugarCraft\Code\Workflows\WorkflowProgressJournal;
+use SugarCraft\Code\Workflows\WorkflowRunCatalog;
 use SugarCraft\Code\Workflows\WorkflowRunLease;
 
 /**
@@ -165,6 +166,33 @@ final class SessionRunsTest extends TestCase
         self::assertSame(['workflow', 'build it', 'completed', 'none'], [$byId['plan-0a1b2c3d-1']['kind'], $byId['plan-0a1b2c3d-1']['description'], $byId['plan-0a1b2c3d-1']['status'], $byId['plan-0a1b2c3d-1']['transcript']]);
         self::assertSame(['review', 'lost'], [$byId['review-0a1b2c3d']['description'], $byId['review-0a1b2c3d']['status']]);
         self::assertSame('lost', \array_column($this->runs->page('s1', null, 50, null)['items'], 'status', 'runId')['plan-0a1b2c3d-2'], 'its process went without a word');
+    }
+
+    public function testAWorkflowThatNeverEndedIsNotReadAgainButAskedWhetherItRuns(): void
+    {
+        $directory = $this->dir . '/workflows';
+        $journal = WorkflowProgressJournal::forRun($directory, 'plan-0a1b2c3d-7');
+        $journal->runStarted('plan-0a1b2c3d-7', 'killed', ['one'], 's1');
+        $journal->agentStarted('a1', 'coder');
+        $file = WorkflowRunCatalog::in($directory)->run('plan-0a1b2c3d-7')->journal;
+        \touch($file, $at = \time() - 100);
+        $before = $this->runs->page('s1', null, 50, null)['items'][0];
+        self::assertSame('lost', $before['status']);
+
+        // Same size, same time: nothing appends without changing both, so this stands for "the journal is as it was".
+        $text = (string) \file_get_contents($file);
+        $lines = \explode("\n", $text);
+        $lines[1] = \str_repeat(' ', \strlen($lines[1]));
+        \file_put_contents($file, \implode("\n", $lines));
+        \touch($file, $at);
+        self::assertSame($before, $this->runs->page('s1', null, 50, null)['items'][0], 'the step it began with is remembered');
+
+        WorkflowRunLease::acquire($directory, 'plan-0a1b2c3d-7');
+        try {
+            self::assertSame('running', $this->runs->page('s1', null, 50, null)['items'][0]['status']);
+        } finally {
+            WorkflowRunLease::release($directory, 'plan-0a1b2c3d-7');
+        }
     }
 
     public function testTheCountsOfAWholeList(): void

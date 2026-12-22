@@ -52,6 +52,25 @@ final class AgentRunCardsTest extends TestCase
         self::assertSame(['other'], $this->descriptions());
     }
 
+    public function testTheCardsOfAWholePageOfSessionsAreKept(): void
+    {
+        for ($i = 0; $i < 200; $i++) {
+            AgentRunCards::recordRun('page' . $i, ['runId' => 'one', 'parent' => AgentRunCards::MAIN, 'inboxSession' => 's', 'startedAt' => 1, 'description' => 'first'], $this->root);
+            $this->age($this->root . '/page' . $i . '/one/' . AgentRunCards::CARD_FILE);
+        }
+        $read = fn (): array => \array_count_values(\array_map(fn (int $i): string => AgentRunCards::runs('page' . $i, $this->root)[0]['description'], \range(0, 199)));
+        self::assertSame(['first' => 200], $read());
+
+        // As above: changed in place, so only a card that is read again shows it.
+        for ($i = 0; $i < 200; $i++) {
+            $file = $this->root . '/page' . $i . '/one/' . AgentRunCards::CARD_FILE;
+            $at = (int) \filemtime($file);
+            \file_put_contents($file, \str_replace('first', 'FIRST', (string) \file_get_contents($file)));
+            \touch($file, $at);
+        }
+        self::assertSame(['first' => 200], $read());
+    }
+
     public function testATallyCountsCardsAndNothingElse(): void
     {
         self::assertSame(['count' => 0, 'changedAt' => 0], AgentRunCards::tally('s1', $this->root));

@@ -473,6 +473,7 @@ candy-code/tests/Workflows/WorkflowEngineCancellationTest.php	2.111	6
 candy-code/tests/MCP/StdioMcpServerToolListRobustnessTest.php	2.111	13
 candy-code/tests/Hooks/BuiltIn/PostEditDiagnosticsHookTest.php	2.107	7
 candy-code/tests/Sessions/BackgroundIpcCleanupTest.php	2.106	12
+candy-code/tests/Workflows/WorkflowRunCatalogTest.php	2.100	1
 candy-code/tests/Tools/McpToolBridgeResultCapTest.php	2.077	6
 candy-code/tests/Config/GlobFigureDriftTest.php	2.072	62
 candy-code/tests/Attachments/ContextMentionsTest.php	2.032	31

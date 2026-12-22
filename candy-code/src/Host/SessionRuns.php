@@ -47,10 +47,10 @@ final class SessionRuns
     /** A session whose newest run is older than this many seconds has none going. */
     private const RECENT_SECONDS = 86_400;
 
-    /** Finished workflow runs whose journal is not read again, the oldest read dropped first. */
-    private const MAX_KEPT_WORKFLOWS = 256;
+    /** Workflow runs whose journal is not read again while it stays as it is, the oldest read dropped first. */
+    private const MAX_KEPT_WORKFLOWS = 1_024;
 
-    /** @var array<string, array{stamp: string, run: array<string, mixed>}> by journal path */
+    /** @var array<string, array{stamp: string, ended: string, startedAt: float|null}> by journal path */
     private static array $workflows = [];
 
     private function __construct(
@@ -93,7 +93,8 @@ final class SessionRuns
      */
     public function page(string $sessionId, ?string $parentRunId, int $limit, ?string $cursor): array
     {
-        $runs = $this->level($sessionId, $parentRunId);
+        $cards = AgentRunCards::runs($sessionId, $this->cardRoot);
+        $runs = $this->level($sessionId, $parentRunId, $cards);
         $from = 0;
         if ($cursor !== null) {
             $at = array_search($cursor, array_column($runs, 'runId'), true);
@@ -102,7 +103,7 @@ final class SessionRuns
         $page = \array_slice($runs, $from, $limit);
 
         return [
-            'items' => $this->withTranscripts($sessionId, $page),
+            'items' => $this->withTranscripts($sessionId, $page, $cards),
             'nextCursor' => $page !== [] && $from + \count($page) < \count($runs) ? $page[\count($page) - 1]['runId'] : null,
             'total' => \count($runs),
             'running' => self::running($runs),
@@ -117,11 +118,13 @@ final class SessionRuns
      */
     public function one(string $sessionId, string $runId): array
     {
-        $card = $this->card($sessionId, $runId);
-        $level = $this->level($sessionId, $card === null || $this->card($sessionId, $card['parent']) === null ? null : $card['parent']);
+        $cards = AgentRunCards::runs($sessionId, $this->cardRoot);
+        $byId = array_column($cards, null, 'runId');
+        $parent = $byId[$runId]['parent'] ?? '';
+        $level = $this->level($sessionId, isset($byId[$parent]) ? $parent : null, $cards);
         $runs = array_values(array_filter($level, static fn (array $run): bool => $run['runId'] === $runId));
 
-        return ['items' => $this->withTranscripts($sessionId, $runs), 'nextCursor' => null, 'total' => \count($runs), 'running' => self::running($runs)];
+        return ['items' => $this->withTranscripts($sessionId, $runs, $cards), 'nextCursor' => null, 'total' => \count($runs), 'running' => self::running($runs)];
     }
 
     /** @param list<array<string, mixed>> $runs */
@@ -133,11 +136,12 @@ final class SessionRuns
     /**
      * Every run $parentRunId started, in the order of the list.
      *
+     * @param list<array<string, mixed>> $cards the session's cards, read once for one answer
+     *
      * @return list<array<string, mixed>>
      */
-    private function level(string $sessionId, ?string $parentRunId): array
+    private function level(string $sessionId, ?string $parentRunId, array $cards): array
     {
-        $cards = AgentRunCards::runs($sessionId, $this->cardRoot);
         $parent = $parentRunId ?? AgentRunCards::MAIN;
         $children = array_count_values(array_column($cards, 'parent'));
         $known = array_fill_keys(array_column($cards, 'runId'), true);
@@ -302,15 +306,17 @@ final class SessionRuns
         clearstatcache(true, $entry->journal);
         $stamp = $entry->activeAt . ':' . (int) @filesize($entry->journal);
         $kept = self::$workflows[$entry->journal] ?? null;
-        if ($kept !== null && $kept['stamp'] === $stamp) {
-            return $kept['run'];
+        if ($kept === null || $kept['stamp'] !== $stamp) {
+            $feed = WorkflowStepFeed::at($entry->journal)->drain();
+            $kept = ['stamp' => $stamp, 'ended' => $feed->ended(), 'startedAt' => $feed->steps()[0]->startedAt ?? null];
+            self::$workflows[$entry->journal] = $kept;
+            self::$workflows = \array_slice(self::$workflows, -self::MAX_KEPT_WORKFLOWS, null, true);
         }
-
-        $feed = WorkflowStepFeed::at($entry->journal)->drain();
-        $ended = $feed->ended();
+        ['ended' => $ended, 'startedAt' => $started] = $kept;
+        // Asked every time: a run can lose its process without writing a word.
         $driven = $ended === '' && WorkflowEngine::isDriven((string) $this->workflowDirectory, $entry->id, $entry->isPlanRun() ? '' : $entry->name);
-        $started = $feed->steps()[0]->startedAt ?? null;
-        $run = [
+
+        return [
             'runId' => $entry->id,
             'kind' => self::KIND_WORKFLOW,
             'agent' => '',
@@ -325,23 +331,17 @@ final class SessionRuns
             'childSessionId' => null,
             'children' => 0,
         ];
-        // Only an end is final: a run without one can lose its process without writing a word.
-        if ($ended !== '') {
-            self::$workflows[$entry->journal] = ['stamp' => $stamp, 'run' => $run];
-            self::$workflows = \array_slice(self::$workflows, -self::MAX_KEPT_WORKFLOWS, null, true);
-        }
-
-        return $run;
     }
 
     /**
      * @param list<array<string, mixed>> $runs
+     * @param list<array<string, mixed>> $cards the session's
      *
      * @return list<array<string, mixed>>
      */
-    private function withTranscripts(string $sessionId, array $runs): array
+    private function withTranscripts(string $sessionId, array $runs, array $cards): array
     {
-        $cards = array_column(AgentRunCards::runs($sessionId, $this->cardRoot), null, 'runId');
+        $cards = array_column($cards, null, 'runId');
 
         return array_map(fn (array $run): array => [...$run, 'transcript' => match (true) {
             $run['kind'] === self::KIND_WORKFLOW => self::TRANSCRIPT_NONE,

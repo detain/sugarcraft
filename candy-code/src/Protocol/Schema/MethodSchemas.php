@@ -226,6 +226,7 @@ final class MethodSchemas
                     'search' => Schema::string(256)->describe('LIKE prefilter over name, last preview and id — the pre-full-text search shape; an attach resolving a session by id or name sends this, never `query`.'),
                     'archived' => Schema::boolean()->describe('true lists ONLY archived sessions; omitted or false lists the unarchived ones (the historical law).'),
                     'nested' => Schema::boolean()->describe('With query or search: also find sub-agent sessions, which name their parent.'),
+                    'runs' => Schema::boolean()->describe('Also count the runs of each session (`children`), for a client that shows them.'),
                     'root' => $root,
                 ]),
                 $page($summary),

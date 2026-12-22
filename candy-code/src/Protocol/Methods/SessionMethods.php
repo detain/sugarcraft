@@ -185,7 +185,7 @@ final class SessionMethods
         $page = $call->server->hub()->list($limit, $cursor, $query, $archived, $params->optionalString('search', 256), $params->bool('nested'));
 
         return [
-            'items' => SessionTreeMethods::withRuns($call, \array_map(static fn (array $row): array => self::summary($call, $row), $page['sessions'])),
+            'items' => SessionTreeMethods::withRuns($call, \array_map(static fn (array $row): array => self::summary($call, $row), $page['sessions']), $params->bool('runs')),
             'nextCursor' => $page['nextCursor'],
         ];
     }

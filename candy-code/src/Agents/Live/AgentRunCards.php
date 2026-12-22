@@ -77,8 +77,12 @@ final class AgentRunCards
 
     private const ID_PATTERN = '/^[A-Za-z0-9._-]{1,128}$/';
 
-    /** Sessions whose parsed cards are kept, the least recently read dropped first. */
-    private const MAX_PARSED_SCOPES = 32;
+    /**
+     * Sessions whose parsed cards are kept, the least recently read dropped
+     * first. More than one page of `session.list` names (200), or counting a
+     * page's runs would throw out every session before it is asked for again.
+     */
+    private const MAX_PARSED_SCOPES = 256;
 
     /**
      * The cards {@see runs()} parsed, by session directory and then card file,

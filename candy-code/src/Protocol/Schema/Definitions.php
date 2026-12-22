@@ -75,7 +75,7 @@ final class Definitions
                 'children' => Schema::object([
                     'total' => Schema::integer(0),
                     'running' => Schema::integer(0),
-                ], ['total', 'running'])->describe('The runs the session started, at any depth (`session.children`). Only on `session.list` rows.'),
+                ], ['total', 'running'])->describe('The runs the session started, at any depth (`session.children`). Only on rows of `session.list {runs}`.'),
                 'cwd' => Schema::string()->nullable()->describe('The directory the session was started in, which is where it runs; null when none was recorded, and for a viewer token.'),
                 'createdAt' => Schema::string()->nullable(),
                 'updatedAt' => Schema::string()->nullable(),
