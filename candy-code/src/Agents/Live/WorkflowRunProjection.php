@@ -10,6 +10,7 @@ use SugarCraft\Code\Events\SubAgentActivity;
 use SugarCraft\Code\Workflows\WorkflowProgress;
 use SugarCraft\Code\Workflows\WorkflowProgressJournal;
 use SugarCraft\Code\Workflows\WorkflowProgressTail;
+use SugarCraft\Code\Workflows\WorkflowResult;
 
 /**
  * Folds workflow runs the daemon executes into the same live registry the
@@ -383,7 +384,9 @@ final class WorkflowRunProjection
             BackgroundSessionStatus::Failed, BackgroundSessionStatus::TimedOut => SubAgentActivity::OUTCOME_FAILED,
             default => SubAgentActivity::OUTCOME_CANCELLED,
         };
-        $error = $outcome === SubAgentActivity::OUTCOME_COMPLETE ? null : $session?->error;
+        $error = $outcome === SubAgentActivity::OUTCOME_COMPLETE
+            ? WorkflowResult::without(isset($this->tails[$id]) ? $this->tails[$id]->drain()->optionalFailed : 0)
+            : $session?->error;
 
         return $this->frame($id, SubAgentActivity::OP_FINISHED, $session, $outcome, $error);
     }

@@ -89,6 +89,7 @@ final class AgentActivityLineTest extends TestCase
     public static function outcomes(): iterable
     {
         yield 'complete' => [SubAgentActivity::OUTCOME_COMPLETE, null, '  └ ✓ done · 2 tools · 0:31 · 500 tok'];
+        yield 'complete without a part' => [SubAgentActivity::OUTCOME_COMPLETE, '1 optional stage failed', '  └ ✓ done, 1 optional stage failed · 2 tools · 0:31 · 500 tok'];
         yield 'failed' => [SubAgentActivity::OUTCOME_FAILED, 'sub-agent "explore" failed: step cap 50 reached', '  └ ✗ failed: step cap 50 reached · 2 tools · 0:31 · 500 tok · resumable'];
         yield 'cancelled' => [SubAgentActivity::OUTCOME_CANCELLED, null, '  └ ⏹ cancelled · 2 tools · 0:31 · 500 tok · resumable'];
         yield 'no report' => [SubAgentActivity::OUTCOME_EMPTY, null, '  └ ⏸ stopped without a report · 2 tools · 0:31 · 500 tok · resumable'];

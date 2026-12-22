@@ -121,6 +121,18 @@ final class LocalWorkflowRunTest extends TestCase
         self::assertStringNotContainsString('running', (string) $row?->description);
     }
 
+    public function testARunWithoutItsOptionalStageSaysSoOnItsRow(): void
+    {
+        $engine = $this->engine(static fn (): string => 'done');
+        $this->save("name: demo\nstages:\n  - {name: check, type: command, command: ['false'], optional: true}\n  - {name: one, prompt: go}\n");
+
+        LocalWorkflowRun::on($engine, $this->context($engine))->execute(static fn (): WorkflowResult => $engine->run('demo'));
+
+        $row = array_values($this->registry->all())[0];
+        self::assertSame([SubAgentActivity::OUTCOME_COMPLETE, '1 optional stage failed'], [$row->outcome, $row->error]);
+        self::assertStringContainsString('1 optional failed', $row->description);
+    }
+
     public function testAFailedRunEndsItsRowWithTheReason(): void
     {
         $engine = $this->engine(static fn (): string => throw new \RuntimeException('no route to the model'));

@@ -133,9 +133,21 @@ final readonly class WorkflowResult
      */
     public function verdict(): string
     {
-        $failed = $this->isSuccess() ? $this->optionalFailed() : 0;
+        $without = $this->isSuccess() ? self::without($this->optionalFailed()) : null;
 
-        return $this->status->value . ($failed === 0 ? '' : sprintf(', %d optional stage%s failed', $failed, $failed === 1 ? '' : 's'));
+        return $this->status->value . ($without === null ? '' : ', ' . $without);
+    }
+
+    /** What the row of a run ends on: why it failed, or what a completed one went without; null when there is nothing to say. */
+    public function remark(): ?string
+    {
+        return $this->isSuccess() ? self::without($this->optionalFailed()) : $this->firstFailure()?->error;
+    }
+
+    /** `1 optional stage failed`, or null when none did. */
+    public static function without(int $optionalFailed): ?string
+    {
+        return $optionalFailed === 0 ? null : sprintf('%d optional stage%s failed', $optionalFailed, $optionalFailed === 1 ? '' : 's');
     }
 
     /** The word at the head of a report ({@see verdict()}, `Workflow 'x' completed, ...: `), or null when $report has none. */

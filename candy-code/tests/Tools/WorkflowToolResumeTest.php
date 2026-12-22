@@ -319,6 +319,17 @@ final class WorkflowToolResumeTest extends TestCase
         $this->assertCount(1, array_unique(array_map(static fn (SubAgentActivity $b): string => $b->id, $beats)));
     }
 
+    /** The row under the call is read before the report, which is folded. */
+    public function testTheFinishedLiveLineSaysThatAnOptionalStageFailed(): void
+    {
+        $last = null;
+        $this->tool($this->provider(), static function (SubAgentActivity $beat) use (&$last): void {
+            $last = $beat;
+        })->execute(['id' => 'call-8', 'plan' => "name: p\nstages:\n  - {name: check, type: command, command: ['false'], optional: true}\n  - {name: go, prompt: go}\n"]);
+
+        $this->assertSame([SubAgentActivity::OUTCOME_COMPLETE, '1 optional stage failed'], [$last?->outcome, $last?->error]);
+    }
+
     public function testPresetsResolveAgainstTheSessionRosterAndLintNamesTheKnownOnes(): void
     {
         $provider = $this->provider();

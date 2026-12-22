@@ -68,7 +68,7 @@ final class LocalWorkflowRun
                     WorkflowStatus::Cancelled => SubAgentActivity::OUTCOME_CANCELLED,
                     WorkflowStatus::Paused => SubAgentActivity::OUTCOME_EMPTY,
                     default => SubAgentActivity::OUTCOME_FAILED,
-                }, $error ?? $result?->firstFailure()?->error);
+                }, $error ?? $result?->remark());
             }
         }
     }

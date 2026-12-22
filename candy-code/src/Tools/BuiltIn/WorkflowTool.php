@@ -708,7 +708,7 @@ final readonly class WorkflowTool implements Tool, BuildsFromCatalog, DelegatesT
             WorkflowStatus::Cancelled => SubAgentActivity::OUTCOME_CANCELLED,
             WorkflowStatus::Paused => SubAgentActivity::OUTCOME_EMPTY,
             default => SubAgentActivity::OUTCOME_FAILED,
-        }, $result->firstFailure()?->error);
+        }, $result->remark());
 
         $captures = self::captureEveryStage($workflows->runRecordDirectory(), $workflow, $result);
 

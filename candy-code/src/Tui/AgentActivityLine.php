@@ -183,7 +183,8 @@ final class AgentActivityLine
     {
         if ($state->isFinished()) {
             return match ($state->outcome) {
-                SubAgentActivity::OUTCOME_COMPLETE => Lang::t('tui.agent.outcome.done'),
+                // A workflow that completed may still have gone without an optional stage.
+                SubAgentActivity::OUTCOME_COMPLETE => Lang::t('tui.agent.outcome.done') . (($without = self::reason($state)) === '' ? '' : ', ' . $without),
                 SubAgentActivity::OUTCOME_CANCELLED => Lang::t('tui.agent.outcome.cancelled'),
                 SubAgentActivity::OUTCOME_EMPTY => Lang::t('tui.agent.outcome.empty'),
                 SubAgentActivity::OUTCOME_BACKGROUNDED => Lang::t('tui.agent.outcome.moved_to_background'),

@@ -11,6 +11,7 @@ use SugarCraft\Code\Agents\Live\WorkflowRunProjection;
 use SugarCraft\Code\Background\BackgroundSession;
 use SugarCraft\Code\Background\BackgroundSessionStatus;
 use SugarCraft\Code\Background\BackgroundSupervisor;
+use SugarCraft\Code\Events\SubAgentActivity;
 use SugarCraft\Code\Lang;
 use SugarCraft\Code\Tui\WorkflowChip;
 use SugarCraft\Code\Workflows\WorkflowProgressJournal;
@@ -64,6 +65,29 @@ final class WorkflowChipTest extends TestCase
         );
     }
 
+    /** The chip says it while the run goes on, and the row of a daemon's run once it is over. */
+    public function testAnOptionalStageThatFailedIsCounted(): void
+    {
+        $journal = WorkflowProgressJournal::at($this->root . '/plan-00000001-1' . WorkflowProgressJournal::SUFFIX);
+        $journal->runStarted('plan-00000001-1', 'ship', ['lint', 'build']);
+        $journal->stage('lint', 'started', 1);
+        $journal->stage('lint', 'failed', 1, 'it broke', optional: true);
+        $supervisor = new BackgroundSupervisor(tempRoot: $this->root);
+        $supervisor->addSession(self::session('sess_20261218120000_00000001', 'workflow: ship', $journal->path()));
+        $registry = $this->registry();
+        WorkflowRunProjection::of($registry)->sync($registry, $supervisor);
+        self::assertSame('wf ship: lint 1/2 · 1 optional failed', WorkflowChip::text($registry));
+
+        $journal->stage('build', 'started', 1);
+        $journal->stage('build', 'completed', 1);
+        $journal->runEnded('completed', 0, 0.0, 1);
+        $supervisor->addSession(self::session('sess_20261218120000_00000001', 'workflow: ship', $journal->path(), status: BackgroundSessionStatus::Completed));
+        WorkflowRunProjection::of($registry)->sync($registry, $supervisor);
+
+        $row = array_values($registry->all())[0];
+        self::assertSame([SubAgentActivity::OUTCOME_COMPLETE, '1 optional stage failed'], [$row->outcome, $row->error]);
+    }
+
     public function testSeveralRunsAreCounted(): void
     {
         $supervisor = new BackgroundSupervisor(tempRoot: $this->root);
@@ -80,7 +104,7 @@ final class WorkflowChipTest extends TestCase
         return AgentLiveRegistry::new(fn (): float => $this->clock += 1.0);
     }
 
-    private static function session(string $id, string $name, ?string $journal, string $runId = 'plan-00000001-1'): BackgroundSession
+    private static function session(string $id, string $name, ?string $journal, string $runId = 'plan-00000001-1', BackgroundSessionStatus $status = BackgroundSessionStatus::Running): BackgroundSession
     {
         return new BackgroundSession(
             id: $id,
@@ -89,7 +113,7 @@ final class WorkflowChipTest extends TestCase
             task: 'run it',
             workingDirectory: '/tmp',
             tags: array_values(array_filter(['workflow', 'workflow-run:' . $runId, $journal === null ? null : 'workflow-journal:' . $journal, 'parent:conv-1'])),
-            status: BackgroundSessionStatus::Running,
+            status: $status,
         );
     }
 }
