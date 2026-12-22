@@ -129,6 +129,8 @@ final class BackgroundSupervisorStopTest extends TestCase
         $line = explode("\0", (string) file_get_contents('/proc/' . $spawned['ipc']['pid'] . '/cmdline'));
         $this->assertSame($flags, \array_slice($line, 1, \count($flags)));
         $this->assertStringContainsString($this->fixtureHome, implode(' ', $flags));
+        $open = array_map(static fn (string $fd): string => (string) @readlink($fd), glob('/proc/' . $spawned['ipc']['pid'] . '/fd/*') ?: []);
+        $this->assertCount(1, preg_grep('~/cache/opcache/[^/]+/in-use$~D', $open) ?: [], 'so that nobody deletes it');
         $this->assertSame(BackgroundStopOutcome::StoppedViaIpc, $supervisor->stopSession($spawned['session']->id));
     }
 

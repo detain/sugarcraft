@@ -14,6 +14,7 @@ use SugarCraft\Code\Protocol\ServerContext;
 use SugarCraft\Code\Server\ServerConfig;
 use SugarCraft\Code\Server\Ws\Connection;
 use SugarCraft\Code\Support\ForkedChild;
+use SugarCraft\Code\Support\OpcacheFlags;
 use SugarCraft\Code\Support\ProcessContainment;
 
 /**
@@ -63,6 +64,7 @@ final class WorkspaceHostProcess
      */
     public static function main(): int
     {
+        OpcacheFlags::hold();
         \umask(0o077);
         $line = \fgets(\STDIN, 65536);
         $config = \is_string($line) ? \json_decode($line, true, 8) : null;

@@ -19,6 +19,7 @@ use SugarCraft\Code\Message;
 use SugarCraft\Code\Permissions\ToolRefusal;
 use SugarCraft\Code\Session\EnhancedSessionStore;
 use SugarCraft\Code\Session\SessionLock;
+use SugarCraft\Code\Support\OpcacheFlags;
 use SugarCraft\Code\Usage;
 use SugarCraft\Core\Util\Proc\BoundedShutdown;
 
@@ -397,6 +398,7 @@ final class BackgroundSessionRunner
      */
     public static function main(?array $config): int
     {
+        OpcacheFlags::hold();
         if ($config === null || !isset($config['bufferPath'], $config['socketPath'])) {
             return 1;
         }

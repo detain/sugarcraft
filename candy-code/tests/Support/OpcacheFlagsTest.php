@@ -37,7 +37,7 @@ final class OpcacheFlagsTest extends TestCase
 
     public function testAChildIsGivenAPrivateDirectoryForItsCompiledFiles(): void
     {
-        $dir = $this->home . '/.candy-code/cache/opcache/' . \PHP_VERSION;
+        $dir = $this->home . '/.candy-code/cache/opcache/' . OpcacheFlags::directoryName();
 
         $flags = OpcacheFlags::forChild($this->home);
 
@@ -47,6 +47,144 @@ final class OpcacheFlagsTest extends TestCase
         HostFs::assertModeBits(0o700, $dir);
         HostFs::assertModeBits(0o700, \dirname($dir));
         self::assertSame($flags, OpcacheFlags::forChild($this->home), 'and the same again once it exists');
+    }
+
+    /**
+     * The compiler answers `extension_loaded()` and `function_exists()` once
+     * and for all, so the files compiled with one set of extensions are wrong
+     * with another.
+     */
+    public function testTheDirectoryIsNamedAfterWhatTheCompiledCodeDependsOn(): void
+    {
+        $name = OpcacheFlags::directoryName(['curl' => '8.3.1', 'swoole' => '5.1']);
+
+        self::assertMatchesRegularExpression('/^' . preg_quote(\PHP_VERSION, '/') . '-[0-9a-f]{16}$/D', $name);
+        self::assertSame($name, OpcacheFlags::directoryName(['swoole' => '5.1', 'curl' => '8.3.1']), 'the order says nothing');
+        self::assertNotSame($name, OpcacheFlags::directoryName(['swoole' => '5.1']), 'an extension removed');
+        self::assertNotSame($name, OpcacheFlags::directoryName(['curl' => '8.3.1', 'swoole' => '5.2']), 'an extension updated');
+
+        $installed = \dirname((string) (new \ReflectionClass(\Composer\InstalledVersions::class))->getFileName()) . '/installed.php';
+        $here = $this->nameInAProcess([]);
+        self::assertSame($here, $this->nameInAProcess([]));
+        self::assertNotSame($here, $this->nameInAProcess(['-d', 'disable_functions=exec']), 'a system setting');
+        $reference = 'Composer\\InstalledVersions::reload(["reference" => "abc"] + require ' . var_export($installed, true) . ');';
+        self::assertNotSame($here, $this->nameInAProcess([], $reference), 'another build installed');
+    }
+
+    /** The case that sent the wrong answer: an extension that is gone, asked by code compiled while it was there. */
+    public function testCodeCompiledBeforePhpsConfigurationChangedIsNotRunAfterwards(): void
+    {
+        $script = $this->home . '/ask.php';
+        file_put_contents($script, "<?php echo \\function_exists('exec') ? 'yes' : 'no';");
+        touch($script, time() - 3600);
+
+        foreach ([['yes', []], ['no', ['-d', 'disable_functions=exec']], ['yes', []]] as [$answer, $options]) {
+            $name = $this->nameInAProcess($options);
+            $flags = str_replace(OpcacheFlags::directoryName(), $name, OpcacheFlags::forChild($this->home));
+            @mkdir($this->home . '/.candy-code/cache/opcache/' . $name, 0o700);
+            self::assertSame($answer, $this->printed([...$flags, ...$options, $script]));
+        }
+    }
+
+    /** Dormant on the command line until opcache is on there: it runs the web application's code. */
+    public function testAWebServersPreloadDoesNotRun(): void
+    {
+        mkdir($this->home . '/ini');
+        file_put_contents($this->home . '/ini/web.ini', 'opcache.preload=' . $this->home . "/gone.php\nopcache.enable_file_override=1\n"
+            . "opcache.revalidate_freq=3600\nopcache.jit=tracing\nopcache.jit_buffer_size=8M\n");
+        $env = ['PHP_INI_SCAN_DIR' => (string) getenv('PHP_INI_SCAN_DIR') . \PATH_SEPARATOR . $this->home . '/ini'];
+        $settings = 'foreach (["preload", "enable_file_override", "revalidate_freq", "jit_buffer_size"] as $name) echo (int) ini_get("opcache." . $name), " ";';
+
+        self::assertSame('0 0 0 0 ', $this->printed([...OpcacheFlags::forChild($this->home), '-r', $settings], $env));
+    }
+
+    /** What such a process compiles to is not what a child without those options would. */
+    public function testAProcessStartedWithAnExtensionOfItsOwnGivesItsChildrenNoCache(): void
+    {
+        foreach ([
+            "php\0bin/candy-code\0-d\0extension=curl\0" => false,
+            "php\0-d\0memory_limit=2G\0-dopcache.preload=\0-d\0candy_code.opcache_relaunch=1\0bin/candy-code\0" => false,
+            "php\0-d\0memory_limit=2G\0-r\0-n\0" => false,
+            '' => false,
+            "php\0-d\0extension=curl\0bin/candy-code\0" => true,
+            "php\0-ddisable_functions=exec\0bin/candy-code\0" => true,
+            "php\0-n\0bin/candy-code\0" => true,
+        ] as $commandLine => $differently) {
+            self::assertSame($differently, OpcacheFlags::startedDifferently($commandLine), str_replace("\0", ' ', $commandLine));
+        }
+    }
+
+    public function testDirectoriesAnUpdateLeftBehindAreDeletedUnlessTheyAreInUse(): void
+    {
+        $outer = $this->home . '/.candy-code/cache/opcache';
+        OpcacheFlags::forChild($this->home);
+        $week = time() - 8 * 86400;
+        $make = static function (string $name, ?int $used) use ($outer): string {
+            mkdir($outer . '/' . $name . '/sub', 0o700, true);
+            touch($outer . '/' . $name . '/sub/file.bin');
+            if ($used !== null) {
+                touch($outer . '/' . $name . '/in-use', $used);
+            }
+
+            return $outer . '/' . $name;
+        };
+        $left = $make('8.2.1-' . str_repeat('a', 16), $week);
+        $halfDeleted = $make('8.2.1-' . str_repeat('b', 16) . '.old', $week);
+        $running = $make('8.2.1-' . str_repeat('c', 16), $week);
+        $recent = $make('8.2.1-' . str_repeat('d', 16), time() - 86400);
+        $unmarked = $make('8.2.1-' . str_repeat('e', 16), null);
+        $foreign = $make('notes', $week);
+        symlink($foreign, $left . '/link');
+
+        // A process that was started with $running's options, and says so.
+        $code = 'require ' . var_export(\dirname(__DIR__, 2) . '/vendor/autoload.php', true) . '; \\' . OpcacheFlags::class . '::hold(); echo "held\n"; fgets(STDIN);';
+        $process = proc_open([\PHP_BINARY, '-d', 'opcache.file_cache=' . $running, '-r', $code], [['pipe', 'r'], ['pipe', 'w'], ['pipe', 'w']], $pipes);
+        self::assertIsResource($process);
+        self::assertSame("held\n", fgets($pipes[1]));
+
+        OpcacheFlags::forChild($this->home);
+        self::assertDirectoryExists($left, 'once a day is enough');
+
+        $marker = $outer . '/' . OpcacheFlags::directoryName() . '/in-use';
+        touch($marker, time() - 2 * 86400);
+        OpcacheFlags::forChild($this->home);
+        foreach ([$left, $left . '.old', $halfDeleted] as $gone) {
+            self::assertDirectoryDoesNotExist($gone);
+        }
+        foreach ([$running, $recent, $unmarked, $foreign] as $kept) {
+            self::assertFileExists($kept . '/sub/file.bin');
+        }
+
+        fclose($pipes[0]);
+        stream_get_contents($pipes[2]);
+        proc_close($process);
+        touch($marker, time() - 2 * 86400);
+        OpcacheFlags::forChild($this->home);
+        self::assertDirectoryDoesNotExist($running, 'its process has ended');
+    }
+
+    /** @param list<string> $options */
+    private function nameInAProcess(array $options, string $before = ''): string
+    {
+        return $this->printed([...$options, '-r', 'require ' . var_export(\dirname(__DIR__, 2) . '/vendor/autoload.php', true) . ';' . $before
+            . 'echo \\' . OpcacheFlags::class . '::directoryName();']);
+    }
+
+    /**
+     * What a php process started with $arguments prints.
+     *
+     * @param list<string> $arguments
+     * @param array<string, string> $env
+     */
+    private function printed(array $arguments, array $env = []): string
+    {
+        $process = proc_open([\PHP_BINARY, ...$arguments], [['pipe', 'r'], ['pipe', 'w'], ['pipe', 'w']], $pipes, null, $env + getenv());
+        self::assertIsResource($process);
+        $out = stream_get_contents($pipes[1]);
+        $errors = stream_get_contents($pipes[2]);
+        self::assertSame(0, proc_close($process), $out . $errors);
+
+        return (string) $out;
     }
 
     public function testTheOptOutIsAFlag(): void
@@ -66,7 +204,7 @@ final class OpcacheFlagsTest extends TestCase
         self::assertNotSame([], OpcacheFlags::forChild($this->home));
 
         $outer = $this->home . '/.candy-code/cache/opcache';
-        foreach ([$outer . '/' . \PHP_VERSION, $outer] as $dir) {
+        foreach ([$outer . '/' . OpcacheFlags::directoryName(), $outer] as $dir) {
             chmod($dir, 0o770);
             self::assertSame([], OpcacheFlags::forChild($this->home), $dir);
             chmod($dir, 0o700);
@@ -108,7 +246,7 @@ final class OpcacheFlagsTest extends TestCase
         $starts = $this->starts([]);
         self::assertCount(2, $starts);
         self::assertSame($starts[0]['pid'], $starts[1]['pid']);
-        self::assertSame(['', $this->home . '/.candy-code/cache/opcache/' . \PHP_VERSION], array_column($starts, 'cache'));
+        self::assertSame(['', $this->home . '/.candy-code/cache/opcache/' . OpcacheFlags::directoryName()], array_column($starts, 'cache'));
         self::assertSame(['321M', '321M'], array_column($starts, 'memory'));
         self::assertSame([['a b'], ['a b']], array_column($starts, 'arguments'));
 

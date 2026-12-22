@@ -1494,8 +1494,24 @@ final class ReadPathCensusTest extends TestCase
                 . 'followed, and no file content is ever read',
         ],
         'Support/OpcacheFlags.php|file_get_contents' => [
-            'PROCESS_DERIVED — /proc/self/cmdline: this process\'s own command line, a fixed path, compared with '
-                . '$argv before any of it is used',
+            'PROCESS_DERIVED — /proc/self/cmdline in forChild(): this process\'s own command line, a fixed path; only the '
+                . 'names of php\'s own options are looked at',
+            'PROCESS_DERIVED — /proc/self/cmdline in relaunch(): the same path, compared with $argv before any of it '
+                . 'is used',
+        ],
+        'Support/OpcacheFlags.php|fopen' => [
+            'OWNED_HOME — hold(): the `ce` open of the empty lock file in the cache directory php was started with, only '
+                . 'when its name is one this class makes; for flock(), nothing is read',
+            'OWNED_HOME — deleteUnused(): the same lock file in a directory PrivateDir::isPrivate() accepted, after '
+                . 'is_link() refused a link; for flock(), nothing is read',
+        ],
+        'Support/OpcacheFlags.php|new RecursiveDirectoryIterator' => [
+            'NAMES_ONLY — deleteUnused() lists one superseded, owner-only cache directory this class made to unlink '
+                . 'what is in it; links are unlinked, never followed, and no content is read',
+        ],
+        'Support/OpcacheFlags.php|scandir' => [
+            'NAMES_ONLY — tidy() lists the cache directories beside the one in use; only names this class makes are '
+                . 'looked at further, and no content is read',
         ],
         'Support/PrivateRetainedDir.php|fopen' => [
             'SELF_LOCATED — the `wb` open of a partial in a store directory verified() created 0700 and checked ours, after lstat refused a stranded partial; write-only, nothing is read',

@@ -143,12 +143,14 @@ final class WorkspaceHostTest extends TestCase
             }
             $opened = $this->call($this->client(), 'workspace.open', ['root' => $this->other]);
             $line = \str_replace("\0", ' ', (string) \file_get_contents('/proc/' . $opened['pid'] . '/cmdline'));
+            $open = \array_map(static fn (string $fd): string => (string) @\readlink($fd), \glob('/proc/' . $opened['pid'] . '/fd/*') ?: []);
         } finally {
             \putenv(OpcacheFlags::OPCACHE_OPT_OUT_ENV . ($saved === false ? '' : '=' . $saved));
             $this->restoreHomeSandbox();
         }
 
         self::assertStringContainsString($home, \implode(' ', $flags));
+        self::assertCount(1, \preg_grep('~/cache/opcache/[^/]+/in-use$~D', $open) ?: [], 'so that nobody deletes it');
         self::assertStringContainsString(\implode(' ', $flags) . ' -d display_errors=stderr -r ', $line);
     }
 
