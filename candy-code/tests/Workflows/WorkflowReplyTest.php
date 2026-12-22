@@ -47,7 +47,7 @@ final class WorkflowReplyTest extends TestCase
         foreach ([[WorkflowStatus::Completed, 0], [WorkflowStatus::Completed, 1], [WorkflowStatus::Completed, 2], [WorkflowStatus::Paused, 0], [WorkflowStatus::Cancelled, 0], [WorkflowStatus::Failed, 0]] as [$status, $without]) {
             foreach ([false, true] as $resumed) {
                 $id = 'ship-0000000' . \count($history);
-                $history[] = Message::assistant(WorkflowCommand::describeWorkflowResult('ship', self::ended($id, $status, $without), $resumed));
+                $history[] = Message::assistant(WorkflowCommand::describeWorkflowResult('ship', self::ended($id, $status, $without), $resumed))->withUiOnly();
                 $expected[] = ['ship', $status->value, $id, $without ?: null];
             }
         }
@@ -73,9 +73,19 @@ final class WorkflowReplyTest extends TestCase
     #[DataProvider('texts')]
     public function testARowFromBeforeIsStillReadAndNothingElseIsTakenForOne(string $text, ?array $read): void
     {
-        $reply = WorkflowReply::read($text);
+        $reply = WorkflowReply::read($text, true);
 
         self::assertSame($read, $reply === null ? null : [$reply->name, $reply->status, $reply->runId, $reply->optionalFailed]);
+    }
+
+    /** What a model or a user writes is no reply of a command, whatever it looks like. */
+    public function testAnAnswerThatLooksLikeAReplyIsNoRun(): void
+    {
+        $text = "**Task 'migrate' finished**\n\nBranch: `feature/x`\nStatus: completed";
+
+        self::assertSame([], WorkflowMethods::transcriptRuns([Message::user($text), Message::assistant($text)]));
+        self::assertCount(1, WorkflowMethods::transcriptRuns([Message::assistant($text)->withUiOnly()]));
+        self::assertCount(1, WorkflowMethods::transcriptRuns([Message::assistant("**Workflow 'ship' completed**\n\nID: `wf-1`")]), 'as in a transcript from before');
     }
 
     private static function ended(string $id, WorkflowStatus $status, int $without): WorkflowResult

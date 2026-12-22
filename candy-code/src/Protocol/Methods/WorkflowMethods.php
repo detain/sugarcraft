@@ -355,7 +355,7 @@ final class WorkflowMethods
                     $runs[] = [...self::toolRun($result), 'at' => $row->createdAt];
                 }
             }
-            $reply = $row->toolResults === [] ? WorkflowReply::read($row->content) : null;
+            $reply = $row->toolResults === [] ? WorkflowReply::read($row->content, $row->uiOnly) : null;
             if ($reply !== null) {
                 $runs[] = \array_filter([
                     'source' => 'command',
