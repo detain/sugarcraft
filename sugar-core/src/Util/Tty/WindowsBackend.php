@@ -84,14 +84,6 @@ final class WindowsBackend implements Backend
     private static ?int $coninHandle = null;
 
     /**
-     * CONOUT$ handle opened by {@see openTty()}, or null when not opened.
-     *
-     * The console's output mode and size are asked through it when neither
-     * stdout nor stderr is the console ({@see consoleOutputHandle()}).
-     */
-    private static ?int $conoutHandle = null;
-
-    /**
      * Resource ids of the input streams {@see openTty()} handed out, by which
      * {@see consoleInputFor()} recognizes the console behind a stream. Ids,
      * not the streams, so that none is kept open; PHP never reuses one.
@@ -216,15 +208,21 @@ final class WindowsBackend implements Backend
      * notice in the openTty fallback).
      *
      * A console nobody sits at is not a terminal. CONIN$ and CONOUT$ open in
-     * any process that merely HAS a console, and a service, a scheduled job
-     * or a CI step has a hidden one: a program that took it drew into nothing
-     * and waited forever for a key. POSIX has no such case, there `/dev/tty`
-     * does not open without a controlling terminal. So the console counts
-     * only while one of the three std handles still is one, which holds for
-     * every program a user starts at a prompt, `something | program` and
-     * `$x = program` included. With all three redirected the two cases cannot
-     * be told apart, and the answer is the refusal a POSIX host without a
-     * terminal gives.
+     * any process that merely HAS a console, and a CI step, a service or a
+     * scheduled task has a hidden one: a program that took it drew into
+     * nothing and waited forever for a key. POSIX has no such case, there
+     * `/dev/tty` does not open without a controlling terminal. So the console
+     * counts only while stdout or stderr still is one, which holds for
+     * `something | program`, `program > file` and `$x = program` at a prompt.
+     * With both outputs redirected the answer is null, as on a POSIX host
+     * without a terminal, whoever started the program. Stdin does not count:
+     * Windows gives a task that redirects only its output the hidden console
+     * as stdin.
+     *
+     * NOT DETECTED: a task or service that leaves stdout or stderr alone has
+     * the hidden console there, and Windows has no reliable sign that nobody
+     * sees it (session 0 also hosts ssh logins). openTty() opens it, and the
+     * program waits. Redirecting both outputs prevents that.
      *
      * @return array{0:resource,1:resource}|null on success, null on failure
      */
@@ -233,10 +231,7 @@ final class WindowsBackend implements Backend
         try {
             $k = self::$testKernel32 ?? Kernel32::self();
 
-            if (!self::isConsole($k, $k->stdIn())
-                && !self::isConsole($k, $k->stdOut())
-                && !self::isConsole($k, $k->stdErr())
-            ) {
+            if (!self::isConsole($k, $k->stdOut()) && !self::isConsole($k, $k->stdErr())) {
                 return null;
             }
 
@@ -260,11 +255,10 @@ final class WindowsBackend implements Backend
             self::$coninHandle = $conin;
             self::$keyDecoder  = new WindowsConsoleInput($conin, $k);
 
-            // Open CONOUT$ (console output). Read access as well: Windows
-            // answers a console's mode and size only through a handle with it.
+            // Open CONOUT$ (console output) for raw write access.
             $conout = $k->createFile(
                 'CONOUT$',
-                Kernel32Interface::GENERIC_READ | Kernel32Interface::GENERIC_WRITE,
+                Kernel32Interface::GENERIC_WRITE,
                 Kernel32Interface::FILE_SHARE_READ | Kernel32Interface::FILE_SHARE_WRITE,
             );
             if ($conout === false) {
@@ -274,13 +268,6 @@ final class WindowsBackend implements Backend
                 // The handle deliberately leaks: it is process machinery now.
                 return null;
             }
-
-            // Kept for the console's output mode and size; a repeated open
-            // must not leak the one before it.
-            if (self::$conoutHandle !== null) {
-                $k->closeHandle(self::$conoutHandle);
-            }
-            self::$conoutHandle = $conout;
 
             // Wrap the raw handles as PHP stream resources.
             // NAMED SURVIVOR (sc-02, live-Windows leg): a Windows HANDLE is not
@@ -296,11 +283,12 @@ final class WindowsBackend implements Backend
             // candy-code` lost the keyboard. On the real console the streams
             // come from PHP's plain wrapper instead, which opens CONIN$ and
             // CONOUT$ by name through CreateFile; the FFI CONIN$ handle above
-            // stays for ReadConsoleInputW, and the FFI CONOUT$ one for the
-            // output mode and size. The php://fd arm remains for the
+            // stays for ReadConsoleInputW, and the FFI CONOUT$ one is closed
+            // because nothing reads it. The php://fd arm remains for the
             // injected FakeKernel32 (Linux CI), where fopen('CONOUT$', 'wb')
             // would create a file of that name in the working directory.
             if (self::$testKernel32 === null && \PHP_OS_FAMILY === 'Windows') {
+                $k->closeHandle($conout);
                 $fin  = @fopen('CONIN$', 'rb');
                 $fout = @fopen('CONOUT$', 'wb');
             } else {
@@ -350,9 +338,9 @@ final class WindowsBackend implements Backend
 
     /**
      * The handle the console's output mode and size are asked through:
-     * stdout, else stderr (`$x = program` draws there), else the CONOUT$
-     * handle {@see openTty()} opened, else stdout. All of them name the same
-     * screen buffer, and a mode belongs to the buffer, not to the handle.
+     * stdout, else stderr (`$x = program` draws there), else stdout. Both name
+     * the same screen buffer, and a mode belongs to the buffer, not to the
+     * handle. One of the two is the console whenever {@see openTty()} opened.
      */
     private static function consoleOutputHandle(Kernel32Interface $k): int
     {
@@ -362,7 +350,7 @@ final class WindowsBackend implements Backend
         }
         $stderr = $k->stdErr();
 
-        return self::isConsole($k, $stderr) ? $stderr : self::$conoutHandle ?? $stdout;
+        return self::isConsole($k, $stderr) ? $stderr : $stdout;
     }
 
     // ─── Dimensions ──────────────────────────────────────────────────────────
@@ -808,7 +796,6 @@ final class WindowsBackend implements Backend
         self::$resizeCallback      = null;
         self::$resizeLastSize      = null;
         self::$coninHandle         = null;
-        self::$conoutHandle        = null;
         self::$openedInputs        = [];
         self::$keyDecoder          = null;
         self::$pendingKeyBytes     = '';

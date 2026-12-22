@@ -312,16 +312,12 @@ final class FakeKernel32 implements \SugarCraft\Core\Util\Tty\Kernel32Interface
         return $this->screenBufferInfo;
     }
 
-    /** @var array<string, int> device name => access rights it was last opened with */
-    public array $createFileAccess = [];
-
     public function createFile(
         string $name,
         int $_dwDesiredAccess,
         int $_dwShareMode,
         int $_dwCreationDisposition = self::OPEN_EXISTING,
     ): int|false {
-        $this->createFileAccess[$name] = $_dwDesiredAccess;
         // Explicit override from test config (handles false for failure).
         if (\array_key_exists($name, $this->createFileHandles)) {
             return $this->createFileHandles[$name];

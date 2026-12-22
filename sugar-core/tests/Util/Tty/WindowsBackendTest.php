@@ -57,11 +57,12 @@ final class WindowsBackendTest extends TestCase
         return $this->windowsBackend;
     }
 
-    /** A process whose stdin is a Windows console. */
+    /** A process started at a Windows prompt. */
     private static function consoleKernel(): FakeKernel32
     {
         $fake = new FakeKernel32();
         $fake->setConsoleModeStdin(0x01F7);
+        $fake->setConsoleModeStdout(0x0003);
 
         return $fake;
     }
@@ -97,7 +98,7 @@ final class WindowsBackendTest extends TestCase
         // always failed, so the null it asserted here was the bug). A CI
         // step has a console as well, but none of its std handles is one.
         WindowsBackend::resetStaticState();
-        if (!@stream_isatty(STDIN) && !@stream_isatty(STDOUT) && !@stream_isatty(STDERR)) {
+        if (!@stream_isatty(STDOUT) && !@stream_isatty(STDERR)) {
             $this->assertNull($tty, 'a console nobody sits at must not be opened');
 
             return;
@@ -445,14 +446,25 @@ final class WindowsBackendTest extends TestCase
         WindowsBackend::resetStaticState();
     }
 
-    /**
-     * The CI shape: a Windows runner's step has a console (CONIN$ and CONOUT$
-     * open), but stdin is NUL and stdout and stderr are pipes. A program that
-     * took that console waited 30 minutes for a key.
-     */
-    public function testOpenTtyRefusesAConsoleNoneOfTheStdHandlesIs(): void
+    /** @return array<string, array{0: ?int}> stdin's console mode, null when it is none */
+    public static function provideUnseenConsoles(): array
+    {
+        return [
+            // CONIN$ and CONOUT$ open there, and a program that took them
+            // waited 30 minutes for a key.
+            'a CI step: stdin from NUL, both outputs are pipes' => [null],
+            // Windows puts the hidden console on the handle nobody redirected.
+            'a scheduled task: program > log 2>&1' => [0x01F7],
+        ];
+    }
+
+    /** @dataProvider provideUnseenConsoles */
+    public function testOpenTtyRefusesAConsoleNeitherOutputIsOn(?int $stdinMode): void
     {
         $fake = new FakeKernel32();
+        if ($stdinMode !== null) {
+            $fake->setConsoleModeStdin($stdinMode);
+        }
         WindowsBackend::setTestKernel32($fake);
         WindowsBackend::setTestInterruptFlags(new FakeInterruptFlags());
 
@@ -464,17 +476,16 @@ final class WindowsBackendTest extends TestCase
     }
 
     /** @return array<string, array{0: string}> */
-    public static function provideStdHandles(): array
+    public static function provideOutputHandles(): array
     {
         return [
-            'stdin: program > file'         => ['setConsoleModeStdin'],
-            'stdout: something | program'   => ['setConsoleModeStdout'],
+            'stdout: something | program'        => ['setConsoleModeStdout'],
             'stderr: something | program > file' => ['setConsoleModeStderr'],
         ];
     }
 
-    /** @dataProvider provideStdHandles */
-    public function testOneStdHandleOnTheConsoleIsEnoughToOpenIt(string $setMode): void
+    /** @dataProvider provideOutputHandles */
+    public function testOneOutputOnTheConsoleIsEnoughToOpenIt(string $setMode): void
     {
         $fake = new FakeKernel32();
         $fake->{$setMode}(0x0003);
@@ -514,24 +525,6 @@ final class WindowsBackendTest extends TestCase
             $calls[0][1] & (Kernel32Interface::ENABLE_VIRTUAL_TERMINAL_INPUT | Kernel32Interface::ENABLE_LINE_INPUT),
         );
         $this->assertSame([0x01F7, 0x0003], [$calls[2][1], $calls[3][1]], 'restored as found');
-    }
-
-    /** Only stdin on the console: what is left for the output is CONOUT$. */
-    public function testTheOpenedConsoleOutputStandsInWhenStdoutAndStderrAreFiles(): void
-    {
-        $fake = self::consoleKernel();
-        $fake->setConsoleModeOf(1, 0x0003); // CONOUT$
-        WindowsBackend::setTestKernel32($fake);
-        $this->assertNotNull(WindowsBackend::openTty());
-
-        $this->backend($fake)->enableRawMode();
-
-        $this->assertSame([10, 1], \array_column($fake->getSetConsoleModeCalls(), 0));
-        $this->assertSame(
-            Kernel32Interface::GENERIC_READ | Kernel32Interface::GENERIC_WRITE,
-            $fake->createFileAccess['CONOUT$'],
-            'a write-only handle refuses the mode and the size',
-        );
     }
 
     public function testOpenTtyReturnsNullWhenConinFails(): void

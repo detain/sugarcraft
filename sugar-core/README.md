@@ -278,12 +278,15 @@ cannot watch `proc_open()` pipes, so the two streams are polled through
 `Util\Proc\WindowsPipes` instead — is detailed in **Composing Cmds** below;
 it is called out here so the Windows story lives in one place.
 
-`Tty::openTty()` answers null on Windows unless stdin, stdout or stderr is a
-console. A service or a CI step has a console too, one nobody sees, and
-CONIN$ and CONOUT$ open there; a program that took it would wait for a key
-forever. Redirecting one or two streams of a program started at a prompt
-keeps its terminal, as `/dev/tty` does on POSIX; redirecting all three gives
-it up.
+`Tty::openTty()` answers null on Windows unless stdout or stderr is a
+console. A CI step, a service or a scheduled task has a console too, one
+nobody sees, and CONIN$ and CONOUT$ open there; a program that took it would
+wait for a key forever. Redirecting stdin and one output of a program started
+at a prompt keeps its terminal, as `/dev/tty` does on POSIX; redirecting both
+outputs gives it up. One case is not detected: a task or service that leaves
+stdout or stderr alone has the hidden console there, Windows has no reliable
+sign that nobody sees it, and the program waits. Redirect both outputs of such
+a job (`> log 2>&1`).
 
 **Four stream-watch legs ride one Windows line: `select()` only takes
 sockets.** When `ext-uv` is absent, `Loop::get()` returns
