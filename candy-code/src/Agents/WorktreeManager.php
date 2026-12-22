@@ -327,7 +327,10 @@ final class WorktreeManager
         // branch atomically. Through GitRunner, the package's bounded spawn:
         // the inherited GIT_DIR family is scrubbed, the repository's hooks do
         // not run, and the child is accounted for (roadmap 4.9).
-        $result = $this->git($this->repoRoot)->withTimeout(self::GIT_ADD_TIMEOUT_SECONDS)->run('worktree', 'add', ...$arguments);
+        // The setting is for this call only: once the tree has a history of
+        // its HEAD git goes on writing it, and without one a commit the run
+        // left behind could not be found ({@see WorktreeInspection}).
+        $result = $this->git($this->repoRoot)->withTimeout(self::GIT_ADD_TIMEOUT_SECONDS)->run('-c', 'core.logAllRefUpdates=true', 'worktree', 'add', ...$arguments);
         $exitCode = $result['exitCode'];
         $outputStr = trim($result['stdout'] . "\n" . $result['stderr']);
 
@@ -388,9 +391,15 @@ final class WorktreeManager
             );
         }
 
-        $worktreePath = $this->expandedBasePath . '/' . $agentId;
+        $this->removeTree($agentId, $this->expandedBasePath . '/' . $agentId);
+    }
 
-        // Remove via git first (GitRunner, as createWorktree()).
+    /**
+     * {@see removeWorktree()} for the tree at $worktreePath, which is not its
+     * registered place while a release holds it aside.
+     */
+    private function removeTree(string $agentId, string $worktreePath): void
+    {
         $result = $this->git($this->repoRoot)->withTimeout(self::GIT_ADD_TIMEOUT_SECONDS)->run('worktree', 'remove', $worktreePath);
         $exitCode = $result['exitCode'];
         $outputStr = trim($result['stdout'] . "\n" . $result['stderr']);
@@ -456,29 +465,20 @@ final class WorktreeManager
     public function listWorktrees(): array
     {
         // Filter out entries whose directories no longer exist (orphaned)
-        $valid = [];
-        foreach ($this->registry as $agentId => $meta) {
-            $path = $this->expandedBasePath . '/' . $agentId;
-            if (is_dir($path)) {
-                $valid[$agentId] = $meta;
-            }
-        }
+        $valid = array_filter($this->registry, $this->isOnDisk(...), \ARRAY_FILTER_USE_KEY);
 
         // Sync registry if any were removed externally
         if (count($valid) !== count($this->registry)) {
-            $base = $this->expandedBasePath;
-            $this->saveRegistry(static function (array $registry) use ($base): array {
-                foreach (array_keys($registry) as $agentId) {
-                    if (!is_dir($base . '/' . $agentId)) {
-                        unset($registry[$agentId]);
-                    }
-                }
-
-                return $registry;
-            });
+            $this->saveRegistry(fn (array $registry): array => array_filter($registry, $this->isOnDisk(...), \ARRAY_FILTER_USE_KEY));
         }
 
         return $this->registry;
+    }
+
+    /** Whether $agentId's tree is there, at its place or held aside by a release. */
+    private function isOnDisk(int|string $agentId): bool
+    {
+        return is_dir($this->expandedBasePath . '/' . $agentId) || is_dir($this->leavingPath((string) $agentId));
     }
 
     // -------------------------------------------------------------------------
@@ -1027,7 +1027,7 @@ final class WorktreeManager
      * answer true; leave it in place and answer false otherwise, so work is
      * never deleted on the way out (roadmap 4.9). A named worktree
      * ({@see markWorktreeNamed()}) is always left, and so is one another live
-     * process is running in.
+     * process is running or working in.
      *
      * @throws \RuntimeException when an unused worktree could not be removed
      */
@@ -1061,19 +1061,19 @@ final class WorktreeManager
         }
         try {
             $this->loadRegistry();
-            if (($this->registry[$agentId]['named'] ?? false) === true) {
-                return $kept('a name of its own');
+            if (!$this->putBack($agentId)) {
+                return $kept('files in two places: some are still in ' . $this->leavingPath($agentId));
             }
-            if ($this->inUse($agentId, besidesThisProcess: true)) {
-                return $kept('another process working in it');
+            $claimed = $this->claimedBy($agentId, $this->expandedBasePath . '/' . $agentId, besidesThisProcess: true);
+            if ($claimed !== null) {
+                return $kept($claimed);
             }
             $found = $this->inspect($agentId);
             if (!$found->isUnused()) {
                 return ['held' => $found->reasonsToKeep(), 'work' => $found->work()] + $kept();
             }
-            $this->removeInspected($agentId, $found);
 
-            return ['released' => true, 'held' => [], 'work' => [], 'rebuildable' => $found->contents->rebuildable];
+            return $this->removeInspected($agentId, besidesThisProcess: true, landed: false);
         } finally {
             fclose($lock);
         }
@@ -1099,7 +1099,8 @@ final class WorktreeManager
         $path = $this->expandedBasePath . '/' . $agentId;
         $scratch = $this->scratchBasePath() . '/' . $agentId;
         $this->loadRegistry();
-        if (!$this->worktreeExists($agentId) && SetAsideFiles::note($scratch) === null && !SetAsideFiles::holds($scratch)) {
+        clearstatcache();
+        if (!$this->worktreeExists($agentId) && !$this->isOnDisk($agentId) && SetAsideFiles::note($scratch) === null && !SetAsideFiles::holds($scratch)) {
             return null;
         }
         $lock = $this->lockTree($agentId);
@@ -1107,6 +1108,12 @@ final class WorktreeManager
             // Whatever held the lock may have changed the answer.
             $this->loadRegistry();
             clearstatcache();
+            if (!$this->putBack($agentId)) {
+                throw new \RuntimeException(sprintf('its worktree is held aside at %s and could not be put back to %s', $this->leavingPath($agentId), $path));
+            }
+            if (!$this->worktreeExists($agentId) && file_exists($path)) {
+                throw new \RuntimeException(sprintf('its worktree %s is there, but the list of worktrees does not name it, so its state is not known', $path));
+            }
             if (!$this->worktreeExists($agentId) || !is_dir($path)) {
                 $note = SetAsideFiles::note($scratch);
                 if ($note === null && !SetAsideFiles::holds($scratch)) {
@@ -1243,13 +1250,13 @@ final class WorktreeManager
         });
     }
 
-    private function inspect(string $agentId): WorktreeInspection
+    private function inspect(string $agentId, ?string $path = null): WorktreeInspection
     {
         $base = $this->registry[$agentId]['base'] ?? null;
         $branch = $this->registry[$agentId]['branch'] ?? null;
 
         return WorktreeInspection::of(
-            $this->expandedBasePath . '/' . $agentId,
+            $path ?? $this->expandedBasePath . '/' . $agentId,
             \is_string($branch) ? $branch : '',
             \is_string($base) ? $base : '',
             $this->repoRoot,
@@ -1259,7 +1266,9 @@ final class WorktreeManager
     /**
      * Hold $agentId's tree still: while the handle is open nobody else
      * releases it or goes on in it ({@see reopen()}). The kernel lets go when
-     * the process dies, so a killed release blocks nothing.
+     * the process dies, so a killed release blocks nothing — once the git call
+     * it was in has ended as well: that child inherits the handle, because it
+     * goes on deleting files after its parent was killed.
      *
      * @return resource
      *
@@ -1271,39 +1280,152 @@ final class WorktreeManager
         if (!is_dir(\dirname($path)) && !@mkdir(\dirname($path), 0o700, true) && !is_dir(\dirname($path))) {
             throw new \RuntimeException(sprintf('%s could not be created', \dirname($path)));
         }
-        // `e`: a git child must not carry the lock past this process.
-        $lock = @fopen($path, 'ce');
-        if ($lock === false) {
-            throw new \RuntimeException(sprintf('%s could not be opened for locking', $path));
-        }
-        try {
-            $this->flockTimed($lock, LOCK_EX, $path);
-        } catch (\RuntimeException $failure) {
-            fclose($lock);
+        do {
+            // Without `e`, which would close it in the git children.
+            $lock = @fopen($path, 'c');
+            if ($lock === false) {
+                throw new \RuntimeException(sprintf('%s could not be opened for locking', $path));
+            }
+            try {
+                $this->flockTimed($lock, LOCK_EX, $path);
+            } catch (\RuntimeException $failure) {
+                fclose($lock);
 
-            throw $failure;
-        }
+                throw $failure;
+            }
+            // A release deletes the file with its tree. Whoever waited for it
+            // then holds the lock of a file nobody else can find.
+            clearstatcache(true, $path);
+            $current = (@stat($path)['ino'] ?? null) === (fstat($lock)['ino'] ?? null);
+        } while (!$current && fclose($lock));
 
         return $lock;
     }
 
-    /**
-     * Remove a tree this process holds the lock of and just inspected, then
-     * its branch when another one holds the same commits.
-     */
-    private function removeInspected(string $agentId, WorktreeInspection $found): void
+    /** Where a release holds $agentId's tree while it looks at it for the last time. */
+    private function leavingPath(string $agentId): string
     {
-        $branch = $this->registry[$agentId]['branch'] ?? '';
-        $spare = $found->branchIsSpare();
-        $this->removeWorktree($agentId);
+        return $this->expandedBasePath . '/' . self::LEAVING_DIR . '/' . $agentId;
+    }
+
+    /**
+     * Remove a tree this process holds the lock of and found free to go, then
+     * its branch when another ref holds the same commits.
+     *
+     * Looking and deleting cannot be one step, so the tree is first moved to a
+     * place nobody knows and looked at again there: what was written until
+     * then is seen, and what is written to the old path afterwards is not in
+     * the way of the deletion. Anything found puts the tree back.
+     *
+     * @param bool $landed whether commits that are on the default branch may go too
+     * @return array{released: bool, held: list<string>, work: list<string>, rebuildable: list<string>}
+     *
+     * @throws \RuntimeException when the tree could not be moved or removed
+     */
+    private function removeInspected(string $agentId, bool $besidesThisProcess, bool $landed): array
+    {
+        $path = $this->expandedBasePath . '/' . $agentId;
+        $aside = $this->leavingPath($agentId);
+        $this->moveTree($path, $aside);
+        $gone = false;
+        try {
+            $this->loadRegistry();
+            $found = $this->inspect($agentId, $aside);
+            $claimed = $this->claimedBy($agentId, $aside, $besidesThisProcess)
+                ?? (file_exists($path) ? 'files written to it while it was being removed' : null);
+            $free = $found->isUnused() || ($landed && $found->hasLanded() && $found->contents->isEmpty());
+            if ($claimed !== null || !$free) {
+                return ['released' => false, 'held' => $claimed !== null ? [$claimed] : $found->reasonsToKeep(), 'work' => $found->work(), 'rebuildable' => []];
+            }
+            $branch = $this->registry[$agentId]['branch'] ?? '';
+            $spare = $found->branchIsSpare();
+            $this->removeTree($agentId, $aside);
+            $gone = true;
+        } finally {
+            if (!$gone) {
+                $this->putBack($agentId);
+            }
+        }
         if ($spare && $found->tip !== null) {
             // With the inspected commit as the expected value: a branch that
             // moved since then stays.
             $this->git($this->repoRoot)->run('update-ref', '-d', 'refs/heads/' . $branch, $found->tip);
         }
-        // Whoever still waits for the lock looks at the registry again, and
-        // the entry is gone.
+        // Whoever still waits for the lock finds the file gone, and the entry.
         @unlink($this->expandedBasePath . '/' . self::LOCK_DIR . '/' . $agentId);
+        clearstatcache(true, $path);
+
+        return file_exists($path)
+            ? ['released' => false, 'held' => ['files written to it while it was being removed'], 'work' => [], 'rebuildable' => []]
+            : ['released' => true, 'held' => [], 'work' => [], 'rebuildable' => $found->contents->rebuildable];
+    }
+
+    /**
+     * Move a tree and git's record of where it is.
+     *
+     * @throws \RuntimeException when it stayed where it was
+     */
+    private function moveTree(string $from, string $to): void
+    {
+        if (!is_dir(\dirname($to)) && !@mkdir(\dirname($to), 0o700, true) && !is_dir(\dirname($to))) {
+            throw new \RuntimeException(sprintf('%s could not be created', \dirname($to)));
+        }
+        $moved = file_exists($to) ? null : $this->git($this->repoRoot)->withTimeout(self::GIT_ADD_TIMEOUT_SECONDS)->run('worktree', 'move', $from, $to);
+        clearstatcache();
+        // Git moves into a directory that appeared at $to, not over it.
+        if ($moved === null || !$moved['ok'] || !file_exists($to . '/.git')) {
+            throw new \RuntimeException(sprintf('%s could not be moved to %s%s', $from, $to, $moved === null ? ', where something is already' : ': ' . trim($moved['stderr'])));
+        }
+    }
+
+    /**
+     * Put a tree back that a release holds aside, one that was killed there
+     * included; whether nothing is left aside.
+     *
+     * A release deletes only a tree nothing was made in, so files missing from
+     * one that was cut off in the middle are the commit's and come from there.
+     */
+    private function putBack(string $agentId): bool
+    {
+        $path = $this->expandedBasePath . '/' . $agentId;
+        $aside = $this->leavingPath($agentId);
+        clearstatcache();
+        if (!is_dir($aside)) {
+            return true;
+        }
+        if (!file_exists($aside . '/.git')) {
+            $this->git($this->repoRoot)->run('worktree', 'repair', $aside);
+        }
+        $git = $this->git($aside);
+        $top = $git->run('rev-parse', '--show-toplevel');
+        $missing = $git->run('ls-files', '--deleted', '-z');
+        // Without its link to the repository, git answers for the checkout around it.
+        if (!$top['ok'] || realpath(trim($top['stdout'])) !== realpath($aside) || !$missing['ok']
+            || ($missing['stdout'] !== '' && !$git->withTimeout(self::GIT_ADD_TIMEOUT_SECONDS)->runWithInput($missing['stdout'], 'checkout-index', '-z', '--stdin')['ok'])
+        ) {
+            return false;
+        }
+        // Written to the old path in the meantime, by a process that knows it.
+        if (file_exists($path) && !SetAsideFiles::moveInto($path, $aside)) {
+            return false;
+        }
+        try {
+            $this->moveTree($aside, $path);
+        } catch (\RuntimeException) {
+            return false;
+        }
+
+        return true;
+    }
+
+    /** Who keeps $agentId's tree at $path from going whatever is in it, or null. */
+    private function claimedBy(string $agentId, string $path, bool $besidesThisProcess): ?string
+    {
+        return match (true) {
+            ($this->registry[$agentId]['named'] ?? false) === true => 'a name of its own',
+            $this->inUse($agentId, $besidesThisProcess), self::holdsAProcess($path) => 'another process working in it',
+            default => null,
+        };
     }
 
     /**
@@ -1317,7 +1439,7 @@ final class WorktreeManager
             // As it is on disk now: another process may have named the tree
             // or gone on in it since this instance loaded.
             $this->loadRegistry();
-            if (!$this->isStale($agentId, $cutoff)) {
+            if (!$this->putBack($agentId) || !$this->isStale($agentId, $cutoff)) {
                 return false;
             }
             $path = $this->expandedBasePath . '/' . $agentId;
@@ -1328,9 +1450,7 @@ final class WorktreeManager
             }
             $found = $this->inspect($agentId);
             if ($found->isUnused()) {
-                $this->removeInspected($agentId, $found);
-
-                return true;
+                return $this->removeInspected($agentId, besidesThisProcess: false, landed: false)['released'];
             }
             if (($this->registry[$agentId]['end'] ?? null) !== WorktreeRunEnd::Finished->value || !$found->hasLanded()) {
                 return false;
@@ -1341,13 +1461,7 @@ final class WorktreeManager
             }
             $removed = false;
             try {
-                // Asked again now that the files are out: whatever appeared
-                // since is somebody's work.
-                $this->loadRegistry();
-                if ($this->isStale($agentId, $cutoff) && WorktreeContents::of($path, $this->repoRoot)->isEmpty()) {
-                    $this->removeInspected($agentId, $found);
-                    $removed = true;
-                }
+                $removed = $this->removeInspected($agentId, besidesThisProcess: false, landed: true)['released'];
             } finally {
                 if (!$removed && is_dir($path)) {
                     SetAsideFiles::restore($path, $scratch);
@@ -1364,7 +1478,7 @@ final class WorktreeManager
     private function isStale(string $agentId, \DateTimeImmutable $cutoff): bool
     {
         $meta = $this->registry[$agentId] ?? null;
-        if (!\is_array($meta) || ($meta['named'] ?? false) === true) {
+        if (!\is_array($meta)) {
             return false;
         }
         // The later of the two: a run resumed yesterday is not stale because
@@ -1376,7 +1490,7 @@ final class WorktreeManager
             }
         }
 
-        return !$this->inUse($agentId) && !self::holdsAProcess($this->expandedBasePath . '/' . $agentId);
+        return $this->claimedBy($agentId, $this->expandedBasePath . '/' . $agentId, besidesThisProcess: false) === null;
     }
 
     private function inUse(string $agentId, bool $besidesThisProcess = false): bool
@@ -1434,6 +1548,9 @@ final class WorktreeManager
 
     /** The directory, under the worktree base, of the lock files {@see lockTree()} takes. */
     private const LOCK_DIR = '.locks';
+
+    /** The directory, under the worktree base, a tree is held in on its way out ({@see removeInspected()}). */
+    private const LEAVING_DIR = '.leaving';
 
     /**
      * The directory, under the worktree base, that holds every isolated run's
@@ -1612,7 +1729,7 @@ final class WorktreeManager
 
         foreach (array_keys($this->registry) as $agentId) {
             $agentId = (string) $agentId;
-            if (!is_dir($this->expandedBasePath . '/' . $agentId) || !$this->isStale($agentId, $cutoff)) {
+            if (!$this->isOnDisk($agentId) || !$this->isStale($agentId, $cutoff)) {
                 continue;
             }
 

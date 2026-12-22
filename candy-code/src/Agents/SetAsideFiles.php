@@ -92,7 +92,7 @@ final class SetAsideFiles
      */
     public static function restore(string $tree, string $scratch): bool
     {
-        if (!self::empty($scratch . '/' . self::DIRECTORY, $tree)) {
+        if (!self::moveInto($scratch . '/' . self::DIRECTORY, $tree)) {
             return false;
         }
         @unlink($scratch . '/' . self::NOTE);
@@ -100,8 +100,8 @@ final class SetAsideFiles
         return true;
     }
 
-    /** Move everything below $from to the same place below $to; whether $from is gone. */
-    private static function empty(string $from, string $to): bool
+    /** Move everything below $from to the same place below $to, over nothing; whether $from is gone. */
+    public static function moveInto(string $from, string $to): bool
     {
         if (!is_dir($from) || is_link($from)) {
             return !file_exists($from) && !is_link($from);
@@ -109,7 +109,7 @@ final class SetAsideFiles
         $all = true;
         foreach (array_diff(@scandir($from) ?: [], ['.', '..']) as $name) {
             [$source, $target] = [$from . '/' . $name, $to . '/' . $name];
-            $moved = is_dir($source) && !is_link($source) ? self::empty($source, $target) : self::rename($source, $target);
+            $moved = is_dir($source) && !is_link($source) ? self::moveInto($source, $target) : self::rename($source, $target);
             $all = $moved && $all;
         }
 

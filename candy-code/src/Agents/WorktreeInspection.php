@@ -75,7 +75,9 @@ final class WorktreeInspection
             // already gone has nothing left to lose.
             array_filter(array_keys($trees ?? []), static fn (string $tree): bool => PathJail::below($tree, $path)) !== [],
             $real !== false && array_filter($trees ?? [], static fn (bool $locked, string $tree): bool => $locked && realpath($tree) === $real, \ARRAY_FILTER_USE_BOTH) !== [],
-            $head === null || $tip === null || $base === '' || $trees === null || $real === false || $leftBehind === null || $underway === null,
+            // In a directory that is no worktree, git answers for the
+            // repository around it.
+            $head === null || $tip === null || $base === '' || $real === false || !\in_array($real, array_map(realpath(...), array_keys($trees ?? [])), true) || $leftBehind === null || $underway === null,
         );
     }
 
@@ -229,7 +231,10 @@ final class WorktreeInspection
     private static function leftBehind(GitRunner $git, string $base): ?bool
     {
         $log = $git->run('log', '-g', '--format=%H', 'HEAD', '--');
-        if (!$log['ok']) {
+        // Creating the tree wrote the first line, so none at all means that
+        // nothing was recorded (`core.logAllRefUpdates`), not that nothing
+        // happened.
+        if (!$log['ok'] || trim($log['stdout']) === '') {
             return null;
         }
         $seen = array_values(array_unique(array_filter(explode("\n", $log['stdout']), static fn (string $sha): bool => $sha !== '' && $sha !== $base)));

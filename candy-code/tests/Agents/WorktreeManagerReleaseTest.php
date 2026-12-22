@@ -59,7 +59,7 @@ final class WorktreeManagerReleaseTest extends TestCase
             putenv($value === false ? $name : $name . '=' . $value);
         }
         if (isset($this->root) && is_dir($this->root)) {
-            exec('rm -rf ' . escapeshellarg($this->root) . ' 2>&1');
+            exec('chmod -R u+rwx ' . escapeshellarg($this->root) . ' 2>&1; rm -rf ' . escapeshellarg($this->root) . ' 2>&1');
         }
     }
 
@@ -126,6 +126,8 @@ final class WorktreeManagerReleaseTest extends TestCase
             file_put_contents($path . '/' . $file, 'the only copy');
         };
 
+        $git = static fn (string $path, string ...$arguments): array => GitRunner::new($path)->run(...$arguments);
+
         yield 'an untracked file' => [$write('notes.txt'), '1 untracked file: notes.txt'];
         yield 'a modified tracked file' => [$write('a.txt'), '1 changed tracked file: a.txt'];
         yield 'a staged file' => [static function (self $t, string $path) use ($write): void {
@@ -153,6 +155,29 @@ final class WorktreeManagerReleaseTest extends TestCase
                 GitRunner::new($path . '/' . $at)->run('init', '-q');
             }, 'nested git repositor'];
         }
+        yield 'a commit left behind where git records no history' => [static function (self $t, string $path) use ($git): void {
+            self::assertTrue($git($path, 'checkout', '-q', '--detach')['ok']);
+            $t->commit($path, 'own.txt', "own\n");
+            self::assertTrue($git($path, 'checkout', '-q', (string) WorktreeManager::new($t->repo)->branchOf('busy'))['ok']);
+        }, 'commits made since it was created'];
+        yield 'the only copy of a file, which the checkout reaches through a link' => [static function (self $t, string $path) use ($write): void {
+            $write('build/only.md')($t, $path);
+            symlink($path . '/build', $t->repo . '/build');
+        }, '1 ignored file: build/only.md'];
+        yield 'a directory nobody may read' => [static function (self $t, string $path) use ($write): void {
+            if (posix_geteuid() === 0) {
+                self::markTestSkipped('root reads everything');
+            }
+            $write('data/db')($t, $path);
+            chmod($path . '/data', 0);
+        }, 'something that could not be checked'];
+        yield 'an ignored directory nobody may read' => [static function (self $t, string $path) use ($write): void {
+            if (posix_geteuid() === 0) {
+                self::markTestSkipped('root reads everything');
+            }
+            $write('build/deep/db')($t, $path);
+            chmod($path . '/build/deep', 0);
+        }, 'something that could not be checked'];
         yield 'a commit' => [static fn (self $t, string $path) => $t->commit($path, 'own.txt', "own\n"), 'commits made since it was created'];
         yield 'a commit reset away again' => [static function (self $t, string $path): void {
             $t->commit($path, 'own.txt', "own\n");
@@ -168,7 +193,6 @@ final class WorktreeManagerReleaseTest extends TestCase
             self::assertTrue(GitRunner::new($path)->run('worktree', 'add', '-q', '-b', 'inner', $path . '/trees/inner')['ok']);
         }, 'another worktree inside it'];
         yield 'a lock' => [static fn (self $t, string $path) => GitRunner::new($path)->run('worktree', 'lock', $path), 'a lock'];
-        $git = static fn (string $path, string ...$arguments): array => GitRunner::new($path)->run(...$arguments);
         $underway = 'a git operation that is not finished, or refs of its own';
         yield 'edits a stopped rebase put aside' => [static function (self $t, string $path) use ($git): void {
             file_put_contents($path . '/a.txt', "hours of work\n");
@@ -202,12 +226,14 @@ final class WorktreeManagerReleaseTest extends TestCase
     public function testATreeAnythingWasMadeInStaysAtTheEndOfItsRunAndSaysWhat(\Closure $work, string $named): void
     {
         file_put_contents($this->repo . '/.env', 'the checkout\'s');
+        self::assertTrue(GitRunner::new($this->repo)->run('config', 'core.logAllRefUpdates', 'false')['ok']);
         $manager = WorktreeManager::new($this->repo);
         [$worktree] = WorktreeIsolation::enter($manager, 'coder', 'busy', null);
         self::assertNotNull($worktree);
         $path = $worktree['path'];
         $work($this, $path);
         $before = $this->listing($path);
+        $this->assertStringContainsString($named, implode('; ', $this->inspected($manager, 'busy')), 'seen at the first look');
 
         [$note, $kept] = WorktreeIsolation::leave($manager, $worktree, 'coder', WorktreeRunEnd::Finished);
 
@@ -513,6 +539,179 @@ final class WorktreeManagerReleaseTest extends TestCase
         $this->assertSame([], $manager->listWorktrees(), 'and no empty tree was started instead');
     }
 
+    public function testATreeAnotherProcessWorksInStaysAtTheEndOfItsRun(): void
+    {
+        if (!\SugarCraft\Code\Support\ProcessTree::available()) {
+            self::markTestSkipped('needs /proc');
+        }
+        $manager = WorktreeManager::new($this->repo);
+        [$worktree] = WorktreeIsolation::enter($manager, 'coder', 'served', null);
+        self::assertNotNull($worktree);
+        $process = proc_open(['sleep', '60'], [['file', '/dev/null', 'r'], ['file', '/dev/null', 'w'], ['pipe', 'w']], $pipes, $worktree['path']);
+        self::assertIsResource($process);
+        $this->process = $process;
+
+        [$note] = WorktreeIsolation::leave($manager, $worktree, 'coder', WorktreeRunEnd::Finished);
+
+        $this->assertStringContainsString('another process working in it', $note);
+        $this->assertFileExists($worktree['path'] . '/a.txt');
+
+        proc_terminate($process);
+        proc_close($process);
+        $this->process = null;
+        $this->assertTrue($manager->releaseIfUnused($worktree['id']));
+    }
+
+    /**
+     * A file written between the check and the deletion, by a process that
+     * knows the tree by its path or by where it stands.
+     *
+     * @return iterable<string, array{string, string}>
+     */
+    public static function lateWrites(): iterable
+    {
+        yield 'in the tree itself' => ['worktree move', '.leaving/busy/late.log'];
+        yield 'at the path it had' => ['worktree move', 'busy/late.log'];
+        yield 'at the path it had, below a new directory' => ['worktree move', 'busy/reports/late.log'];
+        yield 'at the path it had, while it is deleted' => ['worktree remove', 'busy/late.log'];
+    }
+
+    /** @dataProvider lateWrites */
+    public function testAFileWrittenWhileItsTreeIsReleasedIsKeptAndSaidToBe(string $during, string $file): void
+    {
+        $manager = WorktreeManager::new($this->repo);
+        [$worktree] = WorktreeIsolation::enter($manager, 'coder', 'busy', null);
+        self::assertNotNull($worktree);
+        $late = $manager->basePath() . '/' . $file;
+
+        $note = $this->duringGit($during, sprintf('mkdir -p %s; echo late > %s', escapeshellarg(\dirname($late)), escapeshellarg($late)), static fn (): string => WorktreeIsolation::leave($manager, $worktree, 'coder', WorktreeRunEnd::Finished)[0]);
+
+        $this->assertStringEqualsFile($worktree['path'] . '/' . substr($file, (int) strpos($file, 'busy/') + 5), "late\n");
+        $this->assertStringContainsString($worktree['path'], $note);
+        if ($during === 'worktree move') {
+            $this->assertFileExists($worktree['path'] . '/a.txt', 'the whole tree is back');
+            $this->assertNotNull($manager->branchOf('busy'));
+            $this->assertStringContainsString('late.log', implode(' ', $manager->release('busy')['held']));
+        }
+    }
+
+    /** What appears after the sweep set the other files aside is somebody's work. */
+    public function testAFileWrittenWhileAStaleTreeIsSweptKeepsItWithEverythingInIt(): void
+    {
+        $manager = WorktreeManager::new($this->repo);
+        $path = $manager->createWorktree('busy');
+        file_put_contents($path . '/notes.txt', 'n');
+        $manager->markEnded('busy', WorktreeRunEnd::Finished);
+        $this->backdate('busy');
+
+        $removed = $this->duringGit('worktree move', 'echo late > ' . escapeshellarg($manager->basePath() . '/.leaving/busy/late.log'), fn (): int => WorktreeManager::new($this->repo)->cleanupStaleWorktrees(30));
+
+        $this->assertSame(0, $removed);
+        $this->assertStringEqualsFile($path . '/late.log', "late\n");
+        $this->assertStringEqualsFile($path . '/notes.txt', 'n');
+        $this->assertFalse(SetAsideFiles::holds($manager->scratchPath('busy')));
+    }
+
+    /** Git goes on deleting when the process that asked it to is killed, so it has to hold the lock itself. */
+    public function testTheGitCallThatDeletesATreeHoldsItsLock(): void
+    {
+        if (!is_dir('/proc/self/fd')) {
+            self::markTestSkipped('needs /proc');
+        }
+        $manager = WorktreeManager::new($this->repo);
+        $manager->createWorktree('busy');
+        $seen = $this->root . '/descriptors';
+
+        $this->assertTrue($this->duringGit('worktree remove', 'ls -l /proc/$$/fd > ' . escapeshellarg($seen), static fn (): bool => $manager->releaseIfUnused('busy')));
+
+        $this->assertStringContainsString('/.locks/busy', (string) file_get_contents($seen));
+    }
+
+    /**
+     * @return iterable<string, array{list<string>}>
+     */
+    public static function deletedBeforeTheKill(): iterable
+    {
+        yield 'nothing' => [[]];
+        yield 'a file' => [['a.txt']];
+        yield 'the link to the repository too' => [['a.txt', '.git']];
+    }
+
+    /**
+     * @param list<string> $deleted
+     *
+     * @dataProvider deletedBeforeTheKill
+     */
+    public function testATreeWhoseRemovalWasKilledIsPutRight(array $deleted): void
+    {
+        $manager = WorktreeManager::new($this->repo);
+        $path = $manager->createWorktree('busy');
+        $kill = function () use ($manager, $path, $deleted): void {
+            $aside = $manager->basePath() . '/.leaving/busy';
+            is_dir(\dirname($aside)) || mkdir(\dirname($aside));
+            self::assertTrue(GitRunner::new($this->repo)->run('worktree', 'move', $path, $aside)['ok']);
+            foreach ($deleted as $file) {
+                unlink($aside . '/' . $file);
+            }
+        };
+
+        $kill();
+        $this->assertArrayHasKey('busy', WorktreeManager::new($this->repo)->listWorktrees(), 'it is not forgotten');
+        $this->assertSame($path, WorktreeManager::new($this->repo)->reopen('busy'));
+        $this->assertStringEqualsFile($path . '/a.txt', "one\n");
+        $this->assertSame('', trim(GitRunner::new($path)->run('status', '--porcelain')['stdout']));
+
+        $kill();
+        $this->backdate('busy', ['runs' => []]);
+        $this->assertSame(1, WorktreeManager::new($this->repo)->cleanupStaleWorktrees(30));
+        $this->assertDirectoryDoesNotExist($path);
+        $this->assertDirectoryDoesNotExist($manager->basePath() . '/.leaving/busy');
+    }
+
+    public function testFilesThatComeBackNeverReplaceOnesThatAreThere(): void
+    {
+        $tree = $this->root . '/tree';
+        $scratch = $this->root . '/scratch';
+        mkdir($tree);
+        mkdir($scratch);
+        foreach (['one.txt', 'two.txt'] as $file) {
+            file_put_contents($tree . '/' . $file, 'old');
+        }
+        self::assertTrue(SetAsideFiles::move($tree, ['one.txt', 'two.txt'], $scratch, 'b', 't'));
+        file_put_contents($tree . '/one.txt', 'new');
+
+        $this->assertFalse(SetAsideFiles::restore($tree, $scratch));
+
+        $this->assertStringEqualsFile($tree . '/one.txt', 'new');
+        $this->assertStringEqualsFile($tree . '/two.txt', 'old');
+        $this->assertStringEqualsFile($scratch . '/' . SetAsideFiles::DIRECTORY . '/one.txt', 'old');
+    }
+
+    /** A release deletes the lock file with the tree, under whoever waits for it. */
+    public function testALockIsTheOneOthersFind(): void
+    {
+        $manager = WorktreeManager::new($this->repo);
+        $manager->createWorktree('turns');
+        $file = $manager->basePath() . '/.locks/turns';
+        is_dir(\dirname($file)) || mkdir(\dirname($file));
+        $process = proc_open(
+            [\PHP_BINARY, '-r', '$l = fopen($argv[1], "c"); flock($l, LOCK_EX); echo "held\n"; usleep(200000); unlink($argv[1]);', $file],
+            [['file', '/dev/null', 'r'], ['pipe', 'w'], ['pipe', 'w']],
+            $pipes,
+        );
+        self::assertIsResource($process);
+        $this->process = $process;
+        self::assertSame("held\n", fgets($pipes[1]));
+
+        $lock = (new \ReflectionMethod($manager, 'lockTree'))->invoke($manager, 'turns');
+
+        self::assertIsResource($lock);
+        clearstatcache();
+        $this->assertFileExists($file);
+        $this->assertSame(fstat($lock)['ino'] ?? null, fileinode($file));
+        fclose($lock);
+    }
+
     /** Whoever holds a tree's lock decides alone: a sweep passes it by and a resume waits, then says why it could not start. */
     public function testReleaseAndResumeOfOneTreeTakeTurns(): void
     {
@@ -613,6 +812,43 @@ final class WorktreeManagerReleaseTest extends TestCase
         $this->assertSame(0, WorktreeFootprint::measure($this->root . '/absent'));
     }
 
+    /** @return list<string> */
+    private function inspected(WorktreeManager $manager, string $id): array
+    {
+        return (new \ReflectionMethod($manager, 'inspect'))->invoke($manager, $id)->reasonsToKeep();
+    }
+
+    /**
+     * Run $act with $script happening as part of the first git call that
+     * names $during: before git deletes, after it did anything else.
+     *
+     * @template T
+     *
+     * @param \Closure(): T $act
+     *
+     * @return T
+     */
+    private function duringGit(string $during, string $script, \Closure $act): mixed
+    {
+        $git = \SugarCraft\Code\Support\ProcessContainment::locateOnPath('git');
+        $bin = $this->root . '/bin';
+        mkdir($bin);
+        $once = sprintf('case "$*" in *%s*) if mkdir %s 2>/dev/null; then %s; fi;; esac', escapeshellarg($during), escapeshellarg($bin . '/once'), $script);
+        $call = escapeshellarg($git) . ' "$@"';
+        file_put_contents($bin . '/git', "#!/bin/sh\n" . ($during === 'worktree remove' ? "$once\nexec $call\n" : "$call\ncode=\$?\n$once\nexit \$code\n"));
+        chmod($bin . '/git', 0o755);
+        $before = getenv('PATH');
+        putenv('PATH=' . $bin . ':' . $before);
+        try {
+            $result = $act();
+        } finally {
+            putenv($before === false ? 'PATH' : 'PATH=' . $before);
+        }
+        self::assertDirectoryExists($bin . '/once', 'the git call never came');
+
+        return $result;
+    }
+
     private function commit(string $tree, string $file, string $content): void
     {
         file_put_contents($tree . '/' . $file, $content);
@@ -625,7 +861,7 @@ final class WorktreeManagerReleaseTest extends TestCase
     private function listing(string $tree): array
     {
         $paths = [];
-        $files = new \RecursiveIteratorIterator(new \RecursiveDirectoryIterator($tree, \FilesystemIterator::SKIP_DOTS), \RecursiveIteratorIterator::SELF_FIRST);
+        $files = new \RecursiveIteratorIterator(new \RecursiveDirectoryIterator($tree, \FilesystemIterator::SKIP_DOTS), \RecursiveIteratorIterator::SELF_FIRST, \RecursiveIteratorIterator::CATCH_GET_CHILD);
         foreach ($files as $file) {
             $paths[] = $file->getPathname();
         }
