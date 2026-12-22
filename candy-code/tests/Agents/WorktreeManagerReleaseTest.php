@@ -386,8 +386,9 @@ final class WorktreeManagerReleaseTest extends TestCase
         $this->assertSame(1, WorktreeManager::new($this->repo)->cleanupStaleWorktrees(30));
 
         $this->assertDirectoryDoesNotExist($path);
-        $scratch = $manager->scratchBasePath() . '/settled';
+        $scratch = $manager->basePath() . '/.set-aside/settled';
         $aside = $scratch . '/' . SetAsideFiles::DIRECTORY;
+        $this->assertFileDoesNotExist($manager->scratchBasePath() . '/settled', 'an earlier version deletes what is in there by its age');
         $this->assertStringEqualsFile($aside . '/build/deep dir/verdict é.md', 'clean');
         $this->assertStringEqualsFile($aside . '/notes.txt', 'n');
         $this->assertSame('gone', readlink($aside . '/dangling'));
@@ -409,7 +410,7 @@ final class WorktreeManagerReleaseTest extends TestCase
         $this->assertSame('gone', readlink($path . '/dangling'));
         $this->assertStringEqualsFile($path . '/own.txt', "own\n");
         $this->assertFileDoesNotExist($path . '/later.txt', 'it stands on the commit it stood on');
-        $this->assertSame([], array_diff((array) scandir($scratch), ['.', '..']));
+        $this->assertDirectoryDoesNotExist($scratch);
         $this->assertSame($branch, WorktreeManager::new($this->repo)->branchOf('settled'));
     }
 
@@ -428,10 +429,10 @@ final class WorktreeManagerReleaseTest extends TestCase
             GitRunner::new($path . '/build/repo')->run('init', '-q', '--bare');
         }];
         yield 'a modified tracked file' => [static fn (self $t, string $path) => file_put_contents($path . '/a.txt', "two\n")];
-        yield 'a scratch directory that cannot be made' => [static function (self $t, string $path): void {
+        yield 'a directory for the files that cannot be made' => [static function (self $t, string $path): void {
             file_put_contents($path . '/notes.txt', 'n');
-            mkdir(\dirname($path) . '/.scratch');
-            touch(\dirname($path) . '/.scratch/stuck');
+            mkdir(\dirname($path) . '/.set-aside');
+            touch(\dirname($path) . '/.set-aside/stuck');
         }];
         yield 'a process working in it' => [static function (self $t, string $path): void {
             if (!\SugarCraft\Code\Support\ProcessTree::available()) {
@@ -479,7 +480,48 @@ final class WorktreeManagerReleaseTest extends TestCase
 
         $this->assertSame($before, $this->listing($path));
         $this->assertNotNull($manager->branchOf('stuck'));
-        $this->assertDirectoryDoesNotExist($manager->scratchBasePath() . '/stuck/' . SetAsideFiles::DIRECTORY);
+        $this->assertDirectoryDoesNotExist($manager->setAsideBasePath() . '/stuck');
+    }
+
+    public function testFilesAnEarlierVersionPutIntoTheScratchDirectoryStayAndCount(): void
+    {
+        $manager = WorktreeManager::new($this->repo);
+        $path = $manager->createWorktree('early');
+        file_put_contents($path . '/notes.txt', 'notes');
+        $tip = trim(GitRunner::new($path)->run('rev-parse', 'HEAD')['stdout']);
+        $scratch = $manager->scratchPath('early');
+        self::assertTrue(SetAsideFiles::move($path, ['notes.txt'], $scratch, (string) $manager->branchOf('early'), $tip));
+        self::assertTrue($manager->releaseIfUnused('early'));
+        exec('find ' . escapeshellarg($scratch) . ' -depth -exec touch -h -d 2001-01-01 {} + 2>&1', $output, $failed);
+        self::assertSame(0, $failed);
+
+        $later = WorktreeManager::new($this->repo);
+        $later->cleanupStaleWorktrees(30);
+
+        $this->assertSame(5, $later->keptBytes());
+        $this->assertSame($path, $later->reopen('early'));
+        $this->assertStringEqualsFile($path . '/notes.txt', 'notes');
+    }
+
+    public function testTheNoteAboutATreeNothingWasKeptFromExpires(): void
+    {
+        $manager = WorktreeManager::new($this->repo);
+        $path = $manager->createWorktree('plain');
+        $branch = (string) $manager->branchOf('plain');
+        $this->commit($path, 'own.txt', "own\n");
+        self::assertTrue(GitRunner::new($this->repo)->run('merge', '-q', $branch)['ok']);
+        $manager->markEnded('plain', WorktreeRunEnd::Finished);
+        $this->backdate('plain');
+        $sweep = fn (): int => WorktreeManager::new($this->repo)->cleanupStaleWorktrees(30);
+        $this->assertSame(1, $sweep());
+        $note = $manager->setAsideBasePath() . '/plain/worktree-files.json';
+
+        $sweep();
+        $this->assertFileExists($note, 'a resume makes the tree again from it');
+
+        touch($note, time() - 60 * 86400);
+        $sweep();
+        $this->assertDirectoryDoesNotExist(\dirname($note));
     }
 
     public function testATreeGitRefusesToRemoveStaysWithItsEntryAndItsFiles(): void
@@ -503,7 +545,9 @@ final class WorktreeManagerReleaseTest extends TestCase
         $this->assertNotNull($manager->branchOf('refused'));
     }
 
-    public function testASweepThatDiedHalfwayLosesNothingAndIsPutRight(): void
+    #[\PHPUnit\Framework\Attributes\TestWith(['.set-aside'])]
+    #[\PHPUnit\Framework\Attributes\TestWith(['.scratch'], 'where they were put first')]
+    public function testASweepThatDiedHalfwayLosesNothingAndIsPutRight(string $where): void
     {
         $manager = WorktreeManager::new($this->repo);
         $path = $manager->createWorktree('half');
@@ -511,22 +555,24 @@ final class WorktreeManagerReleaseTest extends TestCase
             file_put_contents($path . '/' . $file, $file);
         }
         // Killed after the first file moved.
-        self::assertTrue(SetAsideFiles::move($path, ['one.txt'], $manager->scratchPath('half'), 'b', 't'));
+        self::assertTrue(SetAsideFiles::move($path, ['one.txt'], $manager->basePath() . '/' . $where . '/half', 'b', 't'));
 
         [$again, $why] = WorktreeIsolation::enter($manager, 'coder', 'other', 'half');
 
         $this->assertNotNull($again, $why);
         $this->assertStringEqualsFile($path . '/one.txt', 'one.txt');
         $this->assertStringEqualsFile($path . '/two.txt', 'two.txt');
-        $this->assertFalse(SetAsideFiles::holds($manager->scratchPath('half')));
+        $this->assertFalse(SetAsideFiles::holds($manager->basePath() . '/' . $where . '/half'));
     }
 
-    public function testARunWhoseFilesCannotComeBackIsRefusedAndToldWhereTheyAre(): void
+    #[\PHPUnit\Framework\Attributes\TestWith(['.set-aside'])]
+    #[\PHPUnit\Framework\Attributes\TestWith(['.scratch'], 'where they were put first')]
+    public function testARunWhoseFilesCannotComeBackIsRefusedAndToldWhereTheyAre(string $where): void
     {
         $manager = WorktreeManager::new($this->repo);
         $path = $manager->createWorktree('lost');
         file_put_contents($path . '/notes.txt', 'n');
-        $scratch = $manager->scratchPath('lost');
+        $scratch = $manager->basePath() . '/' . $where . '/lost';
         self::assertTrue(SetAsideFiles::move($path, ['notes.txt'], $scratch, 'agent-lost', str_repeat('0', 40)));
         self::assertTrue($manager->releaseIfUnused('lost'));
 
@@ -536,7 +582,7 @@ final class WorktreeManagerReleaseTest extends TestCase
         });
 
         $this->assertNull($worktree);
-        $this->assertStringContainsString('/.scratch/lost/' . SetAsideFiles::DIRECTORY . ':', $why);
+        $this->assertStringContainsString($scratch . '/' . SetAsideFiles::DIRECTORY . ':', $why);
         $this->assertStringEqualsFile($scratch . '/' . SetAsideFiles::DIRECTORY . '/notes.txt', 'n');
         $this->assertSame([], $manager->listWorktrees(), 'and no empty tree was started instead');
     }
@@ -628,7 +674,7 @@ final class WorktreeManagerReleaseTest extends TestCase
         $this->assertSame(0, $removed);
         $this->assertStringEqualsFile($path . '/late.log', "late\n");
         $this->assertStringEqualsFile($path . '/notes.txt', 'n');
-        $this->assertFalse(SetAsideFiles::holds($manager->scratchPath('busy')));
+        $this->assertDirectoryDoesNotExist($manager->setAsideBasePath() . '/busy');
     }
 
     /** Git goes on deleting when the process that asked it to is killed, so it has to hold the lock itself. */
@@ -1138,6 +1184,7 @@ final class WorktreeManagerReleaseTest extends TestCase
             \SugarCraft\Code\Cli\LaunchContext::harnessReadRoots($this->repo, null),
             'a scratch base outside the root is listed as a read-only root, before any run creates it',
         );
+        $this->assertContains($outside . '/.set-aside', \SugarCraft\Code\Cli\LaunchContext::harnessReadRoots($this->repo, null));
 
         putenv('CANDY_CODE_WORKTREES_DIR');
         mkdir($this->repo . '/.candy-code/worktrees', 0o700, true);

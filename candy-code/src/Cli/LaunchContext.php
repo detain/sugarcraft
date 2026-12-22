@@ -1915,8 +1915,10 @@ final class LaunchContext
      * - the base directory of every skill the registry holds — the "Base
      *   directory for this skill" line the Skill tool prints;
      * - the worktrees directory's `.scratch/`, where an isolated sub-agent
-     *   leaves files the Task result names — outside the root only when
-     *   `CANDY_CODE_WORKTREES_DIR` or the config moves the worktrees there.
+     *   leaves files the Task result names, and its `.set-aside/`, where a
+     *   refused resume says the files of a removed tree are — outside the root
+     *   only when `CANDY_CODE_WORKTREES_DIR` or the config moves the worktrees
+     *   there.
      *
      * A model handed either path used to have its own Read refuse it, fall
      * back to Bash, and stop for a permission question. Directories inside
@@ -1950,7 +1952,8 @@ final class LaunchContext
         try {
             // Like `.running`, listed before it exists: the first isolated
             // run creates it.
-            $roots[] = \SugarCraft\Code\Agents\WorktreeManager::new($root)->scratchBasePath();
+            $worktrees = \SugarCraft\Code\Agents\WorktreeManager::new($root);
+            array_push($roots, $worktrees->scratchBasePath(), $worktrees->setAsideBasePath());
         } catch (\Throwable) {
             // An unusable worktrees base: no isolated run can start, so there
             // is no scratch to read.

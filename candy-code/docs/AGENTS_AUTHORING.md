@@ -663,9 +663,10 @@ After `worktreeCleanupPeriodDays`, counted from the end of its last run, the
 sweep removes a kept tree when nothing was made in it, or when its run
 delivered its report and its commits have landed: they are ancestors of the
 default branch, every file they touch is identical there, or each is there as
-an equal patch. Untracked and ignored files move to `worktree-files/` in the
-run's scratch directory first. That directory never expires, and a resume makes
-the tree again and puts the files back. More than 1 MiB in one file or 10 MiB
+an equal patch. Untracked and ignored files move to
+`.set-aside/<run id>/worktree-files/` under the worktrees directory first. They
+never expire there, and a resume makes the tree again and puts them back (also
+those an earlier version put into the run's scratch directory). More than 1 MiB in one file or 10 MiB
 together keeps the tree, and so does a run that was stopped or failed. What the
 run itself wrote to its scratch directory is temporary and does expire, see
 [`AGENTS.md`](AGENTS.md). When git

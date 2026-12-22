@@ -276,7 +276,7 @@ final class ReadPathCensusTest extends TestCase
             'SELF_LOCATED — open(): the record this class wrote under the `.scratch/.sessions/` directory',
         ],
         'Agents/SetAsideFiles.php|file_get_contents' => [
-            'SELF_LOCATED — the note this class wrote beside the files it set aside, in a run\'s own scratch directory',
+            'SELF_LOCATED — the note this class wrote beside the files it set aside, in the directory the worktree manager names for that run',
         ],
         'Agents/SetAsideFiles.php|scandir' => [
             'NAMES_ONLY — the walk that moves set-aside files back; links are moved as links, never followed',
@@ -323,6 +323,7 @@ final class ReadPathCensusTest extends TestCase
             'SELF_LOCATED — the stale-scratch sweep, listing the `.scratch` directory this manager creates '
                 . 'under its own base path (symlinked entries skipped)',
             'SELF_LOCATED — the same sweep, listing the records in `.scratch/.sessions/` whose directory is gone',
+            'SELF_LOCATED — sweepSetAsideNotes(): the names in the `.set-aside` directory under its own base path',
         ],
         'Agents/WorktreeManager.php|file_get_contents' => [
             'SELF_LOCATED — the sweep marker this manager writes',

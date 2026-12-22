@@ -225,8 +225,9 @@ point at files there (other runs' worktrees and scratch directories excepted). A
 `TMPDIR`: the run may write there with `Write`, `Edit` or `Bash`, and the
 directory outlives the tree, so a reviewer's verdict file is not removed
 with an unused worktree. It is a **temporary** place all the same: the agent
-is told that what has to last belongs in its worktree or in its answer. When a stale tree is swept, its untracked and ignored files are
-moved to its `worktree-files/`, which never expires; a resume puts them back. An empty scratch directory is removed when the run
+is told that what has to last belongs in its worktree or in its answer. The
+untracked and ignored files of a stale tree that is swept do not go there but to
+`.set-aside/<run id>/`, which never expires; a resume puts them back. An empty scratch directory is removed when the run
 ends; one with files is kept, and the result names the files and the day
 after which they may be deleted. Your own `Read`,
 `Grep`, `Glob` and `Ls` reach scratch directories even when

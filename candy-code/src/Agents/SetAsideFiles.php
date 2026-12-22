@@ -5,13 +5,13 @@ declare(strict_types=1);
 namespace SugarCraft\Code\Agents;
 
 /**
- * The files a removed worktree held that exist nowhere else, kept in the run's
- * scratch directory under `worktree-files/` at their old relative paths, with
- * a note beside them that says which branch and commit the tree stood on.
+ * The files a removed worktree held that exist nowhere else, kept in one place
+ * per run ({@see WorktreeManager::setAsideBasePath()}) under `worktree-files/`
+ * at their old relative paths, with a note beside them that says which branch
+ * and commit the tree stood on.
  *
  * They are the only copy, so nothing here deletes one: they stay until a
- * resume of the run puts them back or the user removes them. The scratch sweep
- * passes over a directory that {@see holds()} some.
+ * resume of the run puts them back or the user removes them.
  *
  * The note is written before the first file moves, so a process that dies
  * halfway leaves files that can be put back.
@@ -30,10 +30,19 @@ final class SetAsideFiles
     {
     }
 
-    /** Whether the scratch directory $scratch holds files of a removed worktree. */
-    public static function holds(string $scratch): bool
+    /** Whether $place holds files of a removed worktree. */
+    public static function holds(string $place): bool
     {
-        return file_exists($scratch . '/' . self::DIRECTORY);
+        return file_exists($place . '/' . self::DIRECTORY);
+    }
+
+    /** When the note was written, or null when there is none. */
+    public static function notedAt(string $place): ?int
+    {
+        clearstatcache(true, $place . '/' . self::NOTE);
+        $at = @filemtime($place . '/' . self::NOTE);
+
+        return $at === false ? null : $at;
     }
 
     /**
@@ -41,9 +50,9 @@ final class SetAsideFiles
      *
      * @return array{branch: string, tip: string, bytes: int}|null
      */
-    public static function note(string $scratch): ?array
+    public static function note(string $place): ?array
     {
-        $note = json_decode((string) @file_get_contents($scratch . '/' . self::NOTE), true);
+        $note = json_decode((string) @file_get_contents($place . '/' . self::NOTE), true);
 
         return \is_array($note) && \is_string($note['branch'] ?? null) && \is_string($note['tip'] ?? null) && \is_int($note['bytes'] ?? null)
             ? ['branch' => $note['branch'], 'tip' => $note['tip'], 'bytes' => $note['bytes']]
@@ -57,9 +66,9 @@ final class SetAsideFiles
      *
      * @param list<string> $files paths relative to $tree
      */
-    public static function move(string $tree, array $files, string $scratch, string $branch, string $tip): bool
+    public static function move(string $tree, array $files, string $place, string $branch, string $tip): bool
     {
-        if (self::holds($scratch)) {
+        if (self::holds($place)) {
             return false;
         }
         $total = 0;
@@ -71,12 +80,15 @@ final class SetAsideFiles
             $total += $stat['size'];
         }
         $note = json_encode(['branch' => $branch, 'tip' => $tip, 'bytes' => $total], \JSON_THROW_ON_ERROR);
-        if ($total > self::MAX_TOTAL_BYTES || @file_put_contents($scratch . '/' . self::NOTE, $note) !== \strlen($note)) {
+        if ($total > self::MAX_TOTAL_BYTES
+            || (!is_dir($place) && !@mkdir($place, 0o700, true) && !is_dir($place))
+            || @file_put_contents($place . '/' . self::NOTE, $note) !== \strlen($note)
+        ) {
             return false;
         }
         foreach ($files as $file) {
-            if (!self::rename($tree . '/' . $file, $scratch . '/' . self::DIRECTORY . '/' . $file)) {
-                self::restore($tree, $scratch);
+            if (!self::rename($tree . '/' . $file, $place . '/' . self::DIRECTORY . '/' . $file)) {
+                self::restore($tree, $place);
 
                 return false;
             }
@@ -86,18 +98,26 @@ final class SetAsideFiles
     }
 
     /**
-     * Put the files back into $tree and drop the note. Answers false when one
+     * Put the files back into $tree and drop the note, and $place when
+     * nothing else is in it. Answers false when one
      * had to stay behind, because the tree has something else at its place or
      * it could not be moved; the note then stays as well.
      */
-    public static function restore(string $tree, string $scratch): bool
+    public static function restore(string $tree, string $place): bool
     {
-        if (!self::moveInto($scratch . '/' . self::DIRECTORY, $tree)) {
+        if (!self::moveInto($place . '/' . self::DIRECTORY, $tree)) {
             return false;
         }
-        @unlink($scratch . '/' . self::NOTE);
+        self::forget($place);
 
         return true;
+    }
+
+    /** Drop the note, and $place when nothing else is in it. */
+    public static function forget(string $place): void
+    {
+        @unlink($place . '/' . self::NOTE);
+        @rmdir($place);
     }
 
     /** Move everything below $from to the same place below $to, over nothing; whether $from is gone. */

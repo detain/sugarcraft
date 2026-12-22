@@ -89,7 +89,7 @@ use SugarCraft\Core\Util\PathJail;
  * `--worktree` MAIN session in its own tree — the one builder
  * that RELEASES through the same instance it created, under the exit law its
  * class doc-block states. {@see \SugarCraft\Code\Cli\LaunchContext::harnessReadRoots()}
- * also builds one, only to read {@see scratchBasePath()}: it creates,
+ * also builds one, only to read {@see scratchBasePath()} and {@see setAsideBasePath()}: it creates,
  * releases and sweeps nothing, so none of the five sites can fire from it.
  *
  * WHAT THIS PARAGRAPH ONCE SAID: "These fire while the alternate screen is up,
@@ -1107,10 +1107,9 @@ final class WorktreeManager
             return null;
         }
         $path = $this->expandedBasePath . '/' . $agentId;
-        $scratch = $this->scratchBasePath() . '/' . $agentId;
         $this->loadRegistry();
         clearstatcache();
-        if (!$this->worktreeExists($agentId) && !$this->isOnDisk($agentId) && SetAsideFiles::note($scratch) === null && !SetAsideFiles::holds($scratch)) {
+        if (!$this->worktreeExists($agentId) && !$this->isOnDisk($agentId) && $this->setAsidePlaces($agentId) === []) {
             return null;
         }
         $lock = $this->lockTree($agentId);
@@ -1118,6 +1117,8 @@ final class WorktreeManager
             // Whatever held the lock may have changed the answer.
             $this->loadRegistry();
             clearstatcache();
+            $places = $this->setAsidePlaces($agentId);
+            $files = implode(' and ', array_map(static fn (string $place): string => $place . '/' . SetAsideFiles::DIRECTORY, array_filter($places, SetAsideFiles::holds(...))));
             if (!$this->putBack($agentId)) {
                 throw new \RuntimeException(sprintf('its worktree is held aside at %s and could not be put back to %s', $this->leavingPath($agentId), $path));
             }
@@ -1125,32 +1126,33 @@ final class WorktreeManager
                 throw new \RuntimeException(sprintf('its worktree %s is there, but the list of worktrees does not name it, so its state is not known', $path));
             }
             if (!$this->worktreeExists($agentId) || !is_dir($path)) {
-                $note = SetAsideFiles::note($scratch);
-                if ($note === null && !SetAsideFiles::holds($scratch)) {
+                if ($places === []) {
                     return null;
                 }
                 try {
-                    $this->recreate($agentId, $note);
+                    $this->recreate($agentId, SetAsideFiles::note($places[0]));
                 } catch (\RuntimeException $failure) {
-                    if (!SetAsideFiles::holds($scratch)) {
+                    if ($files === '') {
                         return null;
                     }
 
                     throw new \RuntimeException(sprintf(
                         'its worktree was cleaned up and could not be made again; the files from it are in %s: %s',
-                        $scratch . '/' . SetAsideFiles::DIRECTORY,
+                        $files,
                         $failure->getMessage(),
                     ));
                 }
             }
             // Also for a tree that is still there: a sweep that died halfway
             // left its files beside it.
-            if (!SetAsideFiles::restore($path, $scratch)) {
-                throw new \RuntimeException(sprintf(
-                    'some files from its worktree %s could not be put back there; they are in %s',
-                    $path,
-                    $scratch . '/' . SetAsideFiles::DIRECTORY,
-                ));
+            foreach ($places as $place) {
+                if (!SetAsideFiles::restore($path, $place)) {
+                    throw new \RuntimeException(sprintf(
+                        'some files from its worktree %s could not be put back there; they are in %s',
+                        $path,
+                        $files,
+                    ));
+                }
             }
             $this->markRunning($agentId);
 
@@ -1227,10 +1229,11 @@ final class WorktreeManager
                 $total += $bytes;
             }
         }
-        foreach (@scandir($this->scratchBasePath()) ?: [] as $entry) {
-            $scratch = $this->scratchBasePath() . '/' . $entry;
-            if (self::isScratchName($entry) && SetAsideFiles::holds($scratch)) {
-                $total += SetAsideFiles::note($scratch)['bytes'] ?? 0;
+        foreach ([$this->setAsideBasePath(), $this->scratchBasePath()] as $base) {
+            foreach (@scandir($base) ?: [] as $entry) {
+                if (self::isScratchName($entry) && SetAsideFiles::holds($base . '/' . $entry)) {
+                    $total += SetAsideFiles::note($base . '/' . $entry)['bytes'] ?? 0;
+                }
             }
         }
 
@@ -1453,10 +1456,11 @@ final class WorktreeManager
                 return false;
             }
             $path = $this->expandedBasePath . '/' . $agentId;
-            $scratch = $this->scratchBasePath() . '/' . $agentId;
             // Left by a sweep that died halfway; what is in the tree decides.
-            if (SetAsideFiles::holds($scratch) && !SetAsideFiles::restore($path, $scratch)) {
-                return false;
+            foreach ($this->setAsidePlaces($agentId) as $place) {
+                if (!SetAsideFiles::restore($path, $place)) {
+                    return false;
+                }
             }
             $found = $this->inspect($agentId);
             if ($found->isUnused()) {
@@ -1466,7 +1470,8 @@ final class WorktreeManager
                 return false;
             }
             $files = [...$found->contents->untracked, ...$found->contents->ignored];
-            if (!SetAsideFiles::move($path, $files, $this->scratchPath($agentId), $this->branchOf($agentId) ?? '', (string) $found->tip)) {
+            $place = $this->setAsideBasePath() . '/' . $agentId;
+            if (!SetAsideFiles::move($path, $files, $place, $this->branchOf($agentId) ?? '', (string) $found->tip)) {
                 return false;
             }
             $removed = false;
@@ -1474,7 +1479,7 @@ final class WorktreeManager
                 $removed = $this->removeInspected($agentId, besidesThisProcess: false, landed: true)['released'];
             } finally {
                 if (!$removed && is_dir($path)) {
-                    SetAsideFiles::restore($path, $scratch);
+                    SetAsideFiles::restore($path, $place);
                 }
             }
 
@@ -1579,6 +1584,54 @@ final class WorktreeManager
     public function scratchBasePath(): string
     {
         return $this->expandedBasePath . '/' . self::SCRATCH_DIR;
+    }
+
+    /**
+     * The directory, under the worktree base, that holds the files set aside
+     * from removed worktrees. Not with the scratch directories: versions that
+     * know nothing of such files delete everything in there by its age.
+     */
+    public const SET_ASIDE_DIR = '.set-aside';
+
+    /**
+     * `<base>/.set-aside`, whether or not it exists yet: one directory per run
+     * whose tree was removed ({@see SetAsideFiles}).
+     */
+    public function setAsideBasePath(): string
+    {
+        return $this->expandedBasePath . '/' . self::SET_ASIDE_DIR;
+    }
+
+    /**
+     * Where something is set aside from $agentId's tree. The first version
+     * that did so put it into the run's scratch directory, and what is still
+     * there is found as well.
+     *
+     * @return list<string>
+     */
+    private function setAsidePlaces(string $agentId): array
+    {
+        return array_values(array_filter(
+            [$this->setAsideBasePath() . '/' . $agentId, $this->scratchBasePath() . '/' . $agentId],
+            static fn (string $place): bool => SetAsideFiles::holds($place) || SetAsideFiles::note($place) !== null,
+        ));
+    }
+
+    /**
+     * Drop the notes about removed trees that nothing else was kept from and
+     * whose run nobody resumed since $cutoff. Files that were set aside, and
+     * the note that says where they belong, stay.
+     */
+    private function sweepSetAsideNotes(\DateTimeImmutable $cutoff): void
+    {
+        foreach (@scandir($this->setAsideBasePath()) ?: [] as $entry) {
+            $place = $this->setAsideBasePath() . '/' . $entry;
+            if (self::isScratchName($entry) && !SetAsideFiles::holds($place) && !$this->isOnDisk($entry)
+                && (SetAsideFiles::notedAt($place) ?? \PHP_INT_MAX) < $cutoff->getTimestamp()
+            ) {
+                SetAsideFiles::forget($place);
+            }
+        }
     }
 
     /**
@@ -1693,7 +1746,8 @@ final class WorktreeManager
      * still going) is never swept, whatever its age, so a resumed run finds
      * its notes. Neither is one whose session is still open
      * ({@see ScratchSessions}), nor one that holds files set aside from a
-     * removed worktree ({@see SetAsideFiles}): they are the only copy.
+     * removed worktree by an earlier version ({@see setAsidePlaces()}): they
+     * are the only copy.
      * Files inside the others are deleted with their directory, as the run
      * and whoever read its result were told.
      */
@@ -1835,6 +1889,7 @@ final class WorktreeManager
         // After the trees: a stale tree removed just now frees its scratch
         // in the same sweep.
         $this->sweepStaleScratch($cutoff);
+        $this->sweepSetAsideNotes($cutoff);
         $this->measureKept();
 
         return $removed;
