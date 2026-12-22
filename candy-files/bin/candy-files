@@ -37,6 +37,7 @@ use SugarCraft\Core\I18n\T;
 use SugarCraft\Core\MouseMode;
 use SugarCraft\Core\Program;
 use SugarCraft\Core\ProgramOptions;
+use SugarCraft\Core\Util\Tty;
 use SugarCraft\Files\Lang;
 use SugarCraft\Files\Manager;
 use SugarCraft\Files\Support\Home;
@@ -120,20 +121,13 @@ if (!stream_isatty(STDOUT) && !$printCd) {
 }
 if ($printCd && !stream_isatty(STDOUT)) {
     // The wrapper shape: stdout is the shell's capture pipe, so the UI has
-    // nowhere to live unless /dev/tty answers. openTty itself falls back
-    // silently to the piped pair — probe here, or a session-less launch
-    // would re-mint exactly the escape soup CF-19 banished.
-    // Windows has no /dev/tty: the console is reachable through stdin when
-    // that is a terminal (openTty opens CONIN$/CONOUT$ itself).
-    $probe = PHP_OS_FAMILY === 'Windows'
-        ? (stream_isatty(STDIN) ? true : false)
-        : @fopen('/dev/tty', 'r+');
-    if ($probe === false) {
+    // nowhere to live unless the terminal itself opens. The Program falls
+    // back silently to the piped pair, so ask here, the same question it
+    // will ask, or a session-less launch would re-mint exactly the escape
+    // soup CF-19 banished.
+    if (Tty::openTty() === null) {
         fwrite(STDERR, 'candy-files: ' . Lang::t('cli.printcd_need_tty') . "\n");
         exit(1);
-    }
-    if (is_resource($probe)) {
-        fclose($probe);
     }
 }
 

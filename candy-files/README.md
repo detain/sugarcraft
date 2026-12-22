@@ -459,7 +459,7 @@ reads through `FsLister`.
 
 ## Test plan
 
-- 630 tests / 10461 assertions — this pair is guarded, not typed by hand:
+- 638 tests / 10513 assertions — this pair is guarded, not typed by hand:
   candy-files runs its suite lib-local, and `tests/SuiteFigureDriftTest.php`
   pins the two numerals above against the committed totals in
   `tests/Config/suite-figure.json`. Whenever tests change, re-run

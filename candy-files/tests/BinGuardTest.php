@@ -99,6 +99,21 @@ final class BinGuardTest extends TestCase
     }
 
     /**
+     * The door asks what the Program will ask. Its own probe differed on
+     * Windows: it let a scheduled task through on the hidden console behind
+     * stdin, where the Program gets no terminal, draws into the captured
+     * stdout and waits.
+     */
+    public function testPrintCdAsksForTheTerminalTheProgramWillOpen(): void
+    {
+        $bin = (string) file_get_contents(__DIR__ . '/../bin/candy-files');
+
+        self::assertSame(1, substr_count($bin, 'if (Tty::openTty() === null) {'));
+        self::assertStringNotContainsString("fopen('/dev/tty'", $bin);
+        self::assertStringNotContainsString('PHP_OS_FAMILY', $bin);
+    }
+
+    /**
      * CF-16 (closes 060): a German terminal must be refused AND served in
      * German — locale detection hoisted to right-after-autoload means the
      * usage block rides the catalogue. --help stays piped-safe, so the
