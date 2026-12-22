@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { askKey } from '../lib/askContent'
 import { computed, onBeforeUnmount, ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
 import Composer from '../components/Composer.vue'
@@ -340,7 +341,7 @@ async function fetchOlderTranscript(): Promise<string | null> {
         <LiveReply v-if="liveText" :text="liveText" :gap="state.live?.gap" />
         <PermissionCard
           v-for="ask in state.asks"
-          :key="ask.askId"
+          :key="askKey(ask)"
           :ask="ask"
           :can-answer="canAnswer"
           @answer="(...given) => answer(ask.askId, ...given)"

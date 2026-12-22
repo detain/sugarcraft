@@ -220,6 +220,23 @@ describe('approvals drawer', () => {
     expect(wrapper.find('[data-testid="approvals-save-notice"]').text()).toBe('Already answered elsewhere: allowed once.')
   })
 
+  it('is a new card when a background run asks again, with nothing pressed on it', async () => {
+    const { wire, wrapper } = await setUp()
+    const policy = { ...ask('k1', 'a'), bgId: 'a', options: ['once', 'always', 'reject'], policyScope: { files: [], dirs: ['/p'], globs: [] } }
+    wire.serverEvent('permission.asked', { ...policy, askToken: 't1' })
+    useLayoutStore().toggleApprovals(true)
+    await flushPromises()
+    await wrapper.find('[data-testid="ask-always-dir"]').trigger('click')
+    expect(wrapper.find('[data-testid="ask-dir-confirm"]').exists()).toBe(true)
+
+    wire.serverEvent('permission.asked', { ...policy, askToken: 't2' })
+    await flushPromises()
+    expect(wrapper.findAll('[data-testid="permission-card"]')).toHaveLength(1)
+    expect(wrapper.find('[data-testid="ask-dir-confirm"]').exists()).toBe(false)
+    await wrapper.find('[data-testid="ask-always-dir"]').trigger('click')
+    expect(wire.sent('permission.respond')).toHaveLength(0)
+  })
+
   // candy-code-web-046 (asymmetry closure): SessionView's answer catch calls
   // only failed() and its draft survives. The same transport hiccup through
   // the drawer must yield the OBSERVABLE-EQUAL result — same error line, same

@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { askKey } from '../../lib/askContent'
 import { computed, onBeforeUnmount, ref, watch } from 'vue'
 import { t } from '../../lib/i18n'
 import LiveReply from '../LiveReply.vue'
@@ -150,7 +151,7 @@ async function answer(askId: string, reply: Reply, cascade: boolean, note: strin
       </div>
       <PermissionCard
         v-for="ask in state.asks"
-        :key="ask.askId"
+        :key="askKey(ask)"
         :ask="ask"
         :can-answer="canAnswer"
         @answer="(...given) => answer(ask.askId, ...given)"

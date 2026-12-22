@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { askKey } from '../../lib/askContent'
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
 import { t } from '../../lib/i18n'
 import { useDialog } from '../../lib/useDialog'
@@ -114,7 +115,7 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKey))
       </h3>
       <PermissionCard
         v-for="ask in group.asks"
-        :key="ask.askId"
+        :key="askKey(ask)"
         :ask="ask"
         :can-answer="canAnswer"
         @answer="(...given) => answer(ask, ...given)"

@@ -36,3 +36,12 @@ export function hasSpelled(ask: PendingAsk): boolean {
   }
   return exact.some((text) => visibleParts(text, 'exact').some((part) => part.spelled)) || prose.some((text) => visibleParts(text, 'prose').some((part) => part.spelled))
 }
+
+/**
+ * What a card is keyed by. A background run that asks again keeps the
+ * question's id with a new `askToken`: that is a new card, so that a click
+ * or a first press meant for the earlier asking does not answer this one.
+ */
+export function askKey(ask: PendingAsk): string {
+  return `${ask.askId}:${ask.askToken ?? ''}`
+}
