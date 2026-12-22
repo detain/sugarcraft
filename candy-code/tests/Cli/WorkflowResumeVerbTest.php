@@ -18,7 +18,8 @@ use SugarCraft\Code\Tests\Support\HostProc;
  */
 final class WorkflowResumeVerbTest extends TestCase
 {
-    private const BOUND_SECONDS = 60.0;
+    /** What a wait fails after; nothing is expected to take this long. */
+    private const BOUND_SECONDS = 45.0;
 
     private string $home;
     private string $project;
@@ -217,26 +218,29 @@ final class WorkflowResumeVerbTest extends TestCase
             $this->await('hangs', $key);
             posix_kill(proc_get_status($this->children[$key])['pid'], $signal);
         }
-        $until = microtime(true) + self::BOUND_SECONDS;
-        while (($status = proc_get_status($this->children[$key]))['running']) {
-            if (microtime(true) > $until) {
-                self::fail('the command did not end: ' . $this->printed($key));
-            }
-            usleep(10_000);
-        }
+        $status = [];
+        self::assertTrue(self::within(self::BOUND_SECONDS, function () use ($key, &$status): bool {
+            return !($status = proc_get_status($this->children[$key]))['running'];
+        }), 'the command did not end: ' . $this->printed($key));
 
         return [$status['signaled'] ? 128 + $status['termsig'] : $status['exitcode'], (string) file_get_contents("{$this->home}/{$key}.out"), (string) file_get_contents("{$this->home}/{$key}.err")];
     }
 
     private function await(string $file, string $key): void
     {
-        $until = microtime(true) + self::BOUND_SECONDS;
-        while (!file_exists($this->home . '/' . $file)) {
+        self::assertTrue(self::within(self::BOUND_SECONDS, fn (): bool => file_exists($this->home . '/' . $file)), 'never got there: ' . $this->printed($key));
+    }
+
+    /** Whether $holds came true in time. */
+    private static function within(float $seconds, \Closure $holds): bool
+    {
+        for ($until = microtime(true) + $seconds; !$holds(); usleep(10_000)) {
             if (microtime(true) > $until) {
-                self::fail('never got there: ' . $this->printed($key));
+                return false;
             }
-            usleep(10_000);
         }
+
+        return true;
     }
 
     private function printed(string $key): string
@@ -288,19 +292,18 @@ final class WorkflowResumeVerbTest extends TestCase
             );
             self::assertIsResource($process);
             $this->server = $process;
-            $until = microtime(true) + 10.0;
-            while (proc_get_status($process)['running'] && microtime(true) < $until) {
-                $socket = @stream_socket_client('tcp://' . $address, $errno, $error, 0.2);
-                if ($socket !== false) {
-                    fclose($socket);
-                    file_put_contents($this->home . '/.candy-code/config.json', json_encode(['provider' => 'stub', 'providers' => ['stub' => [
-                        'type' => 'custom', 'name' => 'stub', 'baseUrl' => "http://{$address}/v1", 'model' => 'stub-model',
-                        'supportsStreaming' => false, 'supportsFunctionCalling' => false,
-                    ]]], JSON_THROW_ON_ERROR));
+            $socket = false;
+            self::within(10.0, static function () use ($process, $address, &$socket): bool {
+                return !proc_get_status($process)['running'] || ($socket = @stream_socket_client('tcp://' . $address, $errno, $error, 0.2)) !== false;
+            });
+            if ($socket !== false) {
+                fclose($socket);
+                file_put_contents($this->home . '/.candy-code/config.json', json_encode(['provider' => 'stub', 'providers' => ['stub' => [
+                    'type' => 'custom', 'name' => 'stub', 'baseUrl' => "http://{$address}/v1", 'model' => 'stub-model',
+                    'supportsStreaming' => false, 'supportsFunctionCalling' => false,
+                ]]], JSON_THROW_ON_ERROR));
 
-                    return;
-                }
-                usleep(10_000);
+                return;
             }
             proc_terminate($process, 9);
             proc_close($process);

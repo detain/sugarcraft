@@ -1881,6 +1881,14 @@ final class ReadPathCensusTest extends TestCase
                 . 'through PathJail::resolve() under the environment root; the rows are shape-checked '
                 . 'and only their ids, prereqs, locks and status are acted on',
         ],
+        'Workflows/ResumableRuns.php|glob' => [
+            'NAMES_ONLY — runsOf(): the engine\'s own `.running/*.json`, each read through WorkflowRecordFacts, as '
+                . 'WorkflowRunRecords::find() lists them, with the residual stated there',
+        ],
+        'Workflows/ResumableRuns.php|file_get_contents' => [
+            'SELF_LOCATED — isSavedPlan(): the `.running/<runId>.plan` beside a record the listing above found, for '
+                . 'its `saved` flag alone; one that cannot be read is no saved workflow\'s',
+        ],
         'Workflows/RunContextValue.php|file_get_contents' => [
             'CALLER_SUPPLIED — decodeFile(): the file a person names in a `key:=@file.json` run '
                 . 'argument, bounded to the project root by Tools\\PathJail::resolve() and parsed as JSON',

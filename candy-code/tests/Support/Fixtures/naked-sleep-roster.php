@@ -41,6 +41,7 @@ return [
     'Cli/NonInteractiveBackendErrorExitTest.php' => 1,
     'Cli/NonInteractiveUsageLedgerTest.php' => 1,
     'Cli/SubcommandsMcpServeTest.php' => 1,
+    'Cli/WorkflowResumeVerbTest.php' => 1,
     'Commands/CustomCommandShellAndFileFormsTest.php' => 2,
     'Commands/McpAuthCommandDiscoveryTest.php' => 1,
     'Config/StatusLineCommandTest.php' => 1,
