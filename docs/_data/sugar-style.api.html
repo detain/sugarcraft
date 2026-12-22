@@ -366,6 +366,7 @@
 <tr><td><code>patch(self $other): self</code></td><td>Incrementally merge $other into this style.</td></tr>
 <tr><td><code>render(string $content = &#039;&#039;): string</code></td><td></td></tr>
 <tr><td><code>__invoke(string $content): string</code></td><td></td></tr>
+<tr><td><code>renderAround(string $styled): string</code></td><td>render() for text that is already styled in places: this style holds again after each of those places ends, where <code>render()</code> leaves the rest of the line plain, because the reset that ends an inner style ends the outer one too.</td></tr>
 <tr><td><code>sprint(string ...$content): string</code></td><td>Render the arguments, joined with single spaces between them.</td></tr>
 <tr><td><code>printfSprint(string $format, mixed ...$args): string</code></td><td><code>printf</code>-substitution analogue: formats with <code>sprintf()</code>, renders the result styled, and RETURNS the string. Upstream charmbracelet/lipgloss v2 <code>Printf</code> is a writer that returns <code>(n, err)</code> — this is the analogue, not a mirror (the writing twin is fprint()). The un-styled twin is Output::printf().</td></tr>
 <tr><td><code>println(string ...$content): int</code></td><td>Write the rendered sprint() output to STDOUT followed by a newline — for non-TUI scripts that just want styled console output. The space-join (and its Go divergence) is inherited from sprint(). The un-styled twin is Output::println().</td></tr>

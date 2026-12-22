@@ -21,7 +21,49 @@ tagged commit's author date (`git log -1 --format=%ad <tag>`).
 |---|---|---|---|
 | `candy-code/v0.1.0` | 2026-10-20 | Original build, Remediation pass, Second audit pass, Feature-parity pass, Review wave (2026-10-14) | everything below it in time |
 | `candy-code/v0.1.1` | 2026-10-20 | (same set as v0.1.0 — a same-day re-tag) | Security and one-shot hardening (2026-10-21) onward |
-| `candy-code/latest` | rolling (last moved 2026-12-12, `b49327cf9a`) | everything through the plugin split and campaign scrub (2026-12-10) | the Windows wave (2026-12-13), the background-agent round (2026-12-16), the launch-warning fold (2026-12-17) and the round-4 sweep (2026-12-18) |
+| `candy-code/latest` | rolling (last moved 2026-12-12, `b49327cf9a`) | everything through the plugin split and campaign scrub (2026-12-10) | the Windows wave (2026-12-13), the background-agent round (2026-12-16), the launch-warning fold (2026-12-17), the round-4 sweep (2026-12-18) and round 6 (2026-12-22) |
+
+## Fixed — issue sweep round 6, first part, 2026-12-22
+
+Five of the round's lanes. Grouped by subject; every bullet cites a
+representative commit from the work it summarizes.
+
+- **Turns that fail end, and say why.**
+  - One failing key handler no longer ends the session: the last good state
+    is kept and the trace is logged (`435c3e948e`). A turn whose result could
+    not be taken in ends, and so does a launch whose `init()` failed
+    (`c7559efe3d`).
+  - Tool arguments that lack only their last brace are read; a reply is cut at
+    a leaked chat-template token (`42f0c1dfb9`), and only at a whole invented
+    turn (`ff5ce58fd2`). A repaired call that may have lost an argument is sent
+    back (`d212def2be`).
+  - A slow-UI report names the work that held the loop (`6704148eb8`), and the
+    error log names the commit and every session on screen (`51597532ac`).
+- **Processes.**
+  - An exec that times out ends everything it started, and signals only what
+    provably comes from it (`c0832027ea`, `f6b260442d`). A session's child no
+    longer inherits its own PTY master (`20b9ee8827`).
+  - Launches and background hosts keep compiled PHP files on disk
+    (`2f25cc07be`); `CANDY_CODE_NO_OPCACHE` turns that off.
+- **Compaction and memory.**
+  - The user's own messages are carried through every compaction word for word
+    (`62276904e6`), known by a mark and not by their text (`5b90204bf3`),
+    within one limit (`b7c9b672b9`). Text the harness wrote is no longer read
+    as the user's request (`8bf3517fa9`).
+  - Automatic memory passes never lose a note (`1a14fba0d6`): they do not
+    overwrite the one a new note resembles (`58d308c94d`), and the flush before
+    a compaction deletes nothing (`07f73feda9`).
+- **Status and prompts.**
+  - One 0.1 s clock drives everything animated, and the turn figures count only
+    work (`93a2d6607c`). Idle tabs no longer count as busy (`bbdd2a1319`).
+  - An open prompt gets its keys while a side pane has the focus
+    (`8e2fe6f499`), and is shown and answered over the full-pane agents view
+    (`e50e61a121`).
+- **Rendering.**
+  - Dialogs are drawn as solid blocks (`d1d45bef7b`). Code blocks are shown as
+    written and tables fit the pane (`f22deb5c6e`); a streaming table redraws
+    only the row that changed (`0f06eeac62`, `676f9c80f6`).
+  - The composer never splits a glyph (`93f918e81e`).
 
 ## Fixed — issue sweep round 4 and its review fixes, 2026-12-18
 

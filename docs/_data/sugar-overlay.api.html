@@ -146,6 +146,10 @@
 <tr><td><code>withBackdrop(int $opacity): self</code></td><td>Set the backdrop opacity for dimming the background.</td></tr>
 <tr><td><code>withBackdropMode(DimMode $mode): self</code></td><td>Choose HOW the armed scrim writes the backdrop (sugar-overlay-021, sugar-overlay-022) — orthogonal to withBackdrop().</td></tr>
 <tr><td><code>backdropMode(): DimMode</code></td><td>The scrim&#039;s dim mode (default DimMode::Foreground).</td></tr>
+<tr><td><code>withColorProfile(ColorProfile $profile): self</code></td><td>Tell the scrim which colors the terminal can show, so its pen is spelled in them: <code>38;2;…</code> under TrueColor (the default, byte for byte the historical pen), the nearest <code>38;5;n</code> under Ansi256, the nearest of the sixteen palette slots under Ansi. A profile without color (Ascii, which is what <code>NO_COLOR</code> negotiates to, and NoTty) writes no scrim in any mode, exactly like DimMode::None.</td></tr>
+<tr><td><code>colorProfile(): ColorProfile</code></td><td>The color profile the scrim is written in (default TrueColor).</td></tr>
+<tr><td><code>withOpaqueForeground(bool $enabled = true): self</code></td><td>Make the overlay one solid block. By default each overlay row covers only its own cells, so beside a row shorter than the widest one the backdrop shows through, which is what a free-form shape wants and what makes a dialog unreadable. With this on, every short row is filled with unstyled blanks to the block&#039;s width.</td></tr>
+<tr><td><code>opaqueForeground(): bool</code></td><td>Whether short overlay rows are filled to the block&#039;s width.</td></tr>
 <tr><td><code>withAnimation(AnimationKind|Fade|Scale|Slide|null $animation): self</code></td><td>Set the animation for overlay transitions.</td></tr>
 <tr><td><code>animation(): AnimationKind|Fade|Scale|Slide|null</code></td><td>Read-only accessor for the animation driver (preset kind or instance).</td></tr>
 <tr><td><code>zIndex(): int</code></td><td>Read-only accessor for z-index.</td></tr>
