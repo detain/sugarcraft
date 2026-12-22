@@ -10,6 +10,7 @@ use SugarCraft\Code\Agents\AgentResult;
 use SugarCraft\Code\Agents\AgentStatus;
 use SugarCraft\Code\Agents\AgentWorkerPool;
 use SugarCraft\Code\Agents\ExecutorInterface;
+use SugarCraft\Code\Agents\ForksAskFreeAgents;
 use SugarCraft\Code\Agents\SubAgent;
 use SugarCraft\Code\Providers\CompleteRequest;
 
@@ -32,9 +33,10 @@ use SugarCraft\Code\Providers\CompleteRequest;
  *    reached by leaving the setting unset or writing 0) never queues at all:
  *    the whole batch is dispatched inside the initial fill burst.
  *
- * No wall-clock timing is involved (E646): the injected executor runs inline
- * and synchronously, so every observation below is a recorded snapshot of the
- * pool's own queueSize()/activeCount() at each execute() call.
+ * No wall-clock timing is involved (E646): the agents fork, and a slot is only
+ * given back when the pool reaps its child, one per turn of its loop. So every
+ * observation below is a recorded snapshot of the pool's own
+ * queueSize()/activeCount() at each dispatch, however fast a child was.
  */
 final class PoolQueueFifoTest extends TestCase
 {
@@ -66,14 +68,13 @@ final class PoolQueueFifoTest extends TestCase
         self::assertSame(
             [['queue' => 2, 'active' => 1], ['queue' => 1, 'active' => 2], ['queue' => 0, 'active' => 2]],
             array_map(static fn (array $row): array => ['queue' => $row['queue'], 'active' => $row['active']], $seen),
-            'charlie waits on the queue while both slots are held, then takes the slot alpha drained — '
+            'charlie waits on the queue while both slots are held, then takes the first slot that drained — '
                 . 'its snapshot may never show a third active run',
         );
         self::assertCount(3, $results, 'queueing must never drop an agent — the cap delays, it does not refuse');
-        self::assertSame(
+        self::assertEqualsCanonicalizing(
             ['alpha', 'bravo', 'charlie'],
             array_map(static fn (AgentResult $result): string => $result->agentId, $results),
-            'results are yielded in the same FIFO order they were dispatched',
         );
         self::assertSame(
             [AgentStatus::Completed, AgentStatus::Completed, AgentStatus::Completed],
@@ -113,39 +114,91 @@ final class PoolQueueFifoTest extends TestCase
                 . 'still held active (nothing has drained), which no width cap can reproduce',
         );
         self::assertCount(3, $results);
-        self::assertSame(
+        self::assertEqualsCanonicalizing(
             ['alpha', 'bravo', 'charlie'],
             array_map(static fn (AgentResult $result): string => $result->agentId, $results),
         );
     }
 
     /**
-     * An executor double that records, per execute() call, the pool's own
-     * queueSize()/activeCount() snapshot. The pool variable is bound by
-     * reference because the executor must be built before the pool that
-     * takes it.
+     * An agent that runs in this process is done before the next one could
+     * start, whatever the width, so its caller has the result by then.
+     */
+    public function testAnInlineAgentsResultIsHandedOnBeforeTheNextAgentStarts(): void
+    {
+        foreach ([1, 2, null] as $width) {
+            $order = [];
+            $pool = new AgentWorkerPool(maxConcurrent: $width, executor: $this->executor(static function (string $id) use (&$order): void {
+                $order[] = "run {$id}";
+            }, forks: false));
+
+            foreach ($pool->executeAll([$this->fifoQueuedRun('alpha'), $this->fifoQueuedRun('bravo')], new CompleteRequest(model: 'm', messages: [])) as $result) {
+                $order[] = "result {$result->agentId}";
+            }
+
+            self::assertSame(['run alpha', 'result alpha', 'run bravo', 'result bravo'], $order);
+        }
+    }
+
+    /**
+     * An executor whose agents fork, so that they hold their slots, and that
+     * records at each dispatch the pool's own queueSize()/activeCount(). The
+     * pool variable is bound by reference because the executor must be built
+     * before the pool that takes it.
      *
      * @param list<array{id:string,queue:int,active:int}> $seen
      */
     private function recordingExecutor(array &$seen, ?AgentWorkerPool &$pool): ExecutorInterface
     {
-        $executor = $this->createMock(ExecutorInterface::class);
-        $executor->method('execute')
-            ->willReturnCallback(function (SubAgent $agent) use (&$seen, &$pool): AgentResult {
-                $seen[] = ['id' => $agent->id, 'queue' => $pool->queueSize(), 'active' => $pool->activeCount()];
+        if (!\function_exists('pcntl_fork')) {
+            self::markTestSkipped('needs pcntl_fork()');
+        }
 
-                return new AgentResult(agentId: $agent->id, status: AgentStatus::Completed, output: 'ok');
-            });
-        $executor->method('executeStream')
-            ->willReturnCallback(function (SubAgent $agent): \Generator {
-                yield new AgentResult(agentId: $agent->id, status: AgentStatus::Completed);
-            });
-        $executor->method('cancel')->willReturnCallback(static function (string $agentId): void {
-        });
-        $executor->method('cancelAll')->willReturnCallback(static function (): void {
-        });
+        return $this->executor(static function (string $id) use (&$seen, &$pool): void {
+            $seen[] = ['id' => $id, 'queue' => $pool?->queueSize(), 'active' => $pool?->activeCount()];
+        }, forks: true);
+    }
 
-        return $executor;
+    /** @param \Closure(string): void $dispatched told each agent's id, in this process */
+    private function executor(\Closure $dispatched, bool $forks): ExecutorInterface
+    {
+        return new class ($dispatched, $forks) implements ForksAskFreeAgents {
+            public function __construct(private readonly \Closure $dispatched, private readonly bool $forks)
+            {
+            }
+
+            public function forkRefusal(SubAgent $agent, CompleteRequest $request): ?string
+            {
+                return $this->forks ? null : 'inline for this test';
+            }
+
+            public function recordDispatch(SubAgent $agent, bool $forked, ?string $why): void
+            {
+                ($this->dispatched)($agent->id);
+            }
+
+            public function whileForkedAgentsRun(): void
+            {
+            }
+
+            public function execute(SubAgent $subAgent, CompleteRequest $request): AgentResult
+            {
+                return new AgentResult(agentId: $subAgent->id, status: AgentStatus::Completed, output: 'ok');
+            }
+
+            public function executeStream(SubAgent $subAgent, CompleteRequest $request): \Generator
+            {
+                yield $this->execute($subAgent, $request);
+            }
+
+            public function cancel(string $agentId): void
+            {
+            }
+
+            public function cancelAll(): void
+            {
+            }
+        };
     }
 
     private function fifoQueuedRun(string $id): SubAgent

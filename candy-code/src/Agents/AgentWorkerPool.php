@@ -684,8 +684,12 @@ final class AgentWorkerPool
         $executor = $this->executor ?? $this->createDefaultExecutor();
 
         while ($this->queue !== [] || $this->active !== []) {
-            // Fill up to maxConcurrent slots; a null cap fills all of them.
+            // Fill up to maxConcurrent slots; a null cap fills all of them. An
+            // agent that ran inline is done before the next could start, so its
+            // result goes to the caller first: whoever keeps a record of the
+            // run would else lose a whole fill of finished agents to a kill.
             while ($this->queue !== []
+                && !$this->hasInlineResult()
                 && ($this->maxConcurrent === null || count($this->active) < $this->maxConcurrent)
             ) {
                 $agent = $this->maxConcurrent === null ? array_shift($this->queue) : $this->dequeueNext();
@@ -809,6 +813,18 @@ final class AgentWorkerPool
                 yield $this->abandonRetry((string) $agentId, 'the run was stopped before the retry could start');
             }
         }
+    }
+
+    /** Whether an agent that ran in this process has a result nobody has taken yet. */
+    private function hasInlineResult(): bool
+    {
+        foreach (array_diff_key($this->active, $this->activePids) as $agent) {
+            if ($this->hasResult($agent->id)) {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     /**

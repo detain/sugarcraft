@@ -83,13 +83,14 @@ final class AgentWorkerPoolPriorityTest extends TestCase
         ], new CompleteRequest(model: 'm', messages: [])), false);
 
         // No cap means every submission dispatches immediately in submission
-        // order — mixed priorities change nothing, and nothing ever queues.
+        // order — mixed priorities change nothing. (An inline agent gives its
+        // seat back before the next starts; PoolQueueFifoTest has the held ones.)
         self::assertSame(
             ['alpha', 'bravo', 'charlie'],
             \array_column($executor->seen, 'id'),
         );
         self::assertSame(
-            [['queue' => 2, 'active' => 1], ['queue' => 1, 'active' => 2], ['queue' => 0, 'active' => 3]],
+            [['queue' => 2, 'active' => 1], ['queue' => 1, 'active' => 1], ['queue' => 0, 'active' => 1]],
             \array_map(static fn (array $row): array => ['queue' => $row['queue'], 'active' => $row['active']], $executor->seen),
         );
         self::assertCount(3, $results);
@@ -135,7 +136,7 @@ final class AgentWorkerPoolPriorityTest extends TestCase
         // contended drain still hands out seats in submission order.
         self::assertSame(['alpha', 'bravo', 'charlie'], \array_column($executor->seen, 'id'));
         self::assertSame(
-            [['queue' => 2, 'active' => 1], ['queue' => 1, 'active' => 2], ['queue' => 0, 'active' => 2]],
+            [['queue' => 2, 'active' => 1], ['queue' => 1, 'active' => 1], ['queue' => 0, 'active' => 1]],
             \array_map(static fn (array $row): array => ['queue' => $row['queue'], 'active' => $row['active']], $executor->seen),
         );
         self::assertCount(3, $results);

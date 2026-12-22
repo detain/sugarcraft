@@ -324,21 +324,23 @@ final class WorkflowKillResumeTest extends TestCase
         self::assertSame(['redo a1', 'do a2', 'after ok ok'], $this->prompts());
     }
 
-    /** @return iterable<string, array{string, int, list<string>}> the point, which pass of it, and what the resume dispatches */
+    /** @return iterable<string, array{string, int, list<string>, string}> the point, which pass of it, what the resume dispatches, and the plan's config */
     public static function parallelKillPoints(): iterable
     {
-        yield 'inside the third agent' => ['run do a2', 1, ['do a2', 'do a3', 'after ok ok']];
-        yield 'an agent on the record, the next not started' => ['agent-recorded', 2, ['do a2', 'do a3', 'after ok ok']];
-        yield 'every agent on the record, the stage not' => ['agent-recorded', 4, ['after ok ok']];
+        foreach (['one at a time' => 'config: {maxConcurrent: 1}', 'three' => 'config: {maxConcurrent: 3}', 'as many as there are' => ''] as $width => $config) {
+            yield "{$width}: inside the third agent" => ['run do a2', 1, ['do a2', 'do a3', 'after ok ok'], $config];
+            yield "{$width}: an agent on the record, the next not started" => ['agent-recorded', 2, ['do a2', 'do a3', 'after ok ok'], $config];
+            yield "{$width}: every agent on the record, the stage not" => ['agent-recorded', 4, ['after ok ok'], $config];
+        }
     }
 
     /**
      * @dataProvider parallelKillPoints
      * @param list<string> $dispatched
      */
-    public function testAKilledParallelStageKeepsTheAgentsThatCompleted(string $point, int $pass, array $dispatched): void
+    public function testAKilledParallelStageKeepsTheAgentsThatCompleted(string $point, int $pass, array $dispatched, string $config): void
     {
-        $runId = $this->runKilledAt(self::PARALLEL_PLAN, $point, $pass);
+        $runId = $this->runKilledAt(str_replace("config: {maxConcurrent: 1}\n", $config === '' ? '' : $config . "\n", self::PARALLEL_PLAN), $point, $pass);
         unlink($this->root . '/prompts');
 
         $resumed = $this->engine()->resumePlan($runId);
