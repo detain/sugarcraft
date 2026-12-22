@@ -516,9 +516,12 @@ final class WorkflowLivePaneTest extends TestCase
             'Something in the frame still claims an agent is working.',
         );
         [$goneProbe] = $this->livenessProbe($finished[0]->output);
+        // The report ends with what the run answers, the output of its last
+        // stage; above that nothing paints it.
+        $this->assertSame(1, substr_count($frame, $goneProbe));
         $this->assertStringNotContainsString(
             $goneProbe,
-            $frame,
+            explode('Result:', $frame, 2)[0],
             'The finished worker\'s output is still being painted somewhere in the frame.',
         );
     }

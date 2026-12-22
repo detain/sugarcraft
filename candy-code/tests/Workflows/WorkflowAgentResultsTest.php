@@ -864,7 +864,7 @@ final class WorkflowAgentResultsTest extends TestCase
                 continue;
             }
 
-            // Three label-derivation surfaces, not dispatched prompts: the
+            // Four label-derivation surfaces, not dispatched prompts: the
             // per-item resource binding resolving a `resource:` name template (it
             // picks a lock name from the item context), the command stage
             // resolving its argv parts and its `cwd:` against the stage context
@@ -872,10 +872,13 @@ final class WorkflowAgentResultsTest extends TestCase
             // writing a settled row's note back to the plan board — the join
             // belongs to dispatched task prompts, and the command stage's gate
             // consult binds the joined argv string for rule enforcement instead.
+            // The fourth is the workflow's own `result:` text, told to nobody
+            // but the caller once the last stage has settled.
             // No per-task prompt line exists at any of them.
             if (str_contains($line, 'interpolateContext($name, $itemContext)')
                 || str_contains($line, 'interpolateContext($part, $context)')
-                || str_contains($line, 'interpolateContext($template, $itemContext)')) {
+                || str_contains($line, 'interpolateContext($template, $itemContext)')
+                || str_contains($line, 'interpolateContext($spec, $context)')) {
                 ++$derived;
                 continue;
             }
@@ -891,10 +894,10 @@ final class WorkflowAgentResultsTest extends TestCase
             ++$carried;
         }
 
-        self::assertSame(8, $joined, 'eight prompt paths resolve the join before interpolating (P1-4 adds the verifier-panel vote, the review-fix reviewer wave the eighth)');
+        self::assertSame(9, $joined, 'nine prompt paths resolve the join before interpolating (P1-4 adds the verifier-panel vote, the review-fix reviewer wave the eighth, what a parallel map step already asked the ninth)');
         self::assertSame(1, $carried, 'exactly one surface is join-less by design');
         self::assertSame(1, $announced, 'the announce: template is the one non-prompt interpolation');
-        self::assertSame(3, $derived, 'the resource-name, command and queue-note derivations are the three label-only interpolations');
+        self::assertSame(4, $derived, 'the resource-name, command, queue-note and result derivations are the four that prompt nobody');
     }
 
     private function removeDirectory(string $dir): void
