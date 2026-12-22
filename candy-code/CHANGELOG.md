@@ -21,7 +21,67 @@ tagged commit's author date (`git log -1 --format=%ad <tag>`).
 |---|---|---|---|
 | `candy-code/v0.1.0` | 2026-10-20 | Original build, Remediation pass, Second audit pass, Feature-parity pass, Review wave (2026-10-14) | everything below it in time |
 | `candy-code/v0.1.1` | 2026-10-20 | (same set as v0.1.0 — a same-day re-tag) | Security and one-shot hardening (2026-10-21) onward |
-| `candy-code/latest` | rolling (last moved 2026-12-22, `dccac639f3`) | everything through the first part of round 6 (2026-12-22) | round 6, second to seventh part (2026-12-22) |
+| `candy-code/latest` | rolling (last moved 2026-12-22, `dccac639f3`) | everything through the first part of round 6 (2026-12-22) | round 6, second to eighth part (2026-12-22) |
+
+## Fixed — issue sweep round 6, eighth part, 2026-12-22
+
+Two more lanes, in the same form: what a workflow file can say, and what becomes
+of a message when the page or the program ends under it.
+
+- **Workflows can say more.**
+  - A stage or a map step may be `optional: true`: it can fail without failing
+    the run. A stage with `always: true` runs however the run ends, with
+    `{{run.status}}` and `{{run.error}}` (`b8b9d592d7`). The run
+    then says that it completed without the optional stage
+    (`096775827e`, `06c383977f`), and the
+    views in the terminal and the browser show it
+    (`adf924a0d7`, `301505433d`).
+  - A top-level `result:` names what the run answers with, also to a workflow
+    that includes it (`ed7b1da60c`).
+  - `*` in a pointer gathers one list from many answers, and `from.batch` hands
+    it out in portions (`dd57f4e50a`). A map step can ask
+    several agents about its item at once (`87e8e7a916`).
+  - `{{<stage>.capture}}`, `{{run.id}}`, `{{run.name}}` and `{{run.dir}}`
+    (`d8ae6790a5`). A list or an object is filled in as JSON
+    (`2f9fa85b94`).
+  - After a cancel the closing stages share five minutes; a second cancel ends
+    them at once (`ef35e47e71`,
+    `4353f55b9f`, `4b376b3073`).
+- **Budgets and width.** Nothing suggests a token or cost ceiling any more; a run
+  has one only when you name it (`a7a4cf7ccb`,
+  `66bb63c195`). One you name is not passed: a part of it is
+  kept for the closing stages (`38741484ef`).
+  `maxConcurrent` counts the agents of all items of a map together
+  (`0e4101f53f`).
+- **Security: a limited agent and a saved workflow.** What an agent held to tool
+  or command lists hands to a saved workflow stays held to those lists: as a
+  command or a whole prompt (`1853ffb30b`), as code for a
+  script (`9d20beac67`) and through every stage that
+  hands it on (`8ed4e647c0`). A saved workflow that takes
+  such a value outside a script file of the project or a plain tool may now be
+  refused to a limited agent (`503b349b16`).
+- **Security: linked policy directories.** A write to where a linked policy
+  directory leads is asked about like a write to the directory itself
+  (`0f79eeea78`).
+- **Corrections instead of refusals.** Conditions, tokens, numbers and pointers
+  written as in another tool are answered with the line to write
+  (`7603ea6507`, `a4d343b3f9`,
+  `114b80d382`, `5b9332ac3e`).
+- **Nothing is lost without a word.**
+  - A page that is loaded anew, and a second tab, ask what became of a message
+    before it can go out again (`290ec0178d`). When nobody can
+    say, the text comes back and the page says so
+    (`992985f219`).
+  - A session whose process was killed says what was cut off: a message nobody
+    answered, or a `!` command whose output never came
+    (`d2f375eba9`).
+  - A `!` command now ends with a candy-code that is killed, and the log says why
+    one ended without a result (`7915e08204`). To keep one
+    running, start it with `!nohup x >/dev/null 2>&1 &`.
+- **Two races.** Esc right after a run was moved to the background could end that
+  run (`e242e5f0aa`). On a host without `timeout`, a background
+  shell that ended at once could leave a `sleep` behind for half an hour
+  (`72ee39f22e`).
 
 ## Fixed — issue sweep round 6, seventh part, 2026-12-22
 
