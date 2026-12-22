@@ -842,11 +842,15 @@ final class ContextCompactor
             if (!is_string($assistant) || $assistant === '') {
                 continue;
             }
-            $out[] = [
+            $exchange = [
                 'key' => self::exchangeKey($user, $assistant),
                 'user' => $user,
                 'assistant' => $this->boundHeadAssistantForSummary($assistant),
             ];
+            if (isset($pair['origin'])) {
+                $exchange['notice'] = true;
+            }
+            $out[] = $exchange;
         }
 
         return $out;
@@ -928,19 +932,20 @@ final class ContextCompactor
         $messages = [];
         foreach ($pairs as $pair) {
             if (isset($pair['standalone']) && $pair['standalone'] === true) {
-                $messages[] = self::withToolMeta(
+                $messages[] = self::withRowMeta(
                     ['role' => $pair['role'] ?? 'assistant', 'content' => $pair['assistant'] ?? ''],
                     $pair['tool'] ?? null,
+                    $pair['origin'] ?? null,
                 );
                 continue;
             }
 
-            $messages[] = ['role' => 'user', 'content' => $pair['user']];
+            $messages[] = self::withRowMeta(['role' => 'user', 'content' => $pair['user']], null, $pair['origin'] ?? null);
             foreach ($pair['interleaved'] ?? [] as $rider) {
                 $messages[] = $rider;
             }
             if ($pair['assistant'] !== null) {
-                $messages[] = self::withToolMeta(
+                $messages[] = self::withRowMeta(
                     ['role' => 'assistant', 'content' => $pair['assistant']],
                     $pair['assistantTool'] ?? null,
                 );
@@ -956,15 +961,19 @@ final class ContextCompactor
      * Pairing keeps only role and content, so without this a tool row would lose
      * the one structural fact stages 4 and 5 key on ({@see isFileReadMessage()},
      * {@see isNavigationRow()}) between {@see groupIntoPairs()} and the stages.
+     * `origin`, the record of a user row the harness wrote, travels the same way.
      *
      * @param array{role:string,content:string} $row
      * @param array{name:string,arguments:array<string,mixed>,error?:bool}|null $tool
-     * @return array{role:string,content:string,tool?:array{name:string,arguments:array<string,mixed>,error?:bool}}
+     * @return array{role:string,content:string,tool?:array{name:string,arguments:array<string,mixed>,error?:bool},origin?:string}
      */
-    private static function withToolMeta(array $row, ?array $tool): array
+    private static function withRowMeta(array $row, ?array $tool, ?string $origin = null): array
     {
         if ($tool !== null) {
             $row['tool'] = $tool;
+        }
+        if ($origin !== null) {
+            $row['origin'] = $origin;
         }
 
         return $row;
@@ -1039,8 +1048,14 @@ final class ContextCompactor
      * aborted. For those two the drop was total and the fix is the whole of
      * what saves them; nothing about this method changes for them.
      *
-     * @param array<array{role:string,content:string}> $messages
-     * @return array<array{user:string,assistant:?string,standalone?:bool,role?:string,interleaved?:list<array{role:string,content:string}>}>
+     * TURN STATE IS NOT AN EXCHANGE. The rows the harness writes into a turn
+     * (its state, the todo reminder, a nudge) are user-role, and opening a pair
+     * on each took the reply away from the prompt it answers: the summariser
+     * was asked about `<turn-context>` and never about the request. They ride
+     * like any other interleaved row.
+     *
+     * @param array<array{role:string,content:string,origin?:?string}> $messages
+     * @return array<array{user:string,assistant:?string,standalone?:bool,role?:string,origin?:string,interleaved?:list<array{role:string,content:string}>}>
      */
     private function groupIntoPairs(array $messages): array
     {
@@ -1054,12 +1069,17 @@ final class ContextCompactor
             // survive the pairing so stages 4 and 5 can key on it (audit 0.7).
             $tool = is_array($msg) && is_array($msg['tool'] ?? null) ? $msg['tool'] : null;
 
-            if ($role === 'user') {
+            $origin = is_array($msg) && is_string($msg['origin'] ?? null) ? $msg['origin'] : null;
+
+            if ($role === 'user' && $origin !== RowOrigin::Harness->value) {
                 // Save previous pair if exists
                 if ($currentPair !== null) {
                     $pairs[] = $currentPair;
                 }
                 $currentPair = ['user' => $content, 'assistant' => null];
+                if ($origin !== null) {
+                    $currentPair['origin'] = $origin;
+                }
             } elseif ($role === 'assistant' && $currentPair !== null && $currentPair['assistant'] === null) {
                 $currentPair['assistant'] = $content;
                 if ($tool !== null) {
@@ -1068,7 +1088,7 @@ final class ContextCompactor
             } elseif ($currentPair !== null && $currentPair['assistant'] === null) {
                 // Directly after an unanswered user turn: see this method's
                 // docblock for why this rides on the pair instead of closing it.
-                $currentPair['interleaved'][] = self::withToolMeta(['role' => $role, 'content' => $content], $tool);
+                $currentPair['interleaved'][] = self::withRowMeta(['role' => $role, 'content' => $content], $tool, $origin);
             } else {
                 // Other roles, or an assistant turn with no user turn to pair
                 // with - its own standalone entry.
@@ -1079,6 +1099,9 @@ final class ContextCompactor
                 $standalone = ['user' => '', 'assistant' => $content, 'standalone' => true, 'role' => $role];
                 if ($tool !== null) {
                     $standalone['tool'] = $tool;
+                }
+                if ($origin !== null) {
+                    $standalone['origin'] = $origin;
                 }
                 $pairs[] = $standalone;
             }

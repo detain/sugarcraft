@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace SugarCraft\Code\Context;
 
 use SugarCraft\Code\Agents\MemoryScope;
+use SugarCraft\Code\Backend\BackgroundResultInbox;
 use SugarCraft\Code\Memory\HybridMemoryRanker;
 use SugarCraft\Code\Memory\MemoryEntry;
 use SugarCraft\Code\Memory\MemoryStore;
@@ -149,31 +150,38 @@ final class MemoryRecallBlock
     }
 
     /**
-     * The query a turn's recall is keyed on: the latest user row of
-     * $messages that is the conversation's own (not a `<turn-context>` row),
-     * in either message shape — the root rows Chat hands the backend, and the
-     * engine's typed rows the step loop holds — clipped to
-     * {@see MAX_QUERY_BYTES}. '' when there is none.
+     * The query a turn's recall is keyed on: the user's latest prompt in
+     * $messages ({@see HarnessRow}), in either message shape — the root rows
+     * Chat hands the backend, and the engine's typed rows the step loop holds.
+     * A turn a notice started adds what the notice is about, never its text:
+     * the fixed wording around a finished run matched the same few notes on
+     * nearly every turn. A notice delivered into a turn already running does
+     * not change the query. The prompt is clipped so the subject still fits
+     * {@see MAX_QUERY_BYTES}. '' when there is neither.
      *
      * @param iterable<mixed> $messages
      */
     public static function queryFrom(iterable $messages): string
     {
-        $latest = '';
+        $prompt = '';
+        $subject = '';
         foreach ($messages as $message) {
-            if (TurnContextBlock::isTurnContext($message)) {
-                continue;
-            }
-            if ($message instanceof UserMessage) {
-                $latest = $message->content();
-            } elseif ($message instanceof \SugarCraft\Code\Message
-                && $message->role === \SugarCraft\Code\Role::User
-                && !$message->uiOnly) {
-                $latest = $message->content;
+            $text = HarnessRow::promptText($message);
+            if ($text !== null) {
+                $prompt = trim($text);
+                $subject = '';
+            } elseif (HarnessRow::isNotice($message)) {
+                $notice = $message instanceof UserMessage ? $message->content() : $message->content;
+                if (!str_starts_with($notice, BackgroundResultInbox::PREFIX)) {
+                    $subject = self::clip(HarnessRow::noticeSubject($notice), intdiv(self::MAX_QUERY_BYTES, 4), '');
+                }
             }
         }
+        if ($subject === '') {
+            return self::clip($prompt, self::MAX_QUERY_BYTES, '');
+        }
 
-        return self::clip(trim($latest), self::MAX_QUERY_BYTES, '');
+        return ltrim(self::clip($prompt, self::MAX_QUERY_BYTES - \strlen($subject) - 1, '') . "\n" . $subject);
     }
 
     /** @return list<MemoryEntry> the recalled notes, best first */

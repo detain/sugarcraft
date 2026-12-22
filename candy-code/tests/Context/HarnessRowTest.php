@@ -10,9 +10,18 @@ use SugarCraft\Code\Attachment;
 use SugarCraft\Code\AttachmentType;
 use SugarCraft\Code\Backend\BackgroundResultInbox;
 use SugarCraft\Code\Backend\SocketSteerInbox;
+use SugarCraft\Code\Context\Compaction\StateSummaryTemplate;
+use SugarCraft\Code\Context\Compaction\UserPrompts;
+use SugarCraft\Code\Context\CompactorConfig;
+use SugarCraft\Code\Context\ContextCompactor;
 use SugarCraft\Code\Context\HarnessRow;
+use SugarCraft\Code\Context\MemoryRecallBlock;
 use SugarCraft\Code\Context\RowOrigin;
+use SugarCraft\Code\Host\CompactionService;
 use SugarCraft\Code\Host\TurnController;
+use SugarCraft\Code\Memory\AutoMemoryConsolidator;
+use SugarCraft\Code\Memory\MemoryStore;
+use SugarCraft\Code\Memory\MemoryWriter;
 use SugarCraft\Code\Message;
 use SugarCraft\Code\Messages\UserMessage;
 use SugarCraft\Code\Tests\Support\HarnessRows;
@@ -43,6 +52,99 @@ final class HarnessRowTest extends TestCase
     public function testARowSavedBeforeTheOriginWasRecordedIsJudgedByItsShape(Message $row): void
     {
         $this->assertTrue(HarnessRow::is($row->withOrigin(null)));
+    }
+
+    /**
+     * The readers that need the user's words, over one conversation: a prompt,
+     * its answer, then the row the harness wrote, and an answer to that.
+     */
+    #[DataProvider('harnessRows')]
+    public function testNoReaderTakesTheRowForTheUsersRequest(Message $row): void
+    {
+        $history = [
+            Message::user('Port the router to the new API'),
+            Message::assistant('Ported.'),
+            $row,
+            Message::assistant('Noted, going on.'),
+        ];
+
+        $state = StateSummaryTemplate::fromHistory($history);
+        $this->assertSame('Port the router to the new API', $state->section('Goal'));
+        $this->assertSame('Port the router to the new API', $state->section('Latest unresolved user request'));
+
+        $query = MemoryRecallBlock::queryFrom($history);
+        $this->assertStringStartsWith('Port the router to the new API', $query);
+        foreach (['turn-context', 'Background', 'Stats:', 'active-subagents', 'todo', 'message from'] as $wording) {
+            $this->assertStringNotContainsString($wording, $query, 'at most what a notice is about');
+        }
+
+        $this->assertSame(['Port the router to the new API'], array_column(UserPrompts::fromRows($history)->toArray()['entries'], 'text'));
+
+        // Everything condensed: what a summariser is told about each exchange.
+        $exchanges = (new ContextCompactor(CompactorConfig::new()->withRecentPreserveCount(1)))
+            ->exchangesToSummarize(CompactionService::compactionWire([...$history, Message::user('next'), Message::assistant('done')]));
+        $notice = HarnessRow::isNotice($row);
+        $this->assertSame($notice ? 2 : 1, \count($exchanges), 'turn state starts no exchange');
+        foreach ([CompactionService::cacheReusingSummaryInstruction($exchanges, []), CompactionService::renderExchangesForSummary($exchanges)] as $request) {
+            $this->assertSame(1, substr_count($request, "\nUser: "));
+            $this->assertStringContainsString("### Exchange 1\nUser: Port the router", $request);
+            $this->assertSame($notice, str_contains($request, "### Exchange 2\nNotice: "));
+        }
+
+        $excerpt = AutoMemoryConsolidator::new(MemoryWriter::new(static fn (): ?MemoryStore => null, ''))
+            ->excerpt([...$history, Message::assistant(str_repeat('The router now lives in src/Http. ', 40))]);
+        $this->assertSame(1, substr_count((string) $excerpt, 'User: '));
+    }
+
+    /** Turn state sits between a prompt and its reply; the two are still one exchange. */
+    public function testTurnStateBesideAPromptLeavesTheExchangeWhole(): void
+    {
+        $history = [
+            Message::user('Fix the parser'),
+            HarnessRows::all()['turn context'],
+            Message::assistant('Fixed.'),
+            Message::user('next'),
+            Message::assistant('done'),
+        ];
+
+        $exchanges = (new ContextCompactor(CompactorConfig::new()->withRecentPreserveCount(1)))
+            ->exchangesToSummarize(CompactionService::compactionWire($history));
+
+        $this->assertSame([['Fix the parser', 'Fixed.']], array_map(static fn (array $e): array => [$e['user'], $e['assistant']], $exchanges));
+        $this->assertStringContainsString('- 2 exchanges recorded', StateSummaryTemplate::fromHistory($history)->section('Progress'));
+    }
+
+    /** A turn started by a finished run recalls on the last prompt and on what the run was. */
+    public function testANoticeAddsItsSubjectToTheRecallQuery(): void
+    {
+        $prompt = Message::user('Audit the fleet');
+        $notice = Message::user(HarnessRows::sessionEnd('router-audit', 'Audit the router'))->withOrigin(RowOrigin::Notice);
+        $midTurn = Message::user(BackgroundResultInbox::PREFIX . HarnessRows::sessionEnd('docs-pass', 'Refresh the docs'))->withOrigin(RowOrigin::Notice);
+
+        $this->assertSame("Audit the fleet\nrouter-audit\nAudit the router", MemoryRecallBlock::queryFrom([$prompt, $notice]));
+        $this->assertSame("Audit the fleet\nrouter-audit\nAudit the router", MemoryRecallBlock::queryFrom([$prompt, $notice, $midTurn]), 'a delivery into a running turn changes nothing');
+        $this->assertSame('and now?', MemoryRecallBlock::queryFrom([$prompt, $notice, Message::user('and now?')]));
+        $long = MemoryRecallBlock::queryFrom([Message::user(str_repeat('x', 9_000)), $notice]);
+        $this->assertLessThanOrEqual(MemoryRecallBlock::MAX_QUERY_BYTES, \strlen($long));
+        $this->assertStringEndsWith("\nrouter-audit\nAudit the router", $long);
+    }
+
+    /** The copy the model reads of a prompt cut to fit the window is still the user's. */
+    public function testAPromptCutToFitTheWindowIsStillThePrompt(): void
+    {
+        $history = [Message::user('HUGE ' . str_repeat('x', 800_000)), Message::assistant('ok')];
+        $rescued = CompactionService::new()->intraExchangeTruncation(
+            new ContextCompactor(CompactorConfig::new()),
+            CompactionService::compactionWire($history),
+            $history,
+            100_000,
+            static fn (array $rows): int => 0,
+        );
+
+        $this->assertNotNull($rescued);
+        $visible = Message::agentVisible($rescued['history'] ?? $rescued[0]);
+        $this->assertFalse($visible[0]->userVisible);
+        $this->assertTrue(HarnessRow::isPrompt($visible[0]));
     }
 
     public function testTheRecordWinsOverTheText(): void

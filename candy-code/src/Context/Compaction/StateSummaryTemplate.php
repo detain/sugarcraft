@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace SugarCraft\Code\Context\Compaction;
 
+use SugarCraft\Code\Context\HarnessRow;
 use SugarCraft\Code\Message;
 use SugarCraft\Code\Role;
 
@@ -390,7 +391,8 @@ final class StateSummaryTemplate
             if (($pair['standalone'] ?? false) === true) {
                 continue;
             }
-            $exchanges[] = ['user' => (string) ($pair['user'] ?? ''), 'assistant' => (string) ($pair['assistant'] ?? '')];
+            // A pair that records an origin was opened by a notice, not by the user.
+            $exchanges[] = ['user' => isset($pair['origin']) ? '' : (string) ($pair['user'] ?? ''), 'assistant' => (string) ($pair['assistant'] ?? '')];
         }
 
         // These are the CONDENSED pairs only: their last request is not the
@@ -406,6 +408,10 @@ final class StateSummaryTemplate
      * touched ({@see FilesTouched}) and its most recent tool errors verbatim —
      * the facts only the rows themselves carry.
      *
+     * Only the user's own rows can be the goal or the latest request
+     * ({@see HarnessRow}). A notice still counts as an exchange; the turn state
+     * the harness writes beside a prompt does not.
+     *
      * @param list<Message> $history
      */
     public static function fromHistory(array $history): self
@@ -414,7 +420,9 @@ final class StateSummaryTemplate
         $errors = [];
         foreach (Message::agentVisible($history) as $message) {
             if ($message->role === Role::User && !self::isStateRow($message->content)) {
-                $exchanges[] = ['user' => $message->content, 'assistant' => ''];
+                if (HarnessRow::isPrompt($message) || HarnessRow::isNotice($message)) {
+                    $exchanges[] = ['user' => HarnessRow::promptText($message) ?? '', 'assistant' => ''];
+                }
             } elseif ($message->role === Role::Assistant && $exchanges !== [] && !str_starts_with($message->content, self::ROW_PREFIX)) {
                 $exchanges[array_key_last($exchanges)]['assistant'] = $message->content;
             }
