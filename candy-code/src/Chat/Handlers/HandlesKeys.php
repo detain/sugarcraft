@@ -536,6 +536,10 @@ trait HandlesKeys
         }
 
         if ($msg->type === KeyType::Escape && $this->palette === null && $this->sessionPicker === null && $this->dirPicker === null && $this->historySearch === null) {
+            if ($this->viewLeftAt !== null && microtime(true) - $this->viewLeftAt <= self::doubleEscapeWindowSeconds()) {
+                return [$this, null];
+            }
+
             if (!$this->inFlight) {
                 // C-TUI-3.d (GAP-UI-15): the IDLE twin of the double-Escape.
                 // The stamp is stored NEGATIVE while idle — the sign records

@@ -897,6 +897,12 @@ final class Chat implements Model
          * a press straddling a turn boundary can never pair across the two.
          */
         private readonly ?float $lastEscapeAt = null,
+        /**
+         * When a view or the run list over this chat was last left. An Escape
+         * that follows inside the double-Escape window was meant for it too:
+         * two quick presses must not stop the turn behind the view.
+         */
+        private readonly ?float $viewLeftAt = null,
     /**
          * Timestamp (microtime(true)) of the most recent Ctrl+C that did NOT
          * quit (an interrupt, a draft clear, or the idle "press again" arm);
@@ -8541,6 +8547,7 @@ final class Chat implements Model
             'generation' => $this->generation,
             'inFlightCancellation' => $this->inFlightCancellation,
             'lastEscapeAt' => $this->lastEscapeAt,
+            'viewLeftAt' => $this->viewLeftAt,
             'lastCtrlCAt' => $this->lastCtrlCAt,
             'reviewModeRestore' => $this->reviewModeRestore,
             'rows' => $this->rows,

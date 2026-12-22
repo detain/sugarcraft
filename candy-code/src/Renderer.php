@@ -2733,7 +2733,7 @@ final class Renderer
         // The bar is computed ONCE: the assembled body frame below and the
         // screen-reader overlay path both splice it in verbatim. Hoisting the
         // call changes nothing for the off mode — same call, same slot.
-        $statusBar = self::renderStatusBar($chat, $drawing);
+        $statusBar = self::renderStatusBar($chat, $drawing, escapeGoesBack: $openView !== null || $runs !== []);
 
         $frame = ($agentHeader === '' ? '' : $agentHeader . "\n")
             . implode("\n", $contentLines) . "\n" . $statusBar;
@@ -3076,8 +3076,10 @@ final class Renderer
      *        live path gets by default — the seam exists because an age
      *        readout that reads the wall clock cannot be pinned byte-for-byte
      *        otherwise.
+     * @param bool $escapeGoesBack whether a view or the run list is over the
+     *        chat, which the next Escape leaves instead of stopping the turn
      */
-    private static function renderStatusBar(Chat $chat, RenderFrame $frame, ?float $now = null): string
+    private static function renderStatusBar(Chat $chat, RenderFrame $frame, ?float $now = null, bool $escapeGoesBack = false): string
     {
         // The two keybinding-reference cues REPLACE the bar. They used to be
         // held narrower than the narrowest bar they could replace (33 and 35
@@ -3189,6 +3191,7 @@ final class Renderer
                 $chat,
                 $cols - Width::of(' · ') - Width::of(self::contextIndicator($chat, 0)),
                 $scrollReserve,
+                $escapeGoesBack,
             );
         // Messages the user sent while this turn was running
         // ({@see Chat::enqueuePrompt()}). The transcript notice each one wrote
@@ -3705,9 +3708,13 @@ final class Renderer
      * it down to the last form that still names a key only this row tells
      * (`$keyed` forms: how to stop the turn, what Escape does to the prompt);
      * past that the hint keeps its room and the readout shortens.
+     *
+     * With $escapeGoesBack every form says that instead: the bar must not send
+     * a reader of an open view to a key that stops the turn behind it.
      */
-    private static function fitProcessingHint(Chat $chat, int $room, int $reserve = 0): string
+    private static function fitProcessingHint(Chat $chat, int $room, int $reserve = 0, bool $escapeGoesBack = false): string
     {
+        $back = $escapeGoesBack ? Lang::t('tui.status.esc_goes_back') : null;
         $step = $chat->liveStep();
 
         // ISS-103: one glyph for the whole frame — the registry's stored
@@ -3729,7 +3736,7 @@ final class Renderer
         } elseif ($chat->inFlight && $chat->stopRequested()) {
             $stopping = $step !== null ? Lang::t('tui.status.stopping_after_step', ['step' => $step->step]) : Lang::t('tui.status.stopping');
             $forms = [
-                $spin . ' ' . $stopping . ' · ' . Lang::t('tui.status.esc_cancel_now'),
+                $spin . ' ' . $stopping . ' · ' . ($back ?? Lang::t('tui.status.esc_cancel_now')),
                 $spin . ' ' . $stopping,
                 $spin . ' ' . Lang::t('tui.status.stopping_ellipsis'),
                 $spin,
@@ -3741,17 +3748,17 @@ final class Renderer
                 $tag .= ' · ' . Lang::t('tui.status.step_ctx', ['percent' => $step->pressure->percentOfWindow()]);
             }
             $forms = [
-                $spin . ' ' . $tag . ' · ' . Lang::t('tui.status.thinking') . ' · ' . Lang::t('tui.status.esc_stop_or_cancel'),
-                $spin . ' ' . $tag . ' · ' . Lang::t('tui.status.esc_stop_or_cancel'),
-                $spin . ' ' . $tag . ' · ' . Lang::t('tui.status.esc_esc_cancel'),
+                $spin . ' ' . $tag . ' · ' . Lang::t('tui.status.thinking') . ' · ' . ($back ?? Lang::t('tui.status.esc_stop_or_cancel')),
+                $spin . ' ' . $tag . ' · ' . ($back ?? Lang::t('tui.status.esc_stop_or_cancel')),
+                $spin . ' ' . $tag . ' · ' . ($back ?? Lang::t('tui.status.esc_esc_cancel')),
                 $spin . ' ' . $tag,
                 $spin,
             ];
             $keyed = 3;
         } elseif ($chat->inFlight) {
             $forms = [
-                $spin . ' ' . Lang::t('tui.status.thinking') . ' · ' . Lang::t('tui.status.esc_esc_cancel'),
-                $spin . ' ' . Lang::t('tui.status.esc_esc_cancel'),
+                $spin . ' ' . Lang::t('tui.status.thinking') . ' · ' . ($back ?? Lang::t('tui.status.esc_esc_cancel')),
+                $spin . ' ' . ($back ?? Lang::t('tui.status.esc_esc_cancel')),
                 $spin . ' ' . Lang::t('tui.status.thinking'),
                 $spin,
             ];
@@ -3765,6 +3772,9 @@ final class Renderer
                 $menu,
                 self::markPane(Pane::Menu, Lang::t('tui.status.menu_short')),
             ];
+            if ($back !== null) {
+                $forms = [Lang::t('tui.status.enter_to_send') . ' · ' . $menu . ' · ' . $back, $menu . ' · ' . $back, $back, ...\array_slice($forms, -2)];
+            }
             $keyed = \count($forms);
         }
 

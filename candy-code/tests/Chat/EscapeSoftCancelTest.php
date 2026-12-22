@@ -10,6 +10,7 @@ use SugarCraft\Core\Msg\KeyMsg;
 use SugarCraft\Code\Agents\Live\AgentLiveRegistry;
 use SugarCraft\Async\CancellationSource;
 use SugarCraft\Code\Backend\EchoBackend;
+use SugarCraft\Code\App\CloseAgentViewMsg;
 use SugarCraft\Code\Chat;
 use SugarCraft\Code\Context\ContextPressure;
 use SugarCraft\Code\Events\StepStarted;
@@ -51,6 +52,33 @@ final class EscapeSoftCancelTest extends TestCase
         $this->assertTrue($token->isCancelled());
         $this->assertFalse($cancelled->inFlight);
         $this->assertNull($cancelled->liveStep(), 'the step belongs to the turn that just ended');
+    }
+
+    /** Two quick presses in an open view: the first leaves it, and the second is no press for the turn. */
+    public function testAnEscapeRightAfterLeavingAViewStopsNothing(): void
+    {
+        $token = new CancellationSource();
+        [$left] = self::steppingChat($token, stamp: microtime(true))->update(new CloseAgentViewMsg());
+        [$again] = $left->update(new KeyMsg(KeyType::Escape));
+
+        $this->assertFalse($token->isSoftCancelled());
+        $this->assertNull(self::escapeStamp($again), 'nor is it the first half of a cancel');
+        $this->assertStringContainsString('Esc to stop', self::statusBar($again));
+
+        $token->cancelSoft();
+        $again->update(new KeyMsg(KeyType::Escape));
+        $this->assertFalse($token->isCancelled(), 'nor the press that ends a stopping turn');
+
+        [$idle] = self::idleChat(-microtime(true))->update(new CloseAgentViewMsg());
+        $this->assertNull($idle->update(new KeyMsg(KeyType::Escape))[1], 'nor half of the message picker\'s');
+    }
+
+    public function testLongAfterLeavingAViewEscapeStopsTheTurn(): void
+    {
+        $token = new CancellationSource();
+        self::steppingChat($token, viewLeftAt: microtime(true) - 60)->update(new KeyMsg(KeyType::Escape));
+
+        $this->assertTrue($token->isSoftCancelled());
     }
 
     public function testATurnThatReportsNoStepsKeepsTheDoublePressRule(): void
@@ -205,7 +233,7 @@ final class EscapeSoftCancelTest extends TestCase
         return [$chat, $inbox];
     }
 
-    private static function steppingChat(CancellationSource $token, int $stepGeneration = 4, bool $overBudget = false, ?float $stamp = null): Chat
+    private static function steppingChat(CancellationSource $token, int $stepGeneration = 4, bool $overBudget = false, ?float $stamp = null, ?float $viewLeftAt = null): Chat
     {
         $pressure = new ContextPressure($overBudget ? 85_000 : 10_000, 9_000, 1_000, 10_500, 2_000, 500, 80_000, 100_000);
 
@@ -219,6 +247,7 @@ final class EscapeSoftCancelTest extends TestCase
             liveUsage: new UsageUpdated(2, Usage::new(100, 0.02), Usage::new(150, 0.03)),
             liveStepGeneration: $stepGeneration,
             lastEscapeAt: $stamp,
+            viewLeftAt: $viewLeftAt,
         ))->withSize(160, 20);
     }
 

@@ -168,9 +168,10 @@ trait HandlesRunControl
         // Roadmap P-C2: the shell left the Agent View. The key that left it
         // (Esc) never reached this chat, but an Esc pressed BEFORE the view
         // opened may still be armed — so the first Esc after the view closes
-        // is a first press again, never the second half of a turn cancel.
+        // is a first press again, never the second half of a turn cancel —
+        // and inside the double-Escape window it is no press at all.
         if ($msg instanceof CloseAgentViewMsg) {
-            return [$this->lastEscapeAt === null ? $this : $this->mutate(['lastEscapeAt' => null]), null];
+            return [$this->mutate(['lastEscapeAt' => null, 'viewLeftAt' => microtime(true)]), null];
         }
 
         // C-TUI-3.g (GAP-UI-N4): the terminal's own "the user left / came

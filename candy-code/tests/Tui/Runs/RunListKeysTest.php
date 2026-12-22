@@ -175,6 +175,18 @@ final class RunListKeysTest extends TestCase
         $this->assertSame([null, 'copied'], [$pasted->runList, $pasted->chat?->inputBuf]);
     }
 
+    public function testTheBarSaysThatEscapeGoesBackWhileTheListOrAViewIsOpen(): void
+    {
+        $app = $this->app();
+        $bar = static fn (App $app): string => implode("\n", \array_slice(explode("\n", self::plain($app)), -3));
+        $this->assertStringContainsString(Lang::t('tui.status.esc_esc_cancel'), $bar($app));
+
+        foreach ([self::press($app, KeyType::Down), $app->openAgentView('r1'), $this->idle($app->openAgentView('r1'))] as $open) {
+            $this->assertStringContainsString(Lang::t('tui.status.esc_goes_back'), $bar($open));
+            $this->assertStringNotContainsString(Lang::t('tui.status.esc_esc_cancel'), $bar($open));
+        }
+    }
+
     public function testTheLeaderEndsWithTheNextKeyWhoeverTakesIt(): void
     {
         $token = new CancellationSource();
@@ -250,6 +262,13 @@ final class RunListKeysTest extends TestCase
         $this->assertNull($answered->chat?->pendingPermission());
         $this->assertSame('r1', $answered->runList?->runId);
         $this->assertSame('r2', self::press($answered, KeyType::Down)->runList?->runId);
+    }
+
+    private function idle(App $app): App
+    {
+        $chat = new Chat(history: [Message::user('go')], backend: new EchoBackend(), liveToolEvents: $this->inbox);
+
+        return $app->withChat($chat->withSize(100, 24));
     }
 
     /** $app with a permission prompt up. */

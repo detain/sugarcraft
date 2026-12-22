@@ -14,7 +14,8 @@ use SugarCraft\Code\Chat;
  *
  * {@see \SugarCraft\Code\App\App} drops the view state, then hands the message
  * on to the hosted {@see Chat}, which disarms its `Esc` `Esc` cancel: the key
- * that left the view must not count as the first half of a turn cancel.
+ * that left the view must not count as the first half of a turn cancel, nor
+ * one pressed right after it as a press for the turn at all.
  */
 final readonly class CloseAgentViewMsg implements Msg
 {
