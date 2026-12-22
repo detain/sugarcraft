@@ -25,6 +25,7 @@ use SugarCraft\Code\Tools\BuiltIn\WorkflowTool;
 use SugarCraft\Code\ToolResult;
 use SugarCraft\Code\Workflows\WorkflowEngineInterface;
 use SugarCraft\Code\Workflows\WorkflowNotRunningException;
+use SugarCraft\Code\Workflows\WorkflowResult;
 use SugarCraft\Code\Workflows\WorkflowRunId;
 use SugarCraft\Code\Workflows\WorkflowStatus;
 use SugarCraft\Code\Workflows\WorkflowStep;
@@ -344,7 +345,7 @@ final class WorkflowMethods
                     $runs[] = self::toolRun($result);
                 }
             }
-            if ($row->toolResults === [] && \preg_match("/^\\*\\*Workflow '([^']*)' (?:resumed and )?([a-z]+)\\*\\*/", $row->content, $m) === 1) {
+            if ($row->toolResults === [] && \preg_match("/^\\*\\*Workflow '([^']*)' (?:resumed and )?([a-z]+)(?:, \\d+ optional stages? failed)?\\*\\*/", $row->content, $m) === 1) {
                 $id = \preg_match('/^ID: `([^`]+)`/m', $row->content, $idMatch) === 1 ? $idMatch[1] : null;
                 $runs[] = \array_filter([
                     'source' => 'command',
@@ -364,7 +365,7 @@ final class WorkflowMethods
     private static function toolRun(ToolResult $result): array
     {
         $report = $result->isError() ? (string) ($result->error ?? $result->result) : $result->result;
-        $status = \preg_match("/^Workflow '[^']*' ([a-z]+):/", $report, $m) === 1 ? $m[1] : ($result->isError() ? WorkflowStatus::Failed->value : WorkflowStatus::Completed->value);
+        $status = WorkflowResult::statusOf($report)->value ?? ($result->isError() ? WorkflowStatus::Failed->value : WorkflowStatus::Completed->value);
         $name = \preg_match("/^Workflow '([^']*)'/", $report, $n) === 1 ? $n[1] : self::planName($result->arguments);
         $launch = $result->isError() ? null : WorkflowTool::launched($report);
         if ($launch !== null) {

@@ -7870,7 +7870,7 @@ final class Subcommands
         echo Lang::t('cli.workflow.report_heading', [
             'action' => $action,
             'name' => $name,
-            'status' => $result->status->value,
+            'status' => $result->verdict(),
             'stages' => \count($result->stageResults),
         ]), \PHP_EOL;
         foreach ($lint['findings'] ?? [] as $finding) {
@@ -7936,12 +7936,13 @@ final class Subcommands
                 'output'   => $stage->output,
                 'error'    => $stage->error,
                 'attempts' => \count($stage->agents),
-            ] + ($stage->tolerated ? ['optional' => true] : []) + ($stage->closing ? ['closing' => true] : []);
+            ] + ($stage->tolerated ? ['optional' => true] : []) + ($stage->optionalFailed > 0 ? ['optional_failed' => $stage->optionalFailed] : []) + ($stage->closing ? ['closing' => true] : []);
         }
 
         $doc = [
             'workflow'   => $name,
             'status'     => $result->status->value,
+            'optional_failed' => $result->optionalFailed(),
             'stages'     => $rows,
             'totals'     => [
                 'tokens'      => $result->totalTokens,

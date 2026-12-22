@@ -136,6 +136,28 @@ final class WorkflowSubcommandTest extends TestCase
         self::assertStringContainsString('verify', $out);
     }
 
+    /** The run did complete, so the exit code is 0 and the status one word; the person is told the rest. */
+    public function testARunWithoutItsOptionalStageExitsZeroAndSaysSo(): void
+    {
+        self::boundWorkflowVerbAlarm();
+        \file_put_contents(
+            $this->home . '/.candy-code/workflows/demo.yaml',
+            "name: demo\ndescription: d\nstages:\n  - {name: lint, type: command, command: ['false'], optional: true}\n  - {name: work, type: command, command: ['true']}\n",
+        );
+
+        [$code, $out, $err] = self::runWorkflowVerbChild($this->home, ['workflow', 'run', 'demo']);
+        self::assertSame(0, $code, $err);
+        self::assertStringContainsString('completed, 1 optional stage failed', $out);
+        self::assertStringContainsString('lint: failed (optional)', $out);
+
+        [$code, $out, $err] = self::runWorkflowVerbChild($this->home, ['workflow', 'run', 'demo', '--format', 'json']);
+        self::assertSame(0, $code, $err);
+        $result = self::decodeSingleWorkflowVerbDocument($out)['result'] ?? null;
+        self::assertIsArray($result);
+        self::assertSame(['completed', 1], [$result['status'] ?? null, $result['optional_failed'] ?? null]);
+        self::assertSame([true, null], [$result['stages'][0]['optional'] ?? null, $result['stages'][1]['optional'] ?? null]);
+    }
+
     public function testEscalatedVerificationExitsThreeAndCarriesTheMarker(): void
     {
         self::boundWorkflowVerbAlarm();

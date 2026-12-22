@@ -1459,8 +1459,11 @@ a step of a map:
 
 - The failure stays visible: the row keeps status `failed` with its error, the
   run announces `Stage 'scan' failed and is optional, so the run goes on
-  without it: …`, and every report counts and names it (`2 of 3 stages
-  succeeded, 1 optional stage failed`). The run itself may still be `completed`.
+  without it: …`, and every report counts and names it: `Workflow 'x' completed,
+  1 optional stage failed: 2 of 3 stages succeeded`, those inside a `uses:` stage
+  too. For a program the run is `completed` and the exit code 0, with the number
+  beside it: `optionalFailed` in the tool's report, `optional_failed` in
+  `candy-code workflow run --format json`.
 - Everything the stage would have answered **reads as empty**: `{{scan.output}}`,
   `{{scan.results}}` and `{{scan.<pointer>}}` are `""`, a `from: {stage: scan}`
   has no items (announced), a `when:` on it is not met, and an `input:` join
@@ -3138,7 +3141,7 @@ stage(s) did not run.` when the run stopped early, and a fenced
 ```` ```json ```` document:
 
 ```json
-{"status": "completed", "runId": "plan-1a2b3c4d-1", "carried": 0,
+{"status": "completed", "optionalFailed": 0, "runId": "plan-1a2b3c4d-1", "carried": 0,
  "budget": {"tokens": 500000, "spent": 5120},
  "announcements": [],
  "result": {"callers": ["src/A.php"]},

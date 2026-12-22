@@ -120,17 +120,36 @@ final readonly class WorkflowResult
         return array_values(array_filter($this->stageResults, static fn (StageResult $stage): bool => $stage->tolerated));
     }
 
+    /** How many optional stages failed, those of an included workflow too. */
+    public function optionalFailed(): int
+    {
+        return count($this->tolerated()) + array_sum(array_map(static fn (StageResult $stage): int => $stage->optionalFailed, $this->stageResults));
+    }
+
     /**
-     * How many stages did what they were for, and in words how many of the
-     * optional ones did not: `3 of 4 stages succeeded, 1 optional stage failed`.
+     * How the run ended, for a person or a model: `completed` alone says that
+     * nothing failed, so with an optional stage that did it is
+     * `completed, 1 optional stage failed`. A program reads {@see $status}.
      */
+    public function verdict(): string
+    {
+        $failed = $this->isSuccess() ? $this->optionalFailed() : 0;
+
+        return $this->status->value . ($failed === 0 ? '' : sprintf(', %d optional stage%s failed', $failed, $failed === 1 ? '' : 's'));
+    }
+
+    /** The word at the head of a report ({@see verdict()}, `Workflow 'x' completed, ...: `), or null when $report has none. */
+    public static function statusOf(string $report): ?WorkflowStatus
+    {
+        return preg_match("/^Workflow '[^']*' ([a-z]+)(?:, \\d+ optional stages? failed)?:/", $report, $said) === 1 ? WorkflowStatus::tryFrom($said[1]) : null;
+    }
+
+    /** How many stages did what they were for: `3 of 4 stages succeeded`. */
     public function tally(int $declared): string
     {
-        $tolerated = count($this->tolerated());
-        $succeeded = count(array_filter($this->stageResults, static fn (StageResult $stage): bool => $stage->isSuccess())) - $tolerated;
+        $succeeded = count(array_filter($this->stageResults, static fn (StageResult $stage): bool => $stage->isSuccess() && !$stage->tolerated));
 
-        return sprintf('%d of %d stage%s succeeded', $succeeded, $declared, $declared === 1 ? '' : 's')
-            . ($tolerated === 0 ? '' : sprintf(', %d optional stage%s failed', $tolerated, $tolerated === 1 ? '' : 's'));
+        return sprintf('%d of %d stage%s succeeded', $succeeded, $declared, $declared === 1 ? '' : 's');
     }
 
     /**

@@ -3416,7 +3416,7 @@ final class WorkflowEngine implements WorkflowEngineInterface
             ),
             'startedAt' => $sr->startedAt->format(\DateTimeInterface::ATOM),
             'completedAt' => $sr->completedAt?->format(\DateTimeInterface::ATOM),
-        ] + ($sr->tolerated ? ['tolerated' => true] : []);
+        ] + ($sr->tolerated ? ['tolerated' => true] : []) + ($sr->optionalFailed > 0 ? ['optionalFailed' => $sr->optionalFailed] : []);
     }
 
     /**
@@ -3464,6 +3464,7 @@ final class WorkflowEngine implements WorkflowEngineInterface
             startedAt: self::parseTime($row['startedAt'] ?? null) ?? new \DateTimeImmutable(),
             completedAt: self::parseTime($row['completedAt'] ?? null),
             tolerated: ($row['tolerated'] ?? false) === true,
+            optionalFailed: is_int($row['optionalFailed'] ?? null) ? max(0, $row['optionalFailed']) : 0,
         );
     }
 
@@ -5238,7 +5239,7 @@ final class WorkflowEngine implements WorkflowEngineInterface
                 $agents[] = $agent;
             }
 
-            $lines[] = $innerStage->stageName . ': ' . $innerStage->status->value;
+            $lines[] = $innerStage->stageName . ': ' . $innerStage->status->value . ($innerStage->tolerated ? ' (optional)' : '');
 
             if ($failedRow === null && $innerStage->isFailure()) {
                 $failedRow = $innerStage;
@@ -5276,6 +5277,7 @@ final class WorkflowEngine implements WorkflowEngineInterface
             agents: $agents,
             startedAt: $stageStartedAt,
             completedAt: new \DateTimeImmutable(),
+            optionalFailed: $innerResult->optionalFailed(),
         );
     }
 

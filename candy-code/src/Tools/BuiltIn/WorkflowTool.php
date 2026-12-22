@@ -1037,7 +1037,7 @@ final readonly class WorkflowTool implements Tool, BuildsFromCatalog, DelegatesT
         $headline = sprintf(
             "Workflow '%s' %s: %s, %d tokens%s, $%.4f.",
             $workflow->name,
-            $result->status->value,
+            $result->verdict(),
             $result->tally($stageCount),
             $spent,
             $ceiling === null ? '' : sprintf(' of a %d-token budget', $ceiling)
@@ -1106,6 +1106,7 @@ final readonly class WorkflowTool implements Tool, BuildsFromCatalog, DelegatesT
 
         $document = [
             'status' => $result->status->value,
+            'optionalFailed' => $result->optionalFailed(),
             // P1-8: the record's ID — pass it back as `resumeFrom`.
             'runId' => $result->workflowId,
             'carried' => $result->stagesCarried,
@@ -1163,6 +1164,9 @@ final readonly class WorkflowTool implements Tool, BuildsFromCatalog, DelegatesT
 
         if ($stage->tolerated) {
             $row['optional'] = true;
+        }
+        if ($stage->optionalFailed > 0) {
+            $row['optionalFailed'] = $stage->optionalFailed;
         }
         if ($stage->closing) {
             $row['closing'] = true;

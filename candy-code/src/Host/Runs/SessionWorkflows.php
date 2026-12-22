@@ -11,6 +11,7 @@ use SugarCraft\Code\Background\WorkflowDaemonRuns;
 use SugarCraft\Code\Events\SubAgentActivity;
 use SugarCraft\Code\Workflows\WorkflowEngine;
 use SugarCraft\Code\Workflows\WorkflowEngineInterface;
+use SugarCraft\Code\Workflows\WorkflowResult;
 use SugarCraft\Code\Workflows\WorkflowRunCatalog;
 use SugarCraft\Code\Workflows\WorkflowRunId;
 use SugarCraft\Code\Workflows\WorkflowRunSidecars;
@@ -122,7 +123,7 @@ final class SessionWorkflows
         }
         $headline = $this->report($runId, self::HEADLINE_BYTES) ?? '';
 
-        return preg_match("/^Workflow '[^']*' ([a-z]+):/", $headline, $m) === 1 ? WorkflowStatus::tryFrom($m[1])?->value : null;
+        return WorkflowResult::statusOf($headline)?->value;
     }
 
     /**

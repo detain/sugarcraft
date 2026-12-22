@@ -550,7 +550,7 @@ final class WorkflowCommand implements HostCommand
             // the user stopped did not fail, and must not read as though it had.
             $result->status === WorkflowStatus::Cancelled => Lang::t('host.workflow.outcome.cancelled'),
             $result->isFailure() => Lang::t('host.workflow.outcome.failed'),
-            $result->isSuccess() => Lang::t('host.workflow.outcome.completed'),
+            $result->isSuccess() => self::completed($result->optionalFailed()),
             default => $result->status->value,
         };
         $response = Lang::t($resumed ? 'host.workflow.report.resumed' : 'host.workflow.report.heading', [
@@ -558,7 +558,7 @@ final class WorkflowCommand implements HostCommand
             'outcome' => $outcome,
         ]) . "\n\n";
         $response .= Lang::t('host.workflow.report.id', ['id' => $result->workflowId]) . "\n";
-        $response .= Lang::t('host.workflow.report.status', ['status' => $result->status->value]) . "\n";
+        $response .= Lang::t('host.workflow.report.status', ['status' => $result->verdict()]) . "\n";
         $response .= Lang::t('host.workflow.report.stages', ['count' => self::countDispatchedStages($result)]) . "\n";
         $response .= Lang::t('host.workflow.report.tokens', ['tokens' => $result->totalTokens]) . "\n";
         $response .= Lang::t('host.workflow.report.cost', ['cost' => $result->totalCost]);
@@ -924,6 +924,16 @@ final class WorkflowCommand implements HostCommand
     private static function code(string $text): string
     {
         return '`' . str_replace('`', "'", trim((string) preg_replace('/\s+/u', ' ', $text))) . '`';
+    }
+
+    /** The word for a run that completed, which says so when optional stages did not. */
+    private static function completed(int $optionalFailed): string
+    {
+        return match ($optionalFailed) {
+            0 => Lang::t('host.workflow.outcome.completed'),
+            1 => Lang::t('host.workflow.outcome.completed_but_one'),
+            default => Lang::t('host.workflow.outcome.completed_but', ['count' => $optionalFailed]),
+        };
     }
 
     /** How the run of $feed ended, in the words its report has for it. */

@@ -29,6 +29,7 @@ final readonly class StageResult
      *                                        run went on as if it had answered with nothing.
      * @param bool              $closing      An `always: true` stage that ran because the run was ending: no part of the
      *                                        work a resume carries on with.
+     * @param int               $optionalFailed How many optional stages failed inside the workflow this stage includes.
      */
     public function __construct(
         public string                $stageName,
@@ -40,6 +41,7 @@ final readonly class StageResult
         public ?\DateTimeImmutable   $completedAt = null,
         public bool                  $tolerated = false,
         public bool                  $closing = false,
+        public int                   $optionalFailed = 0,
     ) {}
 
     /**
@@ -66,7 +68,7 @@ final readonly class StageResult
     /** This failure as the settled one of an optional stage, which answers with nothing. */
     public function asTolerated(): self
     {
-        return $this->mutate(['status' => WorkflowStatus::Failed, 'output' => '', 'error' => $this->error ?? 'the stage failed', 'tolerated' => true]);
+        return $this->mutate(['status' => WorkflowStatus::Failed, 'output' => '', 'error' => $this->error ?? 'the stage failed', 'tolerated' => true, 'optionalFailed' => 0]);
     }
 
     /** The output, or of a stage that failed what its agents or its command had said until then. */

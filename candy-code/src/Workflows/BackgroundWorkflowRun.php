@@ -147,7 +147,7 @@ final class BackgroundWorkflowRun
         $lines = [sprintf(
             "Workflow '%s' %s: %s, %d tokens, $%.4f. Run ID %s.",
             $workflow->name,
-            $result->status->value,
+            $result->verdict(),
             $result->tally($stageCount),
             $result->totalTokens,
             $result->totalCost,
@@ -169,7 +169,7 @@ final class BackgroundWorkflowRun
             $lines[] = sprintf(
                 '  %s: %s · %d/%d agents ok · %d tokens%s',
                 $stage->stageName,
-                $stage->status->value . ($stage->tolerated ? ' (optional)' : ''),
+                $stage->status->value . ($stage->tolerated ? ' (optional)' : ($stage->optionalFailed > 0 ? ', with ' . $stage->optionalFailed . ' optional failed inside' : '')),
                 $ok,
                 \count($stage->agents),
                 $tokens,

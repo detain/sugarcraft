@@ -10,7 +10,7 @@ candy-code/tests/Workflows/WorkflowKillResumeTest.php	29.500	113
 candy-code/tests/Backend/StreamingCommandBackendTest.php	29.068	39
 candy-code/tests/Integration/FeatWiringReachabilityTest.php	27.899	43
 candy-code/tests/Cli/StderrEmitterCensusTest.php	25.565	96
-candy-code/tests/Cli/WorkflowSubcommandTest.php	24.660	39
+candy-code/tests/Cli/WorkflowSubcommandTest.php	26.500	40
 candy-code/tests/TreeWideGuardRosterTest.php	24.059	17
 candy-code/tests/Chat/BackgroundStopPollWakeTest.php	22.009	4
 candy-code/tests/Cli/BootstrapLaunchNoticeRoutingTest.php	21.591	23
@@ -561,6 +561,7 @@ candy-code/tests/Backend/MemoryRecallPrimeTest.php	1.619	6
 candy-code/tests/Renderer/PermissionModalDiffTest.php	1.616	8
 candy-code/tests/Workflows/ParallelPerAgentGrantTest.php	1.605	3
 candy-code/tests/RepoMap/CtagsSymbolExtractorTest.php	1.603	12
+candy-code/tests/Workflows/OptionalFailureIsToldTest.php	1.600	12
 candy-code/tests/Server/AttachPagingTest.php	1.587	2
 candy-code/tests/Host/Commands/ForkCommandTest.php	1.580	6
 candy-code/tests/Sessions/BackgroundAgentRunnerTest.php	1.579	7
