@@ -534,6 +534,11 @@ jobs:
 
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with:
+          # ChangelogCoverageDriftTest resolves the commits and the tag its
+          # changelog cites. On a depth-1 checkout it skips, and the skips are
+          # counted against suite-figure.json.
+          fetch-depth: ${{ matrix.lib != 'candy-code' && 1 || 0 }}
 
       # Cache the *built* PHP extension binaries (ssh2 / gd / curl / sqlite3
       # / pdo_sqlite — the ones that aren't bundled with the runner image).
