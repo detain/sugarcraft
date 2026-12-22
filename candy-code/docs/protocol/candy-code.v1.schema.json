@@ -4187,7 +4187,7 @@
         },
         "models.list": {
             "description": "The models a session can be switched to, by provider.",
-            "scope": "read",
+            "scope": "write",
             "idempotent": false,
             "params": {
                 "type": "object",

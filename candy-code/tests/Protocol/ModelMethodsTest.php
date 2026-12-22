@@ -17,6 +17,8 @@ use SugarCraft\Code\Config\Settings\SettingsWriter;
 use SugarCraft\Code\Host\SessionHub;
 use SugarCraft\Code\Host\WorkspaceContext;
 use SugarCraft\Code\Protocol\Dispatcher;
+use SugarCraft\Code\Protocol\ErrorCode;
+use SugarCraft\Code\Protocol\Scope;
 use SugarCraft\Code\Protocol\ServerContext;
 use SugarCraft\Code\Providers\AnthropicProvider;
 use SugarCraft\Code\Providers\ModelCatalog;
@@ -85,6 +87,19 @@ final class ModelMethodsTest extends TestCase
         self::assertCount(1, \array_filter($answer['items'], static fn (array $row): bool => $row['current']));
         self::assertContains(['provider' => 'house', 'model' => 'house-model', 'current' => false], $answer['items']);
         self::assertStringNotContainsString('secret.example', (string) \json_encode($answer), 'a provider\'s address is not a client\'s to read');
+    }
+
+    public function testAViewerDoesNotReadTheList(): void
+    {
+        $this->client($this->anthropic())->call('models.list', ['sessionId' => 's']);
+        self::assertNotNull($this->dispatcher);
+        $viewer = WireClient::open($this->dispatcher, 'viewer', scopes: [Scope::Read->value]);
+        $viewer->hello();
+
+        $refused = $viewer->request('models.list', ['sessionId' => 's']);
+
+        self::assertArrayNotHasKey('result', $refused);
+        self::assertSame(ErrorCode::Forbidden->value, $refused['error']['code']);
     }
 
     public function testTheRunningProvidersEndpointNamesItsModels(): void

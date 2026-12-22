@@ -31,6 +31,8 @@ use SugarCraft\Code\Providers\ShapesServiceTier;
  * Only the running provider's endpoint is asked, once per process and with
  * that read's own time limit; one that does not answer costs the list its
  * rows, never the answer. Names only: no address, key or file of a provider.
+ * Even a name can be a secret (an ARN, a model's path, the user's own aliases),
+ * so only a client that may switch the model reads the list.
  */
 final class ModelMethods
 {
@@ -40,7 +42,7 @@ final class ModelMethods
 
     public static function register(MethodRegistry $registry): void
     {
-        $registry->add(MethodSpec::new('models.list', Scope::Read, 'The models a session can be switched to, by provider.', self::list(...)));
+        $registry->add(MethodSpec::new('models.list', Scope::Write, 'The models a session can be switched to, by provider.', self::list(...)));
     }
 
     /** @return array<string, mixed>|PromiseInterface<array<string, mixed>> */
