@@ -215,7 +215,9 @@ final class ContextInstructionReadTest extends TestCase
         [$client, $sessionId] = $this->session();
         foreach ([$this->fixture->root . '/AGENTS.md', 'AGENTS.md', $this->fixture->dir . '/nothing', '/etc/passwd'] as $path) {
             $error = $client->request('context.instructionWrite', ['sessionId' => $sessionId, 'path' => $path, 'content' => 'x'])['error'];
-            self::assertSame([-32602, 'invalid_params'], [$error['code'], $error['data']['kind']], $path);
+            self::assertSame([-32602, 'instruction_path_retired'], [$error['code'], $error['data']['kind']], $path);
+            self::assertStringContainsString('entry', $error['message']);
+            self::assertStringContainsString('Reload the page', $error['message'], 'a page from before this protocol shows the message as it is');
         }
         self::assertSame("listed\n", \file_get_contents($this->fixture->root . '/AGENTS.md'));
     }

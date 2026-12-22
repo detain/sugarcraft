@@ -655,7 +655,7 @@ final class MethodSchemas
                 Schema::object([
                     ...$sid,
                     'entry' => Schema::string(64)->describe('The `entry` of a context.sources instructionFiles row. Exactly one of `entry` / `path` must be spelled.'),
-                    'path' => Schema::enum(['personal'])->describe('Your own ~/.candy-code/AGENTS.md, which resolves server-side so a first quick-add works before the file exists. No other path is accepted.'),
+                    'path' => Schema::string(4096)->describe('Only the word `personal`: your own ~/.candy-code/AGENTS.md, which resolves server-side so a first quick-add works before the file exists. Any real path is refused `instruction_path_retired`; a listed file is named by its `entry`.'),
                     'content' => Schema::string(InstructionFileLoader::MAX_DOCUMENT_BYTES)->describe('The full replacement text (the loader\'s per-document size cap; an instruction document larger than the prompt would ever read back is refused `instruction_too_large`). Exactly one of `content` / `append` must be spelled (`instruction_mode`).'),
                     'append' => Schema::string(InstructionFileLoader::MAX_DOCUMENT_BYTES)->describe('Raw bytes appended under a lock instead of replacing — the web Composer spells the TUI quick-add line (`- note\\n`) through this. The result must still fit the cap.'),
                     'expectBytes' => Schema::integer(0)->describe('Conflict latch: the byte count the editor measured. A different count on disk now refuses `instruction_changed` — the same law the memory note save follows — so two surfaces cannot silently overwrite each other.'),

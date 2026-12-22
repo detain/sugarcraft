@@ -8,6 +8,7 @@ use SugarCraft\Code\Cli\Bootstrap;
 use SugarCraft\Code\Config\Settings\SettingsWriter;
 use SugarCraft\Code\Context\InstructionFileLoader;
 use SugarCraft\Code\Host\SessionEvent;
+use SugarCraft\Code\Lang;
 use SugarCraft\Code\Protocol\CallContext;
 use SugarCraft\Code\Protocol\ErrorCode;
 use SugarCraft\Code\Protocol\EventEnvelope;
@@ -144,7 +145,11 @@ final class ContextMethods
             throw RpcError::invalidParams('spell exactly one of entry or path', 'instruction_mode');
         }
         if ($params->has('path')) {
-            $params->enum('path', [self::PERSONAL_PATH]);
+            if ($params->string('path', 4096) !== self::PERSONAL_PATH) {
+                // What a page from before `entry` sends. Its own message box
+                // is all it can show, so the sentence says what helps there.
+                throw RpcError::invalidParams(Lang::t('server.instruction_path_retired'), 'instruction_path_retired');
+            }
 
             return null;
         }
