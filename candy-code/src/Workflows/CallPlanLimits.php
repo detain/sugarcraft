@@ -50,6 +50,12 @@ final readonly class CallPlanLimits
         return $this->author->refusalOf(new ToolCall('Bash', ['command' => $line]), $root);
     }
 
+    /** @return list<string> what the author's `tools:` allows, as it is written there */
+    public function patterns(): array
+    {
+        return array_values(array_map('strval', $this->author->agent()->tools));
+    }
+
     /** Whether the author's lists say anything about starting agents. */
     private function authorNamesTask(): bool
     {

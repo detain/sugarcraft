@@ -8,10 +8,14 @@ use SugarCraft\Code\Hooks\HookDispatcher;
 use SugarCraft\Code\Permissions\PermissionAction;
 use SugarCraft\Code\Permissions\PermissionDecision;
 use SugarCraft\Code\Permissions\PermissionGate;
+use SugarCraft\Code\Permissions\PermissionMode;
 use SugarCraft\Code\Permissions\PermissionRule;
+use SugarCraft\Code\Permissions\ReadOnlyCommands;
 use SugarCraft\Code\Permissions\SafetyClassifier;
+use SugarCraft\Code\Permissions\ShellWords;
 use SugarCraft\Code\ToolCall;
 use SugarCraft\Code\Tools\BuiltIn\Bash;
+use SugarCraft\Code\Tools\PathJail;
 
 /**
  * Whether this session's permission gate will let a plan's commands run, and
@@ -21,10 +25,13 @@ use SugarCraft\Code\Tools\BuiltIn\Bash;
  * is refused, and by then the stages before it have been paid for. The line of
  * a command without `{{tokens}}` is known from the plan, so its refusal is too.
  *
- * An error is a stage that is sure to be refused. A step that may not be
- * reached, a line that is filled in at run time and a session whose own hooks
- * could still rewrite the call warn. So does a command that will not start: its
- * program may be there by the time the run gets to it.
+ * An error is a stage that is sure to be refused before anything has run: the
+ * line is known, no `when:` can skip it, no hook of the session's own could
+ * rewrite the call, and the refusal rests on the words of the line and on
+ * rules, mode and lists, which the run does not change. A line that only reads
+ * is judged by the files it names as well, and those are what earlier stages
+ * change: it is an error only for the stage the run starts with. A command
+ * that will not start always warns: its program may be there by then.
  */
 final class PlanCommandLint
 {
@@ -37,15 +44,16 @@ final class PlanCommandLint
 
     /**
      * @param int $from the first stage to judge; those before it have run
+     * @param bool $now whether that stage starts at once, with the files as they are
      * @return list<array{severity: string, stage: string, message: string}>
      */
-    public function findings(Workflow $workflow, int $from = 0): array
+    public function findings(Workflow $workflow, int $from = 0, bool $now = true): array
     {
         $findings = [];
         $written = false;
         foreach (array_values($workflow->stages) as $i => $stage) {
             if ($i >= $from && is_array($stage)) {
-                $this->walk($stage, (string) ($stage['name'] ?? 'unknown'), !is_array($stage['when'] ?? null), $written, $findings);
+                $this->walk($stage, (string) ($stage['name'] ?? 'unknown'), !is_array($stage['when'] ?? null), $written, $now && $i === $from, $findings);
             }
             $written = $written || PlanDataLint::mayWrite($stage);
         }
@@ -58,9 +66,9 @@ final class PlanCommandLint
      *
      * @return array{0: string, 1: string}|null its name and why
      */
-    public function firstRefusal(Workflow $workflow, int $from = 0): ?array
+    public function firstRefusal(Workflow $workflow, int $from = 0, bool $now = true): ?array
     {
-        foreach ($this->findings($workflow, $from) as $finding) {
+        foreach ($this->findings($workflow, $from, $now) as $finding) {
             if ($finding['severity'] === 'error') {
                 return [$finding['stage'], "Stage '{$finding['stage']}': {$finding['message']} Nothing was dispatched."];
             }
@@ -72,12 +80,13 @@ final class PlanCommandLint
     /**
      * @param array<array-key, mixed> $node
      * @param bool $written whether a stage or step before $node may have left files behind
+     * @param bool $now whether $node starts with the files as they are
      * @param list<array{severity: string, stage: string, message: string}> $findings
      */
-    private function walk(array $node, string $label, bool $reached, bool $written, array &$findings): void
+    private function walk(array $node, string $label, bool $reached, bool $written, bool $now, array &$findings): void
     {
         if (($node['type'] ?? null) === 'command') {
-            $finding = $this->judge($node, $reached, $written);
+            $finding = $this->judge($node, $reached, $written, $now);
             if ($finding !== null) {
                 $findings[] = ['severity' => $finding[0], 'stage' => $label, 'message' => $finding[1]];
             }
@@ -86,7 +95,7 @@ final class PlanCommandLint
         }
         foreach (is_array($node['steps'] ?? null) ? $node['steps'] : [] as $step) {
             if (is_array($step)) {
-                $this->walk($step, $label . '/' . ($step['name'] ?? 'step'), false, $written, $findings);
+                $this->walk($step, $label . '/' . ($step['name'] ?? 'step'), false, $written, false, $findings);
                 $written = $written || PlanDataLint::mayWrite($step);
             }
         }
@@ -96,7 +105,7 @@ final class PlanCommandLint
      * @param array<array-key, mixed> $command
      * @return array{0: string, 1: string}|null
      */
-    private function judge(array $command, bool $reached, bool $written): ?array
+    private function judge(array $command, bool $reached, bool $written, bool $now): ?array
     {
         $start = CommandStart::problem($command, $this->root, $written);
         $line = CommandStageRunner::literalLine($command, $this->root);
@@ -110,12 +119,17 @@ final class PlanCommandLint
                 'cwd' => $plain($command['cwd'] ?? null),
             ]);
         }
+        $cwd = is_string($command['cwd'] ?? null) ? $command['cwd'] : null;
+        $argv = array_values(array_map('strval', is_array($command['command'] ?? null) ? $command['command'] : []));
         // First, as when it runs: what the author may not run, no rule allows.
-        $held = (string) $line === '' ? null : $this->limits?->refusalOfCommand($line, $this->root);
-        if ($held !== null) {
-            return [
-                $reached && !$filled ? 'error' : 'warning',
-                "command \"{$line}\" {$held}. A plan written in the call is held to the lists of the agent that writes it: use a command those allow, or have the user save the plan as a workflow and run that.",
+        $held = fn (string $line): ?string => $this->limits?->refusalOfCommand($line, $this->root);
+        $why = (string) $line === '' ? null : $held($line);
+        if ($why !== null) {
+            $open = !$now && $this->dependsOnFiles((string) $line, $cwd, $this->limits?->patterns() ?? [], static fn (string $part): bool => $held($part) === null);
+
+            return $open && $this->runsOnceMade($cwd, $held(CommandStageRunner::commandLine($argv)) === null) ? ($start === null ? null : ['warning', $start]) : [
+                $reached && !$filled && !$open ? 'error' : 'warning',
+                "command \"{$line}\" {$why}" . ($open ? ', with the files as they are now' : '') . ". A plan written in the call is held to the lists of the agent that writes it: use a command those allow, or have the user save the plan as a workflow and run that.",
             ];
         }
         $verdict = $line === null ? null : $this->verdict($line);
@@ -123,13 +137,15 @@ final class PlanCommandLint
             return $start === null ? null : ['warning', $start];
         }
 
-        $argv = array_values(array_map('strval', is_array($command['command'] ?? null) ? $command['command'] : []));
-        $cwd = is_string($command['cwd'] ?? null) ? $command['cwd'] : null;
+        $open = !$now && !$this->ruledOut($line) && $this->dependsOnFiles($line, $cwd, array_map(static fn (PermissionRule $rule): string => $rule->pattern, $this->gate?->rules() ?? []), fn (string $part): bool => $this->verdict($part) === null);
+        if ($open && $this->runsOnceMade($cwd, $this->verdict(CommandStageRunner::commandLine($argv)) === null)) {
+            return $start === null ? null : ['warning', $start];
+        }
         $shown = $filled ? CommandStageRunner::commandLine($argv) : $line;
-        $severity = $reached && !$filled && $this->hooks?->hasForeignHookFor(Bash::NAME) !== true ? 'error' : 'warning';
+        $severity = $reached && !$filled && !$open && $this->hooks?->hasForeignHookFor(Bash::NAME) !== true ? 'error' : 'warning';
         $refused = $filled
             ? "the permission gate would refuse this command ({$verdict->value}), judged without the values its tokens get at run time: {$shown}."
-            : "command refused by the permission gate ({$verdict->value}): {$shown}.";
+            : "command refused by the permission gate ({$verdict->value})" . ($open ? ' with the files as they are now' : '') . ": {$shown}.";
         if ($start !== null) {
             // A rule for a line that does not do what it says helps nobody.
             return [$severity, "{$refused} And {$start}"];
@@ -148,6 +164,51 @@ final class PlanCommandLint
         return [$severity, "{$refused} A command stage cannot ask. To let it run, add this to \"permissionRules\" in ~/.candy-code/config.json, which a session reads when it starts: "
             . json_encode(['pattern' => $rule, 'action' => 'allow'], JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE | JSON_INVALID_UTF8_SUBSTITUTE) . '.'
             . (str_starts_with($rule, 'Bash(cd ') ? ' With "cwd" the gate reads `cd ./<dir> && <command>`, so a rule for the command alone does not match.' : '')];
+    }
+
+    /**
+     * Whether the refusal of $line rests on files, so that a stage before it
+     * could turn it: every part of the line is allowed or only reads, and
+     * reading is allowed as such. A link that `cwd:` follows also decides
+     * which `cd` a rule has to name.
+     *
+     * @param list<string> $patterns the rules that could allow the line
+     * @param \Closure(string): bool $allows
+     */
+    private function dependsOnFiles(string $line, ?string $cwd, array $patterns, \Closure $allows): bool
+    {
+        if ($cwd !== null && preg_grep('/\(\s*(?:cd\b|\*)/', $patterns) !== []) {
+            return true;
+        }
+        if (!$allows('pwd') && !$allows('ls')) {
+            return false;
+        }
+        $parsed = ShellWords::parse($line);
+        $reads = false;
+        foreach ($parsed->complete ? $parsed->sources : [$line] as $part) {
+            if (ReadOnlyCommands::planAllows($part)) {
+                $reads = true;
+            } elseif (!$allows($part)) {
+                return false;
+            }
+        }
+
+        return $reads;
+    }
+
+    /** Whether a rule of the gate's, and not its mode, keeps $line from running. */
+    private function ruledOut(string $line): bool
+    {
+        $rules = new PermissionGate(PermissionMode::BypassPermissions, $this->gate?->rules() ?? [], new SafetyClassifier());
+
+        return $rules->foresee(new ToolCall(Bash::NAME, ['command' => $line]), $this->root ?? (getcwd() ?: null)) !== PermissionDecision::Allow;
+    }
+
+    /** Whether all that is in the way of a command is a directory that is not there yet; $elsewhere: it may run in the root. */
+    private function runsOnceMade(?string $cwd, bool $elsewhere): bool
+    {
+        return $elsewhere && $cwd !== null && $this->root !== null && !str_contains($cwd, '{{')
+            && PathJail::resolveDir($this->root, $cwd) === null && PathJail::resolveForCreate($this->root, $cwd) !== null;
     }
 
     /** Whether $line runs once $rule is among the user's own: a rule that asks, or a finding of a safety check, may outrank it. */

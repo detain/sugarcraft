@@ -164,6 +164,21 @@ final class CallPlanLimitsTest extends TestCase
         self::assertFalse($this->tool(new ScriptedProvider([]), $limited, self::bash())->execute(['workflow' => 'saved'])->isError());
     }
 
+    /** The directory is there by the time the command reads in it. */
+    public function testACommandInADirectoryTheStageBeforeItMakesIsNotRefusedEarly(): void
+    {
+        $limited = RosterAgent::named('lead', ['Read', 'Workflow', 'Bash(mkdir *)']);
+        $run = fn (string $argv): string => $this->tool(new ScriptedProvider([]), $limited, self::bash())->execute(['plan' => "stages:\n"
+            . "  - {name: make, type: command, command: [mkdir, -p, made]}\n"
+            . "  - {name: look, type: command, command: {$argv}, cwd: made}\n"])->content();
+
+        self::assertStringNotContainsString('was not run', $run('[ls]'));
+        self::assertDirectoryExists($this->root . '/made');
+        rmdir($this->root . '/made');
+        self::assertStringContainsString('command "cd ./made && touch x" is outside the tool grant', $run('[touch, x]'));
+        self::assertDirectoryDoesNotExist($this->root . '/made', 'refused before the first stage');
+    }
+
     public function testTheAuthorsListsAndTheGateReadTheSameLine(): void
     {
         mkdir($this->root . '/-P');

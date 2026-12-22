@@ -9458,9 +9458,10 @@ final class WorkflowEngine implements WorkflowEngineInterface
      * @param int  $firstStage the stage this run starts from: the commands of
      *                         those before it have run
      * @param bool $reached    false inside a stage a `when:` may skip
+     * @param bool $now        whether the first stage to run starts at once, with the files as they are
      * @return array{0: string, 1: string}|null
      */
-    private function firstIncludedRefusal(Workflow $workflow, array $chain = [], int $firstStage = 0, bool $reached = true): ?array
+    private function firstIncludedRefusal(Workflow $workflow, array $chain = [], int $firstStage = 0, bool $reached = true, bool $now = true): ?array
     {
         $chain = [...$chain, $workflow->name];
 
@@ -9491,8 +9492,8 @@ final class WorkflowEngine implements WorkflowEngineInterface
             $refusal = $this->firstDeclarationRefusal($inner)
                 ?? $this->firstRejectMisuse($inner)
                 ?? $this->firstConfigRefusal($inner)
-                ?? ($runs ? $this->commandLint()->firstRefusal($inner) : null)
-                ?? $this->firstIncludedRefusal($inner, $chain, reached: $runs);
+                ?? ($runs ? $this->commandLint()->firstRefusal($inner, now: $now && $index === $firstStage) : null)
+                ?? $this->firstIncludedRefusal($inner, $chain, reached: $runs, now: $now && $index === $firstStage);
 
             if ($refusal !== null) {
                 return [$stageName, sprintf(

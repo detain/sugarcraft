@@ -269,6 +269,49 @@ final class PlanSurroundingsLintTest extends TestCase
         self::assertStringContainsString('For a member inside a member write {{item.a/b}}.', implode("\n", $unknown), 'the items are not known');
     }
 
+    /** Reading is allowed by where it reads, and what is there is for the stages before it to decide. */
+    #[DataProvider('commandsThatRestOnFiles')]
+    public function testARefusalThatRestsOnFilesIsCertainOnlyForTheStageTheRunStartsWith(string $command, ?string $later): void
+    {
+        symlink(\dirname($this->root), $this->root . '/away');
+        $plan = static fn (string $before): string => "name: c\nstages:\n{$before}  - {name: use, type: command, {$command}}\n";
+        foreach ([PermissionMode::Default, PermissionMode::AcceptEdits] as $mode) {
+            $around = new PlanSurroundings(root: $this->root, gate: new PermissionGate($mode, [
+                new PermissionRule('Bash(tail *)', PermissionAction::Deny),
+                new PermissionRule('Bash(mkdir *)', PermissionAction::Allow),
+            ]));
+            $first = $this->findings($plan(''), $around);
+            self::assertSame(['error'], array_column($first, 'severity'), 'nothing can change before it starts');
+            foreach (["  - {name: make, type: command, command: [mkdir, out]}\n", "  - {name: make, prompt: make it}\n"] as $before) {
+                $found = $this->findings($plan($before), $around);
+                self::assertSame($later === null ? [] : [$later], array_column($found, 'severity'), $mode->value . ': ' . implode("\n", array_column($found, 'message')));
+                if ($later === 'warning') {
+                    self::assertStringContainsString('with the files as they are now', $found[0]['message']);
+                }
+            }
+        }
+    }
+
+    /** @return iterable<string, array{0: string, 1: ?string}> the command, and what is said of it after a stage that may write */
+    public static function commandsThatRestOnFiles(): iterable
+    {
+        yield 'a directory to come' => ['command: [ls], cwd: out', null];
+        yield 'a file in a directory to come' => ['command: [cat, r.txt], cwd: out/deep', null];
+        yield 'a directory behind a link that leads out' => ['command: [ls], cwd: away', 'warning'];
+        yield 'a file outside the project' => ['command: [cat, ../r.txt]', 'warning'];
+        yield 'a command that is asked about anywhere' => ['command: [make, x], cwd: out', 'error'];
+        yield 'a command that is asked about' => ['command: [git, push]', 'error'];
+        yield 'a command a rule denies anywhere' => ['command: [tail, r.txt], cwd: out', 'error'];
+    }
+
+    public function testARuleThatNamesTheDirectoryIsHeldAgainstWhereALinkLeadsByThen(): void
+    {
+        $gate = new PermissionGate(PermissionMode::Default, [new PermissionRule('Bash(cd ./real && make)', PermissionAction::Allow)]);
+        $plan = "name: c\nstages:\n  - {name: make, prompt: turn the link}\n  - {name: use, type: command, command: [make], cwd: link}\n";
+
+        self::assertSame(['warning'], array_column($this->findings($plan, new PlanSurroundings(root: $this->root, gate: $gate)), 'severity'));
+    }
+
     public function testACommandTheGateRefusesIsNamedWithTheRuleThatLetsItRun(): void
     {
         $plan = static fn (string $stage): string => "name: c\nstages:\n  - name: test\n    type: command\n{$stage}";
