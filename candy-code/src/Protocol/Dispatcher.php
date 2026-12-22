@@ -497,7 +497,7 @@ final class Dispatcher implements MessageHandler
 
             $result = $this->run($client, $request);
             if (!$result instanceof PromiseInterface) {
-                return self::wireAnswer($result);
+                return self::wireAnswer($this->seenBy($client, $request, $result));
             }
         } catch (RpcError $e) {
             throw $e;
@@ -508,7 +508,7 @@ final class Dispatcher implements MessageHandler
         }
 
         return $result->then(
-            static fn (mixed $answer): mixed => self::wireAnswer($answer),
+            fn (mixed $answer): mixed => self::wireAnswer($this->seenBy($client, $request, $answer)),
             function (mixed $e) use ($client, $request): never {
                 $e = $e instanceof \Throwable ? $e : new \RuntimeException('rejected');
                 if ($e instanceof RpcError) {
@@ -584,7 +584,7 @@ final class Dispatcher implements MessageHandler
     {
         if ($e instanceof RpcError) {
             if ($request->hasId) {
-                $client->send(JsonRpc::error($request->id, $e->toLibrary()));
+                $client->send(JsonRpc::error($request->id, ClientSight::of($client)->refusal($e)->toLibrary()));
             }
 
             return;
@@ -704,12 +704,21 @@ final class Dispatcher implements MessageHandler
         ));
     }
 
+    /**
+     * $result as $client may read it. Taken out here and not in the methods,
+     * so a remembered answer stays whole and no method can forget to ask.
+     */
+    private function seenBy(Client $client, Request $request, mixed $result): mixed
+    {
+        return ClientSight::of($client)->answer($request->method, $result, $this->context->config()->root ?? $this->context->hub()->workspace()->root);
+    }
+
     private function answer(Client $client, Request $request, mixed $result): void
     {
         if (!$request->hasId) {
             return;
         }
-        $text = JsonRpc::result($request->id, $result);
+        $text = JsonRpc::result($request->id, $this->seenBy($client, $request, $result));
         if (\strlen($text) > self::MAX_SERVER_FRAME_BYTES) {
             $text = JsonRpc::error($request->id, self::tooLarge()->toLibrary());
         }

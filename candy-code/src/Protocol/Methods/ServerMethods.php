@@ -131,6 +131,7 @@ final class ServerMethods
                 'softBufferedBytes' => Outbox::SOFT_WATERMARK_BYTES,
                 'maxBufferedBytes' => Outbox::HARD_WATERMARK_BYTES,
                 'maxSubscribersPerSession' => SessionFeed::MAX_SUBSCRIBERS,
+                'askTimeoutSeconds' => $config->askTimeoutSeconds,
             ],
             // D-7 (reviews-1103 G4-G): hello answers the real principal
             // kind — viewer grants exist now, and a client told it is the

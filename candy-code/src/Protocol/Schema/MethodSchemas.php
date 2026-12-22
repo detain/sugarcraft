@@ -143,7 +143,7 @@ final class MethodSchemas
                             'baseUrlHostOnly' => Schema::string()->nullable(),
                         ], ['image', 'video', 'baseUrlHostOnly'])->describe('Whether this server may offer image/video generation, derived at boot from config intersected with probed capability without dialing the server; `transcribe` is optional (old clients and servers interoperate either way) and says whether `voice.baseUrl` names an endpoint — while it is off, the `audio.*` pair answers `voice_unconfigured`; `baseUrlHostOnly` is a sha256 prefix of the SD host — never the URL or hostname in the clear, null when none is configured.'),
                     ], ['methods', 'events']),
-                    'limits' => Schema::map(Schema::integer(0)),
+                    'limits' => Schema::map(Schema::number(0)),
                     'principal' => Schema::object([
                         'kind' => Schema::string()->describe('`owner` for the full-rights connection; `viewer` when a cv1_ viewer grant narrowed this principal to its read-only allowlist. Clients feature-detect viewer support on this field; the kind set may widen without a schema break.'),
                         'via' => Schema::string(),
@@ -171,7 +171,7 @@ final class MethodSchemas
             'server.info' => [$empty, Schema::object([
                 'version' => Schema::string(),
                 'protocol' => Schema::integer(1),
-                'root' => Schema::string()->nullable()->describe('The project served; left out for a viewer when it is not the server\'s own.'),
+                'root' => Schema::string()->nullable()->describe('The project served; left out for a viewer token.'),
                 'providers' => Schema::arrayOf(Schema::string()),
                 'agents' => Schema::arrayOf(Schema::object(['name' => Schema::string(), 'description' => Schema::string()], ['name'])),
                 'tools' => Schema::arrayOf(Schema::string()),
@@ -855,7 +855,7 @@ final class MethodSchemas
                     'showHidden' => Schema::boolean()->describe('Consider dot-files in the non-git fallback walk (a git listing is whatever git tracks, hidden included).'),
                 ]),
                 Schema::object([
-                    'root' => Schema::string()->describe('The workspace root the listing is jailed to; left out for a viewer when it is not the server\'s own.'),
+                    'root' => Schema::string()->describe('The workspace root the listing is jailed to; left out for a viewer token.'),
                     'matches' => Schema::arrayOf(Schema::string())->describe('Workspace-relative file paths, ranked; insert one after `@`.'),
                     'truncated' => Schema::boolean()->describe('False when the whole ranked list fit in `limit`.'),
                 ], ['matches', 'truncated'], false),

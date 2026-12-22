@@ -459,6 +459,7 @@ only.
 | `tickIntervalMs` | 15000 — a `server.tick` event this often |
 | `softBufferedBytes` / `maxBufferedBytes` | 1 MiB / 16 MiB (see [Backpressure](#backpressure)) |
 | `maxSubscribersPerSession` | 50 |
+| `askTimeoutSeconds` | 0, the `server.askTimeoutSeconds` setting: how long a question waits for an answer; 0 is as long as its turn (at most the question's `expiresAt`) |
 
 A client may send 50 requests a second, with bursts of 200; past that it is
 answered `-32011` (`rate_limited`, `retryAfterMs`).
@@ -818,6 +819,20 @@ answer wins**; a later one is refused `-32009` `already_resolved`, with the
 winning answer in `data.resolved`. The answer reaches exactly the call that was
 asked about — the `askId` is a hash of the call's id, tool and arguments.
 
+The question carries what a client needs to say what an answer does, and says
+it the same in the event, in `permission.pending` and in a snapshot's
+`pendingAsks`: `policyScope` (the files, directories and patterns an `always`
+to a `protect-files` question is about), `alwaysAsks` (why there is no
+`always`), `origin` (the delegated run that asked), and `askedAt` with
+`expiresAt`, from when an answer is refused `ask_expired`.
+`server.askTimeoutSeconds`, in `server.hello`'s `limits`, may end it sooner.
+
+A client without the `approve` scope — every viewer token — is told that a
+question is open and of which tool, and no more: the row says
+`withheld: true`, its `arguments` and `options` are empty, and the reason, the
+diff, the choices and the scopes are left out, as is the `note` of
+`permission.resolved`.
+
 - `byUser: true` on a `reject` says that a person refused: the model reads
   "the user rejected this call", with the `note` as the user's own words.
   Without it, and on every refusal the server makes itself (the ask timeout,
@@ -839,8 +854,8 @@ asked about — the `askId` is a hash of the call's id, tool and arguments.
   when `always` arrives without one) allows exactly the files the question named,
   `scope: "dir"` allows everything under each matched protected directory. Both are
   session grants only — never written to disk, cleared when the session switches —
-  so a web client answering `always` gets the file grant for free, and the directory
-  answer arrives with the TUI's own key binding. Grants are saved with the session
+  and the browser's card, like the terminal's prompt, names the paths of each and asks
+  a second time before the directory. Grants are saved with the session
   and come back when the session is opened again; policy path grants deliberately
   are not.
 - `reject` with `cascade: true` rejects every other open question of the
@@ -1230,13 +1245,11 @@ lists, the MCP clients started once per launch). So a second root runs in a
   any request naming a `sessionId` that belongs to one. Everything else is the
   server's own. The `root` param is the gateway's; the hosts never see it.
   Answers and events relayed from a host carry `root`, except to a viewer
-  token. A viewer is told the directory of the server's own project (the `root`
-  of `server.hello`, `server.info` and `fs.search`, and the files behind
-  `settings.get` and `settings.schema`), and of no other: answers from another
-  directory's host leave `root` out and give paths relative to that project.
-  What a conversation says is passed on as it was written: a transcript, a tool's
-  output or a diff may name any path, and so may the prompt that asks to trust a
-  project.
+  token. A viewer is told no directory, of the server's own project or of
+  another: `root` is left out (null in `server.hello`, `.` in a prompt that
+  asks to trust a project), paths are relative to the project, and the home
+  directory is written `~`. What a conversation says is passed on as it was
+  written: a transcript, a tool's output or a diff may name any path.
 - **A session runs in the directory it was started in**, under that project's
   settings, trust and permissions, whoever opens it and however often the
   server restarts. Its summary names the directory as `cwd` (null when none

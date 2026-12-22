@@ -12,6 +12,7 @@ use React\Promise\PromiseInterface;
 use SugarCraft\Code\Host\SessionDirectory;
 use SugarCraft\Code\Host\SessionEvent;
 use SugarCraft\Code\Lang;
+use SugarCraft\Code\Protocol\ClientSight;
 use SugarCraft\Code\Protocol\Dispatcher;
 use SugarCraft\Code\Protocol\ErrorCode;
 use SugarCraft\Code\Protocol\EventEnvelope;
@@ -131,15 +132,6 @@ final class Gateway implements MessageHandler
     private const STORED_ONLY = [
         'session.rename', 'session.fork', 'session.close', 'session.delete', 'session.export',
         'session.archive', 'session.unarchive', 'session.share', 'session.shares', 'session.unsubscribe',
-    ];
-
-    /**
-     * The methods that answer with what a conversation or a file says, which a
-     * viewer reads as it was written, paths included.
-     */
-    private const ANSWERS_WITH_CONTENT = [
-        'session.get', 'session.subscribe', 'session.export', 'tool.output', 'agents.transcript',
-        'bg.output', 'shells.output', 'files.diff', 'files.read', 'media.fetch', 'context.instructionRead',
     ];
 
     /** @var array<string, WorkspaceHostClient> root => its running host */
@@ -629,7 +621,8 @@ final class Gateway implements MessageHandler
         $this->callRoot($root, $method, $params)->then(
             function (mixed $result) use ($connection, $id, $root, $method, $params, $sessionId, $target): void {
                 if (!$target->readsPaths()) {
-                    self::hideDirectories($root, $method, $result);
+                    // A host answers its gateway as the owner.
+                    $result = ClientSight::viewer()->answer($method, $result, $root);
                 }
                 if ($method === 'session.subscribe' && $sessionId !== null) {
                     $this->subscribers[$sessionId][$connection->id()] = $target;
@@ -850,53 +843,6 @@ final class Gateway implements MessageHandler
             $this->bindSession($item->id, $root);
             $item->root = $root;
         }
-    }
-
-    /**
-     * Take the directories out of an answer from $root's host that a viewer is
-     * about to read (a host answers its gateway as the owner). A path below
-     * $root becomes one relative to it.
-     */
-    private static function hideDirectories(string $root, string $method, mixed $result): void
-    {
-        if (!$result instanceof \stdClass) {
-            return;
-        }
-        unset($result->root);
-        if (!\in_array($method, self::ANSWERS_WITH_CONTENT, true)) {
-            foreach (\get_object_vars($result) as $key => $value) {
-                $result->{$key} = self::relativeTo($root, $value);
-            }
-        }
-        foreach ([$result, ...(\is_array($result->items ?? null) ? $result->items : [])] as $item) {
-            if (!$item instanceof \stdClass) {
-                continue;
-            }
-            if (\property_exists($item, 'cwd')) {
-                $item->cwd = null;
-            }
-            if ($item !== $result) {
-                unset($item->root);
-            }
-        }
-    }
-
-    /** $value with every path below $root, at any depth, made relative to it. */
-    private static function relativeTo(string $root, mixed $value): mixed
-    {
-        if (\is_string($value)) {
-            return \str_replace([$root . '/', $root], ['', '.'], $value);
-        }
-        if (\is_array($value)) {
-            return \array_map(static fn (mixed $item): mixed => self::relativeTo($root, $item), $value);
-        }
-        if ($value instanceof \stdClass) {
-            foreach (\get_object_vars($value) as $key => $item) {
-                $value->{$key} = self::relativeTo($root, $item);
-            }
-        }
-
-        return $value;
     }
 
     // ── the gateway's own methods ──────────────────────────────────────
@@ -1174,8 +1120,8 @@ final class Gateway implements MessageHandler
     }
 
     /**
-     * $notification without the directories it names: the root its host serves
-     * and the `cwd` of a session's row.
+     * $notification as a viewer may read it: without the root its host serves
+     * and the `cwd` of a session's row, and without what a question holds.
      *
      * @return array{string, array<string, mixed>|null} its encoded form, and that decoded
      */
@@ -1184,6 +1130,9 @@ final class Gateway implements MessageHandler
         unset($notification->params->root);
         if (isset($notification->params->data->cwd)) {
             $notification->params->data->cwd = null;
+        }
+        if (($notification->params->data ?? null) instanceof \stdClass && \is_string($notification->params->type ?? null)) {
+            $notification->params->data = (object) ClientSight::viewer()->eventData($notification->params->type, (array) $notification->params->data);
         }
         $text = (string) \json_encode($notification, \JSON_UNESCAPED_SLASHES | \JSON_UNESCAPED_UNICODE | \JSON_INVALID_UTF8_SUBSTITUTE);
         $message = \json_decode($text, true, JsonRpc::MAX_DEPTH);

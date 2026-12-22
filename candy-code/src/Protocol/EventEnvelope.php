@@ -94,6 +94,17 @@ final class EventEnvelope
     }
 
     /**
+     * A copy whose data is $data and nothing of this event's own: what is left
+     * for a client that may not read all of it.
+     *
+     * @param array<string, mixed> $data
+     */
+    public function withOnly(array $data): self
+    {
+        return $this->mutate(['data' => $data]);
+    }
+
+    /**
      * Whether a client's cursor moves on this event.
      */
     public function isNumbered(): bool

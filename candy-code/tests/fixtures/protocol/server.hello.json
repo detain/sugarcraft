@@ -18,7 +18,8 @@
       "tickIntervalMs": 15000,
       "softBufferedBytes": 1048576,
       "maxBufferedBytes": 16777216,
-      "maxSubscribersPerSession": 50
+      "maxSubscribersPerSession": 50,
+      "askTimeoutSeconds": 0
     },
     "principal": {"kind": "owner", "via": "ticket", "scopes": ["read", "write", "approve", "admin"]},
     "defaults": {"permissionMode": "default"},

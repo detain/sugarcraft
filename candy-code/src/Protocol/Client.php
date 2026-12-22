@@ -287,10 +287,18 @@ final class Client
      * merge it. An in-process client gets the envelope itself and nothing is encoded, so
      * nothing is shed either: every event is delivered, in the order it was emitted.
      *
+     * Whatever the caller, the client is handed only what it may read ({@see ClientSight}); an
+     * event something was taken out of is encoded for it alone, never from the shared $frame.
+     *
      * @param (\Closure(): string)|null $frame the wire text of $envelope, computed on demand
      */
     public function emit(EventEnvelope $envelope, bool $mustArrive = false, ?string $coalesceKey = null, ?\Closure $frame = null): void
     {
+        $seen = ClientSight::of($this)->event($envelope);
+        if ($seen !== $envelope) {
+            $envelope = $seen;
+            $frame = null;
+        }
         if ($this->deliver !== null) {
             ($this->deliver)($envelope);
 

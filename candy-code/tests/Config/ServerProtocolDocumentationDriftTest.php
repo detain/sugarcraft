@@ -43,6 +43,7 @@ final class ServerProtocolDocumentationDriftTest extends TestCase
             'tickIntervalMs' => (string) (int) (Dispatcher::TICK_INTERVAL_SECONDS * 1000),
             'softBufferedBytes` / `maxBufferedBytes' => self::mib(Outbox::SOFT_WATERMARK_BYTES) . ' / ' . self::mib(Outbox::HARD_WATERMARK_BYTES),
             'maxSubscribersPerSession' => (string) SessionFeed::MAX_SUBSCRIBERS,
+            'askTimeoutSeconds' => (string) (int) ServerConfig::DEFAULT_ASK_TIMEOUT_SECONDS,
         ];
         foreach ($rows as $key => $value) {
             self::assertStringContainsString('| `' . $key . '` | ' . $value, self::$doc, $key);
