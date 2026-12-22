@@ -73,7 +73,7 @@ final class AgentActivityLine
 
         [$glyph, $glyphColor] = self::glyph($state, $theme, $spinnerFrame);
         $glyphColor = self::accent($state->color, $theme, $glyphColor);
-        $item = self::item($state);
+        $item = self::doing($state);
         $elapsed = $elapsedSeconds ?? $state->elapsed($now);
 
         // Display order; each carries its drop rank (lowest goes first).
@@ -179,7 +179,7 @@ final class AgentActivityLine
     /**
      * What the run is doing, or how it ended — already one safe line.
      */
-    private static function item(AgentLiveState $state): string
+    public static function doing(AgentLiveState $state): string
     {
         if ($state->isFinished()) {
             return match ($state->outcome) {

@@ -957,6 +957,7 @@ candy-code/tests/Tui/OverlayWidthTest.php	0.360	7
 candy-code/tests/App/MessagePickerMouseTest.php	0.353	9
 candy-code/tests/Chat/BackgroundPermissionRelayTest.php	0.351	23
 candy-code/tests/Permissions/GitIndexTest.php	0.350	16
+tests/Tui/Runs/RunListKeysTest.php	0.350	12
 candy-code/tests/Cli/SubcommandsMcpImportWriteTest.php	0.345	10
 candy-code/tests/Automation/WebhookDispatcherTest.php	0.345	15
 candy-code/tests/Renderer/AskUserModalLayoutTest.php	0.341	17
@@ -1393,6 +1394,7 @@ candy-code/tests/Tui/Transcript/FailedShellExcerptTest.php	0.050	9
 candy-code/tests/Tui/Transcript/StepNarrationTest.php	0.050	16
 candy-code/tests/Agents/Live/AgentLingerTest.php	0.050	12
 candy-code/tests/Agents/DelegatedGrantTest.php	0.05	7
+tests/Tui/Runs/RunListPaneTest.php	0.050	6
 candy-code/tests/Chat/IdleAutoCompactionTest.php	0.049	20
 candy-code/tests/Hooks/RuntimePostToolUseBlockTest.php	0.049	7
 candy-code/tests/App/VideoPlayerWiringTest.php	0.049	12
@@ -1504,6 +1506,7 @@ candy-code/tests/Context/HarnessRowTest.php	0.030	33
 candy-code/tests/Support/PaidDefaultsNoticeTest.php	0.030	3
 candy-code/tests/Server/SocketOwnerTest.php	0.030	3
 candy-code/tests/Support/Directories/DirectorySlotsTest.php	0.030	3
+tests/Tui/Runs/RowWindowTest.php	0.030	2
 candy-code/tests/Tui/TuiComponentTest.php	0.029	25
 candy-code/tests/Tui/MenuBarTest.php	0.029	15
 candy-code/tests/Media/Sd/ClientTest.php	0.029	23
@@ -1591,6 +1594,7 @@ candy-code/tests/App/Tabs/TabStatusTest.php	0.020	2
 candy-code/tests/Agents/WorktreeContentsTest.php	0.020	2
 candy-code/tests/Tui/Components/TranscriptScanTest.php	0.020	2
 candy-code/tests/Host/Commands/WorkflowStatusDetailTest.php	0.020	10
+tests/Tui/Runs/ComposerHintTest.php	0.020	2
 candy-code/tests/Memory/NoteSimilarityTest.php	0.019	5
 candy-code/tests/Tui/AgentStatusBarTest.php	0.019	41
 candy-code/tests/Commands/CommandLoaderTest.php	0.019	20

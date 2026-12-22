@@ -298,7 +298,7 @@ final class KeyBindingDriftTest extends TestCase
      * The word forms of the arrow keys (`Up`/`Down`/`Left`/`Right`) were a
      * third undocumented hole and are now closed — they mattered most of the
      * near-misses probed, because nine `*.move` rows describe arrow movement
-     * (twenty-eight rows carry an arrow GLYPH in their label; both counts are asserted
+     * (twenty-nine rows carry an arrow GLYPH in their label; both counts are asserted
      * by {@see testTheArrowRowCountsThisFileQuotesAreStillRight()}, because they
      * were quoted as "four" here and nothing read them back), so
      * "Down moves the highlight" is the likeliest next prose regression. The
@@ -534,15 +534,15 @@ final class KeyBindingDriftTest extends TestCase
             . implode(', ', $move),
         );
         $this->assertCount(
-            28,
+            29,
             $arrowLabelled,
-            'KEYISH\'s docblock says twenty-eight rows carry an arrow glyph in their label; it found: '
+            'KEYISH\'s docblock says twenty-nine rows carry an arrow glyph in their label; it found: '
             . implode(', ', $arrowLabelled),
         );
         // Every `*.move` row is arrow-labelled, which is what makes the first
         // count the interesting one — the extra rows include `chat.slash-menu`,
         // `chat.recall`, `chat.cursor`, `chat.word-motion`, `chat.draft-rows`,
-        // `chat.agents-strip`, `menu.switch`, `permission.scroll`,
+        // `chat.runs-list`, `chat.agents-strip`, `menu.switch`, `permission.scroll`,
         // `settings.category`, `wizard.provider-move` and `wizard.field-move`.
         $this->assertSame([], array_diff($move, $arrowLabelled));
     }
@@ -2159,29 +2159,42 @@ final class KeyBindingDriftTest extends TestCase
             // ── Skill picker ─────────────────────────────────────────────
             // Three options, for the reason picker.move gives: the picker wraps,
             // so two would make up and down indistinguishable.
-            // Roadmap P-B3: the live agents strip. Every press goes through
-            // App::update(), the live route, so the claim, the strip's arm
-            // and the shell's delivery to the chat are all on the path.
-            'chat.agents-strip' => function (array $k): void {
+            // The run list. Every press goes through App::update(), the live
+            // route, so the claim, the list's arm and the shell's delivery to
+            // the chat are all on the path.
+            'chat.runs-list' => function (array $k): void {
                 $this->assertCount(1, $k, 'the label names one press');
                 [$app] = $this->stripApp()->update($k[0]);
-                $this->assertSame('run-1', $app->agentStripFocus, 'the strip takes the keyboard on its first run');
+                $this->assertSame('run-1', $app->runList?->runId, 'a blank prompt opens the list on its first run');
             },
-            'strip.move' => function (array $k): void {
+            'chat.agents-strip' => function (array $k): void {
+                $this->assertCount(1, $k, 'the label names one press');
+                [$app] = $this->stripApp()->update(new KeyMsg(KeyType::Char, 'h'));
+                [$app] = $app->update($k[0]);
+                $this->assertSame('run-1', $app->runList?->runId, 'so does this one with a draft in the box');
+                $this->assertSame('h', $app->chat?->inputBuf);
+            },
+            'runs.move' => function (array $k): void {
                 $this->assertCount(2, $k);
-                $middle = $this->stripApp()->withAgentStripFocus('run-2');
-                [$back] = $middle->update($k[0]);
-                [$on] = $middle->update($k[1]);
-                $this->assertSame('run-1', $back->agentStripFocus, 'the first key moves back');
-                $this->assertSame('run-3', $on->agentStripFocus, 'the second moves on');
+                [$up] = $this->runListAt(2)->update($k[0]);
+                [$down] = $this->runListAt(2)->update($k[1]);
+                $this->assertSame('run-1', $up->runList?->runId, 'the first key moves up');
+                $this->assertSame('run-3', $down->runList?->runId, 'the second moves down');
             },
-            'strip.open' => function (array $k): void {
-                [$app] = $this->stripApp()->withAgentStripFocus('run-2')->update($k[0]);
+            'runs.page' => function (array $k): void {
+                $this->assertCount(2, $k);
+                [$up] = $this->runListAt(2)->update($k[0]);
+                [$down] = $this->runListAt(2)->update($k[1]);
+                $this->assertSame('run-1', $up->runList?->runId, 'a page up stops at the first run');
+                $this->assertSame('run-3', $down->runList?->runId, 'a page down at the last');
+            },
+            'runs.open' => function (array $k): void {
+                [$app] = $this->runListAt(2)->update($k[0]);
                 $this->assertSame('run-2', $app->agentViewTarget, 'the run opens in the Agent View');
                 $this->assertSame(Pane::Chat, $app->pane);
                 $this->assertSame(AgentViewMode::Attach, $app->agentViewMode);
                 $this->assertSame('run-2', \SugarCraft\Code\Tui\Components\AgentDashboardPane::entries($app)[$app->selectedAgentIndex]->key);
-                $this->assertNull($app->agentStripFocus);
+                $this->assertNull($app->runList);
             },
             // ── Agent transcript (P-C2) ─────────────────────────────────
             'agentview.back' => function (array $k): void {
@@ -2357,25 +2370,24 @@ final class KeyBindingDriftTest extends TestCase
                     $this->assertSame(['wrap up'], array_map(static fn ($m): string => $m->text, $mail), "{$run} got it");
                 }
             },
-            'strip.cancel' => function (array $k): void {
+            'runs.cancel' => function (array $k): void {
                 $token = new \SugarCraft\Async\CancellationSource();
-                $this->stripApp($token)->withAgentStripFocus('run-2')->update($k[0]);
+                $this->runListAt(2, $token)->update($k[0]);
                 $this->assertSame(['call_2'], $token->takeToolCancels(), 'only that run\'s Task call is stopped');
                 $this->assertFalse($token->isSoftCancelled(), 'the turn carries on');
             },
-            'strip.dismiss' => function (array $k): void {
+            'runs.dismiss' => function (array $k): void {
                 $token = new \SugarCraft\Async\CancellationSource();
-                $app = $this->stripApp($token, finishedThird: true);
-                [$after] = $app->withAgentStripFocus('run-3')->update($k[0]);
-                $this->assertSame(['run-1', 'run-2'], array_map(static fn ($s): string => $s->id, $after->agentStripItems()), 'a finished run is dismissed');
+                [$after] = $this->runListAt(3, $token, finishedThird: true)->update($k[0]);
+                $this->assertSame(['run-1', 'run-2'], array_map(static fn ($entry): string => $entry->state->id, $after->runEntries()), 'a finished run is taken off');
                 $this->assertSame([], $token->takeToolCancels());
 
-                $app->withAgentStripFocus('run-1')->update($k[0]);
+                $this->runListAt(1, $token)->update($k[0]);
                 $this->assertSame(['call_1'], $token->takeToolCancels(), 'a running one is stopped');
             },
-            'strip.back' => function (array $k): void {
-                [$app] = $this->stripApp()->withAgentStripFocus('run-2')->update($k[0]);
-                $this->assertNull($app->agentStripFocus, 'the input box has the keyboard again');
+            'runs.back' => function (array $k): void {
+                [$app] = $this->runListAt(2)->update($k[0]);
+                $this->assertNull($app->runList, 'the input box has the keyboard again');
                 $this->assertTrue($app->chat?->inFlight, 'and the turn was not touched');
             },
             'skills.move' => function (array $k): void {
@@ -3471,6 +3483,18 @@ final class KeyBindingDriftTest extends TestCase
      * An App over a chat whose turn runs three delegated runs (`run-1..3`
      * under Task calls `call_1..3`), live on the agents strip (P-B3).
      */
+    /** The run list open on run $row of three. */
+    private function runListAt(int $row, ?\SugarCraft\Async\CancellationSource $token = null, bool $finishedThird = false): App
+    {
+        [$app] = $this->stripApp($token, $finishedThird)->update(new KeyMsg(KeyType::Down));
+        for ($at = 1; $at < $row; $at++) {
+            [$app] = $app->update(new KeyMsg(KeyType::Down));
+        }
+        $this->assertSame('run-' . $row, $app->runList?->runId, 'fixture: the row is selected');
+
+        return $app;
+    }
+
     private function stripApp(?\SugarCraft\Async\CancellationSource $token = null, bool $finishedThird = false): App
     {
         $manager = new AgentManager($this->provider, new SkillRegistry());

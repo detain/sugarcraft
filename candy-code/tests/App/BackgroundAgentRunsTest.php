@@ -25,7 +25,8 @@ use SugarCraft\Code\Events\SubAgentActivity;
 use SugarCraft\Code\Lang;
 use SugarCraft\Code\Providers\ProviderInterface;
 use SugarCraft\Code\Tui\AgentStrip;
-use SugarCraft\Code\Tui\KeyboardHandler;
+use SugarCraft\Core\KeyType;
+use SugarCraft\Core\Msg\KeyMsg;
 use SugarCraft\Code\Tui\Pane;
 use SugarCraft\Code\Tui\Renderer;
 use SugarCraft\Core\Msg\WindowSizeMsg;
@@ -185,16 +186,15 @@ final class BackgroundAgentRunsTest extends TestCase
         self::assertSame($this->id, $stopped->sessionId);
     }
 
-    public function testTheStripsStopKeyAsksTheBackgroundStop(): void
+    public function testTheRunListsStopKeyAsksTheBackgroundStop(): void
     {
         [$app] = $this->app()->update(new BackgroundTickMsg());
-        $state = $app->chat->agentLive()->get($this->id);
-        self::assertNotNull($state);
+        [$list] = $app->update(new KeyMsg(KeyType::Down));
+        self::assertSame($this->id, $list->runList?->runId);
 
-        $msg = (new \ReflectionMethod(KeyboardHandler::class, 'stripCancel'))->invoke(null, $state);
+        [$stopping] = $list->update(new KeyMsg(KeyType::Char, 'c'));
 
-        self::assertInstanceOf(AgentControlMsg::class, $msg);
-        self::assertSame([AgentControlMsg::CANCEL, [$this->id]], [$msg->verb, $msg->agentIds]);
+        self::assertSame(Lang::t('tui.app.bg_agent.stopping', ['names' => 'coder']), $stopping->status);
     }
 
     public function testAMessageReachesTheDaemonsRunAsTheUsers(): void

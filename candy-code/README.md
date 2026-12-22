@@ -431,7 +431,7 @@ The full key map, grouped by the part of the screen that owns each key, is in [d
 | `Ctrl+D` | Open the image generation form — see the fine print below. |
 | `Ctrl+A` | Same dispatch as typing `/agents` |
 | `Alt+A` | Cycle the **primary agent** this session runs as: the plain default, then each preset that presents as primary, between turns only — the switch narrows tools, model and permission floor until you cycle back or `/agent use default`; it never persists across restarts. See [`docs/AGENTS.md`](docs/AGENTS.md). |
-| `Alt+↓` | Focus the **live agents strip**, the row of delegated runs above the input box — see the fine print below. |
+| `↓` | On a blank prompt: the **run list**, every agent, workflow and background session of this tab that runs; `Enter` opens one. `Alt+↓` opens it with a draft in the box too — see the fine print below. |
 | `Alt+M` | Toggle **plan mode** between turns: read and explore, changes refused — see the fine print below. |
 | `Alt+O` | Toggle **verbose tool output** for this session only: `expandToolOutput` flips without leaving the chat, and nothing is written to disk (`Alt+O` again collapses). Verbose also stops folding a finished run of thoughts and tool calls into its one `▸ 💭 3 thoughts, 🔧 5 tool calls (Bash ×3, Read ×2)` summary row — every row is painted on its own. Folded or not, the model's prose between tool calls is always painted in full and splits the run |
 | `Alt+V` | Toggle a **voice take**: the press starts recording (the status bar shows `● rec · Alt+V stop · Esc cancel`), the same chord again stops it and the transcript is inserted at the caret — never sent. `Esc` while recording throws the take away (file deleted, nothing transcribed). Requires `voice.baseUrl` (see [`docs/MEDIA.md`](docs/MEDIA.md)); on macOS Option may deliver `√` instead of `Alt+V` — re-chord `chat.voice` with the `keybindings` setting. |
@@ -472,7 +472,7 @@ those views are about. From an ordinary pane `Ctrl+R` opens the picker and
 
 The table above is a summary of the chat pane; **the reference `?` opens is the
 authority**, and it covers the overlays too (palette, session picker, permission
-prompt, agent view, agents strip, agent transcript, skill picker, menu bar, mouse). It is generated from
+prompt, agent view, run list, agent transcript, skill picker, menu bar, mouse). It is generated from
 the same registry the running app consults for its bindings — so the screen
 cannot describe a keyboard the app does not have — and the suite presses every
 row it lists (and every "or …" alternate a row's description promises) through
@@ -1177,8 +1177,8 @@ default and can be capped through `subagentMaxConcurrent` and `subagentMaxActive
 Each `Task` row gets a **live line** for the run —
 `└ ⠋ Grep "LoginController" routes/ · 7 tools · 0:12 · 4.1K tok` — naming the
 call the agent is in right now, its tool count, elapsed time, tokens and spend,
-ending in `✓`, `✗`, `⏹` or `⏸`. `Alt+↓` focuses the **agents strip** above the
-input box, and a click on a live line (or `Enter` on the strip) opens the
+ending in `✓`, `✗`, `⏹` or `⏸`. `↓` on a blank prompt opens the **run list** below
+the input box, and `Enter` there (or a click on a live line) opens the
 **Agent View**: that agent's own transcript, live, with the input box as its
 composer — `Enter` sends it a message it reads at its next step, or continues
 it once it has finished — and `Ctrl+X` `c`/`p`/`s`/`o`/`b` to cancel, pause,

@@ -124,7 +124,8 @@ for another row's chord.
 | `chat.cancel` | `Esc Esc` | Cancel the turn in flight — twice, quickly |
 | `chat.message-picker` | `Esc Esc` | Open the message picker — twice, while idle |
 | `chat.detach-agents` | `Ctrl+B` | Mid-turn: send foreground agents to background |
-| `chat.agents-strip` | `Alt+↓` | Focus the live agents strip |
+| `chat.runs-list` | `↓` | On a blank prompt: list the agents and workflows that run |
+| `chat.agents-strip` | `Alt+↓` | Open the run list with a draft in the box too |
 | `chat.plan-mode` | `Alt+M` | Toggle plan mode (between turns) |
 | `chat.voice` | `Alt+V` | Toggle a voice take (press again to transcribe) |
 | `chat.quit` | `Ctrl+C` | Quit CandyCode |
@@ -227,15 +228,16 @@ goes first, then the name.
 | `agents.resume` | `r` | Resume the selected agent, or continue it |
 | `agents.stop-all` | `s` | Stop every running agent |
 
-### Agents strip
+### Run list
 
 | Id | Keys | What it does |
 |---|---|---|
-| `strip.move` | `← / →` | Move along the strip (or ↑ / ↓) |
-| `strip.open` | `Enter` | Open the focused agent's transcript |
-| `strip.cancel` | `c` | Stop the focused agent |
-| `strip.dismiss` | `x` | Dismiss if finished, else stop it |
-| `strip.back` | `Esc` | Back to the input box (or Alt+↑) |
+| `runs.move` | `↑ / ↓` | Move along the list; before its first row is the input box |
+| `runs.page` | `PgUp / PgDn` | Move by a page |
+| `runs.open` | `Enter` | Open the selected run |
+| `runs.cancel` | `c` | Stop the selected run |
+| `runs.dismiss` | `x` | Take it off the list if finished, else stop it |
+| `runs.back` | `Esc` | Back to the main chat |
 
 ### Agent transcript
 
@@ -388,7 +390,7 @@ The long claims behind the rows of the key tables, in full. The [project README]
 
 **The generation form.** Open the image generation form: prompt, params and seed sections with `g` to generate (same door as the **Generate image** palette row, a bare `/generate`, and the `F10` **Tools ▸ Generate image…** row; dead while another modal is up. img2img, inpaint, hires, refiner and scripts rows are live; video controls — frame ladder, fps, resolution class, CFG and a first-frame slot — live on the form's video tab)
 
-**The live agents strip.** Focus the **live agents strip**, the one row above the input box that lists the delegated runs that are live, plus finished ones for 10 s (the `agentListLingerSeconds` setting): `agents: ⠋ explore · ✗ reviewer   (alt+↓)`. Then `←`/`→` (or `↑`/`↓`) move, `Enter` opens the run in the **Agent View** (its own transcript in place of the main one — see [What you see while a turn runs](../README.md#what-you-see-while-a-turn-runs)), `c` stops it (only that run's `Task` call; the turn goes on), `x` dismisses a finished run or stops a running one, and `Esc` or `Alt+↑` gives the keyboard back. Any other key gives it back too, and lands in the input box. A click on a run on the strip opens it the same way. While the strip shows, it replaces the agent list below the input
+**The run list.** `↓` on a blank prompt (no text, no recalled prompt, no popup) lists the agents, workflows and background sessions of this tab that run, plus finished ones for 10 s (the `agentListLingerSeconds` setting), below the input box; a sub-agent of a run stands indented under it. `Alt+↓` opens it whatever is in the box, and the draft stays. `↓` moves and goes from the last row to the first, `↑` from the first row goes back to the input box, `PgUp`/`PgDn` move by a page, and `Enter` opens the run in the **Agent View** (its own transcript in place of the main one — see [What you see while a turn runs](../README.md#what-you-see-while-a-turn-runs)). `c` stops the run (only that run's `Task` call; the turn goes on), `x` takes a finished one off the list or stops a running one, and `Esc` goes back to the main chat, also from the list over an open run. Any other key closes the list and lands in the input box. The mouse works too: a click opens a run, the wheel moves. While nothing is open the same runs show on one row above the input box, `agents: ⠋ explore · ✗ reviewer   (↓ opens the list)`, where a click opens one
 
 **`Alt+M` and plan mode.** Toggle **plan mode** between turns: into `plan` from any mode, and back to the mode you left. In `plan` the agent reads and explores but every change is refused except a Markdown plan in `.candy-code/plans/`, and the prompt tells it so. The agent is told about each switch once — a switch you undo before sending anything is never sent — and the status bar shows any mode other than `default` (`plan mode (Alt+M to leave)`). `Shift+Tab` stays the backward pane cycle. See [`docs/PERMISSIONS.md`](PERMISSIONS.md#setting-the-mode)
 

@@ -76,7 +76,7 @@ final class KeyBindingRegistry
     /** Keys the full-pane agent dashboard answers. */
     public const CONTEXT_AGENTS = 'Agent view';
     /** Keys the live agents strip answers while it holds the keyboard (`Alt+↓`). */
-    public const CONTEXT_AGENT_STRIP = 'Agents strip';
+    public const CONTEXT_RUN_LIST = 'Run list';
     /** Keys the read-only Agent View answers while it shows a run's transcript (P-C2). */
     public const CONTEXT_AGENT_TRANSCRIPT = 'Agent transcript';
     /** Keys the Ctrl+S skill picker answers while it is open. */
@@ -179,7 +179,7 @@ final class KeyBindingRegistry
             ...self::dirPicker(),
             ...self::permission(),
             ...self::agents(),
-            ...self::agentStrip(),
+            ...self::runList(),
             ...self::agentTranscript(),
             ...self::skills(),
             ...self::contextPane(),
@@ -250,7 +250,7 @@ final class KeyBindingRegistry
             self::CONTEXT_DIRPICKER => Lang::t('keys.context.dirpicker'),
             self::CONTEXT_PERMISSION => Lang::t('keys.context.permission'),
             self::CONTEXT_AGENTS => Lang::t('keys.context.agents'),
-            self::CONTEXT_AGENT_STRIP => Lang::t('keys.context.agent-strip'),
+            self::CONTEXT_RUN_LIST => Lang::t('keys.context.run-list'),
             self::CONTEXT_AGENT_TRANSCRIPT => Lang::t('keys.context.agent-transcript'),
             self::CONTEXT_SKILLS => Lang::t('keys.context.skills'),
             self::CONTEXT_SETTINGS => Lang::t('keys.context.settings'),
@@ -1228,8 +1228,9 @@ final class KeyBindingRegistry
             // shell's. The session picker keeps its own Ctrl+B (picker.branch):
             // the App gate yields while the picker is open.
             KeyBinding::new('chat.detach-agents', 'Ctrl+B', Lang::t('keys.chat.detach-agents'), $c),
-            // Roadmap P-B3: the one-row live agents strip above the input
-            // takes the keyboard; its own keys are the `Agents strip` rows.
+            // The run list; its own keys are the `Run list` rows. From a blank
+            // prompt the bare arrow opens it.
+            KeyBinding::new('chat.runs-list', '↓', Lang::t('keys.chat.runs-list'), $c),
             KeyBinding::new('chat.agents-strip', 'Alt+↓', Lang::t('keys.chat.agents-strip'), $c),
             // Roadmap 5.7-1 (decision D8): Shift+Tab stays `shell.pane-prev`.
             KeyBinding::new('chat.plan-mode', 'Alt+M', Lang::t('keys.chat.plan-mode'), $c),
@@ -1464,23 +1465,22 @@ final class KeyBindingRegistry
     }
 
     /**
-     * The live agents strip (roadmap P-B3, Appendix P §4.5) while `Alt+↓` has
-     * given it the keyboard. {@see \SugarCraft\Code\Tui\KeyboardHandler}
-     * answers these; any other key hands the keyboard back to the input box
-     * and lands there.
+     * The open run list. {@see \SugarCraft\Code\Tui\Runs\RunListKeys} answers
+     * these; any other key closes it and lands in the input box.
      *
      * @return list<KeyBinding>
      */
-    private static function agentStrip(): array
+    private static function runList(): array
     {
-        $c = self::CONTEXT_AGENT_STRIP;
+        $c = self::CONTEXT_RUN_LIST;
 
         return [
-            KeyBinding::new('strip.move', '← / →', Lang::t('keys.strip.move'), $c),
-            KeyBinding::new('strip.open', 'Enter', Lang::t('keys.strip.open'), $c),
-            KeyBinding::new('strip.cancel', 'c', Lang::t('keys.strip.cancel'), $c),
-            KeyBinding::new('strip.dismiss', 'x', Lang::t('keys.strip.dismiss'), $c),
-            KeyBinding::new('strip.back', 'Esc', Lang::t('keys.strip.back'), $c),
+            KeyBinding::new('runs.move', '↑ / ↓', Lang::t('keys.runs.move'), $c),
+            KeyBinding::new('runs.page', 'PgUp / PgDn', Lang::t('keys.runs.page'), $c),
+            KeyBinding::new('runs.open', 'Enter', Lang::t('keys.runs.open'), $c),
+            KeyBinding::new('runs.cancel', 'c', Lang::t('keys.runs.cancel'), $c),
+            KeyBinding::new('runs.dismiss', 'x', Lang::t('keys.runs.dismiss'), $c),
+            KeyBinding::new('runs.back', 'Esc', Lang::t('keys.runs.back'), $c),
         ];
     }
 

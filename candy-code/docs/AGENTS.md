@@ -333,7 +333,7 @@ strip, the live-agent column and its Agent View instead
 ### The agents strip
 
 While runs are live, one row above the input box lists them, plus finished
-ones for 10 seconds: `agents: ⠋ explore · ✗ reviewer   (alt+↓)`. Every agents
+ones for 10 seconds: `agents: ⠋ explore · ✗ reviewer   (↓ opens the list)`. Every agents
 list follows the same rule: a run or background session that completed,
 failed, was stopped or timed out stays in the Agents pane, the strip, the
 window chips, the session pane's rows and its live-agent tile for
@@ -345,18 +345,27 @@ preset declared a `color` that the theme renders legibly is painted in it (the
 strip chip, the activity line, the Agent View header, and its dashboard row);
 everything else keeps the status colour.
 
+### The run list
+
+`↓` on a blank prompt opens a list of the same runs below the input box: state,
+name, task and activity, elapsed time and tokens, with a run's own sub-agents
+indented under it. A long list scrolls with its selection (`↑ 12 more`), and a
+narrow terminal leaves out the figures first, then the task.
+
 | Key | Does |
 |---|---|
-| `Alt+↓` | Focus the strip |
-| `←` / `→` (or `↑` / `↓`) | Move along it |
+| `↓` on a blank prompt, or `Alt+↓` with a draft in the box | Open the list |
+| `↓` / `↑` | Move; `↓` on the last run goes to the first, `↑` on the first goes back to the input box |
+| `PgDn` / `PgUp`, or the wheel | Move by a page, or by a row |
 | `Enter`, or a click | Open the run in the Agent View |
 | `c` | Stop that run (only its `Task` call; the turn goes on) |
-| `x` | Dismiss a finished run, or stop a running one |
-| `Esc` / `Alt+↑` | Give the keyboard back to the input box (so does any other key) |
+| `x` | Take a finished run off the list, or stop a running one |
+| `Esc` | Back to the main chat, also when the list is open over a run's view |
+| any other key | Closes the list and lands in the input box |
 
 ### The Agent View
 
-A click on a live line, `Enter` on the strip, `/agents <name or run id>`, or
+A click on a live line, `Enter` in the run list, `/agents <name or run id>`, or
 `Enter` on a sub-agent row of the session picker swaps the transcript for
 **that agent's own transcript** — its task, every tool call and result, its
 thoughts and replies, drawn like the main transcript and read live from the
@@ -403,7 +412,7 @@ an agent (or `Alt+N` / `Alt+P` to its sibling) parks the draft you were typing
 where it came from and hands you that agent's own half-typed message, and
 `Esc` gives yours back untouched. The open view is remembered per tab, so
 switching tabs and back restores it with the same run on screen. The session
-side pane and the strip list the live runs of **every** tab — not just the
+side pane lists the live runs of **every** tab — not just the
 one in front — as `└ ⠋ @explore` rows and chips, ⏳ when a run is waiting on
 you; a row or chip click switches to its tab first, then opens the view. A
 tab's badge counts its live runs. A finished run's chip stays 10 seconds

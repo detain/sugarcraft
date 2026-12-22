@@ -33,6 +33,7 @@ use SugarCraft\Code\Tui\FirstRunWizard\FirstRunWizard;
 use SugarCraft\Code\Tui\KeyboardHandler;
 use SugarCraft\Code\Tui\MediaForm\MediaForm;
 use SugarCraft\Code\Tui\Pane;
+use SugarCraft\Code\Tui\Runs\RunListKeys;
 use SugarCraft\Code\Tui\Menu\PermissionModeMenu;
 use SugarCraft\Code\Tui\SessionPicker;
 use SugarCraft\Code\Tui\TrustDialog;
@@ -188,7 +189,12 @@ final class CoveringViewTest extends TestCase
 
         yield 'app pane' => [static fn (App $app): App => $app->withPane(Pane::Files)];
         yield 'app skillPickerOptions' => [static fn (App $app): App => $app->withPane(Pane::Skills)->withSkillPickerOptions([self::skill('one')])];
-        yield 'app agentStripFocus' => [static fn (App $app): App => $app->withAgentStripFocus('run-1')];
+        yield 'app runList' => [static function (App $app): App {
+            $app->chat?->agentLive()->apply(new \SugarCraft\Code\Events\SubAgentActivity(\SugarCraft\Code\Events\SubAgentActivity::OP_STARTED, 'run-1', 'explore', '', 1, ''));
+            $entries = $app->runEntries();
+
+            return $entries === [] ? self::fail('fixture: the run is listed') : $app->withRunList(\SugarCraft\Code\Tui\Runs\RunListState::open($entries));
+        }];
         yield 'app agentViewLeader' => [static fn (App $app): App => self::appWith($app, ['agentViewTarget' => 'run-1', 'agentViewLeader' => true])];
         yield 'app modeMenu' => [static fn (App $app): App => self::appWith($app, ['modeMenu' => PermissionModeMenu::open(new Chat(backend: EngineBackend::new(new EchoProvider(), 'm')->withPermissionGate(new PermissionGate(PermissionMode::Default))), 1, 1)])];
     }
@@ -212,12 +218,12 @@ final class CoveringViewTest extends TestCase
         $views = ['trustDialog', 'firstRunWizard', 'settingsEditor', 'mediaForm', 'diffReview', 'messagePicker', 'videoPlayer'];
         $noOwners = ['chat', 'deck', 'dock', 'agentViewTarget'];
         $fields = [];
-        foreach ([[App::class, 'handleKey', 'this'], [KeyboardHandler::class, 'claims', 'app'], [KeyboardHandler::class, 'agentStripKey', 'app'],
+        foreach ([[App::class, 'handleKey', 'this'], [KeyboardHandler::class, 'claims', 'app'], [RunListKeys::class, 'claims', 'app'], [RunListKeys::class, 'hasTheKeys', 'app'],
             [KeyboardHandler::class, 'agentViewKey', 'app'], [KeyboardHandler::class, 'shellOwnsKeyboard', 'app'], [KeyboardHandler::class, 'skillPickerOwnsKeys', 'app']] as [$class, $method, $name]) {
             preg_match_all('/\$' . $name . '->(\w+)\b(?!\()/', self::source($class, $method), $read);
             $fields = [...$fields, ...$read[1]];
         }
-        self::assertContains('agentStripFocus', $fields, 'fixture: the routing is still read');
+        self::assertContains('runList', $fields, 'fixture: the routing is still read');
         foreach (array_diff(array_unique($fields), $views, $noOwners) as $field) {
             self::assertContains("app {$field}", $walked);
         }

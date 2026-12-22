@@ -1222,8 +1222,9 @@ final class KeyHelpTest extends TestCase
         // 100x30, fitting at 100x223. A description too long for the box
         // continues on a second line: 219 lines at 100 columns, 193 -> 194,
         // fitting at 100x224. `dirpicker.filter`: 220 lines, 194 -> 195 at
-        // 100x30, fitting at 100x225.
-        foreach ([[100, 30, 195], [100, 225, 0]] as [$cols, $rows, $expectedOverflow]) {
+        // 100x30, fitting at 100x225. The run list has two rows more than the
+        // strip's keys had: 195 -> 197, fitting at 100x227.
+        foreach ([[100, 30, 197], [100, 227, 0]] as [$cols, $rows, $expectedOverflow]) {
             [$open] = $this->chat('', $cols, $rows)->update(new KeyMsg(KeyType::Char, '?'));
 
             $this->assertStringContainsString(

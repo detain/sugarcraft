@@ -60,7 +60,7 @@ final class KeyBindingRegistryTest extends TestCase
             KeyBindingRegistry::CONTEXT_DIRPICKER,
             KeyBindingRegistry::CONTEXT_PERMISSION,
             KeyBindingRegistry::CONTEXT_AGENTS,
-            KeyBindingRegistry::CONTEXT_AGENT_STRIP,
+            KeyBindingRegistry::CONTEXT_RUN_LIST,
             KeyBindingRegistry::CONTEXT_AGENT_TRANSCRIPT,
             KeyBindingRegistry::CONTEXT_SKILLS,
             KeyBindingRegistry::CONTEXT_CONTEXT_PANE,
@@ -421,11 +421,14 @@ final class KeyBindingRegistryTest extends TestCase
      * `chat.newline-any-terminal`. Clearing the palette's filter: 182 -> 183
      * live (183 all), 18 groups, with `palette.clear`. The filter in the folder
      * picker: 183 -> 184 live (184 all), 18 groups, with `dirpicker.filter`.
+     * The run list in place of the strip's own keys: 184 -> 186 live (186 all),
+     * 18 groups, with `chat.runs-list`, `runs.page` and the `strip.*` rows as
+     * `runs.*`.
      */
     public function testTheDeclaredShapeIsWhatTheDocblocksSayItIs(): void
     {
-        $this->assertCount(184, KeyBindingRegistry::all(), 'update the docblocks that state this count');
-        $this->assertCount(184, KeyBindingRegistry::live(), 'update the docblocks that state this count');
+        $this->assertCount(186, KeyBindingRegistry::all(), 'update the docblocks that state this count');
+        $this->assertCount(186, KeyBindingRegistry::live(), 'update the docblocks that state this count');
         $this->assertCount(0, KeyBindingRegistry::dormant(), 'update the docblocks that state this count');
         $this->assertCount(18, KeyBindingRegistry::grouped(), 'update the docblocks that state this count');
     }

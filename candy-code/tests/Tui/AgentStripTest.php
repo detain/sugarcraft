@@ -5,8 +5,6 @@ declare(strict_types=1);
 namespace SugarCraft\Code\Tests\Tui;
 
 use PHPUnit\Framework\TestCase;
-use SugarCraft\Core\KeyType;
-use SugarCraft\Core\Msg\KeyMsg;
 use SugarCraft\Core\Util\Width;
 use SugarCraft\Code\Agents\Live\AgentLinger;
 use SugarCraft\Code\Agents\Live\AgentLiveRegistry;
@@ -24,13 +22,11 @@ use SugarCraft\Code\Renderer;
 use SugarCraft\Code\Theme;
 use SugarCraft\Code\ToolCall;
 use SugarCraft\Code\Tui\AgentStrip;
-use SugarCraft\Code\Tui\AgentViewMode;
 use SugarCraft\Code\Tui\Pane;
 
 /**
  * Roadmap P-B3: the one-row live agents strip above the input — which runs
- * it lists, that it never paints wider than its row, and the keyboard it
- * takes with `Alt+↓`.
+ * it lists and that it never paints wider than its row.
  */
 final class AgentStripTest extends TestCase
 {
@@ -102,7 +98,7 @@ final class AgentStripTest extends TestCase
         $items = AgentStrip::items($live);
 
         foreach ([1, 5, 12, 20, 30, 45, 60, 80, 120, 200] as $width) {
-            $row = AgentStrip::render($items, $width, Theme::dark(), 3, 'r1', true);
+            $row = AgentStrip::render($items, $width, Theme::dark(), 3, true, true);
             $this->assertLessThanOrEqual($width, Width::string(self::plain($row)), "width {$width}");
         }
 
@@ -112,19 +108,12 @@ final class AgentStripTest extends TestCase
         $this->assertStringNotContainsString('alt+↓', $narrow);
     }
 
-    public function testAFocusedRunIsHighlightedAndKeptInView(): void
+    public function testTheHintNamesTheBareArrowWhileThePromptIsBlank(): void
     {
         $live = $this->registry();
-        foreach (range(1, 8) as $n) {
-            $live->apply(self::started('r' . $n, 'agent-number-' . $n, 'call_' . $n));
-        }
-        $items = AgentStrip::items($live);
+        $live->apply(self::started('r1', 'explore', 'call_1'));
 
-        $row = AgentStrip::render($items, 60, Theme::dark(), 0, 'r7');
-
-        $this->assertStringContainsString('agent-number-7', self::plain($row), 'the focused run is on screen');
-        $this->assertMatchesRegularExpression('/\e\[(?:\d+;)*7m/', $row, 'and painted reversed');
-        $this->assertStringContainsString('(←/→ · enter · c · x · esc)', self::plain(AgentStrip::render($items, 200, Theme::dark(), 0, 'r1')));
+        $this->assertSame('agents: ⠋ explore   (↓ opens the list)', self::plain(AgentStrip::render(AgentStrip::items($live), 80, Theme::dark(), 0, true)));
     }
 
     public function testEachVisibleRunIsAClickZoneAndANameCannotForgeOne(): void
@@ -132,7 +121,7 @@ final class AgentStripTest extends TestCase
         $live = $this->registry();
         $live->apply(self::started('r1', "evil\u{E000}name", 'call_1'));
 
-        $row = AgentStrip::render(AgentStrip::items($live), 80, Theme::dark(), 0, null, true);
+        $row = AgentStrip::render(AgentStrip::items($live), 80, Theme::dark(), 0, false, true);
 
         $this->assertStringContainsString('agent:r1', $row, 'the item carries its zone');
         $this->assertSame(2, substr_count($row, "\u{E000}"), 'only the zone\'s own open and close sentinels; the name\'s was stripped');
@@ -169,60 +158,7 @@ final class AgentStripTest extends TestCase
             'and directly below the transcript text',
         );
 
-        $focused = Renderer::renderView($chat, 'r1')->body;
-        $this->assertMatchesRegularExpression('/\e\[(?:\d+;)*7m/', $focused, 'the shell\'s focus is painted');
         $this->assertStringNotContainsString('agents: ', self::plain(Renderer::renderView($chat, null, ['r1' => true])->body), 'a dismissed run leaves no strip');
-    }
-
-    public function testAltDownFocusesTheStripAndArrowsMoveAlongIt(): void
-    {
-        $app = $this->app();
-
-        [$app] = $app->update(new KeyMsg(KeyType::Down, alt: true));
-        $this->assertSame('r1', $app->agentStripFocus);
-
-        [$app] = $app->update(new KeyMsg(KeyType::Right));
-        $this->assertSame('r2', $app->agentStripFocus);
-        [$app] = $app->update(new KeyMsg(KeyType::Right));
-        $this->assertSame('r2', $app->agentStripFocus, 'the last run stays focused');
-        [$app] = $app->update(new KeyMsg(KeyType::Up));
-        $this->assertSame('r1', $app->agentStripFocus);
-
-        [$app] = $app->update(new KeyMsg(KeyType::Up, alt: true));
-        $this->assertNull($app->agentStripFocus, 'Alt+↑ hands the keyboard back');
-    }
-
-    public function testAnotherKeyHandsTheKeyboardBackAndLandsInTheInput(): void
-    {
-        [$app] = $this->app()->update(new KeyMsg(KeyType::Down, alt: true));
-        [$app] = $app->update(new KeyMsg(KeyType::Char, 'h'));
-
-        $this->assertNull($app->agentStripFocus);
-        $this->assertSame('h', $app->chat?->inputBuf);
-    }
-
-    public function testAltDownDoesNothingWithoutLiveRuns(): void
-    {
-        $app = App::new($this->createMock(ProviderInterface::class), 'm')->withChat(new Chat());
-
-        [$next] = $app->update(new KeyMsg(KeyType::Down, alt: true));
-
-        $this->assertNull($next->agentStripFocus);
-    }
-
-    public function testEnterOpensTheFocusedRunInTheAgentView(): void
-    {
-        [$app] = $this->app()->update(new KeyMsg(KeyType::Down, alt: true));
-        [$app] = $app->update(new KeyMsg(KeyType::Right));
-        [$app] = $app->update(new KeyMsg(KeyType::Enter));
-
-        // Roadmap P-C2: the run's transcript in the main area.
-        $this->assertSame(Pane::Chat, $app->pane);
-        $this->assertSame('r2', $app->agentViewTarget, 'the run that was focused');
-        $this->assertSame(AgentViewMode::Attach, $app->agentViewMode);
-        $this->assertNull($app->agentStripFocus);
-        $entries = \SugarCraft\Code\Tui\Components\AgentDashboardPane::entries($app);
-        $this->assertSame('r2', $entries[$app->selectedAgentIndex]->key, 'the dashboard agrees');
     }
 
     public function testAClickOnARunsZoneOpensItThroughTheShell(): void
@@ -256,37 +192,6 @@ final class AgentStripTest extends TestCase
         $msg = $cmd();
         $this->assertInstanceOf(OpenAgentViewMsg::class, $msg);
         $this->assertSame('r1', $msg->agentId);
-    }
-
-    public function testCStopsOnlyTheFocusedRunsTaskCall(): void
-    {
-        $token = new CancellationSource();
-        $app = $this->app($token);
-
-        [$app] = $app->update(new KeyMsg(KeyType::Down, alt: true));
-        [$app] = $app->update(new KeyMsg(KeyType::Right));
-        [$app] = $app->update(new KeyMsg(KeyType::Char, 'c'));
-
-        $this->assertSame(['call_2'], $token->takeToolCancels(), 'cancel_tool for that run\'s Task call');
-        $this->assertFalse($token->isSoftCancelled(), 'the turn itself carries on');
-        $this->assertTrue($app->chat?->inFlight);
-    }
-
-    public function testXDismissesAFinishedRunAndStopsARunningOne(): void
-    {
-        $token = new CancellationSource();
-        $app = $this->app($token);
-        $app->chat?->agentLive()->apply(self::finished('r2', 'reviewer', 'call_2'));
-
-        [$app] = $app->update(new KeyMsg(KeyType::Down, alt: true));
-        [$app] = $app->update(new KeyMsg(KeyType::Char, 'x'));
-        $this->assertSame(['call_1'], $token->takeToolCancels(), 'r1 still runs: x stops it');
-
-        [$app] = $app->update(new KeyMsg(KeyType::Right));
-        [$app] = $app->update(new KeyMsg(KeyType::Char, 'x'));
-        $this->assertSame(['r1'], self::ids($app->agentStripItems()), 'r2 had finished: x took it off the strip');
-        $this->assertSame('r1', $app->agentStripFocus, 'and the focus moved to its neighbour');
-        $this->assertSame([], $token->takeToolCancels());
     }
 
     public function testARequestForACallTheTurnIsNotRunningStopsNothing(): void

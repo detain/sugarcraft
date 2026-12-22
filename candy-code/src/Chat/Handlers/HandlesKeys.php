@@ -1479,6 +1479,18 @@ trait HandlesKeys
     }
 
     /**
+     * Whether the input box is empty and nothing else has its arrow keys: no
+     * draft, not even a space; no prompt recalled from the history; no
+     * question, list or popup. `↓` means nothing to the box then.
+     */
+    public function atBlankPrompt(): bool
+    {
+        return !$this->isTakingKeys()
+            && !$this->isWalkingHistory()
+            && $this->flow->pendingPermission === null;
+    }
+
+    /**
      * Whether Enter answers something that is open at the input box: it picks
      * the highlighted row of the `/` or `@` popup or of the history search,
      * or confirms a `#` note. A view that sends the draft with Enter leaves

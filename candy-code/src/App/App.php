@@ -514,17 +514,15 @@ final class App implements Model, RevisionCapable
          */
         public readonly array $expandedAgents = [],
         /**
-         * The run the live agents strip holds the keyboard on (roadmap P-B3),
-         * by {@see \SugarCraft\Code\Agents\Live\AgentLiveState::$id}, or
-         * null while the input box has it. `Alt+↓` sets it; `Esc`/`Alt+↑`,
-         * opening the run, or any key the strip does not answer clear it.
-         * Shell state, like the dashboard's selection, so the hosted chat's
-         * own state is not widened for it.
+         * The run list while it is open ({@see \SugarCraft\Code\Tui\Runs\RunListKeys}),
+         * null while the input box has the keys. Shell state, like the
+         * dashboard's selection, so the hosted chat's own state is not
+         * widened for it.
          */
-        public readonly ?string $agentStripFocus = null,
+        public readonly ?\SugarCraft\Code\Tui\Runs\RunListState $runList = null,
         /**
-         * Finished runs the user took off the strip with `x` (P-B3), value
-         * always true. The run itself is untouched — it stays in the
+         * Finished runs the user took off the strip and the run list with `x`
+         * (P-B3), value always true. The run itself is untouched — it stays in the
          * transcript and on the dashboard.
          *
          * @var array<string, true>
@@ -1069,16 +1067,16 @@ final class App implements Model, RevisionCapable
     }
 
     /**
-     * The runs the live agents strip shows (P-B3): the hosted chat's live
-     * registry, minus what the user dismissed. Empty with no chat.
+     * The rows of the run list: this tab's runs, minus what the user
+     * dismissed. Empty with no chat.
      *
-     * @return list<\SugarCraft\Code\Agents\Live\AgentLiveState>
+     * @return list<\SugarCraft\Code\Tui\Runs\RunEntry>
      */
-    public function agentStripItems(): array
+    public function runEntries(): array
     {
         return $this->chat === null
             ? []
-            : \SugarCraft\Code\Tui\AgentStrip::items($this->chat->agentLive(), $this->agentStripDismissed);
+            : \SugarCraft\Code\Tui\Runs\RunListSource::entries($this->chat->agentLive(), $this->agentStripDismissed, $this->chat->currentSessionId());
     }
 
     /**
@@ -1114,23 +1112,30 @@ final class App implements Model, RevisionCapable
         return array_values($tabs);
     }
 
-    /** Give the strip the keyboard on run $id, or with null hand it back to the input. */
-    public function withAgentStripFocus(?string $id): self
+    /** Open the run list in state $list, or with null close it. */
+    public function withRunList(?\SugarCraft\Code\Tui\Runs\RunListState $list): self
     {
-        return $this->mutate(['agentStripFocus' => $id]);
+        return $list === $this->runList ? $this : $this->mutate(['runList' => $list]);
     }
 
-    /** Take a run off the strip (`x` on a finished run); focus moves to a neighbour. */
-    public function dismissFromAgentStrip(string $id): self
+    /** Move the open run list's selection by $rows, as the wheel does: not past either end. */
+    public function scrollRunList(int $rows): self
     {
-        $items = $this->agentStripItems();
-        $at = \SugarCraft\Code\Tui\AgentStrip::indexOf($items, $id);
-        $dismissed = $this->keptAgentDismissals();
-        $dismissed[$id] = true;
-        $left = array_values(array_filter($items, static fn ($state): bool => $state->id !== $id));
-        $focus = $left === [] ? null : $left[min(max(0, $at), count($left) - 1)]->id;
+        $entries = $this->runEntries();
 
-        return $this->mutate(['agentStripDismissed' => $dismissed, 'agentStripFocus' => $focus]);
+        return $this->runList === null || $entries === [] ? $this : $this->withRunList($this->runList->moved($entries, $rows, false));
+    }
+
+    /** The run list closes with its last row, and does not come back by itself with the next run. */
+    private function withoutEmptyRunList(): self
+    {
+        return $this->runList !== null && $this->runEntries() === [] ? $this->withRunList(null) : $this;
+    }
+
+    /** Take a finished run off the strip and the run list, on this tab or a parked one. */
+    public function dismissRun(string $id): self
+    {
+        return $this->mutate(['agentStripDismissed' => [...$this->keptAgentDismissals(), $id => true]]);
     }
 
     /**
@@ -1226,13 +1231,7 @@ final class App implements Model, RevisionCapable
         $state = $model instanceof Chat ? $model->agentLive()->get($runId) : null;
 
         if ($state === null || $state->isFinished()) {
-            // A background tab's chip is off the foreground strip, whose
-            // focus a dismissal re-seats: there it is the id alone.
-            $app = $foreground
-                ? $this->dismissFromAgentStrip($runId)
-                : $this->mutate(['agentStripDismissed' => [...$this->keptAgentDismissals(), $runId => true]]);
-
-            return [$app->mutate(['pendingChipCancel' => null, 'tabQuitWarned' => false])
+            return [$this->dismissRun($runId)->mutate(['pendingChipCancel' => null, 'tabQuitWarned' => false])
                 ->clearArmedNotice(self::ARM_CHIP_OWNER, self::ARM_QUIT_OWNER), null];
         }
 
@@ -1284,16 +1283,14 @@ final class App implements Model, RevisionCapable
             }
         }
 
-        $focus = $this->agentStripFocus;
-
-        return $this->mutate(['agentStripDismissed' => $dismissed, 'agentStripFocus' => $focus !== null && isset($dismissed[$focus]) ? null : $focus])
+        return $this->mutate(['agentStripDismissed' => $dismissed])
             ->withStatus($count === 0
                 ? Lang::t('tui.app.dismissed_none')
                 : Lang::t('tui.app.dismissed_finished', ['count' => $count]));
     }
 
     /**
-     * Open run $id (P-B3's strip `Enter`): the read-only Agent View (P-C2).
+     * Open run $id: the read-only Agent View (P-C2).
      *
      * @see openAgentView()
      */
@@ -1366,7 +1363,7 @@ final class App implements Model, RevisionCapable
         $next = $this->mutate([
             'pane' => Pane::Chat,
             'agentViewMode' => AgentViewMode::Attach,
-            'agentStripFocus' => null,
+            'runList' => null,
             'agentViewTarget' => $id,
             'agentViewTranscript' => null,
             'agentViewRows' => [],
@@ -2070,7 +2067,7 @@ final class App implements Model, RevisionCapable
     /**
      * Whether the next key is meant for something other than a prompt that
      * comes up now: a view over the chat, an open list or menu, a focused
-     * side pane or agents strip, the agent view's leader key, or whatever has
+     * side pane or the run list, the agent view's leader key, or whatever has
      * the chat's own keys.
      */
     private function keysAreTaken(): bool
@@ -2079,7 +2076,7 @@ final class App implements Model, RevisionCapable
             || $this->modeMenu !== null
             || MenuBar::activeMenu() > 0
             || $this->pane !== Pane::Chat
-            || $this->agentStripFocus !== null
+            || $this->runList !== null
             || $this->agentViewLeader
             || $this->chat?->isTakingKeys() === true;
     }
@@ -4015,6 +4012,7 @@ final class App implements Model, RevisionCapable
         $emptyPump = $msg instanceof ToolEventPumpMsg && $this->chat?->inFlight === true && !$this->chat->hasLiveEvents();
         HoverState::beginMessage();
         [$next, $cmd] = $this->armDeck()->updateShell(\SugarCraft\Code\Tui\CtrlJ::of($msg));
+        $next = $next->withoutEmptyRunList();
         if ($next === $this && ($emptyPump || $parkedPump)) {
             $this->repaintForClock();
             if ($emptyPump && $cmd === null) {
@@ -4280,6 +4278,7 @@ final class App implements Model, RevisionCapable
             $msg instanceof DockPaneMsg => $this->applyDockCommand($msg),
             // A click on an `agent:` zone in the chat (P-B3), the picker's
             // sub-agent row, and the open view's own tail tick (P-C2).
+            $msg instanceof \SugarCraft\Code\App\ScrollRunListMsg => [$this->scrollRunList($msg->rows), null],
             $msg instanceof \SugarCraft\Code\App\OpenAgentViewMsg => [$this->openAgentView($msg->agentId, $msg->childSessionId, $msg->name), null],
             $msg instanceof \SugarCraft\Code\App\CloseAgentViewMsg => $this->closeAgentView()->delegateToChat($msg),
             // P-D2: the chat's answer to the Agent View composer's send.
@@ -5944,14 +5943,10 @@ final class App implements Model, RevisionCapable
         $handled = $this->dispatchKey($msg);
 
         if ($handled === null) {
-            // A key the focused agents strip does not answer hands the
-            // keyboard back to the input box and lands there (P-B3), so
-            // typing never goes nowhere.
-            if ($this->agentStripFocus !== null) {
-                return $this->withAgentStripFocus(null)->delegateToChat($msg);
-            }
-
-            return $this->delegateToChat($msg);
+            // A key the open run list does not answer closes it and lands in
+            // the input box, so typing never goes nowhere. A prompt's answer
+            // is no such key: the list is still there after it.
+            return ($this->chat?->pendingPermission() === null ? $this->withRunList(null) : $this)->delegateToChat($msg);
         }
 
         [$next, $cmd] = $handled;

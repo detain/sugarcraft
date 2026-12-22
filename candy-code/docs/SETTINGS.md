@@ -1859,7 +1859,7 @@ Terminals that speak the Kitty keyboard protocol — kitty, Ghostty, WezTerm —
 report Alt chords natively and need nothing below. On Terminal.app and
 iTerm2, Option does not send meta bytes unless you turn it on — "Use Option
 as Meta key" in Terminal.app, "Left Option: Esc+" in iTerm2 — so the shipped
-Alt chords (newline on Alt+Enter, plan-mode on Alt+M, the agents strip on
+Alt chords (newline on Alt+Enter, plan-mode on Alt+M, the run list on
 Alt+Down, agent-view paging on Alt+N and Alt+P) do nothing, and plain letters
 typed with Option arrive as accents instead. `Ctrl+J` inserts a newline there
 as everywhere. On a Mac whose terminal

@@ -298,6 +298,13 @@ trait HandlesPointer
                 return $this->handleHistorySearchKey(new KeyMsg($msg->button === MouseButton::WheelUp ? KeyType::Up : KeyType::Down));
             }
 
+            // The rows of the run list are only there while it is open.
+            if (str_starts_with((string) self::zoneAt($msg->x, $msg->y)?->id, \SugarCraft\Code\Tui\Runs\RunListPane::ZONE_PREFIX)) {
+                $rows = $msg->button === MouseButton::WheelUp ? -1 : 1;
+
+                return [$this, static fn (): \SugarCraft\Code\App\ScrollRunListMsg => new \SugarCraft\Code\App\ScrollRunListMsg($rows)];
+            }
+
             return $this->scrollTranscript($msg->button);
         }
 
@@ -431,7 +438,9 @@ trait HandlesPointer
         // Roadmap P-B3: a live agents strip item (`agent:<runId>`). The run
         // opens in the shell that hosts this chat, which owns the panes, so
         // the click becomes its message; a chat with no shell drops it.
-        if ($typed->inNamespace(self::zoneNamespace(\SugarCraft\Code\Tui\AgentStrip::ZONE_PREFIX)) && $typed->key !== '') {
+        // So does a row of the run list (`run:<runId>`).
+        if (($typed->inNamespace(self::zoneNamespace(\SugarCraft\Code\Tui\AgentStrip::ZONE_PREFIX))
+            || $typed->inNamespace(self::zoneNamespace(\SugarCraft\Code\Tui\Runs\RunListPane::ZONE_PREFIX))) && $typed->key !== '') {
             $runId = $typed->key;
 
             return [$this, static fn (): OpenAgentViewMsg => new OpenAgentViewMsg($runId)];

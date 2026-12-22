@@ -229,7 +229,7 @@ final class InterfaceSettings implements SettingDefinitionSet
                 ->withLabel(Lang::t('settings.agentListLingerSeconds.label'))
                 ->withHelp(Lang::t('settings.agentListLingerSeconds.help'))
                 ->withReaderSymbol(AgentLinger::class . '::seconds')
-                ->withReadBy('`AgentStrip::items()`, `AgentDashboardPane::entries()`, `Chat::subscriptions()` → `AgentLinger::seconds()` → `UiSettings::int()`'),
+                ->withReadBy('`AgentStrip::items()`, `RunListSource::entries()`, `AgentDashboardPane::entries()`, `Chat::subscriptions()` → `AgentLinger::seconds()` → `UiSettings::int()`'),
             SettingDefinition::new('diffPreviewRows', SettingType::Int, Renderer::DIFF_MAX_ROWS)
                 ->withCategory(SettingCategory::Interface)
                 ->withRiskClass(RiskClass::Cosmetic)

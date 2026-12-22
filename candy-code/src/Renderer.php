@@ -2180,18 +2180,18 @@ final class Renderer
      * ids are positional to THIS frame, and a reused layer would keep painting
      * images whose markers have since scrolled out of the transcript.
      *
-     * $agentStripFocus is the run the live agents strip holds the keyboard on
-     * (roadmap P-B3), which is the hosting shell's state
-     * ({@see \SugarCraft\Code\App\App::$agentStripFocus}); null paints the
-     * strip unfocused. $agentStripDismissed are the runs the user took off it
+     * $runList is the run list while it is open, which is the hosting shell's
+     * state ({@see \SugarCraft\Code\App\App::$runList}); it stands below the
+     * input box in place of the live agents strip above it.
+     * $agentStripDismissed are the runs the user took off both
      * ({@see \SugarCraft\Code\App\App::$agentStripDismissed}).
      *
      * @param array<string, true> $agentStripDismissed
      */
-    public static function renderView(Chat $chat, ?string $agentStripFocus = null, array $agentStripDismissed = []): View
+    public static function renderView(Chat $chat, ?\SugarCraft\Code\Tui\Runs\RunListState $runList = null, array $agentStripDismissed = []): View
     {
         if (!self::$transcriptWindowCheck || !self::$transcriptWindow) {
-            return self::paintView($chat, $agentStripFocus, $agentStripDismissed, self::$transcriptWindow);
+            return self::paintView($chat, $runList, $agentStripDismissed, self::$transcriptWindow);
         }
 
         // The guard: the whole render first, then the windowed one, which is
@@ -2202,10 +2202,10 @@ final class Renderer
         // seconds), so the two paints can straddle a tick: a difference
         // counts only when the pair painted again still shows it.
         for ($attempt = 1; ; $attempt++) {
-            $whole = self::paintView($chat, $agentStripFocus, $agentStripDismissed, false);
+            $whole = self::paintView($chat, $runList, $agentStripDismissed, false);
             $wholeFrame = self::publishedFrame();
             $wholeZones = self::scanner()->all();
-            $windowed = self::paintView($chat, $agentStripFocus, $agentStripDismissed, true);
+            $windowed = self::paintView($chat, $runList, $agentStripDismissed, true);
             if (self::$leftOut !== null) {
                 // The end of the transcript alone: what it shows must be the
                 // whole render's (a picture's marker is numbered from the
@@ -2223,7 +2223,7 @@ final class Renderer
 
                     throw new \LogicException('the end of the transcript painted alone differs from the whole render');
                 }
-                $windowed = self::paintView($chat, $agentStripFocus, $agentStripDismissed, true);
+                $windowed = self::paintView($chat, $runList, $agentStripDismissed, true);
             }
             $frame = self::publishedFrame();
             $differs = match (true) {
@@ -2258,7 +2258,7 @@ final class Renderer
      * @param int|null            $from the visible row to paint the transcript from, 0 for all of it;
      *                                  null leaves out what {@see leaveRowsTo()} allows
      */
-    private static function paintView(Chat $chat, ?string $agentStripFocus, array $agentStripDismissed, bool $window, ?int $from = null): View
+    private static function paintView(Chat $chat, ?\SugarCraft\Code\Tui\Runs\RunListState $runList, array $agentStripDismissed, bool $window, ?int $from = null): View
     {
         $theme = $chat->theme();
         $images = new ImageLayer();
@@ -2542,7 +2542,8 @@ final class Renderer
         // them twice; with no live run (a workflow's stage agents, say) that
         // block is drawn exactly as before.
         $live = $chat->agentLive();
-        $agentStrip = \SugarCraft\Code\Tui\AgentStrip::render(
+        $runs = $runList === null ? [] : \SugarCraft\Code\Tui\Runs\RunListSource::entries($live, $agentStripDismissed, $chat->currentSessionId());
+        $agentStrip = $runs !== [] ? '' : \SugarCraft\Code\Tui\AgentStrip::render(
             // P-TABS.g: the strip speaks for THIS tab's session —
             // itemsFor() filters by currentSessionId (a not-yet-persisted
             // fresh chat has no id and forSession(null) is the whole
@@ -2551,7 +2552,8 @@ final class Renderer
             $chat->cols(),
             $theme,
             $live->spinnerFrame(),
-            $agentStripFocus,
+            // `↓` alone opens the list from a blank prompt, unless an open workflow has it for its steps.
+            $chat->atBlankPrompt(),
             Chat::mouseClicksEnabled(),
         );
 
@@ -2564,7 +2566,7 @@ final class Renderer
         // The footer shows only when it is the frame's sole agent listing:
         // not while the live strip above the input paints one (pre-existing),
         // and — CL-2 FIX 2 — not while a docked Agents sidebar paints one.
-        $agentView = ($agentStrip === '' && !$drawing->agentsPaneDocked())
+        $agentView = ($agentStrip === '' && $runs === [] && !$drawing->agentsPaneDocked())
             ? self::renderAgentView($chat)
             : '';
 
@@ -2579,17 +2581,24 @@ final class Renderer
         $frameRows = max(1, $rows - 1 - ($agentHeaderUp ? 1 : 0));
         $popup = self::blockRows($input) + self::blockRows($agentStrip) + self::blockRows($outbox)
             + self::blockRows($tabStrip) + self::blockRows($agentView);
-        $slashMenu = self::renderSlashMenu(
-            $chat,
+        // The run list has the same slot, and is only open while no popup is.
+        $listRows = max(3, $frameRows - $popup - self::SLASH_MENU_CHROME_ROWS);
+        $slashMenu = $runs !== [] ? \SugarCraft\Code\Tui\Runs\RunListPane::render(
+            $runs,
+            $runList->indexIn($runs),
+            $chat->cols(),
+            $listRows,
             $theme,
-            max(3, $frameRows - $popup - self::SLASH_MENU_CHROME_ROWS),
-        );
+            $live->spinnerFrame(),
+            $live->animatedNow(),
+            Chat::mouseClicksEnabled(),
+        ) : self::renderSlashMenu($chat, $theme, $listRows);
         // TUI-1: the `@` mention popup takes the SAME frame slot — the two
         // are never both up (a "/" prefix dies at the first space, a mention
         // needs `@`), so the second call only pays its guard when the first
         // painted, and shares the budget that already sizes the box.
         $mentionMenu = $slashMenu === ''
-            ? self::renderMentionMenu($chat, $theme, max(3, $frameRows - $popup - self::SLASH_MENU_CHROME_ROWS))
+            ? self::renderMentionMenu($chat, $theme, $listRows)
             : '';
 
         $below = "\n"

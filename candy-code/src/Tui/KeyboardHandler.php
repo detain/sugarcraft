@@ -25,6 +25,7 @@ use SugarCraft\Code\Tui\Commands\SourceSkillCmd;
 use SugarCraft\Code\Tui\Commands\StopAllAgentsCmd;
 use SugarCraft\Code\Tui\Components\AgentDashboardPane;
 use SugarCraft\Code\Tui\Components\MenuBar;
+use SugarCraft\Code\Tui\Runs\RunListKeys;
 
 /**
  * Handles keyboard input and routes to appropriate handlers.
@@ -168,11 +169,10 @@ final class KeyboardHandler
             return false;
         }
 
-        // The live agents strip (roadmap P-B3): `Alt+↓` while it shows, and
-        // its own keys while it holds the keyboard. Any other key is NOT
-        // claimed — App::handleKey() hands the keyboard back to the input and
-        // lets the key land there.
-        if (self::agentStripKey($msg, $app) !== null) {
+        // The run list: what opens it, and its own keys while it is open. Any
+        // other key is NOT claimed — App::handleKey() closes the list and lets
+        // the key land in the input box.
+        if (RunListKeys::claims($msg->string(), $app)) {
             return true;
         }
 
@@ -562,22 +562,20 @@ final class KeyboardHandler
      */
     public function handle(string $key, App $app): array
     {
-        // The live agents strip (P-B3), ahead of everything: while it holds
-        // the keyboard its keys mean the strip, not panes or the dashboard.
-        if ($app->pane === Pane::Chat && ($app->agentStripFocus !== null || $key === 'alt+down')) {
-            $result = $this->handleAgentStripKey($key, $app);
-            if ($result !== null) {
-                return $result;
-            }
+        // The run list, ahead of everything: while it is open its keys mean
+        // the list, not panes or the dashboard.
+        $result = RunListKeys::handle($key, $app);
+        if ($result !== null) {
+            return $result;
         }
-        // A shell key the strip does not answer (Tab, F10, …) takes the
-        // keyboard elsewhere, so the strip lets go of it.
-        if ($app->agentStripFocus !== null) {
-            $app = $app->withAgentStripFocus(null);
+        // A shell key the list does not answer (Tab, F10, …) takes the
+        // keyboard elsewhere, so the list closes.
+        if ($app->runList !== null) {
+            $app = $app->withRunList(null);
         }
 
-        // The open Agent View (P-C2) — below the strip, which has the keyboard
-        // first while it is focused, and only with no menu open over it.
+        // The open Agent View (P-C2) — below the run list, which has the
+        // keyboard first while it is open, and only with no menu open over it.
         if ($app->pane === Pane::Chat && $app->agentViewTarget !== null && MenuBar::activeMenu() === 0) {
             $result = $this->handleOpenAgentViewKey($key, $app);
             if ($result !== null) {
@@ -864,105 +862,6 @@ final class KeyboardHandler
     }
 
     /**
-     * What a key means to the live agents strip (roadmap P-B3), or null when
-     * the strip does not answer it: `focus` (`Alt+↓` while the strip shows and
-     * the input has the keyboard), then — while it holds the keyboard —
-     * `prev`/`next` (`←`/`→`, or `↑`/`↓`), `open` (`Enter`), `cancel` (`c`),
-     * `dismiss` (`x`), `back` (`Esc`, `Alt+↑`) and `stay` (`Alt+↓` again).
-     *
-     * Only in the chat pane with nothing modal over the chat — a permission
-     * prompt, the key reference, the palette or the session picker each own
-     * the keyboard first, and so do the settings view and an open menu.
-     */
-    private static function agentStripKey(KeyMsg $msg, App $app): ?string
-    {
-        $chat = $app->chat;
-        if ($app->pane !== Pane::Chat || $chat === null || $app->viewInFront() !== null || MenuBar::activeMenu() > 0
-            || $chat->pendingPermission() !== null || $chat->keyHelp() !== null
-            || $chat->palette() !== null || $chat->sessionPicker() !== null || $chat->dirPicker() !== null) {
-            return null;
-        }
-
-        $plain = !$msg->ctrl && !$msg->alt && !$msg->shift;
-        if ($app->agentStripFocus === null) {
-            return $msg->type === KeyType::Down && $msg->alt && !$msg->ctrl && !$msg->shift && $app->agentStripItems() !== []
-                ? 'focus'
-                : null;
-        }
-
-        return match (true) {
-            $msg->alt && !$msg->ctrl && $msg->type === KeyType::Up => 'back',
-            $msg->alt && !$msg->ctrl && $msg->type === KeyType::Down => 'stay',
-            !$plain => null,
-            $msg->type === KeyType::Left, $msg->type === KeyType::Up => 'prev',
-            $msg->type === KeyType::Right, $msg->type === KeyType::Down => 'next',
-            $msg->type === KeyType::Enter => 'open',
-            $msg->type === KeyType::Escape => 'back',
-            $msg->type === KeyType::Char && $msg->rune === 'c' => 'cancel',
-            $msg->type === KeyType::Char && $msg->rune === 'x' => 'dismiss',
-            default => null,
-        };
-    }
-
-    /**
-     * Act on a key the live agents strip answers (roadmap P-B3). `$key` is
-     * the key's {@see KeyMsg::string()} spelling, the form {@see handle()}
-     * receives.
-     *
-     * Stopping a run is the turn's own `cancel_tool` (1.C-4b) for the Task
-     * call it runs under, so it reaches the chat as a
-     * {@see \SugarCraft\Code\App\CancelAgentRunMsg} for
-     * {@see App::consumeShellCmd()} to deliver. Opening a run is
-     * {@see App::openAgent()}, the Agent View (P-C2).
-     *
-     * @return array{0: App, 1: ?object}|null null when the strip does not answer the key
-     */
-    private function handleAgentStripKey(string $key, App $app): ?array
-    {
-        $items = $app->agentStripItems();
-        if ($app->agentStripFocus === null) {
-            return $key === 'alt+down' && $items !== [] ? [$app->withAgentStripFocus($items[0]->id), null] : null;
-        }
-        if ($items === []) {
-            // Every run left the strip under the focus: the input gets the
-            // keyboard back, and the key is the strip's last.
-            return [$app->withAgentStripFocus(null), null];
-        }
-
-        $at = AgentStrip::indexOf($items, $app->agentStripFocus);
-        if ($at < 0) {
-            // The focused run left; the nearest one takes its place.
-            $at = 0;
-        }
-        $focused = $items[$at];
-
-        return match ($key) {
-            'left', 'up' => [$app->withAgentStripFocus($items[max(0, $at - 1)]->id), null],
-            'right', 'down' => [$app->withAgentStripFocus($items[min(count($items) - 1, $at + 1)]->id), null],
-            'enter' => [$app->openAgent($focused->id), null],
-            // A background run has no Task call to cancel: its stop is the
-            // background session's own, which the agent control routes to.
-            'c' => $focused->isFinished()
-                ? [$app, null]
-                : [$app, self::stripCancel($focused)],
-            'x' => $focused->isFinished()
-                ? [$app->dismissFromAgentStrip($focused->id), null]
-                : [$app, self::stripCancel($focused)],
-            'escape', 'alt+up' => [$app->withAgentStripFocus(null), null],
-            'alt+down' => [$app, null],
-            default => null,
-        };
-    }
-
-    /** The strip's stop for $state: its Task call's cancel, or a background run's own stop. */
-    private static function stripCancel(\SugarCraft\Code\Agents\Live\AgentLiveState $state): \SugarCraft\Core\Msg
-    {
-        return $state->isBackground()
-            ? new \SugarCraft\Code\App\AgentControlMsg(\SugarCraft\Code\App\AgentControlMsg::CANCEL, [$state->id])
-            : new \SugarCraft\Code\App\CancelAgentRunMsg($state->parentCallId);
-    }
-
-    /**
      * What a key means to the open Agent View (roadmap P-C2), or null when
      * the view does not answer it: `back` (`Esc`, `Alt+↑`), `next`/`prev`
      * (`Alt+N`/`Alt+P`, the runs of the same Task batch), `send` (`Enter`
@@ -974,14 +873,14 @@ final class KeyboardHandler
      * chat — a permission prompt, the key reference, the palette, the session
      * picker or the inline title editor each own `Esc` first, and so do the
      * settings view and an open menu; `Esc` and `Enter` also answer a popup
-     * at the input box before the view. The live agents strip, while it holds
-     * the keyboard, answers its own `Esc` before this ({@see claims()}).
+     * at the input box before the view. The open run list answers its own
+     * `Esc` before this ({@see claims()}).
      */
     private static function agentViewKey(KeyMsg $msg, App $app): ?string
     {
         $chat = $app->chat;
         if ($app->agentViewTarget === null || $app->pane !== Pane::Chat || $chat === null
-            || $app->agentStripFocus !== null || $app->viewInFront() !== null || MenuBar::activeMenu() > 0
+            || $app->viewInFront() !== null || MenuBar::activeMenu() > 0
             || $chat->pendingPermission() !== null || $chat->keyHelp() !== null
             || $chat->palette() !== null || $chat->sessionPicker() !== null || $chat->dirPicker() !== null || $chat->titleEditor() !== null) {
             return null;
