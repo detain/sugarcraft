@@ -47,9 +47,11 @@ final class SessionWorkflows
 
     /**
      * $rows, the runs the session's transcript holds, as they stand now, each
-     * run once, and after them the ones that work and have no row there.
+     * run once, with the ones it has no row of: those that settled in the
+     * background where they ended, and those that work after everything else.
      *
-     * @param list<array<string, mixed>> $rows oldest first; one with a `workflowId` is a run that can be asked about
+     * @param list<array<string, mixed>> $rows oldest first; one with a `workflowId` is a run that can be asked about,
+     *        and `at` is when its row was written, in Unix seconds, which the answer leaves out
      * @param int $reportBytes bytes of a report a row carries at most
      *
      * @return list<array<string, mixed>>
@@ -90,7 +92,59 @@ final class SessionWorkflows
             }
         }
 
-        return array_values([...$current, ...array_values(array_diff_key($live, $byRun))]);
+        $current = $this->withSettled(array_values($current), $live + $byRun, $reportBytes);
+
+        return array_map(
+            static fn (array $row): array => array_diff_key($row, ['at' => 1]),
+            [...$current, ...array_values(array_diff_key($live, $byRun))],
+        );
+    }
+
+    /**
+     * $rows with the runs of the background that are over and have no row: one
+     * `/workflow run` handed to the daemon leaves no more than a message, and
+     * `/compact` takes a tool call out of the transcript. Their record says
+     * whose they are, so they are known for as long as it is kept.
+     *
+     * @param list<array<string, mixed>> $rows
+     * @param array<string, mixed> $shown what is keyed by a run id here is listed already
+     *
+     * @return list<array<string, mixed>>
+     */
+    private function withSettled(array $rows, array $shown, int $reportBytes): array
+    {
+        $directory = $this->directory();
+        $ended = $directory === null ? [] : array_reverse(WorkflowRunCatalog::in($directory)->ofSession($this->sessionId));
+        foreach ($ended as $run) {
+            $daemon = $this->daemons()[$run->id] ?? null;
+            // Any other run was one of a turn, whose own row says what came of it.
+            if (isset($shown[$run->id]) || ($daemon === null && !$this->isSaved($run->id)) || ($daemon === null && !is_file($run->journal))) {
+                continue;
+            }
+            $row = $this->settled([
+                'source' => $this->isSaved($run->id) ? 'command' : 'tool',
+                'name' => TranscriptPage::scrub($run->name),
+                'workflowId' => $run->id,
+                ...($daemon === null ? [] : ['bgId' => $daemon->sessionId]),
+                'at' => $run->activeAt,
+            ], $run->id, $reportBytes);
+            $before = \count($rows);
+            foreach ($rows as $at => $other) {
+                if (($other['at'] ?? 0) > $run->activeAt) {
+                    $before = $at;
+                    break;
+                }
+            }
+            array_splice($rows, $before, 0, [$row]);
+        }
+
+        return $rows;
+    }
+
+    /** Whether run $runId is of a workflow the user saved, which `/workflow run` starts, and not of a plan of the model's. */
+    private function isSaved(string $runId): bool
+    {
+        return $this->engine instanceof WorkflowEngine && $this->engine->storedPlanIsSaved($runId);
     }
 
     /** The daemon session working on run $runId of this session, or null when none does. */
@@ -144,7 +198,7 @@ final class SessionWorkflows
         }
         foreach ($this->daemons() as $runId => $run) {
             if ($run->live) {
-                $rows[(string) $runId] = [...$this->working('tool', (string) $runId), 'bgId' => $run->sessionId];
+                $rows[(string) $runId] = [...$this->working($this->isSaved((string) $runId) ? 'command' : 'tool', (string) $runId), 'bgId' => $run->sessionId];
             }
         }
 

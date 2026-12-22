@@ -252,6 +252,16 @@ describe('WorkflowPanel and a run of the background', () => {
     expect(wrapper.find('[data-testid="workflow-step-view"] .error').classes('optional')).toBe(true)
   })
 
+  it('opens a run the Run button started once it is over too, and one without a record not', async () => {
+    const wrapper = await openPanel([
+      { source: 'command', name: 'gone', status: 'completed', running: false },
+      { source: 'command', name: 'survey', status: 'completed', running: false, workflowId: 'plan-1', bgId: 'sess_1' },
+    ])
+    expect(wrapper.findAll('[data-testid="workflow-runitem"]').map((row) => row.find('[data-testid="workflow-steps"]').exists())).toEqual([true, false])
+    await wrapper.find('[data-testid="workflow-steps"]').trigger('click')
+    expect(wire.sent('workflow.steps')[0]?.params).toMatchObject({ sessionId: 's1', runId: 'plan-1' })
+  })
+
   it('offers no pause for a run it cannot reach', async () => {
     const wrapper = await openPanel([{ ...BG, pausable: undefined }])
     expect(wrapper.find('[data-testid="workflow-pause"]').exists()).toBe(false)

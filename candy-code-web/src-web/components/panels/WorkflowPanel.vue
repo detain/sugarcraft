@@ -15,7 +15,7 @@ import WorkflowProgressLine from './WorkflowProgressLine.vue'
  * Workflows (roadmap O-6c): start one in the session on screen — a run is
  * the session's turn, exactly as `/workflow run` — and the session's runs,
  * the `/workflow` ones and the model's own `Workflow` tool calls alike,
- * newest first, each with its report; one that stopped before its end resumes
+ * newest first, each with its report and its steps; one that stopped before its end resumes
  * from here, a running one says where it is and pauses. While a run is open, its live
  * status is polled every `STATUS_POLL_MS`; a terminal one reloads the runs
  * so the finished row carries its report.
@@ -173,7 +173,7 @@ function label(run: WorkflowRun): string {
             <button type="button" data-testid="workflow-resume" :disabled="busy || acting" @click="act(() => workflows.resume(sessionId, run.workflowId!))">{{ t('web.panels.wf_resume') }}</button>
           </div>
         </div>
-        <div v-if="run.workflowId && (run.source === 'tool' || run.running)" class="actions">
+        <div v-if="run.workflowId" class="actions">
           <button type="button" data-testid="workflow-steps" @click="stepsOf = run.workflowId">{{ t('web.panels.wf_steps') }}</button>
           <button v-if="canWrite && run.pausable" type="button" data-testid="workflow-pause" :disabled="workflows.isPausing(sessionId, run.workflowId)" @click="pause(run.workflowId)">{{ t('web.panels.wf_pause') }}</button>
         </div>

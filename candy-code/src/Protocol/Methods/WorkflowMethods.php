@@ -328,7 +328,8 @@ final class WorkflowMethods
      * The workflow runs in $history, oldest first: every `/workflow`
      * report a run settled with, and every `Workflow` tool call — still
      * running, with its report, or handed to the daemon, which
-     * {@see SessionWorkflows} asks how it stands.
+     * {@see SessionWorkflows} asks how it stands. `at` is when the row was
+     * written; no client is told.
      *
      * @param list<Message> $history
      * @return list<array<string, mixed>>
@@ -344,12 +345,13 @@ final class WorkflowMethods
                     'name' => self::planName($row->pendingToolArguments),
                     'status' => WorkflowStatus::Running->value,
                     'running' => true,
+                    'at' => $row->createdAt,
                 ];
                 continue;
             }
             foreach ($row->toolResults as $result) {
                 if ($result instanceof ToolResult && $result->name === WorkflowTool::NAME) {
-                    $runs[] = self::toolRun($result);
+                    $runs[] = [...self::toolRun($result), 'at' => $row->createdAt];
                 }
             }
             if ($row->toolResults === [] && \preg_match("/^\\*\\*Workflow '([^']*)' (?:resumed and )?([a-z]+)(?:, \\d+ optional stages? failed)?\\*\\*/", $row->content, $m) === 1) {
@@ -361,6 +363,7 @@ final class WorkflowMethods
                     'workflowId' => $id,
                     'running' => false,
                     'report' => self::clip($row->content),
+                    'at' => $row->createdAt,
                 ], static fn (mixed $v): bool => $v !== null);
             }
         }

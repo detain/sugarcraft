@@ -1282,8 +1282,10 @@ and its report lands as the turn's reply; a turn already running refuses it
 whitespace, each `vars` value is a single word. `workflow.pause` and
 `workflow.status` answer at once, mid-run too. `workflow.runs` lists the runs
 of the session as they stand now: those its transcript holds — the `/workflow`
-reports and the model's own `Workflow` tool calls — each once, and those that
-work without a row there. The model's workflows go on in the background after
+reports and the model's own `Workflow` tool calls — each once, those that
+work without a row there, and those of the background that are over, for as
+long as their record is kept ([`workflow.keepRuns`](SETTINGS.md)): a workflow
+`/workflow run` handed to the background leaves no row. The model's workflows go on in the background after
 their call returned: such a row is `running` until the daemon says otherwise,
 names its background session (`bgId`), and then carries the report the run
 left. `workflowId` is the run id the other methods take, and `pausable` says

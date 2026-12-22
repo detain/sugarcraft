@@ -218,6 +218,60 @@ final class SessionWorkflowRunsTest extends TestCase
         ));
     }
 
+    /** `/workflow run` hands a saved workflow to the daemon and leaves a sentence in the transcript, and no call. */
+    public function testASavedWorkflowOfTheBackgroundStaysInTheListOnceItIsOver(): void
+    {
+        $this->savedRun();
+        $this->daemonWorks();
+        self::assertSame([['command', 'running', self::DAEMON_SESSION]], array_map(static fn (array $row): array => [$row['source'], $row['status'], $row['bgId']], $this->runs()));
+
+        $this->daemonSettled('completed');
+        $this->report("Workflow 'survey' completed, 1 optional stage failed: 1 of 2 stages succeeded, 10 tokens, \$0.0000.\n\nall good");
+
+        [$row] = $this->runs();
+        self::assertSame(
+            ['command', 'survey', 'completed', false, 1, $this->run],
+            [$row['source'], $row['name'], $row['status'], $row['running'], $row['optionalFailed'], $row['workflowId']],
+        );
+        self::assertStringEndsWith('all good', $row['report']);
+        self::assertArrayNotHasKey('at', $row);
+        self::assertSame('survey', $this->client->call('workflow.steps', ['sessionId' => $this->session, 'runId' => $this->run])['run']['name'], 'and it can be opened');
+    }
+
+    /** The daemon's index forgets a session it announced; what the run left is kept with it. */
+    public function testItStaysThereAfterARestartOfTheServer(): void
+    {
+        $this->savedRun();
+        $this->report("Workflow 'survey' completed: 1 of 1 stage succeeded, 10 tokens, \$0.0000.\n\nall good");
+
+        $other = $this->fixture->session($this->client);
+
+        self::assertSame([['survey', 'completed']], array_map(static fn (array $row): array => [$row['name'], $row['status']], $this->runs()));
+        self::assertSame([], $this->client->call('workflow.runs', ['sessionId' => $other])['items'], 'in its own session only');
+    }
+
+    public function testASettledRunStandsWhereItEnded(): void
+    {
+        $this->savedRun();
+        $this->report("Workflow 'survey' completed: 1 of 1 stage succeeded, 10 tokens, \$0.0000.");
+        foreach (glob($this->engine->runRecordDirectory() . '/' . $this->run . '.*') ?: [] as $file) {
+            is_file($file) && touch($file, time() - 3600);
+        }
+        $this->toolCall("Workflow 'later' completed: 1 of 1 stage succeeded, 10 tokens, \$0.0000. Run ID plan-00000000-1 (resumeFrom).");
+
+        self::assertSame(['survey', 'later'], array_column($this->runs(), 'name'));
+    }
+
+    /** The row of the call says what came of it, also when it names no run. */
+    public function testARunOfATurnIsNotListedFromItsRecord(): void
+    {
+        WorkflowProgressJournal::forRun($this->engine->runRecordDirectory(), $this->run)->runStarted($this->run, 'survey', ['look'], $this->session);
+        $this->toolCall('the turn was cancelled');
+
+        self::assertSame(['w1'], array_column($this->runs(), 'toolCallId'));
+        self::assertCount(1, $this->runs());
+    }
+
     public function testARunThatWasResumedIsListedOnceAsItStands(): void
     {
         WorkflowProgressJournal::forRun($this->engine->runRecordDirectory(), $this->run)->runStarted($this->run, 'survey', ['look'], $this->session);
@@ -303,6 +357,14 @@ final class SessionWorkflowRunsTest extends TestCase
         $this->fixture->run(0.08);
         $this->fixture->backend->settle(Message::assistant('started'));
         $this->fixture->run();
+    }
+
+    /** What `/workflow run` leaves of a workflow in the directory of runs: the claim, and the journal of the daemon. */
+    private function savedRun(): void
+    {
+        $this->engine->setSession($this->session);
+        $this->run = $this->engine->claimPlanRun(self::SURVEY, saved: true);
+        WorkflowProgressJournal::forRun($this->engine->runRecordDirectory(), $this->run)->runStarted($this->run, 'survey', ['look'], $this->session);
     }
 
     private function report(string $text): void

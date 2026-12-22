@@ -8,13 +8,25 @@ stages:
     prompt: 'ASKS built'
 `
 
+/** Asks nothing, so `/workflow run` and the Run button hand it to the background. */
+const SURVEY = `name: survey
+stages:
+  - name: lint
+    prompt: 'FAILS'
+    tools: [Read]
+    optional: true
+  - name: look
+    prompt: 'look around'
+    tools: [Read]
+`
+
 let provider: StubProvider
 let server: CandyCodeServer
 
 test.beforeEach(async () => {
   provider = await startStubProvider()
   server = await CandyCodeServer.start((scratch) => {
-    provider.configure(scratch, { asking: ASKING })
+    provider.configure(scratch, { asking: ASKING, survey: SURVEY })
     return ['--no-dir-browse']
   })
 })
@@ -56,4 +68,44 @@ test.describe('/workflow run --wait', () => {
     await send(page, 'Good morning')
     await expect(page.getByTestId('transcript').getByText('The stub is done.')).toBeVisible()
   })
+})
+
+test('a run of the Run button stays in the list once it is over, after a reload and a restart too', async ({ page }) => {
+  await openApp(page, server)
+  const sessionId = await newSession(page)
+  const openPanel = async () => {
+    await page.keyboard.press('Control+k')
+    await page.getByTestId('palette-input').fill('workflows panel')
+    await page.getByTestId('palette-input').press('Enter')
+    await expect(page.getByTestId('workflow-panel')).toBeVisible()
+  }
+  await openPanel()
+  await page.getByTestId('workflow-name').selectOption('survey')
+  await page.getByTestId('workflow-run').click()
+
+  const row = page.getByTestId('workflow-runitem')
+  const stands = async () => {
+    await expect(row).toHaveCount(1)
+    await expect(row).toHaveAttribute('data-status', 'completed', { timeout: 60_000 })
+    await expect(row).toContainText('survey')
+    await expect(row.getByTestId('workflow-without')).toHaveText('1 optional stage failed')
+  }
+  await stands()
+  await expect(page.getByTestId('transcript').getByText('runs in the background as')).toBeVisible()
+  await row.getByTestId('workflow-steps').click()
+  await expect(page.getByTestId('workflow-stage')).toHaveCount(2)
+
+  await page.reload()
+  await expect(page.getByTestId('session-view')).toHaveAttribute('data-session-id', sessionId)
+  if (!(await page.getByTestId('workflow-panel').isVisible())) await openPanel()
+  await stands()
+
+  await server.restart()
+  await expect(page.getByTestId('connection-status')).toContainText('connected', { timeout: 60_000 })
+  await page.reload()
+  await expect(page.getByTestId('session-view')).toHaveAttribute('data-phase', 'live')
+  if (!(await page.getByTestId('workflow-panel').isVisible())) await openPanel()
+  await stands()
+  await row.getByTestId('workflow-steps').click()
+  await expect(page.getByTestId('workflow-stage')).toHaveCount(2)
 })
