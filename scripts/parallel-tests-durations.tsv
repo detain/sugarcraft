@@ -1961,6 +1961,7 @@ candy-code/tests/Renderer/FrameHeightFloorTest.php	0.005	1
 candy-code/tests/Providers/ProviderStreamExceptionTest.php	0.005	22
 candy-code/tests/Media/Sd/SglangImageTest.php	0.005	18
 candy-code/tests/Providers/SglangProviderToolSchemaCoercionTest.php	0.005	3
+candy-code/tests/Backend/CutAnswersTest.php	0.005	3
 candy-code/tests/Session/SessionMetaTest.php	0.005	20
 candy-code/tests/Tui/SessionPickerSlashFilterTest.php	0.005	7
 candy-code/tests/Media/Sd/ResponseTest.php	0.005	12
