@@ -6,14 +6,17 @@ namespace SugarCraft\Code\Tests\Server;
 
 use PHPUnit\Framework\TestCase;
 use SugarCraft\Code\Agents\Live\AgentInbox;
+use SugarCraft\Code\Agents\Live\AgentRunCards;
 use SugarCraft\Code\Agents\Live\MessageMode;
 use SugarCraft\Code\Agents\Live\SubAgentTranscriptLog;
 use SugarCraft\Async\CancellationSource;
 use SugarCraft\Code\Events\SubAgentActivity;
 use SugarCraft\Code\Events\ToolFinished;
 use SugarCraft\Code\Events\ToolStarted;
+use SugarCraft\Code\Host\SessionEvent;
 use SugarCraft\Code\Message;
 use SugarCraft\Code\Protocol\ErrorCode;
+use SugarCraft\Code\Session\EnhancedSessionStore;
 use SugarCraft\Code\Tests\Server\Support\ProtocolFixture;
 use SugarCraft\Code\Tests\Server\Support\WireClient;
 use SugarCraft\Code\Tools\ToolResult as EngineToolResult;
@@ -171,6 +174,89 @@ final class AgentsWorkflowMethodsTest extends TestCase
         self::assertSame('transcript_not_found', $missing['error']['data']['kind']);
     }
 
+    /** A background run writes under its own daemon's session, which only its card names. */
+    public function testABackgroundRunsTranscriptIsFoundThroughItsCard(): void
+    {
+        $client = $this->fixture->client();
+        $sessionId = $this->fixture->session($client);
+        // The transcripts of the test processes share one root.
+        $daemon = 'daemon-' . \bin2hex(\random_bytes(6));
+        self::assertTrue(SubAgentTranscriptLog::forRun($daemon, 'run-bg')->user('in the back'));
+        $this->card($sessionId, 'run-bg', ['inboxSession' => $daemon, 'background' => $daemon, 'status' => 'complete']);
+
+        $page = $client->call('agents.transcript', ['sessionId' => $sessionId, 'agentId' => 'run-bg']);
+
+        self::assertSame(['in the back'], \array_column($page['items'], 'text'));
+        self::assertTrue($page['finished']);
+    }
+
+    public function testTheRunsOfASessionATerminalHasOpenCanBeReadButNotMessaged(): void
+    {
+        $store = $this->fixture->store;
+        $taken = 'taken-' . \bin2hex(\random_bytes(6));
+        $store->createSession($taken, 'p', 'm', cwd: $this->fixture->root);
+        $store->appendSessionEvent($taken, SessionEvent::SUBAGENT_STARTED, self::beat(SubAgentActivity::OP_STARTED, 'run-t', 1, task: 'review')->toArray());
+        self::assertTrue(SubAgentTranscriptLog::forRun($taken, 'run-t')->user('review'));
+        $lock = (new EnhancedSessionStore($this->fixture->dir . '/session.db'))->lockSession($taken);
+        self::assertNotNull($lock);
+        $client = $this->fixture->client();
+
+        try {
+            $subtree = $client->call('agents.subtree', ['sessionId' => $taken]);
+            self::assertSame(['run-t'], \array_column($subtree['items'], 'id'));
+            self::assertFalse($subtree['open']);
+            $page = $client->call('agents.transcript', ['sessionId' => $taken, 'agentId' => 'run-t']);
+            self::assertSame(['review'], \array_column($page['items'], 'text'));
+            self::assertFalse($page['finished']);
+            $refused = $client->request('agents.message', ['sessionId' => $taken, 'agentId' => 'run-t', 'text' => 'hello']);
+            self::assertSame('session_locked', $refused['error']['data']['kind']);
+        } finally {
+            $lock->release();
+        }
+
+        self::assertFalse($this->fixture->hub->isOpen($taken), 'reading opened nothing');
+        $own = $this->fixture->session($client);
+        self::assertTrue($client->call('agents.subtree', ['sessionId' => $own])['open']);
+        self::assertSame('session_not_found', $client->request('agents.subtree', ['sessionId' => 'nobody'])['error']['data']['kind']);
+    }
+
+    public function testATranscriptThatWasSweptIsSaidToBeGone(): void
+    {
+        $client = $this->fixture->client();
+        $sessionId = $this->fixture->session($client);
+        $this->card($sessionId, 'run-old', ['status' => 'complete']);
+        $this->card($sessionId, 'run-new', ['status' => 'running', 'pid' => \getmypid()]);
+
+        $kind = fn (string $run): string => $client->request('agents.transcript', ['sessionId' => $sessionId, 'agentId' => $run])['error']['data']['kind'];
+
+        self::assertSame('transcript_expired', $kind('run-old'));
+        self::assertSame('transcript_not_found', $kind('run-new'), 'one still going has only not written yet');
+    }
+
+    /** A card is a file any process of the user can write: it opens nothing but a transcript. */
+    public function testACardCannotNameAFileOutsideTheTranscripts(): void
+    {
+        $client = $this->fixture->client();
+        $sessionId = $this->fixture->session($client);
+        $root = (string) SubAgentTranscriptLog::defaultRoot();
+        $outside = \dirname($root) . '/outside-' . \bin2hex(\random_bytes(4));
+        \mkdir($outside);
+        \file_put_contents($outside . '/run-x.jsonl', "{\"t\":\"user\",\"text\":\"secret\"}\n");
+        try {
+            foreach (['../' . \basename($outside), $outside] as $inbox) {
+                // Written past AgentRunCards, which would not write it.
+                $this->card($sessionId, 'run-x', ['status' => 'complete']);
+                $file = AgentInbox::defaultRoot() . '/' . $sessionId . '/run-x/' . AgentRunCards::CARD_FILE;
+                $card = \json_decode((string) \file_get_contents($file), true, 32, \JSON_THROW_ON_ERROR);
+                \file_put_contents($file, \json_encode(['inboxSession' => $inbox] + $card, \JSON_THROW_ON_ERROR));
+                $answer = $client->request('agents.transcript', ['sessionId' => $sessionId, 'agentId' => 'run-x']);
+                self::assertSame('transcript_not_found', $answer['error']['data']['kind'] ?? null, $inbox);
+            }
+        } finally {
+            ProtocolFixture::removeTree($outside);
+        }
+    }
+
     public function testWorkflowRunOccupiesTheTurnAndItsReportIsListedWithTheToolRuns(): void
     {
         $client = $this->fixture->client();
@@ -241,6 +327,12 @@ final class AgentsWorkflowMethodsTest extends TestCase
     }
 
     // ── harness ─────────────────────────────────────────────────────────
+
+    /** @param array<string, mixed> $with */
+    private function card(string $sessionId, string $run, array $with): void
+    {
+        self::assertTrue(AgentRunCards::recordRun($sessionId, $with + ['runId' => $run, 'agent' => 'reviewer', 'parent' => AgentRunCards::MAIN, 'inboxSession' => $sessionId, 'startedAt' => 1]));
+    }
 
     /** @return array{0: WireClient, 1: string} a client and a session whose turn is running */
     private function turn(): array

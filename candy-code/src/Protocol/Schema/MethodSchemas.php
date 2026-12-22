@@ -739,7 +739,10 @@ final class MethodSchemas
                 'mode' => Schema::enum(['primary', 'subagent', 'all'])->describe('The preset\'s declaring frontmatter `mode:`; absent or unreadable answers `all`.'),
                 'color' => Schema::string(7)->describe('The preset\'s `color:` vocabulary resolved through the same AgentColor law the TUI strip follows, as a `#rrggbb` hex against the server\'s default theme; omitted when the preset names no color or names one that does not resolve legibly.'),
             ], ['name']))],
-            'agents.subtree' => [$sessionOnly, $items(Schema::map(Schema::any())->describe('A run of the session: a delegated one\'s latest `subagent.*` event data, from the session\'s log and the live feed, or a background agent, /bg or /fork session or workflow run in the same shape. Each also has `kind` (`agent`, `workflow` or `session`), `acceptsMessages`, `refusal` (null, or a `MessageRefusal`) and `workflowRunId` (null, or what workflow.steps takes).'))],
+            'agents.subtree' => [$sessionOnly, Schema::object([
+                'items' => Schema::arrayOf(Schema::map(Schema::any())->describe('A run of the session: a delegated one\'s latest `subagent.*` event data, from the session\'s log and the live feed, or a background agent, /bg or /fork session or workflow run in the same shape. Each also has `kind` (`agent`, `workflow` or `session`), `acceptsMessages`, `refusal` (null, or a `MessageRefusal`) and `workflowRunId` (null, or what workflow.steps takes).')),
+                'open' => Schema::boolean()->describe('Whether this server has the session open. When not (a terminal has, or nobody), its runs can be read but not messaged or controlled.'),
+            ], ['items', 'open'])],
             'agents.transcript' => [
                 Schema::object([...$sid, 'agentId' => $agentId, 'offset' => Schema::integer(0), 'limit' => Schema::integer(1024, 65_536)], ['sessionId', 'agentId']),
                 $transcript,

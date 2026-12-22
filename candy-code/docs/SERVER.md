@@ -1167,7 +1167,11 @@ sessions, and workflow runs. A row's `kind` is `agent`, `session` or
 and `refusal` why not (`workflow`, `starting`, `finished`, `session_over`,
 `fork_over`, `no_mailbox`). `agents.transcript` reads a run's own transcript (the log the TUI's Agent View
 tails) a page at a time from a byte offset, whole lines only, every string
-scrubbed of terminal escapes and control bytes.
+scrubbed of terminal escapes and control bytes. A background run's log is found
+through the run's card. Neither method opens the session: one a terminal has
+open answers too, with `open: false` on `agents.subtree`, and its runs can then
+be read but not messaged or controlled. A finished run whose log was swept is
+refused `transcript_expired`, any other without one `transcript_not_found`.
 
 **Talking to a run.** `agents.message` puts a line from you into a running
 run's mailbox, signed with the key that run checks, which it reads at its

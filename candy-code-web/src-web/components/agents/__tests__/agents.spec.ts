@@ -123,6 +123,48 @@ describe('AgentView', () => {
   })
 })
 
+describe('a run that can only be read', () => {
+  const going = { id: 'a1', op: 'started', name: 'reviewer', task: 'review', seq: 1 }
+
+  async function panel(open: boolean) {
+    const wire = new Wire()
+    await wire.connect()
+    usePanelsStore().openAgent('a1', 's1')
+    const wrapper = mount(AgentsPanel, { props: { sessionId: 's1' }, global: { plugins: [pinia] } })
+    await flushPromises()
+    await wire.answer('agents.subtree', { items: [going], open })
+    return { wire, wrapper }
+  }
+
+  it('is offered no message and no control while another process has the session open', async () => {
+    const { wire, wrapper } = await panel(false)
+    await wire.answer('agents.transcript', { agentId: 'a1', offset: 9, items: [{ t: 'user', text: 'review the parser' }], more: false, finished: false })
+    expect(wrapper.text()).toContain('review the parser')
+    for (const id of ['agent-pause', 'agent-cancel', 'agent-input']) expect(wrapper.find(`[data-testid="${id}"]`).exists()).toBe(false)
+
+    // The session was opened here after all.
+    useSessionStore('s1').subscribe().catch(() => {})
+    await wire.answer('session.subscribe', { reset: true, throughSeq: 1, pendingAsks: [], snapshot: { sessionId: 's1', status: 'idle', lastSeq: 1, pendingAsks: [], queue: [], messages: [] } })
+    expect(wrapper.find('[data-testid="agent-pause"]').exists()).toBe(true)
+    wrapper.unmount()
+  })
+
+  it('keeps both where the session is open', async () => {
+    const { wrapper } = await panel(true)
+    expect(wrapper.find('[data-testid="agent-pause"]').exists()).toBe(true)
+    expect(wrapper.find('[data-testid="agent-input"]').exists()).toBe(true)
+    wrapper.unmount()
+  })
+
+  it('says that a transcript is no longer on disk, and does not call it an error', async () => {
+    const { wire, wrapper } = await panel(true)
+    await wire.fail('agents.transcript', -32004, 'transcript_expired')
+    expect(wrapper.find('[data-testid="agent-expired"]').text()).toBe('This run\'s transcript is no longer on disk.')
+    expect(wrapper.find('[role="alert"]').exists()).toBe(false)
+    wrapper.unmount()
+  })
+})
+
 describe('ToolCard with delegated runs', () => {
   it('hangs the runs it started under the card, and opens one in the panels', async () => {
     const item = { kind: 'tool' as const, key: 'k', toolCallId: 'c1', name: 'Task', arguments: { prompt: 'review' }, status: 'running' as const }

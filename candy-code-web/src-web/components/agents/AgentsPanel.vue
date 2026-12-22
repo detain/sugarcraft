@@ -61,6 +61,15 @@ async function readStored(): Promise<void> {
 watch(() => [props.sessionId, panels.agentId, connection.connected], () => {
   if (connection.connected) void readStored()
 }, { immediate: true })
+/**
+ * Messages and controls go through the open session and the run's events: in
+ * a session this server does not have open (a terminal does), and for a run
+ * known by its record alone, there is only something to read.
+ */
+const readOnly = computed(() => {
+  const followed = session.value.phase === 'live' && session.value.state.readOnly === null
+  return (agents.notOpen[props.sessionId] === true && !followed) || (picked.value !== null && runs.value[picked.value.id] === undefined)
+})
 const storedClock = setInterval(() => {
   if (stored.value?.status === 'running' && stored.value.id === panels.agentId) void readStored()
 }, STORED_POLL_MS)
@@ -81,7 +90,7 @@ const dropped = computed(() => session.value.state.subagentsDropped)
 
 <template>
   <div class="agents-panel" data-testid="agents-panel">
-    <AgentView v-if="picked" :session-id="sessionId" :run="picked" @close="panels.closeAgent()" />
+    <AgentView v-if="picked" :session-id="sessionId" :run="picked" :read-only="readOnly" @close="panels.closeAgent()" />
     <template v-else>
       <p class="summary">
         <template v-if="tree.length === 0">{{ t('web.agents.none_yet') }}</template>

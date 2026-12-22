@@ -23,7 +23,7 @@ import AgentTranscript from './AgentTranscript.vue'
  * badges `⚡` for an interrupt and `⧗` for a plain steer — the web adds the
  * `⚡` to the TUI's `⧗` row-state vocabulary (`⧗` queued, `↻` running, `↩` replied).
  */
-const props = defineProps<{ sessionId: string; run: AgentRun }>()
+const props = defineProps<{ sessionId: string; run: AgentRun; readOnly?: boolean }>()
 const emit = defineEmits<{ close: [] }>()
 
 /** How often the transcript is re-read while the run is going. */
@@ -42,7 +42,7 @@ let timer: ReturnType<typeof setInterval> | null = null
 
 const view = computed(() => agents.transcript(props.sessionId, props.run.id))
 const live = computed(() => props.run.status === 'running' || props.run.status === 'queued')
-const canWrite = computed(() => connection.scopes.includes('write'))
+const canWrite = computed(() => !props.readOnly && connection.scopes.includes('write'))
 const canContinue = computed(() => !live.value && props.run.resumeId !== null)
 // As in the TUI: a nested run's Task call belongs to the run that made it.
 const canBackground = computed(() => live.value && props.run.parentAgentId === null)
@@ -131,7 +131,8 @@ function onKeydown(event: KeyboardEvent): void {
       </div>
     </header>
     <p v-if="view.error" class="error" role="alert">{{ view.error }}</p>
-    <p v-if="view.items.length === 0 && !view.loading" class="empty">{{ t('web.agents.transcript_empty') }}</p>
+    <p v-if="view.expired" class="empty" role="status" data-testid="agent-expired">{{ t('web.agents.transcript_expired') }}</p>
+    <p v-else-if="view.items.length === 0 && !view.loading" class="empty">{{ t('web.agents.transcript_empty') }}</p>
     <AgentTranscript :items="view.items" />
     <ul v-if="view.pending.length > 0" class="pending" data-testid="agent-pending">
       <li v-for="(message, i) in view.pending" :key="i" :class="message.status">

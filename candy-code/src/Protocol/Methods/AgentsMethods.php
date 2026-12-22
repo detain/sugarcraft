@@ -6,17 +6,21 @@ namespace SugarCraft\Code\Protocol\Methods;
 
 use SugarCraft\Code\Agents\Agent;
 use SugarCraft\Code\Agents\Live\AgentInbox;
+use SugarCraft\Code\Agents\Live\AgentRunCards;
 use SugarCraft\Code\Agents\Live\AgentTranscriptTail;
 use SugarCraft\Code\Agents\Live\MessageMode;
+use SugarCraft\Code\Agents\Live\RunTranscripts;
 use SugarCraft\Code\Agents\Live\SubAgentTranscriptLog;
 use SugarCraft\Code\Agents\PrimaryAgentRoster;
 use SugarCraft\Code\Backend\EngineBackend;
 use SugarCraft\Code\Events\SubAgentActivity;
 use SugarCraft\Code\Host\AgentResume;
+use SugarCraft\Code\Host\Runs\HostRuns;
 use SugarCraft\Code\Host\Runs\RunAddress;
 use SugarCraft\Code\Host\Runs\TranscriptPage;
 use SugarCraft\Code\Host\SessionEvent;
 use SugarCraft\Code\Host\SessionHost;
+use SugarCraft\Code\Host\SessionRuns;
 use SugarCraft\Code\Protocol\CallContext;
 use SugarCraft\Code\Protocol\ErrorCode;
 use SugarCraft\Code\Protocol\MethodRegistry;
@@ -43,6 +47,10 @@ use SugarCraft\Code\Tui\Window\AgentColor;
  * session runs outside its turns joins them: background agents, `/bg` and
  * `/fork` sessions and workflow runs
  * ({@see \SugarCraft\Code\Host\Runs\HostRuns}).
+ *
+ * READING ONE NEEDS NO OPEN SESSION: `agents.subtree` and `agents.transcript`
+ * use the open host where there is one and the log and files where there is
+ * not, so the runs of a session a terminal has open can be read too.
  *
  * TALKING TO A RUN (Appendix P §5.3/§5.5, P-D). A run that is still going
  * reads its mailbox at its next step boundary, so `agents.message` and
@@ -135,37 +143,48 @@ final class AgentsMethods
     /** @return array<string, mixed> */
     private static function subtree(CallContext $call, Params $params): array
     {
-        $host = $call->host(SessionMethods::sessionId($params));
+        $sessionId = SessionMethods::sessionId($params);
+        $host = self::hostIfOpen($call, $sessionId);
 
-        $runs = $call->server->runs();
-        $sessionId = $host->sessionId();
-
-        return ['items' => \array_values(\array_map(static function (array $run) use ($runs, $sessionId): array {
-            $run = \array_key_exists('kind', $run) ? $run : $runs->describe($sessionId, $run);
+        $describe = static function (array $run) use ($call, $sessionId, $host): array {
+            $run = match (true) {
+                \array_key_exists('kind', $run) => $run,
+                $host !== null => $call->server->runs()->describe($sessionId, $run),
+                // Nobody here can talk to a run of a session that is not open here.
+                default => [...$run, 'kind' => HostRuns::KIND_AGENT, 'acceptsMessages' => false, 'refusal' => null],
+            };
             // The files are this server's business; `agents.transcript` reads them by run id.
             unset($run['transcriptLog'], $run['workflowJournal']);
 
             return $run;
-        }, self::runs($call, $host)))];
+        };
+
+        return ['items' => \array_values(\array_map($describe, self::runs($call, $sessionId, $host))), 'open' => $host !== null];
     }
 
     /** @return array<string, mixed> */
     private static function transcript(CallContext $call, Params $params): array
     {
         $sessionId = SessionMethods::sessionId($params);
-        $host = $call->host($sessionId);
+        $host = self::hostIfOpen($call, $sessionId);
         $agentId = self::agentId($params);
         $offset = $params->int('offset', 0, 0);
-        $run = self::runs($call, $host)[$agentId] ?? null;
+        $run = self::runs($call, $sessionId, $host)[$agentId] ?? null;
+        $stored = SessionRuns::of($call->server->hub()->workspace());
 
-        $path = self::logPath($sessionId, $agentId, $run);
+        $path = self::logPath($sessionId, $agentId, $run, $stored->card($sessionId, $agentId));
+        // Without an event of it, its stored record says whether it still goes.
+        $finished = $run !== null ? self::isFinished($run) : self::isStoredFinished($stored->one($sessionId, $agentId)['items']);
         if ($path === null) {
+            if ($finished) {
+                throw RpcError::notFound(\sprintf('the transcript of %s is no longer on disk', $agentId), 'transcript_expired');
+            }
             throw RpcError::notFound(\sprintf('no transcript for %s', $agentId), 'transcript_not_found');
         }
 
         $limit = $params->int('limit', self::TRANSCRIPT_PAGE_BYTES, 1024, self::TRANSCRIPT_PAGE_BYTES);
 
-        return self::page($agentId, $path, $offset, $limit, self::isFinished($run));
+        return self::page($agentId, $path, $offset, $limit, $finished);
     }
 
     /** @return array<string, mixed> */
@@ -175,7 +194,7 @@ final class AgentsMethods
         $host = $call->host($sessionId);
         $agentId = self::agentId($params);
         $text = self::text($params);
-        $run = self::runs($call, $host)[$agentId]
+        $run = self::runs($call, $sessionId, $host)[$agentId]
             ?? throw RpcError::notFound(\sprintf('%s is not a delegated run of this session', $agentId), 'agent_not_found');
 
         $address = $call->server->runs()->address($sessionId, $run);
@@ -193,7 +212,7 @@ final class AgentsMethods
         $host = $call->host($sessionId);
         $agentId = self::agentId($params);
         $verb = $params->enum('verb', self::CONTROL_VERBS);
-        $run = self::runs($call, $host)[$agentId]
+        $run = self::runs($call, $sessionId, $host)[$agentId]
             ?? throw RpcError::notFound(\sprintf('%s is not a delegated run of this session', $agentId), 'agent_not_found');
 
         if (self::isFinished($run)) {
@@ -286,19 +305,38 @@ final class AgentsMethods
     // ── runs ───────────────────────────────────────────────────────────
 
     /**
-     * Every run of $host's session, by id: the latest beat of each delegated
-     * one, from the session's durable log and then what the feed heard live,
-     * and the background and workflow runs as they stand
+     * The open host of $sessionId, or null for a session this server has not
+     * open. READING about a run never opens one: what is asked for is on disk,
+     * and opening takes the session's lock, which a terminal may hold.
+     *
+     * @throws RpcError session_not_found for a session nobody has seen
+     */
+    private static function hostIfOpen(CallContext $call, string $sessionId): ?SessionHost
+    {
+        $hub = $call->server->hub();
+        if ($hub->isOpen($sessionId)) {
+            return $call->host($sessionId);
+        }
+        if ($hub->workspace()->sessionStore?->session($sessionId) === null) {
+            throw RpcError::notFound(\sprintf('no session %s', $sessionId), 'session_not_found');
+        }
+
+        return null;
+    }
+
+    /**
+     * Every run of session $sessionId, by id: the latest beat of each delegated
+     * one from the session's durable log and then, with its $host open, what the
+     * feed heard live and the background and workflow runs as they stand
      * ({@see \SugarCraft\Code\Host\Runs\HostRuns::rows()}, which carry a `kind`).
      *
      * @return array<string, array<string, mixed>>
      */
-    public static function runs(CallContext $call, SessionHost $host): array
+    private static function runs(CallContext $call, string $sessionId, ?SessionHost $host): array
     {
         $runs = [];
-        $log = $host->events();
+        $log = $host !== null ? $host->events() : SessionHost::transcriptsFor($call->server->hub()->workspace())->events();
         if ($log !== null) {
-            $sessionId = $host->sessionId();
             $after = \max(0, $log->latestSeq($sessionId) - self::LOG_SCAN_LIMIT);
             try {
                 while (true) {
@@ -317,7 +355,7 @@ final class AgentsMethods
                 // An unreadable log leaves the live half.
             }
         }
-        foreach ($call->feed($host)->subagents() as $beat) {
+        foreach ($host !== null ? $call->feed($host)->subagents() : [] as $beat) {
             if (\is_array($beat)) {
                 $runs = self::fold($runs, $beat);
             }
@@ -325,7 +363,7 @@ final class AgentsMethods
 
         // What a beat says of a finished background run is newer than its row:
         // the follow-up that should have continued it failed.
-        foreach ($call->server->runs()->rows($host->sessionId()) as $id => $row) {
+        foreach ($host !== null ? $call->server->runs()->rows($sessionId) : [] as $id => $row) {
             if (!isset($runs[$id]) || $row['op'] !== SubAgentActivity::OP_FINISHED) {
                 $runs[$id] = $row;
             }
@@ -369,6 +407,12 @@ final class AgentsMethods
         return ($run['op'] ?? null) === SubAgentActivity::OP_FINISHED;
     }
 
+    /** @param list<array<string, mixed>> $stored the run as {@see SessionRuns::one()} answers */
+    private static function isStoredFinished(array $stored): bool
+    {
+        return $stored !== [] && $stored[0]['status'] !== AgentRunCards::STATUS_RUNNING;
+    }
+
     /** @param array<string, mixed> $run */
     private static function name(array $run): string
     {
@@ -390,24 +434,19 @@ final class AgentsMethods
     /**
      * The log of run $agentId: the path its beats announced when it is one
      * this class would have written, else where a run of this session writes
-     * one — whichever exists.
+     * one, else where its card says a background run did — whichever exists.
      *
      * @param array<string, mixed>|null $run
+     * @param array<string, mixed>|null $card
      */
-    private static function logPath(string $sessionId, string $agentId, ?array $run): ?string
+    private static function logPath(string $sessionId, string $agentId, ?array $run, ?array $card): ?string
     {
         $announced = $run['transcriptLog'] ?? null;
         if (\is_string($announced) && SubAgentTranscriptLog::isLogPath($announced) && \is_file($announced)) {
             return $announced;
         }
 
-        try {
-            $path = SubAgentTranscriptLog::forRun($sessionId, $agentId)->path();
-        } catch (\RuntimeException) {
-            return null;
-        }
-
-        return \is_file($path) ? $path : null;
+        return RunTranscripts::find($sessionId, $agentId, $card);
     }
 
     /**

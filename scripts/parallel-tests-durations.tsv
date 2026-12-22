@@ -183,7 +183,7 @@ candy-code/tests/Workflows/WorkflowDataFanOutTest.php	5.204	32
 candy-code/tests/Server/BgPermissionAskRelayTest.php	5.202	12
 candy-code/tests/Tools/CapturedProcessDeadlineTest.php	5.192	10
 candy-code/tests/Bundles/BundleInstallScopeTest.php	5.190	31
-candy-code/tests/Server/AgentsWorkflowMethodsTest.php	5.175	7
+candy-code/tests/Server/AgentsWorkflowMethodsTest.php	5.175	11
 candy-code/tests/Tools/WorkflowToolResumeTest.php	5.137	7
 candy-code/tests/Protocol/ContextInstructionWriteTest.php	5.072	10
 candy-code/tests/Server/SendImagesTest.php	5.058	6

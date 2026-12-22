@@ -1,6 +1,7 @@
 import { defineStore } from 'pinia'
 import { computed, ref } from 'vue'
 import type { MethodResult } from '../../protocol/generated'
+import { ProtocolError } from '../../protocol/jsonrpc'
 import { describe } from '../session'
 import { useConnectionStore } from '../connection'
 import type { AgentRun } from './tree'
@@ -28,6 +29,8 @@ export interface RunTranscript {
   offset: number
   more: boolean
   finished: boolean
+  /** The run ended and its log was swept since: there is nothing to show, and nothing went wrong. */
+  expired: boolean
   loading: boolean
   error: string | null
   pending: PendingMessage[]
@@ -44,7 +47,7 @@ function key(sessionId: string, agentId: string): string {
 }
 
 function emptyTranscript(): RunTranscript {
-  return { items: [], offset: 0, more: false, finished: false, loading: false, error: null, pending: [] }
+  return { items: [], offset: 0, more: false, finished: false, expired: false, loading: false, error: null, pending: [] }
 }
 
 /**
@@ -61,6 +64,8 @@ export const useAgentsStore = defineStore('agents', () => {
   const connection = useConnectionStore()
   const seeds = ref<Record<string, Record<string, unknown>[]>>({})
   const errors = ref<Record<string, string | null>>({})
+  /** Sessions the server answered for without having them open: their runs can only be read. */
+  const notOpen = ref<Record<string, boolean>>({})
   const transcripts = ref<Record<string, RunTranscript>>({})
   /**
    * The catalogue's `color:` names resolved by the server to `#rrggbb`
@@ -190,6 +195,7 @@ export const useAgentsStore = defineStore('agents', () => {
     try {
       const result = await connection.request('agents.subtree', { sessionId })
       seeds.value = { ...seeds.value, [sessionId]: result.items }
+      notOpen.value = { ...notOpen.value, [sessionId]: result.open === false }
       indexColors(result.items, false)
       errors.value = { ...errors.value, [sessionId]: null }
     } catch (failure) {
@@ -231,7 +237,8 @@ export const useAgentsStore = defineStore('agents', () => {
       const arrived = new Set(view.items.filter((item) => item.t === 'inbox' && typeof item.msgId === 'string').map((item) => item.msgId))
       view = { ...view, pending: view.pending.filter((message) => message.msgId === undefined || !arrived.has(message.msgId) || message.status === 'failed') }
     } catch (failure) {
-      view = { ...view, error: describe(failure) }
+      const expired = failure instanceof ProtocolError && failure.kind === 'transcript_expired'
+      view = expired ? { ...view, expired, finished: true } : { ...view, error: describe(failure) }
     }
     put(sessionId, agentId, { ...view, loading: false })
   }
@@ -283,5 +290,5 @@ export const useAgentsStore = defineStore('agents', () => {
     setPending(sessionId, agentId, (pending) => pending.filter((_, i) => i !== index))
   }
 
-  return { seeds, errors, transcripts, catalogue, roster, primaryRoster, runColors, seed, colorFor, refresh, refreshCatalogue, transcript, loadTranscript, message, control, dismissPending, stallTracks, stalledRuns, observeStalls }
+  return { seeds, errors, notOpen, transcripts, catalogue, roster, primaryRoster, runColors, seed, colorFor, refresh, refreshCatalogue, transcript, loadTranscript, message, control, dismissPending, stallTracks, stalledRuns, observeStalls }
 })
