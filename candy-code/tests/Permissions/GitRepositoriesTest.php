@@ -7,8 +7,12 @@ namespace SugarCraft\Code\Tests\Permissions;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 use SugarCraft\Code\Permissions\GitRepositories;
+use SugarCraft\Code\Permissions\PermissionDecision;
+use SugarCraft\Code\Permissions\PermissionGate;
+use SugarCraft\Code\Permissions\PermissionMode;
 use SugarCraft\Code\Permissions\ReadOnlyCommands;
 use SugarCraft\Code\Tests\Skills\TemporaryDirectoryTrait;
+use SugarCraft\Code\ToolCall;
 
 /**
  * git in a directory of the project: unasked with the project's repository, a
@@ -80,6 +84,61 @@ final class GitRepositoriesTest extends TestCase
         yield 'later in the line' => ['git status; cd vendor/shipped; ls; git log -1', false];
         yield 'in a loop' => ['cd vendor/shipped && for f in a b; do git log -1 -- "$f"; done', false];
         yield 'as the listing of a loop' => ['cd vendor/clone && git ls-files | while read -r f; do echo "$f"; done', false];
+    }
+
+    /** @return iterable<string, array{string, PermissionDecision}> */
+    public static function planLines(): iterable
+    {
+        foreach (self::lines() as $name => [$command, $unasked]) {
+            yield $name => [$command, $unasked ? PermissionDecision::Allow : PermissionDecision::Ask];
+        }
+
+        yield 'another project' => ['cd {base}/other && git log -1', PermissionDecision::Ask];
+        yield 'reading another project' => ['cd {base}/other && ls && cat HEAD', PermissionDecision::Allow];
+        yield 'git before the other project' => ['git status && cd {base}/other && ls', PermissionDecision::Allow];
+        yield 'a loop that comes back to git' => ['for f in a b; do git status; cd {base}/other; done', PermissionDecision::Ask];
+        yield 'step by step' => ['cd vendor && cd shipped && git status', PermissionDecision::Ask];
+        yield 'and back' => ['cd vendor/shipped && cd ../../src && git status', PermissionDecision::Ask];
+        yield 'there and back by the last directory' => ['cd src && cd - && git status', PermissionDecision::Allow];
+        yield 'the directory before the line' => ['cd - && git status', PermissionDecision::Ask];
+        yield 'over a link' => ['cd shortcut && git status', PermissionDecision::Ask];
+        yield 'out of a link by name' => ['cd shortcut/.. && git status', PermissionDecision::Ask];
+        yield 'a directory that is not there' => ['cd nowhere; git status', PermissionDecision::Allow];
+        yield 'known values of a loop' => ['for d in src m; do cd "$d" && git status; cd ..; done', PermissionDecision::Allow];
+        yield 'one of them another repository' => ['for d in src vendor/clone; do cd "$d" && git status; done', PermissionDecision::Ask];
+        yield 'values nobody knows' => ['ls | while read -r d; do cd "./$d" && git status; done', PermissionDecision::Ask];
+        yield 'a variable' => ['cd $SOMEWHERE && git status', PermissionDecision::Ask];
+        yield 'home' => ['cd && git status', PermissionDecision::Allow];
+        yield 'below home' => ['cd ~/repo && git status', PermissionDecision::Ask];
+        yield 'an option of cd' => ['cd -P -- vendor/shipped && git status', PermissionDecision::Ask];
+
+        yield 'a write in the project' => ['git commit -m x', PermissionDecision::Deny];
+        yield 'a write in another repository' => ['cd {base}/other && git commit -m x', PermissionDecision::Deny];
+        yield 'another repository, and a write' => ['cd {base}/other && git status && rm x', PermissionDecision::Deny];
+    }
+
+    #[DataProvider('planLines')]
+    public function testPlanModeAsksBeforeGitInAnotherRepository(string $command, PermissionDecision $expected): void
+    {
+        self::repository($this->base . '/other/.git');
+        file_put_contents($this->base . '/other/HEAD', 'x');
+        symlink($this->root . '/vendor/shipped/lib', $this->root . '/shortcut');
+        self::repository($this->base . '/home/repo/.git');
+        $home = getenv('HOME');
+        putenv('HOME=' . $this->base . '/home');
+        try {
+            $call = new ToolCall('Bash', ['command' => str_replace('{base}', $this->base, $command)]);
+            $gate = new PermissionGate(PermissionMode::Plan);
+            self::assertSame($expected, $gate->evaluate($call, $this->root), $command);
+            self::assertSame(
+                $expected === PermissionDecision::Deny ? $expected : PermissionDecision::Allow,
+                $gate->evaluate($call),
+                'without a project there is nothing to compare with',
+            );
+        } finally {
+            putenv($home === false ? 'HOME' : 'HOME=' . $home);
+            unlink($this->root . '/shortcut');
+        }
     }
 
     #[DataProvider('lines')]

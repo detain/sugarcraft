@@ -809,8 +809,9 @@ final class PermissionGate
      *   this method cannot prove — and an unproven "no" is the unsafe one.
      * - The mode, for calls no rule settled: `default` / `accept-edits` ask
      *   for everything outside the read-only class (their grants — read-only
-     *   shell lines, in-root edits — cover only some calls); `plan` asks only
-     *   for a tool it neither allows nor denies by name; `dont-ask` never
+     *   shell lines, in-root edits — cover only some calls); `plan` asks for a
+     *   tool it neither allows nor denies by name, and for a `Bash` line with
+     *   `git` in another repository; `dont-ask` never
      *   asks; `auto` judges every non-read call per call (classifier,
      *   reviewer, strike breaker) and, without a classifier, asks for
      *   everything — so it answers `true` for all of them, and for reads too
@@ -899,7 +900,8 @@ final class PermissionGate
 
         $modeAsks = match ($this->mode) {
             PermissionMode::Default, PermissionMode::AcceptEdits => !$this->isReadOnlyTool($named),
-            PermissionMode::Plan => $this->evaluatePlan($named, argumentsKnown: false) === PermissionDecision::Ask,
+            // A `git` that would run in another repository is asked about.
+            PermissionMode::Plan => $name === 'Bash' || $this->evaluatePlan($named, argumentsKnown: false) === PermissionDecision::Ask,
             PermissionMode::Auto => $this->classifier === null
                 || !$this->isReadOnlyTool($named)
                 || ($this->reviewer !== null && self::autoReviewScope() === 'all'),
@@ -1648,7 +1650,8 @@ final class PermissionGate
      * Allowed: it has no command to judge, a read-only `git log` is a
      * legitimate use of it, and each real call is still judged here when it
      * arrives. A real call whose `command` is missing or empty has nothing
-     * read-only about it and is Denied.
+     * read-only about it and is Denied. A line that is read-only but starts git
+     * in another repository than the project's is Asked about.
      *
      * THE ONE WRITE (roadmap 5.7-1): `Write` or `Edit` of a `.md` file
      * directly in {@see PLANS_DIR} — see {@see isPlanFile()}. Without it the
@@ -1680,9 +1683,16 @@ final class PermissionGate
                 return PermissionDecision::Allow;
             }
 
-            return $this->isPlanReadOnlyBash($call)
-                ? PermissionDecision::Allow
-                : PermissionDecision::Deny;
+            if (!$this->isPlanReadOnlyBash($call)) {
+                return PermissionDecision::Deny;
+            }
+
+            // Git takes its settings, programs to run among them, from the
+            // repository it is started in; only the project's is the user's.
+            return ($projectRoot ?? '') !== ''
+                && ReadOnlyCommands::planStartsGitElsewhere((string) $call->arguments['command'], (string) $projectRoot)
+                ? PermissionDecision::Ask
+                : PermissionDecision::Allow;
         }
 
         // All other writes are denied in Plan mode — nothing edits until the plan is approved

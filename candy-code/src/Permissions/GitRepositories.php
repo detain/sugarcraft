@@ -18,6 +18,9 @@ use SugarCraft\Core\Util\PathJail;
  */
 final class GitRepositories
 {
+    /** At most this many directories are looked at for one line. */
+    private const MAX_DIRECTORIES = 500;
+
     private function __construct()
     {
     }
@@ -37,6 +40,75 @@ final class GitRepositories
         $own = self::used($root, false) ?? self::used($root, true);
 
         return $own === null || !PathJail::within($used, $own);
+    }
+
+    /**
+     * Can `cd` with these operands, from $root, in any order and more than once
+     * as in a loop, lead to a directory where git would use another repository?
+     * Yes also for an operand nobody can read and for too many directories.
+     *
+     * @param list<string> $operands
+     */
+    public static function foreignIsReachable(array $operands, string $root): bool
+    {
+        if (($operands[0] ?? '') === '-') {
+            return true; // where the shell was before this line
+        }
+        $open = [self::lexical($root)];
+        $seen = array_fill_keys($open, true);
+        $home = (string) getenv('HOME');
+        while ($open !== []) {
+            $from = array_pop($open);
+            $physical = realpath($from);
+            if ($physical === false || self::isForeign($physical, $root)) {
+                return true;
+            }
+            foreach ($operands as $operand) {
+                // Back to where the line has been, when it has been anywhere else.
+                if ($operand === '-' && \count($seen) > 1) {
+                    continue;
+                }
+                if ($operand === '-' || str_contains($operand, "\0")
+                    || preg_match('#^~[^/]#', $operand) === 1 || ($home === '' && str_starts_with($operand, '~'))
+                    || ((string) getenv('CDPATH') !== '' && preg_match('#^(?:/|~|\.\.?(?:/|$))#', $operand) !== 1)) {
+                    return true;
+                }
+                $targets = [str_starts_with($operand, '/') ? $operand : $from . '/' . $operand];
+                if (str_starts_with($operand, '~')) {
+                    $targets[] = $home . substr($operand, 1);
+                }
+                foreach ($targets as $target) {
+                    // Bash counts a `..` from the name of a link, `cd -P` from where it led.
+                    foreach ([self::lexical($target), realpath($target)] as $directory) {
+                        if ($directory === false || isset($seen[$directory]) || !is_dir($directory)) {
+                            continue;
+                        }
+                        if (\count($seen) >= self::MAX_DIRECTORIES) {
+                            return true;
+                        }
+                        $seen[$directory] = true;
+                        $open[] = $directory;
+                    }
+                }
+            }
+        }
+
+        return false;
+    }
+
+    /** $path with its `.` and `..` taken by name, the links in it left alone. */
+    private static function lexical(string $path): string
+    {
+        $segments = [];
+        foreach (explode('/', $path) as $segment) {
+            if ($segment === '..') {
+                array_pop($segments);
+            } elseif ($segment !== '' && $segment !== '.') {
+                $segments[] = $segment;
+            }
+        }
+
+        return '/' . implode('/', $segments);
     }
 
     /**

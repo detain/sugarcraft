@@ -244,7 +244,7 @@ rule — see [Rules](#rules).
 |---|---|---|---|
 | `default` | Allow | Ask — except a `Bash` line made only of read-only commands, Allow ([below](#read-only-shell-commands-run-unasked)) | Ask |
 | `accept-edits` | Allow | a read-only `Bash` line Allow, as under `default`; `Edit`/`Write` inside the project root Allow, and an `ApplyPatch` whose every path is; `mkdir`/`touch`/`rmdir` via `Bash` on contained paths Allow; the rest (`rm`, `mv`, `cp` included) Ask | Ask |
-| `plan` | Allow | `Bash` Allow only when every command in it is a known read-only one (no file redirection, no substitution), otherwise Deny; `Edit`/`Write` of a `.md` plan directly in `.candy-code/plans/` Allow, and an `ApplyPatch` touching only such plans; every other `Edit`/`Write`/`ApplyPatch`, unhinted `mcp__*`, every `user__*` and every `client__*` Deny | Ask |
+| `plan` | Allow | `Bash` Allow only when every command in it is a known read-only one (no file redirection, no substitution), Ask when one of them is `git` in another repository than the project's, otherwise Deny; `Edit`/`Write` of a `.md` plan directly in `.candy-code/plans/` Allow, and an `ApplyPatch` touching only such plans; every other `Edit`/`Write`/`ApplyPatch`, unhinted `mcp__*`, every `user__*` and every `client__*` Deny | Ask |
 | `auto` | gated by `SafetyClassifier`: a security finding Asks, any other flagged call is Denied (or reviewed, with `autoReview`), with a 3-strike / 20-total circuit breaker; a read-only-hinted `mcp__*` Allow | as classified (`Bash`/`PtyRun` by command, `Edit`/`Write`/`NotebookEdit` by target, `ApplyPatch` by its worst path); unhinted `mcp__*`, every `user__*` and every `client__*` Ask | as classified (`WebFetch` by its URL) |
 | `dont-ask` | Allow | Deny | Deny |
 | `bypass-permissions` | Allow | Allow | Allow |
@@ -584,8 +584,10 @@ Two honest limits. A read is still a read: `cat ~/.ssh/id_rsa` is allowed under
 `plan` exactly as `Read` on that path would be — `plan` withholds writes, not
 visibility, and secret files are `ProtectFilesHook`'s job. And `git` honours
 the repository's own `.git/config`, which can name a program
-(`core.fsmonitor`, `core.pager`, a diff driver); `plan` trusts a checkout's git
-config the way running `git` in it by hand does. Note also that rules are
+(`core.fsmonitor`, `core.pager`, a diff driver); `plan` trusts that of the
+project's repository, its linked worktrees and its submodules. A line that is
+read-only but may start `git` in another repository (`cd ../other && git log`, or
+a `cd` whose directory the line does not show) is **asked** about. Note also that rules are
 evaluated **before** the mode: an explicit allow rule such as
 `Allow Bash(git *)` overrides `plan`, so `git push --force` runs under it.
 

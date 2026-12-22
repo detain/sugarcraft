@@ -37,9 +37,10 @@ final class PermissionGateWouldAskTest extends TestCase
             //                                       Read   Bash   Edit   WebFetch Todo   SendMessage ShellSend
             PermissionMode::Default->value => [false, true, true, true, false, true, true],
             PermissionMode::AcceptEdits->value => [false, true, true, true, false, true, true],
-            // plan: Bash is allowed or denied by its command, Edit/ShellSend
-            // denied by name — never a question; WebFetch is neither.
-            PermissionMode::Plan->value => [false, false, false, true, false, true, false],
+            // plan: Bash is judged by its command, a question for git in
+            // another repository; Edit/ShellSend are denied by name — never a
+            // question; WebFetch is neither.
+            PermissionMode::Plan->value => [false, true, false, true, false, true, false],
             PermissionMode::Auto->value => [false, true, true, true, false, true, true],
             PermissionMode::DontAsk->value => [false, false, false, false, false, false, false],
             PermissionMode::BypassPermissions->value => [false, false, false, false, false, false, false],

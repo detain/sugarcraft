@@ -265,6 +265,9 @@ final class ReadOnlyCommands
     /** At most this many file names a loop variable, or a word made of them, can stand for. */
     private const MAX_NAMES = 5_000;
 
+    /** What plan's judgement notes for a `git` among the operands of the `cd` commands. */
+    private const GIT = "\0git";
+
     private function __construct()
     {
     }
@@ -276,6 +279,29 @@ final class ReadOnlyCommands
     public static function planAllows(string $command): bool
     {
         return self::judge($command, null, cdAnywhere: true);
+    }
+
+    /**
+     * May $command, which {@see planAllows()} lets run, start git in another
+     * repository than the project's? Git obeys the configuration it finds
+     * there, which can name programs to run ({@see GitRepositories}). Also true
+     * when the line does not show where its `cd` leads.
+     */
+    public static function planStartsGitElsewhere(string $command, string $projectRoot): bool
+    {
+        $steps = [];
+        self::judge($command, null, true, $steps);
+        $git = array_keys($steps, self::GIT, true);
+        if ($git === []) {
+            return false;
+        }
+        // Behind the last `git` a `cd` matters only when a loop comes back to it.
+        $items = ShellCompound::parse(ShellWords::parse($command));
+        if ($items !== null && !ShellCompound::hasCompound($items)) {
+            $steps = array_slice($steps, 0, end($git));
+        }
+
+        return GitRepositories::foreignIsReachable(array_values(array_diff($steps, [self::GIT])), $projectRoot);
     }
 
     /**
@@ -384,6 +410,8 @@ final class ReadOnlyCommands
 
         if ($name === 'cd') {
             if ($cdAnywhere) {
+                $directories[] = self::cdOperand($args, $argFlags);
+
                 return true;
             }
             // One literal operand landing inside the project. After an
@@ -412,12 +440,40 @@ final class ReadOnlyCommands
             return false;
         }
 
+        if ($cdAnywhere && $name === 'git') {
+            $directories[] = self::GIT;
+        }
+
         // ISS-010: a read-only command is still a READ of whatever it names,
         // see ReadTargets. `plan` keeps its broader judgement.
         return $cdAnywhere
             || (ReadTargets::areInside($name, $args, $argFlags, $projectRoot, $directories)
                 && ($name !== 'git' || (ReadOnlyOptions::connectsOnlyToConfiguredRemotes($args, $projectRoot)
                     && self::gitUsesTheProjectsRepository($projectRoot, $directories))));
+    }
+
+    /**
+     * The operand of a `cd` with these arguments: '~' when it has none, and
+     * {@see UNKNOWN} when the line does not show it.
+     *
+     * @param list<string> $args
+     * @param list<bool>   $flags
+     */
+    private static function cdOperand(array $args, array $flags): string
+    {
+        while ($args !== [] && !$flags[0] && preg_match('/^-(?:[LPe@]+|-)$/D', $args[0]) === 1) {
+            $last = array_shift($args) === '--';
+            array_shift($flags);
+            if ($last) {
+                break;
+            }
+        }
+
+        return match (true) {
+            $args === [] => '~',
+            \count($args) > 1, $flags[0] => self::UNKNOWN,
+            default => $args[0],
+        };
     }
 
     /** @param array<int|string, string> $directories where an earlier `cd` of the line led */
@@ -435,8 +491,11 @@ final class ReadOnlyCommands
         return true;
     }
 
-    /** @param list<string> $directories where the shell may be when $command starts, beside the project's root */
-    private static function judge(string $command, ?string $projectRoot, bool $cdAnywhere, array $directories = []): bool
+    /**
+     * @param list<string> $directories where the shell may be when $command starts, beside the project's root;
+     *        with $cdAnywhere, receives the operands of its `cd` commands and a {@see GIT} for each `git`
+     */
+    private static function judge(string $command, ?string $projectRoot, bool $cdAnywhere, array &$directories = []): bool
     {
         if (trim($command) === '') {
             return false;
@@ -867,6 +926,7 @@ final class ReadOnlyCommands
     {
         $words = $node['words'];
         $flags = $node['flags'];
+        $bases = $cdAnywhere ? [] : $directories;
         if (!$cdAnywhere && !self::simpleReadsInside($node, $scope, $projectRoot, $directories)) {
             return false;
         }
@@ -934,7 +994,7 @@ final class ReadOnlyCommands
                 if ($w === 0) {
                     continue; // a command name nobody can read, refused below
                 }
-                $path = $bound[0] === 'git' && !ReadTargets::gitOpensFiles($bound) ? 'x' : (string) self::pathOf($words[$w], $refs, $scope, $projectRoot, $directories);
+                $path = $bound[0] === 'git' && !ReadTargets::gitOpensFiles($bound) ? 'x' : (string) self::pathOf($words[$w], $refs, $scope, $projectRoot, $bases);
                 if ((self::COMMANDS[$bound[0]] ?? null) === null) {
                     // Its arguments are never inspected, only the paths in them.
                     $bound[$w] = ReadTargets::opensFiles($bound[0]) ? $path : self::UNKNOWN;
@@ -943,7 +1003,7 @@ final class ReadOnlyCommands
                 if (!self::unknownIsAnOperand($words, $flags, $w, $refs, $scope, $bound[0])) {
                     return false;
                 }
-                $bound[$w] = ReadTargets::isInside($path, $projectRoot, $directories) ? self::UNKNOWN : ReadTargets::OUTSIDE;
+                $bound[$w] = ReadTargets::isInside($path, $projectRoot, $bases) ? self::UNKNOWN : ReadTargets::OUTSIDE;
                 $boundFlags[$w] = false;
             }
             if (!self::commandIsReadOnly($bound, $boundFlags, $projectRoot, $cdAnywhere, $directories)) {
