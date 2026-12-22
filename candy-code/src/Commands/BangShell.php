@@ -273,6 +273,9 @@ final class BangShell
         ];
     }
 
+    /** How a {@see row()} opens; the command follows. */
+    private const ROW_OPENING = '[The user ran a shell command: ';
+
     /**
      * The transcript row for a finished command: a user-role row, because it
      * is context the USER put in front of the model, headed so the model can
@@ -288,11 +291,17 @@ final class BangShell
         $output = rtrim(self::printable($result['output']));
 
         return Message::user(sprintf(
-            "[The user ran a shell command: %s]\n%s\n%s",
+            self::ROW_OPENING . "%s]\n%s\n%s",
             self::printable($command),
             $status,
             $output === '' ? BackgroundSession::OUTPUT_NONE : "Output:\n" . $output,
         ))->withOrigin(\SugarCraft\Code\Context\RowOrigin::Harness);
+    }
+
+    /** Whether $content is a row {@see row()} wrote, judged by its opening. */
+    public static function isRow(string $content): bool
+    {
+        return str_starts_with($content, self::ROW_OPENING);
     }
 
     /**

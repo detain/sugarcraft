@@ -7,6 +7,7 @@ namespace SugarCraft\Code\Context;
 use SugarCraft\Code\Backend\BackgroundResultInbox;
 use SugarCraft\Code\Backend\SocketSteerInbox;
 use SugarCraft\Code\Background\ActiveSubagentsBlock;
+use SugarCraft\Code\Commands\BangShell;
 use SugarCraft\Code\Context\Compaction\StateSummaryTemplate;
 use SugarCraft\Code\Context\Pruning\BackgroundResultRow;
 use SugarCraft\Code\Context\Pruning\CompressionBlock;
@@ -158,7 +159,7 @@ final class HarnessRow
             || TodoReminder::isReminder($row)
             || CompressionBlock::isSummaryRow($row)
             || str_starts_with($content, StateSummaryTemplate::ROW_PREFIX)
-            || str_starts_with($content, "[The user ran a shell command: ")
+            || BangShell::isRow($content)
                 ? RowOrigin::Harness
                 : RowOrigin::Person;
     }

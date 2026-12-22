@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace SugarCraft\Code\Context;
 
+use SugarCraft\Code\Commands\BangShell;
 use SugarCraft\Code\Util\TokenEstimate;
 
 /**
@@ -1634,7 +1635,7 @@ final class ContextCompactor
                     array_push($lines, ...self::foldedSummaryLines((string) $content));
                     continue;
                 }
-                if (($pair['origin'] ?? null) === RowOrigin::Harness->value) {
+                if (self::saysNothingLater($pair['origin'] ?? null, (string) $content)) {
                     continue;
                 }
                 $prior = self::priorSummaryRow((string) $content);
@@ -1676,7 +1677,7 @@ final class ContextCompactor
                     if (self::isRegeneratedReminderRow($riderRole, $riderContent)) {
                         continue; // E38 — see isRegeneratedReminderRow()
                     }
-                    if (($rider['origin'] ?? null) === RowOrigin::Harness->value) {
+                    if (self::saysNothingLater($rider['origin'] ?? null, $riderContent)) {
                         continue;
                     }
                     $prior = self::priorSummaryRow($riderContent);
@@ -1833,6 +1834,16 @@ final class ContextCompactor
     private static function saysSomething(string $line): bool
     {
         return str_contains($line, ' ') && preg_match('/\pL/u', $line) === 1;
+    }
+
+    /**
+     * Whether a condensed row is the harness's own and out of date by now: turn
+     * state, a reminder, a nudge. A shell command the user ran (`!git push`) is
+     * a harness row too, but it did something, so it keeps its line.
+     */
+    private static function saysNothingLater(?string $origin, string $content): bool
+    {
+        return $origin === RowOrigin::Harness->value && !BangShell::isRow($content);
     }
 
     /**

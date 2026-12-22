@@ -114,6 +114,30 @@ final class HarnessRowTest extends TestCase
         $this->assertStringContainsString('- 2 exchanges recorded', StateSummaryTemplate::fromHistory($history)->section('Progress'));
     }
 
+    /** The user ran it, so the compaction keeps its line; turn state says nothing later. */
+    public function testAShellCommandTheUserRanKeepsALineThroughACompaction(): void
+    {
+        $history = [
+            Message::user('Fix the parser'),
+            HarnessRows::all()['a shell line the user ran'],
+            Message::assistant('Fixed.'),
+            HarnessRows::all()['a shell line the user ran'],
+            HarnessRows::all()['turn context'],
+            Message::user('next'),
+            Message::assistant('done'),
+        ];
+
+        $folded = array_values(array_filter(
+            array_column((new ContextCompactor(CompactorConfig::new()->withRecentPreserveCount(1)))->compact(CompactionService::compactionWire($history)), 'content'),
+            static fn (string $row): bool => str_starts_with($row, '[summary] Earlier exchange summaries folded: '),
+        ));
+
+        $this->assertCount(1, $folded);
+        $this->assertStringContainsString('folded: 3.', $folded[0], 'the exchange and both commands');
+        $this->assertStringContainsString('- [2x] [The user ran a shell command: git status] Exit code: 0', $folded[0]);
+        $this->assertStringNotContainsString('turn-context', $folded[0]);
+    }
+
     /** A turn started by a finished run recalls on the last prompt and on what the run was. */
     public function testANoticeAddsItsSubjectToTheRecallQuery(): void
     {
