@@ -186,7 +186,8 @@ final class RewindFilesTest extends TestCase
         $other = $this->tmp . '/other';
         mkdir($other);
         file_put_contents($other . '/theirs.txt', "before\n");
-        exec('git -C ' . escapeshellarg($other) . ' init -q');
+        exec('git -C ' . escapeshellarg($other) . ' init -q 2>&1', $output, $exit);
+        self::assertSame(0, $exit, implode("\n", $output));
         $index = $this->store->saveCheckpoint('undo-session', ['messages' => [], 'messagesPrecedePrompt' => true, 'inputBuf' => 'first']);
         self::assertSame('captured', $this->store->captureWorkspace('undo-session', $index, $other)['status']);
         file_put_contents($other . '/theirs.txt', "after\n");

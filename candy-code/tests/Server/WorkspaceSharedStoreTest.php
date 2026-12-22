@@ -10,6 +10,7 @@ use SugarCraft\Code\Message;
 use SugarCraft\Code\Protocol\ErrorCode;
 use SugarCraft\Code\Protocol\Schema\MethodSchemas;
 use SugarCraft\Code\Protocol\Schema\ProtocolSchema;
+use SugarCraft\Code\Protocol\StoredTranscript;
 use SugarCraft\Code\Server\ServerConfig;
 use SugarCraft\Code\Server\Workspace\Gateway;
 use SugarCraft\Code\Session\SessionKind;
@@ -111,7 +112,7 @@ final class WorkspaceSharedStoreTest extends TestCase
         $subscribed = $client->call('session.subscribe', ['sessionId' => 'orphan']);
         self::assertTrue($subscribed['reset']);
         $snapshot = $subscribed['snapshot'];
-        self::assertSame(['reason' => 'root_missing', 'root' => $gone], $snapshot['readOnly']);
+        self::assertSame(['reason' => StoredTranscript::ROOT_MISSING, 'root' => $gone], $snapshot['readOnly']);
         self::assertSame('idle', $snapshot['status']);
         self::assertSame(['list the files', 'Listing.', 'Two files.'], \array_column($snapshot['messages'], 'content'));
         self::assertSame($snapshot, $client->call('session.get', ['sessionId' => 'orphan']));
@@ -146,7 +147,7 @@ final class WorkspaceSharedStoreTest extends TestCase
         self::assertTrue($this->call($client, 'workspace.close', ['root' => $this->beta])['closed']);
         \rmdir($this->beta);
 
-        self::assertSame(['reason' => 'root_missing', 'root' => $this->beta], $this->call($client, 'session.get', ['sessionId' => $beta])['readOnly']);
+        self::assertSame(['reason' => StoredTranscript::ROOT_MISSING, 'root' => $this->beta], $this->call($client, 'session.get', ['sessionId' => $beta])['readOnly']);
         self::assertSame([], $this->gateway->hostRoots());
     }
 
@@ -287,7 +288,7 @@ final class WorkspaceSharedStoreTest extends TestCase
         $viewer->clear();
         self::assertSame([null], \array_values(\array_unique(\array_column($viewer->call('session.list')['items'], 'cwd'))));
         self::assertNull($viewer->call('session.rename', ['sessionId' => 'b1', 'name' => 'seen'])['cwd']);
-        self::assertSame(['reason' => 'root_missing'], $viewer->call('session.get', ['sessionId' => 'orphan'])['readOnly']);
+        self::assertSame(['reason' => StoredTranscript::ROOT_MISSING], $viewer->call('session.get', ['sessionId' => 'orphan'])['readOnly']);
         self::assertSame(['kind' => 'session_root_missing'], $viewer->request('session.cancel', ['sessionId' => 'orphan'])['error']['data']);
         self::assertNotSame([], $viewer->events('session.updated'));
 
