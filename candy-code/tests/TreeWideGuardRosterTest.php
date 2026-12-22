@@ -606,6 +606,15 @@ final class TreeWideGuardRosterTest extends TestCase
         'Agents/MailboxTest.php' => ['scandir($path)'],
         'Agents/WorktreeConfigTest.php' => ['scandir($dir)'],
         'Agents/WorktreeManagerConfigOriginTest.php' => ['RecursiveDirectoryIterator($dir,\FilesystemIterator::SKIP_DOTS|\FilesystemIterator::UNIX_PATHS)'],
+        // Each lists a worktree, the worktrees directory or a run's scratch
+        // directory of the repository setUp() made under sys_get_temp_dir().
+        // The file names the package root only for the autoloader its child
+        // processes load.
+        'Agents/WorktreeManagerReleaseTest.php' => [
+            'scandir($scratch)',
+            'scandir($manager->basePath())',
+            'RecursiveDirectoryIterator($tree,\FilesystemIterator::SKIP_DOTS)',
+        ],
         // W4.2: tearDown() lists the clipboard-paste PNGs the test itself landed
         // under its sandboxed awHomeDir to assert the paste persisted them.
         'App/MediaFormWiringTest.php' => ["glob(\$this->awHomeDir.'/home/.candy-code/media/clipboard/'.\\chr(42).'.png')"],
