@@ -2166,7 +2166,7 @@ Every cell of the matrix in §3 is expanded below with its full detail and evide
 </details>
 <details><summary><b>SES-07</b> Rewind conversation to an earlier message (with/without code restore)</summary>
 
-- **candy-code** ✅ — File restore refused if HEAD moved; restores into the recorded work tree; excluded paths (vendor, .env, >2 MiB untracked…) are left alone, or saved first when one stands where a file has to go; what cannot be saved refuses the restore. — _Evidence:_ `README.md:948-981`; `src/Workspace/WorkspaceCheckpointer.php:318-410,918-965`; `src/Workspace/UnrecordedFiles.php`
+- **candy-code** ✅ — File restore refused if HEAD moved; restores into the recorded work tree; excluded paths (vendor, .env, >2 MiB untracked…) are left alone, or saved first when one stands where a file has to go; what cannot be saved refuses the restore. — _Evidence:_ `README.md:948-981`; `src/Workspace/WorkspaceCheckpointer.php:318-410,918-962`; `src/Workspace/UnrecordedFiles.php`
 - **candy-code-web** 🟡 — After a built-in the store re-subscribes for a fresh snapshot. — _Evidence:_ `src-web/stores/session.ts:149-154`
 - **Claude Code 2.1.311** ✅ — Bash-made changes, background-subagent edits and external edits aren't restored; 100 checkpoints/session. — _Evidence:_ cc:checkpointing
 - **OpenCode 1.19.4** ✅ — /undo aborts a running turn, reverts files and messages back to the last user message, and puts that message's text and file attachments back in the input. /redo unreverts. Code restore needs a git project. Forking from the timeline is the conversation-only rewind. — _Evidence:_ TUI/routes/session/index.tsx:611-660; OC/snapshot/index.ts:167-168
