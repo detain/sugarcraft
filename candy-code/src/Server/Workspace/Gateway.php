@@ -130,6 +130,9 @@ final class Gateway implements MessageHandler
         'session.archive', 'session.unarchive', 'session.share', 'session.shares', 'session.unsubscribe',
     ];
 
+    /** The methods whose own answer has a `root`; on any other the gateway put it there. */
+    private const ANSWERS_WITH_ROOT = ['server.info', 'fs.listDirs', 'fs.search'];
+
     /** @var array<string, WorkspaceHostClient> root => its running host */
     private array $hosts = [];
 
@@ -612,7 +615,7 @@ final class Gateway implements MessageHandler
         $this->callRoot($root, $method, $params)->then(
             function (mixed $result) use ($connection, $id, $method, $params, $sessionId, $target): void {
                 if (!$target->readsPaths()) {
-                    self::hideDirectories($result);
+                    self::hideDirectories($method, $result);
                 }
                 if ($method === 'session.subscribe' && $sessionId !== null) {
                     $this->subscribers[$sessionId][$connection->id()] = $target;
@@ -627,9 +630,10 @@ final class Gateway implements MessageHandler
                     ));
                 }
             },
-            function (\Throwable $e) use ($connection, $id, $root): void {
+            function (\Throwable $e) use ($connection, $id, $root, $target): void {
                 if ($connection->isOpen()) {
-                    $this->send($connection, JsonRpc::error($id, $this->asRefusal($root, $e)->toLibrary()));
+                    $refusal = $this->asRefusal($root, $e);
+                    $this->send($connection, JsonRpc::error($id, ($target->readsPaths() ? $refusal : self::withoutPath($refusal, $root))->toLibrary()));
                 }
             },
         );
@@ -765,6 +769,17 @@ final class Gateway implements MessageHandler
         );
     }
 
+    /** $refusal as a viewer may read it: $root is where a project of the owner's lives. */
+    private static function withoutPath(RpcError $refusal, string $root): RpcError
+    {
+        return RpcError::of(
+            $refusal->errorCode,
+            \str_replace($root, 'that workspace', $refusal->getMessage()),
+            $refusal->kind,
+            \array_diff_key($refusal->data, ['root' => true]),
+        );
+    }
+
     /** The relay target of a wire client. */
     private function targetFor(Connection $connection): ConnectionTarget
     {
@@ -823,15 +838,24 @@ final class Gateway implements MessageHandler
         }
     }
 
-    /** Blank the directories in an answer a viewer is about to read (a host answers its gateway as the owner). */
-    private static function hideDirectories(mixed $result): void
+    /** Take the directories out of an answer a viewer is about to read (a host answers its gateway as the owner). */
+    private static function hideDirectories(string $method, mixed $result): void
     {
         if (!$result instanceof \stdClass) {
             return;
         }
+        if (!\in_array($method, self::ANSWERS_WITH_ROOT, true)) {
+            unset($result->root);
+        }
         foreach ([$result, ...(\is_array($result->items ?? null) ? $result->items : [])] as $item) {
-            if ($item instanceof \stdClass && \property_exists($item, 'cwd')) {
+            if (!$item instanceof \stdClass) {
+                continue;
+            }
+            if (\property_exists($item, 'cwd')) {
                 $item->cwd = null;
+            }
+            if ($item !== $result) {
+                unset($item->root);
             }
         }
     }
@@ -970,7 +994,12 @@ final class Gateway implements MessageHandler
             $this->bindSession($sessionId, $root);
         } elseif (\in_array($envelope['type'] ?? null, [EventType::SESSION_CREATED, EventType::SESSION_UPDATED], true)
             && \is_string($envelope['data']['id'] ?? null)) {
-            $this->bindSession($envelope['data']['id'], $root);
+            // Any host can rename or archive any session of the store, so the
+            // row says whose it is, not the host that announced the change.
+            $directory = SessionDirectory::of($envelope['data']);
+            if ($directory->belongsTo($root)) {
+                $this->bindSession($envelope['data']['id'], $root);
+            }
         }
 
         $notification = \json_decode($payload, false, JsonRpc::MAX_DEPTH);
@@ -982,15 +1011,8 @@ final class Gateway implements MessageHandler
         $message = \json_decode($text, true, JsonRpc::MAX_DEPTH);
         $message = \is_array($message) ? $message : null;
 
+        // The same event for a target that may not read paths, made when one is there to hear it.
         $blind = null;
-        if (isset($notification->params->data->cwd) && $message !== null) {
-            $notification->params->data->cwd = null;
-            $blind = [
-                (string) \json_encode($notification, \JSON_UNESCAPED_SLASHES | \JSON_UNESCAPED_UNICODE | \JSON_INVALID_UTF8_SUBSTITUTE),
-                \array_replace_recursive($message, ['params' => ['data' => ['cwd' => null]]]),
-            ];
-        }
-
         $targets = $sessionId === null ? ($this->rootClients[$root] ?? []) : ($this->subscribers[$sessionId] ?? []);
         $durable = ($envelope['durable'] ?? false) === true;
         $seq = $durable && \is_int($envelope['seq'] ?? null) ? $envelope['seq'] : null;
@@ -1017,9 +1039,30 @@ final class Gateway implements MessageHandler
             if ($sessionId === null && $target->viewerSessions() !== null) {
                 continue;
             }
-            [$itsText, $itsMessage] = $blind !== null && !$target->readsPaths() ? $blind : [$text, $message];
+            if (!$target->readsPaths()) {
+                $blind ??= self::withoutDirectories($notification);
+            }
+            [$itsText, $itsMessage] = $target->readsPaths() ? [$text, $message] : $blind;
             $target->deliver($itsMessage, $itsText, $coalesceKey, $ephemeral, $seq, $sessionId);
         }
+    }
+
+    /**
+     * $notification without the directories it names: the root its host serves
+     * and the `cwd` of a session's row.
+     *
+     * @return array{string, array<string, mixed>|null} its encoded form, and that decoded
+     */
+    private static function withoutDirectories(\stdClass $notification): array
+    {
+        unset($notification->params->root);
+        if (isset($notification->params->data->cwd)) {
+            $notification->params->data->cwd = null;
+        }
+        $text = (string) \json_encode($notification, \JSON_UNESCAPED_SLASHES | \JSON_UNESCAPED_UNICODE | \JSON_INVALID_UTF8_SUBSTITUTE);
+        $message = \json_decode($text, true, JsonRpc::MAX_DEPTH);
+
+        return [$text, \is_array($message) ? $message : null];
     }
 
     /**

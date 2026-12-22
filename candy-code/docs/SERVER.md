@@ -1179,7 +1179,8 @@ lists, the MCP clients started once per launch). So a second root runs in a
   root's host — `session.create {root}`, `session.list {root}` — and so does
   any request naming a `sessionId` that belongs to one. Everything else is the
   server's own. The `root` param is the gateway's; the hosts never see it.
-  Answers and events relayed from a host carry `root`.
+  Answers and events relayed from a host carry `root`, except to a viewer
+  token, which learns no directory.
 - **A session runs in the directory it was started in**, under that project's
   settings, trust and permissions, whoever opens it and however often the
   server restarts. Its summary names the directory as `cwd` (null when none

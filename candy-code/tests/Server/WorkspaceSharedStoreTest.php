@@ -192,6 +192,20 @@ final class WorkspaceSharedStoreTest extends TestCase
         self::assertSame([], $this->gateway->hostRoots());
     }
 
+    public function testAHostThatRenamesAnotherDirectorysSessionDoesNotTakeItOver(): void
+    {
+        \mkdir($this->fixture->dir . '/gamma', 0o700);
+        $gamma = (string) \realpath($this->fixture->dir . '/gamma');
+        $this->fixture->store->createSession('g1', 'p', 'm', cwd: $gamma);
+        $client = $this->client();
+
+        $this->call($client, 'session.rename', ['sessionId' => 'g1', 'name' => 'named by beta', 'root' => $this->beta]);
+        self::assertTrue($this->runUntil(static fn (): bool => $client->events('session.updated') !== []));
+
+        self::assertNotSame($this->beta, $this->gateway->rootOf('g1'));
+        self::assertSame($gamma, $this->call($client, 'session.get', ['sessionId' => 'g1'])['root']);
+    }
+
     public function testASessionImportedIntoADirectoryBelongsToIt(): void
     {
         $line = (string) \json_encode(['type' => 'user', 'message' => ['role' => 'user', 'content' => 'imported']]);
@@ -225,6 +239,21 @@ final class WorkspaceSharedStoreTest extends TestCase
         foreach ($viewer->events('session.updated') as $event) {
             self::assertNull($event['data']['cwd']);
         }
+
+        $viewer->clear();
+        $subscribed = $this->call($viewer, 'session.subscribe', ['sessionId' => 'b1']);
+        self::assertTrue($subscribed['reset']);
+        $this->call($viewer, 'session.list', ['root' => $this->beta]);
+        $viewer->raw((string) \json_encode(['jsonrpc' => '2.0', 'id' => 'none', 'method' => 'tool.output', 'params' => ['sessionId' => 'b1', 'toolCallId' => 'x']]));
+        $owner = $this->client('turns');
+        $this->call($owner, 'session.subscribe', ['sessionId' => 'b1']);
+        $this->call($owner, 'session.send', ['sessionId' => 'b1', 'text' => 'hello']);
+        self::assertTrue($this->runUntil(static fn (): bool => $viewer->events('turn.completed') !== [] && $viewer->response('none') !== null, 30.0));
+        self::assertSame($this->beta, $owner->events('turn.completed')[0]['root'], 'the owner is told');
+        foreach ($viewer->events() as $event) {
+            self::assertArrayNotHasKey('root', $event, $event['type']);
+        }
+        self::assertStringNotContainsString($this->beta, (string) \json_encode($subscribed));
     }
 
     // ── helpers ──────────────────────────────────────────────────────────
