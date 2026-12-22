@@ -14,6 +14,7 @@ use SugarCraft\Code\Providers\CompleteRequest;
 use SugarCraft\Code\Support\ForkedChild;
 use SugarCraft\Code\Tests\Support\ReapsForkedChildrenTrait;
 use SugarCraft\Code\Tests\Workflows\Support\ReviewFixHarness;
+use SugarCraft\Code\Workflows\ItemJournal;
 use SugarCraft\Code\Workflows\Queue\QueueWave;
 use SugarCraft\Code\Workflows\WorkflowEngine;
 use SugarCraft\Code\Workflows\WorkflowRegistry;
@@ -91,6 +92,8 @@ final class WorkflowKillResumeTest extends TestCase
         yield 'rows claimed, no item started' => ['queue-claimed', 1, []];
         yield 'inside the first item, no step done' => ['run work B', 1, ['work B']];
         yield 'inside the second item' => ['run work D', 1, ['work D']];
+        yield "an item's first step on the record" => ['step-recorded', 1, []];
+        yield "inside an item's second step" => ['run check D', 1, ['check D']];
         yield 'item on the record, its row not written' => ['item-recorded', 1, []];
         yield 'row written' => ['item-settled', 1, []];
         yield 'last item on the record, its row not written' => ['item-recorded', 3, []];
@@ -751,8 +754,7 @@ final class WorkflowKillResumeTest extends TestCase
     public function testAnItemRunsAgainFromTheFirstStepThatChanged(array $edit, array $dispatched): void
     {
         $this->files('a');
-        $this->failures = ['d' => 1];
-        $runId = $this->engine()->runPlan($this->plans()->fromYamlString(self::STEPS_PLAN), self::STEPS_PLAN)->workflowId;
+        $runId = $this->runKilledAt(self::STEPS_PLAN, 'run d');
         unlink($this->root . '/prompts');
         $edited = strtr(self::STEPS_PLAN, $edit);
         self::assertSame($edit === [], $edited === self::STEPS_PLAN);
@@ -831,6 +833,54 @@ final class WorkflowKillResumeTest extends TestCase
         if ($command !== 'echo plain') {
             self::assertCount(2, self::itemStatuses($resumed), 'the stage document is whole');
         }
+    }
+
+    /**
+     * Two hundred rows with output, and the record is written whole a handful
+     * of times: each item goes to the journal, which is still ahead of the board.
+     */
+    public function testEachItemOfALongQueueCostsWhatItProduced(): void
+    {
+        $ids = array_map(static fn (int $n): string => "R{$n}", range(1, 200));
+        $this->board(array_fill_keys($ids, 'pending'));
+        $this->answers = array_fill_keys(array_map(static fn (string $id): string => "work {$id}", $ids), str_repeat('x', 3000));
+        $plan = str_replace(', settle: {done: {note: "by {{work.output}}"}}', '', self::QUEUE_PLAN);
+        $bases = [];
+        $behind = [];
+        $this->interfere = function (string $reached) use (&$bases, &$behind): void {
+            if ($reached !== 'item-recorded') {
+                return;
+            }
+            [$file] = glob($this->root . '/workflows/.running/plan-*.json');
+            $record = json_decode((string) file_get_contents($file), true);
+            $bases[$record['itemJournal']] = true;
+            $settled = \count(array_filter(ItemJournal::fold($file, $record)['mapProgress']['items'], static fn (array $item): bool => $item['status'] === 'completed'));
+            $done = substr_count((string) file_get_contents($this->root . '/board.tsv'), "\tdone");
+            if ($settled !== $done + 1) {
+                $behind[] = [$settled, $done];
+            }
+        };
+
+        $result = $this->engine(true)->runPlan($this->plans()->fromYamlString($plan), $plan);
+
+        self::assertSame(WorkflowStatus::Completed, $result->status, (string) $result->firstFailure()?->error);
+        self::assertSame([], $behind, 'the item is on disk before its row says so');
+        self::assertLessThanOrEqual(5, \count($bases), 'whole writes of the record while 200 items settled');
+        self::assertSame([], glob($this->root . '/workflows/.running/*' . ItemJournal::SUFFIX), 'a settled stage needs none');
+    }
+
+    /** The first run's journal is all that is known of its items until the resumed one has written its own record. */
+    public function testAResumeKilledBeforeItWroteAnythingLosesNothing(): void
+    {
+        $runId = $this->runKilledAt(self::QUEUE_PLAN, 'run work F');
+        $this->killedAt(static fn (WorkflowEngine $engine): WorkflowResult => $engine->resumePlan($runId), 'run work F');
+        $this->killedAt(static fn (WorkflowEngine $engine): WorkflowResult => $engine->resumePlan($runId), 'step-recorded');
+
+        $resumed = $this->engine()->resumePlan($runId);
+
+        self::assertSame(WorkflowStatus::Completed, $resumed->status, (string) $resumed->firstFailure()?->error);
+        self::assertSame(['work B', 'check B', 'work D', 'check D', 'work F', 'work F', 'work F', 'check F'], $this->prompts());
+        self::assertSame(['B' => 'done by ok', 'D' => 'done by ok', 'F' => 'done by ok'], $this->rows());
     }
 
     /** A budget pause is not the row's failure, so it is not written on the board as one. */
@@ -916,11 +966,16 @@ final class WorkflowKillResumeTest extends TestCase
         ]));
     }
 
-    /** @param \Closure(array<string, mixed>): array<string, mixed> $edit */
+    /**
+     * Rewrite the record as a version without a journal would have it.
+     *
+     * @param \Closure(array<string, mixed>): array<string, mixed> $edit
+     */
     private function editRecord(string $runId, \Closure $edit): void
     {
         [$file] = glob($this->root . "/workflows/*/{$runId}.json") ?: glob($this->root . "/workflows/.*/{$runId}.json");
-        file_put_contents($file, json_encode($edit(json_decode((string) file_get_contents($file), true))));
+        file_put_contents($file, json_encode($edit(array_diff_key(ItemJournal::fold($file, json_decode((string) file_get_contents($file), true)), ['itemJournal' => true]))));
+        @unlink(ItemJournal::pathFor($file));
     }
 
     /** @param array<string, string> $rows id => status cell */

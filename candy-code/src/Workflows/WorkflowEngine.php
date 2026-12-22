@@ -413,7 +413,7 @@ final class WorkflowEngine implements WorkflowEngineInterface
      * Interleaving is still refused by {@see $liveRunOwners}, so at most one
      * chain of NESTED runs is ever in here.
      *
-     * @var array<int, array{key: string, workflowId: string, loadPath: ?string, snapshot: \Closure(WorkflowStatus): WorkflowResult, pauseRequested: bool, inputHashes: array<string, string>, dynamicWaves: array<array-key, mixed>, inputJoins: array<string, list<array{from: list<string>, as: string}>>, loopRound?: array{stage: string, stageIndex: int, hash: string, completedRounds: int, accumulator: array{items: list<mixed>, keys: list<string>, fresh: list<mixed>, dry: int}, shadowed: array<string, mixed>}}>
+     * @var array<int, array{key: string, workflowId: string, loadPath: ?string, snapshot: \Closure(WorkflowStatus): WorkflowResult, pauseRequested: bool, inputHashes: array<string, string>, dynamicWaves: array<array-key, mixed>, inputJoins: array<string, list<array{from: list<string>, as: string}>>, loopRound?: array{stage: string, stageIndex: int, hash: string, completedRounds: int, accumulator: array{items: list<mixed>, keys: list<string>, fresh: list<mixed>, dry: int}, shadowed: array<string, mixed>}, mapProgress?: ?array<string, mixed>, itemJournal: ?ItemJournal}>
      */
     private array $liveRuns = [];
 
@@ -1724,7 +1724,7 @@ final class WorkflowEngine implements WorkflowEngineInterface
             self::refuseReservedContextKeys($context);
 
             if ($data !== null) {
-                $data = $this->adoptOlderRecord($data, $recordFile, $stored['plan'], $storedContext);
+                $data = $this->adoptOlderRecord(ItemJournal::fold($recordFile, $data), $recordFile, $stored['plan'], $storedContext);
             }
             [$carry, $prior] = $data === null || $data['planContext'] !== self::contextIdentity($context) ? [0, []] : $this->planPrefix($workflow, $data);
             $runContext = $carry > 0 || isset($prior['loopRound']) || isset($prior['mapProgress'])
@@ -2329,7 +2329,7 @@ final class WorkflowEngine implements WorkflowEngineInterface
         if ($data === null && !is_file($pauseFile)) {
             throw new WorkflowNotRunningException("No paused workflow found with ID '{$workflowId}'");
         }
-        $data ??= [];
+        $data = ItemJournal::fold($pauseFile, $data ?? []);
 
         $workflowPath = $data['workflowPath'] ?? null;
         if (!is_string($workflowPath) || $workflowPath === '') {
@@ -2398,6 +2398,9 @@ final class WorkflowEngine implements WorkflowEngineInterface
                 "Workflow '{$workflowId}' finished ({$result->status->value}) but its pause file "
                 . "'{$pauseFile}' could not be removed, so it would still read as paused"
             );
+        }
+        if (!$pauseRequested) {
+            @unlink(ItemJournal::pathFor($pauseFile));
         }
 
         return $result;
@@ -3006,8 +3009,13 @@ final class WorkflowEngine implements WorkflowEngineInterface
         // Item-level map credit, while a map stage is in flight. Absent once
         // the stage settles, so a finished stage never carries one.
         $mapProgress = $slotToken === null ? [] : ($this->liveRuns[$slotToken]['mapProgress'] ?? []);
+        $journal = $slotToken === null ? null : ($this->liveRuns[$slotToken]['itemJournal'] ?? null);
+        $journalBase = null;
         if ($mapProgress !== []) {
             $data['mapProgress'] = $mapProgress;
+            if ($journal !== null) {
+                $data['itemJournal'] = $journalBase = ItemJournal::newBase();
+            }
         }
         // P0-3: the run-wide dispatch count, so a resume keeps counting
         // against config.maxAgents instead of starting a fresh allowance.
@@ -3023,7 +3031,8 @@ final class WorkflowEngine implements WorkflowEngineInterface
         // callers that must survive a lost pause — the signal handler does —
         // already wrap this in their own catch. 0600: the file holds the
         // workflow's accumulated context verbatim.
-        $file = AtomicJsonFile::new($this->getPauseFilePath($key))->withPermissions(0600);
+        $path = $this->getPauseFilePath($key);
+        $file = AtomicJsonFile::new($path)->withPermissions(0600);
         try {
             $file->write($data);
         } catch (\JsonException) {
@@ -3034,6 +3043,12 @@ final class WorkflowEngine implements WorkflowEngineInterface
                 $value = is_string($value) ? mb_scrub($value, 'UTF-8') : $value;
             });
             $file->write($data);
+        }
+        if ($journalBase !== null) {
+            clearstatcache(true, $path);
+            $journal?->rebase($journalBase, is_array($data['mapProgress']['items'] ?? null) ? $data['mapProgress']['items'] : [], (int) @filesize($path));
+        } else {
+            $journal?->drop();
         }
     }
 
@@ -3073,6 +3088,7 @@ final class WorkflowEngine implements WorkflowEngineInterface
         if (is_file($pauseFile)) {
             @unlink($pauseFile);
         }
+        @unlink(ItemJournal::pathFor($pauseFile));
     }
 
     /**
@@ -3456,6 +3472,7 @@ final class WorkflowEngine implements WorkflowEngineInterface
                 // Item-level map credit: settled items carry on resume; an old
                 // record has none and absence downstream is a full re-run.
                 'mapProgress' => $prior['mapProgress'] ?? [],
+                'itemJournal' => $loadPath === null ? null : new ItemJournal($this->getPauseFilePath($interruptId)),
             ];
             // The record's item ledger, spent by the first map or parallel dispatch.
             $mapLedgerSeed = is_array($prior['mapProgress'] ?? null) ? $prior['mapProgress'] : null;
@@ -3696,7 +3713,7 @@ final class WorkflowEngine implements WorkflowEngineInterface
                         } elseif ($stageType === 'stage') {
                             $stageResult = $this->executeStage($stage, $context, $dispatched, $workflow->timeout);
                         } elseif ($stageType === 'map' || $stageType === 'parallel') {
-                            $stageResult = $this->executeLedgeredStage($stage, $context, $workflow, $dispatched, $failedNames, $liveToken, $stageIndex, $round, $mapLedgerSeed, $loadPath === null ? null : new LedgerWriter(fn () => $this->writePauseFile($interruptId, $snapshot(WorkflowStatus::Running), $loadPath, false)));
+                            $stageResult = $this->executeLedgeredStage($stage, $context, $workflow, $dispatched, $failedNames, $liveToken, $stageIndex, $round, $mapLedgerSeed, $loadPath === null ? null : fn () => $this->writePauseFile($interruptId, $snapshot(WorkflowStatus::Running), $loadPath, false));
                         } elseif ($stageType === 'pipeline') {
                             $stageResult = $this->executePipelineStage($stage, $context, $dispatched, $workflow->maxConcurrent, $workflow->timeout);
                         } elseif ($stageType === 'command') {
@@ -6660,7 +6677,7 @@ final class WorkflowEngine implements WorkflowEngineInterface
             $row = $index === null ? null : ParallelAgentLedger::row($resultKeys[$agentResult->agentId]['key'], $index, $asked[$index], $agentResult);
             if ($row !== null) {
                 $agentLedger['items'][$index] = $row;
-                $this->ledgerWriter?->now();
+                $this->ledgerWriter?->item($index, $row, $this->agentsDispatched);
                 $this->checkpoint('agent-recorded');
             }
             // M-11 (cc-fix-1111): fold each wave member's self-report so the
@@ -7327,7 +7344,7 @@ final class WorkflowEngine implements WorkflowEngineInterface
             $mapProgress['items'][$i] = ['item' => $itemIdentities[$i]] + ($outcome['ledger'] ?? $outcome['row']);
             // Before the board is told: a row that reads done must never be
             // ahead of the record a resume carries the item from.
-            $ledgerWriter?->now();
+            $ledgerWriter?->item($i, $mapProgress['items'][$i], $this->agentsDispatched);
             $this->checkpoint('item-recorded');
             if ($settleRow !== null) {
                 $settleRow($i, $outcome);
@@ -7440,11 +7457,10 @@ final class WorkflowEngine implements WorkflowEngineInterface
                     // declarations are unchanged.
                     $priorSteps = MapItemLedger::priorSteps($mapProgress['items'][$i] ?? null);
                     // Per-step credit: the item's settled prefix reaches the
-                    // ledger as each step settles, flushed best-effort; a
-                    // review-fix round, many agents' work, at once.
-                    $onStep = static function (array $ledgerSteps, bool $atOnce = false) use (&$mapProgress, $i, $keys, $itemIdentities, $ledgerWriter): void {
+                    // ledger as each step, or review-fix round, settles.
+                    $onStep = function (array $ledgerSteps) use (&$mapProgress, $i, $keys, $itemIdentities, $ledgerWriter): void {
                         $mapProgress['items'][$i] = ['item' => $itemIdentities[$i], 'key' => $keys[$i], 'index' => $i, 'status' => 'running', 'steps' => $ledgerSteps];
-                        $atOnce ? $ledgerWriter?->now() : $ledgerWriter?->soon();
+                        $ledgerWriter?->item($i, $mapProgress['items'][$i], $this->agentsDispatched);
                     };
                     // A full closure: the chain must see $halt flip while it runs.
                     $fiber = new \Fiber(function () use ($steps, $context, $items, $keys, $i, $isGlob, $workflow, $stageClock, &$halt, $priorSteps, $onStep, $stageName, $round): array {
@@ -7674,7 +7690,7 @@ final class WorkflowEngine implements WorkflowEngineInterface
             $onRound = function (ReviewFixState $state) use (&$rounds, $onStep, $ledgerSteps, $name, $stepHash): void {
                 $rounds = $state->toArray();
                 if ($onStep !== null) {
-                    $onStep($ledgerSteps + [$name => ['status' => 'running', 'hash' => $stepHash, 'rounds' => $rounds]], true);
+                    $onStep($ledgerSteps + [$name => ['status' => 'running', 'hash' => $stepHash, 'rounds' => $rounds]]);
                 }
                 $this->checkpoint('round-recorded');
             };
@@ -7754,6 +7770,7 @@ final class WorkflowEngine implements WorkflowEngineInterface
             // crash before the item settles still carries these steps.
             if ($onStep !== null) {
                 $onStep($ledgerSteps);
+                $this->checkpoint('step-recorded');
             }
         }
 
@@ -7882,13 +7899,18 @@ final class WorkflowEngine implements WorkflowEngineInterface
      * @param ?list<string> $failedNames
      * @param ?array<string, mixed> $seed
      * @param-out null $seed
+     * @param ?\Closure(): void $write rewrites the run record; null for a run that keeps none
      */
-    private function executeLedgeredStage(array $stage, array $context, Workflow $workflow, array &$dispatched, ?array &$failedNames, int|string $liveToken, int $stageIndex, int $round, ?array &$seed, ?LedgerWriter $writer): StageResult
+    private function executeLedgeredStage(array $stage, array $context, Workflow $workflow, array &$dispatched, ?array &$failedNames, int|string $liveToken, int $stageIndex, int $round, ?array &$seed, ?\Closure $write): StageResult
     {
         $this->liveRuns[$liveToken]['mapProgress'] = $seed;
         $seed = null;
         $previousWriter = $this->ledgerWriter;
-        $this->ledgerWriter = $writer;
+        $journal = $this->liveRuns[$liveToken]['itemJournal'] ?? null;
+        // What a writer knows of the items is this pass's: another stage's or
+        // round's lines must not be continued.
+        $journal?->detach();
+        $this->ledgerWriter = $write === null || $journal === null ? null : new LedgerWriter($write, $journal);
         try {
             return $stage['type'] === 'parallel'
                 ? $this->executeParallelStage($stage, $context, $workflow, $dispatched, $this->liveRuns[$liveToken]['dynamicWaves'], $failedNames, $this->liveRuns[$liveToken]['mapProgress'], $stageIndex, $round)
@@ -9926,8 +9948,8 @@ final class WorkflowEngine implements WorkflowEngineInterface
     /**
      * Install (or clear with null) an observer told the name of each point
      * between two durable writes as the run passes it: `plan-stored` (a
-     * resume's), `queue-intended`, `queue-claimed`, `item-recorded`,
-     * `item-settled`, `agent-recorded`, `round-recorded`. Each is a place a kill can land and a resume has an answer for ({@see
+     * resume's), `queue-intended`, `queue-claimed`, `step-recorded`,
+     * `item-recorded`, `item-settled`, `agent-recorded`, `round-recorded`. Each is a place a kill can land and a resume has an answer for ({@see
      * QueueWave}, {@see MapItemLedger}, {@see ParallelAgentLedger}, {@see
      * ReviewFixState}, {@see resumePlan()}); a test stops the
      * process there instead of guessing at the moment.

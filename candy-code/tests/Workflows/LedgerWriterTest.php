@@ -5,64 +5,182 @@ declare(strict_types=1);
 namespace SugarCraft\Code\Tests\Workflows;
 
 use PHPUnit\Framework\TestCase;
+use SugarCraft\Code\Workflows\ItemJournal;
 use SugarCraft\Code\Workflows\LedgerWriter;
 
-/** When a map's progress is written: at once for a fact, within the interval for a step's credit. */
+/**
+ * What a stage's progress costs to keep, and what a reader finds: the record
+ * folded with its journal is always the ledger as it last stood.
+ */
 final class LedgerWriterTest extends TestCase
 {
+    private string $dir;
+
+    private string $record;
+
     private int $nowMs = 0;
 
+    /** Whole writes of the record, and their bytes. */
     private int $writes = 0;
 
-    public function testAStepCreditWaitsForTheIntervalAndIsThenPaidOnce(): void
+    private int $written = 0;
+
+    private int $failing = 0;
+
+    /** @var array<int, array<string, mixed>> */
+    private array $items = [];
+
+    protected function setUp(): void
+    {
+        $this->dir = sys_get_temp_dir() . '/candy_code_ledger_writer_' . uniqid('', true);
+        mkdir($this->dir);
+        $this->record = $this->dir . '/run.json';
+    }
+
+    protected function tearDown(): void
+    {
+        array_map(unlink(...), glob($this->dir . '/*') ?: []);
+        rmdir($this->dir);
+    }
+
+    public function testWhatIsWrittenGrowsWithWhatTheItemsProducedNotWithItsSquare(): void
+    {
+        $cost = [];
+        foreach ([500, 2000] as $count) {
+            [$this->items, $this->writes, $this->written] = [[], 0, 0];
+            $writer = $this->writer();
+            for ($i = 0; $i < $count; ++$i) {
+                $a = ['a' => ['status' => 'completed', 'output' => str_repeat('a', 2000)]];
+                $this->put($writer, $i, ['status' => 'running', 'steps' => $a]);
+                $this->put($writer, $i, ['status' => 'completed', 'steps' => $a + ['b' => ['status' => 'completed', 'output' => str_repeat('b', 2000)]]]);
+            }
+            self::assertSame($this->items, $this->read()['mapProgress']['items']);
+            $cost[$count] = [$this->writes, $this->written];
+        }
+
+        self::assertLessThanOrEqual(8, $cost[2000][0], 'whole writes for 2000 items');
+        self::assertLessThanOrEqual($cost[500][0] + 2, $cost[2000][0], 'four times the items are two doublings');
+        self::assertLessThan(3 * 2000 * 4200, $cost[2000][1], 'and their bytes a small multiple of what was produced');
+    }
+
+    public function testAStepIsWrittenOnceHoweverManyFollow(): void
     {
         $writer = $this->writer();
+        $steps = [];
+        foreach (range('a', 'j') as $name) {
+            $steps[$name] = ['status' => 'completed', 'output' => str_repeat($name, 1000)];
+            $this->put($writer, 0, ['status' => 'running', 'steps' => $steps]);
+        }
 
-        $writer->soon();
-        self::assertSame(1, $this->writes, 'nothing was written lately, so it goes out at once');
-        $this->nowMs = 400;
-        $writer->soon();
-        $writer->tick();
         self::assertSame(1, $this->writes);
-        $this->nowMs = 1000;
-        $writer->tick();
-        self::assertSame(2, $this->writes, 'the owed credit goes out with no further step settling');
-        $this->nowMs = 5000;
-        $writer->tick();
-        self::assertSame(2, $this->writes, 'and is owed no more');
+        self::assertLessThan(11_000, $this->journalSize());
+        self::assertSame($this->items, $this->read()['mapProgress']['items']);
     }
 
-    public function testAFactIsWrittenHoweverRecentTheLastWrite(): void
+    /** An item that starts over in another way must not keep the steps of the first. */
+    public function testAStepThatWentAwayIsGoneForTheReaderToo(): void
     {
         $writer = $this->writer();
-
-        $writer->soon();
-        $writer->soon();
-        $writer->now();
-        self::assertSame(2, $this->writes);
-        $this->nowMs = 1000;
-        $writer->tick();
-        self::assertSame(2, $this->writes, 'the write carried the owed credit');
+        $this->put($writer, 0, ['status' => 'running', 'steps' => ['a' => ['output' => '1'], 'b' => ['output' => '2']]]);
+        $this->put($writer, 0, ['status' => 'running', 'steps' => ['n' => ['output' => '3']]]);
+        $this->put($writer, 0, ['status' => 'running', 'steps' => ['n' => ['output' => '3'], 'a' => ['output' => '4']]]);
+        self::assertSame(['n' => ['output' => '3'], 'a' => ['output' => '4']], $this->read()['mapProgress']['items'][0]['steps']);
+        self::assertSame(1, $this->writes);
     }
 
-    public function testAFailedWriteIsOwedAgain(): void
+    public function testALineCutShortCostsOnlyItself(): void
     {
-        $writer = new LedgerWriter(function (): void {
-            if (++$this->writes === 1) {
+        $writer = $this->writer();
+        $this->put($writer, 0, ['status' => 'completed', 'steps' => []]);
+        $this->put($writer, 1, ['status' => 'completed', 'steps' => []]);
+        $this->put($writer, 2, ['status' => 'completed', 'steps' => []]);
+        $journal = ItemJournal::pathFor($this->record);
+        file_put_contents($journal, substr((string) file_get_contents($journal), 0, -9));
+
+        self::assertSame([0, 1], array_keys($this->read()['mapProgress']['items']));
+        self::assertSame(2, $this->read()['agentsDispatched'], 'the count of the last whole line');
+    }
+
+    /** Killed between the record's rename and the removal of the journal it replaced. */
+    public function testAJournalOfAnotherWriteOfTheRecordIsNotRead(): void
+    {
+        $writer = $this->writer();
+        $this->put($writer, 0, ['status' => 'running', 'steps' => []]);
+        $this->put($writer, 0, ['status' => 'failed', 'steps' => []]);
+        $record = json_decode((string) file_get_contents($this->record), true);
+
+        self::assertSame('failed', $this->read()['mapProgress']['items'][0]['status']);
+        self::assertSame('running', ItemJournal::fold($this->record, ['itemJournal' => 'later'] + $record)['mapProgress']['items'][0]['status']);
+    }
+
+    /** Until the resumed run has written the record itself, the killed one's journal is all there is. */
+    public function testDetachingLeavesTheFileAndDroppingRemovesIt(): void
+    {
+        $journal = new ItemJournal($this->record);
+        $writer = $this->writer($journal);
+        $this->put($writer, 0, ['status' => 'running', 'steps' => []]);
+        $this->put($writer, 1, ['status' => 'running', 'steps' => []]);
+
+        $journal->detach();
+        self::assertFalse($journal->append(2, [], 0));
+        self::assertSame([0, 1], array_keys($this->read()['mapProgress']['items']));
+
+        $journal->drop();
+        self::assertSame(0, $this->journalSize());
+    }
+
+    public function testAFailedWriteIsOwedAndPaidByTheNextOneOrAfterAWhile(): void
+    {
+        $this->failing = 2;
+        $writer = $this->writer();
+        $this->put($writer, 0, ['status' => 'completed', 'steps' => []]);
+        $writer->tick();
+        self::assertSame(1, $this->failing, 'not tried again at once');
+        $this->nowMs = 1000;
+        $writer->tick();
+        self::assertSame([0, 0], [$this->failing, $this->writes]);
+        $this->nowMs = 1500;
+        $this->put($writer, 1, ['status' => 'completed', 'steps' => []]);
+        self::assertSame($this->items, $this->read()['mapProgress']['items']);
+        $this->nowMs = 9000;
+        $writer->tick();
+        self::assertSame(1, $this->writes, 'and is owed no more');
+    }
+
+    /** @param array<string, mixed> $row */
+    private function put(LedgerWriter $writer, int $index, array $row): void
+    {
+        $this->items[$index] = $row;
+        $writer->item($index, $row, \count($this->items));
+    }
+
+    private function writer(?ItemJournal $journal = null): LedgerWriter
+    {
+        $journal ??= new ItemJournal($this->record);
+
+        return new LedgerWriter(function () use ($journal): void {
+            if ($this->failing > 0) {
+                --$this->failing;
                 throw new \RuntimeException('disk full');
             }
-        }, fn (): int => $this->nowMs * 1_000_000);
-
-        $writer->now();
-        $this->nowMs = 1000;
-        $writer->tick();
-        self::assertSame(2, $this->writes);
+            $base = ItemJournal::newBase();
+            $bytes = file_put_contents($this->record, json_encode(['mapProgress' => ['items' => $this->items], 'itemJournal' => $base]));
+            $journal->rebase($base, $this->items, (int) $bytes);
+            ++$this->writes;
+            $this->written += (int) $bytes;
+        }, $journal, fn (): int => $this->nowMs * 1_000_000);
     }
 
-    private function writer(): LedgerWriter
+    /** @return array<string, mixed> */
+    private function read(): array
     {
-        return new LedgerWriter(function (): void {
-            ++$this->writes;
-        }, fn (): int => $this->nowMs * 1_000_000);
+        return ItemJournal::fold($this->record, json_decode((string) file_get_contents($this->record), true));
+    }
+
+    private function journalSize(): int
+    {
+        clearstatcache();
+
+        return (int) @filesize(ItemJournal::pathFor($this->record));
     }
 }

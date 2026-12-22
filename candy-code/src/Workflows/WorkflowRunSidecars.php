@@ -10,7 +10,8 @@ use SugarCraft\Code\Agents\Live\SubAgentTranscriptLog;
 /**
  * What a run keeps on disk. Beside its record and a plan run's stored plan and
  * captures: its driver lease ({@see WorkflowRunLease}), its progress journal and the one
- * rotated generation of it ({@see WorkflowProgressJournal}), a background
+ * rotated generation of it ({@see WorkflowProgressJournal}), the items of the
+ * stage in flight ({@see ItemJournal}), a background
  * run's full report ({@see REPORT_SUFFIX}) and a staged resume
  * ({@see WorkflowResumeRequest}) — and its stage agents' transcripts and
  * mailboxes, each kept in a directory named for the run. One list, so
@@ -55,6 +56,7 @@ final class WorkflowRunSidecars
             $journal . WorkflowProgressJournal::LOCK_SUFFIX,
             self::reportPath($recordDirectory, $runId),
             $base . WorkflowResumeRequest::SUFFIX,
+            $base . ItemJournal::SUFFIX,
         ];
         $root = $transcriptRoot ?? SubAgentTranscriptLog::defaultRoot();
         if ($root !== null && $root !== '') {

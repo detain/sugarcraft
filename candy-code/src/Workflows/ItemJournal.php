@@ -1,0 +1,238 @@
+<?php
+
+declare(strict_types=1);
+
+namespace SugarCraft\Code\Workflows;
+
+/**
+ * What the items of a stage in flight have done since the run record was last
+ * written: one line per change, appended to `<run>.items.jsonl` beside it.
+ *
+ * WHY BESIDE THE RECORD. The record holds the whole run, so rewriting it for
+ * each settled item cost as much as everything before that item: a thousand
+ * cheap items wrote gigabytes. A line costs what the item itself produced. The
+ * record is written again once the journal has outgrown it, so all writes
+ * together stay a small multiple of what the run produced.
+ *
+ * ONE LINE says which item, its row without its steps, and only the steps that
+ * are new since the item's last line (all of them, marked `whole`, when an
+ * earlier one went away). `dispatched` is the run's agent count at that moment.
+ *
+ * WHAT SURVIVES A KILL. A line is written with one call, before the caller goes
+ * on, so an outcome is here before the plan board or the next item can depend
+ * on it. A line cut short is ignored, and it is the last one: the run that
+ * wrote it is dead. The journal continues ONE write of the record, named in
+ * both (`base` here, `itemJournal` there). Killed between writing the record and
+ * dropping the journal it replaces, the two names differ, and what the journal
+ * says is already in the record.
+ */
+final class ItemJournal
+{
+    public const SUFFIX = '.items.jsonl';
+
+    /** The record is written again when the journal is larger than it and than this. */
+    public const MIN_BYTES = 262_144;
+
+    private ?string $base = null;
+
+    /** @var ?resource */
+    private $handle = null;
+
+    private int $bytes = 0;
+
+    private int $limit = self::MIN_BYTES;
+
+    /** @var array<int, array<string, mixed>> what a reader of the record and this file knows of each item */
+    private array $known = [];
+
+    private readonly string $path;
+
+    public function __construct(string $recordFile)
+    {
+        $this->path = self::pathFor($recordFile);
+    }
+
+    public static function pathFor(string $recordFile): string
+    {
+        return (str_ends_with($recordFile, '.json') ? substr($recordFile, 0, -5) : $recordFile) . self::SUFFIX;
+    }
+
+    /** A name for the next write of the record, for its `itemJournal`. */
+    public static function newBase(): string
+    {
+        return bin2hex(random_bytes(8));
+    }
+
+    /**
+     * The record was written as $base, holding $items: start over from there.
+     *
+     * @param array<int, array<string, mixed>> $items
+     */
+    public function rebase(string $base, array $items, int $recordBytes): void
+    {
+        $this->drop();
+        $this->base = $base;
+        $this->known = $items;
+        $this->limit = max(self::MIN_BYTES, $recordBytes);
+    }
+
+    /** Remove the file, for a record that says it all; nothing is written until the next {@see rebase()}. */
+    public function drop(): void
+    {
+        $this->detach();
+        @unlink($this->path);
+    }
+
+    /**
+     * Write no more until the next {@see rebase()}, and leave the file: with
+     * the record it continues, it is all there is of a killed run until the
+     * resumed one has written its own.
+     */
+    public function detach(): void
+    {
+        if ($this->handle !== null) {
+            fclose($this->handle);
+            $this->handle = null;
+        }
+        $this->base = null;
+        $this->known = [];
+        $this->bytes = 0;
+    }
+
+    /**
+     * Put down item $index as it now stands. False asks the caller to write the
+     * record instead: there is none to continue, the journal has outgrown it,
+     * or the line could not be written.
+     *
+     * @param array<string, mixed> $row its ledger row ({@see MapItemLedger})
+     */
+    public function append(int $index, array $row, int $dispatched): bool
+    {
+        if ($this->base === null || $this->bytes >= $this->limit) {
+            return false;
+        }
+        $line = $this->encode(self::change($this->known[$index] ?? null, $row) + ['i' => $index, 'dispatched' => $dispatched]);
+        if ($line === null || !$this->open()) {
+            return false;
+        }
+        if (@fwrite($this->handle, $line) !== \strlen($line) || !fflush($this->handle)) {
+            // Half a line would swallow the next one.
+            $this->detach();
+
+            return false;
+        }
+        $this->bytes += \strlen($line);
+        $this->known[$index] = $row;
+
+        return true;
+    }
+
+    /**
+     * $record with what its journal adds; as it is when there is none, or the
+     * journal continues another write of it.
+     *
+     * @param array<string, mixed> $record the decoded record
+     * @return array<string, mixed>
+     */
+    public static function fold(string $recordFile, array $record): array
+    {
+        $path = self::pathFor($recordFile);
+        if (!\is_string($record['itemJournal'] ?? null) || !\is_array($record['mapProgress'] ?? null) || is_link($path) || !is_file($path)) {
+            return $record;
+        }
+        $handle = @fopen($path, 'r');
+        if ($handle === false) {
+            return $record;
+        }
+        try {
+            if ((self::decode(fgets($handle))['base'] ?? null) !== $record['itemJournal']) {
+                return $record;
+            }
+            $items = \is_array($record['mapProgress']['items'] ?? null) ? $record['mapProgress']['items'] : [];
+            while (($line = fgets($handle)) !== false) {
+                $change = self::decode($line);
+                if ($change === null || !\is_int($change['i'] ?? null) || !\is_array($change['row'] ?? null) || !\is_array($change['steps'] ?? null)) {
+                    continue;
+                }
+                $before = ($change['whole'] ?? false) === true ? [] : ($items[$change['i']]['steps'] ?? []);
+                $items[$change['i']] = $change['row'] + ['steps' => array_replace(\is_array($before) ? $before : [], $change['steps'])];
+                if (\is_int($change['dispatched'] ?? null)) {
+                    $record['agentsDispatched'] = $change['dispatched'];
+                }
+            }
+            $record['mapProgress']['items'] = $items;
+        } finally {
+            fclose($handle);
+        }
+
+        return $record;
+    }
+
+    /**
+     * What a line says of $row to a reader who knows $before.
+     *
+     * @param ?array<string, mixed> $before
+     * @param array<string, mixed> $row
+     * @return array<string, mixed>
+     */
+    private static function change(?array $before, array $row): array
+    {
+        $steps = (array) ($row['steps'] ?? []);
+        $had = (array) ($before['steps'] ?? []);
+        unset($row['steps']);
+        // Compared by position too: the order of the steps is part of what a
+        // resume reads.
+        $whole = $before === null || \array_slice(array_keys($steps), 0, \count($had)) !== array_keys($had);
+        $new = $whole ? $steps : array_filter(
+            $steps,
+            static fn (mixed $step, int|string $name): bool => !\array_key_exists($name, $had) || $had[$name] !== $step,
+            ARRAY_FILTER_USE_BOTH,
+        );
+
+        return ['row' => $row, 'steps' => $new] + ($whole ? ['whole' => true] : []);
+    }
+
+    private function open(): bool
+    {
+        if ($this->handle !== null) {
+            return true;
+        }
+        // Made new under a private mask: it holds what the record holds.
+        @unlink($this->path);
+        $previous = umask(0o077);
+        try {
+            $handle = @fopen($this->path, 'x');
+        } finally {
+            umask($previous);
+        }
+        if ($handle === false) {
+            return false;
+        }
+        $header = (string) $this->encode(['base' => $this->base]);
+        if (@fwrite($handle, $header) !== \strlen($header)) {
+            fclose($handle);
+
+            return false;
+        }
+        $this->handle = $handle;
+        $this->bytes = \strlen($header);
+
+        return true;
+    }
+
+    /** @param array<string, mixed> $line */
+    private function encode(array $line): ?string
+    {
+        $json = json_encode($line, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE | JSON_PRESERVE_ZERO_FRACTION | JSON_INVALID_UTF8_SUBSTITUTE);
+
+        return $json === false ? null : $json . "\n";
+    }
+
+    /** @return ?array<string, mixed> */
+    private static function decode(string|false $line): ?array
+    {
+        $data = $line === false ? null : json_decode($line, true);
+
+        return \is_array($data) ? $data : null;
+    }
+}

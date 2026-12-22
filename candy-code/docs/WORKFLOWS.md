@@ -1583,9 +1583,9 @@ Four rules to design around:
 
 - **Pause and resume are per item and per step.** The materialised item list
   rides the pause record exactly as a parallel `from:` list does, and beside it
-  an item ledger: every settled step of every item, written as steps settle
-  (best-effort, at most once a second, plus as each item settles and on every
-  pause). A resume carries
+  an item ledger: every settled step of every item, written as it settles
+  (to `<run>.items.jsonl` beside the record, which takes it over from time to
+  time and on every pause). A resume carries
   completed items whole and continues an unfinished item at its first step
   that did not complete or whose declaration changed, with the carried steps'
   `{{<step>.output}}` and typed rows restored. Every step after that one runs

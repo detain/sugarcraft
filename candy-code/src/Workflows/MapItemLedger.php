@@ -29,16 +29,13 @@ namespace SugarCraft\Code\Workflows;
  * strips them, so the stage's JSON document is byte-identical to a run
  * that never paused.
  *
- * WHAT SURVIVES A KILL, by where it lands ({@see LedgerWriter} has the write
- * times; {@see Queue\QueueWave} has a queue map's board):
+ * WHAT SURVIVES A KILL, by where it lands ({@see ItemJournal} has the file it
+ * is written to; {@see Queue\QueueWave} has a queue map's board):
  *
  * - Inside a step: the item's earlier steps. The step itself runs again.
- * - After a step settled, before its credit is written: the step runs again.
- *   The credit is written with it unless the record was written less than a
- *   second before; then it follows within about a second, or, when the item's
- *   agents run inline and nothing polls, with the next step or item to settle.
- * - After an item settled: the item, whole. Its outcome is on the record
- *   before anything else (the plan board, the next item) sees it.
+ * - After a step settled: the step. Its row is written before the next starts.
+ * - After an item settled: the item, whole. Its outcome is written before
+ *   anything else (the plan board, the next item) sees it.
  * - Inside a review-fix step: the rounds {@see ReviewFix\ReviewFixState} keeps.
  *
  * Pure functions only; the engine owns the live slot and its persistence.
