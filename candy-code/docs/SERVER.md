@@ -816,22 +816,34 @@ event: every client following the session sees it. Any client holding the
 `approve` scope may answer with `permission.respond {sessionId, askId, reply:
 "once"|"always"|"reject", note?, cascade?, remember?, scope?, byUser?}`. **The first valid
 answer wins**; a later one is refused `-32009` `already_resolved`, with the
-winning answer in `data.resolved`. The answer reaches exactly the call that was
-asked about — the `askId` is a hash of the call's id, tool and arguments.
+winning answer in `data.resolved`: the `reply`, its `note` and `scope`,
+`cancelled`, and `byUser` when a person refused. A terminal attached to the
+server says in its transcript which answer counted when it was not the one
+given there. The answer reaches exactly the call that was asked about — the
+`askId` is a hash of the call's id, tool and arguments.
 
 The question carries what a client needs to say what an answer does, and says
 it the same in the event, in `permission.pending` and in a snapshot's
 `pendingAsks`: `policyScope` (the files, directories and patterns an `always`
 to a `protect-files` question is about), `alwaysAsks` (why there is no
-`always`), `origin` (the delegated run that asked), and `askedAt` with
+`always`), `origin` (the delegated run that asked: named for a lone `Task` as
+well as for a member of a parallel group, left out for the conversation's own
+question and when it cannot be told between two runs), and `askedAt` with
 `expiresAt`, from when an answer is refused `ask_expired`.
 `server.askTimeoutSeconds`, in `server.hello`'s `limits`, may end it sooner.
 
 A client without the `approve` scope — every viewer token — is told that a
 question is open and of which tool, and no more: the row says
 `withheld: true`, its `arguments` and `options` are empty, and the reason, the
-diff, the choices and the scopes are left out, as is the `note` of
-`permission.resolved`.
+diff, the choices and the scopes are left out. The call itself is withheld
+wherever else it stands until it is answered: in `tool.started`, a snapshot's
+rows, an export, a workflow's calls. `tool.finished` brings its `arguments`
+(up to 8 KiB) once it has run. The `note` given with an answer is the
+approver's and stays out of `permission.resolved`, `permission.settled`, the
+refused call's result and an `already_resolved` error; what the agent says
+about it in its own words is part of the conversation. One rule decides this
+for every event and every answer (`ClientSight`), and an event it does not
+know reaches such a client empty.
 
 - `byUser: true` on a `reject` says that a person refused: the model reads
   "the user rejected this call", with the `note` as the user's own words.
@@ -845,9 +857,11 @@ diff, the choices and the scopes are left out, as is the `note` of
   `cd <dir> &&` is a no-op there too, and a pipeline or chain is remembered
   one grant per part (`Bash(npm test *), Bash(tail *)`), so a later line
   made of the same commands — or of read-only ones — is covered whatever its
-  shape. The event's `alwaysScope` carries what `always` would remember as
-  `pattern` — one pattern, or a comma-separated list for a per-part grant —
-  (absent when it is the exact call). A question that grant covers arriving later in the same turn
+  shape. The event's `alwaysScope` says what `always` would remember as
+  `pattern`: one pattern, a comma-separated list for a per-part grant, or in
+  words where no pattern says it — "this exact call", "every mcp__db__query
+  call, with any arguments". Its `saves` names the rules `remember: "user"`
+  would write, and is absent when there are none to write. A question that grant covers arriving later in the same turn
   is answered without being put. A security finding, or a question from a
   hook other than `protect-files`, is put every time and offers no `always`. A
   `protect-files` policy question answers differently: `scope: "file"` (the default
@@ -863,8 +877,11 @@ diff, the choices and the scopes are left out, as is the `note` of
 - `remember: "project"` is refused — permission rules are user-tier only.
   `remember: "user"` (the card's **Always (save)**) answers `always`
   and additionally saves the question's patterns as allow-rules in your user
-  config — the same set the TUI's `p` writes — reported back in the answer's
-  `saved` notice; saved rules take effect at the next launch, and the gate
+  config — the same set the TUI's `p` writes. The answer's `saved` always
+  says what became of it: where the rules were saved, or that they were not
+  and why (nothing could be written, no rule says exactly what was granted,
+  the question allowed only this once). The card offers the button only when
+  the question has something to save. Saved rules take effect at the next launch, and the gate
   `permission.forget` takes one back out. It is refused (`remember_refused`,
   nothing applied) for a protect-files policy question, whose `always` is a
   session-only path grant that is never saved. A relayed background question
@@ -1247,8 +1264,11 @@ lists, the MCP clients started once per launch). So a second root runs in a
   Answers and events relayed from a host carry `root`, except to a viewer
   token. A viewer is told no directory, of the server's own project or of
   another: `root` is left out (null in `server.hello`, `.` in a prompt that
-  asks to trust a project), paths are relative to the project, and the home
-  directory is written `~`. What a conversation says is passed on as it was
+  asks to trust a project), paths are relative to the project, the home
+  directory is written `~`, and any other place by its last name only. That
+  holds for events, answers and errors alike, `fs.listDirs` is refused, and a
+  request naming another `root` is refused the same whether the directory
+  exists or not. What a conversation says is passed on as it was
   written: a transcript, a tool's output or a diff may name any path.
 - **A session runs in the directory it was started in**, under that project's
   settings, trust and permissions, whoever opens it and however often the
@@ -1573,9 +1593,11 @@ Open the sign-in URL and the page signs in, connects and shows:
   run that asked, why no *Always* is offered, and until when an answer counts.
   What it shows is what will run: every argument in full or with the size of
   what is left out, and characters that are not seen, or pass for others,
-  written out like `<U+202E>`, by the terminal's own list. A click on a card
-  that has just appeared or moved is not taken, and whoever answers second is
-  told what was answered.
+  written out like `<U+202E>`: the unseen ones by the terminal's own list,
+  the look-alikes by one the web page adds. A plan is drawn, with a switch to
+  its source. A click on a card that has just appeared or moved is not taken, a
+  first press of a button that asks twice is forgotten after six seconds, and
+  whoever answers second is told what was answered.
   And a note field: its text goes with a rejection as feedback the agent
   reads, and — on a question the agent asked itself (`AskUser`, `PlanExit`) —
   with *Allow once* too, as your answer in your own words. Every tab and client following the session shows the same question; the

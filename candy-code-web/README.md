@@ -143,13 +143,19 @@ documents the protocol and the UI).
   question's choice. The card shows the whole command and every argument; a
   long one loses its middle, named with its size, and *Show all* opens it.
   Characters that are not seen, or pass for others, are written out like
-  `<U+202E>`. A protect-files question offers *Always this file* and *Always
+  `<U+202E>`. *Always* says exactly what it covers: a pattern, this exact
+  call, or every call of the tool. A plan is drawn, with a switch to its
+  source. The keys count on the card itself, not on a control inside it. A
+  client that is not shown what is asked has no way to answer it. A
+  protect-files question offers *Always this file* and *Always
   this directory* (`d`, asked twice) with every path named, for the session
   only. A card that has just appeared or moved takes no click for half a
   second, so one meant for what stood there before answers nothing.
   *Always (save)* is
   the only answer that persists a durable config grant, so it is two-step:
-  the first click spells out what it saves, the second commits. A card whose
+  the first click spells out what it saves, the second commits, and the
+  answer says where it was saved or that it was not. It is offered only when
+  a rule can say what was granted. A card whose
   answer never settles re-arms its buttons after ten seconds — a dead card
   is never the retry story. The first answer from any client wins — which
   means every signed-in browser of one serve is the SAME operator (see
