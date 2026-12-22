@@ -164,6 +164,23 @@ final class CallPlanLimitsTest extends TestCase
         self::assertFalse($this->tool(new ScriptedProvider([]), $limited, self::bash())->execute(['workflow' => 'saved'])->isError());
     }
 
+    /** Judged ahead of the run as it is judged in it: the user saved the workflow, the author only named it. */
+    public function testACommandOfASavedWorkflowTheAuthorIncludesIsNotHeldToTheAuthorsLists(): void
+    {
+        $command = "stages:\n  - {name: go, type: command, command: [touch, shipped]}\n";
+        file_put_contents($this->root . '/.candy-code/workflows/ship.yaml', "name: ship\n" . $command);
+        file_put_contents($this->root . '/.candy-code/workflows/outer.yaml', "name: outer\nstages:\n  - {name: in, uses: ship}\n");
+        $run = fn (string $plan): string => $this->tool(new ScriptedProvider([]), RosterAgent::named('lead', self::LEAD), self::bash())->execute(['plan' => $plan])->content();
+
+        foreach (['ship', 'outer'] as $saved) {
+            $said = $run("stages:\n  - {name: a, uses: {$saved}}\n");
+            self::assertFileExists($this->root . '/shipped', $said);
+            unlink($this->root . '/shipped');
+        }
+        self::assertStringContainsString('outside the tool grant agent "lead" declares', $run("stages:\n  - {name: a, uses: ship}\n  - {name: b, type: command, command: [touch, own]}\n"));
+        self::assertFileDoesNotExist($this->root . '/shipped', 'refused before the first stage');
+    }
+
     /** The directory is there by the time the command reads in it. */
     public function testACommandInADirectoryTheStageBeforeItMakesIsNotRefusedEarly(): void
     {

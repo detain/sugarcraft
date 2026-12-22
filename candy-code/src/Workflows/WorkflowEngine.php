@@ -9431,10 +9431,14 @@ final class WorkflowEngine implements WorkflowEngineInterface
         return null;
     }
 
-    /** Judges a plan's commands by the guards {@see executeCommandStage()} would run them under. */
-    private function commandLint(): PlanCommandLint
+    /**
+     * Judges a plan's commands by the guards {@see executeCommandStage()} would run them under.
+     *
+     * @param ?bool $writtenInCall false for an included workflow: the user saved it, so no author's lists hold it
+     */
+    private function commandLint(?bool $writtenInCall = null): PlanCommandLint
     {
-        return new PlanCommandLint($this->permissionGate, $this->stageEngine()?->hookDispatcher() ?? $this->hookDispatcher, $this->environmentRoot, $this->callPlanLimits());
+        return new PlanCommandLint($this->permissionGate, $this->stageEngine()?->hookDispatcher() ?? $this->hookDispatcher, $this->environmentRoot, $this->callPlanLimits($writtenInCall));
     }
 
     /**
@@ -9492,7 +9496,7 @@ final class WorkflowEngine implements WorkflowEngineInterface
             $refusal = $this->firstDeclarationRefusal($inner)
                 ?? $this->firstRejectMisuse($inner)
                 ?? $this->firstConfigRefusal($inner)
-                ?? ($runs ? $this->commandLint()->firstRefusal($inner, now: $now && $index === $firstStage) : null)
+                ?? ($runs ? $this->commandLint(false)->firstRefusal($inner, now: $now && $index === $firstStage) : null)
                 ?? $this->firstIncludedRefusal($inner, $chain, reached: $runs, now: $now && $index === $firstStage);
 
             if ($refusal !== null) {
