@@ -35,7 +35,9 @@ interface Backend
      * keys even when stdin is redirected from a file or another process.
      *
      * Returns `[input, output]` handles on success, or `null` when the
-     * controlling terminal cannot be opened (sandboxed or non-existent).
+     * controlling terminal cannot be opened (sandboxed or non-existent) and,
+     * on Windows, when neither stdout nor stderr is a console: the devices
+     * open there for a console nobody sees as well.
      *
      * @return array{0:resource,1:resource}|null
      */

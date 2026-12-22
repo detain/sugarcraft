@@ -51,8 +51,9 @@ final class ProgramOptions
          * input/output instead of using STDIN/STDOUT. Useful when
          * stdin is piped (`candy-scriptui choose < some.txt`) and the
          * program still needs to read keys. Falls back to
-         * STDIN/STDOUT when `/dev/tty` isn't available (Windows,
-         * sandboxed envs).
+         * STDIN/STDOUT when {@see Util\Tty::openTty()} answers null
+         * (no controlling terminal; on Windows, neither stdout nor
+         * stderr on the console).
          *
          * sc-35 (sugar-core-037/DX-18): the pairing rule, surfaced from
          * the constructor where it is implemented — openTty is BOTH-OR-

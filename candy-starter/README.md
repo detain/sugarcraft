@@ -189,7 +189,7 @@ The template's own files read no environment variables — configuration is in c
 - **`hideCursor`** — `true` is the default; pass `hideCursor: false` to leave the cursor visible.
 - **mouse tracking / alt-screen** — reached only when you pass the options yourself.
 - **`exitOnStdinEof`** — raw mode is enabled only when the input stream is a terminal: run with piped stdin (`php bin/start < /dev/null`, cron, CI) and the program won't get raw mode; it quits cleanly at EOF (exit 0). Pass `new ProgramOptions(exitOnStdinEof: false)` to keep running. Note that `cmd | cat` redirects only the output, so stdin stays the tty.
-- **`openTty`** — pass `new ProgramOptions(openTty: true)` to grab `/dev/tty` for input on piped streams; it swaps the output to the tty as well, so frames stop reaching your pipe.
+- **`openTty`** — pass `new ProgramOptions(openTty: true)` to grab the terminal itself (`/dev/tty`, on Windows the console) for input on piped streams; it swaps the output to the terminal as well, so frames stop reaching your pipe. On Windows this needs stdout or stderr on the console: with both redirected the program stays on the streams it was given, as it does on POSIX without a controlling terminal.
 
 For a scripted or cron run with no terminal, the reference is `php examples/headless.php </dev/null>`: it drives `Counter::update()` from a fixed key list, prints one line per key and then the final frame, and exits 0 when the list is spent.
 

@@ -144,7 +144,17 @@ final class Tty
     }
 
     /**
-     * @return array{0:resource,1:resource}|null
+     * Open the terminal itself, whatever stdin and stdout were redirected to:
+     * `/dev/tty` on POSIX, `CONIN$` and `CONOUT$` on Windows.
+     *
+     * Null when there is none: on POSIX without a controlling terminal, on
+     * Windows unless stdout or stderr is a console. A Windows process can have
+     * a console nobody sees (a CI step, a service, a scheduled task), so that
+     * the devices open says nothing about a user being there; what is not
+     * detected is told at {@see Tty\WindowsBackend::openTty()}. A caller that
+     * gets null must refuse and not wait for keys.
+     *
+     * @return array{0:resource,1:resource}|null input and output
      */
     public static function openTty(): ?array
     {
