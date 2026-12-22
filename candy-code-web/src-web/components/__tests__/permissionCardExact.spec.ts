@@ -169,3 +169,27 @@ describe('a question that comes up takes nobody else\'s click or key', () => {
     expect(held.defaultPrevented).toBe(true)
   })
 })
+  it('forgets a first press after a while', async () => {
+    const wrapper = card({}, { policyScope: { files: [], dirs: ['/p'], globs: [] } })
+    await wrapper.trigger('keydown', { key: 'd' })
+    expect(wrapper.find('[data-testid="ask-dir-confirm"]').exists()).toBe(true)
+    vi.advanceTimersByTime(6000)
+    await wrapper.vm.$nextTick()
+    expect(wrapper.find('[data-testid="ask-dir-confirm"]').exists()).toBe(false)
+    await wrapper.trigger('keydown', { key: 'd' })
+    expect(wrapper.emitted('answer')).toBeUndefined()
+    await wrapper.trigger('keydown', { key: 'd' })
+    expect(wrapper.emitted('answer')).toHaveLength(1)
+  })
+
+  it('takes no key from a control inside the card', async () => {
+    const wrapper = card({ command: 'x\n'.repeat(50) })
+    for (const id of ['exact-show-all', 'ask-arguments', 'ask-note', 'ask-reject']) {
+      const control = wrapper.find(`[data-testid="${id}"]`)
+      for (const key of ['y', 'a', 'n']) await (id === 'ask-arguments' ? control.find('summary') : control).trigger('keydown', { key })
+      expect(wrapper.emitted('answer'), id).toBeUndefined()
+    }
+    await wrapper.trigger('keydown', { key: 'n' })
+    expect(wrapper.emitted('answer')).toHaveLength(1)
+  })
+

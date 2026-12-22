@@ -48,7 +48,10 @@ function clearBusyTimer(): void {
   }
 }
 
-onBeforeUnmount(clearBusyTimer)
+onBeforeUnmount(() => {
+  clearBusyTimer()
+  arm(null)
+})
 /**
  * The note the agent reads: feedback on a rejection, or — on a question the
  * agent put itself (`AskUser`, `PlanExit`: source `tool:<name>`) — the answer
@@ -56,7 +59,8 @@ onBeforeUnmount(clearBusyTimer)
  */
 const note = useDraft(() => `ask:${props.ask.askId}`)
 const question = computed(() => (props.ask.source ?? '').startsWith('tool:'))
-const locked = computed(() => busy.value || !props.canAnswer)
+/** Who is not shown what is asked does not answer it, whatever else the sign-in may do. */
+const locked = computed(() => busy.value || !props.canAnswer || props.ask.withheld === true)
 const offers = computed(() => new Set(props.ask.options))
 const argsJson = computed(() => JSON.stringify(props.ask.arguments, null, 2))
 const spelled = computed(() => hasSpelled(props.ask))
@@ -158,9 +162,18 @@ const listed = computed(() =>
  */
 const armed = ref<'save' | 'dir' | null>(null)
 
+/** How long a first press waits for its second; later it is forgotten, and so is what it said. */
+const ARMED_MS = 6_000
+let armedTimer: ReturnType<typeof setTimeout> | null = null
+
+function arm(what: 'save' | 'dir' | null): void {
+  if (armedTimer !== null) clearTimeout(armedTimer)
+  armedTimer = what === null ? null : setTimeout(() => arm(null), ARMED_MS)
+  armed.value = what
+}
 function answer(reply: Reply, extra: { cascade?: boolean; note?: string; save?: boolean; scope?: PolicyScope } = {}): void {
   if (locked.value) return
-  armed.value = null
+  arm(null)
   missed.value = false
   busy.value = true
   const text = extra.note ?? note.value.trim()
@@ -187,7 +200,7 @@ function answer(reply: Reply, extra: { cascade?: boolean; note?: string; save?: 
 /** First press of a wide grant: say what it covers. Second: answer. */
 function press(what: 'save' | 'dir'): void {
   if (locked.value) return
-  if (armed.value !== what) armed.value = what
+  if (armed.value !== what) arm(what)
   else if (what === 'save') answer('always', { save: true })
   else answer('always', { scope: 'dir' })
 }
@@ -205,7 +218,11 @@ function clickTwice(event: MouseEvent, what: 'save' | 'dir'): void {
   click(event, () => press(what))
 }
 
-/** The terminal's keys, on the focused card: y / a / d / n, and the number of a choice. */
+/**
+ * The terminal's keys, on the focused card: y / a / d / n, and the number of a
+ * choice. On the card itself: whoever stands on "Show all", on a folded part
+ * or on a button is reading or about to press that, and types nothing there.
+ */
 function onKey(event: KeyboardEvent): void {
   // candy-code-web-002: a modified key is somebody else's shortcut — Cmd/Ctrl+A
   // over a focused card must not commit a session-wide `always` grant. And a key
@@ -218,7 +235,7 @@ function onKey(event: KeyboardEvent): void {
     if (event.repeat) event.preventDefault()
     return
   }
-  if (event.target instanceof HTMLInputElement || event.repeat) return
+  if (event.target !== event.currentTarget || event.repeat) return
   const choice = /^[1-9]$/.test(event.key) ? choices.value[Number(event.key) - 1] : undefined
   if (choice !== undefined) answer('once', { note: choice })
   else if (event.key === 'y' && choices.value.length === 0) answer('once')
@@ -226,7 +243,7 @@ function onKey(event: KeyboardEvent): void {
   else if (event.key === 'a' && policy.value?.files.length) answer('always', { scope: 'file' })
   else if (event.key === 'd' && policy.value?.dirs.length) press('dir')
   else if (event.key === 'n') answer('reject')
-  else if (event.key.length === 1) armed.value = null
+  else if (event.key.length === 1) arm(null)
 }
 </script>
 

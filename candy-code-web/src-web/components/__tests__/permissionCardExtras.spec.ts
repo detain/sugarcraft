@@ -289,12 +289,14 @@ describe('PermissionCard explains itself', () => {
     expect(wrapper.find('[data-testid="ask-relayed"]').exists()).toBe(true)
   })
 
-  it('tells a client that may not answer only that a question is open', async () => {
-    const wrapper = mount(PermissionCard, { props: { ask: ask({ arguments: {}, options: [], reason: undefined, withheld: true }), canAnswer: false } })
-    expect(wrapper.find('[data-testid="ask-withheld"]').exists()).toBe(true)
-    expect(wrapper.findAll('button')).toHaveLength(0)
-    expect(wrapper.find('[data-testid="ask-arguments"]').exists()).toBe(false)
-    await wrapper.trigger('keydown', { key: 'y' })
-    expect(wrapper.emitted('answer')).toBeUndefined()
+  it('tells who is not shown a question that one is open, and takes no answer from there, whatever the sign-in may do', async () => {
+    for (const canAnswer of [false, true]) {
+      const wrapper = mount(PermissionCard, { props: { ask: ask({ arguments: {}, options: ['once', 'always', 'reject'], reason: undefined, withheld: true }), canAnswer } })
+      expect(wrapper.find('[data-testid="ask-withheld"]').exists()).toBe(true)
+      expect(wrapper.findAll('button')).toHaveLength(0)
+      expect(wrapper.find('[data-testid="ask-arguments"]').exists()).toBe(false)
+      for (const key of ['y', 'a', 'n']) await wrapper.trigger('keydown', { key })
+      expect(wrapper.emitted('answer')).toBeUndefined()
+    }
   })
 })
