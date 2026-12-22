@@ -220,6 +220,19 @@ final class MainWorktreeTest extends TestCase
         self::assertDirectoryExists($again);
     }
 
+    public function testLeavingATreeThatCannotBeCheckedSaysWhereItIs(): void
+    {
+        $path = MainWorktree::enter($this->repo, 'data');
+        // Unused, and in the way of its removal.
+        touch(\dirname($path) . '/.leaving');
+
+        $announce = MainWorktree::release();
+
+        $this->assertIsString($announce);
+        $this->assertStringContainsString($path, $announce);
+        self::assertDirectoryExists($path);
+    }
+
     public function testAnotherSessionsSweepLeavesTheTreeOfALiveSession(): void
     {
         foreach (['created', 'reused'] as $how) {
@@ -269,12 +282,24 @@ final class MainWorktreeTest extends TestCase
                 file_put_contents(\$p . '/' . \$argv[3], "touched\\n");
             }
             fwrite(STDOUT, \$p);
+            if ((\$argv[4] ?? '') !== '') {
+                // A server of the session, stopped by a hook of its own.
+                \$server = proc_open(['sleep', '60'], [['file', '/dev/null', 'r'], ['file', '/dev/null', 'w'], ['file', '/dev/null', 'w']], \$pipes, \$p);
+                register_shutdown_function(static function () use (\$server): void {
+                    proc_terminate(\$server);
+                    proc_close(\$server);
+                });
+            }
 
             PHP);
 
         $clean = $this->runChild($script, [$this->repo, 'hook-clean', '']);
         $this->assertStringNotContainsString('left in place', $clean['err'], 'a dropped tree says nothing');
         self::assertDirectoryDoesNotExist($this->root . '/wt-base/main-hook-clean');
+
+        $served = $this->runChild($script, [$this->repo, 'hook-served', '', 'server']);
+        $this->assertStringNotContainsString('left in place', $served['err'], 'what the session stops itself is not in the way');
+        self::assertDirectoryDoesNotExist($this->root . '/wt-base/main-hook-served');
 
         $dirty = $this->runChild($script, [$this->repo, 'hook-dirty', 'note.txt']);
         $this->assertStringContainsString('left in place', $dirty['err'], 'a kept tree announces itself: ' . $dirty['err']);

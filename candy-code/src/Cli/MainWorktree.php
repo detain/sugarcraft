@@ -136,14 +136,19 @@ final class MainWorktree
             if (getmypid() !== $installPid) {
                 return;
             }
-            $announce = self::release();
-            if ($announce !== null) {
-                // \r\n on both sides: an abnormal exit can leave the terminal
-                // raw, where a bare \n does not return the carriage — the
-                // same reasoning as every other \r\n line in bin's shutdown
-                // hooks. A clean one-shot run just sees a line break break.
-                fwrite(STDERR, "\r\n" . $announce . "\r\n");
-            }
+            // After the hooks registered since: a language server this
+            // session started works in the tree until its hook stops it, and
+            // a tree somebody works in stays.
+            register_shutdown_function(static function (): void {
+                $announce = self::release();
+                if ($announce !== null) {
+                    // \r\n on both sides: an abnormal exit can leave the terminal
+                    // raw, where a bare \n does not return the carriage — the
+                    // same reasoning as every other \r\n line in bin's shutdown
+                    // hooks. A clean one-shot run just sees a line break break.
+                    fwrite(STDERR, "\r\n" . $announce . "\r\n");
+                }
+            });
         });
 
         return $path;
@@ -163,13 +168,18 @@ final class MainWorktree
         }
         self::$released = true;
 
-        if ($entered['manager']->releaseIfUnused($entered['agentId'])) {
-            return null;
-        }
-        if (!isset($entered['manager']->listWorktrees()[$entered['agentId']])) {
-            // Gone without our help (pruned externally, or removed by a
-            // `session` verb while the run lived): nothing to announce.
-            return null;
+        try {
+            if ($entered['manager']->releaseIfUnused($entered['agentId'])) {
+                return null;
+            }
+            if (!isset($entered['manager']->listWorktrees()[$entered['agentId']])) {
+                // Gone without our help (pruned externally, or removed by a
+                // `session` verb while the run lived): nothing to announce.
+                return null;
+            }
+        } catch (\RuntimeException) {
+            // Nothing catches behind a shutdown function. The tree is there,
+            // whatever went wrong, and where it is matters most then.
         }
 
         return Lang::t('cli.worktree.kept_announce', [
