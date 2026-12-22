@@ -1459,10 +1459,18 @@ trait HandlesKeys
             : $this->mutate(['permissionStage' => \SugarCraft\Code\Permissions\PermissionPromptStage::Disarmed, 'permissionPolicyDirArmed' => null]);
     }
 
-    /** Whether the next key is meant for something the user is in the middle of: a draft, or a list opened over the chat. */
+    /**
+     * Whether the next key is meant for something the user is in the middle
+     * of: a draft, a line or a confirmation that has the keys, or a list
+     * opened over the chat. Every state {@see handleKeysMessages()} hands its
+     * keys to belongs here.
+     */
     public function isTakingKeys(): bool
     {
         return $this->inputBuf !== ''
+            || $this->titleEditor !== null
+            || $this->pendingQuickAdd !== null
+            || $this->composerVim->isArmed()
             || $this->palette !== null
             || $this->sessionPicker !== null
             || $this->dirPicker !== null

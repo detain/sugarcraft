@@ -11,22 +11,29 @@ use SugarCraft\Code\App\ClipboardImagePastedMsg;
 use SugarCraft\Code\App\CoveringView;
 use SugarCraft\Code\App\ToolEventPumpMsg;
 use SugarCraft\Code\Backend\EchoBackend;
+use SugarCraft\Code\Backend\EngineBackend;
 use SugarCraft\Code\Backend\PendingAsk;
 use SugarCraft\Code\Chat;
 use SugarCraft\Code\Config\Trust\TrustTarget;
 use SugarCraft\Code\Events\PermissionAsked;
 use SugarCraft\Code\Events\ToolStarted;
 use SugarCraft\Code\Message;
+use SugarCraft\Code\Permissions\PermissionGate;
+use SugarCraft\Code\Permissions\PermissionMode;
 use SugarCraft\Code\Permissions\PermissionPromptStage;
 use SugarCraft\Code\Permissions\PermissionReply;
+use SugarCraft\Code\Providers\EchoProvider;
 use SugarCraft\Code\Providers\ProviderInterface;
 use SugarCraft\Code\Skills\Skill;
 use SugarCraft\Code\Tests\Support\HomeSandboxTrait;
+use SugarCraft\Code\Tui\ComposerVim;
 use SugarCraft\Code\Tui\DiffReview\DiffReview;
 use SugarCraft\Code\Tui\DirectoryPicker\DirectoryPicker;
 use SugarCraft\Code\Tui\FirstRunWizard\FirstRunWizard;
+use SugarCraft\Code\Tui\KeyboardHandler;
 use SugarCraft\Code\Tui\MediaForm\MediaForm;
 use SugarCraft\Code\Tui\Pane;
+use SugarCraft\Code\Tui\Menu\PermissionModeMenu;
 use SugarCraft\Code\Tui\SessionPicker;
 use SugarCraft\Code\Tui\TrustDialog;
 use SugarCraft\Core\KeyType;
@@ -39,6 +46,7 @@ use SugarCraft\Core\Msg\MouseWheelMsg;
 use SugarCraft\Core\Msg\PasteMsg;
 use SugarCraft\Core\Msg\WindowSizeMsg;
 use SugarCraft\Core\Util\Ansi;
+use SugarCraft\Forms\TextInput\TextInput;
 
 /**
  * An open permission prompt is on screen and answers the keys over every view
@@ -157,13 +165,89 @@ final class CoveringViewTest extends TestCase
         self::assertNull($answered->chat?->pendingPermission());
     }
 
-    /** @return iterable<string, array{\Closure(App): App}> */
+    /**
+     * What can have the keys when a prompt comes up, each under the property
+     * that holds it; {@see testEveryPlaceThatTakesKeysIsWalked()} keeps the
+     * list whole.
+     *
+     * @return iterable<string, array{\Closure(App): App}>
+     */
     public static function elsewhere(): iterable
     {
-        yield 'a draft' => [static fn (App $app): App => self::type($app, 'please st')];
-        yield 'the palette' => [static fn (App $app): App => self::type($app->update(new KeyMsg(KeyType::Char, 'p', ctrl: true))[0], 's')];
-        yield 'the key reference' => [static fn (App $app): App => $app->withChat($app->chat?->withKeyHelp(0))];
-        yield 'a focused side pane' => [static fn (App $app): App => $app->withPane(Pane::Skills)->withSkillPickerOptions([self::skill('one')])];
+        $chat = static fn (string $field, mixed $value): array => [static fn (App $app): App => $app->withChat(self::chatWith($app->chat, $field, $value))];
+
+        yield 'chat inputBuf' => [static fn (App $app): App => self::type($app, 'please st')];
+        yield 'chat keyHelp' => $chat('keyHelp', 1);
+        yield 'chat titleEditor' => $chat('titleEditor', TextInput::new());
+        yield 'chat pendingQuickAdd' => $chat('pendingQuickAdd', ['note' => 'use tabs', 'draft' => '# use tabs']);
+        yield 'chat composerVim' => $chat('composerVim', new ComposerVim(pending: 'd'));
+        yield 'chat palette' => [static fn (App $app): App => self::type($app->update(new KeyMsg(KeyType::Char, 'p', ctrl: true))[0], 's')];
+        yield 'chat sessionPicker' => $chat('sessionPicker', self::sessions());
+        yield 'chat dirPicker' => $chat('dirPicker', DirectoryPicker::open(\dirname(__DIR__)));
+        yield 'chat historySearch' => [static fn (App $app): App => $app->update(new KeyMsg(KeyType::Char, 'g', ctrl: true))[0]];
+
+        yield 'app pane' => [static fn (App $app): App => $app->withPane(Pane::Files)];
+        yield 'app skillPickerOptions' => [static fn (App $app): App => $app->withPane(Pane::Skills)->withSkillPickerOptions([self::skill('one')])];
+        yield 'app agentStripFocus' => [static fn (App $app): App => $app->withAgentStripFocus('run-1')];
+        yield 'app agentViewLeader' => [static fn (App $app): App => self::appWith($app, ['agentViewTarget' => 'run-1', 'agentViewLeader' => true])];
+        yield 'app modeMenu' => [static fn (App $app): App => self::appWith($app, ['modeMenu' => PermissionModeMenu::open(new Chat(backend: EngineBackend::new(new EchoProvider(), 'm')->withPermissionGate(new PermissionGate(PermissionMode::Default))), 1, 1)])];
+    }
+
+    /**
+     * Read from the code that hands the keys out: a state added there needs a
+     * row above, and an arm in Chat::isTakingKeys() or App::keysAreTaken().
+     */
+    public function testEveryPlaceThatTakesKeysIsWalked(): void
+    {
+        $walked = array_keys(iterator_to_array(self::elsewhere()));
+
+        $source = self::source(Chat::class, 'handleKeysMessages');
+        preg_match_all('/if \(\$this->(\w+) !== null\) \{\s*return \$this->handle\w+\(\$msg\);/', $source, $owners);
+        preg_match_all('/\$this->(\w+)->isArmed\(\)/', $source, $armed);
+        self::assertGreaterThanOrEqual(7, \count($owners[1]), 'fixture: the routing is still read');
+        foreach ([...$owners[1], ...$armed[1]] as $field) {
+            self::assertContains("chat {$field}", $walked);
+        }
+
+        $views = ['trustDialog', 'firstRunWizard', 'settingsEditor', 'mediaForm', 'diffReview', 'messagePicker', 'videoPlayer'];
+        $noOwners = ['chat', 'deck', 'dock', 'agentViewTarget'];
+        $fields = [];
+        foreach ([[App::class, 'handleKey', 'this'], [KeyboardHandler::class, 'claims', 'app'], [KeyboardHandler::class, 'agentStripKey', 'app'],
+            [KeyboardHandler::class, 'agentViewKey', 'app'], [KeyboardHandler::class, 'shellOwnsKeyboard', 'app'], [KeyboardHandler::class, 'skillPickerOwnsKeys', 'app']] as [$class, $method, $name]) {
+            preg_match_all('/\$' . $name . '->(\w+)\b(?!\()/', self::source($class, $method), $read);
+            $fields = [...$fields, ...$read[1]];
+        }
+        self::assertContains('agentStripFocus', $fields, 'fixture: the routing is still read');
+        foreach (array_diff(array_unique($fields), $views, $noOwners) as $field) {
+            self::assertContains("app {$field}", $walked);
+        }
+    }
+
+    /** The body of $class::$method(), without its comments. */
+    private static function source(string $class, string $method): string
+    {
+        $at = new \ReflectionMethod($class, $method);
+        $lines = \array_slice((array) file((string) $at->getFileName()), (int) $at->getStartLine() - 1, (int) $at->getEndLine() - (int) $at->getStartLine() + 1);
+        $code = '';
+        foreach (\PhpToken::tokenize('<?php ' . implode('', $lines)) as $token) {
+            $code .= $token->is([\T_COMMENT, \T_DOC_COMMENT]) ? '' : $token->text;
+        }
+
+        return $code;
+    }
+
+    /** @param array<string, mixed> $changes */
+    private static function appWith(App $app, array $changes): App
+    {
+        return (new \ReflectionMethod(App::class, 'mutate'))->invoke($app, $changes);
+    }
+
+    private static function sessions(): SessionPicker
+    {
+        return SessionPicker::new([
+            ['sessionId' => 'one', 'sessionName' => 'one', 'summary' => 'one', 'gitBranch' => 'master', 'lastActivity' => '2026-01-01T00:00:00+00:00'],
+            ['sessionId' => 'two', 'sessionName' => 'two', 'summary' => 'two', 'gitBranch' => 'master', 'lastActivity' => '2026-01-01T00:00:00+00:00'],
+        ]);
     }
 
     /**
@@ -172,9 +256,12 @@ final class CoveringViewTest extends TestCase
     #[DataProvider('elsewhere')]
     public function testAKeyMeantForSomethingElseAnswersNoPrompt(\Closure $typing): void
     {
-        $asked = $this->ask($typing($this->app(80, 24)));
+        $plain = $this->app(80, 24);
+        $busy = $typing($plain);
+        self::assertNotEquals($plain, $busy, 'fixture: something has the keys');
+        $asked = $this->ask($busy);
         self::assertStringContainsString('make install', self::frame($asked));
-        foreach (['a', 'y', 'n', 'p'] as $key) {
+        foreach (['a', 'y', 'n', 'p', 'x', 'c'] as $key) {
             [$typed] = $asked->update(new KeyMsg(KeyType::Char, $key));
             self::assertNotNull($typed->chat?->pendingPermission(), $key);
         }
@@ -223,10 +310,7 @@ final class CoveringViewTest extends TestCase
         yield 'the history search' => [static fn (App $app): App => $app->withChat(self::chatWith($app->chat, 'history', [Message::user('one'), Message::user('two')]))
             ->update(new KeyMsg(KeyType::Char, 'g', ctrl: true))[0]];
         yield 'the folder picker' => [static fn (App $app): App => $app->withChat(self::chatWith($app->chat, 'dirPicker', DirectoryPicker::open(\dirname(__DIR__))))];
-        yield 'the session picker' => [static fn (App $app): App => $app->withChat(self::chatWith($app->chat, 'sessionPicker', SessionPicker::new([
-            ['sessionId' => 'one', 'sessionName' => 'one', 'summary' => 'one', 'gitBranch' => 'master', 'lastActivity' => '2026-01-01T00:00:00+00:00'],
-            ['sessionId' => 'two', 'sessionName' => 'two', 'summary' => 'two', 'gitBranch' => 'master', 'lastActivity' => '2026-01-01T00:00:00+00:00'],
-        ])))];
+        yield 'the session picker' => [static fn (App $app): App => $app->withChat(self::chatWith($app->chat, 'sessionPicker', self::sessions()))];
         yield 'the skill picker' => [static fn (App $app): App => $app->withPane(Pane::Skills)->withSkillPickerOptions([self::skill('one'), self::skill('two')])];
     }
 

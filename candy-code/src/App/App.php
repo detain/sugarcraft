@@ -2052,7 +2052,8 @@ final class App implements Model, RevisionCapable
     /**
      * Whether the next key is meant for something other than a prompt that
      * comes up now: a view over the chat, an open list or menu, a focused
-     * side pane, or the chat's own draft.
+     * side pane or agents strip, the agent view's leader key, or whatever has
+     * the chat's own keys.
      */
     private function keysAreTaken(): bool
     {
@@ -2060,6 +2061,8 @@ final class App implements Model, RevisionCapable
             || $this->modeMenu !== null
             || MenuBar::activeMenu() > 0
             || $this->pane !== Pane::Chat
+            || $this->agentStripFocus !== null
+            || $this->agentViewLeader
             || $this->chat?->isTakingKeys() === true;
     }
 
