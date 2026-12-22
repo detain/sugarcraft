@@ -89,7 +89,7 @@ config:                          # optional
   maxAgents: 200                 # whole number >= 1; run-wide dispatch ceiling (default 1000)
   maxTokens: 2000000             # whole number >= 1; hard run-wide token ceiling (unset = none)
   maxCost: 5.00                  # positive number of USD; hard run-wide cost ceiling (unset = none)
-  finalTokens: 100000            # whole number >= 0; what each stage with always: true may still spend past a ceiling (default 100000)
+  finalTokens: 100000            # whole number >= 0; how much of maxTokens is kept for stages with always: true (default a fifth, 100000 at most)
   stopOnFirstFailure: false      # strict boolean; true = a failed agent cancels its stage's siblings
 
 schemas:                         # optional; named object-rooted schemas for outputSchema: {$ref: …}
@@ -270,7 +270,8 @@ number of USD, got …` otherwise). The PHP builder spells them
 one, and the lint does not ask for one: they are there for a limit you name.
 What bounds a loop or a fan-out is `max:`, `maxAgents` and `minSuccess`.
 Without a ceiling a run never pauses over money, its reports mention no
-budget, and stages with `always: true` run without a token limit.
+budget, and stages with `always: true` run without a token limit. With one, a
+part is [kept for those stages](#optional-true-lets-a-stage-fail-always-true-runs-one-at-the-end).
 
 - **What counts.** Every settled agent result adds its tokens and cost to the
   run's spend — failed attempts included — and so do rows a `cache:` door
@@ -1428,7 +1429,6 @@ that, on any stage form (`uses:` included). Both are strict booleans, and
 `false` is the same as leaving them out.
 
 ```yaml
-config: {maxTokens: 500000, finalTokens: 20000}
 stages:
   - {name: build, type: command, command: [make, test]}
   - {name: scan, type: command, command: [make, scan], optional: true}
@@ -1476,9 +1476,17 @@ a step of a map:
 - **The run keeps the status it ended with.** A closing stage cannot turn a failed
   run into a completed one, and its own failure does not hide the first; one that
   fails in a run that went well does fail it.
-- After a ceiling, `command` stages run as usual and each agent stage has
-  `config.finalTokens` to spend beyond `maxTokens` (default 100,000; `0` starts no
-  agent) and up to ten dispatches beyond `maxAgents`.
+- **A budget is never passed for them; part of it is kept.** When the user set
+  one (`maxTokens`, `maxCost`, the call's `budget`) and a stage with `always: true`
+  asks an agent, the other stages stop a fifth before it, 100,000 tokens at most,
+  and the closing stages all together may spend up to the budget itself.
+  `config.finalTokens` is another number of tokens to keep: half of the budget at
+  most (the lint says when it is more), `0` for none. Of a `maxCost` it is always a
+  fifth, or none with `0`. The run says so when it stops: `budget exhausted (spent
+  400012 of 400000 tokens; 100000 more are kept for the closing stages)`. Without a
+  budget nothing is kept and `finalTokens` has no effect. `command` stages cost
+  nothing and run in any case.
+- When `maxAgents` is reached a closing stage still has ten dispatches.
 - After a **cancel** all closing stages together have five minutes, those of an
   included workflow among them; what runs then is stopped and the rest is not
   started. Cancelling again (Esc Esc once more, *Stop* in the web) ends them at

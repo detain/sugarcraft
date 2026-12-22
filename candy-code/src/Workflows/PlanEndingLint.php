@@ -13,8 +13,11 @@ final class PlanEndingLint
 {
     private function __construct() {}
 
-    /** @return list<array{severity: string, stage: string, message: string}> */
-    public static function findings(Workflow $workflow): array
+    /**
+     * @param ?int $budget the tokens the call allows the run
+     * @return list<array{severity: string, stage: string, message: string}>
+     */
+    public static function findings(Workflow $workflow, ?int $budget = null): array
     {
         $findings = [];
         $say = static function (string $stage, string $message) use (&$findings): void {
@@ -36,8 +39,11 @@ final class PlanEndingLint
                 $say($name, 'this stage asks for the status of the run, which is "running" whenever it gets to run. To have it run however the run ends, and be told how, write always: true on it.');
             }
         }
-        if ($workflow->finalTokens !== ClosingStages::TOKENS && ClosingStages::from($stages, 0) === []) {
-            $say('workflow', 'config.finalTokens is what stages with `always: true` may still spend when a ceiling is reached, and this plan has no such stage, so it does nothing. Delete it, or write always: true on the stage it is meant for.');
+        $budget = min($workflow->maxTokens ?? \PHP_INT_MAX, $budget ?? \PHP_INT_MAX);
+        if ($workflow->finalTokens !== null && !ClosingStages::askAgents($stages)) {
+            $say('workflow', 'config.finalTokens keeps part of the budget for the agents of stages with `always: true`, and this plan has no such ' . (ClosingStages::from($stages, 0) === [] ? 'stage' : 'agent') . ', so it does nothing. Delete it, or write always: true on the stage it is meant for.');
+        } elseif ($workflow->finalTokens !== null && $budget < \PHP_INT_MAX && $workflow->finalTokens > intdiv($budget, 2)) {
+            $say('workflow', sprintf('config.finalTokens is more than half of the %d tokens this run may spend, and more than half is not kept for the closing stages.', $budget) . ' Write finalTokens: ' . intdiv($budget, 2) . ', or less.');
         }
 
         return $findings;

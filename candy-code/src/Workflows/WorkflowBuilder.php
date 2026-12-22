@@ -54,7 +54,7 @@ final class WorkflowBuilder
     private int $maxAgents = Workflow::DEFAULT_MAX_AGENTS;
     private ?int $maxTokens = null;
 
-    private int $finalTokens = ClosingStages::TOKENS;
+    private ?int $finalTokens = null;
 
     /** @var string|array{stage: string, pointer: string}|null */
     private string|array|null $result = null;
@@ -1035,8 +1035,8 @@ final class WorkflowBuilder
     }
 
     /**
-     * `config.finalTokens`: what a stage with `always: true` may still spend
-     * when the run's ceiling is reached; 0 starts none of its agents then.
+     * `config.finalTokens`: how much of the run's token ceiling is kept for the
+     * stages with `always: true`, at most half of it ({@see ClosingStages::tokensKept()}).
      *
      * @throws \InvalidArgumentException When $tokens is below 0.
      */

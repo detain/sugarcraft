@@ -269,7 +269,7 @@ final class OptionalAndAlwaysTest extends TestCase
 
     public function testAClosingStageRunsWhenTheBudgetIsSpent(): void
     {
-        $yaml = "config: {maxTokens: 15}\n" . $this->plan("  - {name: a, prompt: a}\n  - {name: b, prompt: b}\n  - {name: c, prompt: c}\n  - {name: say, always: true, prompt: 'say {{run.status}}'}\n" . self::LAST_NOTE);
+        $yaml = "config: {maxTokens: 25}\n" . $this->plan("  - {name: a, prompt: a}\n  - {name: b, prompt: b}\n  - {name: c, prompt: c}\n  - {name: say, always: true, prompt: 'say {{run.status}}'}\n" . self::LAST_NOTE);
 
         $paused = $this->runPlan($yaml);
 
@@ -277,16 +277,16 @@ final class OptionalAndAlwaysTest extends TestCase
         self::assertSame(['a', 'b', 'say paused'], $this->prompts());
         self::assertSame(1, preg_match("/^paused \\| stage 'c': budget exhausted/", $this->notes()), $this->notes());
 
-        $result = $this->resumePlan($paused->workflowId, str_replace('15', '500', $yaml));
+        $result = $this->resumePlan($paused->workflowId, str_replace('25', '500', $yaml));
 
         self::assertSame('completed', $result->status->value, self::why($result));
         self::assertSame(['a', 'b', 'say paused', 'c', 'say completed'], $this->prompts());
     }
 
-    /** The reserve is a sum too: what does not fit into it does not start. */
+    /** What is kept is a sum too: what does not fit into it does not start. */
     public function testTheReserveIsBounded(): void
     {
-        $yaml = "config: {maxTokens: 15, finalTokens: 15}\n" . $this->plan("  - {name: a, prompt: a}\n  - {name: b, prompt: b}\n  - {name: c, prompt: c}\n  - {name: say, always: true, type: map, from: {context: rows}, chunk: 1, steps: [{name: t, prompt: 'say {{item}}'}]}\n" . self::LAST_NOTE);
+        $yaml = "config: {maxTokens: 35, finalTokens: 16}\n" . $this->plan("  - {name: a, prompt: a}\n  - {name: b, prompt: b}\n  - {name: c, prompt: c}\n  - {name: say, always: true, type: map, from: {context: rows}, chunk: 1, steps: [{name: t, prompt: 'say {{item}}'}]}\n" . self::LAST_NOTE);
         $yaml = str_replace('from: {context: rows}, chunk: 1,', 'from: {context: rows, chunk: 1},', $yaml);
 
         $this->runPlan($yaml, ['rows' => [1, 2, 3, 4]]);
@@ -295,7 +295,7 @@ final class OptionalAndAlwaysTest extends TestCase
         self::assertStringStartsWith("paused | stage 'c'", $this->notes());
 
         unlink($this->root . '/prompts');
-        $this->runPlan(str_replace('finalTokens: 15', 'finalTokens: 0', $yaml), ['rows' => [1, 2, 3, 4]]);
+        $this->runPlan(str_replace('maxTokens: 35, finalTokens: 16', 'maxTokens: 20, finalTokens: 0', $yaml), ['rows' => [1, 2, 3, 4]]);
         self::assertSame(['a', 'b'], $this->prompts(), 'no agent, and the command ran');
         self::assertCount(2, explode("\n", trim($this->notes())));
     }
@@ -303,7 +303,7 @@ final class OptionalAndAlwaysTest extends TestCase
     /** The last stage of a run whose budget went on the one before it. */
     public function testAClosingStageInItsPlaceHasTheReserveToo(): void
     {
-        $result = $this->runPlan("config: {maxTokens: 15}\n" . $this->plan("  - {name: a, prompt: a}\n  - {name: b, prompt: b}\n  - {name: say, always: true, prompt: 'say {{run.status}}'}\n"));
+        $result = $this->runPlan("config: {maxTokens: 25}\n" . $this->plan("  - {name: a, prompt: a}\n  - {name: b, prompt: b}\n  - {name: say, always: true, prompt: 'say {{run.status}}'}\n"));
 
         self::assertSame('completed', $result->status->value, self::why($result));
         self::assertSame('say completed', $this->prompts()[2]);

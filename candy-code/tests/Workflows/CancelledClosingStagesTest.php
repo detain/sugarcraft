@@ -59,7 +59,7 @@ final class CancelledClosingStagesTest extends TestCase
     public static function firstCancels(): iterable
     {
         yield 'after a failure' => ['', 'failed'];
-        yield 'after a spent budget' => ["config: {maxTokens: 5, finalTokens: 900}\n", 'paused'];
+        yield 'after a spent budget' => ["config: {maxTokens: 12}\n", 'paused'];
     }
 
     /** The run is over already, so what is cancelled is its closing stages. */

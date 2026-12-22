@@ -178,7 +178,7 @@ final class WorkflowLinter
         $findings = [
             ...$findings,
             ...PlanDataLint::findings($workflow, $around, $included),
-            ...PlanCaptureLint::findings($workflow), ...PlanEndingLint::findings($workflow),
+            ...PlanCaptureLint::findings($workflow), ...PlanEndingLint::findings($workflow, $around->budget),
             ...(new PlanCommandLint($around->gate, $around->hooks, $around->root, $around->limits))->findings($workflow, $around->carried, $around->contextIsFinal),
             ...PlanLedgerLint::findings($workflow), ...PlanPromptLint::findings($workflow, $around->root),
         ];

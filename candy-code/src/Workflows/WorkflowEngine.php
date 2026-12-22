@@ -600,6 +600,14 @@ final class WorkflowEngine implements WorkflowEngineInterface
     /** P1-7: the outermost run's USD ceiling (config.maxCost); null = none. */
     private ?float $costCeiling = null;
 
+    /**
+     * What the user allows the run in all: the two ceilings above without what
+     * is kept for the closing stages.
+     *
+     * @var array{tokens: ?int, cost: ?float}
+     */
+    private array $budget = ['tokens' => null, 'cost' => null];
+
     /** P1-7: the external per-run token budget the next outermost run takes ({@see runWorkflow()}, {@see run()}, {@see resume()}). */
     private ?int $externalTokenBudget = null;
 
@@ -1209,12 +1217,13 @@ final class WorkflowEngine implements WorkflowEngineInterface
      * @param int $carried how many leading stages a resume takes over ({@see resumePreview()})
      * @param bool $saved whether the plan is a workflow the user saved, not one written in a call
      * @param ?Workflow $workflow the plan, to tell which words of a saved one are the caller's
+     * @param ?int $budget the tokens the call allows the run
      */
-    public function surroundings(?array $context = null, bool $contextIsFinal = true, int $carried = 0, bool $saved = true, ?Workflow $workflow = null): PlanSurroundings
+    public function surroundings(?array $context = null, bool $contextIsFinal = true, int $carried = 0, bool $saved = true, ?Workflow $workflow = null, ?int $budget = null): PlanSurroundings
     {
         $words = $saved && $workflow !== null ? CallerWords::in($workflow, array_map('strval', array_keys($context ?? []))) : null;
 
-        return new PlanSurroundings($context, $contextIsFinal, $this->environmentRoot, $this->permissionGate, $this->stageEngine()?->hookDispatcher() ?? $this->hookDispatcher, $carried, $this->callPlanLimits(!$saved, $words));
+        return new PlanSurroundings($context, $contextIsFinal, $this->environmentRoot, $this->permissionGate, $this->stageEngine()?->hookDispatcher() ?? $this->hookDispatcher, $carried, $this->callPlanLimits(!$saved, $words), $budget);
     }
 
     /**
@@ -1821,19 +1830,15 @@ final class WorkflowEngine implements WorkflowEngineInterface
     }
 
     /**
-     * Let a closing stage start when the run's ceilings are reached.
+     * Let a closing stage spend what was kept of the run's budget, and never
+     * more than the budget.
      *
      * @return array{tokens: ?int, cost: ?float, agents: ?int} the ceilings to put back
      */
-    private function takeReserve(int $tokens): array
+    private function takeReserve(): array
     {
         $before = ['tokens' => $this->tokenCeiling, 'cost' => $this->costCeiling, 'agents' => $this->agentCeiling];
-        if ($this->costCeiling !== null && $this->spentCost >= $this->costCeiling) {
-            $this->costCeiling = null;
-            $this->tokenCeiling = $this->spentTokens + $tokens;
-        } elseif ($this->tokenCeiling !== null) {
-            $this->tokenCeiling = max($this->tokenCeiling, $this->spentTokens + $tokens);
-        }
+        [$this->tokenCeiling, $this->costCeiling] = [$this->budget['tokens'], $this->budget['cost']];
         if ($this->agentCeiling !== null) {
             $this->agentCeiling = max($this->agentCeiling, $this->agentsDispatched + ClosingStages::AGENTS);
         }
@@ -4025,6 +4030,14 @@ final class WorkflowEngine implements WorkflowEngineInterface
             }
             $this->tokenCeiling = self::tighterCeiling($workflow->maxTokens, $budget);
             $this->costCeiling = $workflow->maxCost;
+            // What is kept for the closing stages comes out of what is left to spend.
+            $this->budget = ['tokens' => $this->tokenCeiling, 'cost' => $this->costCeiling];
+            if ($this->tokenCeiling !== null) {
+                $this->tokenCeiling -= ClosingStages::tokensKept($workflow, max(0, $this->tokenCeiling - $this->spentTokens));
+            }
+            if ($this->costCeiling !== null) {
+                $this->costCeiling -= ClosingStages::costKept($workflow, max(0.0, $this->costCeiling - $this->spentCost));
+            }
             $this->budgetStop = null;
             // P2-2: a fresh announcement list per outermost run.
             $this->announcements = [];
@@ -4227,7 +4240,7 @@ final class WorkflowEngine implements WorkflowEngineInterface
 
                 $stageStartedAt = new \DateTimeImmutable();
                 $this->giveBack($reserve);
-                $reserve = ClosingStages::isOne($stage) ? $this->takeReserve($workflow->finalTokens) : null;
+                $reserve = ClosingStages::isOne($stage) ? $this->takeReserve() : null;
                 $this->agentCeilingHit = false;
                 $this->runTokens['status'] = $closing['status'] ?? (ClosingStages::isOne($stage) ? WorkflowStatus::Completed : WorkflowStatus::Running)->value;
                 $this->runTokens['error'] = $closing['error'] ?? ClosingStages::error($stageResults, WorkflowStatus::Running);
@@ -7085,12 +7098,16 @@ final class WorkflowEngine implements WorkflowEngineInterface
     {
         $tokens = $this->spentTokens + $pendingTokens;
         if ($this->tokenCeiling !== null && $tokens >= $this->tokenCeiling) {
-            return sprintf('budget exhausted (spent %d of %d tokens)', $tokens, $this->tokenCeiling);
+            $kept = (int) $this->budget['tokens'] - $this->tokenCeiling;
+
+            return sprintf('budget exhausted (spent %d of %d tokens%s)', $tokens, $this->tokenCeiling, $kept > 0 ? "; {$kept} more are kept for the closing stages" : '');
         }
 
         $cost = $this->spentCost + $pendingCost;
         if ($this->costCeiling !== null && $cost >= $this->costCeiling) {
-            return sprintf('budget exhausted (spent %s of %s USD)', self::usd($cost), self::usd($this->costCeiling));
+            $kept = (float) $this->budget['cost'] - $this->costCeiling;
+
+            return sprintf('budget exhausted (spent %s of %s USD%s)', self::usd($cost), self::usd($this->costCeiling), $kept > 0.0 ? '; ' . self::usd($kept) . ' more are kept for the closing stages' : '');
         }
 
         return null;

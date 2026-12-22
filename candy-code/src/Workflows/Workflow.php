@@ -73,8 +73,8 @@ final readonly class Workflow
      * @param int                   $maxAgents           Run-wide agent-dispatch ceiling (P0-3, `config.maxAgents`).
      * @param ?int                  $maxTokens           Hard run-wide token ceiling (P1-7, `config.maxTokens`); null = none.
      * @param ?float                $maxCost             Hard run-wide USD ceiling (P1-7, `config.maxCost`); null = none.
-     * @param int                   $finalTokens         What a stage with `always: true` may still spend when a ceiling is
-     *                                                    reached (`config.finalTokens`); 0 = its agents do not start then.
+     * @param ?int                  $finalTokens         How much of the run's token ceiling is kept for the stages with
+     *                                                    `always: true` (`config.finalTokens`); null = a share, 0 = nothing.
      * @param string|array{stage: string, pointer: string}|null $result What the run answers with ({@see WorkflowAnswer}); null = the
      *                                                    output of its last stage.
      */
@@ -89,7 +89,7 @@ final readonly class Workflow
         public int            $maxAgents = self::DEFAULT_MAX_AGENTS,
         public ?int           $maxTokens = null,
         public ?float         $maxCost = null,
-        public int            $finalTokens = ClosingStages::TOKENS,
+        public ?int           $finalTokens = null,
         public string|array|null $result = null,
     ) {}
 

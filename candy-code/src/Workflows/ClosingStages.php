@@ -15,7 +15,10 @@ namespace SugarCraft\Code\Workflows;
  */
 final class ClosingStages
 {
-    /** What `config.finalTokens` is when the workflow does not say. */
+    /** One part in this many of a run's budget is kept for them when the workflow does not say. */
+    public const SHARE = 5;
+
+    /** The most tokens that share comes to. */
     public const TOKENS = 100_000;
 
     /** Dispatches a closing stage has left when `config.maxAgents` is used up. */
@@ -48,6 +51,39 @@ final class ClosingStages
     public static function isOne(array $stage): bool
     {
         return ($stage['always'] ?? false) === true;
+    }
+
+    /**
+     * How many of the $budget tokens of a run are kept for its closing stages.
+     * The budget is the user's and is never passed, so what is kept is taken
+     * from the other stages: `config.finalTokens`, at most half.
+     */
+    public static function tokensKept(Workflow $workflow, int $budget): int
+    {
+        return self::askAgents($workflow->stages) ? min($workflow->finalTokens ?? min(intdiv($budget, self::SHARE), self::TOKENS), intdiv($budget, 2)) : 0;
+    }
+
+    /** The same for a budget in USD, of which `finalTokens` says only whether to keep some. */
+    public static function costKept(Workflow $workflow, float $budget): float
+    {
+        return self::askAgents($workflow->stages) && $workflow->finalTokens !== 0 ? $budget / self::SHARE : 0.0;
+    }
+
+    /**
+     * Whether a closing stage among $stages asks an agent, so that it needs a budget.
+     *
+     * @param array<array-key, mixed> $stages
+     */
+    public static function askAgents(array $stages): bool
+    {
+        foreach (self::from($stages, 0) as $stage) {
+            $steps = array_filter(is_array($stage['steps'] ?? null) ? $stage['steps'] : [$stage], is_array(...));
+            if (array_diff(array_map(static fn (array $step): string => (string) ($step['type'] ?? ''), $steps), ['command']) !== []) {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     /**
