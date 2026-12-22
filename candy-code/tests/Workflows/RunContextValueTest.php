@@ -5,6 +5,12 @@ declare(strict_types=1);
 namespace SugarCraft\Code\Tests\Workflows;
 
 use PHPUnit\Framework\TestCase;
+use SugarCraft\Code\Cli\Subcommands;
+use SugarCraft\Code\Host\Commands\WorkflowCommand;
+use SugarCraft\Code\Permissions\PermissionAction;
+use SugarCraft\Code\Permissions\PermissionGate;
+use SugarCraft\Code\Permissions\PermissionMode;
+use SugarCraft\Code\Permissions\PermissionRule;
 use SugarCraft\Code\Workflows\RunContextValue;
 
 final class RunContextValueTest extends TestCase
@@ -79,7 +85,20 @@ final class RunContextValueTest extends TestCase
 
             self::assertSame([['id' => 'a'], ['id' => 'b']], RunContextValue::decode('rows', '@docs/rows.json', $root . '/project'));
 
+            mkdir($root . '/project/.candy-code');
+            file_put_contents($root . '/project/.candy-code/x.json', '[1]');
+            symlink($root . '/project/.candy-code/x.json', $root . '/project/docs/link.json');
+            file_put_contents($root . '/project/docs/server.key', '[1]');
+            file_put_contents($root . '/project/docs/big.json', '["' . str_repeat('a', RunContextValue::MAX_FILE_BYTES - 4) . '"]');
+            self::assertIsArray(RunContextValue::decode('rows', '@./docs/big.json', $root . '/project'), 'as large as a file may be');
+            file_put_contents($root . '/project/docs/big.json', '["' . str_repeat('a', RunContextValue::MAX_FILE_BYTES - 3) . '"]');
+
             foreach ([
+                '@.candy-code/x.json' => 'names a hidden or secret file',
+                '@docs/../.candy-code/x.json' => 'names a hidden or secret file',
+                '@docs/link.json' => 'names a hidden or secret file',
+                '@docs/server.key' => 'names a hidden or secret file',
+                '@docs/big.json' => 'names a file of more than 1 MiB',
                 '@docs/none.json' => 'names a file that does not exist: ',
                 '@docs' => 'names a file that does not exist: ',
                 '@../outside.json' => 'names a file outside the project (',
@@ -94,7 +113,20 @@ final class RunContextValueTest extends TestCase
                     self::assertStringStartsWith("`rows:={$value}` {$why}", $e->getMessage());
                 }
             }
+
+            $gate = new PermissionGate(PermissionMode::BypassPermissions, [new PermissionRule('Read(docs/rows.json)', PermissionAction::Deny)]);
+            foreach ([
+                WorkflowCommand::parseRunArguments('plan rows:=@docs/rows.json', $root . '/project', $gate)[2],
+                (new \ReflectionMethod(Subcommands::class, 'parseParamPairs'))->invoke(null, 'rows:=@docs/rows.json', $root . '/project', $gate)[1],
+            ] as $problems) {
+                self::assertStringContainsString('names a file that a rule of this session denies to Read', $problems[0] ?? '');
+            }
         } finally {
+            unlink($root . '/project/docs/link.json');
+            unlink($root . '/project/docs/server.key');
+            unlink($root . '/project/docs/big.json');
+            unlink($root . '/project/.candy-code/x.json');
+            rmdir($root . '/project/.candy-code');
             unlink($root . '/project/docs/rows.json');
             unlink($root . '/project/docs/text.json');
             unlink($root . '/outside.json');

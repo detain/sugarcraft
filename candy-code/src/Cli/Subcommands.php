@@ -7584,7 +7584,8 @@ final class Subcommands
         }
 
         $pairsRaw = $args->subcommandFlags['--param'] ?? null;
-        [$context, $problems] = self::parseParamPairs(\is_string($pairsRaw) ? $pairsRaw : null, $root);
+        $gate = Bootstrap::permissionGate();
+        [$context, $problems] = self::parseParamPairs(\is_string($pairsRaw) ? $pairsRaw : null, $root, $gate);
         if ($problems !== []) {
             return NonInteractive::failUsage(
                 'candy-code: ' . Lang::t('cli.workflow.bad_param', ['problem' => $problems[0]]),
@@ -7593,7 +7594,6 @@ final class Subcommands
             );
         }
 
-        $gate = Bootstrap::permissionGate();
         $backend = Bootstrap::backend($root, gate: $gate);
 
         // P0-4: lint before the first dispatch, as `/workflow run` and the
@@ -8034,7 +8034,7 @@ final class Subcommands
      *
      * @return array{0: array<string, mixed>, 1: list<string>}
      */
-    private static function parseParamPairs(?string $raw, ?string $root = null): array
+    private static function parseParamPairs(?string $raw, ?string $root = null, ?\SugarCraft\Code\Permissions\PermissionGate $gate = null): array
     {
         if ($raw === null || $raw === '') {
             return [[], []];
@@ -8120,7 +8120,7 @@ final class Subcommands
                     $value = \substr($value, 1, -1);
                 }
                 try {
-                    $pairs[$key] = \SugarCraft\Code\Workflows\RunContextValue::decode($key, $value, $root);
+                    $pairs[$key] = \SugarCraft\Code\Workflows\RunContextValue::decode($key, $value, $root, $gate);
                 } catch (\InvalidArgumentException $e) {
                     $problems[] = $e->getMessage();
                 }

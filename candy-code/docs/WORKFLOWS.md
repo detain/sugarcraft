@@ -2195,7 +2195,10 @@ line:
 A long list belongs in a file: `key:=@<path>` reads the JSON from a file inside
 the project root (`/workflow run fix-wave steps:=@docs/steps.json`), here and as
 `--param` of the headless verb. A path outside the root, a missing file and one
-that does not hold JSON are refused like malformed JSON, each saying which.
+that does not hold JSON are refused like malformed JSON, each saying which. So are a
+file of more than 1 MiB, a file or folder whose name starts with a dot
+(`.candy-code/`, `.env`), key material, and a file that a `Read` rule of the
+session denies: what it holds goes into the run's record and to its agents.
 
 The tokenizer strips quotes, so **single-quote the JSON** to keep its own
 double quotes: an unquoted `files:=["a","b"]` reaches the decoder as `[a,b]`

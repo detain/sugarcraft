@@ -651,6 +651,12 @@ state). The run keeps its turn; its report says **paused** when it stops.
 Text that starts with a slash but is no command (`/etc/hosts is broken`, `//text`)
 is a message mid-turn as well as idle; a mistyped command is refused in both.
 
+`/workflow run <name> key:=@<file.json>` reads a value from a JSON file inside
+the project, at most 1 MiB. Hidden files and folders (`.candy-code/`, `.env`),
+key material and files a `Read` rule denies are refused, because the value goes
+into the run's record and to its agents. See
+[Workflows](WORKFLOWS.md) for the other forms.
+
 One name reaches a handler with no leading slash at all: a draft whose first two
 words are `mcp auth` is routed to `Chat::handleMcpAuthCommand()` ahead of the parse,
 because that spelling predates the discoverable `/mcp` row and the palette's MCP

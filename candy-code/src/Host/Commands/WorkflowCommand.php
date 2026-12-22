@@ -243,7 +243,7 @@ final class WorkflowCommand implements HostCommand
      */
     public static function start(WorkflowEngineInterface $engine, string $inputText, string $args, ?CommandContext $commandContext = null): CommandResult
     {
-        [$workflowName, $context, $problems, $wait] = self::parseRunArguments($args, $commandContext?->root);
+        [$workflowName, $context, $problems, $wait] = self::parseRunArguments($args, $commandContext?->root, $commandContext?->backend instanceof EngineBackend ? $commandContext->backend->permissionGate() : null);
 
         if ($problems !== []) {
             // Loud refusal, not silent drop: the old whitespace split quietly
@@ -415,7 +415,7 @@ final class WorkflowCommand implements HostCommand
      *
      * @return array{0: string, 1: array<string, mixed>, 2: list<string>, 3: bool}
      */
-    public static function parseRunArguments(string $args, ?string $root = null): array
+    public static function parseRunArguments(string $args, ?string $root = null, ?\SugarCraft\Code\Permissions\PermissionGate $gate = null): array
     {
         $tokens = [];
         $current = '';
@@ -487,7 +487,7 @@ final class WorkflowCommand implements HostCommand
             // `from: {context: key}`, a number, an object. Quote it so the
             // JSON's own quotes survive: files:='["a.php","b.php"]'.
             try {
-                $context[$key] = RunContextValue::decode($key, $raw, $root);
+                $context[$key] = RunContextValue::decode($key, $raw, $root, $gate);
             } catch (\InvalidArgumentException $e) {
                 $problems[] = $e->getMessage();
             }
