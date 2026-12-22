@@ -1,0 +1,219 @@
+<?php
+
+declare(strict_types=1);
+
+namespace SugarCraft\Code\Tests\Workflows;
+
+use PHPUnit\Framework\Attributes\DataProvider;
+use PHPUnit\Framework\TestCase;
+use SugarCraft\Code\Agents\AgentManager;
+use SugarCraft\Code\Agents\PrimaryAgent;
+use SugarCraft\Code\Backend\EngineBackend;
+use SugarCraft\Code\Permissions\PermissionAction;
+use SugarCraft\Code\Permissions\PermissionGate;
+use SugarCraft\Code\Permissions\PermissionMode;
+use SugarCraft\Code\Permissions\PermissionRule;
+use SugarCraft\Code\Permissions\SafetyClassifier;
+use SugarCraft\Code\Providers\CompleteResponse;
+use SugarCraft\Code\Skills\SkillRegistry;
+use SugarCraft\Code\Tests\Support\RosterAgent;
+use SugarCraft\Code\Tests\Support\ScriptedProvider;
+use SugarCraft\Code\Tools\BuiltIn\WorkflowTool;
+use SugarCraft\Code\Tools\Tool;
+use SugarCraft\Code\Tools\ToolResult;
+use SugarCraft\Code\Workflows\PlanSurroundings;
+use SugarCraft\Code\Workflows\WorkflowLinter;
+use SugarCraft\Code\Workflows\WorkflowRegistry;
+
+/**
+ * A plan that runs must not be refused because a check looked too early: what
+ * a stage meets may be made by the stages before it. Every plan here goes
+ * through the real Workflow tool, its commands for real, under each mode and
+ * for an agent with a list of its own.
+ */
+final class PlansThatRunStillStartTest extends TestCase
+{
+    private const EVERYWHERE = ['default', 'accept-edits', 'plan', 'auto', 'limited agent'];
+
+    /** Where a command that is on no list of the agent's own may run. */
+    private const UNLIMITED = ['default', 'accept-edits', 'plan', 'auto'];
+
+    private const SHIPPED = __DIR__ . '/../../examples/workflows';
+
+    /** The tools the plans name, each a stand-in: only command stages do anything. */
+    private const TOOLS = ['Bash', 'Read', 'Grep', 'Glob', 'Write', 'Edit', 'WebSearch', 'WebFetch'];
+
+    private const LISTS = ['Read', 'Grep', 'Glob', 'Write', 'Edit', 'WebSearch', 'WebFetch', 'Workflow', 'Bash(git log*)', 'Bash(sh make.sh *)'];
+
+    private const MAKE = "  - {name: make, type: command, command: [sh, make.sh, board]}\n";
+
+    private const DRIVE = "  - {name: drive, type: map, from: {queue: plan/board.jsonl}, steps: [{name: go, prompt: 'Do {{item.id}}'}]}\n";
+
+    private string $root = '';
+
+    protected function setUp(): void
+    {
+        $this->root = sys_get_temp_dir() . '/candy-still-start-' . bin2hex(random_bytes(6));
+        mkdir($this->root, 0o700);
+    }
+
+    protected function tearDown(): void
+    {
+        $paths = new \RecursiveIteratorIterator(
+            new \RecursiveDirectoryIterator($this->root, \FilesystemIterator::SKIP_DOTS),
+            \RecursiveIteratorIterator::CHILD_FIRST,
+        );
+        foreach ($paths as $path) {
+            $path->isDir() && !$path->isLink() ? rmdir($path->getPathname()) : unlink($path->getPathname());
+        }
+        rmdir($this->root);
+    }
+
+    /** @return iterable<string, array{0: string, 1: list<string>, 2?: array<string, mixed>}> the plan, where it runs, its context */
+    public static function plans(): iterable
+    {
+        $write = "  - {name: make, prompt: write it}\n";
+        $command = static fn (string $argv, string $cwd = 'out'): string => "  - {name: use, type: command, command: {$argv}, cwd: {$cwd}}\n";
+        $made = str_replace('board]', 'out]', self::MAKE);
+
+        yield 'a board and its directory from a command' => [self::MAKE . self::DRIVE, self::EVERYWHERE];
+        yield 'a directory from a command' => [$made . $command('[ls]'), self::EVERYWHERE];
+        yield 'a file in a directory from a command' => [$made . $command('[cat, r.txt]'), self::EVERYWHERE];
+        yield 'an allowed command in a directory from a command' => [$made . $command('[sh, make.sh, none]', 'out/deep'), self::EVERYWHERE];
+        yield 'a directory reached through a link a command turns' => [$made . $command('[ls]', 'link'), self::EVERYWHERE];
+        yield 'a file reached through a link a command turns' => [$made . "  - {name: use, type: command, command: [cat, link/r.txt]}\n", self::EVERYWHERE];
+        yield 'a program from a command' => [$made . "  - {name: use, type: command, command: [./out/tool]}\n", self::UNLIMITED];
+        yield 'a map step in a directory from a command' => [$made . "  - {name: each, type: map, from: {context: rows}, steps: [{name: use, type: command, command: [ls], cwd: out}]}\n", self::EVERYWHERE, ['rows' => ['a']]];
+        yield 'a saved workflow with a command of its own' => ["  - {name: a, uses: ship}\n", self::EVERYWHERE];
+        yield 'a saved workflow that reads what a command made' => [$made . "  - {name: a, uses: look}\n", self::EVERYWHERE];
+        yield 'a command the rules allow' => [$write . "  - {name: use, type: command, command: [touch, shipped]}\n", self::UNLIMITED];
+        yield 'a list of plain values' => ["  - {name: each, type: parallel, from: {context: rows}, prompt: 'Do {{item}}'}\n", self::EVERYWHERE, ['rows' => ['a', 'b']]];
+
+        $step = static fn (string $name, string $more, string $prompt): string => "      - {name: {$name}, preset: mine, timeout: 60, {$more}prompt: '{$prompt}'}\n";
+        yield 'a wave of rows, booked by an agent' => [
+            "  - name: drive\n    type: map\n    capture: true\n    minSuccess: 1\n    from: {context: steps, key: /id, chunk: 15}\n    steps:\n"
+            . $step('impl', 'outputSchema: {type: object, properties: {landed: {type: boolean}, notes: {type: string}}, required: [landed, notes]}, ', 'Step {{item.id}} in {{item.lane}}, run {{run}}. Ruling: {{item.ruling}}')
+            . $step('review', 'when: {step: impl, pointer: /landed, equals: "true"}, retries: 1, ', 'Review {{item.id}}: {{impl.notes}}')
+            . "  - name: book\n    effort: low\n    tools: [Bash]\n    timeout: 60\n    prompt: |\n      Run exactly: php tools/review-board.php book --from-capture <path> --run {{run}}\n      and answer with its stdout verbatim.\n\n      {{drive.output}}\n"
+            . "  - name: sweep\n    effort: low\n    tools: [Bash]\n    timeout: 60\n    prompt: 'Run exactly: php tools/review-board.php sweep --run {{run}} and answer with its stdout.'\n",
+            self::EVERYWHERE,
+            ['run' => 'r1', 'steps' => [['id' => 'a', 'lane' => 'l1', 'ruling' => 'none']]],
+        ];
+        yield 'an audit with scoped tools' => [
+            "  - name: audit\n    type: map\n    from: {context: audit_units}\n    capture: perItem\n    minSuccess: \"95%\"\n    steps:\n"
+            . "      - {name: audit, tools: [Read, Grep, 'Bash(git fetch *)', 'Bash(git show *)'], maxTurns: 6, prompt: 'Audit {{item.id}}. FIRST run: git fetch -q origin master.'}\n",
+            self::EVERYWHERE,
+            ['audit_units' => [['id' => 'u1']]],
+        ];
+
+        $contexts = ['fix-wave' => ['files' => ['a.php', 'b.php'], 'instruction' => 'tidy']];
+        foreach ((new WorkflowRegistry(self::SHIPPED))->list() as $name) {
+            yield "shipped: {$name}" => [$name, self::EVERYWHERE, $contexts[$name] ?? ['question' => 'why']];
+        }
+    }
+
+    /**
+     * @param list<string> $ways
+     * @param array<string, mixed> $context
+     */
+    #[DataProvider('plans')]
+    public function testItStartsWhereItRuns(string $plan, array $ways, array $context = []): void
+    {
+        $refused = [];
+        foreach ($ways as $way) {
+            $said = $this->report($plan, $context, $way);
+            self::assertStringContainsString('Run ID plan-', $said, "it starts: {$way}");
+            // A warning may well say what would be refused as things are now.
+            $said = (string) preg_replace('/^- warning .*$/m', '', $said);
+            if (preg_match('/was not run|nothing was dispatched|refused|outside the tool grant/i', $said) === 1) {
+                $refused[$way] = $said;
+            }
+        }
+
+        self::assertSame([], $refused);
+    }
+
+    /** A PHP workflow runs from `/workflow run` only, which lints it first. */
+    public function testAShippedPhpWorkflowHasNoErrorInAnyMode(): void
+    {
+        $registry = new WorkflowRegistry(\dirname(__DIR__, 2) . '/workflows');
+        self::assertNotSame([], $registry->list());
+        foreach ($registry->list() as $name) {
+            foreach (self::UNLIMITED as $mode) {
+                $around = new PlanSurroundings(['question' => 'why'], root: $this->root, gate: new PermissionGate(PermissionMode::from($mode), [], new SafetyClassifier()));
+                $lint = WorkflowLinter::lint($registry->load($name), ['question' => 'why'], self::TOOLS, around: $around);
+                self::assertSame(0, $lint->errorCount(), $lint->renderFindings());
+            }
+        }
+    }
+
+    /** @param array<string, mixed> $context */
+    private function report(string $plan, array $context, string $way): string
+    {
+        $root = $this->root . '/' . strtr($way, ' ', '-');
+        mkdir($root . '/.candy-code/workflows', 0o700, true);
+        mkdir($root . '/user');
+        // Out of the project until the script turns it.
+        symlink(\dirname($this->root), $root . '/link');
+        file_put_contents($root . '/make.sh', <<<'SH'
+            case $1 in
+            board) mkdir plan && echo '{"id":"a","status":"pending"}' > plan/board.jsonl ;;
+            out) mkdir -p out/deep && echo r > out/r.txt && printf '#!/bin/sh\n' > out/tool && chmod +x out/tool && rm link && ln -s out link && cp make.sh out/deep ;;
+            esac
+            SH);
+        file_put_contents($root . '/.candy-code/workflows/ship.yaml', "name: ship\nstages:\n  - {name: go, type: command, command: [touch, shipped]}\n");
+        file_put_contents($root . '/.candy-code/workflows/look.yaml', "name: look\nstages:\n  - {name: go, type: command, command: [cat, r.txt], cwd: out}\n");
+
+        $tools = array_map(self::standIn(...), self::TOOLS);
+        $gate = new PermissionGate(
+            $way === 'limited agent' ? PermissionMode::Default : PermissionMode::from($way),
+            array_map(static fn (string $rule): PermissionRule => new PermissionRule($rule, PermissionAction::Allow), ['Bash(sh make.sh *)', 'Bash(cd ./out/deep && sh make.sh *)', 'Bash(./out/tool)', 'Bash(touch shipped)']),
+            new SafetyClassifier(),
+        );
+        $engine = EngineBackend::new(new ScriptedProvider([new CompleteResponse(content: 'done', tokensUsed: 1000)]), 'm')->withTools($tools)->withPermissionGate($gate);
+        if ($way === 'limited agent') {
+            $manager = new AgentManager(new ScriptedProvider([]), new SkillRegistry(), toolRegistry: $tools, toolUniverse: $tools);
+            [, $engine] = PrimaryAgent::apply($engine, $manager, RosterAgent::named('lead', self::LISTS));
+        }
+        $shipped = !str_contains($plan, "\n");
+        if ($shipped) {
+            copy(self::SHIPPED . "/{$plan}.yaml", "{$root}/user/{$plan}.yaml");
+        }
+
+        // The budget ends a shipped workflow after its first agents: none has a command that could be refused later.
+        return (new WorkflowTool($root, workflowsPath: $root . '/user'))
+            ->withAgentRoster(static fn (): array => [RosterAgent::named('mine', ['Bash'])])
+            ->withEngine($engine)
+            ->execute(($shipped ? ['workflow' => $plan, 'budget' => 1] : ['plan' => "stages:\n" . $plan]) + ['context' => $context])
+            ->content();
+    }
+
+    private static function standIn(string $name): Tool
+    {
+        return new class($name) implements Tool {
+            public function __construct(private readonly string $name)
+            {
+            }
+
+            public function name(): string
+            {
+                return $this->name;
+            }
+
+            public function description(): string
+            {
+                return 'stands in';
+            }
+
+            public function inputSchema(): array
+            {
+                return ['type' => 'object', 'properties' => []];
+            }
+
+            public function execute(array $args): ToolResult
+            {
+                return new ToolResult(toolCallId: (string) ($args['id'] ?? ''), content: 'ok');
+            }
+        };
+    }
+}

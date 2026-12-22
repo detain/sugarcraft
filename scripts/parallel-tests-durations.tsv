@@ -1,5 +1,6 @@
 candy-code/tests/Agents/ProcessExecutorTest.php	51.308	75
 candy-code/tests/Renderer/KeyHelpTest.php	46.363	63
+candy-code/tests/Workflows/PlansThatRunStillStartTest.php	38.000	23
 candy-code/tests/Integration/BinCandyCodeDispatchTest.php	36.490	138
 candy-code/tests/Session/UsageRecordsTest.php	34.109	27
 candy-code/tests/Tools/BuiltIn/GrepTimeoutTest.php	30.564	5
@@ -1330,7 +1331,7 @@ candy-code/tests/Workflows/ReviewFix/ReviewFixLoopTest.php	0.060	6
 candy-code/tests/Host/Runs/RunMessengerTest.php	0.060	7
 candy-code/tests/Host/Runs/SentMessagesTest.php	0.060	7
 candy-code/tests/Workflows/CorrectedPlanTest.php	0.060	57
-candy-code/tests/Workflows/PlanSurroundingsLintTest.php	0.060	17
+candy-code/tests/Workflows/PlanSurroundingsLintTest.php	0.060	80
 candy-code/tests/Skills/ActiveSkillEffectsTest.php	0.059	30
 candy-code/tests/Chat/BackgroundResultAnnouncedTest.php	0.059	15
 candy-code/tests/App/DockGeometryPlumbingTest.php	0.059	7
