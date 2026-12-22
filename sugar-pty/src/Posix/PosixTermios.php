@@ -13,9 +13,9 @@ use SugarCraft\Pty\Libc;
  *
  * The struct termios is treated as opaque (≥80 bytes) because layout
  * differs across glibc/musl (≈60 bytes), Darwin (72 bytes) and
- * FreeBSD (72 bytes per its public `sys/termios.h` — value-correct,
- * never exercised by CI). Only call cfmakeraw/tcgetattr/tcsetattr —
- * do NOT read individual fields.
+ * FreeBSD (44 bytes per its public `sys/sys/_termios.h` —
+ * value-correct, never exercised by CI). Only call
+ * cfmakeraw/tcgetattr/tcsetattr — do NOT read individual fields.
  *
  * Mirrors portable-pty.Termios
  * @see creack/pty.SetSize()
@@ -39,9 +39,11 @@ final class PosixTermios implements Termios
      * opacity this constant exists to buy. 80 exceeds every observed
      * vendor layout (glibc/musl ≈60, Darwin 72) with headroom. The
      * FreeBSD leg is transcribed, not observed: its public
-     * `sys/termios.h` computes to 4 × 8-byte `tcflag_t` + 32 × `cc_t`
-     * + 2 × 4-byte `speed_t` = 72 bytes on 64-bit builds, inside the
-     * budget — value-correct, never exercised by CI. The other BSDs
+     * `sys/sys/_termios.h` (the struct's home; `sys/termios.h` is a
+     * deprecated shim) computes to 4 × 4-byte `tcflag_t` + 20 ×
+     * `cc_t` (NCCS) + 2 × 4-byte `speed_t` = 44 bytes — there is no
+     * `c_line` member — well inside the budget, value-correct,
+     * never exercised by CI. The other BSDs
      * never reach this buffer: the Libc soname seam refuses
      * OpenBSD/NetBSD/DragonFly by name.
      */

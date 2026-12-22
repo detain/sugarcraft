@@ -19,16 +19,19 @@ use SugarCraft\Pty\Concerns\LibcAccess;
  *
  * | Constant      | Linux    | macOS         | FreeBSD       |
  * |---------------|----------|---------------|---------------|
- * | `TIOCSWINSZ`  | `0x5414` | `0x80087467`  | `0x80087469`  |
+ * | `TIOCSWINSZ`  | `0x5414` | `0x80087467`  | `0x80087467`  |
  * | `TIOCGWINSZ`  | `0x5413` | `0x40087468`  | `0x40087468`  |
  *
  * Linux's compact numbers come from the type-2 ioctl encoding; macOS
  * and FreeBSD use the full BSD `_IOR` / `_IOW` macro encoding which
- * packs direction, type, group, and number into the top bits —
- * FreeBSD shares Darwin's get number (104) and differs only in the
- * set number (105 vs 103). The FreeBSD leg is value-correct from the
- * public `ttydefaults.h` encodings, never exercised by CI — see
- * {@see requestsFor()} for the full disclosure.
+ * packs direction, type, group, and number into the top bits.
+ * FreeBSD's pair is byte-identical to Darwin's — `sys/sys/ttycom.h`
+ * defines TIOCSWINSZ as `_IOW('t', 103, struct winsize)` and
+ * TIOCGWINSZ as `_IOR('t', 104, struct winsize)`, and the header
+ * carries no 't' 105 winsize request. The shipped
+ * `FREEBSD_TIOCSWINSZ` does not match the table value — see its
+ * docblock for the disclosure. The FreeBSD leg is never exercised
+ * by CI.
  *
  * Mirrors charmbracelet/x/xpty.UnixPty.SetSize / Size on Go.
  */
@@ -49,8 +52,13 @@ final class SizeIoctl
     public const DARWIN_TIOCGWINSZ = 0x40087468;
 
     /**
-     * FreeBSD TIOCSWINSZ — _IOW('t', 105, struct winsize). Same shape as
-     * Darwin's but a different number: 105 ('i'), not 103 (PTY-27).
+     * FreeBSD TIOCSWINSZ — 0x80087469 is a 105-based transcription
+     * (PTY-27) that FreeBSD's headers do not carry: sys/sys/ttycom.h
+     * defines TIOCSWINSZ as _IOW('t', 103, struct winsize) =
+     * 0x80087467, identical to Darwin's. A kernel request FreeBSD
+     * does not define returns ENOTTY, so a resize through this
+     * value fails on a real FreeBSD host. NOT value-correct; the
+     * constant and its test pin await a follow-on seat.
      */
     public const FREEBSD_TIOCSWINSZ = 0x80087469;
 
