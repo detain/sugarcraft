@@ -3,6 +3,7 @@ import { createPinia, setActivePinia } from 'pinia'
 import { beforeEach, describe, expect, it } from 'vitest'
 import { defineComponent, h } from 'vue'
 import { createMemoryHistory, createRouter, RouterView, type Router } from 'vue-router'
+import { chordBinding, resetKeymap, setBinding } from '../../../lib/keymap'
 import { useLayoutStore } from '../../../stores/layout'
 import PaneGrid from '../PaneGrid.vue'
 import SessionTabs from '../SessionTabs.vue'
@@ -54,6 +55,7 @@ async function setUp(): Promise<{ wire: Wire; router: Router; wrapper: ReturnTyp
 beforeEach(() => {
   setActivePinia(createPinia())
   localStorage.clear()
+  resetKeymap()
   document.body.innerHTML = ''
 })
 
@@ -103,6 +105,21 @@ describe('tabs', () => {
     await flushPromises()
     expect(router.currentRoute.value.params.id).toBe('a')
     expect(localStorage.getItem('candy-code-web:tab-chord')).toBe('"alt+shift"')
+  })
+
+  it('a chord chosen in Settings works at once in the page that chose it', async () => {
+    const { router, wrapper } = await setUp()
+    await router.push('/s/b')
+    await flushPromises()
+    setBinding('tabs', chordBinding('ctrl+alt'))
+    await flushPromises()
+    expect(wrapper.find('[data-testid="tab-chord"]').text()).toContain('Ctrl+Alt')
+    window.dispatchEvent(new KeyboardEvent('keydown', { key: '1', code: 'Digit1', altKey: true }))
+    await flushPromises()
+    expect(router.currentRoute.value.params.id).toBe('b')
+    window.dispatchEvent(new KeyboardEvent('keydown', { key: '1', code: 'Digit1', altKey: true, ctrlKey: true }))
+    await flushPromises()
+    expect(router.currentRoute.value.params.id).toBe('a')
   })
 
   it('Ctrl+digit, the browser own tab switch, never fires the chord', async () => {

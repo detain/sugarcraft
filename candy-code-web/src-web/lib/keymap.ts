@@ -1,3 +1,4 @@
+import { ref } from 'vue'
 import { readJson, removeJson, storageKey, writeJson } from '../stores/storage'
 
 /**
@@ -82,6 +83,9 @@ function parseBinding(value: unknown): KeyBinding | null {
 /** CW-11: the memoized snapshot (frozen — consumers read, never mutate). */
 let bindingsCache: Record<KeyAction, KeyBinding> | null = null
 
+/** Counts the changes, so a label or a computed that shows a binding follows a rebind made anywhere. */
+const revision = ref(0)
+
 /**
  * Drop the memoized bindings. Callers that write storage behind this module's
  * back (tests, or the future retargeting of the ISS-106 listener) arm the
@@ -90,6 +94,7 @@ let bindingsCache: Record<KeyAction, KeyBinding> | null = null
  */
 export function invalidateKeymap(): void {
   bindingsCache = null
+  revision.value++
 }
 
 /**
@@ -107,6 +112,7 @@ export function invalidateKeymap(): void {
  * cross-tab `storage` pulse names either key (or clears everything).
  */
 export function loadKeymap(): Record<KeyAction, KeyBinding> {
+  void revision.value
   if (bindingsCache !== null) return bindingsCache
   const stored = readJson<unknown>(STORAGE_KEY, null)
   const raw = typeof stored === 'object' && stored !== null ? (stored as Record<string, unknown>) : {}
@@ -167,9 +173,8 @@ export function conflictingAction(binding: KeyBinding, except: KeyAction): KeyAc
  * the clashing action comes back, null means it landed. The `tabs` entry
  * must stay expressible as a chord, because the tab strip's tooltip and
  * digit-matching speak chords. The keymap is the truth; the legacy
- * `tab-chord` key rides along as a derived mirror only so the cross-tab
- * `storage` pulse (ISS-106, `SessionTabs.vue` listens on the old key) keeps
- * firing until that listener is retargeted.
+ * `tab-chord` key rides along as a derived mirror for a tab still running an
+ * older page, which listens on it.
  */
 export function setBinding(action: KeyAction, binding: KeyBinding): KeyAction | null {
   if (action === 'tabs' && bindingToChord(binding) === null) return 'tabs'
@@ -183,6 +188,7 @@ export function setBinding(action: KeyAction, binding: KeyBinding): KeyAction | 
     else removeJson(LEGACY_TAB_KEY)
   }
   bindingsCache = Object.freeze(next)
+  revision.value++
   return null
 }
 
@@ -190,7 +196,7 @@ export function setBinding(action: KeyAction, binding: KeyBinding): KeyAction | 
 export function resetKeymap(): void {
   removeJson(STORAGE_KEY)
   removeJson(LEGACY_TAB_KEY)
-  bindingsCache = null
+  invalidateKeymap()
 }
 
 /** Exact modifier match — the rule `matchesTabChord` always enforced. */

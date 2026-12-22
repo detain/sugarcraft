@@ -4,7 +4,7 @@ import { t } from '../../lib/i18n'
 import { useRoute, useRouter } from 'vue-router'
 import { sessionLabel } from '../../lib/format'
 import { describe } from '../../stores/session'
-import { loadTabChord, matchesTabChord, nextTabChord, saveTabChord, tabChordLabel, tabDigit, type TabChord } from '../../lib/tabChord'
+import { loadTabChord, matchesTabChord, nextTabChord, saveTabChord, tabChordLabel, tabDigit } from '../../lib/tabChord'
 import { useApprovalsStore } from '../../stores/approvals'
 import { useLayoutStore, type Showing } from '../../stores/layout'
 import { useNewSessionStore } from '../../stores/newSession'
@@ -133,10 +133,10 @@ watch(() => [route.name, routeId.value, layout.tiles, layout.focused] as const, 
   layout.show(showing)
 }, { immediate: true })
 
-// ISS-106: match the physical digit under a configurable chord. A `storage`
-// event fires in the *other* tabs when one changes the setting, so the hint
-// in the tooltip stays truthful everywhere.
-const chord = ref<TabChord>(loadTabChord())
+// ISS-106: match the physical digit under a configurable chord. The keymap
+// says when it changed, here, in Settings or in another tab, so the key and
+// the hint in the tooltip follow at once.
+const chord = computed(loadTabChord)
 
 function onKey(event: KeyboardEvent): void {
   if (!matchesTabChord(event, chord.value)) return
@@ -149,22 +149,11 @@ function onKey(event: KeyboardEvent): void {
 }
 
 function cycleChord(): void {
-  chord.value = nextTabChord(chord.value)
-  saveTabChord(chord.value)
+  saveTabChord(nextTabChord(chord.value))
 }
 
-function onStorage(event: StorageEvent): void {
-  if (event.key === 'candy-code-web:tab-chord') chord.value = loadTabChord()
-}
-
-onMounted(() => {
-  window.addEventListener('keydown', onKey)
-  window.addEventListener('storage', onStorage)
-})
-onBeforeUnmount(() => {
-  window.removeEventListener('keydown', onKey)
-  window.removeEventListener('storage', onStorage)
-})
+onMounted(() => window.addEventListener('keydown', onKey))
+onBeforeUnmount(() => window.removeEventListener('keydown', onKey))
 </script>
 
 <template>
