@@ -105,7 +105,7 @@ final class ProgramExceptionGuard
     {
         $filter = $options->filter;
 
-        return new ProgramOptions(...['filter' => function (Model $model, Msg $msg) use ($filter): ?Msg {
+        return $options->withFilter(function (Model $model, Msg $msg) use ($filter): ?Msg {
             $msg = $filter === null ? $msg : $filter($model, $msg);
             [$this->message, $this->before] = [$msg, $model];
             $this->nameSession($model);
@@ -115,7 +115,7 @@ final class ProgramExceptionGuard
             }
 
             return $msg;
-        }] + get_object_vars($options));
+        });
     }
 
     /**

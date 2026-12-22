@@ -379,4 +379,17 @@ final class ProgramOptionsBuilderTest extends TestCase
         $this->assertTrue($alias->withoutRenderer);
         $this->assertTrue($alias->withoutSignalHandler);
     }
+
+    public function testAnotherFilterKeepsEveryOtherOption(): void
+    {
+        $input = fopen('php://memory', 'r');
+        $options = new ProgramOptions(useAltScreen: false, input: $input, escapeDelay: 0.2);
+        $filter = static fn (\SugarCraft\Core\Model $model, \SugarCraft\Core\Msg $msg): \SugarCraft\Core\Msg => $msg;
+
+        $filtered = $options->withFilter($filter);
+
+        $this->assertNull($options->filter);
+        $this->assertSame(['filter' => $filter] + get_object_vars($options), ['filter' => $filtered->filter] + get_object_vars($filtered));
+        $this->assertSame($input, $filtered->input);
+    }
 }

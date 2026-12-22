@@ -209,6 +209,17 @@ final class ProgramOptions
     }
 
     /**
+     * These options with another message filter, everything else kept: for a
+     * caller that wraps the filter of options it did not build itself.
+     *
+     * @param (\Closure(Model, Msg): ?Msg)|null $filter
+     */
+    public function withFilter(?\Closure $filter): self
+    {
+        return new self(...['filter' => $filter] + get_object_vars($this));
+    }
+
+    /**
      * Start a fluent builder for {@see ProgramOptions}.
      */
     public static function builder(): ProgramOptions\ProgramOptionsBuilder
