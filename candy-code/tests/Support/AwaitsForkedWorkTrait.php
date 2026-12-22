@@ -7,6 +7,7 @@ namespace SugarCraft\Code\Tests\Support;
 use PHPUnit\Framework\Attributes\After;
 use PHPUnit\Framework\Attributes\Before;
 use React\EventLoop\Loop;
+use SugarCraft\Code\Support\Directories\DirectoryReads;
 use SugarCraft\Code\Support\ForkedWork;
 
 /**
@@ -32,6 +33,15 @@ trait AwaitsForkedWorkTrait
         // left alone it keeps timers and a pipe on the shared loop.
         self::awaitForkedWork();
         ForkedWork::inlineForTesting(true);
+    }
+
+    /** Until no child asks about a directory and none is waited for: they are counted in this process, for the next test as well. */
+    private static function awaitDirectoryReads(): void
+    {
+        for ($i = 0; $i < 100 && DirectoryReads::running() > 0; ++$i) {
+            self::awaitForkedWork();
+        }
+        self::assertSame(0, DirectoryReads::running(), 'a child that asks about a directory was left behind');
     }
 
     private static function awaitForkedWork(float $limitSeconds = 30.0): void

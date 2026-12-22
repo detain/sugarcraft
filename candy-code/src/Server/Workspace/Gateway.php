@@ -415,13 +415,24 @@ final class Gateway implements MessageHandler
             return;
         }
 
-        $directory = $this->unansweredDirectory($params, $method);
-        if ($directory === null) {
+        $directory = $this->unknownDirectory($params);
+        // Looking at it costs a child process, so whoever else may not ask, for its
+        // scope or the session it names, is told so first as well.
+        if ($directory !== null && !isset($this->greeted[$connection->id()])) {
+            $this->primary->onMessage($connection, $payload);
+
+            return;
+        }
+        if ($directory !== null && !$this->admit($connection, $id, $method, $params, ($params->root ?? null) === null ? null : $directory)) {
+            return;
+        }
+        $answer = $directory === null ? null : $this->answering->ask($directory, $connection->id());
+        if ($answer === null) {
             $this->route($connection, $id, $message, $method, $params, $payload);
 
             return;
         }
-        $directory->then(
+        $answer->then(
             function () use ($connection, $id, $message, $method, $params, $payload): void {
                 if ($connection->isOpen()) {
                     $this->route($connection, $id, $message, $method, $params, $payload);
@@ -444,7 +455,7 @@ final class Gateway implements MessageHandler
 
     /**
      * Send one request where its `root` or its session belongs. The directory
-     * that decides it answers ({@see unansweredDirectory()}).
+     * that decides it answers ({@see unknownDirectory()}).
      */
     private function route(Connection $connection, string|int|null $id, \stdClass $message, string $method, \stdClass $params, string $payload): void
     {
@@ -552,12 +563,10 @@ final class Gateway implements MessageHandler
     // ── routing ─────────────────────────────────────────────────────────
 
     /**
-     * Null when routing a request will not wait for a disk; else a promise
-     * that the directory it names answers ({@see AnsweringDirectories}).
-     *
-     * @return PromiseInterface<null>|null
+     * The directory routing this request would look at, when nothing says yet
+     * that its disk answers ({@see AnsweringDirectories}); null for none.
      */
-    private function unansweredDirectory(\stdClass $params, string $method): ?PromiseInterface
+    private function unknownDirectory(\stdClass $params): ?string
     {
         $directory = $params->root ?? null;
         $sessionId = $params->sessionId ?? null;
@@ -571,7 +580,7 @@ final class Gateway implements MessageHandler
             return null;
         }
 
-        return $this->answering->ask($directory);
+        return $directory;
     }
 
     /** What a client gets for $e, thrown while the gateway did its own work. */
@@ -674,13 +683,13 @@ final class Gateway implements MessageHandler
             throw RpcError::invalidParams('root must be a directory path');
         }
         if ($browsed) {
-            return DirBrowseAccess::look($this->config, $connection, $root, static fn (DirectoryBrowser $browser): string => $browser->resolve($root));
+            return DirBrowseAccess::look($this->config, $connection, $root, 'resolve', static fn (DirectoryBrowser $browser): string => $browser->resolve($root));
         }
         if ($root === $this->primaryRoot || isset($this->hosts[$root])) {
             return \React\Promise\resolve($root);
         }
 
-        return ($this->answering->ask($root) ?? \React\Promise\resolve(null))->then(fn (): string => $this->canonicalRoot($root));
+        return ($this->answering->ask($root, $connection->id()) ?? \React\Promise\resolve(null))->then(fn (): string => $this->canonicalRoot($root));
     }
 
     /**
@@ -1032,7 +1041,7 @@ final class Gateway implements MessageHandler
         $limit = Params::of(\get_object_vars($params))->int('limit', RecentDirectories::DEFAULT_LIMIT, 1, RecentDirectories::MAX_LIMIT);
         $used = $this->primary->context()->hub()->workspace()->sessionStore?->usedDirectories() ?? [];
 
-        return RecentDirectories::of($used, $browseRoot, [$this->primaryRoot => true, ...\array_map(static fn (): bool => false, $this->hosts)], $limit);
+        return RecentDirectories::of($used, $browseRoot, [$this->primaryRoot => true, ...\array_map(static fn (): bool => false, $this->hosts)], $limit, $connection->id());
     }
 
     // ── hosts ───────────────────────────────────────────────────────────

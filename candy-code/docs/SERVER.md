@@ -1447,6 +1447,14 @@ candy-code serve --allow-dir-browse --browse-root ~/src
   so it is never marked `project`. The same goes for any request whose `root` or
   session names a directory this server has not seen lately. Where PHP has no
   `pcntl` (Windows) the server reads directories itself, and does wait.
+- **How many at once.** The server has at most eight such children, four of them
+  for one connection, and never two for one directory. Up to 64 more questions
+  (16 of one connection) wait for their turn, no longer than four seconds; any
+  above that is `-32010` `dirs_busy`: ask again in a moment. A child is killed at
+  its time limit and does not outlive the server, however that ends. One the
+  system cannot end, as on some dead network shares, keeps its place among the
+  eight until it is gone, and its directory is `dir_slow` until then. A request
+  that is not allowed is refused before anything is looked at.
 - **Containment.** Every path is resolved (`..` collapsed, links followed) and
   must stay inside the browse root: anything else is `-32003`
   `outside_browse_root` — the same answer whether or not the path exists — and

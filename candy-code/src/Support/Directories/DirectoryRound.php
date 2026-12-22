@@ -5,7 +5,6 @@ declare(strict_types=1);
 namespace SugarCraft\Code\Support\Directories;
 
 use React\EventLoop\Loop;
-use React\Promise\PromiseInterface;
 use SugarCraft\Async\CancellationSource;
 use SugarCraft\Async\LoopDeadline;
 use SugarCraft\Code\Support\ForkedWork;
@@ -29,9 +28,6 @@ final class DirectoryRound
 
     private bool $over = false;
 
-    /** @var PromiseInterface<mixed> settles when the child is gone */
-    private PromiseInterface $gone;
-
     private function __construct()
     {
         $this->stop = new CancellationSource();
@@ -41,13 +37,13 @@ final class DirectoryRound
      * @param \Closure(\Closure(mixed): void): void $work reports null once it has begun, then each answer
      * @param \Closure(array{int, mixed}): void $onAnswer
      * @param \Closure(): void $onDone the child asked all it had to
-     * @param \Closure(PromiseInterface<mixed>): void $onStall it waits for a directory that does not
-     *        answer; given a promise that settles when it is gone
+     * @param \Closure(): void $onStall it waits for a directory that does not answer; it is being ended
+     * @param \Closure(): void $reaped it is gone
      */
-    public static function start(\Closure $work, \Closure $onAnswer, \Closure $onDone, \Closure $onStall): self
+    public static function start(\Closure $work, \Closure $onAnswer, \Closure $onDone, \Closure $onStall, \Closure $reaped): self
     {
         $round = new self();
-        $round->gone = ForkedWork::run($work, $round->stop, progress: static function (mixed $report) use ($round, $onAnswer): void {
+        $answered = ForkedWork::run($work, $round->stop, DirectoryReads::LIMIT_SECONDS + 1.0, progress: static function (mixed $report) use ($round, $onAnswer): void {
             if ($round->over) {
                 return;
             }
@@ -55,7 +51,7 @@ final class DirectoryRound
             if (\is_array($report)) {
                 $onAnswer($report);
             }
-        });
+        }, expendable: true, reaped: $reaped);
         $round->watch($onStall);
         $finished = static function () use ($round, $onDone): void {
             if (!$round->over) {
@@ -63,15 +59,9 @@ final class DirectoryRound
                 $onDone();
             }
         };
-        $round->gone->then($finished, $finished);
+        $answered->then($finished, $finished);
 
         return $round;
-    }
-
-    /** @return PromiseInterface<mixed> settles when the child is gone, however it ended */
-    public function gone(): PromiseInterface
-    {
-        return $this->gone->catch(static fn (): mixed => null);
     }
 
     /** Nobody waits for this child any more. */
@@ -100,7 +90,7 @@ final class DirectoryRound
                 return;
             }
             $this->end();
-            $onStall($this->gone());
+            $onStall();
         });
     }
 }

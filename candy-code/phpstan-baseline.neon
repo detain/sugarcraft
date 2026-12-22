@@ -1873,6 +1873,12 @@ parameters:
 			path: src/Support/ForkedChild.php
 
 		-
+			message: '#^Call to an undefined method FFI\:\:prctl\(\)\.$#'
+			identifier: method.notFound
+			count: 1
+			path: src/Support/ForkedChild.php
+
+		-
 			message: '#^Call to function in_array\(\) with arguments string, array\{\} and true will always evaluate to false\.$#'
 			identifier: function.impossibleType
 			count: 1

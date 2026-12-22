@@ -19,6 +19,9 @@ final class DirectoryBrowserException extends \RuntimeException
     /** Its disk or network share did not answer in time; it may be there all the same. */
     public const REASON_SLOW = 'dir_slow';
 
+    /** Too many directories are being looked at to look at this one as well ({@see DirectorySlots}). */
+    public const REASON_BUSY = 'dirs_busy';
+
     public function __construct(public readonly string $reason, string $message)
     {
         parent::__construct($message);

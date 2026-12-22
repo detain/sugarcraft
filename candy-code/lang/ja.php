@@ -4237,6 +4237,7 @@ TXT,
     'dirs.not_directory' => '{path} はディレクトリではありません',
     'dirs.outside_root' => '{path} は閲覧ルート {root} の外です',
     'dirs.slow' => '{path} が応答しません。ディスクまたはネットワーク共有が利用できなくなっている可能性があります',
+    'dirs.busy' => '現在、確認中のディレクトリが多すぎます。しばらくしてから {path} をもう一度試してください',
 
     // --- new session picker (feature) ---
     'cmd.new.hint' => '[dir]',

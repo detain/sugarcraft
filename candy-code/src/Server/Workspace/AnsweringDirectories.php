@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace SugarCraft\Code\Server\Workspace;
 
 use React\Promise\PromiseInterface;
+use SugarCraft\Code\Support\Directories\DirectoryBrowser;
 use SugarCraft\Code\Support\Directories\DirectoryReads;
 
 /**
@@ -50,10 +51,15 @@ final class AnsweringDirectories
      * whether or not it is there. It rejects with a
      * {@see \SugarCraft\Code\Support\Directories\DirectoryBrowserException} when it does not answer.
      *
+     * @param string $client who asks, for its share of the children ({@see \SugarCraft\Code\Support\Directories\DirectorySlots})
      * @return PromiseInterface<null>|null
      */
-    public function ask(string $directory): ?PromiseInterface
+    public function ask(string $directory, string $client): ?PromiseInterface
     {
+        if (\str_starts_with($directory, '/') && !\str_contains($directory . '/', '/../')) {
+            // One name for one directory. Not across `..`, which goes elsewhere behind a link.
+            $directory = DirectoryBrowser::spelled($directory, '/');
+        }
         if (isset($this->asking[$directory])) {
             return $this->asking[$directory];
         }
@@ -62,7 +68,7 @@ final class AnsweringDirectories
             return null;
         }
         $settled = false;
-        $answer = DirectoryReads::one($directory, static fn (): bool => \realpath($directory) !== false && \is_dir($directory))
+        $answer = DirectoryReads::one($directory, static fn (): bool => \realpath($directory) !== false && \is_dir($directory), 'answers', $client)
             ->then(function () use ($directory): null {
                 unset($this->known[$directory]);
                 $this->known[$directory] = ($this->clock)();

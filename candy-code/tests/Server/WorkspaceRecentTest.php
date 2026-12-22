@@ -14,6 +14,8 @@ use SugarCraft\Code\Server\Workspace\Gateway;
 use SugarCraft\Code\Server\Workspace\RecentDirectories;
 use SugarCraft\Code\Session\SessionKind;
 use SugarCraft\Code\Support\Directories\DirectoryReads;
+use SugarCraft\Code\Support\Directories\DirectorySlots;
+use SugarCraft\Code\Support\ForkedWork;
 use SugarCraft\Code\Tests\Server\Support\ProtocolFixture;
 use SugarCraft\Code\Tests\Server\Support\WireClient;
 use SugarCraft\Code\Tests\Support\AwaitsForkedWorkTrait;
@@ -44,6 +46,7 @@ final class WorkspaceRecentTest extends TestCase
     protected function tearDown(): void
     {
         DirectoryReads::beforeLookForTesting(null);
+        self::awaitDirectoryReads();
         $this->gateway?->stop('test over');
         $this->fixture->tearDown();
     }
@@ -148,6 +151,62 @@ final class WorkspaceRecentTest extends TestCase
         }
         self::assertCount(\count($requests), \array_keys($kinds, 'dir_slow', true));
         self::awaitForkedWork();
+    }
+
+    /** Every request can name a directory nobody named before, and each would be a process. */
+    public function testManyUnknownRootsAtOnceStartAFewChildrenAndTheRestIsToldToTryAgain(): void
+    {
+        DirectoryReads::beforeLookForTesting(static function (): void {
+            for (;;) {
+                \sleep(60);
+            }
+        });
+        $client = $this->client($this->base);
+        $started = ForkedWork::started();
+        $kinds = [];
+        for ($i = 0; $i < 300; ++$i) {
+            $answer = $client->request('session.list', ['root' => $this->base . '/work/' . $i]);
+            $kinds[] = $answer['error']['data']['kind'] ?? null;
+            if (isset($answer['error'])) {
+                self::assertSame(ErrorCode::Busy->value, $answer['error']['code']);
+            }
+        }
+
+        self::assertSame(DirectorySlots::MAX_PER_CLIENT, ForkedWork::started() - $started);
+        self::assertCount(300 - DirectorySlots::MAX_PER_CLIENT - DirectorySlots::MAX_WAITING_PER_CLIENT, \array_keys($kinds, 'dirs_busy', true));
+        self::assertArrayHasKey('result', $client->request('server.health'));
+        DirectoryReads::beforeLookForTesting(null);
+        self::awaitDirectoryReads();
+        self::assertSame([], ForkedWork::live());
+    }
+
+    /** Nor does one that may not have the answer: it is refused by what it asked for, before anything is looked at. */
+    public function testAClientWithoutTheRightStartsNoChild(): void
+    {
+        $this->session('b', '/work/beta', '2026-12-04 08:00:00');
+        $gateway = $this->gateway($this->base);
+        $viewer = WireClient::open($gateway, 'viewer', 'viewer', ['read'], 'token');
+        $viewer->hello();
+        $pinned = WireClient::open($gateway, 'pinned', 'viewer', ['read'], 'token-2', ['a']);
+        $pinned->hello();
+        $stranger = WireClient::open($gateway, 'stranger');
+        $started = ForkedWork::started();
+        $there = $this->base . '/work/alpha';
+
+        $answers = [];
+        foreach ([$there, $there . '/not-there'] as $root) {
+            $answers[] = [
+                $viewer->request('session.list', ['root' => $root])['error'] ?? null,
+                $viewer->request('session.create', ['root' => $root])['error'] ?? null,
+                $viewer->request('workspace.open', ['root' => $root])['error'] ?? null,
+            ];
+        }
+        self::assertSame($answers[0], $answers[1], 'nor does the answer say whether it is there');
+        self::assertSame(\array_fill(0, 3, ErrorCode::Forbidden->value), \array_column($answers[0], 'code'));
+        self::assertSame('viewer_session_denied', $pinned->request('session.get', ['sessionId' => 'b'])['error']['data']['kind'] ?? null);
+        self::assertSame(ErrorCode::NotInitialized->value, $stranger->request('session.list', ['root' => $there])['error']['code'] ?? null);
+
+        self::assertSame(0, ForkedWork::started() - $started);
     }
 
     public function testNothingOutsideTheBrowseRootIsNamed(): void

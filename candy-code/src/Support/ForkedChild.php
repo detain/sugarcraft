@@ -170,6 +170,33 @@ final class ForkedChild
         return $closed;
     }
 
+    /**
+     * Tie this child to the process $parent that forked it: the kernel kills
+     * it when that one is gone, however it went, and in any case after
+     * $seconds.
+     *
+     * The alarm keeps its default action on purpose. A handler written in PHP
+     * runs between two statements, and a child that waits for a disk never
+     * gets that far. It is also what ends an orphan where the death signal
+     * cannot be asked for: another system, or a PHP without FFI.
+     */
+    public static function endWith(int $parent, float $seconds): void
+    {
+        \pcntl_signal(\SIGALRM, \SIG_DFL);
+        \pcntl_alarm((int) \ceil(\max(1.0, $seconds)));
+        if (\PHP_OS_FAMILY === 'Linux' && \extension_loaded('ffi')) {
+            try {
+                // PR_SET_PDEATHSIG
+                \FFI::cdef('int prctl(int option, ...);')->prctl(1, \SIGKILL);
+            } catch (\Throwable) {
+                // The alarm is left.
+            }
+        }
+        if (\posix_getppid() !== $parent) {
+            self::exitNow();
+        }
+    }
+
     public static function exitNow(int $code = 0): never
     {
         if (\function_exists('posix_kill') && \function_exists('posix_getpid') && \defined('SIGKILL')) {

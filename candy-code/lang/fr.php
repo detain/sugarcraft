@@ -4241,6 +4241,7 @@ TXT,
     'dirs.not_directory' => '{path} n\'est pas un répertoire',
     'dirs.outside_root' => '{path} est hors de la racine de navigation {root}',
     'dirs.slow' => '{path} ne répond pas ; le disque ou le partage réseau qui le contient a peut-être disparu',
+    'dirs.busy' => 'trop de répertoires sont consultés en ce moment ; réessayez {path} dans un instant',
 
     // --- new session picker (feature) ---
     'cmd.new.hint' => '[rép.]',

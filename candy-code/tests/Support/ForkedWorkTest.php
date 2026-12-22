@@ -185,6 +185,67 @@ final class ForkedWorkTest extends TestCase
         self::assertFileExists($this->dir . '/unwound');
     }
 
+    /** How a process with a child that only looks may end, and what is run before. */
+    public static function endsOfAParent(): iterable
+    {
+        yield 'it exits' => ['exit(0);', []];
+        yield 'it is killed' => ['posix_kill(posix_getpid(), SIGKILL);', []];
+        yield 'it is killed, and no death signal can be asked for' => ['posix_kill(posix_getpid(), SIGKILL);', ['-d', 'ffi.enable=0']];
+    }
+
+    /**
+     * The child sleeps as one does whose disk is gone, and hears nothing.
+     *
+     * @param list<string> $options
+     *
+     * @dataProvider endsOfAParent
+     */
+    public function testAChildThatOnlyLooksIsNotLeftBehind(string $end, array $options): void
+    {
+        $this->runParent(<<<'PHP'
+            ForkedWork::run(static function () use ($dir): void {
+                file_put_contents($dir . '/child.tmp', (string) getmypid());
+                rename($dir . '/child.tmp', $dir . '/child');
+                for (;;) {
+                    sleep(60);
+                }
+            }, deadlineSeconds: 0.5, expendable: true);
+            Loop::addPeriodicTimer(0.005, static function () use ($dir): void {
+                if (is_file($dir . '/child')) {
+                    __END__
+                }
+            });
+            Loop::run();
+            PHP, $end, $options);
+
+        $pid = (int) file_get_contents($this->dir . '/child');
+        self::assertGreaterThan(1, $pid);
+        $this->waitUntil(static fn (): bool => !posix_kill($pid, 0));
+        self::assertFalse(posix_kill($pid, 0), 'the child outlived its parent');
+    }
+
+    public function testAChildThatOnlyLooksIsKilledAtItsLimitAndSaysWhenItIsGone(): void
+    {
+        $dir = $this->dir;
+        $gone = 0;
+        $promise = ForkedWork::run(static function () use ($dir): void {
+            pcntl_async_signals(false);
+            file_put_contents($dir . '/child', (string) getmypid());
+            for (;;) {
+                sleep(60);
+            }
+        }, deadlineSeconds: 0.2, expendable: true, reaped: function () use (&$gone): void {
+            ++$gone;
+            $this->assertGone('child');
+        });
+
+        [, $error] = $this->settle($promise);
+
+        self::assertInstanceOf(TimeoutException::class, $error);
+        self::assertSame(1, $gone);
+        self::assertNotContains((int) file_get_contents($this->dir . '/child'), ForkedWork::live());
+    }
+
     // ── harness ─────────────────────────────────────────────────────────
 
     /** Work that waits on a command holding a lock file only its SIGTERM trap removes. */
@@ -246,23 +307,33 @@ final class ForkedWorkTest extends TestCase
         self::assertFalse(@posix_kill($pid, 0), $pidFile . ' ' . $pid . ' is still running');
     }
 
-    private function runParent(string $body): void
+    /** @param list<string> $options for PHP */
+    private function runParent(string $body, string $end = '', array $options = []): void
     {
         $script = $this->dir . '/parent.php';
         file_put_contents($script, "<?php\nrequire " . var_export(\dirname(__DIR__, 2) . '/vendor/autoload.php', true) . ";\n"
             . "use React\\EventLoop\\Loop;\nuse SugarCraft\\Code\\Support\\ForkedWork;\n\$dir = " . var_export($this->dir, true) . ";\n"
-            . "Loop::set(new React\\EventLoop\\StreamSelectLoop());\n" . $body);
-        ChildRun::new([\PHP_BINARY, $script])->withTimeout(30.0)->withExitGrace(0.05)->run();
+            . "Loop::set(new React\\EventLoop\\StreamSelectLoop());\n" . str_replace('__END__', $end, $body));
+        ChildRun::new([\PHP_BINARY, ...$options, $script])->withTimeout(30.0)->withExitGrace(0.05)->run();
     }
 
     private function waitForFile(string $name): void
     {
         $path = $this->dir . '/' . $name;
+        $this->waitUntil(static function () use ($path): bool {
+            clearstatcache();
+
+            return is_file($path);
+        });
+    }
+
+    /** @param \Closure(): bool $done */
+    private function waitUntil(\Closure $done): void
+    {
         $loop = Loop::get();
         $limit = $loop->addTimer(10.0, $loop->stop(...));
-        $poll = $loop->addPeriodicTimer(0.005, static function () use ($path, $loop): void {
-            clearstatcache();
-            if (is_file($path)) {
+        $poll = $loop->addPeriodicTimer(0.005, static function () use ($done, $loop): void {
+            if ($done()) {
                 $loop->stop();
             }
         });

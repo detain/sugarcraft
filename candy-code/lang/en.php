@@ -4320,6 +4320,7 @@ TXT,
     'dirs.not_directory' => '{path} is not a directory',
     'dirs.outside_root' => '{path} is outside the browse root {root}',
     'dirs.slow' => '{path} does not answer; the disk or network share it is on may be gone',
+    'dirs.busy' => 'too many directories are being looked at right now; try {path} again in a moment',
 
     // --- new session picker (feature) ---
     'cmd.new.hint' => '[dir]',

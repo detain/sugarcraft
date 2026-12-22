@@ -4236,6 +4236,7 @@ TXT,
     'dirs.not_directory' => '{path}은 디렉터리가 아님',
     'dirs.outside_root' => '{path}이 탐색 루트 {root} 밖에 있음',
     'dirs.slow' => '{path}이(가) 응답하지 않습니다. 디스크나 네트워크 공유가 사라졌을 수 있습니다',
+    'dirs.busy' => '지금 확인 중인 디렉터리가 너무 많습니다. 잠시 후 {path}을(를) 다시 시도하세요',
 
     // --- new session picker (feature) ---
     'cmd.new.hint' => '[디렉터리]',

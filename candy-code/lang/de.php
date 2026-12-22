@@ -4240,6 +4240,7 @@ TXT,
     'dirs.not_directory' => '{path} ist kein Verzeichnis',
     'dirs.outside_root' => '{path} liegt außerhalb der Browse-Root {root}',
     'dirs.slow' => '{path} antwortet nicht; der Datenträger oder die Netzwerkfreigabe ist möglicherweise nicht mehr da',
+    'dirs.busy' => 'es werden gerade zu viele Verzeichnisse geprüft; versuchen Sie {path} gleich noch einmal',
 
     // --- new session picker (feature) ---
     'cmd.new.hint' => '[dir]',

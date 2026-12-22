@@ -4233,6 +4233,7 @@ TXT,
     'dirs.not_directory' => '{path} 不是目錄',
     'dirs.outside_root' => '{path} 在瀏覽根目錄 {root} 之外',
     'dirs.slow' => '{path} 沒有回應；它所在的磁碟或網路共用可能已無法使用',
+    'dirs.busy' => '目前正在查看的目錄過多；請稍後再試 {path}',
 
     // --- new session picker (feature) ---
     'cmd.new.hint' => '[目錄]',

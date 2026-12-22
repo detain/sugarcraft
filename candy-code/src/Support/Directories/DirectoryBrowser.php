@@ -114,11 +114,7 @@ final class DirectoryBrowser
         if ($path === '') {
             $path = $base ?? $this->root ?? (\getcwd() ?: '/');
         }
-        $path = self::expandHome($path);
-        if (!self::isAbsolute($path)) {
-            $path = \rtrim($base ?? $this->root ?? (\getcwd() ?: '/'), self::windows() ? '/\\' : '/') . '/' . $path;
-        }
-        $lexical = self::collapse($path);
+        $lexical = self::spelled($path, $base ?? $this->root ?? (\getcwd() ?: '/'));
         if ($this->root !== null && !self::lexicallyWithin($lexical, $this->root)) {
             // Outside as spelled — but a link spelling may still land inside
             // (a home reached through a symlink). Either way a refusal reads
@@ -294,6 +290,17 @@ final class DirectoryBrowser
         }
 
         return '/' . \implode('/', $parts);
+    }
+
+    /** $path as an absolute one, seen from $base, without `.`, `..` and `//`; asks nothing of the disk. */
+    public static function spelled(string $path, string $base): string
+    {
+        $path = self::expandHome($path);
+        if (!self::isAbsolute($path)) {
+            $path = \rtrim($base, self::windows() ? '/\\' : '/') . '/' . $path;
+        }
+
+        return self::collapse($path);
     }
 
     /** Whether $path, an absolute one, is inside $root as it is spelled; asks nothing of the disk. */

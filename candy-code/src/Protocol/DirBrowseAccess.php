@@ -95,18 +95,22 @@ final class DirBrowseAccess
      * What $look finds at $path, asked in a child process ({@see DirectoryReads})
      * through a browser confined to the browse root.
      *
+     * @param string $question all that $look depends on beside the root and $path: calls that ask the same share one answer
      * @param \Closure(DirectoryBrowser): mixed $look its answer must be scalars and arrays
      * @return PromiseInterface<mixed> rejects with the {@see RpcError} the client gets
      *
      * @throws RpcError when $peer may not browse
      */
-    public static function look(ServerConfig $config, Peer $peer, string $path, \Closure $look): PromiseInterface
+    public static function look(ServerConfig $config, Peer $peer, string $path, string $question, \Closure $look): PromiseInterface
     {
         $root = self::root($config, $peer);
 
         return DirectoryReads::one(
-            $path === '' ? $root : $path,
+            // One name for one directory, so that two spellings of it are not asked about at once.
+            $path === '' ? $root : DirectoryBrowser::spelled($path, $root),
             static fn (): mixed => $look(DirectoryBrowser::new($root)),
+            $root . "\0" . $question,
+            $peer->id(),
         )->catch(static function (DirectoryBrowserException $e): never {
             throw self::refusal($e);
         });
@@ -128,7 +132,7 @@ final class DirBrowseAccess
     {
         return match ($e->reason) {
             DirectoryBrowserException::REASON_OUTSIDE_ROOT => RpcError::of(ErrorCode::Forbidden, $e->getMessage(), $e->reason),
-            DirectoryBrowserException::REASON_SLOW => RpcError::of(ErrorCode::Busy, $e->getMessage(), $e->reason),
+            DirectoryBrowserException::REASON_SLOW, DirectoryBrowserException::REASON_BUSY => RpcError::of(ErrorCode::Busy, $e->getMessage(), $e->reason),
             default => RpcError::notFound($e->getMessage(), $e->reason),
         };
     }

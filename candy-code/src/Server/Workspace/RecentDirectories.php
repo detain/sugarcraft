@@ -40,10 +40,11 @@ final class RecentDirectories
      *        ({@see \SugarCraft\Code\Session\SessionStore::usedDirectories()})
      * @param array<string, bool> $running every root this server serves now, the
      *        server's own first => whether it is the server's own
+     * @param string $client who asks ({@see DirectoryReads::each()})
      *
      * @return PromiseInterface<list<array{root: string, name: string, lastUsedAt: string, sessions: int, exists: bool|null, primary: bool, running: bool}>>
      */
-    public static function of(array $used, string $browseRoot, array $running, int $limit): PromiseInterface
+    public static function of(array $used, string $browseRoot, array $running, int $limit, string $client): PromiseInterface
     {
         /** @var DirectoryBrowser|null $browser made in the child: the browse root is asked about as well */
         $browser = null;
@@ -60,6 +61,8 @@ final class RecentDirectories
                 }
             },
             static fn (array $found): bool => \count(\array_unique(\array_filter(\array_column($found, 0)))) > $limit,
+            \implode("\0", ['recent', $browseRoot, $limit, ...\array_column($used, 'cwd')]),
+            $client,
         )->then(static fn (array $found): array => self::items($used, $found, $browseRoot, $running, $limit));
     }
 

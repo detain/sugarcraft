@@ -4241,6 +4241,7 @@ TXT,
     'dirs.not_directory' => '{path} não é um diretório',
     'dirs.outside_root' => '{path} está fora da raiz de navegação {root}',
     'dirs.slow' => '{path} não responde; o disco ou a partilha de rede onde está pode já não existir',
+    'dirs.busy' => 'estão a ser consultados demasiados diretórios neste momento; tente {path} de novo daqui a pouco',
 
     // --- new session picker (feature) ---
     'cmd.new.hint' => '[dir]',

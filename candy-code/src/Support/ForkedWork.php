@@ -38,6 +38,10 @@ use function React\Promise\resolve;
  *    alive after {@see STOP_GRACE_SECONDS} has its whole tree killed.
  *  - NOTHING OUTLIVES THE PROCESS FOR LONG: a child still working when this
  *    process exits is asked to stop by a shutdown function.
+ *  - WORK THAT ONLY LOOKS IS NOT ASKED. It has nothing to undo, and a child
+ *    waiting for a disk that is gone does not hear a request. `$expendable`
+ *    work is killed instead, and does not outlive this process even when that
+ *    is killed itself ({@see ForkedChild::endWith()}).
  *
  * An answer that beats a stop is still delivered: the work happened.
  */
@@ -56,6 +60,9 @@ final class ForkedWork
 
     /** @var array<int, int> child pid => pid of the process that forked it */
     private static array $live = [];
+
+    /** @var array<int, true> the pids in {@see $live} that are killed instead of asked */
+    private static array $expendable = [];
 
     /** @var \WeakMap<LoopInterface, int>|null children not reaped yet, by the loop that will reap them */
     private static ?\WeakMap $pending = null;
@@ -92,6 +99,9 @@ final class ForkedWork
      *        finished result nobody is left to receive, to undo its effects
      * @param (\Closure(mixed): void)|null $progress told what the work reports on its way, each report as a
      *        result would cross; $work is then called with the `\Closure(mixed): void` that reports
+     * @param bool $expendable whether the work may be cut short anywhere: it changes nothing
+     * @param (\Closure(): void)|null $reaped called once no child is left of this, however it ended; that
+     *        is after the promise settled when there was an answer
      * @return PromiseInterface<mixed>
      */
     public static function run(
@@ -100,12 +110,16 @@ final class ForkedWork
         float $deadlineSeconds = self::DEFAULT_DEADLINE_SECONDS,
         ?\Closure $undelivered = null,
         ?\Closure $progress = null,
+        bool $expendable = false,
+        ?\Closure $reaped = null,
     ): PromiseInterface {
         if ($cancellation?->isCancelled() === true) {
+            $reaped === null || $reaped();
+
             return reject(new OperationCancelledException('cancelled before it started'));
         }
         if (self::$inlineForTesting || !self::available()) {
-            return self::inline($work, $progress);
+            return self::inline($work, $progress, $reaped);
         }
 
         $loop = Loop::get();
@@ -122,7 +136,12 @@ final class ForkedWork
         /** @var TimerInterface|null $escalation */
         $escalation = null;
 
-        $signal = static function () use (&$pid, &$escalation, $loop): void {
+        $signal = static function () use (&$pid, &$escalation, $loop, $expendable): void {
+            if ($expendable) {
+                @\posix_kill($pid, 9);
+
+                return;
+            }
             @\posix_kill($pid, 15);
             $escalation = $loop->addTimer(self::STOP_GRACE_SECONDS, static function () use (&$pid): void {
                 if ($pid !== null) {
@@ -142,12 +161,15 @@ final class ForkedWork
             }
         };
 
-        $collect = static function (string $frame) use (&$pid, &$why, &$error, &$settled, $signal, $deferred, $progress): void {
+        $collect = static function (string $frame) use (&$pid, &$why, &$error, &$settled, $signal, $deferred, $progress, $expendable): void {
             $body = substr($frame, 1);
             switch ($frame[0] ?? '') {
                 case self::FRAME_PID:
                     $pid = (int) $body;
                     self::$live[$pid] = (int) \getmypid();
+                    if ($expendable) {
+                        self::$expendable[$pid] = true;
+                    }
                     self::armSweep();
                     if ($why !== null) {
                         $signal();
@@ -170,10 +192,16 @@ final class ForkedWork
             }
         };
 
+        // Longer than the parent waits, for a child whose parent no longer does.
+        $alarm = $deadlineSeconds + 1.0;
+        $parent = (int) \getmypid();
         try {
             $task = ForkedTask::run(
-                static function (ForkChannel $channel) use ($work, $undelivered, $sink, $progress): void {
-                    self::child($channel, $work, $undelivered, $sink, $progress !== null);
+                static function (ForkChannel $channel) use ($work, $undelivered, $sink, $progress, $expendable, $parent, $alarm): void {
+                    if ($expendable) {
+                        ForkedChild::endWith($parent, $alarm);
+                    }
+                    self::child($channel, $work, $undelivered, $sink, $progress !== null, $expendable);
                 },
                 $collect,
                 $loop,
@@ -181,7 +209,7 @@ final class ForkedWork
                 deadline: $deadlineSeconds + 3 * self::STOP_GRACE_SECONDS,
             );
         } catch (\RuntimeException) {
-            return self::inline($work, $progress);
+            return self::inline($work, $progress, $reaped);
         }
 
         ++self::$started;
@@ -193,7 +221,7 @@ final class ForkedWork
             $stop(new OperationCancelledException('cancelled'));
         });
 
-        $gone = static function (?\Throwable $failure) use (&$pid, &$why, &$error, &$escalation, &$settled, $deadline, $registration, $loop, $deferred): void {
+        $gone = static function (?\Throwable $failure) use (&$pid, &$why, &$error, &$escalation, &$settled, $deadline, $registration, $loop, $deferred, $reaped): void {
             self::count($loop, -1);
             $deadline->disarm();
             $registration?->unsubscribe();
@@ -202,13 +230,14 @@ final class ForkedWork
                 $escalation = null;
             }
             if ($pid !== null) {
-                unset(self::$live[$pid]);
+                unset(self::$live[$pid], self::$expendable[$pid]);
                 $pid = null;
             }
             if (!$settled) {
                 $settled = true;
                 $deferred->reject($why ?? $failure ?? new \RuntimeException($error ?? 'the worker process ended without an answer'));
             }
+            $reaped === null || $reaped();
         };
         $task->then(
             static function () use ($gone): void {
@@ -264,19 +293,22 @@ final class ForkedWork
     /**
      * @param \Closure $work called with $progress when there is one
      * @param (\Closure(mixed): void)|null $progress
+     * @param (\Closure(): void)|null $reaped
      * @return PromiseInterface<mixed>
      */
-    private static function inline(\Closure $work, ?\Closure $progress): PromiseInterface
+    private static function inline(\Closure $work, ?\Closure $progress, ?\Closure $reaped): PromiseInterface
     {
         try {
             return resolve($progress === null ? $work() : $work($progress));
         } catch (\Throwable $e) {
             return reject($e);
+        } finally {
+            $reaped === null || $reaped();
         }
     }
 
     /** The child's whole life. */
-    private static function child(ForkChannel $channel, \Closure $work, ?\Closure $undelivered, \SugarCraft\Code\Diagnostics\NoticeSink $sink, bool $reports): never
+    private static function child(ForkChannel $channel, \Closure $work, ?\Closure $undelivered, \SugarCraft\Code\Diagnostics\NoticeSink $sink, bool $reports, bool $expendable): never
     {
         try {
             ForkedChild::enter();
@@ -285,7 +317,7 @@ final class ForkedWork
             // the git this child runs still ends on a SIGTERM of its own.
             // Thrown once, so a second signal cannot interrupt the unwinding.
             $asked = false;
-            pcntl_signal(15, static function () use (&$asked): void {
+            pcntl_signal(15, $expendable ? \SIG_DFL : static function () use (&$asked): void {
                 if (!$asked) {
                     $asked = true;
                     throw new ForkedWorkStopped('asked to stop');
@@ -328,7 +360,7 @@ final class ForkedWork
         self::$sweepArmed = true;
         register_shutdown_function(static function (): void {
             foreach (self::live() as $pid) {
-                @\posix_kill($pid, 15);
+                @\posix_kill($pid, isset(self::$expendable[$pid]) ? 9 : 15);
             }
         });
     }

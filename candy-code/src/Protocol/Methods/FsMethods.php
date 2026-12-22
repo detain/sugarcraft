@@ -76,6 +76,7 @@ final class FsMethods
             $call->server->config(),
             $call->client->connection(),
             $path,
+            'list:' . ($showHidden ? 'all:' : 'shown:') . $filter,
             static fn (DirectoryBrowser $browser): array => ['root' => $browser->root(), ...$browser->list($path, $showHidden, filter: $filter)->toArray()],
         );
     }
