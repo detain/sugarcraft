@@ -25,6 +25,7 @@ use SugarCraft\Code\Tools\BuiltIn\WorkflowTool;
 use SugarCraft\Code\ToolResult;
 use SugarCraft\Code\Workflows\WorkflowEngineInterface;
 use SugarCraft\Code\Workflows\WorkflowNotRunningException;
+use SugarCraft\Code\Workflows\WorkflowReply;
 use SugarCraft\Code\Workflows\WorkflowResult;
 use SugarCraft\Code\Workflows\WorkflowRunId;
 use SugarCraft\Code\Workflows\WorkflowStatus;
@@ -212,7 +213,7 @@ final class WorkflowMethods
 
         return ['items' => \array_map(
             static function (array $row): array {
-                if (!isset($row['report'])) {
+                if (!isset($row['report']) || isset($row['optionalFailed'])) {
                     return $row;
                 }
                 $without = WorkflowResult::optionalFailedOf($row['report']);
@@ -354,14 +355,15 @@ final class WorkflowMethods
                     $runs[] = [...self::toolRun($result), 'at' => $row->createdAt];
                 }
             }
-            if ($row->toolResults === [] && \preg_match("/^\\*\\*Workflow '([^']*)' (?:resumed and )?([a-z]+)(?:, \\d+ optional stages? failed)?\\*\\*/", $row->content, $m) === 1) {
-                $id = \preg_match('/^ID: `([^`]+)`/m', $row->content, $idMatch) === 1 ? $idMatch[1] : null;
+            $reply = $row->toolResults === [] ? WorkflowReply::read($row->content) : null;
+            if ($reply !== null) {
                 $runs[] = \array_filter([
                     'source' => 'command',
-                    'name' => $m[1],
-                    'status' => $m[2],
-                    'workflowId' => $id,
+                    'name' => $reply->name,
+                    'status' => $reply->status,
+                    'workflowId' => $reply->runId,
                     'running' => false,
+                    'optionalFailed' => $reply->optionalFailed ?: null,
                     'report' => self::clip($row->content),
                     'at' => $row->createdAt,
                 ], static fn (mixed $v): bool => $v !== null);

@@ -1285,7 +1285,8 @@ of the session as they stand now: those its transcript holds — the `/workflow`
 reports and the model's own `Workflow` tool calls — each once, those that
 work without a row there, and those of the background that are over, for as
 long as their record is kept ([`workflow.keepRuns`](SETTINGS.md)): a workflow
-`/workflow run` handed to the background leaves no row. The model's workflows go on in the background after
+`/workflow run` handed to the background leaves no row. `status` is a code,
+whatever language the report is in. The model's workflows go on in the background after
 their call returned: such a row is `running` until the daemon says otherwise,
 names its background session (`bgId`), and then carries the report the run
 left. `workflowId` is the run id the other methods take, and `pausable` says

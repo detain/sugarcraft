@@ -86,7 +86,7 @@ final class SessionWorkflows
             }
             if (isset($live[$runId])) {
                 $current[$at] = [...$current[$at], ...$live[$runId], 'source' => $current[$at]['source'], 'name' => $current[$at]['name'] !== '' ? $current[$at]['name'] : $live[$runId]['name']];
-                unset($current[$at]['report']);
+                unset($current[$at]['report'], $current[$at]['optionalFailed']);
             } elseif (isset($current[$at]['bgId']) || isset($this->daemons()[$runId])) {
                 $current[$at] = $this->settled($current[$at], $runId, $reportBytes);
             }
@@ -229,7 +229,7 @@ final class SessionWorkflows
     {
         $directory = $this->directory();
         $daemon = $this->daemons()[$runId] ?? null;
-        unset($row['report']);
+        unset($row['report'], $row['optionalFailed']);
         if ($directory !== null && WorkflowEngine::isDriven($directory, $runId)) {
             return [...$row, 'status' => WorkflowStatus::Running->value, 'running' => true];
         }
