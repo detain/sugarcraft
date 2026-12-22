@@ -114,6 +114,10 @@ final class ContextSources
      */
     public static function priceInstructionFiles(?string $root): ?array
     {
+        // PHP remembers for two minutes where a path resolved to. A file that
+        // was a link when it was listed last would stay refused after its
+        // owner, as the refusal asks, put a real one in its place.
+        \clearstatcache(true);
         try {
             $loader = Bootstrap::instructionLoader($root);
             $files = [];

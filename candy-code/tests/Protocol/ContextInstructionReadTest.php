@@ -140,6 +140,24 @@ final class ContextInstructionReadTest extends TestCase
         }
     }
 
+    public function testALinkThatWasReplacedByARealFileIsListedAndReadAtOnce(): void
+    {
+        $file = $this->fixture->root . '/AGENTS.md';
+        \file_put_contents($this->fixture->dir . '/outside.md', "SECRET\n");
+        HostFs::symlinkOrSkip($this->fixture->dir . '/outside.md', $file);
+        [$client, $sessionId] = $this->session();
+        $ask = ['sessionId' => $sessionId, 'entry' => InstructionDocument::entryOf($file, 'project', $this->fixture->root)];
+        self::assertNull($client->call('context.sources', ['sessionId' => $sessionId])['instructionFiles'] ?: null);
+        self::assertSame('instruction_symlink', $client->request('context.instructionRead', $ask)['error']['data']['kind']);
+
+        // By another program: PHP forgets what it knew about a path it changes itself.
+        \file_put_contents($this->fixture->dir . '/real.md', "real\n");
+        self::assertTrue($this->replacedByAnotherProgram($this->fixture->dir . '/real.md', $file));
+
+        self::assertSame("real\n", $client->call('context.instructionRead', $ask)['content']);
+        self::assertSame($ask['entry'], $this->row($client, $sessionId, '/AGENTS.md')['entry']);
+    }
+
     public function testADirectoryThatBecomesALinkAfterTheListingLeadsNowhere(): void
     {
         \mkdir($this->fixture->root . '/.github');
@@ -253,6 +271,13 @@ final class ContextInstructionReadTest extends TestCase
             InstructionDocument::entryOf('/b/c/AGENTS.md', 'project', '/b/c/'),
         );
         self::assertNotSame(InstructionDocument::entryOf('/a/AGENTS.md', 'project', '/a'), InstructionDocument::entryOf('/a/AGENTS.md', 'personal', '/a'));
+    }
+
+    private function replacedByAnotherProgram(string $from, string $to): bool
+    {
+        \exec(\sprintf('mv -f %s %s 2>&1', \escapeshellarg($from), \escapeshellarg($to)), $output, $status);
+
+        return $status === 0;
     }
 
     /** @return array{WireClient, string} */
