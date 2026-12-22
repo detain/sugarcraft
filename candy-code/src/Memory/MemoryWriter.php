@@ -36,6 +36,9 @@ final class MemoryWriter
     /** The note types {@see MemoryEntry} carries and the prompt instructions name. */
     public const TYPES = ['pattern', 'convention', 'decision', 'preference', 'intent'];
 
+    /** The fewest leading characters of an id {@see resolve()} takes for the whole. */
+    public const MIN_ID_PREFIX = 8;
+
     /** Most bytes of a note's text a missed str_replace hands back. */
     private const MISS_HINT_BYTES = 2048;
 
@@ -187,6 +190,43 @@ final class MemoryWriter
         }
 
         return @file_put_contents($ignore, "*\n") !== false;
+    }
+
+    /**
+     * The full id $id stands for: itself when a note has it, else the one id
+     * that starts with it. The prompt's index shows only that much of a
+     * generated id. An id nothing starts with comes back unchanged, for
+     * {@see locate()} to answer.
+     *
+     * @throws \InvalidArgumentException when it is shorter than {@see MIN_ID_PREFIX} or several notes start with it
+     */
+    public function resolve(string $id): string
+    {
+        if ($id === '' || $this->locate($id) !== null) {
+            return $id;
+        }
+
+        $matches = [];
+        foreach ([$this->repository(), $this->home()] as $store) {
+            foreach (MemoryScope::cases() as $scope) {
+                foreach ($store?->list($scope) ?? [] as $entry) {
+                    if (str_starts_with($entry->id(), $id)) {
+                        $matches[$entry->id()] = true;
+                    }
+                }
+            }
+        }
+        if ($matches === []) {
+            return $id;
+        }
+        if (\strlen($id) < self::MIN_ID_PREFIX) {
+            throw new \InvalidArgumentException("'{$id}' is too short for a note id: give at least " . self::MIN_ID_PREFIX . ' characters');
+        }
+        if (\count($matches) > 1) {
+            throw new \InvalidArgumentException("several notes start with '{$id}': " . implode(', ', array_keys($matches)));
+        }
+
+        return (string) array_key_first($matches);
     }
 
     /**

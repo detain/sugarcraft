@@ -112,6 +112,37 @@ final class MemoryToolTest extends TestCase
         self::assertTrue($this->call(['action' => 'str_replace', 'id' => $id, 'old_str' => 'absent', 'new_str' => 'x'])->isError());
     }
 
+    /** The prompt's index shows the first characters of an id; they are enough to act on. */
+    public function testAnIdMayBeShortenedWhileItNamesOneNote(): void
+    {
+        $id = self::savedId($this->call(['action' => 'save', 'content' => 'tabs, not spaces', 'scope' => 'user']));
+        $short = substr($id, 0, 8);
+
+        self::assertStringContainsString("[pattern] {$id} ", $this->call(['action' => 'view', 'id' => $short])->content());
+        self::assertSame("Updated note {$id}.", $this->call(['action' => 'str_replace', 'id' => $short, 'old_str' => 'tabs, not spaces', 'new_str' => 'spaces, not tabs'])->content());
+        self::assertSame('spaces, not tabs', $this->store->get($id)?->content());
+
+        $tooShort = $this->call(['action' => 'delete', 'id' => substr($id, 0, 7)]);
+        self::assertTrue($tooShort->isError());
+        self::assertStringContainsString('at least 8 characters', $tooShort->content());
+
+        $entry = $this->store->get($id);
+        self::assertNotNull($entry);
+        $twin = $short . str_repeat('0', 24);
+        file_put_contents(
+            \dirname((string) $this->store->notePath($id)) . "/{$twin}.md",
+            str_replace($id, $twin, (string) file_get_contents((string) $this->store->notePath($id))),
+        );
+        $ambiguous = $this->call(['action' => 'delete', 'id' => $short]);
+        self::assertTrue($ambiguous->isError());
+        self::assertStringContainsString($id, $ambiguous->content());
+        self::assertStringContainsString($twin, $ambiguous->content());
+        self::assertNotNull($this->store->get($id), 'an ambiguous id deletes nothing');
+
+        self::assertSame("Deleted note {$twin}.", $this->call(['action' => 'delete', 'id' => $twin])->content());
+        self::assertSame("Deleted note {$id}.", $this->call(['action' => 'delete', 'id' => $short])->content());
+    }
+
     public function testDeleteAndRecall(): void
     {
         $id = self::savedId($this->call(['action' => 'save', 'content' => 'the staging host is blue']));

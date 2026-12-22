@@ -54,8 +54,38 @@ final class MemoryIndexInjectionTest extends TestCase
         $id = $this->store->add('Run phpunit from the lib root.', MemoryScope::Project, ['tests']);
 
         $index = MemoryBlock::capture($this->store)->index();
+        $short = substr($id, 0, 8);
 
-        self::assertStringContainsString("- [pattern] {$id}: Run phpunit from the lib root. (tags: tests)", $index);
+        self::assertStringContainsString("- [pattern] {$short}: Run phpunit from the lib root. (tags: tests)", $index);
+    }
+
+    public function testTheLineLeavesOutWhatEveryLineWouldSay(): void
+    {
+        mkdir($this->dir . '_home', 0o700, true);
+        $store = new MemoryStore($this->dir . '_home', projectKey: 'my-app-0123456789abcdef');
+        $store->add('In the my-app review-pipeline, a verdict line ends every report.', MemoryScope::Project, ['auto-memory', 'dream', 'review']);
+        $store->add('In my_app, tests need a database.', MemoryScope::Project, ['auto-memory']);
+        $store->add('In tests, never sleep.', MemoryScope::Project);
+
+        $index = MemoryBlock::capture($store)->index();
+
+        self::assertMatchesRegularExpression('/^- \[pattern\] [0-9a-f]{8}: A verdict line ends every report\. \(tags: review\)$/m', $index);
+        self::assertMatchesRegularExpression('/^- \[pattern\] [0-9a-f]{8}: Tests need a database\.$/m', $index);
+        self::assertStringContainsString(': In tests, never sleep.', $index, 'only a clause naming the project goes');
+    }
+
+    public function testStandingRulesAreListedBeforeNewerDetails(): void
+    {
+        foreach ([['old preference', 'preference', 40], ['old decision', 'decision', 30], ['newer convention', 'convention', 20], ['newest detail', 'pattern', 0]] as [$text, $type, $days]) {
+            $id = $this->store->add($text, MemoryScope::Project);
+            $entry = $this->store->get($id);
+            self::assertNotNull($entry);
+            $this->store->update($id, $entry->withType($type)->withModifiedAt(new \DateTimeImmutable("-{$days} days")));
+        }
+
+        preg_match_all('/^- \[\w+\] [0-9a-f]{8}: (.+)$/m', MemoryBlock::capture($this->store)->index(), $m);
+
+        self::assertSame(['old preference', 'newer convention', 'old decision', 'newest detail'], $m[1]);
     }
 
     public function testTheBodyIsCutToTheIndexPreviewNotInjectedWhole(): void
@@ -68,7 +98,7 @@ final class MemoryIndexInjectionTest extends TestCase
         self::assertStringNotContainsString('TAILCANARY', $index, 'the body past the preview stays out of the prompt');
         self::assertSame(1, preg_match('/^- \[pattern\] [0-9a-f]+: (Start of the note\..*)$/m', $index, $m));
         self::assertStringEndsWith('...', $m[1]);
-        self::assertLessThanOrEqual(MemoryStore::INDEX_PREVIEW_BYTES + 3, \strlen($m[1]));
+        self::assertLessThanOrEqual(MemoryBlock::PREVIEW_BYTES + 3, \strlen($m[1]));
     }
 
     public function testUserIndexComesFirstThenTheRepositoryThenTheHomeProjectNotes(): void

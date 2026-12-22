@@ -201,7 +201,7 @@ final readonly class MemoryTool implements Tool, BuildsFromCatalog, AcceptsShell
             'type' => 'object',
             'properties' => [
                 'action' => ['type' => 'string', 'enum' => self::ACTIONS, 'description' => 'What to do'],
-                'id' => ['type' => 'string', 'description' => 'Note id (view, str_replace, delete)'],
+                'id' => ['type' => 'string', 'description' => 'Note id, or its first 8 or more characters (view, str_replace, delete)'],
                 'content' => ['type' => 'string', 'description' => 'Note text (save)'],
                 'scope' => [
                     'type' => 'string',
@@ -276,6 +276,7 @@ final readonly class MemoryTool implements Tool, BuildsFromCatalog, AcceptsShell
             return $this->index();
         }
 
+        $id = $this->writer?->resolve($id) ?? $id;
         $located = $this->writer?->locate($id);
         if ($located === null) {
             throw new \InvalidArgumentException("no memory note '{$id}'");
@@ -415,6 +416,7 @@ final readonly class MemoryTool implements Tool, BuildsFromCatalog, AcceptsShell
     private function replace(array $args): string
     {
         $id = $this->requireString($args, 'id');
+        $id = $this->writer?->resolve(trim($id)) ?? $id;
         $old = $this->requireString($args, 'old_str');
         $new = \is_string($args['new_str'] ?? null) ? $args['new_str'] : '';
 
@@ -425,6 +427,7 @@ final readonly class MemoryTool implements Tool, BuildsFromCatalog, AcceptsShell
 
     private function delete(string $id): string
     {
+        $id = $this->writer?->resolve(trim($id)) ?? $id;
         if ($this->writer?->delete($id) !== true) {
             throw new \InvalidArgumentException("no memory note '{$id}'");
         }

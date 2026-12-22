@@ -9,6 +9,7 @@ use SugarCraft\Code\Memory\AutoMemoryConsolidator;
 use SugarCraft\Code\Memory\DreamPass;
 use SugarCraft\Code\Memory\MemoryEntry;
 use SugarCraft\Code\Memory\MemoryStore;
+use SugarCraft\Code\Memory\MemoryWriter;
 use SugarCraft\Code\Workspace\GitRunner;
 use SugarCraft\Core\Concerns\Mutable;
 use SugarCraft\Core\Util\Width;
@@ -38,7 +39,7 @@ use SugarCraft\Core\Util\Width;
  * the rest were invisible: the model could not know a note existed, let alone
  * read it. Each line is now an index entry in the shape
  * {@see MemoryStore}'s own `MEMORY.md` index uses — `[type] id`, the tags and
- * the first {@see MemoryStore::INDEX_PREVIEW_BYTES} bytes of the content — so
+ * the first {@see PREVIEW_BYTES} bytes of the content — so
  * the same budget lists several times as many notes, each addressable by id.
  * The full text is read on demand, not paid for on every step.
  *
@@ -137,7 +138,7 @@ final class MemoryBlock implements PromptSection
     use Mutable;
 
     /**
-     * Most index lines rendered (one per note), newest first. Anything past
+     * Most index lines rendered (one per note), in {@see byStanding()} order. Anything past
      * this is dropped and the block says so.
      *
      * Bounded because the fold happens on EVERY turn: the block is part of the
@@ -171,7 +172,7 @@ final class MemoryBlock implements PromptSection
      * fixed overhead a note cannot inflate — at most one header and three
      * constant labels per block, whatever the notes say — which is why they
      * are the ones left out. The budget is ONE budget across the project
-     * groups, spent newest-first over the merged list, so splitting the
+     * groups, spent in listing order over the merged list, so splitting the
      * listing by provenance neither doubles it nor changes which notes it
      * admits; the user-scope notes are spent first, out of the same budget,
      * under their own {@see USER_MAX_BYTES} sub-cap.
@@ -220,6 +221,13 @@ final class MemoryBlock implements PromptSection
     public const MAX_ENTRY_BYTES = 512;
 
     /**
+     * How much of a note its index line shows. More than the `MEMORY.md` file's
+     * {@see MemoryStore::INDEX_PREVIEW_BYTES}, which a person can click through:
+     * the model decides from this line alone whether to read the note.
+     */
+    public const PREVIEW_BYTES = 140;
+
+    /**
      * The harness's standing guidance on memory, rendered before the fence
      * whenever a store is wired (roadmap 5.1-1). What a note is for, the four
      * types {@see \SugarCraft\Code\Memory\MemoryEntry} carries, and above
@@ -237,7 +245,7 @@ final class MemoryBlock implements PromptSection
 
         Do not save what the code says. Anything you can read from the files, the git history or the docs is already remembered, and a note that restates it goes stale the moment the code changes. Do not save secrets, one-off task details or the transcript of this conversation. Prefer updating an existing note to adding a near-duplicate.
 
-        Use the `Memory` tool when it is available: `view` a note by id (or the whole index), `recall` to search, `save` a new note, `str_replace` to correct one, `delete` one that is wrong. The user manages the same notes with the memory slash command.
+        Use the `Memory` tool when it is available: `view` a note by the id its line shows (or the whole index), `recall` to search, `save` a new note, `str_replace` to correct one, `delete` one that is wrong. The user manages the same notes with the memory slash command.
 
         Search memory before answering a question about prior work: earlier decisions, dates, people, preferences or open todos. Read the memory-recall block in the turn context first, which holds the notes ranked most relevant to the latest message; when it is absent or does not answer, `recall` with the Memory tool before you answer, and say so when memory holds nothing.
         TXT;
@@ -319,8 +327,8 @@ final class MemoryBlock implements PromptSection
         . 'the user\'s standing preferences:';
 
     /**
-     * @param list<MemoryEntry>     $entries already ordered newest-first and
-     *                                       filtered to project scope by
+     * @param list<MemoryEntry>     $entries already in {@see byStanding()}
+     *                                       order and filtered to project scope by
      *                                       {@see capture()}
      * @param array<string, string> $skipped project-scope note files the
      *                                       stores could not read, path =>
@@ -329,7 +337,7 @@ final class MemoryBlock implements PromptSection
      *                                       repo-local store supplied — the
      *                                       copy that won any id collision
      * @param list<MemoryEntry>     $userEntries the home store's user-scope
-     *                                       notes, newest-first (0.6)
+     *                                       notes, in the same order (0.6)
      * @param bool                  $userSkipped whether $skipped holds any
      *                                       user-scope file, so the skip line
      *                                       stops calling them all "project"
@@ -343,6 +351,8 @@ final class MemoryBlock implements PromptSection
      *                                       list was unobtainable, which keeps
      *                                       every repo note under the shipped
      *                                       label
+     * @param string                $projectName the project's directory name, or
+     *                                       '' when the store is not keyed to one
      */
     private function __construct(
         private readonly array $entries,
@@ -357,6 +367,7 @@ final class MemoryBlock implements PromptSection
         private readonly int $maxEntryBytes = self::MAX_ENTRY_BYTES,
         private readonly int $userMaxEntries = self::USER_MAX_ENTRIES,
         private readonly int $userMaxBytes = self::USER_MAX_BYTES,
+        private readonly string $projectName = '',
     ) {}
 
     /**
@@ -503,19 +514,14 @@ final class MemoryBlock implements PromptSection
             $byId[$entry->id()] ??= $entry;
         }
 
-        $newestFirst = static function (MemoryEntry $a, MemoryEntry $b): int {
-            return [$b->modifiedAt()->getTimestamp(), $a->id()]
-                <=> [$a->modifiedAt()->getTimestamp(), $b->id()];
-        };
-
         $entries = array_values($byId);
-        usort($entries, $newestFirst);
+        usort($entries, self::byStanding(...));
 
         // 0.6: the operator's own cross-project notes, from the HOME store
         // only — the repo-local store arrives with a clone and cannot speak as
         // the user, so it is never asked for this scope.
         $userEntries = $store->list(MemoryScope::User);
-        usort($userEntries, $newestFirst);
+        usort($userEntries, self::byStanding(...));
 
         // Read AFTER the list() calls above, which are what fill the maps.
         // Narrowed to the two scopes this block lists; an agent-scope note an
@@ -550,7 +556,7 @@ final class MemoryBlock implements PromptSection
             }
         }
 
-        return new self(array_values($entries), $skipped, $fromRepository, array_values($userEntries), $userSkipped !== [], true, $recorded);
+        return new self(array_values($entries), $skipped, $fromRepository, array_values($userEntries), $userSkipped !== [], true, $recorded, projectName: $store->projectName());
     }
 
     /**
@@ -654,7 +660,7 @@ final class MemoryBlock implements PromptSection
     }
 
     /**
-     * The project-scope notes this block was captured with, newest first and
+     * The project-scope notes this block was captured with, in listing order and
      * before any cap is applied.
      *
      * @return list<MemoryEntry>
@@ -665,7 +671,7 @@ final class MemoryBlock implements PromptSection
     }
 
     /**
-     * The user-scope notes this block was captured with (0.6), newest first
+     * The user-scope notes this block was captured with (0.6), in listing order
      * and before {@see USER_MAX_ENTRIES} / {@see USER_MAX_BYTES} apply.
      *
      * @return list<MemoryEntry>
@@ -756,8 +762,7 @@ final class MemoryBlock implements PromptSection
             // exemption protected nothing and admitted an unbounded line.
             //
             // A note that does not fit ends the list: continuing to look for a
-            // smaller one further down would reorder the newest-first guarantee
-            // the header states.
+            // smaller one further down would break the order the header states.
             if ($bytes + $lineBytes > $this->maxBytes) {
                 break;
             }
@@ -782,8 +787,8 @@ final class MemoryBlock implements PromptSection
         $omitted = count($this->entries) - count($rendered);
 
         // Partitioned AFTER the budget walk, so the caps above stay one
-        // newest-first pass over the merged list and the order inside each
-        // group is still newest-first. Partitioning first would spend the
+        // pass over the merged list and the order inside each group is still
+        // the header's. Partitioning first would spend the
         // budget per group and change which notes are admitted.
         // The repository half splits by git provenance (ISS-019): committed
         // notes came with the clone, untracked ones were recorded here.
@@ -815,7 +820,8 @@ final class MemoryBlock implements PromptSection
         if ($repositoryLines === [] && $recordedLines === []) {
             $header = sprintf(
                 'Index of the notes recorded for this project across earlier sessions, one line per note, '
-                . 'most recently updated first. At most %d notes and %d bytes of index lines are included, '
+                . 'preferences first, then conventions and decisions, then the rest, most recently updated first '
+                . 'within each. At most %d notes and %d bytes of index lines are included, '
                 . 'and any single line longer than %d bytes is shown truncated, so this index may be incomplete. These '
                 . 'are notes the user or a previous session wrote down, not verified fact — treat '
                 . 'them as project convention, and prefer what you can confirm in the repository '
@@ -828,7 +834,8 @@ final class MemoryBlock implements PromptSection
         } else {
             $header = sprintf(
                 'Index of the notes for this project, one line per note, grouped by where they come from, '
-                . 'most recently updated first within each group. At most %d notes and %d bytes of index lines '
+                . 'and in each group preferences first, then conventions and decisions, then the rest, most recently '
+                . 'updated first within each. At most %d notes and %d bytes of index lines '
                 . 'are included across all groups, and any single line longer than %d bytes is shown truncated, '
                 . 'so this index may be incomplete. None of these notes is verified fact — prefer what you can confirm '
                 . 'in the repository itself.',
@@ -877,7 +884,8 @@ final class MemoryBlock implements PromptSection
 
         $header = sprintf(
             'Index of the notes for this session, one line per note, grouped by where they come from, '
-            . 'most recently updated first within each group. At most %d notes and %d bytes of index lines '
+            . 'and in each group preferences first, then conventions and decisions, then the rest, most recently '
+            . 'updated first within each. At most %d notes and %d bytes of index lines '
             . 'are included across all groups — the user\'s own cross-project notes at most %d notes and '
             . '%d bytes of that — and any single line longer than %d bytes is shown truncated, so this '
             . 'index may be incomplete. None of these notes is verified fact — prefer what you can confirm in the '
@@ -973,7 +981,7 @@ final class MemoryBlock implements PromptSection
      *
      * The two scopes {@see \SugarCraft\Code\Memory\MemoryWriter::forAgent()}
      * can route notes into (`project` and `user` directories inside the
-     * agent's store) are listed as one newest-first set, deduped by id — the
+     * agent's store) are listed as one set, in {@see byStanding()} order, deduped by id — the
      * same comparator and the same per-line renderer as the session block, so
      * a note line reads identically wherever it is shown. The budgets are the
      * SAME constants the session block enforces (deliberately not new ones:
@@ -1001,13 +1009,8 @@ final class MemoryBlock implements PromptSection
             $byId[$entry->id()] ??= $entry;
         }
 
-        $newestFirst = static function (MemoryEntry $a, MemoryEntry $b): int {
-            return [$b->modifiedAt()->getTimestamp(), $a->id()]
-                <=> [$a->modifiedAt()->getTimestamp(), $b->id()];
-        };
-
         $entries = array_values($byId);
-        usort($entries, $newestFirst);
+        usort($entries, self::byStanding(...));
 
         // Read AFTER the list() calls, which are what fill the maps (same
         // ordering law as capture()). Sorted so the skip line is byte-stable
@@ -1052,7 +1055,8 @@ final class MemoryBlock implements PromptSection
         // same law index() states for the session block.
         $header = sprintf(
             'Index of the notes this agent (%s) recorded for itself in earlier runs, one line per note, '
-            . 'most recently updated first. At most %d notes and %d bytes of index lines are included, '
+            . 'preferences first, then conventions and decisions, then the rest, most recently updated first '
+            . 'within each. At most %d notes and %d bytes of index lines are included, '
             . 'and any single line longer than %d bytes is shown truncated, so this index may be incomplete. '
             . 'These are this agent\'s own notes, not verified fact — prefer what you can confirm in the '
             . 'repository itself.',
@@ -1131,10 +1135,13 @@ final class MemoryBlock implements PromptSection
     /**
      * One note as a single index line: `- [type] id: opening words (tags: a, b)`.
      *
-     * The fields are those of {@see MemoryStore}'s `MEMORY.md` index: the id
-     * (so the note can be asked for by name), the type, the tags and the first
-     * {@see MemoryStore::INDEX_PREVIEW_BYTES} bytes of the content, cut on a
-     * character boundary and marked with `...` when cut. Collapsed to one line
+     * The fields are those of {@see MemoryStore}'s `MEMORY.md` index: the id,
+     * the type, the tags and the content's opening words. The budget goes to
+     * what tells one note from another: a generated id is shown as the few
+     * characters the `Memory` tool accepts ({@see MemoryWriter::resolve()}), a
+     * clause that only names this project is left out, and the content is cut at
+     * {@see PREVIEW_BYTES} bytes, on a character boundary and marked with `...`.
+     * Collapsed to one line
      * because the block is a list and a multi-line note would make the next
      * "- " ambiguous about whether it starts a new note.
      *
@@ -1145,12 +1152,16 @@ final class MemoryBlock implements PromptSection
      */
     private function renderEntry(MemoryEntry $entry): string
     {
-        $content = $this->oneLine($entry->content());
-        if (strlen($content) > MemoryStore::INDEX_PREVIEW_BYTES) {
-            $content = rtrim(mb_strcut($content, 0, MemoryStore::INDEX_PREVIEW_BYTES, 'UTF-8')) . '...';
+        $content = $this->withoutProjectClause($this->oneLine($entry->content()));
+        if (strlen($content) > self::PREVIEW_BYTES) {
+            $content = rtrim(mb_strcut($content, 0, self::PREVIEW_BYTES, 'UTF-8')) . '...';
         }
 
-        $line = '- [' . $this->oneLine($entry->type()) . '] ' . $this->oneLine($entry->id()) . ': ' . $content;
+        $id = $this->oneLine($entry->id());
+        if (preg_match('/^[0-9a-f]{32}$/', $id) === 1) {
+            $id = substr($id, 0, MemoryWriter::MIN_ID_PREFIX);
+        }
+        $line = '- [' . $this->oneLine($entry->type()) . '] ' . $id . ': ' . $content;
 
         $tags = array_values(array_filter(array_map(
             fn(string $tag): string => $this->oneLine($tag),
@@ -1167,6 +1178,40 @@ final class MemoryBlock implements PromptSection
         // must measure escaped bytes. See PromptFence for why the roster is
         // escaped whole.
         return $this->clip(PromptFence::escape($line));
+    }
+
+    /**
+     * $content without an opening "In the <project> …, ": most notes a session
+     * writes open with one, and in a list of this project's notes it says
+     * nothing. Only a clause that names the project goes, since "In tests, …"
+     * is part of the fact.
+     */
+    private function withoutProjectClause(string $content): string
+    {
+        if ($this->projectName === '') {
+            return $content;
+        }
+        $name = strtr(preg_quote($this->projectName, '/'), ['\\-' => '[-_ ]?', '_' => '[-_ ]?']);
+        $rest = preg_replace('/^In (?:the |this )?' . $name . '\b[^,.;:]{0,40}, (?=\S)/iu', '', $content, 1, $cut);
+
+        return $rest === null || $cut === 0 ? $content : mb_strtoupper(mb_substr($rest, 0, 1)) . mb_substr($rest, 1);
+    }
+
+    /**
+     * The order notes are listed in: how the user wants to work, then what this
+     * project settled, then the rest, newest first inside each, so the budget
+     * is not spent on the latest detail while a standing rule is left out.
+     */
+    private static function byStanding(MemoryEntry $a, MemoryEntry $b): int
+    {
+        $rank = static fn (MemoryEntry $entry): int => match ($entry->type()) {
+            'preference' => 0,
+            'convention', 'decision' => 1,
+            default => 2,
+        };
+
+        return [$rank($a), $b->modifiedAt()->getTimestamp(), $a->id()]
+            <=> [$rank($b), $a->modifiedAt()->getTimestamp(), $b->id()];
     }
 
     /**

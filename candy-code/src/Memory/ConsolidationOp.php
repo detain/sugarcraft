@@ -64,6 +64,12 @@ final readonly class ConsolidationOp
         return new self(self::UPDATE, content: $content, id: $id);
     }
 
+    /** The same operation on the note $id. */
+    public function withId(string $id): self
+    {
+        return new self($this->kind, $this->content, $id, $this->scope, $this->type, $this->tags, $this->reason, $this->detail);
+    }
+
     public static function delete(string $id): self
     {
         return new self(self::DELETE, id: $id);

@@ -296,7 +296,8 @@ too, so a note the model saves lands exactly where the user's would: a
 host one, otherwise the home store (and the reply says so). An id resolves in
 the repository store first, the same precedence the prompt's index gives a
 shared id, so `view`, `str_replace` and `delete` reach the note the index
-shows. The tool cannot write `agent` scope; that scope is for imports. Inside a
+shows. They take the first 8 or more characters of an id when only one note starts
+with them; with several they name them and change nothing. The tool cannot write `agent` scope; that scope is for imports. Inside a
 delegation whose preset declares `memory:` the writer is re-bound before any of
 this applies (`MemoryWriter::forAgent()`): every action then reads
 and writes that agent's own store — nothing the session, the repository or
@@ -327,8 +328,12 @@ instance, which is the granularity its wiring tests pin —
 from `MemoryStore::list(MemoryScope::Project)` and `MemoryStore::list(MemoryScope::User)`.
 **What reaches the prompt is the index, not the notes**: one line
 per note, `- [type] id: opening words (tags: …)` — the fields of the store's own
-`MEMORY.md` index, with the content cut to `MemoryStore::INDEX_PREVIEW_BYTES` (80)
-bytes and marked `...` when cut. The full text is read on demand. The fence is
+`MEMORY.md` index, with the content cut to `MemoryBlock::PREVIEW_BYTES` (140)
+bytes and marked `...` when cut. A generated id is shown as its first 8 characters,
+which the `Memory` tool accepts; the `auto-memory` and `dream` tags are left out, and
+so is an opening clause that only names this project ("In the my-app pipeline, …").
+Each group lists `preference` notes first, then `convention` and `decision`, then the
+rest, newest first inside each. The full text is read on demand. The fence is
 followed by the harness's standing memory instructions (`MemoryBlock::STANDING_INSTRUCTIONS`):
 what a note is for, the four types, and what *not* to save — anything the code,
 the git history or the docs already say. A wired store with no notes yet still
@@ -365,8 +370,8 @@ git cannot answer — no binary, no repository, timeout — every repository not
 keeps the shipped label, the pre-split behaviour. When every listed note is from the home store the block keeps
 its original single header — "These are notes the user or a previous session wrote
 down, not verified fact…" — byte for byte, because that claim is then true. One
-budget and one omission count span both groups: the notes are picked newest-first
-from the merged list, then grouped, each group staying newest-first
+budget and one omission count span both groups: the notes are picked in that order
+from the merged list, then grouped, each group keeping it
 (`MemoryBlockTest::testRepositoryNotesAndTheUsersNotesAreListedUnderDistinctProvenanceLabels`,
 `MemoryBlockTest::testTheEntryCapAndOmissionCountSpanBothGroups`). Since r75 `/memory delete` and `/memory edit` claim the same precedence — an id
 resolves in the repo store first, so the entry the prompt shows is the entry the
@@ -392,7 +397,7 @@ Three bounds, not two — all three are `public const` on
 
 | Bound | Value | Domain |
 |---|---|---|
-| `MAX_ENTRIES` | 40 | index lines rendered (one per note), newest first; the rest are dropped and the block says so |
+| `MAX_ENTRIES` | 40 | index lines rendered (one per note), in the order above; the rest are dropped and the block says so |
 | `MAX_BYTES` | 4096 | the summed **rendered index lines** — `- `, the `[type]`, the id, the preview and the `(tags: …)` suffix. Not the `<project-memory>` fence, the header sentence, the provenance group labels, the standing instructions, or the joining newlines. |
 | `MAX_ENTRY_BYTES` | 512 | one note's **whole rendered line** — the same span `MAX_BYTES` sums, for a single note. Over it, the line is **truncated with a visible ` […truncated]` marker**, not dropped. |
 

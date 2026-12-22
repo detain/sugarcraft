@@ -219,7 +219,7 @@ final class AutoMemoryConsolidatorTest extends TestCase
         // The added half of a merge repeats the note the other half deletes.
         $merge = $this->consolidator()->apply(ConsolidationPlan::fromOps([
             ConsolidationOp::add('Deploys run bin/deploy from the release branch after the smoke suite and the linter passed.'),
-            ConsolidationOp::delete($auto),
+            ConsolidationOp::delete(substr($auto, 0, 8)),
         ]));
         self::assertSame([], $merge->skipped);
         self::assertCount(1, $merge->saved);

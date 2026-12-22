@@ -725,13 +725,13 @@ final class MemoryBlockTest extends TestCase
      * its provenance sentence is true of every listed note — whether the
      * repo store is absent or present but empty.
      */
-    public function testAHomeOnlyBlockKeepsTheOriginalHeaderByteForByte(): void
+    public function testAHomeOnlyBlockHasOneHeaderAndNoGroupLabel(): void
     {
         $this->plantNote($this->dir, 1, 'home note', 1);
 
         $expected = "<project-memory>\n"
             . 'Index of the notes recorded for this project across earlier sessions, one line per note, '
-            . 'most recently updated first. At most 40 notes and 4096 bytes of index lines are included, '
+            . 'preferences first, then conventions and decisions, then the rest, most recently updated first within each. At most 40 notes and 4096 bytes of index lines are included, '
             . 'and any single line longer than 512 bytes is shown truncated, so this index may be incomplete. These '
             . 'are notes the user or a previous session wrote down, not verified fact — treat '
             . 'them as project convention, and prefer what you can confirm in the repository '

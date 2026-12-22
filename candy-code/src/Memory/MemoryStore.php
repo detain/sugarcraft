@@ -238,6 +238,12 @@ final class MemoryStore
         return ($slug === '' ? 'root' : $slug) . '-' . substr(hash('sha256', $canonical), 0, 16);
     }
 
+    /** The directory name in this store's project key, or '' for an unkeyed store. */
+    public function projectName(): string
+    {
+        return (string) preg_replace('/-[0-9a-f]{16}$/', '', $this->projectKey ?? '');
+    }
+
     /** This store's project key, or null for an unkeyed store. */
     public function projectKey(): ?string
     {
