@@ -4,10 +4,10 @@ import { visibleLine, visibleParts, visibleText } from '../visibleText'
 
 describe('text on a permission card', () => {
   it('spells what the terminal spells', () => {
-    expect(SPELLED_SAMPLES.length).toBeGreaterThan(15)
-    for (const { codes, shown } of SPELLED_SAMPLES) {
-      expect(visibleText(String.fromCodePoint(...codes), 'prose')).toBe(shown)
-      expect(visibleText(String.fromCodePoint(...codes), 'exact')).toBe(shown)
+    expect(SPELLED_SAMPLES.length).toBeGreaterThan(40)
+    for (const { codes, ...shown } of SPELLED_SAMPLES) {
+      const text = String.fromCodePoint(...codes)
+      expect({ exact: visibleText(text, 'exact'), prose: visibleText(text, 'prose'), code: visibleText(text, 'code') }).toEqual(shown)
     }
   })
 

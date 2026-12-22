@@ -2389,7 +2389,7 @@ final class Renderer
             if ($request !== null && $asker !== null && $asker->id === $openView['id']) {
                 $waiting = Style::new()->foreground($theme->userLabel)->bold()->render('⏳ ' . Lang::t('tui.agent_view.waiting_on_you') . ' ')
                     . Style::new()->foreground($theme->systemLabel)->render(
-                        Lang::t('tui.agent_view.answer_in_prompt', ['call' => self::permissionVisibleOneLine(Message::describeToolCall($request->toolCall))]),
+                        Lang::t('tui.agent_view.answer_in_prompt', ['call' => self::permissionVisibleOneLine($request->toolCall)]),
                     );
                 $blocks = self::withBlock($blocks, $waiting);
             }
@@ -10906,9 +10906,12 @@ final class Renderer
      * for the Agent View's pointer at a child's pending question: the same
      * every-byte-visible fold the modal gives the call it gates.
      */
-    private static function permissionVisibleOneLine(string $text): string
+    private static function permissionVisibleOneLine(\SugarCraft\Code\ToolCall $call): string
     {
-        return \SugarCraft\Code\Tui\PermissionModal\PermissionText::visibleOneLine($text);
+        return \SugarCraft\Code\Tui\PermissionModal\PermissionText::visibleOneLine(
+            Message::describeToolCall($call),
+            \SugarCraft\Code\Tui\PermissionModal\PermissionModalLayout::kindOf($call->arguments),
+        );
     }
 
     /**

@@ -99,9 +99,9 @@ final class PermissionText
      * column at all, and {@see Width::wrap()}'s hard-break loop never
      * advances on a cluster wider than its budget. Callers pass far more.
      */
-    public static function wrap(string $text, int $cols, ?int $maxRows = self::PROMPT_MAX_ROWS): string
+    public static function wrap(string $text, int $cols, ?int $maxRows = self::PROMPT_MAX_ROWS, ?TextKind $kind = null): string
     {
-        $clean = trim(self::visible(str_replace(["\r\n", "\r"], "\n", $text)));
+        $clean = trim(self::visible(str_replace(["\r\n", "\r"], "\n", $text), $kind));
         if ($clean === '') {
             return '';
         }
@@ -184,10 +184,14 @@ final class PermissionText
      * same way: no two fonts draw them alike, most draw nothing. So is every
      * character that is meant to draw nothing ({@see UNSEEN}): a command that
      * holds one looks the same as the command without it.
+     *
+     * With a $kind, what passes for another character is spelled too
+     * ({@see LookAlikes}): text that comes from outside is given one, and this
+     * program's own sentences around it are not.
      */
-    public static function visible(string $text): string
+    public static function visible(string $text, ?TextKind $kind = null): string
     {
-        return self::spellUnseen(str_replace("\t", str_repeat(' ', Width::TAB_WIDTH), Sanitize::visibleControls($text)));
+        return self::spellUnseen(str_replace("\t", str_repeat(' ', Width::TAB_WIDTH), Sanitize::visibleControls(self::spellLookAlikes($text, $kind))));
     }
 
     /**
@@ -198,9 +202,15 @@ final class PermissionText
      * folded to a space because a tool name has no business carrying any of
      * them, and a gate should make that visible rather than tidy it away.
      */
-    public static function visibleOneLine(string $text): string
+    public static function visibleOneLine(string $text, ?TextKind $kind = null): string
     {
-        return self::spellUnseen(Sanitize::visibleControls($text, false));
+        return self::spellUnseen(Sanitize::visibleControls(self::spellLookAlikes($text, $kind), false));
+    }
+
+    /** Done to the text as it came: a control written out as `^M` would join the word behind it. */
+    private static function spellLookAlikes(string $text, ?TextKind $kind): string
+    {
+        return $kind === null ? $text : LookAlikes::spelled(mb_check_encoding($text, 'UTF-8') ? $text : Sanitize::visibleControls($text), $kind);
     }
 
     /** Every character {@see UNSEEN} matches as `<U+XXXX>`; $text is valid UTF-8. */
@@ -221,7 +231,7 @@ final class PermissionText
      */
     public static function title(string $name, int $room): string
     {
-        $visible = self::visibleOneLine($name);
+        $visible = self::visibleOneLine($name, TextKind::Exact);
         $room = max(1, $room);
         if (Width::of($visible) <= $room) {
             return $visible;
@@ -243,7 +253,7 @@ final class PermissionText
      */
     public static function commandBlock(string $command, int $inner, string $marker = '$ ', bool $capped = true, int $maxRows = self::COMMAND_MAX_ROWS): string
     {
-        $text = trim(self::visible(str_replace(["\r\n", "\r"], "\n", $command)), "\n");
+        $text = trim(self::visible(str_replace(["\r\n", "\r"], "\n", $command), TextKind::Exact), "\n");
         // The gutter only where it leaves room for the command itself.
         $gutter = $inner >= 6;
         $room = $gutter ? $inner - 2 : max(1, $inner);
@@ -301,7 +311,7 @@ final class PermissionText
         // One entry per diff line, each the rows it wraps to. A diff ends in a
         // newline; the empty row after it is not a line of it.
         $lines = [];
-        $texts = explode("\n", rtrim(self::visible(str_replace(["\r\n", "\r"], "\n", $preview)), "\n"));
+        $texts = explode("\n", rtrim(self::visible(str_replace(["\r\n", "\r"], "\n", $preview), TextKind::Code), "\n"));
         foreach ($texts as $line) {
             $lines[] = self::diffLineRows($line, $inner);
         }
@@ -465,10 +475,10 @@ final class PermissionText
      * {@see PermissionModalGeometry::PROSE_MEASURE}: a paragraph reads best
      * at a measure, and must not stretch the box to its ceiling on its own.
      */
-    public static function naturalWidth(string $text, bool $prose = false): int
+    public static function naturalWidth(string $text, bool $prose = false, ?TextKind $kind = null): int
     {
         $widest = 0;
-        foreach (explode("\n", self::visible(str_replace(["\r\n", "\r"], "\n", $text))) as $line) {
+        foreach (explode("\n", self::visible(str_replace(["\r\n", "\r"], "\n", $text), $kind)) as $line) {
             $widest = max($widest, Width::of($line));
         }
 

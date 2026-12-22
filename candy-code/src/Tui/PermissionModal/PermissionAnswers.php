@@ -190,11 +190,11 @@ final class PermissionAnswers
         $rows = [['y', 'tui.permission.allow_once']];
 
         if (is_string($file)) {
-            $rows[] = ['a', 'tui.permission.always_file', ['path' => $file]];
+            $rows[] = ['a', 'tui.permission.always_file', ['path' => PermissionText::visibleOneLine($file, TextKind::Exact)]];
         }
 
         if (is_string($dir)) {
-            $rows[] = ['d', $dirArm ? 'tui.permission.dir_confirm' : 'tui.permission.always_dir', ['dir' => $dir]];
+            $rows[] = ['d', $dirArm ? 'tui.permission.dir_confirm' : 'tui.permission.always_dir', ['dir' => PermissionText::visibleOneLine($dir, TextKind::Exact)]];
         }
 
         $rows[] = ['n / Esc', 'tui.permission.reject'];
@@ -222,8 +222,8 @@ final class PermissionAnswers
 
         return array_values(array_map(
             static fn (array $row): array => match ($row[0]) {
-                'a' => ['a', 'tui.permission.always_scope', ['scope' => PermissionText::visibleOneLine($alwaysScope)]],
-                'p' => ['p', 'tui.permission.persist_scope', ['scope' => PermissionText::visibleOneLine((string) $persistScope)]],
+                'a' => ['a', 'tui.permission.always_scope', ['scope' => PermissionText::visibleOneLine($alwaysScope, TextKind::Exact)]],
+                'p' => ['p', 'tui.permission.persist_scope', ['scope' => PermissionText::visibleOneLine((string) $persistScope, TextKind::Exact)]],
                 default => $row,
             },
             array_filter(

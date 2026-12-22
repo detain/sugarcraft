@@ -110,28 +110,28 @@ final class PermissionModalLayout
         if (\is_string($caption)) {
             unset($arguments['description']);
         }
-        $caption = \is_string($caption) ? trim((string) preg_replace('/\s+/u', ' ', PermissionText::visibleOneLine($caption))) : '';
+        $caption = \is_string($caption) ? trim((string) preg_replace('/\s+/u', ' ', PermissionText::visibleOneLine($caption, TextKind::Prose))) : '';
         $preview = self::preview($call, $arguments, $chat->projectRoot());
 
         $matched = $chat->permissionMatchedRule();
         $matchedText = $matched === null ? '' : Lang::t('tui.permission.matched_rule', [
-            'pattern' => PermissionText::visibleOneLine($matched->pattern),
+            'pattern' => PermissionText::visibleOneLine($matched->pattern, TextKind::Exact),
             'action' => $matched->action->value,
-            'source' => PermissionText::visibleOneLine($matched->source->value . ($matched->file === null ? '' : ' · ' . $matched->file)),
+            'source' => PermissionText::visibleOneLine($matched->source->value . ($matched->file === null ? '' : ' · ' . $matched->file), TextKind::Exact),
         ]);
         // A question that is put every time says so, with why, instead of
         // offering an `a` that could not remember it.
         $alwaysAsks = $stage === PermissionPromptStage::Armed ? $chat->permissionAlwaysAsks() : null;
-        $alwaysAsksText = $alwaysAsks === null ? '' : Lang::t('tui.permission.always_asks', ['reason' => PermissionText::visibleOneLine($alwaysAsks)]);
+        $alwaysAsksText = $alwaysAsks === null ? '' : Lang::t('tui.permission.always_asks', ['reason' => PermissionText::visibleOneLine($alwaysAsks, TextKind::Prose)]);
         // Which mode asked, and how to change it, for a question about a call
         // (not the model's own questions).
         $mode = $question === null ? self::modeName($chat) : null;
 
         $geometry = PermissionModalGeometry::for($chat->cols(), $chat->rows(), max(
-            Width::of(self::TITLE_ICON) + PermissionText::naturalWidth($call->name),
+            Width::of(self::TITLE_ICON) + PermissionText::naturalWidth($call->name, kind: TextKind::Exact),
             self::subjectNatural($call, $arguments, $preview, $expanded),
             PermissionText::naturalWidth($caption === '' ? '' : Lang::t('tui.permission.agent_note', ['note' => $caption]), true),
-            PermissionText::naturalWidth($request->prompt, true),
+            PermissionText::naturalWidth($request->prompt, true, TextKind::Prose),
             PermissionText::naturalWidth($matchedText, true),
             PermissionText::naturalWidth($alwaysAsksText, true),
             self::answersNatural($answers),
@@ -149,7 +149,7 @@ final class PermissionModalLayout
         // CC-UXD-09: a gate that reads "Run this command?" twice, once as the
         // renderer's header and once as the ask's message, asks nothing new
         // the second time.
-        $prompt = PermissionText::wrap($request->prompt, $prose, $cap);
+        $prompt = PermissionText::wrap($request->prompt, $prose, $cap, TextKind::Prose);
         $sections = self::subjectSections($call, $arguments, $preview, $inner, $theme, $expanded, $prompt !== '');
 
         if ($caption !== '') {
@@ -290,11 +290,11 @@ final class PermissionModalLayout
         $style = Style::new()->foreground($theme->systemLabel);
 
         return new BodySection(
-            self::paint($style, PermissionText::wrap($text, $measure, $cap)),
+            self::paint($style, PermissionText::wrap($text, $measure, $cap, TextKind::Prose)),
             SectionShrink::Tail,
             $order,
             $spaced,
-            static fn (int $rows): array => self::paint($style, PermissionText::wrap($text, $measure, max(1, min($cap ?? \PHP_INT_MAX, $rows - 1)))),
+            static fn (int $rows): array => self::paint($style, PermissionText::wrap($text, $measure, max(1, min($cap ?? \PHP_INT_MAX, $rows - 1)), TextKind::Prose)),
         );
     }
 
@@ -346,7 +346,7 @@ final class PermissionModalLayout
             ];
             $sections[] = new BodySection($block(\PHP_INT_MAX), SectionShrink::Middle, 2, refit: $block);
         } elseif ($preview !== null && !$expanded) {
-            $sections[] = new BodySection(self::paint($subject, PermissionText::wrap(self::fileHeader($call, $arguments), $inner)), SectionShrink::Keep);
+            $sections[] = new BodySection(self::paint($subject, PermissionText::wrap(self::fileHeader($call, $arguments), $inner, kind: TextKind::Exact)), SectionShrink::Keep);
         } else {
             // Detailed (ISS-003): the approval view never head-cuts the thing
             // it asks you to approve; absurd values keep both ends.
@@ -355,7 +355,7 @@ final class PermissionModalLayout
                 false,
                 $expanded ? Message::WHOLE_VALUE_MAX : Message::DETAILED_VALUE_MAX,
             );
-            $dump = static fn (?int $maxRows): array => self::paint($subject, PermissionText::wrap($described, $inner, $maxRows));
+            $dump = static fn (?int $maxRows): array => self::paint($subject, PermissionText::wrap($described, $inner, $maxRows, self::kindOf($arguments)));
             $rows = $dump($expanded ? null : PermissionText::PROMPT_MAX_ROWS);
             $sections[] = new BodySection(
                 $rows,
@@ -462,7 +462,7 @@ final class PermissionModalLayout
     public static function typedRows(Chat $chat, Theme $theme, int $inner, ?string $question, int $draftRows = \PHP_INT_MAX): array
     {
         $typed = match ($chat->permissionStage()) {
-            PermissionPromptStage::EditingScope => Lang::t('tui.permission.scope_lead', ['tool' => PermissionText::visibleOneLine((string) $chat->pendingPermission()?->toolCall->name)])
+            PermissionPromptStage::EditingScope => Lang::t('tui.permission.scope_lead', ['tool' => PermissionText::visibleOneLine((string) $chat->pendingPermission()?->toolCall->name, TextKind::Exact)])
                 . ' ' . self::draft($chat, Lang::t('tui.permission.type_a_scope')),
             PermissionPromptStage::WritingNote => match ($question) {
                 AskUserTool::NAME => Lang::t('tui.permission.lead_answer'),
@@ -553,17 +553,30 @@ final class PermissionModalLayout
         $widest = 0;
         $command = $arguments['command'] ?? null;
         if (ShellSubjectTools::covers($call->name) && \is_string($command)) {
-            $widest = PermissionText::naturalWidth($command) + 2;
+            $widest = PermissionText::naturalWidth($command, kind: TextKind::Exact) + 2;
         } elseif ($preview !== null && !$expanded) {
-            $widest = PermissionText::naturalWidth(self::fileHeader($call, $arguments), true);
+            $widest = PermissionText::naturalWidth(self::fileHeader($call, $arguments), true, TextKind::Exact);
         } else {
-            $widest = PermissionText::naturalWidth(Message::describeToolCall(new ToolCall($call->name, $arguments, $call->id), false), true);
+            $widest = PermissionText::naturalWidth(Message::describeToolCall(new ToolCall($call->name, $arguments, $call->id), false), true, self::kindOf($arguments));
         }
         foreach (ShellSubjectTools::stepTexts($call->name, $arguments) as $step) {
-            $widest = max($widest, PermissionText::naturalWidth($step) + 2);
+            $widest = max($widest, PermissionText::naturalWidth($step, kind: TextKind::Exact) + 2);
         }
 
-        return $preview === null ? $widest : max($widest, PermissionText::naturalWidth($preview));
+        return $preview === null ? $widest : max($widest, PermissionText::naturalWidth($preview, kind: TextKind::Code));
+    }
+
+    /**
+     * How the list of $arguments is read: all of it to the letter, unless it
+     * holds a text for a file or something said to a person or an agent.
+     *
+     * @param array<string, mixed> $arguments
+     */
+    public static function kindOf(array $arguments): TextKind
+    {
+        $said = ['question', 'summary', 'task', 'prompt', 'content', 'old_string', 'new_string', 'edits', 'patch', 'new_source'];
+
+        return array_intersect_key($arguments, array_flip($said)) === [] ? TextKind::Exact : TextKind::Code;
     }
 
     /** @param list<PermissionAnswer> $answers */
@@ -606,7 +619,7 @@ final class PermissionModalLayout
     /** The draft box's text as one visible row, or $placeholder when it is empty. */
     private static function draft(Chat $chat, string $placeholder): string
     {
-        $draft = trim((string) preg_replace('/\s+/u', ' ', PermissionText::visibleOneLine($chat->inputBuf)));
+        $draft = trim((string) preg_replace('/\s+/u', ' ', PermissionText::visibleOneLine($chat->inputBuf, $chat->permissionStage() === PermissionPromptStage::EditingScope ? TextKind::Exact : null)));
 
         return $draft === '' ? $placeholder : $draft;
     }

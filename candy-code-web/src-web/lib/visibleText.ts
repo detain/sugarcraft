@@ -11,7 +11,8 @@ import { lookAlikes, type TextKind } from './lookAlikes'
  * spells come with the protocol (`SPELLED`), and `SPELLED_SAMPLES` hold this
  * file to it. Nothing is ever left out.
  *
- * Characters that are taken for others are spelled too (`lib/lookAlikes.ts`):
+ * Characters that are taken for others are spelled too (`lib/lookAlikes.ts`),
+ * by the terminal's rule as well:
  * in a command, a path or a name (`exact`) wherever one stands, in prose only
  * where a word mixes scripts, in the text of a file (`code`) in between.
  */
@@ -69,7 +70,8 @@ export function visibleParts(text: string, kind: TextKind, start = 0, end = text
   for (let index = start; index < end; ) {
     const code = text.codePointAt(index) as number
     const width = code > 0xffff ? 2 : 1
-    const hidden = isUnseen(code) && !((code === 0xfe0e || code === 0xfe0f) && belongs(text, index))
+    const selects = (code === 0xfe0e || code === 0xfe0f) && !taken.has(index - 1) && belongs(text, index)
+    const hidden = isUnseen(code) && !selects
     if (hidden || taken.has(index)) {
       if (index > from) parts.push({ text: text.slice(from, index), spelled: false })
       parts.push({ text: spelling(text.slice(index, index + width)), spelled: true })

@@ -1,3 +1,5 @@
+import { LOOK_ALIKES } from '../protocol/generated'
+
 /**
  * The characters of a text that a reader takes for others: `ѕudo` with a
  * Cyrillic first letter, `rm –rf` with a dash that is no option, a full-width
@@ -13,45 +15,26 @@
  * The text of a file (`code`) is both: what it does is run, what it says may
  * be in any language. A word of look-alikes alone is a word where its line
  * has others of that kind, and punctuation is where it touches such a letter.
+ *
+ * It is the rule of the terminal's prompt (`LookAlikes.php`): the two lists
+ * come with the protocol, and `SPELLED_SAMPLES` hold this file to the rest.
  */
 export type TextKind = 'exact' | 'prose' | 'code'
 
-/** Letters drawn like ASCII ones. Not the whole Unicode list: what common fonts draw the same. */
-const LETTERS = new Set(
-  // Cyrillic
-  'аеорсухѕіјԁԛԝһӏѵкАВЕКМНОРСТУХЅІЈԌԚԜҮ' +
-  // Greek
-  'οναρικυχγωηΑΒΕΖΗΙΚΜΝΟΡΤΥΧϲϳϹϺ' +
-  // Armenian
-  'օոսցհզԼՕՍՏ',
-)
-/** Scripts whose capitals are drawn like Latin ones nearly throughout. */
-const LIKE_LATIN = /[\p{Script=Cherokee}\p{Script=Lisu}\p{Script=Coptic}\p{Script=Deseret}\p{Script=Osage}\p{Script=Old_Italic}]/u
+/** Letters drawn like ASCII ones, by the terminal's list. */
+const LETTERS = new Set(LOOK_ALIKES.letters)
+/** Letters of scripts whose capitals are drawn like Latin ones nearly throughout. */
+const LIKE_LATIN = /(?=\p{L})[\p{Script=Cherokee}\p{Script=Lisu}\p{Script=Coptic}\p{Script=Deseret}\p{Script=Osage}\p{Script=Old_Italic}]/u
 /** Latin letters of their own that are drawn like ASCII ones: ı, ɑ, ɡ, small capitals. */
 const LATIN = /[\u0131\u0237\u0250-\u02AF\u1D00-\u1D2B\uA730\uA731\uA78C]/
 
 const WORD = /[\p{L}\p{M}\p{N}_]+/gu
 const ASCII_LETTER = /[A-Za-z]/
 /** A letter of another language, Latin ones with accents left out: they stand beside ASCII anyway. */
-const OWN_LETTER = /[^\P{L}\p{Script=Latin}]/u
+const OWN_LETTER = /[^\P{L}\p{Script_Extensions=Latin}]/u
 
-/** Punctuation taken for an ASCII one, apart from the dashes and quotes that have rules of their own. */
-const PUNCTUATION = new Set(
-  '‐‑‒−⁃﹣' + // hyphen
-  '⁄∕⧸╱' + // slash
-  '∖⧵⧹﹨' + // backslash
-  '∣│ǀǁ❘￨' + // pipe
-  '‘‛′‵ʹʼˈˊˋ´ꞌ＇' + // single quote
-  '“”„‟″‶ʺ' + // double quote
-  '∗⁎٭⋆' + // star
-  '˜∼' + // tilde
-  '‚' + // comma
-  '։׃∶ː˸꞉' + // colon
-  '․‧' + // dot
-  'ǃⵑ' + // exclamation mark
-  '‹›⟨⟩˂˃' + // angle brackets
-  '❨❩❲❳❴❵',
-)
+/** Punctuation taken for an ASCII one, by the terminal's list; the dashes and quotes that have rules of their own are not in it. */
+const PUNCTUATION = new Set(LOOK_ALIKES.punctuation)
 
 /** Whether an ASCII character, or a run of them, is what $character stands for. */
 function isAsciiInDisguise(character: string): boolean {

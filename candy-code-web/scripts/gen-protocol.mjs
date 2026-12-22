@@ -225,13 +225,20 @@ export function generate(schema, schemaLabel) {
   }
   push('}')
   if (schema.spelled !== undefined) {
-    const { description, ranges, emoji, samples } = schema.spelled
+    const { description, ranges, emoji, samples, lookAlikes } = schema.spelled
     push('')
     push(doc(description, '').trimEnd() || undefined)
     push(`export const SPELLED: { readonly ranges: readonly (readonly [number, number])[]; readonly emoji: string } = ${literal({ ranges, emoji })}`)
     push('')
-    push('/** Texts as code points, and how the server spells them: what `lib/visibleText.ts` is tested with. */')
-    push('export const SPELLED_SAMPLES: readonly { readonly codes: readonly number[]; readonly shown: string }[] = [')
+    push(doc(lookAlikes.description, '').trimEnd())
+    push('export const LOOK_ALIKES: { readonly letters: readonly string[]; readonly punctuation: readonly string[] } = {')
+    for (const name of ['letters', 'punctuation']) {
+      push(`  ${name}: [...String.fromCodePoint(${lookAlikes[name].join(', ')})],`)
+    }
+    push('}')
+    push('')
+    push('/** Texts as code points, and how the server spells them read each way: what `lib/visibleText.ts` is tested with. */')
+    push('export const SPELLED_SAMPLES: readonly { readonly codes: readonly number[]; readonly exact: string; readonly prose: string; readonly code: string }[] = [')
     for (const sample of samples) push(`  ${literal(sample)},`)
     push(']')
   }

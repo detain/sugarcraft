@@ -67,19 +67,19 @@ final class QuestionFormLayout
 
         // The key line wraps between its segments, so it asks only for its
         // widest segment: it must not stretch a yes/no question's box.
-        $natural = PermissionText::naturalWidth($question, true);
+        $natural = PermissionText::naturalWidth($question, true, TextKind::Prose);
         foreach ($answers as $answer) {
             $natural = max($natural, PermissionText::naturalWidth(AnswerFooter::segment($answer->keys, $answer->text()), true));
         }
         foreach ($choices as $index => $choice) {
-            $natural = max($natural, Width::of(self::number($index)) + PermissionText::naturalWidth(self::choiceText($index, $choice)));
+            $natural = max($natural, Width::of(self::number($index)) + PermissionText::naturalWidth(self::choiceText($index, $choice), kind: TextKind::Prose));
         }
         $geometry = PermissionModalGeometry::for($chat->cols(), $chat->rows(), $natural);
         $inner = $geometry->inner();
 
         $body = PermissionModalLayout::paint(
             Style::new()->foreground($theme->assistantLabel),
-            PermissionText::wrap($question, min($inner, PermissionModalGeometry::PROSE_MEASURE), null),
+            PermissionText::wrap($question, min($inner, PermissionModalGeometry::PROSE_MEASURE), null, TextKind::Prose),
         );
         $options = self::optionRows($choices, $theme, $inner);
         if (\count($choices) > self::DIGIT_KEYS) {
@@ -155,7 +155,7 @@ final class QuestionFormLayout
             $number = self::number($index);
             $overhead = \strlen(ScreenReaderMode::menuRow($index + 1, $count, '', false));
             $room = max(1, $inner - Width::of($number) - $overhead);
-            $wrapped = explode("\n", PermissionText::wrap(self::choiceText($index, $choice), $room, null));
+            $wrapped = explode("\n", PermissionText::wrap(self::choiceText($index, $choice), $room, null, TextKind::Prose));
             $indent = str_repeat(' ', Width::of($number));
             foreach ($wrapped as $part => $text) {
                 $row = ($part === 0 ? Style::new()->foreground($theme->userLabel)->bold()->render($number) : $indent) . $text;

@@ -7,7 +7,9 @@ namespace SugarCraft\Code\Tests\Protocol;
 use PHPUnit\Framework\TestCase;
 use SugarCraft\Code\Protocol\Schema\ProtocolSchema;
 use SugarCraft\Code\Protocol\Schema\SpelledCharacters;
+use SugarCraft\Code\Tui\PermissionModal\LookAlikes;
 use SugarCraft\Code\Tui\PermissionModal\PermissionText;
+use SugarCraft\Code\Tui\PermissionModal\TextKind;
 
 /**
  * The browser's permission card spells the characters the terminal's prompt
@@ -44,8 +46,12 @@ final class SpelledCharactersTest extends TestCase
         self::assertStringStartsWith('[\p{So}\u{203C}', $spelled['emoji']);
         foreach ($spelled['samples'] as $sample) {
             $text = \implode('', \array_map(\mb_chr(...), $sample['codes']));
-            self::assertSame(PermissionText::visible($text), $sample['shown']);
+            foreach (TextKind::cases() as $kind) {
+                self::assertSame(PermissionText::visible($text, $kind), $sample[$kind->value]);
+            }
         }
+        self::assertSame(LookAlikes::LETTERS, \implode('', \array_map(\mb_chr(...), $spelled['lookAlikes']['letters'])));
+        self::assertSame(LookAlikes::PUNCTUATION, \implode('', \array_map(\mb_chr(...), $spelled['lookAlikes']['punctuation'])));
         self::assertSame(0, \preg_match('/[\x{200B}-\x{200F}\x{202A}-\x{202E}\x{E000}\x{F0000}-\x{10FFFF}]/u', ProtocolSchema::new()->json()));
     }
 

@@ -1779,8 +1779,8 @@ Open the sign-in URL and the page signs in, connects and shows:
   run that asked, why no *Always* is offered, and until when an answer counts.
   What it shows is what will run: every argument in full or with the size of
   what is left out, and characters that are not seen, or pass for others,
-  written out like `<U+202E>`: the unseen ones by the terminal's own list,
-  the look-alikes by one the web page adds. A plan is drawn, with a switch to
+  written out like `<U+202E>`, the same ones as in the terminal's prompt.
+  A plan is drawn, with a switch to
   its source. A click on a card that has just appeared or moved is not taken, a
   first press of a button that asks twice is forgotten after six seconds, and
   whoever answers second is told what was answered.
