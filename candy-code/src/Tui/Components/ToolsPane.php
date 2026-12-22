@@ -396,7 +396,8 @@ final class ToolsPane
     }
 
     /**
-     * At most $budget tool rows, NEWEST first.
+     * The newest $budget of the session's calls and its runs' calls, as one
+     * list, NEWEST first.
      *
      * Bounded and reversed for the same two reasons {@see
      * FilesPane::recentFiles()} documents: the walk must not cost more as the
@@ -405,23 +406,8 @@ final class ToolsPane
      * BOTTOM (`clipHead()` keeps the top), so the rows that survive clipping
      * have to be the recent ones.
      *
-     * Labels are flattened only as far as a row of $cells can show
+     * Labels are flattened only as far as a row can show
      * ({@see PaneLabel::head()}).
-     *
-     * @return list<array{0: string, 1: \SugarCraft\Core\Util\Color, 2: ?string, 3: \Closure(int): list<string>}> [label, color, click key, expanded detail]
-     */
-    private static function recentCalls(App $a, int $budget, Theme $theme, int $cells): array
-    {
-        return self::mergeCalls(
-            self::sessionCalls($a, $budget, $theme, $cells),
-            self::delegatedCalls($a, $budget, $theme, $cells),
-            $budget,
-        );
-    }
-
-    /**
-     * The newest $budget of the session's calls and its runs' calls, as one
-     * list — see {@see recentCalls()}.
      *
      * @param list<array{0: string, 1: \SugarCraft\Core\Util\Color, 2: int, 3: int, 4: ?string, 5: \Closure(int): list<string>}> $own
      * @param list<array{0: string, 1: \SugarCraft\Core\Util\Color, 2: int, 3: int, 4: ?string, 5: \Closure(int): list<string>}> $delegated
@@ -471,7 +457,7 @@ final class ToolsPane
             return false;
         });
 
-        return self::$called->holds($a->chat?->history ?? []);
+        return self::$called->holds($a->chat->history ?? []);
     }
 
     /**
@@ -497,7 +483,7 @@ final class ToolsPane
 
     /**
      * The session's own calls, newest first, each with when it happened and
-     * a tie-break rank — see {@see recentCalls()}.
+     * a tie-break rank — see {@see mergeCalls()}.
      *
      * @return list<array{0: string, 1: \SugarCraft\Core\Util\Color, 2: int, 3: int, 4: ?string, 5: \Closure(int): list<string>}>
      */

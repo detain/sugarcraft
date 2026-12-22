@@ -181,7 +181,7 @@ final class FilesPane
             return false;
         });
 
-        return self::$touched->holds($a->chat?->history ?? []);
+        return self::$touched->holds($a->chat->history ?? []);
     }
 
     /**
