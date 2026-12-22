@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace SugarCraft\Code\Workflows\Queue;
 
 use SugarCraft\Code\Tools\PathJail;
+use SugarCraft\Code\Workflows\MapItemLedger;
 use SugarCraft\Code\Workflows\Workflow;
 
 /**
@@ -37,8 +38,9 @@ use SugarCraft\Code\Workflows\Workflow;
  *   round's items, which starts nothing, and goes on to the next round.
  *
  * A record from a version that could lose an item's settle (the row reads
- * `done`, the item `running` with every step complete) is read as the item
- * having settled: {@see $settled} names those rows.
+ * `done`, the item `running`) is read by the board: with every step recorded
+ * the item settled, and with one missing the row is reported done with that
+ * said ({@see withheld()}), since the work is not to be done twice.
  *
  * What does NOT survive: the claims of a map inside a `uses:` stage, whose run
  * has no record of its own. Its rows stay claimed until someone resets them.
@@ -50,8 +52,9 @@ final class QueueWave
      * @param string $run the claim id its rows carry
      * @param bool $claim whether the stage claims and settles rows at all
      * @param list<array<string, mixed>> $items the rows, in the order they were taken
-     * @param list<int> $foreign indexes whose row is not this run's to start
-     * @param list<int> $settled the {@see $foreign} indexes whose row is done or blocked
+     * @param array<int, ?PlanQueueRow> $foreign by index, the live row of an item that is not this run's to start; null when it is gone
+     * @param list<int> $reopened indexes whose row stood at pending: whatever is recorded of an earlier
+     *        pass, a finished row found there was reset by somebody who wants it done again
      */
     private function __construct(
         public readonly string $path,
@@ -59,7 +62,7 @@ final class QueueWave
         public readonly bool $claim,
         public readonly array $items,
         public readonly array $foreign = [],
-        public readonly array $settled = [],
+        public readonly array $reopened = [],
     ) {}
 
     /**
@@ -97,14 +100,16 @@ final class QueueWave
         }
         $record($wave($items));
 
-        return new self($path, $run, $claim, $items);
+        return new self($path, $run, $claim, $items, reopened: array_keys($items));
     }
 
     /**
      * Take up the rows a record names, or null when it is not a wave.
      *
-     * Rows a stop released are claimed again under the recorded id. A row that
-     * is neither this run's nor pending belongs to someone else now.
+     * Rows a stop released are claimed again under the recorded id, by the same
+     * ready rule as the first time: since then another runner may have taken a
+     * row whose lock they share. A row that is not this run's afterwards is not
+     * its to start.
      *
      * @param array<string, mixed> $from
      * @param \Closure(array<string, mixed>): void $record
@@ -124,38 +129,55 @@ final class QueueWave
 
         $claiming = ($recorded['claiming'] ?? false) === true;
         $ids = array_column($items, 'id');
-        // The first claim may never have happened, so it is still held to the
-        // ready rule; a wave that was claimed once passed it then.
-        $claiming
-            ? PlanQueue::claim($path, $ids, $run, $from['satisfies'] ?? [PlanQueue::DONE], $from['lockRoot'] ?? null)
-            : PlanQueue::claim($path, $ids, $run);
-
-        $live = [];
-        foreach (PlanQueue::load($path) as $row) {
-            $live[$row->id] = $row;
-        }
+        $before = self::rowsById($path);
+        PlanQueue::claim($path, $ids, $run, $from['satisfies'] ?? [PlanQueue::DONE], $from['lockRoot'] ?? null);
+        $live = self::rowsById($path);
         $foreign = [];
-        $settled = [];
+        $reopened = [];
         foreach ($ids as $i => $id) {
-            $row = $live[$id] ?? null;
-            if ($row !== null && $row->isHeldBy($run)) {
-                continue;
+            if (($before[$id]->status ?? null) === PlanQueue::PENDING) {
+                $reopened[] = $i;
             }
-            $foreign[] = $i;
-            if ($row !== null && ($row->status === PlanQueue::DONE || $row->status === PlanQueue::BLOCKED)) {
-                $settled[] = $i;
+            $row = $live[$id] ?? null;
+            if ($row === null || !$row->isHeldBy($run)) {
+                $foreign[$i] = $row;
             }
         }
         if ($claiming) {
             // Nothing of this wave has started, so a row it did not get was
             // never part of it.
-            $items = array_values(array_diff_key($items, array_flip($foreign)));
-            $foreign = $settled = [];
+            $items = array_values(array_diff_key($items, $foreign));
+            $foreign = [];
+            $reopened = array_keys($items);
             unset($recorded['claiming']);
             $record(['items' => $items, 'names' => array_fill(0, \count($items), null)] + $recorded);
         }
 
-        return new self($path, $run, true, $items, $foreign, $settled);
+        return new self($path, $run, true, $items, $foreign, $reopened);
+    }
+
+    /**
+     * The published row of an item this run may not start, by what the board
+     * says of its row now.
+     *
+     * @param mixed $recorded the item's ledger row, whose steps are kept
+     * @return array<string, mixed>
+     */
+    public static function withheld(?PlanQueueRow $live, ?string $key, int $index, mixed $recorded): array
+    {
+        $known = \is_array($recorded) ? MapItemLedger::publishedRow($recorded) : [];
+        $row = ['key' => $key, 'index' => $index, 'status' => 'cancelled', 'steps' => $known['steps'] ?? new \stdClass()];
+
+        return match ($live?->status) {
+            null => $row + ['error' => 'not started: the plan row is gone from the board'],
+            PlanQueue::DONE => array_replace($row, ['status' => 'completed', 'note' => 'not run again: the plan board reads done']),
+            PlanQueue::PENDING => $row + ['error' => 'not started: the plan row is not ready any more (a prerequisite is open, or another row holds one of its locks)'],
+            PlanQueue::RUNNING => $row + ['error' => 'not started: the plan row is claimed by another runner (' . PlanQueueRow::joinStatus($live->status, $live->note) . ')'],
+            // Blocked: by this item's own failure when one is recorded, else by somebody.
+            default => ($known['status'] ?? null) === 'failed'
+                ? $known
+                : $row + ['error' => 'not started: the plan board reads ' . PlanQueueRow::joinStatus($live->status, $live->note)],
+        };
     }
 
     /**
@@ -243,6 +265,12 @@ final class QueueWave
             }
             PlanQueue::resumeReset($path, $wave['queueRun']);
         }
+    }
+
+    /** @return array<string, PlanQueueRow> */
+    private static function rowsById(string $path): array
+    {
+        return array_column(PlanQueue::load($path), null, 'id');
     }
 
     /** @param array<string, mixed> $from */

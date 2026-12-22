@@ -322,7 +322,7 @@ final class WorkflowQueueSourceTest extends TestCase
         $resumed = $engine->resume($first->workflowId);
 
         self::assertSame([], $this->prompts, 'neither row is this run\'s any more, so nothing is dispatched');
-        self::assertSame(['cancelled', 'cancelled'], array_column(json_decode((string) $resumed->stageResults[0]->output, true)['items'], 'status'));
+        self::assertSame(['failed', 'cancelled'], array_column(json_decode((string) $resumed->stageResults[0]->output, true)['items'], 'status'), 'B did fail here, D never started');
         self::assertSame("id\tprereqs\tlocks\tstatus\nB\t-\t-\tblocked by-hand\nD\t-\t-\trunning run someone-else\n", $this->boardText(), 'other writers\' rows are never touched');
     }
 

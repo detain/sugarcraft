@@ -7212,7 +7212,7 @@ final class WorkflowEngine implements WorkflowEngineInterface
         // item's chain to carry its unchanged settled steps.
         $mapProgress = MapItemLedger::seed(FanOutIdentity::adopt($mapProgress, $stage), $stageName, $stageIndex, $round, FanOutIdentity::of($stage), $items);
         foreach ($mapProgress['items'] as $idx => $stored) {
-            if (MapItemLedger::isSettled($stored) && ($expansion['queue']['fresh'] ?? false)) {
+            if (MapItemLedger::isSettled($stored) && in_array($idx, $expansion['queue']['reopened'] ?? [], true)) {
                 // The board says this row is to be done, so somebody reset it
                 // since: it runs again whole.
                 unset($mapProgress['items'][$idx]);
@@ -7242,22 +7242,25 @@ final class WorkflowEngine implements WorkflowEngineInterface
             }
         };
         if ($queue !== null) {
-            foreach ($queue['settled'] as $i) {
+            foreach ($queue['foreign'] as $i => $live) {
+                if (isset($outcomes[$i])) {
+                    continue;
+                }
                 // The row was written and the item's settle was not: its
                 // steps, all recorded, are its outcome.
-                $finished = isset($outcomes[$i]) ? null : MapItemLedger::finishedBySteps($mapProgress['items'][$i] ?? null, array_column($steps, null, 'name'), self::planStageHash(...));
+                $finished = !in_array($live?->status, [PlanQueue::DONE, PlanQueue::BLOCKED], true) ? null : MapItemLedger::finishedBySteps($mapProgress['items'][$i] ?? null, array_column($steps, null, 'name'), self::planStageHash(...));
                 if ($finished !== null) {
                     $mapProgress['items'][$i] = $finished;
-                    $outcomes[$i] = ['row' => MapItemLedger::publishedRow($finished), 'agents' => [], 'ceiling' => null, 'configRefusal' => null];
                 }
-            }
-            foreach ($queue['foreign'] as $i) {
-                if (!isset($outcomes[$i])) {
-                    $outcomes[$i] = ['row' => ['key' => $keys[$i], 'index' => $i, 'status' => 'cancelled', 'steps' => new \stdClass(), 'error' => 'not started: the plan row is no longer claimed by this run'], 'agents' => [], 'ceiling' => null, 'configRefusal' => null];
-                }
+                $outcomes[$i] = [
+                    'row' => $finished !== null ? MapItemLedger::publishedRow($finished) : QueueWave::withheld($live, $keys[$i], $i, $mapProgress['items'][$i] ?? null),
+                    'agents' => [],
+                    'ceiling' => null,
+                    'configRefusal' => null,
+                ];
             }
             foreach ($outcomes as $i => $carried) {
-                if ($carried['row']['status'] === 'completed' && !in_array($i, $queue['foreign'], true)) {
+                if ($carried['row']['status'] === 'completed' && !array_key_exists($i, $queue['foreign'])) {
                     // A carried item's row may still read running when the
                     // crash landed between the ledger and the board write.
                     $this->settleQueueRow($queue, $from, $context, $items, $i, $carried['row']);
@@ -8041,7 +8044,7 @@ final class WorkflowEngine implements WorkflowEngineInterface
      * @param array<string, mixed> $from
      * @param ?array<array-key, mixed> $waveLedger
      * @param array<string, mixed> $tag what the record keeps beside the rows
-     * @return StageResult|array{items: list<array<string, mixed>>, chunk: ?int, notice: array{0: string, 1: string}, matched: int, dropped: list<string>, queue: array{path: string, run: string, claim: bool, foreign: list<int>, settled: list<int>, fresh: bool}}
+     * @return StageResult|array{items: list<array<string, mixed>>, chunk: ?int, notice: array{0: string, 1: string}, matched: int, dropped: list<string>, queue: array{path: string, run: string, claim: bool, foreign: array<int, ?PlanQueueRow>, reopened: list<int>}}
      */
     private function expandFromQueue(string $stageName, array $from, ?array &$waveLedger, \DateTimeImmutable $startedAt, array $tag): StageResult|array
     {
@@ -8093,14 +8096,14 @@ final class WorkflowEngine implements WorkflowEngineInterface
             'notice' => ['', ''],
             'matched' => count($wave->items),
             'dropped' => [],
-            'queue' => ['path' => $real, 'run' => $wave->run, 'claim' => $wave->claim, 'foreign' => $wave->foreign, 'settled' => $wave->settled, 'fresh' => $recorded === null],
+            'queue' => ['path' => $real, 'run' => $wave->run, 'claim' => $wave->claim, 'foreign' => $wave->foreign, 'reopened' => $wave->reopened],
         ];
     }
 
     /**
      * Hand claimed rows back to pending; the refusal sentence, or null.
      *
-     * @param array{path: string, run: string, claim: bool, foreign: list<int>, settled: list<int>, fresh: bool} $queue
+     * @param array{path: string, run: string, claim: bool, foreign: array<int, ?PlanQueueRow>, reopened: list<int>} $queue
      * @param list<string> $ids
      */
     private static function releaseQueueRows(array $queue, array $ids): ?string
@@ -8125,7 +8128,7 @@ final class WorkflowEngine implements WorkflowEngineInterface
      * settled — or was already settled, which a resumed item's carried row
      * finds.
      *
-     * @param array{path: string, run: string, claim: bool, foreign: list<int>, settled: list<int>, fresh: bool} $queue
+     * @param array{path: string, run: string, claim: bool, foreign: array<int, ?PlanQueueRow>, reopened: list<int>} $queue
      * @param array<string, mixed> $from
      * @param array<array-key, mixed> $context
      * @param list<mixed> $items

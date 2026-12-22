@@ -606,6 +606,71 @@ final class WorkflowKillResumeTest extends TestCase
         self::assertContains('C', array_keys(self::itemStatuses($resumed)), 'the resume takes it up');
     }
 
+    /** A row given back is anybody's, and so are its locks: the resume asks for them like a first claim. */
+    public function testARowGivenBackWaitsForTheLockAnotherRunnerTookSince(): void
+    {
+        $this->boardLines(["A\t-\tsrc/x\tpending", "Z\t-\tsrc/x\tpending"]);
+        $paused = $this->engine()->runPlan($this->plans()->fromYamlString(self::QUEUE_PLAN), self::QUEUE_PLAN, budgetTokens: 1);
+        self::assertSame(['A' => 'pending', 'Z' => 'pending'], $this->rows());
+        $this->boardLines(["A\t-\tsrc/x\tpending", "Z\t-\tsrc/x\trunning run other"]);
+
+        $refused = $this->engine()->resumePlan($paused->workflowId);
+
+        self::assertStringContainsString('A (not started: the plan row is not ready any more', (string) $refused->firstFailure()?->error);
+        self::assertSame(['A' => 'pending', 'Z' => 'running run other'], $this->rows());
+        self::assertSame(['work A'], $this->prompts());
+
+        $this->boardLines(["A\t-\tsrc/x\tpending", "Z\t-\tsrc/x\tdone"]);
+        $resumed = $this->engine()->resumePlan($paused->workflowId);
+
+        self::assertSame(WorkflowStatus::Completed, $resumed->status, (string) $resumed->firstFailure()?->error);
+        self::assertSame(['work A', 'check A'], $this->prompts(), 'the step it had finished is still finished');
+    }
+
+    /** The board outranks a record that lost an item's last step to a kill: older versions could lose one second of them. */
+    public function testARowTheBoardReadsDoneIsReportedDoneThoughAStepIsMissing(): void
+    {
+        $runId = $this->runKilledAt(self::QUEUE_PLAN, 'item-settled');
+        $this->editRecord($runId, static function (array $record): array {
+            $record['mapProgress']['items'][0]['status'] = 'running';
+            unset($record['mapProgress']['items'][0]['steps']['check']);
+
+            return $record;
+        });
+
+        $resumed = $this->engine()->resumePlan($runId);
+
+        self::assertSame(WorkflowStatus::Completed, $resumed->status, (string) $resumed->firstFailure()?->error);
+        $item = json_decode((string) $resumed->stageResults[0]->output, true)['items'][0];
+        self::assertSame(['completed', 'not run again: the plan board reads done', ['work']], [$item['status'], $item['note'], array_keys($item['steps'])]);
+        self::assertSame(1, \count(array_keys($this->prompts(), 'work B', true)));
+    }
+
+    /** What a killed run recorded of a failed item is what its resume reports of it. */
+    public function testAFailedItemWhoseRowIsWrittenKeepsItsReason(): void
+    {
+        $this->failures = ['work B' => 9];
+        $runId = $this->runKilledAt(self::QUEUE_PLAN, 'item-settled');
+
+        $resumed = $this->engine()->resumePlan($runId);
+
+        self::assertStringContainsString("B (step 'work' failed: ", (string) $resumed->firstFailure()?->error);
+        self::assertStringStartsWith('blocked', $this->rows()['B']);
+        self::assertSame(1, \count(array_keys($this->prompts(), 'work B', true)));
+    }
+
+    /** A done row set back to pending while the run was down is done again, though the run would carry it. */
+    public function testARowResetWhileTheRunWasDownRunsAgain(): void
+    {
+        $runId = $this->runKilledAt(self::QUEUE_PLAN, 'run work D');
+        $this->board(['B' => 'pending'] + $this->rows());
+
+        $this->engine()->resumePlan($runId);
+
+        self::assertSame(2, \count(array_keys($this->prompts(), 'work B', true)));
+        self::assertSame(['B' => 'done by ok', 'D' => 'done by ok', 'F' => 'done by ok'], $this->rows());
+    }
+
     /** A budget pause is not the row's failure, so it is not written on the board as one. */
     public function testAnItemABudgetStoppedGoesBackToPendingAndResumes(): void
     {
