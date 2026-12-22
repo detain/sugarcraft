@@ -22,6 +22,8 @@ export interface CommandInfo {
   name: string
   description?: string
   argumentHint?: string | null
+  /** Other spellings that run the same command (`/config` for `/settings`). */
+  aliases?: string[]
   source: 'builtin' | 'file' | 'mcp' | 'skill'
   runsIn: 'server' | 'client'
 }

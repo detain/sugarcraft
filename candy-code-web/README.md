@@ -163,7 +163,8 @@ documents the protocol and the UI).
 - **Composer**: Enter sends; while a turn runs, steer, queue or interrupt —
   offered first is the server's `queueMode` (`server.hello`'s
   `defaults.delivery`; `steer` unless set, as the TUI's Enter does mid-turn);
-  Stop or Esc Esc cancels; `/` completes server-runnable commands, `@`
+  Stop or Esc Esc cancels; `/` completes server-runnable commands (Enter on a
+  half-typed name takes the highlighted one, a second Enter sends it), `@`
   completes mentions — files, `@mcp:` resource mentions of connected
   servers, and `@agent:` delegations from the sub-agent roster — and a
   leading `#` is the TUI's todo quick-add. Pasting or

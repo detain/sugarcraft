@@ -3,6 +3,7 @@ import { computed, nextTick, onBeforeUnmount, ref, toRef, watch } from "vue";
 import { useRoute } from "vue-router";
 import HistorySearch from "./HistorySearch.vue";
 import { t } from "../lib/i18n";
+import { answersTo, commandsStartingWith } from "../lib/commandRows";
 import { useMentionSearch, type McpMention } from "../lib/mentions";
 import type { CommandInfo, Delivery } from "../stores/session";
 import { useSessionStore } from "../stores/session";
@@ -119,12 +120,10 @@ watch(
 const suggestions = computed(() => {
     const match = /^\/([^\s]*)$/.exec(props.modelValue);
     if (!match) return [];
-    const prefix = (match[1] ?? "").toLowerCase();
-    return props.commands
-        .filter((c) => c.runsIn === "server" || c.source === "file")
-        .filter((c) =>
-            c.name.replace(/^\//, "").toLowerCase().startsWith(prefix),
-        );
+    return commandsStartingWith(
+        props.commands.filter((c) => c.runsIn === "server" || c.source === "file"),
+        match[1] ?? "",
+    );
 });
 
 // Every match is offered, not the first few: the list scrolls (see .suggest),
@@ -779,13 +778,19 @@ function onKeydown(event: KeyboardEvent): void {
     }
     if (event.key === "Enter" && !event.shiftKey && !event.isComposing) {
         event.preventDefault();
+        // A half-typed `/name` takes the highlighted row, as in the terminal;
+        // the second Enter sends it. A name typed in full is sent at once.
+        const command = suggestions.value[selected.value];
+        if (command !== undefined && !answersTo(command, props.modelValue.slice(1))) {
+            complete(command);
+            return;
+        }
         if (
             commands === 0 &&
             (agentRows > 0 || mcpRows > 0 || files.value.length > 0)
         ) {
-            // Accept the highlighted row: unlike `/name`, a half-typed
-            // `@partial` — file, `mcp:` or `agent:` — is never a sendable
-            // prompt.
+            // Accept the highlighted row: a half-typed `@partial` — file,
+            // `mcp:` or `agent:` — is never a sendable prompt.
             const agent =
                 agentRows > 0 ? agentMentions.value[selected.value] : undefined;
             if (agent !== undefined) {

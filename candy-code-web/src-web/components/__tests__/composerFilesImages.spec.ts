@@ -63,6 +63,37 @@ describe('Composer @file popup (WEB-5b)', () => {
   })
 })
 
+describe('Enter on a half-typed command', () => {
+  const rows: CommandInfo[] = [
+    { name: 'context', source: 'builtin', runsIn: 'server', aliases: ['tokens'] },
+    { name: 'stats', source: 'file', runsIn: 'server' },
+    { name: 'status', source: 'builtin', runsIn: 'server' },
+  ]
+
+  async function enter(modelValue: string, before: string[] = []) {
+    const wrapper = mountComposer({ commands: rows, modelValue })
+    for (const key of [...before, 'Enter']) await wrapper.find('[data-testid="composer-input"]').trigger('keydown', { key })
+    return { filled: wrapper.emitted('update:modelValue')?.at(-1)?.[0], sent: wrapper.emitted('send')?.[0]?.[0] }
+  }
+
+  it('takes the highlighted row instead of sending the fragment to the model', async () => {
+    expect(await enter('/stat')).toEqual({ filled: '/stats ', sent: undefined })
+    expect(await enter('/stat', ['ArrowDown'])).toEqual({ filled: '/status ', sent: undefined })
+    expect(await enter('/STATUS')).toEqual({ filled: '/status ', sent: undefined })
+  })
+
+  it('sends a name typed in full, by its own spelling or another one, and one no row starts with', async () => {
+    expect(await enter('/status')).toEqual({ filled: undefined, sent: '/status' })
+    expect(await enter('/tokens')).toEqual({ filled: undefined, sent: '/tokens' })
+    expect(await enter('/statsu')).toEqual({ filled: undefined, sent: '/statsu' })
+  })
+
+  it('offers a row under each of its spellings', async () => {
+    const wrapper = mountComposer({ commands: rows, modelValue: '/tok' })
+    expect(wrapper.findAll('[data-testid="command-suggestions"] .cmd').map((n) => n.text())).toEqual(['/context'])
+  })
+})
+
 describe('Composer image paste (WEB-5b)', () => {
   it('a pasted raster previews as a chip and rides the send payload', async () => {
     const wrapper = mountComposer({ modelValue: 'look' })
