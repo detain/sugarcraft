@@ -83,8 +83,10 @@ const router = useRouter()
 
 /** `/s/:id/a/:runId` opens that run's view; the address follows the view from there. */
 const panels = usePanelsStore()
-watch(() => [props.id, props.runId] as const, ([id, runId]) => {
+watch(() => [props.id, props.runId] as const, ([id, runId], before) => {
   if (runId !== undefined) panels.openAgent(runId, id)
+  // Back out of the run, or the session itself picked again.
+  else if (before?.[1] !== undefined && before[0] === id) panels.closeAgent()
 }, { immediate: true })
 watch(() => panels.agentId, (agentId) => {
   if (props.runId === undefined || agentId === props.runId || panels.sessionId !== props.id) return

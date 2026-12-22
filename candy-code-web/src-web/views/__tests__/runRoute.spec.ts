@@ -43,6 +43,32 @@ describe('the address of a run', () => {
   })
 })
 
+describe('leaving the address of a run', () => {
+  it('closes the run when the session stays, and leaves the next session\'s own alone', async () => {
+    await wire.connect()
+    const panels = usePanelsStore()
+    const router = createAppRouter(createMemoryHistory())
+    await router.push('/s/s1')
+    const wrapper = mount(RouterView, { global: { plugins: [router], stubs: { Composer: true, Transcript: true, StatusBar: true } } })
+    await router.push('/s/s1/a/r1')
+    await flush()
+    expect(panels.agentId).toBe('r1')
+
+    router.back()
+    await flush()
+    await flush()
+    expect(router.currentRoute.value.fullPath).toBe('/s/s1')
+    expect(panels.agentId).toBeNull()
+
+    await router.push('/s/s1/a/r1')
+    await flush()
+    await router.push('/s/s2/a/r2')
+    await flush()
+    expect([panels.sessionId, panels.agentId]).toEqual(['s2', 'r2'])
+    wrapper.unmount()
+  })
+})
+
 describe('a run the session has no event of', () => {
   const record = { runId: 'r1', kind: 'background', agent: 'explore', description: 'look', status: 'running', startedAt: 1_000, finishedAt: null, childSessionId: null, children: 0, transcript: 'available' }
 
