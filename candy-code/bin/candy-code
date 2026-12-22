@@ -596,7 +596,7 @@ if ($args->promptRequested || $args->batch) {
 $interactiveRefusal = match (true) {
     \stream_isatty(\STDOUT) => null,
     !\stream_isatty(\STDIN) => 'stdin and stdout are both redirected',
-    \SugarCraft\Core\Util\Tty::openTty() === null => 'stdout is redirected and no terminal can be opened',
+    \SugarCraft\Core\Util\Tty::openTty() === null => 'stdout is redirected and no terminal can be opened (on Windows, leave stderr on the terminal)',
     default => null,
 };
 if ($interactiveRefusal !== null) {

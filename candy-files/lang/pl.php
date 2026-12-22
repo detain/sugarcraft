@@ -119,7 +119,7 @@ Użycie:
     'cli.reason_missing' => 'nie istnieje',
     'cli.reason_unreadable' => 'nie jest czytelny',
     'cli.need_tty' => 'ten program wymaga terminala interaktywnego (stdout nie jest TTY); --version i --help działają przez potok',
-    'cli.printcd_need_tty' => '--print-cd wymaga terminala sterującego (/dev/tty), podczas gdy stdout przenosi katalog; uruchom go w powłoce interaktywnej',
+    'cli.printcd_need_tty' => '--print-cd wymaga terminala sterującego (/dev/tty), podczas gdy stdout przenosi katalog; uruchom go w powłoce interaktywnej; w systemie Windows pozostaw stderr w terminalu',
     'cli.unknown_flag' => 'nieznana flaga {flag}; akceptowane flagi to --print-cd, --watch, --version, --help',
     'cli.extras_ignored' => 'ignoruję {count} dodatkową ścieżkę/ścieżki; pierwsza zignorowana: {first}',
     'status.deleted_trash_hint' => 'przeniesiono do kosza sesji — trwale usunięte po zamknięciu (do tego czasu przywraca klawisz u)',

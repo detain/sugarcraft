@@ -815,9 +815,9 @@ jobs:
       # from that, and shown on Linux with a controlling terminal: the program
       # under test took the console and waited for a key. cmd is the shell so
       # the redirect reaches php unmangled by PowerShell's argument passing.
-      # The slowest of these steps took 44 s in the last green run
-      # (sugar-markdown, 2026-12-13), so ten minutes is a hang, and the step
-      # after this one names the test.
+      # The slowest of these steps that ended took 44 s (sugar-markdown on
+      # PHP 8.4, run 51099949793, 2026-12-22), so ten minutes is a hang, and
+      # the step after this one names the test.
       - name: Run tests
         timeout-minutes: 10
         shell: cmd

@@ -130,7 +130,7 @@ Usage:
     'cli.reason_missing' => 'does not exist',
     'cli.reason_unreadable' => 'is not readable',
     'cli.need_tty' => 'this program needs an interactive terminal (stdout is not a TTY); --version and --help work when piped',
-    'cli.printcd_need_tty' => '--print-cd needs a controlling terminal (/dev/tty) while stdout carries the directory; run it from an interactive shell',
+    'cli.printcd_need_tty' => '--print-cd needs a controlling terminal (/dev/tty) while stdout carries the directory; run it from an interactive shell; on Windows, leave stderr on the terminal',
     'cli.unknown_flag' => 'unknown flag {flag}; the accepted flags are --print-cd, --watch, --version, --help',
     'cli.extras_ignored' => 'ignoring {count} extra path(s); first ignored: {first}',
     'status.deleted_trash_hint' => 'moved to session trash — deleted forever when you quit (u restores until then)',

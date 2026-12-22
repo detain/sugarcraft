@@ -256,7 +256,10 @@ for Windows install location — there is no cmd.exe fallback. The WSL launcher
 (`System32\bash.exe`) is skipped, so commands run in Git Bash on the Windows
 tree, never inside a WSL distro. The `bin\candy-code.cmd` shim runs the `php`
 first on PATH unless told otherwise (see the Windows launch note in
-[`docs/ENVIRONMENT.md`](docs/ENVIRONMENT.md#os-variables)). `serve` is not a
+[`docs/ENVIRONMENT.md`](docs/ENVIRONMENT.md#os-variables)). The chat starts with
+stdout redirected (`candy-code | tee log`) as long as stderr stays on the
+terminal; with both redirected (`candy-code 2>&1 | tee log`) it refuses, because
+Windows then gives no sign that anybody sees the console. `serve` is not a
 Windows program at all: it forks every session through pcntl and posix, which
 Windows PHP does not ship; use WSL for the server.
 

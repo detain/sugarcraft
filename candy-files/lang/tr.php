@@ -119,7 +119,7 @@ Kullanım:
     'cli.reason_missing' => 'mevcut değil',
     'cli.reason_unreadable' => 'okunamıyor',
     'cli.need_tty' => 'bu program etkileşimli bir uçbirim gerektirir (stdout bir TTY değil); --version ve --help boru hattıyla da çalışır',
-    'cli.printcd_need_tty' => '--print-cd, stdout dizini taşırken bir denetim uçbirimi (/dev/tty) gerektirir; etkileşimli bir kabukta çalıştırın',
+    'cli.printcd_need_tty' => '--print-cd, stdout dizini taşırken bir denetim uçbirimi (/dev/tty) gerektirir; etkileşimli bir kabukta çalıştırın; Windows\'ta stderr\'i uçbirimde bırakın',
     'cli.unknown_flag' => 'bilinmeyen bayrak {flag}; kabul edilen bayraklar --print-cd, --watch, --version, --help',
     'cli.extras_ignored' => '{count} fazladan yol yok sayılıyor; ilk yok sayılan: {first}',
     'status.deleted_trash_hint' => 'oturum çöpüne taşındı — çıkıldığında kalıcı olarak silinir (o zamana kadar u ile geri alınır)',

@@ -119,7 +119,7 @@ return [
     'cli.reason_missing' => '不存在',
     'cli.reason_unreadable' => '不可读',
     'cli.need_tty' => '此程序需要交互式终端 (stdout 不是 TTY)；--version 和 --help 可通过管道使用',
-    'cli.printcd_need_tty' => '--print-cd 在 stdout 输出目录的同时需要控制终端 (/dev/tty)；请在交互式 shell 中运行',
+    'cli.printcd_need_tty' => '--print-cd 在 stdout 输出目录的同时需要控制终端 (/dev/tty)；请在交互式 shell 中运行；在 Windows 上请让 stderr 留在终端',
     'cli.unknown_flag' => '未知选项 {flag}；接受的选项为 --print-cd、--watch、--version、--help',
     'cli.extras_ignored' => '忽略 {count} 个多余路径；第一个被忽略的：{first}',
     'status.deleted_trash_hint' => '已移入会话回收站 — 退出后永久删除（在此之前可用 u 恢复）',

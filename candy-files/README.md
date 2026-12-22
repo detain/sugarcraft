@@ -109,7 +109,10 @@ leaves the shell where it was. With tabs open, the handshake reports the **activ
 pane** of the tab that was on screen at exit. Refusing to run headless is
 deliberate: with no controlling terminal there is nowhere for the interface to
 live while stdout is a capture pipe, and candy-files declines at the door instead
-of printing escape sequences into the pipe.
+of printing escape sequences into the pipe. On native Windows the interface rides
+the console, which it finds through stderr while stdout is captured:
+`$dir = candy-files --print-cd 2>$null` is refused, also at a prompt, so leave
+stderr on the terminal.
 
 Default: left pane = current directory, right pane = `$HOME`.
 

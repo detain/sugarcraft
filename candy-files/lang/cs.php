@@ -119,7 +119,7 @@ Použití:
     'cli.reason_missing' => 'neexistuje',
     'cli.reason_unreadable' => 'nelze číst',
     'cli.need_tty' => 'tento program potřebuje interaktivní terminál (stdout není TTY); --version a --help fungují i skrze rouru',
-    'cli.printcd_need_tty' => '--print-cd potřebuje řídící terminál (/dev/tty), zatímco stdout nese adresář; spusťte jej v interaktivním shellu',
+    'cli.printcd_need_tty' => '--print-cd potřebuje řídící terminál (/dev/tty), zatímco stdout nese adresář; spusťte jej v interaktivním shellu; ve Windows ponechte stderr na terminálu',
     'cli.unknown_flag' => 'neznámý příznak {flag}; akceptované příznaky jsou --print-cd, --watch, --version a --help',
     'cli.extras_ignored' => 'ignoruji {count} navíc zadanou cestu; první ignorovaná: {first}',
     'status.deleted_trash_hint' => 'přesunuto do koše této relace — po ukončení smazáno navždy (do té doby obnoví klávesa u)',
