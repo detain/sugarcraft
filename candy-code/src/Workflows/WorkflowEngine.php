@@ -495,6 +495,9 @@ final class WorkflowEngine implements WorkflowEngineInterface
      */
     private array $usesChain = [];
 
+    /** The ID of the outermost run in flight: all an included run, which has no record, can be known by. */
+    private string $outermostRunId = '';
+
     /**
      * P0-3: the CPU count the default width is computed from; null asks
      * {@see CpuCount::detect()}. Injectable ({@see setCpuCount()}) so a test
@@ -3298,6 +3301,7 @@ final class WorkflowEngine implements WorkflowEngineInterface
         // (usesChain non-empty) keeps counting against its parent's ceiling.
         // A resume continues the count its pause record carries.
         if ($this->usesChain === []) {
+            $this->outermostRunId = $resolvedWorkflowId;
             $this->agentsDispatched = $prior['agentsDispatched'] ?? 0;
             $this->agentCeiling = $workflow->maxAgents;
             // P1-6: presets are re-read per run, so an edited preset file
@@ -8077,7 +8081,14 @@ final class WorkflowEngine implements WorkflowEngineInterface
             };
             $wave = $recorded !== null
                 ? QueueWave::replay($real, $from, $recorded, $record)
-                : QueueWave::take($real, $from, $tag, $record, $this->checkpoint(...));
+                : QueueWave::take(
+                    $real,
+                    $from,
+                    $tag,
+                    $record,
+                    $this->checkpoint(...),
+                    $this->usesChain === [] ? null : QueueWave::includedClaim($this->runRecordDirectory(), $this->outermostRunId, $this->usesChain, $stageName),
+                );
             if ($wave === null) {
                 return $fail("Stage '{$stageName}' resumed with a queue record it cannot replay — refusing to re-read {$label}, which may have changed");
             }

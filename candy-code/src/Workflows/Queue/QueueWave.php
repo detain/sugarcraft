@@ -42,8 +42,13 @@ use SugarCraft\Code\Workflows\Workflow;
  * the item settled, and with one missing the row is reported done with that
  * said ({@see withheld()}), since the work is not to be done twice.
  *
- * What does NOT survive: the claims of a map inside a `uses:` stage, whose run
- * has no record of its own. Its rows stay claimed until someone resets them.
+ * A map inside a `uses:` stage has no record: the including run keeps one row
+ * for the whole stage, and a resume runs the stage from its start. Its claim id
+ * is therefore not drawn but derived ({@see includedClaim()}), so the resumed
+ * stage finds the dead one's claims on the board, puts them back and takes the
+ * rows that are ready. Rows settled before the kill stay settled. What does NOT
+ * survive there is an item's credit: one that was running, or had finished
+ * without its row being written, runs again whole.
  */
 final class QueueWave
 {
@@ -72,13 +77,17 @@ final class QueueWave
      * @param array<string, mixed> $tag fields the caller keeps on the record beside the rows
      * @param \Closure(array<string, mixed>): void $record puts the wave on the run record and persists it
      * @param ?\Closure(string): void $checkpoint told each kill point as it is passed
+     * @param ?string $claimId the claim id of a stage that keeps no record, null to draw one
      */
-    public static function take(string $path, array $from, array $tag, \Closure $record, ?\Closure $checkpoint = null): self
+    public static function take(string $path, array $from, array $tag, \Closure $record, ?\Closure $checkpoint = null, ?string $claimId = null): self
     {
         $claim = self::claims($from);
         $satisfies = $from['satisfies'] ?? [PlanQueue::DONE];
         $lockRoot = $from['lockRoot'] ?? null;
-        $run = 'wf-' . bin2hex(random_bytes(6));
+        $run = $claimId ?? 'wf-' . bin2hex(random_bytes(6));
+        if ($claim && $claimId !== null) {
+            PlanQueue::resumeReset($path, $claimId);
+        }
         $items = array_map(
             static fn (PlanQueueRow $row): array => $row->toArray(),
             PlanQueue::ready($path, (int) ($from['take'] ?? Workflow::FAN_OUT_CEILING), (string) ($from['orderBy'] ?? 'file'), $satisfies, $lockRoot),
@@ -101,6 +110,18 @@ final class QueueWave
         $record($wave($items));
 
         return new self($path, $run, $claim, $items, reopened: array_keys($items));
+    }
+
+    /**
+     * The claim id of a queue stage inside an included workflow: the same each
+     * time one run reaches it, and no other run's. A run ID is only unique
+     * under one record directory of one host, and boards are shared wider.
+     *
+     * @param list<string> $chain the workflows including it, outermost first
+     */
+    public static function includedClaim(string $recordDirectory, string $runId, array $chain, string $stage): string
+    {
+        return 'wf-' . substr(hash('sha256', (string) json_encode([gethostname(), $recordDirectory, $runId, $chain, $stage], \JSON_INVALID_UTF8_SUBSTITUTE)), 0, 12);
     }
 
     /**

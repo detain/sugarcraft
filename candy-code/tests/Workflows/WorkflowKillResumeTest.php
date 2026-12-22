@@ -14,6 +14,7 @@ use SugarCraft\Code\Providers\CompleteRequest;
 use SugarCraft\Code\Support\ForkedChild;
 use SugarCraft\Code\Tests\Support\ReapsForkedChildrenTrait;
 use SugarCraft\Code\Tests\Workflows\Support\ReviewFixHarness;
+use SugarCraft\Code\Workflows\Queue\QueueWave;
 use SugarCraft\Code\Workflows\WorkflowEngine;
 use SugarCraft\Code\Workflows\WorkflowRegistry;
 use SugarCraft\Code\Workflows\WorkflowResult;
@@ -669,6 +670,50 @@ final class WorkflowKillResumeTest extends TestCase
 
         self::assertSame(2, \count(array_keys($this->prompts(), 'work B', true)));
         self::assertSame(['B' => 'done by ok', 'D' => 'done by ok', 'F' => 'done by ok'], $this->rows());
+    }
+
+    /** @return iterable<string, array{string, int, list<string>}> the point, which pass of it, and the prompts run twice */
+    public static function includedKillPoints(): iterable
+    {
+        yield 'rows claimed, no item started' => ['queue-claimed', 1, []];
+        yield 'inside the second item' => ['run check D', 1, ['work D', 'check D']];
+        yield 'a row written' => ['item-settled', 2, []];
+        yield 'an item finished, its row not written' => ['item-recorded', 2, ['work D', 'check D']];
+    }
+
+    /**
+     * @dataProvider includedKillPoints
+     * @param list<string> $twice
+     */
+    public function testAKilledQueueMapOfAnIncludedWorkflowTakesItsRowsBack(string $point, int $pass, array $twice): void
+    {
+        file_put_contents($this->root . '/workflows/drive.yaml', self::QUEUE_PLAN);
+        $this->board(['B' => 'pending', 'D' => 'pending', 'F' => 'pending', 'X' => 'running run other']);
+        $runId = $this->runKilledAt("name: outer\nstages:\n  - {name: all, uses: drive}\n", $point, $pass);
+
+        $resumed = $this->engine()->resumePlan($runId);
+
+        self::assertSame(WorkflowStatus::Completed, $resumed->status, (string) $resumed->firstFailure()?->error);
+        self::assertSame(['B' => 'done by ok', 'D' => 'done by ok', 'F' => 'done by ok', 'X' => 'running run other'], $this->rows());
+        $expected = ['work B', 'check B', 'work D', 'check D', 'work F', 'check F', ...$twice];
+        $ran = $this->prompts();
+        sort($expected);
+        sort($ran);
+        self::assertSame($expected, $ran);
+    }
+
+    public function testAnIncludedClaimIsOneRunsOwn(): void
+    {
+        $claim = QueueWave::includedClaim('/r', 'plan-1', ['outer'], 'rows');
+
+        self::assertSame($claim, QueueWave::includedClaim('/r', 'plan-1', ['outer'], 'rows'));
+        self::assertCount(5, array_unique([
+            $claim,
+            QueueWave::includedClaim('/other', 'plan-1', ['outer'], 'rows'),
+            QueueWave::includedClaim('/r', 'plan-2', ['outer'], 'rows'),
+            QueueWave::includedClaim('/r', 'plan-1', ['outer', 'inner'], 'rows'),
+            QueueWave::includedClaim('/r', 'plan-1', ['outer'], 'more'),
+        ]));
     }
 
     /** A budget pause is not the row's failure, so it is not written on the board as one. */
