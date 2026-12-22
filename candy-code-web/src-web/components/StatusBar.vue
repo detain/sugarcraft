@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, onMounted, onScopeDispose, ref, watch } from 'vue'
 import { spendLabel, tokens } from '../lib/format'
+import { provideClientAction } from '../lib/clientActions'
 import { t } from '../lib/i18n'
 import type { MethodResult, PermissionMode, SessionSummary } from '../protocol/generated'
 import { useConnectionStore } from '../stores/connection'
@@ -51,14 +52,17 @@ const panels = usePanelsStore()
 const trustAwaiting = computed(() => context.pendingTrusts.filter((row) => row.status === 'asked').length)
 const providers = ref<string[]>([])
 
-onMounted(async () => {
+// A page opened on a session draws this before the server has answered its
+// first handshake, so the question waits for the connection.
+watch(() => socket.connected, async (connected) => {
+  if (!connected) return
   try {
     const info = await socket.request('server.info', {})
     providers.value = (info as MethodResult<'server.info'>).providers ?? []
   } catch {
     providers.value = []
   }
-})
+}, { immediate: true })
 
 const currentProvider = computed(() => props.summary?.provider || '')
 const selectableProviders = computed(() => {
@@ -132,6 +136,22 @@ function pickMode(event: Event): void {
   emit('setMode', select.value as PermissionMode)
   select.value = props.state.permissionMode ?? 'default'
 }
+
+/** Bare `/model` and `/permissions` mean the controls here: open the one meant. */
+const modelSelect = ref<HTMLSelectElement | null>(null)
+const modeSelect = ref<HTMLSelectElement | null>(null)
+
+function openSelect(select: HTMLSelectElement | null): void {
+  if (select === null || select.disabled) throw new Error(t('web.actions.not_here'))
+  select.focus()
+  try {
+    select.showPicker?.()
+  } catch {
+    // Not from a click or a key: the list opens on the next one, and has the focus for it.
+  }
+}
+provideClientAction('pick-model', () => openSelect(modelSelect.value))
+provideClientAction('pick-mode', () => openSelect(modeSelect.value))
 
 /**
  * C-WEB-4.d (GAP-UI-31): the elapsed read-out for a running turn. The
@@ -263,7 +283,7 @@ const prLinkable = computed(() => /^https?:\/\//i.test(props.summary?.pr?.url ??
     <span class="item numbers" :title="state.unpriced ? t('web.chrome.status.spend_unpriced') : t('web.chrome.status.spend')" :data-unpriced="state.unpriced ? 'true' : 'false'" data-testid="spend">{{ spendLabel(spent, state.unpriced) }}</span>
     <label v-if="selectableProviders.length > 0" class="item" :title="model">
       <span class="sr-only">{{ t('web.chrome.status.model') }}</span>
-      <select :value="modelOptionValue(currentProvider)" data-testid="model-select" :disabled="state.readOnly !== null" @change="pickModel">
+      <select ref="modelSelect" :value="modelOptionValue(currentProvider)" data-testid="model-select" :disabled="state.readOnly !== null" @change="pickModel">
         <option v-if="currentProvider === ''" value="">{{ t('web.chrome.status.model_default') }}</option>
         <option v-for="provider in selectableProviders" :key="provider" :value="modelOptionValue(provider)">{{ modelOptionLabel(provider) }}</option>
       </select>
@@ -312,7 +332,7 @@ const prLinkable = computed(() => /^https?:\/\//i.test(props.summary?.pr?.url ??
     >{{ t('web.chrome.status.compact') }}</button>
     <label v-if="canSetMode" class="item">
       <span class="sr-only">{{ t('web.chrome.status.mode_aria') }}</span>
-      <select :value="state.permissionMode ?? 'default'" data-testid="mode-select" :disabled="state.readOnly !== null" @change="pickMode">
+      <select ref="modeSelect" :value="state.permissionMode ?? 'default'" data-testid="mode-select" :disabled="state.readOnly !== null" @change="pickMode">
         <option v-for="mode in MODES" :key="mode" :value="mode">{{ t('web.chrome.status.mode', { mode }) }}</option>
       </select>
     </label>

@@ -19,9 +19,11 @@ import { useLayoutStore } from './stores/layout'
 import { useSessionStore } from './stores/session'
 import { useSessionsStore } from './stores/sessions'
 import { useLocaleStore } from './stores/locale'
-import { NOTIFICATION_PROBLEM_TEXT, useSettingsStore } from './stores/settings'
+import { NOTIFICATION_PROBLEM_TEXT, THEMES, useSettingsStore } from './stores/settings'
 import { usePushStore } from './stores/push'
 import { useQuestionAnnouncements } from './lib/questions'
+import { provideClientAction } from './lib/clientActions'
+import { DOCS_URL } from './lib/docs'
 import { t } from './lib/i18n'
 import { bindingFor, captureActive, matchesBinding } from './lib/keymap'
 import { onPasteNotice } from './lib/paste'
@@ -186,6 +188,17 @@ function onPushNavigate(event: MessageEvent): void {
   if (typeof data.href !== 'string' || !/^#\/s\/[A-Za-z0-9_-]{1,64}$/.test(data.href)) return
   void router.push(data.href.slice(1))
 }
+
+// What the page does itself for a command (`command.list` says which).
+provideClientAction('show-keys', () => { helpOpen.value = true })
+provideClientAction('open-docs', () => { window.open(DOCS_URL, '_blank', 'noopener') })
+provideClientAction('open-settings', async ({ args }) => { await router.push({ name: 'settings', query: args === '' ? {} : { q: args } }) })
+provideClientAction('generate', () => panels.show('generate'))
+provideClientAction('change-theme', ({ args }) => {
+  if (args === '') settings.cycleTheme()
+  else if (!settings.setTheme(args)) throw new Error(t('web.actions.theme_unknown', { name: args, themes: THEMES.join(', ') }))
+  return t('web.actions.theme_set', { theme: settings.theme })
+})
 
 onMounted(async () => {
   window.addEventListener('pagehide', onPageHide)

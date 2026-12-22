@@ -83,7 +83,6 @@ const KNOWN_RAWS = [
   "src-web/stores/reducer.ts|ts|Turn stopped: the loop guard cut a repeating tool call.",
   "src-web/stores/reducer.ts|ts|Turn stopped: the reply hit the output limit.",
   "src-web/stores/reducer.ts|ts|Turn stopped: the spend cap was reached.",
-  "src-web/stores/session.ts|ts|/ runs only in the terminal UI",
   "src-web/stores/session.ts|ts|documents ride a prose prompt; a /command or !bang takes none",
   "src-web/stores/session.ts|ts|images ride a prose prompt; a /command or !bang takes none",
   "src-web/stores/session.ts|ts|the older page carried no rows",

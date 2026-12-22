@@ -6,6 +6,9 @@ import Composer from '../components/Composer.vue'
 import type { McpMention } from '../lib/mentions'
 import RunningAgentsLine from '../components/agents/RunningAgentsLine.vue'
 import { useAgentsStore } from '../stores/agents/agents'
+import { provideClientAction } from '../lib/clientActions'
+import { replyToCopy } from '../lib/copyReply'
+import { findPlayable, playing } from '../lib/playMedia'
 import { t } from '../lib/i18n'
 import type { PastedDocument, PastedImage } from '../lib/paste'
 import LiveReply from '../components/LiveReply.vue'
@@ -310,6 +313,23 @@ async function rename(): Promise<void> {
   }
 }
 
+const transcript = ref<InstanceType<typeof Transcript> | null>(null)
+
+provideClientAction('rename-session', rename)
+provideClientAction('rewind-session', () => openRewind())
+provideClientAction('copy-reply', async ({ args }) => {
+  const text = replyToCopy(state.value.items, args)
+  if (!navigator.clipboard) throw new Error(t('web.actions.no_clipboard'))
+  await navigator.clipboard.writeText(text)
+  return args === '' ? t('web.actions.copied') : t('web.actions.copied_block', { which: args })
+})
+provideClientAction('play-media', async ({ args }) => {
+  const found = findPlayable(state.value.items, args)
+  if (found === null) throw new Error(args === '' ? t('web.actions.play_nothing') : t('web.actions.play_unknown', { name: args }))
+  transcript.value?.reveal(found.item.key)
+  playing.value = found.media.artifactId
+})
+
 /**
  * MA-29: the Transcript scroller drives infinite scroll-up; it asks the store for one
  * older page and reports back the store's own failure string (null = the page landed or
@@ -334,6 +354,7 @@ async function fetchOlderTranscript(): Promise<string | null> {
          inside the scroller can be off-screen when the fall-behind happens). -->
     <p v-if="session.staleNotice" class="stale-notice" role="status" aria-live="polite" data-testid="session-stale">{{ session.staleNotice }}</p>
     <Transcript
+      ref="transcript"
       :items="state.items"
       :subagents="state.subagents"
       :tick="liveText.length + liveReasoning.length + state.asks.length"

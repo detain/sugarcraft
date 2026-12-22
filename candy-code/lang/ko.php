@@ -4895,6 +4895,17 @@ TXT,
     // src-web/lib/strings.en.generated.ts renders the English baseline
     // byte-identical before (or without) any server round-trip.
     // Placeholders ride {braces}; the client interpolates.
+    'web.actions.copied' => '마지막 답변을 복사했습니다.',
+    'web.actions.copied_block' => '마지막 답변의 끝에서 {which}번째 코드 블록을 복사했습니다.',
+    'web.actions.copy_no_block' => '마지막 답변의 코드 블록은 {count}개이며 {which}번은 없습니다.',
+    'web.actions.copy_no_reply' => '아직 복사할 답변이 없습니다.',
+    'web.actions.new_elsewhere' => '이 서버는 자체 디렉터리에서만 세션을 시작합니다. 거기서 시작하려면 /new만 보내세요.',
+    'web.actions.no_clipboard' => '이 브라우저에서는 페이지가 클립보드를 쓸 수 없습니다. HTTPS나 localhost가 필요합니다. 텍스트를 선택해 복사하세요.',
+    'web.actions.not_here' => '이 기능은 세션 자체 페이지에서 작동합니다. 먼저 거기서 세션을 여세요.',
+    'web.actions.play_nothing' => '이 세션에는 재생할 클립이 없습니다.',
+    'web.actions.play_unknown' => '이 세션에는 {name}(이)라는 클립이 없습니다. 이 페이지는 세션이 만든 것만 재생합니다. 서버의 다른 파일은 터미널에서 재생하세요.',
+    'web.actions.theme_set' => '테마: {theme}. 위쪽 버튼으로도 바꿀 수 있습니다.',
+    'web.actions.theme_unknown' => '여기에는 {name}(이)라는 테마가 없습니다. 있는 테마: {themes}.',
     'web.agents.back' => '모든 실행',
     'web.agents.background_btn' => '백그라운드',
     'web.agents.background_title' => '이 실행을 백그라운드 세션으로 이동; 해당 세션에서 계속 진행',

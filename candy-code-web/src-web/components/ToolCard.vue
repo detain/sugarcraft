@@ -4,6 +4,7 @@ import { diffStats, parseUnifiedDiff } from '../lib/diff'
 import { duration, keyArgument } from '../lib/format'
 import { stripTerminalSequences } from '../lib/ansi'
 import { t } from '../lib/i18n'
+import { playing } from '../lib/playMedia'
 import type { SubAgent, ToolItem } from '../stores/reducer'
 import { usePanelsStore } from '../stores/agents/panels'
 import { useTranscriptViewStore } from '../stores/transcriptView'
@@ -29,6 +30,11 @@ watch(() => view.expandTools, (expand) => {
   if (toggledByViewer.value) return
   open.value = expand || settledOpenByDefault
 })
+
+// `/play` named an artifact of this call: its card is in the body.
+watch(playing, (artifactId) => {
+  if (artifactId !== null && props.item.media?.some((media) => media.artifactId === artifactId)) open.value = true
+}, { immediate: true })
 
 function toggleCard(): void {
   toggledByViewer.value = true

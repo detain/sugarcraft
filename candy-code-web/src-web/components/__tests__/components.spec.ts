@@ -293,6 +293,16 @@ describe('Composer', () => {
     expect(wrapper.emitted('update:modelValue')?.[0]).toEqual(['/clear '])
   })
 
+  it('offers the commands the page answers itself, and leaves out what it cannot do or only a palette lists', () => {
+    const rows = [
+      { name: 'theme', source: 'builtin' as const, runsIn: 'client' as const, action: 'change-theme' as const },
+      { name: 'exit', source: 'builtin' as const, runsIn: 'client' as const, instead: 'Close this page.' },
+      { name: 'docs', source: 'builtin' as const, runsIn: 'client' as const, action: 'open-docs' as const, slash: false },
+    ]
+    const wrapper = mount(Composer, { props: { modelValue: '/', busy: false, commands: rows } })
+    expect(wrapper.findAll('[data-testid="command-suggestions"] .cmd').map((n) => n.text())).toEqual(['/theme'])
+  })
+
   it('offers every command a prefix matches, not just the first eight', async () => {
     const many = Array.from({ length: 12 }, (_, i) => ({
       name: `build${String(i + 1).padStart(2, '0')}`,

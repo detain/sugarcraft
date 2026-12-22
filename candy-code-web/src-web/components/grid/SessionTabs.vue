@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { provideClientAction } from '../../lib/clientActions'
 import { t } from '../../lib/i18n'
 import { useRoute, useRouter } from 'vue-router'
 import { sessionLabel } from '../../lib/format'
@@ -99,6 +100,19 @@ async function create(): Promise<void> {
     starting.value = false
   }
 }
+
+provideClientAction('close-tab', ({ sessionId }) => close(sessionId))
+provideClientAction('close-other-tabs', ({ sessionId }) => {
+  for (const id of layout.tabs.filter((tab) => tab !== sessionId)) layout.closeTab(id)
+  layout.focus(sessionId)
+})
+
+/** `/new`, or `/new <dir>` where the server lets a client choose a directory. */
+provideClientAction('new-session', async ({ args }) => {
+  if (args !== '' && !newSession.canBrowse) throw new Error(t('web.actions.new_elsewhere'))
+  const summary = args === '' ? await newSession.start() : await newSession.startIn(args)
+  if (summary) await router.push({ name: 'session', params: { id: summary.id } })
+})
 
 function toTabs(): void {
   layout.setMode('tabs')

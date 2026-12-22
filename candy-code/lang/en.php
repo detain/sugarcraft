@@ -4976,6 +4976,17 @@ TXT,
     // src-web/lib/strings.en.generated.ts renders the English baseline
     // byte-identical before (or without) any server round-trip.
     // Placeholders ride {braces}; the client interpolates.
+    'web.actions.copied' => 'Copied the last reply.',
+    'web.actions.copied_block' => 'Copied code block {which}, counted from the end of the last reply.',
+    'web.actions.copy_no_block' => 'Number {which} is no code block of the last reply; it has {count}.',
+    'web.actions.copy_no_reply' => 'There is no reply to copy yet.',
+    'web.actions.new_elsewhere' => 'This server starts sessions in its own directory only. Send /new on its own to start one there.',
+    'web.actions.no_clipboard' => 'This browser gives the page no clipboard; it needs HTTPS or localhost. Select the text to copy it.',
+    'web.actions.not_here' => 'That works on the session’s own page. Open the session there first.',
+    'web.actions.play_nothing' => 'There is no clip in this session to play.',
+    'web.actions.play_unknown' => 'No clip of this session is called {name}. This page plays what the session made; a file elsewhere on the server plays in the terminal.',
+    'web.actions.theme_set' => 'Theme: {theme}. The button at the top changes it too.',
+    'web.actions.theme_unknown' => 'No theme here is called {name}. There are: {themes}.',
     'web.agents.back' => 'all runs',
     'web.agents.background_btn' => 'Background',
     'web.agents.background_title' => 'Move this run to a background session; it keeps going there',

@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { useRoute } from 'vue-router'
 import { t } from '../../lib/i18n'
 import { useConnectionStore } from '../../stores/connection'
 import { PUSH_PROBLEM_KEYS, usePushStore } from '../../stores/push'
@@ -30,7 +31,9 @@ import SettingsPreview from './SettingsPreview.vue'
  */
 const connection = useConnectionStore()
 const settings = useServerSettingsStore()
-const filter = ref('')
+// `/settings <text>` opens the page already looking for it.
+const wanted = useRoute()?.query.q
+const filter = ref(typeof wanted === 'string' ? wanted : '')
 
 const groups = computed(() => groupRows(settings.rows, filter.value))
 const canAdmin = computed(() => connection.scopes.includes('admin'))

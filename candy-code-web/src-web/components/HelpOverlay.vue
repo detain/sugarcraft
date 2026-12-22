@@ -3,15 +3,16 @@ import { computed, ref } from 'vue'
 import { t } from '../lib/i18n'
 import { useDialog } from '../lib/useDialog'
 import type { CommandInfo } from '../stores/session'
+import { worksHere } from '../lib/commandRows'
+import { DOCS_URL } from '../lib/docs'
 import { bindingLabel, KEY_ACTIONS, loadKeymap, type KeyAction } from '../lib/keymap'
 
 /**
  * C-WEB-4.b (GAP-UI-28): the web's keyboard help. `?` on an empty composer
  * — or outside any field — opens it from `App.vue`; this is the listing:
  * the rebindable shortcuts as this viewer has them bound, the composer's
- * fixed keys, and the session's `command.list` rows with their `runsIn`
- * marker, so a terminal-UI-only command is visible as one instead of
- * failing on send.
+ * fixed keys, and the session's `command.list` rows with where each runs: on
+ * the server, on this page, or in the terminal only, with what to do instead.
  */
 const props = defineProps<{ open: boolean; commands: CommandInfo[] }>()
 const emit = defineEmits<{ close: [] }>()
@@ -58,18 +59,17 @@ const shortcuts = computed(() => {
   return KEY_ACTIONS.map((action) => ({ action, label: t(ACTION_LABELS[action]), keys: bindingLabel(bindings[action]) }))
 })
 
+/** The rows with a `/name`; a palette lists the others. */
+const typed = computed(() => props.commands.filter((command) => command.slash !== false))
+
+function runsWhere(command: CommandInfo): string {
+  return worksHere(command) ? t('web.chrome.help.command_runs_server') : t('web.chrome.help.command_runs_client')
+}
+
 function displayName(command: CommandInfo): string {
   return command.name.startsWith('/') ? command.name : `/${command.name}`
 }
 
-/**
- * ccweb-parity-016 (GAP-3): the `docs` command is null-host, so a web-only
- * user hitting a `ui_only` refusal had no in-app route to the full product
- * docs. The footer anchor is that route; the site URL stays a web constant
- * (the register's optional host server-scope constant is deliberately not
- * taken — nothing on the host side needs this string).
- */
-const DOCS_URL = 'https://sugarcraft.github.io/'
 </script>
 
 <template>
@@ -107,11 +107,11 @@ const DOCS_URL = 'https://sugarcraft.github.io/'
       <h3>{{ t('web.chrome.help.commands') }}</h3>
       <p v-if="commands.length === 0" class="muted" data-testid="help-no-commands">{{ t('web.chrome.help.no_commands') }}</p>
       <ul v-else data-testid="help-commands">
-        <li v-for="command in commands" :key="command.name" data-testid="help-command" :data-runs-in="command.runsIn">
+        <li v-for="command in typed" :key="command.name" data-testid="help-command" :data-runs-in="command.runsIn">
           <code class="cmd">{{ displayName(command) }}</code>
           <span v-if="command.argumentHint" class="hint">{{ command.argumentHint }}</span>
-          <span class="desc">{{ command.description }}</span>
-          <span class="runs" :class="command.runsIn" data-testid="help-runs-in">{{ command.runsIn === 'server' ? t('web.chrome.help.command_runs_server') : t('web.chrome.help.command_runs_client') }}</span>
+          <span class="desc" :class="{ whole: command.instead !== undefined }">{{ command.instead ?? command.description }}</span>
+          <span class="runs" :class="worksHere(command) ? 'server' : 'client'" data-testid="help-runs-in">{{ runsWhere(command) }}</span>
         </li>
       </ul>
 
@@ -192,6 +192,9 @@ li {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+.desc.whole {
+  white-space: normal;
 }
 .hint {
   color: var(--muted);

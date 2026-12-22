@@ -2,6 +2,7 @@
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
 import { ago, oneLine, spendLabel } from '../lib/format'
+import { provideClientAction } from '../lib/clientActions'
 import { t } from '../lib/i18n'
 import type { SessionSummary } from '../protocol/generated'
 import { ProtocolError } from '../protocol/jsonrpc'
@@ -364,6 +365,30 @@ function download(filename: string, content: string): void {
   link.click()
 }
 
+const filterInput = ref<HTMLInputElement | null>(null)
+
+/** The row a command means; one the list has not loaded is still named by its id. */
+function rowOf(id: string): SessionSummary {
+  const summary = sessions.byId[id]
+  if (summary === undefined) throw new Error(t('web.actions.not_here'))
+  return summary
+}
+
+provideClientAction('find-session', async ({ args }) => {
+  layout.toggleSidebar(true)
+  filter.value = args
+  // Off-canvas the sidebar is inert until the drawer has opened.
+  await nextTick()
+  filterInput.value?.focus()
+})
+provideClientAction('delete-session', ({ sessionId }) => removeRow(rowOf(sessionId)))
+provideClientAction('export-session', ({ sessionId }) => exportRow(rowOf(sessionId), 'markdown'))
+provideClientAction('share-session', async ({ sessionId }) => {
+  // The link shows in here.
+  layout.toggleSidebar(true)
+  await shareRow(rowOf(sessionId))
+})
+
 onMounted(() => document.addEventListener('pointerdown', onDocPointer))
 onBeforeUnmount(() => {
   document.removeEventListener('pointerdown', onDocPointer)
@@ -428,7 +453,7 @@ function onKey(event: KeyboardEvent): void {
       <input ref="fileInput" type="file" accept=".json,.md,.txt" class="pick-file" data-testid="import-file" @change="importTranscript">
       <button v-if="canWrite" type="button" :disabled="importing || !connection.connected" :aria-busy="importing" :title="!connection.connected ? t('web.chrome.banner.no_answer') : t('web.chrome.sidebar.import_hint')" data-testid="import-session" @click="pickTranscript">{{ t('web.chrome.sidebar.import') }}</button>
     </div>
-    <input v-model="filter" type="search" :placeholder="t('web.chrome.sidebar.filter_placeholder')" :aria-label="t('web.chrome.sidebar.filter_aria')">
+    <input ref="filterInput" v-model="filter" type="search" :placeholder="t('web.chrome.sidebar.filter_placeholder')" :aria-label="t('web.chrome.sidebar.filter_aria')">
     <!-- C-SES-7.e: the tray toggle drives the store's re-read of the server. -->
     <label class="tray"><input v-model="trayShown" type="checkbox" data-testid="show-archived"> {{ t('web.chrome.sidebar.show_archived') }}</label>
     <!-- One error line, both sources: an action refusal (local `error`) or the

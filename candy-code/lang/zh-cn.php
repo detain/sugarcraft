@@ -4892,6 +4892,17 @@ TXT,
     // src-web/lib/strings.en.generated.ts renders the English baseline
     // byte-identical before (or without) any server round-trip.
     // Placeholders ride {braces}; the client interpolates.
+    'web.actions.copied' => '已复制最后一条回复。',
+    'web.actions.copied_block' => '已复制最后一条回复中倒数第 {which} 个代码块。',
+    'web.actions.copy_no_block' => '最后一条回复有 {count} 个代码块，其中没有第 {which} 个。',
+    'web.actions.copy_no_reply' => '还没有可复制的回复。',
+    'web.actions.new_elsewhere' => '此服务器只在自己的目录中启动会话。单独发送 /new 即可在那里启动一个。',
+    'web.actions.no_clipboard' => '此浏览器不允许页面使用剪贴板；需要 HTTPS 或 localhost。请选中文本进行复制。',
+    'web.actions.not_here' => '此操作在会话自己的页面上可用。请先在那里打开会话。',
+    'web.actions.play_nothing' => '此会话中没有可播放的片段。',
+    'web.actions.play_unknown' => '此会话中没有名为 {name} 的片段。此页面播放会话生成的内容；服务器上的其他文件请在终端中播放。',
+    'web.actions.theme_set' => '主题：{theme}。顶部的按钮也可以更改。',
+    'web.actions.theme_unknown' => '这里没有名为 {name} 的主题。可用的有：{themes}。',
     'web.agents.back' => '全部运行',
     'web.agents.background_btn' => '后台',
     'web.agents.background_title' => '将此运行移至后台会话；它将在后台继续',

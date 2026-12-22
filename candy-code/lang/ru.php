@@ -4898,6 +4898,17 @@ TXT,
     // src-web/lib/strings.en.generated.ts renders the English baseline
     // byte-identical before (or without) any server round-trip.
     // Placeholders ride {braces}; the client interpolates.
+    'web.actions.copied' => 'Последний ответ скопирован.',
+    'web.actions.copied_block' => 'Скопирован блок кода {which}, считая с конца последнего ответа.',
+    'web.actions.copy_no_block' => 'В последнем ответе блоков кода: {count}, и среди них нет номера {which}.',
+    'web.actions.copy_no_reply' => 'Пока нет ответа, который можно скопировать.',
+    'web.actions.new_elsewhere' => 'Этот сервер начинает сеансы только в своём каталоге. Отправьте /new без аргументов, чтобы начать сеанс там.',
+    'web.actions.no_clipboard' => 'Этот браузер не даёт странице доступ к буферу обмена: нужен HTTPS или localhost. Выделите текст, чтобы скопировать его.',
+    'web.actions.not_here' => 'Это работает на собственной странице сеанса. Сначала откройте сеанс там.',
+    'web.actions.play_nothing' => 'В этом сеансе нет клипа для воспроизведения.',
+    'web.actions.play_unknown' => 'В этом сеансе нет клипа с именем {name}. Страница воспроизводит то, что создал сеанс; другой файл на сервере воспроизводится в терминале.',
+    'web.actions.theme_set' => 'Тема: {theme}. Её меняет и кнопка вверху.',
+    'web.actions.theme_unknown' => 'Здесь нет темы с именем {name}. Есть: {themes}.',
     'web.agents.back' => 'все запуски',
     'web.agents.background_btn' => 'Фоновый режим',
     'web.agents.background_title' => 'Переместить этот запуск в фоновую сессию; он продолжит работу там',

@@ -1,11 +1,12 @@
 import { flushPromises, mount } from '@vue/test-utils'
 import { createPinia, setActivePinia } from 'pinia'
-import { beforeEach, describe, expect, it } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { Plugin } from 'vue'
 import { createMemoryHistory, createRouter } from 'vue-router'
 import { useLayoutStore } from '../../stores/layout'
 import { useSessionStore } from '../../stores/session'
 import { ask, Wire } from '../../components/grid/__tests__/harness'
+import { runClientAction } from '../../lib/clientActions'
 import Composer from '../../components/Composer.vue'
 import Transcript from '../../components/Transcript.vue'
 import type { UserItem } from '../../stores/reducer'
@@ -23,6 +24,8 @@ beforeEach(() => {
   }
 })
 
+afterEach(() => vi.restoreAllMocks())
+
 async function openSession(plugins: Plugin[] = []): Promise<ReturnType<typeof mount>> {
   wire = await Wire.connect()
   const session = useSessionStore('s1')
@@ -36,6 +39,36 @@ async function openSession(plugins: Plugin[] = []): Promise<ReturnType<typeof mo
   await subscribed
   return mount(SessionView, { props: { id: 's1' }, global: { plugins } })
 }
+
+describe('/play', () => {
+  it('opens the clip\'s card, loads it and starts it, by file name with or without its ending', async () => {
+    // The transcript draws only the rows that fit, and happy-dom measures nothing.
+    vi.spyOn(HTMLElement.prototype, 'clientHeight', 'get').mockReturnValue(800)
+    vi.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockReturnValue(800)
+    const wrapper = await openSession()
+    const session = useSessionStore('s1')
+    for (const [id, file] of [['v1', 'sunset.mp4'], ['v2', 'dawn.mp4']]) {
+      session.state.items.push({
+        kind: 'tool', key: `c-${id}`, callId: `c-${id}`, name: 'GenerateVideo', arguments: {}, status: 'done',
+        media: [{ artifactId: id, kind: 'video', path: `/media/${file}`, bytes: 3, mime: 'video/mp4' }],
+      } as never)
+    }
+    await flushPromises()
+    expect(wrapper.findAll('[data-testid="media-card"]')).toHaveLength(0)
+
+    await runClientAction('play-media', { args: 'sunset', sessionId: 's1' })
+    await flushPromises()
+    expect(wire.sent('media.fetch').map((frame) => frame.params)).toEqual([expect.objectContaining({ artifactId: 'v1' })])
+    wire.answer('media.fetch', { artifactId: 'v1', offset: 0, bytes: btoa('mp4'), totalBytes: 3, eof: true, mime: 'video/mp4' })
+    await flushPromises()
+    expect(wrapper.findAll('[data-testid="media-video"]')).toHaveLength(1)
+
+    await runClientAction('play-media', { args: '', sessionId: 's1' })
+    await flushPromises()
+    expect(wire.sent('media.fetch').pop()?.params).toMatchObject({ artifactId: 'v2' })
+    await expect(runClientAction('play-media', { args: 'noon.mp4', sessionId: 's1' })).rejects.toThrow('noon.mp4')
+  })
+})
 
 describe('a session whose directory is gone', () => {
   const orphan = {

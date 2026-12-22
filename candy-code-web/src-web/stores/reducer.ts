@@ -44,6 +44,8 @@ export interface AssistantItem {
   step?: boolean
   /** A command's answer that reports a failure. */
   error?: boolean
+  /** A command's answer: shown here, never part of the model's conversation. */
+  uiOnly?: boolean
 }
 
 export interface NoticeItem {
@@ -307,6 +309,7 @@ export function itemsFromRow(row: Row, index: number): TranscriptItem[] {
     lengthStopped: row.lengthStopped === true,
     stepsTruncated: row.stepsTruncated === true,
     error: row.error === true || undefined,
+    uiOnly: row.uiOnly === true || undefined,
   }]
 }
 
@@ -622,7 +625,7 @@ export function applyEvent(state: SessionState, envelope: ProtocolEvent): void {
       if (data.role === 'user' && kind === 'user' && data.uiOnly !== true) {
         upsert(state, { kind: 'user', key: data.messageId, messageId: data.messageId, content: data.content, checkpoint: data.checkpoint === true })
       } else if (data.role === 'assistant') {
-        upsert(state, { kind: 'assistant', key: data.messageId, messageId: data.messageId, content: data.content, error: data.error === true || undefined })
+        upsert(state, { kind: 'assistant', key: data.messageId, messageId: data.messageId, content: data.content, error: data.error === true || undefined, uiOnly: data.uiOnly === true || undefined })
       } else {
         const failed = kind === 'error' || data.error === true
         upsert(state, { kind: 'notice', key: data.messageId, level: failed ? 'error' : kind === 'warn' ? 'warn' : 'info', content: data.content })

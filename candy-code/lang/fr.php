@@ -4899,6 +4899,17 @@ TXT,
     // src-web/lib/strings.en.generated.ts renders the English baseline
     // byte-identical before (or without) any server round-trip.
     // Placeholders ride {braces}; the client interpolates.
+    'web.actions.copied' => 'La dernière réponse a été copiée.',
+    'web.actions.copied_block' => 'Le bloc de code {which}, compté depuis la fin de la dernière réponse, a été copié.',
+    'web.actions.copy_no_block' => 'La dernière réponse a {count} blocs de code, et aucun ne porte le numéro {which}.',
+    'web.actions.copy_no_reply' => 'Il n’y a pas encore de réponse à copier.',
+    'web.actions.new_elsewhere' => 'Ce serveur ne démarre des sessions que dans son propre répertoire. Envoyez /new seul pour en démarrer une là.',
+    'web.actions.no_clipboard' => 'Ce navigateur ne donne pas de presse-papiers à la page ; il faut HTTPS ou localhost. Sélectionnez le texte pour le copier.',
+    'web.actions.not_here' => 'Cela fonctionne sur la page de la session elle-même. Ouvrez-y d’abord la session.',
+    'web.actions.play_nothing' => 'Il n’y a aucun clip à lire dans cette session.',
+    'web.actions.play_unknown' => 'Aucun clip de cette session ne s’appelle {name}. Cette page lit ce que la session a créé ; un autre fichier du serveur se lit dans le terminal.',
+    'web.actions.theme_set' => 'Thème : {theme}. Le bouton en haut le change aussi.',
+    'web.actions.theme_unknown' => 'Aucun thème ici ne s’appelle {name}. Il y a : {themes}.',
     'web.agents.back' => 'toutes les exécutions',
     'web.agents.background_btn' => 'Arrière-plan',
     'web.agents.background_title' => 'Déplacer cette exécution vers une session en arrière-plan ; elle continue là-bas',

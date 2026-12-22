@@ -4898,6 +4898,17 @@ TXT,
     // src-web/lib/strings.en.generated.ts renders the English baseline
     // byte-identical before (or without) any server round-trip.
     // Placeholders ride {braces}; the client interpolates.
+    'web.actions.copied' => 'Die letzte Antwort wurde kopiert.',
+    'web.actions.copied_block' => 'Codeblock {which}, vom Ende der letzten Antwort gezählt, wurde kopiert.',
+    'web.actions.copy_no_block' => 'Die letzte Antwort hat {count} Codeblöcke, und keiner davon ist Nummer {which}.',
+    'web.actions.copy_no_reply' => 'Es gibt noch keine Antwort zum Kopieren.',
+    'web.actions.new_elsewhere' => 'Dieser Server startet Sitzungen nur in seinem eigenen Verzeichnis. Senden Sie /new allein, um dort eine zu starten.',
+    'web.actions.no_clipboard' => 'Dieser Browser gibt der Seite keine Zwischenablage; dafür braucht es HTTPS oder localhost. Markieren Sie den Text, um ihn zu kopieren.',
+    'web.actions.not_here' => 'Das geht auf der eigenen Seite der Sitzung. Öffnen Sie die Sitzung zuerst dort.',
+    'web.actions.play_nothing' => 'In dieser Sitzung gibt es keinen Clip zum Abspielen.',
+    'web.actions.play_unknown' => 'Kein Clip dieser Sitzung heißt {name}. Diese Seite spielt ab, was die Sitzung erzeugt hat; eine andere Datei auf dem Server spielt das Terminal ab.',
+    'web.actions.theme_set' => 'Design: {theme}. Die Schaltfläche oben ändert es ebenfalls.',
+    'web.actions.theme_unknown' => 'Hier heißt kein Design {name}. Es gibt: {themes}.',
     'web.agents.back' => 'alle Läufe',
     'web.agents.background_btn' => 'Hintergrund',
     'web.agents.background_title' => 'Diesen Lauf in eine Hintergrund-Sitzung verschieben; er läuft dort weiter',

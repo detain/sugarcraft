@@ -1,6 +1,7 @@
 <script setup lang="ts">
-import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { fetchArtifact, MediaFetchCancelled, objectUrls } from '../lib/media'
+import { playing } from '../lib/playMedia'
 import type { MediaRef } from '../protocol/generated'
 import { useConnectionStore } from '../stores/connection'
 import { describe } from '../stores/session'
@@ -102,9 +103,24 @@ watch(expanded, (open) => {
   else window.removeEventListener('keydown', onKeydown)
 })
 
+const card = ref<HTMLElement | null>(null)
+const video = ref<HTMLVideoElement | null>(null)
+
 onMounted(() => {
   if (props.media.kind === 'image') void load()
 })
+
+/** `/play` named this artifact: what a click on ▶ and on the player would do. */
+watch(playing, async (artifactId) => {
+  if (artifactId !== props.media.artifactId) return
+  playing.value = null
+  await nextTick()
+  card.value?.scrollIntoView?.({ block: 'nearest' })
+  if (phase.value !== 'ready') await load()
+  await nextTick()
+  // The browser may want a click first; the player is there for it.
+  await video.value?.play?.()?.catch(() => {})
+}, { immediate: true })
 
 watch(
   () => props.media.artifactId,
@@ -126,7 +142,7 @@ onBeforeUnmount(() => {
 </script>
 
 <template>
-  <figure class="media-card" :class="media.kind" :data-kind="media.kind" :data-phase="phase" data-testid="media-card">
+  <figure ref="card" class="media-card" :class="media.kind" :data-kind="media.kind" :data-phase="phase" data-testid="media-card">
     <figcaption class="head">
       <span class="badge" data-testid="media-badge">{{ media.kind }}</span>
       <span v-if="media.indexLabel" class="label">{{ media.indexLabel }}</span>
@@ -140,7 +156,7 @@ onBeforeUnmount(() => {
 
     <template v-else>
       <p v-if="media.kind === 'video' && unsupported" class="state" data-testid="media-unsupported">{{ t('web.media.unsupported', { mime }) }}</p>
-      <video v-else-if="media.kind === 'video'" controls :src="url" class="video" data-testid="media-video" @error="unsupported = true" />
+      <video v-else-if="media.kind === 'video'" ref="video" controls :src="url" class="video" data-testid="media-video" @error="unsupported = true" />
       <p v-else-if="media.kind === 'image' && !imageLike" class="state" data-testid="media-file">
         <a :href="url" :download="media.artifactId">{{ t('web.media.download', { mime }) }}</a>
       </p>

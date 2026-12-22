@@ -4,6 +4,8 @@ import { SeqCursor } from '../protocol/cursor'
 import { SNAPSHOT_PAGE_LIMIT, randomKey } from '../protocol/client'
 import { IDEMPOTENT_METHODS, type EventEnvelope, type MethodName, type MethodParams, type MethodResult, type PermissionMode, type Subscription } from '../protocol/generated'
 import { ProtocolError } from '../protocol/jsonrpc'
+import { runClientAction } from '../lib/clientActions'
+import { findCommand } from '../lib/commandRows'
 import { t } from '../lib/i18n'
 import { answeredElsewhere, respondNotice } from '../lib/respondNotice'
 import type { PastedDocument, PastedImage } from '../lib/paste'
@@ -18,15 +20,8 @@ export type Delivery = 'queue' | 'steer' | 'interrupt'
 export type RewindScope = 'chat' | 'files' | 'both'
 export type Phase = 'idle' | 'subscribing' | 'live'
 
-export interface CommandInfo {
-  name: string
-  description?: string
-  argumentHint?: string | null
-  /** Other spellings that run the same command (`/config` for `/settings`). */
-  aliases?: string[]
-  source: 'builtin' | 'file' | 'mcp' | 'skill'
-  runsIn: 'server' | 'client'
-}
+/** One row of the server's command catalogue: this page's only list of commands. */
+export type CommandInfo = MethodResult<'command.list'>['items'][number]
 
 /** How long a session keeps following after its view closes (Appendix O §7.5). */
 export const RELEASE_GRACE_MS = 30_000
@@ -380,7 +375,7 @@ function setup(sessionId: string) {
   async function loadCommands(): Promise<void> {
     try {
       const result = await connection.request('command.list', { sessionId })
-      commands.value = result.items as CommandInfo[]
+      commands.value = result.items
       commandsError.value = null
     } catch (failure) {
       // n59: the list degrades to empty (typing must never crash on it) but
@@ -455,11 +450,8 @@ function setup(sessionId: string) {
     const slash = /^\/([A-Za-z0-9_:.-]+)(?:\s+([\s\S]*))?$/.exec(text.trim())
     if (slash) {
       const name = slash[1] ?? ''
-      const command = commands.value.find((c) => c.name === name || c.name === `/${name}`)
+      const command = findCommand(commands.value, name)
       if (command && command.source === 'builtin') {
-        if (command.runsIn === 'client') {
-          throw new ProtocolError(-32030, `/${name} runs only in the terminal UI`, 'ui_only')
-        }
         if (images.length > 0) {
           // WEB-5b, mirroring the server: a built-in's body carries no
           // attachments, so pastes ride prose only.
@@ -471,10 +463,22 @@ function setup(sessionId: string) {
           throw new ProtocolError(-32602, 'documents ride a prose prompt; a /command or !bang takes none', 'documents_with_command')
         }
         const args = (slash[2] ?? '').trim()
+        // The bare command the page answers itself. With arguments the server
+        // has the first word: it runs `/model <name>`, and hands back the rest.
+        if (args === '' && (command.action ?? command.instead) !== undefined) return onThePage(command, args)
         const seen = rewrites
         const settleHandoff = expectHandoff(name, args)
-        const result = await withBusyRetry('command.exec', args === '' ? { sessionId, name } : { sessionId, name, args }, (body) => connection.request('command.exec', body))
-          .catch((failure: unknown) => { settleHandoff(false); throw failure })
+        let result: MethodResult<'command.exec'>
+        try {
+          result = await withBusyRetry('command.exec', args === '' ? { sessionId, name } : { sessionId, name, args }, (body) => connection.request('command.exec', body))
+        } catch (failure) {
+          settleHandoff(false)
+          if (!(failure instanceof ProtocolError)) throw failure
+          if (failure.kind === 'ui_only') return onThePage(failure.data as Pick<CommandInfo, 'action' | 'instead'>, args)
+          // `/exit now` is a message, by the server's rule and not by one kept here.
+          if (failure.kind === 'not_a_command') return prompt(text, delivery, images, documents)
+          throw failure
+        }
         settleHandoff('admitted' in result || result.effects.includes('async'))
         // One sent mid-turn whose policy is to wait (`/compact`, `/model`)
         // answers `admitted: "queued"` with no effects: its `turn.queued` event
@@ -484,6 +488,17 @@ function setup(sessionId: string) {
         return result
       }
     }
+    return prompt(text, delivery, images, documents)
+  }
+
+  /** A command this page does itself, or the sentence that says what to do instead. */
+  async function onThePage(command: Pick<CommandInfo, 'action' | 'instead'>, args: string): Promise<MethodResult<'command.exec'>> {
+    if (command.action === undefined) throw new ProtocolError(-32030, command.instead ?? t('web.actions.not_here'), 'ui_only')
+    sendNotice.value = await runClientAction(command.action, { args, sessionId })
+    return { rows: [], effects: [] }
+  }
+
+  function prompt(text: string, delivery: Delivery, images: PastedImage[], documents: PastedDocument[]): Promise<MethodResult<'session.send'>> {
     return withBusyRetry('session.send', {
       ...(busy.value ? { sessionId, text, delivery } : { sessionId, text }),
       ...(images.length > 0 ? { images } : {}),

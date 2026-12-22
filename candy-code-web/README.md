@@ -163,8 +163,9 @@ documents the protocol and the UI).
 - **Composer**: Enter sends; while a turn runs, steer, queue or interrupt —
   offered first is the server's `queueMode` (`server.hello`'s
   `defaults.delivery`; `steer` unless set, as the TUI's Enter does mid-turn);
-  Stop or Esc Esc cancels; `/` completes server-runnable commands (Enter on a
-  half-typed name takes the highlighted one, a second Enter sends it), `@`
+  Stop or Esc Esc cancels; `/` completes the commands that do something here
+  (Enter on a half-typed name takes the highlighted one, a second Enter sends
+  it), `@`
   completes mentions — files, `@mcp:` resource mentions of connected
   servers, and `@agent:` delegations from the sub-agent roster — and a
   leading `#` is the TUI's todo quick-add. Pasting or
@@ -224,6 +225,14 @@ documents the protocol and the UI).
   server says it can generate); **Usage** — the session's spend ledger (the
   `/usage` twin), where every dollar figure carries the ≥ law: an unknown
   rate is a lower bound, never a bare "$".
+- **Commands**: the server's catalogue (`command.list`) is the page's only
+  list of them. Most run on the server. One whose answer is a control does
+  that here instead: `/theme`, `/settings`, `/sessions`, `/new`, `/copy`,
+  `/keys`, `/close-tab`, `/play`, and bare `/model`, `/permissions`,
+  `/rewind`, `/rename`, `/export`, `/share` or `/generate`; the row's `action`
+  says which (`src-web/lib/clientActions.ts` runs it). A command a page cannot
+  do, like `/exit`, says what to do instead, and a mistyped one is refused by
+  the server with the nearest name.
 - **Command palette** (Ctrl+K / ⌘K): sessions, slash commands, panels, new
   session, theme.
 - <a id="voice-input"></a>**Voice input**: the composer's mic dictates

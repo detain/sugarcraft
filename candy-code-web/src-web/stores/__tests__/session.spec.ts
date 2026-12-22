@@ -1,10 +1,12 @@
 import { createPinia, setActivePinia } from 'pinia'
-import { beforeEach, describe, expect, it } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { effectScope, type EffectScope } from 'vue'
 import { FakeSocket, FakeTimers, flush, helloResult } from '../../__tests__/fakes'
 import { Backoff } from '../../protocol/reconnect'
+import { provideClientAction } from '../../lib/clientActions'
 import { useApprovalsStore } from '../approvals'
 import { useConnectionStore } from '../connection'
-import { useSessionStore } from '../session'
+import { useSessionStore, type CommandInfo } from '../session'
 import { useSessionsStore } from '../sessions'
 
 let sockets: FakeSocket[]
@@ -147,19 +149,17 @@ describe('session store', () => {
     })
   })
 
-  it('routes a server-side built-in through command.exec and refuses a terminal-only one', async () => {
+  it('routes a server-side built-in through command.exec, and a file or skill row as a prompt', async () => {
     await connect()
     const session = useSessionStore('s1')
     session.commands = [
       { name: 'clear', source: 'builtin', runsIn: 'server' },
-      { name: 'theme', source: 'builtin', runsIn: 'client' },
       { name: 'review', source: 'file', runsIn: 'server' },
       { name: 'shipit', source: 'skill', runsIn: 'server' },
     ]
     void session.send('/clear')
     expect(sent('command.exec').pop()?.params).toMatchObject({ sessionId: 's1', name: 'clear' })
     expect(sent('command.exec').pop()?.params).not.toHaveProperty('args')
-    await expect(session.send('/theme dark')).rejects.toMatchObject({ kind: 'ui_only' })
     void session.send('/review src/')
     expect(sent('session.send').pop()?.params).toMatchObject({ text: '/review src/' })
     // C-WEB-2.d: a skill row is the typed text going over `session.send` —
@@ -171,6 +171,89 @@ describe('session store', () => {
     expect(sent('command.exec').some((r) => (r.params as Record<string, unknown>).name === 'shipit')).toBe(false)
     void session.send('hello')
     expect(sent('session.send').pop()?.params).toMatchObject({ sessionId: 's1', text: 'hello' })
+  })
+
+  /** Answers the last command.exec with a refusal of $kind. */
+  function refuse(kind: string, data: Record<string, unknown> = {}): void {
+    socket().fail(-32030, kind, 'no', sent('command.exec').pop()?.id, data)
+  }
+
+  describe('a command the page answers', () => {
+    const rows: CommandInfo[] = [
+      { name: 'model', source: 'builtin', runsIn: 'server', action: 'pick-model' },
+      { name: 'theme', source: 'builtin', runsIn: 'client', action: 'change-theme' },
+      { name: 'exit', aliases: ['quit'], source: 'builtin', runsIn: 'client', instead: 'Close this page.' },
+      { name: 'context', aliases: ['tokens'], source: 'builtin', runsIn: 'server' },
+      { name: 'help', source: 'builtin', runsIn: 'server' },
+    ]
+    let scope: EffectScope
+    const seen: [string, string][] = []
+
+    beforeEach(() => {
+      seen.length = 0
+      scope = effectScope()
+      scope.run(() => {
+        for (const action of ['pick-model', 'change-theme'] as const) {
+          provideClientAction(action, ({ args, sessionId }) => { seen.push([action, `${sessionId}:${args}`]); return `did ${action}` })
+        }
+      })
+    })
+    afterEach(() => scope.stop())
+
+    it('does the bare command here, without asking the server', async () => {
+      await connect()
+      const session = useSessionStore('s1')
+      session.commands = rows
+      await session.send('/model')
+      await session.send('/theme')
+      expect(seen).toEqual([['pick-model', 's1:'], ['change-theme', 's1:']])
+      expect(session.sendNotice).toBe('did change-theme')
+      expect(sent('command.exec')).toHaveLength(0)
+      expect(sent('session.send')).toHaveLength(0)
+    })
+
+    it('lets the server take the form with arguments, and does what it hands back', async () => {
+      await connect()
+      const session = useSessionStore('s1')
+      session.commands = rows
+      void session.send('/model gpt')
+      expect(sent('command.exec').pop()?.params).toMatchObject({ sessionId: 's1', name: 'model', args: 'gpt' })
+      const theme = session.send('/theme dracula')
+      refuse('ui_only', { action: 'change-theme' })
+      await theme
+      expect(seen).toEqual([['change-theme', 's1:dracula']])
+    })
+
+    it('says what to do instead of a command it cannot do, under every spelling', async () => {
+      await connect()
+      const session = useSessionStore('s1')
+      session.commands = rows
+      await expect(session.send('/exit')).rejects.toMatchObject({ kind: 'ui_only', message: 'Close this page.' })
+      await expect(session.send('/quit')).rejects.toMatchObject({ message: 'Close this page.' })
+      expect(sent('session.send')).toHaveLength(0)
+      void session.send('/tokens')
+      expect(sent('command.exec').pop()?.params).toMatchObject({ sessionId: 's1', name: 'tokens' })
+    })
+
+    it('sends a line the server says is no command as the message it is', async () => {
+      await connect()
+      const session = useSessionStore('s1')
+      session.commands = rows
+      const sending = session.send('/help me name this')
+      refuse('not_a_command')
+      await flush()
+      expect(sent('session.send').pop()?.params).toMatchObject({ text: '/help me name this' })
+      answer('session.send', { admitted: 'started', turnId: 't1' })
+      await expect(sending).resolves.toMatchObject({ admitted: 'started' })
+    })
+
+    it('says where an action works when nothing on the page can do it', async () => {
+      await connect()
+      const session = useSessionStore('s1')
+      session.commands = rows
+      scope.stop()
+      await expect(session.send('/theme')).rejects.toThrow('session’s own page')
+    })
   })
 
   it('shows a built-in the server queued behind the running turn in the queue, without a refetch', async () => {

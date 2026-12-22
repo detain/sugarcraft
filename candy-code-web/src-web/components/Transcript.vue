@@ -166,7 +166,15 @@ function loadOlderFromButton(): void {
   void tickOlder()
 }
 
-defineExpose({ jumpToEnd })
+/** Bring one row into view, wherever the reader is. */
+function reveal(key: string): void {
+  const index = props.items.findIndex((item) => item.key === key)
+  if (index < 0) return
+  following.value = false
+  virtualizer.value.scrollToIndex(index, { align: 'center' })
+}
+
+defineExpose({ jumpToEnd, reveal })
 </script>
 
 <template>

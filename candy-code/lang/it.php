@@ -4899,6 +4899,17 @@ TXT,
     // src-web/lib/strings.en.generated.ts renders the English baseline
     // byte-identical before (or without) any server round-trip.
     // Placeholders ride {braces}; the client interpolates.
+    'web.actions.copied' => 'L’ultima risposta è stata copiata.',
+    'web.actions.copied_block' => 'Copiato il blocco di codice {which}, contato dalla fine dell’ultima risposta.',
+    'web.actions.copy_no_block' => 'L’ultima risposta ha {count} blocchi di codice e nessuno è il numero {which}.',
+    'web.actions.copy_no_reply' => 'Non c’è ancora una risposta da copiare.',
+    'web.actions.new_elsewhere' => 'Questo server avvia sessioni solo nella propria directory. Invia /new da solo per avviarne una lì.',
+    'web.actions.no_clipboard' => 'Questo browser non concede gli appunti alla pagina; servono HTTPS o localhost. Seleziona il testo per copiarlo.',
+    'web.actions.not_here' => 'Funziona nella pagina della sessione stessa. Apri prima la sessione lì.',
+    'web.actions.play_nothing' => 'In questa sessione non c’è alcun clip da riprodurre.',
+    'web.actions.play_unknown' => 'Nessun clip di questa sessione si chiama {name}. Questa pagina riproduce ciò che la sessione ha creato; un altro file sul server si riproduce nel terminale.',
+    'web.actions.theme_set' => 'Tema: {theme}. Lo cambia anche il pulsante in alto.',
+    'web.actions.theme_unknown' => 'Qui nessun tema si chiama {name}. Ci sono: {themes}.',
     'web.agents.back' => 'tutte le esecuzioni',
     'web.agents.background_btn' => 'In background',
     'web.agents.background_title' => 'Sposta questa esecuzione in una sessione in background; continuerà lì',

@@ -4895,6 +4895,17 @@ TXT,
     // src-web/lib/strings.en.generated.ts renders the English baseline
     // byte-identical before (or without) any server round-trip.
     // Placeholders ride {braces}; the client interpolates.
+    'web.actions.copied' => '最後の返信をコピーしました。',
+    'web.actions.copied_block' => '最後の返信の末尾から数えて {which} 番目のコードブロックをコピーしました。',
+    'web.actions.copy_no_block' => '最後の返信のコードブロックは {count} 個で、{which} 番はありません。',
+    'web.actions.copy_no_reply' => 'コピーする返信はまだありません。',
+    'web.actions.new_elsewhere' => 'このサーバーは自身のディレクトリでのみセッションを開始します。そこで始めるには /new だけを送信してください。',
+    'web.actions.no_clipboard' => 'このブラウザーではページからクリップボードを使えません。HTTPS か localhost が必要です。テキストを選択してコピーしてください。',
+    'web.actions.not_here' => 'これはセッション自身のページで使えます。先にそのページでセッションを開いてください。',
+    'web.actions.play_nothing' => 'このセッションには再生できるクリップがありません。',
+    'web.actions.play_unknown' => 'このセッションに {name} というクリップはありません。このページで再生できるのはセッションが作ったものです。サーバー上の他のファイルはターミナルで再生してください。',
+    'web.actions.theme_set' => 'テーマ: {theme}。上のボタンでも変更できます。',
+    'web.actions.theme_unknown' => 'ここに {name} というテーマはありません。使えるもの: {themes}。',
     'web.agents.back' => '全実行',
     'web.agents.background_btn' => 'バックグラウンド',
     'web.agents.background_title' => 'この実行をバックグラウンドセッションへ移動; 継続して動作',

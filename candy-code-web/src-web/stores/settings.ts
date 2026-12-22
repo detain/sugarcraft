@@ -11,7 +11,7 @@ export type ThemeChoice = 'auto' | 'dark' | 'light' | 'dracula' | 'tokyoNight'
  * `:root` default block and its attribute only stands off the light media
  * query. `auto` deletes the attribute and hands control back to the OS.
  */
-const THEME_CYCLE: readonly ThemeChoice[] = ['auto', 'dark', 'light', 'dracula', 'tokyoNight']
+export const THEMES: readonly ThemeChoice[] = ['auto', 'dark', 'light', 'dracula', 'tokyoNight']
 
 /**
  * Diff layout preference (C-TUI-2.f, GAP-UI-05): `auto` splits side-by-side
@@ -66,8 +66,16 @@ export const useSettingsStore = defineStore('settings', () => {
     // An unrecognised restored value (a legacy or hand-edited store, indexOf
     // -1) takes the first step back to the default — same contract as
     // cycleDiffStyle above, and it keeps the button never wedging the app.
-    const at = THEME_CYCLE.indexOf(theme.value)
-    theme.value = THEME_CYCLE[(at + 1) % THEME_CYCLE.length] ?? 'auto'
+    const at = THEMES.indexOf(theme.value)
+    theme.value = THEMES[(at + 1) % THEMES.length] ?? 'auto'
+  }
+
+  /** `/theme <name>`, however it is cased or hyphenated; false when no theme here has that name. */
+  function setTheme(name: string): boolean {
+    const plain = (text: string): string => text.toLowerCase().replace(/[^a-z]/g, '')
+    const found = THEMES.find((choice) => plain(choice) === plain(name))
+    if (found !== undefined) theme.value = found
+    return found !== undefined
   }
 
   const notifyProblem = ref<NotificationProblem | null>(null)
@@ -92,5 +100,5 @@ export const useSettingsStore = defineStore('settings', () => {
     return notify.value
   }
 
-  return { theme, notify, notifyProblem, cycleTheme, enableNotifications, diffStyle, cycleDiffStyle }
+  return { theme, notify, notifyProblem, cycleTheme, setTheme, enableNotifications, diffStyle, cycleDiffStyle }
 })

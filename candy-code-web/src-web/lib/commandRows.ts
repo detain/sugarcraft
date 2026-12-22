@@ -5,6 +5,11 @@ export function commandName(command: CommandInfo): string {
   return command.name.replace(/^\//, '')
 }
 
+/** Whether a menu offers the row: it runs on the server, or this page does something for it. */
+export function worksHere(command: CommandInfo): boolean {
+  return command.runsIn === 'server' || command.source === 'file' || command.action !== undefined
+}
+
 /** Whether typing `/name` means this row: its name, or another spelling the server lists for it. */
 export function answersTo(command: CommandInfo, name: string): boolean {
   return commandName(command) === name || (command.aliases ?? []).includes(name)

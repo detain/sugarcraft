@@ -182,6 +182,20 @@ describe('help overlay listing (C-WEB-4.b)', () => {
     { name: 'agents', description: 'Agents panel', source: 'builtin', runsIn: 'client' },
   ]
 
+  it('says what to do instead of a command this page cannot do, and counts its own among those that run here', () => {
+    const view = mount(HelpOverlay, { props: { open: true, commands: [
+      { name: 'theme', description: 'Switch the theme', source: 'builtin', runsIn: 'client', action: 'change-theme' },
+      { name: 'exit', description: 'Quit the app', source: 'builtin', runsIn: 'client', instead: 'Close this page.' },
+      { name: 'docs', description: 'The docs', source: 'builtin', runsIn: 'client', action: 'open-docs', slash: false },
+    ] } })
+    const rows = view.findAll('[data-testid="help-command"]').map((row) => row.text())
+    expect(rows).toHaveLength(2)
+    expect(rows[0]).toContain('runs here')
+    expect(rows[1]).toContain('Close this page.')
+    expect(rows[1]).toContain('terminal UI only')
+    view.unmount()
+  })
+
   it('lists the three shortcuts, fixed composer keys, and command rows with their runsIn marker', async () => {
     const view = mount(HelpOverlay, { props: { open: false, commands: COMMANDS } })
     expect(view.find('[data-testid="help-overlay"]').exists()).toBe(false)

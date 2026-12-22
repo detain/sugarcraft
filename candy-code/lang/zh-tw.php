@@ -4892,6 +4892,17 @@ TXT,
     // src-web/lib/strings.en.generated.ts renders the English baseline
     // byte-identical before (or without) any server round-trip.
     // Placeholders ride {braces}; the client interpolates.
+    'web.actions.copied' => '已複製最後一則回覆。',
+    'web.actions.copied_block' => '已複製最後一則回覆中倒數第 {which} 個程式碼區塊。',
+    'web.actions.copy_no_block' => '最後一則回覆有 {count} 個程式碼區塊，其中沒有第 {which} 個。',
+    'web.actions.copy_no_reply' => '還沒有可複製的回覆。',
+    'web.actions.new_elsewhere' => '此伺服器只在自己的目錄中啟動工作階段。單獨傳送 /new 即可在那裡啟動一個。',
+    'web.actions.no_clipboard' => '此瀏覽器不允許頁面使用剪貼簿；需要 HTTPS 或 localhost。請選取文字進行複製。',
+    'web.actions.not_here' => '此操作在工作階段自己的頁面上可用。請先在那裡開啟工作階段。',
+    'web.actions.play_nothing' => '此工作階段中沒有可播放的片段。',
+    'web.actions.play_unknown' => '此工作階段中沒有名為 {name} 的片段。此頁面播放工作階段產生的內容；伺服器上的其他檔案請在終端機中播放。',
+    'web.actions.theme_set' => '佈景主題：{theme}。頂端的按鈕也可以變更。',
+    'web.actions.theme_unknown' => '這裡沒有名為 {name} 的佈景主題。可用的有：{themes}。',
     'web.agents.back' => '所有執行',
     'web.agents.background_btn' => '背景',
     'web.agents.background_title' => '將此執行移至背景工作階段；它將在那裡繼續',

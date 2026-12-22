@@ -3,7 +3,7 @@ import { computed, nextTick, onBeforeUnmount, ref, toRef, watch } from "vue";
 import { useRoute } from "vue-router";
 import HistorySearch from "./HistorySearch.vue";
 import { t } from "../lib/i18n";
-import { answersTo, commandsStartingWith } from "../lib/commandRows";
+import { answersTo, commandsStartingWith, worksHere } from "../lib/commandRows";
 import { useMentionSearch, type McpMention } from "../lib/mentions";
 import type { CommandInfo, Delivery } from "../stores/session";
 import { useSessionStore } from "../stores/session";
@@ -116,12 +116,12 @@ watch(
     },
 );
 
-/** `/` completion: the commands that can run here (server built-ins and command files). */
+/** `/` completion: the commands that do something here and have a `/name`. */
 const suggestions = computed(() => {
     const match = /^\/([^\s]*)$/.exec(props.modelValue);
     if (!match) return [];
     return commandsStartingWith(
-        props.commands.filter((c) => c.runsIn === "server" || c.source === "file"),
+        props.commands.filter((c) => worksHere(c) && c.slash !== false),
         match[1] ?? "",
     );
 });
