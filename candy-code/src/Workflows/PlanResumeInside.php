@@ -16,7 +16,7 @@ final class PlanResumeInside
 
     /**
      * @param mixed $stage the first stage that is not carried
-     * @param array<string, mixed> $prior the seed the resume starts from; `included` with the `carried` stages of how many `stages`
+     * @param array<string, mixed> $prior the seed the resume starts from; `included` with the stages `carried` at each depth, of how many `stages`
      * @param array<string, mixed> $data the run's record
      * @param array<array-key, mixed> $context what the resume runs with
      * @return ?string to follow the stage's name; null when it starts over
@@ -32,10 +32,10 @@ final class PlanResumeInside
             $kept[] = "after round {$rounds}";
         }
         $included = $prior['included'] ?? null;
-        if (\is_int($included['carried'] ?? null) && ($included['begun'] ?? false) === true) {
-            $kept[] = $included['carried'] === 0
+        if (\is_int($included['carried'][0] ?? null) && ($included['begun'] ?? false) === true) {
+            $kept[] = $included['carried'][0] === 0
                 ? "inside the first stage of \"{$included['uses']}\""
-                : "with {$included['carried']} of {$included['stages']} stages of \"{$included['uses']}\" finished";
+                : "with {$included['carried'][0]} of {$included['stages']} stages of \"{$included['uses']}\" finished";
         }
         $items = self::items($stage, $prior, $data, $context);
         if ($items !== null) {

@@ -20,6 +20,7 @@ final readonly class PlanResumePreview
      * @param list<string> $changedKeys the context keys that differ from the run's
      * @param list<string> $lost what the run has finished and the changed context repeats
      * @param bool $keysKnown false for a run of a version that did not record which keys it had
+     * @param list<int> $carriedInside how many stages of the workflow that $next includes are carried, then of the one it was inside of there
      * @param list<string> $unmatched finished items of $next that the changed list does not hold as they were
      */
     public function __construct(
@@ -33,6 +34,7 @@ final readonly class PlanResumePreview
         public array $lost = [],
         public bool $keysKnown = true,
         public array $unmatched = [],
+        public array $carriedInside = [],
     ) {}
 
     /** One line: "2 of 3 stages carried; `drive` resumes with 98 of 188 items settled; first live stage: `drive`". */

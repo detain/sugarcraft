@@ -52,6 +52,18 @@ final readonly class CallPlanLimits
         return $this->words === null || $this->words->command($argv, $stage, $cwd, $root, $filled, $step);
     }
 
+    /**
+     * What of these holds inside $inner, the workflow that $stage includes and
+     * hands $with: a file the user saved, in which only the caller's words are
+     * the caller's.
+     *
+     * @param array<array-key, mixed> $with
+     */
+    public function inside(Workflow $inner, array $with, string $stage): self
+    {
+        return new self($this->author, CallerWords::in($inner, $this->words === null ? array_map('strval', array_keys($with)) : $this->words->handedOn($with, $stage)));
+    }
+
     /** Whether the plan is a workflow the user saved. */
     public function saved(): bool
     {

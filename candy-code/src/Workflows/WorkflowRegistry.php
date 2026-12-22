@@ -1205,6 +1205,22 @@ final class WorkflowRegistry
         );
     }
 
+    /** The file {@see load()} reads for $name; null when it reads none. */
+    public function fileOf(string $name): ?string
+    {
+        if (isset($this->registered[$name]) || !$this->nameIsValid($name)) {
+            return null;
+        }
+        $files = $this->loadsPhp($name) ? [$this->resolvePhpPath($name)] : array_map(static fn (string $dir): string => "{$dir}/{$name}.yaml", $this->yamlDirectories());
+        foreach ($files as $file) {
+            if ($file !== null && is_file($file) && $this->containedIn($file, \dirname($file))) {
+                return $file;
+            }
+        }
+
+        return null;
+    }
+
     /** Whether {@see load()} answers $name with a PHP file, which a project's YAML comes before and the user's own does not. */
     public function loadsPhp(string $name): bool
     {

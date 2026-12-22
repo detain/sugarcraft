@@ -182,6 +182,20 @@ final class CallPlanLimitsTest extends TestCase
         self::assertFileDoesNotExist($this->root . '/shipped', 'refused before the first stage');
     }
 
+    /** What an included workflow has a command run is the caller's where he hands it over, and the lint says so before the run. */
+    public function testTheLintSaysItOfTheCommandsOfAnIncludedWorkflowToo(): void
+    {
+        file_put_contents($this->root . '/.candy-code/workflows/inner.yaml', "name: inner\nstages:\n  - {name: do, type: command, command: [sh, -c, '{{code}}']}\n");
+        file_put_contents($this->root . '/.candy-code/workflows/outer.yaml', "name: outer\nstages:\n  - {name: go, uses: inner, with: {code: 'touch made'}}\n");
+        file_put_contents($this->root . '/.candy-code/workflows/hands.yaml', "name: hands\nstages:\n  - {name: go, uses: inner, with: {code: '{{do}}'}}\n");
+        $said = fn (array $arguments): string => $this->tool(new ScriptedProvider([]), RosterAgent::named('lead', self::LEAD), self::bash())->execute($arguments + ['dryRun' => true])->content();
+        $held = 'in stage "do" of .candy-code/workflows/inner.yaml: command "sh -c x" is outside the tool grant agent "lead" declares';
+
+        self::assertStringContainsString($held, $said(['plan' => "stages:\n  - {name: go, uses: inner, with: {code: 'touch made'}}\n"]));
+        self::assertStringContainsString($held, $said(['workflow' => 'hands', 'context' => ['do' => 'touch made']]));
+        self::assertStringNotContainsString('outside the tool grant', $said(['workflow' => 'outer']));
+    }
+
     /** @return iterable<string, array{0: string, 1: array<string, mixed>, 2: bool}> stages of a saved workflow, the context, whether it is held */
     public static function handedOver(): iterable
     {

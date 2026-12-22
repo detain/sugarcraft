@@ -46,20 +46,78 @@ final class PlanCommandLint
     /**
      * @param int $from the first stage to judge; those before it have run
      * @param bool $now whether that stage starts at once, with the files as they are
+     * @param bool $reached whether the run is sure to come to $workflow
+     * @param bool $written whether something before it may have left files behind
      * @return list<array{severity: string, stage: string, message: string}>
      */
-    public function findings(Workflow $workflow, int $from = 0, bool $now = true): array
+    public function findings(Workflow $workflow, int $from = 0, bool $now = true, bool $reached = true, bool $written = false): array
     {
         $findings = [];
-        $written = false;
         foreach (array_values($workflow->stages) as $i => $stage) {
             if ($i >= $from && is_array($stage)) {
-                $this->walk($stage, (string) ($stage['name'] ?? 'unknown'), (string) ($stage['name'] ?? ''), !is_array($stage['when'] ?? null), $written, $now && $i === $from, $findings);
+                $this->walk($stage, (string) ($stage['name'] ?? 'unknown'), (string) ($stage['name'] ?? ''), $reached && !is_array($stage['when'] ?? null), $written, $now && $i === $from, $findings);
             }
             $written = $written || PlanDataLint::mayWrite($stage);
         }
 
         return $findings;
+    }
+
+    /**
+     * The findings on the commands of the workflows that $workflow includes, at
+     * any depth, each at the stage of $workflow that leads there; the message
+     * names the file and the stage in it. An include that cannot be loaded, that
+     * comes round to itself or lies too deep is the linter's to report.
+     *
+     * @param callable(string): ?Workflow $resolver
+     * @param int $from the first stage to judge, and in $inside the same one level down each
+     * @param list<int> $inside
+     * @param bool $now whether that stage starts at once, with the files as they are
+     * @param ?\Closure(string): ?string $fileOf the file of a workflow
+     * @param list<string> $chain the workflows around $workflow
+     * @return list<array{severity: string, stage: string, message: string}>
+     */
+    public function includedFindings(Workflow $workflow, callable $resolver, int $from = 0, array $inside = [], bool $now = true, ?\Closure $fileOf = null, bool $reached = true, bool $written = false, array $chain = []): array
+    {
+        $chain[] = $workflow->name;
+        $findings = [];
+        foreach (array_values($workflow->stages) as $i => $stage) {
+            $name = is_array($stage) ? $stage['uses'] ?? null : null;
+            if ($i < $from || !is_string($name) || in_array($name, $chain, true) || count($chain) >= WorkflowEngine::MAX_USES_DEPTH) {
+                $written = $written || PlanDataLint::mayWrite($stage);
+                continue;
+            }
+            try {
+                $inner = $resolver($name);
+            } catch (WorkflowLoadException|WorkflowNotFoundException) {
+                $inner = null;
+            }
+            if ($inner !== null) {
+                $first = $i === $from;
+                $comes = $reached && !is_array($stage['when'] ?? null);
+                $label = (string) ($stage['name'] ?? 'unknown');
+                $lint = new self($this->gate, $this->hooks, $this->root, $this->limits?->inside($inner, is_array($stage['with'] ?? null) ? $stage['with'] : [], $label));
+                $start = $first ? $inside[0] ?? 0 : 0;
+                $file = $this->shown($fileOf === null ? null : $fileOf($name)) ?? "workflow \"{$name}\"";
+                foreach ($lint->findings($inner, $start, $now && $first, $comes, $written) as $finding) {
+                    $findings[] = ['severity' => $finding['severity'], 'stage' => $label, 'message' => "in stage \"{$finding['stage']}\" of {$file}: {$finding['message']}"];
+                }
+                foreach ($lint->includedFindings($inner, $resolver, $start, $first ? array_slice($inside, 1) : [], $now && $first, $fileOf, $comes, $written, $chain) as $finding) {
+                    $findings[] = ['stage' => $label] + $finding;
+                }
+            }
+            $written = $written || PlanDataLint::mayWrite($stage);
+        }
+
+        return $findings;
+    }
+
+    /** $file as somebody in the project would write it. */
+    private function shown(?string $file): ?string
+    {
+        $root = $this->root === null ? '' : rtrim($this->root, '/') . '/';
+
+        return $file !== null && $root !== '' && str_starts_with($file, $root) ? substr($file, \strlen($root)) : $file;
     }
 
     /**

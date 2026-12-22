@@ -22,6 +22,8 @@ final readonly class PlanSurroundings
      * @param int $carried how many leading stages a resume takes over from its run: they do not run again
      * @param ?CallPlanLimits $limits the lists of the agent that wrote the plan, null when nothing limits it
      * @param ?int $budget the tokens the call allows the run, null when it names no number
+     * @param list<int> $carriedInside the same of the workflow that the stage after them includes, then of the one inside that
+     * @param ?\Closure(string): ?string $fileOf the file a workflow's name stands for, null for one that is no file
      */
     public function __construct(
         public ?array $context = null,
@@ -32,5 +34,7 @@ final readonly class PlanSurroundings
         public int $carried = 0,
         public ?CallPlanLimits $limits = null,
         public ?int $budget = null,
+        public array $carriedInside = [],
+        public ?\Closure $fileOf = null,
     ) {}
 }

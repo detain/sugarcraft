@@ -177,11 +177,13 @@ final class WorkflowLinter
         self::checkPresets($workflow, $presetNames, $findings);
         self::checkModels($workflow, $modelProbe, $findings);
         self::checkBudgetAndAnnounce($workflow, $findings);
+        $commands = new PlanCommandLint($around->gate, $around->hooks, $around->root, $around->limits);
         $findings = [
             ...$findings,
             ...PlanDataLint::findings($workflow, $around, $included),
             ...PlanCaptureLint::findings($workflow), ...PlanEndingLint::findings($workflow, $around->budget),
-            ...(new PlanCommandLint($around->gate, $around->hooks, $around->root, $around->limits))->findings($workflow, $around->carried, $around->contextIsFinal),
+            ...$commands->findings($workflow, $around->carried, $around->contextIsFinal),
+            ...($resolver === null ? [] : $commands->includedFindings($workflow, $resolver, $around->carried, $around->carriedInside, $around->contextIsFinal, $around->fileOf)),
             ...PlanLedgerLint::findings($workflow), ...PlanPromptLint::findings($workflow, $around->root),
         ];
         $live = self::stageNames(array_slice($workflow->stages, $around->carried));

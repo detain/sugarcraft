@@ -1257,12 +1257,13 @@ final class WorkflowEngine implements WorkflowEngineInterface
      * @param bool $saved whether the plan is a workflow the user saved, not one written in a call
      * @param ?Workflow $workflow the plan, to tell which words of a saved one are the caller's
      * @param ?int $budget the tokens the call allows the run
+     * @param list<int> $carriedInside the same for the workflows the first stage to run includes
      */
-    public function surroundings(?array $context = null, bool $contextIsFinal = true, int $carried = 0, bool $saved = true, ?Workflow $workflow = null, ?int $budget = null): PlanSurroundings
+    public function surroundings(?array $context = null, bool $contextIsFinal = true, int $carried = 0, bool $saved = true, ?Workflow $workflow = null, ?int $budget = null, array $carriedInside = []): PlanSurroundings
     {
         $words = $saved && $workflow !== null ? CallerWords::in($workflow, array_map('strval', array_keys($context ?? []))) : null;
 
-        return new PlanSurroundings($context, $contextIsFinal, $this->environmentRoot, $this->permissionGate, $this->stageEngine()?->hookDispatcher() ?? $this->hookDispatcher, $carried, $this->callPlanLimits(!$saved, $words), $budget);
+        return new PlanSurroundings($context, $contextIsFinal, $this->environmentRoot, $this->permissionGate, $this->stageEngine()?->hookDispatcher() ?? $this->hookDispatcher, $carried, $this->callPlanLimits(!$saved, $words), $budget, $carriedInside, $this->registry->fileOf(...));
     }
 
     /**
@@ -2483,13 +2484,14 @@ final class WorkflowEngine implements WorkflowEngineInterface
             $because = 'its declaration changed';
         }
 
-        return new PlanResumePreview($runId, $carry, count($stages), $nameOf($carry), $because, $inside, $changed ?? [], $lost, $changed !== null, $unmatched);
+        return new PlanResumePreview($runId, $carry, count($stages), $nameOf($carry), $because, $inside, $changed ?? [], $lost, $changed !== null, $unmatched, $this->countingIncluded($stages[$carry] ?? null, $prior)['included']['carried'] ?? []);
     }
 
     /**
      * $prior with how many stages of the workflow that $stage includes are
-     * carried, and of how many, beside what the record kept of it. The values
-     * that stage hands over are not known yet, so they are taken as unchanged.
+     * carried, there and one level down each, and of how many, beside what the
+     * record kept of it. The values that stage hands over are not known yet, so
+     * they are taken as unchanged.
      *
      * @param array<string, mixed> $prior
      * @return array<string, mixed>
@@ -2507,7 +2509,8 @@ final class WorkflowEngine implements WorkflowEngineInterface
             return array_diff_key($prior, ['included' => 1]);
         }
         [$carried, $seed] = $this->planPrefix($inner, $included['record']);
-        $prior['included'] += ['carried' => $carried, 'stages' => count($inner->stages), 'begun' => $seed !== []];
+        $deeper = $this->countingIncluded($this->stagesAsRun($inner)[$carried] ?? null, $seed);
+        $prior['included'] = ['carried' => [$carried, ...($deeper['included']['carried'] ?? [])], 'stages' => count($inner->stages), 'begun' => $seed !== []] + $included;
 
         return $prior;
     }
@@ -4241,7 +4244,7 @@ final class WorkflowEngine implements WorkflowEngineInterface
         // Whole-workflow pre-flight: a stage 5 that declares a refused tool
         // must not cost four stages of real agent work first. Reported as that
         // stage's failure rather than thrown — see preflightRefusal().
-        $refusalResult = $closing !== null ? null : $this->preflightRefusal($workflow, $resolvedWorkflowId, $stageResults, $context, $totalTokens, $totalCost, $startedAt, $currentStageIndex);
+        $refusalResult = $closing !== null ? null : $this->preflightRefusal($workflow, $resolvedWorkflowId, $stageResults, $context, $totalTokens, $totalCost, $startedAt, $currentStageIndex, $this->countingIncluded(array_values($workflow->stages)[$currentStageIndex] ?? null, $prior)['included']['carried'] ?? []);
 
         if ($refusalResult !== null) {
             return $refusalResult;
@@ -5240,6 +5243,7 @@ final class WorkflowEngine implements WorkflowEngineInterface
      *
      * @param list<StageResult> $stageResults
      * @param array<string, mixed> $context
+     * @param list<int> $carriedInside how many stages the first one's included workflow has done, then the one inside that
      */
     private function preflightRefusal(
         Workflow $workflow,
@@ -5250,12 +5254,13 @@ final class WorkflowEngine implements WorkflowEngineInterface
         float $totalCost,
         \DateTimeImmutable $startedAt,
         int $firstStage = 0,
+        array $carriedInside = [],
     ): ?WorkflowResult {
         $refusal = $this->firstDeclarationRefusal($workflow)
             ?? $this->firstRejectMisuse($workflow)
             ?? $this->firstConfigRefusal($workflow)
             ?? $this->commandLint()->firstRefusal($workflow, $firstStage)
-            ?? $this->firstIncludedRefusal($workflow, firstStage: $firstStage);
+            ?? $this->firstIncludedRefusal($workflow, firstStage: $firstStage, carriedInside: $carriedInside);
 
         if ($refusal === null) {
             return null;
@@ -10437,9 +10442,10 @@ final class WorkflowEngine implements WorkflowEngineInterface
      *                         those before it have run
      * @param bool $reached    false inside a stage a `when:` may skip
      * @param bool $now        whether the first stage to run starts at once, with the files as they are
+     * @param list<int> $carriedInside the same as $firstStage inside that stage, one level down each
      * @return array{0: string, 1: string}|null
      */
-    private function firstIncludedRefusal(Workflow $workflow, array $chain = [], int $firstStage = 0, bool $reached = true, bool $now = true): ?array
+    private function firstIncludedRefusal(Workflow $workflow, array $chain = [], int $firstStage = 0, bool $reached = true, bool $now = true, array $carriedInside = []): ?array
     {
         $chain = [...$chain, $workflow->name];
 
@@ -10467,11 +10473,12 @@ final class WorkflowEngine implements WorkflowEngineInterface
             }
 
             $runs = $reached && $index >= $firstStage && !is_array($stage['when'] ?? null);
+            $inside = $index === $firstStage ? $carriedInside : [];
             $refusal = $this->firstDeclarationRefusal($inner)
                 ?? $this->firstRejectMisuse($inner)
                 ?? $this->firstConfigRefusal($inner)
-                ?? ($runs ? $this->commandLint(false)->firstRefusal($inner, now: $now && $index === $firstStage) : null)
-                ?? $this->firstIncludedRefusal($inner, $chain, reached: $runs, now: $now && $index === $firstStage);
+                ?? ($runs ? $this->commandLint(false)->firstRefusal($inner, $inside[0] ?? 0, $now && $index === $firstStage) : null)
+                ?? $this->firstIncludedRefusal($inner, $chain, $inside[0] ?? 0, $runs, $now && $index === $firstStage, array_slice($inside, 1));
 
             if ($refusal !== null) {
                 return [$stageName, sprintf(
