@@ -175,6 +175,69 @@ final class DreamPassTest extends TestCase
         self::assertStringNotContainsString('First summary.', $prompt);
     }
 
+    /**
+     * A note about something that changed without a conversation about it is
+     * found only by looking at it again, so each pass is given the ones that
+     * went longest without a look.
+     */
+    public function testEachPassIsGivenTheNextNotesToConfirm(): void
+    {
+        $ids = [];
+        for ($i = 0; $i < 20; $i++) {
+            $ids[] = $id = $this->store->add("Fact number {$i} about the build.", 'project', [AutoMemoryConsolidator::TAG]);
+            $entry = $this->store->get($id);
+            self::assertNotNull($entry);
+            $this->store->update($id, $entry->withModifiedAt(new \DateTimeImmutable('-' . (100 - $i) . ' days')));
+        }
+        $mine = $this->store->add('A note the user wrote.', 'project');
+        $provider = new ScriptedProvider([
+            new CompleteResponse(content: '{"operations":[{"op":"delete","id":"' . $ids[3] . '"}]}'),
+            new CompleteResponse(content: '{"operations":[]}'),
+            new CompleteResponse(content: 'cut off'),
+            new CompleteResponse(content: '{"operations":[]}'),
+        ]);
+        $engine = EngineBackend::new($provider, 'm')->withRoot($this->root);
+        $now = time();
+        $pass = $this->pass()->withInterval(0)->withClock(static function () use (&$now): int {
+            return $now++;
+        });
+        $given = [];
+        for ($run = 0; $run < 4; $run++) {
+            $this->journal("c{$run}", "Summary {$run}.");
+            $this->settled($pass->call($engine, false, 's'));
+            preg_match_all('/^- id=(\S+) /m', self::lastUserText($provider->requests[$run]), $m);
+            $given[] = $m[1];
+        }
+
+        self::assertSame(\array_slice($ids, 0, 15), $given[0], 'the ones edited longest ago first');
+        self::assertNull($this->store->get($ids[3]), 'and a false one can be deleted');
+        self::assertSame(\array_slice($ids, 15), \array_slice($given[1], 0, 5), 'then the ones not given yet');
+        self::assertCount(15, $given[1]);
+        self::assertNotContains($mine, [...$given[0], ...$given[1]], 'only the notes a pass may change');
+        self::assertSame($given[2], $given[3], 'a pass that did not finish looked at nothing');
+
+        $state = json_decode((string) file_get_contents(DreamPass::statePath($this->store)), true);
+        self::assertArrayNotHasKey($ids[3], $state['checked'], 'a note that is gone is forgotten');
+        self::assertCount(19, $state['checked']);
+    }
+
+    public function testTheNotesToConfirmStayInsideTheInputBudget(): void
+    {
+        for ($i = 0; $i < 15; $i++) {
+            $this->store->add("Fact {$i}: " . str_repeat('x', 900), 'project', [AutoMemoryConsolidator::TAG]);
+        }
+        $entry = static fn (int $i): array => ['v' => 1, 'at' => "2026-12-0{$i}", 'tags' => [], 'project' => null, 'compaction' => "c{$i}", 'records' => [str_repeat('word ', 380)], 'state' => null];
+        $pass = $this->pass();
+        $entries = array_map($entry, range(1, 9));
+
+        $bytes = \strlen($pass->prompt($entries, $pass->notesToConfirm($entries, []))[0]->content) - \strlen($pass->prompt([])[0]->content);
+
+        self::assertLessThan(DreamPass::MAX_INPUT_BYTES + 1500, $bytes, 'the entries and the notes share one budget; the rest is fixed text');
+        self::assertCount(15, $pass->notesToConfirm([], []));
+        self::assertNotSame([], $pass->notesToConfirm($entries, []));
+        self::assertLessThan(15, \count($pass->notesToConfirm($entries, [])));
+    }
+
     public function testPreOffsetStateFilesBecomeByteCursorsByIdentity(): void
     {
         $this->journal('c1', 'First summary.');

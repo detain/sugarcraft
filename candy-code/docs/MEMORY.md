@@ -839,6 +839,13 @@ session runs the pass at its settles too, and the throttle file is
 shared on disk: the TUI and every served session of one checkout spend the same
 two-hour budget per project.
 
+**It also re-reads old notes.** The journal corrects a note only when a
+conversation spoke of what changed. So each pass is also given up to 15
+`auto-memory` notes that went longest without an edit or a look, in what the
+journal leaves of the 24,000 bytes, to check against the repository and update or
+delete. A completed pass records when it was given them (`checked` in the state
+file), so the next pass takes the next 15.
+
 **What the turn can do.** Its tool list is replaced, through
 `EngineBackend::withTools()`, by two tools that only read: `Memory` limited to
 `view` and `recall` (`Memory\DreamMemoryView`), and the session's `Read`, when

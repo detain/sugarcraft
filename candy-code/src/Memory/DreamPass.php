@@ -64,6 +64,10 @@ use function React\Promise\resolve;
  * time; state files written before the byte cursor are converted once, by
  * the identity of the last entry they name.
  *
+ * IT ALSO RE-READS OLD NOTES. A pass is given the auto-memory notes that went
+ * longest without a look ({@see notesToConfirm()}), to check against the
+ * repository; the state file records when, so the next pass takes the next.
+ *
  * SKILLS ARE ONLY EVER PROPOSED, AND ONLY WHEN ASKED. The pass is limited to
  * memory notes and never edits a live skill. With the user-tier
  * {@see SETTING_PROPOSE_SKILLS} on (it is off by default), the prompt also
@@ -118,6 +122,9 @@ final class DreamPass
     /** The journal excerpt's byte ceiling. */
     public const MAX_INPUT_BYTES = 24_000;
 
+    /** The most saved notes one pass is given to confirm ({@see notesToConfirm()}). */
+    public const MAX_NOTES_TO_CONFIRM = 15;
+
     /** The most model steps one pass may take: a few reads, then the answer. */
     public const MAX_STEPS = 12;
 
@@ -152,6 +159,11 @@ Answer with ONE JSON object and nothing else:
 {"operations":[{"op":"add","scope":"project","type":"decision","content":"One self-contained sentence.","tags":["short-label"]},{"op":"update","id":"<id>","content":"..."},{"op":"delete","id":"<id>"}],"skipped":[{"reason":"transient","detail":"what was not saved"}]}
 
 op is add, update or delete. scope is "project" for facts about this repository, "user" only for the user's own preferences that hold in every project. type is pattern, convention, decision or preference. Skip reasons: duplicate, transient, unsupported, secret, too_specific, in_progress, policy_belongs_in_docs, out_of_scope, self_referential. At most 16 operations. An empty "operations" list is the normal answer when memory is already current.
+PROMPT;
+
+    /** Rendered before the notes a pass is given to confirm. */
+    private const CONFIRM_PROMPT = <<<'PROMPT'
+Saved notes to confirm. These auto-memory notes went longest without a look, and what they say may have stopped being true: a setting changed, a file moved, a limit was lifted. Where a file of the repository can settle it, read that file. Update a note that is partly wrong, delete one that is false or no longer of use, and leave a note that still holds, or that you cannot check, out of your answer. Spend your steps on the notes most likely to be wrong.
 PROMPT;
 
     /** Appended to {@see PROMPT} only while {@see SETTING_PROPOSE_SKILLS} is on. */
@@ -353,7 +365,8 @@ PROMPT;
                     return resolve(null);
                 }
                 $restricted = $this->restrict($backend);
-                $prompt = $this->prompt($entries);
+                $notes = $this->notesToConfirm($entries, $this->readState($home)['checked'] ?? []);
+                $prompt = $this->prompt($entries, $notes);
             } catch (\Throwable) {
                 // Deliberately silent: this is the PREP half of a background
                 // consolidation (journal read, state read, prompt build). Nothing
@@ -372,6 +385,7 @@ PROMPT;
                     $entries,
                     $endOffset,
                     $sessionId,
+                    array_map(static fn (MemoryEntry $note): string => $note->id(), $notes),
                 ),
                 static fn(\Throwable $e): DreamPassCompletedMsg => new DreamPassCompletedMsg(
                     entries: \count($entries),
@@ -418,14 +432,55 @@ PROMPT;
     }
 
     /**
-     * The request: one user message carrying the instructions and the
-     * journal entries, fenced as data.
+     * The auto-memory notes that went longest without a look, oldest first: at
+     * most {@see MAX_NOTES_TO_CONFIRM}, in what $entries leave of
+     * {@see MAX_INPUT_BYTES}.
+     *
+     * The journal says what changed only where a conversation spoke of it, so a
+     * note about something that changed quietly was never looked at again. A
+     * note counts as looked at when it was last edited or when a completed pass
+     * was last given it, whichever is later, so each pass takes the next ones.
      *
      * @param list<array{at:string,tags:list<string>,compaction:string,records:list<string>,state:?string}> $entries
+     * @param array<string, int> $checked note id => when a pass was last given it
+     *
+     * @return list<MemoryEntry>
+     */
+    public function notesToConfirm(array $entries, array $checked): array
+    {
+        $notes = array_filter(
+            $this->writer->changedSince(new \DateTimeImmutable('@0')),
+            static fn (MemoryEntry $note): bool => \in_array(AutoMemoryConsolidator::TAG, $note->tags(), true),
+        );
+        $seen = static fn (MemoryEntry $note): int => max($note->modifiedAt()->getTimestamp(), $checked[$note->id()] ?? 0);
+        usort($notes, static fn (MemoryEntry $a, MemoryEntry $b): int => [$seen($a), $a->id()] <=> [$seen($b), $b->id()]);
+
+        $left = self::MAX_INPUT_BYTES;
+        foreach ($entries as $entry) {
+            $left -= \strlen($this->render($entry)) + 2;
+        }
+        $taken = [];
+        foreach (\array_slice($notes, 0, self::MAX_NOTES_TO_CONFIRM) as $note) {
+            $left -= \strlen($this->renderNote($note)) + 1;
+            if ($left < 0) {
+                break;
+            }
+            $taken[] = $note;
+        }
+
+        return $taken;
+    }
+
+    /**
+     * The request: one user message carrying the instructions, the journal
+     * entries and the notes to confirm, both fenced as data.
+     *
+     * @param list<array{at:string,tags:list<string>,compaction:string,records:list<string>,state:?string}> $entries
+     * @param list<MemoryEntry> $notes
      *
      * @return list<Message>
      */
-    public function prompt(array $entries): array
+    public function prompt(array $entries, array $notes = []): array
     {
         $blocks = [];
         foreach ($entries as $entry) {
@@ -435,7 +490,9 @@ PROMPT;
         return [Message::user(
             self::PROMPT . ($this->proposesSkills() ? "\n\n" . self::PROPOSE_PROMPT : '')
             . "\n\nCompaction journal (" . \count($entries) . " entries, oldest first):\n<compaction-journal>\n"
-            . self::fenced(implode("\n\n", $blocks)) . "\n</compaction-journal>",
+            . self::fenced(implode("\n\n", $blocks)) . "\n</compaction-journal>"
+            . ($notes === [] ? '' : "\n\n" . self::CONFIRM_PROMPT . "\n<notes-to-confirm>\n"
+                . implode("\n", array_map($this->renderNote(...), $notes)) . "\n</notes-to-confirm>"),
         )];
     }
 
@@ -527,8 +584,9 @@ PROMPT;
      *
      * @param list<array{at:string,tags:list<string>,compaction:string,records:list<string>,state:?string}> $entries
      * @param int $endOffset the journal byte just past the last entry the fold read
+     * @param list<string> $confirmed the ids of the notes the pass was given to confirm
      */
-    public function settle(Message $reply, MemoryStore $home, array $entries, int $endOffset, ?string $sessionId): DreamPassCompletedMsg
+    public function settle(Message $reply, MemoryStore $home, array $entries, int $endOffset, ?string $sessionId, array $confirmed = []): DreamPassCompletedMsg
     {
         $plan = ConsolidationPlan::parse($reply->content);
         $completed = !$reply->stepsTruncated && !$reply->lengthStopped && $reply->loopGuardStoppedBy === null
@@ -571,6 +629,17 @@ PROMPT;
                 $state['last'] = self::key($entries[\count($entries) - 1]);
             }
             unset($state['size'], $state['cursor']);
+            if ($confirmed !== []) {
+                // Only of notes that still exist, so the file does not grow.
+                $kept = array_map(
+                    static fn (MemoryEntry $note): string => $note->id(),
+                    $this->writer->changedSince(new \DateTimeImmutable('@0')),
+                );
+                $state['checked'] = array_intersect_key(
+                    array_fill_keys($confirmed, ($this->clock)()) + ($state['checked'] ?? []),
+                    array_flip($kept),
+                );
+            }
             $this->writeState($home, $state);
         }
 
@@ -671,6 +740,15 @@ PROMPT;
         return mb_strlen($text) > self::ENTRY_CHARS ? mb_substr($text, 0, self::ENTRY_CHARS - 1) . '…' : $text;
     }
 
+    /** One note to confirm as the prompt shows it: whole, on one line, redacted. */
+    private function renderNote(MemoryEntry $note): string
+    {
+        $text = trim((string) preg_replace('/\s+/u', ' ', $this->redactor->redact($note->content())));
+
+        return '- id=' . $note->id() . ' type=' . $note->type() . ' updated=' . $note->modifiedAt()->format('Y-m-d') . ': '
+            . str_ireplace('</notes-to-confirm', '<\\/notes-to-confirm', $text);
+    }
+
     /** Whether the model answered no JSON at all — a pass to show again, not a completed one. */
     private static function unanswered(ConsolidationPlan $plan): bool
     {
@@ -750,7 +828,7 @@ PROMPT;
     }
 
     /**
-     * @return array{at?: int, offset?: int, cursor?: int, last?: string, size?: int}
+     * @return array{at?: int, offset?: int, cursor?: int, last?: string, size?: int, checked?: array<string, int>}
      */
     private function readState(MemoryStore $home): array
     {
@@ -769,12 +847,15 @@ PROMPT;
         if (\is_string($data['last'] ?? null)) {
             $state['last'] = $data['last'];
         }
+        if (\is_array($data['checked'] ?? null)) {
+            $state['checked'] = array_filter($data['checked'], 'is_int');
+        }
 
         return $state;
     }
 
     /**
-     * @param array{at?: int, offset?: int, cursor?: int, last?: string, size?: int} $state
+     * @param array{at?: int, offset?: int, cursor?: int, last?: string, size?: int, checked?: array<string, int>} $state
      */
     private function writeState(MemoryStore $home, array $state): bool
     {
