@@ -43,10 +43,12 @@ final readonly class CallPlanLimits
      *
      * @param list<string> $argv as the plan has it, `{{tokens}}` and all
      * @param ?string $cwd as the plan has it
+     * @param ?string $root the project's directory
+     * @param ?list<string> $filled $argv as it is run, once that is known
      */
-    public function bind(array $argv, string $stage, ?string $cwd = null): bool
+    public function bind(array $argv, string $stage, ?string $cwd = null, ?string $root = null, ?array $filled = null): bool
     {
-        return $this->words === null || $this->words->command($argv, $stage, $cwd);
+        return $this->words === null || $this->words->command($argv, $stage, $cwd, $root, $filled);
     }
 
     /** Whether the plan is a workflow the user saved. */

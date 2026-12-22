@@ -125,7 +125,7 @@ final class PlanCommandLint
         $cwd = is_string($command['cwd'] ?? null) ? $command['cwd'] : null;
         $argv = array_values(array_map('strval', is_array($command['command'] ?? null) ? $command['command'] : []));
         // First, as when it runs: what the author may not run, no rule allows.
-        $limits = $this->limits?->bind($argv, $stage, $cwd) === true ? $this->limits : null;
+        $limits = $this->limits?->bind($argv, $stage, $cwd, $this->root) === true ? $this->limits : null;
         $held = fn (string $line): ?string => $limits?->refusalOfCommand($line, $this->root);
         $why = (string) $line === '' ? null : $held($line);
         $once = 'cd ./. && ' . CommandStageRunner::commandLine(array_map($plain, $argv)); // as in a directory that is there
@@ -137,7 +137,7 @@ final class PlanCommandLint
                 $reached && !$filled && !$open ? 'error' : 'warning',
                 "command \"{$line}\" {$why}" . ($open ? ', with the files as they are now' : '')
                     . ($limits?->saved() === true
-                        ? '. The value is only data after a script file of the workflow, so the user can put the command into one: [sh, ./the-script.sh, "{{value}}"].'
+                        ? '. The value is only data after a script file of the workflow, so the user can put the command into one: [sh, ./the-script.sh, "{{value}}"]. Not behind an option or a word that has the script run it, such as -c, --run or exec.'
                         : '. A plan written in the call is held to the lists of the agent that writes it: use a command those allow, or have the user save the plan as a workflow and run that.'),
             ];
         }

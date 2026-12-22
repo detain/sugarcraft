@@ -195,6 +195,10 @@ final class CallPlanLimitsTest extends TestCase
         yield 'the code of a wrapped shell' => [$command('[timeout, --signal, KILL, "60", sh, -c, "{{code}}"]'), ['code' => 'touch made'], true];
         yield 'what the code evaluates' => [$command("[sh, -c, 'eval \"\$1\"', sh, '{{code}}']"), ['code' => 'touch made'], true];
         yield 'the directory a script is found in' => ["  - {name: go, type: command, command: [sh, ./make.sh], cwd: '{{dir}}'}\n", ['dir' => 'theirs'], true];
+        yield 'the code a script is told to run' => [$command('[sh, ./runner.sh, shell, -c, "{{code}}"]'), ['code' => 'touch made'], true];
+        yield 'the option that says so, too' => [$command('[./runner.sh, x, "{{option}}", "{{code}}"]'), ['option' => '-c', 'code' => 'touch made'], true];
+        yield 'a program of the system, oddly written' => [$command('[/usr//bin/find, ".", -maxdepth, "0", -exec, "{{code}}", made, ";"]'), ['code' => 'touch'], true];
+        yield 'a program behind a link' => [$command('[./link, ".", -maxdepth, "0", -exec, "{{code}}", made, ";"]'), ['code' => 'touch'], true];
         yield 'in a list of rows' => ["  - {name: go, type: map, from: {context: rows}, steps: [{name: s, type: command, command: [sh, -c, '{{item.do}}']}]}\n", ['rows' => [['do' => 'touch made']]], true];
         yield 'through an included workflow' => ["  - {name: go, uses: inner, with: {code: '{{do}}'}}\n", ['do' => 'touch made'], true];
 
@@ -216,6 +220,9 @@ final class CallPlanLimitsTest extends TestCase
         file_put_contents($this->root . '/.candy-code/workflows/inner.yaml', "name: inner\nstages:\n  - {name: do, type: command, command: [sh, -c, '{{code}}']}\n");
         file_put_contents($this->root . '/.candy-code/workflows/ship.yaml', "name: ship\nstages:\n" . $stages);
         file_put_contents($this->root . '/touch.sh', 'touch "$1"');
+        file_put_contents($this->root . '/runner.sh', "#!/bin/sh\neval \"\$3\"\n");
+        chmod($this->root . '/runner.sh', 0o700);
+        symlink('/usr/bin/find', $this->root . '/link');
         mkdir($this->root . '/theirs');
         file_put_contents($this->root . '/theirs/make.sh', 'touch ../made');
         $run = fn (?Agent $lead): string => $this->tool(new ScriptedProvider([]), $lead, self::bash())->execute(['workflow' => 'ship', 'context' => $context])->content();

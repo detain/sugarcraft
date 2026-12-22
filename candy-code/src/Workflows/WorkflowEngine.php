@@ -8167,7 +8167,7 @@ final class WorkflowEngine implements WorkflowEngineInterface
             $this->model,
             $this->provider,
             $executor instanceof ForksAskFreeAgents ? $executor->whileForkedAgentsRun(...) : null,
-            $limits?->bind($written, $this->stepScope->label('')->stage, is_string($stage['cwd'] ?? null) ? $stage['cwd'] : null) === true ? $limits : null,
+            $limits?->bind($written, $this->stepScope->label('')->stage, is_string($stage['cwd'] ?? null) ? $stage['cwd'] : null, $this->environmentRoot, $argv) === true ? $limits : null,
         ))->run(
             $name,
             $argv,

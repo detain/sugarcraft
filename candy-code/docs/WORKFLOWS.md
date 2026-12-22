@@ -203,10 +203,17 @@ template) and on PHP's `->tools([...])`:
   - after a script file run by its interpreter, `[php, tools/board.php,
     "{{row}}"]` or `[bash, -euo, pipefail, ./deploy.sh, "{{version}}"]` (`sh`,
     `bash`, `dash`, `zsh`, `ksh`, `php`, `python`, `node`, `ruby`, `perl`);
-  - after a script of the project run by its path, `[./deploy.sh, "{{version}}"]`;
+  - after a script run by its path, `[./deploy.sh, "{{version}}"]`;
   - as an argument of `echo`, `printf`, `cat`, `head`, `tail`, `wc`, `cut`, `tr`,
     `grep`, `jq`, `ls`, `stat`, `basename`, `dirname`, `realpath`, `test`, `touch`,
     `mkdir`, `date` or `sleep`, which run nothing else.
+
+  A script is a file of the project: a path that leads out of it, also by `..` or
+  through a link, may name any program. And a script can itself be told to run
+  something. So a value is no data behind `-c`, `-e`, `-r`, `--eval`, `--exec`,
+  `--execute`, `--run`, `--command` or the words `eval`, `exec`, `run`, `runner`,
+  `shell` and `tinker` (`[python3, manage.py, shell, -c, "{{code}}"]`,
+  `[./artisan, tinker, "--execute={{code}}"]`), nor when it is such an option itself.
 
   Every other shape counts as one that could run the value: another program
   (`git`, `make`, `find`), a wrapper (`env`, `timeout`), code after `-c`, `-e` or

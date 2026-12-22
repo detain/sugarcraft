@@ -77,15 +77,16 @@ final readonly class CallerWords
      *
      * @param list<string> $argv as the file has it
      * @param ?string $cwd as the file has it
+     * @param ?string $root the project's directory
+     * @param ?list<string> $filled the words as they are run, once that is known
      */
-    public function command(array $argv, string $stage, ?string $cwd = null): bool
+    public function command(array $argv, string $stage, ?string $cwd = null, ?string $root = null, ?array $filled = null): bool
     {
         if ($cwd !== null && $this->fill($cwd, $stage) && !CommandData::anywhere($argv[0] ?? '')) {
             return true;
         }
-        $data = CommandData::from($argv) ?? \count($argv);
-        foreach (\array_slice($argv, 0, $data) as $word) {
-            if ($this->fill($word, $stage)) {
+        foreach ($argv as $at => $word) {
+            if ($this->fill($word, $stage) && !CommandData::isData($argv, $at, $root, $cwd, $filled)) {
                 return true;
             }
         }
