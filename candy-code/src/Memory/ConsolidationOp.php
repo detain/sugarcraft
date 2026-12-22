@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace SugarCraft\Code\Memory;
 
+use SugarCraft\Core\Concerns\Mutable;
+
 /**
  * One operation of a {@see ConsolidationPlan}: what the auto-memory model
  * proposed for one note (roadmap 5.2).
@@ -17,6 +19,8 @@ namespace SugarCraft\Code\Memory;
  */
 final readonly class ConsolidationOp
 {
+    use Mutable;
+
     public const ADD = 'add';
     public const UPDATE = 'update';
     public const DELETE = 'delete';
@@ -67,7 +71,7 @@ final readonly class ConsolidationOp
     /** The same operation on the note $id. */
     public function withId(string $id): self
     {
-        return new self($this->kind, $this->content, $id, $this->scope, $this->type, $this->tags, $this->reason, $this->detail);
+        return $this->mutate(['id' => $id]);
     }
 
     public static function delete(string $id): self

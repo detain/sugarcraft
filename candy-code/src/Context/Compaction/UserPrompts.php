@@ -12,6 +12,7 @@ use SugarCraft\Code\Messages\AssistantMessage;
 use SugarCraft\Code\Role;
 use SugarCraft\Code\Tools\BuiltIn\Compress;
 use SugarCraft\Code\Util\TokenEstimate;
+use SugarCraft\Core\Util\Width;
 
 /**
  * The user's own messages, carried through a compaction word for word.
@@ -304,7 +305,7 @@ final readonly class UserPrompts
         $bytes = \strlen($entry['text']);
         $keep = (int) ($bytes * $tokens / $cost);
         do {
-            $head = mb_strcut($entry['text'], 0, intdiv($keep * 3, 4), 'UTF-8');
+            $head = Width::clipBytes($entry['text'], intdiv($keep * 3, 4), '');
             $from = $bytes - intdiv($keep, 4);
             // A cut on a byte inside a character would start the tail mid-character.
             while ($from < $bytes && (\ord($entry['text'][$from]) & 0xC0) === 0x80) {

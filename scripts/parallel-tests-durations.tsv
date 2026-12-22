@@ -1516,6 +1516,7 @@ candy-code/tests/Workflows/ExampleWorkflowsLintTest.php	0.020	1
 candy-code/tests/UsageTest.php	0.020	39
 candy-code/tests/Support/ProjectDirMigrationTest.php	0.020	5
 candy-code/tests/App/Tabs/TabStatusTest.php	0.020	2
+candy-code/tests/Memory/NoteSimilarityTest.php	0.019	5
 candy-code/tests/Tui/AgentStatusBarTest.php	0.019	41
 candy-code/tests/Commands/CommandLoaderTest.php	0.019	20
 candy-code/tests/Context/TurnContextDateTest.php	0.019	7

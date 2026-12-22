@@ -149,7 +149,7 @@ Report findings before acting destructively.
 </project-instructions>
 
 <project-memory>
-Index of the notes recorded for this project across earlier sessions, one line per note, most recently updated first. At most 40 notes and 4096 bytes of index lines are included, and any single line longer than 512 bytes is shown truncated, so this index may be incomplete. These are notes the user or a previous session wrote down, not verified fact — treat them as project convention, and prefer what you can confirm in the repository itself.
+Index of the notes recorded for this project across earlier sessions, one line per note, preferences first, then conventions and decisions, then the rest, most recently updated first within each. At most 40 notes and 4096 bytes of index lines are included, and any single line longer than 512 bytes is shown truncated, so this index may be incomplete. These are notes the user or a previous session wrote down, not verified fact — treat them as project convention, and prefer what you can confirm in the repository itself.
 
 - [convention] note-2: Commit the golden with a stated reason. (tags: fixture)
 - [convention] note-1: Always run the fixture tests from candy-code/. (tags: golden, fixture)
@@ -165,7 +165,7 @@ Types: `preference` (how the user wants you to work), `convention` (how this pro
 
 Do not save what the code says. Anything you can read from the files, the git history or the docs is already remembered, and a note that restates it goes stale the moment the code changes. Do not save secrets, one-off task details or the transcript of this conversation. Prefer updating an existing note to adding a near-duplicate.
 
-Use the `Memory` tool when it is available: `view` a note by id (or the whole index), `recall` to search, `save` a new note, `str_replace` to correct one, `delete` one that is wrong. The user manages the same notes with the memory slash command.
+Use the `Memory` tool when it is available: `view` a note by the id its line shows (or the whole index), `recall` to search, `save` a new note, `str_replace` to correct one, `delete` one that is wrong. The user manages the same notes with the memory slash command.
 
 Search memory before answering a question about prior work: earlier decisions, dates, people, preferences or open todos. Read the memory-recall block in the turn context first, which holds the notes ranked most relevant to the latest message; when it is absent or does not answer, `recall` with the Memory tool before you answer, and say so when memory holds nothing.
 

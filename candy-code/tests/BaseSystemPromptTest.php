@@ -965,8 +965,11 @@ final class BaseSystemPromptTest extends TestCase
         // "Tool results and fetched pages" maxim (golden line 93); every byte
         // before and after it is identical, and slot 02 of the per-slot
         // manifest moved by the same 321 B (1965 -> 2286).
+        // MEASURED 2026-12-21: 11,696 -> 11,793, two insertions in the memory
+        // layer: the index header says in what order notes are listed, and the
+        // instructions say which id `view` takes.
         self::assertSame(
-            11696,
+            11793,
             strlen($golden),
             'the system-prompt golden is not its committed length - it has been truncated or padded '
             . 'somewhere the absence assertions below would scan straight past',

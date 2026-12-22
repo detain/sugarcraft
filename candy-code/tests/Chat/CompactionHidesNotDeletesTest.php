@@ -285,8 +285,10 @@ final class CompactionHidesNotDeletesTest extends TestCase
             ));
             $contents = array_map(static fn(Message $m): string => $m->content, $summaries);
             $this->assertSame(array_values(array_unique($contents)), $contents, "round {$round}: no summary row is stored twice");
+            // The row the round folded into a new one stays stored, hidden.
+            $read = array_map(static fn(Message $m): string => $m->content, Message::agentVisible($summaries));
             foreach ($before as $row) {
-                if (in_array($row->content, $contents, true)) {
+                if (in_array($row->content, $read, true)) {
                     $this->assertContains($row, $history, "round {$round}: a carried summary is the very row stored before");
                 }
             }

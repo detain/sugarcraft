@@ -329,7 +329,7 @@ from `MemoryStore::list(MemoryScope::Project)` and `MemoryStore::list(MemoryScop
 **What reaches the prompt is the index, not the notes**: one line
 per note, `- [type] id: opening words (tags: …)` — the fields of the store's own
 `MEMORY.md` index, with the content cut to `MemoryBlock::PREVIEW_BYTES` (140)
-bytes and marked `...` when cut. A generated id is shown as its first 8 characters,
+bytes and marked `...` when cut. A generated id is shown as its first 8 digits,
 which the `Memory` tool accepts; the `auto-memory` and `dream` tags are left out, and
 so is an opening clause that only names this project ("In the my-app pipeline, …").
 Each group lists `preference` notes first, then `convention` and `decision`, then the
