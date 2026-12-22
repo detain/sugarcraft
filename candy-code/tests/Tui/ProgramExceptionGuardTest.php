@@ -95,14 +95,16 @@ final class ProgramExceptionGuardTest extends TestCase
         [$program, $guard] = $this->guarded();
         $this->afterFirstFrame($program, ['a', 'x', 'x', 'x', 'b']);
 
+        $escaped = null;
         try {
             $program->run();
-            self::fail('the third failure must reach the launcher');
         } catch (\RuntimeException $e) {
-            $final = $guard->escaped($e);
+            $escaped = $e;
         }
+        self::assertNotNull($escaped, 'the third failure must reach the launcher');
+        $final = $guard->escaped($escaped);
 
-        self::assertSame($e, $guard->fatal());
+        self::assertSame($escaped, $guard->fatal());
         self::assertInstanceOf(GuardProbeModel::class, $final);
         self::assertSame('a', $final->typed);
         self::assertSame(3, substr_count((string) file_get_contents($this->dir . '/log'), 'RuntimeException: update failed on x'));

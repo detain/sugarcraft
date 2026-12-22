@@ -900,6 +900,9 @@ Variables d'environnement :
                           versions phar et la notification de mise à jour au démarrage qu'elle alimente ;
                           aucune requête ne quitte le processus et une notification
                           obsolète en cache n'est plus affichée.
+   CANDY_CODE_NO_OPCACHE  Toute valeur autre que vide ou 0 empêche candy-code de
+                          conserver les fichiers PHP compilés dans
+                          ~/.candy-code/cache/opcache pour démarrer plus vite.
    CANDY_CODE_DISABLE_SYMBOL_MAP
                           Toute valeur autre que vide ou 0 exclut la carte des
                           symètres classés du prompt système.

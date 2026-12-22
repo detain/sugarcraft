@@ -216,8 +216,8 @@ The JSON envelope is one document on the last line, with `schema: 1`
 
 | Path | What it holds |
 |---|---|
-| `~/.candy-code/config.json` | The user config. The CLI writes it, and `Bootstrap::userConfigPath()` names it (`src/Cli/Bootstrap.php:4238`). |
-| `~/.candy-code/session.db` | Sessions, transcripts and checkpoints (`src/Cli/Bootstrap.php:10418`). |
+| `~/.candy-code/config.json` | The user config. The CLI writes it, and `Bootstrap::userConfigPath()` names it (`src/Cli/Bootstrap.php:4237`). |
+| `~/.candy-code/session.db` | Sessions, transcripts and checkpoints (`src/Cli/Bootstrap.php:10417`). |
 | `~/.candy-code/logs/candy-code.log` | The TUI's private error log (`src/Diagnostics/TuiErrorLog.php:73`). |
 | `<project>/.candy-code/settings.json` | Project settings. They can only fill in what your own files leave unset. |
 

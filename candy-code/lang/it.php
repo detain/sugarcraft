@@ -900,6 +900,9 @@ Variabili d'ambiente:
                           giornaliero delle release phar e l'avviso di aggiornamento all'avvio;
                           nessuna richiesta lascia il processo e un avviso
                           in cache obsoleto non viene più mostrato.
+   CANDY_CODE_NO_OPCACHE  Qualsiasi valore diverso da vuoto o 0 impedisce a candy-code
+                          di conservare i file PHP compilati in
+                          ~/.candy-code/cache/opcache per avvii più rapidi.
    CANDY_CODE_DISABLE_SYMBOL_MAP
                           Qualsiasi valore diverso da vuoto o 0 esclude la mappa dei
                           simboli ordinata dal prompt di sistema.

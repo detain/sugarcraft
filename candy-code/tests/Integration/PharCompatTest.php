@@ -75,7 +75,7 @@ final class PharCompatTest extends TestCase
         'src/Background/BackgroundSupervisor.php' => [
             // The inline `-r` daemon launch: a literal argv array, one token
             // per line at this indent.
-            "\$cmd = [\n            PHP_BINARY,\n            '-r',",
+            "\$cmd = [\n            PHP_BINARY,\n            ...OpcacheFlags::forChild(),\n            '-r',",
         ],
         'src/Support/SessionRelaunch.php' => [
             '$php = \PHP_BINARY;',

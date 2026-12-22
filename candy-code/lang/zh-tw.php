@@ -893,6 +893,9 @@ CandyCode — 終端機 AI 程式碼助理。
                           發行檢查及其提供的啟動更新通知；
                           不會發出任何請求，且過期的快取
                           通知也不再顯示。
+   CANDY_CODE_NO_OPCACHE  任何非空且非 0 的值會讓 candy-code 不再將
+                          編譯後的 PHP 檔案保存在
+                          ~/.candy-code/cache/opcache 以加快啟動。
    CANDY_CODE_DISABLE_SYMBOL_MAP
                           任何非空且非 0 的值會將排名
                           符號映射從系統提示中移除。

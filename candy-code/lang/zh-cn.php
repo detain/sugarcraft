@@ -893,6 +893,9 @@ CandyCode — 终端 AI 编程助手。
                           发布检查及其触发的启动更新通知；
                           不发出任何请求，过期的缓存
                           通知也不再显示。
+   CANDY_CODE_NO_OPCACHE  除空值或 0 外的任何值均使 candy-code 不再将
+                          编译后的 PHP 文件保存在
+                          ~/.candy-code/cache/opcache 以加快启动。
    CANDY_CODE_DISABLE_SYMBOL_MAP
                           除空值或 0 外的任何值均将排序后的
                           符号映射排除在系统提示之外。

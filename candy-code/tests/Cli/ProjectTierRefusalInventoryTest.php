@@ -544,6 +544,8 @@ final class ProjectTierRefusalInventoryTest extends TestCase
         // `HomeDirectory::owned()`. No clone picks any of them (§7 closeout).
         'Cli/UpdateCheck.php|.candy-code/cache' => self::USER,
         'Support/MacAltNotice.php|.candy-code/cache' => self::USER,
+        // Compiled PHP files, under HomeDirectory::owned() and 0700.
+        'Support/OpcacheFlags.php|.candy-code/cache' => self::USER,
         'Tui/FirstRunWizard/FirstRunWizard.php|.candy-code/cache' => self::USER,
         'Media/Voice/AudioRecorder.php|.candy-code/cache' => self::USER,
         // C-TOOL-6.j/l: the custom-theme surface is home-only — `ThemeFile`'s
@@ -626,7 +628,7 @@ final class ProjectTierRefusalInventoryTest extends TestCase
      *
      * This walks `src/` with `token_get_all()`, takes every string literal, and
      * pulls out every `.<dot-dir>/<segment>` it contains, KEYED BY THE FILE IT
-     * APPEARS IN. On this tree that is NINETY-ONE occurrences — one per entry
+     * APPEARS IN. On this tree that is NINETY-TWO occurrences — one per entry
      * in {@see DOT_PATHS} — of SIXTY-TWO distinct paths. THIRTY-EIGHT of those
      * occurrences are repository-chosen by this file's own definition
      * ({@see repositoryChosenPaths()}: class `REPOSITORY` or class `BOTH`), and

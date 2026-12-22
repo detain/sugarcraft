@@ -900,6 +900,9 @@ Variáveis de ambiente:
                           release phar e o aviso de atualização na inicialização que ela alimenta;
                           nenhuma requisição sai do processo e um aviso em cache
                           obsoleto não é mais exibido.
+   CANDY_CODE_NO_OPCACHE  Qualquer valor diferente de vazio ou 0 impede o candy-code
+                          de guardar arquivos PHP compilados em
+                          ~/.candy-code/cache/opcache para iniciar mais rápido.
    CANDY_CODE_DISABLE_SYMBOL_MAP
                           Qualquer valor diferente de vazio ou 0 mantém o mapa
                           de símbolos ranqueado fora do prompt de sistema.

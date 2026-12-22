@@ -899,6 +899,9 @@ Umgebungsvariablen:
                           Release-Prüfung und den Start-Update-Hinweis, den sie liefert;
                           keine Anfrage verlässt den Prozess, und ein veralteter
                           zwischengespeicherter Hinweis wird nicht mehr angezeigt.
+   CANDY_CODE_NO_OPCACHE  Jeder Wert außer leer oder 0 verhindert, dass candy-code
+                          kompilierte PHP-Dateien für schnellere Starts unter
+                          ~/.candy-code/cache/opcache ablegt.
    CANDY_CODE_DISABLE_SYMBOL_MAP
                           Jeder Wert außer leer oder 0 hält die gerankte
                           Symbolkarte aus dem System-Prompt heraus.

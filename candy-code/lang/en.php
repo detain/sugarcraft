@@ -977,6 +977,9 @@ Environment variables:
                           release check and the startup update notice it feeds;
                           no request leaves the process and a stale cached
                           notice is no longer painted.
+   CANDY_CODE_NO_OPCACHE  Any value other than empty or 0 stops candy-code
+                          keeping compiled PHP files under
+                          ~/.candy-code/cache/opcache for faster launches.
    CANDY_CODE_DISABLE_SYMBOL_MAP
                           Any value other than empty or 0 keeps the ranked
                           symbol map out of the system prompt.

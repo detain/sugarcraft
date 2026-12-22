@@ -737,6 +737,9 @@ final class TreeWideGuardRosterTest extends TestCase
         // and the .running pause records the legs produce. scandir($dir) is
         // that listing walk and it never leaves the test's own sandbox.
         'Cli/WorkflowSubcommandTest.php' => ['scandir($dir)'],
+        // tearDown() empties the sys_get_temp_dir() cc-uc-* directory setUp() made;
+        // the root is named only to hand a child process this package's autoloader.
+        'Cli/UpdateCheckTest.php' => ['scandir($this->dir)'],
         'Commands/McpAuthLoginGuidanceTest.php' => ['glob($this->tempDir.\'/*\')'],
         // w3c (VIS-3): tearDown's removeTree() lists the temp home setUp() made.
         'Commands/McpReconnectTest.php' => ['scandir($dir)'],
@@ -839,7 +842,7 @@ final class TreeWideGuardRosterTest extends TestCase
         // setUp() made — the launch dirs it creates plus the FIFO/sink residue the
         // relay leaves (unlinking a FIFO needs the walk); never the package.
         'Sessions/BackgroundShellInteractiveTest.php' => ['scandir($this->root)', 'scandir($path)'],
-        'Sessions/BackgroundSessionRunnerTest.php' => ['glob($sidecar.\'*\')'],
+        'Sessions/BackgroundSessionRunnerTest.php' => ['glob($sidecar.\'*\')', 'glob($dir.\'/*\')'],
         'Sessions/BackgroundSupervisorReapTest.php' => ['glob($this->tempDir.\'/*\')'],
         // the supervisor test tears down the temp root its fixtures live in.
         'Sessions/BackgroundSupervisorTest.php' => ['scandir($tempRoot)'],
@@ -878,6 +881,9 @@ final class TreeWideGuardRosterTest extends TestCase
         // built itself under a temp storeRoot; `scandir($dir)` is that walk.
         'Support/MediaStoreTest.php' => ['scandir($dir)'],
         // ParentProcessGuardTest: unlinks the files of its own mkdir'd ppg-* temp dir.
+        // The sys_get_temp_dir() home setUp() mkdir'd, asserted empty; the root is
+        // named only to hand a child process this package's autoloader.
+        'Support/OpcacheFlagsTest.php' => ['scandir($this->home)'],
         'Support/ParentProcessGuardTest.php' => ["glob(\$dir.'/*')"],
         // ROOTFIX: purgeOwnFixtureTree() empties the throwaway sweep bases
         // setUp() made; `scandir($dir)` is that walk.

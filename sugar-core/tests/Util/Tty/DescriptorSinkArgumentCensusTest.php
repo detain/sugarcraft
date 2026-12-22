@@ -450,6 +450,16 @@ final class DescriptorSinkArgumentCensusTest extends TestCase
         // testNoSiteIsSpelledInAWayTheScannerCannotClassify): a lone string,
         // a (string) cast, a first-class-callable `...`, and a ternary.
 
+        'candy-code/src/Support/OpcacheFlags.php::posix_isatty(0)' => [
+            DescriptorSinkScanner::LITERAL_INT,
+            'CORRECT. relaunch() asks whether this process\'s own stdin is a terminal before it '
+            . 'replaces itself through pcntl_exec(), which hands on descriptors 0 and 1 by number.',
+        ],
+        'candy-code/src/Support/OpcacheFlags.php::posix_isatty(1)' => [
+            DescriptorSinkScanner::LITERAL_INT,
+            'CORRECT. relaunch() asks whether this process\'s own stdout is a terminal before it '
+            . 'replaces itself through pcntl_exec(), which hands on descriptors 0 and 1 by number.',
+        ],
         'candy-code/src/Cli/Attach.php::->close(\'detached\')' => [
             DescriptorSinkScanner::UNCLASSIFIED,
             'NOT A LIBC CALL, a session release in a finally block: $host->close(\'detached\') on '
