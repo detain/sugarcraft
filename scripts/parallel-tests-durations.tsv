@@ -1241,6 +1241,7 @@ candy-code/tests/Providers/AzureOpenRouterTypesTest.php	0.100	21
 candy-code/tests/Renderer/AbandonedPaletteIsNotCompositedTest.php	0.100	3
 candy-code/tests/Tui/Workflow/WorkflowViewKeysTest.php	0.100	1
 candy-code/tests/App/AgentViewTailTest.php	0.100	3
+candy-code/tests/Workflows/CallerWordsTest.php	0.100	25
 candy-code/tests/Tui/MediaForm/ImageSectionMaskTest.php	0.099	13
 candy-code/tests/Channels/DiscordBundleWeldTest.php	0.099	3
 candy-code/tests/Context/RulebookPromptRenderTest.php	0.099	14

@@ -536,6 +536,12 @@ final class WorkflowEngine implements WorkflowEngineInterface
     private bool $writtenInCall = false;
 
     /**
+     * In a workflow the user saved: which of its words the caller of the run
+     * handed over ({@see CallPlanLimits}). Null when the plan is the caller's.
+     */
+    private ?CallerWords $callerWords = null;
+
+    /**
      * P0-3: the CPU count the default width is computed from; null asks
      * {@see CpuCount::detect()}. Injectable ({@see setCpuCount()}) so a test
      * pins the width a host-independent number.
@@ -1191,10 +1197,13 @@ final class WorkflowEngine implements WorkflowEngineInterface
      * @param bool $contextIsFinal false for a look at the plan before its context is complete
      * @param int $carried how many leading stages a resume takes over ({@see resumePreview()})
      * @param bool $saved whether the plan is a workflow the user saved, not one written in a call
+     * @param ?Workflow $workflow the plan, to tell which words of a saved one are the caller's
      */
-    public function surroundings(?array $context = null, bool $contextIsFinal = true, int $carried = 0, bool $saved = true): PlanSurroundings
+    public function surroundings(?array $context = null, bool $contextIsFinal = true, int $carried = 0, bool $saved = true, ?Workflow $workflow = null): PlanSurroundings
     {
-        return new PlanSurroundings($context, $contextIsFinal, $this->environmentRoot, $this->permissionGate, $this->stageEngine()?->hookDispatcher() ?? $this->hookDispatcher, $carried, $this->callPlanLimits(!$saved));
+        $words = $saved && $workflow !== null ? CallerWords::in($workflow, array_map('strval', array_keys($context ?? []))) : null;
+
+        return new PlanSurroundings($context, $contextIsFinal, $this->environmentRoot, $this->permissionGate, $this->stageEngine()?->hookDispatcher() ?? $this->hookDispatcher, $carried, $this->callPlanLimits(!$saved, $words));
     }
 
     /**
@@ -1365,20 +1374,24 @@ final class WorkflowEngine implements WorkflowEngineInterface
             maxTurns: $task->maxTurns ?? $preset?->maxTurns,
             environmentRoot: $this->environmentRoot,
             bashPatternsOnly: $preset?->agent->bashPatternsOnly ?? false,
-            heldToStarter: $this->callPlanLimits()?->hold($task, $preset) ?? false,
+            heldToStarter: $this->callPlanLimits()?->hold($task, $preset, $this->stepScope->label('')->stage) ?? false,
         );
     }
 
-    /** The lists a plan written in the call is held to; null for a saved workflow, or when nothing limits the caller. */
-    private function callPlanLimits(?bool $writtenInCall = null): ?CallPlanLimits
+    /**
+     * The lists a plan written in the call is held to, and a saved workflow
+     * where its words are the caller's; null when nothing limits the caller.
+     */
+    private function callPlanLimits(?bool $writtenInCall = null, ?CallerWords $words = null): ?CallPlanLimits
     {
-        if (!($writtenInCall ?? $this->writtenInCall)) {
+        $words = ($writtenInCall ?? $this->writtenInCall) ? null : $words ?? ($writtenInCall === null ? $this->callerWords : null);
+        if ($words === null && !($writtenInCall ?? $this->writtenInCall)) {
             return null;
         }
         $executor = $this->pool->executor() ?? $this->pool->forkedExecutor();
         $author = $executor instanceof EngineExecutor ? $executor->engine()?->agentGrant() : null;
 
-        return $author === null ? null : new CallPlanLimits($author);
+        return $author === null ? null : new CallPlanLimits($author, $words);
     }
 
     /**
@@ -2085,6 +2098,7 @@ final class WorkflowEngine implements WorkflowEngineInterface
         // the outputs of the stages it carries.
         $this->planRuns[$runId] ??= self::contextRecord($context);
         $this->writtenInCall = !$saved;
+        $this->callerWords = $saved ? CallerWords::in($workflow, array_map('strval', array_keys($this->planRuns[$runId]['planContextKeys']))) : null;
         $pauseRequested = false;
         // A full closure for the by-reference out parameter (see resume()).
         // Interruptible only for a caller that owns the process lifecycle and
@@ -2099,6 +2113,7 @@ final class WorkflowEngine implements WorkflowEngineInterface
             $result = $this->underCancellation($cancellation, $run);
         } finally {
             $this->writtenInCall = false;
+            $this->callerWords = null;
             WorkflowRunLease::release(\dirname($this->planFilePath($runId)), $runId);
         }
         $this->rememberResult($runId, $result, $runId);
@@ -5057,6 +5072,11 @@ final class WorkflowEngine implements WorkflowEngineInterface
         $this->usesChain = $chain;
         $around = $this->stepScope->enterInclude();
         $writtenInCall = $this->writtenInCall;
+        $callerWords = $this->callerWords;
+        // What a plan of the caller's hands on is the caller's, every word.
+        $this->callerWords = $writtenInCall
+            ? CallerWords::in($inner, array_map('strval', array_keys($innerContext)))
+            : ($callerWords === null ? null : CallerWords::in($inner, $callerWords->handedOn($stage['with'] ?? [], $this->stepScope->label('')->stage)));
         $this->writtenInCall = false;
         $innerPauseRequested = false;
 
@@ -5076,6 +5096,7 @@ final class WorkflowEngine implements WorkflowEngineInterface
             $this->usesChain = $previousChain;
             $this->stepScope->leaveInclude($around);
             $this->writtenInCall = $writtenInCall;
+            $this->callerWords = $callerWords;
         }
 
         // Fold: every agent the inner run spent rides this one row, because
@@ -7995,6 +8016,8 @@ final class WorkflowEngine implements WorkflowEngineInterface
 
         $engine = $this->stageEngine();
         $executor = $this->pool->executor() ?? $this->pool->forkedExecutor();
+        $limits = $this->callPlanLimits();
+        $written = array_values(array_map('strval', is_array($stage['command'] ?? null) ? $stage['command'] : []));
         $result = (new CommandStageRunner(
             CommandStageRunner::shellFrom($this->toolRegistry, $this->environmentRoot),
             $this->permissionGate,
@@ -8004,7 +8027,7 @@ final class WorkflowEngine implements WorkflowEngineInterface
             $this->model,
             $this->provider,
             $executor instanceof ForksAskFreeAgents ? $executor->whileForkedAgentsRun(...) : null,
-            $this->callPlanLimits(),
+            $limits?->bind($written, $this->stepScope->label('')->stage) === true ? $limits : null,
         ))->run(
             $name,
             $argv,

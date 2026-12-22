@@ -24,16 +24,42 @@ use SugarCraft\Code\Tools\BuiltIn\TaskTool;
  * keeps them, like an agent started with `Task`. The exceptions are an agent the
  * author's `Task(...)` rules refuse, and a preset that ships with the program
  * when the author may not start it.
+ *
+ * A workflow the user saved keeps its lists. Only where the caller's own words
+ * are the command, or all an agent is told, does the caller's list bind there
+ * too ({@see CallerWords}): else `{cmd: "make publish"}` in the context would
+ * be a way around it.
  */
 final readonly class CallPlanLimits
 {
     public function __construct(
         private SubAgentGrantHook $author,
+        /** The caller's words in a workflow the user saved; null for a plan the caller wrote. */
+        private ?CallerWords $words = null,
     ) {}
 
-    /** Whether $task, with the preset merged into it, is also held to the author's lists. */
-    public function hold(WorkflowTask $task, ?StagePreset $preset): bool
+    /**
+     * Whether the command $argv of $stage is held to the author's lists.
+     *
+     * @param list<string> $argv as the plan has it, `{{tokens}}` and all
+     */
+    public function bind(array $argv, string $stage): bool
     {
+        return $this->words === null || $this->words->command($argv, $stage);
+    }
+
+    /** Whether the plan is a workflow the user saved. */
+    public function saved(): bool
+    {
+        return $this->words !== null;
+    }
+
+    /** Whether $task, with the preset merged into it, is also held to the author's lists. */
+    public function hold(WorkflowTask $task, ?StagePreset $preset, string $stage = ''): bool
+    {
+        if ($this->words !== null && !$this->words->areAll($task->prompt, $stage)) {
+            return false;
+        }
         if ($preset === null || $task->toolsSet) {
             return true;
         }
@@ -47,7 +73,9 @@ final readonly class CallPlanLimits
     /** Why the author may not have $line run, the shell line the session's guards read too, or null. */
     public function refusalOfCommand(string $line, ?string $root): ?string
     {
-        return $this->author->refusalOf(new ToolCall('Bash', ['command' => $line]), $root);
+        $why = $this->author->refusalOf(new ToolCall('Bash', ['command' => $line]), $root);
+
+        return $why === null || $this->words === null ? $why : $why . '. The context says what this command runs, so it is held to the lists of the agent that starts the workflow';
     }
 
     /** @return list<string> what the author's `tools:` allows, as it is written there */

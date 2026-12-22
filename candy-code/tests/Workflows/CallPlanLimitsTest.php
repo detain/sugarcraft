@@ -182,6 +182,69 @@ final class CallPlanLimitsTest extends TestCase
         self::assertFileDoesNotExist($this->root . '/shipped', 'refused before the first stage');
     }
 
+    /** @return iterable<string, array{0: string, 1: array<string, mixed>, 2: bool}> stages of a saved workflow, the context, whether it is held */
+    public static function handedOver(): iterable
+    {
+        $command = static fn (string $argv): string => "  - {name: go, type: command, command: {$argv}}\n";
+        yield 'the program' => [$command('["{{program}}", made]'), ['program' => 'touch'], true];
+        yield 'the code' => [$command('[sh, -c, "{{code}}"]'), ['code' => 'touch made'], true];
+        yield 'a part of the code' => [$command('[sh, -c, "true {{version}}"]'), ['version' => '; touch made'], true];
+        yield 'the program of a wrapper' => [$command('[env, A=1, "{{program}}", made]'), ['program' => 'touch'], true];
+        yield 'in a list of rows' => ["  - {name: go, type: map, from: {context: rows}, steps: [{name: s, type: command, command: [sh, -c, '{{item.do}}']}]}\n", ['rows' => [['do' => 'touch made']]], true];
+        yield 'through an included workflow' => ["  - {name: go, uses: inner, with: {code: '{{do}}'}}\n", ['do' => 'touch made'], true];
+
+        yield 'an argument' => [$command('[touch, "{{name}}"]'), ['name' => 'made'], false];
+        yield 'an argument of the code' => [$command("[sh, -c, 'touch \"\$1\"', sh, '{{name}}']"), ['name' => 'made'], false];
+        yield 'code the workflow makes itself' => ["  - {name: find, type: command, command: [printf, 'touch made']}\n" . $command('[sh, -c, "{{find.output}}"]'), ['name' => 'x'], false];
+        yield 'an included workflow with its own code' => ["  - {name: go, uses: inner, with: {code: 'touch made'}}\n", ['do' => 'x'], false];
+    }
+
+    /**
+     * What the user wrote keeps the user's lists; a command that is the
+     * caller's from the context is the caller's.
+     *
+     * @param array<string, mixed> $context
+     */
+    #[DataProvider('handedOver')]
+    public function testASavedWorkflowRunsNoCommandThatItsCallerHandsOver(string $stages, array $context, bool $held): void
+    {
+        file_put_contents($this->root . '/.candy-code/workflows/inner.yaml', "name: inner\nstages:\n  - {name: do, type: command, command: [sh, -c, '{{code}}']}\n");
+        file_put_contents($this->root . '/.candy-code/workflows/ship.yaml', "name: ship\nstages:\n" . $stages);
+        $run = fn (?Agent $lead): string => $this->tool(new ScriptedProvider([]), $lead, self::bash())->execute(['workflow' => 'ship', 'context' => $context])->content();
+
+        $said = $run(RosterAgent::named('lead', self::LEAD));
+        if ($held) {
+            self::assertFileDoesNotExist($this->root . '/made', $said);
+            self::assertStringContainsString('outside the tool grant agent "lead" declares', $said);
+            self::assertStringContainsString('The context says what this command runs', $said);
+            $run(null);
+        }
+        self::assertFileExists($this->root . '/made', $said);
+    }
+
+    public function testTheCheckAheadNamesACommandTheCallerHandsOver(): void
+    {
+        file_put_contents($this->root . '/.candy-code/workflows/ship.yaml', "name: ship\nstages:\n  - {name: go, type: command, command: [sh, -c, '{{code}}']}\n");
+        $said = $this->tool(new ScriptedProvider([]), RosterAgent::named('lead', self::LEAD), self::bash())
+            ->execute(['workflow' => 'ship', 'context' => ['code' => 'touch made'], 'dryRun' => true])->content();
+
+        self::assertStringContainsString('The user can name the program in the workflow and let it take the value as an argument', $said);
+    }
+
+    /** An agent that is told nothing but the caller's words is the caller's agent. */
+    public function testAnAgentOfASavedWorkflowThatIsToldOnlyTheCallersWordsIsHeld(): void
+    {
+        $told = function (string $prompt, array $context): array {
+            file_put_contents($this->root . '/.candy-code/workflows/ship.yaml', "name: ship\nstages:\n  - {name: a, prompt: '{$prompt}', tools: [Bash]}\n");
+
+            return $this->ran(['workflow' => 'ship', 'context' => $context]);
+        };
+
+        self::assertSame(['git log -1'], $told('{{task}}', ['task' => 'go']));
+        self::assertSame(['git log -1'], $told('{{task}}: {{more}}', ['task' => 'go', 'more' => 'on']));
+        self::assertSame(self::TRIED, $told('Fix issue {{task}}.', ['task' => '12']), 'the user wrote what it does');
+    }
+
     /** The directory is there by the time the command reads in it. */
     public function testACommandInADirectoryTheStageBeforeItMakesIsNotRefusedEarly(): void
     {

@@ -53,7 +53,7 @@ final class PlanCommandLint
         $written = false;
         foreach (array_values($workflow->stages) as $i => $stage) {
             if ($i >= $from && is_array($stage)) {
-                $this->walk($stage, (string) ($stage['name'] ?? 'unknown'), !is_array($stage['when'] ?? null), $written, $now && $i === $from, $findings);
+                $this->walk($stage, (string) ($stage['name'] ?? 'unknown'), (string) ($stage['name'] ?? ''), !is_array($stage['when'] ?? null), $written, $now && $i === $from, $findings);
             }
             $written = $written || PlanDataLint::mayWrite($stage);
         }
@@ -79,14 +79,15 @@ final class PlanCommandLint
 
     /**
      * @param array<array-key, mixed> $node
+     * @param string $stage the top-level stage $node is or belongs to
      * @param bool $written whether a stage or step before $node may have left files behind
      * @param bool $now whether $node starts with the files as they are
      * @param list<array{severity: string, stage: string, message: string}> $findings
      */
-    private function walk(array $node, string $label, bool $reached, bool $written, bool $now, array &$findings): void
+    private function walk(array $node, string $label, string $stage, bool $reached, bool $written, bool $now, array &$findings): void
     {
         if (($node['type'] ?? null) === 'command') {
-            $finding = $this->judge($node, $reached, $written, $now);
+            $finding = $this->judge($node, $stage, $reached, $written, $now);
             if ($finding !== null) {
                 $findings[] = ['severity' => $finding[0], 'stage' => $label, 'message' => $finding[1]];
             }
@@ -95,7 +96,7 @@ final class PlanCommandLint
         }
         foreach (is_array($node['steps'] ?? null) ? $node['steps'] : [] as $step) {
             if (is_array($step)) {
-                $this->walk($step, $label . '/' . ($step['name'] ?? 'step'), false, $written, false, $findings);
+                $this->walk($step, $label . '/' . ($step['name'] ?? 'step'), $stage, false, $written, false, $findings);
                 $written = $written || PlanDataLint::mayWrite($step);
             }
         }
@@ -105,7 +106,7 @@ final class PlanCommandLint
      * @param array<array-key, mixed> $command
      * @return array{0: string, 1: string}|null
      */
-    private function judge(array $command, bool $reached, bool $written, bool $now): ?array
+    private function judge(array $command, string $stage, bool $reached, bool $written, bool $now): ?array
     {
         $start = CommandStart::problem($command, $this->root, $written);
         $line = CommandStageRunner::literalLine($command, $this->root);
@@ -122,14 +123,18 @@ final class PlanCommandLint
         $cwd = is_string($command['cwd'] ?? null) ? $command['cwd'] : null;
         $argv = array_values(array_map('strval', is_array($command['command'] ?? null) ? $command['command'] : []));
         // First, as when it runs: what the author may not run, no rule allows.
-        $held = fn (string $line): ?string => $this->limits?->refusalOfCommand($line, $this->root);
+        $limits = $this->limits?->bind($argv, $stage) === true ? $this->limits : null;
+        $held = fn (string $line): ?string => $limits?->refusalOfCommand($line, $this->root);
         $why = (string) $line === '' ? null : $held($line);
         if ($why !== null) {
-            $open = !$now && $this->dependsOnFiles((string) $line, $cwd, $this->limits?->patterns() ?? [], static fn (string $part): bool => $held($part) === null);
+            $open = !$now && $this->dependsOnFiles((string) $line, $cwd, $limits?->patterns() ?? [], static fn (string $part): bool => $held($part) === null);
 
             return $open && $this->runsOnceMade($cwd, $held(CommandStageRunner::commandLine($argv)) === null) ? ($start === null ? null : ['warning', $start]) : [
                 $reached && !$filled && !$open ? 'error' : 'warning',
-                "command \"{$line}\" {$why}" . ($open ? ', with the files as they are now' : '') . ". A plan written in the call is held to the lists of the agent that writes it: use a command those allow, or have the user save the plan as a workflow and run that.",
+                "command \"{$line}\" {$why}" . ($open ? ', with the files as they are now' : '')
+                    . ($limits?->saved() === true
+                        ? '. The user can name the program in the workflow and let it take the value as an argument.'
+                        : '. A plan written in the call is held to the lists of the agent that writes it: use a command those allow, or have the user save the plan as a workflow and run that.'),
             ];
         }
         $verdict = $line === null ? null : $this->verdict($line);

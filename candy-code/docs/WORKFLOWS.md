@@ -196,8 +196,14 @@ template) and on PHP's `->tools([...])`:
   that writes `tools: [Bash]` still gets `git log` only. This covers a plan file
   given by path, unless it is a file of the two workflow directories, and a
   resume of such a plan. A saved workflow keeps the lists its file declares,
-  also when a written plan includes it with `uses:`. So does a stage that takes
-  its tools from the preset of a user's agent file, unless the caller's
+  also when a written plan includes it with `uses:`, with one exception: where
+  the file takes the command itself from the context, that command is held to the
+  lists of the agent that hands it over. That is a token of the context (or of an
+  item from it) as the program, as the script or in the code of an interpreter
+  (`[sh, -c, "{{code}}"]`), and a prompt that is nothing but such tokens. As a
+  further argument the value is data and stays free: write `[sh, -c, 'deploy "$1"',
+  sh, "{{version}}"]`, not `[sh, -c, "deploy {{version}}"]`. A stage that takes
+  its tools from the preset of a user's agent file keeps them too, unless the caller's
   `Task(...)` rules refuse that agent. A built-in preset does when the caller
   may start that agent with `Task`.
 - **An explicit `[]` beats a preset.** `preset: reviewer` plus `tools: []`

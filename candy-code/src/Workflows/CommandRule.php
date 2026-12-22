@@ -28,6 +28,15 @@ final class CommandRule
     /** Programs whose second word is the command. */
     private const HAS_SUBCOMMANDS = ['git', 'composer', 'npm', 'docker', 'gh'];
 
+    /** Those of them that only start another program, which their arguments name. */
+    private const STARTS_ANOTHER = '#(?:^|/)(?:env|sudo|doas|nohup|timeout|xargs|nice|ionice|time|setsid|stdbuf|command|exec)$#';
+
+    /** Those whose every argument may be code. */
+    private const ALL_CODE = '#(?:^|/)(?:eval|ssh)$#';
+
+    /** Options of theirs that take the next word: `bash -o pipefail -c ...`, `awk -v a=1 ...`. */
+    private const OPTIONS_WITH_VALUE = ['-o', '-O', '-d', '-v', '-F', '-W', '-X', '-I', '-S', '-u', '-n', '-k', '-s'];
+
     private const TOKEN = '/\{\{[^{}]*\}\}/';
 
     private function __construct() {}
@@ -111,6 +120,51 @@ final class CommandRule
         }
 
         return array_map('strval', array_keys($patterns));
+    }
+
+    /**
+     * The words of $argv that say what runs: the program, whatever a wrapper
+     * such as `env` starts, and the script or the code of an interpreter with
+     * the options before it. `sh -c 'x "$1"' sh VALUE` takes VALUE as data.
+     *
+     * @param list<string> $argv
+     * @return list<string>
+     */
+    public static function codeWords(array $argv): array
+    {
+        $code = [];
+        $program = true;
+        $valueNext = false;
+        foreach ($argv as $i => $word) {
+            $code[] = $word;
+            if ($valueNext) {
+                $valueNext = false;
+            } elseif ($program) {
+                if (preg_match(self::ALL_CODE, $word) === 1) {
+                    return $argv;
+                }
+                if (preg_match(self::STARTS_ANOTHER, $word) === 1 || preg_match('/^(?:-.*|[\d.]+[smhd]?|\w+=.*)$/s', $word) === 1) {
+                    $valueNext = \in_array($word, self::OPTIONS_WITH_VALUE, true);
+                    continue;
+                }
+                $program = false;
+                if (preg_match(self::RUNS_ANYTHING, $word) !== 1) {
+                    break;
+                }
+            } elseif (str_starts_with($word, '-')) {
+                $valueNext = \in_array($word, self::OPTIONS_WITH_VALUE, true);
+            } else {
+                break;
+            }
+        }
+        // `find . -exec PROGRAM`.
+        foreach ($argv as $i => $word) {
+            if (\in_array($word, ['-exec', '-execdir', '-ok', '-okdir'], true)) {
+                array_push($code, ...self::codeWords(\array_slice($argv, $i + 1)));
+            }
+        }
+
+        return $code;
     }
 
     private static function covers(string $pattern, string $command): bool
