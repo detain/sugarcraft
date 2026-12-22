@@ -47,7 +47,7 @@ final class WorkflowRegistry
      * {@see self::YAML_TASK_KEYS}, because a single-task stage legitimately
      * carries its task keys at stage level.
      */
-    private const YAML_STAGE_KEYS = ['name', 'parallel', 'capture', 'cache', 'type', 'agents', 'tasks', 'task', 'verifier', 'stages', 'when', 'uses', 'with', 'from', 'loop', 'minSuccess', 'steps', 'announce', 'command', 'cwd', 'reviewers', 'judge', 'fixer', 'max', 'stall', 'blocking', 'onExhausted', 'budget'];
+    public const YAML_STAGE_KEYS = ['name', 'parallel', 'capture', 'cache', 'type', 'agents', 'tasks', 'task', 'verifier', 'stages', 'when', 'uses', 'with', 'from', 'loop', 'minSuccess', 'steps', 'announce', 'command', 'cwd', 'reviewers', 'judge', 'fixer', 'max', 'stall', 'blocking', 'onExhausted', 'budget'];
 
     /** The keys only a `type: review-fix` stage or step reads. */
     private const REVIEW_FIX_ONLY_KEYS = ['reviewers', 'judge', 'fixer', 'max', 'stall', 'blocking', 'onExhausted', 'budget'];
@@ -1377,14 +1377,11 @@ final class WorkflowRegistry
             );
         }
 
-        // C6: the document vocabulary itself fails closed, the first
-        // offender named with the supported set (the fix is in the refusal).
-        foreach (array_keys($data) as $key) {
-            if (!in_array($key, self::YAML_WORKFLOW_KEYS, true)) {
-                throw new WorkflowLoadException(
-                    "Workflow file {$yamlPath} has unknown top-level key \"{$key}\"; supported keys: " . implode(', ', self::YAML_WORKFLOW_KEYS)
-                );
-            }
+        // C6: the document vocabulary itself fails closed, and as a whole:
+        // every key nobody reads, before the parse stops at the first.
+        $refusal = WorkflowKeyAudit::refusal($data, $yamlPath);
+        if ($refusal !== null) {
+            throw new WorkflowLoadException($refusal);
         }
 
         return $this->parseYamlWorkflow($data, $yamlPath);
@@ -2917,7 +2914,7 @@ final class WorkflowRegistry
                     . "\"type: command\" or \"type: review-fix\" (parallel, map, pipeline and uses steps are refused in v1)"
                 );
             }
-            foreach (['uses', 'parallel', 'agents', 'tasks', 'stages', 'from', 'steps', 'loop', 'minSuccess', 'capture', 'cache', 'with'] as $stageOnly) {
+            foreach (WorkflowKeyAudit::NOT_ON_A_STEP as $stageOnly) {
                 if (array_key_exists($stageOnly, $step)) {
                     throw new WorkflowLoadException(
                         "{$at} carries \"{$stageOnly}\", which a map step cannot (a step is one task, one verification sub-stage or one command list)"

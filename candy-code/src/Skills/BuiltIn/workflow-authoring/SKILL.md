@@ -136,8 +136,8 @@ stages:                       # a LIST; names unique, [a-zA-Z_][a-zA-Z0-9_]* to 
 - Give each finding a stable `id` (e.g. `<file>:<line>:<slug>`), so `key: /id` really merges
   duplicates.
 - **The loader refuses, never coerces.** An unknown key (top-level, `config:`, stage or task), a
-  wrong type, a duplicate name, a broken regex or a misplaced key fails the load naming the
-  offender and the supported keys, and nothing is spent. A typo such as `config: {maxToken: …}`
+  wrong type, a duplicate name, a broken regex or a misplaced key fails the load naming
+  every offending key, what it probably meant and the supported keys, and nothing is spent. A typo such as `config: {maxToken: …}`
   is a load error, not a silent "no ceiling". The top level takes only `name`, `description`,
   `config`, `schemas`, `stages`; `config:` only `timeout`, `maxConcurrent`, `maxAgents`,
   `maxTokens`, `maxCost`, `stopOnFirstFailure` (a real boolean: `'yes'` or `1` is refused).

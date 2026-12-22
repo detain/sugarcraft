@@ -141,8 +141,8 @@ agents finish unless the plan, a preset or a setting (`subagentTimeoutSeconds`,
 (`WorkflowRegistry::YAML_WORKFLOW_KEYS`), and `config:` takes exactly
 `timeout`, `maxConcurrent`, `maxAgents`, `maxTokens`, `maxCost`,
 `stopOnFirstFailure` (`WorkflowRegistry::YAML_CONFIG_KEYS`). Any other key
-fails the load, first offender named — on every door (a saved file, the
-`Workflow` tool's `plan`, a `uses:` include, headless):
+fails the load on every door (a saved file, the `Workflow` tool's `plan`, a
+`uses:` include, headless):
 
 ```
 Workflow file <src> has unknown top-level key "<key>"; supported keys: name, description, config, schemas, stages
@@ -150,6 +150,13 @@ Workflow file <src> "config" has unknown key "<key>"; supported keys: timeout, m
 ```
 
 So a typo such as `maxToken:` is a load error, not a silent "no ceiling".
+
+One refusal names **every** unknown key of the document, those of its stages,
+tasks and steps included, so one correction is enough. A key close to one that is
+read there says so (`(did you mean "maxTokens"?)`), and a key that belongs
+elsewhere says where: `(it belongs under the top-level config:)`, `(it belongs on
+the stage)`, `(only a type: review-fix stage or step reads it)`. The supported keys
+listed are those of that stage's own type.
 
 **`config.stopOnFirstFailure`** is the PHP builder's
 `->stopOnFirstFailure()` spelled in YAML. It is a strict boolean like
@@ -2545,7 +2552,9 @@ and an optional `resumeFrom` run ID:
   session lacks is refused here, by the linter. Warnings never block; they
   ride the result under its headline (`N lint warning(s):` plus the lines).
 - **`dryRun: true` lints without running.** It returns `Dry run of workflow
-  '<name>' (no agents dispatched): N stages.`, the linter's plan table, the
+  '<name>' (no agents dispatched): N stages.`, the linter's plan table (its
+  Tools column counts the declared tools; `session` is a stage without `tools:`,
+  which gets every tool of the session, and `none` is `tools: []`), the
   findings and a `Lint:` verdict line (`— a real run would be refused.` when
   there are errors); the result is an error exactly when the lint has
   errors. A `dryRun` that is not a boolean is refused (`Error: "dryRun" must

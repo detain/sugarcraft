@@ -9,6 +9,7 @@ use SugarCraft\Code\Agents\Isolation;
 use SugarCraft\Code\Workflows\Workflow;
 use SugarCraft\Code\Workflows\WorkflowLinter;
 use SugarCraft\Code\Workflows\WorkflowLoadException;
+use SugarCraft\Code\Workflows\WorkflowRegistry;
 use SugarCraft\Code\Workflows\WorkflowTask;
 
 /**
@@ -377,6 +378,23 @@ final class WorkflowLinterTest extends TestCase
     }
 
     /** One warning per unservable name, every asking step listed, and the plan table shows the substitution. */
+    /** As a count, a stage with every tool of the session and one with none both read 0. */
+    public function testTheTableTellsAllToolsFromNoTools(): void
+    {
+        $workflow = (new WorkflowRegistry(sys_get_temp_dir()))->fromYamlString(<<<'YAML'
+            name: t
+            stages:
+              - {name: all, prompt: p}
+              - {name: bare, prompt: p, tools: []}
+              - {name: two, prompt: p, tools: [Read, Grep]}
+              - {name: mix, tasks: [{prompt: p}, {prompt: q, tools: [Read]}]}
+              - {name: run, type: command, command: [ls]}
+            YAML);
+
+        preg_match_all('/^(all|bare|two|mix|run) *\|[^|]*\|[^|]*\| *([^|]*?) *\|/m', WorkflowLinter::lint($workflow)->renderPlanTable(), $cells);
+        self::assertSame(['all' => 'session', 'bare' => 'none', 'two' => '2', 'mix' => 'session + 1', 'run' => '—'], array_combine($cells[1], $cells[2]));
+    }
+
     public function testAnUnservableModelIsOneWarningAndTheTableShowsWhatRuns(): void
     {
         $plan = new Workflow('m', 'models', [

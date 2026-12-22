@@ -691,6 +691,21 @@ final class WorkflowLinter
     }
 
     /**
+     * How many tools a row's agents declare. `session` is every tool of the
+     * session, which leaving `tools:` out means, and `none` is `tools: []`:
+     * as a count both would read 0.
+     *
+     * @param list<int|string> $declared one entry per agent
+     */
+    private static function toolsCell(array $declared): string
+    {
+        $words = array_values(array_unique(array_filter($declared, 'is_string')));
+        $counted = array_filter($declared, 'is_int');
+
+        return $declared === [] ? '—' : implode(' + ', $counted === [] ? $words : [...$words, (string) array_sum($counted)]);
+    }
+
+    /**
      * @param list<WorkflowTask> $tasks
      *
      * @return array{0: string, 1: string, 2: string, 3: string, 4: string, 5: string}
@@ -698,7 +713,7 @@ final class WorkflowLinter
     private static function planRowCells(string $stage, string $type, array $tasks, ?int $workflowTimeout, ?\Closure $modelProbe = null): array
     {
         $agents = [];
-        $tools = 0;
+        $tools = [];
         $model = '';
         $timeout = null;
         foreach ($tasks as $task) {
@@ -706,7 +721,11 @@ final class WorkflowLinter
             // a label once one is named.
             $agentType = $task->preset ?? ($task->agentType !== '' ? $task->agentType : '?');
             $agents[] = $task->name === null || $task->name === '' ? $agentType : "{$agentType}:{$task->name}";
-            $tools += count($task->tools);
+            $tools[] = match (true) {
+                $task->tools !== [] => count($task->tools),
+                $task->declaresNoTools() => 'none',
+                default => 'session',
+            };
             if ($task->model !== null && $task->model !== '') {
                 $runs = $modelProbe === null ? null : $modelProbe($task->model);
                 $model = $runs === null ? $task->model : "{$task->model} → {$runs['runsOn']}";
@@ -716,7 +735,7 @@ final class WorkflowLinter
             }
         }
 
-        return [$stage, $type, implode(', ', $agents), (string) $tools, $model, (string) ($timeout ?? $workflowTimeout ?? 'none')];
+        return [$stage, $type, implode(', ', $agents), self::toolsCell($tools), $model, (string) ($timeout ?? $workflowTimeout ?? 'none')];
     }
 
     private static function checkWorkflowLevel(Workflow $workflow, array &$findings): void
