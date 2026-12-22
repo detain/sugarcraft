@@ -108,6 +108,9 @@ trait CapturesProcessOutput
 
     private const CUT_STDERR_LABEL = '[stderr, only its end; re-run with 2>&1 to see all of it]';
 
+    /** The capture keeps the start of a stream, so what it dropped came after this. */
+    private const DROPPED_STDERR_LABEL = '[stderr, a part of it that is not its end; write it to a file with 2> to see all of it]';
+
     /**
      * Bytes RETAINED per captured stream when the caller names no bound (null,
      * zero or negative). Output past it is counted as dropped, never kept.
@@ -861,7 +864,7 @@ trait CapturesProcessOutput
     private static function successStderr(string $stderr, bool $cut): string
     {
         if (strlen($stderr) <= self::SUCCESS_STDERR_BYTES) {
-            return ($cut ? self::CUT_STDERR_LABEL : '[stderr]') . "\n" . $stderr;
+            return ($cut ? self::DROPPED_STDERR_LABEL : '[stderr]') . "\n" . $stderr;
         }
 
         $end = substr($stderr, -self::SUCCESS_STDERR_BYTES);
@@ -871,6 +874,6 @@ trait CapturesProcessOutput
             ? (string) preg_replace('/^[\x80-\xBF]{1,3}/', '', $end)
             : substr($end, $newline + 1);
 
-        return self::CUT_STDERR_LABEL . "\n" . $end;
+        return ($cut ? self::DROPPED_STDERR_LABEL : self::CUT_STDERR_LABEL) . "\n" . $end;
     }
 }

@@ -125,6 +125,19 @@ final class OutputTruncationTest extends TestCase
         $this->assertStringContainsString('truncated:', $result->content());
     }
 
+    /** The capture keeps the start of a stream: what is left of a flood is not its end, and must not claim to be. */
+    public function testAStderrTheCaptureCutIsNotCalledItsEnd(): void
+    {
+        $bash = new Bash(maxOutputBytes: 4096);
+        $result = $bash->execute(['command' => 'seq 1 20000 >&2; echo "last warning" >&2; echo ok', 'id' => 'c']);
+
+        $this->assertFalse($result->isError());
+        $this->assertStringContainsString('ok', $result->content());
+        $this->assertStringNotContainsString('last warning', $result->content(), 'the control: the end was dropped');
+        $this->assertStringNotContainsString('only its end', $result->content());
+        $this->assertStringContainsString('[stderr, a part of it that is not its end; write it to a file with 2> to see all of it]', $result->content());
+    }
+
     /**
      * A truncation marker on a COMPLETE answer is worse than no marker: it
      * tells the model to narrow a query that already succeeded, so it burns a
