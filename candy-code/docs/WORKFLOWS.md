@@ -2122,7 +2122,8 @@ the run is handed. Each finding says what to write instead:
 |---|---|
 | `from: {context: X}` where the run is handed no `X`, `X` is not a list, or an item has no string, number or bool at `key:`; more items than one stage takes with no `max:` | error |
 | `from: {context: X}` where `X` is an empty list | warning |
-| `from: {queue: file}` where the file is missing or is not a plan queue | error; warning when an earlier stage could write it |
+| `from: {queue: file}` where the file is missing | warning; error when this stage is the first to run, for then nobody can write it in time |
+| `from: {queue: file}` where the file is not a plan queue | error; warning when an earlier stage could write it |
 | `{{item.x}}` that is in none of the items (or none of the board's rows) | warning |
 | `{{a.shaa}}`, a `from.pointer` or a `when:`/`until:` pointer that the `outputSchema` of `a` does not declare (a schema with `additionalProperties`, `anyOf`, `$ref` and the like leaves room and says nothing) | warning |
 | Braces that no rule fills in: `{{ find.output }}`, `{{find}}`, `{{stages.find.output}}`, `${find.output}`, `{{item.a.b}}` for `{{item.a/b}}`, `{{find.summary}}` where `find` has no `outputSchema`; in prompts, commands, `cwd:` and `with:` | warning |

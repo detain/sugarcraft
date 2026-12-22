@@ -34,14 +34,18 @@ final class PlanDataLint
 
     private bool $mayHaveWritten = false;
 
+    /** Whether the stage looked at is the first that is still to run. */
+    private bool $first = false;
+
     private function __construct(private readonly PlanSurroundings $around) {}
 
     /** @return list<array{severity: string, stage: string, message: string}> */
     public static function findings(Workflow $workflow, PlanSurroundings $around): array
     {
         $lint = new self($around);
-        foreach ($workflow->stages as $stage) {
+        foreach (array_values($workflow->stages) as $i => $stage) {
             if (is_array($stage)) {
+                $lint->first = $i === $around->carried;
                 $lint->stage($stage, (string) ($stage['name'] ?? 'unknown'));
             }
         }
@@ -149,9 +153,14 @@ final class PlanDataLint
             return null;
         }
         if (!is_file($real)) {
-            $this->add($sure && !$this->mayHaveWritten, $stage, $this->mayHaveWritten
-                ? "from.queue \"{$path}\" does not exist yet; the stage fails unless an earlier stage writes it."
-                : "from.queue \"{$path}\" does not exist under the project root and no earlier stage could write it, so this stage would fail. Correct the path, or create the board first.");
+            // Only a stage that starts at once is sure to find no file: until a
+            // later one starts, a stage or somebody outside the run can write it.
+            $now = $this->first && $this->around->contextIsFinal;
+            $this->add($sure && $now, $stage, match (true) {
+                $this->mayHaveWritten => "from.queue \"{$path}\" does not exist yet; the stage fails unless an earlier stage writes it.",
+                $now => "from.queue \"{$path}\" does not exist under the project root and this stage starts at once, so it would fail. Correct the path, or create the board first.",
+                default => "from.queue \"{$path}\" does not exist yet and no earlier stage could write it; the stage fails unless the board is there when it starts. Correct the path, or create the board.",
+            });
 
             return null;
         }

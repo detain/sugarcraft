@@ -111,8 +111,11 @@ final class PlanSurroundingsLintTest extends TestCase
 
         $missing = $this->findings($plan(''), $around);
         self::assertSame(['error'], array_column($missing, 'severity'));
-        self::assertStringContainsString('from.queue "board.jsonl" does not exist under the project root and no earlier stage could write it', $missing[0]['message']);
-        self::assertSame(['error'], array_column($this->findings($plan("  - {name: look, prompt: read, tools: [Read]}\n"), $around), 'severity'));
+        self::assertStringContainsString('from.queue "board.jsonl" does not exist under the project root and this stage starts at once, so it would fail', $missing[0]['message']);
+        $look = $plan("  - {name: look, prompt: read, tools: [Read]}\n");
+        self::assertSame(['warning'], array_column($this->findings($look, $around), 'severity'), 'somebody outside the run may still write it');
+        self::assertSame(['warning'], array_column($this->findings($plan(''), new PlanSurroundings(contextIsFinal: false, root: $this->root)), 'severity'), 'nothing starts yet');
+        self::assertSame(['error'], array_column($this->findings($look, new PlanSurroundings(root: $this->root, carried: 1)), 'severity'), 'the resumed run starts here');
         foreach (["  - {name: make, type: command, command: [php, board.php]}\n", "  - {name: make, prompt: write the board}\n"] as $writer) {
             $later = $this->findings($plan($writer), $around);
             self::assertSame(['warning'], array_column($later, 'severity'));
