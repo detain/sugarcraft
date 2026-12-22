@@ -364,6 +364,23 @@ final class GeminiProviderTest extends TestCase
         $this->assertSame('Gemini streamGenerateContent: the prompt was blocked before generation (BLOCK).', $chunks[0]->errorMessage);
     }
 
+    public function testARefusedUnaryCallDoesNotQuoteTheKey(): void
+    {
+        $refuse = static fn (int $status, string $body): string => (string) (new GeminiProvider(
+            'local-test-credential',
+            'https://x.invalid',
+            'gemini-2.5-flash',
+            http: static fn (): array => throw RequestException::create(new Request('POST', 'https://x.invalid'), new Response($status, [], $body)),
+        ))->complete(new CompleteRequest(model: 'gemini-2.5-flash', messages: [new UserMessage('hi')]))->errorMessage;
+
+        $this->assertSame('[REDACTED] is not valid. (PERMISSION_DENIED)', $refuse(403, '{"error":{"message":"local-test-credential is not valid.","status":"PERMISSION_DENIED"}}'));
+        foreach ([[403, 'denied for local-test-credential'], [413, 'too long, local-test-credential']] as [$status, $body]) {
+            $text = $refuse($status, $body);
+            $this->assertStringContainsString('[REDACTED]', $text);
+            $this->assertStringNotContainsString('local-test-credential', $text);
+        }
+    }
+
     public function testARefusedStreamCarriesTheServersMessageAndItsKind(): void
     {
         $refuse = static function (int $status, string $message): CompleteResponse {

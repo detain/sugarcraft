@@ -319,9 +319,10 @@ final readonly class GeminiProvider implements ProviderInterface, RebindsModel, 
                 // exists, and carried in the text - see ContextOverflow::describe().
                 // CRITICAL-2: without a Google JSON envelope the unwrapper
                 // returns null and the message is exactly what it was before.
-                errorMessage: ContextOverflow::matches($e)
+                // The server's sentence can quote the key it was sent.
+                errorMessage: ProviderFailure::withoutCredentials(ContextOverflow::matches($e)
                     ? ContextOverflow::describe($e->getMessage())
-                    : (self::vertexJsonHttpErrorBody($e) ?? $e->getMessage()),
+                    : (self::vertexJsonHttpErrorBody($e) ?? $e->getMessage()), $this->apiKey),
                 errorContextOverflow: ContextOverflow::matches($e),
                 errorKind: ProviderFailureKind::of($e),
                 // Same verdict as a field, so the turn loop's overflow
