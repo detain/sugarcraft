@@ -2333,6 +2333,13 @@ exit(\SugarCraft\Code\Background\BackgroundSessionRunner::main(json_decode(%s, t
             $session = $session->withUsage($usage['tokens'], $usage['cost'], $usage['unpriced']);
         }
 
+        // What the daemon counted, and what a daemon that was killed left in
+        // the mailbox, where nobody reads it any more.
+        $unread = self::lastUnread($buffer) + AgentInbox::unreadIn($id);
+        if ($unread > 0) {
+            $session = $session->withUnreadMessages($unread);
+        }
+
         // A `stopped` outcome is its own terminal state (audit BG-1): the user
         // asked for it, so reporting it as Failed would be wrong, and it must
         // be decided HERE, from the buffer, so a stop that this process did
@@ -2511,6 +2518,19 @@ exit(\SugarCraft\Code\Background\BackgroundSessionRunner::main(json_decode(%s, t
         }
 
         return $usage;
+    }
+
+    /** The figure in the last {@see BackgroundSessionRunner::UNREAD_RECORD}, 0 when the daemon wrote none. */
+    private static function lastUnread(string $buffer): int
+    {
+        $unread = 0;
+        foreach (explode("\n", $buffer) as $line) {
+            if (str_starts_with($line, BackgroundSessionRunner::UNREAD_RECORD) && preg_match('/\bmessages=(\d{1,9})\b/', $line, $m) === 1) {
+                $unread = (int) $m[1];
+            }
+        }
+
+        return $unread;
     }
 
     /**

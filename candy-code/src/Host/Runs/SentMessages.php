@@ -38,6 +38,9 @@ final class SentMessages
     /** @var list<array{message: AgentMessage, inbox: AgentInbox, mailbox: string, runId: string, name: string, sessionId: string, tail: ?AgentTranscriptTail, end: \Closure(): RunEnd}> */
     private array $open = [];
 
+    /** @var array<string, true> the runs messages were followed to, by id */
+    private array $runs = [];
+
     private function __construct(private readonly \WeakReference $registry)
     {
     }
@@ -68,7 +71,14 @@ final class SentMessages
                 'name' => $name, 'sessionId' => $sessionId, 'tail' => $tail, 'end' => $end,
             ];
             $this->open = \array_slice($this->open, -self::MAX);
+            $this->runs[$runId] = true;
         };
+    }
+
+    /** Whether the user wrote to run $runId from here, so that {@see settle()} tells them what became of it. */
+    public function follows(string $runId): bool
+    {
+        return isset($this->runs[$runId]);
     }
 
     /** Whether a message is still to be read or reported. */

@@ -52,9 +52,11 @@ final class SentMessagesTest extends TestCase
 
     public function testAMessageThatIsReadIsForgottenWhileTheRunGoesOn(): void
     {
+        self::assertFalse($this->sent()->follows('run-1'));
         $this->send('only the docs');
         self::assertSame([], $this->sent()->settle());
         self::assertTrue($this->sent()->waiting());
+        self::assertTrue($this->sent()->follows('run-1'), 'so its result does not tell of the message a second time');
         self::assertTrue(BackgroundRunProjection::followsAny($this->registry), 'the poll goes on until its fate is known');
 
         MailboxTurnInbox::new($this->inbox, 'run-1', $this->log)->drain(1);

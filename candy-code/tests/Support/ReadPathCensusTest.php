@@ -215,6 +215,10 @@ final class ReadPathCensusTest extends TestCase
         'Agents/CapabilityCardStore.php|file_get_contents' => [
             'OWNED_HOME — one manifest whose path is under the root this class derives from HomeDirectory::owned(); bytes are fail-closed shape-checked by CapabilityCard::fromJson and the name must match the file, and are DISPLAY-only downstream',
         ],
+        'Agents/Live/AgentInbox.php|scandir' => [
+            'NAMES_ONLY — unreadIn() lists one session\'s mailbox directory under ~/.candy-code/mailboxes, the session id '
+                . 'reduced to one path segment first; only names AGENT_ID_PATTERN takes are opened, by the mailbox itself',
+        ],
         'Agents/Live/AgentRunCards.php|file_get_contents' => [
             'SELF_LOCATED — a run card under ~/.candy-code/mailboxes/<session>/<run>/, found by the glob over '
                 . 'the session directory this class names; every field is shape-checked as untrusted',

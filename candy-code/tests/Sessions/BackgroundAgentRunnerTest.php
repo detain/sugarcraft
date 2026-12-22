@@ -153,6 +153,37 @@ final class BackgroundAgentRunnerTest extends TestCase
         ], $items);
     }
 
+    /** Sent while the last step was already running: the sender may be gone by the time the result is read. */
+    #[\PHPUnit\Framework\Attributes\DataProvider('kindsOfRun')]
+    public function testAMessageTheRunEndedBeforeReadingIsCountedInItsResult(bool $delegated): void
+    {
+        $session = 'sess_20261004120000_' . bin2hex(random_bytes(4));
+        $inbox = AgentInbox::forSession($session);
+        self::assertNotNull($inbox);
+        $provider = new ScriptedProvider([static function () use ($inbox, $session): CompleteResponse {
+            // A delegated run has an id of its own, which its log is named by.
+            [$log] = glob(SubAgentTranscriptLog::defaultRoot() . '/' . $session . '/*.jsonl') ?: [''];
+            $inbox->send(basename($log, '.jsonl'), AgentMessage::fromUser('and the tests too'));
+
+            return new CompleteResponse(content: 'done');
+        }]);
+        $probe = self::probe('Grep', 'x');
+
+        $exit = $this->runner($delegated ? ['agent' => 'reviewer', 'description' => 'Find TODOs'] : [], session: $session)
+            ->executeTask(EngineBackend::new($provider, 'm')->withoutHooks()->withTools([$probe]), null, $delegated ? $this->manager($probe, ['Grep']) : null);
+
+        $this->assertSame(0, $exit, $this->buffer());
+        $this->assertStringContainsString("[session:unread] messages=1\n", $this->buffer());
+        $this->assertStringEndsWith("[session:task:complete]\n", $this->buffer());
+    }
+
+    /** @return iterable<string, array{bool}> */
+    public static function kindsOfRun(): iterable
+    {
+        yield 'a background prompt' => [false];
+        yield 'a background agent' => [true];
+    }
+
     /** What the finished background run left is what a follow-up from its parent conversation continues. */
     public function testTheUserCanContinueAFinishedBackgroundRun(): void
     {
@@ -345,10 +376,10 @@ final class BackgroundAgentRunnerTest extends TestCase
     // ── harness ─────────────────────────────────────────────────────────
 
     /** @param array<string, string> $delegation */
-    private function runner(array $delegation, ?string $workingDirectory = null, ?\Closure $activityClock = null): BackgroundSessionRunner
+    private function runner(array $delegation, ?string $workingDirectory = null, ?\Closure $activityClock = null, string $session = 'sess_20261004120000_abcdef01'): BackgroundSessionRunner
     {
         return new BackgroundSessionRunner(
-            sessionId: 'sess_20261004120000_abcdef01',
+            sessionId: $session,
             socketPath: $this->dir . '/s.sock',
             bufferPath: $this->dir . '/session.buffer',
             task: 'look for TODOs in src/',

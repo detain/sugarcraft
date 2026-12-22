@@ -19372,6 +19372,12 @@ final class Chat implements Model
             ));
             if ($session !== null && $session->isSettled()) {
                 $settledIds[] = $id;
+                if ($session->unreadMessages > 0 && !Host\Runs\SentMessages::of($this->agentLive())->follows($id)) {
+                    // Sent by a launch that is gone, so nobody else can say it.
+                    $notices[] = Message::notice($session->unreadMessages === 1
+                        ? Lang::t('chat.background.unread.one', ['name' => $name])
+                        : Lang::t('chat.background.unread.other', ['name' => $name, 'count' => $session->unreadMessages]));
+                }
                 // C-AGT-5.c: the heartbeat's silence contract. An OK answer is
                 // the check SAYING nothing is wrong — no turn, no bell. Every
                 // other settled answer (text, or a failed/timeout run that

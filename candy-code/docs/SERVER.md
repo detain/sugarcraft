@@ -1235,7 +1235,9 @@ conversation then gets a notice (`message.created`) that the message was not
 delivered, and the run's transcript an item with its `msgId`: `t: "inbox"` for
 one that was read, `t: "status"` with `status: "inbox"` for one that nobody
 read. The unread message to a step of a workflow run that stopped is kept: when
-the run is resumed, the agent that goes on with the step gets it.
+the run is resumed, the agent that goes on with the step gets it. What a
+background run left unread is also counted in its result, so a server or TUI
+started after the one it was sent from still says so.
 
 **Workflows.** `workflow.list` names the workflows `/workflow run` can start
 (`available: false` when the workspace has no engine). `workflow.run`

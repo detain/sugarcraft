@@ -333,6 +333,32 @@ final class AgentInbox
         return array_map(static fn (array $row): string => $row[2]->id, $this->rows($agentId, read: false));
     }
 
+    /**
+     * How many messages in the mailboxes of session $sessionId wait for a run
+     * to read them at its next step. Whether they are genuine is not judged,
+     * and nothing is handed out.
+     */
+    public static function unreadIn(string $sessionId, ?string $root = null): int
+    {
+        $inbox = self::forSession($sessionId, root: $root);
+        $root ??= self::defaultRoot();
+        if ($inbox === null || $root === null) {
+            return 0;
+        }
+        $unread = 0;
+        $directory = self::directoryFor($sessionId, $root);
+        foreach (is_dir($directory) ? (scandir($directory) ?: []) : [] as $agentId) {
+            if ($agentId === '.' || $agentId === '..' || preg_match(self::AGENT_ID_PATTERN, $agentId) !== 1) {
+                continue;
+            }
+            foreach ($inbox->rows($agentId, read: false) as [$message]) {
+                $unread += $message !== null && $message->mode->deliveredMidRun() ? 1 : 0;
+            }
+        }
+
+        return $unread;
+    }
+
     /** The size of $agentId's mailbox file in bytes (0 when it has none); a stat, not a read. */
     public function size(string $agentId): int
     {

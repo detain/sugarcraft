@@ -9,6 +9,7 @@ use SugarCraft\Code\Tests\Support\HostProc;
 use SugarCraft\Code\Tests\Support\SupervisorPump;
 use SugarCraft\Code\Agents\Agent;
 use SugarCraft\Code\Agents\Live\AgentInbox;
+use SugarCraft\Code\Agents\Live\AgentMessage;
 use SugarCraft\Code\Support\Daemonize;
 use SugarCraft\Code\Backend;
 use SugarCraft\Async\CancellationSource;
@@ -360,6 +361,53 @@ final class BackgroundReconnectAfterRestartTest extends TestCase
         $announced = array_values(array_filter($next->history, static fn (Message $m): bool => $m->role === Role::User));
         $this->assertCount(1, $announced);
         $this->assertStringContainsString('finished while you were away', $announced[0]->content);
+    }
+
+    /**
+     * The launch that sent the messages is gone, and with it what it knew of
+     * them; the one that delivers the result has to tell both the user and
+     * the agent. A daemon that was killed counted nothing: what it left
+     * unread is still in the mailbox.
+     */
+    #[\PHPUnit\Framework\Attributes\DataProvider('howARunLeavesMessages')]
+    public function testMessagesTheRunNeverReadAreToldOfByTheNextLaunch(string $buffer, int $left, string $notice): void
+    {
+        $id = 'sess_20261004120000_' . bin2hex(random_bytes(4));
+        for ($n = 0; $n < $left; $n++) {
+            AgentInbox::forSession($id)?->send('main', AgentMessage::fromUser('late ' . $n));
+        }
+        $files = $this->plantRecord($id, $this->deadPid(), $this->deadOwner(), $this->project, $buffer);
+
+        // The first launch settles it and dies before it says so; the second reads its record.
+        $first = new BackgroundSupervisor(tempRoot: $this->root);
+        $first->reconnect($this->project);
+        $first->tick();
+        $record = json_decode((string) file_get_contents($files['record']), true);
+        file_put_contents($files['record'], (string) json_encode(['owner' => $this->deadOwner()] + $record));
+
+        $supervisor = new BackgroundSupervisor(tempRoot: $this->root);
+        $adopted = $supervisor->reconnect($this->project);
+        $chat = new Chat(
+            backend: new EchoBackend(),
+            backgroundSupervisor: $supervisor,
+            backgroundStatuses: array_fill_keys(array_keys($adopted), BackgroundSupervisor::ADOPTED_STATUS),
+            projectRoot: $this->project,
+        );
+        [$next] = $chat->update(new BackgroundTickMsg());
+
+        $this->assertContains($notice, array_map(static fn (Message $m): string => $m->content, $next->history));
+        $announced = array_values(array_filter($next->history, static fn (Message $m): bool => $m->role === Role::User));
+        $this->assertCount(1, $announced);
+        $this->assertStringContainsString("\nMessages not delivered: ", $announced[0]->content);
+    }
+
+    /** @return iterable<string, array{string, int, string}> */
+    public static function howARunLeavesMessages(): iterable
+    {
+        yield 'counted by the daemon' => ["done\n[session:unread] messages=2\n[session:task:complete]\n", 0,
+            '2 messages to planted job were not delivered: it ended before reading them. Send again what still holds.'];
+        yield 'left by a daemon that was killed' => ["half an ans", 1,
+            '1 message to planted job was not delivered: it ended before reading it. Send it again if it still holds.'];
     }
 
     public function testAnAtPathInABackgroundResultIsNotAttachedAsAFileMention(): void

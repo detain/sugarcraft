@@ -27,6 +27,8 @@ final class SessionTranscript
 {
     private readonly TranscriptRecorder $recorder;
 
+    private int $unread = 0;
+
     private function __construct(
         private readonly SubAgentTranscriptLog $log,
         private readonly ?AgentInbox $mailbox,
@@ -109,11 +111,17 @@ final class SessionTranscript
         return $rows;
     }
 
+    /** How many messages to the session came too late for it to read, known once it is over. */
+    public function unread(): int
+    {
+        return $this->unread;
+    }
+
     private function over(string $status, string $outcome, ?string $error): void
     {
         if ($this->mailbox !== null) {
             // What came after the last step is said to be lost, not left to look delivered.
-            MailboxTurnInbox::undelivered($this->mailbox, AgentRunCards::MAIN, $this->log, read: false);
+            $this->unread += MailboxTurnInbox::undelivered($this->mailbox, AgentRunCards::MAIN, $this->log, read: false);
         }
         $this->log->status($status, $outcome, $error);
     }

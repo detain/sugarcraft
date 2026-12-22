@@ -380,6 +380,7 @@ final readonly class TaskTool implements Tool, ParallelSafe, ExemptFromParallelD
         private ?\SugarCraft\Code\Agents\Board\Board $board = null,
         private ?string $affinityKey = null,
         private bool $backgroundDefault = false,
+        private ?\Closure $unreadObserver = null,
     ) {}
 
     /**
@@ -523,10 +524,22 @@ final readonly class TaskTool implements Tool, ParallelSafe, ExemptFromParallelD
             'delegationScope' => $scope,
             'backgroundSupervisor' => null,
             'siblingSpend' => null,
+            'unreadObserver' => null,
             // The seed belongs to the run that was moved, not to the runs it
             // delegates: each of those keeps its own warm prefix.
             'affinityKey' => null,
         ]);
+    }
+
+    /**
+     * The same tool, telling $observer how many messages to its run nobody
+     * read before the run ended, when there are any.
+     *
+     * @param \Closure(int): void $observer
+     */
+    public function withUnreadObserver(\Closure $observer): self
+    {
+        return $this->mutate(['unreadObserver' => $observer]);
     }
 
     public function withEngine(
@@ -2450,7 +2463,10 @@ final readonly class TaskTool implements Tool, ParallelSafe, ExemptFromParallelD
             $flushLog();
             if ($agentInbox !== null) {
                 // What came during the last reply is said to be lost, not left to look delivered.
-                \SugarCraft\Code\Backend\MailboxTurnInbox::undelivered($agentInbox, $subAgent->id, $log, read: false);
+                $unread = \SugarCraft\Code\Backend\MailboxTurnInbox::undelivered($agentInbox, $subAgent->id, $log, read: false);
+                if ($unread > 0 && $this->unreadObserver !== null) {
+                    ($this->unreadObserver)($unread);
+                }
             }
             $log?->status($status, $outcome, $error);
             if ($onSettle !== null) {

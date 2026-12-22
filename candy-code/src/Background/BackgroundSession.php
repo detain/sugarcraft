@@ -116,6 +116,9 @@ final class BackgroundSession
      */
     public ?string $laneTail = null;
 
+    /** Messages to the run that nobody read before it ended. */
+    public int $unreadMessages = 0;
+
     /**
      * Update the session status.
      *
@@ -184,6 +187,15 @@ final class BackgroundSession
         return $next;
     }
 
+    /** The same session, having ended before $messages messages to it were read. */
+    public function withUnreadMessages(int $messages): self
+    {
+        $next = $this->mutate($this->status, $this->output);
+        $next->unreadMessages = max(0, $messages);
+
+        return $next;
+    }
+
     /**
      * Build the successor instance for a with*() call.
      *
@@ -219,6 +231,7 @@ final class BackgroundSession
         $clone->completedAt = $this->completedAt;
         $clone->error = $this->error;
         $clone->laneTail = $this->laneTail;
+        $clone->unreadMessages = $this->unreadMessages;
 
         return $clone;
     }
@@ -413,6 +426,12 @@ final class BackgroundSession
             $stats[] = 'resume: candy-code --resume ' . $fork;
         }
         $lines[] = 'Stats: ' . implode(' · ', $stats);
+        if ($this->unreadMessages > 0) {
+            $lines[] = sprintf(
+                'Messages not delivered: %d. It ended before reading them, so nobody acted on them; what still holds has to be sent again.',
+                $this->unreadMessages,
+            );
+        }
         if ($stillRunning !== null) {
             $lines[] = sprintf('Background agents still running for this conversation: %d.', max(0, $stillRunning));
         }

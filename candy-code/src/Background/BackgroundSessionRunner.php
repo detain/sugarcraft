@@ -170,6 +170,14 @@ final class BackgroundSessionRunner
      */
     public const USAGE_RECORD = '[session:usage]';
 
+    /**
+     * Record prefix for the messages to the run that it ended without
+     * reading: `[session:unread] messages=<int>`, written only when there are
+     * any. Whoever sent them may be gone by then, and with them the only one
+     * who was following them; {@see BackgroundSupervisor} puts the figure in
+     * the result, which the next launch announces.
+     */
+    public const UNREAD_RECORD = '[session:unread]';
 
     /**
      * How often the daemon stamps a heartbeat record into the buffer file.
@@ -695,6 +703,7 @@ final class BackgroundSessionRunner
         if ($turnBlocked !== null) {
             $this->log('[session:task:failed] turn hook blocked: ' . $this->oneLine($turnBlocked));
             $transcript?->failed($turnBlocked);
+            $this->logUnread($transcript?->unread() ?? 0);
             $this->saveFork($fork, [Message::user($this->task), Message::notice(Lang::t('background.task.turn_blocked', ['reason' => $this->oneLine($turnBlocked)]))]);
 
             return 1;
@@ -714,6 +723,7 @@ final class BackgroundSessionRunner
                 : $backend->complete($history, $onToken, $onEvent);
         } catch (\Throwable $e) {
             $transcript?->failed($e->getMessage());
+            $this->logUnread($transcript?->unread() ?? 0);
             if ($pending !== '') {
                 $this->append($pending . "\n");
             }
@@ -724,6 +734,7 @@ final class BackgroundSessionRunner
         }
 
         $transcript?->answered($message->content);
+        $this->logUnread($transcript?->unread() ?? 0);
         if ($streamed === '') {
             // Backend answered in one shot; nothing has been written yet.
             $this->append(\rtrim($message->content, "\n") . "\n");
@@ -855,7 +866,8 @@ final class BackgroundSessionRunner
             ->withWorktreeManager(\SugarCraft\Code\Agents\WorktreeManager::new(
                 $this->workingDirectory !== '' ? $this->workingDirectory : (getcwd() ?: '.'),
             ))
-            ->withSubAgentEmitter($this->provisionalUsage());
+            ->withSubAgentEmitter($this->provisionalUsage())
+            ->withUnreadObserver($this->logUnread(...));
         if ($this->activityClock !== null) {
             $tool = $tool->withActivityClock($this->activityClock);
         }
@@ -890,6 +902,13 @@ final class BackgroundSessionRunner
         $this->log('[session:task:complete]');
 
         return 0;
+    }
+
+    private function logUnread(int $messages): void
+    {
+        if ($messages > 0) {
+            $this->log(sprintf('%s messages=%d', self::UNREAD_RECORD, $messages));
+        }
     }
 
     /**
