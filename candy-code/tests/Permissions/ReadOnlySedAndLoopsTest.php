@@ -76,13 +76,12 @@ final class ReadOnlySedAndLoopsTest extends TestCase
             'sed appending text with a semicolon in it' => ["sed '1a x; w out' f"],
             'sed -E -n --posix' => ["sed -E -n --posix 's/(a)/\\1/p' f"],
             'a for loop over a glob' => ['for f in src/*.php; do wc -l "$f"; done'],
-            'a while read loop fed by a pipe' => ['grep -l x src/* | while read -r f; do head -3 "$f"; done'],
+            'a while read loop fed by a pipe' => ['grep -l x src/* | while read -r f; do git log -1 --oneline -- "$f"; done'],
             'a while read loop fed by a file' => ['while IFS= read -r line; do echo "$line"; done < composer.json'],
             'a for loop over literal words, newline-separated' => ["for d in a b\ndo\n  ls \"\$d\"\ndone"],
             'nested loops' => ["for f in a b; do\n  for g in c d; do echo \"\$f\$g\"; done\ndone"],
             'an if inside a loop' => ['for f in src/*.php; do if grep -q x "$f"; then echo "$f"; fi; done'],
             'sed per file of a glob' => ['for f in src/*.php; do sed -n 1p "$f"; done'],
-            'sed after -- on read input' => ['while read -r f; do sed -n 1p -- "$f"; done < list'],
             'a known value as the command' => ['for c in cat wc; do $c f; done'],
             'a known value inside a sed script' => ['for n in 3 5; do sed -n "${n}p" f; done'],
             'a loop piped on' => ['for f in a b; do echo "$f"; done | sort -u'],
@@ -162,6 +161,24 @@ final class ReadOnlySedAndLoopsTest extends TestCase
     public function testACdInALoopOrABackgroundLoopAsksButPlanAllowsIt(): void
     {
         foreach (['for f in candy-code; do cd "$f"; done', 'for f in a; do ls; done &'] as $command) {
+            self::assertSame(PermissionDecision::Ask, $this->decide($this->gate(), $command), $command);
+            self::assertSame(PermissionDecision::Allow, $this->decide(new PermissionGate(PermissionMode::Plan), $command), $command);
+        }
+    }
+
+    /**
+     * A name read from input can be any path, or a link out of the project, so
+     * a loop that opens it asks; plan does not ask where a read goes.
+     */
+    public function testALoopThatOpensTheNamesItReadsAsksButPlanAllowsIt(): void
+    {
+        foreach ([
+            'grep -l x src/* | while read -r f; do head -3 "$f"; done',
+            'git ls-files | while read -r f; do cat "$f"; done',
+            'find src -type f | while read -r f; do wc -l < "$f"; done',
+            'while read -r f; do sed -n 1p -- "$f"; done < list',
+            'cat list | while read -r d; do ls "src/$d"; done',
+        ] as $command) {
             self::assertSame(PermissionDecision::Ask, $this->decide($this->gate(), $command), $command);
             self::assertSame(PermissionDecision::Allow, $this->decide(new PermissionGate(PermissionMode::Plan), $command), $command);
         }

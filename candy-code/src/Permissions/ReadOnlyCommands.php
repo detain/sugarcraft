@@ -8,6 +8,7 @@ use SugarCraft\Code\Cli\Bootstrap;
 use SugarCraft\Code\Config\Settings\UiSettings;
 use SugarCraft\Code\Hooks\BuiltIn\ProtectFilesHook;
 use SugarCraft\Code\ToolCall;
+use SugarCraft\Code\Tools\PathJail;
 
 /**
  * THE one list of shell commands that provably change nothing, and the one
@@ -75,7 +76,8 @@ use SugarCraft\Code\ToolCall;
  * {@see ShellCompound}, so a `for NAME in WORD…` or `while read NAME` loop,
  * and an `if`, qualifies when every command of its body does, judged with
  * the loop variables bound — see {@see simpleIsReadOnly()} for what a body
- * may do with them. Anything that grammar does not read is `false`.
+ * may do with them. For the auto-allow a name `read` from input can be any
+ * path, so a body that opens it is refused. Anything that grammar does not read is `false`.
  *
  * Control operators are fine — `cat a | grep b | wc -l`, `ls; pwd`,
  * `git status && git log` — because every command they join is judged on its
@@ -255,16 +257,11 @@ final class ReadOnlyCommands
      */
     public const UNKNOWN = "\0";
 
-    /**
-     * Commands whose output is made of file names and of lines they read, see
-     * {@see composesText()}.
-     */
-    private const PASSES_ON = [
-        'cat', 'cut', 'egrep', 'fgrep', 'find', 'git', 'grep', 'head', 'ls', 'pwd', 'rg', 'sort', 'tail', 'uniq', 'wc',
-    ];
-
     /** At most this many combinations of known loop values are judged one by one. */
     private const MAX_BINDINGS = 64;
+
+    /** At most this many file names a loop variable, or a word made of them, can stand for. */
+    private const MAX_NAMES = 5_000;
 
     private function __construct()
     {
@@ -285,8 +282,11 @@ final class ReadOnlyCommands
      * $projectRoot (no root: no `cd` at all), naming no protected file and
      * flagged by nothing {@see SafetyClassifier} knows? Does NOT read the
      * setting — {@see autoAllowEnabled()} is the caller's to consult.
+     *
+     * @param list<string> $directories for a part of a longer line: where the
+     *        `cd` commands in front of it led ({@see directoriesOf()})
      */
-    public static function autoAllows(string $command, ?string $projectRoot): bool
+    public static function autoAllows(string $command, ?string $projectRoot, array $directories = []): bool
     {
         if (ProtectFilesHook::namesProtectedFile($command)) {
             return false;
@@ -295,7 +295,7 @@ final class ReadOnlyCommands
             return false;
         }
 
-        return self::judge($command, $projectRoot === '' ? null : $projectRoot, cdAnywhere: false);
+        return self::judge($command, $projectRoot === '' ? null : $projectRoot, false, $directories);
     }
 
     /**
@@ -364,13 +364,14 @@ final class ReadOnlyCommands
     /**
      * Is ONE simple command — its quote-removed words, the {@see ShellWords::$expandable}
      * flags for them — a read-only one? {@see judge()} has already refused the
-     * line's substitutions and writing redirections. $changedDirectory carries
-     * "an earlier `cd` of this line ran" from one command to the next.
+     * line's substitutions and writing redirections. $directories carries where
+     * an earlier `cd` of this line led from one command to the next.
      *
      * @param list<string> $words
      * @param list<bool>   $flags
+     * @param list<string> $directories
      */
-    private static function commandIsReadOnly(array $words, array $flags, ?string $projectRoot, bool $cdAnywhere, bool &$changedDirectory): bool
+    private static function commandIsReadOnly(array $words, array $flags, ?string $projectRoot, bool $cdAnywhere, array &$directories): bool
     {
         $name = $words[0] ?? null;
         if ($name === null || ($flags[0] ?? true) || !array_key_exists($name, self::COMMANDS)) {
@@ -388,11 +389,11 @@ final class ReadOnlyCommands
             // root while bash resolves it against the new directory, so only
             // an absolute one is judged.
             if (count($args) !== 1 || ($argFlags[0] ?? true)
-                || ($changedDirectory && !str_starts_with($args[0], '/'))
+                || ($directories !== [] && !str_starts_with($args[0], '/'))
                 || !LeadingCd::landsInside($args[0], $projectRoot)) {
                 return false;
             }
-            $changedDirectory = true;
+            $directories[] = (string) PathJail::resolveDir((string) $projectRoot, $args[0]);
 
             return true;
         }
@@ -412,11 +413,12 @@ final class ReadOnlyCommands
         // ISS-010: a read-only command is still a READ of whatever it names,
         // see ReadTargets. `plan` keeps its broader judgement.
         return $cdAnywhere
-            || (ReadTargets::areInside($name, $args, $argFlags, $projectRoot, $changedDirectory)
+            || (ReadTargets::areInside($name, $args, $argFlags, $projectRoot, $directories)
                 && ($name !== 'git' || ReadOnlyOptions::connectsOnlyToConfiguredRemotes($args, $projectRoot)));
     }
 
-    private static function judge(string $command, ?string $projectRoot, bool $cdAnywhere): bool
+    /** @param list<string> $directories where the shell may be when $command starts, beside the project's root */
+    private static function judge(string $command, ?string $projectRoot, bool $cdAnywhere, array $directories = []): bool
     {
         if (trim($command) === '') {
             return false;
@@ -443,13 +445,12 @@ final class ReadOnlyCommands
         }
 
         $items = ShellCompound::parse($parsed);
-        if ($items === null || (!$cdAnywhere && !self::statementInputsAreInside($parsed, $items, $projectRoot))) {
+        if ($items === null || (!$cdAnywhere && !self::statementInputsAreInside($parsed, $items, $projectRoot, $directories))) {
             return false;
         }
         $judged = 0;
-        $changedDirectory = false;
 
-        return self::itemsQualify($items, [], $projectRoot, $cdAnywhere, $changedDirectory, $judged, true, null, self::feedsAWord($parsed))
+        return self::itemsQualify($items, [], $projectRoot, $cdAnywhere, $directories, $judged, true, null)
             && $judged > 0;
     }
 
@@ -460,14 +461,15 @@ final class ReadOnlyCommands
      * directory a `..` counts from unknown.
      *
      * @param list<array<string, mixed>> $items
+     * @param list<string>               $directories
      */
-    private static function statementInputsAreInside(ShellWords $parsed, array $items, ?string $projectRoot): bool
+    private static function statementInputsAreInside(ShellWords $parsed, array $items, ?string $projectRoot, array $directories): bool
     {
         $structural = ShellCompound::structuralIndices($items);
-        $changesDirectory = in_array('cd', array_column($parsed->commands, 0), true);
+        $directories = [...$directories, ...self::directoriesOf($parsed->commands, $projectRoot)];
         foreach ($parsed->redirections as $redirection) {
             if ($redirection['op'] === '<' && in_array($redirection['command'], $structural, true)
-                && !self::inputIsInside((string) $redirection['target'], [], $projectRoot, $changesDirectory)) {
+                && !self::inputIsInside((string) $redirection['target'], [], $projectRoot, $directories)) {
                 return false;
             }
         }
@@ -476,13 +478,34 @@ final class ReadOnlyCommands
     }
 
     /**
+     * Where the `cd` commands among $commands can lead inside the project. A
+     * `cd` that leads elsewhere is refused where it is judged; here it stands
+     * as the root, so that a line with any `cd` is known to have one.
+     *
+     * @param list<list<string>> $commands
+     *
+     * @return list<string>
+     */
+    public static function directoriesOf(array $commands, ?string $projectRoot): array
+    {
+        $directories = [];
+        foreach ($commands as $words) {
+            if (($words[0] ?? null) === 'cd') {
+                $directories[] = PathJail::resolveDir((string) $projectRoot, $words[1] ?? '.') ?? (string) $projectRoot;
+            }
+        }
+
+        return $directories;
+    }
+
+    /**
      * May the file after a `<` be read unasked? Judged like an operand. Quote
      * removal leaves no trace of which `$` in it bash replaces, so every one
      * must be a loop variable in $scope.
      *
-     * @param array<string, array{values: ?list<string>, optionSafe: bool, inside: bool}> $scope
+     * @param array<string, array{values: ?list<string>, optionSafe: bool, names: ?list<string>}> $scope
      */
-    private static function inputIsInside(string $target, array $scope, ?string $projectRoot, bool $changedDirectory): bool
+    private static function inputIsInside(string $target, array $scope, ?string $projectRoot, array $directories): bool
     {
         $refs = [];
         if (str_contains($target, '$')) {
@@ -492,24 +515,28 @@ final class ReadOnlyCommands
         if ($refs === null || str_contains($target, '{') && $refs === []) {
             return false;
         }
-        $path = self::pathOf($target, $refs, $scope);
+        $path = self::pathOf($target, $refs, $scope, $projectRoot, $directories);
 
-        return $path !== null && ReadTargets::isInside($path, $projectRoot, $changedDirectory);
+        return $path !== null && ReadTargets::isInside($path, $projectRoot, $directories);
     }
 
     /**
      * $word as a path to judge, its variables replaced: by a plain name (that
-     * ends in {@see UNKNOWN}, for a check that has to read the text) when their
-     * values are known to stay inside the project, else by
+     * ends in {@see UNKNOWN}, for a check that has to read the text) when every
+     * value they can have now leaves the path inside the project, else by
      * {@see ReadTargets::OUTSIDE}. The latter also when the value could
      * complete a `..` with a dot beside it (`.$f`, `$f./x`) or another variable
      * (`$f$g`). Null for a variable that is not in $scope.
      *
      * @param list<array{offset: int, length: int, name: string, quoted: bool}>            $refs
-     * @param array<string, array{values: ?list<string>, optionSafe: bool, inside: bool}> $scope
+     * @param array<string, array{values: ?list<string>, optionSafe: bool, names: ?list<string>}> $scope
+     * @param list<string>                                                 $directories
      */
-    private static function pathOf(string $word, array $refs, array $scope): ?string
+    private static function pathOf(string $word, array $refs, array $scope, ?string $projectRoot, array $directories): ?string
     {
+        if ($refs === []) {
+            return $word;
+        }
         $end = -1;
         $names = [];
         foreach ($refs as $ref) {
@@ -519,9 +546,14 @@ final class ReadOnlyCommands
             $names[$ref['name']] = 'x' . self::UNKNOWN;
             $before = substr($word, 0, $ref['offset']);
             $end = $ref['offset'] === $end ? \PHP_INT_MAX : $ref['offset'] + $ref['length'];
-            if (!$scope[$ref['name']]['inside'] || $end === \PHP_INT_MAX
+            if ($end === \PHP_INT_MAX
                 || preg_match('#(?:^|/)\.{1,2}$#', $before) === 1
                 || preg_match('#^\.{1,2}(?:/|$)#', substr($word, $end)) === 1) {
+                return ReadTargets::OUTSIDE;
+            }
+        }
+        foreach (self::namesOf($word, $refs, $scope) ?? [ReadTargets::OUTSIDE] as $name) {
+            if (!ReadTargets::isInside($name, $projectRoot, $directories)) {
                 return ReadTargets::OUTSIDE;
             }
         }
@@ -529,34 +561,40 @@ final class ReadOnlyCommands
         return self::substitute($word, $refs, $names);
     }
 
-    /** Does a here-string on the line put text of the line itself on some command's input? */
-    private static function feedsAWord(ShellWords $parsed): bool
-    {
-        return in_array('<<<', array_column($parsed->redirections, 'op'), true);
-    }
-
     /**
-     * Can the output of $words be text that is in no file name or file of the
-     * project? What a `while read` loop reads is not known, and is taken for
-     * the names and lines the commands before it found. A command that makes
-     * up text can hand the loop any path: `echo /etc/x | while read f; do cat
-     * "$f"; done`.
+     * What $word can be with the loop variables it reads replaced, or null when
+     * that is not known: a name read from input, a value bash would split or
+     * glob once more, or more combinations than {@see MAX_NAMES}.
      *
-     * @param list<string> $words
+     * @param list<array{offset: int, length: int, name: string, quoted: bool}>            $refs
+     * @param array<string, array{values: ?list<string>, optionSafe: bool, names: ?list<string>}> $scope
+     *
+     * @return list<string>|null
      */
-    private static function composesText(array $words): bool
+    private static function namesOf(string $word, array $refs, array $scope): ?array
     {
-        $template = match ($words[0] ?? '') {
-            'cut' => '/^--output-delimiter/',
-            'find' => '/^-printf$/',
-            'git' => '/^--(?:format|pretty)/',
-            'grep', 'egrep', 'fgrep' => '/^--label/',
-            'rg' => '/^(?:--replace|-[^-]*r)/',
-            default => null,
-        };
+        $bindings = [[]];
+        foreach ($refs as $ref) {
+            $names = $scope[$ref['name']]['names'] ?? null;
+            if ($names === null || (!$ref['quoted'] && preg_grep('/[\s*?\[]/', $names) !== [])) {
+                return null;
+            }
+            if (isset($bindings[0][$ref['name']])) {
+                continue;
+            }
+            if (\count($bindings) * \count($names) > self::MAX_NAMES) {
+                return null;
+            }
+            $next = [];
+            foreach ($bindings as $binding) {
+                foreach ($names as $name) {
+                    $next[] = $binding + [$ref['name'] => $name];
+                }
+            }
+            $bindings = $next;
+        }
 
-        return !in_array($words[0] ?? '', self::PASSES_ON, true)
-            || ($template !== null && preg_grep($template, $words) !== []);
+        return array_map(static fn (array $binding): string => self::substitute($word, $refs, $binding), $bindings);
     }
 
     /**
@@ -605,8 +643,9 @@ final class ReadOnlyCommands
      *
      * @param array<string, mixed>               $item   a non-`simple` node of {@see ShellCompound::parse()}
      * @param \Closure(array<string, mixed>): bool $covers a grant covers this `simple` node
+     * @param list<string>                       $directories where the `cd` commands in front of it led
      */
-    public static function compoundIsCovered(ShellWords $parsed, array $item, ?string $projectRoot, bool $readOnlyCovers, \Closure $covers): bool
+    public static function compoundIsCovered(ShellWords $parsed, array $item, ?string $projectRoot, bool $readOnlyCovers, \Closure $covers, array $directories = []): bool
     {
         if (self::namesProcessEnvironment($parsed)) {
             return false;
@@ -627,18 +666,12 @@ final class ReadOnlyCommands
             }
         }
         $projectRoot = $projectRoot === '' ? null : $projectRoot;
-        if (!self::statementInputsAreInside($parsed, [$item], $projectRoot)) {
+        if (!self::statementInputsAreInside($parsed, [$item], $projectRoot, $directories)) {
             return false;
         }
-        // What the pipeline in front of the statement feeds it.
-        $composed = self::feedsAWord($parsed);
-        for ($i = min([...$structural, ...$commands]) - 1; $i >= 0 && in_array($parsed->terminators[$i], ['|', '|&'], true); --$i) {
-            $composed = $composed || self::composesText($parsed->commands[$i]);
-        }
-        $changedDirectory = false;
         $judged = 0;
 
-        return self::itemsQualify([$item], [], $projectRoot, false, $changedDirectory, $judged, $readOnlyCovers, $covers, $composed);
+        return self::itemsQualify([$item], [], $projectRoot, false, $directories, $judged, $readOnlyCovers, $covers);
     }
 
     /**
@@ -667,40 +700,34 @@ final class ReadOnlyCommands
      * mode, covered by $covers) with the loop variables in $scope bound?
      *
      * @param list<array<string, mixed>>                                 $items
-     * @param array<string, array{values: ?list<string>, optionSafe: bool, inside: bool}> $scope
+     * @param array<string, array{values: ?list<string>, optionSafe: bool, names: ?list<string>}> $scope
      *        each loop variable in force: its values when every one is known
      *        literally, else null; whether no value can begin with `-`; and
-     *        whether every value is taken to be a path inside the project
+     *        every value it can have now, globs matched, or null for lines of
+     *        input, which can name any file
      * @param ?\Closure(array<string, mixed>): bool $covers
-     * @param bool $composed the standard input of $items may hold text a
-     *        command made up ({@see composesText()})
      */
     private static function itemsQualify(
         array $items,
         array $scope,
         ?string $projectRoot,
         bool $cdAnywhere,
-        bool &$changedDirectory,
+        array &$directories,
         int &$judged,
         bool $readOnly,
         ?\Closure $covers,
-        bool $composed,
     ): bool {
-        $feed = $composed;
         foreach ($items as $item) {
             $ok = match ($item['kind']) {
-                'simple' => self::simpleQualifies($item, $scope, $projectRoot, $cdAnywhere, $changedDirectory, $judged, $readOnly, $covers),
-                'for' => self::forQualifies($item, $scope, $projectRoot, $cdAnywhere, $changedDirectory, $judged, $readOnly, $covers, $feed),
-                'while' => self::whileQualifies($item, $scope, $projectRoot, $cdAnywhere, $changedDirectory, $judged, $readOnly, $covers, $feed),
-                'if' => self::ifQualifies($item, $scope, $projectRoot, $cdAnywhere, $changedDirectory, $judged, $readOnly, $covers, $feed),
+                'simple' => self::simpleQualifies($item, $scope, $projectRoot, $cdAnywhere, $directories, $judged, $readOnly, $covers),
+                'for' => self::forQualifies($item, $scope, $projectRoot, $cdAnywhere, $directories, $judged, $readOnly, $covers),
+                'while' => self::whileQualifies($item, $scope, $projectRoot, $cdAnywhere, $directories, $judged, $readOnly, $covers),
+                'if' => self::ifQualifies($item, $scope, $projectRoot, $cdAnywhere, $directories, $judged, $readOnly, $covers),
                 default => false,
             };
             if (!$ok) {
                 return false;
             }
-            $feed = in_array($item['terminator'], ['|', '|&'], true)
-                ? $feed || array_filter(ShellCompound::simpleCommands([$item]), static fn (array $c): bool => self::composesText($c['words'])) !== []
-                : $composed;
         }
 
         return true;
@@ -708,7 +735,7 @@ final class ReadOnlyCommands
 
     /**
      * @param array<string, mixed>                                         $node
-     * @param array<string, array{values: ?list<string>, optionSafe: bool, inside: bool}> $scope
+     * @param array<string, array{values: ?list<string>, optionSafe: bool, names: ?list<string>}> $scope
      * @param ?\Closure(array<string, mixed>): bool                         $covers
      */
     private static function simpleQualifies(
@@ -716,7 +743,7 @@ final class ReadOnlyCommands
         array $scope,
         ?string $projectRoot,
         bool $cdAnywhere,
-        bool &$changedDirectory,
+        array &$directories,
         int &$judged,
         bool $readOnly,
         ?\Closure $covers,
@@ -724,10 +751,10 @@ final class ReadOnlyCommands
         if ($node['words'] === []) {
             // Redirections only (`2>/dev/null` on its own): the caller judged
             // what is written, and what is read counts here.
-            return $cdAnywhere || self::simpleReadsInside($node, $scope, $projectRoot, $changedDirectory);
+            return $cdAnywhere || self::simpleReadsInside($node, $scope, $projectRoot, $directories);
         }
         ++$judged;
-        if ($readOnly && self::simpleIsReadOnly($node, $scope, $projectRoot, $cdAnywhere, $changedDirectory)
+        if ($readOnly && self::simpleIsReadOnly($node, $scope, $projectRoot, $cdAnywhere, $directories)
             && ($covers === null || self::autoAllowRefusesNothing($node['source']))) {
             return true;
         }
@@ -771,17 +798,17 @@ final class ReadOnlyCommands
      * start where the last one left off.
      *
      * @param array<string, mixed>                                         $node
-     * @param array<string, array{values: ?list<string>, optionSafe: bool, inside: bool}> $scope
+     * @param array<string, array{values: ?list<string>, optionSafe: bool, names: ?list<string>}> $scope
      */
-    private static function simpleIsReadOnly(array $node, array $scope, ?string $projectRoot, bool $cdAnywhere, bool &$changedDirectory): bool
+    private static function simpleIsReadOnly(array $node, array $scope, ?string $projectRoot, bool $cdAnywhere, array &$directories): bool
     {
         $words = $node['words'];
         $flags = $node['flags'];
-        if (!$cdAnywhere && !self::simpleReadsInside($node, $scope, $projectRoot, $changedDirectory)) {
+        if (!$cdAnywhere && !self::simpleReadsInside($node, $scope, $projectRoot, $directories)) {
             return false;
         }
         if ($scope === []) {
-            return self::commandIsReadOnly($words, $flags, $projectRoot, $cdAnywhere, $changedDirectory);
+            return self::commandIsReadOnly($words, $flags, $projectRoot, $cdAnywhere, $directories);
         }
         if ($words[0] === 'cd' && !$cdAnywhere) {
             return false;
@@ -843,7 +870,7 @@ final class ReadOnlyCommands
                 }
                 // `git` reads its own repository, whatever a name leads to:
                 // only `git diff` compares files outside of it.
-                $path = $bound[0] === 'git' && $bound[1] !== 'diff' ? 'x' : (string) self::pathOf($words[$w], $refs, $scope);
+                $path = $bound[0] === 'git' && $bound[1] !== 'diff' ? 'x' : (string) self::pathOf($words[$w], $refs, $scope, $projectRoot, $directories);
                 if ((self::COMMANDS[$bound[0]] ?? null) === null) {
                     // Its arguments are never inspected, only the paths in them.
                     $bound[$w] = ReadTargets::opensFiles($bound[0]) ? $path : self::UNKNOWN;
@@ -852,10 +879,10 @@ final class ReadOnlyCommands
                 if (!self::unknownIsAnOperand($words, $flags, $w, $refs, $scope, $bound[0])) {
                     return false;
                 }
-                $bound[$w] = ReadTargets::isInside($path, $projectRoot, $changedDirectory) ? self::UNKNOWN : ReadTargets::OUTSIDE;
+                $bound[$w] = ReadTargets::isInside($path, $projectRoot, $directories) ? self::UNKNOWN : ReadTargets::OUTSIDE;
                 $boundFlags[$w] = false;
             }
-            if (!self::commandIsReadOnly($bound, $boundFlags, $projectRoot, $cdAnywhere, $changedDirectory)) {
+            if (!self::commandIsReadOnly($bound, $boundFlags, $projectRoot, $cdAnywhere, $directories)) {
                 return false;
             }
         }
@@ -870,12 +897,12 @@ final class ReadOnlyCommands
      * before the line ran). A loop variable is judged by its values.
      *
      * @param array<string, mixed>                                         $node
-     * @param array<string, array{values: ?list<string>, optionSafe: bool, inside: bool}> $scope
+     * @param array<string, array{values: ?list<string>, optionSafe: bool, names: ?list<string>}> $scope
      */
-    private static function simpleReadsInside(array $node, array $scope, ?string $projectRoot, bool $changedDirectory): bool
+    private static function simpleReadsInside(array $node, array $scope, ?string $projectRoot, array $directories): bool
     {
         foreach ($node['inputs'] as $input) {
-            if (!self::inputIsInside($input, $scope, $projectRoot, $changedDirectory)) {
+            if (!self::inputIsInside($input, $scope, $projectRoot, $directories)) {
                 return false;
             }
         }
@@ -898,7 +925,7 @@ final class ReadOnlyCommands
      * @param list<string>                                                 $words
      * @param list<bool>                                                   $flags
      * @param list<array{offset: int, length: int, name: string, quoted: bool}> $refs
-     * @param array<string, array{values: ?list<string>, optionSafe: bool, inside: bool}> $scope
+     * @param array<string, array{values: ?list<string>, optionSafe: bool, names: ?list<string>}> $scope
      */
     private static function unknownIsAnOperand(array $words, array $flags, int $w, array $refs, array $scope, string $command): bool
     {
@@ -987,7 +1014,7 @@ final class ReadOnlyCommands
      * its variables quoted.
      *
      * @param array<string, mixed>                                         $node
-     * @param array<string, array{values: ?list<string>, optionSafe: bool, inside: bool}> $scope
+     * @param array<string, array{values: ?list<string>, optionSafe: bool, names: ?list<string>}> $scope
      * @param ?\Closure(array<string, mixed>): bool                         $covers
      */
     private static function forQualifies(
@@ -995,11 +1022,10 @@ final class ReadOnlyCommands
         array $scope,
         ?string $projectRoot,
         bool $cdAnywhere,
-        bool &$changedDirectory,
+        array &$directories,
         int &$judged,
         bool $readOnly,
         ?\Closure $covers,
-        bool $composed,
     ): bool {
         if (isset($scope[$node['var']]) || $node['words'] === []) {
             return false;
@@ -1007,14 +1033,12 @@ final class ReadOnlyCommands
         $values = [];
         $known = true;
         $optionSafe = true;
-        $inside = true;
+        $names = [];
         foreach ($node['words'] as $w => $word) {
             $refs = self::references($word, $node['dollars'][$w] ?? []);
-            $path = $refs === null ? null : self::pathOf($word, $refs, $scope);
-            if ($refs === null || $path === null) {
+            if ($refs === null) {
                 return false;
             }
-            $inside = $inside && ReadTargets::listWordInside($path, $node['flags'][$w] ?? true, $projectRoot, $changedDirectory);
             $unquoted = false;
             foreach ($refs as $ref) {
                 if (!isset($scope[$ref['name']])) {
@@ -1022,6 +1046,14 @@ final class ReadOnlyCommands
                 }
                 $unquoted = $unquoted || !$ref['quoted'];
             }
+            // `plan` does not ask where a path leads, so nothing is looked up.
+            $found = $names === null || $cdAnywhere ? null : ReadTargets::listWordNames(
+                self::namesOf($word, $refs, $scope),
+                $node['flags'][$w] ?? true,
+                $projectRoot,
+                $directories,
+            );
+            $names = $found === null || \count($found) + \count($names) > self::MAX_NAMES ? null : [...$names, ...$found];
             if ($refs !== [] || ($node['flags'][$w] ?? true)) {
                 $known = false;
                 if ($unquoted || preg_match('/^[A-Za-z0-9_.\/]/', $word) !== 1) {
@@ -1037,9 +1069,9 @@ final class ReadOnlyCommands
             }
             $values[] = $word;
         }
-        $scope[$node['var']] = ['values' => $known ? $values : null, 'optionSafe' => $optionSafe, 'inside' => $inside];
+        $scope[$node['var']] = ['values' => $known ? $values : null, 'optionSafe' => $optionSafe, 'names' => $names];
 
-        return self::itemsQualify($node['body'], $scope, $projectRoot, $cdAnywhere, $changedDirectory, $judged, $readOnly, $covers, $composed);
+        return self::itemsQualify($node['body'], $scope, $projectRoot, $cdAnywhere, $directories, $judged, $readOnly, $covers);
     }
 
     /**
@@ -1049,7 +1081,7 @@ final class ReadOnlyCommands
      * (`grep -l x * | while …`, `done < file`) is judged on its own.
      *
      * @param array<string, mixed>                                         $node
-     * @param array<string, array{values: ?list<string>, optionSafe: bool, inside: bool}> $scope
+     * @param array<string, array{values: ?list<string>, optionSafe: bool, names: ?list<string>}> $scope
      * @param ?\Closure(array<string, mixed>): bool                         $covers
      */
     private static function whileQualifies(
@@ -1057,20 +1089,19 @@ final class ReadOnlyCommands
         array $scope,
         ?string $projectRoot,
         bool $cdAnywhere,
-        bool &$changedDirectory,
+        array &$directories,
         int &$judged,
         bool $readOnly,
         ?\Closure $covers,
-        bool $composed,
     ): bool {
         foreach ($node['vars'] as $var) {
             if (isset($scope[$var])) {
                 return false;
             }
-            $scope[$var] = ['values' => null, 'optionSafe' => false, 'inside' => !$composed];
+            $scope[$var] = ['values' => null, 'optionSafe' => false, 'names' => null];
         }
 
-        return self::itemsQualify($node['body'], $scope, $projectRoot, $cdAnywhere, $changedDirectory, $judged, $readOnly, $covers, $composed);
+        return self::itemsQualify($node['body'], $scope, $projectRoot, $cdAnywhere, $directories, $judged, $readOnly, $covers);
     }
 
     /**
@@ -1078,7 +1109,7 @@ final class ReadOnlyCommands
      * every branch qualifies.
      *
      * @param array<string, mixed>                                         $node
-     * @param array<string, array{values: ?list<string>, optionSafe: bool, inside: bool}> $scope
+     * @param array<string, array{values: ?list<string>, optionSafe: bool, names: ?list<string>}> $scope
      * @param ?\Closure(array<string, mixed>): bool                         $covers
      */
     private static function ifQualifies(
@@ -1086,11 +1117,10 @@ final class ReadOnlyCommands
         array $scope,
         ?string $projectRoot,
         bool $cdAnywhere,
-        bool &$changedDirectory,
+        array &$directories,
         int &$judged,
         bool $readOnly,
         ?\Closure $covers,
-        bool $composed,
     ): bool {
         $lists = [];
         foreach ($node['branches'] as [$condition, $body]) {
@@ -1101,7 +1131,7 @@ final class ReadOnlyCommands
             $lists[] = $node['else'];
         }
         foreach ($lists as $list) {
-            if (!self::itemsQualify($list, $scope, $projectRoot, $cdAnywhere, $changedDirectory, $judged, $readOnly, $covers, $composed)) {
+            if (!self::itemsQualify($list, $scope, $projectRoot, $cdAnywhere, $directories, $judged, $readOnly, $covers)) {
                 return false;
             }
         }

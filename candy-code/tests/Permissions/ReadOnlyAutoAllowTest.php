@@ -339,8 +339,7 @@ final class ReadOnlyAutoAllowTest extends TestCase
             'git remote show origin', 'git remote show -n other', 'git remote get-url origin', 'git describe --tags --always', 'git status --porcelain',
             'npm view react versions --json', 'npm view @scope/pkg@^1.2 dist.tarball', 'npm ls --depth=0', 'npm ls react', 'composer show -i sugarcraft/sugar-core', 'composer show --direct',
             'for f in src/*.php; do grep -c foo "$f"; done', 'for d in sub; do ls "$d"/*.php; done', 'for f in *.md; do head -1 "sub/$f.bak"; done',
-            'grep -rl x src | sort | while read -r f; do wc -l "$f"; done', 'git ls-files | while read -r f; do head -1 "$f"; done',
-            'echo start; grep -rl x src | while read -r f; do cat "$f"; done', 'printf "a b" | while read -r a b; do echo "$b"; done',
+            'grep -rl x src | sort | while read -r f; do basename "$f"; done', 'printf "a b" | while read -r a b; do echo "$b"; done',
             'git log --format=%H | while read -r h; do git show --stat "HEAD:$h"; done', 'echo foo | while read -r w; do grep -rn "$w" src; done',
         ];
 

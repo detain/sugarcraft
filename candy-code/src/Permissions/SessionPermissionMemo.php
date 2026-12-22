@@ -713,20 +713,22 @@ final class SessionPermissionMemo
         }
 
         $root = $projectRoot === '' ? null : $projectRoot;
-        $changedDirectory = false;
+        $directories = [];
         foreach ($parsed->commands as $index => $words) {
             $program = $words[0] ?? null;
             if ($program === null || in_array($program, self::RESERVED_WORDS, true)) {
                 return false;
             }
             if ($program === 'cd') {
-                if ($changedDirectory && !str_starts_with((string) ($words[1] ?? ''), '/')) {
+                if ($directories !== [] && !str_starts_with((string) ($words[1] ?? ''), '/')) {
                     return false;
                 }
-                $changedDirectory = true;
             }
             $source = trim($parsed->sources[$index]);
-            $covered = $readOnlyCovers && ReadOnlyCommands::autoAllows($source, $root);
+            $covered = $readOnlyCovers && ReadOnlyCommands::autoAllows($source, $root, $directories);
+            array_push($directories, ...ReadOnlyCommands::directoriesOf([$words], $root));
+            // A `cd` only a grant covers may lead anywhere: no later part is a read of the project.
+            $readOnlyCovers = $readOnlyCovers && ($covered || $program !== 'cd');
             if (!$covered && !self::ruleCoversSource($rules, $source, $projectRoot)) {
                 return false;
             }
@@ -760,13 +762,13 @@ final class SessionPermissionMemo
             && self::ruleCoversSource($rules, trim($node['source']), $projectRoot);
 
         $last = \count($items) - 1;
-        $changedDirectory = false;
+        $directories = [];
         foreach ($items as $position => $item) {
             if ($position < $last && !in_array($item['terminator'], $joiners, true)) {
                 return false;
             }
             if ($item['kind'] !== 'simple') {
-                if (!ReadOnlyCommands::compoundIsCovered($parsed, $item, $root, $bodiesReadOnly, $covers)) {
+                if (!ReadOnlyCommands::compoundIsCovered($parsed, $item, $root, $bodiesReadOnly && $readOnlyCovers, $covers, $directories)) {
                     return false;
                 }
                 continue;
@@ -776,13 +778,15 @@ final class SessionPermissionMemo
                 return false;
             }
             if ($program === 'cd') {
-                if ($changedDirectory && !str_starts_with((string) ($item['words'][1] ?? ''), '/')) {
+                if ($directories !== [] && !str_starts_with((string) ($item['words'][1] ?? ''), '/')) {
                     return false;
                 }
-                $changedDirectory = true;
             }
             $source = trim($item['source']);
-            $covered = $readOnlyCovers && ReadOnlyCommands::autoAllows($source, $root);
+            $covered = $readOnlyCovers && ReadOnlyCommands::autoAllows($source, $root, $directories);
+            array_push($directories, ...ReadOnlyCommands::directoriesOf([$item['words']], $root));
+            // A `cd` only a grant covers may lead anywhere: no later part is a read of the project.
+            $readOnlyCovers = $readOnlyCovers && ($covered || $program !== 'cd');
             if (!$covered && !self::ruleCoversSource($rules, $source, $projectRoot)) {
                 return false;
             }

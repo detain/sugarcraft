@@ -22,7 +22,8 @@ use SugarCraft\Code\Support\HomeDirectory;
  *   that can name files itself (sed's `r`, awk's `ARGV`, jq's `import`), opens
  *   files nobody has judged, and is refused.
  * - WHERE EACH ONE IS, once bash is done with the word: brace expansion makes
- *   other words, `~name` is another home directory, and a glob can match `..`.
+ *   other words, `~name` is another home directory, a glob can match `..`, and
+ *   a link of the project can lead out of it ({@see ProjectLinks}).
  */
 final class ReadTargets
 {
@@ -31,6 +32,9 @@ final class ReadTargets
      * holds it, and no real argument can.
      */
     public const OUTSIDE = '/' . ReadOnlyCommands::UNKNOWN;
+
+    /** Commands that say where a link leads and do not go there. */
+    private const READS_LINKS = ['readlink', 'realpath'];
 
     /** Commands that open no file, whatever their words say. */
     private const OPENS_NOTHING = [
@@ -73,11 +77,12 @@ final class ReadTargets
      *
      * @param list<string> $args
      * @param list<bool>   $flags
+     * @param list<string> $directories where an earlier `cd` of the line led
      */
-    public static function areInside(string $command, array $args, array $flags, ?string $root, bool $changedDirectory): bool
+    public static function areInside(string $command, array $args, array $flags, ?string $root, array $directories): bool
     {
         if (!self::opensFiles($command)) {
-            return self::pathsInside(self::words($args), $root, $changedDirectory, anchorsOnly: true);
+            return self::pathsInside(self::words($args), $root, $directories, anchorsOnly: true);
         }
         $readings = [$args];
         $expanded = [];
@@ -97,7 +102,8 @@ final class ReadTargets
             $paths = self::paths($command, $reading);
             // git reads from its own repository, so there a `~` or a glob is a
             // revision or a pattern and no other place.
-            if ($paths === null || !self::pathsInside($paths, $root, $changedDirectory, anchorsOnly: $command === 'git')) {
+            if ($paths === null || !self::pathsInside($paths, $root, $directories, anchorsOnly: $command === 'git')
+                || !self::linksStayInside($command, $reading, $paths, $root, $directories)) {
                 return false;
             }
         }
@@ -106,30 +112,98 @@ final class ReadTargets
     }
 
     /**
-     * Is every word a loop's list can turn into a path inside the project (or
-     * no path at all)? Bash splits an unquoted `$name` on whitespace, so the
-     * parts of a quoted word are judged one by one.
+     * Does no link lead $command out of the project: neither one of $paths nor,
+     * for a command told to follow the links it meets, one further down?
+     *
+     * @param list<string> $args
+     * @param list<string> $paths
+     * @param list<string> $directories
      */
-    public static function listWordInside(string $word, bool $expandable, ?string $root, bool $changedDirectory): bool
+    private static function linksStayInside(string $command, array $args, array $paths, ?string $root, array $directories): bool
     {
-        $words = $expandable && str_contains($word, '{') ? self::expandBraces($word) : [$word];
-        if ($words === null) {
-            return false;
+        // git looks up everything but the files of a diff in its repository.
+        if (in_array($command, self::READS_LINKS, true)
+            || ($command === 'git' && !in_array('diff', $args, true) && !in_array('--no-index', $args, true))) {
+            return true;
         }
-        foreach ([$word, ...$words] as $candidate) {
-            $parts = preg_split('/\s+/', $candidate, -1, PREG_SPLIT_NO_EMPTY) ?: [];
-            if (!self::pathsInside(self::words($parts), $root, $changedDirectory, anchorsOnly: false)) {
+        $links = ProjectLinks::in($root, $directories);
+        foreach ($paths as $path) {
+            if ($path !== '' && $path !== '/dev/null' && $links->leadOut($path)) {
                 return false;
+            }
+        }
+        if (self::followsLinks($command, $args)) {
+            foreach ($paths === [] ? ['.'] : $paths as $path) {
+                if ($path !== '' && $path !== '/dev/null' && $links->anyBelow($path)) {
+                    return false;
+                }
             }
         }
 
         return true;
     }
 
-    /** Is the one path $path inside the project? `/dev/null` counts: there is nothing in it. */
-    public static function isInside(string $path, ?string $root, bool $changedDirectory): bool
+    /**
+     * Is $command, walking a directory, told to follow the links in it?
+     *
+     * @param list<string> $args
+     */
+    private static function followsLinks(string $command, array $args): bool
     {
-        return self::pathsInside([$path], $root, $changedDirectory, anchorsOnly: false);
+        $option = static fn (string $pattern): bool => preg_grep($pattern, $args) !== [];
+
+        return match ($command) {
+            'grep', 'egrep', 'fgrep' => ReadOnlyOptions::read('grep', $args)?->has('R', 'dereference-recursive') ?? true,
+            'rg' => ReadOnlyOptions::read('rg', $args)?->has('L', 'follow') ?? true,
+            'find' => $option('/^-(?:L|follow)$/'),
+            'ls' => $option('/^-[A-Za-z0-9]*R|^--rec/') && $option('/^-[A-Za-z0-9]*[LH]|^--dereference/'),
+            'du' => $option('/^-[A-Za-z0-9]*L|^--d/'),
+            'diff' => $option('/^-[A-Za-z0-9]*r|^--rec/') && !in_array('--no-dereference', $args, true),
+            default => false,
+        };
+    }
+
+    /**
+     * The values the words of a loop's list give its variable now, globs
+     * matched, or null when they cannot be listed. A glob that matches nothing
+     * stays as it is, so the words themselves are among them.
+     *
+     * @param list<string>|null $words
+     * @param list<string>      $directories
+     *
+     * @return list<string>|null
+     */
+    public static function listWordNames(?array $words, bool $expandable, ?string $root, array $directories): ?array
+    {
+        $names = [];
+        $links = ProjectLinks::in($root, $directories);
+        foreach ($words ?? [null] as $word) {
+            $expanded = $word === null ? null : ($expandable && str_contains($word, '{') ? self::expandBraces($word) : [$word]);
+            if ($expanded === null) {
+                return null;
+            }
+            foreach ([$word, ...$expanded] as $candidate) {
+                $matches = $expandable ? $links->matches($candidate) : [$candidate];
+                if ($matches === null) {
+                    return null;
+                }
+                array_push($names, ...$matches);
+            }
+        }
+
+        return array_values(array_unique($names));
+    }
+
+    /**
+     * Is the one path $path inside the project? `/dev/null` counts: there is
+     * nothing in it.
+     *
+     * @param list<string> $directories
+     */
+    public static function isInside(string $path, ?string $root, array $directories): bool
+    {
+        return self::pathsInside([$path], $root, $directories, anchorsOnly: false)
+            && ($path === '/dev/null' || !ProjectLinks::in($root, $directories)->leadOut($path));
     }
 
     /**
@@ -243,6 +317,13 @@ final class ReadTargets
             case 'git':
                 // `-S/text`, `-G/regex` and `-L/regex/,+5:file` carry no path.
                 return self::words(preg_grep('/^-[SGL]/', $args, PREG_GREP_INVERT) ?: []);
+            case 'diff':
+            case 'date':
+                // A file attached to its option, which no link may lead away.
+                $attached = $command === 'diff' ? '/^--(?:from|to)[a-z-]*=(.+)$/s' : '/^(?:-[fr]|--(?:file|reference)=)(.+)$/s';
+                $files = array_map(static fn (string $arg): string => (string) preg_replace($attached, '$1', $arg), preg_grep($attached, $args) ?: []);
+
+                return [...self::words($args), ...array_values($files)];
             case 'cut':
                 // A delimiter may be `/`.
                 return self::words(preg_grep('/^(?:-d.|--(?:output-)?delimiter=.*)$/su', $args, PREG_GREP_INVERT) ?: []);
@@ -357,10 +438,12 @@ final class ReadTargets
 
     /**
      * @param list<string> $paths
+     * @param list<string> $directories where an earlier `cd` of the line led; with
+     *        one, a `..` counts from a directory this class does not follow
      * @param bool         $anchorsOnly judge only where the text of a path
      *        leads, not what `~name` or a glob in it can become
      */
-    private static function pathsInside(array $paths, ?string $root, bool $changedDirectory, bool $anchorsOnly): bool
+    private static function pathsInside(array $paths, ?string $root, array $directories, bool $anchorsOnly): bool
     {
         $root = $root === null || $root === '' ? null : rtrim($root, '/');
         // USERPROFILE stands in when HOME is unset (PowerShell, cmd.exe).
@@ -374,7 +457,7 @@ final class ReadTargets
             if (!$anchorsOnly && ($path[0] === '~' || self::globMatchesParent($path))) {
                 return false;
             }
-            if (!self::operandInside($path, $root, $home, $changedDirectory)) {
+            if (!self::operandInside($path, $root, $home, $directories)) {
                 return false;
             }
         }
@@ -401,8 +484,10 @@ final class ReadTargets
      * the shell's directory, and every `cd` of the line was shown to stay
      * inside. Only `..` can leave: refused unless it provably lands inside from
      * the starting directory, which an earlier `cd` makes unknown.
+     *
+     * @param list<string> $directories
      */
-    private static function operandInside(string $arg, ?string $root, ?string $home, bool $changedDirectory): bool
+    private static function operandInside(string $arg, ?string $root, ?string $home, array $directories): bool
     {
         if (\DIRECTORY_SEPARATOR === '\\' && !self::windowsAnchored($arg) && str_contains($arg, '\\')) {
             if (\preg_match('#^\\\\+$#', $arg) === 1) {
@@ -429,7 +514,7 @@ final class ReadTargets
         if ($escaping) {
             // Lexically leaves (or passes through) a parent: judgeable
             // only from a known cwd, which a mid-chain `cd` invalidates.
-            if ($root === null || $changedDirectory || !str_starts_with($arg, './')) {
+            if ($root === null || $directories !== [] || !str_starts_with($arg, './')) {
                 return false;
             }
 

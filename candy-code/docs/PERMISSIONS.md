@@ -322,7 +322,10 @@ it asks.
 unasked when **every** command of its body is read-only, and so does an
 `if …; then …; [elif …;] [else …;] fi` inside or around one; loops nest.
 `for f in src/*.php; do wc -l "$f"; done` and
-`grep -l x src/* | while read -r f; do head -3 "$f"; done` qualify. The
+`git log --format=%h -9 | while read -r h; do git show --stat "$h"; done`
+qualify. A loop that **opens** the names it reads from input
+(`… | while read -r f; do head -3 "$f"; done`) asks
+([why](#reads-inside-the-project)). The
 list may hold words and globs but no command substitution
 (`for f in $(ls)` asks), and the body may read **only the loop variables**
 (`$f`, `"$f"`, `${f}` — `$HOME`, `$1`, `$@` in a body ask). When every list
@@ -373,11 +376,18 @@ line whose words do not say which files it opens:
 - a script that names files or reads the environment: sed's `r` and `R`, awk's
   `ARGV`, `ARGC`, `SYMTAB` and `ENVIRON`, jq's `import`, `include`, `env` and
   `$ENV`, and jq's `-f` and `-L`;
-- a loop over paths outside the project (`for f in /etc/pass*`), and a
-  `while read` loop that opens the names it reads when a command in front of it
-  can make up text (`echo`, `printf`, `sed`, `awk` …, or `<<<`). Fed by `find`,
-  `grep -l`, `ls`, `git ls-files` or a file of the project it runs: the names in
-  such a file are taken for the project's own.
+- a loop over paths outside the project (`for f in /etc/pass*`);
+- a `while read` loop that opens the names it reads (`cat "$f"`, `< "$f"`),
+  whatever feeds it: a file of the project can list any path, and a file name
+  with a line break in it reads as two. `for f in src/*.php` lists the same
+  files and runs, and so does a loop that only prints a name or gives it to git.
+
+Symbolic links are followed first (`Permissions\ProjectLinks`), because a
+repository can ship one to any place: a line asks when a file it names, a match
+of its glob or a value of its `for` loop really is outside the project, or when a
+command told to follow links (`grep -R`, `rg --follow`, `find -L`, `ls -LR`,
+`du -L`, `diff -r`) would meet such a link below its directory. More than 20,000
+entries to look at is a question too.
 
 **What still wins.** It is a mode decision, so a configured `deny` or `ask`
 rule (`{"pattern": "Bash(git log *)", "action": "deny"}`) comes first — it

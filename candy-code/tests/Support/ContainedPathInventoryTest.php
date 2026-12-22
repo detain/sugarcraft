@@ -280,6 +280,9 @@ final class ContainedPathInventoryTest extends TestCase
         // the agent's own store.
         'Memory/AgentMemory.php' => 1,
         'Memory/ForeignMemoryImporter.php' => 2,
+        // Only judges: a read-only command's file is looked up behind its
+        // links before the command may run unasked.
+        'Permissions/ProjectLinks.php' => 1,
         'Protocol/Methods/ContextMethods.php' => 1,
         'Providers/ProviderFactory.php' => 2,
         'Server/Http/StaticFiles.php' => 1,
