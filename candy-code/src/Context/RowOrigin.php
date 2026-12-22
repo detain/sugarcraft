@@ -7,7 +7,8 @@ namespace SugarCraft\Code\Context;
 /**
  * Who a row speaks for, recorded where the row is made. For user-role rows,
  * and for the one assistant row the harness writes and reads back
- * ({@see Carried}).
+ * ({@see Carried}); two system rows carry one as well ({@see Underway},
+ * {@see Cut}).
  *
  * A user-role row is how the harness puts text in front of the model too: the
  * turn state, a finished background run, a nudge. Without a record, every
@@ -40,4 +41,14 @@ enum RowOrigin: string
      * known by this record alone: anyone can write its text.
      */
     case Carried = 'carried';
+
+    /**
+     * On the system row that says a `!` command runs: its output is still to
+     * come, so a saved transcript that ends with it was cut off
+     * ({@see \SugarCraft\Code\Host\CutShort}).
+     */
+    case Underway = 'underway';
+
+    /** On the system row that says what stood above it was cut off. */
+    case Cut = 'cut';
 }

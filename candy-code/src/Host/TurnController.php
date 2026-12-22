@@ -241,9 +241,10 @@ final class TurnController
     }
 
     /** The row a `!$command` that is about to run adds. */
-    public function bangRunningNotice(string $command): string
+    public function bangRunningRow(string $command): Message
     {
-        return Lang::t('host.turn.bang_running', ['command' => self::quoteDraft($command)]);
+        return Message::notice(Lang::t('host.turn.bang_running', ['command' => self::quoteDraft($command)]))
+            ->withOrigin(\SugarCraft\Code\Context\RowOrigin::Underway);
     }
 
     /**

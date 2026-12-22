@@ -17,6 +17,7 @@ use SugarCraft\Code\Permissions\PermissionDecision;
 use SugarCraft\Code\Permissions\PermissionGate;
 use SugarCraft\Code\Permissions\PermissionMode;
 use SugarCraft\Code\Support\ForkedChild;
+use SugarCraft\Code\Support\ParentProcessGuard;
 use SugarCraft\Code\Support\ProcessContainment;
 use SugarCraft\Code\Support\ShellInvocation;
 use SugarCraft\Code\Support\ToolIpcFiles;
@@ -52,7 +53,9 @@ use SugarCraft\Code\Tools\Concerns\TruncatesOutput;
  * way the `Bash` tool does — `bash -c` behind {@see ProcessContainment::cdGuard()}
  * in the project root, captured with the containment environment, bounded to
  * {@see TIMEOUT_SECONDS} and to the tool's output cap — so `!cmd` and the
- * agent's `Bash` see the same shell. Without pcntl, or when the fork fails, it
+ * agent's `Bash` see the same shell. It ends with the candy-code it was typed
+ * into, also with one that was killed: nobody would get its output, and its
+ * child would hold the session's lock until it is done. Without pcntl, or when the fork fails, it
  * runs in-process and blocks, never wrong.
  *
  * IT OCCUPIES THE TURN. `Chat` holds `inFlight` for it under its own
@@ -195,8 +198,12 @@ final class BangShell
 
             if ($pid === 0) {
                 ForkedChild::enter();
-                $json = json_encode(self::run($command, $root), JSON_INVALID_UTF8_SUBSTITUTE);
-                ToolIpcFiles::write($file, $json === false ? '' : $json);
+                try {
+                    $json = json_encode(self::run($command, $root, ParentProcessGuard::capture('candy-code that ran it')), JSON_INVALID_UTF8_SUBSTITUTE);
+                    ToolIpcFiles::write($file, $json === false ? '' : $json);
+                } catch (\Throwable) {
+                    // Nobody is left to read a result; the command was killed on the way here.
+                }
                 ForkedChild::exitNow(0);
             }
 
@@ -248,11 +255,14 @@ final class BangShell
     }
 
     /**
-     * Run $command now, in this process, and report how it ended.
+     * Run $command now, in this process, and report how it ended. A throw of
+     * $onWait, called while it runs, kills it and everything it started.
+     *
+     * @param (\Closure(): void)|null $onWait
      *
      * @return array{exitCode: int, output: string, timedOut: bool}
      */
-    public static function run(string $command, string $root): array
+    public static function run(string $command, string $root, ?\Closure $onWait = null): array
     {
         $shell = new self();
         $script = ($root !== '' ? ProcessContainment::cdGuard($root) : '') . $command;
@@ -264,6 +274,7 @@ final class BangShell
                 null,
                 self::DEFAULT_MAX_OUTPUT_BYTES,
                 (float) self::TIMEOUT_SECONDS,
+                onWait: $onWait,
             );
 
         return [

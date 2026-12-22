@@ -31,6 +31,9 @@ export type CommandInfo = MethodResult<'command.list'>['items'][number]
 /** How long a session keeps following after its view closes (Appendix O §7.5). */
 export const RELEASE_GRACE_MS = 30_000
 
+/** How long to wait for what a killed process left running to let go of its session, try by try. */
+const LOCKED_RETRY_MS = [500, 1_000, 2_000, 4_000, 8_000, 15_000, 30_000]
+
 /** ISS-058: how many rows one loadOlder() page asks for. */
 const OLDER_PAGE_LIMIT = 200
 
@@ -182,6 +185,8 @@ function setup(sessionId: string) {
   /** The last look at them, which the next one waits for; and whether there was one that got an answer. */
   let settlement: Promise<unknown> = Promise.resolve()
   let settled = false
+  /** The last subscription was refused because another process has the session. */
+  let locked = false
 
   const busy = computed(() => state.status !== 'idle')
   const contextPct = computed(() =>
@@ -310,6 +315,7 @@ function setup(sessionId: string) {
       // reset snapshot (the no-cursor form, and any replay the log cannot
       // serve that the server answers reset:true) can never outgrow the
       // server frame and come back too_large.
+      locked = false
       const subscription = await connection.request('session.subscribe', { ...(afterSeq === undefined ? { sessionId } : { sessionId, afterSeq }), snapshotLimit: SNAPSHOT_PAGE_LIMIT })
       applySubscription(subscription)
       if (subscription.root !== undefined) useSessionsStore().answeredBy(sessionId, subscription.root)
@@ -323,6 +329,7 @@ function setup(sessionId: string) {
       void useClientToolsStore().attach(sessionId)
     } catch (failure) {
       phase.value = 'idle'
+      locked = failure instanceof ProtocolError && failure.kind === 'session_locked'
       error.value = describe(failure)
     }
   }
@@ -606,6 +613,11 @@ function setup(sessionId: string) {
     const worked = busy.value
     settled = true
     await subscribe(true, true)
+    for (const wait of LOCKED_RETRY_MS) {
+      if (!locked) break
+      await sleep(wait)
+      if (phase.value === 'idle' && connection.connected && holders > 0) await subscribe(true)
+    }
     await settle(worked)
   }
 

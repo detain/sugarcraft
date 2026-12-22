@@ -79,4 +79,12 @@ final class ReceivedSends
 
         return \array_values(\array_filter($keys, static fn (string $key): bool => \in_array($key, $found, true)));
     }
+
+    public function any(string $sessionId): bool
+    {
+        $rows = $this->pdo->prepare('SELECT 1 FROM received_sends WHERE session_id = ? LIMIT 1');
+        $rows->execute([$sessionId]);
+
+        return $rows->fetchColumn() !== false;
+    }
 }

@@ -7,8 +7,10 @@ namespace SugarCraft\Code\Tests\Server;
 use PHPUnit\Framework\TestCase;
 use SugarCraft\Code\Events\StepStarted;
 use SugarCraft\Code\Host\SessionEvent;
+use SugarCraft\Code\Host\TranscriptStore;
 use SugarCraft\Code\Message;
 use SugarCraft\Code\Session\EnhancedSessionStore;
+use SugarCraft\Code\Session\SessionLock;
 use SugarCraft\Code\Tests\Server\Support\ProtocolFixture;
 use SugarCraft\Code\Tests\Server\Support\WireClient;
 
@@ -112,6 +114,42 @@ final class SessionReceivedTest extends TestCase
         $this->fixture->store->appendSessionEvent($this->sessionId, SessionEvent::TURN_STARTED, ['turnId' => 't9'], 1);
         self::assertTrue($this->ask([])['interrupted']);
         self::assertNull($this->fixture->hub->get($this->sessionId));
+    }
+
+    public function testWhatNoTurnTellsIsReadOffTheEndOfTheTranscript(): void
+    {
+        self::assertSame('handled', $this->send('!true', 'bang')['admitted']);
+        $host = $this->fixture->hub->get($this->sessionId);
+        self::assertNotNull($host);
+        $cut = $host->history();
+        self::assertFalse($this->ask(['bang'])['interrupted'], 'it runs');
+        for ($turn = 0; $turn < 100 && $host->isBusy(); $turn++) {
+            $this->fixture->run(0.05);
+        }
+        self::assertFalse($this->ask(['bang'])['interrupted'], 'its output came');
+
+        // The state a kill leaves behind while the command runs.
+        $this->client->call('session.close', ['sessionId' => $this->sessionId]);
+        $transcripts = TranscriptStore::new($this->fixture->store);
+        $transcripts->save($this->sessionId, $cut);
+        self::assertSame(['stored' => ['bang'], 'held' => [], 'interrupted' => true], $this->ask(['bang']));
+        self::assertNull($this->fixture->hub->get($this->sessionId));
+
+        // Somebody else holds the session, whose command it may be.
+        $lock = $this->fixture->store->lockSession($this->sessionId);
+        self::assertNotNull($lock);
+        \file_put_contents(SessionLock::pathFor($this->fixture->dir . '/' . SessionLock::DIRECTORY, $this->sessionId), "1\n");
+        self::assertFalse($this->ask(['bang'])['interrupted']);
+        $lock->release();
+
+        $messages = $this->client->call('session.get', ['sessionId' => $this->sessionId])['messages'];
+        self::assertStringContainsString('command above was cut off', $messages[\count($messages) - 1]['content']);
+        self::assertTrue($this->ask(['bang'])['interrupted'], 'said as well once the session is open');
+        $this->send('go on', 'k2');
+        self::assertFalse($this->ask(['bang'])['interrupted']);
+        $this->fixture->backend->settle(Message::assistant('ok'));
+        $this->fixture->run();
+        self::assertFalse($this->ask(['bang'])['interrupted']);
     }
 
     /** @return array<string, mixed> */

@@ -222,7 +222,8 @@ final class TranscriptStore
      * last save of the session ({@see EnhancedSessionStore::loadTranscriptMessages()}),
      * so the first save after the open works only on what changed since. A
      * one-off read stays with {@see load()}: the kept rows would be held for
-     * a session nothing saves.
+     * a session nothing saves. What the last process was cut off in is named
+     * at its end ({@see CutShort}).
      *
      * @return list<Message>
      */
@@ -241,7 +242,7 @@ final class TranscriptStore
             /** @var \ArrayObject<int, \Throwable> $reviveFailures */
             $reviveFailures = new \ArrayObject();
             try {
-                return $store->loadTranscriptMessages($sessionId, static function (array $row) use ($reviveFailures): Message {
+                return CutShort::named($store->loadTranscriptMessages($sessionId, static function (array $row) use ($reviveFailures): Message {
                     try {
                         return self::reviveRow($row);
                     } catch (\Throwable $e) {
@@ -249,7 +250,7 @@ final class TranscriptStore
 
                         throw $e;
                     }
-                });
+                }), $store, $sessionId);
             } catch (\Throwable $e) {
                 if (\in_array($e, $reviveFailures->getArrayCopy(), true)) {
                     throw $e;

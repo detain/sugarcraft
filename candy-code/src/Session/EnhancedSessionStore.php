@@ -2737,6 +2737,12 @@ final class EnhancedSessionStore
         return $this->receivedSends->among($sessionId, $keys);
     }
 
+    /** Whether $sessionId's transcript has taken in any message lately that was sent under a key. */
+    public function hasReceivedSends(string $sessionId): bool
+    {
+        return $this->receivedSends->any($sessionId);
+    }
+
     /**
      * The body of {@see saveTranscript()} inside its transaction: settle every
      * row's identity, intern the rows, replace the envelope, touch the
@@ -3773,18 +3779,25 @@ final class EnhancedSessionStore
     }
 
     /**
-     * The newest of $types in $sessionId's log, or null when it holds none.
+     * The newest event of one of $types in $sessionId's log, or null when it
+     * holds none.
      *
      * @param non-empty-list<string> $types
+     *
+     * @return array{seq: int, type: string, payload: array<string, mixed>}|null
      */
-    public function lastSessionEventOf(string $sessionId, array $types): ?string
+    public function newestSessionEvent(string $sessionId, array $types): ?array
     {
-        $stmt = $this->pdo->prepare('SELECT type FROM session_events WHERE session_id = ? AND type IN (' . implode(',', array_fill(0, \count($types), '?')) . ') ORDER BY seq DESC LIMIT 1');
+        $stmt = $this->pdo->prepare('SELECT seq, type, payload FROM session_events WHERE session_id = ? AND type IN (' . implode(',', array_fill(0, \count($types), '?')) . ') ORDER BY seq DESC LIMIT 1');
         $stmt->execute([$sessionId, ...$types]);
-        $type = $stmt->fetchColumn();
+        $row = $stmt->fetch(\PDO::FETCH_ASSOC);
         $stmt->closeCursor();
+        if (!\is_array($row)) {
+            return null;
+        }
+        $payload = json_decode((string) $row['payload'], true);
 
-        return \is_string($type) ? $type : null;
+        return ['seq' => (int) $row['seq'], 'type' => (string) $row['type'], 'payload' => \is_array($payload) ? $payload : []];
     }
 
     /**

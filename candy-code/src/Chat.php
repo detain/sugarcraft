@@ -9517,9 +9517,7 @@ final class Chat implements Model
             $generation = $this->generation + 1;
 
             return [$this->mutate([
-                'history' => [...$this->history, Message::notice(
-                    $this->turnController()->bangRunningNotice($bang),
-                )],
+                'history' => [...$this->history, $this->turnController()->bangRunningRow($bang)],
                 'inputBuf' => '',
                 'inFlight' => true,
                 'inFlightCancellation' => $cancellation,

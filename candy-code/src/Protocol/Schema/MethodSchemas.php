@@ -390,7 +390,7 @@ final class MethodSchemas
                 Schema::object([
                     'stored' => Schema::arrayOf(Schema::string())->describe('In the transcript: these are never sent again, also when their turn was cut off.'),
                     'held' => Schema::arrayOf(Schema::string())->describe('Waiting in the running session, which will take them in.'),
-                    'interrupted' => Schema::boolean()->describe('The last turn began and never ended: its process went away.'),
+                    'interrupted' => Schema::boolean()->describe('What the session did last was cut off when its process went away: a turn, a message no turn had begun for, or a `!` command.'),
                 ], ['stored', 'held', 'interrupted']),
             ],
             'session.queue' => [$sessionOnly, $items(Schema::ref(D::QUEUE_ENTRY))],

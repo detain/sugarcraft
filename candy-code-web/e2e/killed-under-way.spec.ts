@@ -204,3 +204,22 @@ test('a second tab says what became of a message once the first was closed on it
   await expect(second.getByTestId('composer-input')).toHaveValue('')
   expect(await stored(id)).toEqual(['from the first tab'])
 })
+
+test('killed while a shell command runs: it is said to be cut off, there and in the conversation, and runs once', async ({ page }) => {
+  await openApp(page, server)
+  const id = await newSession(page)
+  await send(page, '!sleep 60')
+  await expect(page.locator('[data-kind]').filter({ hasText: 'sleep 60' })).toHaveCount(1)
+  await expect(page.getByTestId('composer-input')).toHaveValue('')
+  await back(page)
+  await expect(page.getByTestId('session-busy-notice')).toContainText('cut off')
+  const named = page.locator('[data-kind="notice"]').filter({ hasText: 'The command above was cut off' })
+  await expect(named).toHaveCount(1)
+  expect(await stored(id)).toEqual([])
+
+  await send(page, 'go on')
+  await expect(page.locator('[data-kind="assistant"] blockquote')).toHaveText('go on')
+  await page.reload()
+  await expect(page.getByTestId('session-view')).toHaveAttribute('data-phase', 'live')
+  await expect(named).toHaveCount(1)
+})

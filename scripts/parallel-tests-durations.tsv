@@ -721,6 +721,7 @@ candy-code/tests/Protocol/SessionFeedPreliveByteCapTest.php	0.904	2
 candy-code/tests/ChatInputCursorTest.php	0.901	31
 candy-code/tests/Protocol/SessionChildrenTest.php	0.900	5
 candy-code/tests/App/WorkflowViewTest.php	0.900	25
+candy-code/tests/Host/CutShortTest.php	0.900	18
 candy-code/tests/Server/WsUpgradeTest.php	0.895	10
 candy-code/tests/Memory/EmbeddingCacheTest.php	0.892	10
 candy-code/tests/Host/RemoteSessionHostResumeCloseTest.php	0.887	11

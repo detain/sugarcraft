@@ -719,7 +719,9 @@ It is bounded at 21600 s (the Bash ceiling) and at the tool's output cap. When i
 code and output land in the transcript as context the model reads on your next
 prompt. It calls no model and costs nothing until then. While it runs it holds
 the turn the way a reply does: what you send meanwhile waits behind it, and
-Esc Esc stops it, killing the command and everything it started. Escape
+Esc Esc stops it, killing the command and everything it started. It ends with
+candy-code as well: when that is killed while the command runs, the session says
+so the next time it is opened, since the output is lost. Escape
 sequences are stripped from the output.
 
 Nothing asks permission, because you typed it. Policy you configured still
@@ -1285,7 +1287,9 @@ transcript and releases the row; quitting with a busy background tab asks once
 the same way. A plain launch writes no session record: the row appears
 the first time a prompt goes out (`/branch` and `/fork` mint it first when they
 need it), so quitting an empty launch leaves nothing behind. A tool call that was still
-running when its session was last saved comes back marked interrupted.
+running when its session was last saved comes back marked interrupted. A
+message nobody answered because candy-code was killed, and a `!` command cut off
+the same way, are named at the end of the conversation.
 `--continue` only considers your own conversations: it skips sub-agent
 sessions and sessions you have archived. Among those it picks by a ladder:
 the newest session **with a conversation** recorded under the current

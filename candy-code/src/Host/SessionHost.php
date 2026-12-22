@@ -1088,7 +1088,13 @@ final class SessionHost
 
             return trim((string) $message->reasoning) !== '' ? $healed->withReasoning($message->reasoning) : $healed;
         }, $this->history);
-        $this->save();
+        $last = $this->history === [] ? null : $this->history[\count($this->history) - 1];
+        if ($last?->origin === \SugarCraft\Code\Context\RowOrigin::Underway) {
+            // A `!` command has no turn whose end says that it was stopped.
+            $this->appendNotice(Lang::t('chat.request.cancelled'));
+        } else {
+            $this->save();
+        }
 
         return true;
     }
@@ -1356,7 +1362,7 @@ final class SessionHost
             return TurnTicket::refused($notice);
         }
 
-        $running = Message::notice($turns->bangRunningNotice($bang));
+        $running = $turns->bangRunningRow($bang);
         $this->history[] = $running;
         $this->sends->arrived();
         $cancellation = CancellationSource::new();

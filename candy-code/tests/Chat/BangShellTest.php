@@ -16,6 +16,7 @@ use SugarCraft\Async\CancellationSource;
 use SugarCraft\Code\App\BangShellResultMsg;
 use SugarCraft\Code\Chat;
 use SugarCraft\Code\Commands\BangShell;
+use SugarCraft\Code\Context\RowOrigin;
 use SugarCraft\Code\Hooks\BuiltIn\PermissionGateHook;
 use SugarCraft\Code\Hooks\HookManager;
 use SugarCraft\Code\Hooks\HookRegistry;
@@ -71,6 +72,7 @@ final class BangShellTest extends TestCase
         $this->assertTrue($pending->inFlight, 'the command holds the turn while it runs');
         $this->assertSame('', $pending->inputBuf, 'the box is consumed');
         $this->assertStringContainsString('Running `sleep 0.3;', $this->last($pending)->content);
+        $this->assertSame(RowOrigin::Underway, $this->last($pending)->origin, 'a transcript that ends here was cut off');
 
         $msg = $this->await($this->promiseOf($cmd));
         $this->assertInstanceOf(BangShellResultMsg::class, $msg, 'its own Msg, which releases the slot it held');
@@ -277,6 +279,46 @@ final class BangShellTest extends TestCase
         }
 
         return $chat;
+    }
+
+    /** What the forked child does once the candy-code it was typed into is gone. */
+    public function testACommandIsKilledWithEverythingItStartedWhenItsWaitThrows(): void
+    {
+        $pidFile = $this->project . '/pid';
+        $thrown = null;
+        try {
+            BangShell::run('sleep 60 & echo $! > pid; wait', $this->project, static function () use ($pidFile): void {
+                if (is_file($pidFile) && trim((string) file_get_contents($pidFile)) !== '') {
+                    throw new \RuntimeException('gone');
+                }
+            });
+        } catch (\RuntimeException $gone) {
+            $thrown = $gone;
+        }
+        $this->assertSame('gone', $thrown?->getMessage());
+        $pid = (int) file_get_contents($pidFile);
+        $loop = Loop::get();
+        $poll = $loop->addPeriodicTimer(0.02, static function () use ($pid, $loop): void {
+            if (!self::runs($pid)) {
+                $loop->stop();
+            }
+        });
+        $guard = $loop->addTimer(10.0, static fn() => $loop->stop());
+        $loop->run();
+        $loop->cancelTimer($poll);
+        $loop->cancelTimer($guard);
+        $this->assertFalse(self::runs($pid));
+    }
+
+    /** Whether $pid is alive, and not just waiting to be reaped. */
+    private static function runs(int $pid): bool
+    {
+        $stat = @file_get_contents("/proc/{$pid}/stat");
+        if ($stat === false) {
+            return is_dir('/proc/self') ? false : posix_kill($pid, 0);
+        }
+
+        return !str_contains($stat, ') Z ');
     }
 
     private function last(Chat $chat): Message

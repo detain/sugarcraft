@@ -1,5 +1,5 @@
 import { createPinia, setActivePinia } from 'pinia'
-import { beforeEach, describe, expect, it } from 'vitest'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { flush, helloResult } from '../../__tests__/fakes'
 import { Wire } from '../../components/grid/__tests__/harness'
 import { ProtocolError } from '../../protocol/jsonrpc'
@@ -156,5 +156,23 @@ describe('what a session was doing when its process went away', () => {
     wire.answer('session.received', { stored: [], held: [], interrupted: true })
     await flush()
     expect(session.sendNotice).toContain('cut off')
+  })
+
+  it('waits for what the killed process left running to let go of the session', async () => {
+    const session = await follow('busy')
+    session.retain()
+    await reconnect('boot-2')
+    wire.socket.fail(-32009, 'session_locked', 'open in another candy-code', wire.sent('session.subscribe').at(-1)?.id)
+    await flush()
+    expect(session.error).toContain('another candy-code')
+    await vi.waitFor(() => expect(wire.sent('session.subscribe')).toHaveLength(2), { timeout: 3_000 })
+    wire.answer('session.subscribe', snapshot())
+    await vi.waitFor(() => expect(wire.sent('session.received')).toHaveLength(1))
+    wire.answer('session.received', { stored: [], held: [], interrupted: true })
+    await flush()
+    expect(session.error).toBeNull()
+    expect(session.phase).toBe('live')
+    expect(session.sendNotice).toContain('cut off')
+    session.release()
   })
 })

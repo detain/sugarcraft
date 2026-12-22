@@ -31,6 +31,7 @@ use SugarCraft\Code\Message;
 use SugarCraft\Code\Permissions\PermissionGate;
 use SugarCraft\Code\Permissions\PermissionMode;
 use SugarCraft\Code\Role;
+use SugarCraft\Code\Context\RowOrigin;
 use SugarCraft\Code\Memory\MemoryStore;
 use SugarCraft\Code\Session\EnhancedSessionStore;
 use SugarCraft\Code\Providers\CompleteRequest;
@@ -643,6 +644,22 @@ final class SessionHostCommandsTest extends TestCase
         self::assertCount(1, $result);
         self::assertStringContainsString('Exit code: 0', $result[0]);
         self::assertSame(Role::User, $host->history()[array_search($result[0], $contents, true)]->role);
+    }
+
+    public function testAStoppedBangSaysSoAndIsNotTakenForOneThatWasCutOff(): void
+    {
+        $host = $this->host(root: $this->project());
+        $host->submit('!sleep 20');
+        self::assertSame(RowOrigin::Underway, $host->history()[0]->origin);
+
+        self::assertTrue($host->cancel());
+        // Until its process is killed and reaped, which leaves nothing armed.
+        Loop::run();
+
+        $rows = $host->history();
+        self::assertCount(2, $rows);
+        self::assertStringContainsString('Request cancelled', $rows[1]->content);
+        self::assertNull($rows[1]->origin);
     }
 
     public function testADeniedBangIsRefusedWithItsReason(): void

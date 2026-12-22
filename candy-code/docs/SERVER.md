@@ -505,7 +505,7 @@ the server is another one:
 
 | Methods | Over a restart |
 | --- | --- |
-| `session.send` | The key is stored with the message, in the same transaction, so `session.received {sessionId, keys}` tells: `stored` ones are in the transcript and are never sent again, also when their turn was cut off (`interrupted`); one that is neither `stored` nor `held` never arrived, or waited in the queue, which is in memory. The keys of a session are kept seven days. |
+| `session.send` | The key is stored with the message, in the same transaction, so `session.received {sessionId, keys}` tells: `stored` ones are in the transcript and are never sent again, also when what the session did last was cut off (`interrupted`: a turn, a message no turn had begun for yet, a `!` command); one that is neither `stored` nor `held` never arrived, or waited in the queue, which is in memory. The keys of a session are kept seven days. |
 | `permission.respond` | The question ended with the process that asked it: `permission.pending` no longer lists it, and an answer to it is refused. |
 | `session.create`, `session.fork`, `session.import`, `session.delete`, `session.rename`, `session.pin`, `session.archive`, `session.unarchive`, `session.close` | Done or not done: `session.list` shows it. A repeat would make a second session. |
 | `session.share`, `session.unshare` | `session.shares` lists the links there are. |

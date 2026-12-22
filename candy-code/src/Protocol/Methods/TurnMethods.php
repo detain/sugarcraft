@@ -8,9 +8,11 @@ use SugarCraft\Code\Attachment;
 use SugarCraft\Code\Attachments\FileMentions;
 use SugarCraft\Code\AttachmentType;
 use SugarCraft\Code\Backend\QueueMode;
+use SugarCraft\Code\Host\CutShort;
 use SugarCraft\Code\Host\SessionEvent;
 use SugarCraft\Code\Host\SessionHost;
 use SugarCraft\Code\Host\SubmitOptions;
+use SugarCraft\Code\Host\TranscriptStore;
 use SugarCraft\Code\Host\TurnTicket;
 use SugarCraft\Code\Protocol\CallContext;
 use SugarCraft\Code\Protocol\ErrorCode;
@@ -423,10 +425,23 @@ final class TurnMethods
         $events = $store instanceof EnhancedSessionStore ? $store : null;
 
         return ($host?->sentUnder($keys) ?? ['stored' => $events?->receivedSends($sessionId, $keys) ?? [], 'held' => []]) + [
-            // A turn says when it ends, whatever ends it but the death of its process.
-            'interrupted' => $host?->isBusy() !== true
-                && $events?->lastSessionEventOf($sessionId, [SessionEvent::TURN_STARTED, SessionEvent::TURN_COMPLETED]) === SessionEvent::TURN_STARTED,
+            'interrupted' => $host?->isBusy() !== true && $events !== null && self::interrupted($sessionId, $host, $events),
         ];
+    }
+
+    /**
+     * Whether what $sessionId, which is idle here, did last was cut off. A turn
+     * says when it ends, whatever ends it but the death of its process; how the
+     * transcript ends tells the rest ({@see CutShort}).
+     */
+    private static function interrupted(string $sessionId, ?SessionHost $host, EnhancedSessionStore $store): bool
+    {
+        if ($host === null && CutShort::underWay($store, $sessionId)) {
+            return false;
+        }
+
+        return ($store->newestSessionEvent($sessionId, [SessionEvent::TURN_STARTED, SessionEvent::TURN_COMPLETED])['type'] ?? null) === SessionEvent::TURN_STARTED
+            || CutShort::ends($host?->history() ?? CutShort::named(TranscriptStore::new($store)->load($sessionId), $store, $sessionId));
     }
 
     /** @return array<string, mixed> */
