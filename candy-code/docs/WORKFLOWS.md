@@ -263,7 +263,9 @@ template) and on PHP's `->tools([...])`:
 
   An option that is given a file or a number covers only that: in
   `[vendor/bin/phpunit, -c, phpunit.xml, "{{test}}"]` and `[./serve.sh, -p, "8080",
-  "{{name}}"]` the last word is data. What a script inside the project does with a
+  "{{name}}"]` the last word is data. So `[./board.sh, claim, --run, "{{run}}"]` is
+  held: allow that command in the caller's own list, or give the option another
+  name (`--run-id`). What a script inside the project does with a
   plain word that is handed to it is its owner's code, and is not judged further.
 
   Every other shape counts as one that could run the value: another program
@@ -1314,15 +1316,15 @@ An inner run is driven by the same engine, on the same call stack: Esc Esc
 stops it with the run around it, and its live frame is deliberately not
 selectable by `pause()`; pause the run around it. After a pause, a failure or a
 kill a resume goes on inside the included workflow, at any depth: its finished
-stages, the finished items of a map and the finished rounds of a loop in it are
-not run again. An inner stage that was edited runs again with all after it, and so
+stages, the finished items of a map and the finished rounds of an `accumulate` loop
+or a queue map in it are not run again. An inner stage that was edited runs again with all after it, and so
 does one that reads a `with:` value that is another one now. A stage with
 `always: true` inside runs once in each call that ends early. The preview of a
 resume (`dryRun` with `resumeFrom`) says `resumes with 2 of 3 stages of "inner"
 finished`, and which finished stages run again and why: `1 finished stage of
 "inner" runs again, since what it is handed changed in "topic"`, or `since its file
 changed`. A value that reads what another stage answers counts as unchanged there,
-until that stage is reached. A record written by an older version starts the `uses:` stage over.
+until that stage is reached, unless the plan writes it another way now. A record written by an older version starts the `uses:` stage over.
 
 The loader keeps one-body-per-stage honest: `uses:` cannot sit beside `agent:`,
 `tasks:`, `task:`, `agents:` or `stages:`, cannot accompany `parallel: true` or
@@ -2678,7 +2680,7 @@ undisturbed run still leaves no file behind — a budget stop is a pause and
 keeps it, and so does a run you stopped after what was under way. (A `Workflow` tool run is the exception: its record is kept at
 every terminal.) Honest limit: a stage that was
 mid-flight when the process died **re-runs in full** — records are per whole
-stage, and there is no partial credit inside one. Two shapes are exceptions: a
+stage, and there is no partial credit inside one. Three shapes are exceptions: a
 `map` stage's item ledger carries settled items and steps (see
 [`type: map`](#type-map-streams-each-item-through-its-steps)), a `parallel`
 stage's carries the agents that completed, and a `uses:` stage goes on inside the

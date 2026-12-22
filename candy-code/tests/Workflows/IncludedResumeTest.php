@@ -298,6 +298,22 @@ final class IncludedResumeTest extends TestCase
         self::assertSame($asked, $this->asked());
     }
 
+    /** What the earlier stage will answer is not known, but that the plan asks for another text is. */
+    public function testAValueWrittenAnotherWayIsToldAheadThoughItReadsAnOutput(): void
+    {
+        $this->included("  - {name: one, agent: coder, prompt: 'one {{word}}'}\n  - {name: two, agent: coder, prompt: two}\n");
+        $plan = fn (string $word): string => $this->plan("  - {name: before, agent: coder, prompt: before}\n  - {name: all, uses: inner, with: {word: '{$word}'}}\n");
+        $runId = $this->killedAt($plan('{{before.output}}'), 'run two');
+        $this->asked();
+
+        self::assertSame([1], $this->engine()->resumePreview($runId)?->carriedInside, 'as it was written');
+        $edited = $plan('now {{before.output}}');
+        $preview = $this->engine()->resumePreview($runId, $this->plans()->fromYamlString($edited, 'plan'));
+        self::assertSame('1 of 2 stages carried; first live stage: `all` (1 finished stage of "inner" runs again, since what it is handed changed in "word")', $preview?->line());
+        self::assertSame(WorkflowStatus::Completed, $this->resumePlan($runId, $edited)->status);
+        self::assertSame(['one now ok', 'two'], $this->asked());
+    }
+
     /** A value is followed to the workflow included there. */
     public function testAChangedValueIsFollowedTwoLevelsDown(): void
     {
@@ -391,6 +407,25 @@ final class IncludedResumeTest extends TestCase
 
         self::assertSame(['You are the writer.', ['Bash']], [$this->agents['two']->prompt, $this->agents['two']->disallowedTools]);
         self::assertSame(['You are the reviewer.', ['Bash']], [$this->agents['after']->prompt, $this->agents['after']->disallowedTools]);
+    }
+
+    /** Without its preset an agent would have tools that were denied to it. */
+    public function testAnAgentWhosePresetTheRunHasLostIsNotStarted(): void
+    {
+        $agent = new Agent(name: 'reviewer', description: 'reads', prompt: 'You read.', model: 'sonnet', provider: 'x', tools: [], skillNames: [], hooks: [], isActive: false, disallowedTools: ['Bash']);
+        $this->roster = [$agent];
+        $engine = $this->engine();
+        $this->answers = ['one' => static function () use ($engine, $agent): string {
+            $engine->setAgentRosterSource(static fn (): array => [$agent]);
+
+            return 'ok';
+        }];
+
+        $result = $this->runPlan($this->plan("  - {name: first, agent: coder, prompt: one}\n  - {name: second, preset: reviewer, prompt: two}\n"), engine: $engine);
+
+        self::assertSame(WorkflowStatus::Failed, $result->status);
+        self::assertSame('Stage \'second\' preset "reviewer" was not resolved for this run, so its agent was not started', $result->firstFailure()?->error);
+        self::assertSame(['one'], $this->asked());
     }
 
     /** What a preset adds to a stage is no change of the stage. */

@@ -78,7 +78,7 @@ final class CallerWordsTest extends TestCase
             ['vendor/bin/phpunit', '{{x}}'], ['vendor/bin/phpunit', '-c', 'phpunit.xml', '{{x}}'], ['vendor/bin/phpunit', '--configuration=phpunit.xml', '--filter', '{{x}}'], ['php', 'vendor/bin/phpunit', '{{x}}'],
             ['vendor/bin/phpstan', 'analyse', '-c', 'phpstan.neon', '{{x}}'], ['node_modules/.bin/eslint', '-c', './eslint.config.js', '{{x}}'], ['node_modules/.bin/vitest', 'run', '{{x}}'], ['node_modules/.bin/playwright', 'test', '{{x}}'],
             ['bin/console', 'app:sync', '{{x}}'], ['./deploy.sh', '--dry-run', '{{x}}'], ['./deploy.sh', '-v', '{{x}}'], ['./deploy.sh', '-v{{x}}'], ['./deploy.sh', '--env', 'prod', '{{x}}'], ['bin/tool', '--bootstrap=a/b.php', '{{x}}'], ['./tool', 'the run {{x}}'],
-            ['./tool', '--no-exec', '{{x}}'], ['./tool', '--skip-shell', '{{x}}'], ['./tool', '--dry-exec', '{{x}}'], ['./tool', '--no-script', '{{x}}'],
+            ['./board.sh', 'claim', '--run-id', '{{x}}'], ['./tool', '--no-exec', '{{x}}'], ['./tool', '--skip-shell', '{{x}}'], ['./tool', '--dry-exec', '{{x}}'], ['./tool', '--no-script', '{{x}}'],
             ['./serve.sh', '-p', '8080', '{{x}}'], ['./tool', '--command-timeout', '30', '{{x}}'], ['./tool', '-p', 'a.json', '{{x}}'], ['./tool', '--codec', '{{x}}'], ['./tool', 'yarn.lock', '{{x}}'],
             ['/usr//bin/cat', '{{x}}'], ['/bin/./grep', '-e', '{{x}}'], ['grep', '-r', '{{x}}'],
             ['cat', '{{x}}'], ['/usr/bin/wc', '-w', '{{x}}'], ['jq', '-r', '{{x}}', 'a.json'],

@@ -1415,10 +1415,23 @@ final class WorkflowEngine implements WorkflowEngineInterface
         return $changes === [] ? $task : $task->with($changes);
     }
 
-    /** P1-6: the resolved preset a (merged) task runs as, or null. */
+    /**
+     * P1-6: the resolved preset a (merged) task runs as; null when it names none.
+     *
+     * @throws \LogicException when the run has not resolved the preset it names: the agent would run without its
+     *         prompt, its denied tools and its permission mode, and nobody would be told
+     */
     private function presetOf(WorkflowTask $task): ?StagePreset
     {
-        return $task->preset === null ? null : ($this->stagePresets[$task->preset] ?? null);
+        if ($task->preset === null) {
+            return null;
+        }
+
+        return $this->stagePresets[$task->preset] ?? throw new \LogicException(sprintf(
+            'Stage \'%s\' preset "%s" was not resolved for this run, so its agent was not started',
+            $this->announceStage ?? $task->name ?? $task->agentType,
+            $task->preset,
+        ));
     }
 
     /**
@@ -2585,7 +2598,8 @@ final class WorkflowEngine implements WorkflowEngineInterface
      * whether anything was finished there (`begun`), and which finished stages
      * run again and why (`repeats`), beside what the record kept of it. Judged
      * as {@see includedCredit()} will, except that what earlier stages answer
-     * is not known yet: a value made of that is taken as unchanged.
+     * is not known yet: a value made of that is taken as unchanged unless it is
+     * written another way now.
      *
      * @param array<string, mixed> $prior
      * @param array<array-key, mixed> $context what $stage reads
@@ -2608,8 +2622,9 @@ final class WorkflowEngine implements WorkflowEngineInterface
         $given = $this->givenAhead($with, $context);
         $now = self::contextRecord($given);
         $then = is_array($record['planContextKeys'] ?? null) ? $record['planContextKeys'] : [];
-        foreach (array_keys(array_diff_key($with, $given)) as $key) {
-            $now['planContextKeys'][(string) $key] = $then[$key] ?? '';
+        foreach (array_diff_key($with, $given) as $key => $value) {
+            $written = $included['with'][$key] ?? null;
+            $now['planContextKeys'][(string) $key] = $written === null || $written === self::declarationIdentity($value) ? $then[$key] ?? '' : 'written another way';
         }
         if ($now['planContextKeys'] == $then) {
             $now['planContext'] = $record['planContext'];
@@ -2798,6 +2813,12 @@ final class WorkflowEngine implements WorkflowEngineInterface
     private static function contextRecord(array $context): array
     {
         return ['planContext' => self::contextIdentity($context), 'planContextKeys' => ContextKeyReads::identities($context, static fn (mixed $value): string => hash('sha256', self::canonicalJson($value)))];
+    }
+
+    /** A value of the plan as it is written, its tokens unfilled. */
+    private static function declarationIdentity(mixed $value): string
+    {
+        return hash('sha256', self::canonicalJson($value));
     }
 
     /** @param array<string, mixed> $context */
@@ -3968,7 +3989,7 @@ final class WorkflowEngine implements WorkflowEngineInterface
     /**
      * How far the workflow has got that the `uses:` stage in flight of the live
      * run $token runs, for the record of the outermost run: where it stands
-     * (`stage`, `stageIndex`, `uses`), its run ID, and in `record` what
+     * (`stage`, `stageIndex`, `uses`), its `with:` as it was written, its run ID, and in `record` what
      * the record of a run of its own would say, with its own `included` when it
      * is itself inside a `uses:` stage. A stage that failed leaves the last word
      * of its included run here, for a resume. The items of a queue map are with
@@ -3994,7 +4015,7 @@ final class WorkflowEngine implements WorkflowEngineInterface
                 'loopRound' => $run['loopRound'] ?? null,
                 'mapProgress' => isset($stage['from']['queue']) ? null : $run['mapProgress'],
                 'included' => $this->includedProgress($inner),
-            ]) + ['context' => $result->context] + $run['within']['start']] + array_intersect_key($run['within'], ['stage' => 1, 'stageIndex' => 1, 'uses' => 1]);
+            ]) + ['context' => $result->context] + $run['within']['start']] + array_intersect_key($run['within'], ['stage' => 1, 'stageIndex' => 1, 'uses' => 1, 'with' => 1]);
         }
 
         return $this->liveRuns[$token]['included'] ?? null;
@@ -5545,6 +5566,7 @@ final class WorkflowEngine implements WorkflowEngineInterface
         [$carry, $prior, $innerContext, $innerId] = $credit ?? [0, [], $innerContext, null];
         $this->includeAt = $this->includingWriter === null ? null : [
             'token' => $liveToken, 'stage' => $name, 'stageIndex' => $stageIndex, 'uses' => $includedName, 'start' => $start,
+            'with' => array_map(self::declarationIdentity(...), $stage['with'] ?? []),
         ];
 
         $previousChain = $this->usesChain;
