@@ -1138,7 +1138,7 @@ final class TurnController
      * and a command file's shell forms.
      *
      * - The child closes the server descriptors it inherited first
-     *   ({@see ForkedChild::closeInheritedServerFds()}, a no-op in a TUI),
+     *   ({@see ForkedChild::enter()}, a no-op in a TUI),
      *   runs $childWork, writes the string it returns through
      *   {@see ToolIpcFiles} (0600, atomic rename) and exits through
      *   {@see ForkedChild::exitNow()}, never back into the loop.
@@ -1187,7 +1187,7 @@ final class TurnController
         }
 
         if ($pid === 0) {
-            ForkedChild::closeInheritedServerFds();
+            ForkedChild::enter();
             ToolIpcFiles::write($file, $childWork());
             ForkedChild::exitNow(0);
         }

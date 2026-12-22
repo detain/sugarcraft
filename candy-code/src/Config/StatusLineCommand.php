@@ -585,7 +585,7 @@ final class StatusLineCommand
             }
 
             if ($pid === 0) {
-                ForkedChild::closeInheritedServerFds();
+                ForkedChild::enter();
                 ToolIpcFiles::write($file, json_encode(['line' => $command->run($cwd, $stdin)], JSON_INVALID_UTF8_SUBSTITUTE) ?: '{}');
                 ForkedChild::exitNow(0);
             }

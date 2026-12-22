@@ -117,10 +117,73 @@ final class ForkFdHygieneTest extends TestCase
         self::assertNotFalse($branch, 'the turn lost its child branch');
         $statements = \preg_replace('#^\s*//.*$#m', '', \substr($body, $branch + \strlen('if ($pid === 0) {')));
         self::assertMatchesRegularExpression(
-            '/^\s*\\\\?(?:SugarCraft\\\\Code\\\\Support\\\\)?ForkedChild::closeInheritedServerFds\(\);/',
+            '/^\s*\\\\?(?:SugarCraft\\\\Code\\\\Support\\\\)?ForkedChild::enter\(\);/',
             (string) $statements,
             'the turn child does something before dropping the server sockets',
         );
+    }
+
+    /**
+     * The TUI holds PHP's cycle collector off while it lays out a long
+     * transcript, and whatever it forks meanwhile inherits that for life.
+     */
+    public function testAChildCollectsCyclesAlthoughItsParentPausedThat(): void
+    {
+        $pair = \stream_socket_pair(HostProc::SOCKET_PAIR_DOMAIN, \STREAM_SOCK_STREAM, \STREAM_IPPROTO_IP);
+        self::assertIsArray($pair);
+        self::assertTrue(\gc_enabled());
+
+        \gc_disable();
+        try {
+            $pid = $this->forkTracked();
+            if ($pid === 0) {
+                $inherited = \gc_enabled();
+                ForkedChild::enter();
+                @\fwrite($pair[1], \sprintf('%d:%d', $inherited, \gc_enabled()));
+                ForkedChild::exitNow();
+            }
+        } finally {
+            \gc_enable();
+        }
+        \stream_set_timeout($pair[0], 5);
+        $report = (string) \fread($pair[0], 64);
+        \pcntl_waitpid($pid, $status);
+        $this->forgetForkedChild($pid);
+        \fclose($pair[0]);
+        \fclose($pair[1]);
+
+        self::assertSame('0:1', $report);
+    }
+
+    /** So that the next fork somebody adds gets it as well. */
+    public function testEveryForkEntersItsChildInTheOnePlace(): void
+    {
+        $exempt = [
+            'Runtime.php' => 'a tool group is forked by a turn child, which has entered, or by a run without a screen',
+            'MCP/McpBackgroundCalls.php' => 'the same: an MCP call goes out from the turn child',
+            'Tools/Sandbox/EgressBridge.php' => 'its child only execs',
+            'Background/PtyRelay.php' => 'a process of its own that serves and paints nothing',
+            'Background/BackgroundSessionRunner.php' => 'the same, a background session\'s daemon',
+            'Support/Daemonize.php' => 'detaches before there is a server or a screen',
+        ];
+        $src = \dirname(__DIR__, 2) . '/src/';
+        $without = [];
+        foreach (new \RecursiveIteratorIterator(new \RecursiveDirectoryIterator($src, \FilesystemIterator::SKIP_DOTS)) as $file) {
+            if ($file->getExtension() !== 'php') {
+                continue;
+            }
+            $source = (string) \file_get_contents($file->getPathname());
+            // Statements only; prose names the call too.
+            $forks = \preg_match('/^(?!\s*(?:\*|\/\/)).*(?:=|return)[^\'"\n]*pcntl_fork\(\)/m', $source) === 1 || \preg_match('/= ForkedTask::run\(/', $source) === 1;
+            if ($forks && !\str_contains($source, 'ForkedChild::enter();')) {
+                $without[] = \str_replace($src, '', $file->getPathname());
+            }
+        }
+        \sort($without);
+        $listed = \array_keys($exempt);
+        \sort($listed);
+
+        self::assertSame($listed, $without);
     }
 
     /**

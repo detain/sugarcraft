@@ -269,7 +269,7 @@ final class ForkedWork
     private static function child(ForkChannel $channel, \Closure $work, ?\Closure $undelivered, \SugarCraft\Code\Diagnostics\NoticeSink $sink): never
     {
         try {
-            ForkedChild::closeInheritedServerFds();
+            ForkedChild::enter();
             RuntimeNoticeSink::enterForkedChild($sink);
             // A handler, not SIG_IGN: exec resets a handler to the default, so
             // the git this child runs still ends on a SIGTERM of its own.

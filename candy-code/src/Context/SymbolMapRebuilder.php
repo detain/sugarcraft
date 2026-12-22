@@ -84,7 +84,7 @@ final class SymbolMapRebuilder
                 while (\ob_get_level() > 0) {
                     \ob_end_clean();
                 }
-                ForkedChild::closeInheritedServerFds();
+                ForkedChild::enter();
                 Daemonize::redirectStdio('/dev/null');
                 ForkedChild::exitNow(self::run($root, $cachePath));
             }

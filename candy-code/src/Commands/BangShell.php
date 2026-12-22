@@ -194,7 +194,7 @@ final class BangShell
             }
 
             if ($pid === 0) {
-                ForkedChild::closeInheritedServerFds();
+                ForkedChild::enter();
                 $json = json_encode(self::run($command, $root), JSON_INVALID_UTF8_SUBSTITUTE);
                 ToolIpcFiles::write($file, $json === false ? '' : $json);
                 ForkedChild::exitNow(0);

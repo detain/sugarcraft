@@ -89,7 +89,7 @@ final class TranscribeCmd
             }
 
             if ($pid === 0) {
-                ForkedChild::closeInheritedServerFds();
+                ForkedChild::enter();
                 ToolIpcFiles::write($file, json_encode(self::run($recording, $config), JSON_INVALID_UTF8_SUBSTITUTE) ?: '{}');
                 ForkedChild::exitNow(0);
             }

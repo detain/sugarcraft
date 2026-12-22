@@ -657,6 +657,7 @@ final class ModelMetadata
     {
         $worker = pcntl_fork();
         if ($worker === 0) {
+            ForkedChild::enter();
             if (\function_exists('posix_setsid')) {
                 @posix_setsid();
             }

@@ -4868,7 +4868,7 @@ final class EngineBackend implements Backend, ReportsContextWindow, ReportsPromp
             // server closes it and accepts into a backlog nobody reads
             // (o0-spikes (c)). A no-op in the TUI and `-p`, which register
             // nothing.
-            \SugarCraft\Code\Support\ForkedChild::closeInheritedServerFds();
+            \SugarCraft\Code\Support\ForkedChild::enter();
             // B3. The parent's end goes FIRST: a copy of it held here would
             // keep the socket half-open after the parent closes its own, so a
             // child whose parent is gone would never see EPIPE. Then the
@@ -5636,7 +5636,7 @@ final class EngineBackend implements Backend, ReportsContextWindow, ReportsPromp
         if ($pid === 0) {
             // The child's half of completeAsync()'s fork, in the same order
             // and for the same reasons (see there).
-            \SugarCraft\Code\Support\ForkedChild::closeInheritedServerFds();
+            \SugarCraft\Code\Support\ForkedChild::enter();
             fclose($parentSocket);
             ProcessContainment::closeOnExec($childSocket);
             stream_set_timeout($childSocket, self::CHILD_WRITE_TIMEOUT_SECONDS);

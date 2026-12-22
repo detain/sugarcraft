@@ -1603,6 +1603,7 @@ final class AgentWorkerPool
         }
 
         if ($pid === 0) {
+            \SugarCraft\Code\Support\ForkedChild::enter();
             $this->runForkedChild($agent, $request, $executor, $shellScope);
         }
         $this->shellScopes[$pid] = $shellScope;

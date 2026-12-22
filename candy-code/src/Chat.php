@@ -4987,6 +4987,7 @@ final class Chat implements Model
             }
 
             if ($pid === 0) {
+                \SugarCraft\Code\Support\ForkedChild::enter();
                 $this->storeToolResult($file, $toolCall);
                 \SugarCraft\Code\Support\ForkedChild::exitNow(0);
             }

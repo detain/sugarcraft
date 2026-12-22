@@ -92,10 +92,27 @@ final class ForkedChild
     }
 
     /**
+     * The first thing a forked child does: let go of what it inherited and
+     * may not keep.
+     *
+     * That is the server's descriptors ({@see closeInheritedServerFds()}),
+     * and the parent's pause of PHP's cycle collector: the TUI holds it off
+     * while it lays out a long transcript
+     * ({@see \SugarCraft\Code\Tui\Transcript\TranscriptFill}), and in a child
+     * nobody would ever switch it on again.
+     */
+    public static function enter(): void
+    {
+        self::closeInheritedServerFds();
+        gc_enable();
+    }
+
+    /**
      * Close, in a freshly forked child, every descriptor the server
      * registered; returns how many were closed.
      *
-     * THE FIRST THING A TURN CHILD DOES (Appendix O §4.4). PHP has no
+     * THE FIRST THING A TURN CHILD DOES (Appendix O §4.4), by way of
+     * {@see enter()}. PHP has no
      * close-by-number and `php://fd/N` dups, and an `fclose()` here would be
      * the PHP resource, not necessarily the inherited descriptor the kernel
      * counts — so each stream's fd is found by dev+ino match in

@@ -139,7 +139,7 @@ final class AgentResume
 
         if ($pid === 0) {
             fclose($parentEnd);
-            ForkedChild::closeInheritedServerFds();
+            ForkedChild::enter();
             self::runInChild($childEnd, $task, $this->engine, $args);
             ForkedChild::exitNow(0);
         }
