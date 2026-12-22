@@ -7466,8 +7466,15 @@
                         "description": "True on a prompt `/rewind --to <messageId>` can go back to. Absent means false."
                     },
                     "createdSessionId": {
-                        "$ref": "#/$defs/SessionId",
-                        "description": "On the row that reports a finished `/handoff`: the session it opened."
+                        "oneOf": [
+                            {
+                                "$ref": "#/$defs/SessionId"
+                            },
+                            {
+                                "type": "null"
+                            }
+                        ],
+                        "description": "On the row that reports a finished `/handoff`: the session it opened, null when it opened none."
                     }
                 },
                 "required": [

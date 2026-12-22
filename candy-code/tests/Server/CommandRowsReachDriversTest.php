@@ -195,6 +195,22 @@ final class CommandRowsReachDriversTest extends TestCase
         self::assertContains($landed[0], $announced);
     }
 
+    public function testAHandoffThatOpenedNoSessionSaysSoOnItsRow(): void
+    {
+        [$client, $sessionId] = $this->subscribed();
+        $this->turn($client, $sessionId, 'first', 'one');
+        $client->clear();
+        (new \PDO('sqlite:' . $this->fixture->dir . '/session.db'))
+            ->exec("CREATE TRIGGER no_more_sessions BEFORE INSERT ON sessions BEGIN SELECT RAISE(ABORT, 'full'); END");
+        $client->call('command.exec', ['sessionId' => $sessionId, 'name' => 'handoff']);
+        $this->fixture->run(0.08);
+
+        $reports = \array_values(\array_filter(\array_column($client->events('message.created'), 'data'), static fn (array $row): bool => \array_key_exists('createdSessionId', $row)));
+        self::assertCount(1, $reports);
+        self::assertNull($reports[0]['createdSessionId']);
+        self::assertTrue($reports[0]['error']);
+    }
+
     public function testEveryClientHearsThatACommandReplacedTheRowsItHolds(): void
     {
         [$client, $sessionId] = $this->subscribed();

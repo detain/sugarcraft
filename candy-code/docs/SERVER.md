@@ -762,7 +762,7 @@ answers the `rows` it appended to the transcript and the `effects` it applied.
 `effectData` says what a client needs to follow them: `sessionId` with
 `switch-session` (`/branch`), and `draft`, the prompt a rewind took out, with
 `restore-checkpoint`. `/handoff` answers before its session exists; the row
-that reports it later carries `createdSessionId`.
+that reports it later carries `createdSessionId`, null when none was opened.
 A command that replaces rows (`/clear`, `/rewind`, `/undo`, `/redo`,
 `/compact`) also announces `transcript.rewritten` to every follower, after its
 own rows: subscribe again without `afterSeq` for the transcript as it is now.

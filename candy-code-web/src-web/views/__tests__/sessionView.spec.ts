@@ -3,6 +3,7 @@ import { createPinia, setActivePinia } from 'pinia'
 import { beforeEach, describe, expect, it } from 'vitest'
 import type { Plugin } from 'vue'
 import { createMemoryHistory, createRouter } from 'vue-router'
+import { useLayoutStore } from '../../stores/layout'
 import { useSessionStore } from '../../stores/session'
 import { ask, Wire } from '../../components/grid/__tests__/harness'
 import SessionView from '../SessionView.vue'
@@ -281,11 +282,45 @@ describe('commands that move the conversation', () => {
     await flushPromises()
     expect(at(), 'another client typed that one').toBe('/s/s1')
 
-    await type(wrapper, '/handoff', {})
+    await type(wrapper, '/handoff', { effects: ['async'] })
     expect(at()).toBe('/s/s1')
     landed('m2')
     await flushPromises()
     expect(at()).toBe('/s/s3')
+  })
+
+  it.each([
+    ['failed', ['async'], true],
+    ['was refused', [], false],
+  ])('a /handoff that %s leaves the next one, of another client, alone', async (_how, effects, reports) => {
+    const { wrapper, at } = await opened()
+    await type(wrapper, '/handoff', { effects })
+    if (reports) wire.event('s1', 'message.created', { messageId: 'm1', role: 'assistant', kind: 'assistant', content: 'Handoff failed', uiOnly: true, error: true, createdSessionId: null })
+    wire.event('s1', 'message.created', { messageId: 'm2', role: 'assistant', kind: 'assistant', content: 'Handed off', uiOnly: true, createdSessionId: 's3' })
+    await flushPromises()
+    expect(at()).toBe('/s/s1')
+  })
+
+  it('/handoff moves also when its report comes ahead of the answer', async () => {
+    const { wrapper, at } = await opened()
+    await wrapper.find('[data-testid="composer-input"]').setValue('/handoff')
+    await wrapper.find('[data-testid="composer-send"]').trigger('click')
+    wire.event('s1', 'message.created', { messageId: 'm1', role: 'assistant', kind: 'assistant', content: 'Handed off', uiOnly: true, createdSessionId: 's3' })
+    await flushPromises()
+    expect(at()).toBe('/s/s3')
+  })
+
+  it('a prompt taken back goes to the session it came from, whichever one is shown', async () => {
+    const { wrapper } = await opened()
+    const layout = useLayoutStore()
+    layout.setDraft('s2', 'half a thought')
+    await wrapper.find('[data-testid="composer-input"]').setValue('/undo')
+    await wrapper.find('[data-testid="composer-send"]').trigger('click')
+    await wrapper.setProps({ id: 's2' })
+    wire.answer('command.exec', { rows: [], effects: [], effectData: { draft: 'fix the bug' } })
+    await flushPromises()
+    expect(layout.draft('s1')).toBe('fix the bug')
+    expect(layout.draft('s2')).toBe('half a thought')
   })
 
   it('/undo puts the prompt back in the composer', async () => {

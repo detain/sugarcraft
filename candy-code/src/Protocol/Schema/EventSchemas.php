@@ -90,7 +90,7 @@ final class EventSchemas
                 'uiOnly' => Schema::boolean()->describe('True on a row the model never reads: the echo of a command and its answer. Absent means false.'),
                 'error' => Schema::boolean()->describe('True when the row reports a failure. Absent means false.'),
                 'checkpoint' => Schema::boolean()->describe('True on a prompt `/rewind --to <messageId>` can go back to. Absent means false.'),
-                'createdSessionId' => Schema::ref(D::SESSION_ID)->describe('On the row that reports a finished `/handoff`: the session it opened.'),
+                'createdSessionId' => Schema::ref(D::SESSION_ID)->nullable()->describe('On the row that reports a finished `/handoff`: the session it opened, null when it opened none.'),
             ], ['messageId', 'role', 'content']),
             E::SESSION_STATUS => Schema::object([
                 'status' => Schema::enum(['idle', 'busy', 'waiting_permission']),

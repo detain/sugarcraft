@@ -4,7 +4,8 @@ import { ago, oneLine } from '../lib/format'
 import { t } from '../lib/i18n'
 import { useDialog } from '../lib/useDialog'
 import type { MethodResult } from '../protocol/generated'
-import { describe, useSessionStore, type RewindScope } from '../stores/session'
+import { useLayoutStore } from '../stores/layout'
+import { describe, restoredPrompt, useSessionStore, type RewindScope } from '../stores/session'
 
 /**
  * Where to rewind to, and what: the conversation, the project's files, or
@@ -13,7 +14,7 @@ import { describe, useSessionStore, type RewindScope } from '../stores/session'
  * server still has a checkpoint for.
  */
 const props = defineProps<{ sessionId: string; messageId?: string; replacesDraft: boolean }>()
-const emit = defineEmits<{ close: []; rewound: [result: MethodResult<'command.exec'>] }>()
+const emit = defineEmits<{ close: [] }>()
 
 const SCOPES: { scope: RewindScope; label: string }[] = [
   { scope: 'chat', label: 'web.rewind.scope_chat' },
@@ -67,7 +68,11 @@ async function rewind(): Promise<void> {
   running.value = true
   error.value = null
   try {
-    emit('rewound', await session.rewindTo(chosen.value.messageId, effective.value))
+    // Into this session's draft, whichever one the page shows by now. A
+    // files-only rewind takes no prompt out, so the draft stays.
+    const prompt = restoredPrompt(await session.rewindTo(chosen.value.messageId, effective.value))
+    if (prompt !== '') useLayoutStore().setDraft(props.sessionId, prompt)
+    emit('close')
   } catch (failure) {
     error.value = describe(failure)
     running.value = false

@@ -513,7 +513,9 @@ trait SessionCommands
                 }
                 $row = $describe === null ? null : $describe($value);
                 if ($row instanceof Message) {
-                    $this->appendMessageRow($row, $value instanceof HandoffSeededMsg ? $value->sessionId : null);
+                    // This host stays on its own session, so the client that asked for a
+                    // handoff moves instead, or learns that there is nowhere to go.
+                    $this->appendMessageRow($row, $value instanceof HandoffSeededMsg ? ['createdSessionId' => $value->sessionId] : []);
                 }
             },
             function (\Throwable $e): void {

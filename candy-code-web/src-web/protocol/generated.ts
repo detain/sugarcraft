@@ -2258,8 +2258,8 @@ export interface Events {
     error?: boolean
     /** True on a prompt `/rewind --to <messageId>` can go back to. Absent means false. */
     checkpoint?: boolean
-    /** On the row that reports a finished `/handoff`: the session it opened. */
-    createdSessionId?: SessionId
+    /** On the row that reports a finished `/handoff`: the session it opened, null when it opened none. */
+    createdSessionId?: SessionId | null
   }
   /** A question was put for a client to answer: permission.requested with its sessionId, for every client, following the session or not — and a background session's relayed question, named by its background id and answered the same way. A third shape joins the arm: a project-trust prompt (kind "trust") discovered by a context.sources measurement, answered by `context.trust` and not by `permission.respond`. */
   "permission.asked": {

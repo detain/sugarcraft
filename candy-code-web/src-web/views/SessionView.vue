@@ -14,7 +14,7 @@ import ReasoningFold from '../components/ReasoningFold.vue'
 import RewindDialog from '../components/RewindDialog.vue'
 import StatusBar from '../components/StatusBar.vue'
 import Transcript from '../components/Transcript.vue'
-import type { MethodResult, PermissionMode } from '../protocol/generated'
+import type { PermissionMode } from '../protocol/generated'
 import { useConnectionStore } from '../stores/connection'
 import { useLayoutStore } from '../stores/layout'
 import type { ToolItem, UserItem } from '../stores/reducer'
@@ -90,13 +90,15 @@ watch(() => connection.connected, (connected) => {
 })
 
 async function send(text: string, delivery: Delivery, images: PastedImage[] = [], documents: PastedDocument[] = []): Promise<void> {
+  // The page may show another session by the time the answer comes.
+  const id = props.id
   sending.value = true
   error.value = null
   try {
     const result = await session.value.send(text, delivery, images, documents)
     // `/undo` and `/rewind` hand back the prompt they took out, to edit and
     // send again, as in the terminal.
-    draft.value = restoredPrompt(result)
+    layout.setDraft(id, restoredPrompt(result))
   } catch (failure) {
     error.value = describe(failure)
   } finally {
@@ -258,10 +260,11 @@ async function editAndResend(item: UserItem): Promise<void> {
   // is the protected window; nothing between confirm() and this assignment
   // yields to the event loop, so no second confirm can slip inside it.
   rewinding = true
+  const id = props.id
   try {
     // The row's own text rather than the answer's draft: it is what was
     // clicked, and a checkpoint may have kept another spelling of it.
-    if (rewound(await session.value.rewindTo(messageId))) draft.value = item.content
+    if (rewound(await session.value.rewindTo(messageId))) layout.setDraft(id, item.content)
   } catch (failure) {
     error.value = describe(failure)
   } finally {
@@ -280,13 +283,6 @@ function openRewind(item?: UserItem): void {
     return
   }
   rewindDialog.value = item?.messageId === undefined ? {} : { messageId: item.messageId }
-}
-
-function onRewound(result: MethodResult<'command.exec'>): void {
-  rewindDialog.value = null
-  // A files-only rewind takes no prompt out, so the draft stays.
-  const prompt = restoredPrompt(result)
-  if (prompt !== '') draft.value = prompt
 }
 
 async function rename(): Promise<void> {
@@ -384,7 +380,6 @@ async function fetchOlderTranscript(): Promise<string | null> {
       :message-id="rewindDialog.messageId"
       :replaces-draft="draft !== ''"
       @close="rewindDialog = null"
-      @rewound="onRewound"
     />
   </section>
 </template>

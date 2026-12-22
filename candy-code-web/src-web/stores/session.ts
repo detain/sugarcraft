@@ -470,12 +470,15 @@ function setup(sessionId: string) {
         }
         const args = (slash[2] ?? '').trim()
         const seen = rewrites
+        const settleHandoff = expectHandoff(name, args)
         const result = await withBusyRetry('command.exec', args === '' ? { sessionId, name } : { sessionId, name, args }, (body) => connection.request('command.exec', body))
+          .catch((failure: unknown) => { settleHandoff(false); throw failure })
+        settleHandoff('admitted' in result || result.effects.includes('async'))
         // One sent mid-turn whose policy is to wait (`/compact`, `/model`)
         // answers `admitted: "queued"` with no effects: its `turn.queued` event
         // puts it in the queue strip, and it runs when the turn settles.
         await showRewritten(result, seen)
-        followCreated(name, args, result)
+        if ('effectData' in result && typeof result.effectData?.sessionId === 'string') createdSession.value = result.effectData.sessionId
         return result
       }
     }
@@ -490,16 +493,23 @@ function setup(sessionId: string) {
    * `/branch` says in its answer which session it created; `/handoff` writes
    * a summary first and says so on the row that reports it, long after. The
    * page that asked moves there, as the terminal does; other pages stay.
+   *
+   * It is expected from before the command is sent, since its row can come
+   * ahead of the answer. The answer settles whether one was started at all.
    */
-  function followCreated(name: string, args: string, result: MethodResult<'command.exec'>): void {
-    if ('effectData' in result && typeof result.effectData?.sessionId === 'string') createdSession.value = result.effectData.sessionId
-    else if (name === 'handoff' && !args.startsWith('--remote')) awaitsHandoff = true
+  function expectHandoff(name: string, args: string): (started: boolean) => void {
+    if (name !== 'handoff' || args.startsWith('--remote')) return () => {}
+    const before = awaitsHandoff
+    awaitsHandoff = true
+    return (started) => { if (!started) awaitsHandoff = before }
   }
 
   function landHandoff(envelope: EventEnvelope): void {
     const created = envelope.type === 'message.created' ? envelope.data?.createdSessionId : undefined
-    if (!awaitsHandoff || typeof created !== 'string') return
+    if (!awaitsHandoff || created === undefined) return
     awaitsHandoff = false
+    // Null: it failed, and its row says why.
+    if (created === null) return
     // Work started here meanwhile keeps the page here; the row names the session.
     if (!busy.value) createdSession.value = created
   }
