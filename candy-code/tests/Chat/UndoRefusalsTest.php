@@ -89,6 +89,20 @@ final class UndoRefusalsTest extends TestCase
         self::assertSame("model\nand the user typed more\n", $this->file('file.txt'), 'the user\'s work is untouched');
     }
 
+    /**
+     * @testWith ["--skip-worktree"]
+     *           ["--assume-unchanged"]
+     */
+    public function testRefusedWhenGitIsToldNotToWatchAFileItChanged(string $option): void
+    {
+        $this->autoCommit('file.txt', "model\n", 'fix: model');
+        $this->gitAt('update-index', $option, 'file.txt');
+        file_put_contents($this->repo . '/file.txt', "mine, hidden\n");
+
+        $this->assertRefused('git is told not to look for changes in these, so they cannot be saved first: file.txt', 'fix: model');
+        self::assertSame("mine, hidden\n", $this->file('file.txt'));
+    }
+
     public function testRefusedWhenAFileItDroppedIsStillOnDisk(): void
     {
         file_put_contents($this->repo . '/local.cfg', "old\n");

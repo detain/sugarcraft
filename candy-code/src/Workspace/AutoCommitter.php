@@ -599,8 +599,9 @@ final class AutoCommitter
      * so their changes are back where they were — uncommitted, in the files.
      *
      * Refused (`refusal` names which) when HEAD is not this session's, is the
-     * root commit or a merge, a file it changed has uncommitted changes now,
-     * a file it changed did not exist before it, or it is already on a remote.
+     * root commit or a merge, a file it changed has uncommitted changes now
+     * or is one git was told not to watch, a file it changed did not exist
+     * before it, or it is already on a remote.
      *
      * @return array{ok: bool, refusal: ?string, reason: string, sha: ?string, subject: string, kind: string, files: list<string>}
      */
@@ -644,6 +645,11 @@ final class AutoCommitter
         }
 
         if ($record['kind'] !== 'snapshot') {
+            // Not among the dirty ones: git status does not look at these.
+            $unseen = WorkspaceCheckpointer::unseenByGit($git, $top, $files);
+            if ($unseen !== null) {
+                return self::refused(self::REFUSED_DIRTY, $unseen, $head, $subject, $files);
+            }
             // A file the commit dropped but left on disk, ignored since: git
             // calls it clean, and the checkout would write over it.
             $dropped = array_values(array_filter($files, static fn (string $file): bool => !$git->run('cat-file', '-e', 'HEAD:' . $file)['ok']));
