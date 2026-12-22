@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace SugarCraft\Code\Workflows;
 
+use SugarCraft\Code\Agents\Live\AgentInbox;
 use SugarCraft\Code\Background\BackgroundSupervisor;
 use SugarCraft\Code\Support\ProcessTree;
 
@@ -53,7 +54,7 @@ final class WorkflowRunLease
      */
     public static function liveHolder(string $recordDirectory, string $runId, bool $countSelf = false): ?int
     {
-        $data = self::decode((string) @file_get_contents(self::pathFor($recordDirectory, $runId)));
+        $data = self::read(self::pathFor($recordDirectory, $runId));
         if ($data === null) {
             return null;
         }
@@ -62,6 +63,21 @@ final class WorkflowRunLease
         }
 
         return self::liveOther($data);
+    }
+
+    /**
+     * The id of the message key the live process that holds $runId's lease
+     * verifies the user with ({@see AgentInbox::keyId()}), or null when nobody
+     * holds it, or its holder did not say.
+     */
+    public static function holderKeyId(string $recordDirectory, string $runId): ?string
+    {
+        $data = self::read(self::pathFor($recordDirectory, $runId));
+        if ($data === null || !\is_string($data['inboxKeyId'] ?? null)) {
+            return null;
+        }
+
+        return ($data['pid'] ?? null) === (int) getmypid() || self::liveOther($data) !== null ? $data['inboxKeyId'] : null;
     }
 
     /**
@@ -115,6 +131,7 @@ final class WorkflowRunLease
                 'pid' => $pid,
                 'pidStartedAt' => BackgroundSupervisor::procStartTime($pid),
                 'acquiredAt' => time(),
+                'inboxKeyId' => AgentInbox::keyId(AgentInbox::launchKey()),
             ], JSON_UNESCAPED_SLASHES);
             ftruncate($handle, 0);
             rewind($handle);
@@ -131,7 +148,7 @@ final class WorkflowRunLease
     public static function release(string $recordDirectory, string $runId): void
     {
         $path = self::pathFor($recordDirectory, $runId);
-        $data = self::decode((string) @file_get_contents($path));
+        $data = self::read($path);
         if ($data !== null && ($data['pid'] ?? null) === (int) getmypid()) {
             @unlink($path);
         }
@@ -164,6 +181,12 @@ final class WorkflowRunLease
             : false;
 
         return $alive ? $pid : null;
+    }
+
+    /** @return ?array<string, mixed> */
+    private static function read(string $path): ?array
+    {
+        return self::decode((string) @file_get_contents($path));
     }
 
     /** @return ?array<string, mixed> */

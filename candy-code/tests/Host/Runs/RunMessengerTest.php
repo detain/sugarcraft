@@ -111,6 +111,32 @@ final class RunMessengerTest extends TestCase
         self::assertSame(['user:only the docs'], $this->read(self::RUN, 'step-1', AgentInbox::launchKey()));
     }
 
+    /**
+     * A lease that does not name our key: of another launch, of one that said
+     * nothing about it, of a process that is gone; and no lease at all.
+     */
+    public function testAStepOfARunNobodyShowsToBeOursIsWrittenToAsTheMainAgent(): void
+    {
+        $lease = WorkflowRunLease::pathFor($this->root . '/runs', self::RUN);
+        WorkflowRunLease::acquire($this->root . '/runs', self::RUN);
+        $ours = json_decode((string) file_get_contents($lease), true);
+        self::assertSame(AgentInbox::keyId(AgentInbox::launchKey()), $ours['inboxKeyId']);
+
+        foreach ([
+            ['inboxKeyId' => AgentInbox::keyId(random_bytes(32))] + $ours,
+            array_diff_key($ours, ['inboxKeyId' => true]),
+            ['pid' => 0] + $ours,
+            [],
+        ] as $n => $stamp) {
+            file_put_contents($lease, json_encode($stamp));
+            $address = $this->messenger()->addressOfStep($this->root . '/runs', self::RUN, self::step());
+            self::assertTrue($address->accepts());
+            self::assertFalse($address->asUser, 'lease ' . $n);
+        }
+        unlink($lease);
+        self::assertFalse($this->messenger()->addressOfStep($this->root . '/runs', self::RUN, self::step())->asUser, 'no lease');
+    }
+
     public function testACommandAndAStepThatIsOverTakeNoMessage(): void
     {
         $messenger = $this->messenger();

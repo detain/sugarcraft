@@ -11,7 +11,6 @@ use SugarCraft\Code\Agents\Live\BackgroundRunProjection;
 use SugarCraft\Code\Background\BackgroundSupervisor;
 use SugarCraft\Code\Background\WorkflowDaemonRuns;
 use SugarCraft\Code\Host\WorkspaceContext;
-use SugarCraft\Code\Support\ProcessTree;
 use SugarCraft\Code\Workflows\WorkflowRunLease;
 use SugarCraft\Code\Workflows\WorkflowStep;
 
@@ -126,13 +125,11 @@ final class RunMessenger
         if ($daemon !== null) {
             return $this->supervisor?->inboxKey($daemon->sessionId);
         }
-        $holder = WorkflowRunLease::liveHolder($recordDirectory, $runId, true);
-        $here = (int) getmypid();
-        // A turn's child drives a `Workflow` call, and it has our key. Where the
-        // system tells nothing about processes, a run no daemon drives is taken for ours.
-        $ours = $holder === $here || !ProcessTree::available()
-            || ($holder !== null && \in_array($holder, ProcessTree::descendants($here), true));
+        // The holder of the run's lease says which key it has: ours, when it is this
+        // process or one forked from it. A run nobody holds, or whose holder does not
+        // say, may be another launch's.
+        $key = AgentInbox::launchKey();
 
-        return $ours ? AgentInbox::launchKey() : null;
+        return WorkflowRunLease::holderKeyId($recordDirectory, $runId) === AgentInbox::keyId($key) ? $key : null;
     }
 }

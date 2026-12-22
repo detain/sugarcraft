@@ -1892,10 +1892,9 @@ final class ReadPathCensusTest extends TestCase
                 . 'the daemon, read once and unlinked; its plan is linted and parsed as data',
         ],
         'Workflows/WorkflowRunLease.php|file_get_contents' => [
-            'SELF_LOCATED — liveHolder(): the run\'s own `.running/<runId>.lease`, read for the '
-                . 'holder pid and its start time, which are re-proved against /proc',
-            'SELF_LOCATED — release(): the same lease, read to give it back only when this '
-                . 'process holds it',
+            'SELF_LOCATED — read(): the run\'s own `.running/<runId>.lease`, for the holder pid and '
+                . 'its start time, which are re-proved against /proc, and to give it back only when '
+                . 'this process holds it',
         ],
         'Workflows/WorkflowRunLease.php|fopen' => [
             'SELF_LOCATED — acquire(): opens (`c+`) the run\'s own lease to flock it; the bytes '
