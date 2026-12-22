@@ -35,7 +35,9 @@ use SugarCraft\Code\Skills\SkillRegistry;
 use SugarCraft\Code\Tui\Hover\HoverFrame;
 use SugarCraft\Code\Tui\Pane;
 use SugarCraft\Code\Tests\Support\RosterAgent;
+use SugarCraft\Core\KeyType;
 use SugarCraft\Core\Msg;
+use SugarCraft\Core\Msg\KeyMsg;
 use SugarCraft\Core\Msg\WindowSizeMsg;
 use SugarCraft\Core\Util\Ansi;
 
@@ -233,6 +235,22 @@ final class AnimationRepaintTest extends TestCase
             self::assertStringContainsString("icon {$forged} end", $frame);
         }
         self::assertMatchesRegularExpression('/· 0:18/', $frame, 'fixture: still live under the prompt');
+    }
+
+    /**
+     * The palette is laid over the painted frame, and its edge can fall
+     * inside a figure. Whatever the cut leaves of one is still replaced, down
+     * to the last mark.
+     */
+    public function testAnOverlayThatCutsAFigureLeavesNothingOfItsPlaceholder(): void
+    {
+        [$app] = $this->turnWithARun();
+        [$app] = $app->update(new KeyMsg(KeyType::Char, 'p', ctrl: true));
+        self::assertNotNull($app->chat?->palette(), 'fixture: the palette is open');
+        for ($width = 50; $width <= 120; ++$width) {
+            [$app] = $app->update(new WindowSizeMsg($width, 40));
+            self::assertDoesNotMatchRegularExpression('/\p{Co}|\p{Mn}/u', $app->view()->body, "at {$width} columns");
+        }
     }
 
     /** With an answer owed, nothing on screen moves, so nothing is painted. */
