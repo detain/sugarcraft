@@ -102,6 +102,9 @@ two the call fails with exit 2.
   session whose lock is held by a running candy-code process is skipped by deletes
   and strips, and the plan names it. `--force` includes those sessions and prints a
   disclosure line for them. Stopping the other process first is the safer order.
+- **Checkpoints of a session saved by a newer version stay.** This version cannot
+  tell which stored messages such a session still needs, so `--strip-checkpoints`
+  skips it, `--force` or not, and the plan names it.
 - **Vacuum is not part of purge.** After deletes, the run prints a reclaim hint.
   Run `gc vacuum` to return the space to the disk.
 - **A bare `gc purge` is a usage error (exit 2).** It needs a filter, a strip, or a

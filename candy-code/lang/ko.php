@@ -359,6 +359,7 @@ return [
     'cli.gc.purge.json_needs_mode' => 'gc purge의 JSON 출력에는 --dry-run 또는 --force가 필요합니다. 자동 실행은 모드를 명시해야 합니다',
     'cli.gc.purge.locked_header' => '잠김 ({count}): --force 없이 거부됨',
     'cli.gc.purge.locks_refused' => '잠긴 세션 {count}개가 거부되었습니다',
+    'cli.gc.purge.newer_header' => '더 새로운 버전에서 저장됨 ({count}): 체크포인트를 유지합니다',
     'cli.gc.purge.nothing_matched' => '일치하는 항목이 없습니다. 변경 없음',
     'cli.gc.purge.row' => '{id}  {flags}  {age}  {title}  {size}',
     'cli.gc.purge.strips_header' => '스트립',

@@ -42,6 +42,7 @@ use SugarCraft\Code\Session\Import\ImportFormat;
 use SugarCraft\Code\Session\Import\ImportRefusedException;
 use SugarCraft\Code\Session\Import\SessionImportLedger;
 use SugarCraft\Code\Session\Import\SessionImporter;
+use SugarCraft\Code\Session\NewerFormatGuard;
 use SugarCraft\Code\Session\SessionLock;
 use SugarCraft\Code\Session\SessionSearchIndex;
 use SugarCraft\Code\Session\SessionQuery;
@@ -2650,6 +2651,15 @@ final class Subcommands
             }
         }
 
+        // Their checkpoints stay ({@see EnhancedSessionStore::stripSessionCheckpoints()}),
+        // so the plan neither counts them nor passes over it in silence.
+        $newer = [];
+        if (\in_array('--strip-checkpoints', $selectors['strips'], true)
+            && GcInventory::tablePresent($connection, 'checkpoints') && GcInventory::tablePresent($connection, 'session_transcripts')) {
+            $format = NewerFormatGuard::new($connection);
+            $newer = \array_values(\array_filter(\array_map(\strval(...), $stripIds), $format->holds(...)));
+        }
+
         $plannedIds = \array_values(\array_unique(\array_merge($deleteIds, $stripIds)));
         $census = (new GcOrphanCensus($connection, $configDir))->census($now, \in_array('--clean-duplicate-blobs', $selectors['cleans'], true));
 
@@ -2660,9 +2670,10 @@ final class Subcommands
             'acted' => $plannedIds,
             'exemptions' => $exemptions,
             'locked' => $locked,
+            'newer' => $newer,
             'census' => $census,
             'planned_bytes' => self::gcPurgePlannedBytes($connection, $configDir, $deleteIds, $stripIds, $selectors['strips']),
-            'strip_stats' => self::gcPurgeStripStats($connection, $configDir, $stripIds, $selectors['strips']),
+            'strip_stats' => self::gcPurgeStripStats($connection, $configDir, $stripIds, $selectors['strips'], $newer),
             'selectors' => $selectors,
         ];
     }
@@ -2739,17 +2750,18 @@ final class Subcommands
      *
      * @param list<string> $stripIds
      * @param list<string> $strips
+     * @param list<string> $newer the sessions whose checkpoints stay
      *
      * @return array<string,array{count:int,bytes:int}>
      */
-    private static function gcPurgeStripStats(\PDO $connection, string $configDir, array $stripIds, array $strips): array
+    private static function gcPurgeStripStats(\PDO $connection, string $configDir, array $stripIds, array $strips, array $newer): array
     {
         $preview = [];
         foreach ($strips as $flag) {
             $preview[$flag] = match ($flag) {
                 '--strip-events' => self::gcPurgeFamilyStats($connection, 'session_events', $stripIds),
                 '--strip-usage' => self::gcPurgeFamilyStats($connection, 'usage_records', $stripIds),
-                '--strip-checkpoints' => self::gcPurgeFamilyStats($connection, 'checkpoints', $stripIds),
+                '--strip-checkpoints' => self::gcPurgeFamilyStats($connection, 'checkpoints', \array_values(\array_diff($stripIds, $newer))),
                 '--strip-fts' => self::gcPurgeFamilyStats($connection, 'session_message_rows', $stripIds),
                 default => ['count' => 0, 'bytes' => 0],
             };
@@ -2996,6 +3008,7 @@ final class Subcommands
                     'strip_sessions' => $plan['stripIds'],
                     'exemptions' => $plan['exemptions'],
                     'locked' => $plan['locked'],
+                    'newer_format' => $plan['newer'],
                     'strips' => $selectors['strips'],
                     'strip_stats' => $plan['strip_stats'],
                     'cleans' => $cleans,
@@ -3036,6 +3049,10 @@ final class Subcommands
         if ($plan['locked'] !== []) {
             echo '  ' . Lang::t('cli.gc.purge.locked_header', ['count' => (string) \count($plan['locked'])])
                 . ': ' . \implode(', ', $plan['locked']) . \PHP_EOL;
+        }
+        if ($plan['newer'] !== []) {
+            echo '  ' . Lang::t('cli.gc.purge.newer_header', ['count' => (string) \count($plan['newer'])])
+                . ': ' . \implode(', ', $plan['newer']) . \PHP_EOL;
         }
         if ($cleans !== []) {
             echo '  ' . Lang::t('cli.gc.purge.cleans_header') . \PHP_EOL;

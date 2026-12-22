@@ -359,6 +359,7 @@ return [
     'cli.gc.purge.json_needs_mode' => 'вывод JSON для gc purge требует --dry-run или --force: машинный запуск обязан объявить режим',
     'cli.gc.purge.locked_header' => 'заблокированы ({count}): отклонены без --force',
     'cli.gc.purge.locks_refused' => 'отклонено сессий с блокировкой: {count}',
+    'cli.gc.purge.newer_header' => 'сохранены более новой версией ({count}): контрольные точки оставлены',
     'cli.gc.purge.nothing_matched' => 'совпадений нет; без изменений',
     'cli.gc.purge.row' => '{id}  {flags}  {age}  {title}  {size}',
     'cli.gc.purge.strips_header' => 'обнуления',

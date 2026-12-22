@@ -485,6 +485,33 @@ final class GcPurgeSubcommandTest extends TestCase
         unset($pdo);
     }
 
+    /** A newer version may name its messages in a way this one does not read; collecting would take them all. */
+    public function testCheckpointsOfASessionSavedByANewerVersionStay(): void
+    {
+        [$store, $pdo] = self::gcPurgeSeedStore($this->dbPath);
+        foreach (['old', 'young'] as $id) {
+            $store->saveTranscript($id, [Message::user('kept ' . $id, 1)]);
+            $store->saveCheckpoint($id, ['messages' => [Message::user('kept ' . $id, 1)]]);
+        }
+        $store = null;
+        foreach (['session_transcripts', 'checkpoints'] as $table) {
+            self::assertSame(1, $pdo->exec("UPDATE {$table} SET state_data = replace(replace(replace(state_data, '\"__cpv\":2,', '\"__cpv\":3,'), '\"__cpv\":1,', '\"__cpv\":3,'), '\"__cpm\":', '\"__cpx\":') WHERE session_id = 'old'"));
+        }
+        $count = static fn (string $table, string $id): int => (int) $pdo->query("SELECT COUNT(*) FROM {$table} WHERE session_id = '{$id}'")->fetchColumn();
+        $bodies = $count('checkpoint_blobs', 'old');
+        self::assertGreaterThan(0, $bodies);
+        $line = Lang::t('cli.gc.purge.newer_header', ['count' => '1']) . ': old';
+        $argv = ['purge', '--session=old', '--session=young', '--strip-checkpoints'];
+
+        $plan = self::gcPurgeJsonDoor([...$argv, '--dry-run']);
+        self::assertSame(['old'], $plan['plan']['newer_format']);
+        self::assertSame(1, $plan['plan']['strip_stats']['--strip-checkpoints']['count']);
+        self::assertStringContainsString($line, self::gcPurgeText([...$argv, '--force']));
+
+        self::assertSame([1, $bodies], [$count('checkpoints', 'old'), $count('checkpoint_blobs', 'old')]);
+        self::assertSame(0, $count('checkpoints', 'young'));
+    }
+
     public function testVacuumHintFollowsRealReclaimNotStrips(): void
     {
         [$store] = self::gcPurgeSeedStore($this->dbPath);

@@ -359,6 +359,7 @@ return [
     'cli.gc.purge.json_needs_mode' => 'gc purge の JSON 出力には --dry-run か --force が必要です。機械実行はモードを明示してください',
     'cli.gc.purge.locked_header' => 'ロック中 ({count}): --force なしでは拒否',
     'cli.gc.purge.locks_refused' => '{count} 件のセッションがロックされているため拒否しました',
+    'cli.gc.purge.newer_header' => '新しいバージョンで保存 ({count}): チェックポイントは残します',
     'cli.gc.purge.nothing_matched' => '一致する項目なし。変更はありません',
     'cli.gc.purge.row' => '{id}  {flags}  {age}  {title}  {size}',
     'cli.gc.purge.strips_header' => 'ストリップ',

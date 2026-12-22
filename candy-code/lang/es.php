@@ -359,6 +359,7 @@ return [
     'cli.gc.purge.json_needs_mode' => 'la salida JSON de gc purge exige --dry-run o --force: una ejecución automática debe declarar su modo',
     'cli.gc.purge.locked_header' => 'bloqueadas ({count}): rechazadas sin --force',
     'cli.gc.purge.locks_refused' => '{count} sesiones bloqueadas fueron rechazadas',
+    'cli.gc.purge.newer_header' => 'guardadas por una versión más reciente ({count}): se conservan los puntos de control',
     'cli.gc.purge.nothing_matched' => 'nada coincidió; sin cambios',
     'cli.gc.purge.row' => '{id}  {flags}  {age}  {title}  {size}',
     'cli.gc.purge.strips_header' => 'vaciados',

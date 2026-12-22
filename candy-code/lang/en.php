@@ -397,6 +397,7 @@ return [
     'cli.gc.purge.json_needs_mode' => 'gc purge with --format json needs --dry-run or --force: a machine run must state its execution mode',
     'cli.gc.purge.locked_header' => 'locked ({count}): refused without --force',
     'cli.gc.purge.locks_refused' => '{count} locked sessions were refused',
+    'cli.gc.purge.newer_header' => 'saved by a newer version ({count}): checkpoints kept',
     'cli.gc.purge.nothing_matched' => 'nothing matched; no changes',
     'cli.gc.purge.row' => '{id}  {flags}  {age}  {title}  {size}',
     'cli.gc.purge.strips_header' => 'strips',

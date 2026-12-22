@@ -359,6 +359,7 @@ return [
     'cli.gc.purge.json_needs_mode' => 'JSON-Ausgabe für gc purge braucht --dry-run oder --force: ein Maschinenlauf muss seinen Ausführungsmodus nennen',
     'cli.gc.purge.locked_header' => 'gesperrt ({count}): ohne --force verweigert',
     'cli.gc.purge.locks_refused' => '{count} gesperrte Sitzungen wurden verweigert',
+    'cli.gc.purge.newer_header' => 'von einer neueren Version gespeichert ({count}): Checkpoints bleiben erhalten',
     'cli.gc.purge.nothing_matched' => 'nichts gefunden; keine Änderungen',
     'cli.gc.purge.row' => '{id}  {flags}  {age}  {title}  {size}',
     'cli.gc.purge.strips_header' => 'Ausdünnungen',

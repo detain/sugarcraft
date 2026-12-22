@@ -359,6 +359,7 @@ return [
     'cli.gc.purge.json_needs_mode' => 'gc purge 的 JSON 输出需要 --dry-run 或 --force：机器运行必须声明执行模式',
     'cli.gc.purge.locked_header' => '被锁定 ({count})：无 --force 时已拒绝',
     'cli.gc.purge.locks_refused' => '{count} 个会话持有实时锁，已被拒绝',
+    'cli.gc.purge.newer_header' => '由较新版本保存（{count}）：保留检查点',
     'cli.gc.purge.nothing_matched' => '没有匹配项；未作更改',
     'cli.gc.purge.row' => '{id}  {flags}  {age}  {title}  {size}',
     'cli.gc.purge.strips_header' => '清空',

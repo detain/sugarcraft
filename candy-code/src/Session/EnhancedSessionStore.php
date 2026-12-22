@@ -4776,6 +4776,10 @@ final class EnhancedSessionStore
      * {@see collectCheckpointBlobs()} runs after, so message blobs only
      * these checkpoints named stop being billed — purge never
      * reimplements blob accounting. Returns the deleted row count.
+     *
+     * A session in a format this build does not know keeps all of them: which
+     * message blobs its transcript names cannot be told, so the collection
+     * would take the conversation the strip is meant to leave.
      */
     public function stripSessionCheckpoints(string $sessionId): int
     {
@@ -4783,6 +4787,9 @@ final class EnhancedSessionStore
 
         try {
             $this->writeTransaction(function () use ($sessionId, &$deleted): void {
+                if ($this->newerFormat->holds($sessionId)) {
+                    return;
+                }
                 $stmt = $this->pdo->prepare('SELECT COUNT(*) FROM checkpoints WHERE session_id = ?');
                 $stmt->execute([$sessionId]);
                 $deleted = (int) $stmt->fetchColumn();
@@ -4837,6 +4844,10 @@ final class EnhancedSessionStore
         }
 
         $this->writeTransaction(function () use ($sessionId, $replaced): void {
+            // Saved by a newer build since: what it names cannot be told.
+            if ($this->newerFormat->holds($sessionId)) {
+                return;
+            }
             $live = $this->liveBlobIds($sessionId);
             $dead = array_diff_key($replaced, $live);
             if ($dead === []) {

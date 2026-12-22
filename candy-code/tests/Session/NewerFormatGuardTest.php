@@ -140,6 +140,19 @@ final class NewerFormatGuardTest extends TestCase
         self::assertSame($before, $this->contents());
     }
 
+    /** The bodies this process replaced may be named again, in a way it cannot read. */
+    public function testLeavingASessionANewerBuildSavedDeletesNoBodies(): void
+    {
+        $this->store->saveTranscript('s', [Message::user('first', 3)]);
+        $this->store->saveTranscript('s', [Message::user('second', 3)]);
+        $other = new EnhancedSessionStore($this->dbPath);
+        $other->pdo()->exec("UPDATE session_transcripts SET state_data = replace(replace(replace(state_data, '\"__cpv\":2,', '\"__cpv\":3,'), '\"__cpv\":1,', '\"__cpv\":3,'), '\"__cpm\":', '\"__cpx\":')");
+        $before = $this->contents();
+
+        $this->store->collectReplacedBodies('s');
+        self::assertSame($before, $this->contents());
+    }
+
     public function testATextThatLooksLikeAVersionIsNone(): void
     {
         $this->store->saveCheckpoint('s', ['inputBuf' => '"__cpv":9,']);
