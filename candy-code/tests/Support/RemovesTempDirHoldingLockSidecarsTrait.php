@@ -46,4 +46,25 @@ trait RemovesTempDirHoldingLockSidecarsTrait
 
         rmdir($dir);
     }
+
+    /**
+     * The same for a directory with directories in it: everything below $dir,
+     * dot-files included, then $dir. A symbolic link is removed, not followed.
+     */
+    protected static function removeTempTree(string $dir): void
+    {
+        if (!is_dir($dir) || is_link($dir)) {
+            return;
+        }
+
+        foreach (scandir($dir) ?: [] as $entry) {
+            if ($entry === '.' || $entry === '..') {
+                continue;
+            }
+            $path = $dir . '/' . $entry;
+            is_dir($path) && !is_link($path) ? self::removeTempTree($path) : unlink($path);
+        }
+
+        rmdir($dir);
+    }
 }

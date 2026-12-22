@@ -685,6 +685,9 @@ if ($tuiErrorLog !== null) {
 // arguments — no Bootstrap call of their own may sit between the TUI log
 // redirect above and Program — and the hosted Chat submits them from init().
 $program = new Program(Bootstrap::app($args->root, tuiErrorLog: $tuiErrorLog, initialPrompt: $args->initialPrompt), Chat::programOptions());
+if ($tuiErrorLog !== null) {
+    TuiErrorLog::nameSession(FatalExit::chatOf($program->model())?->currentSessionId());
+}
 // One faulty handler must not cost the session: the guard keeps the previous
 // model, logs the trace and says so in the transcript, and ends the program
 // only when failures repeat. It hands back a clone, so it comes before

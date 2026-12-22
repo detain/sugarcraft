@@ -11,6 +11,7 @@ use SugarCraft\Code\Agents\AgentWorkerPool;
 use SugarCraft\Code\Agents\ExecutorInterface;
 use SugarCraft\Code\Agents\SubAgent;
 use SugarCraft\Code\Providers\CompleteRequest;
+use SugarCraft\Code\Tests\Support\RemovesTempDirHoldingLockSidecarsTrait;
 use SugarCraft\Code\Workflows\StageCondition;
 use SugarCraft\Code\Workflows\Tasks;
 use SugarCraft\Code\Workflows\WorkflowBuilder;
@@ -28,6 +29,8 @@ use SugarCraft\Code\Workflows\WorkflowStatus;
  */
 final class WorkflowLoopAccumulateTest extends TestCase
 {
+    use RemovesTempDirHoldingLockSidecarsTrait;
+
     private string $tempDir;
     private WorkflowRegistry $registry;
 
@@ -49,12 +52,7 @@ final class WorkflowLoopAccumulateTest extends TestCase
 
     protected function tearDown(): void
     {
-        foreach (glob($this->tempDir . '/workflows/.running/*') ?: [] as $file) {
-            @unlink($file);
-        }
-        @rmdir($this->tempDir . '/workflows/.running');
-        @rmdir($this->tempDir . '/workflows');
-        @rmdir($this->tempDir);
+        self::removeTempTree($this->tempDir);
     }
 
     // ------------------------------------------------------------------ grammar

@@ -1468,6 +1468,10 @@ final class ReadPathCensusTest extends TestCase
                 . '~/.candy-code/media root HomeDirectory::owned() establishes (tests hand a '
                 . 'temp root to the forSession() seam)',
         ],
+        'Support/ForkTally.php|fopen' => [
+            'SELF_LOCATED — `ae` on the file tempnam() has just created for this process, unlinked '
+                . 'at once; nothing is ever read from it, only its size',
+        ],
         'Support/LineAppends.php|fopen' => [
             'SELF_LOCATED — append() opens `ab` a log the caller owns, after refusing a linked directory or file under a 0700-created dir; write-only, nothing is read',
         ],

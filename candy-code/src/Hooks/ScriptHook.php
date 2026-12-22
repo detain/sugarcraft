@@ -961,7 +961,7 @@ final readonly class ScriptHook implements BoundedHookInterface
                     trim($errors) !== '' ? trim($errors) : trim($output),
                     self::MAX_DENY_REASON_BYTES,
                 ),
-            )));
+            )))->withStoppedAfter($budget);
         }
 
         if ($run->status === ChildResult::PIPE_FAILED) {

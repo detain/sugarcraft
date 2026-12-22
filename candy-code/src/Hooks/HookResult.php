@@ -176,6 +176,14 @@ final readonly class HookResult
          * policy by design (see {@see \SugarCraft\Code\Permissions\PolicyPathGrants}).
          */
         public ?PolicyAskScope $policyScope = null,
+        /**
+         * Seconds after which a hook that had not answered was killed, or null
+         * when it answered. Set on the refusal {@see ScriptHook} makes of a
+         * timeout. "Has not allowed anything" is the right thing to tell a
+         * model whose call was gated and means nothing for an event that
+         * gates nothing, so `SessionEnd` words it from this instead.
+         */
+        public ?float $stoppedAfter = null,
     ) {}
 
     public static function allow(string $message = '', string $additionalContext = ''): self
@@ -348,6 +356,12 @@ final readonly class HookResult
         }
 
         return $this->mutate(['refusedBy' => $name]);
+    }
+
+    /** A copy whose {@see self::$stoppedAfter} IS $seconds. */
+    public function withStoppedAfter(?float $seconds): self
+    {
+        return $this->mutate(['stoppedAfter' => $seconds]);
     }
 
     /**

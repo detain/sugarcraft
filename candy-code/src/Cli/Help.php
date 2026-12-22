@@ -242,8 +242,11 @@ final class Help
      * dev stamp — that is the answer. A working-tree build (whose fallback
      * stamp is `dev-build`) falls through to every arm below unchanged,
      * which is the honest report for a build that was never named.
+     *
+     * @param bool $askGit false skips the two git processes and settles for
+     *                     Composer's reference: for a caller on the UI thread
      */
-    public static function versionString(): string
+    public static function versionString(bool $askGit = true): string
     {
         $archive = self::hostArchive();
         if ($archive !== '') {
@@ -267,7 +270,7 @@ final class Help
             return 'unknown';
         }
 
-        if ($pretty !== null && \str_contains($pretty, 'dev')) {
+        if ($askGit && $pretty !== null && \str_contains($pretty, 'dev')) {
             $checkout = self::checkoutReference();
             if ($checkout !== null) {
                 return self::versionStringFor($pretty, $checkout['sha'], $checkout['dirty']);

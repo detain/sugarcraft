@@ -523,6 +523,23 @@ register_shutdown_function(static function () use ($promptHistoryPin, $promptHis
 });
 
 /*
+ * The background-session index, one directory per user in the system temp dir.
+ * A supervisor built without a temp root of its own would leave its records
+ * there, where the developer's next launch looks for sessions to adopt.
+ */
+$backgroundIndexPin = $sandbox . '/bg_index.' . getmypid();
+@mkdir($backgroundIndexPin, 0o700, true);
+\SugarCraft\Code\Background\BackgroundSupervisor::pinIndexRootForTesting($backgroundIndexPin);
+$backgroundIndexOwner = getmypid();
+register_shutdown_function(static function () use ($backgroundIndexPin, $backgroundIndexOwner): void {
+    if (getmypid() === $backgroundIndexOwner) {
+        array_map('unlink', glob($backgroundIndexPin . '/*/*') ?: []);
+        array_map('rmdir', glob($backgroundIndexPin . '/*') ?: []);
+        @rmdir($backgroundIndexPin);
+    }
+});
+
+/*
  * The suite never reads the runner's own descriptor 0 (E212).
  *
  * `NonInteractive::run()` — the `-p "<prompt>"` one-shot path — calls

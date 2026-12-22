@@ -523,8 +523,8 @@ warnings, and the forked turn child, which inherits the setting — writes to th
 first of these that can be prepared safely:
 
 1. `~/.candy-code/logs/candy-code.log` — directory `0700`, file `0600`, a
-   symlinked file refused, one `candy-code TUI session start pid=N` header per
-   launch, and one older generation (`candy-code.log.1`) kept when it grows large;
+   symlinked file refused, one `candy-code TUI session start pid=N version=V` header
+   per launch followed by the id of the session it opened, and one older generation (`candy-code.log.1`) kept when it grows large;
 2. `<tmp>/candy-code-<uid>/candy-code.log` — when there is no owned home, or its
    `.candy-code/logs` cannot be created or is unsafe. The directory must be
    owned by you and closed to everyone else, since anyone can create names in

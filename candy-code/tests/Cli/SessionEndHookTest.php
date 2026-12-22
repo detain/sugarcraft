@@ -79,6 +79,14 @@ final class SessionEndHookTest extends TestCase
         self::assertSame("candy-code: SessionEnd hook `archive` refused: hook failed: RuntimeException: cannot archive\n", $line);
     }
 
+    /** Nothing was asked for, so nothing was refused: a timeout is a hook that was stopped. */
+    public function testAHookThatRanOutOfTimeIsReportedAsStoppedNotAsARefusal(): void
+    {
+        $manager = self::manager(static fn (): HookResult => HookResult::deny('a hook that has not answered has not allowed anything')->withStoppedAfter(60.0));
+
+        self::assertSame("candy-code: SessionEnd hook `archive` was stopped after 60s\n", NonInteractive::fireSessionEnd($manager, '', '/p', 'other'));
+    }
+
     public function testNoChainOrNoSessionEndHookIsANoOp(): void
     {
         $builtIns = new HookManager(new HookRegistry());

@@ -17,6 +17,7 @@ use SugarCraft\Code\Providers\CompleteResponse;
 use SugarCraft\Code\Providers\EmbeddingsRequest;
 use SugarCraft\Code\Providers\EmbeddingsResponse;
 use SugarCraft\Code\Providers\ProviderInterface;
+use SugarCraft\Code\Tests\Support\RemovesTempDirHoldingLockSidecarsTrait;
 use SugarCraft\Code\Tests\Support\RosterAgent;
 use SugarCraft\Code\Tests\Support\ScriptedProvider;
 use SugarCraft\Code\Tools\Tool;
@@ -47,6 +48,8 @@ use SugarCraft\Code\Workflows\WorkflowStatus;
  */
 final class StageOutputSchemaTest extends TestCase
 {
+    use RemovesTempDirHoldingLockSidecarsTrait;
+
     private string $tempDir;
 
     /** @var list<SubAgent> */
@@ -66,11 +69,7 @@ final class StageOutputSchemaTest extends TestCase
         foreach ($this->tempFiles as $file) {
             @unlink($file);
         }
-        foreach (glob($this->tempDir . '/workflows/*') ?: [] as $file) {
-            @unlink($file);
-        }
-        @rmdir($this->tempDir . '/workflows');
-        @rmdir($this->tempDir);
+        self::removeTempTree($this->tempDir);
     }
 
     // ------------------------------------------------------------------ builder boundary

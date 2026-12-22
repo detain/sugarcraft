@@ -13,6 +13,7 @@ use SugarCraft\Code\Agents\AgentWorkerPool;
 use SugarCraft\Code\Agents\ExecutorInterface;
 use SugarCraft\Code\Agents\SubAgent;
 use SugarCraft\Code\Providers\CompleteRequest;
+use SugarCraft\Code\Tests\Support\RemovesTempDirHoldingLockSidecarsTrait;
 use SugarCraft\Code\Workflows\MapItemLedger;
 use SugarCraft\Code\Workflows\WorkflowEngine;
 use SugarCraft\Code\Workflows\WorkflowRegistry;
@@ -27,6 +28,8 @@ use SugarCraft\Code\Workflows\WorkflowStatus;
  */
 final class WorkflowMapItemResumeTest extends TestCase
 {
+    use RemovesTempDirHoldingLockSidecarsTrait;
+
     private string $tempDir;
     private WorkflowRegistry $registry;
 
@@ -47,12 +50,7 @@ final class WorkflowMapItemResumeTest extends TestCase
 
     protected function tearDown(): void
     {
-        foreach (glob($this->tempDir . '/workflows/.running/*') ?: [] as $file) {
-            @unlink((string) $file);
-        }
-        @rmdir($this->tempDir . '/workflows/.running');
-        @rmdir($this->tempDir . '/workflows');
-        @rmdir($this->tempDir);
+        self::removeTempTree($this->tempDir);
     }
 
     /** @internal the fake executor's hook */

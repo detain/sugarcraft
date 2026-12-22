@@ -142,6 +142,7 @@ final class ScriptHookClaudeDialectTest extends TestCase
 
         self::assertFalse($result->isAllowed(), 'a hook that never finished has not allowed anything');
         self::assertStringContainsString('did not finish within', $result->message);
+        self::assertNotNull($result->stoppedAfter, 'a reader that gates nothing words it as a stop');
         self::assertSame([], RuntimeNoticeSink::drain(), 'the timeout denies on its own voice, not a downgrade notice');
     }
 

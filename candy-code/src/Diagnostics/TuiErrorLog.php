@@ -277,10 +277,27 @@ final class TuiErrorLog
 
         // One header per launch, so two sessions — sequential, or concurrent
         // and interleaved in one file — can be told apart by pid.
-        @fwrite($handle, sprintf("[%s] candy-code TUI session start pid=%d\n", date('d-M-Y H:i:s e'), getmypid()));
+        // The session's own id follows once there is one ({@see nameSession()}).
+        @fwrite($handle, sprintf(
+            "[%s] candy-code TUI session start pid=%d version=%s\n",
+            date('d-M-Y H:i:s e'),
+            getmypid(),
+            \SugarCraft\Code\Cli\Help::versionString(askGit: false),
+        ));
         fclose($handle);
 
         return true;
+    }
+
+    /**
+     * Tie this launch's pid, which every entry can be traced to, to the
+     * session it opened, so an entry can be matched to a stored conversation.
+     */
+    public static function nameSession(?string $sessionId): void
+    {
+        if ($sessionId !== null && $sessionId !== '') {
+            \SugarCraft\Code\Support\Log::channel(\SugarCraft\Code\Support\Log::APP, sprintf('pid %d opened session %s', getmypid(), $sessionId));
+        }
     }
 
     private static function fallbackDirName(): string

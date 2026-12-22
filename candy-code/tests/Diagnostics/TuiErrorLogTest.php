@@ -59,9 +59,14 @@ final class TuiErrorLogTest extends TestCase
 
         error_log('C2A-UNIT-PROBE');
 
+        TuiErrorLog::nameSession('sess_1');
+        TuiErrorLog::nameSession(null);
+
         $contents = (string) file_get_contents($expected);
         self::assertStringContainsString('C2A-UNIT-PROBE', $contents);
-        self::assertStringContainsString('candy-code TUI session start pid=' . getmypid(), $contents);
+        self::assertStringContainsString('candy-code TUI session start pid=' . getmypid() . ' version=' . \SugarCraft\Code\Cli\Help::versionString(askGit: false) . "\n", $contents);
+        self::assertStringContainsString('pid ' . getmypid() . " opened session sess_1\n", $contents);
+        self::assertSame(1, substr_count($contents, 'opened session'), 'no id, no line');
     }
 
     /**

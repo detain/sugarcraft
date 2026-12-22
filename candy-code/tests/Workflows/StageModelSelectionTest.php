@@ -17,6 +17,7 @@ use SugarCraft\Code\Cli\Bootstrap;
 use SugarCraft\Code\Providers\CompleteRequest;
 use SugarCraft\Code\Providers\CompleteResponse;
 use SugarCraft\Code\Tests\Support\HomeSandboxTrait;
+use SugarCraft\Code\Tests\Support\RemovesTempDirHoldingLockSidecarsTrait;
 use SugarCraft\Code\Tests\Support\RosterAgent;
 use SugarCraft\Code\Tests\Support\ScriptedProvider;
 use SugarCraft\Code\Workflows\TaskBuilder;
@@ -42,6 +43,7 @@ use SugarCraft\Code\Workflows\WorkflowTask;
 final class StageModelSelectionTest extends TestCase
 {
     use HomeSandboxTrait;
+    use RemovesTempDirHoldingLockSidecarsTrait;
 
     private string $tempDir;
 
@@ -58,18 +60,7 @@ final class StageModelSelectionTest extends TestCase
     protected function tearDown(): void
     {
         $this->restoreHomeSandbox();
-        foreach (glob($this->tempDir . '/workflows/*') ?: [] as $file) {
-            @unlink($file);
-        }
-        @rmdir($this->tempDir . '/workflows');
-        if (is_dir($this->tempDir . '/home')) {
-            $tree = new \RecursiveIteratorIterator(new \RecursiveDirectoryIterator($this->tempDir . '/home', \FilesystemIterator::SKIP_DOTS), \RecursiveIteratorIterator::CHILD_FIRST);
-            foreach ($tree as $node) {
-                $node->isDir() && !$node->isLink() ? @rmdir($node->getPathname()) : @unlink($node->getPathname());
-            }
-            @rmdir($this->tempDir . '/home');
-        }
-        @rmdir($this->tempDir);
+        self::removeTempTree($this->tempDir);
     }
 
     // ------------------------------------------------------------------ builder boundary

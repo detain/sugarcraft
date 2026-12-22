@@ -452,6 +452,21 @@ final class BackgroundSupervisor implements SessionNotificationInterface, Sessio
         return false;
     }
 
+    /** Where the session index lives: {@see $tempRoot}, unless a test run pinned another place. */
+    private readonly string $indexRoot;
+
+    private static ?string $indexRootForTesting = null;
+
+    /**
+     * Keep the session index of every supervisor that names no temp root in
+     * $dir (null: the real one). The index is one directory per user, so a
+     * test's sessions landed beside the developer's own and stayed there.
+     */
+    public static function pinIndexRootForTesting(?string $dir): void
+    {
+        self::$indexRootForTesting = $dir;
+    }
+
     /** True when this process is still reaping a retired launcher. */
     private function hasOwnedReap(): bool
     {
@@ -472,6 +487,7 @@ final class BackgroundSupervisor implements SessionNotificationInterface, Sessio
         $this->listener = $listener;
         $this->stallDetector = $stallDetector ?? new StallDetector();
         $this->tempRoot = rtrim($tempRoot ?? sys_get_temp_dir(), '/') ?: '/';
+        $this->indexRoot = $tempRoot === null ? self::$indexRootForTesting ?? $this->tempRoot : $this->tempRoot;
         $this->homeStamp = self::ownerStamp();
     }
 
@@ -2023,7 +2039,7 @@ exit(\SugarCraft\Code\Background\BackgroundSessionRunner::main(json_decode(%s, t
             return [];
         }
         $uid = posix_getuid();
-        $dir = (rtrim($tempRoot ?? sys_get_temp_dir(), '/') ?: '/') . '/' . self::IPC_DIR_PREFIX . $uid . self::INDEX_DIR_SUFFIX;
+        $dir = (rtrim($tempRoot ?? self::$indexRootForTesting ?? sys_get_temp_dir(), '/') ?: '/') . '/' . self::IPC_DIR_PREFIX . $uid . self::INDEX_DIR_SUFFIX;
         if (!PrivateDir::isPrivate($dir, $uid)) {
             return [];
         }
@@ -2959,7 +2975,7 @@ exit(\SugarCraft\Code\Background\BackgroundSessionRunner::main(json_decode(%s, t
         }
 
         $uid = posix_getuid();
-        $dir = $this->tempRoot . '/' . self::IPC_DIR_PREFIX . $uid . self::INDEX_DIR_SUFFIX;
+        $dir = $this->indexRoot . '/' . self::IPC_DIR_PREFIX . $uid . self::INDEX_DIR_SUFFIX;
 
         if ($create) {
             try {

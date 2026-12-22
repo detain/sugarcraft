@@ -12,7 +12,9 @@ use SugarCraft\Code\Diagnostics\RuntimeNoticeSink;
 use SugarCraft\Code\Lang;
 use SugarCraft\Code\Message;
 use SugarCraft\Code\Session\SessionStore;
+use SugarCraft\Code\Support\ForkedChild;
 use SugarCraft\Code\Support\Log;
+use SugarCraft\Code\Tests\Support\ReapsForkedChildrenTrait;
 use SugarCraft\Code\Tui\FatalExit;
 use SugarCraft\Code\Tui\ProgramExceptionGuard;
 use SugarCraft\Core\Cmd;
@@ -33,6 +35,8 @@ use function React\Promise\resolve;
  */
 final class ProgramExceptionGuardTest extends TestCase
 {
+    use ReapsForkedChildrenTrait;
+
     private string $dir = '';
 
     private string|false $errorLog = false;
@@ -56,6 +60,7 @@ final class ProgramExceptionGuardTest extends TestCase
 
     protected function tearDown(): void
     {
+        $this->reapTrackedForkedChildren();
         ini_set('error_log', (string) $this->errorLog);
         putenv($this->quiet === false ? Log::QUIET_LOGS_ENV : Log::QUIET_LOGS_ENV . '=' . $this->quiet);
         RuntimeNoticeSink::reset();
@@ -179,7 +184,7 @@ final class ProgramExceptionGuardTest extends TestCase
             self::markTestSkipped('pcntl is required to fork');
         }
         $guard = new ProgramExceptionGuard();
-        $pid = pcntl_fork();
+        $pid = $this->forkTracked();
         if ($pid === 0) {
             try {
                 $guard->handle(new \RuntimeException('in the child'));
@@ -187,7 +192,7 @@ final class ProgramExceptionGuardTest extends TestCase
             } catch (\RuntimeException) {
                 file_put_contents($this->dir . '/child', 'thrown');
             }
-            posix_kill((int) getmypid(), SIGKILL);
+            ForkedChild::exitNow(0);
         }
         pcntl_waitpid($pid, $status);
         $answer = @file_get_contents($this->dir . '/child');

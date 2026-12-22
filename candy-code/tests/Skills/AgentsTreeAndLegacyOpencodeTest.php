@@ -12,6 +12,7 @@ use SugarCraft\Code\Skills\SkillOrigin;
 use SugarCraft\Code\Skills\SkillRegistry;
 use SugarCraft\Code\Skills\SkillSource;
 use SugarCraft\Code\Tests\Support\HomeSandboxTrait;
+use SugarCraft\Code\Tests\Support\RemovesTempDirHoldingLockSidecarsTrait;
 
 /**
  * Lane C's two additions to the foreign discovery, pinned where they are born:
@@ -30,6 +31,7 @@ use SugarCraft\Code\Tests\Support\HomeSandboxTrait;
 final class AgentsTreeAndLegacyOpencodeTest extends TestCase
 {
     use HomeSandboxTrait;
+    use RemovesTempDirHoldingLockSidecarsTrait;
 
     private string $tempDir;
     private string $home;
@@ -48,6 +50,7 @@ final class AgentsTreeAndLegacyOpencodeTest extends TestCase
     protected function tearDown(): void
     {
         $this->restoreHomeSandbox();
+        self::removeTempTree($this->tempDir);
         parent::tearDown();
     }
 

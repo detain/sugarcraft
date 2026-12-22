@@ -13,6 +13,7 @@ use SugarCraft\Code\Agents\SubAgent;
 use SugarCraft\Code\Permissions\PermissionGate;
 use SugarCraft\Code\Permissions\PermissionMode;
 use SugarCraft\Code\Providers\CompleteRequest;
+use SugarCraft\Code\Tests\Support\RemovesTempDirHoldingLockSidecarsTrait;
 use SugarCraft\Code\Workflows\Tasks;
 use SugarCraft\Code\Workflows\WorkflowBuilder;
 use SugarCraft\Code\Workflows\WorkflowEngine;
@@ -31,6 +32,8 @@ use SugarCraft\Code\Tests\Support\HostFs;
  */
 final class MultiTaskStageTest extends TestCase
 {
+    use RemovesTempDirHoldingLockSidecarsTrait;
+
     private string $tempDir;
 
     /** @var list<string> every prompt the executor was handed, in order */
@@ -47,29 +50,7 @@ final class MultiTaskStageTest extends TestCase
 
     protected function tearDown(): void
     {
-        $this->removeDirectory($this->tempDir . '/fanenv');
-        foreach (glob($this->tempDir . '/workflows/*') ?: [] as $file) {
-            @unlink($file);
-        }
-        @rmdir($this->tempDir . '/workflows');
-        @rmdir($this->tempDir);
-    }
-
-    private function removeDirectory(string $dir): void
-    {
-        if (!is_dir($dir)) {
-            return;
-        }
-
-        foreach (scandir($dir) ?: [] as $entry) {
-            if ($entry === '.' || $entry === '..') {
-                continue;
-            }
-            $path = $dir . '/' . $entry;
-            is_dir($path) && !is_link($path) ? $this->removeDirectory($path) : @unlink($path);
-        }
-
-        @rmdir($dir);
+        self::removeTempTree($this->tempDir);
     }
 
     /** @internal the fake executor's body; public only so the anonymous class can reach it */

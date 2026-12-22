@@ -125,7 +125,13 @@ final class Log
      */
     public static function raw(string $message): void
     {
-        self::sink((string) \preg_replace('/\s*[\r\n]+\s*/', ' ', \trim($message, "\r\n")));
+        // String functions, not a pattern: a caller may be about to read
+        // preg_last_error_msg() for the very failure it is reporting here.
+        if (\strpbrk($message, "\r\n") !== false) {
+            $lines = \array_map('trim', \explode("\n", \strtr($message, "\r", "\n")));
+            $message = \implode(' ', \array_filter($lines, static fn (string $line): bool => $line !== ''));
+        }
+        self::sink($message);
     }
 
     /** Whether {@see QUIET_LOGS_ENV} suppresses every write, so no reader is sent to a log that has nothing. */

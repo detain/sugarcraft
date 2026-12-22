@@ -1160,10 +1160,14 @@ final class NonInteractive
 
         $hook = $verdict->refusingHook();
         $reason = \trim($verdict->message) === '' ? Lang::t('cli.noninteractive.no_reason_given') : \trim($verdict->message);
-        $line = 'candy-code: ' . ($hook === null
-            ? Lang::t('cli.noninteractive.session_end_refused', ['reason' => $reason])
-            : Lang::t('cli.noninteractive.session_end_hook_refused', ['hook' => HookManager::displayName($hook), 'reason' => $reason]))
-            . "\n";
+        $line = 'candy-code: ' . match (true) {
+            $hook === null => Lang::t('cli.noninteractive.session_end_refused', ['reason' => $reason]),
+            $verdict->stoppedAfter !== null => Lang::t('cli.noninteractive.session_end_hook_stopped', [
+                'hook' => HookManager::displayName($hook),
+                'seconds' => \rtrim(\rtrim(\number_format($verdict->stoppedAfter, 3, '.', ''), '0'), '.'),
+            ]),
+            default => Lang::t('cli.noninteractive.session_end_hook_refused', ['hook' => HookManager::displayName($hook), 'reason' => $reason]),
+        } . "\n";
         \fwrite(\STDERR, $line);
 
         return $line;
