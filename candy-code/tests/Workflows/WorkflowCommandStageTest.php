@@ -5,17 +5,33 @@ declare(strict_types=1);
 namespace SugarCraft\Code\Tests\Workflows;
 
 use PHPUnit\Framework\TestCase;
+use SugarCraft\Async\CancellationSource;
 use SugarCraft\Code\Agents\AgentResult;
 use SugarCraft\Code\Agents\AgentStatus;
 use SugarCraft\Code\Agents\AgentWorkerPool;
 use SugarCraft\Code\Agents\ExecutorInterface;
 use SugarCraft\Code\Agents\SubAgent;
+use SugarCraft\Code\Hooks\BuiltIn\PermissionGateHook;
+use SugarCraft\Code\Hooks\HookContext;
+use SugarCraft\Code\Hooks\HookEvent;
+use SugarCraft\Code\Hooks\HookInterface;
+use SugarCraft\Code\Hooks\HookManager;
+use SugarCraft\Code\Hooks\HookRegistry;
+use SugarCraft\Code\Hooks\HookResult;
 use SugarCraft\Code\Permissions\PermissionGate;
 use SugarCraft\Code\Permissions\PermissionMode;
 use SugarCraft\Code\Providers\CompleteRequest;
+use SugarCraft\Code\Support\PosixShellQuote;
+use SugarCraft\Code\Support\ProcessContainment;
+use SugarCraft\Code\Tools\BuiltIn\Bash;
+use SugarCraft\Code\Tools\Sandbox\SandboxBackend;
+use SugarCraft\Code\Workflows\CommandStageRunner;
+use SugarCraft\Code\Workflows\StageResult;
 use SugarCraft\Code\Workflows\WorkflowEngine;
 use SugarCraft\Code\Workflows\WorkflowRegistry;
+use SugarCraft\Code\Workflows\WorkflowResult;
 use SugarCraft\Code\Workflows\WorkflowStatus;
+use SugarCraft\Core\Util\Proc\BoundedShutdown;
 
 /**
  * A `type: command` stage or map step runs its argv list directly — no shell,
@@ -175,14 +191,279 @@ final class WorkflowCommandStageTest extends TestCase
             . "stages:\n"
             . "  - name: reader\n"
             . "    type: command\n"
-            . "    command: [/bin/sh, -c, 'if [ -c /dev/stdin ] || [ -p /dev/stdin ] || [ -f /dev/stdin ]; then wc -c; fi; readlink /proc/self/fd/0 2>/dev/null || true']\n",
+            . "    command: [/bin/sh, -c, 'cat; echo end-of-input']\n",
             'cmdstdin',
         ));
 
         $run = $this->commandEngine($registry)->run('cmdstdin');
 
         self::assertSame(WorkflowStatus::Completed, $run->status, (string) $run->firstFailure()?->error);
-        self::assertStringContainsString('/dev/null', (string) $run->stageResults[0]->output, 'stdin is the null device, whatever the runner was started with');
+        self::assertSame('end-of-input', $run->stageResults[0]->output, 'the reader ended at once, with nothing read');
+    }
+
+    public function testTheChildSeesNoProviderCredentialAndKeepsEveryOtherVariable(): void
+    {
+        $names = ['ANTHROPIC_API_KEY' => 'sk-fake-leak', 'WF_RELEASED_TOKEN' => 'released', 'WF_PLAIN_SETTING' => 'plain'];
+        $before = array_map(getenv(...), array_combine(array_keys($names), array_keys($names)));
+        foreach ($names as $name => $value) {
+            putenv("{$name}={$value}");
+        }
+        ProcessContainment::useSecretEnvAllowlist(['WF_RELEASED_TOKEN']);
+        try {
+            $run = $this->runOneCommand(['/bin/sh', '-c', 'echo "$ANTHROPIC_API_KEY|$WF_RELEASED_TOKEN|$WF_PLAIN_SETTING|$GIT_TERMINAL_PROMPT|$HOME"']);
+        } finally {
+            ProcessContainment::useSecretEnvAllowlist([]);
+            foreach ($before as $name => $value) {
+                putenv($value === false ? $name : "{$name}={$value}");
+            }
+        }
+
+        self::assertSame(
+            '|released|plain|0|' . getenv('HOME'),
+            $run->stageResults[0]->output,
+            'the credential is gone; the released one, the ordinary ones and the no-prompt switch arrive',
+        );
+    }
+
+    public function testTheChildRunsInTheSessionRoot(): void
+    {
+        mkdir($this->tempDir . '/project');
+
+        $run = $this->runOneCommand(['/bin/pwd'], root: $this->tempDir . '/project');
+
+        self::assertSame(realpath($this->tempDir . '/project'), $run->stageResults[0]->output);
+    }
+
+    /** Each item waits for the other to have started: run one after the other, the first can only fail. */
+    public function testSiblingItemsRunWhileACommandDoes(): void
+    {
+        $meet = 'touch "$0/$1"; n=0; while [ ! -e "$0/$2" ]; do n=$((n+1)); [ $n -gt 200 ] && exit 9; sleep 0.05; done';
+        $registry = $this->registryWith('cmdmeet', [
+            ['name' => 'sweep', 'type' => 'map', 'from' => ['context' => 'rows', 'key' => 'id', 'chunk' => 2], 'steps' => [
+                ['name' => 'meet', 'type' => 'command', 'command' => ['/bin/sh', '-c', $meet, $this->tempDir, '{{item.id}}', '{{item.other}}']],
+            ]],
+        ]);
+
+        $run = $this->commandEngine($registry)->run('cmdmeet', ['rows' => [['id' => 'a', 'other' => 'b'], ['id' => 'b', 'other' => 'a']]]);
+
+        self::assertSame(WorkflowStatus::Completed, $run->status, (string) $run->firstFailure()?->error);
+    }
+
+    public function testACancelKillsTheRunningCommandAndItsDescendants(): void
+    {
+        $cancellation = CancellationSource::new();
+        $fiber = $this->startLongCommand($cancellation);
+        [$shell, $descendant] = $this->pidsWrittenBy($fiber);
+
+        $cancellation->cancel();
+        while (!$fiber->isTerminated()) {
+            $fiber->resume();
+        }
+
+        self::assertSame(WorkflowStatus::Cancelled, $fiber->getReturn()->status);
+        self::assertFalse(self::isRunning($shell), 'the command was killed');
+        self::assertFalse(self::isRunning($descendant), 'and so was what it had started');
+    }
+
+    /** A detached child outlives its caller's terminal, so whoever stops waiting for it has to take it along. */
+    public function testAnAbandonedWaitTakesItsCommandWithIt(): void
+    {
+        $runner = new CommandStageRunner(new Bash());
+        $fiber = new \Fiber(fn (): StageResult => $runner->run('long', $this->longCommand()));
+        $fiber->start();
+        [$shell, $descendant] = $this->pidsWrittenBy($fiber);
+
+        unset($fiber);
+
+        self::assertFalse(self::isRunning($shell));
+        self::assertFalse(self::isRunning($descendant));
+    }
+
+    /** The engine's own SIGTERM handler records the run and exits, which skips every `finally` the wait has. */
+    public function testARunEndedByASignalTakesItsCommandWithIt(): void
+    {
+        $script = 'require $argv[1]; pcntl_async_signals(true); pcntl_signal(SIGTERM, static function (): void { exit(143); });'
+            . '(new ' . CommandStageRunner::class . '(new ' . Bash::class . '()))->run("long", array_slice($argv, 2));';
+        $process = proc_open(
+            [PHP_BINARY, '-r', $script, '--', dirname(__DIR__, 2) . '/vendor/autoload.php', ...$this->longCommand()],
+            [['file', '/dev/null', 'r'], ['file', '/dev/null', 'w'], ['file', '/dev/null', 'w']],
+            $pipes,
+        );
+        self::assertIsResource($process);
+        self::assertTrue(BoundedShutdown::waitBounded(fn (): bool => is_file($this->tempDir . '/pids'), 60.0), 'the command started');
+        [$shell, $descendant] = $this->writtenPids();
+
+        proc_terminate($process);
+        self::assertSame(143, proc_close($process));
+
+        self::assertFalse(self::isRunning($shell));
+        self::assertFalse(self::isRunning($descendant));
+    }
+
+    public function testACommandThatIgnoresTheTerminateSignalStillEndsAtItsTimeout(): void
+    {
+        $run = $this->runOneCommand(
+            ['/bin/sh', '-c', 'trap "" TERM; echo $$ > "$0/pids"; while :; do sleep 0.1; done', $this->tempDir],
+            config: ['timeout' => 1],
+        );
+
+        self::assertSame(WorkflowStatus::Failed, $run->status);
+        self::assertSame('command exceeded 1s wall-clock', $run->stageResults[0]->error);
+        self::assertFalse(self::isRunning((int) file_get_contents($this->tempDir . '/pids')), 'nothing of it is left');
+    }
+
+    /** The step's clock is the stage's: an item whose earlier steps used the budget up gets no new one. */
+    public function testAMapStepOnlyGetsWhatIsLeftOfTheStageBudget(): void
+    {
+        $engine = $this->commandEngine(new WorkflowRegistry($this->tempDir . '/workflows'));
+        $dispatched = [];
+        $stage = ['name' => 'late', 'type' => 'command', 'command' => ['/bin/sh', '-c', 'touch "$0/ran"', $this->tempDir]];
+
+        $result = (new \ReflectionMethod($engine, 'executeCommandStage'))
+            ->invokeArgs($engine, [$stage, [], &$dispatched, 5, null, hrtime(true) - 6_000_000_000]);
+
+        self::assertSame('command exceeded 5s wall-clock', $result->error);
+        self::assertFileDoesNotExist($this->tempDir . '/ran', 'a spent budget starts nothing');
+    }
+
+    public function testAWaitingCommandBeatsTheCallersHeartbeat(): void
+    {
+        $beats = 0;
+        $runner = new CommandStageRunner(new Bash(), root: $this->tempDir, beat: function () use (&$beats): void {
+            // The command ends only once it has been waited on more than once.
+            if (++$beats === 3) {
+                touch($this->tempDir . '/go');
+            }
+        });
+
+        $result = $runner->run('waiter', ['/bin/sh', '-c', 'until [ -e go ]; do sleep 0.02; done'], 20.0);
+
+        self::assertSame(WorkflowStatus::Completed, $result->status, (string) $result->error);
+        self::assertGreaterThanOrEqual(3, $beats);
+    }
+
+    /**
+     * The gate parses its argument as shell text. These words joined by bare
+     * spaces read as `find .` with one harmless quoted path, and the child then
+     * deleted the tree.
+     */
+    public function testAnArgumentCannotHideAnotherFromTheGate(): void
+    {
+        file_put_contents($this->tempDir . '/keep', '');
+
+        $run = $this->runOneCommand(['find', '.', '-name', "'", '-o', '-delete', '-name', "'"], root: $this->tempDir, gate: new PermissionGate(PermissionMode::Default));
+
+        self::assertStringContainsString('refused by the permission gate (ask)', (string) $run->stageResults[0]->error);
+        self::assertFileExists($this->tempDir . '/keep');
+        self::assertSame("git log --format=%H 'a b' " . PosixShellQuote::quote("'"), CommandStageRunner::commandLine(['git', 'log', '--format=%H', 'a b', "'"]));
+        self::assertSame("'A=b' c=d", CommandStageRunner::commandLine(['A=b', 'c=d']));
+    }
+
+    public function testAPreToolUseHookJudgesTheCommandAsABashCall(): void
+    {
+        $seen = [];
+        $deny = $this->bashHook(static function (HookContext $context) use (&$seen): HookResult {
+            $seen[] = [$context->toolName, $context->toolArgs, $context->projectRoot];
+
+            return HookResult::deny('not in this project');
+        });
+
+        $run = $this->runOneCommand(['touch', 'made'], root: $this->tempDir, hooks: $deny);
+
+        self::assertSame([['Bash', ['command' => 'touch made'], $this->tempDir]], $seen);
+        self::assertSame('command refused by the hook "judge" (deny): touch made: not in this project', $run->stageResults[0]->error);
+        self::assertFileDoesNotExist($this->tempDir . '/made');
+
+        $throwing = $this->bashHook(static fn (): HookResult => throw new \RuntimeException('broken'));
+        self::assertSame(WorkflowStatus::Failed, $this->runOneCommand(['touch', 'made'], root: $this->tempDir, hooks: $throwing)->status);
+        self::assertFileDoesNotExist($this->tempDir . '/made', 'a hook that broke has approved nothing');
+    }
+
+    public function testAHooksRewriteIsWhatRunsAndWhatTheGateJudges(): void
+    {
+        $rewrite = $this->bashHook(static fn (): HookResult => HookResult::modify('{"command":"echo safe && echo twice"}'));
+
+        self::assertSame("safe\ntwice", $this->runOneCommand(['echo', 'raw'], hooks: $rewrite)->stageResults[0]->output);
+
+        $toWrite = $this->bashHook(static fn (): HookResult => HookResult::modify('{"command":"touch made"}'));
+        $run = $this->runOneCommand(['ls'], root: $this->tempDir, gate: new PermissionGate(PermissionMode::Default), hooks: $toWrite);
+        self::assertStringContainsString('permission gate (ask): touch made', (string) $run->stageResults[0]->error);
+    }
+
+    /** The launch registers its one gate in the chain too; asked twice, one refusal costs two `auto` strikes. */
+    public function testAGateTheChainCarriesIsAskedOnce(): void
+    {
+        $gate = new PermissionGate(PermissionMode::Default);
+        $hooks = new HookManager(new HookRegistry());
+        $hooks->register(new PermissionGateHook($gate));
+
+        $run = $this->runOneCommand(['touch', 'made'], root: $this->tempDir, gate: $gate, hooks: $hooks);
+
+        self::assertStringContainsString('refused by the permission gate (ask): touch made: Allow Bash to run?', (string) $run->stageResults[0]->error);
+    }
+
+    public function testTheSessionsBashJailHoldsTheCommandToo(): void
+    {
+        $jail = static fn (?string $refusal): Bash => new Bash(sandbox: new class($refusal) implements SandboxBackend {
+            public function __construct(private readonly ?string $refusal) {}
+
+            public function mode(): string
+            {
+                return 'fake';
+            }
+
+            public function name(): string
+            {
+                return 'fake';
+            }
+
+            public function resolvedBinary(): string
+            {
+                return '/usr/bin/env';
+            }
+
+            public function argv(string $writableRoot, bool $interactive = false, ?string $tmpDir = null, ?string $chdir = null, array $readOnlyBinds = [], array $writableBinds = []): array
+            {
+                return ['/usr/bin/env', 'WF_JAILED=yes'];
+            }
+
+            public function wrap(string $shellCommand, string $writableRoot, bool $interactive = false, ?string $tmpDir = null, ?string $chdir = null, array $readOnlyBinds = [], array $writableBinds = []): string
+            {
+                return $shellCommand;
+            }
+
+            public function probe(\Closure $run): ?string
+            {
+                return $this->refusal;
+            }
+
+            public function refusalRemedy(): string
+            {
+                return 'install it';
+            }
+
+            public function describe(string $writableRoot): string
+            {
+                return '';
+            }
+        });
+
+        $inside = $this->runOneCommand(['/bin/sh', '-c', 'echo "jailed=$WF_JAILED"'], tools: [$jail(null)]);
+        self::assertSame('jailed=yes', $inside->stageResults[0]->output);
+
+        $refused = $this->runOneCommand(['touch', 'made'], root: $this->tempDir, tools: [$jail('no user namespaces')]);
+        self::assertStringContainsString('no user namespaces', (string) $refused->stageResults[0]->error);
+        self::assertFileDoesNotExist($this->tempDir . '/made', 'a jail that cannot start runs nothing outside it');
+    }
+
+    public function testOutputPastTheCeilingIsCutAndSaysSo(): void
+    {
+        $run = $this->runOneCommand(['/bin/sh', '-c', 'head -c 1200000 /dev/zero | tr "\\0" x; head -c 9000 /dev/zero | tr "\\0" e >&2; echo why >&2; exit 4']);
+
+        $output = (string) $run->stageResults[0]->agents[0]->output;
+        self::assertStringEndsWith("\n[truncated: stdout exceeded 1000000 bytes]", $output);
+        self::assertSame(1_000_000, substr_count($output, 'x') - substr_count('truncated: stdout exceeded', 'x'));
+        self::assertStringEndsWith('ewhy', (string) $run->stageResults[0]->error, 'the failure quotes the end of stderr');
     }
 
     public function testACommandMapStepRunsPerItemAndNeverDispatchesAModel(): void
@@ -347,6 +628,123 @@ final class WorkflowCommandStageTest extends TestCase
             new AgentWorkerPool(1, $executor),
             permissionGate: $permissionGate,
         );
+    }
+
+    /**
+     * @param list<string> $argv
+     * @param array<string, mixed> $config
+     * @param ?list<Bash> $tools
+     */
+    private function runOneCommand(array $argv, ?string $root = null, ?PermissionGate $gate = null, ?HookManager $hooks = null, ?array $tools = null, array $config = ['timeout' => 20]): WorkflowResult
+    {
+        $registry = $this->registryWith('cmdone', [['name' => 'only', 'type' => 'command', 'command' => $argv]], $config);
+
+        return (new WorkflowEngine(
+            $registry,
+            new AgentWorkerPool(1),
+            permissionGate: $gate,
+            environmentRoot: $root,
+            toolRegistry: $tools,
+            hookDispatcher: $hooks?->dispatcher(),
+        ))->run('cmdone');
+    }
+
+    /**
+     * @param list<array<string, mixed>> $stages
+     * @param array<string, mixed> $config
+     */
+    private function registryWith(string $name, array $stages, array $config = ['timeout' => 20]): WorkflowRegistry
+    {
+        $registry = new WorkflowRegistry($this->tempDir . '/workflows');
+        $registry->register($registry->fromYamlString(
+            (string) json_encode(['name' => $name, 'description' => 'd', 'config' => $config, 'stages' => $stages], JSON_UNESCAPED_SLASHES),
+            $name,
+        ));
+
+        return $registry;
+    }
+
+    /**
+     * Starts a descendant, writes both pids, then waits for minutes.
+     *
+     * @return list<string>
+     */
+    private function longCommand(): array
+    {
+        return ['/bin/sh', '-c', 'sleep 300 & echo "$$ $!" > "$0/tmp"; mv "$0/tmp" "$0/pids"; wait', $this->tempDir];
+    }
+
+    private function startLongCommand(CancellationSource $cancellation): \Fiber
+    {
+        $registry = $this->registryWith('cmdlong', [[
+            'name' => 'long',
+            'type' => 'command',
+            'command' => $this->longCommand(),
+        ]], []);
+        $engine = $this->commandEngine($registry);
+        $fiber = new \Fiber(static fn (): WorkflowResult => $engine->run('cmdlong', cancellation: $cancellation));
+        $fiber->start();
+
+        return $fiber;
+    }
+
+    /** @return array{int, int} */
+    private function pidsWrittenBy(\Fiber $fiber): array
+    {
+        self::assertTrue(BoundedShutdown::waitBounded(function () use ($fiber): bool {
+            if (!$fiber->isTerminated()) {
+                $fiber->resume();
+            }
+
+            return is_file($this->tempDir . '/pids');
+        }, 60.0), 'the command started');
+
+        return $this->writtenPids();
+    }
+
+    /** @return array{int, int} */
+    private function writtenPids(): array
+    {
+        return array_map(intval(...), explode(' ', (string) file_get_contents($this->tempDir . '/pids')));
+    }
+
+    /** Neither gone nor a zombie waiting for init. */
+    private static function isRunning(int $pid): bool
+    {
+        $stat = @file_get_contents("/proc/{$pid}/stat");
+
+        return $stat !== false && !str_contains($stat, ') Z ');
+    }
+
+    /** @param \Closure(HookContext): HookResult $judge */
+    private function bashHook(\Closure $judge): HookManager
+    {
+        $hooks = new HookManager(new HookRegistry());
+        $hooks->register(new class($judge) implements HookInterface {
+            public function __construct(private readonly \Closure $judge) {}
+
+            public function name(): string
+            {
+                return 'judge';
+            }
+
+            public function event(): HookEvent
+            {
+                return HookEvent::PreToolUse;
+            }
+
+            public function matcher(): string
+            {
+                return '^Bash$';
+            }
+
+            public function execute(HookContext $context): HookResult
+            {
+                return ($this->judge)($context);
+            }
+        });
+
+        return $hooks;
     }
 
     private function removeDirectory(string $dir): void

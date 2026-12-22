@@ -1094,6 +1094,7 @@ candy-code/tests/Context/OutputStyleTest.php	0.151	15
 candy-code/tests/Renderer/CarriageReturnFrameTest.php	0.151	82
 candy-code/tests/Tools/BuiltIn/ReadPdfTextTest.php	0.151	10
 candy-code/tests/Bundles/BundleSourceTest.php	0.151	7
+candy-code/tests/Support/SpawnedTreeGuardTest.php	0.151	3
 candy-code/tests/Backend/EngineBackendServedModelTest.php	0.150	5
 candy-code/tests/Cli/BootstrapShellOutTierTest.php	0.148	13
 candy-code/tests/Integration/ParallelExemptJobStatusLostTest.php	0.147	1

@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace SugarCraft\Code\Hooks;
 
 use SugarCraft\Code\Diagnostics\RuntimeNoticeSink;
+use SugarCraft\Code\Permissions\PermissionGate;
 
 /**
  * Core hook dispatcher that executes registered hooks for lifecycle events.
@@ -558,6 +559,27 @@ final class HookDispatcher
     // ========================================================================
     // Convenience dispatch methods for each event type
     // ========================================================================
+
+    /**
+     * Judge one tool call the way the turn's own gate does: the full
+     * {@see HookRegistry::executeHooks()} verdict, an ASK included, refusing on a
+     * hook that throws. For host code that runs a command on the session's behalf
+     * outside a turn (a workflow's command stage): {@see dispatchPreToolUse()}
+     * lets an `[exit-1]` deny pass and folds an ASK into a block, so a call
+     * judged through it could run where the same Bash call would not.
+     */
+    public function judgeToolCall(HookContext $context): HookResult
+    {
+        return $this->registry->executeHooks(HookEvent::PreToolUse->value, $context, failClosedOnThrow: true);
+    }
+
+    /** The permission gate this chain consults for a tool call, or null when it carries none. */
+    public function permissionGate(): ?PermissionGate
+    {
+        $hook = $this->registry->get(HookEvent::PreToolUse->value, BuiltIn\PermissionGateHook::NAME);
+
+        return $hook instanceof BuiltIn\PermissionGateHook ? $hook->gate() : null;
+    }
 
     public function dispatchPreToolUse(HookContext $context): HookDispatchResult
     {

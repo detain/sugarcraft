@@ -4,11 +4,14 @@ declare(strict_types=1);
 
 namespace SugarCraft\Code\Tools\Concerns;
 
+use React\EventLoop\StreamSelectLoop;
+use SugarCraft\Async\CancellationToken;
 use SugarCraft\Async\ChildResult;
 use SugarCraft\Async\ChildRun;
 use SugarCraft\Async\StdinStagingException;
 use SugarCraft\Code\Support\ProcessContainment;
 use SugarCraft\Code\Support\PtyBackend;
+use SugarCraft\Code\Support\SpawnedTreeGuard;
 use SugarCraft\Code\Support\WindowsShell;
 use SugarCraft\Code\Support\WindowsTaskKill;
 use SugarCraft\Core\Util\Proc\BoundedShutdown;
@@ -255,16 +258,8 @@ trait CapturesProcessOutput
             }
         }
 
-        // Phase 9 layer A: the spec comes from ProcessContainment::spawnSpec() (a
-        // proven `setsid -w` wrapper naming /bin/sh explicitly, or the original
-        // command where no usable detach exists) and the env from
-        // ::scrubbedEnv() — ::env() minus credentials (audit F-E1), because what
-        // this child prints is handed to the model. Both run paths take both.
-        $spec = ProcessContainment::spawnSpec($command);
-        $env = ProcessContainment::scrubbedEnv($envOverrides, $envUnset);
-
         try {
-            $run = \is_array($spec) ? ChildRun::new(array_values($spec)) : ChildRun::commandLine($spec);
+            $run = self::containedRun($command, $cwd, $maxBytes, $timeoutSeconds, $envOverrides, $envUnset);
         } catch (\InvalidArgumentException $refused) {
             return self::spawnRefused($command, 'the command is empty, so there was nothing to run', null);
         }
@@ -272,21 +267,10 @@ trait CapturesProcessOutput
         // The spawn, the pumps, the deadline and the kill ladder are ChildRun's. A
         // wrapped spec makes the child its own group leader, so the group is recorded
         // from its pid at spawn and survives its leader exiting first.
-        // The cap is the same figure TestRunner::MAX_CAPTURE_BYTES uses for its own
-        // capture, so the two read alike. Held pipes are not given an exit grace:
-        // with none, a grandchild holding the output runs the clock out to the
-        // deadline, which is what the byte-for-byte historical wait did.
         $started = false;
         $leadsGroup = ProcessContainment::groupsSpawns();
         $groupPid = null;
         $run = $run
-            ->withCwd($cwd)
-            ->withEnv($env)
-            ->withMaxBytes($maxBytes === null || $maxBytes <= 0 ? self::DEFAULT_RETAINED_BYTES : $maxBytes)
-            ->withTimeout($timeoutSeconds === null ? self::UNBOUNDED_TIMEOUT_SECONDS : max(self::MINIMUM_TIMEOUT_SECONDS, $timeoutSeconds))
-            ->withExitGrace(null)
-            ->withKillGrace(self::DEADLINE_TERMINATE_GRACE_SECONDS, self::DEADLINE_KILL_GRACE_SECONDS)
-            ->withGroupLeader($leadsGroup)
             ->withStdin($stdin)
             ->withOnSpawn(static function (int $pid) use (&$started, &$groupPid, $leadsGroup): void {
                 $started = true;
@@ -335,6 +319,176 @@ trait CapturesProcessOutput
             && (($groupPid !== null && BoundedShutdown::groupEmpty($groupPid)) || $treeKilled);
 
         return self::capturedResult($r, $groupKilled);
+    }
+
+    /**
+     * The one contained child both capture paths run: {@see runCaptured()}'s
+     * blocking wait and {@see runCapturedCooperatively()}'s yielding one. What
+     * the child may see (its environment), what kills it (its own group, the
+     * 15→9 ladder) and how much of its output is kept are decided here only, so
+     * a command cannot escape a rule by being started through the other door.
+     *
+     * Phase 9 layer A: the spec comes from ProcessContainment::spawnSpec() (a
+     * proven `setsid -w` wrapper naming /bin/sh explicitly, or the original
+     * command where no usable detach exists) and the env from ::scrubbedEnv(),
+     * ::env() minus credentials (audit F-E1), because what this child prints is
+     * handed to the model.
+     *
+     * The cap is the same figure TestRunner::MAX_CAPTURE_BYTES uses for its own
+     * capture, so the two read alike. Held pipes are not given an exit grace:
+     * with none, a grandchild holding the output runs the clock out to the
+     * deadline, which is what the byte-for-byte historical wait did.
+     *
+     * @param string|list<string> $command
+     * @param array<string, string> $envOverrides
+     * @param list<string> $envUnset
+     * @throws \InvalidArgumentException when the command is empty
+     */
+    private static function containedRun(string|array $command, ?string $cwd, ?int $maxBytes, ?float $timeoutSeconds, array $envOverrides = [], array $envUnset = []): ChildRun
+    {
+        $spec = ProcessContainment::spawnSpec($command);
+        $run = \is_array($spec) ? ChildRun::new(array_values($spec)) : ChildRun::commandLine($spec);
+
+        return $run
+            ->withCwd($cwd)
+            ->withEnv(ProcessContainment::scrubbedEnv($envOverrides, $envUnset))
+            ->withMaxBytes($maxBytes === null || $maxBytes <= 0 ? self::DEFAULT_RETAINED_BYTES : $maxBytes)
+            ->withTimeout($timeoutSeconds === null ? self::UNBOUNDED_TIMEOUT_SECONDS : max(self::MINIMUM_TIMEOUT_SECONDS, $timeoutSeconds))
+            ->withExitGrace(null)
+            ->withKillGrace(self::DEADLINE_TERMINATE_GRACE_SECONDS, self::DEADLINE_KILL_GRACE_SECONDS)
+            ->withGroupLeader(ProcessContainment::groupsSpawns());
+    }
+
+    /**
+     * {@see runCaptured()} for a caller that shares its thread: the same
+     * contained child, but inside a \Fiber every wait suspends that Fiber
+     * instead of blocking, so sibling work (a map stage's other items, the
+     * TUI's frame) runs while the command does. Outside a Fiber it simply waits.
+     *
+     * $cancellation kills the child's whole group through the deadline's own
+     * ladder; the result then carries `cancelled`. A token cancelled before the
+     * call spawns nothing. The child also dies with its caller: a wait torn down
+     * by exit() or by an abandoned Fiber takes the command's tree with it
+     * ({@see SpawnedTreeGuard}).
+     *
+     * The child runs on a loop private to this call, turned once per wait, so
+     * the wait depends on nobody running the shared loop. On Windows there is no
+     * readable pipe to wait on that way, and this is runCaptured().
+     *
+     * @param string|list<string> $command
+     * @param (\Closure(): void)|null $onWait called once per wait
+     * @param (\Closure(int, string): void)|null $onChunk told the stream (1 stdout, 2 stderr) and each chunk read
+     * @return array{stdout:string,stderr:string,exitCode:int,signal?:int|null,truncatedBytes:int,stdoutDropped:int,stderrDropped:int,stdoutMidLine:bool,stderrMidLine:bool,timedOut:bool,groupKilled:bool,cancelled:bool}
+     */
+    private function runCapturedCooperatively(string|array $command, ?string $cwd = null, ?int $maxBytes = null, ?float $timeoutSeconds = null, ?CancellationToken $cancellation = null, ?\Closure $onWait = null, ?\Closure $onChunk = null): array
+    {
+        // Declared first, so it outlives nothing it has to kill.
+        $guard = new SpawnedTreeGuard();
+
+        if (WindowsShell::isWindows()) {
+            if ($cancellation?->isCancelled() === true) {
+                return self::spawnRefused($command, 'the run was already cancelled', null) + ['cancelled' => true];
+            }
+
+            return $this->runCaptured($command, $cwd, $maxBytes, $timeoutSeconds, [], $onWait) + ['cancelled' => false];
+        }
+
+        $groupPid = null;
+        $leadsGroup = ProcessContainment::groupsSpawns();
+        try {
+            $run = self::containedRun($command, $cwd, $maxBytes, $timeoutSeconds);
+        } catch (\InvalidArgumentException) {
+            return self::spawnRefused($command, 'the command is empty, so there was nothing to run', null) + ['cancelled' => false];
+        }
+        $run = $run
+            ->withCancellation($cancellation)
+            ->withOnSpawn(static function (int $pid) use ($guard, &$groupPid, $leadsGroup): void {
+                $guard->hold($pid);
+                $groupPid = $leadsGroup ? $pid : null;
+            })
+            ->withOnChunk($onChunk === null ? null : static function (int|string $slot, string $chunk) use ($onChunk): void {
+                $onChunk((int) $slot, $chunk);
+            });
+
+        $loop = new StreamSelectLoop();
+        /** @var ChildResult|null $result */
+        $result = null;
+        /** @var \Throwable|null $failure */
+        $failure = null;
+        error_clear_last();
+        $run->launch($loop)->then(
+            static function (ChildResult $r) use (&$result, $loop): void {
+                $result = $r;
+                $loop->stop();
+            },
+            static function (\Throwable $e) use (&$failure, $loop): void {
+                $failure = $e;
+                $loop->stop();
+            },
+        );
+        $cause = $failure === null ? null : (error_get_last()['message'] ?? null);
+
+        while ($result === null && $failure === null) {
+            if ($onWait !== null) {
+                $onWait();
+            }
+            self::turnPrivateLoop($loop);
+        }
+
+        if ($failure !== null) {
+            if ($guard->held()) {
+                // Started, so this is a callback's own throw; the ladder has reaped the child.
+                $guard->release();
+
+                throw $failure;
+            }
+
+            return ($failure instanceof \RuntimeException
+                ? self::startFailed($command, $failure, $cause)
+                : self::spawnRefused($command, $failure->getMessage(), $cause)) + ['cancelled' => false];
+        }
+
+        $killed = $result->timedOut() || $result->status === ChildResult::CANCELLED;
+        if ($killed && $groupPid !== null) {
+            // The launch settles once the group's leader is gone. A member that
+            // ignored signal 15 is still owed signal 9 by the ladder's timer, which
+            // only fires while this loop turns.
+            $until = hrtime(true) + (int) ((self::DEADLINE_TERMINATE_GRACE_SECONDS + self::DEADLINE_KILL_GRACE_SECONDS) * 1_000_000_000);
+            while (!BoundedShutdown::groupEmpty($groupPid) && hrtime(true) < $until) {
+                self::turnPrivateLoop($loop);
+            }
+        }
+        $groupKilled = $killed && $groupPid !== null && BoundedShutdown::groupEmpty($groupPid);
+        $guard->release();
+
+        return self::capturedResult($result, $result->timedOut() && $groupKilled)
+            + ['cancelled' => $result->status === ChildResult::CANCELLED];
+    }
+
+    /** Longest one wait outside a Fiber parks in the private loop before the caller's $onWait is due again. */
+    private const COOPERATIVE_WAIT_SECONDS = 0.05;
+
+    /**
+     * Let $loop do what is due, then wait: a Fiber hands its thread back and is
+     * resumed on its driver's own clock, anything else parks in the loop.
+     */
+    private static function turnPrivateLoop(StreamSelectLoop $loop): void
+    {
+        if (\Fiber::getCurrent() !== null) {
+            $loop->futureTick(static function () use ($loop): void {
+                $loop->stop();
+            });
+            $loop->run();
+            \Fiber::suspend();
+
+            return;
+        }
+
+        $wake = $loop->addTimer(self::COOPERATIVE_WAIT_SECONDS, static function () use ($loop): void {
+            $loop->stop();
+        });
+        $loop->run();
+        $loop->cancelTimer($wake);
     }
 
     /**

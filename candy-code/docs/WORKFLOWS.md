@@ -1591,22 +1591,34 @@ plan they belong to.
   `verifier`, `stages`, `steps`) are refused, as is a stray `command:` beside
   any other shape. A command step may carry only `name`, `type`, `command:`
   and `when:`.
-- **The row it publishes.** The child runs in the runner's directory. On
+- **The row it publishes.** The child runs in the session's project root. On
   success its stdout becomes the stage's row: when stdout parses as a JSON
   object or array that document IS the row, so `{{<stage>.<pointer>}}` reads
   its fields downstream; plain text is the stage's output verbatim, so
   `{{<stage>.output}}` reads the text itself. Text that outgrew the capture
-  ceiling ends with a `[truncated: …]` marker. The child's stdin is the null
-  device, so a command that reads it sees end-of-file at once.
+  ceiling ends with a `[truncated: …]` marker. The child's stdin is empty, so
+  a command that reads it sees end-of-file at once.
 - **Failure.** A non-zero exit fails the stage naming the exit code, with the
   stderr tail when there is one; a child that cannot start fails the stage
   too. The workflow `timeout` bounds the child — this is host work, not a
-  model path — and an over-long command is terminated and fails the stage
-  naming the overrun.
-- **Gate.** The launch's permission gate is consulted exactly as a Bash call's
-  would be: the interpolated argv joined by single spaces is checked as
-  `Bash("<command>")`, so a scoped `Bash(git *)`-shaped rule binds the real
-  command rather than its first word alone. A workflow run has nobody at the
+  model path — and an over-long command is killed with everything it started
+  and fails the stage naming the overrun. Inside a map the bound is what the
+  item's earlier steps left of the stage's budget. Cancelling the run, or the
+  runner exiting, kills a running command the same way; while it runs, a map
+  stage's other items keep going.
+- **Contained like Bash.** The child gets what the same command gets from the
+  Bash tool, through the same code: an environment without credentials, except
+  the names you release in `secretEnvAllowlist`; every other variable of the
+  runner; the no-prompt switches (`GIT_TERMINAL_PROMPT=0` and its kin); and the
+  `bashSandbox` jail when you set one. A command that calls a provider or
+  another service itself needs its key's name in `secretEnvAllowlist` (user
+  `settings.json`).
+- **Gate.** The launch's permission gate and the session's `PreToolUse` hooks
+  are consulted exactly as for a Bash call: the interpolated argv, written as
+  the shell line that would run those words (`git commit -m 'two words'`), is
+  the `command` they judge, so a scoped `Bash(git *)`-shaped rule binds the
+  real command rather than its first word alone. A hook that rewrites the
+  command decides what runs, in `bash -c`. A workflow run has nobody at the
   prompter mid-flight, so anything but Allow fails the stage — deny OR ask.
   Give a command stage a mode or rule that allows it.
 - **As a map step.** `type: command` is also a map step: it is judged and run

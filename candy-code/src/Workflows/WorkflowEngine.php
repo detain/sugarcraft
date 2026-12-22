@@ -22,6 +22,7 @@ use SugarCraft\Code\Agents\AgentManager;
 use SugarCraft\Code\Agents\AgentStatus;
 use SugarCraft\Code\Agents\AgentWorkerPool;
 use SugarCraft\Code\Agents\EngineExecutor;
+use SugarCraft\Code\Agents\ForksAskFreeAgents;
 use SugarCraft\Code\Agents\ModelAliases;
 use SugarCraft\Code\Agents\StagePreset;
 use SugarCraft\Code\Agents\SubAgent;
@@ -30,11 +31,9 @@ use SugarCraft\Code\Backend\EngineBackend;
 use SugarCraft\Code\Hooks\HookContext;
 use SugarCraft\Code\Hooks\HookDispatcher;
 use SugarCraft\Code\Permissions\PermissionAction;
-use SugarCraft\Code\Permissions\PermissionDecision;
 use SugarCraft\Code\Permissions\PermissionGate;
 use SugarCraft\Code\Permissions\PermissionMode;
 use SugarCraft\Code\Permissions\PermissionRule;
-use SugarCraft\Code\ToolCall;
 use SugarCraft\Code\Permissions\ToolDeclaration;
 use SugarCraft\Code\Providers\CompleteRequest;
 use SugarCraft\Code\Support\Log;
@@ -6777,211 +6776,57 @@ final class WorkflowEngine implements WorkflowEngineInterface
     }
 
     /**
-     * Cap on a command stage's captured stdout; beyond it the rest is dropped
-     * and the row carries `"truncated": true`.
-     */
-    private const COMMAND_OUTPUT_MAX_BYTES = 1_000_000;
-
-    /**
-     * Rolling tail kept from a command's stderr for the failure sentence.
-     */
-    private const COMMAND_STDERR_MAX_BYTES = 4096;
-
-    /**
      * A `type: command` stage or map step: one argv list run directly — no
      * shell, no model. WHY: the deterministic legs of a plan (queue sweeps,
      * census writers) were each costing a model booking just to press Enter
      * on a fixed command.
      *
-     * The launch's permission gate is consulted exactly as a Bash call's
-     * would be: the interpolated argv joined by single spaces is the
-     * `command` argument, so a `Bash(git *)` scoped rule binds the real
-     * command. Anything but Allow — deny or ask alike — fails the stage,
-     * because a workflow run has no human at the prompter mid-flight.
-     * Stdout becomes the stage's row: JSON output is kept as-is (so
-     * `{{<stage>.<pointer>}}` reads its fields), plain text rides under
-     * `output`. A non-zero exit fails the stage with the exit code and the
-     * stderr tail. E646 note: this child is deterministic host work, not a
-     * model path — the workflow `timeout` bounds it on purpose so a hung
-     * command cannot hold the stage open.
+     * {@see CommandStageRunner} has the rules: who may refuse the command, what
+     * contains it and what it publishes. A map step passes $stageClock, because
+     * its command may only use what the item's earlier steps left of the
+     * stage's $timeout.
      *
      * @param array<array-key, mixed> $stage
      * @param array<array-key, mixed> $context
      * @param list<array{key: string, result: AgentResult, schema: bool}> $dispatched
      */
-    private function executeCommandStage(array $stage, array $context, array &$dispatched, ?int $timeout, ?\DateTimeImmutable $stageStartedAt = null): StageResult
+    private function executeCommandStage(array $stage, array $context, array &$dispatched, ?int $timeout, ?\DateTimeImmutable $stageStartedAt = null, ?int $stageClock = null): StageResult
     {
         $name = (string) ($stage['name'] ?? 'command');
-        $startedAt = $stageStartedAt ?? new \DateTimeImmutable();
-        $argv = array_map(
+        $argv = array_values(array_map(
             fn (string $part): string => $this->interpolateContext($part, $context),
             array_map('strval', is_array($stage['command'] ?? null) ? $stage['command'] : []),
+        ));
+
+        $engine = $this->stageEngine();
+        $executor = $this->pool->executor() ?? $this->pool->forkedExecutor();
+        $result = (new CommandStageRunner(
+            CommandStageRunner::shellFrom($this->toolRegistry, $this->environmentRoot),
+            $this->permissionGate,
+            $engine?->hookDispatcher() ?? $this->hookDispatcher,
+            $this->environmentRoot,
+            $engine?->sessionId() ?? '',
+            $this->model,
+            $this->provider,
+            $executor instanceof ForksAskFreeAgents ? $executor->whileForkedAgentsRun(...) : null,
+        ))->run(
+            $name,
+            $argv,
+            $stageClock === null ? ($timeout === null ? null : (float) $timeout) : self::remainingBudget($timeout, $stageClock),
+            $timeout,
+            $this->runCancellation?->token(),
+            $stageStartedAt,
         );
-        $joined = implode(' ', $argv);
 
-        if ($this->permissionGate !== null) {
-            $decision = $this->permissionGate->evaluate(new ToolCall('Bash', ['command' => $joined]));
-            if ($decision !== PermissionDecision::Allow) {
-                // Deny refuses outright; Ask has nobody to answer here.
-                return new StageResult(
-                    stageName: $name,
-                    status: WorkflowStatus::Failed,
-                    error: sprintf('command refused by the permission gate (%s): %s', $decision->value, $joined),
-                    agents: [],
-                    startedAt: $startedAt,
-                    completedAt: new \DateTimeImmutable(),
-                );
-            }
+        foreach ($result->agents as $agent) {
+            $dispatched[] = [
+                'key' => self::resultKey(null, $name),
+                'result' => $agent,
+                'schema' => CommandStageRunner::isDocument($agent->output),
+            ];
         }
 
-        $pipes = [];
-        // stdin is /dev/null so a command that reads it sees EOF instead of
-        // stealing the host's terminal; both output pipes are the child's
-        // WRITE ends ('w'), so the parent holds their read ends.
-        $process = @proc_open($argv, [0 => ['file', PHP_OS_FAMILY === 'Windows' ? 'NUL' : '/dev/null', 'r'], 1 => ['pipe', 'w'], 2 => ['pipe', 'w']], $pipes, getcwd());
-        if (!\is_resource($process)) {
-            return new StageResult(
-                stageName: $name,
-                status: WorkflowStatus::Failed,
-                error: "command could not start: {$joined}",
-                agents: [],
-                startedAt: $startedAt,
-                completedAt: new \DateTimeImmutable(),
-            );
-        }
-
-        foreach ([$pipes[1], $pipes[2]] as $pipe) {
-            stream_set_blocking($pipe, false);
-        }
-
-        $stdout = '';
-        $stderr = '';
-        $stdoutTruncated = false;
-        $deadlineNs = $timeout === null ? null : hrtime(true) + $timeout * 1_000_000_000;
-        $open = [1 => $pipes[1], 2 => $pipes[2]];
-        $timedOut = false;
-
-        while ($open !== []) {
-            if ($deadlineNs !== null && hrtime(true) >= $deadlineNs) {
-                $timedOut = true;
-                break;
-            }
-
-            $sliceUs = 200_000;
-            if ($deadlineNs !== null) {
-                $sliceUs = (int) min(200_000, intdiv($deadlineNs - hrtime(true), 1000));
-            }
-
-            $read = array_values($open);
-            $writing = null;
-            $except = null;
-            if (@stream_select($read, $writing, $except, 0, max(0, $sliceUs)) === false) {
-                break;
-            }
-
-            foreach ($read as $pipe) {
-                $chunk = @fread($pipe, 8192);
-                if ($chunk === false || $chunk === '') {
-                    // A read error is terminal too: stream_select keeps
-                    // reporting a broken pipe ready, and skipping it without
-                    // closing would spin this loop forever.
-                    if ($chunk === false || feof($pipe)) {
-                        foreach ($open as $slot => $candidate) {
-                            if ($candidate === $pipe) {
-                                fclose($candidate);
-                                unset($open[$slot]);
-                            }
-                        }
-                    }
-
-                    continue;
-                }
-
-                if ($pipe === $pipes[1]) {
-                    $room = self::COMMAND_OUTPUT_MAX_BYTES - \strlen($stdout);
-                    if ($room > 0) {
-                        $stdout .= substr($chunk, 0, $room);
-                    }
-
-                    if (\strlen($chunk) > max(0, $room)) {
-                        $stdoutTruncated = true;
-                    }
-                } else {
-                    $stderr .= $chunk;
-                    if (\strlen($stderr) > self::COMMAND_STDERR_MAX_BYTES * 2) {
-                        $stderr = substr($stderr, -self::COMMAND_STDERR_MAX_BYTES);
-                    }
-                }
-            }
-        }
-
-        if ($timedOut) {
-            proc_terminate($process);
-        }
-
-        foreach ($open as $pipe) {
-            fclose($pipe);
-        }
-
-        $exit = proc_close($process);
-
-        $out = trim($stdout);
-        $decoded = json_decode($out, true);
-        // A JSON document IS the typed row; plain text is the stage's output
-        // verbatim, so `{{<stage>.output}}` reads the text itself rather than
-        // a wrapper object.
-        $typed = \is_array($decoded);
-        $document = $typed || !$stdoutTruncated
-            ? $out
-            : $out . "\n[truncated: stdout exceeded " . self::COMMAND_OUTPUT_MAX_BYTES . ' bytes]';
-
-        $completedAt = new \DateTimeImmutable();
-        $agent = new AgentResult(
-            agentId: $name,
-            status: $exit === 0 && !$timedOut ? AgentStatus::Completed : AgentStatus::Failed,
-            output: $document,
-            tokensUsed: 0,
-            startedAt: $startedAt,
-            completedAt: $completedAt,
-        );
-        $dispatched[] = [
-            'key' => self::resultKey(null, $name),
-            'result' => $agent,
-            'schema' => $typed,
-        ];
-
-        if ($timedOut) {
-            return new StageResult(
-                stageName: $name,
-                status: WorkflowStatus::Failed,
-                error: "command exceeded {$timeout}s wall-clock",
-                agents: [$agent],
-                startedAt: $startedAt,
-                completedAt: $completedAt,
-            );
-        }
-
-        if ($exit !== 0) {
-            $tail = substr($stderr, -self::COMMAND_STDERR_MAX_BYTES);
-
-            return new StageResult(
-                stageName: $name,
-                status: WorkflowStatus::Failed,
-                error: 'command exited with code ' . $exit . ($tail !== '' ? ': ' . self::flatLine($tail) : ''),
-                agents: [$agent],
-                startedAt: $startedAt,
-                completedAt: $completedAt,
-            );
-        }
-
-        return new StageResult(
-            stageName: $name,
-            status: WorkflowStatus::Completed,
-            output: $document,
-            agents: [$agent],
-            startedAt: $startedAt,
-            completedAt: $completedAt,
-        );
+        return $result;
     }
 
     /**
@@ -7581,8 +7426,8 @@ final class WorkflowEngine implements WorkflowEngineInterface
                 $stepType = (string) ($step['type'] ?? '');
                 $result = match ($stepType) {
                     'verification' => $this->executeVerificationStage($step, $itemContext, $records, $stageTimeout, $stageClock, $votes),
-                    'command' => $this->observedCommand($step, $itemContext, function () use ($step, $itemContext, &$records, $stageTimeout): StageResult {
-                        return $this->executeCommandStage($step, $itemContext, $records, $stageTimeout);
+                    'command' => $this->observedCommand($step, $itemContext, function () use ($step, $itemContext, &$records, $stageTimeout, $stageClock): StageResult {
+                        return $this->executeCommandStage($step, $itemContext, $records, $stageTimeout, null, $stageClock);
                     }),
                     // A loop mid-way through its rounds resumes from the ledger's
                     // running row; each settled round is flushed to it as it lands.

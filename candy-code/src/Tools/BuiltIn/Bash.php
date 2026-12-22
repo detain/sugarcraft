@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace SugarCraft\Code\Tools\BuiltIn;
 
+use SugarCraft\Async\CancellationToken;
 use SugarCraft\Code\Agents\PathJail as AgentPathJail;
 use SugarCraft\Code\Cli\Bootstrap;
 use SugarCraft\Code\Support\PosixShellQuote;
@@ -277,6 +278,68 @@ final readonly class Bash implements Tool, AcceptsWorktreeJail, PromptGuidance, 
 
             return ['exitCode' => $result['exitCode'], 'stderr' => $result['stderr']];
         });
+    }
+
+    /** What the caller is told when the configured jail cannot start here, or null when a command may run. */
+    private function jailRefusalText(): ?string
+    {
+        $refusal = $this->sandboxRefusal();
+        if ($refusal === null || $this->sandbox === null) {
+            return null;
+        }
+
+        return sprintf(
+            'Not run: the bashSandbox setting is "%s" but the %s sandbox cannot start on this host (%s). '
+            . 'Nothing ran, sandboxed or otherwise. Tell the user: they can fix %s (%s) '
+            . 'or set bashSandbox to "off".',
+            $this->sandbox->mode(),
+            $this->sandbox->name(),
+            $refusal,
+            $this->sandbox->name(),
+            $this->sandbox->refusalRemedy(),
+        );
+    }
+
+    /**
+     * The scratch directory is the jail's second writable place: the exported
+     * TMPDIR would fail every write inside bwrap/Seatbelt without its own bind.
+     *
+     * @return list<string>
+     */
+    private function jailWritableBinds(): array
+    {
+        $scratch = $this->worktreeJail?->config()->scratchDir;
+
+        return array_values(array_unique([...($scratch === null ? [] : [$scratch]), ...($this->worktreeJail?->config()->writableBases() ?? [])]));
+    }
+
+    /**
+     * Run $argv with no shell, contained exactly as a command of this tool is:
+     * the `bashSandbox` jail, the credential-free environment, the process group
+     * with its kill ladder and the output cap. For host code that runs a declared
+     * command (a workflow's `type: command` stage) rather than a model's shell
+     * text; the caller asks the permission gate first, as the turn does for a call.
+     *
+     * Waits cooperatively: see {@see runCapturedCooperatively()} for the Fiber,
+     * cancellation and teardown rules and for the result's shape.
+     *
+     * @param list<string> $argv
+     * @param (\Closure(): void)|null $onWait
+     * @param (\Closure(int, string): void)|null $onChunk
+     * @return array{stdout:string,stderr:string,exitCode:int,signal?:int|null,truncatedBytes:int,stdoutDropped:int,stderrDropped:int,stdoutMidLine:bool,stderrMidLine:bool,timedOut:bool,groupKilled:bool,cancelled:bool}
+     * @throws \RuntimeException when the configured jail cannot start: nothing ran
+     */
+    public function runArgv(array $argv, ?string $cwd = null, ?int $maxBytes = null, ?float $timeoutSeconds = null, ?CancellationToken $cancellation = null, ?\Closure $onWait = null, ?\Closure $onChunk = null): array
+    {
+        if ($this->sandbox !== null) {
+            $refusal = $this->jailRefusalText();
+            if ($refusal !== null) {
+                throw new \RuntimeException($refusal);
+            }
+            $argv = [...$this->sandbox->argv($this->writableRoot(), chdir: $cwd, writableBinds: $this->jailWritableBinds()), ...$argv];
+        }
+
+        return $this->runCapturedCooperatively($argv, $cwd, $maxBytes, $timeoutSeconds, $cancellation, $onWait, $onChunk);
     }
 
     /**
@@ -824,28 +887,15 @@ final readonly class Bash implements Tool, AcceptsWorktreeJail, PromptGuidance, 
         // live jail there, so sandboxRefusal() answers above and the array
         // dispatch below is reached only with an unwrapped script.)
         if ($this->sandbox !== null) {
-            $refusal = $this->sandboxRefusal();
+            $refusal = $this->jailRefusalText();
             if ($refusal !== null) {
                 return new ToolResult(
                     toolCallId: $args['id'] ?? '',
-                    content: sprintf(
-                        'Not run: the bashSandbox setting is "%s" but the %s sandbox cannot start on this host (%s). '
-                        . 'Nothing ran, sandboxed or otherwise. Tell the user: they can fix %s (%s) '
-                        . 'or set bashSandbox to "off".',
-                        $this->sandbox->mode(),
-                        $this->sandbox->name(),
-                        $refusal,
-                        $this->sandbox->name(),
-                        $this->sandbox->refusalRemedy(),
-                    ),
+                    content: $refusal,
                     isError: true,
                 );
             }
-            // The scratch directory is the jail's second writable place: the
-            // exported TMPDIR would fail every write inside bwrap/Seatbelt
-            // without its own bind.
-            $scratch = $this->worktreeJail?->config()->scratchDir;
-            $cmd = $this->sandbox->wrap($cmd, $this->writableRoot(), $interactive, writableBinds: array_values(array_unique([...($scratch === null ? [] : [$scratch]), ...($this->worktreeJail?->config()->writableBases() ?? [])])));
+            $cmd = $this->sandbox->wrap($cmd, $this->writableRoot(), $interactive, writableBinds: $this->jailWritableBinds());
         }
 
         // The background half of SHL-1, riding the SAME wrapped command the
