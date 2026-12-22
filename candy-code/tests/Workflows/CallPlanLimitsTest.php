@@ -202,6 +202,22 @@ final class CallPlanLimitsTest extends TestCase
         yield 'in a list of rows' => ["  - {name: go, type: map, from: {context: rows}, steps: [{name: s, type: command, command: [sh, -c, '{{item.do}}']}]}\n", ['rows' => [['do' => 'touch made']]], true];
         yield 'through an included workflow' => ["  - {name: go, uses: inner, with: {code: '{{do}}'}}\n", ['do' => 'touch made'], true];
 
+        $base = "  - {name: base, type: command, command: [basename, '{{file}}', .php]}\n";
+        $name = ['file' => 'x;touch made;#'];
+        yield 'what a command made of it' => [$base . $command('[sh, -c, "echo --filter {{base.output}}Test"]'), $name, true];
+        yield 'the file of what a command made of it' => ["  - {name: base, type: command, command: [printf, '{{code}}']}\n" . $command('[sh, "{{base.capture}}"]'), ['code' => 'touch made'], true];
+        yield 'through two commands' => [$base . "  - {name: more, type: command, command: [echo, 'a {{base.output}}']}\n" . $command('[sh, -c, "echo {{more.output}}"]'), $name, true];
+        yield 'items a command made of it' => ["  - {name: list, type: command, command: [printf, '[\"%s\"]', '{{code}}']}\n  - {name: go, type: map, from: {stage: list, pointer: ''}, steps: [{name: s, type: command, command: [sh, -c, '{{item}}']}]}\n", ['code' => 'touch made'], true];
+        $steps = static fn (string $code): string => "  - {name: go, type: map, from: {context: rows}, steps: [{name: s, type: command, command: [printf, '%s', '{{item}}']}, {name: t, type: command, command: [sh, -c, 'echo {{{$code}}}']}]}\n";
+        yield 'the step before it' => [$steps('prevResult'), ['rows' => ['x;touch made;#']], true];
+        yield 'a step before it, by name' => [$steps('s.output'), ['rows' => ['x;touch made;#']], true];
+        yield 'the rows of a map' => [$steps('item.none') . "  - {name: end, type: command, command: [sh, -c, 'echo \"{{go.output}}\"']}\n", ['rows' => ['$(touch made)']], true];
+        yield 'an output, through an included workflow' => [$base . "  - {name: go, uses: inner, with: {code: 'echo {{base.output}}'}}\n", $name, true];
+        yield 'what an included workflow answers' => ["  - {name: said, uses: says, with: {text: '{{code}}'}}\n" . $command('[sh, -c, "{{said.output}}"]'), ['code' => 'touch made'], true];
+
+        yield 'an output as an argument' => [$base . $command('[touch, "{{base.output}}"]'), ['file' => 'made.php'], false];
+        yield 'an output as an argument of a script' => [$base . $command('[sh, ./touch.sh, "{{base.output}}"]'), ['file' => 'made.php'], false];
+        yield 'a step after one of its own' => ["  - {name: go, type: map, from: {context: rows}, steps: [{name: a, type: command, command: [echo, '{{item}}']}, {name: b, type: command, command: [printf, 'touch made']}, {name: c, type: command, command: [sh, -c, '{{prevResult}}']}]}\n", ['rows' => ['x']], false];
         yield 'an argument' => [$command('[touch, "{{name}}"]'), ['name' => 'made'], false];
         yield 'an argument of a script' => [$command("[sh, ./touch.sh, '{{name}}']"), ['name' => 'made'], false];
         yield 'code the workflow makes itself' => ["  - {name: find, type: command, command: [printf, 'touch made']}\n" . $command('[sh, -c, "{{find.output}}"]'), ['name' => 'x'], false];
@@ -218,6 +234,7 @@ final class CallPlanLimitsTest extends TestCase
     public function testASavedWorkflowRunsNoCommandThatItsCallerHandsOver(string $stages, array $context, bool $held): void
     {
         file_put_contents($this->root . '/.candy-code/workflows/inner.yaml', "name: inner\nstages:\n  - {name: do, type: command, command: [sh, -c, '{{code}}']}\n");
+        file_put_contents($this->root . '/.candy-code/workflows/says.yaml', "name: says\nresult: {stage: say}\nstages:\n  - {name: say, type: command, command: [printf, '%s', '{{text}}']}\n");
         file_put_contents($this->root . '/.candy-code/workflows/ship.yaml', "name: ship\nstages:\n" . $stages);
         file_put_contents($this->root . '/touch.sh', 'touch "$1"');
         file_put_contents($this->root . '/runner.sh', "#!/bin/sh\neval \"\$3\"\n");
@@ -231,7 +248,7 @@ final class CallPlanLimitsTest extends TestCase
         if ($held) {
             self::assertFileDoesNotExist($this->root . '/made', $said);
             self::assertStringContainsString('outside the tool grant agent "lead" declares', $said);
-            self::assertStringContainsString('The context fills in this command where it may say what runs', $said);
+            self::assertStringContainsString('The context, or an output made from it, fills in this command where it may say what runs', $said);
             $run(null);
         }
         self::assertFileExists($this->root . '/made', $said);

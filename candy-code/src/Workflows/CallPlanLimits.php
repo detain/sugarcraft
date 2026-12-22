@@ -45,10 +45,11 @@ final readonly class CallPlanLimits
      * @param ?string $cwd as the plan has it
      * @param ?string $root the project's directory
      * @param ?list<string> $filled $argv as it is run, once that is known
+     * @param ?string $step the step of the map $stage it is, or null
      */
-    public function bind(array $argv, string $stage, ?string $cwd = null, ?string $root = null, ?array $filled = null): bool
+    public function bind(array $argv, string $stage, ?string $cwd = null, ?string $root = null, ?array $filled = null, ?string $step = null): bool
     {
-        return $this->words === null || $this->words->command($argv, $stage, $cwd, $root, $filled);
+        return $this->words === null || $this->words->command($argv, $stage, $cwd, $root, $filled, $step);
     }
 
     /** Whether the plan is a workflow the user saved. */
@@ -78,7 +79,7 @@ final readonly class CallPlanLimits
     {
         $why = $this->author->refusalOf(new ToolCall('Bash', ['command' => $line]), $root);
 
-        return $why === null || $this->words === null ? $why : $why . '. The context fills in this command where it may say what runs, so it is held to the lists of the agent that starts the workflow';
+        return $why === null || $this->words === null ? $why : $why . '. The context, or an output made from it, fills in this command where it may say what runs, so it is held to the lists of the agent that starts the workflow';
     }
 
     /** @return list<string> what the author's `tools:` allows, as it is written there */

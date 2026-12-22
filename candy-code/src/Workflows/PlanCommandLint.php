@@ -88,7 +88,7 @@ final class PlanCommandLint
     private function walk(array $node, string $label, string $stage, bool $reached, bool $written, bool $now, array &$findings): void
     {
         if (($node['type'] ?? null) === 'command') {
-            $finding = $this->judge($node, $stage, $reached, $written, $now);
+            $finding = $this->judge($node, $stage, $label === $stage ? null : (string) ($node['name'] ?? ''), $reached, $written, $now);
             if ($finding !== null) {
                 $findings[] = ['severity' => $finding[0], 'stage' => $label, 'message' => $finding[1]];
             }
@@ -105,9 +105,10 @@ final class PlanCommandLint
 
     /**
      * @param array<array-key, mixed> $command
+     * @param ?string $step its name when it is a step of $stage
      * @return array{0: string, 1: string}|null
      */
-    private function judge(array $command, string $stage, bool $reached, bool $written, bool $now): ?array
+    private function judge(array $command, string $stage, ?string $step, bool $reached, bool $written, bool $now): ?array
     {
         $start = CommandStart::problem($command, $this->root, $written && !$now);
         $line = CommandStageRunner::literalLine($command, $this->root);
@@ -125,7 +126,7 @@ final class PlanCommandLint
         $cwd = is_string($command['cwd'] ?? null) ? $command['cwd'] : null;
         $argv = array_values(array_map('strval', is_array($command['command'] ?? null) ? $command['command'] : []));
         // First, as when it runs: what the author may not run, no rule allows.
-        $limits = $this->limits?->bind($argv, $stage, $cwd, $this->root) === true ? $this->limits : null;
+        $limits = $this->limits?->bind($argv, $stage, $cwd, $this->root, step: $step) === true ? $this->limits : null;
         $held = fn (string $line): ?string => $limits?->refusalOfCommand($line, $this->root);
         $why = (string) $line === '' ? null : $held($line);
         $once = 'cd ./. && ' . CommandStageRunner::commandLine(array_map($plain, $argv)); // as in a directory that is there

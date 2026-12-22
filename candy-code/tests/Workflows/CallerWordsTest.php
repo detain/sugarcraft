@@ -167,6 +167,57 @@ final class CallerWordsTest extends TestCase
         self::assertFalse($words->areAll('...', 'his'));
     }
 
+    /** A command hands on what it was given; an agent answers for itself. */
+    public function testWhatIsMadeOfTheCallersWords(): void
+    {
+        $words = $this->words("  - {name: '1', type: command, command: [basename, '{{x}}']}\n"
+            . "  - {name: two, type: command, command: [cat, a], cwd: 'libs/{{1.output}}'}\n"
+            . "  - {name: own, type: command, command: [cat, a]}\n"
+            . "  - {name: told, prompt: 'Fix {{x}} and {{1.output}}'}\n"
+            . "  - {name: rows, type: map, from: {stage: two, pointer: /rows}, steps: [{name: ask, prompt: 'p {{item}}'}, {name: see, type: command, command: [echo, '{{ask.output}}']}]}\n"
+            . "  - {name: given, uses: other, with: {a: '{{two.output}}'}}\n"
+            . "  - {name: alone, uses: other, with: {a: '{{own.output}}'}}\n");
+
+        foreach (['{{1.output}}', '{{1.capture}}', '{{two./a/b}}', '{{given.output}}'] as $his) {
+            self::assertTrue($words->fill($his, 'end'), $his);
+            self::assertTrue($words->command(['sh', '-c', "echo {$his}"], 'end'), $his);
+        }
+        foreach (['{{own.output}}', '{{told.output}}', '{{alone.output}}', '{{ask.output}}', '{{10.output}}'] as $own) {
+            self::assertFalse($words->command(['sh', '-c', "echo {$own}"], 'end'), $own);
+        }
+        self::assertTrue($words->fill('{{item}}', 'rows'));
+        self::assertTrue($words->areAll('{{1.output}}', 'end'), 'an agent told only that is his');
+        self::assertFalse($words->areAll('{{told.output}}', 'end'));
+    }
+
+    /** The rows of a fan-out are named by its items, and an error by the row that failed. */
+    public function testWhatNamesTheCallersWords(): void
+    {
+        $words = $this->words("  - {name: his, type: parallel, from: {context: x}, prompt: 'p {{item}}'}\n"
+            . "  - {name: own, type: parallel, from: {glob: 'src/*.php'}, prompt: 'p {{path}}'}\n");
+        $code = static fn (string $token): bool => $words->command(['sh', '-c', "echo {$token}"], 'end');
+
+        self::assertSame([true, true, true], [$code('{{his.output}}'), $code('{{his.failed}}'), $code('{{run.error}}')]);
+        self::assertSame([false, false], [$code('{{own.output}}'), $code('{{run.id}}')]);
+        self::assertFalse($words->command(['echo', '{{his.output}}'], 'end'));
+        self::assertFalse($words->areAll('{{his.output}}', 'end'), 'its agents said that');
+    }
+
+    public function testWhatAStepIsHandedByTheOneBeforeIt(): void
+    {
+        $words = $this->words("  - name: rows\n    type: map\n    from: {glob: '*.php'}\n    steps:\n"
+            . "      - {name: a, type: command, command: [echo, '{{x}}']}\n"
+            . "      - {name: b, type: command, command: [pwd], when: {step: a, pointer: /k, equals: v}}\n"
+            . "      - {name: c, prompt: go on}\n"
+            . "      - {name: d, type: command, command: [pwd]}\n");
+        $held = static fn (string $step): bool => $words->command(['sh', '-c', '{{prevResult}}'], 'rows', step: $step);
+
+        self::assertSame([false, true, true, false], array_map($held, ['a', 'b', 'c', 'd']));
+        self::assertTrue($words->command(['sh', '-c', '{{a.output}}'], 'rows', step: 'd'));
+        self::assertFalse($words->command(['sh', '-c', '{{b.output}}'], 'rows', step: 'd'));
+        self::assertFalse($words->command(['sh', '-c', '{{prevResult}}'], 'other', step: 'b'));
+    }
+
     public function testWhatAnIncludedWorkflowIsHanded(): void
     {
         self::assertSame(['a', 'c'], $this->words("  - {name: go, prompt: p}\n")->handedOn(['a' => 'v{{x}}', 'b' => '{{y}}', 'c' => '{{x.d}}', 'd' => 1], 'go'));

@@ -219,7 +219,18 @@ template) and on PHP's `->tools([...])`:
   (`git`, `make`, `find`), a wrapper (`env`, `timeout`), code after `-c`, `-e` or
   `-r` with whatever stands behind it, an option not known here, and a `cwd:` from
   the context for a script. Put such a command into a script file and hand the
-  value to that. An agent's prompt that is nothing but tokens of the context is
+  value to that.
+
+  What a command makes of a value is still the calling agent's: after
+  `[basename, "{{file}}"]` in a stage `base`, a `[sh, -c, "echo {{base.output}}"]`
+  is held as if `{{file}}` stood there. The same goes for `{{base.capture}}`, for
+  items `from: {stage: base}`, for `{{prevResult}}` and an earlier step's output in
+  a `type: map`, for a workflow included with such a value in its `with:`, through
+  any number of stages, and for `{{run.error}}` and the output of a fan-out over
+  the caller's items, which name them. What an agent answers is the workflow's
+  own, because the user wrote what it is asked.
+
+  An agent's prompt that is nothing but tokens of the context is
   held too; `Fix {{task}}` is not. A stage that takes
   its tools from the preset of a user's agent file keeps them too, unless the caller's
   `Task(...)` rules refuse that agent. A built-in preset does when the caller
