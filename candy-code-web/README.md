@@ -139,7 +139,15 @@ documents the protocol and the UI).
   every settled fold, *Expand tool cards* opens every card until a card is
   toggled by hand; a failure or refusal always opens.
 - **Permission cards**: once / always (this session) / always (save) /
-  reject / reject & stop, `y` `a` `n` on a focused card. *Always (save)* is
+  reject / reject & stop, `y` `a` `n` on a focused card, and the number of a
+  question's choice. The card shows the whole command and every argument; a
+  long one loses its middle, named with its size, and *Show all* opens it.
+  Characters that are not seen, or pass for others, are written out like
+  `<U+202E>`. A protect-files question offers *Always this file* and *Always
+  this directory* (`d`, asked twice) with every path named, for the session
+  only. A card that has just appeared or moved takes no click for half a
+  second, so one meant for what stood there before answers nothing.
+  *Always (save)* is
   the only answer that persists a durable config grant, so it is two-step:
   the first click spells out what it saves, the second commits. A card whose
   answer never settles re-arms its buttons after ten seconds — a dead card

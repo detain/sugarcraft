@@ -1567,6 +1567,15 @@ Open the sign-in URL and the page signs in, connects and shows:
   deliberately two-step, and it earns no one-key shortcut: the first press
   arms an inline
   confirmation naming exactly what will be saved, the second answers.
+  A protect-files question has *Always this file* (`a`) and *Always this
+  directory* (`d`, pressed twice) in place of both, with every path named; a
+  question with choices is answered by the number of one. The card names the
+  run that asked, why no *Always* is offered, and until when an answer counts.
+  What it shows is what will run: every argument in full or with the size of
+  what is left out, and characters that are not seen, or pass for others,
+  written out like `<U+202E>`, by the terminal's own list. A click on a card
+  that has just appeared or moved is not taken, and whoever answers second is
+  told what was answered.
   And a note field: its text goes with a rejection as feedback the agent
   reads, and — on a question the agent asked itself (`AskUser`, `PlanExit`) —
   with *Allow once* too, as your answer in your own words. Every tab and client following the session shows the same question; the
