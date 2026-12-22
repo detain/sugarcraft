@@ -65,6 +65,13 @@ describe('row buttons', () => {
     expect(row.find('[data-testid="copy-message"]').exists()).toBe(false)
   })
 
+  it('in a session that can only be read, both are off and say why', () => {
+    const row = mount(TranscriptItem, { props: { item: user('r1', 'first prompt'), readOnly: 'its directory is gone' } })
+    for (const action of ['rewind-here', 'edit-resend']) {
+      expect(row.find(`[data-testid="${action}"]`).attributes(), action).toMatchObject({ disabled: '', title: 'its directory is gone' })
+    }
+  })
+
   it('a user row no checkpoint was taken for offers neither', () => {
     const row = mount(TranscriptItem, { props: { item: { ...user('r1', '$ ls'), checkpoint: false } } })
     expect(row.find('[data-testid="rewind-here"]').exists()).toBe(false)

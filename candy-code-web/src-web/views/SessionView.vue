@@ -241,7 +241,7 @@ async function loadFull(item: ToolItem): Promise<void> {
 let rewinding = false
 
 async function editAndResend(item: UserItem): Promise<void> {
-  if (rewinding) return
+  if (rewinding || session.value.readOnly !== null) return
   error.value = null
   if (session.value.busy) {
     error.value = t('web.views.session.rewind_busy')
@@ -274,9 +274,11 @@ async function editAndResend(item: UserItem): Promise<void> {
 
 /** The open rewind dialog: the prompt it starts on, if a row opened it. */
 const rewindDialog = ref<{ messageId?: string } | null>(null)
-watch(() => props.id, () => { rewindDialog.value = null })
+watch([() => props.id, () => session.value.readOnly], () => { rewindDialog.value = null })
 
 function openRewind(item?: UserItem): void {
+  // Its reason already stands above the composer.
+  if (session.value.readOnly !== null) return
   error.value = null
   if (session.value.busy) {
     error.value = t('web.views.session.rewind_busy')
@@ -328,6 +330,7 @@ async function fetchOlderTranscript(): Promise<string | null> {
       :fetch-older="fetchOlderTranscript"
       :subscribing="session.phase === 'subscribing'"
       :failed="session.error !== null"
+      :read-only="session.readOnly"
       @load-full="loadFull"
       @rewind="openRewind"
       @edit-resend="editAndResend"

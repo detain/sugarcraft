@@ -6,7 +6,13 @@ import ReasoningFold from './ReasoningFold.vue'
 import ToolCard from './ToolCard.vue'
 import { t } from '../lib/i18n'
 
-const props = defineProps<{ item: TranscriptItem; subagents?: Record<string, SubAgent>; sessionId?: string }>()
+const props = defineProps<{
+  item: TranscriptItem
+  subagents?: Record<string, SubAgent>
+  sessionId?: string
+  /** Why the session can only be read, which turns off what would change it. */
+  readOnly?: string | null
+}>()
 // C-TUI-3.b: user rows ask the view for the two checkpoint actions (the view
 // owns the transcript order, the confirm, and the composer); assistant rows
 // copy themselves straight to the clipboard.
@@ -80,8 +86,8 @@ const agents = computed(() => {
       <div class="who">{{ t('web.transcript.who_user') }}</div>
       <div class="user-text">{{ item.content }}</div>
       <p v-if="item.checkpoint" class="row-actions">
-        <button type="button" data-testid="rewind-here" :title="t('web.transcript.rewind_here_title')" @click="emit('rewind', item)">{{ t('web.transcript.rewind_here') }}</button>
-        <button type="button" data-testid="edit-resend" :title="t('web.transcript.edit_resend_title')" @click="emit('editResend', item)">{{ t('web.transcript.edit_resend') }}</button>
+        <button type="button" data-testid="rewind-here" :disabled="!!readOnly" :title="readOnly || t('web.transcript.rewind_here_title')" @click="emit('rewind', item)">{{ t('web.transcript.rewind_here') }}</button>
+        <button type="button" data-testid="edit-resend" :disabled="!!readOnly" :title="readOnly || t('web.transcript.edit_resend_title')" @click="emit('editResend', item)">{{ t('web.transcript.edit_resend') }}</button>
       </p>
     </template>
     <template v-else-if="item.kind === 'assistant'">

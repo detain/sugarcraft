@@ -6,6 +6,9 @@ import { createMemoryHistory, createRouter } from 'vue-router'
 import { useLayoutStore } from '../../stores/layout'
 import { useSessionStore } from '../../stores/session'
 import { ask, Wire } from '../../components/grid/__tests__/harness'
+import Composer from '../../components/Composer.vue'
+import Transcript from '../../components/Transcript.vue'
+import type { UserItem } from '../../stores/reducer'
 import SessionView from '../SessionView.vue'
 
 let wire: Wire
@@ -41,7 +44,7 @@ describe('a session whose directory is gone', () => {
     pendingAsks: [],
     snapshot: {
       sessionId: 's1', status: 'idle', lastSeq: 4, pendingAsks: [], queue: [], readOnly: { reason: 'root_missing', root: '/work/gone' },
-      messages: [{ ref: 1, id: 'u1', role: 'user', content: 'what was here?' }, { ref: 2, id: 'a1', role: 'assistant', content: 'Three files.' }],
+      messages: [{ ref: 1, id: 'u1', role: 'user', content: 'what was here?', checkpoint: true }, { ref: 2, id: 'a1', role: 'assistant', content: 'Three files.' }],
     },
   }
 
@@ -60,6 +63,14 @@ describe('a session whose directory is gone', () => {
     for (const control of ['composer-input', 'composer-send', 'compact-button', 'mode-select']) {
       expect(wrapper.find(`[data-testid="${control}"]`).attributes('disabled'), control).toBeDefined()
     }
+    expect(wrapper.findComponent(Transcript).props('readOnly')).toBe(session.readOnly)
+    wrapper.findComponent(Composer).vm.$emit('rewind') // Esc Esc
+    wrapper.findComponent(Transcript).vm.$emit('rewind', session.state.items[0] as UserItem)
+    wrapper.findComponent(Transcript).vm.$emit('editResend', session.state.items[0] as UserItem)
+    await flushPromises()
+    expect(wrapper.find('[data-testid="rewind-dialog"]').exists()).toBe(false)
+    expect(wire.sent('checkpoints.list')).toHaveLength(0)
+    expect(wire.sent('command.exec')).toHaveLength(0)
     expect(wire.sent('command.list')).toHaveLength(0)
     expect(wire.sent('tools.client.register')).toHaveLength(0)
   })

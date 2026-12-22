@@ -40,6 +40,8 @@ const props = defineProps<{
    * row beside it carries the truth alone.
    */
   failed?: boolean
+  /** Why the session can only be read, or null. */
+  readOnly?: string | null
 }>()
 // C-TUI-3.b: the two checkpoint row actions ride through to the view, which
 // owns the transcript order, the confirm guard, and the composer draft.
@@ -200,7 +202,7 @@ defineExpose({ jumpToEnd })
           :data-index="row.index"
           :style="{ transform: `translateY(${row.start}px)` }"
         >
-          <TranscriptItem v-if="items[row.index]" :item="items[row.index]!" :subagents="subagents" :session-id="sessionId" @load-full="(tool) => emit('loadFull', tool)" @rewind="(user) => emit('rewind', user)" @edit-resend="(user) => emit('editResend', user)" />
+          <TranscriptItem v-if="items[row.index]" :item="items[row.index]!" :subagents="subagents" :session-id="sessionId" :read-only="readOnly" @load-full="(tool) => emit('loadFull', tool)" @rewind="(user) => emit('rewind', user)" @edit-resend="(user) => emit('editResend', user)" />
         </div>
       </div>
       <slot name="after" />
