@@ -432,6 +432,8 @@ final class PlanSurroundingsLintTest extends TestCase
         foreach ([
             'php tools/x.php --all' => '"Bash(php tools/x.php *)"',
             'git push origin' => '"Bash(git push *)"',
+            'git -C libs push origin' => '"Bash(git -C libs push *)"',
+            'git log --oneline | make check' => '"Bash(make *)"',
             'make check | tee log' => '"Bash(make *)" and "Bash(tee *)"',
             'bash -c x' => '"Bash(bash -c x)"',
             "make 'a b'" => '"Bash(make *)"',
@@ -439,9 +441,8 @@ final class PlanSurroundingsLintTest extends TestCase
             $grants = "Read, 'Bash(true *)'";
             $said = $this->findings($plan("Run `{$command}`.", $grants))[0]['message'];
             self::assertStringContainsString("Add {$right} to tools:.", $said);
-            if (!str_contains($right, ' and ')) {
-                self::assertSame([], $this->findings($plan("Run `{$command}`.", $grants . ", '" . trim($right, '"') . "'")), 'what it says to add is enough');
-            }
+            $grants .= ", '" . str_replace('" and "', "', '", trim($right, '"')) . "'";
+            self::assertSame([], $this->findings($plan("Run `{$command}`.", $grants)), 'what it says to add is enough');
         }
         self::assertStringContainsString('grants no Bash. Add "Bash(make *)"', $this->findings($plan('Run `make check`.', 'Read'))[0]['message']);
 
