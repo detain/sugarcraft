@@ -6694,12 +6694,15 @@ final class WorkflowEngine implements WorkflowEngineInterface
                     // Best effort, as the accumulate loop's round write: the next round retries.
                 }
             }
+            $this->checkpoint('round-recorded');
         };
         if ($resume !== null) {
             $this->liveRuns[$liveToken]['loopRound'] = ['stage' => $name, 'stageIndex' => $stageIndex, 'hash' => $hash, 'reviewFix' => $resume];
         }
         $result = $this->executeReviewFixStage($stage, $context, $dispatched, $workflow->timeout, null, $resume, $onRound);
-        unset($this->liveRuns[$liveToken]['loopRound']);
+        if (ReviewFixLoop::reachedVerdict($result->output)) {
+            unset($this->liveRuns[$liveToken]['loopRound']);
+        }
 
         return $result;
     }
@@ -7080,8 +7083,16 @@ final class WorkflowEngine implements WorkflowEngineInterface
         // blocked per the item's outcome (and `settle:`), compare-and-swap.
         $queue = $expansion['queue'] ?? null;
         $queueRefusals = [];
-        $settleRow = $queue === null ? null : function (int $i, array $row) use ($queue, $from, $context, $items, &$queueRefusals): void {
-            $refusal = $this->settleQueueRow($queue, $from, $context, $items, $i, $row);
+        $settleRow = $queue === null ? null : function (int $i, array $outcome) use ($queue, $from, $context, $items, &$queueRefusals): void {
+            $row = $outcome['row'];
+            // Stopped, not failed: the run ran out of its allowance or was
+            // cancelled under the item. The row goes back to pending, for this
+            // run's resume or any other runner, instead of reading blocked.
+            $stopped = $row['status'] !== 'completed'
+                && ($outcome['ceiling'] !== null || $this->budgetStop !== null || $this->runCancellation?->isCancelled() === true);
+            $refusal = $stopped
+                ? self::releaseQueueRows($queue, [(string) $items[$i]['id']])
+                : $this->settleQueueRow($queue, $from, $context, $items, $i, $row);
             if ($refusal !== null) {
                 $queueRefusals[] = $refusal;
             }
@@ -7135,7 +7146,7 @@ final class WorkflowEngine implements WorkflowEngineInterface
             $ledgerWriter?->now();
             $this->checkpoint('item-recorded');
             if ($settleRow !== null) {
-                $settleRow($i, $outcome['row']);
+                $settleRow($i, $outcome);
             }
             $this->checkpoint('item-settled');
             if ($outcome['ceiling'] !== null) {
@@ -7245,10 +7256,11 @@ final class WorkflowEngine implements WorkflowEngineInterface
                     // declarations are unchanged.
                     $priorSteps = MapItemLedger::priorSteps($mapProgress['items'][$i] ?? null);
                     // Per-step credit: the item's settled prefix reaches the
-                    // ledger as each step settles, flushed best-effort.
-                    $onStep = static function (array $ledgerSteps) use (&$mapProgress, $i, $keys, $itemIdentities, $ledgerWriter): void {
+                    // ledger as each step settles, flushed best-effort; a
+                    // review-fix round, many agents' work, at once.
+                    $onStep = static function (array $ledgerSteps, bool $atOnce = false) use (&$mapProgress, $i, $keys, $itemIdentities, $ledgerWriter): void {
                         $mapProgress['items'][$i] = ['item' => $itemIdentities[$i], 'key' => $keys[$i], 'index' => $i, 'status' => 'running', 'steps' => $ledgerSteps];
-                        $ledgerWriter?->soon();
+                        $atOnce ? $ledgerWriter?->now() : $ledgerWriter?->soon();
                     };
                     // A full closure: the chain must see $halt flip while it runs.
                     $fiber = new \Fiber(function () use ($steps, $context, $items, $keys, $i, $isGlob, $workflow, $stageClock, &$halt, $priorSteps, $onStep, $stageName, $round): array {
@@ -7321,12 +7333,9 @@ final class WorkflowEngine implements WorkflowEngineInterface
                     $unstarted[] = $keys[$i];
                 }
             }
-            if ($unstarted !== []) {
-                try {
-                    PlanQueue::release($queue['path'], $unstarted, $queue['run']);
-                } catch (\Throwable $e) {
-                    $queueRefusals[] = 'releasing ' . implode(', ', $unstarted) . ': ' . self::flatLine($e->getMessage());
-                }
+            $refusal = $unstarted === [] ? null : self::releaseQueueRows($queue, $unstarted);
+            if ($refusal !== null) {
+                $queueRefusals[] = $refusal;
             }
         }
 
@@ -7471,6 +7480,16 @@ final class WorkflowEngine implements WorkflowEngineInterface
             $itemContext['prevResult'] = $prevResult;
             $records = [];
             $votes = null;
+            // A loop mid-way through its rounds resumes from the ledger's row;
+            // each settled round goes to it as it lands.
+            $rounds = MapItemLedger::recordedRounds($priorSteps, $name, $stepHash);
+            $onRound = function (ReviewFixState $state) use (&$rounds, $onStep, $ledgerSteps, $name, $stepHash): void {
+                $rounds = $state->toArray();
+                if ($onStep !== null) {
+                    $onStep($ledgerSteps + [$name => ['status' => 'running', 'hash' => $stepHash, 'rounds' => $rounds]], true);
+                }
+                $this->checkpoint('round-recorded');
+            };
             try {
                 $stepType = (string) ($step['type'] ?? '');
                 $result = match ($stepType) {
@@ -7478,11 +7497,7 @@ final class WorkflowEngine implements WorkflowEngineInterface
                     'command' => $this->observedCommand($step, $itemContext, function () use ($step, $itemContext, &$records, $stageTimeout, $stageClock): StageResult {
                         return $this->executeCommandStage($step, $itemContext, $records, $stageTimeout, null, $stageClock);
                     }),
-                    // A loop mid-way through its rounds resumes from the ledger's
-                    // running row; each settled round is flushed to it as it lands.
-                    'review-fix' => $this->executeReviewFixStage($step, $itemContext, $records, $stageTimeout, $stageClock, MapItemLedger::runningRounds($priorSteps, $name, $stepHash), $onStep === null ? null : static function (ReviewFixState $state) use ($onStep, $ledgerSteps, $name, $stepHash): void {
-                        $onStep($ledgerSteps + [$name => ['status' => 'running', 'hash' => $stepHash, 'rounds' => $state->toArray()]]);
-                    }),
+                    'review-fix' => $this->executeReviewFixStage($step, $itemContext, $records, $stageTimeout, $stageClock, $rounds, $onRound),
                     default => $this->executeStage($step, $itemContext, $records, $stageTimeout, $stageClock),
                 };
             } catch (\Throwable $e) {
@@ -7535,6 +7550,9 @@ final class WorkflowEngine implements WorkflowEngineInterface
                 // a clipped one has hidden the cause before.
                 $row['error'] = self::flatLine((string) ($result->error ?? 'the step did not complete'));
                 $stepRows[$name] = $row;
+                if ($rounds !== null && !ReviewFixLoop::reachedVerdict($result->output)) {
+                    $ledgerExtra['rounds'] = $rounds;
+                }
                 $ledgerSteps[$name] = $row + $ledgerExtra;
                 $status = 'failed';
                 $error = "step '{$name}' failed: " . $row['error'];
@@ -7943,6 +7961,26 @@ final class WorkflowEngine implements WorkflowEngineInterface
             'dropped' => [],
             'queue' => ['path' => $real, 'run' => $wave->run, 'claim' => $wave->claim, 'foreign' => $wave->foreign, 'settled' => $wave->settled],
         ];
+    }
+
+    /**
+     * Hand claimed rows back to pending; the refusal sentence, or null.
+     *
+     * @param array{path: string, run: string, claim: bool, foreign: list<int>, settled: list<int>} $queue
+     * @param list<string> $ids
+     */
+    private static function releaseQueueRows(array $queue, array $ids): ?string
+    {
+        if (!$queue['claim']) {
+            return null;
+        }
+        try {
+            PlanQueue::release($queue['path'], $ids, $queue['run']);
+
+            return null;
+        } catch (\Throwable $e) {
+            return 'releasing ' . implode(', ', $ids) . ': ' . self::flatLine($e->getMessage());
+        }
     }
 
     /**

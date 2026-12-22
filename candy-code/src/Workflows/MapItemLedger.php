@@ -23,7 +23,7 @@ namespace SugarCraft\Code\Workflows;
  * `hash` is the fan-out identity (the stage declaration minus its steps),
  * `item` the identity of the item value, and each step's `hash` its own
  * declaration — the stage-level cache law, one and two floors lower. The
- * `hash`, `item` and `typedKey` fields are ledger-only: {@see publishedRow()}
+ * `hash`, `item`, `typedKey` and `rounds` fields are ledger-only: {@see publishedRow()}
  * strips them, so the stage's JSON document is byte-identical to a run
  * that never paused.
  *
@@ -47,7 +47,7 @@ final class MapItemLedger
     private const ITEM_LEDGER_FIELDS = ['item'];
 
     /** Ledger-only fields of a step row. */
-    private const STEP_LEDGER_FIELDS = ['hash', 'typedKey'];
+    private const STEP_LEDGER_FIELDS = ['hash', 'typedKey', 'rounds'];
 
     private function __construct()
     {
@@ -234,17 +234,18 @@ final class MapItemLedger
     }
 
     /**
-     * The recorded rounds of a review-fix step that was mid-loop when the
-     * item stopped: its ledger row is `running` with the loop state, and the
-     * step's declaration is unchanged. Null otherwise (the loop starts over).
+     * The recorded rounds of a review-fix step that stopped before its loop
+     * reached a verdict: its ledger row, `running` when the run was killed or
+     * `failed` when the loop was, carries the loop state, and the step's
+     * declaration is unchanged. Null otherwise (the loop starts over).
      *
      * @param ?array<string, mixed> $priorSteps
      * @return ?array<string, mixed>
      */
-    public static function runningRounds(?array $priorSteps, string $name, string $hash): ?array
+    public static function recordedRounds(?array $priorSteps, string $name, string $hash): ?array
     {
         $row = $priorSteps[$name] ?? null;
-        if (!is_array($row) || ($row['status'] ?? null) !== 'running' || ($row['hash'] ?? null) !== $hash || !is_array($row['rounds'] ?? null)) {
+        if (!is_array($row) || !in_array($row['status'] ?? null, ['running', 'failed'], true) || ($row['hash'] ?? null) !== $hash || !is_array($row['rounds'] ?? null)) {
             return null;
         }
 

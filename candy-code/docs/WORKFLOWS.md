@@ -1323,7 +1323,8 @@ items.
 
 As each item settles, its row is written back: `done` when the item completed
 (and `settle.done.when`, a step clause read against the item's own steps,
-holds), `blocked` otherwise. The note is the matching `settle.<state>.note`,
+holds), `blocked` otherwise. An item the run itself stopped (its token, cost
+or agent ceiling, or a cancel) goes back to `pending` instead. The note is the matching `settle.<state>.note`,
 interpolated against the item's context. A blocked item without a note
 template records its error. A write the board refuses fails the stage loudly.
 A refused write means the row is no longer this run's: another runner claimed it
@@ -1416,6 +1417,7 @@ fixer's typed row reads as `{{<fixer>.<pointer>}}` in later rounds, for example
 - `stalled`: the same set of blocking findings recurred `stall` rounds running.
 - `budget-item`: the loop's own `budget.tokens` was spent.
 - `failed`: a reviewer, the judge or the fixer failed, or answered no verdict.
+  A reviewer that fails is asked once more first, on its own.
 
 `exhausted`, `stalled` and `budget-item` follow `onExhausted`. `fail` (the
 default) fails the step: in a map the item becomes a casualty, is listed in
@@ -1446,10 +1448,10 @@ pointer: /clean, equals: "true"}}}`.
 
 **Narration and resume.** Every round announces one `review-round` line, for
 example `drive review round 2: 0 critical, 1 major, 0 minor, 0 nit → fixing`.
-Each settled round is written to the run record: a kill or a budget pause
-resumes at the next round with `{{history}}` and the last fix intact,
-top-level through the record's round slot and in a map through the item
-ledger. A changed declaration (a task, `max`, `blocking`, …) starts the loop
+Each settled round is written to the run record: a kill, a budget pause or a
+`failed` ending resumes at the next round with `{{history}}` and the last fix
+intact, top-level through the record's round slot and in a map through the item
+ledger. A loop that reached a verdict of its own starts over. A changed declaration (a task, `max`, `blocking`, …) starts the loop
 over.
 
 ### `type: map` streams each item through its steps

@@ -12,6 +12,7 @@ use SugarCraft\Code\Agents\ExecutorInterface;
 use SugarCraft\Code\Agents\SubAgent;
 use SugarCraft\Code\Providers\CompleteRequest;
 use SugarCraft\Code\Support\ForkedChild;
+use SugarCraft\Code\Tests\Workflows\Support\ReviewFixHarness;
 use SugarCraft\Code\Workflows\WorkflowEngine;
 use SugarCraft\Code\Workflows\WorkflowRegistry;
 use SugarCraft\Code\Workflows\WorkflowResult;
@@ -163,6 +164,57 @@ final class WorkflowKillResumeTest extends TestCase
         $resumed = $this->engine()->resumePlan($failed->workflowId);
 
         self::assertSame(['B' => 'completed', 'G' => 'completed'], self::itemStatuses($resumed));
+    }
+
+    /** @return iterable<string, array{bool, string, int, list<string>}> in a map, the point, which pass, what the resume dispatches */
+    public static function roundKillPoints(): iterable
+    {
+        foreach (['top level' => false, 'map step' => true] as $where => $inMap) {
+            yield "{$where}: inside round 2's review" => [$inMap, 'run review r2', 1, ['review r2', 'fix r2', 'review r3']];
+            yield "{$where}: inside round 2's fix" => [$inMap, 'run fix r2', 1, ['review r2', 'fix r2', 'review r3']];
+            yield "{$where}: inside round 3's review" => [$inMap, 'run review r3', 1, ['review r3']];
+            yield "{$where}: a round on the record, the next not started" => [$inMap, 'round-recorded', 2, ['review r3']];
+        }
+    }
+
+    /**
+     * @dataProvider roundKillPoints
+     * @param list<string> $dispatched
+     */
+    public function testAKilledReviewFixLoopResumesAtTheRoundItWasIn(bool $inMap, string $point, int $pass, array $dispatched): void
+    {
+        $loop = ['name' => 'loop', 'type' => 'review-fix', 'max' => 5,
+            'reviewers' => [['name' => 'r', 'prompt' => 'review r{{round}}']], 'fixer' => ['name' => 'fix', 'prompt' => 'fix r{{round}}']];
+        $plan = (string) json_encode(['name' => 'rf', 'stages' => [$inMap
+            ? ['name' => 'rows', 'type' => 'map', 'from' => ['queue' => 'board.tsv', 'take' => 1], 'steps' => [$loop]]
+            : $loop]]);
+        $this->answers = [
+            'review r1' => ReviewFixHarness::verdict([['major', 'x']]),
+            'review r2' => ReviewFixHarness::verdict([['major', 'y']]),
+            'review r3' => ReviewFixHarness::verdict([]),
+        ];
+        $runId = $this->runKilledAt($plan, $point, $pass);
+        unlink($this->root . '/prompts');
+
+        $resumed = $this->engine()->resumePlan($runId);
+
+        self::assertSame(WorkflowStatus::Completed, $resumed->status, (string) $resumed->firstFailure()?->error);
+        self::assertSame($dispatched, $this->prompts());
+    }
+
+    /** A budget pause is not the row's failure, so it is not written on the board as one. */
+    public function testAnItemABudgetStoppedGoesBackToPendingAndResumes(): void
+    {
+        $plan = $this->registry()->fromYamlString(self::QUEUE_PLAN);
+        $paused = $this->engine()->runPlan($plan, self::QUEUE_PLAN, budgetTokens: 3);
+        self::assertSame(WorkflowStatus::Paused, $paused->status);
+        self::assertSame(['B' => 'done by ok', 'D' => 'pending', 'F' => 'pending'], $this->rows());
+
+        $resumed = $this->engine()->resumePlan($paused->workflowId);
+
+        self::assertSame(WorkflowStatus::Completed, $resumed->status, (string) $resumed->firstFailure()?->error);
+        self::assertSame(['work B', 'check B', 'work D', 'check D', 'work F', 'check F'], $this->prompts());
+        self::assertSame(['B' => 'done by ok', 'D' => 'done by ok', 'F' => 'done by ok'], $this->rows());
     }
 
     /**

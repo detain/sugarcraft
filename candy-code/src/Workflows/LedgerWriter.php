@@ -11,7 +11,8 @@ namespace SugarCraft\Code\Workflows;
  * write on every one. What may wait is only what a resume can redo cheaply:
  *
  * - {@see now()} for a fact another file or process already depends on (a
- *   claim, an item's outcome): written before the caller goes on.
+ *   claim, an item's outcome) and for a review-fix round, which is many agents'
+ *   work: written before the caller goes on.
  * - {@see soon()} for a step's credit: written at once when the last write is
  *   {@see INTERVAL_NS} old, else owed, and paid by the next write or by the
  *   first {@see tick()} after the interval. A step settled just after another

@@ -13,6 +13,21 @@ use SugarCraft\Core\Concerns\Mutable;
  *
  * A round is "settled" once its fix has run; a clean or final round ends the
  * loop, and the loop's result (not this state) is what is recorded then.
+ *
+ * WHAT SURVIVES A KILL, by where it lands:
+ *
+ * - Inside a round (its reviews, its judge or its fix): every round before it.
+ *   The round runs again from its reviews, on the tree the interrupted fix may
+ *   already have changed.
+ * - After a round's fix, before the round is on the record: the same.
+ * - After the record is written, which is before the next review starts: the
+ *   round.
+ * - After the loop ended with a verdict, before its stage or item is on the
+ *   record: the settled rounds, so its last review runs again.
+ *
+ * A loop that FAILED (a reviewer, the judge, the fixer, a budget or a cancel
+ * stopped it) keeps its settled rounds the same way: nothing about them is in
+ * doubt. One that reached a verdict does not; running it again is a new loop.
  */
 final class ReviewFixState
 {

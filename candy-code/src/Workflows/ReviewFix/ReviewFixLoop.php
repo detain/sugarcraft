@@ -69,14 +69,10 @@ final class ReviewFixLoop
             $roundContext['lastFix'] = $state->lastFix;
             $roundTokens = 0;
 
-            $verdicts = [];
-            foreach (($this->reviewWave)($spec->reviewers, $roundContext) as [$name, $result]) {
-                $roundTokens += $result->tokensUsed ?? 0;
-                $verdict = self::verdictOf($result, "reviewer '{$name}'");
-                if (is_string($verdict)) {
-                    return self::ended(false, 'failed', $state, [], [], "review-fix '{$label}' round {$round}: {$verdict}");
-                }
-                $verdicts[$name] = $verdict;
+            [$verdicts, $refusal, $spent] = $this->review($label, $round, $spec->reviewers, $roundContext);
+            $roundTokens += $spent;
+            if ($refusal !== null) {
+                return self::ended(false, 'failed', $state, [], [], "review-fix '{$label}' round {$round}: {$refusal}");
             }
             $ruling = ReviewVerdict::merge($verdicts);
 
@@ -155,6 +151,51 @@ final class ReviewFixLoop
                 ($this->onRound)($state);
             }
         }
+    }
+
+    /**
+     * One round's reviews. A reviewer that failed, or answered no verdict, is
+     * asked once more, alone: the round's other reviews are kept, and one
+     * provider error does not end a loop whose earlier rounds are paid for. A
+     * cancelled reviewer is not: somebody stopped it.
+     *
+     * @param list<WorkflowTask> $reviewers
+     * @param array<array-key, mixed> $context
+     * @return array{0: array<string, ReviewVerdict>, 1: ?string, 2: int} the verdicts by reviewer, why there is none, and the tokens spent
+     */
+    private function review(string $label, int $round, array $reviewers, array $context): array
+    {
+        $verdicts = [];
+        $tokens = 0;
+        foreach (($this->reviewWave)($reviewers, $context) as $i => [$name, $result]) {
+            $tokens += $result->tokensUsed ?? 0;
+            $who = "reviewer '{$name}'";
+            $verdict = self::verdictOf($result, $who);
+            if (is_string($verdict) && $result !== null && isset($reviewers[$i]) && ($this->shouldStop === null || ($this->shouldStop)() === null)) {
+                $this->say("{$label} review round {$round}: {$verdict}; asking once more");
+                $again = ($this->reviewWave)([$reviewers[$i]], $context)[0][1] ?? null;
+                $tokens += $again->tokensUsed ?? 0;
+                $verdict = self::verdictOf($again, $who);
+            }
+            if (is_string($verdict)) {
+                return [[], $verdict, $tokens];
+            }
+            $verdicts[$name] = $verdict;
+        }
+
+        return [$verdicts, null, $tokens];
+    }
+
+    /**
+     * Whether a loop's result $document says it reached a verdict of its own
+     * (clean, exhausted, stalled, over its item budget). One that failed was
+     * stopped by something else, so its settled rounds are still to be resumed.
+     */
+    public static function reachedVerdict(?string $document): bool
+    {
+        $verdict = json_decode($document ?? '', true)['verdict'] ?? null;
+
+        return is_string($verdict) && $verdict !== 'failed';
     }
 
     /**

@@ -102,6 +102,37 @@ final class ReviewFixLoopTest extends TestCase
         self::assertSame("review-fix 'loop' stopped before round 1: the run was paused", $stopped->run('loop', self::spec(), [])['error']);
     }
 
+    public function testAFailedReviewerIsAskedOnceMoreAndTheOthersAreKept(): void
+    {
+        $waves = [];
+        $failures = 1;
+        $loop = new ReviewFixLoop(
+            reviewWave: static function (array $tasks) use (&$waves, &$failures): array {
+                $names = array_map(static fn (WorkflowTask $t): string => (string) $t->name, $tasks);
+                $waves[] = $names;
+
+                return array_map(static function (string $name) use (&$failures): array {
+                    $failed = $name === 'b' && $failures-- > 0;
+
+                    return [$name, self::agentResult($failed ? '' : ReviewFixHarness::verdict([]), $failed ? AgentStatus::Failed : AgentStatus::Completed)];
+                }, $names);
+            },
+            dispatch: fn () => self::fail('a clean round runs no fixer'),
+            restoreFix: static fn (array $context): array => $context,
+        );
+        $spec = new ReviewFixSpec([new WorkflowTask('reviewer', 'a', name: 'a'), new WorkflowTask('reviewer', 'b', name: 'b')], new WorkflowTask('coder', 'fix', name: 'fix'), max: 5);
+
+        $result = $loop->run('loop', $spec, []);
+        self::assertSame('clean', $result['verdict'], (string) $result['error']);
+        self::assertSame([['a', 'b'], ['b']], $waves);
+        self::assertSame(3, $result['document']['tokens'], 'both attempts are counted');
+
+        $waves = [];
+        $failures = 2;
+        self::assertSame("review-fix 'loop' round 1: reviewer 'b' failed: broke", $loop->run('loop', $spec, [])['error']);
+        self::assertSame([['a', 'b'], ['b']], $waves, 'once, not until it answers');
+    }
+
     private function loop(): ReviewFixLoop
     {
         return new ReviewFixLoop(
