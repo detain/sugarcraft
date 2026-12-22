@@ -88,5 +88,12 @@ final class AgentPreset
          * @var list<array{path:string,mode:string}>
          */
         public readonly array $jailAllow = [],
+        /**
+         * The `Bash(...)` patterns in `$tools` are all the shell this preset
+         * gets: its source file refuses every other command by name, so the
+         * read-only commands a scoped grant otherwise covers
+         * ({@see ScopedBashGrant}) stay refused. Set by an import only.
+         */
+        public readonly bool $bashPatternsOnly = false,
     ) {}
 }

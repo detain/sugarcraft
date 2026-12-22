@@ -373,7 +373,8 @@ two halves:
   `-exec`, `git log`, …), the same set the session itself runs unasked
   ([`PERMISSIONS.md`](PERMISSIONS.md)). Without `Read`, or with a denial on
   `Read` or `Grep`, or with `permissions.autoAllowReadOnly` off, it keeps
-  only its patterns. Either way a line that joins commands with `|`, `&&`,
+  only its patterns; so does an agent imported from an opencode file that denies
+  the rest of the shell (`"*": deny`). Either way a line that joins commands with `|`, `&&`,
   `||`, `;` or a newline runs when every command in it is allowed. Writing to
   a file (`>`, `tee`, `sed -i`), `$(…)`, a background `&` and anything the
   classifier does not recognize are refused.

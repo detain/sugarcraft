@@ -8,16 +8,21 @@ use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 use SugarCraft\Code\Agents\Agent;
 use SugarCraft\Code\Agents\AgentManager;
+use SugarCraft\Code\Agents\ForeignAgentPresetRegistry;
 use SugarCraft\Code\Agents\OpencodeToolRules;
+use SugarCraft\Code\Agents\ScopedBashGrant;
 use SugarCraft\Code\Skills\SkillRegistry;
 use SugarCraft\Code\Support\Frontmatter;
 use SugarCraft\Code\Tests\Support\ScriptedProvider;
+use SugarCraft\Code\Tests\Skills\TemporaryDirectoryTrait;
 use SugarCraft\Code\ToolCall;
 use SugarCraft\Code\Tools\BuiltIn\Bash;
 use SugarCraft\Code\Tools\BuiltIn\Read;
 
 final class OpencodeToolRulesTest extends TestCase
 {
+    use TemporaryDirectoryTrait;
+
     private const WRITERS = ['Edit', 'Write', 'ApplyPatch', 'NotebookEdit'];
 
     /** @return iterable<string, array{string, list<string>, list<string>, int}> */
@@ -103,6 +108,38 @@ final class OpencodeToolRulesTest extends TestCase
         $this->assertLessThan(700, strlen($refusal), 'the refusal does not print the whole roster');
         $this->assertNotNull($manager->grantRefusalFor(new ToolCall('PtyRun', ['command' => 'git status -s']), $run));
         $this->assertNotNull($manager->grantRefusalFor(new ToolCall('Write', ['file_path' => 'a', 'content' => '']), $run));
+    }
+
+    /**
+     * The file refuses every other shell command by name, so the commands a
+     * scoped grant covers because they only read stay refused too.
+     */
+    public function testAnImportThatRefusesTheRestOfTheShellGetsItsPatternsOnly(): void
+    {
+        $directory = sys_get_temp_dir() . '/ocr-' . bin2hex(random_bytes(4));
+        mkdir($directory . '/.opencode/agents', 0o700, true);
+        file_put_contents(
+            $directory . '/.opencode/agents/narrow.md',
+            "---\ndescription: d\npermission:\n  webfetch: deny\n  bash:\n    \"*\": deny\n    \"git log*\": allow\n---\nbody\n",
+        );
+        try {
+            $preset = (new ForeignAgentPresetRegistry())->discoverOpencode($directory)['narrow'];
+        } finally {
+            $this->removeDirectory($directory);
+        }
+        $this->assertTrue($preset->bashPatternsOnly);
+        $agent = Agent::fromPreset($preset, 'test', 'm');
+        $this->assertContains('Read', $agent->tools);
+
+        $manager = new AgentManager(new ScriptedProvider([]), new SkillRegistry(), toolRegistry: [new Read(), new Bash()], toolUniverse: [new Read(), new Bash()]);
+        $manager->register($agent);
+        $run = $manager->createSubAgent('narrow', 't');
+        $refusal = static fn (string $command): ?string => $manager->grantRefusalFor(new ToolCall('Bash', ['command' => $command]), $run, \dirname(__DIR__, 2));
+        $this->assertNull($refusal('git log -3'));
+        foreach (['git status', 'cat README.md', 'git log -3 | head', 'npm view x', 'git remote show origin'] as $command) {
+            $this->assertNotNull($refusal($command), $command);
+        }
+        $this->assertStringNotContainsString('only read files', (string) ScopedBashGrant::promptNote($agent, [new Read(), new Bash()]));
     }
 
     public function testAWarningQuotesThreeRulesAndCountsTheRest(): void

@@ -133,6 +133,8 @@ final readonly class Agent
          * decision can grant it.
          */
         public bool $jailAllowTrusted = false,
+        /** See {@see AgentPreset::$bashPatternsOnly}. */
+        public bool $bashPatternsOnly = false,
     ) {}
 
     /**
@@ -241,6 +243,7 @@ final readonly class Agent
             color: $data['color'] ?? null,
             source: $source,
             inheritsModel: (bool) ($data['inherits_model'] ?? false),
+            bashPatternsOnly: ($data['bash_patterns_only'] ?? false) !== false,
         );
     }
 
@@ -386,6 +389,7 @@ final readonly class Agent
             source: $preset->source,
             sourcePath: $preset->sourcePath,
             inheritsModel: $preset->model === 'inherit' || $preset->model === '',
+            bashPatternsOnly: $preset->bashPatternsOnly,
         );
     }
 
@@ -432,6 +436,7 @@ final readonly class Agent
             'color' => $this->color,
             'source' => $this->source->value,
             'inherits_model' => $this->inheritsModel,
+            'bash_patterns_only' => $this->bashPatternsOnly,
         ];
     }
 

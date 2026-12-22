@@ -1882,7 +1882,7 @@ final class AgentManager
         // none of them; the scoped grant judges it part by part, and lets an
         // agent that may read files run the commands that only read.
         $command = $toolCall->name === 'Bash' ? ($toolCall->arguments['command'] ?? null) : null;
-        $scoped = is_string($command) ? ScopedBashGrant::from($declarations, $denied) : null;
+        $scoped = is_string($command) ? ScopedBashGrant::from($declarations, $denied, $agent->bashPatternsOnly) : null;
         if ($scoped !== null && $scoped->covers($command, $root)) {
             return null;
         }

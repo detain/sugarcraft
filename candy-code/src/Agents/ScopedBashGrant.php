@@ -23,7 +23,9 @@ use SugarCraft\Code\Tools\Tool;
  * the agent may also read any file (an unscoped `Read` and nothing denying
  * reads) — because it only reads inside the project (user decision
  * 2026-12-21). An agent that can `Read` and `Grep` gains no reach from `cat`
- * and `grep`; one without `Read` keeps exactly its patterns.
+ * and `grep`; one without `Read` keeps exactly its patterns, and so does one
+ * imported from a file that refuses every other command by name
+ * ({@see AgentPreset::$bashPatternsOnly}).
  *
  * "Only reads" is {@see ReadOnlyCommands::autoAllows()}, the judgement the
  * session itself auto-allows by, and the walk over the parts is
@@ -70,8 +72,9 @@ final class ScopedBashGrant
      *
      * @param array<array-key, mixed> $declarations validated `tools` entries
      * @param array<array-key, mixed> $denials      validated `disallowedTools` entries
+     * @param bool $patternsOnly {@see AgentPreset::$bashPatternsOnly}: no cover for read-only commands
      */
-    public static function from(array $declarations, array $denials): ?self
+    public static function from(array $declarations, array $denials, bool $patternsOnly = false): ?self
     {
         $rules = [];
         $reads = false;
@@ -100,7 +103,7 @@ final class ScopedBashGrant
             }
         }
 
-        return new self($rules, $reads);
+        return new self($rules, $reads && !$patternsOnly);
     }
 
     /** Whether read-only commands are covered: the grant allows it and the user's setting is on. */
@@ -164,7 +167,7 @@ final class ScopedBashGrant
         }
 
         $lines = [];
-        $grant = self::from($agent->tools, $agent->disallowedTools);
+        $grant = self::from($agent->tools, $agent->disallowedTools, $agent->bashPatternsOnly);
         if ($grant !== null) {
             $lines[] = 'Your Bash tool runs only these commands: ' . self::patternList($grant->rules) . '.';
             if ($grant->coversReads()) {

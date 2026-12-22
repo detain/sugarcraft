@@ -658,6 +658,7 @@ final class ForeignAgentPresetRegistry
             initialPrompt: self::resolveInitialPrompt($data['prompt'] ?? null, $body),
             source: SkillSource::Opencode,
             sourcePath: $file,
+            bashPatternsOnly: $rules->bashPatternsOnly,
         );
     }
 

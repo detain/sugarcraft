@@ -1245,6 +1245,7 @@ final class WorkflowEngine implements WorkflowEngineInterface
             permissionMode: $preset->permissionMode ?? PermissionMode::Default,
             maxTurns: $task->maxTurns ?? $preset?->maxTurns,
             environmentRoot: $this->environmentRoot,
+            bashPatternsOnly: $preset?->agent->bashPatternsOnly ?? false,
         );
     }
 

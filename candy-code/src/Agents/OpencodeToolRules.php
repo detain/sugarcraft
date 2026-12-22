@@ -82,6 +82,9 @@ final class OpencodeToolRules
     /** @var list<string> */
     public array $warnings = [];
 
+    /** Whether the file refuses every shell command its patterns do not allow. */
+    public bool $bashPatternsOnly = false;
+
     /** @var array<string, string> tool here => its strictest decision */
     private array $decisions = [];
 
@@ -342,6 +345,7 @@ final class OpencodeToolRules
             $names[] = 'mcp__*';
         }
         if ($scopedShell) {
+            $this->bashPatternsOnly = true;
             $names = [...$this->shell['allow'] ?? [], ...array_values(array_diff($names, ['Bash']))];
         }
 

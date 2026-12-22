@@ -293,6 +293,7 @@ final class StagePresetEffortTest extends TestCase
             permissionMode: \SugarCraft\Code\Permissions\PermissionMode::Plan,
             maxTurns: 4,
             inheritsModel: true,
+            bashPatternsOnly: true,
         );
         $workflows->setAgentRoster([$planner]);
 
@@ -307,6 +308,7 @@ final class StagePresetEffortTest extends TestCase
         self::assertSame(\SugarCraft\Code\Permissions\PermissionMode::Plan, $a->permissionGate?->mode());
         self::assertSame(\SugarCraft\Code\Permissions\PermissionMode::Plan, $a->agent->permissionMode);
         self::assertSame(['Write'], $a->agent->disallowedTools);
+        self::assertTrue($a->agent->bashPatternsOnly);
         self::assertSame(4, $a->agent->maxTurns);
         self::assertSame('Plan only.', $a->agent->prompt);
         self::assertSame($gate, $b->permissionGate, 'a stage without a preset carries the session gate itself');
