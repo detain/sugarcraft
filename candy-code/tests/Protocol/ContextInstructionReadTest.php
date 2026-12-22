@@ -158,6 +158,33 @@ final class ContextInstructionReadTest extends TestCase
         self::assertSame($ask['entry'], $this->row($client, $sessionId, '/AGENTS.md')['entry']);
     }
 
+    public function testAFileListedThroughALinkedHomeDirectoryIsReadAndSaved(): void
+    {
+        \file_put_contents($this->fixture->root . '/AGENTS.md', "listed\n");
+        \mkdir($this->home . '/notes');
+        \file_put_contents($this->home . '/notes/x.md', "mine\n");
+        $linked = $this->fixture->dir . '/linked-home';
+        HostFs::symlinkOrSkip($this->home, $linked);
+        $this->useHomeSandbox($linked, false);
+        \file_put_contents($this->home . '/.candy-code/config.json', (string) \json_encode(['instructions' => [$linked . '/notes/x.md']]));
+        [$client, $sessionId] = $this->session();
+        $ask = ['sessionId' => $sessionId, 'entry' => $this->row($client, $sessionId, '/notes/x.md')['entry']];
+
+        $read = $client->call('context.instructionRead', $ask);
+        self::assertSame("mine\n", $read['content']);
+        $client->call('context.instructionWrite', [...$ask, 'content' => "saved\n", 'expectRevision' => $read['revision']]);
+        self::assertSame("saved\n", \file_get_contents($this->home . '/notes/x.md'));
+
+        // Out of the home directory is still out.
+        \mkdir($this->fixture->dir . '/elsewhere');
+        \file_put_contents($this->fixture->dir . '/elsewhere/x.md', "SECRET\n");
+        \rename($this->home . '/notes', $this->home . '/moved');
+        HostFs::symlinkOrSkip($this->fixture->dir . '/elsewhere', $this->home . '/notes');
+        $answer = $client->request('context.instructionRead', $ask);
+        self::assertArrayHasKey('error', $answer);
+        self::assertStringNotContainsString('SECRET', (string) \json_encode($answer));
+    }
+
     public function testADirectoryThatBecomesALinkAfterTheListingLeadsNowhere(): void
     {
         \mkdir($this->fixture->root . '/.github');

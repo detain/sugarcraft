@@ -176,11 +176,14 @@ final readonly class InstructionDocument
             return $home === null ? [] : [\dirname($path), $home];
         }
         $project = Bootstrap::requireRoot($root);
-        // The third is for the user's own `instructions` patterns, which may
-        // name files under the home directory.
+        $ancestor = Bootstrap::instructionLoader($root)->ancestorRoot();
+        // The home directory is for the user's own `instructions` patterns,
+        // which may name files under it, by the name $HOME has as well when
+        // that is a link.
         $home = HomeDirectory::resolved();
-        foreach ([$project, Bootstrap::instructionLoader($root)->ancestorRoot(), $home === null ? null : \realpath($home)] as $boundary) {
-            if (\is_string($boundary) && $boundary !== '' && \str_starts_with($path, \rtrim($boundary, '/') . '/')) {
+        $resolved = $home === null ? false : \realpath($home);
+        foreach ([[$project, $project], [$ancestor, $ancestor], [$resolved, $resolved], [$home, $resolved]] as [$named, $boundary]) {
+            if (\is_string($named) && $named !== '' && \is_string($boundary) && \str_starts_with($path, \rtrim($named, '/') . '/')) {
                 return [$boundary];
             }
         }
