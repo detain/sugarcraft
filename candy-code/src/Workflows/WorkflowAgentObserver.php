@@ -7,6 +7,7 @@ namespace SugarCraft\Code\Workflows;
 use SugarCraft\Code\Agents\AgentResult;
 use SugarCraft\Code\Agents\AgentStatus;
 use SugarCraft\Code\Agents\Live\SubAgentTranscriptLog;
+use SugarCraft\Code\Agents\Live\TranscriptRecorder;
 use SugarCraft\Code\Agents\SubAgent;
 use SugarCraft\Code\Events\ToolFinished;
 use SugarCraft\Code\Events\ToolStarted;
@@ -15,8 +16,9 @@ use SugarCraft\Code\Events\ToolStarted;
  * What a workflow's stage agents leave behind while they run: a line in the
  * run's {@see WorkflowProgressJournal} when each starts and settles, and a
  * {@see SubAgentTranscriptLog} per agent under the run id
- * (`~/.candy-code/subagents/<runId>/<agentId>.jsonl`) holding its task, its
- * tool calls and their results, and its answer. A command stage or step
+ * (`~/.candy-code/subagents/<runId>/<agentId>.jsonl`) holding its task, what
+ * it says and thinks as it goes, its tool calls and their results, and its
+ * answer. A command stage or step
  * leaves the same two things, the command being its one tool call.
  *
  * WHY. Before this a stage agent left no trace but the final run record: a
@@ -40,6 +42,9 @@ final class WorkflowAgentObserver
 {
     /** @var array<string, SubAgentTranscriptLog> */
     private array $logs = [];
+
+    /** @var array<string, TranscriptRecorder> */
+    private array $recorders = [];
 
     /** @var array<string, SubAgent> dispatched by the engine and not settled yet, by id */
     private array $dispatched = [];
@@ -70,16 +75,24 @@ final class WorkflowAgentObserver
     public function started(SubAgent $agent, string $sessionModel = ''): void
     {
         $this->sessionModel = $sessionModel;
-        $log = $this->logs[$agent->id] = $this->logFor($agent->id);
-        if ($log === null) {
-            unset($this->logs[$agent->id]);
+        $log = $this->logFor($agent->id);
+        if ($log !== null) {
+            $this->logs[$agent->id] = $log;
+            $this->recorders[$agent->id] = TranscriptRecorder::to($log);
+            $log->user($agent->task);
         }
-        $log?->user($agent->task);
         $this->journal?->agentStarted($agent->id, self::name($agent), $log?->path(), $agent->step, $agent->attempt, $this->model($agent));
+    }
+
+    /** Where the running $agent's prose and reasoning go as they stream; null when it keeps no transcript. */
+    public function recorder(SubAgent $agent): ?TranscriptRecorder
+    {
+        return $this->recorders[$agent->id] ?? null;
     }
 
     public function toolStarted(SubAgent $agent, ToolStarted $event): void
     {
+        ($this->recorders[$agent->id] ?? null)?->close();
         ($this->logs[$agent->id] ?? null)?->toolCall($event->toolCallId, $event->toolName, $event->arguments);
     }
 
@@ -92,17 +105,14 @@ final class WorkflowAgentObserver
     {
         $log = $this->logs[$agent->id] ?? null;
         if ($log !== null) {
-            $output = trim((string) $result->output);
-            if ($output !== '') {
-                $log->assistant($output);
-            }
+            ($this->recorders[$agent->id] ?? null)?->finish((string) $result->output);
             self::end($log, $result);
         }
         $this->journalEnd($agent, $result, $log);
         if (isset($this->dispatched[$agent->id])) {
             $this->settledHere[$agent->id] = $agent->attempt;
         }
-        unset($this->logs[$agent->id]);
+        unset($this->logs[$agent->id], $this->recorders[$agent->id]);
     }
 
     /**

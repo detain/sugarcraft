@@ -7,6 +7,7 @@ namespace SugarCraft\Code\Agents;
 use SugarCraft\Code\Backend\EngineBackend;
 use SugarCraft\Code\Backend\TranscriptTurn;
 use SugarCraft\Code\Backend\TurnInterrupted;
+use SugarCraft\Code\Events\StepStarted;
 use SugarCraft\Code\Events\ToolFinished;
 use SugarCraft\Code\Events\ToolStarted;
 use SugarCraft\Code\Hooks\BuiltIn\SubAgentGrantHook;
@@ -301,6 +302,18 @@ final class EngineExecutor implements ForksAskFreeAgents
         }
 
         $observer->started($agent, $this->engine?->model() ?? '');
+        // The agent's own words and thoughts, written as it works: a step that
+        // only thinks for half an hour is otherwise an empty transcript.
+        $recorder = $observer->recorder($agent);
+        if ($recorder !== null) {
+            $stream = $onToken;
+            $onToken = static function (string $delta) use ($recorder, $stream): void {
+                $recorder->prose($delta);
+                if ($stream !== null) {
+                    $stream($delta);
+                }
+            };
+        }
         try {
             $result = $this->runAgent(
                 $agent,
@@ -314,6 +327,12 @@ final class EngineExecutor implements ForksAskFreeAgents
                 },
                 static function (ToolFinished $event) use ($observer, $agent): void {
                     $observer->toolFinished($agent, $event);
+                },
+                $recorder === null ? null : $recorder->thinking(...),
+                $recorder === null ? null : static function (object $event) use ($recorder): void {
+                    if ($event instanceof StepStarted) {
+                        $recorder->close();
+                    }
                 },
             );
         } catch (\Throwable $e) {
@@ -332,8 +351,10 @@ final class EngineExecutor implements ForksAskFreeAgents
      * @param ?\Closure(string): void       $onToken        prose deltas, every step
      * @param ?\Closure(ToolStarted): void  $onToolStarted  each tool call as it starts
      * @param ?\Closure(ToolFinished): void $onToolFinished each tool call as it settles
+     * @param ?\Closure(string): void       $onThought      reasoning deltas, every step
+     * @param ?\Closure(object): void       $onStep         the engine's step events
      */
-    private function runAgent(SubAgent $agent, CompleteRequest $request, ?\Closure $onToken, ?\Closure $onToolStarted = null, ?\Closure $onToolFinished = null): AgentResult
+    private function runAgent(SubAgent $agent, CompleteRequest $request, ?\Closure $onToken, ?\Closure $onToolStarted = null, ?\Closure $onToolFinished = null, ?\Closure $onThought = null, ?\Closure $onStep = null): AgentResult
     {
         $startedAt = new \DateTimeImmutable();
 
@@ -444,7 +465,10 @@ final class EngineExecutor implements ForksAskFreeAgents
         // output must stay a bare JSON document, so there they go to the
         // live activity stream instead.
         $runNotes = [];
-        $onProgress = static function () use ($guard, $checkDeadline, $heartbeat): void {
+        $onProgress = static function (string $thought = '') use ($guard, $checkDeadline, $heartbeat, $onThought): void {
+            if ($onThought !== null && $thought !== '') {
+                $onThought($thought);
+            }
             $guard();
             $checkDeadline();
             if ($heartbeat !== null) {
@@ -612,6 +636,7 @@ final class EngineExecutor implements ForksAskFreeAgents
                         onReasoning: $onProgress,
                         onHeartbeat: $heartbeat,
                         onToken: $onToken,
+                        onStep: $onStep,
                         stopRequested: $stopRequested,
                     ),
                 );

@@ -2575,7 +2575,8 @@ and an optional `resumeFrom` run ID:
   journal, `.running/<runId>.progress.jsonl` (stage starts and ends, each
   stage agent's and command's start and settle with its spend; rotated at
   2 MiB), and every stage agent keeps a transcript under
-  `~/.candy-code/subagents/<runId>/` — in the foreground too, and for
+  `~/.candy-code/subagents/<runId>/` (what it says and thinks, written as it
+  works, its tool calls and its answer) — in the foreground too, and for
   `/workflow run` and `candy-code workflow run` as well. Every agent line says
   which piece of the run it is: its `stage`, and where they apply its `item`
   (with its `index`), `step`, `role` (`reviewer 2`, `judge`, `fix`,

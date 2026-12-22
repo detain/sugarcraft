@@ -142,7 +142,7 @@ final class AgentTranscriptTail
         $rows = [];
         $open = [];
         $thought = '';
-        foreach ($items as $item) {
+        foreach (self::joined($items) as $item) {
             $now = \is_float($item['ts'] ?? null) || \is_int($item['ts'] ?? null) ? (int) $item['ts'] : null;
             $text = self::clean((string) ($item['text'] ?? ''));
 
@@ -210,6 +210,31 @@ final class AgentTranscriptTail
         }
 
         return $rows;
+    }
+
+    /**
+     * $items with every `cont` item put back into the one it goes on with.
+     * Joined here, on the raw text, and not as finished rows: a role marker
+     * cut in two by a flush would get past {@see clean()} in halves.
+     *
+     * @param list<array<string, mixed>> $items
+     * @return list<array<string, mixed>>
+     */
+    private static function joined(array $items): array
+    {
+        $out = [];
+        $last = [];
+        foreach ($items as $item) {
+            $type = (string) $item['t'];
+            if (($item['cont'] ?? null) === true && isset($last[$type])) {
+                $out[$last[$type]]['text'] = ($out[$last[$type]]['text'] ?? '') . (\is_string($item['text'] ?? null) ? $item['text'] : '');
+                continue;
+            }
+            $last[$type] = \count($out);
+            $out[] = $item;
+        }
+
+        return $out;
     }
 
     /**

@@ -222,6 +222,25 @@ final class WorkflowStepFeedTest extends TestCase
         self::assertTrue(SubAgentTranscriptLog::at((string) $steps[0]->transcript)->endsWithStatus(), 'and its transcript says so too');
     }
 
+    /** Every step's words and thoughts, not only the answer the run ended on. */
+    public function testATranscriptHoldsWhatTheAgentSaidAndThoughtOnTheWay(): void
+    {
+        $call = new \SugarCraft\Code\Tools\ToolCall('c1', 'Todo', ['action' => 'list']);
+        $provider = new ScriptedProvider([
+            [new CompleteResponse(content: '', reasoning: 'I should '), new CompleteResponse(content: '', reasoning: 'check the list.'), new CompleteResponse(content: 'Checking '), new CompleteResponse(content: 'the list.', toolCalls: [$call])],
+            [new CompleteResponse(content: '', reasoning: 'Empty.'), new CompleteResponse(content: 'Nothing to do.')],
+        ], streams: true);
+        $engine = new WorkflowEngine($this->h->registry, new AgentWorkerPool(1, new EngineExecutor(EngineBackend::new($provider, 'm')->withTools([]))));
+
+        $feed = $this->runFeed("name: said\nstages:\n  - {name: one, prompt: go}\n", engine: $engine);
+
+        $items = \SugarCraft\Code\Agents\Live\AgentTranscriptTail::readAll((string) $feed->steps()[0]->transcript);
+        self::assertSame(
+            [['user', 'go'], ['thinking', 'I should check the list.'], ['assistant', 'Checking the list.'], ['tool_call', null], ['tool_result', null], ['thinking', 'Empty.'], ['assistant', 'Nothing to do.'], ['status', null]],
+            array_map(static fn (array $i): array => [$i['t'], $i['text'] ?? null], $items),
+        );
+    }
+
     public function testARunThatThrowsClosesItsJournalAndLeavesNoObserverBehind(): void
     {
         $engine = $this->h->engine();

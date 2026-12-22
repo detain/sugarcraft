@@ -38,6 +38,10 @@ use SugarCraft\Code\Support\LineAppends;
  * {@see MAX_RESULT_BYTES} with `truncated: true`, and no line exceeds
  * {@see MAX_LINE_BYTES}, so a reader's window always holds a whole line.
  *
+ * UNFINISHED ITEMS. An `assistant` or `thinking` item with `cont: true` goes on
+ * with the last item of its kind: what a run says is written while it is
+ * being said ({@see TranscriptRecorder}).
+ *
  * BEST EFFORT, NEVER FATAL. A log that cannot be written costs the stored
  * session, not the delegated run: every append answers false instead of
  * throwing.
@@ -225,7 +229,8 @@ final class SubAgentTranscriptLog
         }
         $item = json_decode(substr($tail, (int) strrpos("\n" . $tail, "\n")), true);
 
-        return \is_array($item) && ($item['t'] ?? null) === self::T_STATUS;
+        // A mailbox's note about a dropped message is a status line too.
+        return \is_array($item) && ($item['t'] ?? null) === self::T_STATUS && ($item['status'] ?? null) !== 'inbox';
     }
 
     /**
