@@ -71,6 +71,10 @@ final class ScopedBashGrantTest extends TestCase
         yield 'a write inside a loop' => ['for f in a b; do cat $f; rm $f; done'];
         yield 'a shell fed by a pipe' => ['git diff HEAD | sh'];
         yield 'a background job' => ['git fetch -q origin & cat README.md'];
+        yield 'find -delete spelled as a Unicode escape' => ["find . \$'\\u002ddelete'"];
+        yield 'find -delete ended by a NUL' => ["find . \$'-delete\\0x'"];
+        yield 'git --output spelled as a Unicode escape' => ["git diff \$'\\u002d\\u002doutput=src/x.php'"];
+        yield 'a loop value spelled as a Unicode escape' => ["for f in \$'\\u002ddelete'; do find . \$f; done"];
         yield 'outside the project' => ['cat /etc/passwd'];
         yield 'outside the project by cd' => ['cd /etc && cat passwd'];
         yield 'home' => ['cat ~/.ssh/id_rsa'];

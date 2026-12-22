@@ -19,7 +19,8 @@ namespace SugarCraft\Code\Permissions;
  *
  * What it does:
  * - quote removal for `'…'`, `"…"` (with the four backslash escapes bash
- *   honours inside double quotes), `$'…'` (ANSI-C, escapes decoded) and `$"…"`;
+ *   honours inside double quotes), `$'…'` (ANSI-C, escapes decoded as bash
+ *   does) and `$"…"`;
  * - unquoted backslash escapes (`\rm` → `rm`) and `\<newline>` continuation;
  * - splitting into simple commands on every unquoted control operator — `;`,
  *   `;;`, `&`, `&&`, `|`, `|&`, `||`, newline/CR, and the subshell parentheses
@@ -44,9 +45,11 @@ namespace SugarCraft\Code\Permissions;
  * for a fail-closed ALLOW check (plan mode's "read-only Bash") the only sound
  * answer to a substitution or an incomplete parse is "not provably safe".
  *
- * {@see $complete} is FALSE when the line is not something bash would run as
- * written: an unterminated quote, substitution or here-doc, a trailing lone
- * backslash, or a redirection operator with no target. The words are still
+ * {@see $complete} is FALSE when the words are not known to be exactly the ones
+ * bash will use: an unterminated quote, substitution or here-doc, a trailing
+ * lone backslash, a redirection operator with no target, a NUL or CR in the
+ * line, `$"…"` (looked up in a message catalog), or an escape in `$'…'` whose
+ * result depends on the locale ({@see readAnsiC()}). The words are still
  * returned as a best effort; callers that deny on a match should keep their
  * raw-text fallback for that case, callers that allow on a match must not.
  *
@@ -155,7 +158,9 @@ final readonly class ShellWords
         $redirections = [];
         $substitutions = [];
         $operators = [];
-        $complete = true;
+        // bash is handed the line as a C string or refuses it: either way a NUL
+        // byte is not a character of the command it runs.
+        $complete = !str_contains($line, "\0");
 
         $words = [];
         $wordFlags = [];
@@ -283,7 +288,10 @@ final readonly class ShellWords
                     continue;
                 }
                 if ($after === '"') {
-                    $i = $at; // `$"…"` is a translatable "…"
+                    // `$"…"` is `"…"` looked up in the message catalog of the
+                    // locale: which text the command gets is not on the line.
+                    $complete = false;
+                    $i = $at;
                     $current .= self::readDoubleQuoted($line, $i, $substitutions, $complete, $expands, $parameterExpansions, $parameterExpansionBodies, $wordDollars, strlen($current));
                     $inWord = true;
                     $quoted = true;
@@ -350,6 +358,12 @@ final readonly class ShellWords
             ) {
                 $op = $char;
                 $opStart = $i;
+                if ($char === "\r") {
+                    // To bash a CR is an ordinary character of the word it is
+                    // in. Splitting on it serves the callers that deny; what
+                    // they see is not what runs.
+                    $complete = false;
+                }
                 if (($char === ';' && $next === ';') || ($char === '&' && $next === '&')
                     || ($char === '|' && ($next === '|' || $next === '&'))
                 ) {
@@ -562,29 +576,83 @@ final readonly class ShellWords
     }
 
     /**
-     * `$i` sits on the `$` of `$'…'`; leaves it on the closing `'`. The C
+     * `$i` sits on the `$` of `$'…'`; leaves it on the closing `'`. The
      * escapes are decoded because bash decodes them: `rm $'\x2drf' /` hands rm
      * a literal `-rf`.
+     *
+     * Exactly the escapes whose result is the same in every locale are taken
+     * as read. Any other clears `$complete`, with the closest text as a best
+     * effort for the callers that deny on a match:
+     *
+     * - `\uHHHH` / `\UHHHHHHHH`, which bash encodes for the locale it runs in;
+     * - `\cX`, `\x{…}`, `\x` with no digit, and an escape bash does not know,
+     *   whose backslash it keeps;
+     * - a NUL (`\0`, `\x00`), where bash ends the quoted text: `$'-delete\0x'`
+     *   is `-delete`.
      */
     private static function readAnsiC(string $line, int &$i, bool &$complete): string
     {
         $length = strlen($line);
-        $raw = '';
+        $out = '';
+        $ended = false; // a NUL was read: bash drops the rest of the text
         for ($i += 2; $i < $length; ++$i) {
             $char = $line[$i];
-            if ($char === '\\' && $i + 1 < $length) {
-                $raw .= $char . $line[++$i];
-                continue;
-            }
             if ($char === "'") {
-                return stripcslashes($raw);
+                return $out;
             }
-            $raw .= $char;
+            $decoded = $char;
+            if ($char === '\\') {
+                $decoded = self::readAnsiCEscape($line, $i, $complete);
+            }
+            if ($decoded === "\0") {
+                $complete = false;
+                $ended = true;
+            }
+            if (!$ended) {
+                $out .= $decoded;
+            }
         }
 
         $complete = false;
 
-        return stripcslashes($raw);
+        return $out;
+    }
+
+    /**
+     * `$i` sits on the backslash of one escape inside `$'…'`; leaves it on the
+     * escape's last byte and returns what the escape stands for.
+     */
+    private static function readAnsiCEscape(string $line, int &$i, bool &$complete): string
+    {
+        $simple = [
+            'a' => "\x07", 'b' => "\x08", 'e' => "\x1b", 'E' => "\x1b", 'f' => "\x0c", 'n' => "\n",
+            'r' => "\r", 't' => "\t", 'v' => "\x0b", '\\' => '\\', "'" => "'", '"' => '"', '?' => '?',
+        ];
+        $letter = $line[$i + 1] ?? '';
+        if ($letter !== '' && isset($simple[$letter])) {
+            ++$i;
+
+            return $simple[$letter];
+        }
+        if (preg_match('/\G[0-7]{1,3}/', $line, $match, 0, $i + 1) === 1) {
+            $i += strlen($match[0]);
+
+            return chr((int) octdec($match[0]) & 0xFF);
+        }
+        if (preg_match('/\Gx([0-9A-Fa-f]{1,2})/', $line, $match, 0, $i + 1) === 1) {
+            $i += strlen($match[0]);
+
+            return chr((int) hexdec($match[1]));
+        }
+        $complete = false;
+        if (preg_match('/\G(?:u([0-9A-Fa-f]{1,4})|U([0-9A-Fa-f]{1,8}))/', $line, $match, 0, $i + 1) === 1) {
+            $i += strlen($match[0]);
+            $code = (int) hexdec($match[2] ?? $match[1]);
+
+            return $code > 0x10FFFF ? '' : (string) mb_chr($code, 'UTF-8');
+        }
+
+        return '\\'; // the letter after it is read as itself
     }
 
     /**

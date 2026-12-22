@@ -191,6 +191,43 @@ final class ReadOnlyAutoAllowTest extends TestCase
         ];
     }
 
+    /**
+     * One flag, spelled in every quoting bash decodes and a reader may not.
+     *
+     * @return array<string, array{string}>
+     */
+    public static function hiddenOptions(): array
+    {
+        return [
+            'find -delete behind \\u' => ["find . \$'\\u002ddelete'"],
+            'find -delete behind \\U' => ["find . \$'\\U0000002ddelete'"],
+            'find -exec behind \\u' => ["find src \$'\\u002dexec' rm -r '{}' ';'"],
+            'find -delete behind octal' => ["find . \$'\\055delete'"],
+            'find -delete behind hex' => ["find . \$'\\x2ddelete'"],
+            'find -delete cut by a NUL' => ["find . \$'-delete\\0x'"],
+            'find -delete cut by a hex NUL' => ["find . \$'-delete\\x00x'"],
+            'find -delete cut by a wrapped octal NUL' => ["find . \$'-delete\\400x'"],
+            'find -delete in a translated string' => ['find . $"-delete"'],
+            'git diff --output behind \\u' => ["git diff \$'\\u002d\\u002doutput=src/x.php'"],
+            'sort -o behind \\u' => ["sort \$'\\u002do' src/x.php y"],
+            'php -r behind \\u' => ["php -l \$'\\u002dr' 'x'"],
+            'rg --pre behind \\u' => ["rg \$'\\u002d\\u002dpre=./x' foo"],
+            'a loop value behind \\u' => ["for f in \$'\\u002ddelete'; do find . \$f; done"],
+            'a loop value behind \\u, quoted' => ["for f in \$'\\u002ddelete'; do find . \"\$f\"; done"],
+            'a control escape' => ["cat \$'\\cx'"],
+            'a carriage return' => ["ls\r"],
+            'a raw NUL byte' => ["ls \0"],
+        ];
+    }
+
+    #[DataProvider('hiddenOptions')]
+    public function testAnOptionHiddenByQuotingIsNeverRunUnasked(string $command): void
+    {
+        self::assertFalse(ReadOnlyCommands::autoAllows($command, $this->root), $command);
+        self::assertFalse(ReadOnlyCommands::planAllows($command), $command);
+        self::assertSame(PermissionDecision::Ask, $this->decide($this->gate(), $command), $command);
+    }
+
     #[DataProvider('notReadOnly')]
     public function testAnythingElseStillAsks(string $command): void
     {

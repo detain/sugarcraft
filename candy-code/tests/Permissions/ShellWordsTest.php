@@ -28,7 +28,11 @@ final class ShellWordsTest extends TestCase
         yield 'escaped command word' => ['\\rm -rf x', [['rm', '-rf', 'x']]];
         yield 'escaped space joins words' => ['touch a\\ b', [['touch', 'a b']]];
         yield 'ANSI-C quoting is decoded' => ["rm \$'\\x2drf' /", [['rm', '-rf', '/']]];
-        yield 'locale quoting is a double quote' => ['echo $"a b"', [['echo', 'a b']]];
+        yield 'every ANSI-C escape bash reads one way' => [
+            "x \$'\\a\\b\\e\\E\\f\\n\\r\\t\\v\\\\\\'\\\"\\?'",
+            [['x', "\x07\x08\x1b\x1b\x0c\n\r\t\x0b\\'\"?"]],
+        ];
+        yield 'ANSI-C octal takes three digits, hex two' => ["x \$'\\55d\\0551\\x2dd\\x2d2\\455'", [['x', '-d-1-d-2-']]];
         yield 'double quotes keep a literal backslash' => ['echo "a\\zb"', [['echo', 'a\\zb']]];
         yield 'double quotes honour their four escapes' => ['echo "\\$\\"\\\\"', [['echo', '$"\\']]];
         yield 'no expansion of variables or tilde' => ['rm -rf "$HOME" ${HOME} ~', [['rm', '-rf', '$HOME', '${HOME}', '~']]];
@@ -183,6 +187,40 @@ final class ShellWordsTest extends TestCase
     public function testUnparseableLinesAreFlaggedIncomplete(string $line): void
     {
         $this->assertFalse(ShellWords::parse($line)->complete);
+    }
+
+    /**
+     * Text bash may read differently from this lexer: the words are a best
+     * effort for the callers that deny, and no caller may allow on them.
+     *
+     * @return iterable<string, array{string, list<list<string>>}>
+     */
+    public static function inexactCases(): iterable
+    {
+        yield 'a \\u escape' => ["find . \$'\\u002ddelete'", [['find', '.', '-delete']]];
+        yield 'a \\U escape' => ["find . \$'\\U0000002ddelete'", [['find', '.', '-delete']]];
+        yield 'a \\u escape past ASCII' => ["x \$'\\u00e9'", [['x', "\u{e9}"]]];
+        yield 'an octal NUL ends the text' => ["find . \$'-delete\\0x'y", [['find', '.', '-deletey']]];
+        yield 'a hex NUL ends the text' => ["find . \$'-delete\\x00x'", [['find', '.', '-delete']]];
+        yield 'an octal value that wraps to NUL' => ["x \$'a\\400b'", [['x', 'a']]];
+        yield 'a control escape' => ["x \$'\\cM'", [['x', '\\cM']]];
+        yield 'a braced hex escape' => ["x \$'\\x{2d}d'", [['x', '\\x{2d}d']]];
+        yield 'an unknown escape' => ["x \$'\\zd'", [['x', '\\zd']]];
+        yield 'a translated string' => ['echo $"a b"', [['echo', 'a b']]];
+        yield 'a carriage return' => ["cat a\rb", [['cat', 'a'], ['b']]];
+        yield 'a raw NUL byte' => ["cat a\0b", [['cat', "a\0b"]]];
+    }
+
+    /**
+     * @param list<list<string>> $words
+     */
+    #[DataProvider('inexactCases')]
+    public function testTextBashMayReadDifferentlyIsNeverComplete(string $line, array $words): void
+    {
+        $parsed = ShellWords::parse($line);
+
+        $this->assertFalse($parsed->complete);
+        $this->assertSame($words, $parsed->commands);
     }
 
     public function testIncompleteLineStillYieldsBestEffortWords(): void

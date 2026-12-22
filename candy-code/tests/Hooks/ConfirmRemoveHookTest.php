@@ -251,6 +251,8 @@ final class ConfirmRemoveHookTest extends TestCase
         // Unterminated quote: unparseable, so the quote-stripped raw text is
         // the second candidate.
         yield 'unparseable line' => ["rm '-rf' x 'oops"];
+        yield 'escaped flag on a line with a carriage return' => ["rm \$'\\x2drf' x\r"];
+        yield 'flag in Unicode escapes' => ["rm \$'\\u002drf' x"];
     }
 
     #[DataProvider('quotedDestructiveCases')]

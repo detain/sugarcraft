@@ -145,10 +145,12 @@ final readonly class ConfirmRemoveHook implements HookInterface
         // prompt is the same footgun as one spawned directly.
         foreach (ShellSubjectTools::judgedShellTexts($context->toolName, $context->toolArgs) as $command) {
             $parsed = ShellWords::parse($command);
-            $candidates = [
-                $command,
-                $parsed->complete ? $parsed->dequoted() : str_replace(["'", '"', '\\'], '', $command),
-            ];
+            $candidates = [$command, $parsed->dequoted()];
+            if (!$parsed->complete) {
+                // The words are a best effort then: look at the raw text with
+                // its quotes dropped as well.
+                $candidates[] = str_replace(["'", '"', '\\'], '', $command);
+            }
 
             foreach (self::DANGEROUS_PATTERNS as $pattern) {
                 if (preg_grep($pattern, $candidates) !== []) {
