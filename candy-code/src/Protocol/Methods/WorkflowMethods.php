@@ -137,9 +137,13 @@ final class WorkflowMethods
         SessionProject::check($call, $params);
         $engine = self::engine($call);
         $workflowId = self::workflowId($params);
-        $daemon = self::ofSession($call, $params)?->daemon($workflowId);
+        $runs = self::ofSession($call, $params);
+        $daemon = $runs?->daemon($workflowId);
         if ($daemon !== null) {
             return self::pauseDaemon($call, $daemon);
+        }
+        if ($runs !== null && !$runs->owns($workflowId)) {
+            throw RpcError::notFound(\sprintf('this session has no workflow run %s', WorkflowRunId::printable($workflowId)), 'workflow_not_running');
         }
         try {
             $engine->pause($workflowId);
@@ -168,8 +172,13 @@ final class WorkflowMethods
         SessionProject::check($call, $params);
         $engine = self::engine($call);
         $workflowId = self::workflowId($params);
+        $runs = self::ofSession($call, $params);
+        if ($runs !== null) {
+            return ['workflowId' => $workflowId, 'status' => $runs->status($workflowId)
+                ?? throw RpcError::notFound(\sprintf('this session has no workflow run %s', WorkflowRunId::printable($workflowId)), 'workflow_not_found')];
+        }
         try {
-            $status = self::ofSession($call, $params)?->status($workflowId) ?? $engine->status($workflowId)->value;
+            $status = $engine->status($workflowId)->value;
         } catch (WorkflowNotRunningException $e) {
             throw RpcError::notFound($e->getMessage(), 'workflow_not_found');
         }

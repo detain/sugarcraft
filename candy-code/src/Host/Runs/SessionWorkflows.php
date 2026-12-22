@@ -92,8 +92,14 @@ final class SessionWorkflows
         return $run?->live === true ? $run : null;
     }
 
-    /** How run $runId stands, or null when nothing here knows of it. */
+    /** How run $runId stands, or null when nothing here knows of it as one of this session. */
     public function status(string $runId): ?string
+    {
+        return $this->owns($runId) ? $this->recorded($runId) : null;
+    }
+
+    /** What the daemon, the engine or the report says of run $runId, whosever it is. */
+    private function recorded(string $runId): ?string
     {
         if ($this->daemon($runId) !== null) {
             return WorkflowStatus::Running->value;
@@ -105,9 +111,6 @@ final class SessionWorkflows
         }
         if ($recorded !== null) {
             return $recorded->value;
-        }
-        if (!$this->owns($runId)) {
-            return null;
         }
         $headline = $this->report($runId, self::HEADLINE_BYTES) ?? '';
 
@@ -171,7 +174,7 @@ final class SessionWorkflows
         if ($directory !== null && WorkflowEngine::isDriven($directory, $runId)) {
             return [...$row, 'status' => WorkflowStatus::Running->value, 'running' => true];
         }
-        $status = $this->status($runId);
+        $status = $this->recorded($runId);
         if ($status === null || \in_array($status, [WorkflowStatus::Running->value, WorkflowStatus::Resuming->value], true)) {
             // Its record says it works, and nobody works on it.
             $status = match ($daemon?->status) {
@@ -197,7 +200,8 @@ final class SessionWorkflows
         ];
     }
 
-    private function owns(string $runId): bool
+    /** Whether this session started run $runId. */
+    public function owns(string $runId): bool
     {
         return isset($this->daemons()[$runId]) || $this->runs->owns($this->sessionId, $runId);
     }

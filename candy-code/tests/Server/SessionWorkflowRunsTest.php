@@ -134,8 +134,23 @@ final class SessionWorkflowRunsTest extends TestCase
             $refused = $this->client->request('workflow.pause', [...$named, 'workflowId' => $this->run]);
             self::assertSame('workflow_not_running', $refused['error']['data']['kind'] ?? null);
         }
+        $asked = $this->client->request('workflow.status', ['sessionId' => $other, 'workflowId' => $this->run]);
+        self::assertSame('workflow_not_found', $asked['error']['data']['kind'] ?? null, 'nor is it told how that one stands');
         self::assertSame([], $this->client->call('workflow.runs', ['sessionId' => $other])['items']);
         self::assertNull($this->daemon?->endedBySignal(0.1));
+    }
+
+    /** The engine of this process knows a run whichever session started it. */
+    public function testARunOfThisProcessIsPausedAndAskedForOnlyByItsOwnSession(): void
+    {
+        $other = $this->fixture->session($this->client);
+        WorkflowProgressJournal::forRun($this->engine->runRecordDirectory(), $this->run)->runStarted($this->run, 'survey', ['look'], $this->session);
+        file_put_contents($this->engine->runRecordDirectory() . '/' . $this->run . '.json', '{"status":"paused"}');
+        self::assertSame('paused', $this->client->call('workflow.status', ['sessionId' => $this->session, 'workflowId' => $this->run])['status']);
+
+        $asked = $this->client->request('workflow.status', ['sessionId' => $other, 'workflowId' => $this->run]);
+
+        self::assertSame('workflow_not_found', $asked['error']['data']['kind'] ?? null);
     }
 
     /** `/compact` takes the call out of the transcript, and `/workflow resume` never had one. */
