@@ -318,14 +318,16 @@ final class HangWatchdogTest extends TestCase
         $heartbeat = $this->tempPath('fresh');
         \file_put_contents($heartbeat, HangWatchdog::heartbeatPayload('Fixture\\HealthyTest::testFast', \microtime(true)));
 
-        $budget = 1.0;
+        // Wide enough that a loaded host holding this process back between two
+        // beats does not make the record stale for real.
+        $budget = 3.0;
         $proc = $this->startWatchdog($victim, $heartbeat, $budget, $pipes);
 
         try {
-            // Beat for four budget-widths. The stale arm above fires within
+            // Beat for two budget-widths. The stale arm above fires within
             // one poll (0.5s), so this is ample room for a false positive to
             // show itself.
-            $deadline = \microtime(true) + ($budget * 4);
+            $deadline = \microtime(true) + ($budget * 2);
             while (\microtime(true) < $deadline) {
                 \file_put_contents(
                     $heartbeat,

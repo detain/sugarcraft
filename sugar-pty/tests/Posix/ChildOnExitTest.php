@@ -177,7 +177,11 @@ final class ChildOnExitTest extends TestCase
     public function testWithTheFallbackOffALoopThatCannotDeliverSignalsGetsNoPoll(): void
     {
         $loop = new RecordingLoop(refuseSignals: true);
-        $child = $this->spawnShell('exit 4');
+        // The probe queued at arm time reports a child that is already gone, so
+        // this one stays until that probe has run: it exits when the gate file
+        // is removed, which a timer does, and timers come after queued ticks.
+        $gate = (string) \tempnam(\sys_get_temp_dir(), 'sugar-pty-gate-');
+        $child = $this->spawnShell('while [ -e ' . \escapeshellarg($gate) . ' ]; do sleep 0.01; done; exit 4');
 
         $calls = [];
         $detach = $child->onExit($loop, static function (int $code) use (&$calls): void {
@@ -187,13 +191,16 @@ final class ChildOnExitTest extends TestCase
         $this->assertSame([], $loop->periodicTimers, 'fallbackPoll: false must arm no periodic probe');
         $this->assertSame([], $loop->signalsAdded);
 
+        $open = $loop->addTimer(0.001, static fn () => \unlink($gate));
         // Bounded wait, long enough for a 0.01 s poll to have fired many times.
         $safety = $loop->addTimer(0.2, static fn () => $loop->stop());
         $loop->run();
         $loop->cancelTimer($safety);
+        $loop->cancelTimer($open);
         $detach();
 
         $this->assertSame([], $calls, 'with nothing watching, the exit goes unreported');
+        $this->assertSame(4, $child->wait());
         $this->assertSame([], $loop->periodicTimers);
     }
 
