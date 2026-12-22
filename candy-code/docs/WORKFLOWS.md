@@ -1326,15 +1326,23 @@ As each item settles, its row is written back: `done` when the item completed
 holds), `blocked` otherwise. The note is the matching `settle.<state>.note`,
 interpolated against the item's context. A blocked item without a note
 template records its error. A write the board refuses fails the stage loudly.
-A refused write means the row is no longer this run's (another writer moved
-it), so a row someone else settled is left alone.
+A refused write means the row is no longer this run's: another runner claimed it
+again since. A row someone else settled is left alone and is not a failure.
 
 A stage that stops early hands every claimed row it never started back to
-`pending`, so its locks free up for other runners. The pause record keeps the
-claimed rows and the run's claim id. A resume replays that list instead of
-re-reading the board, claims again the rows the stop released, and starts no
-row that is no longer its own, because someone settled it or another runner
-claimed it. Those items record as `cancelled`.
+`pending`, so its locks free up for other runners. The run record keeps the
+claimed rows and the run's claim id, and is written before the claim. A resume
+of a paused or killed run (a saved workflow or a `Workflow`-tool plan alike)
+replays that list instead of re-reading the board: finished items are carried,
+unfinished ones continue under the same claim, rows the stop released are
+claimed again, and no row starts that is no longer the run's own because
+someone settled it or another runner claimed it. Those items record as
+`cancelled`.
+
+Two resumes read the board afresh instead. One is a run whose map stage ended,
+failed items included: every row was settled or handed back, so the rows ready
+now are taken. The other is a plan resumed with its `from:` or context changed:
+the rows the dead run still held first go back to `pending`.
 
 Every write goes through a sidecar lock beside the file and is
 compare-and-swap. A row changed underneath since it was read is refused, never

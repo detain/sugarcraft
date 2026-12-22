@@ -1,0 +1,288 @@
+<?php
+
+declare(strict_types=1);
+
+namespace SugarCraft\Code\Tests\Workflows;
+
+use PHPUnit\Framework\TestCase;
+use SugarCraft\Code\Agents\AgentResult;
+use SugarCraft\Code\Agents\AgentStatus;
+use SugarCraft\Code\Agents\AgentWorkerPool;
+use SugarCraft\Code\Agents\ExecutorInterface;
+use SugarCraft\Code\Agents\SubAgent;
+use SugarCraft\Code\Providers\CompleteRequest;
+use SugarCraft\Code\Support\ForkedChild;
+use SugarCraft\Code\Workflows\WorkflowEngine;
+use SugarCraft\Code\Workflows\WorkflowRegistry;
+use SugarCraft\Code\Workflows\WorkflowResult;
+use SugarCraft\Code\Workflows\WorkflowStatus;
+
+/**
+ * A run killed with SIGKILL at each point between two durable writes, and what
+ * a resume makes of what it left behind. {@see \SugarCraft\Code\Workflows\Queue\QueueWave}
+ * and {@see \SugarCraft\Code\Workflows\MapItemLedger} state the answers.
+ *
+ * The run is driven in a forked child that kills itself on reaching the point
+ * (a named checkpoint of the engine, or a dispatch), so where the kill lands is
+ * decided by the run's own progress. Every agent answers inline.
+ */
+final class WorkflowKillResumeTest extends TestCase
+{
+    private const QUEUE_PLAN = <<<'YAML'
+        name: drive
+        stages:
+          - name: rows
+            type: map
+            from: {queue: board.tsv, chunk: 1, settle: {done: {note: "by {{work.output}}"}}}
+            steps:
+              - {name: work, prompt: "work {{item.id}}"}
+              - {name: check, prompt: "check {{item.id}}"}
+        YAML;
+
+    private string $root;
+
+    /** @var array<string, string> prompt => answer */
+    private array $answers = [];
+
+    /** @var array<string, int> prompt => how many of its next runs fail */
+    private array $failures = [];
+
+    /** @var ?\Closure(string): void told `run <prompt>` before each dispatch */
+    private ?\Closure $observer = null;
+
+    protected function setUp(): void
+    {
+        if (!\function_exists('pcntl_fork') || !\function_exists('posix_kill')) {
+            self::markTestSkipped('needs ext-pcntl and ext-posix');
+        }
+        $this->root = sys_get_temp_dir() . '/candy_code_wf_kill_' . uniqid('', true);
+        mkdir($this->root . '/workflows', 0755, true);
+        $this->board(['B' => 'pending', 'D' => 'pending', 'F' => 'pending']);
+    }
+
+    protected function tearDown(): void
+    {
+        if (!isset($this->root)) {
+            return;
+        }
+        $files = new \RecursiveIteratorIterator(
+            new \RecursiveDirectoryIterator($this->root, \FilesystemIterator::SKIP_DOTS),
+            \RecursiveIteratorIterator::CHILD_FIRST,
+        );
+        foreach ($files as $file) {
+            $file->isDir() ? @rmdir($file->getPathname()) : @unlink($file->getPathname());
+        }
+        @rmdir($this->root);
+    }
+
+    /** @return iterable<string, array{string, int, list<string>}> the point, which pass of it, and the prompts run twice */
+    public static function queueKillPoints(): iterable
+    {
+        yield 'rows on the record, none claimed' => ['queue-intended', 1, []];
+        yield 'rows claimed, no item started' => ['queue-claimed', 1, []];
+        yield 'inside the first item, no step done' => ['run work B', 1, ['work B']];
+        yield 'inside the second item' => ['run work D', 1, ['work D']];
+        yield 'item on the record, its row not written' => ['item-recorded', 1, []];
+        yield 'row written' => ['item-settled', 1, []];
+        yield 'last item on the record, its row not written' => ['item-recorded', 3, []];
+        yield 'every row written, the stage not settled' => ['item-settled', 3, []];
+    }
+
+    /**
+     * @dataProvider queueKillPoints
+     * @param list<string> $twice
+     */
+    public function testAKilledQueueMapFinishesItsOwnRowsOnce(string $point, int $pass, array $twice): void
+    {
+        $runId = $this->runKilledAt(self::QUEUE_PLAN, $point, $pass);
+
+        $resumed = $this->engine()->resumePlan($runId);
+
+        self::assertSame(WorkflowStatus::Completed, $resumed->status, (string) $resumed->firstFailure()?->error);
+        self::assertSame(['B' => 'completed', 'D' => 'completed', 'F' => 'completed'], self::itemStatuses($resumed));
+        self::assertSame(['B' => 'done by ok', 'D' => 'done by ok', 'F' => 'done by ok'], $this->rows());
+        $expected = ['work B', 'check B', 'work D', 'check D', 'work F', 'check F', ...$twice];
+        $ran = $this->prompts();
+        sort($expected);
+        sort($ran);
+        self::assertSame($expected, $ran, 'only what the kill interrupted runs again');
+    }
+
+    /** The wave was only an intention when the run died, so a row it lost is not a failure of its own. */
+    public function testRowsAnotherRunnerTookBeforeTheClaimAreLeftOutOfTheResume(): void
+    {
+        $runId = $this->runKilledAt(self::QUEUE_PLAN, 'queue-intended');
+        $this->board(['B' => 'pending', 'D' => 'running run other', 'F' => 'pending']);
+
+        $resumed = $this->engine()->resumePlan($runId);
+
+        self::assertSame(WorkflowStatus::Completed, $resumed->status, (string) $resumed->firstFailure()?->error);
+        self::assertSame(['B' => 'completed', 'F' => 'completed'], self::itemStatuses($resumed));
+        self::assertSame('running run other', $this->rows()['D']);
+    }
+
+    /** Older versions could write the row and lose the item's settle; their records name neither board nor fan-out. */
+    public function testAnOlderRecordWhoseLastSettleWasLostCarriesTheFinishedItem(): void
+    {
+        $runId = $this->runKilledAt(self::QUEUE_PLAN, 'item-settled');
+        $this->editRecord($runId, static function (array $record): array {
+            unset($record['dynamicWaves']['rows']['queue'], $record['dynamicWaves']['rows']['fanOut'], $record['dynamicWaves']['rows']['round']);
+            $record['mapProgress']['items'][0]['status'] = 'running';
+
+            return $record;
+        });
+
+        $resumed = $this->engine()->resumePlan($runId);
+
+        self::assertSame(WorkflowStatus::Completed, $resumed->status, (string) $resumed->firstFailure()?->error);
+        self::assertSame(1, \count(array_keys($this->prompts(), 'work B', true)));
+        self::assertSame(['B' => 'done by ok', 'D' => 'done by ok', 'F' => 'done by ok'], $this->rows());
+    }
+
+    /** With the fan-out edited the recorded rows no longer apply; their claims must not outlive them. */
+    public function testAnEditedFanOutGivesTheDeadRunsClaimsBack(): void
+    {
+        $runId = $this->runKilledAt(self::QUEUE_PLAN, 'run work D');
+        $edited = str_replace('queue: board.tsv,', 'queue: board.tsv, take: 1,', self::QUEUE_PLAN);
+
+        $resumed = $this->engine()->resumePlan($runId, $this->registry()->fromYamlString($edited), $edited);
+
+        self::assertSame(WorkflowStatus::Completed, $resumed->status, (string) $resumed->firstFailure()?->error);
+        self::assertSame(['D' => 'completed'], self::itemStatuses($resumed));
+        self::assertSame(['B' => 'done by ok', 'D' => 'done by ok', 'F' => 'pending'], $this->rows());
+    }
+
+    /** A stage that ran to its end holds no claim: running it again takes what is ready now. */
+    public function testAStageThatFailedReadsTheBoardAfresh(): void
+    {
+        $this->failures = ['work B' => 1];
+        $failed = $this->engine()->runPlan($this->registry()->fromYamlString(self::QUEUE_PLAN), self::QUEUE_PLAN);
+        self::assertSame(WorkflowStatus::Failed, $failed->status);
+        $this->board(['B' => 'pending', 'D' => 'done', 'F' => 'done', 'G' => 'pending']);
+
+        $resumed = $this->engine()->resumePlan($failed->workflowId);
+
+        self::assertSame(['B' => 'completed', 'G' => 'completed'], self::itemStatuses($resumed));
+    }
+
+    /**
+     * Run $plan in a child that kills itself the $pass-th time it reaches
+     * $point; returns the run's id.
+     */
+    private function runKilledAt(string $plan, string $point, int $pass = 1, ?string $resume = null): string
+    {
+        $pid = pcntl_fork();
+        self::assertNotSame(-1, $pid);
+        if ($pid === 0) {
+            try {
+                $observer = static function (string $reached) use ($point, &$pass): void {
+                    if ($reached === $point && --$pass === 0) {
+                        posix_kill((int) getmypid(), \SIGKILL);
+                    }
+                };
+                $this->observer = $observer;
+                $engine = $this->engine();
+                $engine->setCheckpointObserver($observer);
+                $resume === null
+                    ? $engine->runPlan($this->registry()->fromYamlString($plan), $plan)
+                    : $engine->resumePlan($resume);
+            } finally {
+                ForkedChild::exitNow(0);
+            }
+        }
+        pcntl_waitpid($pid, $status);
+        self::assertTrue(pcntl_wifsignaled($status) && pcntl_wtermsig($status) === \SIGKILL, "the run ended without reaching \"{$point}\"");
+
+        return $resume ?? 'plan-' . substr(hash('sha256', $plan), 0, 8) . '-1';
+    }
+
+    /** @param \Closure(array<string, mixed>): array<string, mixed> $edit */
+    private function editRecord(string $runId, \Closure $edit): void
+    {
+        [$file] = glob($this->root . "/workflows/*/{$runId}.json") ?: glob($this->root . "/workflows/.*/{$runId}.json");
+        file_put_contents($file, json_encode($edit(json_decode((string) file_get_contents($file), true))));
+    }
+
+    /** @param array<string, string> $rows id => status cell */
+    private function board(array $rows): void
+    {
+        $lines = ["id\tprereqs\tlocks\tstatus"];
+        foreach ($rows as $id => $status) {
+            $lines[] = "{$id}\t-\t-\t{$status}";
+        }
+        file_put_contents($this->root . '/board.tsv', implode("\n", $lines) . "\n");
+    }
+
+    /** @return array<string, string> */
+    private function rows(): array
+    {
+        $rows = [];
+        foreach (\array_slice(explode("\n", trim((string) file_get_contents($this->root . '/board.tsv'))), 1) as $line) {
+            [$id, , , $status] = explode("\t", $line);
+            $rows[$id] = $status;
+        }
+
+        return $rows;
+    }
+
+    /** @return array<string, string> */
+    private static function itemStatuses(WorkflowResult $result): array
+    {
+        return array_column(json_decode((string) $result->stageResults[0]->output, true)['items'], 'status', 'key');
+    }
+
+    /** @return list<string> every prompt dispatched, by the killed run and by the resume */
+    private function prompts(): array
+    {
+        return file($this->root . '/prompts', \FILE_IGNORE_NEW_LINES) ?: [];
+    }
+
+    /** @internal the executor's body */
+    public function answer(SubAgent $agent): AgentResult
+    {
+        file_put_contents($this->root . '/prompts', $agent->task . "\n", \FILE_APPEND);
+        if ($this->observer !== null) {
+            ($this->observer)('run ' . $agent->task);
+        }
+        $failed = ($this->failures[$agent->task] ?? 0) > 0;
+        if ($failed) {
+            --$this->failures[$agent->task];
+        }
+
+        return new AgentResult(
+            agentId: $agent->id,
+            status: $failed ? AgentStatus::Failed : AgentStatus::Completed,
+            output: $failed ? null : ($this->answers[$agent->task] ?? 'ok'),
+            error: $failed ? new \RuntimeException('provider error') : null,
+            tokensUsed: 1,
+        );
+    }
+
+    private function registry(): WorkflowRegistry
+    {
+        return new WorkflowRegistry($this->root . '/workflows');
+    }
+
+    private function engine(): WorkflowEngine
+    {
+        $executor = new class ($this) implements ExecutorInterface {
+            public function __construct(private readonly WorkflowKillResumeTest $test) {}
+
+            public function execute(SubAgent $subAgent, CompleteRequest $request): AgentResult
+            {
+                return $this->test->answer($subAgent);
+            }
+
+            public function executeStream(SubAgent $subAgent, CompleteRequest $request): \Generator
+            {
+                yield $this->execute($subAgent, $request);
+            }
+
+            public function cancel(string $agentId): void {}
+
+            public function cancelAll(): void {}
+        };
+
+        return new WorkflowEngine($this->registry(), new AgentWorkerPool(1, $executor), environmentRoot: $this->root);
+    }
+}

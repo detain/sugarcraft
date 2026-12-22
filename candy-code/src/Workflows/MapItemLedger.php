@@ -27,6 +27,18 @@ namespace SugarCraft\Code\Workflows;
  * strips them, so the stage's JSON document is byte-identical to a run
  * that never paused.
  *
+ * WHAT SURVIVES A KILL, by where it lands ({@see LedgerWriter} has the write
+ * times; {@see Queue\QueueWave} has a queue map's board):
+ *
+ * - Inside a step: the item's earlier steps. The step itself runs again.
+ * - After a step settled, before its credit is written: the step runs again.
+ *   The credit is written with it unless the record was written less than a
+ *   second before; then it follows within about a second, or, when the item's
+ *   agents run inline and nothing polls, with the next step or item to settle.
+ * - After an item settled: the item, whole. Its outcome is on the record
+ *   before anything else (the plan board, the next item) sees it.
+ * - Inside a review-fix step: the rounds {@see ReviewFix\ReviewFixState} keeps.
+ *
  * Pure functions only; the engine owns the live slot and its persistence.
  */
 final class MapItemLedger
@@ -92,6 +104,31 @@ final class MapItemLedger
     public static function isSettled(mixed $row): bool
     {
         return is_array($row) && ($row['status'] ?? null) === 'completed';
+    }
+
+    /**
+     * An item row that never got its settle although every one of $steps is on
+     * it, completed under its present declaration or skipped: the same row,
+     * settled. Null for any other row.
+     *
+     * @param array<array-key, mixed> $steps the stage's step declarations by name
+     * @param \Closure(mixed): string $hash the identity of one declaration
+     * @return ?array<string, mixed>
+     */
+    public static function finishedBySteps(mixed $row, array $steps, \Closure $hash): ?array
+    {
+        $recorded = self::priorSteps($row);
+        if (!is_array($row) || $recorded === null) {
+            return null;
+        }
+        foreach ($steps as $name => $step) {
+            if (($recorded[$name]['status'] ?? null) !== 'skipped' && self::carriedStep($recorded, (string) $name, $hash($step)) === null) {
+                return null;
+            }
+        }
+        unset($row['error']);
+
+        return array_replace($row, ['status' => 'completed']);
     }
 
     /**

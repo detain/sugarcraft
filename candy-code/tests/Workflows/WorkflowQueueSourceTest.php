@@ -226,6 +226,22 @@ final class WorkflowQueueSourceTest extends TestCase
         self::assertStringContainsString("B\t-\t-\tblocked by-hand", $this->boardText(), 'the other writer\'s settle is never overwritten');
     }
 
+    /** A reset and claimed again row is the other runner's work in progress, and a refused write is reported. */
+    public function testARunNeverSettlesARowAnotherRunnerHoldsNow(): void
+    {
+        $this->board("id\tprereqs\tlocks\tstatus\nB\t-\t-\tpending\n");
+        $board = $this->root . '/plan/board.tsv';
+        $retaken = static function () use ($board): void {
+            file_put_contents($board, (string) preg_replace('/running run \S+/', 'running run wf-other', (string) file_get_contents($board)));
+        };
+
+        $result = $this->runYaml("name: q\nstages:\n  - name: drive\n    type: map\n    from: {queue: plan/board.tsv}\n    steps:\n      - {name: work, prompt: 'work {{item.id}}'}\n", null, $retaken);
+
+        self::assertSame(WorkflowStatus::Failed, $result->status);
+        self::assertStringContainsString("row B is no longer this run's on the board (running run wf-other)", (string) $result->firstFailure()?->error);
+        self::assertStringContainsString("B\t-\t-\trunning run wf-other\n", $this->boardText());
+    }
+
     public function testAQueueIsRefusedOnAParallelStageAndMalformedSpecsDieAtLoad(): void
     {
         $refusals = [

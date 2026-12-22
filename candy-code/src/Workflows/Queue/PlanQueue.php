@@ -131,19 +131,23 @@ final class PlanQueue
     /**
      * Move one running row to done|blocked; with $cascade, rows whose
      * prereq chain now dead-ends at it (transitively) are skipped.
+     *
+     * With $runId, only the run that holds the claim may settle it: a row reset
+     * and claimed again since is another runner's work in progress. Null settles
+     * whoever's claim it is, which is what a person at the `PlanQueue` tool does.
      */
-    public static function settle(string $file, string $id, string $state, ?string $note = null, bool $cascade = false): bool
+    public static function settle(string $file, string $id, string $state, ?string $note = null, bool $cascade = false, ?string $runId = null): bool
     {
         if ($state !== self::DONE && $state !== self::BLOCKED) {
             throw new \InvalidArgumentException(sprintf("A settled row lands on '%s'; settling writes 'done' or 'blocked'.", $state));
         }
 
         $settled = false;
-        self::swap($file, static function (string $raw, bool $jsonl) use ($id, $state, $note, $cascade, &$settled): ?array {
+        self::swap($file, static function (string $raw, bool $jsonl) use ($id, $state, $note, $cascade, $runId, &$settled): ?array {
             $rows = $jsonl ? PlanQueueFormat::parseJsonl($raw) : PlanQueueFormat::parseTsv($raw);
             $index = self::indexById($rows);
             $row = $index[$id] ?? null;
-            if ($row === null || $row->status !== self::RUNNING) {
+            if ($row === null || $row->status !== self::RUNNING || ($runId !== null && !$row->isHeldBy($runId))) {
                 return null;
             }
             $updates = [$id => PlanQueueRow::joinStatus($state, (string) ($note ?? ''))];
@@ -176,7 +180,7 @@ final class PlanQueue
             $rows = $jsonl ? PlanQueueFormat::parseJsonl($raw) : PlanQueueFormat::parseTsv($raw);
             $updates = [];
             foreach ($rows as $row) {
-                if (isset($wanted[$row->id]) && $row->status === self::RUNNING && $row->note === 'run ' . $runId) {
+                if (isset($wanted[$row->id]) && $row->isHeldBy($runId)) {
                     $updates[$row->id] = PlanQueueRow::joinStatus(self::PENDING, '');
                     ++$count;
                 }
@@ -199,7 +203,7 @@ final class PlanQueue
             $rows = $jsonl ? PlanQueueFormat::parseJsonl($raw) : PlanQueueFormat::parseTsv($raw);
             $updates = [];
             foreach ($rows as $row) {
-                if ($row->status === self::RUNNING && $row->note === 'run ' . $runId) {
+                if ($row->isHeldBy($runId)) {
                     $updates[$row->id] = PlanQueueRow::joinStatus(self::PENDING, '');
                     ++$count;
                 }

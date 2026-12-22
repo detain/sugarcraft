@@ -69,6 +69,12 @@ final class PlanQueueRow
             + $this->extra;
     }
 
+    /** Whether the row is running under $runId's claim. */
+    public function isHeldBy(string $runId): bool
+    {
+        return $this->status === PlanQueue::RUNNING && $this->note === 'run ' . $runId;
+    }
+
     /** The status cell as the board writes it: the state word and its note. */
     public static function joinStatus(string $status, string $note): string
     {
