@@ -6,6 +6,7 @@ namespace SugarCraft\Code\Tests\Renderer;
 
 use PHPUnit\Framework\TestCase;
 use SugarCraft\Code\App\App;
+use SugarCraft\Code\App\PaneSizedChat;
 use SugarCraft\Code\App\ToolEventPumpMsg;
 use SugarCraft\Code\Backend\EchoBackend;
 use SugarCraft\Code\Backend\PendingAsk;
@@ -16,7 +17,10 @@ use SugarCraft\Code\Message;
 use SugarCraft\Code\Permissions\PermissionPromptStage;
 use SugarCraft\Code\Permissions\PermissionReply;
 use SugarCraft\Code\Providers\ProviderInterface;
+use SugarCraft\Code\Theme;
 use SugarCraft\Code\Tools\BuiltIn\AskUserTool;
+use SugarCraft\Code\Tui\PermissionModal\AnswerFooter;
+use SugarCraft\Core\BatchMsg;
 use SugarCraft\Core\KeyType;
 use SugarCraft\Core\Msg\KeyMsg;
 use SugarCraft\Core\Msg\WindowSizeMsg;
@@ -180,11 +184,31 @@ final class HostedPromptTest extends TestCase
     }
 
     /** The chat goes on holding the terminal's size, which is what it repaints with. */
-    public function testTheRepaintChordAnswersWithTheTerminalsSize(): void
+    public function testTheChatKeepsTheTerminalsSizeAcrossAKey(): void
     {
         $app = $this->hosted(80, 24, 'Bash', ['command' => 'ls']);
         [$app] = $app->update(new KeyMsg(KeyType::Down));
-        self::assertSame([80, 24], [$app->chat?->cols(), $app->chat?->rows()]);
+        $chat = $app->chat;
+        self::assertNotNull($chat);
+        self::assertSame([80, 24], [$chat->cols(), $chat->rows()]);
+
+        $painted = $app->paintedDockFrame();
+        $idle = (new Chat(history: [Message::user('go')], backend: new EchoBackend()))->withSize(80, 24);
+        [, $repaint] = PaneSizedChat::update($idle, new KeyMsg(KeyType::Char, 'l', ctrl: true), $painted, 80, 24);
+        self::assertNotNull($repaint);
+        $batch = $repaint();
+        self::assertInstanceOf(BatchMsg::class, $batch);
+        $sizes = array_filter(array_map(static fn (\Closure $cmd): mixed => $cmd(), $batch->cmds), static fn (mixed $msg): bool => $msg instanceof WindowSizeMsg);
+        self::assertEquals([new WindowSizeMsg(80, 24)], array_values($sizes));
+
+        [$same] = PaneSizedChat::update($idle, new KeyMsg(KeyType::Home, ctrl: true), $painted, 80, 24);
+        self::assertSame($idle, $same, 'a key that changes nothing hands the same chat back');
+    }
+
+    public function testTheFooterBreaksBetweenAnswersNotInsideOne(): void
+    {
+        $rows = array_map(Ansi::strip(...), AnswerFooter::rows([['y', 'once'], ['n / Esc', 'reject'], ['v', '']], Theme::dark(), 18));
+        self::assertSame(['y once', 'n / Esc reject · v'], array_map(rtrim(...), $rows));
     }
 
     /** @return array<string, array<string, string>> */
@@ -302,9 +326,7 @@ final class HostedPromptTest extends TestCase
         while ($app->chat?->keyHelp() !== $before) {
             $before = $app->chat?->keyHelp();
             foreach (explode("\n", Ansi::strip($app->view()->body)) as $row) {
-                if (preg_match('/│ ?│ ?(\S.*?)\s*│/u', $row, $match) === 1) {
-                    $seen[$match[1]] = true;
-                }
+                $seen[trim($row, ' │')] = true;
             }
             [$app] = $app->update(new KeyMsg($key));
         }

@@ -20,6 +20,7 @@ use SugarCraft\Style\Layout;
 use SugarCraft\Style\Position;
 use SugarCraft\Style\Style;
 use SugarCraft\Code\App\App;
+use SugarCraft\Code\App\EmptyPanes;
 use SugarCraft\Code\Backend\EngineBackend;
 use SugarCraft\Code\Providers\ReportsServedModel;
 use SugarCraft\Code\Renderer as LiveRenderer;
@@ -2698,7 +2699,7 @@ final class Renderer
             return self::hostableLegacySide($a, $cols);
         }
 
-        $region = $a->dock()->resolve(new Region(0, 0, $cols, $rows))->regionFor($firstPane->value);
+        $region = EmptyPanes::visibleDock($a)->resolve(new Region(0, 0, $cols, $rows))->regionFor($firstPane->value);
 
         if ($region !== null) {
             // G-06 (candy-code-once-007): the solver keeps a side below its
@@ -2780,13 +2781,16 @@ final class Renderer
      * `/pane dock right files`) persist a slot the frame then never painted —
      * the pane simply vanished.
      *
+     * On a narrow terminal a docked pane with nothing to show is left out
+     * ({@see EmptyPanes}).
+     *
      * @return list<Pane>
      */
     private static function sidePanes(App $a, Side $side): array
     {
         $panes = [];
 
-        foreach ($a->dock()->slots($side) as $slot) {
+        foreach (EmptyPanes::visibleDock($a)->slots($side) as $slot) {
             $pane = Pane::tryFrom($slot->paneId);
             if ($pane !== null && $pane->dockable() && !in_array($pane, $panes, true)) {
                 $panes[] = $pane;
@@ -2821,7 +2825,7 @@ final class Renderer
      */
     private static function dockView(App $a): DockLayout
     {
-        $dock = $a->dock();
+        $dock = EmptyPanes::visibleDock($a);
         $focus = $a->pane;
         $side = $focus->dockSide();
 

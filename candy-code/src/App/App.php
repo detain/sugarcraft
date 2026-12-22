@@ -3446,7 +3446,8 @@ final class App implements Model, RevisionCapable
      * slots top-to-bottom, then the right column's.
      *
      * Dock-scoped by construction — an undocked pane is not in this list, so
-     * the cycle only visits panes the frame persistently shows. The menu-bar
+     * the cycle only visits panes the frame persistently shows (so not one
+     * {@see EmptyPanes} leaves out for now). The menu-bar
      * labels are the door for everything else: clicking one docks the pane
      * and focuses it ({@see dispatchChromeClick()}), which admits it to this
      * cycle. A malformed manifest id — or one naming a pane that is not
@@ -3462,7 +3463,7 @@ final class App implements Model, RevisionCapable
         $order = [Pane::Chat];
 
         foreach ([Side::Left, Side::Right] as $side) {
-            foreach ($this->dock()->slots($side) as $slot) {
+            foreach (EmptyPanes::visibleDock($this)->slots($side) as $slot) {
                 $pane = Pane::tryFrom((string) $slot->paneId);
 
                 // Same dockable() filter Renderer::sidePanes() applies: a

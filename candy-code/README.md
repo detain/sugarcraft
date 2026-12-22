@@ -525,7 +525,10 @@ Seven panes dock — **Files** and **Tools** to the left, **Skills**, **Agents**
 **Settings**, **Todo** and **Context** to the right — and the chat owns whatever is left over.
 On a wide terminal the **Context** box offers itself once: after the first reply's
 measurement settles it docks at ≥120 columns (never at the chat's readable width's
-expense); close it by hand and the offer is spent for good. The
+expense); close it by hand and the offer is spent for good. Below 100 columns a
+docked pane is on screen only while it has something to show or has the focus:
+an empty **Files** box gives its width to the chat, stays docked, and is back
+with the first file the session touches. The
 menu bar's right end carries a `Currently:` indicator, and the indicator is
 the door: a click opens **View ▸ Panes**, whose one row per pane tells you
 the whole state — a docked pane checks ✓, an undocked one leaves the check
