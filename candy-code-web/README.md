@@ -90,9 +90,12 @@ documents the protocol and the UI).
   reach; any other needs `serve --allow-dir-browse`): New session opens a folder picker over the server's
   browse root — breadcrumb, Up, child directories with a project badge, show
   hidden, a path box — and starts the session in the directory chosen (a
-  workspace host of its own when it is not the server's root). Keyboard:
+  workspace host of its own when it is not the server's root). It opens at the
+  directory of the session on screen, else where a session last ran, else at
+  the server's root, and lists the recent directories (from the session
+  database, so terminal sessions count too). Keyboard:
   ↑/↓, Enter/→ to open, Backspace/← for up, Home/End to jump to the
-  first/last entry, Esc to cancel. Where the server
+  first/last entry, Ctrl/Cmd+Enter to start, Esc to cancel. Where the server
   does not offer it, New session starts on the server's own root, which the
   button's tooltip names.
 - **Tabs and a grid**: every session opened stays a tab (a configurable
@@ -483,7 +486,7 @@ src-web/
               and the command palette), agents/, approvals/ (the drawer),
               settings/, tokens/ (the /tokens panel); the history search,
               help overlay, about modal, canvas/media cards and the
-              directory picker sit flat here — there is no dialogs/
+              directory picker (with PickerRecents) sit flat here — there is no dialogs/
               directory
   lib/        markdown + sanitising pipeline, lazy highlighter, diff model,
               format (incl. the spend ≥ law), dictation + recorder, paste,

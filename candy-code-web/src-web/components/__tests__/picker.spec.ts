@@ -77,6 +77,8 @@ describe('DirectoryPicker', () => {
     expect(flow.canBrowse).toBe(true)
     const started = flow.start()
     await flushPromises()
+    await wire.answer('workspace.recent', { items: [] })
+    await flushPromises()
     expect(lastParams('fs.listDirs')).toEqual({ path: '/home/me/src/app', showHidden: false })
     await wire.answer('fs.listDirs', listing('/home/me/src/app', '/home/me/src', ['lib', 'tests']))
     await flushPromises()

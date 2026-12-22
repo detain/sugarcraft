@@ -55,6 +55,7 @@ final class GatewayScopeEnforcementTest extends TestCase
         return [
             'workspace.open' => ['workspace.open', ['root' => '/tmp']],
             'workspace.list' => ['workspace.list', []],
+            'workspace.recent' => ['workspace.recent', []],
             'workspace.close' => ['workspace.close', ['root' => '/tmp', 'force' => true]],
         ];
     }

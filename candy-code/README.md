@@ -2569,7 +2569,7 @@ route ([Remote access](docs/SERVER.md#remote-access)).
 `--allowed-ips 1.2.3.4,10.0.0.0/8` (or `server.allowedIps`) refuses every
 other client address before sign-in; loopback is always allowed.
 The web UI's New session picks the project directory to start in from a folder
-picker. It is on by default while only this machine can reach the server; any
+picker, which opens where you last worked. It is on by default while only this machine can reach the server; any
 other server needs `--allow-dir-browse [--browse-root <dir>]`, and
 `--no-dir-browse` turns it off ([details](docs/SERVER.md#choosing-a-new-sessions-directory---allow-dir-browse)).
 The flags belong to `serve` (before it they are unknown options). `serve

@@ -612,6 +612,7 @@ it and the two tables below are generated from the code
 | `workspace.close` | write | yes | `root` | Stop a workspace host; refused while one of its turns runs, unless force. |
 | `workspace.list` | read |  | — | The project roots this server serves: its own, and each running workspace host. |
 | `workspace.open` | write | yes | `root` | Start the workspace host for another project root, or find it running. |
+| `workspace.recent` | write |  | — | The directories sessions were started in, most recent first; needs directory browsing, like fs.listDirs. |
 <!-- protocol:methods:end -->
 
 A session is opened on first use and holds the same lock a terminal session
@@ -1288,7 +1289,10 @@ lists, the MCP clients started once per launch). So a second root runs in a
 (`Server\Workspace\Gateway`) in front of the protocol routes to it:
 
 - **Its own methods.** `workspace.list` → `{items: [{root, primary, running,
-  pid}]}`; `workspace.open {root}` starts that root's host (or finds it
+  pid}]}`; `workspace.recent {limit?}` → the directories sessions were started
+  in, most recent first (12, at most 50), each with `lastUsedAt`, how many
+  `sessions`, and whether it still `exists` - only for a client that may browse
+  directories, and only directories inside the browse root; `workspace.open {root}` starts that root's host (or finds it
   running); `workspace.close {root, force?}` stops it, refused (`-32010`,
   `turn_running`) while one of its turns runs unless `force`. The server's own
   root is `primary` and closes only with the server. A `root` that is not a

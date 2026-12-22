@@ -31,7 +31,7 @@ test('browse up and down, then start a session in the picked directory', async (
 
   const picker = page.getByTestId('dir-picker')
   await expect(picker).toBeVisible()
-  // It opens on the server's own project root.
+  // It opens on the server's own project root: no session ran anywhere else yet.
   await expect(page.getByTestId('picker-current')).toHaveText(server.repo)
   await expect(page.getByTestId('picker-up')).toBeEnabled()
 
@@ -90,6 +90,12 @@ test('browse up and down, then start a session in the picked directory', async (
   await page.reload()
   await expect(view).toHaveAttribute('data-phase', 'live')
   await expect(page.locator(`[data-testid="session-link"][data-session-id="${id}"] [data-testid="session-root"]`)).toHaveText('beta/')
+
+  // The next one is offered where this one runs, and beta is a recent directory.
+  await page.getByTestId('new-session').click()
+  await expect(page.getByTestId('picker-current')).toHaveText(beta)
+  await expect(page.locator(`[data-testid="picker-recent"][data-root="${beta}"]`)).toHaveAttribute('aria-current', 'location')
+  await page.keyboard.press('Escape')
 
   // A restarted server has never heard of the session. It still runs in beta,
   // and a session of the server's own directory still runs in that one.

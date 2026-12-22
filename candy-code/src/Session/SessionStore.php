@@ -567,6 +567,32 @@ final class SessionStore
     }
 
     /**
+     * The directories the user's own conversations were started in, newest
+     * use first: one row per recorded directory, archived conversations
+     * included, sub-agent and background rows not.
+     *
+     * @return list<array{cwd: string, lastUsedAt: string, sessions: int}>
+     */
+    public function usedDirectories(): array
+    {
+        $kinds = array_map(static fn (SessionKind $kind): string => $kind->value, SessionKind::visibleByDefault());
+        $stmt = $this->pdo->prepare(
+            'SELECT cwd, MAX(updated_at) AS last, COUNT(*) AS sessions FROM sessions'
+            . ' WHERE cwd IS NOT NULL AND cwd <> \'\' AND kind IN (' . implode(', ', array_fill(0, \count($kinds), '?')) . ')'
+            . ' GROUP BY cwd ORDER BY last DESC, MAX(rowid) DESC',
+        );
+        $stmt->execute($kinds);
+        $rows = $stmt->fetchAll(PDO::FETCH_ASSOC);
+        $stmt->closeCursor();
+
+        return array_map(static fn (array $row): array => [
+            'cwd' => (string) $row['cwd'],
+            'lastUsedAt' => (string) $row['last'],
+            'sessions' => (int) $row['sessions'],
+        ], $rows);
+    }
+
+    /**
      * Rows for the ids $ranked names, kept to every other condition in
      * $query, returned in RANK order rather than recency order — the
      * `bodySearch` read path of SES-2, where the FTS5 side table has

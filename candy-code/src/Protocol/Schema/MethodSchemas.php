@@ -17,6 +17,7 @@ use SugarCraft\Code\Protocol\Methods\SessionMethods;
 use SugarCraft\Code\Protocol\Methods\TurnMethods;
 use SugarCraft\Code\Protocol\Schema\Definitions as D;
 use SugarCraft\Code\Server\ServerConfig;
+use SugarCraft\Code\Server\Workspace\RecentDirectories;
 use SugarCraft\Code\Session\Import\ImportFormat;
 use SugarCraft\Code\Share\ShareSession;
 use SugarCraft\Code\Share\ShareStore;
@@ -842,6 +843,18 @@ final class MethodSchemas
             ], ['source', 'name', 'status', 'running']))],
 
             'workspace.list' => [$empty, $items($workspace)],
+            'workspace.recent' => [
+                Schema::object(['limit' => Schema::integer(1, RecentDirectories::MAX_LIMIT)->describe('Directories to name; '.RecentDirectories::DEFAULT_LIMIT.' when omitted.')]),
+                $items(Schema::object([
+                    'root' => Schema::string(),
+                    'name' => Schema::string()->describe('The last part of the path.'),
+                    'lastUsedAt' => Schema::string()->describe('When a session there was last active, UTC.'),
+                    'sessions' => Schema::integer(0),
+                    'exists' => Schema::boolean()->describe('False when the directory is gone.'),
+                    'primary' => Schema::boolean()->describe('The server\'s own root.'),
+                    'running' => Schema::boolean()->describe('This server serves it now.'),
+                ], ['root', 'name', 'lastUsedAt', 'sessions', 'exists', 'primary', 'running'], false)),
+            ],
             'workspace.open' => [Schema::object([
                 'root' => Schema::string(4096),
                 'browse' => Schema::boolean()->describe('The root was picked with `fs.listDirs`: refused unless directory browsing is on and the root is inside the browse root.'),

@@ -1175,6 +1175,16 @@ final class EnhancedSessionStore
     }
 
     /**
+     * @see SessionStore::usedDirectories()
+     *
+     * @return list<array{cwd: string, lastUsedAt: string, sessions: int}>
+     */
+    public function usedDirectories(): array
+    {
+        return $this->sessionStore->usedDirectories();
+    }
+
+    /**
      * @see SessionStore::listSessionsFiltered()
      *
      * The SES-2 body-search resolution point: without `bodySearch` this is

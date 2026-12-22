@@ -18,6 +18,7 @@ use SugarCraft\Code\Protocol\Dispatcher;
 use SugarCraft\Code\Protocol\ErrorCode;
 use SugarCraft\Code\Protocol\EventEnvelope;
 use SugarCraft\Code\Protocol\EventType;
+use SugarCraft\Code\Protocol\Params;
 use SugarCraft\Code\Protocol\RpcError;
 use SugarCraft\Code\Server\ServerConfig;
 use SugarCraft\Code\Server\Ws\Connection;
@@ -51,9 +52,11 @@ use SugarCraft\McpClient\Protocol\JsonRpc;
  * {@see STORED_ONLY} methods need the row and no project, so they do not
  * start a host.
  *
- * Three methods are the gateway's own, answered here:
+ * Four methods are the gateway's own, answered here:
  *
  *  - `workspace.list` → `{items: [{root, primary, running, pid}]}`;
+ *  - `workspace.recent {limit?}` → the directories sessions ran in, newest
+ *    first ({@see RecentDirectories}); for whom the directory picker is on;
  *  - `workspace.open {root, browse?}` → starts that root's host (or finds it
  *    running); with `browse: true` (the web UI's directory picker) only while
  *    directory browsing is on for the caller and inside the browse root;
@@ -96,7 +99,7 @@ use SugarCraft\McpClient\Protocol\JsonRpc;
 final class Gateway implements MessageHandler
 {
     /** The gateway's own methods. */
-    public const METHODS = ['workspace.list', 'workspace.open', 'workspace.close'];
+    public const METHODS = ['workspace.list', 'workspace.recent', 'workspace.open', 'workspace.close'];
 
     /** How many workspace hosts may run at once. */
     public const MAX_HOSTS = 8;
@@ -856,6 +859,12 @@ final class Gateway implements MessageHandler
                 return;
             }
 
+            if ($method === 'workspace.recent') {
+                $this->send($connection, JsonRpc::result($id, ['items' => $this->recentDirectories($connection, $params)]));
+
+                return;
+            }
+
             $root = $method === 'workspace.open' && ($params->browse ?? false) === true
                 ? $this->browsedRoot($connection, $params->root ?? null)
                 : $this->canonicalRoot($params->root ?? null);
@@ -922,6 +931,20 @@ final class Gateway implements MessageHandler
         }
 
         return $items;
+    }
+
+    /**
+     * @return list<array<string, mixed>>
+     *
+     * @throws RpcError when $connection may not browse directories
+     */
+    private function recentDirectories(Connection $connection, \stdClass $params): array
+    {
+        $browser = DirBrowseAccess::browser($this->config, $connection);
+        $limit = Params::of(\get_object_vars($params))->int('limit', RecentDirectories::DEFAULT_LIMIT, 1, RecentDirectories::MAX_LIMIT);
+        $used = $this->primary->context()->hub()->workspace()->sessionStore?->usedDirectories() ?? [];
+
+        return RecentDirectories::of($used, $browser, [$this->primaryRoot => true, ...\array_map(static fn (): bool => false, $this->hosts)], $limit);
     }
 
     // ── hosts ───────────────────────────────────────────────────────────
