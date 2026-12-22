@@ -79,6 +79,8 @@ final class AutoNotes
             $located = $writer->locate($id);
             $located === null || $located[1]->update($id, self::sealed($located[0]));
         } catch (\Throwable) {
+            // The note itself is saved. Without a hash it only stays harder to
+            // change: {@see mayChange()} then wants proof that nobody touched it.
         }
     }
 
