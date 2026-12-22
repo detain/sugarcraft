@@ -3363,6 +3363,9 @@ final class WorkflowEngine implements WorkflowEngineInterface
 
         $resolvedWorkflowId = $workflowIdOverride ?? $this->generateWorkflowId($workflow);
         $interruptId = $pauseId ?? $resolvedWorkflowId;
+        // The run's own, so that two runs of one saved workflow do not write over
+        // the files that each other's agents were told to read.
+        $captureId = WorkflowRunId::isRun($resolvedWorkflowId) ? $resolvedWorkflowId : $interruptId;
 
         // P0-3: the OUTERMOST run owns the agent backstop; an included run
         // (usesChain non-empty) keeps counting against its parent's ceiling.
@@ -3570,7 +3573,7 @@ final class WorkflowEngine implements WorkflowEngineInterface
                     // event would be true. The replayed row still rides the
                     // workflow's own totals and its WorkflowComplete totals.
                     $context[$cached->stageName . '.output'] = ($stage['capture'] ?? false) !== false
-                        ? $this->captureStageOutput($interruptId, $stageIndex, $cached, ($stage['capture'] ?? false))
+                        ? $this->captureStageOutput($captureId, $stageIndex, $cached, ($stage['capture'] ?? false))
                         : $cached->output ?? '';
                     $stageResults[] = $cached;
                     if (($prior['totalsCountRecordedRows'] ?? false) !== true) {
@@ -3778,7 +3781,7 @@ final class WorkflowEngine implements WorkflowEngineInterface
                     // length-truncation hazard. Uncaptured runs take the right
                     // side of the ternary: byte-identical to before S3.
                     $context[$stageResult->stageName . '.output'] = ($stage['capture'] ?? false) !== false && !$stageResult->isFailure()
-                        ? $this->captureStageOutput($interruptId, $stageIndex, $stageResult, ($stage['capture'] ?? false))
+                        ? $this->captureStageOutput($captureId, $stageIndex, $stageResult, ($stage['capture'] ?? false))
                         : $stageResult->output ?? '';
                     $context = self::withResults($context, $dispatched);
                     // P1-3: a minSuccess stage records its casualties for
@@ -3882,7 +3885,7 @@ final class WorkflowEngine implements WorkflowEngineInterface
                             completedAt: $stageResult->completedAt,
                         );
                         $context[$stageResult->stageName . '.output'] = ($stage['capture'] ?? false) !== false
-                            ? $this->captureStageOutput($interruptId, $stageIndex, $stageResult, ($stage['capture'] ?? false))
+                            ? $this->captureStageOutput($captureId, $stageIndex, $stageResult, ($stage['capture'] ?? false))
                             : $document;
                         $typedRows = is_array($context[self::TYPED_RESULTS_CONTEXT_KEY] ?? null) ? $context[self::TYPED_RESULTS_CONTEXT_KEY] : [];
                         $typedRows[$stageResult->stageName] = $document;

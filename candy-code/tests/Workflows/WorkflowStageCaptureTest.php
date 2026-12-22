@@ -111,7 +111,7 @@ final class WorkflowStageCaptureTest extends TestCase
         $run = $this->engine->run('cap');
         self::assertSame(WorkflowStatus::Completed, $run->status);
 
-        $file = WorkflowEngine::stageCapturePath($this->tempDir . '/workflows/.running', 'cap', 0, 'a');
+        $file = WorkflowEngine::stageCapturePath($this->tempDir . '/workflows/.running', $run->workflowId, 0, 'a');
         self::assertFileExists($file, 'the capture file must exist where the layout says');
         self::assertSame($this->big, (string) file_get_contents($file), 'the file holds every byte, untruncated');
 
@@ -161,9 +161,9 @@ final class WorkflowStageCaptureTest extends TestCase
                 ->build(),
         );
 
-        $this->engine->run('small');
+        $run = $this->engine->run('small');
 
-        $file = WorkflowEngine::stageCapturePath($this->tempDir . '/workflows/.running', 'small', 0, 'a');
+        $file = WorkflowEngine::stageCapturePath($this->tempDir . '/workflows/.running', $run->workflowId, 0, 'a');
         self::assertSame(
             'use [output captured to ' . $file . "]\nOUT[do a]",
             $this->prompts[1],
@@ -181,13 +181,33 @@ final class WorkflowStageCaptureTest extends TestCase
                 ->build(),
         );
 
-        self::assertSame(WorkflowStatus::Completed, $this->engine->run('keep')->status);
+        $run = $this->engine->run('keep');
+        self::assertSame(WorkflowStatus::Completed, $run->status);
 
         self::assertFileDoesNotExist($this->tempDir . '/workflows/.running/keep.json', 'the record withdraws as always');
         self::assertFileExists(
-            WorkflowEngine::stageCapturePath($this->tempDir . '/workflows/.running', 'keep', 0, 'a'),
+            WorkflowEngine::stageCapturePath($this->tempDir . '/workflows/.running', $run->workflowId, 0, 'a'),
             'the captured work product stays readable for whoever the path was handed to',
         );
+    }
+
+    /** The agent of the next stage reads the file later, and another run of the workflow may be at the same stage by then. */
+    public function testTwoRunsOfOneWorkflowDoNotWriteOverEachOthersCapture(): void
+    {
+        $this->registry->register(
+            (new WorkflowBuilder())
+                ->name('twice')
+                ->description('captured per run')
+                ->stage('a', Tasks::agent('coder')->prompt('do {{what}}'), capture: true)
+                ->build(),
+        );
+
+        $runs = array_map(fn (string $what): string => $this->engine->run('twice', ['what' => $what])->workflowId, ['one', 'two']);
+
+        self::assertSame(['OUT[do one]', 'OUT[do two]'], array_map(
+            fn (string $runId): string => (string) file_get_contents(WorkflowEngine::stageCapturePath($this->tempDir . '/workflows/.running', $runId, 0, 'a')),
+            $runs,
+        ));
     }
 
     public function testTheYamlFlagIsCarriedAndRefusedNotCoerced(): void
@@ -269,10 +289,10 @@ final class WorkflowStageCaptureTest extends TestCase
         $run = $this->engine->run('fan');
         self::assertSame(WorkflowStatus::Completed, $run->status);
 
-        $file = WorkflowEngine::stageCapturePath($this->tempDir . '/workflows/.running', 'fan', 0, 'sweep');
+        $file = WorkflowEngine::stageCapturePath($this->tempDir . '/workflows/.running', $run->workflowId, 0, 'sweep');
         self::assertFileExists($file, 'the whole-stage capture is still written beside the item files');
 
-        $itemsDir = dirname(dirname($file)) . '/fan.items';
+        $itemsDir = dirname(dirname($file)) . "/{$run->workflowId}.items";
         $first = $itemsDir . '/0-sweep-0.json';
         $second = $itemsDir . '/0-sweep-1.json';
         self::assertFileExists($first);
