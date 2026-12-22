@@ -483,10 +483,14 @@ final class EnhancedSessionStore
         // Roadmap 2.2-2: the branch starts with the pruning state its copied
         // transcript was being sent with, so its first turn sends the same
         // projected bytes the parent's next one would have.
-        $this->pdo->prepare('
-            INSERT INTO context_ledgers (session_id, ledger_json, updated_at)
-            SELECT ?, ledger_json, ? FROM context_ledgers WHERE session_id = ?
-        ')->execute([$toId, gmdate('Y-m-d H:i:s'), $fromId]);
+        $stmt = $this->pdo->prepare('SELECT ledger_json FROM context_ledgers WHERE session_id = ?');
+        $stmt->execute([$fromId]);
+        $ledger = $stmt->fetchColumn();
+        $stmt->closeCursor();
+        if (\is_string($ledger)) {
+            $this->pdo->prepare('INSERT INTO context_ledgers (session_id, ledger_json, updated_at) VALUES (?, ?, ?)')
+                ->execute([$toId, OlderBuildGuard::marked($ledger), gmdate('Y-m-d H:i:s')]);
+        }
 
         // last_activity is the fork's, not the parent's: it was used just now.
         $this->pdo->prepare('
@@ -502,7 +506,8 @@ final class EnhancedSessionStore
      * saved state re-encodes as `{}` rather than collapsing to `[]`; with the
      * same flags {@see encodeJson()} wrote it with, every byte outside the id
      * list round-trips unchanged. An inline (pre-envelope) row has no ids and
-     * is copied verbatim. An id with no row in the parent — an already
+     * is copied verbatim, but for the mark every row this build inserts
+     * starts with ({@see OlderBuildGuard}). An id with no row in the parent — an already
      * unreadable checkpoint — maps to 0, which stays unreadable in the fork
      * instead of borrowing a row that is not the fork's.
      *
@@ -516,7 +521,7 @@ final class EnhancedSessionStore
             || !self::isEnvelopeVersion($decoded->{self::CHECKPOINT_ENVELOPE_VERSION} ?? null)
             || !\is_array($decoded->{self::CHECKPOINT_ENVELOPE_MESSAGES} ?? null)
         ) {
-            return $stateData;
+            return OlderBuildGuard::marked($stateData);
         }
 
         $decoded->{self::CHECKPOINT_ENVELOPE_MESSAGES} = array_map(
@@ -524,7 +529,7 @@ final class EnhancedSessionStore
             $decoded->{self::CHECKPOINT_ENVELOPE_MESSAGES},
         );
 
-        return self::encodeJson($decoded);
+        return OlderBuildGuard::marked(self::encodeJson($decoded));
     }
 
     /**
@@ -572,7 +577,7 @@ final class EnhancedSessionStore
             $this->pdo->prepare('
                 INSERT INTO context_ledgers (session_id, ledger_json, updated_at) VALUES (?, ?, ?)
                 ON CONFLICT(session_id) DO UPDATE SET ledger_json = excluded.ledger_json, updated_at = excluded.updated_at
-            ')->execute([$sessionId, self::encodeJson($ledger->toArray()), gmdate('Y-m-d H:i:s')]);
+            ')->execute([$sessionId, OlderBuildGuard::marked(self::encodeJson($ledger->toArray())), gmdate('Y-m-d H:i:s')]);
         } catch (\Throwable) {
             return false;
         }
@@ -626,7 +631,7 @@ final class EnhancedSessionStore
         $this->pdo->prepare('
             INSERT INTO context_ledgers (session_id, ledger_json, updated_at) VALUES (?, ?, ?)
             ON CONFLICT(session_id) DO UPDATE SET ledger_json = excluded.ledger_json, updated_at = excluded.updated_at
-        ')->execute([$sessionId, $json, gmdate('Y-m-d H:i:s')]);
+        ')->execute([$sessionId, OlderBuildGuard::marked($json), gmdate('Y-m-d H:i:s')]);
     }
 
     /**
@@ -875,6 +880,7 @@ final class EnhancedSessionStore
                 FOREIGN KEY (session_id) REFERENCES sessions(id) ON DELETE CASCADE
             )
         ');
+        OlderBuildGuard::createTriggers($this->pdo);
 
         // The durable per-session event log (roadmap O-2b, Appendix O §4.8 /
         // §6.4): every event a host broadcasts as durable is written here
@@ -1953,7 +1959,7 @@ final class EnhancedSessionStore
     {
         $messages = $chatState['messages'] ?? null;
         if (!is_array($messages)) {
-            return self::encodeJson($chatState);
+            return OlderBuildGuard::marked(self::encodeJson($chatState));
         }
 
         // The messages go down to internMessages() UNENCODED. Encoding them
@@ -2009,10 +2015,14 @@ final class EnhancedSessionStore
     {
         $encoded = $flags->encoded();
 
+        // The first three keys in this order: OlderBuildGuard's triggers
+        // look for them at the start of the payload. `messages` is for an
+        // older build alone, which looks for a version 2 history there.
         return self::encodeJson([
+            OlderBuildGuard::MARK_KEY          => 2,
             self::CHECKPOINT_ENVELOPE_VERSION  => $encoded === null ? 1 : 2,
             self::CHECKPOINT_ENVELOPE_MESSAGES => $blobIds,
-            ...($encoded === null ? [] : [self::CHECKPOINT_ENVELOPE_FLAGS => $encoded]),
+            ...($encoded === null ? [] : ['messages' => OlderBuildGuard::notice(), self::CHECKPOINT_ENVELOPE_FLAGS => $encoded]),
             self::CHECKPOINT_ENVELOPE_STATE    => $state,
         ]);
     }
@@ -2133,6 +2143,8 @@ final class EnhancedSessionStore
         // Pre-envelope rows stored the whole state inline; they still read
         // back byte-for-byte as what they were written from.
         if (!\array_key_exists(self::CHECKPOINT_ENVELOPE_VERSION, $decoded)) {
+            unset($decoded[OlderBuildGuard::MARK_KEY]);
+
             return $decoded;
         }
 

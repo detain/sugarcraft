@@ -9,6 +9,7 @@ use SugarCraft\Code\Host\TranscriptStore;
 use SugarCraft\Code\Message;
 use SugarCraft\Code\Session\CheckpointPacker;
 use SugarCraft\Code\Session\EnhancedSessionStore;
+use SugarCraft\Code\Session\OlderBuildGuard;
 use SugarCraft\Code\Tests\Support\WritesOldEnvelopesTrait;
 use SugarCraft\Code\ToolCall;
 use SugarCraft\Code\ToolResult;
@@ -132,7 +133,7 @@ final class CheckpointPackerTest extends TestCase
 
         self::assertNotNull($other->restoreCheckpoint('old', 1));
         self::assertSame(
-            self::ledger(310),
+            OlderBuildGuard::marked(self::ledger(310)),
             (string) $other->pdo()->query("SELECT ledger_json FROM context_ledgers WHERE session_id = 'old'")->fetchColumn(),
             'the ledger comes back byte for byte',
         );

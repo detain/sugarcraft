@@ -135,9 +135,10 @@ candy-code gc vacuum --force      # hand the freed space back to the disk
 
 Unlike the other cleans it works inside live sessions, so a session that another
 candy-code process has open is skipped and named, unless you pass `--force`. A
-candy-code version from before this option cannot open a rewritten session, or one
-saved by a current version: it shows it empty. Update every copy that shares the
-store first.
+candy-code version from before this option cannot read a rewritten session, or one
+saved by a current version. It shows a notice in place of the messages, and the
+store refuses what it tries to save there, so nothing is lost. Update every copy
+that shares the store to go on with such a session.
 
 ## Vacuum: reclaim free pages
 

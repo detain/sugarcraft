@@ -4795,6 +4795,7 @@ TXT,
     'session.import.refusal.too_many_items' => 'import: 트랜스크립트가 {max}행 상한을 초과하는 행 수를 포함',
     'session.import.refusal.unknown_format' => 'import: 파일이 CandyCode, Claude Code, Codex 또는 OpenCode 트랜스크립트와 일치하지 않으므로 추측하지 않음',
     'session.import.refusal.unsupported_shape' => 'import: 트랜스크립트 형식을 인식할 수 없음 ({detail}); 알 수 없는 형식은 추측하지 않고 거부',
+    'session.saved_by_newer' => '이 세션은 더 새로운 버전의 candy-code에서 저장되어 이 사본에서는 메시지를 표시할 수 없습니다. 메시지는 안전합니다. 여기에 입력한 내용은 저장되지 않습니다. 이 사본을 업데이트한 후 세션을 다시 여세요.',
     // --- end session.import ---
 
     // --- begin tui.diffreview (C-TUI-2.d: diff-review core) ---

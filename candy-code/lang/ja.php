@@ -4795,6 +4795,7 @@ TXT,
     'session.import.refusal.too_many_items' => 'import: トランスクリプトの行数が上限 {max} 行を超過',
     'session.import.refusal.unknown_format' => 'import: ファイルが CandyCode、Claude Code、Codex、OpenCode のいずれのトランスクリプトにも一致しないため、推測は行いません',
     'session.import.refusal.unsupported_shape' => 'import: トランスクリプト形式が認識できません ({detail}); 不明な形式は推測せず拒否',
+    'session.saved_by_newer' => 'このセッションは新しいバージョンの candy-code で保存されたため、このコピーではメッセージを表示できません。メッセージは無事です。ここで入力した内容は保存されません。このコピーを更新してから、セッションを開き直してください。',
     // --- end session.import ---
 
     // --- begin tui.diffreview (C-TUI-2.d: diff-review core) ---

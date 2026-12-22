@@ -4792,6 +4792,7 @@ TXT,
     'session.import.refusal.too_many_items' => 'import：对话记录行数超出 {max} 行上限',
     'session.import.refusal.unknown_format' => 'import：文件不匹配 CandyCode、Claude Code、Codex 或 OpenCode 对话记录格式，未进行猜测',
     'session.import.refusal.unsupported_shape' => 'import：对话记录格式无法识别（{detail}）；未知格式将被拒绝，绝不猜测',
+    'session.saved_by_newer' => '此会话由较新版本的 candy-code 保存，当前副本无法显示其消息。消息完好无损。在此输入的内容不会保存：请更新此副本后重新打开会话。',
     // --- end session.import ---
 
     // --- begin tui.diffreview (C-TUI-2.d: diff-review core) ---

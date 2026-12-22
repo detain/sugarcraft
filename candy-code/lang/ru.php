@@ -4798,6 +4798,7 @@ TXT,
     'session.import.refusal.too_many_items' => 'import: транскрипт содержит больше строк, чем лимит {max}',
     'session.import.refusal.unknown_format' => 'import: файл не соответствует транскрипту CandyCode, Claude Code, Codex или OpenCode, ничего не угадано',
     'session.import.refusal.unsupported_shape' => 'import: формат транскрипта не распознан ({detail}); неизвестные форматы отклоняются, никогда не угадываются',
+    'session.saved_by_newer' => 'Этот сеанс сохранён более новой версией candy-code, и эта копия не может показать его сообщения. Они в сохранности. Введённое здесь не сохраняется: обновите эту копию и откройте сеанс снова.',
     // --- end session.import ---
 
     // --- begin tui.diffreview (C-TUI-2.d: diff-review core) ---

@@ -212,7 +212,6 @@ candy-code/tests/Chat/UndoRefusalsTest.php	4.636	8
 candy-code/tests/Tools/InteractivePromptContainmentTest.php	4.624	13
 candy-code/tests/Chat/SessionPickerMouseTest.php	4.611	6
 candy-code/tests/Server/GatewayScopeEnforcementTest.php	4.604	11
-candy-code/tests/Renderer/TranscriptTailTest.php	4.500	15
 candy-code/tests/Agents/TeamTest.php	4.571	32
 candy-code/tests/Tools/SpillCapAccountingTest.php	4.550	4
 candy-code/tests/Protocol/ShellsMethodsTest.php	4.545	7
@@ -222,6 +221,7 @@ candy-code/tests/Cli/ServeForegroundSigtermTest.php	4.510	3
 candy-code/tests/Tools/ToolOutputBudgetTest.php	4.507	35
 candy-code/tests/App/DockDragBytePathTest.php	4.506	14
 candy-code/tests/Server/SnapshotPagingTest.php	4.505	7
+candy-code/tests/Renderer/TranscriptTailTest.php	4.500	15
 candy-code/tests/Workflows/WorkflowLivePaneTest.php	4.498	21
 candy-code/tests/Tui/KeyboardHandlerTest.php	4.477	86
 candy-code/tests/Workflows/WorkflowSafetyRailsTest.php	4.408	16
@@ -972,6 +972,7 @@ candy-code/tests/Agents/Live/BackgroundRunProjectionTest.php	0.300	15
 candy-code/tests/Background/WorkflowDaemonRunsTest.php	0.300	7
 candy-code/tests/App/SessionNameSurfacesTest.php	0.300	5
 candy-code/tests/Agents/ScopedBashGrantTest.php	0.300	38
+candy-code/tests/Session/OlderBuildGuardTest.php	0.300	13
 candy-code/tests/Providers/ProviderFactoryUserTierSettingsTest.php	0.299	33
 candy-code/tests/App/FirstRunWizardWiringTest.php	0.296	16
 candy-code/tests/Server/Pairing/QrEncoderTest.php	0.296	25

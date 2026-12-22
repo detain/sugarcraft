@@ -4876,6 +4876,7 @@ TXT,
     'session.import.refusal.too_many_items' => 'import: the transcript carries more rows than the {max} row bound',
     'session.import.refusal.unknown_format' => 'import: the file does not match a CandyCode, Claude Code, Codex or OpenCode transcript, so nothing was guessed',
     'session.import.refusal.unsupported_shape' => 'import: the transcript shape is not recognised ({detail}); unknown formats are refused, never guessed',
+    'session.saved_by_newer' => 'This session was saved by a newer version of candy-code, and this copy cannot show its messages. They are safe. Nothing typed here is saved: update this copy and open the session again.',
     // --- end session.import ---
 
     // --- begin tui.diffreview (C-TUI-2.d: diff-review core) ---

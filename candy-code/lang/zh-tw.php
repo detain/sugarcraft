@@ -4792,6 +4792,7 @@ TXT,
     'session.import.refusal.too_many_items' => 'import：逐字稿列數超過 {max} 列上限',
     'session.import.refusal.unknown_format' => 'import：檔案不符合 CandyCode、Claude Code、Codex 或 OpenCode 逐字稿格式，未做任何推測',
     'session.import.refusal.unsupported_shape' => 'import：無法辨識逐字稿結構（{detail}）；未知格式一律拒絕，絕不推測',
+    'session.saved_by_newer' => '此工作階段由較新版本的 candy-code 儲存，目前的副本無法顯示其訊息。訊息完好無損。在此輸入的內容不會儲存：請更新此副本後重新開啟工作階段。',
     // --- end session.import ---
 
     // --- begin tui.diffreview (C-TUI-2.d: diff-review core) ---

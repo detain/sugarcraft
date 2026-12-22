@@ -35,6 +35,8 @@ final class CheckpointLedgers
     /** What a row that names pieces starts with. No ledger's own JSON does. */
     private const REFERENCE_KEY = '__clp';
 
+    public const REFERENCE_PREFIX = '{"' . self::REFERENCE_KEY . '"';
+
     /** The keys of a ledger's JSON at which the cuts start over, in the order it writes them. */
     private const SECTIONS = ['"droppedContextRows":', '"blocks":', '"nextBlockId":', '"refs":', '"nextRef":', '"nudges":'];
 
@@ -156,7 +158,7 @@ final class CheckpointLedgers
         }
 
         $stmt = $this->pdo->prepare('SELECT context_ledger FROM checkpoints WHERE session_id = ? AND context_ledger LIKE ?');
-        $stmt->execute([$sessionId, '{"' . self::REFERENCE_KEY . '"%']);
+        $stmt->execute([$sessionId, self::REFERENCE_PREFIX . '%']);
         $live = [];
         foreach ($stmt->fetchAll(PDO::FETCH_COLUMN) as $stored) {
             foreach (self::piecesOf((string) $stored) ?? [] as $id) {
@@ -173,7 +175,7 @@ final class CheckpointLedgers
     /** Whether a row holds a list of pieces rather than the ledger itself. */
     public static function isReference(string $stored): bool
     {
-        return str_starts_with($stored, '{"' . self::REFERENCE_KEY . '"');
+        return str_starts_with($stored, self::REFERENCE_PREFIX);
     }
 
     /**

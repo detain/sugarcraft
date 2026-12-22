@@ -4799,6 +4799,7 @@ TXT,
     'session.import.refusal.too_many_items' => 'import: la transcripción contiene más filas que el límite de {max} filas',
     'session.import.refusal.unknown_format' => 'import: el archivo no coincide con una transcripción de CandyCode, Claude Code, Codex u OpenCode, así que no se adivinó nada',
     'session.import.refusal.unsupported_shape' => 'import: la forma de la transcripción no se reconoce ({detail}); los formatos desconocidos se rechazan, nunca se adivinan',
+    'session.saved_by_newer' => 'Una versión más reciente de candy-code guardó esta sesión y esta copia no puede mostrar sus mensajes. Están a salvo. Nada de lo que escriba aquí se guarda: actualice esta copia y vuelva a abrir la sesión.',
     // --- end session.import ---
 
     // --- begin tui.diffreview (C-TUI-2.d: diff-review core) ---

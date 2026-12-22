@@ -4798,6 +4798,7 @@ TXT,
     'session.import.refusal.too_many_items' => 'import: das Transkript enthält mehr Zeilen als die {max}-Zeilen-Grenze',
     'session.import.refusal.unknown_format' => 'import: die Datei entspricht keinem CandyCode-, Claude Code-, Codex- oder OpenCode-Transkript, daher wurde nichts geraten',
     'session.import.refusal.unsupported_shape' => 'import: die Transkriptstruktur wurde nicht erkannt ({detail}); unbekannte Formate werden abgelehnt, nie geraten',
+    'session.saved_by_newer' => 'Diese Sitzung wurde von einer neueren candy-code-Version gespeichert, und diese Kopie kann ihre Nachrichten nicht anzeigen. Sie sind sicher. Hier Eingegebenes wird nicht gespeichert: Aktualisieren Sie diese Kopie und öffnen Sie die Sitzung erneut.',
     // --- end session.import ---
 
     // --- begin tui.diffreview (C-TUI-2.d: diff-review core) ---

@@ -4798,6 +4798,7 @@ TXT,
     'session.import.refusal.too_many_items' => 'import: a transcrição contém mais linhas do que o limite de {max} linhas',
     'session.import.refusal.unknown_format' => 'import: o ficheiro não corresponde a uma transcrição de CandyCode, Claude Code, Codex ou OpenCode, pelo que nada foi inferido',
     'session.import.refusal.unsupported_shape' => 'import: a forma da transcrição não é reconhecida ({detail}); formatos desconhecidos são recusados, nunca adivinhados',
+    'session.saved_by_newer' => 'Esta sessão foi guardada por uma versão mais recente do candy-code e esta cópia não consegue mostrar as mensagens. Estão seguras. Nada do que escrever aqui é guardado: atualize esta cópia e volte a abrir a sessão.',
     // --- end session.import ---
 
     // --- begin tui.diffreview (C-TUI-2.d: diff-review core) ---
