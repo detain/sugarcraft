@@ -334,12 +334,12 @@ int   open(const char *path, int flags);
    (TIOCSCTTY passing null as 0) are unaffected on every lane. */
 int   ioctl(int fd, unsigned long request, void *arg);
 
-/* fcntl is varargs in <fcntl.h> on Linux/macOS, but the int-arg form
-   (used here for F_SETFD/FD_CLOEXEC) is ABI-compatible with this
-   fixed-prototype cdef on every System V calling convention sugar-pty
-   targets. Do NOT call commands that take a struct flock * through this
-   declaration — add a separate `int fcntl_lock(...)` cdef if needed. */
-int   fcntl(int fd, int cmd, int arg);
+/* Declared variadic, as <fcntl.h> has it: arm64 Darwin passes variadic
+   arguments on the stack, so a fixed third parameter hands fcntl whatever
+   lay there, and F_SETFD/FD_CLOEXEC sets the flag or not by chance. Used
+   for int arguments only: do NOT call commands that take a struct flock *
+   through this declaration. */
+int   fcntl(int fd, int cmd, ...);
 
 /* errno is thread-local; the accessor symbol is platform-specific:
    __errno_location() on glibc/musl (Linux), __error() on Darwin.
