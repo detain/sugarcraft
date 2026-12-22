@@ -484,6 +484,9 @@ final class WorkflowEngine implements WorkflowEngineInterface
      */
     private ?CancellationSource $runCancellation = null;
 
+    /** The token the live run was started with; {@see $runCancellation} is another one while its closing stages run. */
+    private ?CancellationSource $startedWith = null;
+
     /** What the closing stages of a cancelled run have left; null until one is cancelled. */
     private ?ClosingTime $closingTime = null;
 
@@ -1671,7 +1674,7 @@ final class WorkflowEngine implements WorkflowEngineInterface
             return $run();
         }
 
-        $this->runCancellation = $cancellation;
+        $this->startedWith = $this->runCancellation = $cancellation;
         $detach = $cancellation->onCancel(function (): void {
             $this->cancelDispatchingPools();
         });
@@ -1680,7 +1683,7 @@ final class WorkflowEngine implements WorkflowEngineInterface
             return $run();
         } finally {
             $detach->unsubscribe();
-            $this->runCancellation = null;
+            $this->startedWith = $this->runCancellation = null;
             $this->closingTime = null;
             $this->dispatchPools = [];
         }
@@ -1701,10 +1704,14 @@ final class WorkflowEngine implements WorkflowEngineInterface
      * have not begun: what a second cancel does, for whom the first has already
      * let go of the run.
      *
+     * @param ?CancellationSource $of the token of the run that is meant, null for whichever runs
      * @return bool whether a cancelled run was still on its way to its end
      */
-    public function endClosingStages(): bool
+    public function endClosingStages(?CancellationSource $of = null): bool
     {
+        if ($of !== null && $of !== $this->startedWith) {
+            return false;
+        }
         if ($this->closingTime === null && $this->runCancellation?->isCancelled() !== true || $this->closingTime?->isOver() === true) {
             return false;
         }

@@ -888,6 +888,8 @@ final class Chat implements Model
          * already-scheduled Cmd captured.
          */
         private readonly ?CancellationSource $inFlightCancellation = null,
+        /** What this chat cancelled a workflow with whose closing stages were still to run ({@see Host\CancelNotice}). */
+        private readonly ?CancellationSource $cancelledWorkflow = null,
     /**
          * Timestamp (microtime(true)) of the most recent un-paired Escape
          * press; null once consumed. The SIGN records which state armed it
@@ -8548,6 +8550,7 @@ final class Chat implements Model
             'onConfigChange' => $this->onConfigChange,
             'generation' => $this->generation,
             'inFlightCancellation' => $this->inFlightCancellation,
+            'cancelledWorkflow' => $this->cancelledWorkflow,
             'lastEscapeAt' => $this->lastEscapeAt,
             'viewLeftAt' => $this->viewLeftAt,
             'escapesHeard' => $this->escapesHeard,

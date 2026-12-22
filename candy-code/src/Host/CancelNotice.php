@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace SugarCraft\Code\Host;
 
+use SugarCraft\Async\CancellationSource;
 use SugarCraft\Code\Lang;
 use SugarCraft\Code\Workflows\ClosingStages;
 use SugarCraft\Code\Workflows\WorkflowEngine;
@@ -29,9 +30,13 @@ final class CancelNotice
         ]);
     }
 
-    /** End the closing stages of a run cancelled before; false when none are running. */
-    public static function endClosing(?WorkflowEngineInterface $engine): bool
+    /**
+     * End the closing stages of a run cancelled before; false when none are running.
+     *
+     * @param ?CancellationSource $of what that run was cancelled with, where the engine may be at another one's
+     */
+    public static function endClosing(?WorkflowEngineInterface $engine, ?CancellationSource $of = null): bool
     {
-        return $engine instanceof WorkflowEngine && $engine->endClosingStages();
+        return $engine instanceof WorkflowEngine && $engine->endClosingStages($of);
     }
 }

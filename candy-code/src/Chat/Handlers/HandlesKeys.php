@@ -1165,6 +1165,7 @@ trait HandlesKeys
             'resolvedCustomCommand' => null,
             'inFlight' => false,
             'inFlightCancellation' => null,
+            ...($closing === null ? [] : ['cancelledWorkflow' => $this->inFlightCancellation]),
             'lastEscapeAt' => null,
             'workflowTurnInFlight' => false,
             'generation' => $this->generation + 1,
@@ -1501,9 +1502,10 @@ trait HandlesKeys
             $second = $this->lastEscapeAt !== null && $this->lastEscapeAt < 0
                 && ($now + $this->lastEscapeAt) <= self::doubleEscapeWindowSeconds();
             // A cancelled workflow has let go of the turn and is still at
-            // its closing stages: the same two presses end those too.
-            if ($second && CancelNotice::endClosing($this->workflowEngine)) {
-                return [$this->mutate(['lastEscapeAt' => null, 'history' => [...$this->history, Message::notice(Lang::t('chat.workflow.closing_ended'))]]), null];
+            // its closing stages: the same two presses end those too, in the
+            // chat that cancelled it. All tabs share the engine.
+            if ($second && $this->cancelledWorkflow !== null && CancelNotice::endClosing($this->workflowEngine, $this->cancelledWorkflow)) {
+                return [$this->mutate(['lastEscapeAt' => null, 'cancelledWorkflow' => null, 'history' => [...$this->history, Message::notice(Lang::t('chat.workflow.closing_ended'))]]), null];
             }
             if ($second && trim($this->inputBuf) === '') {
                 return [$this->mutate(['lastEscapeAt' => null]), Cmd::send(new OpenMessagePickerMsg())];

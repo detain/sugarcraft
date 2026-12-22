@@ -18,6 +18,7 @@ use SugarCraft\Code\Message;
 use SugarCraft\Code\Tests\Support\DrainsSharedLoopTrait;
 use SugarCraft\Code\Tests\Support\DrivesWorkflowRunsTrait;
 use SugarCraft\Code\Tests\Workflows\Support\DrivesPlansTrait;
+use SugarCraft\Code\Tui\MessagePicker\OpenMessagePickerMsg;
 use SugarCraft\Code\Workflows\WorkflowEngine;
 use SugarCraft\Core\KeyType;
 use SugarCraft\Core\Msg\KeyMsg;
@@ -102,6 +103,35 @@ final class CancelNoticeTest extends TestCase
 
         $idle = self::escapeTwice($settled);
         self::assertSame(self::newestRow($settled), self::newestRow($idle), 'the presses have their old meaning again');
+    }
+
+    /** All tabs share one engine; the presses of another tab are about that tab. */
+    public function testOnlyTheChatThatCancelledTheRunEndsItsClosingStages(): void
+    {
+        $engine = $this->waiting();
+        [$running, $cmd] = $this->submitWorkflowCommand(new Chat(inputBuf: '/workflow run saved', workflowEngine: $engine, backend: new EchoBackend()));
+        $landed = null;
+        $cmd()->promise->then(static function ($msg) use (&$landed): void {
+            $landed = $msg;
+        });
+        $this->turn();
+        $cancelled = self::escapeTwice($running);
+        $this->turn();
+
+        [$once] = (new Chat(workflowEngine: $engine, backend: new EchoBackend()))->update(new KeyMsg(KeyType::Escape, ''));
+        [$other, $cmd] = $once->update(new KeyMsg(KeyType::Escape, ''));
+        self::assertSame([], $other->history);
+        self::assertNotNull($cmd);
+        self::assertInstanceOf(OpenMessagePickerMsg::class, $cmd());
+
+        // The chat that did still can, also after something was typed in it.
+        [$typed] = $cancelled->update(new KeyMsg(KeyType::Char, '!'));
+        [$typed] = $typed->update(new KeyMsg(KeyType::Backspace, ''));
+        self::assertSame(Lang::t('chat.workflow.closing_ended'), self::newestRow(self::escapeTwice($typed)));
+        $this->turn(static function () use (&$landed): bool {
+            return $landed !== null;
+        });
+        self::assertSame(['build', 'say'], $this->prompts());
     }
 
     /** The session stays taken, or a client could not cancel a second time. */
