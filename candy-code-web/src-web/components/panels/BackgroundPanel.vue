@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, ref } from 'vue'
+import { computed, ref, watch } from 'vue'
 import { t } from '../../lib/i18n'
 import { ago, spendLabel, tokens } from '../../lib/format'
 import type { BackgroundSession, PermissionMode } from '../../protocol/generated'
@@ -11,7 +11,7 @@ import { useDraft, useDraftsStore } from '../../stores/drafts'
 import { describe } from '../../stores/session'
 
 /**
- * The workspace's background (`/bg`) sessions (roadmap O-4b / O-6c): each
+ * The background (`/bg`) sessions of the project on screen (roadmap O-4b / O-6c): each
  * with its status, live from the `bg.*` events; its output on demand; stop
  * one that runs; send a settled one's answer into the session on screen.
  *
@@ -23,7 +23,7 @@ import { describe } from '../../stores/session'
  * the spawn-config key (ISS-004, bg01 6bad89ebe) — so the chip reads that
  * server-level mode, matching the mode-note the spawn form prints.
  */
-defineProps<{ sessionId: string | null }>()
+const props = defineProps<{ sessionId: string | null }>()
 
 /** Modes that never put a question in front of a human. */
 const BYPASS_CLASS: PermissionMode[] = ['bypass-permissions', 'auto', 'dont-ask']
@@ -69,6 +69,13 @@ async function act(action: () => Promise<unknown>): Promise<void> {
   }
 }
 
+// Only a client that may change the setting may read it.
+watch(() => [props.sessionId, canWrite.value, connection.hello] as const, ([id, write]) => {
+  if (id === null || !write) return
+  void background.show(id)
+  background.deliverOnItsOwn(id).catch(() => { /* the switch stays hidden */ })
+}, { immediate: true })
+
 async function start(): Promise<void> {
   const key = taskKey.value
   const typed = task.value
@@ -80,6 +87,15 @@ async function start(): Promise<void> {
     drafts.sent(key, typed)
   })
   starting.value = false
+}
+
+async function setAutoDeliver(event: Event): Promise<void> {
+  const box = event.target as HTMLInputElement
+  const id = props.sessionId
+  if (id === null) return
+  await act(() => background.deliverOnItsOwn(id, box.checked))
+  // A refused change left the setting as it was; the box must say so.
+  box.checked = background.autoDeliver === true
 }
 
 function toggle(session: BackgroundSession): void {
@@ -96,6 +112,10 @@ function toggle(session: BackgroundSession): void {
       <!-- bg01 row 1: the mode is the server's, the refusal consequence is the user-facing half. -->
       <p class="mode-note" data-testid="bg-mode-note">{{ t('web.panels.bg_mode_note') }}</p>
     </form>
+    <label v-if="canWrite && sessionId && background.autoDeliver !== null" class="auto">
+      <input type="checkbox" :checked="background.autoDeliver" data-testid="bg-auto-deliver" @change="setAutoDeliver">
+      {{ t('web.panels.bg_auto_deliver') }}
+    </label>
     <p v-if="error || background.error" class="error" role="alert">{{ error || background.error }}</p>
     <p v-if="background.items.length === 0" class="empty">{{ t('web.panels.bg_empty') }}</p>
     <ul class="items">
@@ -103,6 +123,7 @@ function toggle(session: BackgroundSession): void {
         <button type="button" class="head" :aria-expanded="expanded === session.bgId" @click="toggle(session)">
           <span class="status" :class="session.status">{{ session.status.replace('_', ' ') }}</span>
           <span class="name">{{ session.name || session.task }}</span>
+          <span v-if="background.isOwn(session)" class="mode" data-testid="bg-own">{{ t('web.panels.bg_this_session') }}</span>
           <span v-if="spawnMode" class="mode" :class="{ bypass: isBypassClass }" data-testid="bg-mode">mode: {{ spawnMode }}</span>
           <span class="meta">{{ ago(session.createdAt) }}<template v-if="session.tokensUsed"> · {{ tokens(session.tokensUsed) }} tok</template><template v-if="session.costUsd || isUnpriced(session)"> · {{ spendLabel(session.costUsd, isUnpriced(session)) }}</template></span>
         </button>
@@ -146,6 +167,15 @@ input {
   border: 1px solid var(--line);
   border-radius: 6px;
 }
+.auto {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+  font-size: 0.875rem;
+}
+.auto input {
+  flex: none;
+}
 .empty {
   margin: 0;
   color: var(--muted);
@@ -165,7 +195,7 @@ input {
 }
 .head {
   display: grid;
-  grid-template-columns: auto 1fr auto;
+  grid-template-columns: auto 1fr auto auto;
   gap: 0.1rem 0.5rem;
   width: 100%;
   text-align: left;
@@ -220,7 +250,7 @@ input {
   border-radius: 4px;
 }
 .meta {
-  grid-column: 1 / 4;
+  grid-column: 1 / -1;
   font-size: 0.8125rem;
   color: var(--muted);
 }

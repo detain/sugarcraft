@@ -30,6 +30,9 @@ use SugarCraft\Code\Background\BackgroundStopOutcome;
  * already settled (the supervisor itself only enumerates active ones), and a
  * session `bg.spawn` starts is announced (`bg.started`) before the answer.
  *
+ * One that `bg.spawn` starts with a `sessionId` belongs to that conversation as
+ * one `/bg` typed in it does: it is in its runs, and its result goes there.
+ *
  * They belong to a project: a `sessionId` names the one meant, that of the
  * session a client is looking at, and none is the server's own.
  *
@@ -62,7 +65,7 @@ final class BgMethods
     public static function register(MethodRegistry $registry): void
     {
         $registry->add(MethodSpec::new('bg.list', Scope::Read, 'The background sessions this server supervises, running and settled.', self::list(...)));
-        $registry->add(MethodSpec::new('bg.spawn', Scope::Write, 'Start a background session on a task, as /bg does.', self::spawn(...), true));
+        $registry->add(MethodSpec::new('bg.spawn', Scope::Write, 'Start a background session on a task, as /bg does; with a sessionId, as typed in that session, which gets the result.', self::spawn(...), true));
         $registry->add(MethodSpec::new('bg.output', Scope::Read, 'A background session\'s output from an offset.', self::output(...)));
         $registry->add(MethodSpec::new('bg.stop', Scope::Write, 'Stop a background session.', self::stop(...), true));
         $registry->add(MethodSpec::new('bg.inject', Scope::Write, 'Send a settled background session\'s result into a session as a prompt.', self::inject(...), true));
@@ -87,7 +90,9 @@ final class BgMethods
         if ($call->server->isDraining()) {
             throw RpcError::of(ErrorCode::Busy, 'the server is shutting down', 'draining');
         }
-        SessionProject::check($call, $params);
+        // The conversation it is started from, which gets its result: it is
+        // opened here, so a spawn names no conversation that cannot be told.
+        $parent = $params->has('sessionId') ? $call->host(SessionMethods::sessionId($params))->sessionId() : null;
         $events = self::events($call);
         $task = \trim($params->string('task', ServerConfig::MAX_CLIENT_MESSAGE_BYTES));
         if ($task === '') {
@@ -124,6 +129,7 @@ final class BgMethods
                 workingDirectory: $root !== null && $root !== '' ? $root : '.',
                 // Optional: no bound unless the caller names one.
                 timeoutSeconds: $params->optionalInt('timeoutSeconds', 1),
+                tags: $parent === null ? null : [BackgroundSession::PARENT_TAG_PREFIX . $parent],
                 permissionMode: $permissionMode,
                 permissionAskTimeout: $call->server->config()->askTimeoutSeconds,
             );

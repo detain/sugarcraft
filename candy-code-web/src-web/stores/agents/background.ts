@@ -39,6 +39,8 @@ export const useBackgroundStore = defineStore('background', () => {
   const sessionId = ref<string | null>(null)
   // The newest list asked for; a slow answer for the project left behind is dropped.
   let asked = 0
+  /** Whether finished runs of the session shown give their result to its agent; null until known. */
+  const autoDeliver = ref<boolean | null>(null)
   let asking = false
   let again = false
 
@@ -59,6 +61,7 @@ export const useBackgroundStore = defineStore('background', () => {
     sessionId.value = id
     byId.value = {}
     outputs.value = {}
+    autoDeliver.value = null
     error.value = null
     if (connection.hello !== null) await load()
   }
@@ -129,6 +132,17 @@ export const useBackgroundStore = defineStore('background', () => {
     await connection.request('bg.inject', { bgId, sessionId, delivery })
   }
 
+  /** Read whether $id's agent gets results on its own, or set it. A refusal is thrown. */
+  async function deliverOnItsOwn(id: string, enabled?: boolean): Promise<void> {
+    const answer = await connection.request('bg.autoDeliver', enabled === undefined ? { sessionId: id } : { sessionId: id, enabled })
+    if (answer.sessionId === sessionId.value) autoDeliver.value = answer.enabled
+  }
+
+  /** Whether the session shown started $session. */
+  function isOwn(session: BackgroundSession): boolean {
+    return sessionId.value !== null && (session.tags?.includes(`parent:${sessionId.value}`) ?? false)
+  }
+
   connection.onHello(() => {
     void load()
   })
@@ -141,5 +155,5 @@ export const useBackgroundStore = defineStore('background', () => {
     else put({ ...current, ...(data as Partial<BackgroundSession>) })
   })
 
-  return { byId, items, running, outputs, error, sessionId, show, load, output, loadOutput, spawn, stop, inject }
+  return { byId, items, running, outputs, error, sessionId, show, load, output, loadOutput, spawn, stop, inject, autoDeliver, deliverOnItsOwn, isOwn }
 })

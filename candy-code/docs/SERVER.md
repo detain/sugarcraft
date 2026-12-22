@@ -521,7 +521,7 @@ it and the two tables below are generated from the code
 | `bg.inject` | write | yes | `bgId`, `sessionId` | Send a settled background session's result into a session as a prompt. |
 | `bg.list` | read |  | — | The background sessions this server supervises, running and settled. |
 | `bg.output` | read |  | `bgId` | A background session's output from an offset. |
-| `bg.spawn` | write | yes | `task` | Start a background session on a task, as /bg does. |
+| `bg.spawn` | write | yes | `task` | Start a background session on a task, as /bg does; with a sessionId, as typed in that session, which gets the result. |
 | `bg.stop` | write | yes | `bgId` | Stop a background session. |
 | `checkpoints.changes` | read |  | `sessionId`, `messageId` | How many of the project's files a rewind to one prompt would overwrite and delete. |
 | `checkpoints.list` | read |  | `sessionId` | The prompts a session can be rewound to, newest first. |
@@ -1073,8 +1073,8 @@ refused `bg_not_settled`, and a result that already reached that session is
 refused `bg_already_delivered`.
 
 **A result goes to the agent that asked for it, on its own.** A background
-session a conversation started — a background `Task` call, or `/bg` / `/fork`
-typed in it — carries that conversation's id, and when it settles the server
+session a conversation started — a background `Task` call, `/bg` / `/fork`
+typed in it, or a `bg.spawn` with its `sessionId` — carries that conversation's id, and when it settles the server
 hands its report to that conversation's agent at the end of the poll that
 emitted `bg.completed`, as the TUI does: steered into the running turn, which
 reads it at its next step boundary (and holds it as a queued follow-up until
@@ -1090,7 +1090,8 @@ conversation once: the background session's index record keeps the result
 until it has been handed over, so a server that stops first leaves it for the
 next one to deliver, and `bg.inject` refuses to send it there again. A run
 that was stopped is not delivered. Sessions no conversation started — a
-client's `bg.spawn`, a schedule, a webhook — wait for `bg.inject` as before.
+client's `bg.spawn` without a `sessionId`, a schedule, a webhook — wait for
+`bg.inject`.
 `bg.autoDeliver` with `sessionId` and `enabled: false` turns the delivery off
 for one session (its results then wait for `bg.inject`), `enabled: true` turns
 it back on, and without `enabled` it only answers whether it is on; it is on

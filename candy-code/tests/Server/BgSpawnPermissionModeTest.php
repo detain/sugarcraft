@@ -159,6 +159,21 @@ final class BgSpawnPermissionModeTest extends TestCase
         self::assertSame('bypass-permissions', $answer, 'the operator said --allow-bypass; the daemon runs in it');
     }
 
+    /** Started from a session, it is that session's: in its runs, and its result goes there. */
+    public function testASpawnThatNamesItsSessionBelongsToIt(): void
+    {
+        $supervisor = new BackgroundSupervisor(tempRoot: $this->tempRoot);
+        $client = $this->serve($supervisor, PermissionMode::AcceptEdits, allowBypass: false)->client();
+        $session = $this->fixture?->session($client);
+
+        $spawned = $client->call('bg.spawn', ['sessionId' => $session, 'task' => 'echo the mode']);
+        $this->awaitAnswer($supervisor, (string) $spawned['bgId']);
+
+        self::assertSame(['parent:' . $session], $spawned['tags']);
+        self::assertSame([$spawned['bgId']], \array_column($client->call('agents.subtree', ['sessionId' => $session])['items'], 'id'));
+        self::assertSame('session_not_found', $client->request('bg.spawn', ['sessionId' => 'nobody', 'task' => 'x'])['error']['data']['kind'], 'nobody would get its result');
+    }
+
     // ── fixtures ───────────────────────────────────────────────────────
 
     private function serve(BackgroundSupervisor $supervisor, PermissionMode $mode, bool $allowBypass): ProtocolFixture
