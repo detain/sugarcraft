@@ -217,11 +217,6 @@ final class WorkflowProgressJournalTest extends TestCase
         self::assertSame(2, $tail->snapshot()->ok);
     }
 
-    /**
-     * The size check, the rotation and the append happen under the journal's
-     * lock, so a writer waits while another holds it — two writers can never
-     * both rotate, and no line lands in a file already renamed away.
-     */
     /** A killed writer, or a full disk, leaves part of a line: the next one, often the run's last word, must stand. */
     public function testALineAfterATornOneIsRead(): void
     {
@@ -253,6 +248,11 @@ final class WorkflowProgressJournalTest extends TestCase
         self::assertSame([0, 1], [$progress->running, $progress->ok]);
     }
 
+    /**
+     * The size check, the rotation and the append happen under the journal's
+     * lock, so a writer waits while another holds it — two writers can never
+     * both rotate, and no line lands in a file already renamed away.
+     */
     public function testAWriterWaitsForTheJournalLock(): void
     {
         if (!\function_exists('proc_open')) {

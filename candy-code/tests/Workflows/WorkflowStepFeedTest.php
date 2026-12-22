@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace SugarCraft\Code\Tests\Workflows;
 
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 use SugarCraft\Code\Agents\Agent;
 use SugarCraft\Code\Agents\AgentResult;
@@ -491,45 +492,29 @@ final class WorkflowStepFeedTest extends TestCase
         self::assertSame(0, $feed->progress()->running);
     }
 
-    /** The run of a killed process has no last line; its feed must not go on saying that it works. */
-    public function testAKilledRunsStepsAreInterruptedAtTheNextPoll(): void
+    /**
+     * The run of a killed process has no last line; its feed must not go on
+     * saying that it works.
+     *
+     * @param \Closure(string $directory, int $pid): void $sign what the running process left of itself
+     */
+    #[DataProvider('drivers')]
+    public function testAKilledRunsStepsAreInterruptedAtTheNextPoll(string $runId, \Closure $sign): void
     {
-        if (!\function_exists('pcntl_fork')) {
-            self::markTestSkipped('ext-pcntl kills the run');
-        }
-        $marker = $this->h->dir . '/working';
-        $this->h->rules = ['go' => static function () use ($marker): string {
-            touch($marker);
-            sleep(60);
-
-            return 'too late';
-        }];
-        $pid = pcntl_fork();
-        if ($pid === 0) {
-            try {
-                $this->runFeed("name: killed\nstages:\n  - {name: one, prompt: go}\n");
-            } finally {
-                posix_kill((int) getmypid(), \SIGKILL);
-            }
-        }
-        self::assertGreaterThan(0, $pid);
+        $child = proc_open([PHP_BINARY, '-n', '-r', 'fgets(STDIN);'], [0 => ['pipe', 'r']], $pipes);
+        self::assertIsResource($child);
         try {
-            for ($i = 0; $i < 2000 && !file_exists($marker); $i++) {
-                usleep(10_000);
-                clearstatcache();
-            }
-            $directory = $this->engine()->runRecordDirectory();
-            $runId = basename((string) (glob($directory . '/*' . WorkflowProgressJournal::SUFFIX) ?: [''])[0], WorkflowProgressJournal::SUFFIX);
-            $feed = WorkflowStepFeed::forRun($directory, $runId)->drain();
+            $sign($this->h->dir, proc_get_status($child)['pid']);
+            $journal = WorkflowProgressJournal::forRun($this->h->dir, $runId);
+            $journal->runStarted($runId, 'demo', ['s']);
+            $journal->agentStarted('a', 's');
+            $feed = WorkflowStepFeed::forRun($this->h->dir, $runId)->drain();
             self::assertSame([WorkflowStep::RUNNING, 1], [$feed->steps()[0]->status, $feed->progress()->running]);
-            self::assertSame($pid, WorkflowRunLease::liveHolder($directory, $runId), 'a saved workflow\'s run has a lease too');
-
-            unlink(WorkflowRunLease::pathFor($directory, $runId));
-            self::assertFalse($feed->poll(), 'the record says it as well');
-            self::assertTrue($feed->steps()[0]->isRunning());
+            self::assertFalse($feed->poll());
         } finally {
-            posix_kill($pid, \SIGKILL);
-            pcntl_waitpid($pid, $status);
+            proc_terminate($child, 9);
+            fclose($pipes[0]);
+            proc_close($child);
         }
 
         $revision = $feed->revision();
@@ -537,6 +522,21 @@ final class WorkflowStepFeedTest extends TestCase
         self::assertGreaterThan($revision, $feed->revision());
         self::assertSame([WorkflowStep::INTERRUPTED, 0, ''], [$feed->steps()[0]->status, $feed->progress()->running, $feed->ended()]);
         self::assertFalse($feed->poll(), 'and that is all there is to say');
+    }
+
+    /** @return iterable<string, array{string, \Closure(string, int): void}> */
+    public static function drivers(): iterable
+    {
+        $lease = static fn (string $runId): \Closure => static function (string $directory, int $pid) use ($runId): void {
+            file_put_contents(WorkflowRunLease::pathFor($directory, $runId), json_encode(['runId' => $runId, 'pid' => $pid]));
+        };
+        $record = static fn (string $file, string $runId): \Closure => static function (string $directory, int $pid) use ($file, $runId): void {
+            file_put_contents($directory . '/' . $file, json_encode(['workflowId' => $runId, 'status' => 'running', 'pid' => $pid]));
+        };
+        yield 'a plan run by its lease' => ['plan-0000000a-1', $lease('plan-0000000a-1')];
+        yield 'a plan run by its record' => ['plan-0000000a-1', $record('plan-0000000a-1.json', 'plan-0000000a-1')];
+        yield 'a saved workflow by its lease' => ['demo-0000000a', $lease('demo-0000000a')];
+        yield 'a saved workflow by its record' => ['demo-0000000a', $record('demo.json', 'demo-0000000a')];
     }
 
     public function testASavedWorkflowsRunGivesItsLeaseBack(): void
