@@ -235,7 +235,10 @@ The native verb is different. `candy-code workflow run` calls
 `WorkflowEngine::run()`, which takes the interruptible default: a signal
 writes the cooperative pause record first, and the verb's pause observer
 (`setSignalPauseHandler()`) emits the machine document before exiting 3, so
-`candy-code workflow resume <id>` has a resume point. The interactive
+`candy-code workflow resume <id>` has a resume point. A run that failed, ran
+out of time or was killed outright has one too: its record stays, and the first
+line of the launch names the ID (on stderr under `--format json`; the document
+has it as `run_id`, with `resumable`). The interactive
 `/workflow run` path likewise pause-writes and keeps the raw 130/143 exit.
 
 ## Driver checklist
@@ -245,7 +248,8 @@ writes the cooperative pause record first, and the verb's pause observer
 3. Gate on exit code: `0` trust envelope; `1` read `error.type`; `2` fix the
    launcher. Check `json_schema_applied` when you asked for a schema. For
    `candy-code workflow`, `3` = stopped for a person (escalated verification
-   or signal pause — resume with `candy-code workflow resume <id>`), and a
+   or signal pause — resume with `candy-code workflow resume <id>`), a `1` with
+   `result.resumable` `true` can be resumed the same way once its cause is fixed, and a
    `1` whose `result.status` is `refused` with a `result.lint` block is a plan
    the pre-run lint refused (fix the plan, not the lane).
 4. `session show --output-format json` and the usage rollup for post-hoc

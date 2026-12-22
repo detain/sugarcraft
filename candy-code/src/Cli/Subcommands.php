@@ -7619,12 +7619,26 @@ final class Subcommands
         );
 
         try {
-            $result = \SugarCraft\Code\Workflows\WorkflowFeedAttachment::around($engine, static fn (): \SugarCraft\Code\Workflows\WorkflowResult => $engine->run($name, $context));
+            $result = \SugarCraft\Code\Workflows\WorkflowFeedAttachment::around($engine, static fn (): \SugarCraft\Code\Workflows\WorkflowResult => $engine->run($name, $context), self::workflowStarted($asJson, 'run'));
         } catch (\Throwable $e) {
             return self::workflowRefused($asJson, 'run', $name, $e->getMessage(), $e instanceof \SugarCraft\Code\Workflows\WorkflowNotFoundException);
         }
 
-        return self::workflowReport($asJson, 'run', $name, $result, $lint !== null && $lint->hasFindings() ? self::workflowLintDoc($lint) : null);
+        return self::workflowReport($asJson, 'run', $name, $result, $engine->resumableAs($result->workflowId) !== null, $lint !== null && $lint->hasFindings() ? self::workflowLintDoc($lint) : null);
+    }
+
+    /**
+     * What says, before anything of the run has run, which run it is: a
+     * process that is killed can say no more, and only the ID names the run
+     * for certain. With JSON stdout is one document, so stderr has the line.
+     *
+     * @return \Closure(string, \SugarCraft\Code\Workflows\Workflow, string): void
+     */
+    private static function workflowStarted(bool $asJson, string $action): \Closure
+    {
+        return static function (string $runId, \SugarCraft\Code\Workflows\Workflow $workflow) use ($asJson, $action): void {
+            fwrite($asJson ? \STDERR : \STDOUT, Lang::t('cli.workflow.started', ['action' => $action, 'name' => $workflow->name, 'id' => $runId]) . \PHP_EOL);
+        };
     }
 
     /**
@@ -7753,11 +7767,13 @@ final class Subcommands
             return self::workflowRefused($asJson, 'status', $name, $e->getMessage(), $e instanceof \SugarCraft\Code\Workflows\WorkflowNotFoundException);
         }
 
+        $resumable = $engine->resumableAs($name);
         if ($asJson) {
             self::emitDocument([
                 'verb'   => 'workflow',
                 'action' => 'status',
-                'result' => ['workflow' => $name, 'status' => $status->value, 'progress' => self::workflowProgressDoc($engine, $name), 'session_id' => null],
+                // `resumable` is the ID of the run that a resume would go on with, or null.
+                'result' => ['workflow' => $name, 'status' => $status->value, 'resumable' => $resumable, 'progress' => self::workflowProgressDoc($engine, $name), 'session_id' => null],
             ]);
 
             return NonInteractive::EXIT_OK;
@@ -7765,6 +7781,9 @@ final class Subcommands
 
         echo Lang::t('cli.workflow.status_heading', ['name' => $name, 'status' => $status->value]),
             \SugarCraft\Code\Host\Commands\WorkflowCommand::progressLine($engine, $name), \PHP_EOL;
+        if ($resumable !== null) {
+            echo Lang::t('cli.workflow.resume_with', ['id' => $resumable]), \PHP_EOL;
+        }
 
         return NonInteractive::EXIT_OK;
     }
@@ -7793,9 +7812,10 @@ final class Subcommands
     }
 
     /**
-     * `workflow resume <id>` - replays the recorded context from the pause
-     * file; the engine refuses records that are live in another process and
-     * this verb passes that refusal through as a failure (exit 1).
+     * `workflow resume <id|name>` - goes on with a run that was paused or
+     * killed, or that failed, from its record. The engine says which run a
+     * name means and refuses one that is live in another process or has
+     * nothing left to do; this verb passes that through as a failure (exit 1).
      */
     private static function workflowResume(ParsedArgs $args, bool $asJson, string $root): int
     {
@@ -7811,12 +7831,12 @@ final class Subcommands
         );
 
         try {
-            $result = \SugarCraft\Code\Workflows\WorkflowFeedAttachment::around($engine, static fn (): \SugarCraft\Code\Workflows\WorkflowResult => $engine->resume($id));
+            $result = \SugarCraft\Code\Workflows\WorkflowFeedAttachment::around($engine, static fn (): \SugarCraft\Code\Workflows\WorkflowResult => $engine->resume($id), self::workflowStarted($asJson, 'resume'));
         } catch (\Throwable $e) {
             return self::workflowRefused($asJson, 'resume', $id, $e->getMessage(), $e instanceof \SugarCraft\Code\Workflows\WorkflowNotFoundException);
         }
 
-        return self::workflowReport($asJson, 'resume', $id, $result);
+        return self::workflowReport($asJson, 'resume', $id, $result, $engine->resumableAs($result->workflowId) !== null);
     }
 
     /**
@@ -7832,7 +7852,7 @@ final class Subcommands
         ?string $pausePath,
     ): int {
         if ($asJson) {
-            $doc = self::workflowResultDoc($partial->workflowId, $partial);
+            $doc = self::workflowResultDoc($partial->workflowId, $partial, $pausePath !== null);
             $doc['status'] = 'paused';
             $doc['pause_file'] = $pausePath;
             self::emitDocument(['verb' => 'workflow', 'action' => $action, 'result' => $doc]);
@@ -7847,6 +7867,7 @@ final class Subcommands
      * Text/JSON report of a finished, failed or escalated run, with its D4
      * exit code.
      *
+     * @param bool $resumable whether `workflow resume` could go on with the run
      * @param ?array{errors: int, warnings: int, findings: list<string>} $lint
      *        the pre-run lint's warnings, carried as `result.lint` in JSON
      *        mode and as `lint warning:` lines under the text heading; null
@@ -7857,12 +7878,13 @@ final class Subcommands
         string $action,
         string $name,
         \SugarCraft\Code\Workflows\WorkflowResult $result,
+        bool $resumable,
         ?array $lint = null,
     ): int {
         $exit = self::workflowExitCode($result);
 
         if ($asJson) {
-            $doc = self::workflowResultDoc($name, $result);
+            $doc = self::workflowResultDoc($name, $result, $resumable);
             if ($lint !== null) {
                 $doc['lint'] = $lint;
             }
@@ -7880,6 +7902,7 @@ final class Subcommands
             'name' => $name,
             'status' => $result->verdict(),
             'stages' => \count($result->stageResults),
+            'id' => $result->workflowId,
         ]), \PHP_EOL;
         foreach ($lint['findings'] ?? [] as $finding) {
             echo '  lint warning: ', \ltrim(\substr($finding, \strlen('- warning')), ' '), \PHP_EOL;
@@ -7898,6 +7921,9 @@ final class Subcommands
         }
         if ($result->result !== null) {
             echo \PHP_EOL, $result->result->text(), \PHP_EOL;
+        }
+        if ($resumable) {
+            echo Lang::t('cli.workflow.resume_with', ['id' => $result->workflowId]), \PHP_EOL;
         }
 
         return $exit;
@@ -7935,6 +7961,7 @@ final class Subcommands
     private static function workflowResultDoc(
         string $name,
         \SugarCraft\Code\Workflows\WorkflowResult $result,
+        bool $resumable,
     ): array {
         $rows = [];
         foreach ($result->stageResults as $stage) {
@@ -7949,7 +7976,10 @@ final class Subcommands
 
         $doc = [
             'workflow'   => $name,
+            'run_id'     => $result->workflowId,
             'status'     => $result->status->value,
+            // Whether `workflow resume <run_id>` goes on with it.
+            'resumable'  => $resumable,
             'optional_failed' => $result->optionalFailed(),
             'stages'     => $rows,
             'totals'     => [

@@ -27,7 +27,9 @@ use SugarCraft\Code\Tests\Support\SleeperChild;
 use SugarCraft\Code\Tools\BuiltIn\WorkflowTool;
 use SugarCraft\Code\Tools\Tool;
 use SugarCraft\Code\Tools\ToolResult;
+use SugarCraft\Code\Workflows\ResumableRuns;
 use SugarCraft\Code\Workflows\WorkflowEngine;
+use SugarCraft\Code\Workflows\WorkflowProgressJournal;
 use SugarCraft\Code\Workflows\WorkflowRegistry;
 use SugarCraft\Code\Workflows\WorkflowRunRetention;
 
@@ -109,6 +111,20 @@ final class WorkflowDaemonControlTest extends TestCase
         self::assertSame(CommandEffectKind::Async, $result->effects[0]->kind ?? null);
         self::assertTrue($result->effects[0]->armsBackgroundPoll());
         self::assertSame([], WorkflowRunRetention::in($this->workflows . '/.running', 0, static fn (): bool => false)->prune('another'), 'an old run stays while its daemon starts');
+    }
+
+    /** A saved workflow's run the daemon had is found by the workflow's name, and goes back to the daemon. */
+    public function testANameTakesUpTheRunTheDaemonHadOfThatWorkflow(): void
+    {
+        $engine = $this->engine();
+        $runId = $engine->claimPlanRun("name: ship\nstages:\n  - name: a\n    prompt: go\n", saved: true);
+        $directory = $engine->runRecordDirectory();
+        WorkflowProgressJournal::forRun($directory, $runId)->runStarted($runId, 'ship', ['a'], 'conv-1', ResumableRuns::place(null));
+        file_put_contents($directory . '/' . $runId . '.json', json_encode(['workflowId' => $runId, 'planRun' => true, 'status' => 'failed']));
+
+        $result = (new WorkflowCommand())->run($this->context(new BackgroundSupervisor(tempRoot: $this->dir)), '/workflow resume ship');
+
+        self::assertSame(Lang::t('host.workflow.resume_background', ['id' => $runId]), self::lastRow($result));
     }
 
     public function testResumeIsRefusedWhileTheDaemonStillRunsTheRun(): void

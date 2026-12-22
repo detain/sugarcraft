@@ -18,6 +18,7 @@ use SugarCraft\Code\Message;
 use SugarCraft\Code\Tools\BuiltIn\WorkflowTool;
 use SugarCraft\Code\Tui\WorkflowChip;
 use SugarCraft\Code\Workflows\PlanSurroundings;
+use SugarCraft\Code\Workflows\ResumableRuns;
 use SugarCraft\Code\Workflows\RunContextValue;
 use SugarCraft\Code\Workflows\StageResult;
 use SugarCraft\Code\Workflows\Workflow;
@@ -79,7 +80,7 @@ final class WorkflowCommand implements HostCommand
             '', 'help' => self::help($inputText),
             'run' => self::start($engine, $inputText, $args, $context),
             'pause' => WorkflowDaemonControl::pause($context, $inputText, trim($args)) ?? self::pause($engine, $inputText, $args),
-            'resume' => WorkflowDaemonControl::resume($context, $inputText, trim($args), self::registryFor($context)) ?? self::resume($engine, $inputText, $args, $context),
+            'resume' => self::goOn($engine, $inputText, trim($args), $context),
             'status' => self::status($engine, $inputText, $args, $context),
             'view' => self::view($engine, $inputText, trim($args)),
             'list' => self::list($engine, $inputText, $context),
@@ -348,7 +349,7 @@ final class WorkflowCommand implements HostCommand
             try {
                 $result = $local->execute(static fn (): WorkflowResult => $engine->run($workflowName, $context, $cancellation));
 
-                return self::withLintWarnings(self::describeWorkflowResult($workflowName, $result), $lintWarnings);
+                return self::withLintWarnings(self::describeWorkflowResult($workflowName, $result, resumable: self::canGoOn($engine, $result)), $lintWarnings);
             } catch (\Throwable $e) {
                 // One catch, where there used to be three arms
                 // ({@see \SugarCraft\Code\Workflows\WorkflowNotFoundException}, {@see \SugarCraft\Code\Workflows\WorkflowLoadException},
@@ -566,8 +567,10 @@ final class WorkflowCommand implements HostCommand
      * outlives the `Chat` that created it (that instance is replaced on the
      * very next `update()`), and capturing a driver would pin a stale model
      * for the length of the run.
+     *
+     * @param bool $resumable whether the run left a record to go on from; a paused one has
      */
-    public static function describeWorkflowResult(string $workflowName, WorkflowResult $result, bool $resumed = false): string
+    public static function describeWorkflowResult(string $workflowName, WorkflowResult $result, bool $resumed = false, bool $resumable = false): string
     {
         // The heading is chosen from the status, never assumed. AUDIT WF-2:
         // `/workflow resume` printed "resumed and completed" for every result,
@@ -636,14 +639,14 @@ final class WorkflowCommand implements HostCommand
             }
         }
 
-        if ($result->status === WorkflowStatus::Paused) {
-            $response .= "\n\n" . Lang::t('host.workflow.report.continue', ['id' => $result->workflowId]);
-        }
-
         if ($result->status === WorkflowStatus::Cancelled) {
             $response .= "\n\n" . ($result->stopped
                 ? Lang::t('host.workflow.report.stopped') . ' ' . Lang::t('host.workflow.report.continue', ['id' => $result->workflowId])
                 : Lang::t('host.workflow.report.cancelled'));
+        }
+
+        if ($resumable || $result->status === WorkflowStatus::Paused) {
+            $response .= "\n\n" . Lang::t('host.workflow.report.continue', ['id' => $result->workflowId]);
         }
 
         return $response;
@@ -805,7 +808,32 @@ final class WorkflowCommand implements HostCommand
     }
 
     /**
-     * Handle /workflow resume command.
+     * `/workflow resume <runId|name>`: in the daemon when that has the run or
+     * may take it, else in this process. Which run a name means is settled
+     * first ({@see WorkflowEngine::runToResume()}), for both alike.
+     */
+    private static function goOn(WorkflowEngineInterface $engine, string $inputText, string $named, CommandContext $context): CommandResult
+    {
+        $runId = $named;
+        if ($engine instanceof WorkflowEngine && $named !== '') {
+            try {
+                $runId = $engine->runToResume($named);
+            } catch (\Throwable $e) {
+                return self::respond($inputText, Lang::t('host.workflow.error', ['error' => $e->getMessage()]), true);
+            }
+        }
+
+        return WorkflowDaemonControl::resume($context, $inputText, $runId, self::registryFor($context)) ?? self::resume($engine, $inputText, $named, $context);
+    }
+
+    /** Whether the run that ended with $result can be resumed. */
+    private static function canGoOn(WorkflowEngineInterface $engine, WorkflowResult $result): bool
+    {
+        return $engine instanceof WorkflowEngine && $engine->resumableAs($result->workflowId) !== null;
+    }
+
+    /**
+     * Drive a resume in this process.
      *
      * Driven exactly like {@see start()}: the resume goes into a `\Fiber`
      * stepped by {@see drive()}, `inFlight` is set, and the report
@@ -814,7 +842,6 @@ final class WorkflowCommand implements HostCommand
      * whole length and — since nothing else could run while it did — could
      * never be paused. It also printed "resumed and completed" whatever the
      * result was; the heading now comes from {@see describeWorkflowResult()}.
-     *
      */
     public static function resume(WorkflowEngineInterface $engine, string $inputText, string $args, ?CommandContext $context = null): CommandResult
     {
@@ -838,7 +865,7 @@ final class WorkflowCommand implements HostCommand
             try {
                 $result = $local->execute(static fn (): WorkflowResult => $engine->resume($workflowId, $cancellation));
 
-                return self::describeWorkflowResult($workflowId, $result, resumed: true);
+                return self::describeWorkflowResult($workflowId, $result, resumed: true, resumable: self::canGoOn($engine, $result));
             } catch (\Throwable $e) {
                 // WorkflowNotRunningException (nothing paused under that id),
                 // WorkflowNotFoundException (the definition is gone) and the
@@ -888,6 +915,10 @@ final class WorkflowCommand implements HostCommand
 
             $text = Lang::t('host.workflow.status', ['id' => $workflowId, 'status' => $status->value])
                 . self::progressLine($engine, $workflowId);
+            $resumable = $engine instanceof WorkflowEngine ? $engine->resumableAs($workflowId) : null;
+            if ($resumable !== null) {
+                $text .= "\n" . Lang::t('host.workflow.report.continue', ['id' => $resumable]);
+            }
 
             // C14: a PAUSED run's own ledger file carries the per-stage plan
             // the enum line hides — durations, spend, tokens, attempts. The
@@ -986,24 +1017,30 @@ final class WorkflowCommand implements HostCommand
 
     /**
      * The latest runs session $sessionId started, each with the command that
-     * opens it, which is also what a click in the terminal goes by.
+     * opens it, which is also what a click in the terminal goes by, and the one
+     * that goes on with it, where there is something to go on with.
      *
      * @return list<string>
      */
     private static function runLines(WorkflowEngineInterface $engine, ?string $sessionId): array
     {
-        $runs = $sessionId === null || !$engine instanceof WorkflowEngine ? [] : WorkflowRunCatalog::in($engine->runRecordDirectory())->ofSession($sessionId);
+        if ($sessionId === null || !$engine instanceof WorkflowEngine) {
+            return [];
+        }
+        $directory = $engine->runRecordDirectory();
+        $runs = WorkflowRunCatalog::in($directory)->ofSession($sessionId);
         $lines = [];
         foreach (\array_slice($runs, 0, self::LISTED_RUNS) as $run) {
             if (self::journalOf($engine, $run->id) === null) {
                 continue;
             }
             $lines[] = sprintf(
-                '- `/workflow view %s` · %s · %s · %s',
+                '- `/workflow view %s` · %s · %s · %s%s',
                 $run->id,
                 self::code($run->name),
                 self::endOf(WorkflowStepFeed::at($run->journal)->drain()),
                 date('Y-m-d H:i', $run->activeAt),
+                ResumableRuns::canResume($directory, $run->id, $run->isPlanRun() ? '' : $run->name) ? " · `/workflow resume {$run->id}`" : '',
             );
         }
 

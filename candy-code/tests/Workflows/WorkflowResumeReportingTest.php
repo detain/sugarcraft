@@ -133,6 +133,15 @@ final class WorkflowResumeReportingTest extends TestCase
         return $this->runWorkflowCommandToReply(new Chat(inputBuf: $command, workflowEngine: $this->engine));
     }
 
+    /** What a command that runs nothing answers at once. */
+    private function answer(string $command): string
+    {
+        [$next, $cmd] = (new Chat(inputBuf: $command, workflowEngine: $this->engine))->update(new KeyMsg(KeyType::Enter, ''));
+        self::assertNull($cmd, $command);
+
+        return $next->history[1]->content;
+    }
+
     /** A failed run, paused for recovery; returns the printed run ID. */
     private function pausedFailedRun(): string
     {
@@ -169,7 +178,7 @@ final class WorkflowResumeReportingTest extends TestCase
 
         $this->assertStringContainsString(
             "Workflow run {$id} completed, so there is nothing left to do",
-            $this->reply("/workflow resume {$id}"),
+            $this->answer("/workflow resume {$id}"),
         );
     }
 
@@ -249,5 +258,40 @@ final class WorkflowResumeReportingTest extends TestCase
         }
 
         @rmdir($dir);
+    }
+
+    public function testAFailedRunIsGoneOnWithByTheCommandItsReportNames(): void
+    {
+        $report = $this->reply('/workflow run three');
+        self::assertSame(1, preg_match('/\nContinue it with `(\/workflow resume (three-[0-9a-f]{8}))`\.$/', $report, $named), $report);
+        [, $command, $runId] = $named;
+
+        $status = $this->answer('/workflow status ' . $runId);
+        self::assertStringContainsString('**failed**', $status);
+        self::assertStringEndsWith("\nContinue it with `{$command}`.", $status);
+
+        $this->failB = false;
+        $resumed = $this->reply($command);
+        self::assertStringContainsString("resumed and completed**", $resumed);
+        self::assertStringNotContainsString('Continue it with', $resumed);
+        self::assertStringContainsString("Workflow run {$runId} completed, so there is nothing left to do", $this->answer($command));
+        self::assertStringContainsString("The last run of 'three', {$runId}, completed, so there is nothing left to do", $this->answer('/workflow resume three'));
+    }
+
+    public function testANameTakesUpAFailureOnlyWhileNothingNewerRan(): void
+    {
+        $this->reply('/workflow run three');
+        $this->failB = false;
+        self::assertStringContainsString('resumed and completed**', $this->reply('/workflow resume three'));
+
+        $this->failB = true;
+        preg_match('/three-[0-9a-f]{8}/', $this->reply('/workflow run three'), $failed);
+        $this->failB = false;
+        preg_match('/three-[0-9a-f]{8}/', $this->reply('/workflow run three'), $later);
+
+        $refused = $this->answer('/workflow resume three');
+        self::assertStringContainsString("the last run of it here, {$later[0]}, completed. Name the run to go on with by its ID:\n- {$failed[0]}, started ", $refused);
+        self::assertStringContainsString('failed after 1 of 3 stages', $refused);
+        self::assertStringContainsString('resumed and completed**', $this->reply('/workflow resume ' . $failed[0]));
     }
 }

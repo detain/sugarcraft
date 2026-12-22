@@ -3357,8 +3357,9 @@ final class WorkflowEngine implements WorkflowEngineInterface
         if ($live !== null) {
             return $this->liveRuns[$live]['workflowId'];
         }
+        $runs = ResumableRuns::in($directory, $this->environmentRoot);
         try {
-            $runId = ResumableRuns::in($directory, $this->environmentRoot)->named($identifier);
+            $runId = $runs->named($identifier);
         } catch (WorkflowNotRunningException $e) {
             if (isset($this->runKeysById[$identifier]) && $this->pauseFileFor($identifier) !== null) {
                 // A damaged record of a run of this process.
@@ -3366,7 +3367,8 @@ final class WorkflowEngine implements WorkflowEngineInterface
             }
             $this->refusePruned($identifier);
             $last = $this->resultsByName[$this->runKeyFor($identifier) ?? ''] ?? null;
-            if ($last !== null && self::isWhollyDone($last)) {
+            if ($last !== null && self::isWhollyDone($last) && $runs->endOf($identifier) === null) {
+                // One that ran without a journal, of which nothing else is left.
                 throw new WorkflowNotRunningException("Workflow run {$last->workflowId} completed, so there is nothing left to do");
             }
 
@@ -3375,6 +3377,21 @@ final class WorkflowEngine implements WorkflowEngineInterface
         $this->refuseNothingLeft($runId);
 
         return $runId;
+    }
+
+    /**
+     * The ID under which the run $identifier names can be resumed, or null
+     * when it cannot be: it runs, it completed, or it left no record. For
+     * whoever shows a run; {@see runToResume()} says what a name typed by the
+     * user takes up, and why nothing.
+     */
+    public function resumableAs(string $identifier): ?string
+    {
+        $file = $this->liveRunFor($identifier) === null ? $this->pauseFileFor($identifier) : null;
+        $facts = $file === null ? null : WorkflowRecordFacts::of($file);
+        $runId = $facts['workflowId'] ?? null;
+
+        return is_string($runId) && ResumableRuns::canResume($this->runRecordDirectory(), $runId, ($facts['planRun'] ?? null) === true ? '' : (string) ($facts['workflowPath'] ?? '')) ? $runId : null;
     }
 
     /** @throws WorkflowNotRunningException when run $runId completed and its workflow asks for nothing it has not done */

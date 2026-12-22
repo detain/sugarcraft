@@ -1466,9 +1466,11 @@ verify" should flow on — while an empty glob still fails. A `minSuccess`
 stage then records `{{stage.failed}}` as `[]`.
 
 **The expansion is the pause record's, not the source's.** The materialised
-list rides every pause write — file paths for a glob, `{items, names, chunk}`
+list rides every record write — file paths for a glob, `{items, names, chunk}`
 (plus `max`, `matched` and the dropped list when `max` cut it) for data — and
-a resume replays *that recorded list*. It never re-globs or re-reads the
+a resume of a stage that a pause or a kill broke off replays *that recorded
+list*. (A stage that **failed** reads its source afresh, since the list may be
+what was wrong; only rows claimed from a plan board stay.) It never re-globs or re-reads the
 stage or context, because a source that changed mid-run would otherwise
 silently fork different work from what was paused. A stage that paused
 *before* it ever expanded has no record yet, and its resume expands normally —
@@ -2674,11 +2676,14 @@ A registry-backed run (`/workflow run`, and any `resume()`) refreshes that same
 record after **every stage that completes** — not only at pause boundaries. A
 `SIGKILL`, a machine that dies, or a dropped container can then lose at most the
 in-flight stage, and of that not what the exceptions below keep: `resume()` replays from the first stage the record does not
-count, and skips the prefix it does. The record is withdrawn whenever the run
-ends without a standing pause (completed, failed, or cancelled), so an
-undisturbed run still leaves no file behind — a budget stop is a pause and
-keeps it, and so does a run you stopped after what was under way. (A `Workflow` tool run is the exception: its record is kept at
-every terminal.) Honest limit: a stage that was
+count, and skips the prefix it does. The record is withdrawn when the run
+completed with nothing left to do, so an undisturbed run leaves none behind. A
+run that failed, was cancelled, was paused (by you, also after what was under
+way, or at its budget), or completed without one of its optional stages keeps it, wherever it was started
+from: that is what it is [resumed](#pause-resume-status) from. (A `Workflow`
+tool run's record is kept at every terminal.) How long it stays is told
+[below](#model-authored-plans-the-workflow-tool): a pause until you resume it,
+the others at least 7 days. Honest limit: a stage that was
 mid-flight when the process died **re-runs in full** — records are per whole
 stage, and there is no partial credit inside one. Three shapes are exceptions: a
 `map` stage's item ledger carries settled items and steps (see
@@ -2722,9 +2727,15 @@ read as a cache miss, never as corruption.
 ### Pause, resume, status
 
 `<id>` is the run ID `/workflow run` prints (`three-1a2b3c4d`) or the workflow
-name. The ID means that run and no other. The name means the run in progress in
-this candy-code process, or else the newest record of the workflow, so name a
-run of another process by its ID. Several runs of one workflow can be
+name. The ID means that run and no other. For `pause` and `status` the name
+means the run in progress in this candy-code process, or else the newest record
+of the workflow, so name a run of another process by its ID. For `resume` it
+means the newest run that was **paused or killed**. Without one it means the
+last run started in this directory, if that one failed or was cancelled. When a
+newer run was started here since, or the runs that could go on were started
+elsewhere, nothing is resumed: the answer lists them with their ID, start time,
+how each ended and how far it was, and you name one by its ID. A failure of last
+week does not start again for its name. Several runs of one workflow can be
 paused at once: a new run never takes over the record of one that can still be
 resumed. A `Workflow` tool run's ID
 (`plan-1a2b3c4d-1`, from its result) works here too: `status <runId>` reads
@@ -2745,10 +2756,9 @@ under the [longest-unchanged-prefix rule](#model-authored-plans-the-workflow-too
   Esc` cancels instead: the stage in flight has its agents stopped, no later
   stage runs except those with `always: true`, and the report says **cancelled**. A pause already requested
   still stands, so the run can be resumed from its successful stages.)
-- **`pause` on a finished run** records it. For a **failed** run this is the
-  recovery path: pause, fix the cause, resume, and the resume re-runs the
-  stage that failed. Pausing a completed run is allowed too. Resuming it runs
-  nothing and reports completed.
+- **`pause` on a finished run** marks it as paused. A **failed** run does not
+  need that to be resumed; it makes the record stay until you do. Pausing a
+  completed run is allowed too. Resuming it runs nothing and reports completed.
 - **Only stages that succeeded count.** `stagesCompleted` and the recorded
   stage results are the successful prefix of the run, never the failed stage.
   A stage declared `cache: true` may additionally be CARRIED on resume from a
@@ -2756,20 +2766,34 @@ under the [longest-unchanged-prefix rule](#model-authored-plans-the-workflow-too
   hash-gated, opt-in, default off; see the `cache:` section above.
   The token and cost totals are the run's whole spend, including what a failed
   attempt spent.
-- **`resume`** continues after the last successful stage and reports
-  **completed**, **failed** or **paused** to match the result. Like `run`, it
-  runs as a turn that does not block the TUI, and it can be paused itself.
-  Its result covers the whole run: the stage list, "Stages completed" and the
-  totals include the paused leg. The pause file is **consumed** when the
-  resumed run completes or fails, and a second `resume` is refused. To retry
-  a resume that failed again, `pause` it again first.
+- **`resume`** goes on with a run that was paused or killed, that failed, or
+  that was cancelled, and reports **completed**, **failed** or **paused** to
+  match the result. `/workflow resume` in the TUI and in a served session, the
+  protocol's `workflow.resume`, `candy-code workflow resume` and the
+  `Workflow` tool's `resumeFrom` take the same runs and keep the same of them:
+  the [longest unchanged prefix](#model-authored-plans-the-workflow-tool) of
+  the finished stages, the finished items, agents and inner stages of the one
+  that was not. The workflow file is read again, so fix what made the run fail
+  and resume; a stage you edited runs again, and so do those after it. (A run
+  the daemon had goes on from the plan it stored, not from the edited file.) A
+  run that can be resumed says so in the last line of its report, and
+  `/workflow list` and `status` name the command.
+- **Nothing left to do is said, not run.** A run that completed is not resumed:
+  `Workflow run three-1a2b3c4d completed, so there is nothing left to do`. One
+  that completed without an `optional: true` stage kept that failure: the stages
+  after it worked without it, so it is tried again only when you edit the stage.
+- **One `resume` at a time.** Like `run`, it runs as a turn that does not block
+  the TUI, and it can be paused itself. A second one while the first works is
+  refused, from any process. Its result covers the whole run: the stage list,
+  "Stages completed" and the totals include the earlier legs. When it fails
+  again, resume again.
 - **`status`** reports a live run as `running` (or `paused` once a pause is
   requested), then the pause file's status reconciled against the writer that
   stamped it — a cooperative or pre-stamp record reads `paused`, a crashed
   run's progress record reads `orphaned` (and resumes exactly like a pause),
   and a record whose stamped writer is still live in another process reads
-  `running`, where a `resume` is refused — then a finished run's final status
-  (`completed` / `failed`) for runs this session performed.
+  `running`, where a `resume` is refused — then how a finished run ended
+  (`completed`, `failed`, `cancelled`).
   When a session `CommandContext` is supplied and the workflow's record
   resolves from HOME, `status` additionally appends a per-stage ledger
   (Stage | Status | Duration | Spend | Tokens | Attempts) plus a Totals line,
@@ -2839,15 +2863,22 @@ example; `/workflow help` says the same in a session, and so does a bare `/workf
 `run` resolves `<name-or-path>` through the same tiers `WorkflowEngine::run()`
 uses, seeds the run context with the `--param` pairs, lints the plan, and prints
 one terminal verdict per stage. `status` reads the engine's liveness view
-(`WorkflowEngine::status()`); `resume` continues a paused run
-(`WorkflowEngine::resume()`).
+(`WorkflowEngine::status()`); `resume` goes on with a run that was paused or
+killed, or that failed or was cancelled (`WorkflowEngine::resume()`), by the
+rules [above](#pause-resume-status).
+
+The first line of a launch names the run, before anything has run, so that a
+driver knows the ID also of a run it kills: `candy-code workflow run: three runs
+as three-1a2b3c4d`. It goes to stdout, and to stderr under `--format json`, where
+stdout is one document. A run that can be resumed says so in its last line, `Go on
+with this run: candy-code workflow resume three-1a2b3c4d`; so does `status`.
 
 ### Exit codes
 
 | Code | Meaning |
 | --- | --- |
 | 0 | The run completed; every stage's verification passed. |
-| 1 | The run failed, or the request was refused (unknown name, unreadable file, a live pause elsewhere, lint errors). |
+| 1 | The run failed, or the request was refused (unknown name, unreadable file, a run that is live elsewhere, nothing left to resume, a name that does not say which run, lint errors). |
 | 2 | Usage error — bad action, misplaced flag, missing operand. |
 | 3 | Stopped for a person: a verification stage answered `ESCALATE:` (its failure carries the engine's escalation marker), or a `SIGINT`/`SIGTERM` produced a cooperative pause. |
 
@@ -2910,11 +2941,14 @@ value (e.g. files:='["a","b"]'), got `[a` (Syntax error) ``.
 
 With `--format json` (or the global `--output-format json`) the verb emits one
 schema-versioned document: `verb` `workflow`, the `action`, and a `result` of
-`{workflow, status, stages: [{name, status, output, error, attempts}], totals:
-{tokens, cost, duration_ms}, session_id}`, `optional: true` on the row of an optional
+`{workflow, run_id, status, resumable, stages: [{name, status, output, error,
+attempts}], totals: {tokens, cost, duration_ms}, session_id}`, `resumable` saying
+whether `workflow resume <run_id>` can go on with it, `optional: true` on the row of an optional
 stage that failed and `closing: true` on one that ran because the run was ending, `result` when the
 run has [one](#result-is-what-a-run-answers-with), plus `lint` when the pre-run lint
-found anything (above). `session_id` is honestly `null`: this verb mints no
+found anything (above). For `status` the `result` is `{workflow, status,
+resumable, progress, session_id}`, where `resumable` is the ID of the run a
+resume would go on with, or null. `session_id` is honestly `null`: this verb mints no
 chat session.
 
 ### What the verb deliberately does not add
@@ -3105,8 +3139,8 @@ and an optional `resumeFrom` run ID (with `restart` beside it):
   `.running/` (the directory `/workflow` reads; files 0600) the run keeps:
   - `<runId>.json` — the same crash-safe per-stage record a `/workflow run`
     writes (stamped with the writer's pid), plus `planRun: true` and a
-    whole-declaration hash per settled stage. Unlike a saved workflow's, it
-    is **kept at every terminal**, stamped `completed`, `failed`,
+    whole-declaration hash per settled stage. Unlike a saved workflow's, which
+    goes when the run completed, it is **kept at every terminal**, stamped `completed`, `failed`,
     `cancelled` or `paused`;
   - `<runId>.plan` — the plan YAML and the seed context, as JSON;
   - `<runId>.stages/<n>-<stage>.txt` — the capture files (below), and

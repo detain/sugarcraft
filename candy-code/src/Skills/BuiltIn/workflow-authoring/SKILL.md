@@ -710,9 +710,10 @@ only failures at `high` behind a `when:`) compose from the same keys.
   result's totals and `budget` count only this call's spend. `config.maxTokens`, `maxCost` and
   `maxAgents` count every call of the run ID, also a completed one's: raise them if they stop a resume.
 - Saved runs: `/workflow pause|resume|status <runId|name>` (headless `candy-code workflow
-  resume <id>`). A name means the newest paused run; use the run ID when several runs of one
-  workflow are paused. Resume continues after the last successful stage; a budget pause resumes under a
-  raised ceiling. A stage that was interrupted runs again from its start, except:
+  resume <id>`) go on with a run that was paused or killed, that failed or was cancelled, by the
+  same rule: fix the file, then resume. Use the run ID, which the run names first and last; a name
+  means the newest paused or killed run, or the last run here if that one failed. A budget pause
+  resumes under a raised ceiling. A stage that was interrupted runs again from its start, except:
   - a parallel stage re-runs only the agents that did not complete;
   - a map keeps its settled items and continues each unfinished one at the first step that did
     not complete or whose declaration changed; an unfinished item that was itself changed starts

@@ -388,7 +388,9 @@ final class WorkflowViewTest extends TestCase
 
         $this->run->cutOff();
 
-        self::assertTrue($this->tick($app)->workflowView?->over);
+        $over = $this->tick($app);
+        self::assertTrue($over->workflowView?->over);
+        self::assertStringContainsString('release · ' . Lang::t('host.workflow.outcome.none') . ' · ' . Lang::t('tui.agent.resumable'), self::plain($over));
     }
 
     /** The view has not read the end yet when the user presses Enter; the run has it. */

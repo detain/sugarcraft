@@ -86,6 +86,26 @@ final class WorkflowCommandToolRunTest extends TestCase
         }
     }
 
+    public function testTheListNamesTheCommandThatGoesOnWithARunOnlyWhereThereIsSomethingToGoOnWith(): void
+    {
+        $run = new WorkflowRunOnDisk('ship', session: 'conv-1');
+        try {
+            $list = static fn (): string => (new WorkflowCommand())->run(CommandContext::new(sessionId: 'conv-1', workflowEngine: $run->engine()), '/workflow list')->rows[1]->content;
+            $line = "- `/workflow view {$run->runId}` · `ship` · ";
+
+            self::assertStringContainsString($line . 'not finished', $list());
+            self::assertStringNotContainsString('/workflow resume plan-', $list(), 'it runs');
+            $run->journal->runEnded('failed', 0, 0.0);
+            $run->cutOff();
+            self::assertMatchesRegularExpression('/^' . preg_quote($line, '/') . 'failed · [0-9: -]+ · `\/workflow resume ' . $run->runId . '`$/m', $list());
+            unlink($run->engine()->runRecordDirectory() . '/' . $run->runId . '.json');
+            self::assertStringContainsString($line . 'failed', $list());
+            self::assertStringNotContainsString('/workflow resume plan-', $list(), 'it left no record');
+        } finally {
+            $run->remove();
+        }
+    }
+
     public function testTheReportListsTheRunsAnnouncements(): void
     {
         $quiet = new WorkflowResult('w-1', WorkflowStatus::Completed);

@@ -2554,13 +2554,16 @@ candy-code usage [7|30|all]          # the durable spend ledger folded by day an
                                      #   narrows to one session, --output-format json
                                      #   emits the facts map behind the page
 candy-code workflow run <name> [--param k=v | --param k:=json | --param k:=@file.json]...   # run a saved workflow to completion headlessly;
+                                     #   its first line names the run ID, its last how to
+                                     #   resume it when it failed;
                                      #   lint errors refuse it (exit 1, nothing dispatched);
                                      #   a run stopped for a person (an escalated verification
                                      #   stage or a signal pause) prints its resume id and exits 3;
                                      #   a budget-stop pause exits 1
 candy-code workflow status <name>    # live, remembered, or paused — the engine's own answer
-candy-code workflow resume <id>      # replay the recorded pause file; refuses records that
-                                     #   are live in another process
+candy-code workflow resume <id|name> # go on with a run that was paused or killed, or that
+                                     #   failed: finished stages are kept; refuses one that
+                                     #   is live in another process or has nothing left to do
 ```
 
 Every one of these is dispatched in the same pre-flight place `--help` and

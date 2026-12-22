@@ -12,6 +12,7 @@ candy-code/tests/Integration/FeatWiringReachabilityTest.php	27.899	43
 candy-code/tests/Cli/StderrEmitterCensusTest.php	25.565	96
 candy-code/tests/Cli/WorkflowSubcommandTest.php	26.500	40
 candy-code/tests/TreeWideGuardRosterTest.php	24.059	17
+candy-code/tests/Cli/WorkflowResumeVerbTest.php	24.000	14
 candy-code/tests/Chat/BackgroundStopPollWakeTest.php	22.009	4
 candy-code/tests/Cli/BootstrapLaunchNoticeRoutingTest.php	21.591	23
 candy-code/tests/Renderer/HostedPromptTest.php	21.537	13

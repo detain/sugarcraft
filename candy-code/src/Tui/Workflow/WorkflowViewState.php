@@ -10,6 +10,7 @@ use SugarCraft\Code\Host\Runs\RunMessenger;
 use SugarCraft\Code\Host\Runs\RunOutlook;
 use SugarCraft\Code\Tui\DisplayPath;
 use SugarCraft\Code\Tui\WorkflowChip;
+use SugarCraft\Code\Workflows\ResumableRuns;
 use SugarCraft\Code\Workflows\WorkflowStep;
 use SugarCraft\Code\Workflows\WorkflowStepFeed;
 
@@ -51,6 +52,8 @@ final readonly class WorkflowViewState
         public array $progress = [],
         /** Whether the run has ended, so that there is nothing to follow. */
         public bool $over = false,
+        /** Whether it is over and `/workflow resume` can go on with it. */
+        public bool $resumable = false,
         private array $transcripts = [],
         private int $revision = -1,
     ) {
@@ -172,6 +175,7 @@ final readonly class WorkflowViewState
                 static fn (string $part): bool => $part !== '',
             )),
             'over' => $this->feed->isOver(),
+            'resumable' => $this->feed->isOver() && ResumableRuns::isUnfinished(\dirname($this->feed->path()), HostRuns::runIdOf($this->feed)),
             'revision' => $this->feed->revision(),
         ]);
         if ($id === null || ($this->follows && $mayMove)) {
