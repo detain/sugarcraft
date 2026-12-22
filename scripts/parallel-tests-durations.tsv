@@ -1051,7 +1051,7 @@ candy-code/tests/Tui/Components/AgentDashboardPaneTest.php	0.202	38
 candy-code/tests/Config/Settings/SessionOverlayForkTest.php	0.202	4
 candy-code/tests/Context/ProjectReferencesTest.php	0.201	14
 candy-code/tests/Chat/PermissionRejectNoteAndStopTest.php	0.200	7
-candy-code/tests/Agents/OpencodeToolRulesTest.php	0.200	26
+candy-code/tests/Agents/OpencodeToolRulesTest.php	0.200	30
 candy-code/tests/Tui/DirectoryPickerTest.php	0.198	12
 candy-code/tests/Tui/SessionPickerGoldenTest.php	0.198	14
 candy-code/tests/Renderer/InputCaretGraphemeTest.php	0.198	3
