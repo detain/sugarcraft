@@ -151,7 +151,7 @@ final class WorkflowRunRetentionTest extends TestCase
             . 'for ($i = 0; $i < 20; $i++) { echo $n->next("0000000a"), "\n"; }';
         $children = $pipes = [];
         foreach ([0, 1] as $i) {
-            $child = proc_open([PHP_BINARY, '-r', $code, '--', \dirname(__DIR__, 2) . '/vendor/autoload.php', $this->dir], [1 => ['pipe', 'w']], $out);
+            $child = proc_open([PHP_BINARY, '-r', $code, '--', \dirname((string) (new \ReflectionClass(\Composer\Autoload\ClassLoader::class))->getFileName(), 2) . '/autoload.php', $this->dir], [1 => ['pipe', 'w']], $out);
             self::assertIsResource($child);
             $children[$i] = $child;
             $pipes[$i] = $out[1];
