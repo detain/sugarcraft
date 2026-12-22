@@ -1042,7 +1042,8 @@ one whose output it is keeps its work.
 The path is below `~/.candy-code/workflows`, where the `protect-files` hook asks
 about every shell line. It does not ask about these files, nor about others in
 `{{run.dir}}` ([what it covers](HOOKS.md#what-protect-files-covers)). A command
-that only reads (`cat`, `wc`, `jq`) then needs no rule in the `default` mode; a
+that only reads (`cat`, `wc`, `jq`) then needs no rule in any permission mode but
+`dont-ask`, unless the user switched off `permissions.autoAllowReadOnly`; a
 program of yours needs one, as anywhere: `Bash(php tools/board.php *)`.
 
 ### `cache:` reuses a recorded stage result on resume (opt-in)

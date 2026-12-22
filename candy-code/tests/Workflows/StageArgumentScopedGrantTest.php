@@ -4,13 +4,20 @@ declare(strict_types=1);
 
 namespace SugarCraft\Code\Tests\Workflows;
 
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 use SugarCraft\Code\Agents\AgentManager;
 use SugarCraft\Code\Agents\AgentWorkerPool;
 use SugarCraft\Code\Agents\EngineExecutor;
 use SugarCraft\Code\Agents\PrimaryAgent;
 use SugarCraft\Code\Backend\EngineBackend;
+use SugarCraft\Code\Hooks\BuiltIn\PermissionGateHook;
+use SugarCraft\Code\Hooks\HookManager;
+use SugarCraft\Code\Hooks\HookRegistry;
 use SugarCraft\Code\Messages\Message as TypedMessage;
+use SugarCraft\Code\Permissions\PermissionGate;
+use SugarCraft\Code\Permissions\PermissionMode;
+use SugarCraft\Code\Permissions\SafetyClassifier;
 use SugarCraft\Code\Providers\CompleteRequest;
 use SugarCraft\Code\Providers\CompleteResponse;
 use SugarCraft\Code\Skills\SkillRegistry;
@@ -98,6 +105,34 @@ final class StageArgumentScopedGrantTest extends TestCase
         self::workflows($engine, [$bash])->runFromPhp(self::oneStage(['Bash(git *)']));
 
         $this->assertSame([], $bash->calls, 'the hooks opt-out does not widen a stage grant');
+    }
+
+    /** @return iterable<string, array{PermissionMode}> */
+    public static function modes(): iterable
+    {
+        foreach (PermissionMode::cases() as $mode) {
+            yield $mode->value => [$mode];
+        }
+    }
+
+    /** An agent with Read and one pattern reads the project by shell too: the skill says so for all modes but one. */
+    #[DataProvider('modes')]
+    public function testCommandsThatOnlyReadRunInEveryModeButDontAsk(PermissionMode $mode): void
+    {
+        $reads = ['git grep -n foo', 'ls src', 'git show HEAD:README.md | head -5'];
+        $bash = self::probe('Bash');
+        $provider = new ScriptedProvider([
+            new CompleteResponse(content: '', toolCalls: array_map(static fn (int $i, string $command): ToolCall => new ToolCall("c{$i}", 'Bash', ['command' => $command]), [0, 1, 2, 3], [...$reads, 'php x.php'])),
+            new CompleteResponse(content: 'done'),
+        ]);
+        $hooks = new HookManager(new HookRegistry());
+        $hooks->register(new PermissionGateHook(new PermissionGate($mode, [], new SafetyClassifier())));
+        $tools = [self::probe('Read'), $bash];
+        $engine = EngineBackend::new($provider, 'm')->withTools($tools)->withHooks($hooks);
+
+        self::workflows($engine, $tools)->runFromPhp(self::oneStage(['Read', 'Bash(git fetch *)']));
+
+        $this->assertSame($mode === PermissionMode::DontAsk ? [] : $reads, array_column($bash->calls, 'command'));
     }
 
     public function testAStageWithNoDeclarationIsNotPolicedByTheGrant(): void

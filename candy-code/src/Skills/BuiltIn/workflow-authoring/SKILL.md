@@ -86,7 +86,9 @@ How to keep them:
   `tools:`, or it cannot load this page. To audit a git repository, `tools: [Read, Grep, Glob, "Bash(git fetch *)"]` is enough:
   the fetch has its pattern, and `git log`, `git show x:a.php | head -50`, `git ls-tree` or
   `sed -n 1,20p a.php` only read. Without the pattern the agent has no shell at all, and without
-  `Read` it has the patterns and nothing else. In a pipe each command is judged by itself. A test
+  `Read` it has the patterns and nothing else. This holds in every permission mode but `dont-ask`,
+  where the session needs a rule for each command as well, and not at all when the user switched off
+  `permissions.autoAllowReadOnly`. In a pipe each command is judged by itself. A test
   runner, a script, `git worktree` and files outside the project need patterns. When three calls or
   more of a stage were refused, the run says so at its end, with the patterns to add.
 - **Rule 5.** Count what is ready before the launch. With 40 rows and one lock per package, five
