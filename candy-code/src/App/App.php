@@ -1419,7 +1419,10 @@ final class App implements Model, RevisionCapable
         }
         $step = $this->workflowView?->step();
 
-        return 'a:' . $this->agentViewTarget . ($step === null ? '' : '/' . $step->id);
+        // A step is named by its run, whose row changes when it is resumed.
+        return $this->workflowView === null || $step === null
+            ? 'a:' . $this->agentViewTarget
+            : 'a:' . $this->workflowView->feed()->path() . '/' . $step->id;
     }
 
     /**
@@ -1556,13 +1559,56 @@ final class App implements Model, RevisionCapable
     {
         $live = $this->chat?->agentLive();
         $id = $this->agentViewTarget;
-        if ($live === null || $id === null || !AgentViewTail::due($live, $id, $this->agentViewIsOver())) {
+        if ($live === null || $id === null || !AgentViewTail::due($live, $id, $this->agentViewIsOver(), $this->workflowView !== null)) {
             return $this;
         }
-        $next = $this->refreshAgentView();
-        AgentViewTail::read($live, $id, $next !== $this, $next->agentViewIsOver());
+        $next = $this->refreshAgentView()->onTheRowThatGoes();
+        AgentViewTail::read($live, (string) $next->agentViewTarget, $next !== $this, $next->agentViewIsOver());
 
         return $next;
+    }
+
+    /**
+     * With the open workflow view on the row of the leg that runs: a run
+     * resumed in this launch gets a new row beside the finished one the view
+     * was opened on, and its controls are that row's.
+     */
+    private function onTheRowThatGoes(): self
+    {
+        $live = $this->chat?->agentLive();
+        if ($live === null || $this->workflowView === null || $this->workflowView->over || $this->workflowRow() !== null) {
+            return $this;
+        }
+        $id = $this->rowOfWorkflowRun(\SugarCraft\Code\Host\Runs\HostRuns::runIdOf($this->workflowView->feed()));
+        if ($id === $this->agentViewTarget || $live->get($id)?->isFinished() !== false) {
+            return $this;
+        }
+        $activeTab = $this->deck?->activeKey();
+
+        return $this->mutate([
+            'agentViewTarget' => $id,
+            'agentViewByTab' => $activeTab === null ? $this->agentViewByTab : [...$this->agentViewByTab, $activeTab => $id],
+        ]);
+    }
+
+    /**
+     * The live row of the open workflow run; null when it has none that
+     * speaks for it: the run is driven elsewhere, or went on there since the
+     * row's own leg ended, or its record names another end, such as a pause,
+     * which a row has no word for.
+     */
+    private function workflowRow(): ?\SugarCraft\Code\Agents\Live\AgentLiveState
+    {
+        $state = $this->chat?->agentLive()->get((string) $this->agentViewTarget);
+        if ($state === null || $this->workflowView === null || !$state->isFinished()) {
+            return $state;
+        }
+        $end = $this->workflowView->feed()->ended();
+
+        return $this->workflowView->over && ($end === '' || $end === match ($state->outcome) {
+            \SugarCraft\Code\Events\SubAgentActivity::OUTCOME_FAILED, \SugarCraft\Code\Events\SubAgentActivity::OUTCOME_CANCELLED => $state->outcome,
+            default => 'completed',
+        }) ? $state : null;
     }
 
     /**
@@ -1908,12 +1954,17 @@ final class App implements Model, RevisionCapable
      */
     private function controlLocalWorkflow(\SugarCraft\Code\App\AgentControlMsg $control): ?array
     {
-        $state = \count($control->agentIds) === 1 ? $this->chat?->agentLive()->get($control->agentIds[0]) : null;
+        $onScreen = $this->workflowView !== null && $control->agentIds === [$this->agentViewTarget];
+        $state = match (true) {
+            $onScreen => $this->workflowRow(),
+            \count($control->agentIds) === 1 => $this->chat?->agentLive()->get($control->agentIds[0]),
+            default => null,
+        };
         // The chat answers these: with why nobody reads them, on a row of their own.
         if (\in_array($control->verb, [\SugarCraft\Code\App\AgentControlMsg::MESSAGE, \SugarCraft\Code\App\AgentControlMsg::INTERRUPT], true)) {
             return null;
         }
-        if ($state === null && $this->workflowView !== null && $control->agentIds === [$this->agentViewTarget]) {
+        if ($state === null && $onScreen) {
             return $this->controlForeignWorkflow($control->verb, $this->workflowView);
         }
         if ($state === null || !$state->isWorkflow() || $state->isBackground()) {
@@ -2167,8 +2218,8 @@ final class App implements Model, RevisionCapable
             return null;
         }
 
-        $state = $this->chat->agentLive()->get($id);
         $workflow = $this->workflowView;
+        $state = $workflow === null ? $this->chat->agentLive()->get($id) : $this->workflowRow();
         $step = $workflow?->step();
         $transcript = $this->agentViewTranscript !== null || $this->agentViewRows !== [];
         $attach = $transcript ? null : \SugarCraft\Code\Tui\Components\AgentDashboardPane::attachEntry($this, $id);
@@ -7724,6 +7775,8 @@ final class App implements Model, RevisionCapable
         if ($id !== null && $this->chat !== null && !$this->chat->inFlight && AgentViewTail::behind($this->chat->agentLive(), $id, $this->agentViewIsOver())) {
             // Work that goes has declared it already.
             $subscriptions = $subscriptions?->has(AnimationClock::SUBSCRIPTION) === true ? $subscriptions : AnimationClock::tick($subscriptions);
+        } elseif ($this->workflowView?->over === true && $this->chat?->inFlight === false) {
+            $subscriptions = AnimationClock::watch($subscriptions);
         }
 
         // CTX-5: the idle auto-compaction watch (`compaction.idleAuto`,

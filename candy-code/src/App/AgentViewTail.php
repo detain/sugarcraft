@@ -15,6 +15,10 @@ use SugarCraft\Code\Agents\Live\AgentLiveRegistry;
  * over and its log read to the end. Until then {@see behind()} keeps the
  * clock going, also when no work does.
  *
+ * A workflow run that is over may still go on: here, in another candy-code or
+ * in a daemon, under the same id and in the same journal. Its view looks once
+ * per {@see WATCH_SECONDS} for as long as it is open, which costs one `stat`.
+ *
  * Whoever asks says whether the run is over: a run that another candy-code or
  * a daemon drives is none this process holds, and its own files say it.
  *
@@ -25,6 +29,9 @@ final class AgentViewTail
 {
     /** A log grows by a line per tool step, so half the clock's own cadence is enough. */
     public const EVERY_SECONDS = 0.2;
+
+    /** How soon a run that goes on is seen to; {@see \SugarCraft\Code\Chat\AnimationClock::watch()} ticks as often. */
+    public const WATCH_SECONDS = 1.0;
 
     /** @var \WeakMap<AgentLiveRegistry, array{id: string, at: float, over: bool, behind: bool}>|null */
     private static ?\WeakMap $last = null;
@@ -41,19 +48,20 @@ final class AgentViewTail
         }
     }
 
-    /** Whether the view of run $id is to be read on this tick. */
-    public static function due(AgentLiveRegistry $live, string $id, bool $over): bool
+    /** Whether the view of run $id is to be read on this tick; $mayGoOn says that a run which is over can be resumed. */
+    public static function due(AgentLiveRegistry $live, string $id, bool $over, bool $mayGoOn = false): bool
     {
         $last = self::$last[$live] ?? null;
         if ($last === null || $last['id'] !== $id || $last['over'] !== $over) {
             return true;
         }
-        if ($over && !$last['behind']) {
+        $watched = $over && !$last['behind'];
+        if ($watched && !$mayGoOn) {
             return false;
         }
 
         // Half a tick of slack: a clock that is a hair early must not skip one.
-        return abs($live->animatedNow() - $last['at']) >= self::EVERY_SECONDS - 0.05;
+        return abs($live->animatedNow() - $last['at']) >= ($watched ? self::WATCH_SECONDS : self::EVERY_SECONDS) - 0.05;
     }
 
     /** The view of run $id was read, and $gained something; $over is what is known of the run since. */

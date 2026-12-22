@@ -61,6 +61,13 @@ final class WorkflowRunOnDisk
         WorkflowRunLease::release($this->directory, $this->runId);
     }
 
+    /** The run is resumed under its id, by whichever process. */
+    public function goOn(): void
+    {
+        WorkflowRunLease::acquire($this->directory, $this->runId);
+        $this->journal->runStarted($this->runId, 'release', ['plan', 'build', 'check']);
+    }
+
     /** Start step $id of $stage; with no $says it keeps no transcript. */
     public function start(string $id, string $stage, ?string $item = null, ?string $says = null, string $kind = WorkflowStep::KIND_AGENT, string $model = 'opus'): void
     {

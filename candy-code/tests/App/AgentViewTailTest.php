@@ -4,9 +4,11 @@ declare(strict_types=1);
 
 namespace SugarCraft\Code\Tests\App;
 
+use PHPUnit\Framework\Attributes\TestWith;
 use PHPUnit\Framework\TestCase;
 use SugarCraft\Code\Agents\Live\AgentLiveRegistry;
 use SugarCraft\Code\Agents\Live\SubAgentTranscriptLog;
+use SugarCraft\Code\App\AgentControlMsg;
 use SugarCraft\Code\App\AgentViewTail;
 use SugarCraft\Code\App\AnimationTickMsg;
 use SugarCraft\Code\App\App;
@@ -73,7 +75,7 @@ final class AgentViewTailTest extends TestCase
         self::assertSame(['one', 'two', 'three'], self::said($view));
         self::assertTrue(AgentViewTail::behind($this->live, 'run-1', true));
         $view = $this->tick($view, 0.2);
-        self::assertFalse($view->subscriptions()?->has(AnimationClock::SUBSCRIPTION) ?? false);
+        self::assertSame([false, false], self::clocks($view), 'an agent does not go on');
 
         $this->log->assistant('nobody writes any more');
         self::assertSame(['one', 'two', 'three'], self::said($this->tick($view, 5.0)));
@@ -124,6 +126,75 @@ final class AgentViewTailTest extends TestCase
         } finally {
             $run->remove();
         }
+    }
+
+    /**
+     * The view stays on the run, which may go on under its id: from another
+     * candy-code or a daemon this launch has no row of, or here in a new one.
+     */
+    #[TestWith(['paused', false])]
+    #[TestWith(['paused', true])]
+    #[TestWith(['completed', false])]
+    #[TestWith(['completed', true])]
+    public function testARunThatGoesOnAfterItsEndGoesOnInItsOpenView(string $ended, bool $here): void
+    {
+        $run = new WorkflowRunOnDisk(session: 'conversation');
+        try {
+            $run->start('step-1', 'plan', says: 'Planning.');
+            $app = $this->app($run->engine());
+            $this->finish();
+            $run->openRow($this->live);
+            $view = $this->tick($app->openAgentView($run->runId), 0.0);
+            $run->end($this->live, $ended);
+            for ($i = 0; $i < 3; $i++) {
+                $view = $this->tick($view, 0.3);
+            }
+            self::assertTrue($view->workflowView?->over);
+            self::assertSame([false, true], self::clocks($view), 'only a slow look is left');
+            $reads = $view->workflowView->feed()->reads();
+            self::assertSame($view, $this->tick($view, 5.0), 'and one that finds nothing is no new frame');
+            self::assertSame($reads, $view->workflowView->feed()->reads(), 'nor a read');
+
+            $run->goOn();
+            $run->start('step-2', 'build', says: 'Building.');
+            self::assertSame($view, $this->tick($view, 0.5));
+            $view = $this->tick($view, 0.5);
+
+            self::assertSame(['step-2', ['Building.'], false], [$view->workflowView?->step()?->id, self::said($view), $view->workflowView?->over]);
+            self::assertMatchesRegularExpression('/main ▸ release .*' . Lang::t('tui.agent.running') . '/', self::plain($view));
+            self::assertSame([true, false], self::clocks($view));
+            if ($here) {
+                // Its row may come after the journal's first line.
+                $run->openRow($this->live);
+                $view = $this->tick($view, 0.3);
+            }
+            [$stopped] = $view->deliverAgentControl(new AgentControlMsg(AgentControlMsg::CANCEL, [(string) $view->agentViewTarget]));
+            self::assertSame($here
+                ? [$run->runId . '#2', Lang::t('host.workflow.pause_requested', ['id' => $run->runId])]
+                : [$run->runId, Lang::t('tui.workflow.driven_by', ['name' => 'release', 'pid' => (string) getmypid()])], [$view->agentViewTarget, $stopped->status]);
+            $run->logs['step-2']->assistant('Built.');
+            $view = $this->tick($view, 0.3);
+            self::assertSame(['Building.', 'Built.'], self::said($view));
+
+            // The row of the first leg does not say how the run ended.
+            $run->settle('step-2', 'build', 'failed');
+            $run->end($this->live, 'failed');
+            for ($i = 0; $i < 3; $i++) {
+                $view = $this->tick($view, 0.3);
+            }
+            self::assertTrue($view->workflowView?->over);
+            self::assertStringContainsString('main ▸ release · ' . Lang::t('host.workflow.outcome.failed'), self::plain($view));
+        } finally {
+            $run->remove();
+        }
+    }
+
+    /** @return array{bool, bool} whether $app's clock goes, and whether it looks at a run that is over */
+    private static function clocks(App $app): array
+    {
+        $ticks = $app->subscriptions();
+
+        return [$ticks?->has(AnimationClock::SUBSCRIPTION) === true, $ticks?->has(AnimationClock::WATCH_SUBSCRIPTION) === true];
     }
 
     private function app(?WorkflowEngine $engine = null): App

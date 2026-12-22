@@ -7,6 +7,7 @@ namespace SugarCraft\Code\Chat;
 use SugarCraft\Code\Agents\Live\AgentLinger;
 use SugarCraft\Code\Agents\Live\AgentLiveRegistry;
 use SugarCraft\Code\Agents\Live\AnimatedCells;
+use SugarCraft\Code\App\AgentViewTail;
 use SugarCraft\Code\App\AnimationTickMsg;
 use SugarCraft\Core\Msg;
 use SugarCraft\Core\Subscriptions;
@@ -22,6 +23,9 @@ use SugarCraft\Core\Subscriptions;
  *    or a shell is running, {@see SUBSCRIPTION} is.
  *  - With only ended agents still listed, one tick at the moment the next
  *    one leaves ({@see LINGER_SUBSCRIPTION}).
+ *  - With the view of a workflow run open that is over, one tick a second
+ *    ({@see WATCH_SUBSCRIPTION}): a run can be resumed from anywhere, and
+ *    only its files say so.
  * With the spinner held still (reduced motion, screen reader) only the whole
  * seconds move, so the tick drops to {@see STILL_TICK_SECONDS}.
  *
@@ -63,6 +67,8 @@ final class AnimationClock
 
     public const LINGER_SUBSCRIPTION = 'code.agent-linger';
 
+    public const WATCH_SUBSCRIPTION = 'code.view-watch';
+
     /** Ten steps a second: smooth to the eye, and the live pump's own cadence. */
     public const TICK_SECONDS = 0.1;
 
@@ -102,6 +108,16 @@ final class AnimationClock
             self::SUBSCRIPTION,
             AgentLiveRegistry::staticSpinner() ? self::STILL_TICK_SECONDS : self::TICK_SECONDS,
             SteadyTick::producer(self::SUBSCRIPTION, static fn (): Msg => new AnimationTickMsg()),
+        );
+    }
+
+    /** $subscriptions with a tick a second, for a view whose run is over and may go on; as they are when the clock goes. */
+    public static function watch(?Subscriptions $subscriptions): Subscriptions
+    {
+        return $subscriptions?->has(self::SUBSCRIPTION) === true ? $subscriptions : ($subscriptions ?? new Subscriptions())->withTick(
+            self::WATCH_SUBSCRIPTION,
+            AgentViewTail::WATCH_SECONDS,
+            SteadyTick::producer(self::WATCH_SUBSCRIPTION, static fn (): Msg => new AnimationTickMsg()),
         );
     }
 }
