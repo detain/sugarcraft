@@ -970,6 +970,7 @@ candy-code/tests/RuntimeInitialDispatchOrderTest.php	0.366	3
 candy-code/tests/Context/ContextCategoriesTest.php	0.362	9
 candy-code/tests/Diagnostics/TuiErrorLogTest.php	0.361	40
 candy-code/tests/Tui/OverlayWidthTest.php	0.360	7
+candy-code/tests/Workflows/WorkflowMistakesTest.php	0.360	8
 candy-code/tests/App/MessagePickerMouseTest.php	0.353	9
 candy-code/tests/Chat/BackgroundPermissionRelayTest.php	0.351	23
 candy-code/tests/Permissions/GitIndexTest.php	0.350	16
