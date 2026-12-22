@@ -76,7 +76,7 @@ final class DirBrowseReachTest extends TestCase
         $this->serve();
         $socket = $this->connected();
 
-        self::assertSame(['enabled' => true, 'root' => '/'], $this->hello($socket)['features']['dirBrowse']);
+        self::assertSame(['enabled' => true, 'root' => '/', 'reason' => null], $this->hello($socket)['features']['dirBrowse']);
         $listing = $this->call($socket, 'fs.listDirs', ['path' => $this->fixture->dir])['result'] ?? [];
         self::assertContains('project', \array_column($listing['entries'] ?? [], 'name'));
         $opened = $this->call($socket, 'workspace.open', ['root' => $this->fixture->root, 'browse' => true]);
@@ -142,7 +142,7 @@ final class DirBrowseReachTest extends TestCase
         $this->serve(['--allow-dir-browse', '--browse-root', $root]);
         $socket = $this->connected(['X-Forwarded-For' => '203.0.113.9']);
 
-        self::assertSame(['enabled' => true, 'root' => $root], $this->hello($socket)['features']['dirBrowse']);
+        self::assertSame(['enabled' => true, 'root' => $root, 'reason' => null], $this->hello($socket)['features']['dirBrowse']);
         self::assertSame('outside_browse_root', $this->call($socket, 'fs.listDirs', ['path' => '/'])['error']['data']['kind'] ?? null);
         $socket->close();
     }
@@ -151,7 +151,9 @@ final class DirBrowseReachTest extends TestCase
     private function assertRefused(array $headers, string $what): void
     {
         $socket = $this->connected($headers);
-        self::assertSame(['enabled' => false, 'root' => null], $this->hello($socket)['features']['dirBrowse'], $what);
+        $feature = $this->hello($socket)['features']['dirBrowse'];
+        self::assertSame([false, null], [$feature['enabled'], $feature['root']], $what);
+        self::assertStringContainsString('server.dirBrowse', $feature['reason'] ?? '', 'what turns it on: ' . $what);
         self::assertSame('dir_browse_disabled', $this->call($socket, 'fs.listDirs')['error']['data']['kind'] ?? null, $what);
         $opened = $this->call($socket, 'workspace.open', ['root' => $this->fixture->root, 'browse' => true]);
         self::assertSame('dir_browse_disabled', $opened['error']['data']['kind'] ?? null, $what);

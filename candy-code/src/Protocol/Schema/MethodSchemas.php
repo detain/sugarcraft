@@ -142,6 +142,7 @@ final class MethodSchemas
                         'dirBrowse' => Schema::object([
                             'enabled' => Schema::boolean(),
                             'root' => Schema::string()->nullable(),
+                            'reason' => Schema::string()->nullable()->describe('Why it is off for the way this client connected, and the setting that turns it on; null otherwise.'),
                         ], ['enabled', 'root'])->describe('Whether `fs.listDirs` and a browse-rooted `workspace.open` answer (serve --allow-dir-browse), and the directory they are confined to.'),
                         'media' => Schema::object([
                             'image' => Schema::boolean(),

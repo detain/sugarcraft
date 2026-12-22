@@ -93,7 +93,7 @@ final class DirBrowseTest extends TestCase
         $client = $this->serve(false);
 
         $hello = WireClient::open($this->gateway, 'c2')->hello();
-        self::assertSame(['enabled' => false, 'root' => null], $hello['features']['dirBrowse']);
+        self::assertSame(['enabled' => false, 'root' => null, 'reason' => null], $hello['features']['dirBrowse']);
 
         $refused = $client->request('fs.listDirs');
         self::assertSame('dir_browse_disabled', $refused['error']['data']['kind']);
@@ -107,7 +107,7 @@ final class DirBrowseTest extends TestCase
         $this->serve(true);
         foreach ([['read'], ['read', 'write']] as $i => $scopes) {
             $viewer = WireClient::open($this->gateway, 'v' . $i, 'viewer', $scopes, 'tok' . $i);
-            self::assertSame(['enabled' => false, 'root' => null], $viewer->hello()['features']['dirBrowse'], \implode('+', $scopes));
+            self::assertSame(['enabled' => false, 'root' => null, 'reason' => null], $viewer->hello()['features']['dirBrowse'], \implode('+', $scopes));
 
             $refused = $viewer->request('fs.listDirs', ['path' => $this->base]);
             self::assertContains($refused['error']['data']['kind'] ?? null, ['forbidden', 'dir_browse_disabled'], \implode('+', $scopes));
@@ -166,7 +166,7 @@ final class DirBrowseTest extends TestCase
         $root = $this->tmp;
 
         $hello = WireClient::open($this->gateway, 'c2')->hello();
-        self::assertSame(['enabled' => true, 'root' => $root], $hello['features']['dirBrowse']);
+        self::assertSame(['enabled' => true, 'root' => $root, 'reason' => null], $hello['features']['dirBrowse']);
         $schema = MethodSchemas::result(ServerMethods::HELLO);
         self::assertNotNull($schema);
         self::assertSame([], ProtocolSchema::errors($hello, $schema, ServerMethods::HELLO));

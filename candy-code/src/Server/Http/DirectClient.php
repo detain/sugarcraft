@@ -16,8 +16,11 @@ use Psr\Http\Message\ServerRequestInterface;
  * away is the header they add to say whom they speak for. A remote client
  * cannot take that off; one that adds it itself only loses the grant.
  *
- * A forwarder that adds nothing (`ssh -L`, a plain TCP relay) is not seen. It
- * was set up by someone with a login here, and its user still signs in.
+ * One that adds nothing is given away by whose program it is: on Linux the
+ * other end of the connection must belong to the user the server runs as
+ * ({@see SocketOwner}), which that of a system service does not. Elsewhere it
+ * is not seen, and nowhere is a relay of that same user (`ssh -L`): it was set
+ * up by the owner, and whoever comes through still signs in.
  */
 final class DirectClient
 {
@@ -43,10 +46,17 @@ final class DirectClient
     {
     }
 
-    /** Whether $request came from a loopback address and names no proxy; an unknown sender is not direct. */
-    public static function sent(ServerRequestInterface $request): bool
+    /**
+     * Whether $request came from a loopback address, names no proxy and was
+     * not sent by another user's program; an unknown sender is not direct. It
+     * reads the system's table of sockets, so ask once per connection.
+     *
+     * @param (\Closure(string): string)|null $sockets {@see SocketOwner::isOwn()}'s
+     */
+    public static function sent(ServerRequestInterface $request, ?\Closure $sockets = null): bool
     {
-        $peer = ClientAddress::normalise((string) ($request->getServerParams()['REMOTE_ADDR'] ?? ''));
+        $params = $request->getServerParams();
+        $peer = ClientAddress::normalise((string) ($params['REMOTE_ADDR'] ?? ''));
         if ($peer === '' || !ClientAddress::inAny($peer, ClientAddressGuard::LOOPBACK)) {
             return false;
         }
@@ -56,6 +66,12 @@ final class DirectClient
             }
         }
 
-        return true;
+        return SocketOwner::isOwn(
+            $peer,
+            (int) ($params['REMOTE_PORT'] ?? 0),
+            ClientAddress::normalise((string) ($params['SERVER_ADDR'] ?? '')),
+            (int) ($params['SERVER_PORT'] ?? 0),
+            $sockets,
+        ) !== false;
     }
 }

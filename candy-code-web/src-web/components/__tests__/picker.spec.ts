@@ -62,6 +62,11 @@ describe('new session without directory browsing', () => {
     wrapper.unmount()
 
     setActivePinia(createPinia())
+    const relayed = new Wire()
+    await relayed.connect(() => useSessionsStore(), { ...off, features: { ...off.features, dirBrowse: { enabled: false, root: null, reason: 'Set server.dirBrowse' } } })
+    expect(useNewSessionStore().hint).toMatch(/^Start a session in .*\n\nSet server\.dirBrowse$/)
+
+    setActivePinia(createPinia())
     const asking = new Wire()
     await asking.connect(() => useSessionsStore(), BROWSE)
     expect(useNewSessionStore().hint).toBeUndefined()

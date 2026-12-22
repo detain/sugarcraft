@@ -35,10 +35,12 @@ export const useNewSessionStore = defineStore('newSession', () => {
   const browseRoot = computed(() => connection.hello?.features.dirBrowse?.root ?? null)
   /** The server's own project root. */
   const serverRoot = computed(() => connection.hello?.server.root ?? null)
-  /** The tooltip of a "New" button that will not ask: the directory it uses. */
-  const hint = computed(() => canBrowse.value || serverRoot.value === null
-    ? undefined
-    : t('web.chrome.sidebar.new_in', { root: serverRoot.value }))
+  /** The tooltip of a "New" button that will not ask: the directory it uses, and why there is no choice where the server says. */
+  const hint = computed(() => {
+    if (canBrowse.value || serverRoot.value === null) return undefined
+    const reason = connection.hello?.features.dirBrowse?.reason ?? null
+    return t('web.chrome.sidebar.new_in', { root: serverRoot.value }) + (reason === null ? '' : `\n\n${reason}`)
+  })
 
   /**
    * Start a session: through the picker when the server offers one.

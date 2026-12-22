@@ -1495,6 +1495,7 @@ candy-code/tests/Agents/Live/AnimatedCellsTest.php	0.030	8
 candy-code/tests/Chat/AnimationClockTest.php	0.030	5
 candy-code/tests/Context/HarnessRowTest.php	0.030	33
 candy-code/tests/Support/PaidDefaultsNoticeTest.php	0.030	3
+candy-code/tests/Server/SocketOwnerTest.php	0.030	3
 candy-code/tests/Tui/TuiComponentTest.php	0.029	25
 candy-code/tests/Tui/MenuBarTest.php	0.029	15
 candy-code/tests/Media/Sd/ClientTest.php	0.029	23

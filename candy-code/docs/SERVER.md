@@ -443,7 +443,7 @@ start in, and the `delivery` a client's composer should pick for a prompt sent
 while a turn runs — the `queueMode` setting, `steer` unless set, which is what
 the TUI's Enter does mid-turn; a `session.send` that names no `delivery`
 still queues), and, for each session in `resume`, how that subscription was
-resumed. `features.dirBrowse` is `{enabled, root}`: whether `fs.listDirs`
+resumed. `features.dirBrowse` is `{enabled, root, reason}`: whether `fs.listDirs`
 and a browse-rooted `workspace.open` answer, and the browse root (null when
 off) — what a client checks before it offers a directory picker. Anything other
 than `server.hello` before it is answered `-32002`
@@ -1403,10 +1403,20 @@ and `webhooks`: each of them says that something elsewhere is meant to get
 through. A proxy or tunnel that was set up without telling the server cannot be
 seen in the settings, so whatever the server allowed only because it looked
 local — browsing itself, or `/` as its root — also needs a connection that a
-program on this machine opened itself: a WebSocket upgrade that carries
-`X-Forwarded-For`, `Forwarded`, `Via`, `CF-Connecting-IP` or another
-forwarding header is refused the picker. To offer it through a proxy, ask for
-it and name the root:
+program of the user who runs the server opened itself. A WebSocket upgrade that
+carries `X-Forwarded-For`, `Forwarded`, `Via`, `CF-Connecting-IP` or another
+forwarding header is refused the picker, and on Linux so is one whose other end,
+by `/proc/net/tcp`, belongs to another user: nginx, haproxy, docker's proxy or a
+relay of root's. Such a client is told so in `features.dirBrowse.reason`, with
+the setting that turns the picker on.
+
+What this cannot see: a relay run by the same user, `ssh -L` for one, counts as
+this machine, since it is that user's own way in. So does every relay without
+headers where the owner of a connection cannot be told, which is any system but
+Linux, and a `/proc` that cannot be read; there, set `server.dirBrowse` to
+`false` if you put a plain relay in front of the server.
+
+To offer the picker through a proxy, ask for it and name the root:
 
 ```sh
 candy-code serve --allow-dir-browse --browse-root ~/src

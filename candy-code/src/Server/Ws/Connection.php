@@ -58,7 +58,7 @@ final class Connection implements Peer
      * @param list<string>|null           $scopes        the viewer grant's scope names (D-5); null for every non-viewer socket
      * @param string|null                 $tokenId       the minting viewer grant's public id (D-12 audit trail, D-9 bucket key); null otherwise
      * @param list<string>|null           $viewerSessions the sessions a pinned viewer grant covers (D-13); null means unpinned
-     * @param bool                        $direct        whether the upgrade came straight from this machine ({@see \SugarCraft\Code\Server\Http\DirectClient}); not said, it did not
+     * @param bool                        $direct        whether the upgrade came straight from a program of the server's own user ({@see \SugarCraft\Code\Server\Http\DirectClient}); not said, it did not
      */
     public function __construct(
         private readonly string $id,

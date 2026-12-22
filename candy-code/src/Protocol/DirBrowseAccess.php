@@ -23,8 +23,8 @@ use SugarCraft\Code\Support\Directories\DirectoryReads;
  *   not show where the owner's projects live.
  * - **What was not asked for stays on this machine.** Browsing that is on only
  *   because the server looked local answers only while the configuration still
- *   says so, and only a socket a program on this machine opened itself
- *   ({@see Connection::isDirect()}). An in-process client is refused as well:
+ *   says so, and only a socket a program of the server's own user opened itself
+ *   ({@see Connection::isDirect()}, settled once per connection). An in-process client is refused as well:
  *   a chat bundle speaks for people elsewhere.
  *
  * A page on another site never gets this far: its upgrade is refused by
@@ -48,17 +48,29 @@ final class DirBrowseAccess
             || ($config->isLocalOnly() && $peer instanceof Connection && $peer->isDirect());
     }
 
+    /** Whether the server would let $peer browse, had it connected straight from a program of its user. */
+    private static function isIndirect(ServerConfig $config, Peer $peer): bool
+    {
+        return $config->dirBrowseLocalOnly && $config->isLocalOnly() && $config->browseRoot !== null
+            && $peer instanceof Connection && $peer->principal() !== 'viewer' && !$peer->isDirect();
+    }
+
     /**
      * The `features.dirBrowse` of `server.hello`. A client that may not start
-     * a session is not told the root either.
+     * a session is not told the root either. One that is refused only for the
+     * way it connected is told what turns it on.
      *
-     * @return array{enabled: bool, root: string|null}
+     * @return array{enabled: bool, root: string|null, reason: string|null}
      */
     public static function feature(ServerConfig $config, Client $client): array
     {
         $enabled = $client->hasScope(Scope::Write) && self::allows($config, $client->connection());
 
-        return ['enabled' => $enabled, 'root' => $enabled ? $config->browseRoot : null];
+        return [
+            'enabled' => $enabled,
+            'root' => $enabled ? $config->browseRoot : null,
+            'reason' => $client->hasScope(Scope::Write) && self::isIndirect($config, $client->connection()) ? Lang::t('serve.dir_browse.not_direct') : null,
+        ];
     }
 
     /**
@@ -90,7 +102,7 @@ final class DirBrowseAccess
     public static function root(ServerConfig $config, Peer $peer): string
     {
         if (!self::allows($config, $peer) || $config->browseRoot === null) {
-            throw RpcError::of(ErrorCode::Forbidden, Lang::t('serve.dir_browse.disabled'), 'dir_browse_disabled');
+            throw RpcError::of(ErrorCode::Forbidden, Lang::t(self::isIndirect($config, $peer) ? 'serve.dir_browse.not_direct' : 'serve.dir_browse.disabled'), 'dir_browse_disabled');
         }
 
         return $config->browseRoot;
