@@ -12259,14 +12259,14 @@ final class Chat implements Model
      * The public twin of the `/model <provider>` command for the shell
      * (C-TUI-5.e): the first-run wizard's Finish hands the provider it
      * chose through this door, so the wizard and the slash command are one
-     * path and cannot drift — the workspace rebuild, the persistence hook
-     * and the model-catalog priming all live in the command and ride here.
-     *
+     * path and cannot drift. The command clears its own line; the shell has
+     * none, so the draft behind the wizard stays.
      * @return array{0: self, 1: ?\Closure}
      */
     public function switchProvider(string $provider): array
     {
-        return $this->handleModelCommand([$provider]);
+        [$next, $cmd] = $this->handleModelCommand([$provider]);
+        return [$next->withInput($this->input), $cmd];
     }
 
     /**

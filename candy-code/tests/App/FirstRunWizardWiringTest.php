@@ -172,6 +172,22 @@ final class FirstRunWizardWiringTest extends TestCase
         self::assertSame($block, Bootstrap::readUserConfig()['providers']['custom'] ?? null);
     }
 
+    public function testTheDraftBehindTheWizardSurvivesItsLastStep(): void
+    {
+        $app = $this->app()->withChat($this->chat());
+        foreach (['h', 'a', 'l', 'f'] as $rune) {
+            [$app] = $app->update(new KeyMsg(KeyType::Char, $rune));
+        }
+        self::assertSame('half', $app->chat?->inputBuf);
+
+        [$app] = $app->withFirstRunWizard(FirstRunWizard::open(['openai']))->update(new KeyMsg(KeyType::Enter));
+        [$app] = $app->update(new PasteMsg('sk-wired-probe'));
+        [$app] = $app->update(new KeyMsg(KeyType::Enter));
+
+        self::assertInstanceOf(EngineBackend::class, $app->chat?->backend());
+        self::assertSame('half', $app->chat->inputBuf);
+    }
+
     /** What is missing is said, and the choice still stands for the next launch. */
     public function testAProviderThatCannotStartYetStaysSelected(): void
     {
