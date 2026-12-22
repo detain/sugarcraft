@@ -7,11 +7,13 @@ namespace SugarCraft\Code\Tests\Tools\BuiltIn;
 use PHPUnit\Framework\TestCase;
 use SugarCraft\Code\Backend\ChildChannel;
 use SugarCraft\Code\Backend\EngineBackend;
+use SugarCraft\Code\Events\PermissionResolved;
 use SugarCraft\Code\Hooks\HookResult;
 use SugarCraft\Code\Permissions\ApprovalVerdict;
 use SugarCraft\Code\Permissions\PermissionDecision;
 use SugarCraft\Code\Permissions\PermissionGate;
 use SugarCraft\Code\Permissions\PermissionMode;
+use SugarCraft\Code\Permissions\PermissionReply;
 use SugarCraft\Code\Providers\EchoProvider;
 use SugarCraft\Code\Tests\Support\HostFs;
 use SugarCraft\Code\Tools\BuiltIn\PlanExitTool;
@@ -132,7 +134,16 @@ final class PlanExitToolTest extends TestCase
 
         $harness = $this->planTool(ApprovalVerdict::reject(ChildChannel::GRANDCHILD_REFUSAL));
         self::assertTrue($harness->isError());
-        self::assertStringContainsString('could not be put to the user', $harness->content());
+        self::assertStringContainsString('was not approved: ' . ChildChannel::GRANDCHILD_REFUSAL, $harness->content());
+    }
+
+    /** An approver in a chat channel said no: the plan was seen, and it was not the user who refused it. */
+    public function testAnotherPersonsRefusalIsReadAsOneAndNotAsTheUsers(): void
+    {
+        $refused = $this->planTool(ApprovalVerdict::fromResolution(PermissionResolved::replied('a', PermissionReply::Reject, 'refused by Bob')));
+
+        self::assertSame('The plan was not approved: refused by Bob. Plan mode stays on.', $refused->content());
+        self::assertNull(PlanExitTool::approval(PlanExitTool::NAME, $refused));
     }
 
     public function testOutsidePlanModeThereIsNothingToLeaveAndNobodyIsAsked(): void

@@ -420,6 +420,20 @@ final class ConversationRouterCoreTest extends TestCase
         $this->assertContains('[approval.not_yours]', $this->face->delivered);
     }
 
+    /** The agent reads the note as the reason of the refusal, so a bare name says too little. */
+    public function testAnApproversRefusalSaysWhoRefused(): void
+    {
+        foreach ([[['userId' => 'u1', 'name' => 'Bob'], 'refused by Bob'], [['userId' => 'u1'], 'refused by u1'], [['userId' => 'u1', 'name' => ''], 'refused by an approver in the channel']] as [$actor, $note]) {
+            $this->build(1000, ['approvals' => ['approvers' => ['u1']]]);
+            $this->bindWithPrompt();
+            $this->emitDurable('permission.requested', 2, ['askId' => 'a1']);
+
+            $this->router->answerApproval('s1', 'a1', 'reject', $actor, $this->face->approvals[0]['nonce'], self::KEY, 'button');
+
+            $this->assertSame([['sessionId' => 's1', 'askId' => 'a1', 'reply' => 'reject', 'note' => $note]], $this->serve->permissionAnswers);
+        }
+    }
+
     public function testAlwaysWithAnOpenRosterStaysOpenAndSaysWhyItIsRefused(): void
     {
         $this->build();

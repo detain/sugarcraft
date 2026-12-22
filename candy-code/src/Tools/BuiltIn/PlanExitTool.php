@@ -241,7 +241,9 @@ final readonly class PlanExitTool implements Tool, BuildsFromCatalog, DelegatesT
 
         $label = substr(ApprovalVerdict::rejectedByUser('x')->feedback, 0, -1);
         if ($verdict->feedback !== '' && !str_starts_with($verdict->feedback, $label)) {
-            return new ToolResult('', "The plan could not be put to the user: {$verdict->feedback}. Plan mode stays on.", true);
+            // A refusal the harness wrote, or one by an approver who is not
+            // the user: either way the reason says which.
+            return new ToolResult('', "The plan was not approved: {$verdict->feedback}. Plan mode stays on.", true);
         }
 
         $note = trim(substr($verdict->feedback, \strlen($label)));

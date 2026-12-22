@@ -534,7 +534,12 @@ abstract class ConversationRouterCore
 
             return;
         }
-        $this->serve->respondPermission($sessionId, $askId, $verdict, (string) ($actor['name'] ?? $userId))
+        // The agent reads the note of a refusal as its reason, so it is a
+        // sentence that names the person. It does not speak for the session's
+        // own user, whose words a tool may take as an answer.
+        $name = (string) ($actor['name'] ?? $userId);
+        $note = $verdict === 'reject' ? 'refused by ' . ($name === '' ? 'an approver in the channel' : $name) : $name;
+        $this->serve->respondPermission($sessionId, $askId, $verdict, $note)
             ->then(
                 function (array $r) use ($askId): void {
                     $this->log->info('approval_answered', ['ask' => $askId, 'answered' => (bool) ($r['answered'] ?? false)]);

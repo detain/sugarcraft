@@ -219,8 +219,10 @@ final readonly class AskUserTool implements Tool, BuildsFromCatalog, DelegatesTo
         $typed = self::typedAnswer($verdict->feedback);
         if ($typed === null) {
             // Feedback that is not the user's words: a refusal the harness
-            // wrote (a parallel member with no channel of its own).
-            return new ToolResult('', "The question could not be put to the user: {$verdict->feedback}. Decide yourself, state the assumption in your reply, and go on.", true);
+            // wrote (a parallel member with no channel of its own, a timeout)
+            // or somebody else's (an approver in a chat channel). It gives its
+            // own reason, so nothing is said here about who saw the question.
+            return new ToolResult('', "The question was not answered: {$verdict->feedback}. Decide yourself, state the assumption in your reply, and go on.", true);
         }
 
         if ($typed !== '') {

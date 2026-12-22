@@ -7,11 +7,13 @@ namespace SugarCraft\Code\Tests\Tools\BuiltIn;
 use PHPUnit\Framework\TestCase;
 use SugarCraft\Code\Backend\ChildChannel;
 use SugarCraft\Code\Backend\EngineBackend;
+use SugarCraft\Code\Events\PermissionResolved;
 use SugarCraft\Code\Hooks\HookResult;
 use SugarCraft\Code\Permissions\ApprovalVerdict;
 use SugarCraft\Code\Permissions\PermissionDecision;
 use SugarCraft\Code\Permissions\PermissionGate;
 use SugarCraft\Code\Permissions\PermissionMode;
+use SugarCraft\Code\Permissions\PermissionReply;
 use SugarCraft\Code\Providers\EchoProvider;
 use SugarCraft\Code\Tests\Backend\ForkChannelEofIsUnansweredTest;
 use SugarCraft\Code\Tests\Support\HostProc;
@@ -160,7 +162,11 @@ final class AskUserToolTest extends TestCase
 
         $harness = AskUserTool::answer(ApprovalVerdict::reject(ChildChannel::GRANDCHILD_REFUSAL), []);
         self::assertTrue($harness->isError(), 'a reason the harness wrote is not the user saying it');
-        self::assertStringContainsString('could not be put to the user', $harness->content());
+        self::assertStringContainsString('was not answered: ' . ChildChannel::GRANDCHILD_REFUSAL, $harness->content());
+
+        $channel = AskUserTool::answer(ApprovalVerdict::fromResolution(PermissionResolved::replied('a', PermissionReply::Reject, 'refused by Bob')), ['A', 'B']);
+        self::assertTrue($channel->isError(), 'an approver in a chat channel does not answer for the user');
+        self::assertStringStartsWith('The question was not answered: refused by Bob. ', $channel->content());
 
         $throwing = AskUserTool::new()
             ->withPermissionApprover(static fn (): never => throw new \RuntimeException('modal gone'))
