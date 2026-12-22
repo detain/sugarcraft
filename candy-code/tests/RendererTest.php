@@ -582,7 +582,7 @@ final class RendererTest extends TestCase
     {
         $body = implode("\n", array_map(static fn (int $i): string => "stderr line {$i}", range(1, 40)));
         $toolMsg = Message::assistant('')->withToolResults([
-            \SugarCraft\Code\ToolResult::error('bash', $body, 'call_1'),
+            \SugarCraft\Code\ToolResult::error('grep', $body, 'call_1'),
         ]);
 
         $out = Renderer::render($this->chat(history: [$toolMsg]));
@@ -592,6 +592,43 @@ final class RendererTest extends TestCase
         // The trailer now counts what it hides (#34), so the bare notice is gone.
         $this->assertStringNotContainsString('output truncated (ctrl+o to expand)', $out);
         $this->assertMatchesRegularExpression('/… \d+ lines hidden \(ctrl\+o to expand\)/', $out);
+    }
+
+    /**
+     * A failed command says why at the end, so its excerpt keeps the first two
+     * lines and fills the rest from the tail.
+     */
+    public function testACollapsedFailedCommandShowsItsErrorAndExitStatus(): void
+    {
+        $body = implode("\n", [...range(1, 60), 'boom', '[exit status 3]']);
+        $toolMsg = Message::assistant('')->withToolResults([
+            \SugarCraft\Code\ToolResult::error('Bash', $body, 'call_1'),
+        ]);
+        $chat = $this->chat(history: [$toolMsg]);
+
+        $plain = \SugarCraft\Core\Util\Ansi::strip(Renderer::render($chat));
+        $rows = array_values(array_filter(array_map('trim', explode("\n", $plain)), static fn (string $row): bool => $row !== ''));
+        $from = (int) array_search('1', $rows, true);
+
+        $this->assertSame(
+            ['1', '2', '… 52 lines hidden (ctrl+o to expand)', '55', '56', '57', '58', '59', '60', 'boom', '[exit status 3]'],
+            \array_slice($rows, $from, 11),
+        );
+
+        $open = \SugarCraft\Core\Util\Ansi::strip(Renderer::render($chat->toggleToolOutput('call_1')));
+        $this->assertStringNotContainsString('lines hidden', $open);
+    }
+
+    public function testAShortFailedCommandIsShownWhole(): void
+    {
+        $toolMsg = Message::assistant('')->withToolResults([
+            \SugarCraft\Code\ToolResult::error('Bash', "one\ntwo\nboom\n[exit status 3]", 'call_1'),
+        ]);
+
+        $plain = \SugarCraft\Core\Util\Ansi::strip(Renderer::render($this->chat(history: [$toolMsg])));
+
+        $this->assertMatchesRegularExpression('/one\s+two\s+boom\s+\[exit status 3\]/', $plain);
+        $this->assertStringNotContainsString('hidden', $plain);
     }
 
     public function testCollapseToolOutputKeepsShortOutputVerbatim(): void

@@ -26,6 +26,7 @@ use SugarCraft\Code\Tui\ScreenReaderMode;
 use SugarCraft\Code\Tui\ToolRowTarget;
 use SugarCraft\Code\Tui\Transcript\ActivityRun;
 use SugarCraft\Code\Tui\Transcript\ActivityRuns;
+use SugarCraft\Code\Tui\Transcript\FailedShellExcerpt;
 use SugarCraft\Code\Tui\Transcript\FittedBlock;
 use SugarCraft\Code\Tui\Transcript\FittedBlockMemo;
 use SugarCraft\Code\Tui\Transcript\StepNarration;
@@ -7046,7 +7047,7 @@ final class Renderer
                     $block .= "\n" . self::hiddenBodyHint($hiddenLines, $theme);
                 }
             } else {
-                $body = self::settledToolBody($rawBody, $keepWhenCollapsed, $isExpanded, $theme);
+                $body = self::settledToolBody($rawBody, $keepWhenCollapsed, $isExpanded, $theme, $result->isError() && FailedShellExcerpt::covers($result->name));
                 if ($body !== '') {
                     $block .= "\n" . $body;
                 }
@@ -7455,8 +7456,10 @@ final class Renderer
      *                                thing the user is looking for: an error's
      *                                reason, or the caption of a picture whose
      *                                own rendering is collapsed alongside it
+     * @param bool $failedShell the body is a failed command's output, whose
+     *                          end is kept too ({@see FailedShellExcerpt})
      */
-    private static function renderToolBody(string $body, bool $keepWhenCollapsed, bool $isExpanded, Theme $theme): string
+    private static function renderToolBody(string $body, bool $keepWhenCollapsed, bool $isExpanded, Theme $theme, bool $failedShell = false): string
     {
         if ($isExpanded) {
             return $body;
@@ -7464,6 +7467,12 @@ final class Renderer
 
         if (!$keepWhenCollapsed) {
             return self::hiddenBodyHint(substr_count($body, "\n") + 1, $theme);
+        }
+
+        $excerpt = $failedShell ? FailedShellExcerpt::of($body, self::toolOutputPreviewLines(), self::TOOL_OUTPUT_MAX_CHARS) : null;
+        if ($excerpt !== null) {
+            return ($excerpt->head === '' ? '' : $excerpt->head . "\n")
+                . self::dim($theme)->render(self::truncationNotice($excerpt->hidden)) . "\n" . $excerpt->tail;
         }
 
         $collapsed = self::collapseToolOutput($body, self::toolOutputPreviewLines(), self::TOOL_OUTPUT_MAX_CHARS);
@@ -7475,11 +7484,16 @@ final class Renderer
         // kept. A character clip inside the kept lines can leave nothing whole
         // hidden, in which case the count-free notice is the honest one.
         $hidden = (substr_count($body, "\n") + 1) - (substr_count($collapsed['output'], "\n") + 1);
-        $notice = $hidden > 0
+
+        return $collapsed['output'] . "\n" . self::dim($theme)->render(self::truncationNotice($hidden));
+    }
+
+    /** What stands where output was left out: how many whole lines, when any were. */
+    private static function truncationNotice(int $hidden): string
+    {
+        return $hidden > 0
             ? Lang::t('tui.tool.output_truncated_lines', ['count' => $hidden])
             : Lang::t('tui.tool.output_truncated');
-
-        return $collapsed['output'] . "\n" . self::dim($theme)->render($notice);
     }
 
     /**
@@ -7488,7 +7502,7 @@ final class Renderer
      * per frame, mirroring {@see renderDiff()}'s settled-diff memo.
      *
      * The key folds every input that changes the painted bytes: the raw
-     * body's hash (the sanitizer and the clip are pure over it), the two
+     * body's hash (the sanitizer and the clip are pure over it), the three
      * per-row states the caller resolved, the ambient preview-line budget
      * from {@see toolOutputPreviewLines()}, the character budget, and the
      * locale — both the truncated trailer and (defensively) any hidden-row
@@ -7496,7 +7510,7 @@ final class Renderer
      * empty string and is stored as such, exactly reproducing the call
      * site's former `if ($body !== '')` skip.
      */
-    private static function settledToolBody(string $rawBody, bool $keepWhenCollapsed, bool $isExpanded, Theme $theme): string
+    private static function settledToolBody(string $rawBody, bool $keepWhenCollapsed, bool $isExpanded, Theme $theme, bool $failedShell = false): string
     {
         if (self::$toolBodyMemoTheme?->get() !== $theme) {
             self::$toolBodyMemo = [];
@@ -7506,6 +7520,7 @@ final class Renderer
         $key = strlen($rawBody) . ':' . hash('xxh128', $rawBody)
             . ':' . ($isExpanded ? '1' : '0')
             . ':' . ($keepWhenCollapsed ? '1' : '0')
+            . ':' . ($failedShell ? '1' : '0')
             . ':' . self::toolOutputPreviewLines()
             . ':' . self::TOOL_OUTPUT_MAX_CHARS
             . ':' . \SugarCraft\Core\I18n\T::locale();
@@ -7519,7 +7534,7 @@ final class Renderer
         }
 
         $body = self::untrusted($rawBody);
-        $rendered = $body === '' ? '' : self::renderToolBody($body, $keepWhenCollapsed, $isExpanded, $theme);
+        $rendered = $body === '' ? '' : self::renderToolBody($body, $keepWhenCollapsed, $isExpanded, $theme, $failedShell);
 
         self::$toolBodyMemo[$key] = $rendered;
         if (\count(self::$toolBodyMemo) > self::TOOL_BODY_MEMO_MAX) {
