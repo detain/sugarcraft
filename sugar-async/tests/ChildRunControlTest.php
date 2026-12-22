@@ -5,6 +5,8 @@ declare(strict_types=1);
 namespace SugarCraft\Async\Tests;
 
 use PHPUnit\Framework\Attributes\DataProvider;
+use PHPUnit\Framework\Attributes\PreserveGlobalState;
+use PHPUnit\Framework\Attributes\RunInSeparateProcess;
 use PHPUnit\Framework\TestCase;
 use React\EventLoop\LoopInterface;
 use React\EventLoop\StreamSelectLoop;
@@ -140,6 +142,60 @@ final class ChildRunControlTest extends TestCase
 
         $this->assertSame(ChildResult::TIMED_OUT, $r->status);
         $this->assertLessThan(3.0, microtime(true) - $started, 'the idle kill must not wait for the deadline');
+    }
+
+    /** @return iterable<string, array{list<string>, bool}> the command, and whether the handler throws */
+    public static function runsStoppedAsTheyStart(): iterable
+    {
+        $child = ['sleep', '10'];
+        yield 'a handler that throws' => [$child, true];
+        yield 'a handler that cancels' => [$child, false];
+        yield 'a handler that throws, and no child to stop' => [['/no/such/program'], true];
+    }
+
+    /**
+     * The signal arrives when the child runs already and run() has not got to
+     * the point where it can stop it. The functions of a namespace stay for the
+     * rest of a process, so this has one of its own.
+     *
+     * @param list<string> $command
+     */
+    #[DataProvider('runsStoppedAsTheyStart')]
+    #[RunInSeparateProcess]
+    #[PreserveGlobalState(false)]
+    public function testASignalRightAfterTheSpawnStopsTheChild(array $command, bool $throws): void
+    {
+        if (!\function_exists('pcntl_async_signals') || !\function_exists('posix_kill')) {
+            $this->markTestSkipped('needs ext-pcntl and ext-posix to stop a run from a signal handler');
+        }
+        require_once __DIR__ . '/Support/sigterm-right-after-proc-open.php';
+        $source = CancellationSource::new();
+        $heard = 0;
+        \pcntl_async_signals(true);
+        \pcntl_signal(\SIGTERM, static function () use ($source, $throws, &$heard): void {
+            ++$heard;
+            $throws ? throw new \DomainException('stop') : $source->cancel();
+        });
+
+        $result = $thrown = null;
+        try {
+            $result = ChildRun::new($command)->withTimeout(20.0)->withCancellation($source->token())->run();
+        } catch (\DomainException $e) {
+            $thrown = $e;
+        }
+        $async = \pcntl_async_signals();
+        \pcntl_signal(\SIGTERM, \SIG_DFL);
+        $pid = $GLOBALS['childOfProcOpen'];
+        $runsOn = $pid !== null && \posix_kill($pid, 0);
+        if ($runsOn) {
+            \posix_kill($pid, \SIGKILL);
+        }
+
+        $this->assertFalse($runsOn, 'nobody stopped the child');
+        $this->assertSame(1, $heard);
+        $this->assertSame($throws, $thrown !== null);
+        $this->assertSame($throws ? null : ChildResult::CANCELLED, $result?->status);
+        $this->assertTrue($async, 'handlers run by themselves again');
     }
 
     public function testRunCancelRaisedFromASignalInsideThePostCloseWaitKillsTheChild(): void

@@ -407,17 +407,48 @@ final class ChildRun
             return self::cancelledResult();
         }
 
-        [$proc, $pipes, $staged, $group, $status] = $this->spawn();
+        // A signal handler may throw to stop this run. Between the start of the child and the
+        // try in collect() nothing would stop the child then: it would run on, and with it
+        // whoever waits for the pipes it inherited. The handler runs in that try instead.
+        $held = self::holdSignalHandlers();
         try {
-            return $this->collect($proc, $pipes, $group, $status);
-        } finally {
-            // The collect() above reaps the child before it returns, so the staged stdin is no longer
-            // read; a handle the OS has not released yet can still refuse the unlink, the same lag
-            // launch() retries on the loop. run() blocks by contract, so this retry is synchronous.
-            if ($staged !== null) {
-                StagedStdin::removeBlocking($staged);
+            [$proc, $pipes, $staged, $group, $status] = $this->spawn();
+            try {
+                return $this->collect($proc, $pipes, $group, $status, $held);
+            } finally {
+                // The collect() above reaps the child before it returns, so the staged stdin is no longer
+                // read; a handle the OS has not released yet can still refuse the unlink, the same lag
+                // launch() retries on the loop. run() blocks by contract, so this retry is synchronous.
+                if ($staged !== null) {
+                    StagedStdin::removeBlocking($staged);
+                }
             }
+        } finally {
+            // Still held only when there was no child to collect.
+            self::releaseSignalHandlers($held);
         }
+    }
+
+    /**
+     * Keep PHP's signal handlers from running by themselves until
+     * {@see releaseSignalHandlers()}; true when they did. The signals still
+     * arrive and are remembered. They are not blocked with pcntl_sigprocmask():
+     * the child would inherit the mask and never hear the SIGTERM that stops it.
+     */
+    private static function holdSignalHandlers(): bool
+    {
+        return \function_exists('pcntl_async_signals') && \pcntl_async_signals(false);
+    }
+
+    /** Let the handlers run again, those of the signals that came meanwhile right here. */
+    private static function releaseSignalHandlers(bool &$held): void
+    {
+        if (!$held) {
+            return;
+        }
+        $held = false;
+        \pcntl_async_signals(true);
+        \pcntl_signal_dispatch();
     }
 
     /**
@@ -501,8 +532,9 @@ final class ChildRun
      *
      * @param resource $proc
      * @param array<int, resource> $pipes
+     * @param bool $held  Whether run() holds the signal handlers back; they are released once a throw stops the child
      */
-    private function collect($proc, array $pipes, ?int $group, ChildStatus $status): ChildResult
+    private function collect($proc, array $pipes, ?int $group, ChildStatus $status, bool &$held): ChildResult
     {
         $clock = Clock::monotonicSeconds(...);
         $deadline = $clock() + $this->timeout;
@@ -576,6 +608,7 @@ final class ChildRun
 
         try {
             try {
+                self::releaseSignalHandlers($held);
                 $pump = ChildPump::new([1 => $pipes[1], 2 => $pipes[2]])
                     ->withDeadline($deadline)
                     ->withCap($this->maxBytes)
