@@ -3105,7 +3105,7 @@ final class WorkflowEngine implements WorkflowEngineInterface
             $file->write($data);
         }
         if ($journalBase !== null) {
-            $journal?->rebase($journalBase, is_array($data['mapProgress']['items'] ?? null) ? $data['mapProgress']['items'] : []);
+            $journal?->rebase($journalBase, is_array($data['mapProgress']['items'] ?? null) ? $data['mapProgress']['items'] : [], ItemJournal::claimedItems($data));
         } else {
             $journal?->drop();
         }
@@ -7380,7 +7380,7 @@ final class WorkflowEngine implements WorkflowEngineInterface
         // pause or crash mid-map carries the credit a later resume replays.
         // Settled items carry whole; partial rows stay in the ledger for the
         // item's chain to carry its unchanged settled steps.
-        $mapProgress = MapItemLedger::seed(FanOutIdentity::adopt($mapProgress, $stage), $stageName, $stageIndex, $round, FanOutIdentity::of($stage), $items);
+        $mapProgress = MapItemLedger::seed(FanOutIdentity::adopt($mapProgress ?? $expansion['queue']['progress'] ?? null, $stage), $stageName, $stageIndex, $round, FanOutIdentity::of($stage), $items);
         foreach ($mapProgress['items'] as $idx => $stored) {
             if (MapItemLedger::isSettled($stored) && in_array($idx, $expansion['queue']['reopened'] ?? [], true)) {
                 // The board says this row is to be done, so somebody reset it
@@ -7391,7 +7391,17 @@ final class WorkflowEngine implements WorkflowEngineInterface
             }
         }
         $itemIdentities = array_map(MapItemLedger::itemIdentity(...), $items);
-        $ledgerWriter = $this->ledgerWriter;
+        // An included queue map's items are kept with its wave, on the record
+        // of the run that includes it.
+        $claimId = $expansion['queue']['included'] ?? null;
+        $including = $claimId === null ? null : array_key_first($this->liveRuns);
+        $ledgerWriter = $including === null ? $this->ledgerWriter : $this->includingWriter;
+        $keepItem = function (int $i) use (&$mapProgress, $claimId, $including, $ledgerWriter): void {
+            if ($including !== null) {
+                $this->liveRuns[$including]['dynamicWaves'][$claimId]['progress']['items'][$i] = $mapProgress['items'][$i];
+            }
+            $ledgerWriter?->item($i, $mapProgress['items'][$i], $this->spentSoFar(), (string) $claimId);
+        };
         // A queue source writes the board back as items settle: done or
         // blocked per the item's outcome (and `settle:`), compare-and-swap.
         $queue = $expansion['queue'] ?? null;
@@ -7437,6 +7447,11 @@ final class WorkflowEngine implements WorkflowEngineInterface
                 }
             }
         }
+        if ($including !== null) {
+            // What the items' lines continue.
+            $this->liveRuns[$including]['dynamicWaves'][$claimId]['progress'] = $mapProgress;
+            $ledgerWriter?->now();
+        }
         // A templated `resource:` is a PER-ITEM binding: the declaring tasks'
         // names resolve against each item's context and are taken at
         // admission, held for the item's whole life, and given back when it
@@ -7455,12 +7470,12 @@ final class WorkflowEngine implements WorkflowEngineInterface
         // A configuration refusal (an undeclared or denied tool) fails every
         // item the same way, so the first one stops admitting items: one
         // preset typo must not land N items' earlier steps first.
-        $settle = function (int $i, array $outcome) use (&$outcomes, &$halt, &$ceiling, &$configRefusal, $failFast, &$mapProgress, $itemIdentities, $ledgerWriter, $settleRow): void {
+        $settle = function (int $i, array $outcome) use (&$outcomes, &$halt, &$ceiling, &$configRefusal, $failFast, &$mapProgress, $itemIdentities, $keepItem, $settleRow): void {
             $outcomes[$i] = $outcome;
             $mapProgress['items'][$i] = ['item' => $itemIdentities[$i]] + ($outcome['ledger'] ?? $outcome['row']);
             // Before the board is told: a row that reads done must never be
             // ahead of the record a resume carries the item from.
-            $ledgerWriter?->item($i, $mapProgress['items'][$i], $this->spentSoFar());
+            $keepItem($i);
             $this->checkpoint('item-recorded');
             if ($settleRow !== null) {
                 $settleRow($i, $outcome);
@@ -7574,9 +7589,9 @@ final class WorkflowEngine implements WorkflowEngineInterface
                     $priorSteps = MapItemLedger::priorSteps($mapProgress['items'][$i] ?? null);
                     // Per-step credit: the item's settled prefix reaches the
                     // ledger as each step, or review-fix round, settles.
-                    $onStep = function (array $ledgerSteps) use (&$mapProgress, $i, $keys, $itemIdentities, $ledgerWriter): void {
+                    $onStep = function (array $ledgerSteps) use (&$mapProgress, $i, $keys, $itemIdentities, $keepItem): void {
                         $mapProgress['items'][$i] = ['item' => $itemIdentities[$i], 'key' => $keys[$i], 'index' => $i, 'status' => 'running', 'steps' => $ledgerSteps];
-                        $ledgerWriter?->item($i, $mapProgress['items'][$i], $this->spentSoFar());
+                        $keepItem($i);
                     };
                     // A full closure: the chain must see $halt flip while it runs.
                     $fiber = new \Fiber(function () use ($steps, $context, $items, $keys, $i, $isGlob, $workflow, $stageClock, &$halt, $priorSteps, $onStep, $stageName, $round): array {
@@ -8039,9 +8054,9 @@ final class WorkflowEngine implements WorkflowEngineInterface
     /**
      * A `uses:` stage, with what the included run must not lose to a kill kept
      * on the record of the outermost one: its spend, as each agent settles, and
-     * the rows its queue maps took ({@see QueueWave}). The rows are forgotten
-     * once the stage has ended; one that a budget or a cancel stopped goes on
-     * with them.
+     * the rows its queue maps took with what their items did ({@see QueueWave}).
+     * They are forgotten once the stage has ended; one that a budget or a cancel
+     * stopped goes on with them.
      *
      * @param array<array-key, mixed> $stage
      * @param array<array-key, mixed> $context
@@ -8253,7 +8268,7 @@ final class WorkflowEngine implements WorkflowEngineInterface
      * @param array<string, mixed> $from
      * @param ?array<array-key, mixed> $waveLedger
      * @param array<string, mixed> $tag what the record keeps beside the rows
-     * @return StageResult|array{items: list<array<string, mixed>>, chunk: ?int, notice: array{0: string, 1: string}, matched: int, dropped: list<string>, queue: array{path: string, run: string, claim: bool, foreign: array<int, ?PlanQueueRow>, reopened: list<int>}}
+     * @return StageResult|array{items: list<array<string, mixed>>, chunk: ?int, notice: array{0: string, 1: string}, matched: int, dropped: list<string>, queue: array{path: string, run: string, claim: bool, foreign: array<int, ?PlanQueueRow>, reopened: list<int>, included: ?string, progress: ?array<string, mixed>}}
      */
     private function expandFromQueue(string $stageName, array $from, ?array &$waveLedger, \DateTimeImmutable $startedAt, array $tag): StageResult|array
     {
@@ -8327,7 +8342,7 @@ final class WorkflowEngine implements WorkflowEngineInterface
             'notice' => ['', ''],
             'matched' => count($wave->items),
             'dropped' => [],
-            'queue' => ['path' => $real, 'run' => $wave->run, 'claim' => $wave->claim, 'foreign' => $wave->foreign, 'reopened' => $wave->reopened],
+            'queue' => ['path' => $real, 'run' => $wave->run, 'claim' => $wave->claim, 'foreign' => $wave->foreign, 'reopened' => $wave->reopened, 'included' => $including === null ? null : $claimId, 'progress' => $claimId !== null && is_array($recorded['progress'] ?? null) ? $recorded['progress'] : null],
         ];
     }
 

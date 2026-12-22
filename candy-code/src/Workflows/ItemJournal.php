@@ -18,7 +18,10 @@ namespace SugarCraft\Code\Workflows;
  * are new since the item's last line (all of them, marked `whole`, when an
  * earlier one went away). `dispatched`, `tokens` and `cost` are the run's agent
  * count and spend at that moment. They also stand alone, for a `uses:` stage:
- * its items are on no record, but what they used is ({@see spent()}).
+ * most of its items are on no record, but what they used is ({@see spent()}).
+ * `claim` marks an item of a queue map inside such a stage: its ledger is the
+ * `progress` of the wave the record keeps under that claim id
+ * ({@see Queue\QueueWave}), not the record's own `mapProgress`.
  *
  * WHAT SURVIVES A KILL. A line is written with one call, before the caller goes
  * on, so an outcome is here before the plan board or the next item can depend
@@ -53,7 +56,7 @@ final class ItemJournal
     /** @var ?array<string, int> which file the record was when {@see rebase()} was told of it */
     private ?array $record = null;
 
-    /** @var array<int, array<string, mixed>> what a reader of the record and this file knows of each item */
+    /** @var array<array-key, array<int, array<string, mixed>>> by claim id, '' for none: what a reader of the record and this file knows of each item */
     private array $known = [];
 
     private readonly string $path;
@@ -78,12 +81,13 @@ final class ItemJournal
      * The record was written as $base, holding $items: start over from there.
      *
      * @param array<int, array<string, mixed>> $items
+     * @param array<array-key, array<int, array<string, mixed>>> $claimed the items of its included queue maps, by claim id
      */
-    public function rebase(string $base, array $items): void
+    public function rebase(string $base, array $items, array $claimed = []): void
     {
         $this->drop();
         $this->base = $base;
-        $this->known = $items;
+        $this->known = ['' => $items] + $claimed;
         $this->record = $this->identity();
         $this->limit = max(self::MIN_BYTES, $this->record['size'] ?? 0);
     }
@@ -118,13 +122,15 @@ final class ItemJournal
      *
      * @param array<string, mixed> $row its ledger row ({@see MapItemLedger})
      * @param array{dispatched: int, tokens: int, cost: float} $spent the whole run's, so far
+     * @param string $claim the claim id of the included queue map it is an item of, '' for the record's own map
      */
-    public function append(int $index, array $row, array $spent): bool
+    public function append(int $index, array $row, array $spent, string $claim = ''): bool
     {
-        if (!$this->write(self::change($this->known[$index] ?? null, $row) + ['i' => $index] + $spent)) {
+        $line = self::change($this->known[$claim][$index] ?? null, $row) + ['i' => $index] + ($claim === '' ? [] : ['claim' => $claim]);
+        if (!$this->write($line + $spent)) {
             return false;
         }
-        $this->known[$index] = $row;
+        $this->known[$claim][$index] = $row;
 
         return true;
     }
@@ -181,12 +187,13 @@ final class ItemJournal
             if ((self::decode(fgets($handle))['base'] ?? null) !== $record['itemJournal']) {
                 return $record;
             }
-            $items = \is_array($record['mapProgress']['items'] ?? null) ? $record['mapProgress']['items'] : [];
+            $ledgers = ['' => \is_array($record['mapProgress']['items'] ?? null) ? $record['mapProgress']['items'] : []] + self::claimedItems($record);
             while (($line = fgets($handle)) !== false) {
                 $change = self::decode($line);
                 if (\is_int($change['i'] ?? null) && \is_array($change['row'] ?? null) && \is_array($change['steps'] ?? null)) {
-                    $before = ($change['whole'] ?? false) === true ? [] : ($items[$change['i']]['steps'] ?? []);
-                    $items[$change['i']] = $change['row'] + ['steps' => array_replace(\is_array($before) ? $before : [], $change['steps'])];
+                    $claim = \is_string($change['claim'] ?? null) ? $change['claim'] : '';
+                    $before = ($change['whole'] ?? false) === true ? [] : ($ledgers[$claim][$change['i']]['steps'] ?? []);
+                    $ledgers[$claim][$change['i']] = $change['row'] + ['steps' => array_replace(\is_array($before) ? $before : [], $change['steps'])];
                 }
                 if (\is_int($change['dispatched'] ?? null)) {
                     $record['agentsDispatched'] = $change['dispatched'];
@@ -197,14 +204,35 @@ final class ItemJournal
                     }
                 }
             }
-            if ($items !== []) {
-                $record['mapProgress']['items'] = $items;
+            foreach ($ledgers as $claim => $items) {
+                if ($items === []) {
+                    continue;
+                }
+                if ($claim === '') {
+                    $record['mapProgress']['items'] = $items;
+                } elseif (\is_array($record['dynamicWaves'][$claim]['progress'] ?? null)) {
+                    $record['dynamicWaves'][$claim]['progress']['items'] = $items;
+                }
             }
         } finally {
             fclose($handle);
         }
 
         return $record;
+    }
+
+    /**
+     * The items $record keeps of the queue maps inside its `uses:` stage, by
+     * claim id.
+     *
+     * @param array<string, mixed> $record
+     * @return array<array-key, array<int, array<string, mixed>>>
+     */
+    public static function claimedItems(array $record): array
+    {
+        $waves = \is_array($record['dynamicWaves'] ?? null) ? $record['dynamicWaves'] : [];
+
+        return array_filter(array_map(static fn (mixed $wave): mixed => \is_array($wave) ? ($wave['progress']['items'] ?? null) : null, $waves), \is_array(...));
     }
 
     /**

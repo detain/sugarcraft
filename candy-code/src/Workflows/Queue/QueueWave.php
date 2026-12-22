@@ -42,16 +42,16 @@ use SugarCraft\Code\Workflows\Workflow;
  * the item settled, and with one missing the row is reported done with that
  * said ({@see withheld()}), since the work is not to be done twice.
  *
- * A map inside a `uses:` stage has no items on a record: the including run
- * keeps one row for the whole stage, and a resume runs the stage from its
- * start. Its wave is on the including run's record, under a claim id that is
- * not drawn but derived ({@see includedClaim()}), so the resumed stage takes up
- * the same rows; one the board reads `done` is reported as that. What does NOT
- * survive there is an item's credit: one that was running, or had finished
- * without its row being written, runs again whole, and what a finished one
- * answered is not known any more. Without the wave (the kill came in another
+ * A map inside a `uses:` stage has no record of its own, and a resume runs that
+ * stage from its start. Its wave is on the including run's record, under a claim
+ * id that is not drawn but derived ({@see includedClaim()}), and the wave keeps
+ * the map's items (`progress`), so the resumed stage takes up the same rows and
+ * all of the above holds there too. Without the wave (the kill came in another
  * round of the map, or its `from:` was edited since) the stage puts the dead
- * run's rows back and takes the ones that are ready.
+ * run's rows back and takes the ones that are ready; an item that had finished
+ * without its row being written is then done again. A record from a version that
+ * kept no items there has the rows alone: one the board reads `done` is reported
+ * as that ({@see withheld()}), and any other runs again whole.
  */
 final class QueueWave
 {

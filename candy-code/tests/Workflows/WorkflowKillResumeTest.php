@@ -744,9 +744,9 @@ final class WorkflowKillResumeTest extends TestCase
     public static function includedKillPoints(): iterable
     {
         yield 'rows claimed, no item started' => ['queue-claimed', 1, []];
-        yield 'inside the second item' => ['run check D', 1, ['work D', 'check D']];
+        yield 'inside the second item' => ['run check D', 1, ['check D']];
         yield 'a row written' => ['item-settled', 2, []];
-        yield 'an item finished, its row not written' => ['item-recorded', 2, ['work D', 'check D']];
+        yield 'an item finished, its row not written' => ['item-recorded', 2, []];
     }
 
     /**
@@ -770,6 +770,62 @@ final class WorkflowKillResumeTest extends TestCase
         self::assertSame($expected, $ran);
     }
 
+    /** @return iterable<string, array{bool}> */
+    public static function savedOrPlan(): iterable
+    {
+        yield 'a saved workflow' => [true];
+        yield 'a plan' => [false];
+    }
+
+    /**
+     * Killed twice, so that what the first resume carried has to be kept too.
+     *
+     * @dataProvider savedOrPlan
+     */
+    public function testAnIncludedQueueMapAnswersAfterAKillWhatADirectOneDoes(bool $saved): void
+    {
+        $inner = self::QUEUE_PLAN . "\n  - {name: after, agent: coder, prompt: \"after {{rows.results}}\"}\n";
+        $told = [];
+        foreach (['direct' => $inner, 'included' => "name: outer\nstages:\n  - {name: all, uses: drive}\n"] as $kind => $plan) {
+            $this->board(['B' => 'pending', 'D' => 'pending', 'F' => 'pending']);
+            @unlink($this->root . '/prompts');
+            file_put_contents($this->root . '/workflows/drive.yaml', $inner);
+            if ($saved) {
+                file_put_contents($this->root . "/workflows/{$kind}.yaml", $plan);
+                $this->killedAt(static fn (WorkflowEngine $engine): WorkflowResult => $engine->run($kind), 'run check D');
+                $resume = static fn (WorkflowEngine $engine): WorkflowResult => $engine->resume($kind);
+            } else {
+                $runId = $this->runKilledAt($plan, 'run check D');
+                $resume = static fn (WorkflowEngine $engine): WorkflowResult => $engine->resumePlan($runId);
+            }
+            $this->killedAt($resume, 'run check F');
+            self::assertSame(WorkflowStatus::Completed, $resume($this->engine())->status);
+            $told[$kind] = $this->prompts();
+        }
+
+        self::assertSame($told['direct'], $told['included']);
+        self::assertSame(['work B', 'check B', 'work D', 'check D', 'check D', 'work F', 'check F', 'check F'], \array_slice($told['included'], 0, -1));
+        $last = (string) end($told['included']);
+        self::assertStringContainsString('"steps":{"work":', $last);
+        self::assertStringNotContainsString('not run again', $last);
+    }
+
+    /** A version that kept no items there left the rows alone, and the board answers for them. */
+    public function testAnIncludedWaveWithoutItemsIsReadByTheBoard(): void
+    {
+        file_put_contents($this->root . '/workflows/drive.yaml', self::QUEUE_PLAN);
+        $runId = $this->runKilledAt("name: outer\nstages:\n  - {name: all, uses: drive}\n", 'run check D');
+        $this->editRecord($runId, static function (array $record): array {
+            self::assertCount(1, $record['dynamicWaves']);
+            unset($record['dynamicWaves'][array_key_first($record['dynamicWaves'])]['progress']);
+
+            return $record;
+        });
+
+        self::assertSame(WorkflowStatus::Completed, $this->engine()->resumePlan($runId)->status);
+        self::assertSame(['work B', 'check B', 'work D', 'check D', 'work D', 'check D', 'work F', 'check F'], $this->prompts());
+    }
+
     /** @return iterable<string, array{string, int}> the point and which pass of it */
     public static function includedReportPoints(): iterable
     {
@@ -778,7 +834,7 @@ final class WorkflowKillResumeTest extends TestCase
     }
 
     /**
-     * The map itself is run again from its start, but for its rows the board answers.
+     * The stage is run again from its start, the finished items of its map are not.
      *
      * @dataProvider includedReportPoints
      */
@@ -844,7 +900,19 @@ final class WorkflowKillResumeTest extends TestCase
 
         self::assertSame(WorkflowStatus::Paused, $paused->status);
         self::assertSame(4, $paused->totalTokens);
-        self::assertSame(['work B', 'check B', 'work D', 'check D', 'work D'], $this->prompts());
+        self::assertSame(['work B', 'check B', 'work D', 'check D', 'check D'], $this->prompts());
+    }
+
+    public function testAPauseAtTheCeilingKeepsWhatTheItemsOfAnIncludedMapHaveDone(): void
+    {
+        file_put_contents($this->root . '/workflows/drive.yaml', self::QUEUE_PLAN);
+        $outer = "name: outer\nconfig: {maxTokens: %d}\nstages:\n  - {name: all, uses: drive}\n";
+        file_put_contents($this->root . '/workflows/outer.yaml', sprintf($outer, 3));
+        self::assertSame(WorkflowStatus::Paused, $this->engine()->run('outer')->status);
+        file_put_contents($this->root . '/workflows/outer.yaml', sprintf($outer, 99));
+
+        self::assertSame(WorkflowStatus::Completed, $this->engine()->resume('outer')->status);
+        self::assertSame(['work B', 'check B', 'work D', 'check D', 'work F', 'check F'], $this->prompts());
     }
 
     private const NINE_ITEMS = "name: nine\nconfig: {maxConcurrent: 1, %s}\nstages:\n  - {name: rows, type: map, from: {context: xs}, steps: [{name: work, prompt: 'work {{item}}'}]}\n";
