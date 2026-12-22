@@ -309,6 +309,33 @@ final class SgrStateTest extends TestCase
         $this->assertTrue($s->isDefault());
     }
 
+    public function testOverlineAndRapidBlinkAreTrackedAndEndOnTheirOwnCodes(): void
+    {
+        $s = SgrState::initial();
+        $s->applyCsi(new Token(Token::CSI, params: '6;53', final: 'm'));
+        $this->assertFalse($s->isDefault());
+        $this->assertSame("\x1b[0;6;53m", $s->toPrefix());
+
+        $s->applyCsi(new Token(Token::CSI, params: '25', final: 'm'));
+        $this->assertSame("\x1b[0;53m", $s->toPrefix(), '25 ends the rapid rate as well');
+        $s->applyCsi(new Token(Token::CSI, params: '55', final: 'm'));
+        $this->assertSame('', $s->toPrefix());
+
+        $s->applyCsi(new Token(Token::CSI, params: '6;53', final: 'm'));
+        $s->applyCsi(new Token(Token::CSI, params: '0', final: 'm'));
+        $this->assertTrue($s->isDefault());
+    }
+
+    public function testWithinKeepsAnOuterStyleThatIsOnlyOverlineOrRapidBlinkOrUnderlineColor(): void
+    {
+        foreach (["\x1b[53m", "\x1b[6m", "\x1b[58;5;1m"] as $open) {
+            $this->assertSame(
+                "a \x1b[1mb\x1b[0m{$open} c",
+                SgrState::within($open, "a \x1b[1mb\x1b[0m c"),
+            );
+        }
+    }
+
     public function testBalanceRowsClosesAndReopensStylingPerRow(): void
     {
         $this->assertSame(

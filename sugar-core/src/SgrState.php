@@ -58,8 +58,10 @@ final class SgrState
     private bool $strike = false;
     private bool $faint = false;
     private bool $blink = false;
+    private bool $rapidBlink = false;
     private bool $reverse = false;
     private bool $conceal = false;
+    private bool $overline = false;
     /** Raw `\x1b[...m` sequence for the current foreground (or '' for default). */
     private string $fg = '';
     /** Raw `\x1b[...m` sequence for the current background. */
@@ -105,6 +107,7 @@ final class SgrState
                     $this->bold = false; $this->italic = false; $this->underline = false;
                     $this->strike = false; $this->faint = false; $this->blink = false;
                     $this->reverse = false; $this->conceal = false;
+                    $this->rapidBlink = false; $this->overline = false;
                     $this->fg = ''; $this->bg = '';
                     // A reset also ends the underline colour AND an
                     // open OSC 8 link — `Ansi::reset()` closing the row is
@@ -118,18 +121,22 @@ final class SgrState
                 case 3:  $this->italic    = true;  break;
                 case 4:  $this->underline = true;  break;
                 case 5:  $this->blink     = true;  break;
+                case 6:  $this->rapidBlink = true; break;
                 case 7:  $this->reverse   = true;  break;
                 case 8:  $this->conceal   = true;  break;
                 case 9:  $this->strike    = true;  break;
                 case 22: $this->bold = false; $this->faint = false; break;
                 case 23: $this->italic    = false; break;
                 case 24: $this->underline = false; break;
-                case 25: $this->blink     = false; break;
+                // One code ends both blink rates.
+                case 25: $this->blink = false; $this->rapidBlink = false; break;
                 case 27: $this->reverse   = false; break;
                 case 28: $this->conceal   = false; break;
                 case 29: $this->strike    = false; break;
                 case 39: $this->fg = ''; break;
                 case 49: $this->bg = ''; break;
+                case 53: $this->overline  = true;  break;
+                case 55: $this->overline  = false; break;
                 case 59: $this->underlineColor = ''; break;
                 default:
                     if (($p >= 30 && $p <= 37) || ($p >= 90 && $p <= 97)) {
@@ -302,9 +309,7 @@ final class SgrState
      */
     public function toPrefix(): string
     {
-        if (!$this->bold && !$this->italic && !$this->underline && !$this->strike
-            && !$this->faint && !$this->blink && !$this->reverse && !$this->conceal
-            && $this->fg === '' && $this->bg === '') {
+        if ($this->isDefault()) {
             return '';
         }
         $codes = [0];
@@ -323,6 +328,9 @@ final class SgrState
         if ($this->blink) {
             $codes[] = 5;
         }
+        if ($this->rapidBlink) {
+            $codes[] = 6;
+        }
         if ($this->reverse) {
             $codes[] = 7;
         }
@@ -331,6 +339,9 @@ final class SgrState
         }
         if ($this->strike) {
             $codes[] = 9;
+        }
+        if ($this->overline) {
+            $codes[] = 53;
         }
         $out = "\x1b[" . implode(';', $codes) . 'm';
         if ($this->fg !== '') {
@@ -344,7 +355,7 @@ final class SgrState
 
     /**
      * True when the state emits nothing: exactly the conjunction
-     * {@see toPrefix()} guards its early return, evaluated per-field.
+     * {@see toPrefix()} guards its early return with, evaluated per-field.
      * The previous implementation rebuilt the whole prefix string just
      * to strlen it — rowClose() calls this once per row, so the
      * allocation sat on the frame hot path for a boolean answer.
@@ -355,6 +366,7 @@ final class SgrState
     {
         return !$this->bold && !$this->italic && !$this->underline && !$this->strike
             && !$this->faint && !$this->blink && !$this->reverse && !$this->conceal
+            && !$this->rapidBlink && !$this->overline
             && $this->fg === '' && $this->bg === '';
     }
 
