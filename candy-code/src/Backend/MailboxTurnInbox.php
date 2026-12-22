@@ -63,7 +63,7 @@ final class MailboxTurnInbox implements TurnInbox
     /** {@see new()}'s `$parent` for an agent nobody launched — the session's own. */
     private const NO_PARENT = '';
 
-    /** At most this many bytes of a message are quoted in {@see trailer()}. */
+    /** At most this many bytes of a message are quoted in {@see snippet()}. */
     private const TRAILER_SNIPPET_BYTES = 200;
 
     /** @var list<array{msgId: string, from: string, text: string, step: int}> */
@@ -107,6 +107,32 @@ final class MailboxTurnInbox implements TurnInbox
         $inbox->size($agentId);
 
         return new self($inbox, $agentId, $log, $parent, $again, $before);
+    }
+
+    /**
+     * Note in $log each message to agent $agentId that nobody will act on: the
+     * agent is gone and none does its work over.
+     *
+     * @param bool $read whether those it had read are lost too
+     * @return int how many there were
+     */
+    public static function undelivered(AgentInbox $inbox, string $agentId, ?SubAgentTranscriptLog $log, bool $read): int
+    {
+        $refused = [];
+        $onRefused = static function (string $msgId, string $from) use (&$refused): void {
+            $refused[] = [$msgId, $from, ''];
+        };
+        $messages = [...($read ? $inbox->handedOut($agentId, $onRefused) : []), ...$inbox->drain($agentId, $onRefused)];
+        $lost = [...array_map(static fn (AgentMessage $message): array => [$message->msgId, $message->from, ': "' . self::snippet($message->text) . '"'], $messages), ...$refused];
+        foreach ($lost as [$msgId, $from, $text]) {
+            $log?->append(SubAgentTranscriptLog::T_STATUS, [
+                'status' => 'inbox',
+                'outcome' => 'dropped a message',
+                'error' => sprintf('no agent did this work again after it was cut short, so send the message again if it still holds (id %s, claimed sender %s)%s', $msgId, $from, $text),
+            ]);
+        }
+
+        return \count($lost);
     }
 
     /**
@@ -224,14 +250,21 @@ final class MailboxTurnInbox implements TurnInbox
             \count($fromUser) === 1 ? '' : 's',
         )];
         foreach ($fromUser as $row) {
-            $text = preg_replace('/\s+/', ' ', trim($row['text'])) ?? '';
-            if (\strlen($text) > self::TRAILER_SNIPPET_BYTES) {
-                $text = rtrim(mb_strcut($text, 0, self::TRAILER_SNIPPET_BYTES, 'UTF-8')) . '…';
-            }
-            $lines[] = sprintf('  - "%s" (delivered at step %d)', self::neutralise(PromptFence::escape($text)), $row['step']);
+            $lines[] = sprintf('  - "%s" (delivered at step %d)', self::snippet($row['text']), $row['step']);
         }
 
         return implode("\n", $lines);
+    }
+
+    /** The beginning of $text on one line, fit to be quoted. */
+    private static function snippet(string $text): string
+    {
+        $text = preg_replace('/\s+/', ' ', trim($text)) ?? '';
+        if (\strlen($text) > self::TRAILER_SNIPPET_BYTES) {
+            $text = rtrim(mb_strcut($text, 0, self::TRAILER_SNIPPET_BYTES, 'UTF-8')) . '…';
+        }
+
+        return self::neutralise(PromptFence::escape($text));
     }
 
     /** This class's own fence tags, defanged the way {@see PromptFence::escape()} defangs the roster's. */

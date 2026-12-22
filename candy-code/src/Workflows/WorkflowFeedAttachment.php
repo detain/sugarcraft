@@ -82,7 +82,7 @@ final class WorkflowFeedAttachment
             return;
         }
         $journal = $this->journal = WorkflowProgressJournal::forRun($this->engine->runRecordDirectory(), $runId);
-        $unfinished = WorkflowAgentObserver::unfinishedSteps($journal->path());
+        $unfinished = UnfinishedSteps::of($journal->path());
         $journal->runStarted($runId, $workflow->name, self::stageNames($workflow), $session);
         if (!WorkflowRunId::isValid($runId)) {
             // After the first line, which makes the directory on the first run.

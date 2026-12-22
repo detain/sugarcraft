@@ -19,6 +19,9 @@ final class StepScope
     /** @var \WeakMap<object, array{label: StepLabel, fixed: bool}> */
     private \WeakMap $scopes;
 
+    /** @var list<array{stage: string, round: int}> the `uses:` stages around the workflow that runs now */
+    private array $within = [];
+
     /** The key of code running outside any fiber. */
     private readonly object $main;
 
@@ -28,16 +31,44 @@ final class StepScope
         $this->main = new \stdClass();
     }
 
+    /**
+     * The stage that runs now includes a workflow, whose stages come next.
+     * One fiber runs at a time through included workflows, and all fibers of
+     * a stage inside one are inside the same ones, so this is not per fiber.
+     *
+     * @return list<array{stage: string, round: int}> what to hand {@see leaveInclude()}
+     */
+    public function enterInclude(): array
+    {
+        $around = $this->within;
+        $here = $this->current()['label'];
+        $this->within[] = ['stage' => $here->stage, 'round' => $here->round];
+
+        return $around;
+    }
+
+    /** @param list<array{stage: string, round: int}> $around */
+    public function leaveInclude(array $around): void
+    {
+        $this->within = $around;
+    }
+
+    /** @return list<array{stage: string, round: int}> the `uses:` stages around the workflow that runs now, the outermost first */
+    public function within(): array
+    {
+        return $this->within;
+    }
+
     /** A top-level stage's round starts: nothing of the previous stage carries over. */
     public function stage(string $name, int $round): void
     {
-        $this->enter(new StepLabel(stage: $name, round: max(1, $round)));
+        $this->enter(new StepLabel(stage: $name, round: max(1, $round), within: $this->within));
     }
 
     /** The current fiber runs item $index of $stage's fan-out from here to its end. */
     public function item(string $stage, mixed $item, ?string $key, int $index, int $round): void
     {
-        $this->enter(new StepLabel(stage: $stage, item: StepLabel::itemName($item, $key), index: $index, round: max(1, $round)));
+        $this->enter(new StepLabel(stage: $stage, item: StepLabel::itemName($item, $key), index: $index, round: max(1, $round), within: $this->within));
     }
 
     /**
@@ -83,6 +114,7 @@ final class StepScope
             round: max(1, $round ?? $here->round),
             stageRound: $round === null ? 1 : $here->round,
             task: $task === '' ? null : $task,
+            within: $this->within,
         );
     }
 
@@ -91,7 +123,7 @@ final class StepScope
     {
         $here = $this->label($name);
 
-        return new StepLabel($here->stage, StepLabel::itemName($item, $key), $index, $here->step, '', $here->round, $here->stageRound, $key === '' ? null : $key);
+        return new StepLabel($here->stage, StepLabel::itemName($item, $key), $index, $here->step, '', $here->round, $here->stageRound, $key === '' ? null : $key, $here->within);
     }
 
     /** @return array{label: StepLabel, fixed: bool} */

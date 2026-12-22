@@ -20,6 +20,10 @@ namespace SugarCraft\Code\Workflows;
  * The fields, which are also the journal's keys ({@see toArray()} leaves out
  * the ones that say nothing):
  *
+ *  - `within`     the `uses:` stages around it, the outermost first, each with
+ *                 its `stage` name and the `round` of its loop. Absent outside
+ *                 an included workflow. One workflow can be included twice, so
+ *                 without this two steps of a run would read the same.
  *  - `stage`      the declared name of the top-level stage. For a stage of an
  *                 included workflow (`uses:`), that workflow's own stage name,
  *                 as the journal's stage lines have it.
@@ -50,6 +54,7 @@ final readonly class StepLabel
     /** An item's name is clipped to this many characters. */
     public const ITEM_MAX = 80;
 
+    /** @param list<array{stage: string, round: int}> $within */
     public function __construct(
         public string $stage = '',
         public ?string $item = null,
@@ -59,6 +64,7 @@ final readonly class StepLabel
         public int $round = 1,
         public int $stageRound = 1,
         public ?string $task = null,
+        public array $within = [],
     ) {
     }
 
@@ -78,10 +84,11 @@ final readonly class StepLabel
         return $this->task ?? $this->stepName();
     }
 
-    /** @return array<string, string|int> the journal's keys, without the ones that say nothing */
+    /** @return array<string, string|int|list<array{stage: string, round: int}>> the journal's keys, without the ones that say nothing */
     public function toArray(): array
     {
         return array_filter([
+            'within' => $this->within === [] ? null : $this->within,
             'stage' => $this->stage === '' ? null : $this->stage,
             'item' => $this->item,
             'index' => $this->index,
@@ -89,7 +96,7 @@ final readonly class StepLabel
             'role' => $this->role === '' ? null : $this->role,
             'round' => $this->round > 1 ? $this->round : null,
             'stageRound' => $this->stageRound > 1 ? $this->stageRound : null,
-        ], static fn (string|int|null $value): bool => $value !== null);
+        ], static fn (string|int|array|null $value): bool => $value !== null);
     }
 
     /**
@@ -103,6 +110,13 @@ final readonly class StepLabel
         $text = static fn (string $key): ?string => is_string($data[$key] ?? null) && $data[$key] !== '' ? $data[$key] : null;
         $round = static fn (string $key): int => is_int($data[$key] ?? null) ? max(1, $data[$key]) : 1;
 
+        $within = [];
+        foreach (is_array($data['within'] ?? null) ? $data['within'] : [] as $stage) {
+            if (is_array($stage) && is_string($stage['stage'] ?? null)) {
+                $within[] = ['stage' => $stage['stage'], 'round' => is_int($stage['round'] ?? null) ? max(1, $stage['round']) : 1];
+            }
+        }
+
         return new self(
             stage: $text('stage') ?? '',
             item: $text('item'),
@@ -111,6 +125,7 @@ final readonly class StepLabel
             role: $text('role') ?? '',
             round: $round('round'),
             stageRound: $round('stageRound'),
+            within: $within,
         );
     }
 

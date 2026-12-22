@@ -25,6 +25,8 @@ namespace SugarCraft\Code\Workflows;
  *  - `transcript` the path of its transcript; null when none is kept.
  *  - `startedAt`, `settledAt` Unix times of the first start and of the end;
  *                 null when unknown or not yet.
+ *  - `leg`        which start or resume of the run it belongs to, counted in
+ *                 what the journal still holds.
  */
 final readonly class WorkflowStep
 {
@@ -50,6 +52,7 @@ final readonly class WorkflowStep
         public ?string $transcript = null,
         public ?float $startedAt = null,
         public ?float $settledAt = null,
+        public int $leg = 0,
     ) {
     }
 

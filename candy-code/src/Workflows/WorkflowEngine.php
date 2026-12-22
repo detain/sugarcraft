@@ -2045,7 +2045,7 @@ final class WorkflowEngine implements WorkflowEngineInterface
 
     /**
      * P2-2: stream every announcement as it is made — `$sink($line, $meta)`
-     * with `$meta = ['kind' => announce|truncation|casualties|budget|ceiling,
+     * with `$meta = ['kind' => announce|truncation|casualties|budget|ceiling|messages,
      * 'stage' => ?string, 'workflowId' => string]`. Called synchronously on
      * the run's own path; a sink that throws is the caller's bug and is
      * swallowed so it can never break the run. Null (the default) streams
@@ -4131,6 +4131,7 @@ final class WorkflowEngine implements WorkflowEngineInterface
 
         $previousChain = $this->usesChain;
         $this->usesChain = $chain;
+        $around = $this->stepScope->enterInclude();
         $innerPauseRequested = false;
 
         try {
@@ -4147,6 +4148,7 @@ final class WorkflowEngine implements WorkflowEngineInterface
             );
         } finally {
             $this->usesChain = $previousChain;
+            $this->stepScope->leaveInclude($around);
         }
 
         // Fold: every agent the inner run spent rides this one row, because
@@ -9934,6 +9936,11 @@ final class WorkflowEngine implements WorkflowEngineInterface
 
     private function announceStageComplete(string $workflowId, string $stageName, string $status, int $round): void
     {
+        // A paused stage is repeated, and its messages with it.
+        $lost = $status === WorkflowStatus::Paused->value ? null : $this->agentObserver?->stageSettled($this->stepScope->within(), $stageName);
+        if ($lost !== null) {
+            $this->announce($lost, 'messages', $stageName);
+        }
         $this->progressSink?->__invoke($stageName, $status, $round, null);
         if ($this->hookDispatcher === null) {
             return;

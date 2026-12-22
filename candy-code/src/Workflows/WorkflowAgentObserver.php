@@ -38,7 +38,8 @@ use SugarCraft\Code\Events\ToolStarted;
  * user's authority; the session's own agent, which started the run, gives task
  * direction and no approval; any other agent's is a report to weigh. A stage
  * agent has no agents of its own, so the last is the careful reading of a
- * sender it does not know.
+ * sender it does not know. An agent that does over what another did is told
+ * what that one was ({@see UnfinishedSteps}).
  *
  * TWO SEATS. Attached to the {@see \SugarCraft\Code\Agents\EngineExecutor}
  * that runs the stage agents, it travels into the forked members of a
@@ -74,46 +75,14 @@ final class WorkflowAgentObserver
      * @param ?string $transcriptScope the directory segment the transcripts are kept under (the run id);
      *        null keeps none
      * @param ?string $transcriptRoot  where transcripts live; null is {@see SubAgentTranscriptLog::defaultRoot()}
-     * @param array<string, list<string>> $unfinished {@see unfinishedSteps()}, for a run that is resumed
+     * @param UnfinishedSteps $unfinished what the agents take over from, a resumed run's earlier legs first
      */
     public function __construct(
         private readonly ?WorkflowProgressJournal $journal = null,
         private readonly ?string $transcriptScope = null,
         private readonly ?string $transcriptRoot = null,
-        private readonly array $unfinished = [],
+        private readonly UnfinishedSteps $unfinished = new UnfinishedSteps(),
     ) {
-    }
-
-    /**
-     * The agents an earlier leg of the run whose journal is at $path started
-     * and did not see complete, for the agent that does the same piece of the
-     * plan in the next leg: it takes over the messages they were sent.
-     * Asked before the next leg writes its first line.
-     *
-     * @return array<string, list<string>> step ids, the oldest first, by {@see place()}
-     */
-    public static function unfinishedSteps(string $path): array
-    {
-        $unfinished = [];
-        foreach (is_file($path) ? WorkflowStepFeed::at($path)->drain()->steps() : [] as $step) {
-            // A line from before steps were labelled does not say what it did.
-            if ($step->kind !== WorkflowStep::KIND_AGENT || $step->transcript === null || $step->label->stage === '') {
-                continue;
-            }
-            $place = self::place($step->label, $step->name);
-            if ($step->status === WorkflowStep::COMPLETED) {
-                unset($unfinished[$place]);
-            } else {
-                $unfinished[$place][] = $step->id;
-            }
-        }
-
-        return $unfinished;
-    }
-
-    private static function place(StepLabel $label, string $name): string
-    {
-        return (string) json_encode([$name, $label->toArray()], JSON_INVALID_UTF8_SUBSTITUTE);
     }
 
     public function journal(): ?WorkflowProgressJournal
@@ -131,13 +100,14 @@ final class WorkflowAgentObserver
             $this->recorders[$agent->id] = TranscriptRecorder::to($log);
             $mailboxes = self::mailboxes((string) $this->transcriptScope, $this->transcriptRoot);
             if ($mailboxes !== null) {
+                $stepId = basename($log->path(), '.jsonl');
                 $this->inboxes[$agent->id] = MailboxTurnInbox::new(
                     $mailboxes,
-                    basename($log->path(), '.jsonl'),
+                    $stepId,
                     $log,
                     AgentRunCards::MAIN,
                     again: $agent->attempt > 1,
-                    before: $agent->step === null ? [] : $this->unfinished[self::place($agent->step, $agent->step->name())] ?? [],
+                    before: array_values(array_diff($this->unfinished->takenBy($agent->id), [$stepId])),
                 );
             }
             $log->user($agent->task);
@@ -200,6 +170,13 @@ final class WorkflowAgentObserver
      */
     public function dispatching(array $agents): void
     {
+        $labelled = array_filter($agents, static fn (SubAgent $agent): bool => $agent->step !== null);
+        foreach ($labelled as $agent) {
+            $this->unfinished->begun($agent->step, $agent->step->name());
+        }
+        foreach ($labelled as $agent) {
+            $this->unfinished->take($agent->step, $agent->step->name(), $agent->id);
+        }
         foreach ($agents as $agent) {
             $this->dispatched[$agent->id] = $agent;
         }
@@ -217,11 +194,18 @@ final class WorkflowAgentObserver
         $agent = $this->dispatched[$result->agentId] ?? null;
         $here = $this->settledHere[$result->agentId] ?? null;
         unset($this->dispatched[$result->agentId], $this->settledHere[$result->agentId]);
+        $this->unfinished->ended($result->agentId, $result->isSuccess());
         // Attempt 0 never ran: there is no start for an end to answer.
-        if ($agent === null || $result->isSuccess() || $agent->attempt === 0 || $here === $agent->attempt) {
+        if ($agent === null || $result->isSuccess() || $agent->attempt === 0) {
             return;
         }
         $log = $this->logFor($agent->id);
+        if ($agent->step !== null && $log !== null) {
+            $this->unfinished->add($agent->step, $agent->step->name(), basename($log->path(), '.jsonl'));
+        }
+        if ($here === $agent->attempt) {
+            return;
+        }
         if ($log !== null && !$log->endsWithStatus()) {
             self::end($log, $result);
         }
@@ -246,6 +230,37 @@ final class WorkflowAgentObserver
                 ));
             }
         }
+    }
+
+    /**
+     * Stage $stage, inside the `uses:` stages $within, is over and the run
+     * goes on: whatever its agents were sent and nobody took over is lost. The
+     * transcript of the agent it was sent to says so for each message.
+     *
+     * @param list<array{stage: string, round: int}> $within
+     * @return ?string what to tell whoever follows the run, or null when nothing was lost
+     */
+    public function stageSettled(array $within, string $stage): ?string
+    {
+        $mailboxes = $this->transcriptScope === null || $this->transcriptScope === '' ? null : self::mailboxes($this->transcriptScope, $this->transcriptRoot);
+        $lost = [];
+        foreach ($this->unfinished->leftOf($within, $stage) as $id => $step) {
+            if ($mailboxes === null || $mailboxes->size((string) $id) === 0) {
+                continue;
+            }
+            $count = MailboxTurnInbox::undelivered($mailboxes, (string) $id, $this->logFor((string) $id), $step['discarded']);
+            if ($count > 0) {
+                $label = $step['label'];
+                $which = array_filter([$label->item, $label->role, $label->round > 1 ? "round {$label->round}" : ''], static fn (?string $part): bool => (string) $part !== '');
+                $lost[] = $step['name'] . ($which === [] ? '' : ' (' . implode(', ', $which) . ')');
+            }
+        }
+
+        return $lost === [] ? null : sprintf(
+            "Stage '%s': messages sent to %s were lost with the work of an earlier agent, which nobody repeated; its transcript names them, so send again what still holds",
+            $stage,
+            implode(', ', $lost),
+        );
     }
 
     /**

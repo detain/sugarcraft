@@ -34,9 +34,9 @@ use SugarCraft\Code\Support\LineAppends;
  *             `status` (`running`, or `completed`, `failed`, `timed_out`,
  *             `stopped`), `transcript` (path, or null), `attempt` (from 1),
  *             `model`, `kind` (`command`; absent for an agent), and which piece
- *             of the run it is: `stage`, `item`, `index`, `step`, `role`,
- *             `round`, `stageRound` ({@see StepLabel}). An end adds `tokens`,
- *             `cost` and `error`. `by: engine` marks an end the engine wrote
+ *             of the run it is: `within`, `stage`, `item`, `index`, `step`,
+ *             `role`, `round`, `stageRound` ({@see StepLabel}). An end adds
+ *             `tokens`, `cost` and `error`. `by: engine` marks an end the engine wrote
  *             for an agent whose process may have been killed before it could;
  *             its `tokens` and `cost` cover every attempt.
  *  - `end`    the leg ended: `status`, `tokens`, `cost`.
@@ -171,7 +171,7 @@ final class WorkflowProgressJournal
      * line repeats it, so an end still names its step after the rotation took
      * the start away. Only what says something is written.
      *
-     * @return array<string, string|int>
+     * @return array<string, mixed>
      */
     private static function identity(?StepLabel $label, int $attempt, string $model, string $kind): array
     {

@@ -44,13 +44,16 @@ final class WorkflowJournalFold
     /** Counts stage starts: an agent belongs to the one it was first seen in. */
     private int $wave = 0;
 
+    /** Counts the times the run was started or resumed. */
+    private int $leg = 0;
+
     /** @var array<string, array{status: string, round: int, error: ?string}> */
     private array $stageStates = [];
 
     /**
      * @var array<string, array{label: StepLabel, name: string, kind: string, status: string, attempt: int, model: string,
      *     spend: array<int, array{0: int, 1: float}>, total: ?array{0: int, 1: float}, error: ?string, transcript: ?string,
-     *     startedAt: ?float, settledAt: ?float, wave: int}>
+     *     startedAt: ?float, settledAt: ?float, wave: int, leg: int}>
      */
     private array $agents = [];
 
@@ -169,6 +172,7 @@ final class WorkflowJournalFold
                 transcript: $agent['transcript'],
                 startedAt: $agent['startedAt'],
                 settledAt: $agent['settledAt'],
+                leg: $agent['leg'],
             );
         }
 
@@ -188,6 +192,7 @@ final class WorkflowJournalFold
             return true;
         }
         $this->ended = '';
+        $this->leg++;
         $this->interruptRunning(self::time($event));
 
         return true;
@@ -236,7 +241,7 @@ final class WorkflowJournalFold
         $agent = $known ?? [
             'label' => new StepLabel(), 'name' => '', 'kind' => WorkflowStep::KIND_AGENT, 'status' => WorkflowStep::RUNNING, 'attempt' => $attempt,
             'model' => '', 'spend' => [], 'total' => null, 'error' => null, 'transcript' => null,
-            'startedAt' => $running ? self::time($event) : null, 'settledAt' => null, 'wave' => $this->wave,
+            'startedAt' => $running ? self::time($event) : null, 'settledAt' => null, 'wave' => $this->wave, 'leg' => $this->leg,
         ];
         $label = StepLabel::fromArray($event);
         $agent['label'] = $label->isEmpty() ? $agent['label'] : $label;

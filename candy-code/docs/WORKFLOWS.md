@@ -1637,7 +1637,7 @@ A blank or non-string template fails the load (`"announce" must be a
 non-empty template string, got …`), and the linter mirrors it. `announce` is
 presentation: it is not part of a stage's resume identity.
 
-Beside the author's lines, the engine makes four **mandatory** announcements
+Beside the author's lines, the engine makes five **mandatory** announcements
 — the decisions a plan would otherwise take silently:
 
 | Kind | When | Line |
@@ -1646,12 +1646,13 @@ Beside the author's lines, the engine makes four **mandatory** announcements
 | casualties | a `minSuccess` stage lost agents or items — met or not | `Stage 'fan': 1 of 3 agents failed, minSuccess 2 met; failed: two (failed)` (at most 10 names, then `, +N more`; `items` for a map) |
 | budget | a run budget refused a dispatch or a retry (once per run) | `Stage 'c': budget exhausted (spent 800 of 700 tokens); the run is paused before this dispatch` / `…; a retry was not started and the run is paused` |
 | ceiling | `config.maxAgents` refused a dispatch (once per run) | `Stage 'b': agent ceiling reached (1): 1 agent dispatched and a stage needed 2 more` |
+| messages | a stage is over and nobody took over a message to an agent whose work was lost | `Stage 'fix': messages sent to fix (round 2) were lost with the work of an earlier agent, …; its transcript names them, so send again what still holds` |
 
 Every line lands on `WorkflowResult::$announcements` (also on a paused or
 failed result) in the order made. A host can stream them as they happen:
 `WorkflowEngine::setAnnouncementSink(\Closure)` is called with `($line,
-['kind' => 'announce'|'truncation'|'casualties'|'budget'|'ceiling', 'stage' =>
-?string, 'workflowId' => string])`; a sink that throws is ignored, and with
+['kind' => 'announce'|'truncation'|'casualties'|'budget'|'ceiling'|'messages',
+'stage' => ?string, 'workflowId' => string])`; a sink that throws is ignored, and with
 no sink the run is unchanged apart from the result field. Announcements are
 not hook events — the [lifecycle events](#stage-lifecycle-events) stay
 observe-only stage transitions. Where each surface shows them:
@@ -2535,7 +2536,8 @@ and an optional `resumeFrom` run ID:
   cannot be read (its session may be open), and a settings file that does not parse, or a
   `workflow.keepRuns` that is not a whole number from 0 up, keeps every run,
   with a notice that says so. A saved workflow's run from before runs had a
-  journal is not known to be a run, so nothing of it is deleted. Resuming a deleted run says it `was pruned`.
+  journal is not known to be a run, so nothing of it is deleted. Resuming a deleted run, a
+  plan's or a saved workflow's, by its id says it `was pruned`.
   `/workflow status <runId>` and `/workflow resume <runId>` (and the headless
   verb's `status`/`resume`) reach these records too. No SIGINT/SIGTERM
   handler is installed — cancelling the turn stops the run and its agents —
@@ -2593,7 +2595,8 @@ and an optional `resumeFrom` run ID:
   `~/.candy-code/subagents/<runId>/` (what it says and thinks, written as it
   works, its tool calls and its answer) — in the foreground too, and for
   `/workflow run` and `candy-code workflow run` as well. Every agent line says
-  which piece of the run it is: its `stage`, and where they apply its `item`
+  which piece of the run it is: its `stage`, and where they apply the `uses:`
+  stages `within` which it runs, its `item`
   (with its `index`), `step`, `role` (`reviewer 2`, `judge`, `fix`,
   `verifier`), `round` and `attempt`, with the `model` it runs on. An agent
   whose process is killed still gets an end line, written by the engine; when
@@ -2611,8 +2614,13 @@ and an optional `resumeFrom` run ID:
   structured answer stays the bare document. An agent that is retried begins
   with an empty conversation, so it is given the messages of its earlier
   attempts again, from the same senders and with the same authority. So is the
-  agent that repeats, after a resume, a step that was killed or did not
-  succeed. Only the candy-code that sent it can vouch for a message from the
+  agent that does a step over: after a resume every agent of the unfinished
+  stage is told what the agent before it at the same place in the plan was,
+  also when that one had completed. A message goes to one agent at a time and
+  never to another step, item or round. When the stage ends without anybody
+  doing the step over (a loop that now needs fewer rounds), the run announces
+  that the message was lost, and the transcript of the agent it was sent to
+  quotes it. Only the candy-code that sent it can vouch for a message from the
   user, so one sent before a restart is not passed on as the user's: the new
   agent's transcript says that it was dropped, and to send it again. Command stages read none, and a
   finished step cannot be continued. The transcripts are kept as long as the run's record:
