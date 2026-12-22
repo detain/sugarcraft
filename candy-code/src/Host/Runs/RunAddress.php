@@ -80,6 +80,16 @@ final readonly class RunAddress
         return $this->refusal === null;
     }
 
+    /** Whose word a message counts as there; null when it goes to no mailbox. */
+    public function sender(): ?string
+    {
+        return match (true) {
+            $this->inbox === null => null,
+            $this->asUser => AgentMessage::FROM_USER,
+            default => AgentMessage::FROM_PARENT,
+        };
+    }
+
     /** The refusal in the user's language, or null when there is none. */
     public function reason(): ?string
     {

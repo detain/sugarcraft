@@ -139,7 +139,7 @@ describe('WorkflowPanel live status poll', () => {
 
 describe('WorkflowPanel and a run of the background', () => {
   const BG = { source: 'tool', name: 'survey', status: 'running', running: true, toolCallId: 't1', workflowId: 'plan-1', bgId: 'sess_1', pausable: true }
-  const session = (parent: string, tags = ['workflow', 'workflow-run:plan-1']) => ({ session: { bgId: 'sess_1', tags: [...tags, `parent:${parent}`] } })
+  const session = (parent: string, tags = ['workflow', 'workflow-run:plan-1']) => ({ bgId: 'sess_1', name: 'survey', task: '', status: 'running', createdAt: '', outputBytes: 0, adopted: false, tags: [...tags, `parent:${parent}`] })
   const SCOPES = { principal: { kind: 'owner', scopes: ['read', 'write'] } }
 
   it('shows where it is, pauses it, and offers to resume it once it stopped', async () => {

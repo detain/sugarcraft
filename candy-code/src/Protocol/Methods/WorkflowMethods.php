@@ -211,7 +211,7 @@ final class WorkflowMethods
         $page = $runs->stepRows(\array_slice($steps, $cursor, HostRuns::STEPS_PER_PAGE));
         $next = $cursor + \count($page);
 
-        return ['run' => $runs->runRow($runId, $feed), 'items' => $page, 'cursor' => $next, 'more' => $next < \count($steps)];
+        return ['run' => $runs->runRow($runId, $feed), 'items' => $page, 'cursor' => $next, 'more' => $next < \count($steps), 'messagesAs' => $runs->stepSender($runId)];
     }
 
     /** @return array<string, mixed> */

@@ -50,9 +50,9 @@ describe('workflow steps store', () => {
   })
 
   it('says what stage a run is in and what its agents do', () => {
-    const followed = { run: run(), steps: [step('a', 'completed'), step('b'), step('c'), step('d', 'failed'), step('old', 'running', { round: 2 })], loading: false, error: null }
+    const followed = { run: run(), steps: [step('a', 'completed'), step('b'), step('c'), step('d', 'failed'), step('old', 'running', { round: 2 })], messagesAs: null, loading: false, error: null }
     expect(progressOf(followed)).toEqual({ stage: 'build', index: 2, total: 3, running: 2, done: 1, failed: 1 })
-    expect(progressOf({ run: run('paused', 'pending'), steps: [], loading: false, error: null })).toMatchObject({ stage: 'plan', index: 1 })
-    expect(progressOf({ run: null, steps: [], loading: true, error: null })).toBeNull()
+    expect(progressOf({ run: run('paused', 'pending'), steps: [], messagesAs: null, loading: false, error: null })).toMatchObject({ stage: 'plan', index: 1 })
+    expect(progressOf({ run: null, steps: [], messagesAs: null, loading: true, error: null })).toBeNull()
   })
 })

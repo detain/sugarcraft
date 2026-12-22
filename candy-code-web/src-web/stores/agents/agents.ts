@@ -4,7 +4,8 @@ import type { MethodResult } from '../../protocol/generated'
 import { ProtocolError } from '../../protocol/jsonrpc'
 import { describe } from '../session'
 import { useConnectionStore } from '../connection'
-import type { AgentRun } from './tree'
+import { backgroundRunOf } from './bgParent'
+import { isLive, normalizeRun, type AgentRun } from './tree'
 import { isStalled, observeStall, stallSeconds, type StallTrack } from './stall'
 
 export type TranscriptEntry = MethodResult<'agents.transcript'>['items'][number]
@@ -21,7 +22,12 @@ export interface PendingMessage {
   error?: string
   /** The delivery mode the message was sent with; `interrupt` rows badge `⚡`. */
   mode?: MessageMode
+  /** Whose word it counts as where it is read; `parent` is the main agent's. */
+  from?: 'user' | 'parent'
 }
+
+/** What has a transcript and takes messages: a run of the session by its id, or a step of a workflow run. */
+export type RunTarget = string | { runId: string; stepId: string }
 
 /** One run's agent view: its own transcript as read so far, and what was sent to it. */
 export interface RunTranscript {
@@ -39,11 +45,14 @@ export interface RunTranscript {
 /** Pages one {@see useAgentsStore.loadTranscript} call reads at most. */
 const MAX_PAGES_PER_LOAD = 16
 
+/** How often the runs outside the session's turns are asked again while one of them works. */
+export const BACKGROUND_POLL_MS = 4000
+
 /** Items a view keeps; older ones fall off the front. */
 const MAX_ITEMS = 2000
 
-function key(sessionId: string, agentId: string): string {
-  return `${sessionId}/${agentId}`
+function key(sessionId: string, target: RunTarget): string {
+  return typeof target === 'string' ? `${sessionId}/${target}` : `${sessionId}/${target.runId}#${target.stepId}`
 }
 
 function emptyTranscript(): RunTranscript {
@@ -58,7 +67,10 @@ function emptyTranscript(): RunTranscript {
  * read forward from a byte offset) and the messages sent to it
  * (`agents.message`, `agents.control`). The live beats themselves arrive on
  * the session's own events, which the session reducer keeps; the panel folds
- * the two ({@see import('./tree').foldRuns}).
+ * the two ({@see import('./tree').foldRuns}). No event tells of what the runs
+ * outside the turns do — background agents, `/bg` sessions, workflows — so
+ * those alone are asked again while a view shows them and one works
+ * ({@see follow}).
  */
 export const useAgentsStore = defineStore('agents', () => {
   const connection = useConnectionStore()
@@ -215,26 +227,104 @@ export const useAgentsStore = defineStore('agents', () => {
     }
   }
 
-  function transcript(sessionId: string, agentId: string): RunTranscript {
-    return transcripts.value[key(sessionId, agentId)] ?? emptyTranscript()
+  /** The sessions some view shows the runs of. */
+  const followers = new Map<string, { views: number; timer: ReturnType<typeof setTimeout> | null; asking: boolean; again: boolean }>()
+  /** The ids that were answered as runs outside the turns, by session. */
+  const outside = new Map<string, Set<string>>()
+
+  /** Ask for the runs outside $sessionId's turns, and again later while one works. */
+  async function refreshBackground(sessionId: string): Promise<void> {
+    const follower = followers.get(sessionId)
+    if (follower === undefined) return
+    if (follower.asking) {
+      follower.again = true
+      return
+    }
+    if (follower.timer !== null) clearTimeout(follower.timer)
+    follower.timer = null
+    follower.asking = true
+    let working = false
+    try {
+      const { items } = await connection.request('agents.subtree', { sessionId, background: true })
+      const ids = new Set(items.map((item) => String(item.id)))
+      const before = outside.get(sessionId) ?? new Set<string>()
+      outside.set(sessionId, new Set([...before, ...ids]))
+      // One the server no longer lists stays as it ended; one that had not ended is not known to work.
+      const kept = seed(sessionId).filter((item) => !ids.has(String(item.id)) && !(before.has(String(item.id)) && item.op !== 'finished'))
+      seeds.value = { ...seeds.value, [sessionId]: [...kept, ...items] }
+      working = items.some((item) => {
+        const run = normalizeRun(item)
+        return run !== null && isLive(run)
+      })
+    } catch {
+      // The rows stay as they were; the next event or view asks again.
+    }
+    follower.asking = false
+    if (followers.get(sessionId) !== follower) return
+    if (follower.again) {
+      follower.again = false
+      void refreshBackground(sessionId)
+    } else if (working) {
+      follower.timer = setTimeout(() => void refreshBackground(sessionId), BACKGROUND_POLL_MS)
+    }
   }
 
-  function put(sessionId: string, agentId: string, view: RunTranscript): void {
-    transcripts.value = { ...transcripts.value, [key(sessionId, agentId)]: view }
+  /** Read $sessionId's runs and keep them current until the answer is called. */
+  function follow(sessionId: string): () => void {
+    const follower = followers.get(sessionId) ?? { views: 0, timer: null, asking: false, again: false }
+    followers.set(sessionId, follower)
+    if (++follower.views === 1) void refresh(sessionId).then(() => refreshBackground(sessionId))
+    let released = false
+    return () => {
+      if (released) return
+      released = true
+      if (--follower.views > 0) return
+      if (follower.timer !== null) clearTimeout(follower.timer)
+      followers.delete(sessionId)
+    }
+  }
+
+  connection.onHello(() => {
+    for (const sessionId of followers.keys()) void refresh(sessionId).then(() => refreshBackground(sessionId))
+  })
+
+  connection.onEvent((envelope) => {
+    const parent = backgroundRunOf(envelope)?.parent ?? null
+    if (parent !== null) void refreshBackground(parent)
+  })
+
+  function transcript(sessionId: string, target: RunTarget): RunTranscript {
+    return transcripts.value[key(sessionId, target)] ?? emptyTranscript()
+  }
+
+  function put(sessionId: string, target: RunTarget, view: RunTranscript): void {
+    transcripts.value = { ...transcripts.value, [key(sessionId, target)]: view }
+  }
+
+  function readPage(sessionId: string, target: RunTarget, offset: number): Promise<MethodResult<'agents.transcript'>> {
+    return typeof target === 'string'
+      ? connection.request('agents.transcript', { sessionId, agentId: target, offset })
+      : connection.request('workflow.transcript', { sessionId, ...target, offset })
+  }
+
+  function post(sessionId: string, target: RunTarget, message: { text: string; mode?: MessageMode }): Promise<MethodResult<'agents.message'>> {
+    return typeof target === 'string'
+      ? connection.request('agents.message', { sessionId, agentId: target, ...message })
+      : connection.request('workflow.message', { sessionId, ...target, ...message })
   }
 
   /**
-   * Read what run $agentId's log holds past what this view has (every page
+   * Read what $target's log holds past what this view has (every page
    * there is, up to a bound); $fresh starts over from the first byte.
    */
-  async function loadTranscript(sessionId: string, agentId: string, fresh = false): Promise<void> {
-    const current = fresh ? { ...emptyTranscript(), pending: transcript(sessionId, agentId).pending } : transcript(sessionId, agentId)
+  async function loadTranscript(sessionId: string, target: RunTarget, fresh = false): Promise<void> {
+    const current = fresh ? { ...emptyTranscript(), pending: transcript(sessionId, target).pending } : transcript(sessionId, target)
     if (current.loading) return
-    put(sessionId, agentId, { ...current, loading: true })
+    put(sessionId, target, { ...current, loading: true })
     let view: RunTranscript = { ...current, loading: true, error: null }
     try {
       for (let page = 0; page < MAX_PAGES_PER_LOAD; page++) {
-        const result = await connection.request('agents.transcript', { sessionId, agentId, offset: view.offset })
+        const result = await readPage(sessionId, target, view.offset)
         const items = [...view.items, ...result.items]
         view = {
           ...view,
@@ -252,16 +342,16 @@ export const useAgentsStore = defineStore('agents', () => {
       const expired = failure instanceof ProtocolError && failure.kind === 'transcript_expired'
       view = expired ? { ...view, expired, finished: true } : { ...view, error: describe(failure) }
     }
-    put(sessionId, agentId, { ...view, loading: false })
+    put(sessionId, target, { ...view, loading: false })
   }
 
-  function setPending(sessionId: string, agentId: string, update: (pending: PendingMessage[]) => PendingMessage[]): void {
-    const view = transcript(sessionId, agentId)
-    put(sessionId, agentId, { ...view, pending: update(view.pending) })
+  function setPending(sessionId: string, target: RunTarget, update: (pending: PendingMessage[]) => PendingMessage[]): void {
+    const view = transcript(sessionId, target)
+    put(sessionId, target, { ...view, pending: update(view.pending) })
   }
 
   /**
-   * Send $text to run $agentId: into its mailbox while it runs, as a
+   * Send $text to $target: into its mailbox while it runs, as a
    * follow-up once it finished. $mode rides `agents.message` — `interrupt`
    * skips the current step's unstarted sequential calls, `steer` (or, on
    * the wire, nothing) delivers at the next step boundary. The message shows
@@ -275,17 +365,17 @@ export const useAgentsStore = defineStore('agents', () => {
    * drops that object; concurrent same-text sends settle independently, each
    * against its own row.
    */
-  async function message(sessionId: string, agentId: string, text: string, mode?: MessageMode): Promise<PendingMessage> {
+  async function message(sessionId: string, target: RunTarget, text: string, mode?: MessageMode): Promise<PendingMessage> {
     const entry: PendingMessage = { text, status: 'sending', ...(mode ? { mode } : {}) }
-    setPending(sessionId, agentId, (pending) => [...pending, entry])
+    setPending(sessionId, target, (pending) => [...pending, entry])
     let settled: PendingMessage
     try {
-      const result = await connection.request('agents.message', { sessionId, agentId, text, ...(mode ? { mode } : {}) })
-      settled = { text, status: result.status, ...(result.msgId ? { msgId: result.msgId } : {}), ...(mode ? { mode } : {}) }
+      const result = await post(sessionId, target, { text, ...(mode ? { mode } : {}) })
+      settled = { text, status: result.status, ...(result.msgId ? { msgId: result.msgId } : {}), ...(result.from ? { from: result.from } : {}), ...(mode ? { mode } : {}) }
     } catch (failure) {
       settled = { text, status: 'failed', error: describe(failure), ...(mode ? { mode } : {}) }
     }
-    setPending(sessionId, agentId, (pending) => {
+    setPending(sessionId, target, (pending) => {
       const own = pending.indexOf(entry)
       const index = own !== -1 ? own : pending.findIndex((p) => p.text === text && p.status === 'sending')
       if (index === -1) return pending
@@ -298,9 +388,9 @@ export const useAgentsStore = defineStore('agents', () => {
     await connection.request('agents.control', { sessionId, agentId, verb })
   }
 
-  function dismissPending(sessionId: string, agentId: string, index: number): void {
-    setPending(sessionId, agentId, (pending) => pending.filter((_, i) => i !== index))
+  function dismissPending(sessionId: string, target: RunTarget, index: number): void {
+    setPending(sessionId, target, (pending) => pending.filter((_, i) => i !== index))
   }
 
-  return { seeds, errors, notOpen, transcripts, catalogue, roster, primaryRoster, runColors, seed, colorFor, refresh, refreshCatalogue, transcript, loadTranscript, message, control, dismissPending, stallTracks, stalledRuns, observeStalls }
+  return { seeds, errors, notOpen, transcripts, catalogue, roster, primaryRoster, runColors, seed, colorFor, refresh, follow, refreshCatalogue, transcript, loadTranscript, message, control, dismissPending, stallTracks, stalledRuns, observeStalls }
 })

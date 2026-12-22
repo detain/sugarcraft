@@ -55,7 +55,7 @@ function activity(run: AgentRun): string {
           data-testid="agent-dot"
           :data-agent-id="node.run.id"
         >●</span>
-        <span class="name">{{ node.run.name }}</span>
+        <span class="name">{{ node.run.name }}<span v-if="node.run.kind !== 'agent'" class="kind" data-testid="agent-kind">{{ node.run.kind === 'workflow' ? t('web.agents.kind_workflow') : t('web.agents.kind_session') }}</span></span>
         <span class="what">{{ what(node.run) }}</span>
         <span v-if="!compact" class="figures">
           <template v-if="node.run.maxSteps > 0">{{ t('web.agents.step_count', {step: node.run.step, max: node.run.maxSteps}) }} · </template>{{ tokens(node.run.tokens) }} tok<template v-if="node.run.cost > 0"> · {{ money(node.run.cost) }}</template>
@@ -126,6 +126,12 @@ function activity(run: AgentRun): string {
 .name {
   font-weight: 600;
   white-space: nowrap;
+}
+.kind {
+  margin-left: 0.4rem;
+  font-size: 0.75rem;
+  font-weight: 400;
+  color: var(--muted);
 }
 .what {
   color: var(--muted);

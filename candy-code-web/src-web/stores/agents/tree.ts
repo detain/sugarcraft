@@ -14,9 +14,12 @@
  *   backwards (finished → running).
  */
 
-import type { MethodResult } from '../../protocol/generated'
+import type { MessageRefusal, MethodResult } from '../../protocol/generated'
 
 export type RunStatus = 'queued' | 'running' | 'done' | 'failed' | 'cancelled' | 'empty'
+
+/** What a run is: an agent, a workflow, or a `/bg` or `/fork` session. */
+export type RunKind = 'agent' | 'workflow' | 'session'
 
 export interface RunCall {
   id: string
@@ -48,6 +51,15 @@ export interface AgentRun {
   calls: RunCall[]
   resumeId: string | null
   childSessionId: string | null
+  kind: RunKind
+  /** The workflow run a `workflow` row is, whose steps can be opened. */
+  workflowRunId: string | null
+  /** Why a message to it would not be read; null when it would, or when nobody said. */
+  refusal: MessageRefusal | null
+  /** Whose word a message to it counts as: `parent` is the main agent's. Null when nobody said. */
+  messagesAs: 'user' | 'parent' | null
+  /** The `agents.control` verbs it takes now; null when nobody said, as a live beat does not. */
+  controls: string[] | null
 }
 
 export interface AgentNode {
@@ -120,7 +132,17 @@ export function normalizeRun(beat: object): AgentRun | null {
     calls,
     resumeId: nullable(raw.resumeId),
     childSessionId: nullable(raw.childSessionId),
+    kind: raw.kind === 'workflow' || raw.kind === 'session' ? raw.kind : nullable(raw.workflowRunId) !== null ? 'workflow' : 'agent',
+    workflowRunId: nullable(raw.workflowRunId),
+    refusal: nullable(raw.refusal) as MessageRefusal | null,
+    messagesAs: raw.messagesAs === 'user' || raw.messagesAs === 'parent' ? raw.messagesAs : null,
+    controls: Array.isArray(raw.controls) ? raw.controls.filter((verb): verb is string => typeof verb === 'string') : null,
   }
+}
+
+/** Whether $run still works, or waits to. */
+export function isLive(run: AgentRun): boolean {
+  return run.status === 'running' || run.status === 'queued'
 }
 
 /** Whether $next is a newer beat of the run than $previous (see the module doc). */
@@ -137,12 +159,19 @@ export function isNewer(previous: AgentRun, next: AgentRun): boolean {
 export function mergeRun(previous: AgentRun | undefined, next: AgentRun): AgentRun {
   if (previous === undefined) return next
   const [older, newer] = isNewer(previous, next) ? [previous, next] : [next, previous]
+  // What a row said of messages and controls holds until the run ends; a beat says nothing of them.
+  const said = isLive(older) === isLive(newer) ? older : null
   return {
     ...newer,
     task: newer.task || older.task,
     description: newer.description || older.description,
     parentCallId: newer.parentCallId || older.parentCallId,
     model: newer.model || older.model,
+    kind: newer.kind === 'agent' ? older.kind : newer.kind,
+    workflowRunId: newer.workflowRunId ?? older.workflowRunId,
+    refusal: newer.controls === null && said?.refusal !== 'starting' ? said?.refusal ?? null : newer.refusal,
+    messagesAs: newer.messagesAs ?? said?.messagesAs ?? null,
+    controls: newer.controls ?? said?.controls ?? null,
   }
 }
 
@@ -225,7 +254,7 @@ export function startedBy(run: AgentRun, call: { toolCallId: string; name: strin
 export function activeCount(nodes: AgentNode[]): number {
   let count = 0
   for (const node of nodes) {
-    if (node.run.status === 'running' || node.run.status === 'queued') count++
+    if (isLive(node.run)) count++
     count += activeCount(node.children)
   }
   return count

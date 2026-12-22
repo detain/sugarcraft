@@ -6,6 +6,7 @@ import { useConnectionStore } from '../../stores/connection'
 import { useDraft, useDraftsStore } from '../../stores/drafts'
 import { describe, useSessionStore } from '../../stores/session'
 import MessageMarkdown from '../MessageMarkdown.vue'
+import WorkflowRunView from '../agents/WorkflowRunView.vue'
 import WorkflowProgressLine from './WorkflowProgressLine.vue'
 
 /**
@@ -34,6 +35,8 @@ const varsKey = computed(() => `workflow:${props.sessionId}`)
 const vars = useDraft(() => varsKey.value)
 const error = ref<string | null>(null)
 const opened = ref<string | null>(null)
+/** The run whose steps are on screen, in place of the list. */
+const stepsOf = ref<string | null>(null)
 const busy = computed(() => useSessionStore(props.sessionId).busy)
 const canWrite = computed(() => connection.scopes.includes('write'))
 const runs = computed(() => [...workflows.runsFor(props.sessionId)].reverse())
@@ -50,6 +53,7 @@ watch(() => props.sessionId, (id, previous) => {
   // left behind — its events would reload rows no open panel shows; the poll
   // re-arms only if the new session's rows hold an open running one.
   stopPolling()
+  stepsOf.value = null
   if (previous !== undefined && previous !== id) workflows.unwatch(previous)
   void workflows.load(id)
   void workflows.loadRuns(id)
@@ -122,7 +126,8 @@ function label(run: WorkflowRun): string {
 </script>
 
 <template>
-  <div class="workflow-panel" data-testid="workflow-panel">
+  <WorkflowRunView v-if="stepsOf !== null" :session-id="sessionId" :run-id="stepsOf" :pausable="runs.some((run) => run.workflowId === stepsOf && run.pausable)" @close="stepsOf = null" />
+  <div v-else class="workflow-panel" data-testid="workflow-panel">
     <p v-if="!workflows.available" class="empty">{{ t('web.panels.wf_no_engine') }}</p>
     <form v-else-if="canWrite" class="start" @submit.prevent="start">
       <select v-model="name" :aria-label="t('web.panels.wf_workflow_aria')" data-testid="workflow-name" :disabled="workflows.names.length === 0">
@@ -149,8 +154,9 @@ function label(run: WorkflowRun): string {
             <button type="button" data-testid="workflow-resume" :disabled="busy" @click="act(() => workflows.resume(sessionId, run.workflowId!))">{{ t('web.panels.wf_resume') }}</button>
           </div>
         </div>
-        <div v-if="canWrite && run.pausable && run.workflowId" class="actions">
-          <button type="button" data-testid="workflow-pause" @click="act(() => workflows.pause(sessionId, run.workflowId!))">{{ t('web.panels.wf_pause') }}</button>
+        <div v-if="run.workflowId && (run.source === 'tool' || run.running)" class="actions">
+          <button type="button" data-testid="workflow-steps" @click="stepsOf = run.workflowId">{{ t('web.panels.wf_steps') }}</button>
+          <button v-if="canWrite && run.pausable" type="button" data-testid="workflow-pause" @click="act(() => workflows.pause(sessionId, run.workflowId!))">{{ t('web.panels.wf_pause') }}</button>
         </div>
       </li>
     </ul>

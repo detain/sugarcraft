@@ -7,6 +7,7 @@ namespace SugarCraft\Code\Host\Runs;
 use SugarCraft\Code\Agents\Live\AgentInbox;
 use SugarCraft\Code\Agents\Live\AgentLiveRegistry;
 use SugarCraft\Code\Agents\Live\AgentLiveState;
+use SugarCraft\Code\Agents\Live\AgentMessage;
 use SugarCraft\Code\Agents\Live\AgentRunCards;
 use SugarCraft\Code\Agents\Live\BackgroundRunProjection;
 use SugarCraft\Code\Agents\Live\SubAgentTranscriptLog;
@@ -152,7 +153,8 @@ final class HostRuns
     /**
      * $row, a run of session $sessionId, with what a client asks before it
      * offers anything: what kind of run it is, whether a message to it would be
-     * read, and if not, why ({@see RunAddress}'s reasons).
+     * read and as whose, and if not, why ({@see RunAddress}'s reasons), and
+     * which control verbs it takes now.
      *
      * @param array<string, mixed> $row
      *
@@ -171,7 +173,43 @@ final class HostRuns
             },
             'acceptsMessages' => $address->accepts(),
             'refusal' => $address->refusal,
+            'messagesAs' => $address->sender(),
+            'controls' => $this->controls($sessionId, $row, $address),
         ];
+    }
+
+    /**
+     * The control verbs $row takes as it stands; `resume` continues a finished one.
+     *
+     * @param array<string, mixed> $row
+     *
+     * @return list<string>
+     */
+    private function controls(string $sessionId, array $row, RunAddress $address): array
+    {
+        if ($address->resumeId !== null) {
+            return ['resume'];
+        }
+        if (($row['op'] ?? null) === SubAgentActivity::OP_FINISHED) {
+            return [];
+        }
+        $background = $this->isBackground($sessionId, (string) ($row['id'] ?? ''));
+
+        return [
+            // A background run is stopped as a session, whatever reads its mailbox.
+            ...($background || $address->takesControls ? ['cancel'] : []),
+            ...($address->takesControls ? ['pause', 'resume'] : []),
+            // A nested run's call belongs to the run that made it.
+            ...(!$background && $address->takesControls && ($row['parentAgentId'] ?? '') === '' ? [AgentInbox::BACKGROUND_VERB] : []),
+        ];
+    }
+
+    /** Whose word a message to a step of run $runId counts as. */
+    public function stepSender(string $runId): string
+    {
+        $directory = $this->recordDirectory();
+
+        return $directory === null ? AgentMessage::FROM_PARENT : $this->messenger()->stepSender($directory, $runId);
     }
 
     /**

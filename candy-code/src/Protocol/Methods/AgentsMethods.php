@@ -153,15 +153,18 @@ final class AgentsMethods
                 \array_key_exists('kind', $run) => $run,
                 $host !== null => $call->server->runs()->describe($sessionId, $run),
                 // Nobody here can talk to a run of a session that is not open here.
-                default => [...$run, 'kind' => HostRuns::KIND_AGENT, 'acceptsMessages' => false, 'refusal' => null],
+                default => [...$run, 'kind' => HostRuns::KIND_AGENT, 'acceptsMessages' => false, 'refusal' => null, 'messagesAs' => null, 'controls' => []],
             };
             // The files are this server's business; `agents.transcript` reads them by run id.
             unset($run['transcriptLog'], $run['workflowJournal']);
 
             return $run;
         };
+        $all = $params->bool('background', false)
+            ? ($host !== null ? $call->server->runs()->rows($sessionId) : [])
+            : self::runs($call, $sessionId, $host);
 
-        return ['items' => \array_values(\array_map($describe, self::runs($call, $sessionId, $host))), 'open' => $host !== null];
+        return ['items' => \array_values(\array_map($describe, $all)), 'open' => $host !== null];
     }
 
     /** @return array<string, mixed> */

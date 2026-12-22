@@ -11,6 +11,8 @@ export type WorkflowStep = MethodResult<'workflow.steps'>['items'][number]
 export interface FollowedRun {
   run: WorkflowRunState | null
   steps: WorkflowStep[]
+  /** Whose word a message to one of its steps counts as. */
+  messagesAs: 'user' | 'parent' | null
   loading: boolean
   error: string | null
 }
@@ -18,7 +20,7 @@ export interface FollowedRun {
 /** Pages one read of a run asks for at most (200 steps each). */
 const MAX_PAGES = 50
 
-const NONE: FollowedRun = { run: null, steps: [], loading: false, error: null }
+const NONE: FollowedRun = { run: null, steps: [], messagesAs: null, loading: false, error: null }
 
 function key(sessionId: string, runId: string): string {
   return `${sessionId}/${runId}`
@@ -93,7 +95,7 @@ export const useWorkflowStepsStore = defineStore('workflowSteps', () => {
         const answer = await connection.request('workflow.steps', { sessionId, runId, cursor })
         if (!current()) return
         order.push(...answer.items.map((step) => step.stepId))
-        put(id, { run: answer.run, steps: merged(followed(sessionId, runId).steps, answer.items), error: null })
+        put(id, { run: answer.run, messagesAs: answer.messagesAs, steps: merged(followed(sessionId, runId).steps, answer.items), error: null })
         cursor = answer.cursor
         if (!answer.more) break
       }

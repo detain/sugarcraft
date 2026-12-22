@@ -206,13 +206,18 @@ documents the protocol and the UI).
   exhausted ladder (SERVER.md) — with *Try again* to spend a fresh one.
 - **Side panels** (the *panels* button — twelve, per the `PANELS` registry in
   `src-web/stores/agents/panels.ts`): **Agents** — the
-  session's delegated runs as a live tree, also under each `Task` card, each
-  opening into an agent view with the run's own transcript, a box to message it
+  session's runs as a live tree, also under each `Task` card: the ones its turns
+  delegated, its background agents and `/bg` sessions, and its workflows. Each
+  opens into an agent view with the run's own transcript, a box to message it
   (or continue it once finished) and pause / resume / cancel, plus
   *Background* for a run the conversation itself delegated (the TUI's
-  `Ctrl+X b`: the run moves to a background session); **Todo** — the
-  agent's todo list, live; **Background** — `/bg` sessions with output, stop
-  and *send to this session*, plus the launch's background shells as a
+  `Ctrl+X b`: the run moves to a background session); a workflow opens its
+  stages and steps, and a step its transcript and the same box. Where nobody
+  would read a message the box says why instead of taking one, and otherwise
+  when it is read and as whose; **Todo** — the
+  agent's todo list, live; **Background** — `/bg` sessions of the session's
+  project with output, stop and *send to this session*, a switch for giving
+  this session's agent the results of its own runs, the schedules, plus the launch's background shells as a
   Processes section — rows with state, age and recent output (`shells.list`,
   `shells.stop`), where an interactive (pty) shell's row expands into a
   typing pane: a cursor-threaded polled tail (`shells.output`, while the row
@@ -221,7 +226,8 @@ documents the protocol and the UI).
   door — not PTY-over-WebSocket, and the browser is not a terminal emulator;
   without write scope the pane is watch-only, exactly like Stop;
   **Workflows** — run one, and the session's
-  `/workflow` and `Workflow` tool runs; **Memory** — notes per scope, search,
+  `/workflow` and `Workflow` tool runs as they stand, in the background too:
+  the stage a working one is in, its steps, pause and resume; **Memory** — notes per scope, search,
   add, edit, delete, and a history tab listing the home store's commits with a
   confirmed undo (write scope); **Rules** — the permission policy in the open (mode and
   its source, allow/ask/deny rules, grants picked up as the session ran;

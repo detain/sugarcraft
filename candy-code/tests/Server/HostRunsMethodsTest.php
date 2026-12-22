@@ -119,6 +119,41 @@ final class HostRunsMethodsTest extends TestCase
         self::assertSame('transcript_not_found', $this->refusal('agents.transcript', ['agentId' => $foreign]));
     }
 
+    /** What a client offers is what the run takes, said before anybody presses it. */
+    public function testARowSaysWhichControlsItsRunTakesAndAsWhoseAMessageIsRead(): void
+    {
+        $earlier = substr($this->agentRun, 0, -2) . 'b1';
+        $wf = substr($this->agentRun, 0, -2) . 'b2';
+        $starting = substr($this->agentRun, 0, -2) . 'b3';
+        $this->background($this->agentRun, ['agent:coder'], startedHere: true);
+        $this->background($earlier, ['agent:coder']);
+        foreach ([$this->agentRun, $earlier] as $id) {
+            SubAgentTranscriptLog::forRun($id, 'subagent_1')->user('port it');
+        }
+        $this->background($wf, [WorkflowRunProjection::WORKFLOW_TAG, WorkflowRunProjection::RUN_TAG_PREFIX . $this->run]);
+        $this->background($starting, []);
+        $this->client->call('session.send', ['sessionId' => $this->session, 'text' => 'delegate it']);
+        foreach (['run-1' => null, 'run-2' => 'run-1'] as $id => $parent) {
+            $this->fixture->backend->emit(new SubAgentActivity(op: SubAgentActivity::OP_STARTED, id: $id, name: 'reviewer', task: 'fix it', seq: 1, tail: '', parentCallId: 'c1', parentAgentId: $parent));
+        }
+        $this->fixture->run(0.08);
+
+        try {
+            $all = array_column($this->client->call('agents.subtree', ['sessionId' => $this->session])['items'], null, 'id');
+            self::assertSame(['cancel', 'pause', 'resume'], $all[$this->agentRun]['controls']);
+            self::assertSame(['cancel'], $all[$wf]['controls']);
+            self::assertSame(['cancel'], $all[$starting]['controls']);
+            self::assertSame(['cancel', 'pause', 'resume', 'background'], $all['run-1']['controls']);
+            self::assertSame(['cancel', 'pause', 'resume'], $all['run-2']['controls'], 'the run that made its call keeps it');
+            self::assertSame(['user', 'parent', null, null, 'user'], array_map(static fn (string $id): ?string => $all[$id]['messagesAs'], [$this->agentRun, $earlier, $wf, $starting, 'run-1']));
+
+            $background = $this->client->call('agents.subtree', ['sessionId' => $this->session, 'background' => true])['items'];
+            self::assertEqualsCanonicalizing([$this->agentRun, $earlier, $wf, $starting], array_column($background, 'id'), 'what no event tells of');
+        } finally {
+            ProtocolFixture::removeTree((string) SubAgentTranscriptLog::defaultRoot() . '/' . $earlier);
+        }
+    }
+
     public function testABackgroundAgentIsReadMessagedPausedAndStoppedLikeADelegatedOne(): void
     {
         $this->background($this->agentRun, ['agent:coder'], startedHere: true);
@@ -226,7 +261,7 @@ final class HostRunsMethodsTest extends TestCase
         self::assertSame([['port', 'running'], ['check', 'pending']], array_map(static fn (array $s): array => [$s['name'], $s['status']], $answer['run']['stages']));
         self::assertSame([[true, RunAddress::FINISHED], [true, null], [false, RunAddress::COMMAND]], array_map(static fn (array $s): array => [$s['hasTranscript'], $s['refusal']], $answer['items']));
         self::assertSame(['port · docs', 120, 'completed'], [$answer['items'][0]['label'], $answer['items'][0]['tokens'], $answer['items'][0]['status']]);
-        self::assertSame([3, false], [$answer['cursor'], $answer['more']]);
+        self::assertSame([3, false, 'user'], [$answer['cursor'], $answer['more'], $answer['messagesAs']]);
         self::assertSame(['tests', null], [$this->steps(['cursor' => 1])['items'][0]['item'], $this->steps(['cursor' => 3])['items'][0] ?? null]);
         self::assertStringNotContainsString($this->root, json_encode($answer, JSON_UNESCAPED_SLASHES | JSON_THROW_ON_ERROR));
     }

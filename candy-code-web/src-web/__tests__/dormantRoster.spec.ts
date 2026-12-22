@@ -28,10 +28,6 @@ const DORMANT_REASONS: Record<string, string> = {
   // C-SES-7.e shipped session.import and CW-EU-01 wired its browser seat (the
   // sidebar's Import affordance); that roster row came out in the same commit
   // as the caller, per this spec's own rule.
-  'workflow.message':
-    'messages the running agent of a workflow step; its seat is the step view of the workflow panel, which is not built yet',
-  'workflow.transcript':
-    'reads one workflow step; opened from the step view of the workflow panel, which is not built yet',
 }
 
 /** Every module that ships to the browser: src minus the generated schema, tests and fixtures. */

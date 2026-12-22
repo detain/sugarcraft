@@ -103,6 +103,12 @@ final class RunMessenger
         return $this->box($runId, $this->stepKey($recordDirectory, $runId), $step->id, false, $follow);
     }
 
+    /** Whose word a message to a step of run $runId counts as: the user's only where the process driving the run can verify that. */
+    public function stepSender(string $recordDirectory, string $runId): string
+    {
+        return $this->stepKey($recordDirectory, $runId) === null ? AgentMessage::FROM_PARENT : AgentMessage::FROM_USER;
+    }
+
     /**
      * Why $step takes no message, one of {@see RunAddress}'s reasons, or null when it does.
      *

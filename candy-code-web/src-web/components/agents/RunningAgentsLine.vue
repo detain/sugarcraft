@@ -1,10 +1,10 @@
 <script setup lang="ts">
-import { computed } from 'vue'
+import { computed, onBeforeUnmount, watch } from 'vue'
 import { t } from '../../lib/i18n'
 import { oneLine } from '../../lib/format'
 import { useAgentsStore } from '../../stores/agents/agents'
 import { usePanelsStore } from '../../stores/agents/panels'
-import { buildTree, foldRuns, type AgentRun } from '../../stores/agents/tree'
+import { buildTree, foldRuns, isLive, type AgentRun } from '../../stores/agents/tree'
 import { useSessionStore } from '../../stores/session'
 
 /**
@@ -20,13 +20,20 @@ const agents = useAgentsStore()
 const panels = usePanelsStore()
 const session = computed(() => useSessionStore(props.sessionId))
 
+let release: () => void = () => {}
+watch(() => props.sessionId, (id) => {
+  release()
+  release = agents.follow(id)
+}, { immediate: true })
+onBeforeUnmount(() => release())
+
 /** Every run still going, at any depth, in tree order. */
 const running = computed<AgentRun[]>(() => {
   const runs = foldRuns(agents.seed(props.sessionId), Object.values(session.value.state.subagents))
   const found: AgentRun[] = []
   const walk = (nodes: ReturnType<typeof buildTree>): void => {
     for (const node of nodes) {
-      if (node.run.status === 'running' || node.run.status === 'queued') found.push(node.run)
+      if (isLive(node.run)) found.push(node.run)
       walk(node.children)
     }
   }

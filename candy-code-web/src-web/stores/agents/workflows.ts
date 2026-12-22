@@ -3,6 +3,7 @@ import { ref } from 'vue'
 import type { Events, MethodResult } from '../../protocol/generated'
 import { useConnectionStore } from '../connection'
 import { describe } from '../session'
+import { backgroundRunOf } from './bgParent'
 
 export type WorkflowRun = MethodResult<'workflow.runs'>['items'][number]
 
@@ -14,7 +15,7 @@ export type WorkflowRun = MethodResult<'workflow.runs'>['items'][number]
  * `Workflow` tool call starts or finishes — a `/workflow` run is a turn, and
  * the model's own `Workflow` tool runs are tool calls, which go on in the
  * background: a background session that runs a workflow of the session reloads
- * them too when it starts, moves or ends. The watch lives exactly
+ * them too when it starts or ends. The watch lives exactly
  * as long as the panel: closing or switching drops it (`unwatch`), so a session
  * no open panel shows never keeps a live event subscription reloading its rows
  * — or failing into the shared `error` ref — for the rest of the page's life.
@@ -103,18 +104,10 @@ export const useWorkflowsStore = defineStore('workflows', () => {
     void load()
   })
 
-  /** The session whose workflow background session $data is about runs, or null. */
-  function workflowOf(data: object): string | null {
-    const tags = (data as { session?: { tags?: unknown } }).session?.tags
-    if (!Array.isArray(tags) || !tags.includes('workflow')) return null
-    const parent = tags.find((tag): tag is string => typeof tag === 'string' && tag.startsWith('parent:'))
-    return parent?.slice('parent:'.length) ?? null
-  }
-
   connection.onEvent((envelope) => {
-    if (envelope.type === 'bg.started' || envelope.type === 'bg.status' || envelope.type === 'bg.completed') {
-      const parent = workflowOf(envelope.data)
-      if (parent !== null && watched.has(parent)) void loadRuns(parent)
+    const background = backgroundRunOf(envelope)
+    if (background !== null) {
+      if (background.workflow && background.parent !== null && watched.has(background.parent)) void loadRuns(background.parent)
       return
     }
     const sessionId = envelope.sessionId

@@ -1187,7 +1187,10 @@ stand at the last two-second poll: background agents, `/bg` and `/fork`
 sessions, and workflow runs. A row's `kind` is `agent`, `session` or
 `workflow`; `acceptsMessages` says whether a message sent now would be read,
 and `refusal` why not (`workflow`, `starting`, `finished`, `session_over`,
-`fork_over`, `no_mailbox`). `agents.transcript` reads a run's own transcript (the log the TUI's Agent View
+`fork_over`, `no_mailbox`). `messagesAs` says as whose it would be read, and
+`controls` which `agents.control` verbs the run takes now. No event tells of
+these runs but `bg.*`, so a client that shows them asks again with
+`background: true`, which answers them alone. `agents.transcript` reads a run's own transcript (the log the TUI's Agent View
 tails) a page at a time from a byte offset, whole lines only, every string
 scrubbed of terminal escapes and control bytes. A background run's log is found
 through the run's card, and so is that of a run that continues an earlier one:
@@ -1249,7 +1252,8 @@ stopped, and `workflow.resume` takes it up again.
 the agents and commands a run started, in order, up to 200 at a time: the
 stage and fan-out item each works on, its attempt, model, status, tokens, cost
 and times, whether it keeps a transcript and whether it takes a message.
-`runId` is a row's `workflowRunId`; a run some other session started is
+`runId` is a row's `workflowRunId`; `messagesAs` says as whose a message to
+one of its steps counts; a run some other session started is
 `workflow_not_found`. `workflow.transcript` reads one step's transcript like
 `agents.transcript`, and `workflow.message` reaches the agent of a running one
 like `agents.message`; a command reads none, and a step that is over cannot be

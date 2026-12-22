@@ -10,13 +10,15 @@ import { useSessionStore } from '../../stores/session'
 import { useSessionTreeStore } from '../../stores/sessionTree'
 import AgentView from './AgentView.vue'
 import SubAgentTree from './SubAgentTree.vue'
+import WorkflowRunView from './WorkflowRunView.vue'
 
 /**
- * The Agents panel (roadmap O-6c): every run the session delegated, as a
+ * The Agents panel (roadmap O-6c): every run of the session — the ones its
+ * turns delegated, its background agents and sessions, its workflows — as a
  * live tree — the runs the server knows (`agents.subtree`, which includes
  * those finished before this tab followed the session) folded with the beats
  * the session's events are bringing now — and, for the run picked, its agent
- * view.
+ * view, or the steps of the workflow it is.
  */
 const props = defineProps<{ sessionId: string }>()
 
@@ -37,7 +39,12 @@ const stored = ref<AgentRun | null>(null)
 const missing = ref<string | null>(null)
 const picked = computed(() => (panels.agentId === null ? null : runs.value[panels.agentId] ?? (stored.value?.id === panels.agentId ? stored.value : null)))
 
-watch(() => props.sessionId, (id) => void agents.refresh(id), { immediate: true })
+let release: () => void = () => {}
+watch(() => props.sessionId, (id) => {
+  release()
+  release = agents.follow(id)
+}, { immediate: true })
+onUnmounted(() => release())
 
 /**
  * CWP-03 (PTV-P01 parity): feed the store's stall detector from this panel's
@@ -93,7 +100,8 @@ const dropped = computed(() => session.value.state.subagentsDropped)
 
 <template>
   <div class="agents-panel" data-testid="agents-panel">
-    <AgentView v-if="picked" :session-id="sessionId" :run="picked" :read-only="readOnly" @close="panels.closeAgent()" />
+    <WorkflowRunView v-if="picked?.workflowRunId" :session-id="sessionId" :run-id="picked.workflowRunId" :pausable="!readOnly && picked.controls?.includes('cancel')" @close="panels.closeAgent()" />
+    <AgentView v-else-if="picked" :session-id="sessionId" :run="picked" :read-only="readOnly" @close="panels.closeAgent()" />
     <template v-else>
       <p v-if="missing !== null && missing === panels.agentId" class="missing" role="status" data-testid="agent-missing">{{ t('web.agents.not_found', { id: missing }) }}</p>
       <p class="summary">
