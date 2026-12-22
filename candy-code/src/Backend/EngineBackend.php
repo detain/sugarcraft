@@ -5812,6 +5812,7 @@ final class EngineBackend implements Backend, ReportsContextWindow, ReportsPromp
                 $this->sessionApp(),
                 \SugarCraft\Code\Context\MemoryRecallBlock::queryFrom($history),
                 $embedder,
+                \SugarCraft\Code\Context\RecallHistory::from($history, $this->contextLedger),
             );
             $degraded = $recall->degradedReason();
             if ($degraded !== null && \SugarCraft\Code\Context\MemoryRecallBlock::firstReportOf($degraded)) {

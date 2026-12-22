@@ -10,6 +10,7 @@ use React\Promise\PromiseInterface;
 use SugarCraft\Code\Agents\MemoryScope;
 use SugarCraft\Code\Backend\EngineBackend;
 use SugarCraft\Code\Cli\Bootstrap;
+use SugarCraft\Code\Context\MemoryRecallBlock;
 use SugarCraft\Code\Context\TurnContextBlock;
 use SugarCraft\Code\Memory\MemoryStore;
 use SugarCraft\Code\Message;
@@ -90,6 +91,25 @@ final class MemoryRecallPrimeTest extends TestCase
         self::assertStringContainsString($id, (string) TurnContextBlock::latestIn($reply->turnTranscript));
     }
 
+    public function testTheNextTurnRecallsAnotherNoteThanTheOneInItsHistory(): void
+    {
+        $store = new MemoryStore($this->dir . '/memory');
+        $ids = [];
+        foreach (range(1, 4) as $i) {
+            $ids[] = $store->add("Deploys go through the staging cluster, step {$i}.", MemoryScope::Project);
+        }
+        $first = $this->turn(self::provider(), $store, 'deploy to staging');
+        $shown = MemoryRecallBlock::idsIn((string) TurnContextBlock::latestIn($first->turnTranscript));
+        self::assertCount(3, $shown);
+
+        $second = $this->turn(self::provider(), $store, 'deploy to staging', [Message::user('deploy to staging'), ...$first->turnTranscript]);
+
+        self::assertSame(
+            array_values(array_diff($ids, $shown)),
+            MemoryRecallBlock::idsIn((string) TurnContextBlock::latestIn($second->turnTranscript)),
+        );
+    }
+
     public function testWithoutAnEmbeddingModelTheRecallIsKeywordOnlyAndCallsNoEndpoint(): void
     {
         $store = new MemoryStore($this->dir . '/memory');
@@ -158,14 +178,15 @@ final class MemoryRecallPrimeTest extends TestCase
 
     // ── harness ─────────────────────────────────────────────────────────
 
-    private function turn(ProviderInterface $provider, MemoryStore $store, string $prompt): Message
+    /** @param list<Message> $before the conversation so far */
+    private function turn(ProviderInterface $provider, MemoryStore $store, string $prompt, array $before = []): Message
     {
         $backend = EngineBackend::new($provider, 'm')
             ->withMemoryStore($store)
             ->withRoot($this->dir . '/repo')
             ->withSessionId('recall-session');
 
-        $reply = $this->drainUntilSettled($backend->completeAsync([Message::user($prompt)]));
+        $reply = $this->drainUntilSettled($backend->completeAsync([...$before, Message::user($prompt)]));
         self::assertInstanceOf(Message::class, $reply);
 
         return $reply;

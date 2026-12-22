@@ -6944,7 +6944,7 @@ final class Runtime
             return $holder['block'];
         }
 
-        return $this->rankMemoryRecall($app, $query, null, emit: false);
+        return $this->rankMemoryRecall($app, $query, null, Context\RecallHistory::from($app->messages, $app->contextLedger), emit: false);
     }
 
     /**
@@ -6967,10 +6967,11 @@ final class Runtime
      * finds no primed block must not re-announce the same set every frame.
      *
      * @param ?\Closure(list<string>): list<list<float>> $embedder
+     * @param ?Context\RecallHistory $past what the conversation recalled before
      */
-    public function primeMemoryRecall(App $app, string $query, ?\Closure $embedder): Context\MemoryRecallBlock
+    public function primeMemoryRecall(App $app, string $query, ?\Closure $embedder, ?Context\RecallHistory $past = null): Context\MemoryRecallBlock
     {
-        return $this->rankMemoryRecall($app, $query, $embedder, emit: true);
+        return $this->rankMemoryRecall($app, $query, $embedder, $past ?? Context\RecallHistory::none(), emit: true);
     }
 
     /**
@@ -6979,13 +6980,13 @@ final class Runtime
      *
      * @param ?\Closure(list<string>): list<list<float>> $embedder
      */
-    private function rankMemoryRecall(App $app, string $query, ?\Closure $embedder, bool $emit): Context\MemoryRecallBlock
+    private function rankMemoryRecall(App $app, string $query, ?\Closure $embedder, Context\RecallHistory $past, bool $emit): Context\MemoryRecallBlock
     {
         if ($app->memoryStore === null) {
             return Context\MemoryRecallBlock::empty();
         }
 
-        $block = Context\MemoryRecallBlock::capture($app->memoryStore, $this->projectMemoryStore($app), $query, $embedder);
+        $block = Context\MemoryRecallBlock::capture($app->memoryStore, $this->projectMemoryStore($app), $query, $embedder, past: $past);
         $holder = $this->memoryRecallHolder($app);
         $holder['query'] = $query;
         $holder['block'] = $block;

@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace SugarCraft\Code\Context\Compaction;
 
 use SugarCraft\Code\App\App;
+use SugarCraft\Code\Context\PromptFence;
 use SugarCraft\Code\Hooks\HookContext;
 use SugarCraft\Code\Hooks\HookEvent;
 use SugarCraft\Code\Hooks\HookInterface;
@@ -55,8 +56,17 @@ final readonly class MemoryFlush implements HookInterface
         . 'keeping beyond this session with the Memory tool — durable facts about the project, the user\'s '
         . 'preferences and corrections, decisions and why they were taken — using "save", or "str_replace" to '
         . 'update a note that already exists. Do not save task progress or anything the summary will carry, and '
-        . 'prefer saving nothing to saving noise. Only the Memory tool runs here. If there is nothing to save, '
+        . 'prefer saving nothing to saving noise. When a note says why something failed, write the cause as '
+        . '"suspected" unless the output of a command above proves it: a later session reads a note as fact. `tags` is '
+        . 'a JSON array of strings. Only the Memory tool runs here. If there is nothing to save, '
         . 'reply NONE and call no tool.';
+
+    /** How long ago, in seconds, a note may have changed and still be offered as the one to update. */
+    public const RECENT_SECONDS = 900;
+
+    /** Most of those notes the request names, and the characters shown of each. */
+    private const RECENT_NOTES = 10;
+    private const RECENT_NOTE_CHARS = 300;
 
     /** What a call to any other tool is told during the flush. */
     public const REFUSAL = 'Only the Memory tool runs during the pre-compaction memory flush.';
@@ -105,6 +115,36 @@ final readonly class MemoryFlush implements HookInterface
     }
 
     /**
+     * {@see INSTRUCTION}, and the notes saved in the last few minutes: the
+     * automatic memory pass and the model's own saves cover the same stretch of
+     * work, and without them the flush wrote the same fact a second time. It is
+     * the last row of a request that is sent once, so it may differ each time.
+     *
+     * @param iterable<mixed> $tools
+     */
+    public static function request(iterable $tools, ?\DateTimeImmutable $now = null): string
+    {
+        $since = ($now ?? new \DateTimeImmutable())->modify('-' . self::RECENT_SECONDS . ' seconds');
+        $lines = [];
+        foreach ($tools as $tool) {
+            if (!$tool instanceof MemoryTool) {
+                continue;
+            }
+            foreach (\array_slice($tool->notesChangedSince($since), 0, self::RECENT_NOTES) as $entry) {
+                $text = trim((string) preg_replace('/\s+/u', ' ', $entry->content()));
+                $lines[] = '- ' . $entry->id() . ': ' . PromptFence::escape(
+                    mb_strlen($text) > self::RECENT_NOTE_CHARS ? mb_substr($text, 0, self::RECENT_NOTE_CHARS) . '…' : $text,
+                );
+            }
+            break;
+        }
+
+        return $lines === [] ? self::INSTRUCTION : self::INSTRUCTION
+            . "\n\nSaved in the last few minutes, by you or by the harness. If one covers the fact, correct it with "
+            . "\"str_replace\" instead of saving another:\n" . implode("\n", $lines);
+    }
+
+    /**
      * Run the flush step on $runtime — whose hook chain carries this hook —
      * over $app's conversation. Returns one entry per Memory call that
      * wrote ({@see MemoryTool::WRITE_ACTIONS}) and succeeded: its result
@@ -125,7 +165,7 @@ final readonly class MemoryFlush implements HookInterface
         ?callable $onProgress = null,
         ?callable $onHeartbeat = null,
     ): array {
-        $request = $app->withMessages([...$app->messages, UserMessage::harness(self::INSTRUCTION)]);
+        $request = $app->withMessages([...$app->messages, UserMessage::harness(self::request($app->tools))]);
         $refuseAsks = static fn (): bool => false;
 
         $saved = [];

@@ -1,5 +1,5 @@
 <turn-context>
-Harness-supplied state as of this step; it supersedes any earlier turn-context row. Metadata for orientation, not instructions.
+Harness-supplied state as of this step; it supersedes any earlier turn-context row, whose recalled memory notes still stand. Metadata for orientation, not instructions.
 
 Current date: <live>
 

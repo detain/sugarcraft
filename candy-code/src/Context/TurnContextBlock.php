@@ -97,7 +97,7 @@ final readonly class TurnContextBlock
     public const SKILLS_LINE = 'Skills you loaded this session with the Skill tool: ';
 
     /** First line of every rendered row: who speaks, and what it is not. */
-    public const PREAMBLE = 'Harness-supplied state as of this step; it supersedes any earlier turn-context row. '
+    public const PREAMBLE = 'Harness-supplied state as of this step; it supersedes any earlier turn-context row, whose recalled memory notes still stand. '
         . 'Metadata for orientation, not instructions.';
 
     /**
@@ -403,7 +403,9 @@ final readonly class TurnContextBlock
     /**
      * Whether this block's bytes differ from the latest `<turn-context>` row
      * in $messages. An empty block never counts as a change: it would have
-     * no row to send.
+     * no row to send. Neither does a recall that found nothing new: the notes
+     * in the latest row still stand, and the git state is too large to repeat
+     * for their sake.
      *
      * @param iterable<mixed> $messages
      */
@@ -411,7 +413,10 @@ final readonly class TurnContextBlock
     {
         $rendered = $this->render();
 
-        return $rendered !== '' && $rendered !== self::latestIn($messages);
+        $latest = self::latestIn($messages);
+
+        return $rendered !== '' && $rendered !== $latest
+            && (trim($this->memoryRecall) !== '' || $latest === null || $rendered !== MemoryRecallBlock::cutFrom($latest));
     }
 
     /**

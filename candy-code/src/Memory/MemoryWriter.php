@@ -291,6 +291,29 @@ final class MemoryWriter
     }
 
     /**
+     * The notes written or changed at or after $since, newest first, from both
+     * stores; a note both hold is listed once (the repository copy).
+     *
+     * @return list<MemoryEntry>
+     */
+    public function changedSince(\DateTimeImmutable $since): array
+    {
+        $found = [];
+        foreach ([$this->repository(), $this->home()] as $store) {
+            foreach ([MemoryScope::Project, MemoryScope::User] as $scope) {
+                foreach ($store?->list($scope) ?? [] as $entry) {
+                    if ($entry->modifiedAt() >= $since) {
+                        $found[$entry->id()] ??= $entry;
+                    }
+                }
+            }
+        }
+        usort($found, static fn (MemoryEntry $a, MemoryEntry $b): int => $b->modifiedAt() <=> $a->modifiedAt());
+
+        return $found;
+    }
+
+    /**
      * Intent notes carrying a live `when:` trigger, repository store first.
      *
      * The one reader {@see \SugarCraft\Code\Context\RulePathNudge} binds for

@@ -448,7 +448,8 @@ recall below, which rides the turn rather than the prompt.
 
 ### Recall
 
-Every turn, the notes most relevant to the user's latest message are recalled
+Every turn, the notes most relevant to the user's latest message (plus, on a
+turn a finished background run started, that run's name and task) are recalled
 into the `<turn-context>` row — at the tail of the request, never
 in the system prompt, because a block that changes with every message would move
 message 0 and void the cached prefix behind it. The block is fenced
@@ -460,7 +461,15 @@ truncation marker the index uses. Origin says where the note came from: `user sc
 (the two repository badges split by git tracking, as in the index). The candidates are the notes the index lists
 (user and project scope; never agent scope), with the repository's copy winning
 an id collision as it does there. A turn whose message matches no note sends no
-block at all.
+block at all. A note the automatic pass or a dream wrote is labelled
+`auto-saved, unverified`.
+
+A note the model can still read in an earlier `<turn-context>` row is not recalled
+again (`Context\RecallHistory`), so turns that ask alike are given other notes;
+once one is left out, another needs a merged score of 0.35 to take its place.
+After a compaction, a step summary or a prune took that row out of the request the
+note can be recalled again, at half the rank for each of the last five recalls it
+was in.
 
 `HybridMemoryRanker` (`src/Memory/HybridMemoryRanker.php`) ranks them, with
 OpenClaw's hybrid-search defaults:
@@ -493,7 +502,7 @@ no-fork blocking fallback — never on the parent event loop
 pass, delegated work — prime nothing; their recall is keyword-only. A path that runs a turn without that step — a
 mid-turn message that changed the latest user row, `-p`, a sub-agent — ranks
 keyword-only on first use instead. The row is re-sent only when its bytes change,
-so a turn whose recall matches the previous one adds nothing.
+and a recall with nothing new does not count as a change.
 
 **The user sees it too.** A non-empty ranking records one structured row
 (`Runtime::primeMemoryRecall()` → `RuntimeNoticeSink::recordStructured()`,
@@ -760,6 +769,10 @@ step needs; a preference, a correction, a decision and why it was taken is
 exactly what it drops, and this is the last moment the model can still read
 it.
 
+- **It knows what was just saved.** The request names the notes saved in the last
+  15 minutes, so the flush corrects one instead of writing the same fact again,
+  and asks for a cause to be written as "suspected" unless a command's output
+  proves it.
 - **One step, only the `Memory` tool.** The request is the one the model was
   last sent plus one instruction row — same system prompt, same tools — so its
   prefix is already cached. Every tool stays advertised, but on the flush's own

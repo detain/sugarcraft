@@ -81,16 +81,24 @@ final class HarnessRow
 
     /**
      * The user's words in a prompt row, without the marker a mid-turn steer
-     * travels under, and naming the files attached to it; null for any other row.
+     * travels under; null for any other row.
      */
-    public static function promptText(mixed $row): ?string
+    public static function promptWords(mixed $row): ?string
     {
         if (!self::isPrompt($row)) {
             return null;
         }
         $text = $row instanceof UserMessage ? $row->content() : $row->content;
-        if (str_starts_with($text, SocketSteerInbox::PREFIX)) {
-            $text = substr($text, \strlen(SocketSteerInbox::PREFIX));
+
+        return str_starts_with($text, SocketSteerInbox::PREFIX) ? substr($text, \strlen(SocketSteerInbox::PREFIX)) : $text;
+    }
+
+    /** {@see promptWords()}, naming the files attached to the prompt. */
+    public static function promptText(mixed $row): ?string
+    {
+        $text = self::promptWords($row);
+        if ($text === null) {
+            return null;
         }
         $attached = [];
         foreach ($row instanceof UserMessage ? $row->attachments() : $row->attachments as $attachment) {

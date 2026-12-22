@@ -94,7 +94,7 @@ final class MemoryFlushBeforeCompactionTest extends TestCase
             'silent: the summary request carries none of the flush',
         );
         foreach ($turn->transcript as $message) {
-            $this->assertFalse($message instanceof UserMessage && $message->content() === MemoryFlush::INSTRUCTION);
+            $this->assertFalse($message instanceof UserMessage && str_starts_with($message->content(), MemoryFlush::INSTRUCTION));
             $this->assertFalse($message instanceof AssistantMessage && self::callsMemory($message), 'the flush step is not in the transcript');
         }
         $this->assertCount(6, array_filter($events, static fn (object $e): bool => $e instanceof UsageUpdated), 'the flush is billed like a step');
@@ -323,6 +323,27 @@ final class MemoryFlushBeforeCompactionTest extends TestCase
         self::assertSame(["Updated note {$kept}.", "Deleted note {$gone}."], \array_slice($saved, 1));
     }
 
+    /**
+     * The automatic memory pass and the flush read the same stretch of work, so
+     * the flush is told what was saved minutes ago, and nothing older.
+     */
+    public function testTheRequestNamesTheNotesSavedInTheLastFewMinutes(): void
+    {
+        self::assertSame(MemoryFlush::INSTRUCTION, MemoryFlush::request([$this->memoryTool()]));
+
+        $id = $this->store->add('the build runs through make ci');
+        $request = MemoryFlush::request([$this->memoryTool()]);
+
+        self::assertStringStartsWith(MemoryFlush::INSTRUCTION, $request);
+        self::assertStringEndsWith("\n- {$id}: the build runs through make ci", $request);
+        self::assertSame(
+            MemoryFlush::INSTRUCTION,
+            MemoryFlush::request([$this->memoryTool()], new \DateTimeImmutable('+' . (MemoryFlush::RECENT_SECONDS + 5) . ' seconds')),
+        );
+        self::assertStringContainsString('write the cause as "suspected" unless', MemoryFlush::INSTRUCTION);
+        self::assertStringContainsString('`tags` is a JSON array', MemoryFlush::INSTRUCTION);
+    }
+
     private static function provider(?string $summary, int $steps = 3): ScriptedProvider
     {
         $step = 0;
@@ -408,7 +429,7 @@ final class MemoryFlushBeforeCompactionTest extends TestCase
     {
         $last = $request->messages[array_key_last($request->messages)] ?? null;
 
-        return $last instanceof UserMessage && $last->content() === MemoryFlush::INSTRUCTION;
+        return $last instanceof UserMessage && str_starts_with($last->content(), MemoryFlush::INSTRUCTION);
     }
 
     private static function isSummary(CompleteRequest $request): bool

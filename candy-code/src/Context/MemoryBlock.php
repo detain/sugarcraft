@@ -5,6 +5,8 @@ declare(strict_types=1);
 namespace SugarCraft\Code\Context;
 
 use SugarCraft\Code\Agents\MemoryScope;
+use SugarCraft\Code\Memory\AutoMemoryConsolidator;
+use SugarCraft\Code\Memory\DreamPass;
 use SugarCraft\Code\Memory\MemoryEntry;
 use SugarCraft\Code\Memory\MemoryStore;
 use SugarCraft\Code\Workspace\GitRunner;
@@ -1116,6 +1118,17 @@ final class MemoryBlock implements PromptSection
     }
 
     /**
+     * The tags of $entry worth showing: not the two that only record which pass
+     * wrote it.
+     *
+     * @return list<string>
+     */
+    public static function shownTags(MemoryEntry $entry): array
+    {
+        return array_values(array_diff($entry->tags(), [AutoMemoryConsolidator::TAG, DreamPass::TAG]));
+    }
+
+    /**
      * One note as a single index line: `- [type] id: opening words (tags: a, b)`.
      *
      * The fields are those of {@see MemoryStore}'s `MEMORY.md` index: the id
@@ -1141,7 +1154,7 @@ final class MemoryBlock implements PromptSection
 
         $tags = array_values(array_filter(array_map(
             fn(string $tag): string => $this->oneLine($tag),
-            $entry->tags(),
+            self::shownTags($entry),
         ), static fn(string $tag): bool => $tag !== ''));
 
         if ($tags !== []) {

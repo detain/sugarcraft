@@ -185,7 +185,7 @@ final class HostCompactionMemoryFlushTest extends TestCase
         return new ScriptedProvider([
             static function (CompleteRequest $request) use ($marker): CompleteResponse {
                 $last = $request->messages[array_key_last($request->messages)] ?? null;
-                if ($last instanceof UserMessage && $last->content() === MemoryFlush::INSTRUCTION) {
+                if ($last instanceof UserMessage && str_starts_with($last->content(), MemoryFlush::INSTRUCTION)) {
                     file_put_contents($marker, "flush\n", FILE_APPEND);
 
                     return new CompleteResponse(content: '', toolCalls: [

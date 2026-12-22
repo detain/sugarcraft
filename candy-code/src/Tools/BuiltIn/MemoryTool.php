@@ -255,6 +255,16 @@ final readonly class MemoryTool implements Tool, BuildsFromCatalog, AcceptsShell
         }
     }
 
+    /**
+     * The notes this tool's stores saw change at or after $since, newest first.
+     *
+     * @return list<MemoryEntry>
+     */
+    public function notesChangedSince(\DateTimeImmutable $since): array
+    {
+        return $this->writer?->changedSince($since) ?? [];
+    }
+
     private function view(string $id): string
     {
         $id = trim($id);

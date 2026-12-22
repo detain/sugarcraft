@@ -8,17 +8,25 @@ use PHPUnit\Framework\TestCase;
 use SugarCraft\Code\Agents\MemoryScope;
 use SugarCraft\Code\App\App;
 use SugarCraft\Code\Context\MemoryRecallBlock;
+use SugarCraft\Code\Context\Pruning\CompressionBlock;
+use SugarCraft\Code\Context\Pruning\ContextLedger;
+use SugarCraft\Code\Context\Pruning\PruneAuthor;
+use SugarCraft\Code\Context\RecallHistory;
+use SugarCraft\Code\Context\RowOrigin;
 use SugarCraft\Code\Context\SessionPromptMemo;
 use SugarCraft\Code\Context\TurnContextBlock;
 use SugarCraft\Code\Diagnostics\RuntimeNoticeSink;
 use SugarCraft\Code\Hooks\HookManager;
 use SugarCraft\Code\Hooks\HookRegistry;
 use SugarCraft\Code\Lang;
+use SugarCraft\Code\Memory\MemoryEntry;
 use SugarCraft\Code\Memory\MemoryStore;
 use SugarCraft\Code\Message;
 use SugarCraft\Code\Messages\UserMessage;
 use SugarCraft\Code\Runtime;
+use SugarCraft\Code\Tests\Support\HarnessRows;
 use SugarCraft\Code\Tests\Support\ScriptedProvider;
+use SugarCraft\Code\ToolCall;
 
 /**
  * Roadmap 5.3-2: the per-turn memory recall block — what it ranks, how it
@@ -172,6 +180,126 @@ final class MemoryRecallBlockTest extends TestCase
         self::assertSame('the typed question', MemoryRecallBlock::queryFrom($typed));
         self::assertSame('', MemoryRecallBlock::queryFrom([]));
         self::assertSame(MemoryRecallBlock::MAX_QUERY_BYTES, \strlen(MemoryRecallBlock::queryFrom([new UserMessage(str_repeat('x', 9000))])));
+    }
+
+    /**
+     * Ten finished runs of the same workflow, each opening a turn whose query is
+     * the same, over a store where more than three notes match it.
+     */
+    public function testTurnsThatAskAlikeAreGivenOtherNotes(): void
+    {
+        foreach (range(1, 12) as $i) {
+            $this->store->add("router audit: finding {$i} lives in src/Http/Part{$i}.php", MemoryScope::Project);
+        }
+        $history = [Message::user('audit the router')];
+        $seen = [];
+        for ($turn = 0; $turn < 10; $turn++) {
+            $history[] = Message::user(HarnessRows::sessionEnd('router-audit', 'Audit the router'))->withOrigin(RowOrigin::Notice);
+            $ids = $this->recallInto($history);
+            self::assertSame([], array_intersect($ids, $seen), 'a note the model can still read is not repeated');
+            $seen = [...$seen, ...$ids];
+        }
+
+        self::assertCount(12, $seen, 'every matching note got a turn');
+    }
+
+    public function testANoteWhoseRowIsGoneFromTheRequestCanBeRecalledAgain(): void
+    {
+        $id = $this->store->add('deploys go through staging', MemoryScope::Project);
+        $history = [Message::user('how do we deploy?')];
+        self::assertSame([$id], $this->recallInto($history));
+        $history[] = Message::assistant('')->withToolCalls([new ToolCall('Read', ['file_path' => 'a.php'], 'call_1')]);
+        $row = $history[1]->content;
+        $history[] = Message::user('and deploy it now?');
+        $query = MemoryRecallBlock::queryFrom($history);
+        $recall = fn (RecallHistory $past): array => array_map(
+            static fn (MemoryEntry $entry): string => $entry->id(),
+            MemoryRecallBlock::capture($this->store, null, $query, past: $past)->entries(),
+        );
+
+        self::assertSame([], $recall(RecallHistory::from($history)));
+
+        $compacted = $history;
+        $compacted[1] = $compacted[1]->withUiOnly();
+        self::assertSame([$id], $recall(RecallHistory::from($compacted)), 'a host compaction condensed the row');
+
+        $summarised = ContextLedger::new()->withBlock(new CompressionBlock(1, 'call_1', 'did things', 10, 1, PruneAuthor::Harness));
+        self::assertSame([$id], $recall(RecallHistory::from($history, $summarised)), 'a step summary replaced the row');
+
+        $newer = [...$history, Message::user(TurnContextBlock::FENCE . "\nlater state\n</turn-context>")->withUserVisible(false)];
+        $pruned = ContextLedger::new()->withDroppedContextRow(ContextLedger::contextRowKey($row), 10);
+        self::assertSame([], $recall(RecallHistory::from($newer)));
+        self::assertSame([$id], $recall(RecallHistory::from($newer, $pruned)), 'a newer row replaced it');
+    }
+
+    public function testANoteRecalledLatelyRanksBelowOneThatWasNot(): void
+    {
+        $first = $this->store->add('deploy staging cluster steps', MemoryScope::Project);
+        $history = [Message::user('deploy staging')];
+        $this->recallInto($history);
+        $second = $this->store->add('deploy staging cluster notes', MemoryScope::Project);
+        $past = RecallHistory::from([...$history, Message::user(TurnContextBlock::FENCE . "\nlater\n</turn-context>")->withUserVisible(false)], ContextLedger::new()->withDroppedContextRow(ContextLedger::contextRowKey($history[1]->content), 10));
+
+        self::assertSame(0.5, $past->weight($first));
+        self::assertSame(1.0, $past->weight($second));
+        $entries = MemoryRecallBlock::capture($this->store, null, 'deploy staging', past: $past)->entries();
+        self::assertSame([$second, $first], array_map(static fn (MemoryEntry $entry): string => $entry->id(), $entries));
+    }
+
+    /** Once the best notes are shown, a weak match does not take their place. */
+    public function testANoteSharingOneWordDoesNotTakeAShownNotesPlace(): void
+    {
+        $this->store->add('deploy the router to the staging cluster', MemoryScope::Project);
+        $this->store->add('the colour palette and the fonts and the icons and the spacing were agreed with the designers, router excluded', MemoryScope::Project);
+        $history = [Message::user('deploy router staging cluster')];
+        self::assertCount(2, $this->recallInto($history), 'with nothing shown yet, any match is offered');
+
+        $shown = [Message::user('deploy router staging cluster')];
+        $only = MemoryRecallBlock::capture($this->store, null, 'deploy staging cluster');
+        $shown[] = Message::user(TurnContextBlock::new()->withMemoryRecall($only->render())->render())->withUserVisible(false);
+        $shown[] = Message::user('deploy router staging cluster');
+        self::assertSame([], $this->recallInto($shown));
+    }
+
+    public function testAnAutomaticNoteIsLabelledAsUnverifiedAndItsTagsStayOut(): void
+    {
+        $id = $this->store->add('deploys go through staging', MemoryScope::Project, ['auto-memory', 'dream', 'ops']);
+        $typed = $this->store->add('deploys happen on Tuesdays', MemoryScope::Project);
+
+        $rendered = MemoryRecallBlock::capture($this->store, null, 'deploys')->render();
+
+        self::assertStringContainsString("{$id} (project; auto-saved, unverified; tags: ops): ", $rendered);
+        self::assertStringContainsString("{$typed} (project): ", $rendered);
+        self::assertEqualsCanonicalizing([$id, $typed], MemoryRecallBlock::idsIn(TurnContextBlock::new()->withMemoryRecall($rendered)->render()));
+    }
+
+    /** The git state is large; a recall with nothing new must not send it again. */
+    public function testARecallThatFoundNothingNewSendsNoNewRow(): void
+    {
+        $this->store->add('deploys go through staging', MemoryScope::Project);
+        $recall = MemoryRecallBlock::capture($this->store, null, 'deploys')->render();
+        $block = TurnContextBlock::new()->withGitState('Git status: M a.php')->withInvokedSkills(['tdd']);
+        $rows = [new UserMessage($block->withMemoryRecall($recall)->render())];
+
+        self::assertFalse($block->changedSince($rows));
+        self::assertTrue($block->withGitState('Git status: M b.php')->changedSince($rows));
+        self::assertTrue($block->withMemoryRecall($recall)->changedSince([new UserMessage($block->render())]));
+    }
+
+    /**
+     * Recall for the turn $history ends with, and put its row there.
+     *
+     * @param list<Message> $history
+     * @return list<string> the recalled ids
+     */
+    private function recallInto(array &$history): array
+    {
+        $block = MemoryRecallBlock::capture($this->store, null, MemoryRecallBlock::queryFrom($history), past: RecallHistory::from($history));
+        if ($block->entries() !== []) {
+            $history[] = Message::user(TurnContextBlock::new()->withMemoryRecall($block->render())->render())->withUserVisible(false)->withOrigin(RowOrigin::Harness);
+        }
+
+        return array_map(static fn (MemoryEntry $entry): string => $entry->id(), $block->entries());
     }
 
     public function testAReasonIsReportedOncePerProcess(): void

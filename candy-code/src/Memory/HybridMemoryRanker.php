@@ -119,12 +119,19 @@ final class HybridMemoryRanker
     /**
      * The at most $limit notes most relevant to $query, best first.
      *
+     * $weigh multiplies a note's score by what it answers for the note's id,
+     * and 0 leaves the note out. A note is still scored against every other, so
+     * leaving out the best one never makes the next look as good; and once one
+     * is left out, a note needs {@see MIN_SCORE} to take its place, or each
+     * recall would reach further down for anything sharing a word.
+     *
      * @param list<MemoryEntry> $entries
+     * @param ?\Closure(string): float $weigh
      *
      * @return list<array{entry: MemoryEntry, score: float}> each with its
      *         final (decayed) score
      */
-    public function rank(string $query, array $entries, int $limit = 3): array
+    public function rank(string $query, array $entries, int $limit = 3, ?\Closure $weigh = null): array
     {
         $this->ranked = [];
         $this->mode = 'keyword';
@@ -139,20 +146,24 @@ final class HybridMemoryRanker
         $keyword = self::bm25($queryTerms, $entries);
         $vector = $this->vectorScores($query, $entries);
 
+        $weights = $weigh === null ? [] : array_map(static fn (MemoryEntry $entry): float => $weigh($entry->id()), $entries);
+        $leftOut = \in_array(0.0, $weights, true);
+
         $candidates = [];
         foreach ($entries as $i => $entry) {
+            $weight = $weights[$i] ?? 1.0;
             $kw = $keyword[$i];
             $relevance = $vector === null
                 ? $kw
                 : self::VECTOR_WEIGHT * $vector[$i] + self::TEXT_WEIGHT * $kw;
 
-            if ($kw <= 0.0 && $relevance < self::MIN_SCORE) {
+            if ($weight <= 0.0 || (($leftOut || $kw <= 0.0) && $relevance < self::MIN_SCORE)) {
                 continue;
             }
 
             $candidates[] = [
                 'entry' => $entry,
-                'score' => $relevance * $this->decay($entry),
+                'score' => $relevance * $this->decay($entry) * $weight,
                 'words' => self::wordSet($entry),
             ];
         }
