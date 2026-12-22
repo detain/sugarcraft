@@ -288,7 +288,8 @@ final readonly class WorkflowTool implements Tool, BuildsFromCatalog, DelegatesT
                 'resumeFrom' => [
                     'type' => 'string',
                     'description' => 'A `runId` an earlier Workflow call returned: resume that run with this (possibly edited) plan, or with '
-                        . 'the one it stored when neither `plan` nor `workflow` is given. '
+                        . 'the one it stored when neither `plan` nor `workflow` is given. The ID of a saved workflow\'s run that was started '
+                        . 'from a shell or with `/workflow run` is taken too, alone: that run goes on with the workflow\'s file as it is now. '
                         . 'Unchanged leading stages are carried at no cost; the first changed stage and every later one run live.',
                 ],
                 'restart' => [
@@ -464,6 +465,15 @@ final readonly class WorkflowTool implements Tool, BuildsFromCatalog, DelegatesT
         }
 
         $idOnlyResume = $plan === null && $saved === null && $resumeFrom !== null;
+        // A saved workflow's run that was started by its name, from a shell or
+        // with `/workflow run`: it goes on with the workflow's file.
+        $savedRun = $resumeFrom !== null && !WorkflowRunId::isValid($resumeFrom);
+        if ($savedRun && (!$idOnlyResume || $contextGiven)) {
+            return new ToolResult($toolCallId, sprintf(
+                'Error: the plan was not resumed: %s does not name a run of a plan (plan-<8 hex>-<n>). A saved workflow\'s run goes on with the workflow\'s file as it is now and with the context it was started with: edit that file if it has to change, and pass "resumeFrom" alone.',
+                WorkflowRunId::printable($resumeFrom),
+            ), true);
+        }
         $workflow = null;
         if (!$idOnlyResume) {
             try {
@@ -509,7 +519,15 @@ final readonly class WorkflowTool implements Tool, BuildsFromCatalog, DelegatesT
         // model), and the model probe says which names the session would
         // substitute.
         $preview = null;
-        if ($resumeFrom !== null) {
+        $storedContext = null;
+        if ($savedRun) {
+            try {
+                $workflow = $this->savedWorkflow($registry, $workflows->savedWorkflowToResume($resumeFrom));
+                [$preview, $storedContext] = $workflows->savedResumePreview($resumeFrom, $workflow);
+            } catch (WorkflowNotRunningException | WorkflowNotFoundException | WorkflowLoadException $e) {
+                return new ToolResult($toolCallId, 'Error: the plan was not resumed: ' . $e->getMessage(), true);
+            }
+        } elseif ($resumeFrom !== null) {
             try {
                 // Without a plan of its own the call runs the one it was given
                 // last, which meets the same checks: the session may have
@@ -524,7 +542,7 @@ final readonly class WorkflowTool implements Tool, BuildsFromCatalog, DelegatesT
         $discards = $restart ? null : $preview?->refusal();
         $presetNames = WorkflowEngine::presetsNamedBy($workflow) === [] ? null : $workflows->presetNames();
         // A resume that names no context runs on the one it stored.
-        $runsOn = $resumeFrom === null || $contextGiven ? $context : $workflows->storedContext($resumeFrom);
+        $runsOn = $resumeFrom === null || $contextGiven ? $context : ($savedRun ? $storedContext : $workflows->storedContext($resumeFrom));
         $lint = WorkflowLinter::lint(
             $workflows->lintView($workflow),
             $runsOn ?? [],
@@ -532,7 +550,7 @@ final readonly class WorkflowTool implements Tool, BuildsFromCatalog, DelegatesT
             self::includeResolver($registry),
             $presetNames,
             WorkflowEngine::modelProbeFor($engine),
-            $workflows->surroundings($runsOn, contextIsFinal: !$dryRun || $contextGiven || $resumeFrom !== null, carried: $preview->carried ?? 0, carriedInside: $preview->carriedInside ?? [], saved: $idOnlyResume ? $workflows->storedPlanIsSaved((string) $resumeFrom) : $isSaved, workflow: $workflow, budget: $budget),
+            $workflows->surroundings($runsOn, contextIsFinal: !$dryRun || $contextGiven || $resumeFrom !== null, carried: $preview->carried ?? 0, carriedInside: $preview->carriedInside ?? [], saved: $savedRun || ($idOnlyResume ? $workflows->storedPlanIsSaved((string) $resumeFrom) : $isSaved), workflow: $workflow, budget: $budget),
         );
 
         if ($dryRun) {
@@ -566,7 +584,10 @@ final readonly class WorkflowTool implements Tool, BuildsFromCatalog, DelegatesT
         $wantBackground = ($background ?? $this->backgroundDefault) && $this->backgroundSupervisor !== null;
         $foregroundNote = '';
         if ($wantBackground) {
-            $why = $workflows->askFreeReason($workflow, $this->backgroundSupervisor->spawnPermissionMode());
+            // The daemon takes a plan that was stored for it, and this run has none.
+            $why = $savedRun
+                ? 'a saved workflow\'s run that was not started through this tool goes on only in the process that resumes it'
+                : $workflows->askFreeReason($workflow, $this->backgroundSupervisor->spawnPermissionMode());
             if ($why === null) {
                 $recordDirectory = $workflows->runRecordDirectory();
                 $launch = new WorkflowBackgroundLaunch($this->backgroundSupervisor, $this->backgroundDirectory, $this->backgroundSpawner);
@@ -644,7 +665,7 @@ final readonly class WorkflowTool implements Tool, BuildsFromCatalog, DelegatesT
 
         // A daemon this session spawned for the run may not have taken the
         // lease yet; refuse here rather than race it for the run.
-        $refusal = $resumeFrom === null || $this->backgroundSupervisor === null
+        $refusal = $resumeFrom === null || $savedRun || $this->backgroundSupervisor === null
             ? null
             : (new WorkflowBackgroundLaunch($this->backgroundSupervisor))->resumeRefusal($workflows->runRecordDirectory(), $resumeFrom);
         if ($refusal !== null) {
@@ -658,9 +679,11 @@ final readonly class WorkflowTool implements Tool, BuildsFromCatalog, DelegatesT
             // journal in the foreground exactly as in the daemon.
             $result = WorkflowFeedAttachment::around(
                 $workflows,
-                static fn (): WorkflowResult => $resumeFrom === null
-                    ? $workflows->runPlan($workflow, (string) $plan, $context, null, $budget, $isSaved)
-                    : $workflows->resumePlan($resumeFrom, $workflow, $plan, $contextGiven ? $context : null, null, $budget, $isSaved),
+                static fn (): WorkflowResult => match (true) {
+                    $resumeFrom === null => $workflows->runPlan($workflow, (string) $plan, $context, null, $budget, $isSaved),
+                    $savedRun => $workflows->resume($resumeFrom, null, $budget)->withStagesCarried((int) $preview?->carried),
+                    default => $workflows->resumePlan($resumeFrom, $workflow, $plan, $contextGiven ? $context : null, null, $budget, $isSaved),
+                },
                 $onStarted,
             );
         } catch (WorkflowNotRunningException $e) {
@@ -683,9 +706,31 @@ final readonly class WorkflowTool implements Tool, BuildsFromCatalog, DelegatesT
 
         return new ToolResult(
             $toolCallId,
-            $foregroundNote . self::report($workflow, $result, $lint, $executor->dispatchLog(), $captures, $budget, $workflow->maxTokens, $preview?->line(), WorkflowAnswer::store($result->result, $workflows->runRecordDirectory(), $result->workflowId)),
+            $foregroundNote . self::report($workflow, $result, $lint, $executor->dispatchLog(), $captures, $savedRun ? null : $budget, $workflow->maxTokens, $preview?->line(), WorkflowAnswer::store($result->result, $workflows->runRecordDirectory(), $result->workflowId)),
             !$result->isSuccess(),
         );
+    }
+
+    /**
+     * The YAML workflow $name as its file is now, the one a resume by name
+     * loads. PHP workflows are left to the user, as at a start.
+     *
+     * @throws WorkflowNotFoundException when there is none, or it is a PHP one
+     * @throws WorkflowLoadException
+     */
+    private function savedWorkflow(WorkflowRegistry $registry, string $name): Workflow
+    {
+        $found = $registry->yamlDefinition($name);
+        $directory = $registry->workflowsPath();
+        // Beside a YAML file of the user's, a PHP one of the same name wins.
+        if (is_file("{$directory}/{$name}.php") && ($found === null || \dirname($found['path']) === $directory)) {
+            throw new WorkflowNotFoundException("\"{$name}\" is a PHP workflow; resume it with `/workflow resume`.");
+        }
+        if ($found === null) {
+            throw new WorkflowNotFoundException("the file of the saved workflow \"{$name}\" is not there any more, or not in this project.");
+        }
+
+        return $registry->fromYamlString($found['text'], $found['path']);
     }
 
     /**

@@ -1247,6 +1247,72 @@ final class WorkflowEngine implements WorkflowEngineInterface
         return $plan;
     }
 
+    /**
+     * The name of the saved workflow whose run $runId is, one that left a
+     * record {@see resume()} goes on with. For a caller that looks at the
+     * workflow first; nothing is started or claimed.
+     *
+     * @throws WorkflowNotRunningException when there is nothing to go on with, saying why
+     */
+    public function savedWorkflowToResume(string $runId): string
+    {
+        if (!WorkflowRunId::isRun($runId)) {
+            throw new WorkflowNotRunningException("'" . WorkflowRunId::printable($runId) . "' is not a run ID (they read plan-<8 hex>-<n>, or <workflow>-<8 hex> for a saved workflow's run); nothing was dispatched");
+        }
+        // A workflow may be called what an ID looks like; only the run is meant here.
+        $data = $this->runToResume($runId) === $runId ? $this->savedRecord($runId) : null;
+        if (!is_string($data['workflowPath'] ?? null)) {
+            throw new WorkflowNotRunningException("No record of run '{$runId}' says which saved workflow it is of; nothing was dispatched");
+        }
+
+        return $data['workflowPath'];
+    }
+
+    /**
+     * What {@see resume()} would carry of the saved workflow's run $runId and
+     * where it would go on, and the context the run was started with. Nothing
+     * is written or claimed.
+     *
+     * @param Workflow $workflow the saved workflow as its file is now
+     * @return array{0: PlanResumePreview, 1: array<array-key, mixed>}
+     * @throws WorkflowNotRunningException when an older record has a join whose declaration was edited
+     */
+    public function savedResumePreview(string $runId, Workflow $workflow): array
+    {
+        $data = $this->savedRecord($runId) ?? [];
+        [$carry, $prior, $context] = $this->savedCredit($runId, $data, $workflow);
+        $stages = $this->stagesAsRun($workflow);
+        $names = array_map(static fn (mixed $stage): string => is_array($stage) ? (string) ($stage['name'] ?? 'unknown') : 'unknown', $stages);
+        $prior = $this->countingIncluded($stages[$carry] ?? null, $prior, $context);
+        $started = array_filter(
+            $context,
+            static fn (int|string $key): bool => !str_starts_with((string) $key, '@') && !in_array(strstr((string) $key, '.', true), $names, true),
+            ARRAY_FILTER_USE_KEY,
+        );
+
+        return [
+            new PlanResumePreview(
+                $runId,
+                $carry,
+                count($stages),
+                $names[$carry] ?? null,
+                $prior['included']['repeats'] ?? null,
+                PlanResumeInside::of($stages[$carry] ?? null, $prior, $data, $context),
+                carriedInside: $prior['included']['carried'] ?? [],
+            ),
+            $started,
+        ];
+    }
+
+    /** @return ?array<string, mixed> the record of the saved workflow's run $runId with what its items settled; null when it has none */
+    private function savedRecord(string $runId): ?array
+    {
+        $file = $this->pauseFileFor($runId);
+        $data = $file === null ? null : self::readOwnJson($file);
+
+        return $file === null || $data === null || ($data['planRun'] ?? null) === true ? null : ItemJournal::fold($file, $data);
+    }
+
     /** Whether the plan the run $runId was last handed is a workflow the user saved. */
     public function storedPlanIsSaved(string $runId): bool
     {
@@ -10753,7 +10819,8 @@ final class WorkflowEngine implements WorkflowEngineInterface
                     '%s declares tool "%s", which this session\'s permission mode (%s) denies.',
                     $where,
                     $tool,
-                    $this->permissionGate->mode()->value,
+                    // In a background run the mode may be another's than the user has before him.
+                    $this->permissionGate->mode()->value . ($this->permissionGate->modeSource() === null ? '' : ', from ' . $this->permissionGate->modeSource()),
                 ));
             }
         }

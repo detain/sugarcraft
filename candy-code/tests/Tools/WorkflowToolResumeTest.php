@@ -240,6 +240,91 @@ final class WorkflowToolResumeTest extends TestCase
         $this->assertSame('Error: "resumeFrom" must be a runId string an earlier Workflow call returned.', $bad->content());
     }
 
+    /** Fails run `review` of three stages in its second, as `candy-code workflow run` does. @return string its ID */
+    private function brokenOffInAShell(string $file = "name: review\nstages:\n  - {name: look, prompt: 'look at {{what}}'}\n  - {name: judge, type: command, command: [test, -f, mended]}\n  - {name: tell, prompt: 'tell {{look.output}}'}\n"): string
+    {
+        mkdir($this->dir . '/project');
+        file_put_contents($this->dir . '/workflows/review.yaml', $file);
+        $workflows = WorkflowTool::backgroundEngine(EngineBackend::new($this->provider(5), 'm'), $this->dir . '/project', new WorkflowRegistry($this->dir . '/workflows'));
+        $run = \SugarCraft\Code\Workflows\WorkflowFeedAttachment::around($workflows, static fn () => $workflows->run('review', ['what' => 'the code']));
+        $this->assertSame('failed', $run->status->value, $run->remark());
+        $this->assertMatchesRegularExpression('/\Areview-[0-9a-f]{8}\z/', $run->workflowId);
+
+        return $run->workflowId;
+    }
+
+    private function inProject(ScriptedProvider $provider): WorkflowTool
+    {
+        return (new WorkflowTool($this->dir . '/project'))
+            ->withWorkflowsPath($this->dir . '/workflows')
+            ->withEngine(EngineBackend::new($provider, 'm'));
+    }
+
+    public function testARunStartedFromAShellGoesOnByItsId(): void
+    {
+        $runId = $this->brokenOffInAShell();
+        $provider = $this->provider(7);
+
+        $look = $this->inProject($provider)->execute(['resumeFrom' => $runId, 'dryRun' => true]);
+        $this->assertStringContainsString("Resume of {$runId}: 1 of 3 stages carried; first live stage: `judge`", $look->content());
+        $this->assertStringNotContainsString('{{what}}', $look->content(), 'the context it was started with is known');
+        $this->assertSame([], $provider->requests);
+
+        touch($this->dir . '/project/mended');
+        $result = $this->inProject($provider)->execute(['resumeFrom' => $runId]);
+
+        $this->assertFalse($result->isError(), $result->content());
+        $this->assertCount(1, $provider->requests, 'only what was left is run');
+        $this->assertStringContainsString('tell answer 1', self::lastUserText($provider->requests[0]));
+        $headline = (string) strtok($result->content(), "\n");
+        $this->assertStringContainsString("Workflow 'review' completed", $headline);
+        $this->assertStringContainsString("1 stage carried from the record at no cost. Run ID {$runId} (resumeFrom).", $headline);
+        $this->assertSame($runId, WorkflowToolTest::document($result->content())['runId']);
+
+        $again = $this->inProject($provider)->execute(['resumeFrom' => $runId]);
+        $this->assertSame("Error: the plan was not resumed: Workflow run {$runId} completed, so there is nothing left to do", $again->content());
+    }
+
+    public function testARunFromAShellMayNoMoreThanTheSessionThatGoesOnWithIt(): void
+    {
+        $runId = $this->brokenOffInAShell("name: review\nstages:\n  - {name: judge, type: command, command: [test, -f, mended]}\n  - {name: mark, type: command, command: [touch, marked]}\n");
+        touch($this->dir . '/project/mended');
+        $gate = new PermissionGate(PermissionMode::DontAsk);
+
+        $result = (new WorkflowTool($this->dir . '/project'))
+            ->withWorkflowsPath($this->dir . '/workflows')
+            ->withEngine(EngineBackend::new($this->provider(), 'm')->withPermissionGate($gate))
+            ->execute(['resumeFrom' => $runId]);
+
+        $this->assertTrue($result->isError());
+        $this->assertStringContainsString('touch marked', $result->content());
+        $this->assertFileDoesNotExist($this->dir . '/project/marked');
+    }
+
+    public function testARunFromAShellTakesNoPlanAndNoContextOfTheCall(): void
+    {
+        $runId = $this->brokenOffInAShell();
+        touch($this->dir . '/project/mended');
+        $provider = $this->provider();
+
+        foreach ([['plan' => WorkflowPlanRunRecordTest::PLAN], ['workflow' => 'review'], ['context' => ['what' => 'another']]] as $beside) {
+            $result = $this->inProject($provider)->execute(['resumeFrom' => $runId] + $beside);
+            $this->assertTrue($result->isError());
+            $this->assertStringContainsString('pass "resumeFrom" alone', $result->content());
+        }
+        $this->assertSame([], $provider->requests);
+        foreach (['review' => 'is not a run ID', '../review-1a2b3c4d' => 'is not a run ID', 'review-1a2b3c4d' => "'review-1a2b3c4d'"] as $id => $why) {
+            $result = $this->inProject($provider)->execute(['resumeFrom' => $id]);
+            $this->assertTrue($result->isError());
+            $this->assertStringStartsWith('Error: the plan was not resumed: ', $result->content());
+            $this->assertStringContainsString($why, $result->content());
+        }
+
+        unlink($this->dir . '/workflows/review.yaml');
+        file_put_contents($this->dir . '/workflows/review.php', "<?php\nthrow new \\LogicException('loaded');\n");
+        $this->assertStringContainsString('"review" is a PHP workflow; resume it with `/workflow resume`.', $this->inProject($provider)->execute(['resumeFrom' => $runId])->content());
+    }
+
     public function testEveryStageIsCapturedWithoutChangingWhatLaterStagesRead(): void
     {
         $provider = $this->provider();

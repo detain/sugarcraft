@@ -80,6 +80,20 @@ final class WorkflowToolBackgroundTest extends TestCase
         self::assertCount(1, $provider->requests, 'no daemon was asked to hold the ask');
     }
 
+    /** The daemon takes stored plans, and such a run has none. */
+    public function testARunStartedFromAShellGoesOnInTheTurnWithTheReasonNamed(): void
+    {
+        $workflows = $this->root();
+        file_put_contents($workflows . '/review.yaml', "name: review\nstages:\n  - {name: judge, type: command, command: [test, -f, mended]}\n");
+        $runId = WorkflowTool::backgroundEngine(EngineBackend::new(new ScriptedProvider([]), 'm'), $workflows, new WorkflowRegistry($workflows))->run('review')->workflowId;
+        $spawned = [];
+
+        $result = $this->daemonTool(new ScriptedProvider([]), $workflows, $spawned)->execute(['resumeFrom' => $runId]);
+
+        self::assertSame([], $spawned);
+        self::assertStringStartsWith("Foreground note: a saved workflow's run that was not started through this tool goes on only in the process that resumes it. The run executes here instead. Workflow 'review' failed", $result->content());
+    }
+
     /**
      * Under the default mode Bash asks and Read does not. Each shape is one
      * the check has to see into to tell the two apart.
@@ -187,7 +201,7 @@ final class WorkflowToolBackgroundTest extends TestCase
         $tool = $this->tool($provider)->withBackgroundDefault($default);
         $tool = $daemon ? $tool->withBackgroundSupervisor($this->supervisor()) : $tool;
 
-        foreach (['plan-fake' => 'not a Workflow-tool run ID', 'plan-00000000-1' => 'No Workflow-tool run found'] as $id => $why) {
+        foreach (['plan-fake' => 'is not a run ID', 'plan-00000000-1' => 'No Workflow-tool run found'] as $id => $why) {
             foreach ([[], ['dryRun' => true]] as $also) {
                 $result = $tool->execute(['resumeFrom' => $id] + $also);
                 self::assertTrue($result->isError());

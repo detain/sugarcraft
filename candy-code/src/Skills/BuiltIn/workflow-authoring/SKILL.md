@@ -139,6 +139,9 @@ How to keep them:
   `resumeFrom` alone runs the stored plan again; `dryRun: true` beside it says what would be
   carried. To iterate, edit the plan (the launch message names a `plan.yaml` to copy) and resume
   from the same `runId`. `/workflow status|resume <runId>` reach the same record.
+- A run of a saved workflow started from a shell or with `/workflow run` has an ID like
+  `deploy-1a2b3c4d`. Pass it as `resumeFrom` alone: it goes on, in this turn, with the
+  workflow's file as it is now, so edit that file first if the run failed on it.
 
 **Saved files.**
 

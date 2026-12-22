@@ -3197,12 +3197,21 @@ and an optional `resumeFrom` run ID (with `restart` beside it):
   the run ID: what the calls before used counts, also when nothing of it is
   carried and when the run had completed, so an edited plan has what is left of
   its ceiling, and may have to raise it. Refusals, nothing dispatched, come back as `Error: the plan was not
-  resumed: <reason>`: an ID that does not read `plan-…` (`'<id>' is not a
-  Workflow-tool run ID (they read plan-<8 hex>-<n>)`), a saved workflow's
-  record (resume it with `/workflow resume`), no stored plan under that ID,
+  resumed: <reason>`: an ID that names no run (`'<id>' is not a run ID
+  (they read plan-<8 hex>-<n>, or <workflow>-<8 hex> for a saved workflow's
+  run)`), no stored plan under that ID,
   or a writer still live in another process; a non-string `resumeFrom` is
   `Error: "resumeFrom" must be a runId string an earlier Workflow call
   returned.`
+- **`resumeFrom` takes a run started from a shell too.** The ID of a saved
+  workflow's run (`deploy-1a2b3c4d`, from `candy-code workflow run` or
+  `/workflow run`) goes on as `/workflow resume` would: with the workflow's file
+  as it is now and the context the run was started with, under this session's
+  tools and permissions. Give the ID alone, with `dryRun: true` to see what is
+  carried first; a `plan`, `workflow` or `context` beside it is refused, so to
+  change the run, edit its file. It runs in the turn, never in the background
+  (the daemon takes stored plans, and this run has none), a PHP workflow's run is
+  left to `/workflow resume`, and the totals of the answer are the whole run's.
 - **The plan is on disk, to edit.** Each run keeps its plan as YAML in
   `<runId>.stages/plan.yaml` beside its record; the launch message names the
   file. It is readable with the file tools like the stage captures: write an
@@ -3223,7 +3232,7 @@ and an optional `resumeFrom` run ID (with `restart` beside it):
   `background: true`) sends it to the session daemon, the run is claimed and
   stored here and executed there, under the calling session's permission
   mode (a `plan`-mode session's run cannot write, whatever the daemon's own
-  gate). Each stage agent is held to its stage's timeout; the run as a whole
+  gate) and the rules of its launch, the file `--config` named included. Each stage agent is held to its stage's timeout; the run as a whole
   has no wall-clock bound. The launch message lists the lint warnings of the
   plan and how to correct it: cancel, and call again with the corrected plan and
   `resumeFrom`. A `resumeFrom` that carries an edited plan or a new
