@@ -7,6 +7,7 @@ namespace SugarCraft\Code\Tests\Tui;
 use PHPUnit\Framework\TestCase;
 use SugarCraft\Code\App\Tabs\TabScope;
 use SugarCraft\Code\Attachments\MentionIndex;
+use SugarCraft\Code\Context\SymbolMapBlock;
 use SugarCraft\Code\Diagnostics\CoreVersion;
 use SugarCraft\Code\Host\TurnController;
 use SugarCraft\Code\Lang;
@@ -336,6 +337,16 @@ final class LoopHealthProbeTest extends TestCase
             self::assertArrayHasKey(LoopBlame::CHECKPOINT_SAVE, LoopBlame::takeAll());
             $store->captureWorkspace($session, 0, $dir);
             self::assertSame([LoopBlame::WORKSPACE_SNAPSHOT], array_keys(LoopBlame::takeAll()));
+
+            // In a child these leave the loop alone. A PHP that cannot fork,
+            // as the bootstrap has it here, does them in this process.
+            $store->captureWorkspaceAsync($session, 0, $dir);
+            self::assertArrayHasKey(LoopBlame::WORKSPACE_SNAPSHOT, LoopBlame::takeAll());
+            SymbolMapBlock::captureAsync($dir);
+            self::assertSame([LoopBlame::SYMBOL_MAP], array_keys(LoopBlame::takeAll()));
+            MentionIndex::expire();
+            MentionIndex::refresh($dir);
+            self::assertSame([LoopBlame::MENTION_INDEX], array_keys(LoopBlame::takeAll()));
         } finally {
             MentionIndex::forget($dir);
             self::removeTempTree($dir);

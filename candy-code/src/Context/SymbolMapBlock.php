@@ -10,6 +10,7 @@ use SugarCraft\Code\RepoMap\CtagsSymbolExtractor;
 use SugarCraft\Code\RepoMap\RepoMapBuilder;
 use SugarCraft\Code\RepoMap\TagCache;
 use SugarCraft\Code\Support\ForkedWork;
+use SugarCraft\Code\Tui\LoopBlame;
 
 /**
  * The symbol-level repo map in the system prompt (roadmap 5.5-5): the
@@ -239,6 +240,7 @@ final readonly class SymbolMapBlock implements PromptSection
     /**
      * {@see capture()} in a child process. The promise rejects only when the
      * child was cancelled or died; a capture that failed is an empty block.
+     * Blamed for the time it takes, because a PHP that cannot fork runs it here.
      *
      * THE BACKGROUND REBUILD IS STARTED HERE, not in the child: its worker
      * lives for minutes and would inherit the child's end of the channel, so
@@ -250,14 +252,14 @@ final readonly class SymbolMapBlock implements PromptSection
     {
         return ForkedWork::run(static function () use ($root): array {
             $rebuild = null;
-            $block = self::capture($root, startRebuild: static function (string $rootReal, string $cachePath) use (&$rebuild): bool {
+            $block = LoopBlame::during(LoopBlame::SYMBOL_MAP, static fn (): self => self::capture($root, startRebuild: static function (string $rootReal, string $cachePath) use (&$rebuild): bool {
                 if (!SymbolMapRebuilder::available()) {
                     return false;
                 }
                 $rebuild = [$rootReal, $cachePath];
 
                 return true;
-            });
+            }));
 
             return ['map' => $block->map, 'files' => $block->files, 'skipReason' => $block->skipReason, 'rebuild' => $rebuild];
         }, $cancellation)->then(static function (mixed $told): self {

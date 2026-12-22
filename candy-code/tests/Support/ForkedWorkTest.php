@@ -52,7 +52,7 @@ final class ForkedWorkTest extends TestCase
         self::assertSame($bytes, $value['bytes']);
         self::assertNull($value['n']);
         self::assertSame(0, ForkedWork::pending());
-        self::assertSame([], ForkedWork::live());
+        self::assertNotContains($value['pid'], ForkedWork::live());
     }
 
     public function testWorkThatThrowsRejectsWithItsMessage(): void

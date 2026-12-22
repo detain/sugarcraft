@@ -189,7 +189,7 @@ final class MentionIndex
         $epoch = self::$epoch;
         $settled = false;
         $refresh = ForkedWork::run(static function () use ($key): array {
-            $files = self::discover($key);
+            $files = LoopBlame::during(LoopBlame::MENTION_INDEX, static fn (): array => self::discover($key));
 
             return ['files' => $files, 'git' => self::$gitSourceMemo[$key]];
         })->then(static function (mixed $told) use ($key, $epoch, &$settled): void {

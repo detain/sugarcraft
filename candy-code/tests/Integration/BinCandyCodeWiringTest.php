@@ -1013,7 +1013,9 @@ final class BinCandyCodeWiringTest extends TestCase
 
         self::assertStringContainsString('InputReader::typedAhead(Detect::takeStrayInputBytes())', $code, 'an early Enter must send the prompt');
         self::assertSame(1, substr_count($code, 'takeStrayInputBytes'), 'exactly one take — a second reader could double-replay');
-        self::assertSame(1, substr_count($code, '$program->send('), 'the pending queue must keep exactly one feeder');
+        $repaint = 'static fn () => $program->send(new \SugarCraft\Code\App\TranscriptLaidOutMsg())';
+        self::assertSame(1, substr_count($code, $repaint), 'sent from a loop timer, so never before run()');
+        self::assertSame(1, substr_count(str_replace($repaint, '', $code), '$program->send('), 'the pending queue must keep exactly one feeder');
     }
 
     /**

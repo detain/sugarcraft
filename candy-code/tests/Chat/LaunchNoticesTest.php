@@ -109,7 +109,6 @@ final class LaunchNoticesTest extends TestCase
         self::assertStringNotContainsString('9 startup warnings', Renderer::renderView($before->withLaunchNotices(['first', 'second']))->body);
     }
 
-    /** The shelf's "and N more" row stands for N warnings in the count. */
     /** The sentences are looked up at the first notice of a pass, not at each of thousands. */
     public function testOnePassOverAHistoryLooksTheSentencesUpOnce(): void
     {
@@ -126,6 +125,7 @@ final class LaunchNoticesTest extends TestCase
         self::assertSame([true, false, true, true], $answers);
     }
 
+    /** The shelf's "and N more" row stands for N warnings in the count. */
     public function testTheOverflowRowCountsAsTheWarningsItStandsFor(): void
     {
         $chat = (new Chat())->withLaunchNotices([

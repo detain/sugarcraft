@@ -296,7 +296,7 @@ final class WorkspaceCheckpointer
         $start = fn (): PromiseInterface => ($refused = $this->refusedUpFront()) !== null
             ? resolve($refused)
             : ForkedWork::run(
-                fn (): array => $this->snapshot($sessionId, $index),
+                fn (): array => \SugarCraft\Code\Tui\LoopBlame::during(\SugarCraft\Code\Tui\LoopBlame::WORKSPACE_SNAPSHOT, fn (): array => $this->snapshot($sessionId, $index)),
                 $cancellation,
                 // The child's own budget ends it first; this is for a child
                 // that cannot get that far.
