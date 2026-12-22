@@ -278,6 +278,9 @@ final class HybridMemoryRanker
         /** @var array<string, int> $totalLength field => summed word count */
         $totalLength = array_fill_keys(array_keys(self::FIELD_WEIGHTS), 0);
         $documentFrequency = [];
+        $termSet = array_fill_keys($terms, true);
+        /** @var list<list<int|string>> $matched entry => the terms it holds, in query order */
+        $matched = [];
         foreach ($entries as $i => $entry) {
             $fields = [
                 'content' => self::words($entry->content()),
@@ -292,21 +295,17 @@ final class HybridMemoryRanker
                     $seen[$word] = true;
                 }
             }
-            foreach ($terms as $term) {
-                if (isset($seen[$term])) {
-                    $documentFrequency[$term] = ($documentFrequency[$term] ?? 0) + 1;
-                }
+            $matched[$i] = array_keys(array_intersect_key($termSet, $seen));
+            foreach ($matched[$i] as $term) {
+                $documentFrequency[$term] = ($documentFrequency[$term] ?? 0) + 1;
             }
         }
 
         $scores = [];
         foreach ($entries as $i => $entry) {
             $score = 0.0;
-            foreach ($terms as $term) {
-                $df = $documentFrequency[$term] ?? 0;
-                if ($df === 0) {
-                    continue;
-                }
+            foreach ($matched[$i] as $term) {
+                $df = $documentFrequency[$term];
                 // The non-negative IDF (Lucene's): a word in every note still
                 // weighs a little rather than subtracting relevance.
                 $idf = log(1.0 + ($n - $df + 0.5) / ($df + 0.5));
@@ -429,15 +428,14 @@ final class HybridMemoryRanker
     private static function mmr(array $candidates, int $limit): array
     {
         $picked = [];
+        // Each candidate's closest pick so far, so a pick costs one comparison
+        // per candidate however many were picked before it.
+        $overlap = [];
         while ($candidates !== [] && \count($picked) < $limit) {
             $bestIndex = null;
             $bestValue = -INF;
             foreach ($candidates as $index => $candidate) {
-                $overlap = 0.0;
-                foreach ($picked as $pick) {
-                    $overlap = max($overlap, self::jaccard($candidate['words'], $pick['words']));
-                }
-                $value = self::MMR_LAMBDA * $candidate['score'] - (1.0 - self::MMR_LAMBDA) * $overlap;
+                $value = self::MMR_LAMBDA * $candidate['score'] - (1.0 - self::MMR_LAMBDA) * ($overlap[$index] ?? 0.0);
                 // Strictly greater: candidates arrive best first, so a tie
                 // keeps the higher-ranked (then lower-id) note.
                 if ($value > $bestValue) {
@@ -445,8 +443,12 @@ final class HybridMemoryRanker
                     $bestIndex = $index;
                 }
             }
-            $picked[] = $candidates[$bestIndex];
+            $pick = $candidates[$bestIndex];
+            $picked[] = $pick;
             unset($candidates[$bestIndex]);
+            foreach ($candidates as $index => $candidate) {
+                $overlap[$index] = max($overlap[$index] ?? 0.0, self::jaccard($candidate['words'], $pick['words']));
+            }
         }
 
         return array_map(

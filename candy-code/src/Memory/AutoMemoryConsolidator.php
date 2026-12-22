@@ -7,6 +7,7 @@ namespace SugarCraft\Code\Memory;
 use React\Promise\PromiseInterface;
 use SugarCraft\Core\Msg;
 use SugarCraft\Code\Backend;
+use SugarCraft\Code\Agents\MemoryScope;
 use SugarCraft\Code\App\MemoryConsolidatedMsg;
 use SugarCraft\Code\Context\HarnessRow;
 use SugarCraft\Code\Context\RowOrigin;
@@ -90,6 +91,9 @@ final class AutoMemoryConsolidator
     /** The existing-notes listing's byte ceiling, and one note's preview. */
     private const LISTING_BYTES = 8192;
     private const PREVIEW_CHARS = 200;
+
+    /** How many notes the listing picks for what they share with the excerpt. */
+    private const LISTED_BY_RELEVANCE = 20;
 
     /** How many sessions the throttle file remembers a position for. */
     private const REMEMBERED_SESSIONS = 20;
@@ -231,10 +235,18 @@ PROMPT;
             $skipped[$skip->reason] = ($skipped[$skip->reason] ?? 0) + 1;
         }
 
-        $known = [];
-        foreach ($this->existingNotes() as $entry) {
-            $known[self::normalized($entry->content())] = true;
+        // A note this answer deletes is not one an added note can repeat: that
+        // is a merge, and refusing its half that saves would lose the fact.
+        $going = [];
+        foreach ($plan->mutations() as $op) {
+            if ($op->kind === ConsolidationOp::DELETE && $this->refusal($op) === null) {
+                $going[$op->id] = true;
+            }
         }
+        $known = NoteSimilarity::over(array_filter(
+            $this->existingNotes(),
+            static fn (MemoryEntry $entry): bool => !isset($going[$entry->id()]),
+        ));
 
         // A project note goes to the repository's `.candy-code/memory/` only
         // when the checkout already has one: `/memory add` may create that
@@ -247,18 +259,22 @@ PROMPT;
 
         foreach ($plan->mutations() as $op) {
             try {
-                $refusal = $this->refusal($op, $known);
+                $refusal = $this->refusal($op)
+                    ?? ($op->kind === ConsolidationOp::ADD && $known->closest($op->content, $op->scope) !== null ? 'duplicate' : null);
                 if ($refusal !== null) {
                     $skipped[$refusal] = ($skipped[$refusal] ?? 0) + 1;
                     continue;
                 }
 
                 if ($op->kind === ConsolidationOp::ADD) {
-                    $saved[] = $saver->save($op->content, $op->scope, $op->type, [...$op->tags, self::TAG])->id;
-                    $known[self::normalized($op->content)] = true;
+                    $saved[] = $id = $saver->save($op->content, $op->scope, $op->type, [...$op->tags, self::TAG])->id;
+                    $now = new \DateTimeImmutable();
+                    $known = $known->with(new MemoryEntry($id, $op->type, $op->tags, $op->scope, $op->content, $now, $now));
                 } elseif ($op->kind === ConsolidationOp::UPDATE) {
                     [$entry, $store] = $this->writer->locate($op->id) ?? throw new \LogicException('located by refusal()');
-                    $store->update($op->id, $entry->withContent($op->content)->withModifiedAt(new \DateTimeImmutable()));
+                    $entry = $entry->withContent($op->content)->withModifiedAt(new \DateTimeImmutable());
+                    $store->update($op->id, $entry);
+                    $known = $known->with($entry);
                     $updated[] = $op->id;
                 } else {
                     $this->writer->delete($op->id);
@@ -304,7 +320,7 @@ PROMPT;
     public function prompt(string $excerpt): array
     {
         return [
-            Message::system(self::PROMPT . "\n\nExisting notes:\n<existing-notes>\n" . $this->listing() . "</existing-notes>"),
+            Message::system(self::PROMPT . "\n\nExisting notes:\n<existing-notes>\n" . $this->listing($excerpt) . "</existing-notes>"),
             Message::user("Conversation excerpt:\n<conversation>\n" . self::fenced($excerpt, 'conversation') . "\n</conversation>"),
         ];
     }
@@ -362,11 +378,10 @@ PROMPT;
     }
 
     /**
-     * Why $op must not be applied, or null when it may be.
-     *
-     * @param array<string, true> $known the normalized content of every note
+     * Why $op must not be applied, or null when it may be; whether an added
+     * note repeats another is {@see apply()}'s to ask.
      */
-    private function refusal(ConsolidationOp $op, array $known): ?string
+    private function refusal(ConsolidationOp $op): ?string
     {
         if ($op->kind !== ConsolidationOp::DELETE) {
             if ($this->redactor->containsSecret($op->content)) {
@@ -378,7 +393,7 @@ PROMPT;
         }
 
         if ($op->kind === ConsolidationOp::ADD) {
-            return isset($known[self::normalized($op->content)]) ? 'duplicate' : null;
+            return null;
         }
 
         $located = $this->writer->locate($op->id);
@@ -407,11 +422,40 @@ PROMPT;
         return array_values($notes);
     }
 
+    /**
+     * The existing notes in the order they matter to $excerpt, so the ones a
+     * full listing leaves out are the ones it says nothing about: the user's
+     * own notes, which are few and hold everywhere, then the notes that share
+     * most with the excerpt, then the newest.
+     *
+     * @return list<MemoryEntry>
+     */
+    private function notesFor(string $excerpt): array
+    {
+        $notes = $this->existingNotes();
+        $newest = static fn (MemoryEntry $a, MemoryEntry $b): int => $b->modifiedAt() <=> $a->modifiedAt();
+        $user = array_values(array_filter($notes, static fn (MemoryEntry $entry): bool => $entry->scope() === MemoryScope::User->value));
+        usort($user, $newest);
+        $rest = array_values(array_filter($notes, static fn (MemoryEntry $entry): bool => $entry->scope() !== MemoryScope::User->value));
+        usort($rest, $newest);
+
+        // Measured from the epoch no note has an age: an old note is as much in
+        // need of a correction as a new one.
+        $ranked = HybridMemoryRanker::new(now: new \DateTimeImmutable('@0'))->rank($excerpt, $rest, self::LISTED_BY_RELEVANCE);
+
+        $ordered = [];
+        foreach ([...$user, ...array_column($ranked, 'entry'), ...$rest] as $entry) {
+            $ordered[$entry->id()] ??= $entry;
+        }
+
+        return array_values($ordered);
+    }
+
     /** The existing notes, one line each, redacted and bounded. */
-    private function listing(): string
+    private function listing(string $excerpt): string
     {
         $out = '';
-        $notes = $this->existingNotes();
+        $notes = $this->notesFor($excerpt);
         foreach ($notes as $i => $entry) {
             $preview = preg_replace('/\s+/', ' ', mb_substr($entry->content(), 0, self::PREVIEW_CHARS)) ?? '';
             $line = sprintf(
@@ -436,11 +480,6 @@ PROMPT;
     private static function fenced(string $text, string $tag): string
     {
         return str_ireplace('</' . $tag, '<\\/' . $tag, $text);
-    }
-
-    private static function normalized(string $content): string
-    {
-        return strtolower(preg_replace('/\s+/', ' ', trim($content)) ?? $content);
     }
 
     private static function disabled(): bool

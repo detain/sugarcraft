@@ -290,6 +290,17 @@ final class MemoryWriter
         return array_values($found);
     }
 
+    /** The note of $scope, in either store, that saving $content would repeat, or null. */
+    public function similar(string $content, string $scope): ?MemoryEntry
+    {
+        $notes = [];
+        foreach ([$this->repository(), $this->home()] as $store) {
+            $notes = [...$notes, ...($store?->list($scope) ?? [])];
+        }
+
+        return NoteSimilarity::over($notes)->closest($content, $scope);
+    }
+
     /**
      * The notes written or changed at or after $since, newest first, from both
      * stores; a note both hold is listed once (the repository copy).

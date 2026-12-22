@@ -122,6 +122,27 @@ final class MemoryToolTest extends TestCase
         self::assertStringStartsWith('No memory note matches', $this->call(['action' => 'recall', 'query' => 'staging'])->content());
     }
 
+    public function testASaveThatRepeatsANoteNamesTheNoteInstead(): void
+    {
+        $save = fn (string $content, array $more = []): ToolResult => $this->call(['action' => 'save', 'content' => $content, ...$more]);
+        $id = self::savedId($save('Reviewers end every report with a verdict line that the router parses, PASS or FAIL.'));
+
+        $copy = $save('Every reviewer report must end with a verdict line, PASS or FAIL, which the router parses.');
+        self::assertTrue($copy->isError());
+        self::assertStringContainsString("A note like this exists: {$id}: Reviewers end every report", $copy->content());
+        self::assertStringEndsWith('Use str_replace to change it.', $copy->content());
+
+        // Another fact on the topic, another scope, and an intent all save.
+        self::savedId($save('The router starts a fixer when a reviewer report ends in FAIL and the queue has a free lane.'));
+        self::savedId($save('Every reviewer report must end with a verdict line, PASS or FAIL, which the router parses.', ['scope' => 'user']));
+        self::savedId($save('Every reviewer report must end with a verdict line, PASS or FAIL, which the router parses.', ['type' => 'intent', 'when' => 'keyword:report']));
+
+        // Short notes share most of their words without saying the same.
+        self::savedId($save('lint with composer lint'));
+        self::savedId($save('test with composer test'));
+        self::assertTrue($save("Lint  with composer\nlint")->isError());
+    }
+
     public function testMalformedCallsAreAnsweredAsErrors(): void
     {
         foreach ([

@@ -739,8 +739,16 @@ note. It saves `project` (the default) and `user` notes, never `agent`. A
 `project` note goes to the repository's `.candy-code/memory/` only when the
 checkout already has one; auto-memory never creates that directory, and
 without it the note goes to the home store's project directory. One run
-changes at most 16 notes, and a note over 1,024 bytes is refused as
-`too_specific`, as is an exact repeat of an existing note (`duplicate`).
+changes at most 16 notes. A note over 1,024 bytes is refused as `too_specific`,
+and one that repeats a note of its scope as `duplicate`: the same text, or half of
+all the content words of the two in common when each has at least six
+(`Memory\NoteSimilarity`; the `Memory` tool's `save` is held to the same check and
+names the note it repeats). An added note may repeat one the same answer deletes,
+because that is a merge.
+
+**Which notes it sees.** The request lists existing notes up to 8,192 bytes: your
+`user` notes first, then the 20 that share most with the conversation, then the
+newest, so a note the conversation contradicts is listed however old it is.
 
 **Secrets.** `Memory\SecretRedactor` blanks credentials in the conversation
 before the request leaves (well-known key prefixes, JWTs, `Bearer` tokens,

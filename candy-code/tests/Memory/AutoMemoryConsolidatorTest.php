@@ -180,6 +180,52 @@ final class AutoMemoryConsolidatorTest extends TestCase
         self::assertCount(2, $this->home->list('project'));
     }
 
+    /**
+     * The listing cannot hold a large store, so it must hold the notes the
+     * excerpt is about, or the model cannot correct them.
+     */
+    public function testAFullListingKeepsTheNotesTheExcerptIsAbout(): void
+    {
+        $old = $this->home->add('The nightly export writes parquet files to the archive bucket.', 'project');
+        $entry = $this->home->get($old);
+        self::assertNotNull($entry);
+        $this->home->update($old, $entry->withModifiedAt(new \DateTimeImmutable('-300 days')));
+        for ($i = 0; $i < 300; $i++) {
+            $this->home->add("Unrelated widget {$i} keeps its colour in palette slot {$i}, and " . str_repeat('its border too, ', 8), 'project');
+        }
+        $mine = $this->home->add('Answer in short sentences.', 'user', ['style']);
+
+        $system = $this->consolidator()->prompt('User: the export should write CSV files, not parquet, to the archive bucket')[0]->content;
+
+        self::assertStringContainsString("id={$mine} ", $system);
+        self::assertStringContainsString("id={$old} ", $system);
+        self::assertStringContainsString('more notes not shown', $system);
+        self::assertLessThan(strpos($system, "id={$old} "), strpos($system, "id={$mine} "), 'the notes that hold everywhere come first');
+    }
+
+    public function testARewordedCopyOfANoteIsSkippedAndAMergeIsNot(): void
+    {
+        $kept = $this->home->add('Reviewers end every report with a verdict line that the router parses, PASS or FAIL.', 'project');
+        $auto = $this->home->add('Deploys run bin/deploy from the release branch after the smoke suite passed.', 'project', [AutoMemoryConsolidator::TAG]);
+
+        $copy = $this->consolidator()->apply(ConsolidationPlan::fromOps([
+            ConsolidationOp::add('Every reviewer report must end with a verdict line, PASS or FAIL, which the router parses.'),
+            ConsolidationOp::add('The router starts a fixer when a reviewer report ends in FAIL and the queue has a free lane.'),
+        ]));
+        self::assertSame(['duplicate' => 1], $copy->skipped);
+        self::assertCount(1, $copy->saved, 'another fact on the same topic is not a copy');
+        self::assertNotNull($this->home->get($kept));
+
+        // The added half of a merge repeats the note the other half deletes.
+        $merge = $this->consolidator()->apply(ConsolidationPlan::fromOps([
+            ConsolidationOp::add('Deploys run bin/deploy from the release branch after the smoke suite and the linter passed.'),
+            ConsolidationOp::delete($auto),
+        ]));
+        self::assertSame([], $merge->skipped);
+        self::assertCount(1, $merge->saved);
+        self::assertSame([$auto], $merge->deleted);
+    }
+
     public function testAProjectNoteNeverCreatesTheRepositoryMemoryDirectory(): void
     {
         $root = $this->dir . '/checkout';
