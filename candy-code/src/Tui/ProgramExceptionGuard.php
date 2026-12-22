@@ -4,13 +4,18 @@ declare(strict_types=1);
 
 namespace SugarCraft\Code\Tui;
 
+use SugarCraft\Code\App\Tabs\TabScopedMsg;
+use SugarCraft\Code\App\TurnFailedMsg;
 use SugarCraft\Code\Cli\PermissionConfigException;
 use SugarCraft\Code\Diagnostics\RuntimeNoticeSink;
 use SugarCraft\Code\Diagnostics\TuiErrorLog;
 use SugarCraft\Code\Lang;
 use SugarCraft\Code\Support\Log;
 use SugarCraft\Core\Model;
+use SugarCraft\Core\Msg;
+use SugarCraft\Core\Msg\ExceptionMsg;
 use SugarCraft\Core\Program;
+use SugarCraft\Core\ProgramOptions;
 use SugarCraft\Core\Util\Sanitize;
 
 /**
@@ -21,14 +26,16 @@ use SugarCraft\Core\Util\Sanitize;
  * class, and nothing else does, so tests and embedders still see their
  * failures. An absorbed failure keeps the previous model (models are
  * immutable, so that is a whole state), is logged with its trace, and puts one
- * notice in the transcript.
+ * notice in the transcript. When the message that failed was the result a turn
+ * was waiting for, that state would wait forever, so the turn is ended as
+ * failed ({@see TurnFailedMsg}).
  *
  * What still ends the program:
  *
  *  - the {@see MAX_FAILURES}rd failure within {@see WINDOW_SECONDS}: a broken
  *    render or tick loop fails on every pass and must not spin forever;
- *  - an `\Error` before the first frame: nothing is on screen, so a notice
- *    could not be read;
+ *  - a failure before the first frame: nothing is on screen, so a notice could
+ *    not be read, and a launch whose `init()` failed has lost its startup work;
  *  - a {@see PermissionConfigException}: a policy that cannot be read never
  *    degrades to a running session.
  *
@@ -64,6 +71,14 @@ final class ProgramExceptionGuard
 
     private ?Program $program = null;
 
+    /** The message last handed to the model, and the model it was handed to. */
+    private ?Msg $message = null;
+
+    private ?Model $before = null;
+
+    /** @var \WeakMap<\Throwable, true> rejections already reported */
+    private \WeakMap $rejections;
+
     private readonly int $pid;
 
     /** @var \Closure(): float seconds on a monotonic clock */
@@ -74,6 +89,30 @@ final class ProgramExceptionGuard
     {
         $this->clock = $clock ?? static fn (): float => hrtime(true) / 1e9;
         $this->pid = (int) getmypid();
+        $this->rejections = new \WeakMap();
+    }
+
+    /**
+     * $options with every message passing by this guard on its way to the
+     * model. Two things are only visible there: which message a failure
+     * belongs to, and a rejected command of a session, which arrives as an
+     * {@see ExceptionMsg} instead of at the exception handler
+     * ({@see \SugarCraft\Code\App\Tabs\TabScope::msg()}).
+     */
+    public function watch(ProgramOptions $options): ProgramOptions
+    {
+        $filter = $options->filter;
+
+        return new ProgramOptions(...['filter' => function (Model $model, Msg $msg) use ($filter): ?Msg {
+            $msg = $filter === null ? $msg : $filter($model, $msg);
+            [$this->message, $this->before] = [$msg, $model];
+            $inner = $msg instanceof TabScopedMsg ? $msg->inner() : $msg;
+            if ($inner instanceof ExceptionMsg) {
+                $this->handle($inner->exception, asyncRejection: true);
+            }
+
+            return $msg;
+        }] + get_object_vars($options));
     }
 
     /** $program with this guard as its exception handler; run the returned instance. */
@@ -102,11 +141,18 @@ final class ProgramExceptionGuard
             return;
         }
 
+        if ($asyncRejection) {
+            // One that no tab owns comes by twice: as a message, then here.
+            if (isset($this->rejections[$failure])) {
+                return;
+            }
+            $this->rejections[$failure] = true;
+        }
+
         self::log($failure);
 
         if ($failure instanceof PermissionConfigException
-            || ($failure instanceof \Error && !self::hasPainted($this->program))
-            || (!$asyncRejection && $this->isOneTooMany())
+            || (!$asyncRejection && (!self::hasPainted($this->program) || $this->isOneTooMany()))
         ) {
             $this->fatal = $failure;
             $this->program?->kill();
@@ -115,6 +161,26 @@ final class ProgramExceptionGuard
         }
 
         $this->notice($failure);
+        if (!$asyncRejection) {
+            $this->endTurnWaitingFor($failure);
+        }
+    }
+
+    /** End the turn that waits for the message $failure lost, if one does. */
+    private function endTurnWaitingFor(\Throwable $failure): void
+    {
+        $lost = $this->message;
+        $this->message = null;
+        // A model that has moved on took the message in; what failed came
+        // later, a frame or a timer.
+        if ($lost === null || $this->program === null || $this->program->model() !== $this->before) {
+            return;
+        }
+        $scoped = $lost instanceof TabScopedMsg ? $lost : null;
+        $failed = TurnFailedMsg::for($scoped?->inner() ?? $lost, self::reason($failure));
+        if ($failed !== null) {
+            $this->program->send($scoped === null ? $failed : new TabScopedMsg($scoped->tabKey(), $failed));
+        }
     }
 
     /** Why the program ended, or null when it ended normally. */

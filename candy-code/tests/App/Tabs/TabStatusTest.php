@@ -10,6 +10,7 @@ use SugarCraft\Code\App\ErrorMsg;
 use SugarCraft\Code\App\Tabs\SessionDeck;
 use SugarCraft\Code\App\Tabs\TabStatus;
 use SugarCraft\Code\App\TranscriptFlushMsg;
+use SugarCraft\Code\App\TurnFailedMsg;
 use SugarCraft\Code\Chat;
 use SugarCraft\Code\Message;
 use SugarCraft\Code\Tui\Window\WindowAttention;
@@ -46,6 +47,9 @@ final class TabStatusTest extends TestCase
         $failed = TabStatus::after($working, $idle, new ErrorMsg('no'), SessionDeck::ATTENTION_WORKING);
         self::assertSame(SessionDeck::ATTENTION_FAILED, $failed);
         self::assertSame($failed, TabStatus::after($idle, $idle, $flush, $failed));
+        $lost = new TurnFailedMsg(new AssistantMsg(Message::assistant('done')), 'no');
+        self::assertSame($failed, TabStatus::after($working, $idle, $lost, SessionDeck::ATTENTION_WORKING), 'a turn whose reply could not be taken in');
+        self::assertSame(SessionDeck::ATTENTION_IDLE, TabStatus::after($idle, $idle, $lost, SessionDeck::ATTENTION_IDLE), 'too late for its turn');
 
         self::assertSame(SessionDeck::ATTENTION_WORKING, TabStatus::after($idle, $working, $flush, $unseen), 'a new turn replaces the note');
         self::assertSame(SessionDeck::ATTENTION_IDLE, TabStatus::after($idle, $idle, $flush, SessionDeck::ATTENTION_IDLE));

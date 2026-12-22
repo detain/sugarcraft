@@ -6,6 +6,7 @@ namespace SugarCraft\Code\App\Tabs;
 
 use SugarCraft\Code\App\AssistantMsg;
 use SugarCraft\Code\App\ErrorMsg;
+use SugarCraft\Code\App\TurnFailedMsg;
 use SugarCraft\Code\Chat;
 use SugarCraft\Code\Tui\Window\WindowAttention;
 use SugarCraft\Core\Model;
@@ -77,6 +78,8 @@ final class TabStatus
             $after->pendingPermission() !== null => SessionDeck::ATTENTION_WAITING,
             $msg instanceof ErrorMsg => SessionDeck::ATTENTION_FAILED,
             $after->inFlight => SessionDeck::ATTENTION_WORKING,
+            // One that came too late for its turn changes nothing.
+            $msg instanceof TurnFailedMsg && $after !== $before => SessionDeck::ATTENTION_FAILED,
             $msg instanceof AssistantMsg, $before->inFlight => SessionDeck::ATTENTION_UNSEEN,
             \in_array($noted, self::UNTIL_SEEN, true) => $noted,
             default => SessionDeck::ATTENTION_IDLE,

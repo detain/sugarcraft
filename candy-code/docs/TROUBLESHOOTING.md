@@ -554,9 +554,14 @@ An exception while the TUI handled a key, a timer or a finished command does not
 end the session. The step that failed is dropped, the state before it is kept,
 the trace goes to the log above, and a notice says so
 (`Tui\ProgramExceptionGuard`). The same failure repeats its notice at most once
-a minute; every occurrence is logged.
+a minute; every occurrence is logged. A command that fails on its own, in any
+tab, is reported the same way.
 
-The TUI does end on the third failure within 10 seconds, on a PHP error before
+When the step that failed was taking in the result of a turn, that result is
+lost and the turn ends with a row that says so. Send the prompt again; prompts
+you had queued stay queued until the next turn ends.
+
+The TUI does end on the third failure within 10 seconds, on any failure before
 the first frame, and on an unusable permission policy. The terminal is restored
 first, then the last lines give the reason, the log, and the
 `candy-code --resume <id>` that reopens the session. The exit code is 255 (2 for

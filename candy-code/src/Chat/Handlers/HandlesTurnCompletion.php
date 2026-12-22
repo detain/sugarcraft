@@ -138,6 +138,7 @@ use SugarCraft\Code\App\AgentControlMsg;
 use SugarCraft\Code\App\ToolResultsMsg;
 use SugarCraft\Code\App\GoalJudgedMsg;
 use SugarCraft\Code\App\AssistantMsg;
+use SugarCraft\Code\App\TurnFailedMsg;
 use SugarCraft\Code\Chat\Handlers\HandlesRunControl;
 use SugarCraft\Code\Message;
 use SugarCraft\Code\Lang;
@@ -418,6 +419,9 @@ trait HandlesTurnCompletion
                 default => Cmd::batch(...$cmds),
             }];
         }
+        if ($msg instanceof TurnFailedMsg) {
+            return [$this->endFailedTurn($msg), null];
+        }
         if ($msg instanceof GoalJudgedMsg) {
             return $this->landGoalVerdict($msg);
         }
@@ -625,5 +629,58 @@ trait HandlesTurnCompletion
         }
 
         return [$done, Cmd::batch($cmd, $done->measureContextCmd())];
+    }
+
+    /**
+     * End the turn whose result could not be taken in, the way Esc Esc ends
+     * one ({@see HandlesKeys}), with the reason as its last row. Prompts
+     * queued behind it stay queued and shown, as they do there: sent now they
+     * would meet the same failure with nobody looking.
+     */
+    private function endFailedTurn(TurnFailedMsg $failed): self
+    {
+        $message = $failed->message;
+        $row = Message::notice(Lang::t('chat.turn.result_failed', ['reason' => $failed->reason]));
+
+        if ($message instanceof HistoryCompactedMsg) {
+            if ($message->compactionId !== $this->pendingCompactionId) {
+                return $this;
+            }
+            if ($message->parkedSubmission === null) {
+                // A `/compact` of its own: a turn beside it goes on.
+                return $this->mutate(['pendingCompactionId' => null, 'history' => [...$this->history, $row]]);
+            }
+        } elseif (($message->generation ?? $this->generation) !== $this->generation) {
+            return $this;
+        }
+        if (!$this->inFlight) {
+            return $this;
+        }
+
+        if ($message instanceof BackendToolEventsMsg) {
+            // What its last event would have done ({@see Chat::applyBackendToolEvent()}).
+            $this->accountUsage($message->message->usage, null, 'turn');
+            $this->turnRunner()->completeParked($message->turn);
+        }
+        $this->inFlightCancellation?->cancel();
+        $this->abandonActiveBackendChildren(true);
+        $draft = $this->pendingTurnHooks['draft'] ?? $this->pendingCustomCommand['draft'] ?? null;
+
+        return $this->mutate([
+            ...($draft !== null && trim($this->inputBuf) === '' ? ['inputBuf' => $draft] : []),
+            'pendingTurnHooks' => null,
+            'pendingCustomCommand' => null,
+            'resolvedCustomCommand' => null,
+            'pendingCompactionId' => null,
+            'inFlight' => false,
+            'inFlightCancellation' => null,
+            'lastEscapeAt' => null,
+            'workflowTurnInFlight' => false,
+            'generation' => $this->generation + 1,
+            'streamingText' => '',
+            'reasoningText' => '',
+            'expanded' => $this->expandedAfterLiveThought(null),
+            'history' => [...$this->historyWithInterruptedPlaceholders(), $row],
+        ]);
     }
 }

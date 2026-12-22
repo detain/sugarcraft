@@ -690,7 +690,8 @@ if ($tuiErrorLog !== null) {
 // Audit CLI-2(b): the words left on the command line ride Bootstrap::app()'s
 // arguments — no Bootstrap call of their own may sit between the TUI log
 // redirect above and Program — and the hosted Chat submits them from init().
-$program = new Program(Bootstrap::app($args->root, tuiErrorLog: $tuiErrorLog, initialPrompt: $args->initialPrompt), Chat::programOptions());
+$guard = new ProgramExceptionGuard();
+$program = new Program(Bootstrap::app($args->root, tuiErrorLog: $tuiErrorLog, initialPrompt: $args->initialPrompt), $guard->watch(Chat::programOptions()));
 if ($tuiErrorLog !== null) {
     TuiErrorLog::nameSession(FatalExit::chatOf($program->model())?->currentSessionId());
 }
@@ -698,7 +699,6 @@ if ($tuiErrorLog !== null) {
 // model, logs the trace and says so in the transcript, and ends the program
 // only when failures repeat. It hands back a clone, so it comes before
 // everything below that holds on to the Program.
-$guard = new ProgramExceptionGuard();
 $program = $guard->protect($program);
 $program->armTerminalRelease();
 // `/doctor` and the status bar's slow-UI warning read the loop through this

@@ -4,13 +4,28 @@ declare(strict_types=1);
 
 namespace SugarCraft\Code\Tests\Tui;
 
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 use React\EventLoop\StreamSelectLoop;
+use SugarCraft\Code\App\App;
+use SugarCraft\Code\App\AssistantMsg;
+use SugarCraft\Code\App\BackendToolEventsMsg;
+use SugarCraft\Code\App\BangShellResultMsg;
+use SugarCraft\Code\App\CustomCommandExpandedMsg;
+use SugarCraft\Code\App\GoalJudgedMsg;
+use SugarCraft\Code\App\HistoryCompactedMsg;
+use SugarCraft\Code\App\Tabs\TabScope;
+use SugarCraft\Code\App\Tabs\TabScopedMsg;
+use SugarCraft\Code\App\ToolResultsMsg;
+use SugarCraft\Code\App\TurnFailedMsg;
+use SugarCraft\Code\App\TurnHooksResolvedMsg;
 use SugarCraft\Code\Chat;
 use SugarCraft\Code\Cli\PermissionConfigException;
 use SugarCraft\Code\Diagnostics\RuntimeNoticeSink;
+use SugarCraft\Code\Hooks\HookResult;
 use SugarCraft\Code\Lang;
 use SugarCraft\Code\Message;
+use SugarCraft\Code\Providers\EchoProvider;
 use SugarCraft\Code\Session\SessionStore;
 use SugarCraft\Code\Support\ForkedChild;
 use SugarCraft\Code\Support\Log;
@@ -25,6 +40,7 @@ use SugarCraft\Core\Msg\KeyMsg;
 use SugarCraft\Core\Program;
 use SugarCraft\Core\ProgramOptions;
 use SugarCraft\Core\SubscriptionCapable;
+use SugarCraft\Core\View;
 
 use function React\Promise\reject;
 use function React\Promise\resolve;
@@ -44,6 +60,8 @@ final class ProgramExceptionGuardTest extends TestCase
     private string|false $quiet = false;
 
     private float $now = 1000.0;
+
+    private StreamSelectLoop $loop;
 
     /** @var list<resource> the input writers; a closed one reads as end-of-input */
     private array $writers = [];
@@ -166,6 +184,149 @@ final class ProgramExceptionGuardTest extends TestCase
         }
     }
 
+    /** A launch whose init() failed has no startup work: no prompt from the command line, no wizard. */
+    public function testAnyFailureOfTheLaunchEndsIt(): void
+    {
+        $failure = new \RuntimeException('no database');
+        [$program, $guard] = $this->guarded(new GuardProbeModel(initFailure: $failure));
+
+        try {
+            $program->run();
+            self::fail('a session without its startup work must not open');
+        } catch (\RuntimeException $e) {
+            self::assertSame($failure, $e);
+            self::assertSame($failure, $guard->fatal());
+        }
+        self::assertSame([], RuntimeNoticeSink::drain());
+    }
+
+    /** A request that fails while the first frame is on its way says nothing about the UI. */
+    public function testACommandRejectedBeforeTheFirstFrameEndsNothing(): void
+    {
+        [$program, $guard] = $this->guarded();
+        $program->send(new KeyMsg(KeyType::Char, 'r'));
+        $this->afterFirstFrame($program, ['b']);
+
+        $final = $program->run();
+
+        self::assertInstanceOf(GuardProbeModel::class, $final);
+        self::assertSame('rb', $final->typed);
+        self::assertNull($guard->fatal());
+        self::assertCount(1, RuntimeNoticeSink::drain());
+    }
+
+    /**
+     * The commands of a session never reach the exception handler: its tab
+     * turns a rejection into a message of its own.
+     */
+    public function testARejectedCommandOfATabIsLoggedAndShown(): void
+    {
+        [$program, $guard] = $this->guarded();
+        $rejecting = Cmd::promise(static fn () => reject(new \RuntimeException('tab request failed')));
+        $this->afterFirstFrame($program, ['b'], first: TabScope::cmd('tab-1', $rejecting));
+
+        $program->run();
+
+        self::assertNull($guard->fatal());
+        $notices = RuntimeNoticeSink::drain();
+        self::assertCount(1, $notices);
+        self::assertStringContainsString('tab request failed', $notices[0]);
+        self::assertSame(1, substr_count((string) file_get_contents($this->dir . '/log'), 'RuntimeException: tab request failed'));
+    }
+
+    /**
+     * The reply is lost, the turn is not in flight any more, and the next
+     * prompt is answered. On the real App, where every message of a turn is
+     * scoped to its tab.
+     */
+    public function testAFailureOnTheReplyEndsTheTurnAndTheNextPromptRuns(): void
+    {
+        $app = App::new(new EchoProvider(), 'm')
+            ->withChat(new Chat())
+            ->withTabFactory(static fn (?string $sessionId): Chat => new Chat());
+        [$program, $guard] = $this->guarded(new LosesTheFirstReplyModel($app));
+        $type = static function (string $prompt) use ($program): void {
+            foreach (str_split($prompt) as $rune) {
+                $program->send(new KeyMsg(KeyType::Char, $rune));
+            }
+            $program->send(new KeyMsg(KeyType::Enter));
+        };
+        $rows = static fn (): array => array_map(static fn (Message $row): string => $row->content, FatalExit::chatOf($program->model()->app)->history ?? []);
+        $lost = Lang::t('chat.turn.result_failed', ['reason' => 'the reply is lost']);
+        $step = 0;
+        $this->loop->addPeriodicTimer(0.01, static function () use ($program, $type, $rows, $lost, &$step): void {
+            if ($step === 0 && $program->renderedFrames() > 0) {
+                $step = 1;
+                $type('one');
+            } elseif ($step === 1 && \in_array($lost, $rows(), true)) {
+                $step = 2;
+                $type('two');
+            } elseif ($step === 2 && str_contains(implode("\n", $rows()), "> two")) {
+                $step = 3;
+                $program->kill();
+            }
+        });
+        // Only so that a failing run ends.
+        $this->loop->addTimer(30.0, static fn () => $program->kill());
+
+        $program->run();
+
+        self::assertSame(3, $step, implode("\n", $rows()));
+        self::assertNull($guard->fatal());
+        self::assertFalse($program->model()->app->chat->inFlight);
+        self::assertStringNotContainsString('> one', implode("\n", $rows()));
+    }
+
+    /** @return iterable<string, array{\Closure(int): Msg}> */
+    public static function resultsOfATurn(): iterable
+    {
+        $reply = Message::assistant('done');
+        yield 'the reply' => [static fn (int $generation): Msg => new AssistantMsg($reply, $generation)];
+        yield 'a command report' => [static fn (): Msg => new AssistantMsg($reply)];
+        yield 'tool results' => [static fn (int $generation): Msg => new ToolResultsMsg($reply, [], $generation)];
+        yield 'tool events' => [static fn (int $generation): Msg => new BackendToolEventsMsg([], $reply, $generation)];
+        yield 'a shell command' => [static fn (int $generation): Msg => new BangShellResultMsg($reply, $generation)];
+        yield 'a goal check' => [static fn (int $generation): Msg => new GoalJudgedMsg($generation, null, null)];
+        yield 'the prompt hooks' => [static fn (int $generation): Msg => new TurnHooksResolvedMsg($generation, 'x', HookResult::allow())];
+        yield 'a command template' => [static fn (int $generation): Msg => new CustomCommandExpandedMsg($generation, 'x', null)];
+    }
+
+    /** @param \Closure(int): Msg $message */
+    #[DataProvider('resultsOfATurn')]
+    public function testEveryMessageATurnWaitsForEndsItWhenItIsLost(\Closure $message): void
+    {
+        $chat = new Chat(inFlight: true, generation: 4, streamingText: 'half a');
+
+        $failed = TurnFailedMsg::for($message(4), 'why');
+        self::assertNotNull($failed);
+        [$ended] = $chat->update($failed);
+        self::assertFalse($ended->inFlight);
+        self::assertSame(Lang::t('chat.turn.result_failed', ['reason' => 'why']), $ended->history[\count($ended->history) - 1]->content);
+
+        $late = $message(3);
+        if (($late->generation ?? null) === 3) {
+            [$same] = $chat->update(new TurnFailedMsg($late, 'why'));
+            self::assertSame($chat, $same, 'the turn it belonged to is over already');
+        }
+        self::assertNull(TurnFailedMsg::for(new KeyMsg(KeyType::Char, 'x'), 'why'));
+    }
+
+    public function testALostSummaryReleasesWhatWaitsForIt(): void
+    {
+        $parked = new HistoryCompactedMsg('c1', parkedSubmission: 'prompt');
+        $typed = new HistoryCompactedMsg('c1');
+
+        [$ended] = (new Chat(inFlight: true, pendingCompactionId: 'c1'))->update(new TurnFailedMsg($parked, 'why'));
+        self::assertFalse($ended->inFlight);
+
+        [$ended] = (new Chat(inFlight: true, pendingCompactionId: 'c1'))->update(new TurnFailedMsg($typed, 'why'));
+        self::assertTrue($ended->inFlight, 'the turn beside a /compact goes on');
+        self::assertCount(1, $ended->history);
+
+        [$again] = $ended->update(new TurnFailedMsg($typed, 'why'));
+        self::assertSame($ended, $again, 'no longer waited for');
+    }
+
     public function testAnUnusablePermissionPolicyIsNeverAbsorbed(): void
     {
         [$program, $guard] = $this->guarded();
@@ -256,7 +417,7 @@ final class ProgramExceptionGuardTest extends TestCase
     }
 
     /** @return array{0: Program, 1: ProgramExceptionGuard} */
-    private function guarded(): array
+    private function guarded(?Model $model = null): array
     {
         $sockets = stream_socket_pair(STREAM_PF_UNIX, STREAM_SOCK_STREAM, STREAM_IPPROTO_IP);
         self::assertNotFalse($sockets);
@@ -264,14 +425,15 @@ final class ProgramExceptionGuardTest extends TestCase
         $output = fopen('php://memory', 'w+');
         self::assertNotFalse($output);
         $guard = new ProgramExceptionGuard(fn (): float => $this->now);
-        $program = $guard->protect(new Program(new GuardProbeModel(), new ProgramOptions(
+        $program = $guard->protect(new Program($model ?? new GuardProbeModel(), $guard->watch(new ProgramOptions(
             useAltScreen: false,
             catchInterrupts: false,
             hideCursor: false,
             input: $sockets[0],
             output: $output,
-            loop: new StreamSelectLoop(),
-        )));
+            loop: $this->loop = new StreamSelectLoop(),
+            windowSize: ['cols' => 80, 'rows' => 24],
+        ))));
 
         return [$program, $guard];
     }
@@ -282,11 +444,11 @@ final class ProgramExceptionGuardTest extends TestCase
      *
      * @param list<string> $keys
      */
-    private function afterFirstFrame(Program $program, array $keys, float $secondsApart = 0.0): void
+    private function afterFirstFrame(Program $program, array $keys, float $secondsApart = 0.0, ?\Closure $first = null): void
     {
         $program->send(new GuardScriptMsg($keys, function () use ($secondsApart): void {
             $this->now += $secondsApart;
-        }));
+        }, $first));
     }
 }
 
@@ -296,17 +458,19 @@ final class GuardScriptMsg implements Msg
     /**
      * @param list<string> $keys
      * @param \Closure(): void $between runs before each key
+     * @param (\Closure(): ?Msg)|null $first a command before the keys
      */
-    public function __construct(public readonly array $keys, public readonly \Closure $between)
+    public function __construct(public readonly array $keys, public readonly \Closure $between, public readonly ?\Closure $first = null)
     {
     }
 }
 
-final class GuardProbeModel implements Model
+/** The real App, except that taking in the first reply of a turn throws. */
+final class LosesTheFirstReplyModel implements Model
 {
     use SubscriptionCapable;
 
-    public function __construct(public readonly string $typed = '')
+    public function __construct(public readonly App $app, private readonly \ArrayObject $lost = new \ArrayObject())
     {
     }
 
@@ -317,8 +481,42 @@ final class GuardProbeModel implements Model
 
     public function update(Msg $msg): array
     {
+        if ($msg instanceof TabScopedMsg && $msg->inner() instanceof AssistantMsg && \count($this->lost) === 0) {
+            $this->lost[] = true;
+            throw new \RuntimeException('the reply is lost');
+        }
+        [$app, $cmd] = $this->app->update($msg);
+
+        return [new self($app, $this->lost), $cmd];
+    }
+
+    public function view(): string|View
+    {
+        return $this->app->view();
+    }
+}
+
+final class GuardProbeModel implements Model
+{
+    use SubscriptionCapable;
+
+    public function __construct(public readonly string $typed = '', private readonly ?\Throwable $initFailure = null)
+    {
+    }
+
+    public function init(): ?\Closure
+    {
+        if ($this->initFailure !== null) {
+            throw $this->initFailure;
+        }
+
+        return null;
+    }
+
+    public function update(Msg $msg): array
+    {
         if ($msg instanceof GuardScriptMsg) {
-            $steps = [];
+            $steps = $msg->first === null ? [] : [$msg->first];
             foreach ($msg->keys as $key) {
                 $steps[] = static function () use ($key, $msg): Msg {
                     ($msg->between)();

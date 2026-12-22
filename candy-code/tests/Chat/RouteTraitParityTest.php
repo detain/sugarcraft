@@ -104,6 +104,7 @@ final class RouteTraitParityTest extends TestCase
         'ToolEventPumpMsg',
         'ToolResultsMsg',
         'TranscriptFlushMsg',
+        'TurnFailedMsg', // a turn's result that update() failed on, HandlesTurnCompletion arm
         'TurnHooksResolvedMsg',
         // C-TUI-6.m: the two voice answers, claimed by HandlesSessionSurface
         // (insert at caret / notice row) — rows land in-step with the arms.
