@@ -1182,8 +1182,8 @@ lists, the MCP clients started once per launch). So a second root runs in a
   directory is `-32004` `root_not_found`; at most eight hosts run at once.
   When a ninth is needed, the longest-idle host is stopped if nobody follows
   one of its sessions, no request waits on it, and it runs no turn, background
-  agent, workflow or `/loop`; if every host is needed the request is refused
-  (`too_many_workspaces`).
+  agent, background shell, workflow or `/loop`; if every host is needed the
+  request is refused (`too_many_workspaces`).
 - **Routing.** A request whose params name another `root` goes to that
   root's host — `session.create {root}`, `session.list {root}` — and so does
   any request naming a `sessionId` that belongs to one. Everything else is the

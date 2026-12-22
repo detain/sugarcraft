@@ -193,6 +193,18 @@ final class ShellsMethodsTest extends TestCase
         self::assertSame(0, $settled['exitCode']);
     }
 
+    public function testARunningShellKeepsTheServerFromBeingAtRest(): void
+    {
+        $done = $this->spawn('printf done', 'done', 's1');
+        $this->settle($done);
+        self::assertSame(0, $this->client()->call('server.health')['backgroundRunning']);
+
+        $server = $this->spawn('sleep 30', 'dev server', 's1');
+        self::assertSame(1, $this->client()->call('server.health')['backgroundRunning'], 'a stopped process takes its shells with it');
+        $this->registry->stop($server);
+        self::assertSame(0, $this->client()->call('server.health')['backgroundRunning']);
+    }
+
     public function testOutputAndStopRefuseALaunchWithoutTheTableAndListAnswersEmpty(): void
     {
         $this->dispatcher->stop('replaced');

@@ -1199,7 +1199,7 @@ export interface Methods {
       uptimeS: number
       sessionsOpen: number
       turnsRunning: number
-      /** Background agents and workflows still running, and the /loop schedules of open sessions. */
+      /** Background agents, workflows and background shells still running, and the /loop schedules of open sessions. */
       backgroundRunning?: number
       draining: boolean
     }

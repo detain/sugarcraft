@@ -4273,7 +4273,7 @@
                     "backgroundRunning": {
                         "type": "integer",
                         "minimum": 0,
-                        "description": "Background agents and workflows still running, and the /loop schedules of open sessions."
+                        "description": "Background agents, workflows and background shells still running, and the /loop schedules of open sessions."
                     },
                     "draining": {
                         "type": "boolean"

@@ -133,7 +133,7 @@ final class MethodSchemas
                 'uptimeS' => Schema::integer(0),
                 'sessionsOpen' => Schema::integer(0),
                 'turnsRunning' => Schema::integer(0),
-                'backgroundRunning' => Schema::integer(0)->describe('Background agents and workflows still running, and the /loop schedules of open sessions.'),
+                'backgroundRunning' => Schema::integer(0)->describe('Background agents, workflows and background shells still running, and the /loop schedules of open sessions.'),
                 'draining' => Schema::boolean(),
             ], ['ok', 'version', 'uptimeS', 'sessionsOpen', 'turnsRunning', 'draining'])],
             'server.info' => [$empty, Schema::object([

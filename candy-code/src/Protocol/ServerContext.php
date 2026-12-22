@@ -882,8 +882,8 @@ final class ServerContext
 
     /**
      * What this process keeps going beside its turns: running background
-     * agents and workflows, whose results it delivers, and the `/loop`s of
-     * its open sessions, which end with it.
+     * agents and workflows, whose results it delivers, and what ends with it:
+     * running background shells and the `/loop`s of its open sessions.
      */
     public function backgroundRunning(): int
     {
@@ -893,6 +893,14 @@ final class ServerContext
         if ($schedules instanceof \SugarCraft\Code\Background\ScheduleRegistry) {
             foreach ($schedules->all() as $schedule) {
                 if ($schedule->sessionId !== null && $schedule->enabled && $this->hub->isOpen($schedule->sessionId)) {
+                    $running++;
+                }
+            }
+        }
+        $shells = $workspace->service(\SugarCraft\Code\Background\BackgroundShellRegistry::class);
+        if ($shells instanceof \SugarCraft\Code\Background\BackgroundShellRegistry) {
+            foreach ($shells->ids() as $id) {
+                if (($shells->status($id)['state'] ?? null) === 'running') {
                     $running++;
                 }
             }
