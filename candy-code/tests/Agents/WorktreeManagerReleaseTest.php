@@ -168,6 +168,26 @@ final class WorktreeManagerReleaseTest extends TestCase
             self::assertTrue(GitRunner::new($path)->run('worktree', 'add', '-q', '-b', 'inner', $path . '/trees/inner')['ok']);
         }, 'another worktree inside it'];
         yield 'a lock' => [static fn (self $t, string $path) => GitRunner::new($path)->run('worktree', 'lock', $path), 'a lock'];
+        $git = static fn (string $path, string ...$arguments): array => GitRunner::new($path)->run(...$arguments);
+        $underway = 'a git operation that is not finished, or refs of its own';
+        yield 'edits a stopped rebase put aside' => [static function (self $t, string $path) use ($git): void {
+            file_put_contents($path . '/a.txt', "hours of work\n");
+            self::assertTrue($git($path, '-c', 'rebase.autoStash=true', '-c', 'sequence.editor=sed -i 1ibreak', 'rebase', '-i', 'HEAD')['ok']);
+            self::assertSame('', trim($git($path, 'status', '--porcelain')['stdout']), 'nothing shows in the status');
+        }, $underway];
+        yield 'patches a stopped am holds' => [static function (self $t, string $path) use ($git): void {
+            file_put_contents($path . '/../../patch', "From 0 Mon Sep 17 00:00:00 2001\nFrom: a <a@a>\nDate: Mon, 1 Dec 2026 00:00:00 +0000\nSubject: p\n\n---\ndiff --git a/none b/none\n--- a/none\n+++ b/none\n@@ -1 +1 @@\n-x\n+y\n--\n");
+            self::assertFalse($git($path, 'am', $path . '/../../patch')['ok']);
+        }, $underway];
+        foreach (['MERGE_HEAD', 'MERGE_AUTOSTASH', 'CHERRY_PICK_HEAD', 'REVERT_HEAD', 'BISECT_LOG', 'sequencer'] as $trace) {
+            yield 'an operation git notes in ' . $trace => [static function (self $t, string $path) use ($git, $trace): void {
+                file_put_contents(trim($git($path, 'rev-parse', '--absolute-git-dir')['stdout']) . '/' . $trace, trim($git($path, 'rev-parse', 'HEAD')['stdout']) . "\n");
+            }, $underway];
+        }
+        yield 'a commit only a ref of the tree holds' => [static function (self $t, string $path) use ($git): void {
+            $commit = trim($git($path, 'commit-tree', '-m', 'kept', 'HEAD^{tree}')['stdout']);
+            self::assertTrue($git($path, 'update-ref', 'refs/worktree/kept', $commit)['ok']);
+        }, $underway];
         yield 'no branch to look at' => [static function (self $t, string $path): void {
             self::assertTrue(GitRunner::new($path)->run('checkout', '-q', '-b', 'renamed')['ok']);
             self::assertTrue(GitRunner::new($path)->run('branch', '-D', (string) WorktreeManager::new($t->repo)->branchOf('busy'))['ok']);

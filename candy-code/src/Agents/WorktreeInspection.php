@@ -34,6 +34,8 @@ final class WorktreeInspection
         private readonly bool $ownCommits,
         /** Whether a commit was made here that neither HEAD nor another branch or tag holds. */
         private readonly bool $leftBehind,
+        /** Whether git keeps something for this tree alone: an operation stopped halfway, a ref of its own. */
+        private readonly bool $underway,
         private readonly bool $holdsWorktrees,
         private readonly bool $locked,
         private readonly bool $unclear,
@@ -56,6 +58,7 @@ final class WorktreeInspection
         $trees = self::worktrees($path);
         $real = realpath($path);
         $leftBehind = self::leftBehind($git, $base);
+        $underway = self::underway($git);
 
         return new self(
             $path,
@@ -66,12 +69,13 @@ final class WorktreeInspection
             $symbolic['ok'] && trim($symbolic['stdout']) === 'refs/heads/' . $branch,
             $head !== $base || $tip !== $base,
             $leftBehind === true,
+            $underway === true,
             // A tree nested in this one goes with it, and one under an ignored
             // directory does not show in `git status`. One whose directory is
             // already gone has nothing left to lose.
             array_filter(array_keys($trees ?? []), static fn (string $tree): bool => PathJail::below($tree, $path)) !== [],
             $real !== false && array_filter($trees ?? [], static fn (bool $locked, string $tree): bool => $locked && realpath($tree) === $real, \ARRAY_FILTER_USE_BOTH) !== [],
-            $head === null || $tip === null || $base === '' || $trees === null || $real === false || $leftBehind === null,
+            $head === null || $tip === null || $base === '' || $trees === null || $real === false || $leftBehind === null || $underway === null,
         );
     }
 
@@ -113,6 +117,9 @@ final class WorktreeInspection
         if (!$this->unclear && ($this->ownCommits || $this->leftBehind)) {
             $work[] = 'commits made since it was created';
         }
+        if ($this->underway) {
+            $work[] = 'a git operation that is not finished, or refs of its own';
+        }
         if ($this->holdsWorktrees) {
             $work[] = 'another worktree inside it';
         }
@@ -127,7 +134,7 @@ final class WorktreeInspection
      */
     public function hasLanded(): bool
     {
-        return !$this->unclear && $this->tip !== null && $this->onBranch && !$this->leftBehind && !$this->holdsWorktrees && !$this->locked
+        return !$this->unclear && $this->tip !== null && $this->onBranch && !$this->leftBehind && !$this->underway && !$this->holdsWorktrees && !$this->locked
             && $this->contents->changed === [] && $this->contents->repositories === []
             && !$this->contents->submodules && !$this->contents->unclear
             && (!$this->ownCommits || $this->commitsLanded(GitRunner::new($this->path)));
@@ -242,6 +249,35 @@ final class WorktreeInspection
         );
 
         return $stray['ok'] ? trim($stray['stdout']) !== '' : null;
+    }
+
+    /**
+     * What git keeps for one worktree while an operation is stopped halfway.
+     * The status can be clean then, and the only trace of the user's edits is
+     * a commit named in one of these: a rebase puts them aside (autostash), an
+     * `am` holds the patches it has not applied.
+     */
+    private const UNDERWAY = [
+        'rebase-merge', 'rebase-apply', 'sequencer', 'MERGE_HEAD', 'MERGE_AUTOSTASH', 'CHERRY_PICK_HEAD', 'REVERT_HEAD',
+        'BISECT_LOG', 'NOTES_MERGE_PARTIAL',
+    ];
+
+    /**
+     * Whether the tree's private part of the repository, deleted with it,
+     * holds an unfinished operation or a ref no other tree sees. Null when it
+     * could not be read.
+     */
+    private static function underway(GitRunner $git): ?bool
+    {
+        $dir = $git->run('rev-parse', '--absolute-git-dir');
+        $refs = $git->run('for-each-ref', '--count=1', '--format=%(refname)', 'refs/worktree', 'refs/bisect', 'refs/rewritten');
+        $private = rtrim($dir['stdout'], "\n");
+        if (!$dir['ok'] || !$refs['ok'] || !is_dir($private)) {
+            return null;
+        }
+
+        return trim($refs['stdout']) !== ''
+            || array_filter(self::UNDERWAY, static fn (string $name): bool => file_exists($private . '/' . $name)) !== [];
     }
 
     /**
