@@ -30,8 +30,6 @@ const DORMANT_REASONS: Record<string, string> = {
   // as the caller, per this spec's own rule.
   'workflow.message':
     'messages the running agent of a workflow step; its seat is the step view of the workflow panel, which is not built yet',
-  'workflow.steps':
-    'lists the agents and commands of a workflow run; the workflow panel shows whole runs only until it has a step view',
   'workflow.transcript':
     'reads one workflow step; opened from the step view of the workflow panel, which is not built yet',
 }

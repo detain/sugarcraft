@@ -38,6 +38,7 @@ use SugarCraft\Code\Workflows\WorkflowTask;
 use SugarCraft\Code\Workflows\WorkflowBackgroundLaunch;
 use SugarCraft\Code\Workflows\WorkflowFeedAttachment;
 use SugarCraft\Code\Workflows\WorkflowResumeRequest;
+use SugarCraft\Code\Workflows\WorkflowRunId;
 use SugarCraft\Code\Workflows\WorkflowRunRetention;
 use Symfony\Component\Yaml\Yaml;
 
@@ -138,6 +139,9 @@ final readonly class WorkflowTool implements Tool, BuildsFromCatalog, DelegatesT
     public const STAGE_CAPTURED_INLINE_MAX_BYTES = 2048;
 
     /** How error messages name the plan, in the loader's "Workflow file <source>" shape. */
+    /** How the answer to a background launch begins: the run, and the daemon session that works on it. */
+    private const LAUNCHED = 'Workflow run %s is executing in the background as %s.';
+
     private const PLAN_SOURCE = '(Workflow tool plan)';
 
     /**
@@ -638,7 +642,7 @@ final readonly class WorkflowTool implements Tool, BuildsFromCatalog, DelegatesT
                 return new ToolResult(
                     $toolCallId,
                     sprintf(
-                        'Workflow run %s is executing in the background as %s. Do not sleep or poll for it: when it settles, its summary '
+                        self::LAUNCHED . ' Do not sleep or poll for it: when it settles, its summary '
                             . 'and report path arrive in this conversation as a new message, and a turn starts for it if none is running. '
                             . 'The Subagents tool lists it (with its stage progress), waits on it and cancels it; a stopped or failed run '
                             . 'resumes with resumeFrom %s (its plan is kept at %s; to change it, pass an edited copy as `workflow`). Carry on with other work meanwhile.',
@@ -899,6 +903,19 @@ final readonly class WorkflowTool implements Tool, BuildsFromCatalog, DelegatesT
         ));
 
         return [$workflows, $executor];
+    }
+
+    /**
+     * The run and the daemon session $answer says were started, or null when it
+     * is not the answer to a background launch.
+     *
+     * @return ?array{runId: string, sessionId: string}
+     */
+    public static function launched(string $answer): ?array
+    {
+        $pattern = '/^' . sprintf(preg_quote(self::LAUNCHED, '/'), '(?<run>plan-[0-9a-f]{8}-[1-9][0-9]*)', '(?<session>[A-Za-z0-9_-]+)') . ' /';
+
+        return preg_match($pattern, $answer, $m) === 1 && WorkflowRunId::isValid($m['run']) ? ['runId' => $m['run'], 'sessionId' => $m['session']] : null;
     }
 
     /**

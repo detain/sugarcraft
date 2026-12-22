@@ -137,6 +137,49 @@ describe('WorkflowPanel live status poll', () => {
   })
 })
 
+describe('WorkflowPanel and a run of the background', () => {
+  const BG = { source: 'tool', name: 'survey', status: 'running', running: true, toolCallId: 't1', workflowId: 'plan-1', bgId: 'sess_1', pausable: true }
+  const session = (parent: string, tags = ['workflow', 'workflow-run:plan-1']) => ({ session: { bgId: 'sess_1', tags: [...tags, `parent:${parent}`] } })
+  const SCOPES = { principal: { kind: 'owner', scopes: ['read', 'write'] } }
+
+  it('shows where it is, pauses it, and offers to resume it once it stopped', async () => {
+    await wire.connect(() => useWorkflowsStore(), SCOPES)
+    const wrapper = mount(WorkflowPanel, { props: { sessionId: 's1' }, global: { plugins: [pinia] } })
+    await flushPromises()
+    await wire.answer('workflow.runs', { items: [BG] })
+    await wire.answer('workflow.steps', { run: { runId: 'plan-1', name: 'survey', status: 'running', stages: [{ name: 'look', status: 'running', round: 1, error: null }] }, items: [], cursor: 0, more: false })
+    expect(wrapper.find('[data-testid="workflow-progress"]').text()).toBe('look, stage 1 of 1')
+    expect(wrapper.find('[data-testid="workflow-resume"]').exists()).toBe(false)
+
+    await wrapper.find('[data-testid="workflow-pause"]').trigger('click')
+    expect(wire.sent('workflow.pause')[0]?.params).toMatchObject({ sessionId: 's1', workflowId: 'plan-1' })
+    wire.event(null, 'bg.completed', session('s1'))
+    await flushPromises()
+    await wire.answer('workflow.runs', { items: [{ ...BG, status: 'paused', running: false, pausable: undefined, report: 'stopped' }] })
+    expect(wrapper.find('[data-testid="workflow-pause"]').exists()).toBe(false)
+    expect(wrapper.find('[data-testid="workflow-progress"]').exists()).toBe(false)
+    await wrapper.find('.head').trigger('click')
+    await wrapper.find('[data-testid="workflow-resume"]').trigger('click')
+    expect(wire.sent('workflow.resume')[0]?.params).toMatchObject({ sessionId: 's1', workflowId: 'plan-1' })
+  })
+
+  it('reloads for the workflows of its session only', async () => {
+    await openPanel([SETTLED])
+    wire.event(null, 'bg.completed', session('s2'))
+    wire.event(null, 'bg.started', session('s1', ['agent:coder']))
+    await flushPromises()
+    expect(wire.sent('workflow.runs')).toHaveLength(1)
+    wire.event(null, 'bg.started', session('s1'))
+    await flushPromises()
+    expect(wire.sent('workflow.runs')).toHaveLength(2)
+  })
+
+  it('offers no pause for a run it cannot reach', async () => {
+    const wrapper = await openPanel([{ ...BG, pausable: undefined }])
+    expect(wrapper.find('[data-testid="workflow-pause"]').exists()).toBe(false)
+  })
+})
+
 describe('WorkflowPanel event watch lifecycle', () => {
   it('stops refreshing a session once its panel closes', async () => {
     // F-n46 (CW-QUAL-A F-NIT-6): the store's event watch must not outlive the

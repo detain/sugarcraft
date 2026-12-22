@@ -1,0 +1,260 @@
+<?php
+
+declare(strict_types=1);
+
+namespace SugarCraft\Code\Tests\Server;
+
+use PHPUnit\Framework\TestCase;
+use SugarCraft\Code\Agents\AgentWorkerPool;
+use SugarCraft\Code\Agents\Live\AgentLiveRegistry;
+use SugarCraft\Code\Agents\Live\WorkflowRunProjection;
+use SugarCraft\Code\Background\BackgroundSession;
+use SugarCraft\Code\Background\BackgroundSupervisor;
+use SugarCraft\Code\Events\SubAgentActivity;
+use SugarCraft\Code\Events\ToolFinished;
+use SugarCraft\Code\Events\ToolStarted;
+use SugarCraft\Code\Message;
+use SugarCraft\Code\Tests\Server\Support\ProtocolFixture;
+use SugarCraft\Code\Tests\Server\Support\WireClient;
+use SugarCraft\Code\Tests\Support\SleeperChild;
+use SugarCraft\Code\Tools\ToolResult;
+use SugarCraft\Code\Workflows\WorkflowEngine;
+use SugarCraft\Code\Workflows\WorkflowProgressJournal;
+use SugarCraft\Code\Workflows\WorkflowRegistry;
+use SugarCraft\Code\Workflows\WorkflowRunLease;
+use SugarCraft\Code\Workflows\WorkflowRunSidecars;
+
+/**
+ * What a client is told of a workflow run that goes on after the call that
+ * started it: it works until the daemon says it stopped, it can be paused
+ * meanwhile, and its report is the one it leaves.
+ */
+final class SessionWorkflowRunsTest extends TestCase
+{
+    private const DAEMON = 'sess_20261222120000_aaaaaaa1';
+
+    private const PLAN = "name: survey\nstages:\n  - name: look\n    prompt: look";
+
+    private string $root;
+
+    private string $run;
+
+    private WorkflowEngine $engine;
+
+    private ProtocolFixture $fixture;
+
+    private WireClient $client;
+
+    private string $session;
+
+    private ?SleeperChild $daemon = null;
+
+    protected function setUp(): void
+    {
+        $this->run = 'plan-' . bin2hex(random_bytes(4)) . '-1';
+        $this->root = sys_get_temp_dir() . '/cc_wf_runs_' . bin2hex(random_bytes(6));
+        mkdir($this->root . '/workflows', 0o700, true);
+        $this->engine = new WorkflowEngine(new WorkflowRegistry($this->root . '/workflows'), new AgentWorkerPool(1));
+        @mkdir($this->engine->runRecordDirectory(), 0o700, true);
+        $this->fixture = ProtocolFixture::new(supervisor: new BackgroundSupervisor(tempRoot: $this->root), workflows: $this->engine);
+        $this->client = $this->fixture->client();
+        $this->session = $this->fixture->session($this->client);
+    }
+
+    protected function tearDown(): void
+    {
+        $this->daemon?->stop();
+        WorkflowRunLease::release($this->engine->runRecordDirectory(), $this->run);
+        $this->fixture->tearDown();
+        ProtocolFixture::removeTree($this->root);
+    }
+
+    public function testARunHandedToTheDaemonWorksUntilTheDaemonStops(): void
+    {
+        $this->daemonWorks();
+        $this->toolCall($this->launch());
+
+        self::assertSame([[
+            'source' => 'tool',
+            'toolCallId' => 'w1',
+            'name' => 'survey',
+            'status' => 'running',
+            'running' => true,
+            'workflowId' => $this->run,
+            'bgId' => self::DAEMON,
+            'pausable' => true,
+        ]], $this->runs());
+        self::assertSame('running', $this->client->call('workflow.status', ['sessionId' => $this->session, 'workflowId' => $this->run])['status']);
+    }
+
+    public function testASettledRunShowsHowItEndedAndTheReportItLeft(): void
+    {
+        $this->daemonSettled('completed');
+        $this->report("Workflow 'survey' completed: 1 of 1 stage succeeded, 10 tokens, \$0.0000. Run ID {$this->run} (resumeFrom).\n\nall good");
+        $this->toolCall($this->launch());
+
+        [$row] = $this->runs();
+
+        self::assertSame(['completed', false, $this->run], [$row['status'], $row['running'], $row['workflowId']]);
+        self::assertStringEndsWith('all good', $row['report']);
+        self::assertArrayNotHasKey('pausable', $row);
+        self::assertSame('completed', $this->client->call('workflow.status', ['sessionId' => $this->session, 'workflowId' => $this->run])['status']);
+    }
+
+    public function testARunWhoseDaemonFailedBeforeItReportedSaysWhy(): void
+    {
+        $this->daemonSettled('failed', 'no backend');
+        $this->toolCall($this->launch());
+
+        [$row] = $this->runs();
+
+        self::assertSame(['failed', false, 'no backend'], [$row['status'], $row['running'], $row['report']]);
+    }
+
+    public function testPauseReachesARunOfTheDaemon(): void
+    {
+        $this->daemonWorks();
+        $this->toolCall($this->launch());
+
+        $answer = $this->client->call('workflow.pause', ['sessionId' => $this->session, 'workflowId' => $this->run]);
+
+        self::assertSame(['workflowId' => $this->run, 'status' => 'paused'], $answer);
+        self::assertSame(SIGTERM, $this->daemon?->endedBySignal(), 'the daemon was told to stop');
+    }
+
+    /** Reading never stops a run, and nobody stops one of another session by its id. */
+    public function testPauseReachesNoRunOfAnotherSession(): void
+    {
+        $this->daemonWorks();
+        $this->toolCall($this->launch());
+        $this->runs();
+        $other = $this->fixture->session($this->client);
+
+        foreach ([['sessionId' => $other], []] as $named) {
+            $refused = $this->client->request('workflow.pause', [...$named, 'workflowId' => $this->run]);
+            self::assertSame('workflow_not_running', $refused['error']['data']['kind'] ?? null);
+        }
+        self::assertSame([], $this->client->call('workflow.runs', ['sessionId' => $other])['items']);
+        self::assertNull($this->daemon?->endedBySignal(0.1));
+    }
+
+    /** `/compact` takes the call out of the transcript, and `/workflow resume` never had one. */
+    public function testARunWithNoRowInTheTranscriptIsListedWhileItWorks(): void
+    {
+        WorkflowProgressJournal::forRun($this->engine->runRecordDirectory(), $this->run)->runStarted($this->run, 'survey', ['look'], $this->session);
+        $this->daemonWorks();
+
+        self::assertSame([['tool', 'survey', self::DAEMON, true]], array_map(
+            static fn (array $row): array => [$row['source'], $row['name'], $row['bgId'], $row['running']],
+            $this->runs(),
+        ));
+    }
+
+    public function testARunThatWasResumedIsListedOnceAsItStands(): void
+    {
+        $this->toolCall("Workflow 'survey' paused: 0 of 1 stage succeeded, 10 tokens, \$0.0000. Run ID {$this->run} (resumeFrom).\nThe run is paused.", 'w0');
+        self::assertSame([['paused', $this->run]], array_map(static fn (array $row): array => [$row['status'], $row['workflowId']], $this->runs()));
+
+        $this->daemonWorks();
+        $this->toolCall($this->launch(), 'w1');
+
+        self::assertSame([['w1', 'running']], array_map(static fn (array $row): array => [$row['toolCallId'], $row['status']], $this->runs()));
+    }
+
+    public function testARunInsideATurnIsNamedAsSoonAsItSaysItsId(): void
+    {
+        $this->client->call('session.send', ['sessionId' => $this->session, 'text' => 'go']);
+        $this->fixture->backend->emit(new ToolStarted('w1', 'Workflow', ['plan' => self::PLAN]));
+        $this->fixture->backend->emit(new SubAgentActivity(op: SubAgentActivity::OP_STARTED, id: 'workflow-1-w1', name: 'workflow', task: 'survey', seq: 1, tail: '', parentCallId: 'w1', workflowRunId: $this->run));
+        $this->fixture->run(0.08);
+
+        [$row] = $this->runs();
+
+        self::assertSame([$this->run, true], [$row['workflowId'], $row['running']]);
+        self::assertArrayNotHasKey('pausable', $row, 'the turn that runs it is another process');
+    }
+
+    public function testAWorkflowCommandIsListedWhileItRuns(): void
+    {
+        $registry = $this->fixture->hub->workspace()->service(AgentLiveRegistry::class);
+        self::assertInstanceOf(AgentLiveRegistry::class, $registry);
+        WorkflowRunProjection::of($registry)->openLocal($registry, $this->run, 'survey', $this->root . '/j', $this->session);
+        self::assertSame([['command', $this->run, true]], array_map(static fn (array $row): array => [$row['source'], $row['workflowId'], $row['pausable']], $this->runs()));
+
+        WorkflowRunProjection::of($registry)->closeLocal($registry, $this->run, SubAgentActivity::OUTCOME_COMPLETE, null);
+        self::assertSame([], $this->runs(), 'its report is the row from here on');
+    }
+
+    /** A forked session's transcript tells of runs of the session it came from: not its to open or stop. */
+    public function testARunOfAnotherSessionTheTranscriptTellsOfIsNotOffered(): void
+    {
+        WorkflowProgressJournal::forRun($this->engine->runRecordDirectory(), $this->run)->runStarted($this->run, 'survey', ['look'], 'another');
+        WorkflowRunLease::acquire($this->engine->runRecordDirectory(), $this->run);
+        $this->toolCall($this->launch());
+
+        [$row] = $this->runs();
+
+        self::assertSame(['running', true], [$row['status'], $row['running']]);
+        self::assertSame([], array_intersect(['workflowId', 'bgId', 'pausable'], array_keys($row)));
+    }
+
+    // ── fixtures ────────────────────────────────────────────────────────
+
+    /** @return list<array<string, mixed>> */
+    private function runs(): array
+    {
+        return $this->client->call('workflow.runs', ['sessionId' => $this->session])['items'];
+    }
+
+    private function launch(): string
+    {
+        return sprintf('Workflow run %s is executing in the background as %s. Do not sleep or poll for it: when it settles, its summary arrives.', $this->run, self::DAEMON);
+    }
+
+    /** A turn whose Workflow call answered $answer. */
+    private function toolCall(string $answer, string $id = 'w1'): void
+    {
+        $this->client->call('session.send', ['sessionId' => $this->session, 'text' => 'go']);
+        $this->fixture->backend->emit(new ToolStarted($id, 'Workflow', ['plan' => self::PLAN]));
+        $this->fixture->backend->emit(new ToolFinished($id, 'Workflow', new ToolResult($id, $answer)));
+        $this->fixture->run(0.08);
+        $this->fixture->backend->settle(Message::assistant('started'));
+        $this->fixture->run();
+    }
+
+    private function report(string $text): void
+    {
+        file_put_contents(WorkflowRunSidecars::reportPath($this->engine->runRecordDirectory(), $this->run), $text);
+    }
+
+    private function daemonWorks(): void
+    {
+        $this->daemon = SleeperChild::start();
+        $startTime = BackgroundSupervisor::procStartTime($this->daemon->pid);
+        if ($startTime === null) {
+            self::markTestSkipped('no /proc start time to prove a daemon alive with');
+        }
+        $this->record(['pid' => $this->daemon->pid, 'startTime' => $startTime]);
+    }
+
+    private function daemonSettled(string $status, ?string $error = null): void
+    {
+        $this->record(['pid' => 0, 'settled' => ['status' => $status, 'output' => '', 'error' => $error]]);
+    }
+
+    /** @param array<string, mixed> $state */
+    private function record(array $state): void
+    {
+        $directory = $this->root . '/' . BackgroundSupervisor::IPC_DIR_PREFIX . posix_getuid() . BackgroundSupervisor::INDEX_DIR_SUFFIX;
+        if (!is_dir($directory)) {
+            mkdir($directory, 0o700);
+        }
+        file_put_contents($directory . '/' . self::DAEMON . '.json', (string) json_encode([
+            'id' => self::DAEMON,
+            'name' => 'workflow: survey',
+            'tags' => [WorkflowRunProjection::WORKFLOW_TAG, WorkflowRunProjection::RUN_TAG_PREFIX . $this->run, BackgroundSession::PARENT_TAG_PREFIX . $this->session],
+            'createdAt' => 1_766_000_000,
+            ...$state,
+        ]));
+    }
+}

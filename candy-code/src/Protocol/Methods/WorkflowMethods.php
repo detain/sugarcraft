@@ -4,7 +4,12 @@ declare(strict_types=1);
 
 namespace SugarCraft\Code\Protocol\Methods;
 
+use React\Promise\PromiseInterface;
+use SugarCraft\Code\Background\BackgroundStopOutcome;
+use SugarCraft\Code\Background\WorkflowDaemonRun;
+use SugarCraft\Code\Background\WorkflowDaemonRuns;
 use SugarCraft\Code\Host\Runs\HostRuns;
+use SugarCraft\Code\Host\Runs\SessionWorkflows;
 use SugarCraft\Code\Host\SessionHost;
 use SugarCraft\Code\Message;
 use SugarCraft\Code\Protocol\CallContext;
@@ -24,6 +29,8 @@ use SugarCraft\Code\Workflows\WorkflowStatus;
 use SugarCraft\Code\Workflows\WorkflowStep;
 use SugarCraft\Code\Workflows\WorkflowStepFeed;
 
+use function React\Promise\resolve;
+
 /**
  * `workflow.*` (Appendix O §6.3, roadmap O-6c): the `/workflow` surface over
  * the wire, and the runs a session has seen.
@@ -37,10 +44,11 @@ use SugarCraft\Code\Workflows\WorkflowStepFeed;
  * flight refuses a new run (`command_refused`). `workflow.pause` and
  * `workflow.status` answer at once and work mid-run, as `/workflow pause` does.
  *
- * `workflow.runs` lists what the session's transcript holds of both kinds of
- * run — the `/workflow` reports and the model's own `Workflow` tool calls
- * (roadmap 4.10-2), the latter live while they run — so a panel can show
- * them without parsing the transcript itself.
+ * `workflow.runs` lists both kinds of run a session has: those its transcript
+ * holds — the `/workflow` reports and the model's own `Workflow` tool calls —
+ * and those that work without a row there. A run the daemon works on is not over
+ * when its call returned: {@see SessionWorkflows} says how it stands, and with
+ * the session named, `workflow.status` and `workflow.pause` reach it too.
  *
  * `workflow.steps`, `workflow.transcript` and `workflow.message` look inside a
  * run of either kind, in the turn or in the background: which agents and
@@ -65,13 +73,13 @@ final class WorkflowMethods
     {
         $registry->add(MethodSpec::new('workflow.list', Scope::Read, 'The workflows /workflow run can start.', self::list(...)));
         $registry->add(MethodSpec::new('workflow.run', Scope::Write, 'Run a workflow in a session, as /workflow run does: it occupies the session\'s turn.', self::run(...), true));
-        $registry->add(MethodSpec::new('workflow.pause', Scope::Write, 'Pause a workflow run before its next stage.', self::pause(...), true));
+        $registry->add(MethodSpec::new('workflow.pause', Scope::Write, 'Pause a workflow run before its next stage; with a sessionId, also one the daemon runs for that session.', self::pause(...), true));
         $registry->add(MethodSpec::new('workflow.resume', Scope::Write, 'Resume a paused workflow run in a session.', self::resume(...), true));
-        $registry->add(MethodSpec::new('workflow.status', Scope::Read, 'A workflow run\'s status.', self::status(...)));
+        $registry->add(MethodSpec::new('workflow.status', Scope::Read, 'A workflow run\'s status; with a sessionId, also of one the daemon runs for that session.', self::status(...)));
         $registry->add(MethodSpec::new('workflow.steps', Scope::Read, 'The steps of a workflow run this session started, in the order they began; workflow.progress then says which changed.', self::steps(...)));
         $registry->add(MethodSpec::new('workflow.transcript', Scope::Read, 'The transcript of one step of a workflow run, read from a byte offset.', self::transcript(...)));
         $registry->add(MethodSpec::new('workflow.message', Scope::Write, 'Message the running agent of one step of a workflow run.', self::message(...), true));
-        $registry->add(MethodSpec::new('workflow.runs', Scope::Read, 'The workflow runs a session\'s transcript holds: /workflow reports and Workflow tool calls.', self::runs(...)));
+        $registry->add(MethodSpec::new('workflow.runs', Scope::Read, 'The workflow runs of a session as they stand now: /workflow runs and Workflow tool calls, in the background too.', self::runs(...)));
     }
 
     /** @return array<string, mixed> */
@@ -120,12 +128,19 @@ final class WorkflowMethods
         return self::command($host, 'run ' . \implode(' ', $args));
     }
 
-    /** @return array<string, mixed> */
-    private static function pause(CallContext $call, Params $params): array
+    /**
+     * @return array<string, mixed>|PromiseInterface<array<string, mixed>> a run of the daemon is waited for: it has
+     *     stopped, or could not be, once this is answered
+     */
+    private static function pause(CallContext $call, Params $params): array|PromiseInterface
     {
         SessionProject::check($call, $params);
         $engine = self::engine($call);
         $workflowId = self::workflowId($params);
+        $daemon = self::ofSession($call, $params)?->daemon($workflowId);
+        if ($daemon !== null) {
+            return self::pauseDaemon($call, $daemon);
+        }
         try {
             $engine->pause($workflowId);
         } catch (WorkflowNotRunningException $e) {
@@ -154,7 +169,7 @@ final class WorkflowMethods
         $engine = self::engine($call);
         $workflowId = self::workflowId($params);
         try {
-            $status = $engine->status($workflowId)->value;
+            $status = self::ofSession($call, $params)?->status($workflowId) ?? $engine->status($workflowId)->value;
         } catch (WorkflowNotRunningException $e) {
             throw RpcError::notFound($e->getMessage(), 'workflow_not_found');
         }
@@ -167,7 +182,23 @@ final class WorkflowMethods
     {
         $host = $call->host(SessionMethods::sessionId($params));
 
-        return ['items' => self::transcriptRuns($call->rowsToRead($host->history(), $params))];
+        // The call that runs one in its turn names it in what it reports meanwhile.
+        $named = [];
+        foreach ($call->feed($host)->subagents() as $beat) {
+            if (\is_string($beat['workflowRunId'] ?? null) && \is_string($beat['parentCallId'] ?? null)) {
+                $named[$beat['parentCallId']] = $beat['workflowRunId'];
+            }
+        }
+        $rows = [];
+        foreach (self::transcriptRuns($call->rowsToRead($host->history(), $params)) as $row) {
+            $runId = $row['running'] ? $named[$row['toolCallId'] ?? ''] ?? null : null;
+            $rows[] = $runId === null ? $row : [...$row, 'workflowId' => $runId];
+        }
+
+        return ['items' => \array_map(
+            static fn (array $row): array => isset($row['report']) ? [...$row, 'report' => self::clip($row['report'])] : $row,
+            $call->server->runs()->workflows($host->sessionId())->current($rows, self::REPORT_MAX_BYTES),
+        )];
     }
 
     /** @return array<string, mixed> */
@@ -214,6 +245,34 @@ final class WorkflowMethods
 
     // ── helpers ────────────────────────────────────────────────────────
 
+    /** The runs of the session a client named; null when it named none. */
+    private static function ofSession(CallContext $call, Params $params): ?SessionWorkflows
+    {
+        return $params->has('sessionId') ? $call->server->runs()->workflows(SessionMethods::sessionId($params)) : null;
+    }
+
+    /**
+     * Stop the daemon that works on $run, which records a pause it can be
+     * resumed from, as `/workflow pause` does.
+     *
+     * @return PromiseInterface<array<string, mixed>>
+     */
+    private static function pauseDaemon(CallContext $call, WorkflowDaemonRun $run): PromiseInterface
+    {
+        $supervisor = $call->server->hub()->workspace()->backgroundSupervisor
+            ?? throw RpcError::of(ErrorCode::UnsupportedInServer, 'this workspace runs no background work', 'bg_unavailable');
+        // A run an earlier launch started is known by its record only.
+        $stopped = $supervisor->session($run->sessionId) !== null
+            ? $supervisor->stopSessionAsync($run->sessionId)
+            : resolve((new WorkflowDaemonRuns($supervisor))->stop($run));
+
+        return $stopped->then(static fn (BackgroundStopOutcome $outcome): array => match (true) {
+            $outcome->stopped() => ['workflowId' => $run->runId, 'status' => WorkflowStatus::Paused->value],
+            $outcome === BackgroundStopOutcome::CouldNotStop => throw RpcError::of(ErrorCode::Conflict, \sprintf('workflow run %s could not be stopped', $run->runId), 'workflow_refused'),
+            default => throw RpcError::notFound(\sprintf('workflow run %s is over', $run->runId), 'workflow_not_running'),
+        });
+    }
+
     /**
      * The run a client named and its steps as they stand.
      *
@@ -243,7 +302,8 @@ final class WorkflowMethods
     /**
      * The workflow runs in $history, oldest first: every `/workflow`
      * report a run settled with, and every `Workflow` tool call — still
-     * running, or with its report.
+     * running, with its report, or handed to the daemon, which
+     * {@see SessionWorkflows} asks how it stands.
      *
      * @param list<Message> $history
      * @return list<array<string, mixed>>
@@ -289,6 +349,19 @@ final class WorkflowMethods
         $report = $result->isError() ? (string) ($result->error ?? $result->result) : $result->result;
         $status = \preg_match("/^Workflow '[^']*' ([a-z]+):/", $report, $m) === 1 ? $m[1] : ($result->isError() ? WorkflowStatus::Failed->value : WorkflowStatus::Completed->value);
         $name = \preg_match("/^Workflow '([^']*)'/", $report, $n) === 1 ? $n[1] : self::planName($result->arguments);
+        $launch = $result->isError() ? null : WorkflowTool::launched($report);
+        if ($launch !== null) {
+            // Handed to the daemon: how it stands is not for the transcript to say.
+            return [
+                'source' => 'tool',
+                'toolCallId' => $result->id,
+                'name' => $name,
+                'status' => WorkflowStatus::Running->value,
+                'running' => true,
+                'workflowId' => $launch['runId'],
+                'bgId' => $launch['sessionId'],
+            ];
+        }
 
         return \array_filter([
             'source' => 'tool',
@@ -296,6 +369,7 @@ final class WorkflowMethods
             'name' => $name,
             'status' => $status,
             'running' => false,
+            'workflowId' => \preg_match('/ Run ID (\S+) \(resumeFrom\)\.$/m', \strtok($report, "\n") ?: '', $id) === 1 ? $id[1] : null,
             'report' => self::clip($report),
         ], static fn (mixed $v): bool => $v !== null);
     }

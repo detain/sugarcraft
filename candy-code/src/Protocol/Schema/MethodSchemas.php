@@ -894,8 +894,10 @@ final class MethodSchemas
                 'name' => Schema::string(),
                 'status' => Schema::string(),
                 'running' => Schema::boolean(),
-                'workflowId' => Schema::string(),
+                'workflowId' => Schema::string()->describe('The run id `workflow.steps`, `workflow.status` and `workflow.pause` take.'),
                 'toolCallId' => Schema::string(),
+                'bgId' => Schema::string()->describe('The background session working on it, or that last did.'),
+                'pausable' => Schema::boolean()->describe('Whether `workflow.pause` can reach it now.'),
                 'report' => Schema::string(),
             ], ['source', 'name', 'status', 'running']))],
 

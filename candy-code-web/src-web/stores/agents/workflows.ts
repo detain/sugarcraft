@@ -12,7 +12,9 @@ export type WorkflowRun = MethodResult<'workflow.runs'>['items'][number]
  * the workflows are its project's; `workflow.runs` for a session while a
  * panel shows it, and again whenever a watched session's turn ends or a
  * `Workflow` tool call starts or finishes — a `/workflow` run is a turn, and
- * the model's own `Workflow` tool runs are tool calls. The watch lives exactly
+ * the model's own `Workflow` tool runs are tool calls, which go on in the
+ * background: a background session that runs a workflow of the session reloads
+ * them too when it starts, moves or ends. The watch lives exactly
  * as long as the panel: closing or switching drops it (`unwatch`), so a session
  * no open panel shows never keeps a live event subscription reloading its rows
  * — or failing into the shared `error` ref — for the rest of the page's life.
@@ -101,13 +103,29 @@ export const useWorkflowsStore = defineStore('workflows', () => {
     void load()
   })
 
+  /** The session whose workflow background session $data is about runs, or null. */
+  function workflowOf(data: object): string | null {
+    const tags = (data as { session?: { tags?: unknown } }).session?.tags
+    if (!Array.isArray(tags) || !tags.includes('workflow')) return null
+    const parent = tags.find((tag): tag is string => typeof tag === 'string' && tag.startsWith('parent:'))
+    return parent?.slice('parent:'.length) ?? null
+  }
+
   connection.onEvent((envelope) => {
+    if (envelope.type === 'bg.started' || envelope.type === 'bg.status' || envelope.type === 'bg.completed') {
+      const parent = workflowOf(envelope.data)
+      if (parent !== null && watched.has(parent)) void loadRuns(parent)
+      return
+    }
     const sessionId = envelope.sessionId
     if (sessionId === null || !watched.has(sessionId)) return
     if (envelope.type === 'turn.completed') {
       void loadRuns(sessionId)
     } else if (envelope.type === 'tool.started' || envelope.type === 'tool.finished') {
       if ((envelope.data as unknown as Events['tool.started']).name === 'Workflow') void loadRuns(sessionId)
+    } else if (envelope.type === 'subagent.started' && !runsFor(sessionId).some((run) => run.running && run.workflowId)) {
+      // The first agent of a run is the first word of it: from here on it can be named.
+      void loadRuns(sessionId)
     }
   })
 

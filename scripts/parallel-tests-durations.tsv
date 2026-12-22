@@ -194,6 +194,7 @@ candy-code/tests/Server/SendImagesTest.php	5.058	6
 candy-code/tests/Agents/AgentWorkerPoolCancelKeepsLoopLiveTest.php	5.053	7
 candy-code/tests/Session/TranscriptSchemaV2MigrationTest.php	5.047	10
 candy-code/tests/Support/Directories/DirectoryReadsTest.php	5.000	9
+candy-code/tests/Server/SessionWorkflowRunsTest.php	5.000	10
 candy-code/tests/Cli/NonInteractiveSessionPersistenceTest.php	4.977	12
 candy-code/tests/Server/RequestIngressTest.php	4.939	5
 candy-code/tests/Chat/CustomCommandShellAsyncTest.php	4.835	11

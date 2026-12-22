@@ -7,6 +7,7 @@ namespace SugarCraft\Code\Tests\Server\Support;
 use React\EventLoop\Loop;
 use React\Promise\PromiseInterface;
 use SugarCraft\Code\Agents\AgentManager;
+use SugarCraft\Code\Agents\Live\AgentLiveRegistry;
 use SugarCraft\Code\Config\Settings\SettingsWriter;
 use SugarCraft\Code\Host\EventLog;
 use SugarCraft\Code\Host\SessionHub;
@@ -62,6 +63,7 @@ final class ProtocolFixture
 
         $transcripts = TranscriptStore::new($this->store, null, EventLog::new($this->store, $retain));
         $workspace = WorkspaceContext::new(root: $this->root, sessionStore: $this->store, backend: $this->backend, agentManager: $agentManager, workflowEngine: $workflows, backgroundSupervisor: $supervisor, memoryStore: $memoryStore, permissionGate: $permissionGate)
+            ->withService(AgentLiveRegistry::class, AgentLiveRegistry::new())
             ->withService(TurnRunner::class, TurnRunner::new())
             ->withService(TurnController::class, TurnController::new())
             ->withService(TranscriptStore::class, $transcripts)

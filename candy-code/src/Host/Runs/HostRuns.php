@@ -229,7 +229,7 @@ final class HostRuns
     public function steps(string $sessionId, string $runId): ?WorkflowStepFeed
     {
         $directory = $this->recordDirectory();
-        if ($directory === null || $sessionId === '' || !WorkflowRunId::isRun($runId) || !$this->ownsRun($sessionId, $directory, $runId)) {
+        if ($directory === null || !$this->owns($sessionId, $runId)) {
             return null;
         }
         $followed = $this->followed[$runId] ?? null;
@@ -268,6 +268,20 @@ final class HostRuns
                 return;
             }
         }
+    }
+
+    /** How the workflow runs of session $sessionId stand. */
+    public function workflows(string $sessionId): SessionWorkflows
+    {
+        return new SessionWorkflows($this, $sessionId, $this->workspace->backgroundSupervisor, $this->workspace->workflowEngine);
+    }
+
+    /** Whether session $sessionId started workflow run $runId. */
+    public function owns(string $sessionId, string $runId): bool
+    {
+        $directory = $this->recordDirectory();
+
+        return $directory !== null && $sessionId !== '' && WorkflowRunId::isRun($runId) && $this->ownsRun($sessionId, $directory, $runId);
     }
 
     /** Where a message to $step of session $sessionId's run $runId goes, whose steps are $feed's. */

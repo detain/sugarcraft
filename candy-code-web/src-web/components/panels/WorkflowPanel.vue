@@ -6,13 +6,14 @@ import { useConnectionStore } from '../../stores/connection'
 import { useDraft, useDraftsStore } from '../../stores/drafts'
 import { describe, useSessionStore } from '../../stores/session'
 import MessageMarkdown from '../MessageMarkdown.vue'
+import WorkflowProgressLine from './WorkflowProgressLine.vue'
 
 /**
  * Workflows (roadmap O-6c): start one in the session on screen — a run is
  * the session's turn, exactly as `/workflow run` — and the session's runs,
  * the `/workflow` ones and the model's own `Workflow` tool calls alike,
- * newest first, each with its report; a paused one resumes from here, a
- * running one pauses before its next stage. While a run is open, its live
+ * newest first, each with its report; one that stopped before its end resumes
+ * from here, a running one says where it is and pauses. While a run is open, its live
  * status is polled every `STATUS_POLL_MS`; a terminal one reloads the runs
  * so the finished row carries its report.
  */
@@ -22,6 +23,8 @@ const props = defineProps<{ sessionId: string }>()
 const STATUS_POLL_MS = 2000
 /** The statuses that end a run; reaching one reloads the rows and stops the poll. */
 const TERMINAL_STATUSES = new Set(['completed', 'failed', 'cancelled'])
+/** The statuses of a run that still works. */
+const WORKING_STATUSES = new Set(['running', 'resuming', 'pending'])
 
 const workflows = useWorkflowsStore()
 const connection = useConnectionStore()
@@ -30,7 +33,7 @@ const drafts = useDraftsStore()
 const varsKey = computed(() => `workflow:${props.sessionId}`)
 const vars = useDraft(() => varsKey.value)
 const error = ref<string | null>(null)
-const opened = ref<number | null>(null)
+const opened = ref<string | null>(null)
 const busy = computed(() => useSessionStore(props.sessionId).busy)
 const canWrite = computed(() => connection.scopes.includes('write'))
 const runs = computed(() => [...workflows.runsFor(props.sessionId)].reverse())
@@ -61,8 +64,9 @@ const polled = computed(() => runs.value.find((run) => run.running && run.workfl
 
 async function pollStatus(workflowId: string): Promise<void> {
   const status = await workflows.status(props.sessionId, workflowId)
-  if (status === null || !TERMINAL_STATUSES.has(status)) return
-  stopPolling()
+  if (status === null || WORKING_STATUSES.has(status)) return
+  // One that was paused may still finish what it is at: it is asked again until its row says it stopped.
+  if (TERMINAL_STATUSES.has(status)) stopPolling()
   void workflows.loadRuns(props.sessionId)
 }
 
@@ -101,6 +105,17 @@ async function start(): Promise<void> {
   })
 }
 
+/** What names a row while the list around it grows. */
+function rowKey(run: WorkflowRun, index: number): string {
+  return run.toolCallId ?? run.workflowId ?? `#${runs.value.length - index}`
+}
+
+/** Whether `/workflow resume` can take the run up again: one that stopped, or a background one that failed. */
+function resumable(run: WorkflowRun): boolean {
+  if (run.running || !run.workflowId) return false
+  return run.status === 'paused' || run.status === 'orphaned' || (run.status === 'failed' && run.bgId !== undefined)
+}
+
 function label(run: WorkflowRun): string {
   return run.name || (run.source === 'tool' ? 'model plan' : 'workflow')
 }
@@ -120,21 +135,22 @@ function label(run: WorkflowRun): string {
     <p v-if="error || workflows.error" class="error" role="alert" data-testid="workflow-error">{{ error || workflows.error }}</p>
     <p v-if="runs.length === 0" class="empty">{{ t('web.panels.wf_no_runs') }}</p>
     <ul class="runs">
-      <li v-for="(run, i) in runs" :key="run.toolCallId ?? run.workflowId ?? i" :data-status="run.status" :data-source="run.source" data-testid="workflow-runitem">
-        <button type="button" class="head" :aria-expanded="opened === i" @click="opened = opened === i ? null : i">
+      <li v-for="(run, i) in runs" :key="rowKey(run, i)" :data-status="run.status" :data-source="run.source" data-testid="workflow-runitem">
+        <button type="button" class="head" :aria-expanded="opened === rowKey(run, i)" @click="opened = opened === rowKey(run, i) ? null : rowKey(run, i)">
           <span class="status" :class="run.status">{{ run.status }}</span>
           <span class="name">{{ label(run) }}</span>
           <span class="source">{{ run.source === 'tool' ? 'Workflow tool' : '/workflow' }}</span>
         </button>
-        <div v-if="opened === i" class="body">
+        <WorkflowProgressLine v-if="run.running && run.workflowId" :session-id="sessionId" :run-id="run.workflowId" />
+        <div v-if="opened === rowKey(run, i)" class="body">
           <MessageMarkdown v-if="run.report" :text="run.report" />
-          <p v-else class="empty">{{ t('web.panels.wf_running') }}</p>
-          <div v-if="canWrite && run.workflowId" class="actions">
-            <button v-if="run.status === 'paused'" type="button" :disabled="busy" @click="act(() => workflows.resume(sessionId, run.workflowId!))">{{ t('web.panels.wf_resume') }}</button>
+          <p v-else-if="run.running" class="empty">{{ t('web.panels.wf_running') }}</p>
+          <div v-if="canWrite && resumable(run)" class="actions">
+            <button type="button" data-testid="workflow-resume" :disabled="busy" @click="act(() => workflows.resume(sessionId, run.workflowId!))">{{ t('web.panels.wf_resume') }}</button>
           </div>
         </div>
-        <div v-if="canWrite && run.running && run.workflowId" class="actions">
-          <button type="button" @click="act(() => workflows.pause(sessionId, run.workflowId!))">{{ t('web.panels.wf_pause') }}</button>
+        <div v-if="canWrite && run.pausable && run.workflowId" class="actions">
+          <button type="button" data-testid="workflow-pause" @click="act(() => workflows.pause(sessionId, run.workflowId!))">{{ t('web.panels.wf_pause') }}</button>
         </div>
       </li>
     </ul>

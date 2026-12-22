@@ -605,11 +605,11 @@ it and the two tables below are generated from the code
 | `usage.rollup` | read |  | `scope` | The durable usage ledger folded by day and model — one snapshot of the same read `/usage` prints, with derived totals, the unpriced lower-bound flag, and this launch's session-retention setting (read-only). scope "session" narrows to sessionId; scope "all" spans every session the ledger holds; days trims to the last 7 or 30 whole UTC days. |
 | `workflow.list` | read |  | — | The workflows /workflow run can start. |
 | `workflow.message` | write | yes | `sessionId`, `runId`, `stepId`, `text` | Message the running agent of one step of a workflow run. |
-| `workflow.pause` | write | yes | `workflowId` | Pause a workflow run before its next stage. |
+| `workflow.pause` | write | yes | `workflowId` | Pause a workflow run before its next stage; with a sessionId, also one the daemon runs for that session. |
 | `workflow.resume` | write | yes | `sessionId`, `workflowId` | Resume a paused workflow run in a session. |
 | `workflow.run` | write | yes | `sessionId`, `name` | Run a workflow in a session, as /workflow run does: it occupies the session's turn. |
-| `workflow.runs` | read |  | `sessionId` | The workflow runs a session's transcript holds: /workflow reports and Workflow tool calls. |
-| `workflow.status` | read |  | `workflowId` | A workflow run's status. |
+| `workflow.runs` | read |  | `sessionId` | The workflow runs of a session as they stand now: /workflow runs and Workflow tool calls, in the background too. |
+| `workflow.status` | read |  | `workflowId` | A workflow run's status; with a sessionId, also of one the daemon runs for that session. |
 | `workflow.steps` | read |  | `sessionId`, `runId` | The steps of a workflow run this session started, in the order they began; workflow.progress then says which changed. |
 | `workflow.transcript` | read |  | `sessionId`, `runId`, `stepId` | The transcript of one step of a workflow run, read from a byte offset. |
 | `workspace.close` | write | yes | `root` | Stop a workspace host; refused while one of its turns runs, unless force. |
@@ -1234,8 +1234,16 @@ and its report lands as the turn's reply; a turn already running refuses it
 (`command_refused`). Because `/workflow run` splits its arguments on
 whitespace, each `vars` value is a single word. `workflow.pause` and
 `workflow.status` answer at once, mid-run too. `workflow.runs` lists the runs
-the session's transcript holds — the `/workflow` reports and the model's own
-`Workflow` tool calls, the latter while they run.
+of the session as they stand now: those its transcript holds — the `/workflow`
+reports and the model's own `Workflow` tool calls — each once, and those that
+work without a row there. The model's workflows go on in the background after
+their call returned: such a row is `running` until the daemon says otherwise,
+names its background session (`bgId`), and then carries the report the run
+left. `workflowId` is the run id the other methods take, and `pausable` says
+that `workflow.pause` can reach the run now. Name the session (`sessionId`) in
+`workflow.pause` and `workflow.status` to reach a background run: only the
+session that started it can. The pause of one is answered once its process has
+stopped, and `workflow.resume` takes it up again.
 
 **A workflow's steps.** `workflow.steps` (`{sessionId, runId, cursor?}`) lists
 the agents and commands a run started, in order, up to 200 at a time: the
