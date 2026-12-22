@@ -26,6 +26,7 @@ use SugarCraft\Code\Tools\Tool;
 use SugarCraft\Code\Tools\ToolResult;
 use SugarCraft\Code\Workflows\WorkflowEngine;
 use SugarCraft\Code\Workflows\WorkflowRegistry;
+use SugarCraft\Code\Workflows\WorkflowRunRetention;
 
 /**
  * `/workflow pause|resume <runId>` reach runs the session daemon executes: a
@@ -97,12 +98,14 @@ final class WorkflowDaemonControlTest extends TestCase
     public function testResumeOfAnAskFreePlanRunGoesBackToTheDaemon(): void
     {
         $runId = $this->claim();
+        touch($this->workflows . '/.running/' . $runId . '.plan', time() - 30 * 86_400);
 
         $result = (new WorkflowCommand())->run($this->context(new BackgroundSupervisor(tempRoot: $this->dir)), '/workflow resume ' . $runId);
 
         self::assertSame(Lang::t('host.workflow.resume_background', ['id' => $runId]), self::lastRow($result));
         self::assertSame(CommandEffectKind::Async, $result->effects[0]->kind ?? null);
         self::assertTrue($result->effects[0]->armsBackgroundPoll());
+        self::assertSame([], WorkflowRunRetention::in($this->workflows . '/.running', 0, static fn (): bool => false)->prune('another'), 'an old run stays while its daemon starts');
     }
 
     public function testResumeIsRefusedWhileTheDaemonStillRunsTheRun(): void

@@ -21,7 +21,9 @@ use SugarCraft\Core\Util\AtomicJsonFile;
  * themselves left on disk counts too, so a directory from before the file
  * existed, an id claimed by an older version beside this one, or a lost file
  * does not start the count over. Whoever deletes that evidence calls
- * {@see remember()} first.
+ * {@see remember()} first. A saved workflow's run id has no number to give out
+ * again; the file only keeps the id itself, so that a later resume can say
+ * where the run went.
  */
 final class WorkflowRunNumbers
 {
@@ -29,6 +31,9 @@ final class WorkflowRunNumbers
 
     /** A run's files: its record, plan and journal, and the lock files beside them. */
     private const EVIDENCE = '/^\.?(plan-[0-9a-f]{8}-[1-9][0-9]{0,9})(?:\.|$)/D';
+
+    /** The key of a pruned saved workflow's run is this and its id; no plan's digest key looks like it. */
+    private const SAVED_KEY = 'saved ';
 
     private function __construct(private readonly string $recordDirectory)
     {
@@ -58,21 +63,27 @@ final class WorkflowRunNumbers
         return $next;
     }
 
-    /** Whether $runId was given to a run whose stored plan and record are gone. */
+    /** Whether $runId was given to a run whose files are gone. */
     public function wasPruned(string $runId): bool
     {
         $base = $this->recordDirectory . '/' . $runId;
-        if (!WorkflowRunId::isValid($runId) || is_file($base . '.plan') || is_file($base . '.json')) {
+        if (!WorkflowRunId::isValid($runId)) {
+            return WorkflowRunId::isRun($runId)
+                && !is_file($base . WorkflowProgressJournal::SUFFIX)
+                && isset($this->counted()[self::SAVED_KEY . $runId]);
+        }
+        if (is_file($base . '.plan') || is_file($base . '.json')) {
             return false;
         }
         [$plan, $number] = self::split($runId);
-        $counted = self::numbers(json_decode((string) @file_get_contents($this->recordDirectory . '/' . self::FILE), true));
+        $counted = $this->counted();
 
         return $number <= max($counted[$plan] ?? 0, $this->evidence()[$plan] ?? 0);
     }
 
     /**
-     * Count the numbers of $runIds as given out, ahead of deleting their files.
+     * Count the numbers of $runIds as given out, and keep the ids that have
+     * none, ahead of deleting their files.
      *
      * @param list<string> $runIds
      * @throws \RuntimeException when the counter cannot be written
@@ -80,6 +91,11 @@ final class WorkflowRunNumbers
     public function remember(array $runIds): void
     {
         $seen = self::highestOf($runIds);
+        foreach ($runIds as $runId) {
+            if (!WorkflowRunId::isValid($runId) && WorkflowRunId::isRun($runId)) {
+                $seen[self::SAVED_KEY . $runId] = 1;
+            }
+        }
         if ($seen === []) {
             return;
         }
@@ -91,6 +107,12 @@ final class WorkflowRunNumbers
 
             return $raised === $numbers ? null : $raised;
         }, self::numbers(...));
+    }
+
+    /** @return array<string, int> */
+    private function counted(): array
+    {
+        return self::numbers(json_decode((string) @file_get_contents($this->recordDirectory . '/' . self::FILE), true));
     }
 
     /** The id of the plan run a file in the record directory belongs to, or null. */

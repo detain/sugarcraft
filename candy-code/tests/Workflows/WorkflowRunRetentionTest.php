@@ -7,12 +7,17 @@ namespace SugarCraft\Code\Tests\Workflows;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 use SugarCraft\Code\Agents\Live\SubAgentTranscriptLog;
+use SugarCraft\Code\Agents\AgentWorkerPool;
+use SugarCraft\Code\Background\BackgroundSupervisor;
 use SugarCraft\Code\Cli\Bootstrap;
 use SugarCraft\Code\Diagnostics\NoticeSink;
 use SugarCraft\Code\Diagnostics\RuntimeNoticeSink;
 use SugarCraft\Code\Session\SessionLock;
+use SugarCraft\Code\Workflows\WorkflowEngine;
+use SugarCraft\Code\Workflows\WorkflowNotRunningException;
 use SugarCraft\Code\Workflows\WorkflowProgressJournal;
 use SugarCraft\Code\Workflows\WorkflowRecordFacts;
+use SugarCraft\Code\Workflows\WorkflowRegistry;
 use SugarCraft\Code\Workflows\WorkflowRunCatalog;
 use SugarCraft\Code\Workflows\WorkflowRunEntry;
 use SugarCraft\Code\Workflows\WorkflowRunLease;
@@ -170,6 +175,69 @@ final class WorkflowRunRetentionTest extends TestCase
         self::assertSame(['review-0000000b'], $this->prune(keep: 0));
         self::assertFileDoesNotExist($this->dir . '/review.json');
         self::assertFileExists($this->dir . '/build.json', 'it is not seven days old');
+        $numbers = WorkflowRunNumbers::in($this->dir);
+        self::assertSame([true, false, false], array_map($numbers->wasPruned(...), ['review-0000000b', 'build-0000000c', 'review-0000000e']));
+    }
+
+    /**
+     * The start of a run prunes with the engine's own word on which run has a
+     * process: one without a lease has only its record, named for its workflow.
+     */
+    public function testAStartKeepsARunItsRecordSaysIsDrivenAndAResumeOfAPrunedOneSaysSo(): void
+    {
+        $pid = posix_getppid();
+        $old = (int) ((self::NOW - time()) / 86_400) + 30;
+        foreach (['review-0000000b' => $pid, 'build-0000000c' => 999_999_999] as $run => $writer) {
+            $name = substr($run, 0, -9);
+            $this->write($run . WorkflowProgressJournal::SUFFIX, ['e' => 'run', 'run' => $run, 'name' => $name, 'stages' => []], $old);
+            $this->write($name . '.json', ['workflowId' => $run, 'status' => 'running', 'pid' => $writer, 'pidStartedAt' => BackgroundSupervisor::procStartTime($writer)], $old);
+        }
+        file_put_contents($this->config . '/config.json', '{"workflow.keepRuns": 0}');
+        Bootstrap::useConfigPath($this->config . '/config.json');
+        $registry = new WorkflowRegistry($this->config . '/workflows');
+        $registry->register($registry->fromYamlString("name: now\nstages:\n  - {name: a, type: command, command: ['true']}\n"));
+        $engine = new WorkflowEngine($registry, new AgentWorkerPool(1));
+
+        self::assertTrue($engine->run('now')->isSuccess());
+
+        self::assertFileExists($this->dir . '/review-0000000b' . WorkflowProgressJournal::SUFFIX);
+        self::assertFileDoesNotExist($this->dir . '/build-0000000c' . WorkflowProgressJournal::SUFFIX);
+        $this->expectException(WorkflowNotRunningException::class);
+        $this->expectExceptionMessage('Run build-0000000c was pruned');
+        $engine->resume('build-0000000c');
+    }
+
+    /** One that changed must not be answered from memory, however alike the file looks. */
+    public function testARecordThatChangedIsReadAgain(): void
+    {
+        $file = $this->dir . '/plan-0000000a-1.json';
+        $write = static function (string $path, string $status): void {
+            file_put_contents($path, json_encode(['status' => $status]));
+            touch($path, self::NOW - 86_400);
+        };
+        $status = static fn (?int $now = null): mixed => WorkflowRecordFacts::of($file, $now)['status'] ?? null;
+        $later = time() + 60;
+
+        $write($file, 'paused');
+        self::assertSame('paused', $status());
+        $write($file, 'failed');
+        self::assertSame('failed', $status(), 'written twice in one second');
+
+        self::assertSame('failed', $status($later));
+        link($file, $file . '.old');
+        $write($file . '.new', 'paused');
+        rename($file . '.new', $file);
+        self::assertSame('paused', $status($later), 'another file took its place');
+
+        // File times come from a clock that may be some milliseconds late.
+        $next = time() + 1.05;
+        while (microtime(true) < $next) {
+            $none = $except = null;
+            $write_ = [STDERR];
+            stream_select($none, $write_, $except, 0, 1_000);
+        }
+        $write($file, 'failed');
+        self::assertSame('failed', $status(), 'written in place, with its time set back');
     }
 
     /** A plan run whose stored plan is gone is known by its record alone. */
