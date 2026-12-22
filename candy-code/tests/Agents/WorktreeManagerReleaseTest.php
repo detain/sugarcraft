@@ -869,6 +869,43 @@ final class WorktreeManagerReleaseTest extends TestCase
         $this->assertStringEqualsFile($path . '/notes.txt', 'n');
     }
 
+    /** @return iterable<string, array{string}> */
+    public static function registriesThatNameNothing(): iterable
+    {
+        yield 'empty' => [''];
+        yield 'cut off' => ['{"kept": {"branch": "worktree-ke'];
+        yield 'not a list' => ['null'];
+    }
+
+    #[\PHPUnit\Framework\Attributes\DataProvider('registriesThatNameNothing')]
+    public function testADamagedListOfWorktreesIsNeverWrittenOver(string $content): void
+    {
+        $manager = WorktreeManager::new($this->repo);
+        $path = $manager->createWorktree('kept');
+        $scratch = $manager->scratchPath('kept');
+        file_put_contents($scratch . '/notes.md', 'n');
+        self::assertTrue(touch($scratch . '/notes.md', time() - 60 * 86400) && touch($scratch, time() - 60 * 86400));
+        $registry = $manager->basePath() . '/.registry.json';
+        file_put_contents($registry, $content);
+
+        [$worktree, $why] = WorktreeIsolation::enter(WorktreeManager::new($this->repo), 'coder', 'fresh', null);
+
+        $this->assertNull($worktree);
+        $this->assertStringContainsString($registry . ' is empty or damaged', $why);
+        $this->assertDirectoryDoesNotExist($manager->basePath() . '/fresh', 'no tree is made that could not be listed');
+        try {
+            $manager->markEnded('kept', WorktreeRunEnd::Finished);
+            $this->fail('a list without the entries was saved');
+        } catch (\RuntimeException $failure) {
+            $this->assertStringContainsString($registry, $failure->getMessage());
+        }
+        $this->assertStringEqualsFile($registry, $content);
+
+        WorktreeManager::new($this->repo)->cleanupStaleWorktrees(30);
+        $this->assertDirectoryExists($path);
+        $this->assertFileExists($scratch . '/notes.md', 'its tree is still there');
+    }
+
     public function testAnotherWorktreeInsideItIsWork(): void
     {
         $manager = WorktreeManager::new($this->repo);

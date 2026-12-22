@@ -326,14 +326,13 @@ final class ReadPathCensusTest extends TestCase
         ],
         'Agents/WorktreeManager.php|file_get_contents' => [
             'SELF_LOCATED — the sweep marker this manager writes',
-            'SELF_LOCATED — loadRegistry(): its own `.registry.json`',
-            'SELF_LOCATED — saveRegistry(): the same file, read again under the exclusive lock',
+            'SELF_LOCATED — withRegistry(): its own `.registry.json`, where it cannot be read through the locked handle',
         ],
         'Agents/WorktreeManager.php|fopen' => [
             'SELF_LOCATED — lockTree(): one `.locks/<agent id>` under its own base path, opened `c` for the '
                 . 'timed LOCK_EX and never read',
-            'SELF_LOCATED — lockRegistry() (E137): `.registry.json.lock` beside its own registry, opened `c` '
-                . 'for the timed lock and never read',
+            'SELF_LOCATED — lockFile() (E137): its own `.registry.json`, read under the timed lock, and '
+                . '`.registry.json.lock` beside it, opened `c` and never read',
         ],
         'Agents/WorktreeManager.php|new RecursiveDirectoryIterator' => [
             'NAMES_ONLY — recursive pattern expansion, gated at the copy like the glob above',

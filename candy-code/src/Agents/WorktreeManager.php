@@ -325,6 +325,13 @@ final class WorktreeManager
     private function addWorktree(string $agentId, string $branch, array $arguments): void
     {
         $worktreePath = $this->expandedBasePath . '/' . $agentId;
+        // Before the tree is made: one that cannot be listed afterwards is
+        // one nobody finds again.
+        if (is_file($this->registryPath)) {
+            $this->withRegistry(LOCK_SH, function (?string $content): void {
+                $this->requireReadableRegistry($content);
+            });
+        }
 
         // Create the worktree via git - use -b to create and checkout the new
         // branch atomically. Through GitRunner, the package's bounded spawn:
@@ -1695,7 +1702,8 @@ final class WorktreeManager
         $base = $this->expandedBasePath . '/' . self::SCRATCH_DIR;
         foreach (@scandir($base) ?: [] as $entry) {
             $dir = $base . '/' . $entry;
-            if (!self::isScratchName($entry) || isset($this->registry[$entry]) || is_link($dir) || !is_dir($dir) || SetAsideFiles::holds($dir)) {
+            // On disk as well as listed: a list that was lost names nothing.
+            if (!self::isScratchName($entry) || isset($this->registry[$entry]) || $this->isOnDisk($entry) || is_link($dir) || !is_dir($dir) || SetAsideFiles::holds($dir)) {
                 continue;
             }
             $contents = self::scratchContents($dir);
@@ -2014,31 +2022,47 @@ final class WorktreeManager
      */
     private function loadRegistry(): void
     {
+        // Before anything of this package is in the directory there is nothing
+        // to wait for, and no lock file to leave in it.
         if (!file_exists($this->registryPath)) {
             $this->registry = [];
+
             return;
         }
 
         // Bounded, loud wait. Failing OPEN to an empty registry on a
         // timeout would let the next saveRegistry() drop a live contender's
         // entries — a lost update dressed as a read — so a timeout throws.
-        // Where no lock file can be made nobody can write either.
-        $lock = $this->lockRegistry(LOCK_SH);
-        $content = @file_get_contents($this->registryPath);
-        if ($lock !== false) {
-            fclose($lock);
-        }
-        if ($content === false || $content === '') {
-            $this->registry = [];
-            return;
-        }
+        // One that cannot be read holds nothing for this instance to act on;
+        // saveRegistry() is where that must not pass for an empty one.
+        $this->withRegistry(LOCK_SH, function (?string $content): void {
+            $this->registry = self::decodeRegistry($content) ?? [];
+        });
+    }
 
-        try {
-            $data = json_decode($content, true, 512, JSON_THROW_ON_ERROR);
-            $this->registry = is_array($data) ? $data : [];
-        } catch (\JsonException) {
-            $this->registry = [];
-        }
+    /**
+     * The entries in $content, or null when it is not a registry: empty, cut
+     * off or not JSON. No file at all is a registry without entries.
+     *
+     * @return array<string, mixed>|null
+     */
+    private static function decodeRegistry(?string $content): ?array
+    {
+        $entries = $content === null ? [] : json_decode($content, true);
+
+        return \is_array($entries) ? $entries : null;
+    }
+
+    /**
+     * @throws \RuntimeException when there is a registry file that names nothing
+     *         readable: a list written over it would drop trees that exist
+     */
+    private function requireReadableRegistry(?string $content): array
+    {
+        return self::decodeRegistry($content) ?? throw new \RuntimeException(sprintf(
+            'the list of worktrees %s is empty or damaged and was left as it is; move it away to start a new one (the worktrees beside it stay, but are no longer listed)',
+            $this->registryPath,
+        ));
     }
 
     /**
@@ -2055,7 +2079,8 @@ final class WorktreeManager
      *
      * @param \Closure(array<string, mixed>): array<string, mixed> $change
      *
-     * @throws \RuntimeException When the file cannot be written.
+     * @throws \RuntimeException When the file cannot be written, or holds
+     *         something that is not a registry.
      */
     private function saveRegistry(\Closure $change): void
     {
@@ -2064,48 +2089,66 @@ final class WorktreeManager
             mkdir($dir, 0755, true);
         }
 
-        // The LOCK_EX flag on file_put_contents() is an unbounded blocking
-        // flock(), and it cannot be given a deadline.
-        $lock = $this->lockRegistry(LOCK_EX);
-        if ($lock === false) {
-            throw new \RuntimeException(
-                sprintf('Failed to write registry to "%s".', $this->registryPath),
-            );
-        }
-
-        try {
-            $content = is_file($this->registryPath) ? file_get_contents($this->registryPath) : '';
-            if ($content === false) {
-                throw new \RuntimeException(sprintf('Failed to read registry "%s".', $this->registryPath));
-            }
-            try {
-                $current = $content !== '' ? json_decode($content, true, 512, JSON_THROW_ON_ERROR) : [];
-            } catch (\JsonException) {
-                $current = [];
-            }
-            $changed = $change(\is_array($current) ? $current : []);
+        $this->withRegistry(LOCK_EX, function (?string $content) use ($change): void {
+            $changed = $change($this->requireReadableRegistry($content));
 
             // Whole or not at all: emptied first and then written, a full disk
             // left it empty, and no kept tree could be found again.
             AtomicFileWriter::write($this->registryPath, json_encode($changed, JSON_PRETTY_PRINT | JSON_THROW_ON_ERROR));
             $this->registry = $changed;
+        });
+    }
+
+    /**
+     * Run $do with the registry's content, null when there is no file, while
+     * nobody else can change it.
+     *
+     * Two locks, always in this order. The first is on a file of its own,
+     * because a write here replaces the registry and a lock on it stays behind
+     * with the old one. The second is on the registry itself: versions before
+     * the separate file lock only that, and empty it before they write. It is
+     * opened under the first lock, so nobody who replaces the file can take
+     * the name away from the one that is locked.
+     *
+     * @param \Closure(?string): void $do
+     *
+     * @throws \RuntimeException when another process holds one for too long, or
+     *         the registry cannot be opened to be changed
+     */
+    private function withRegistry(int $flags, \Closure $do): void
+    {
+        $path = $this->registryPath;
+        $changes = $flags === LOCK_EX;
+        // Where no lock file can be made nobody can write either.
+        $own = $this->lockFile($path . '.lock', 'c', $flags);
+        $registry = false;
+        try {
+            clearstatcache(true, $path);
+            $exists = is_file($path);
+            // Windows does not replace a file that is open.
+            $lockable = $exists && \DIRECTORY_SEPARATOR === '/';
+            $registry = $lockable ? $this->lockFile($path, $changes ? 'r+' : 'r', $flags) : false;
+            if ($changes && ($own === false || ($lockable && $registry === false))) {
+                throw new \RuntimeException(sprintf('Failed to write registry to "%s".', $path));
+            }
+            $do($exists ? (string) ($registry !== false ? stream_get_contents($registry) : @file_get_contents($path)) : null);
         } finally {
-            fclose($lock);
+            foreach ([$registry, $own] as $lock) {
+                if ($lock !== false) {
+                    fclose($lock);
+                }
+            }
         }
     }
 
     /**
-     * The lock is on a file of its own, because a write replaces the registry
-     * and a lock on it would stay behind with the old one.
+     * @return resource|false false when $path cannot be opened
      *
-     * @return resource|false false when the lock file cannot be opened
-     *
-     * @throws \RuntimeException when another process holds it for too long
+     * @throws \RuntimeException when another process holds the lock for too long
      */
-    private function lockRegistry(int $flags): mixed
+    private function lockFile(string $path, string $mode, int $flags): mixed
     {
-        $path = $this->registryPath . '.lock';
-        $lock = @fopen($path, 'c');
+        $lock = @fopen($path, $mode);
         if ($lock === false) {
             return false;
         }

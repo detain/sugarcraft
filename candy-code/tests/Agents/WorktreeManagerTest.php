@@ -54,13 +54,15 @@ final class WorktreeManagerTest extends TestCase
      * next save would drop a live contender's entries, a lost update dressed
      * as a read.
      */
-    public function testRegistryReadLockContentionFailsLoudInsteadOfFailingOpen(): void
+    #[\PHPUnit\Framework\Attributes\TestWith([''])]
+    #[\PHPUnit\Framework\Attributes\TestWith(['.lock'])]
+    public function testRegistryReadLockContentionFailsLoudInsteadOfFailingOpen(string $held): void
     {
         $registryPath = $this->tmpRoot . '/worktrees/.registry.json';
         mkdir(dirname($registryPath), 0755, true);
         file_put_contents($registryPath, '[]');
 
-        $holder = fopen($registryPath . '.lock', 'a');
+        $holder = fopen($registryPath . $held, 'a');
         $this->assertNotFalse($holder);
         $this->assertTrue(flock($holder, LOCK_EX));
 
@@ -86,7 +88,9 @@ final class WorktreeManagerTest extends TestCase
         $this->assertStringContainsString('.registry.json', $failure->getMessage());
     }
 
-    public function testRegistryWriteLockContentionIsBoundedAndNamesThePath(): void
+    #[\PHPUnit\Framework\Attributes\TestWith([''])]
+    #[\PHPUnit\Framework\Attributes\TestWith(['.lock'])]
+    public function testRegistryWriteLockContentionIsBoundedAndNamesThePath(string $held): void
     {
         $registryPath = $this->tmpRoot . '/worktrees/.registry.json';
         mkdir(dirname($registryPath), 0755, true);
@@ -100,7 +104,7 @@ final class WorktreeManagerTest extends TestCase
         );
         $contended->setLockWaitSecondsForTesting(0.05);
 
-        $holder = fopen($registryPath . '.lock', 'a');
+        $holder = fopen($registryPath . $held, 'a');
         $this->assertNotFalse($holder);
         $this->assertTrue(flock($holder, LOCK_EX));
 
