@@ -86,8 +86,10 @@ final class SessionRuns
      * One page of the runs $parentRunId of session $sessionId started — null
      * for the session itself — the ones still going first, then the newest.
      *
-     * $cursor is the last run of the page before. A run that finished in
-     * between has moved, so a run can come twice; the caller tells by its id.
+     * $cursor is the place in that order where the page before ended, not a
+     * run: one that finished in between has sunk below finished ones nobody
+     * saw yet, and going on after it would skip them. A run can come twice;
+     * the caller tells by its id.
      *
      * @return array{items: list<array<string, mixed>>, nextCursor: ?string, total: int, running: int}
      */
@@ -97,14 +99,16 @@ final class SessionRuns
         $runs = $this->level($sessionId, $parentRunId, $cards);
         $from = 0;
         if ($cursor !== null) {
-            $at = array_search($cursor, array_column($runs, 'runId'), true);
-            $from = $at === false ? \count($runs) : $at + 1;
+            $after = self::placeAt($cursor);
+            while (isset($runs[$from]) && ($after === null || self::place($runs[$from]) >= $after)) {
+                $from++;
+            }
         }
         $page = \array_slice($runs, $from, $limit);
 
         return [
             'items' => $this->withTranscripts($sessionId, $page, $cards),
-            'nextCursor' => $page !== [] && $from + \count($page) < \count($runs) ? $page[\count($page) - 1]['runId'] : null,
+            'nextCursor' => $page !== [] && $from + \count($page) < \count($runs) ? \sprintf('%d:%d%s', ...self::place($page[\count($page) - 1])) : null,
             'total' => \count($runs),
             'running' => self::running($runs),
         ];
@@ -157,10 +161,28 @@ final class SessionRuns
         if ($parentRunId === null) {
             $runs = [...$runs, ...$this->storedOnly($sessionId, $cards), ...$this->workflows($sessionId)];
         }
-        usort($runs, static fn (array $a, array $b): int => [$b['status'] === AgentRunCards::STATUS_RUNNING, $b['startedAt'] ?? 0, $b['runId']]
-            <=> [$a['status'] === AgentRunCards::STATUS_RUNNING, $a['startedAt'] ?? 0, $a['runId']]);
+        usort($runs, static fn (array $a, array $b): int => self::place($b) <=> self::place($a));
 
         return $runs;
+    }
+
+    /**
+     * Where $run stands in the list, which goes from the greatest down. The
+     * colon keeps PHP from comparing two ids of digits as numbers.
+     *
+     * @param array<string, mixed> $run
+     *
+     * @return array{int, int, string}
+     */
+    private static function place(array $run): array
+    {
+        return [(int) ($run['status'] === AgentRunCards::STATUS_RUNNING), $run['startedAt'] ?? 0, ':' . $run['runId']];
+    }
+
+    /** @return array{int, int, string}|null the place $cursor names; null when it is none of ours */
+    private static function placeAt(string $cursor): ?array
+    {
+        return preg_match('/^([01]):(\d{1,18})(:.+)$/sD', $cursor, $part) === 1 ? [(int) $part[1], (int) $part[2], $part[3]] : null;
     }
 
     /** The card of run $runId of session $sessionId, or null when it has none. */

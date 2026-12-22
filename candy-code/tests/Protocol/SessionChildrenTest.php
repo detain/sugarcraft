@@ -78,7 +78,7 @@ final class SessionChildrenTest extends TestCase
 
         $first = $client->call('session.children', ['sessionId' => 's1', 'limit' => 2]);
         self::assertSame(['r3', 'r2'], \array_column($first['items'], 'runId'));
-        self::assertSame([3, 'r2'], [$first['total'], $first['nextCursor']]);
+        self::assertSame([3, '1:2:r2'], [$first['total'], $first['nextCursor']]);
         $second = $client->call('session.children', ['sessionId' => 's1', 'limit' => 2, 'cursor' => $first['nextCursor']]);
         self::assertSame([['r1'], null], [\array_column($second['items'], 'runId'), $second['nextCursor']]);
 

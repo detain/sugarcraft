@@ -126,6 +126,24 @@ final class SessionRunsTest extends TestCase
         self::assertSame([], $this->runs->page('s1', null, 200, 'no-such-run')['items']);
     }
 
+    public function testARunThatEndsBetweenTwoPagesHidesNoOther(): void
+    {
+        foreach (['new-a' => 50, 'new-b' => 40, 'new-c' => 30] as $run => $at) {
+            $this->card($run, ['status' => 'complete', 'startedAt' => $at]);
+        }
+        $this->card('going-b', ['startedAt' => 20]);
+        $this->card('going-a', ['startedAt' => 10]);
+        $this->card('old', ['status' => 'complete', 'startedAt' => 5]);
+
+        $first = $this->runs->page('s1', null, 2, null);
+        self::assertSame(['going-b', 'going-a'], \array_column($first['items'], 'runId'));
+        $this->card('going-a', ['status' => 'complete', 'startedAt' => 10]);
+
+        $second = $this->runs->page('s1', null, 10, $first['nextCursor']);
+        self::assertSame(['new-a', 'new-b', 'new-c', 'going-a', 'old'], \array_column($second['items'], 'runId'), 'what the ended run sank below still comes');
+        self::assertNull($second['nextCursor']);
+    }
+
     public function testABrokenCardLosesOnlyItself(): void
     {
         $this->card('good');
