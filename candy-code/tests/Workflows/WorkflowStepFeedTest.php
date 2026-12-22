@@ -19,6 +19,7 @@ use SugarCraft\Code\Backend\EngineBackend;
 use SugarCraft\Code\Backend\MailboxTurnInbox;
 use SugarCraft\Code\Providers\CompleteRequest;
 use SugarCraft\Code\Providers\CompleteResponse;
+use SugarCraft\Code\Tests\Support\DrainsSharedLoopTrait;
 use SugarCraft\Code\Tests\Support\ScriptedProvider;
 use SugarCraft\Code\Tests\Workflows\Support\ReviewFixHarness;
 use SugarCraft\Code\Workflows\StepLabel;
@@ -42,6 +43,8 @@ use SugarCraft\Code\Workflows\WorkflowStepFeed;
  */
 final class WorkflowStepFeedTest extends TestCase
 {
+    use DrainsSharedLoopTrait;
+
     private ReviewFixHarness $h;
 
     /** What the last {@see runFeed()} answered. */
