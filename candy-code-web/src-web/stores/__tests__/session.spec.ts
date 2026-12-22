@@ -195,6 +195,39 @@ describe('session store', () => {
     expect(sent('session.subscribe')).toHaveLength(subscribes)
   })
 
+  it('keeps what the running turn has streamed when a command only answers, and refetches when one rewrites the transcript', async () => {
+    await connect()
+    const session = useSessionStore('s1')
+    const subscribed = session.subscribe()
+    answer('session.subscribe', {
+      reset: true, throughSeq: 0, pendingAsks: [],
+      snapshot: { sessionId: 's1', status: 'busy', lastSeq: 0, pendingAsks: [], queue: [], messages: [] },
+    })
+    await subscribed
+    session.commands = [{ name: 'status', source: 'builtin', runsIn: 'server' }, { name: 'clear', source: 'builtin', runsIn: 'server' }]
+    event('assistant.delta', { text: 'so far', offset: 0, partId: 't1:text' }, false)
+
+    const asking = session.send('/status')
+    event('message.created', { messageId: 'm1', role: 'user', kind: 'user', content: '/status', uiOnly: true })
+    event('message.created', { messageId: 'm2', role: 'assistant', kind: 'assistant', content: 'App:', uiOnly: true })
+    answer('command.exec', { rows: [{ role: 'user', content: '/status', uiOnly: true }, { role: 'assistant', content: 'App:', uiOnly: true }], effects: [] })
+    await asking
+    expect(sent('session.subscribe')).toHaveLength(1)
+    expect(session.state.live?.text).toBe('so far')
+    expect(session.state.items.map((item) => item.kind)).toEqual(['notice', 'assistant'])
+
+    const clearing = session.send('/clear')
+    answer('command.exec', { rows: [], effects: ['clear-transcript'] })
+    await flush()
+    expect(sent('session.subscribe')).toHaveLength(2)
+    answer('session.subscribe', {
+      reset: true, throughSeq: 2, pendingAsks: [],
+      snapshot: { sessionId: 's1', status: 'idle', lastSeq: 2, pendingAsks: [], queue: [], messages: [] },
+    })
+    await clearing
+    expect(session.state.items).toEqual([])
+  })
+
   it('sends with a delivery only while a turn runs', async () => {
     await connect()
     const session = useSessionStore('s1')

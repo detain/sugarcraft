@@ -446,12 +446,10 @@ function setup(sessionId: string) {
         }
         const args = (slash[2] ?? '').trim()
         const result = await withBusyRetry('command.exec', args === '' ? { sessionId, name } : { sessionId, name, args }, (body) => connection.request('command.exec', body))
-        // A command rewrites the transcript in place (`/clear`, `/rewind`, …)
-        // and that is no event: take a fresh snapshot. One sent mid-turn whose
-        // policy is to wait (`/compact`, `/model`) answers `admitted: "queued"`
-        // instead and changed nothing yet: its `turn.queued` event puts it in
-        // the queue strip, and it runs when the turn settles.
-        if ('rows' in result && !('admitted' in result && result.admitted === 'queued')) await subscribe(true)
+        // One sent mid-turn whose policy is to wait (`/compact`, `/model`)
+        // answers `admitted: "queued"` with no effects: its `turn.queued` event
+        // puts it in the queue strip, and it runs when the turn settles.
+        if (rewritesTranscript(result)) await subscribe(true)
         return result
       }
     }
@@ -468,12 +466,12 @@ function setup(sessionId: string) {
    * transcript holds user rows no checkpoint was taken for (a `!cmd` result)
    * and may not hold the older ones at all. Goes straight to `command.exec`
    * (not through `send()`) so it does not depend on the command list having
-   * loaded, and takes a fresh snapshot the same way `send()`'s built-in path
-   * does — `/rewind` rewrites rows in place.
+   * loaded, and takes a fresh snapshot when it went through, the way
+   * `send()`'s built-in path does.
    */
   async function rewindTo(messageId: string): Promise<MethodResult<'command.exec'>> {
     const result = await connection.request('command.exec', { sessionId, name: 'rewind', args: `--to ${messageId} --chat` })
-    if ('rows' in result) await subscribe(true)
+    if (rewritesTranscript(result)) await subscribe(true)
     return result
   }
 
@@ -636,6 +634,19 @@ function setup(sessionId: string) {
     /** Test seam: feed one event as if the connection routed it. */
     handle,
   }
+}
+
+/** The effects that replace rows already on screen, which no event reports. */
+const REWRITES = ['clear-transcript', 'restore-checkpoint', 'compact-transcript']
+
+/**
+ * Whether a command changed rows the client holds, so that only a fresh
+ * snapshot shows the transcript as it is now. Any other command's rows arrive
+ * as `message.created`, and a snapshot taken for them would throw away what
+ * the running turn has streamed so far.
+ */
+function rewritesTranscript(result: MethodResult<'command.exec'>): boolean {
+  return 'effects' in result && result.effects.some((effect) => REWRITES.includes(effect))
 }
 
 export function describe(failure: unknown): string {

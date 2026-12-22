@@ -581,7 +581,9 @@ word, in either order: `--chat` (the default) restores the conversation,
 `/rewind last`, `/rewind -2`, `/rewind 0`, `/rewind:all`, two numbers, two
 scope words — prints `Usage: /rewind [n] [--chat|--files|--both]` and rewinds
 nothing, because a rewind changes the live and the persisted history and must
-not run on input that asked for something else.
+not run on input that asked for something else. A client that has the
+transcript on screen names the prompt instead of counting:
+`/rewind --to <message-id>`, with the same scope words.
 
 A conversation rewind sets the checkpoints it steps over aside instead of
 deleting them, so `/redo` can step forward over them again; the next prompt

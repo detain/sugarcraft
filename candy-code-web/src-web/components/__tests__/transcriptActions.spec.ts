@@ -170,7 +170,7 @@ describe('SessionView rewind wiring', () => {
     // The wire layer stamps idempotencyKey on command.exec — match the rest.
     expect(frames[0]?.params).toMatchObject({ sessionId: 's1', name: 'rewind', args: '--to r1 --chat' })
     // A command rewrites rows without an event — the store refetches.
-    wire.answer('command.exec', { rows: [], effects: [] })
+    wire.answer('command.exec', { rows: [], effects: ['restore-checkpoint'] })
     await flushPromises()
     const resubscribes = wire.sent('session.subscribe')
     expect(resubscribes).toHaveLength(2)
@@ -212,7 +212,7 @@ describe('SessionView rewind wiring', () => {
     expect(wire.sent('command.exec')).toHaveLength(1)
     expect(wire.sent('command.exec')[0]?.params).toMatchObject({ name: 'rewind', args: '--to r3 --chat' })
     expect(wire.sent('session.send')).toHaveLength(0)
-    wire.answer('command.exec', { rows: [], effects: [] })
+    wire.answer('command.exec', { rows: [], effects: ['restore-checkpoint'] })
     await flushPromises()
     wire.answer('session.subscribe', {
       reset: true,
@@ -234,7 +234,7 @@ describe('SessionView rewind wiring', () => {
     expect(confirm.mock.calls[0]?.[0]).not.toContain('draft')
     expect(useLayoutStore().draft('s1')).toBe('unsent typing')
     // Settle the plain rewind so the single-flight guard (review F2)
-    // releases before the next row action. A rows-less answer skips the
+    // releases before the next row action. An answer with no effects skips the
     // refetch, keeping the seeded counts below exact.
     wire.answer('command.exec', { effects: [] })
     await flushPromises()
@@ -310,7 +310,7 @@ describe('SessionView rewind wiring', () => {
     expect(frames).toHaveLength(1)
     expect(frames[0]?.params).toMatchObject({ name: 'rewind', args: '--to r1 --chat' })
     // Settle the in-flight rewind fully (exec answer + its refetch) …
-    wire.answer('command.exec', { rows: [], effects: [] })
+    wire.answer('command.exec', { rows: [], effects: ['restore-checkpoint'] })
     await flushPromises()
     wire.answer('session.subscribe', {
       reset: true,
@@ -327,7 +327,7 @@ describe('SessionView rewind wiring', () => {
     const execs = wire.sent('command.exec')
     expect(execs).toHaveLength(2)
     expect(execs[1]?.params).toMatchObject({ name: 'rewind', args: '--to r3 --chat' })
-    wire.answer('command.exec', { rows: [], effects: [] })
+    wire.answer('command.exec', { rows: [], effects: ['restore-checkpoint'] })
     await flushPromises()
     wire.answer('session.subscribe', {
       reset: true,
@@ -340,7 +340,7 @@ describe('SessionView rewind wiring', () => {
 })
 
 describe('session store rewindTo', () => {
-  it('execs the host command by name with the --chat scope and refetches on rows', async () => {
+  it('execs the host command by name with the --chat scope and refetches the rewound transcript', async () => {
     wire = await Wire.connect()
     const session = useSessionStore('s1')
     const subscribed = session.subscribe()
@@ -352,8 +352,8 @@ describe('session store rewindTo', () => {
     const rewound = session.rewindTo('r3')
     await flushPromises()
     expect(wire.sent('command.exec')[0]?.params).toMatchObject({ sessionId: 's1', name: 'rewind', args: '--to r3 --chat' })
-    wire.answer('command.exec', { rows: [{ id: 'x', role: 'notice', content: 'rewound' }], effects: [] })
-    // The rows-answer trips a refetch; rewindTo only settles after that
+    wire.answer('command.exec', { rows: [{ id: 'x', role: 'notice', content: 'rewound' }], effects: ['restore-checkpoint'] })
+    // The restored checkpoint trips a refetch; rewindTo only settles after that
     // subscribe lands, so answer it before awaiting the call.
     await flushPromises()
     expect(wire.sent('session.subscribe')).toHaveLength(2)
@@ -365,7 +365,7 @@ describe('session store rewindTo', () => {
     expect(result).toMatchObject({ rows: expect.any(Array) })
   })
 
-  it('a rows-less answer (pure refusal) does not trigger a refetch', async () => {
+  it('a refusal, which rewrote nothing, does not trigger a refetch', async () => {
     wire = await Wire.connect()
     const session = useSessionStore('s1')
     const subscribed = session.subscribe()
@@ -376,7 +376,7 @@ describe('session store rewindTo', () => {
     await subscribed
     const rewound = session.rewindTo('r1')
     await flushPromises()
-    wire.answer('command.exec', { error: 'usage: /rewind [n] [--chat]', code: -32602 })
+    wire.answer('command.exec', { rows: [{ role: 'assistant', content: 'Nothing was rewound', uiOnly: true }], effects: [] })
     await expect(rewound).resolves.toBeTruthy()
     await flushPromises()
     expect(wire.sent('session.subscribe')).toHaveLength(1)
