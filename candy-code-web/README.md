@@ -326,7 +326,7 @@ Device preferences survive sign-out.
 | `drafts` | unsent composer text per session | 50 sessions × 16 Ki chars | sign-out (all tabs); session leaving the index; FIFO eviction |
 | `tabs` / `mode` / `focused` / `lastSession` | open tab ids / list vs grid / focused session / last opened id | tabs: 12 | sign-out sweeps tabs/focused/lastSession; mode kept (view pref); a vanished session prunes its own rows |
 | `theme` / `notify` / `diffStyle` | UI preferences | enum values | kept |
-| `paletteRecent` | ids of the palette entries used last (commands, panels, actions; no sessions) | 8 | kept |
+| `paletteRecent` | ids of the palette entries used last (commands, panels, actions; no sessions, no permission modes) | 8 | kept |
 | `push` | device-notification consent | boolean | its own Settings toggle |
 | `panels.open` / `panels.active` | side-panel drawer state | enum values | kept |
 | `transcriptView.showThinking` / `transcriptView.expandTools` | transcript toolbar toggles | booleans | kept |

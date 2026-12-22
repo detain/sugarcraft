@@ -465,7 +465,11 @@ function setup(sessionId: string) {
         const args = (slash[2] ?? '').trim()
         // The bare command the page answers itself. With arguments the server
         // has the first word: it runs `/model <name>`, and hands back the rest.
-        if (args === '' && (command.action ?? command.instead) !== undefined) return onThePage(command, args)
+        // Not of a command it has no part in, which a viewer may not even send
+        // it (`/copy 2`), or whose name it does not know typed (`/docs hooks`).
+        const pageOnly = command.runsIn === 'client' && command.action !== undefined
+          && (command.slash === false || (command.scope === 'read' && connection.hello !== null && !connection.scopes.includes('write')))
+        if (pageOnly || (args === '' && (command.action ?? command.instead) !== undefined)) return onThePage(command, args)
         const seen = rewrites
         const settleHandoff = expectHandoff(name, args)
         let result: MethodResult<'command.exec'>

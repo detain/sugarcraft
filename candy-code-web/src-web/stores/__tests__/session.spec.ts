@@ -23,7 +23,7 @@ function sent(method: string): Record<string, unknown>[] {
   return socket().sent.filter((frame) => frame.method === method)
 }
 
-async function connect(): Promise<ReturnType<typeof useConnectionStore>> {
+async function connect(hello: Record<string, unknown> = {}): Promise<ReturnType<typeof useConnectionStore>> {
   const connection = useConnectionStore()
   connection.configure({
     connectUrl: async () => 'ws://x/ws?ticket=t',
@@ -40,7 +40,7 @@ async function connect(): Promise<ReturnType<typeof useConnectionStore>> {
   connection.start()
   await flush()
   socket().open()
-  socket().answer(helloResult(), 'hello')
+  socket().answer(helloResult(hello), 'hello')
   return connection
 }
 
@@ -222,6 +222,29 @@ describe('session store', () => {
       refuse('ui_only', { action: 'change-theme' })
       await theme
       expect(seen).toEqual([['change-theme', 's1:dracula']])
+    })
+
+    it('does with its argument what the server has no part in', async () => {
+      await connect({ principal: { kind: 'viewer', scopes: ['read'] } })
+      const session = useSessionStore('s1')
+      session.commands = [
+        { name: 'theme', source: 'builtin', runsIn: 'client', scope: 'read', action: 'change-theme' },
+        { name: 'model', source: 'builtin', runsIn: 'server', scope: 'write', action: 'pick-model' },
+      ]
+      await session.send('/theme dracula')
+      expect(seen, 'a viewer may not send it to the server').toEqual([['change-theme', 's1:dracula']])
+      expect(sent('command.exec')).toHaveLength(0)
+      void session.send('/model gpt').catch(() => undefined)
+      expect(sent('command.exec'), 'the server says no').toHaveLength(1)
+    })
+
+    it('does a command that is not typed in the terminal here, whatever follows its name', async () => {
+      await connect()
+      const session = useSessionStore('s1')
+      session.commands = [{ name: 'docs', source: 'builtin', runsIn: 'client', scope: 'read', slash: false, action: 'change-theme' }]
+      await session.send('/docs hooks')
+      expect(seen).toEqual([['change-theme', 's1:hooks']])
+      expect(sent('command.exec')).toHaveLength(0)
     })
 
     it('says what to do instead of a command it cannot do, under every spelling', async () => {

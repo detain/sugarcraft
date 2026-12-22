@@ -70,7 +70,7 @@ const modes = ref<readonly PermissionMode[]>([])
 async function askModes(): Promise<void> {
   if (!connection.connected || !mayWrite.value) return
   try {
-    modes.value = (await connection.request('server.info', {})).permissionModes
+    modes.value = (await connection.request('server.info', {})).permissionModes ?? []
   } catch {
     modes.value = []
   }
