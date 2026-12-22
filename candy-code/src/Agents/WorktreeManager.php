@@ -6,6 +6,7 @@ namespace SugarCraft\Code\Agents;
 
 use SugarCraft\Code\Diagnostics\RuntimeNoticeSink;
 use SugarCraft\Code\Lang;
+use SugarCraft\Code\Support\AtomicFileWriter;
 use SugarCraft\Code\Support\Daemonize;
 use SugarCraft\Code\Support\HomeDirectory;
 use SugarCraft\Code\Support\TimedFileLock;
@@ -33,7 +34,7 @@ use SugarCraft\Core\Util\PathJail;
  *     {basePath}/{agentId}/
  *
  * while the registry is stored at:
- *     {basePath}/.registry.json
+ *     {basePath}/.registry.json       (and .registry.json.lock)
  *
  * ALL FIVE OF THIS CLASS'S DIAGNOSTICS ARE ON THE MID-SESSION TRANSCRIPT SEAM
  * (four routed there by the notice routing, the fifth added by the silent-catch fix), and this
@@ -1949,35 +1950,15 @@ final class WorktreeManager
             return;
         }
 
-        $fp = fopen($this->registryPath, 'r');
-        if ($fp === false) {
-            $this->registry = [];
-            return;
-        }
-
         // Bounded, loud wait. Failing OPEN to an empty registry on a
         // timeout would let the next saveRegistry() drop a live contender's
         // entries — a lost update dressed as a read — so a timeout throws.
-        try {
-            $this->flockTimed($fp, LOCK_SH, $this->registryPath);
-        } catch (\RuntimeException $failure) {
-            fclose($fp);
-
-            throw $failure;
+        // Where no lock file can be made nobody can write either.
+        $lock = $this->lockRegistry(LOCK_SH);
+        $content = @file_get_contents($this->registryPath);
+        if ($lock !== false) {
+            fclose($lock);
         }
-
-        // Read until EOF to avoid TOCTOU race between filesize() and fread()
-        $content = '';
-        while (!feof($fp)) {
-            $chunk = fread($fp, 8192);
-            if ($chunk === false) {
-                break;
-            }
-            $content .= $chunk;
-        }
-        flock($fp, LOCK_UN);
-        fclose($fp);
-
         if ($content === false || $content === '') {
             $this->registry = [];
             return;
@@ -2014,44 +1995,60 @@ final class WorktreeManager
             mkdir($dir, 0755, true);
         }
 
-        // The LOCK_EX flag on file_put_contents() is the same
-        // unbounded blocking flock() the read side just left, and it cannot
-        // be given a deadline. 'c+' (create, do not truncate — and readable,
-        // for the merge) + timed LOCK_EX + ftruncate keeps the exclusivity
-        // the flag was buying — the file is only ever emptied while the lock
-        // is held.
-        $fp = fopen($this->registryPath, 'c+');
-        if ($fp === false) {
+        // The LOCK_EX flag on file_put_contents() is an unbounded blocking
+        // flock(), and it cannot be given a deadline.
+        $lock = $this->lockRegistry(LOCK_EX);
+        if ($lock === false) {
             throw new \RuntimeException(
                 sprintf('Failed to write registry to "%s".', $this->registryPath),
             );
         }
 
         try {
-            $this->flockTimed($fp, LOCK_EX, $this->registryPath);
-
-            $content = stream_get_contents($fp, -1, 0);
+            $content = is_file($this->registryPath) ? file_get_contents($this->registryPath) : '';
+            if ($content === false) {
+                throw new \RuntimeException(sprintf('Failed to read registry "%s".', $this->registryPath));
+            }
             try {
-                $current = \is_string($content) && $content !== '' ? json_decode($content, true, 512, JSON_THROW_ON_ERROR) : [];
+                $current = $content !== '' ? json_decode($content, true, 512, JSON_THROW_ON_ERROR) : [];
             } catch (\JsonException) {
                 $current = [];
             }
-            $this->registry = $change(\is_array($current) ? $current : []);
+            $changed = $change(\is_array($current) ? $current : []);
 
-            if (ftruncate($fp, 0) === false || fseek($fp, 0) !== 0 || fwrite($fp, json_encode($this->registry, JSON_PRETTY_PRINT | JSON_THROW_ON_ERROR)) === false) {
-                throw new \RuntimeException(
-                    sprintf('Failed to write registry to "%s".', $this->registryPath),
-                );
-            }
+            // Whole or not at all: emptied first and then written, a full disk
+            // left it empty, and no kept tree could be found again.
+            AtomicFileWriter::write($this->registryPath, json_encode($changed, JSON_PRETTY_PRINT | JSON_THROW_ON_ERROR));
+            $this->registry = $changed;
+        } finally {
+            fclose($lock);
+        }
+    }
 
-            fflush($fp);
-            flock($fp, LOCK_UN);
-            fclose($fp);
+    /**
+     * The lock is on a file of its own, because a write replaces the registry
+     * and a lock on it would stay behind with the old one.
+     *
+     * @return resource|false false when the lock file cannot be opened
+     *
+     * @throws \RuntimeException when another process holds it for too long
+     */
+    private function lockRegistry(int $flags): mixed
+    {
+        $path = $this->registryPath . '.lock';
+        $lock = @fopen($path, 'c');
+        if ($lock === false) {
+            return false;
+        }
+        try {
+            $this->flockTimed($lock, $flags, $path);
         } catch (\RuntimeException $failure) {
-            fclose($fp);
+            fclose($lock);
 
             throw $failure;
         }
+
+        return $lock;
     }
 
     /**

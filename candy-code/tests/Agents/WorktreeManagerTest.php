@@ -60,7 +60,7 @@ final class WorktreeManagerTest extends TestCase
         mkdir(dirname($registryPath), 0755, true);
         file_put_contents($registryPath, '[]');
 
-        $holder = fopen($registryPath, 'a');
+        $holder = fopen($registryPath . '.lock', 'a');
         $this->assertNotFalse($holder);
         $this->assertTrue(flock($holder, LOCK_EX));
 
@@ -100,7 +100,7 @@ final class WorktreeManagerTest extends TestCase
         );
         $contended->setLockWaitSecondsForTesting(0.05);
 
-        $holder = fopen($registryPath, 'a');
+        $holder = fopen($registryPath . '.lock', 'a');
         $this->assertNotFalse($holder);
         $this->assertTrue(flock($holder, LOCK_EX));
 

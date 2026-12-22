@@ -738,6 +738,50 @@ final class WorktreeManagerReleaseTest extends TestCase
         $this->assertDirectoryExists($path);
     }
 
+    public function testARegistryThatCannotBeWrittenStaysAsItWas(): void
+    {
+        $manager = WorktreeManager::new($this->repo);
+        $path = $manager->createWorktree('kept');
+        file_put_contents($path . '/notes.txt', 'n');
+        $manager->markEnded('kept', WorktreeRunEnd::Finished);
+        $registry = $manager->basePath() . '/.registry.json';
+        $before = (string) file_get_contents($registry);
+        $code = sprintf(
+            'require %s; try { SugarCraft\Code\Agents\WorktreeManager::new($argv[1])->markRunning("kept"); echo "written"; } catch (RuntimeException) { echo "refused"; }',
+            var_export(\dirname(__DIR__, 2) . '/vendor/autoload.php', true),
+        );
+
+        // No file may grow, as on a full disk.
+        $process = proc_open(
+            ['sh', '-c', 'trap "" XFSZ; ulimit -f 0; exec "$0" -d opcache.enable_cli=0 -r "$1" "$2"', \PHP_BINARY, $code, $this->repo],
+            [['file', '/dev/null', 'r'], ['pipe', 'w'], ['pipe', 'w']],
+            $pipes,
+        );
+        self::assertIsResource($process);
+        $said = stream_get_contents($pipes[1]);
+        $errors = stream_get_contents($pipes[2]);
+        proc_close($process);
+
+        $this->assertSame('refused', $said, (string) $errors);
+        $this->assertStringEqualsFile($registry, $before);
+        $this->assertSame(['.registry.json', '.registry.json.lock'], array_values(preg_grep('/registry/', scandir($manager->basePath()) ?: []) ?: []));
+        $this->assertSame($path, WorktreeManager::new($this->repo)->reopen('kept'));
+    }
+
+    public function testATreeTheRegistryDoesNotNameIsNotReplacedByAnEmptyOne(): void
+    {
+        $manager = WorktreeManager::new($this->repo);
+        $path = $manager->createWorktree('lost');
+        file_put_contents($path . '/notes.txt', 'n');
+        file_put_contents($manager->basePath() . '/.registry.json', '');
+
+        [$worktree, $why] = WorktreeIsolation::enter(WorktreeManager::new($this->repo), 'coder', 'fresh', 'lost');
+
+        $this->assertNull($worktree);
+        $this->assertStringContainsString($path, $why);
+        $this->assertStringEqualsFile($path . '/notes.txt', 'n');
+    }
+
     public function testAnotherWorktreeInsideItIsWork(): void
     {
         $manager = WorktreeManager::new($this->repo);
