@@ -10,6 +10,7 @@ use SugarCraft\Code\Backend\EchoBackend;
 use SugarCraft\Code\Chat;
 use SugarCraft\Code\Host\CancelNotice;
 use SugarCraft\Code\Host\SessionHost;
+use SugarCraft\Code\Host\SessionHub;
 use SugarCraft\Code\Host\TurnTicket;
 use SugarCraft\Code\Host\WorkspaceContext;
 use SugarCraft\Code\Lang;
@@ -122,6 +123,29 @@ final class CancelNoticeTest extends TestCase
         $this->turn(static fn (): bool => str_contains($said(), "Workflow 'saved' cancelled"));
         self::assertStringContainsString("Workflow 'saved' cancelled", $said());
         self::assertSame(['build', 'say'], $this->prompts());
+    }
+
+    /** Nobody could end them after that, and they would hold the engine for every other session. */
+    public function testAForcedCloseEndsTheClosingStagesToo(): void
+    {
+        $hub = SessionHub::new(WorkspaceContext::new(backend: new EchoBackend(), workflowEngine: $this->waiting()));
+        $over = static fn (SessionHost $host): \Closure => static fn (): bool => str_contains(implode("\n", array_column($host->history(), 'content')), "Workflow 'saved' cancelled");
+        $one = $hub->create('one');
+        $one->submit('/workflow run saved');
+        $this->turn();
+
+        self::assertTrue($hub->close('one', force: true));
+        $this->turn($over($one));
+        self::assertSame(['build'], $this->prompts(), 'no closing stage is run');
+
+        $other = $hub->create('two');
+        $other->submit('/workflow run saved');
+        $this->turn();
+        self::assertTrue($other->isBusy());
+        self::assertSame(['build', 'build'], $this->prompts(), 'the engine is free');
+        $hub->closeAll();
+        $this->turn($over($other));
+        self::assertSame(['build', 'build'], $this->prompts());
     }
 
     /** Left alone they finish, and the session is free again. */

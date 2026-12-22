@@ -202,6 +202,12 @@ final class SessionHub
                 return false;
             }
             $host->cancel();
+            // A workflow that still had closing stages to run keeps its host
+            // after one cancel. Nobody could reach them once it is gone, and
+            // they would hold the engine for the other sessions.
+            if ($host->isBusy()) {
+                $host->cancel();
+            }
         }
 
         unset($this->hosts[$sessionId]);
