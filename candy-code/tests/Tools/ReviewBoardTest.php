@@ -437,7 +437,8 @@ final class ReviewBoardTest extends TestCase
         exec($cmd, $out, $code);
         $text = implode("\n", $out);
         $this->assertSame(0, $code, $text);
-        $this->assertStringContainsString('mirroring is off for it', $text);
+        // "for it" on a host that has the twin directory, "for this run" on one that has not.
+        $this->assertStringContainsString('mirroring is off for ', $text);
         $this->assertStringNotContainsString('twin board', $text);
     }
 
@@ -472,7 +473,7 @@ final class ReviewBoardTest extends TestCase
         exec(sprintf('php %s check --no-git 2>&1', escapeshellarg($this->root . '/prompt_kit/tools/review-board.php')), $out, $code);
         $text = implode("\n", $out);
         $this->assertSame(0, $code, $text);
-        $this->assertStringContainsString('mirroring is off for it', $text);
+        $this->assertStringContainsString('mirroring is off for ', $text);
         $this->assertStringNotContainsString('twin board', $text);
     }
 
