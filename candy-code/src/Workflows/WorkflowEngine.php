@@ -2211,7 +2211,7 @@ final class WorkflowEngine implements WorkflowEngineInterface
             if ($data !== null) {
                 $data = $this->adoptOlderRecord(ItemJournal::fold($recordFile, $data), $recordFile, $stored['plan'], $storedContext);
             }
-            [$carry, $prior, $changed] = $data === null ? [0, [], []] : $this->resumeCredit($workflow, $data, $context);
+            [$carry, $prior, $changed] = $data === null ? [0, [], []] : $this->resumeCredit($workflow, $data, self::contextRecord($context));
             $prior['spentBefore'] = self::recordedSpend($data ?? []);
             $runContext = $carry > 0 || isset($prior['loopRound']) || isset($prior['mapProgress'])
                 ? [...array_diff_key(self::withSanitizedResults(is_array($data['context'] ?? null) ? $data['context'] : []), array_flip($changed ?? [])), ...$context]
@@ -2382,7 +2382,7 @@ final class WorkflowEngine implements WorkflowEngineInterface
         if (!is_array($data) || !is_string($data['planContext'] ?? null) || array_intersect_key($included, $at) != $at) {
             return null;
         }
-        [$carry, $prior, $changed] = $this->resumeCredit($inner, $data, $start);
+        [$carry, $prior, $changed] = $this->resumeCredit($inner, $data, self::contextRecord($start));
         if ($prior === []) {
             return null;
         }
@@ -2403,12 +2403,11 @@ final class WorkflowEngine implements WorkflowEngineInterface
      * item is known by its own value.
      *
      * @param array<string, mixed> $data the present form of the record ({@see asPresentRecord()})
-     * @param array<array-key, mixed> $context
+     * @param array{planContext: string, planContextKeys: array<string, string>} $now the context as {@see contextRecord()} names it
      * @return array{0: int, 1: array<string, mixed>, 2: ?list<string>} the stages carried, the seed they resume from, and the changed keys (null when the record cannot say which)
      */
-    private function resumeCredit(Workflow $workflow, array $data, array $context): array
+    private function resumeCredit(Workflow $workflow, array $data, array $now): array
     {
-        $now = self::contextRecord($context);
         if ($data['planContext'] === $now['planContext']) {
             return [...$this->planPrefix($workflow, $data), []];
         }
@@ -2456,9 +2455,9 @@ final class WorkflowEngine implements WorkflowEngineInterface
             return new PlanResumePreview($runId, 0, count($stages), $nameOf(0));
         }
         $data = $this->asPresentRecord(ItemJournal::fold($recordFile, $data), $stored['plan'], $storedContext);
-        [$carry, $prior, $changed] = $this->resumeCredit($workflow, $data, $context);
-        $insideOf = fn (int $at, array $prior): ?string => PlanResumeInside::of($stages[$at] ?? null, $this->countingIncluded($stages[$at] ?? null, $prior), $data, $context);
-        $inside = $insideOf($carry, $prior);
+        [$carry, $prior, $changed] = $this->resumeCredit($workflow, $data, self::contextRecord($context));
+        $insideOf = fn (int $at, array $prior, array $handing): ?string => PlanResumeInside::of($stages[$at] ?? null, $this->countingIncluded($stages[$at] ?? null, $prior, $handing), $data, $context);
+        $inside = $insideOf($carry, $prior, $context);
         $lost = [];
         $unmatched = [];
         $because = null;
@@ -2468,7 +2467,7 @@ final class WorkflowEngine implements WorkflowEngineInterface
             for ($i = $carry; $i < $full; $i++) {
                 $lost[] = "`{$nameOf($i)}`";
             }
-            $kept = $insideOf($full, $fullPrior);
+            $kept = $insideOf($full, $fullPrior, $storedContext);
             if ($kept !== null && ($full > $carry || $inside === null)) {
                 $lost[] = "what `{$nameOf($full)}` had done";
             } elseif ($full === $carry) {
@@ -2479,27 +2478,33 @@ final class WorkflowEngine implements WorkflowEngineInterface
                 $because = $reads === [] ? 'the context changed' : 'it reads the changed context key ' . implode(', ', array_map(static fn (string $key): string => "\"{$key}\"", $reads));
             }
         }
+        $included = $this->countingIncluded($stages[$carry] ?? null, $prior, $context)['included'] ?? [];
+        $because ??= $included['repeats'] ?? null;
         $hash = $data['planStageHashes'][$nameOf($carry) ?? ''] ?? null;
         if ($because === null && is_string($hash) && !hash_equals($hash, self::planStageHash($stages[$carry]))) {
             $because = 'its declaration changed';
         }
 
-        return new PlanResumePreview($runId, $carry, count($stages), $nameOf($carry), $because, $inside, $changed ?? [], $lost, $changed !== null, $unmatched, $this->countingIncluded($stages[$carry] ?? null, $prior)['included']['carried'] ?? []);
+        return new PlanResumePreview($runId, $carry, count($stages), $nameOf($carry), $because, $inside, $changed ?? [], $lost, $changed !== null, $unmatched, $included['carried'] ?? []);
     }
 
     /**
      * $prior with how many stages of the workflow that $stage includes are
-     * carried, there and one level down each, and of how many, beside what the
-     * record kept of it. The values that stage hands over are not known yet, so
-     * they are taken as unchanged.
+     * `carried`, there and one level down each, and of how many (`stages`),
+     * whether anything was finished there (`begun`), and which finished stages
+     * run again and why (`repeats`), beside what the record kept of it. Judged
+     * as {@see includedCredit()} will, except that what earlier stages answer
+     * is not known yet: a value made of that is taken as unchanged.
      *
      * @param array<string, mixed> $prior
+     * @param array<array-key, mixed> $context what $stage reads
      * @return array<string, mixed>
      */
-    private function countingIncluded(mixed $stage, array $prior): array
+    private function countingIncluded(mixed $stage, array $prior, array $context): array
     {
         $included = $prior['included'] ?? null;
-        if (!is_array($stage) || !is_array($included['record'] ?? null) || ($included['uses'] ?? null) !== ($stage['uses'] ?? null) || ($included['stage'] ?? null) !== ($stage['name'] ?? null)) {
+        $record = $included['record'] ?? null;
+        if (!is_array($stage) || !is_string($record['planContext'] ?? null) || ($included['uses'] ?? null) !== ($stage['uses'] ?? null) || ($included['stage'] ?? null) !== ($stage['name'] ?? null)) {
             return array_diff_key($prior, ['included' => 1]);
         }
         try {
@@ -2508,11 +2513,75 @@ final class WorkflowEngine implements WorkflowEngineInterface
             // The resume will say so.
             return array_diff_key($prior, ['included' => 1]);
         }
-        [$carried, $seed] = $this->planPrefix($inner, $included['record']);
-        $deeper = $this->countingIncluded($this->stagesAsRun($inner)[$carried] ?? null, $seed);
-        $prior['included'] = ['carried' => [$carried, ...($deeper['included']['carried'] ?? [])], 'stages' => count($inner->stages), 'begun' => $seed !== []] + $included;
+        $with = is_array($stage['with'] ?? null) ? $stage['with'] : [];
+        $given = $this->givenAhead($with, $context);
+        $now = self::contextRecord($given);
+        $then = is_array($record['planContextKeys'] ?? null) ? $record['planContextKeys'] : [];
+        foreach (array_keys(array_diff_key($with, $given)) as $key) {
+            $now['planContextKeys'][(string) $key] = $then[$key] ?? '';
+        }
+        if ($now['planContextKeys'] == $then) {
+            $now['planContext'] = $record['planContext'];
+        }
+        [$carried, $seed, $changed] = $this->resumeCredit($inner, $record, $now);
+        $inside = [...(is_array($record['context'] ?? null) ? $record['context'] : []), ...$given];
+        $next = $this->stagesAsRun($inner)[$carried] ?? null;
+        $deeper = $this->countingIncluded($next, $seed, $inside);
+
+        $within = static fn (array $prior): ?string => PlanResumeInside::of($next, $prior, $record, $inside);
+        $kept = $within($deeper);
+        [$unchanged, $before] = $this->planPrefix($inner, $record);
+        $finished = 0;
+        foreach (is_array($record['stageResults'] ?? null) ? $record['stageResults'] : [] as $row) {
+            $row = is_array($row) ? $this->deserializeStageResult($row) : null;
+            if ($row === null || (!$row->isSuccess() && $row->status !== WorkflowStatus::Skipped)) {
+                break;
+            }
+            $finished++;
+        }
+        $reads = is_array($next) ? ContextKeyReads::of($next, $changed ?? []) : [];
+        $handed = 'what it is handed changed' . ($reads === [] ? '' : ' in ' . implode(', ', array_map(static fn (string $key): string => "\"{$key}\"", $reads)));
+        $repeats = null;
+        if ($carried < $finished) {
+            $one = $finished - $carried === 1;
+            $repeats = sprintf('%d finished stage%s of "%s" run%s again, since %s', $finished - $carried, $one ? '' : 's', $stage['uses'], $one ? 's' : '', $carried === $unchanged ? 'its file changed' : $handed);
+        } elseif ($kept === null && $reads !== [] && $within($this->countingIncluded($next, $before, $record['context'] ?? [])) !== null) {
+            $repeats = "what `{$next['name']}` of \"{$stage['uses']}\" had done runs again, since {$handed}";
+        }
+        $prior['included'] = [
+            'carried' => [$carried, ...($deeper['included']['carried'] ?? [])],
+            'stages' => count($inner->stages),
+            // An item or an agent that failed is on the record, but nothing is lost with it.
+            'begun' => $carried > 0 || $kept !== null,
+            'repeats' => $repeats ?? $deeper['included']['repeats'] ?? null,
+        ] + $included;
 
         return $prior;
+    }
+
+    /**
+     * What `with:` $with hands over as far as $context says it before the run:
+     * without the values that read what a stage answers or the run itself is.
+     *
+     * @param array<array-key, mixed> $with
+     * @param array<array-key, mixed> $context
+     * @return array<array-key, mixed>
+     */
+    private function givenAhead(array $with, array $context): array
+    {
+        $given = [];
+        foreach ($with as $key => $value) {
+            $known = true;
+            $parts = [$value];
+            array_walk_recursive($parts, static function (mixed $part) use (&$known): void {
+                $known = $known && !(is_string($part) && preg_match('/\{\{[^{}]*\.[^{}]*\}\}/', $part) === 1);
+            });
+            if ($known) {
+                $given[$key] = $this->interpolateSeed($value, $context);
+            }
+        }
+
+        return $given;
     }
 
     /**
@@ -4244,7 +4313,7 @@ final class WorkflowEngine implements WorkflowEngineInterface
         // Whole-workflow pre-flight: a stage 5 that declares a refused tool
         // must not cost four stages of real agent work first. Reported as that
         // stage's failure rather than thrown — see preflightRefusal().
-        $refusalResult = $closing !== null ? null : $this->preflightRefusal($workflow, $resolvedWorkflowId, $stageResults, $context, $totalTokens, $totalCost, $startedAt, $currentStageIndex, $this->countingIncluded(array_values($workflow->stages)[$currentStageIndex] ?? null, $prior)['included']['carried'] ?? []);
+        $refusalResult = $closing !== null ? null : $this->preflightRefusal($workflow, $resolvedWorkflowId, $stageResults, $context, $totalTokens, $totalCost, $startedAt, $currentStageIndex, $this->countingIncluded(array_values($workflow->stages)[$currentStageIndex] ?? null, $prior, $context)['included']['carried'] ?? []);
 
         if ($refusalResult !== null) {
             return $refusalResult;

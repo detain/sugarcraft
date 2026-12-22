@@ -105,6 +105,23 @@ final class IncludedCommandLintTest extends TestCase
         self::assertSame('completed', $this->resumePlan($runId)->status->value);
     }
 
+    /** One that runs again because a stage before it is handed another value is judged before the run starts. */
+    public function testACommandThatRunsAgainIsJudgedAhead(): void
+    {
+        $this->gate = null;
+        $this->saved('inner', "  - {name: one, agent: coder, prompt: 'one {{word}}'}\n  - {name: made, type: command, command: ['true']}\n  - {name: ask, agent: coder, prompt: hello}\n");
+        $plan = static fn (string $word): string => "  - {name: first, agent: coder, prompt: first}\n  - {name: all, uses: inner, with: {word: {$word}}}\n";
+        $runId = $this->killedAt($this->plan($plan('x')), 'run hello');
+        unlink($this->root . '/prompts');
+
+        $this->gate = new PermissionGate(PermissionMode::Default, [new PermissionRule('Bash(true*)', PermissionAction::Deny)]);
+        $refused = $this->resumePlan($runId, $this->plan($plan('z')));
+        self::assertSame(['failed', []], [$refused->status->value, $this->prompts()]);
+        self::assertStringContainsString('inner', (string) $refused->firstFailure()?->error);
+        self::assertSame([0], $this->engine()->resumePreview($runId, $this->plans()->fromYamlString($this->plan($plan('z')), 'plan'))?->carriedInside);
+        self::assertSame('completed', $this->resumePlan($runId, $this->plan($plan('x')))->status->value, 'the old one has run');
+    }
+
     /** @return list<string> `<severity> <stage> <file> <stage in it>` of each refused command */
     private function refusedCommands(string $plan): array
     {

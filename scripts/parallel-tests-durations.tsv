@@ -18,6 +18,7 @@ candy-code/tests/Renderer/HostedPromptTest.php	21.537	13
 candy-code/tests/Tools/BuiltIn/LsTest.php	20.246	20
 candy-code/tests/LSP/LspConnectionFrameCapTest.php	20.197	7
 candy-code/tests/Chat/BackgroundSpawnPollWakeTest.php	20.047	1
+candy-code/tests/Workflows/CallPlanLimitsTest.php	20.000	68
 candy-code/tests/Agents/TaskListTest.php	19.765	51
 candy-code/tests/Context/MemoryBlockTest.php	19.568	45
 candy-code/tests/LSP/LspConnectionShutdownTest.php	18.941	12
@@ -30,7 +31,6 @@ candy-code/tests/Tools/ReviewBoardTest.php	17.239	25
 candy-code/tests/Host/SessionHostCommandsTest.php	17.146	31
 candy-code/tests/Commands/CustomCommandShellAndFileFormsTest.php	17.094	43
 candy-code/tests/Server/ServeStatusStopTest.php	16.438	7
-candy-code/tests/Workflows/CallPlanLimitsTest.php	16.100	26
 candy-code/tests/Support/ForkedChildExitConventionTest.php	15.833	4
 candy-code/tests/Host/SessionHostMailDrainTest.php	15.607	3
 candy-code/tests/Support/DescriptorInheritanceGuardTest.php	15.527	15
@@ -117,6 +117,7 @@ candy-code/tests/Workflows/WorkflowMapItemResumeTest.php	7.588	11
 candy-code/tests/Host/SessionHostIdleAutoTest.php	7.578	17
 candy-code/tests/Sessions/BackgroundSessionRunnerTest.php	7.562	41
 candy-code/tests/MCP/GitCommandHandlersProcessTest.php	7.509	15
+candy-code/tests/Workflows/IncludedResumeTest.php	7.500	33
 candy-code/tests/Renderer/SessionTabStripClipTest.php	7.257	29
 candy-code/tests/Tools/WorkflowToolForkTest.php	7.256	8
 candy-code/tests/Server/SessionExportPagingTest.php	7.237	10
@@ -190,7 +191,6 @@ candy-code/tests/Tools/CapturedProcessDeadlineTest.php	5.192	10
 candy-code/tests/Bundles/BundleInstallScopeTest.php	5.190	31
 candy-code/tests/Server/AgentsWorkflowMethodsTest.php	5.175	11
 candy-code/tests/Tools/WorkflowToolResumeTest.php	5.137	7
-candy-code/tests/Workflows/IncludedResumeTest.php	5.100	23
 candy-code/tests/Protocol/ContextInstructionWriteTest.php	5.072	10
 candy-code/tests/Server/SendImagesTest.php	5.058	6
 candy-code/tests/Agents/AgentWorkerPoolCancelKeepsLoopLiveTest.php	5.053	7
@@ -740,6 +740,7 @@ candy-code/tests/Agents/CapabilityCardStoreTest.php	0.862	15
 candy-code/tests/Permissions/AlwaysAllowReliabilityTest.php	0.861	5
 candy-code/tests/Host/Commands/ReviewHostCommandTest.php	0.859	10
 candy-code/tests/Host/Commands/LoopSchedulesCommandTest.php	0.857	20
+candy-code/tests/Workflows/IncludedCommandLintTest.php	0.855	10
 candy-code/tests/Hooks/BuiltIn/PostEditLintHookTest.php	0.850	17
 candy-code/tests/Media/MaskIngestTest.php	0.850	31
 candy-code/tests/Chat/BackgroundStopCommandTest.php	0.849	5
@@ -787,7 +788,6 @@ candy-code/tests/Commands/ShareLocalExportTest.php	0.707	8
 candy-code/tests/Backend/StepPressureCheckTest.php	0.705	5
 candy-code/tests/Providers/ProviderTuningSettingsTest.php	0.702	11
 candy-code/tests/Protocol/ModelMethodsTest.php	0.700	6
-candy-code/tests/Workflows/IncludedCommandLintTest.php	0.700	9
 candy-code/tests/Host/TurnControllerTest.php	0.693	18
 candy-code/tests/Support/ToolIpcFilesTest.php	0.690	28
 candy-code/tests/Agents/ForeignAgentPresetRegistryTest.php	0.689	47
@@ -1021,6 +1021,7 @@ candy-code/tests/Hooks/ProtectFilesLinkedPolicyTest.php	0.300	19
 candy-code/tests/Providers/ProviderFactoryUserTierSettingsTest.php	0.299	33
 candy-code/tests/App/FirstRunWizardWiringTest.php	0.296	16
 candy-code/tests/Server/Pairing/QrEncoderTest.php	0.296	25
+candy-code/tests/Workflows/CallerWordsTest.php	0.294	191
 candy-code/tests/Commands/CustomCommandDispatchTest.php	0.291	35
 candy-code/tests/Cli/NonInteractiveSkillSlashTest.php	0.288	9
 candy-code/tests/Backend/ChildChannelVerdictTest.php	0.288	2
@@ -1256,7 +1257,6 @@ candy-code/tests/Providers/AzureOpenRouterTypesTest.php	0.100	21
 candy-code/tests/Renderer/AbandonedPaletteIsNotCompositedTest.php	0.100	3
 candy-code/tests/Tui/Workflow/WorkflowViewKeysTest.php	0.100	1
 candy-code/tests/App/AgentViewTailTest.php	0.100	3
-candy-code/tests/Workflows/CallerWordsTest.php	0.100	25
 candy-code/tests/Agents/AgentSeatsTest.php	0.100	5
 candy-code/tests/Tui/MediaForm/ImageSectionMaskTest.php	0.099	13
 candy-code/tests/Channels/DiscordBundleWeldTest.php	0.099	3

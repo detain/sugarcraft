@@ -264,6 +264,88 @@ final class IncludedResumeTest extends TestCase
     }
 
     /** A file that a finished stage left for a later one is still there. */
+    /** @return iterable<string, array{array<string, string>, string, list<int>, list<string>}> what changes in the included file and the plan, what the preview says of it, the stages carried inside, and what is asked */
+    public static function changedInside(): iterable
+    {
+        $line = static fn (string $kept, string $why): string => "0 of 1 stage carried; {$kept}first live stage: `all`" . ($why === '' ? '' : " ({$why})");
+        $kept = static fn (int $stages): string => "`all` resumes with {$stages} of 3 stages of \"inner\" finished; ";
+        yield 'nothing' => [[], $line($kept(2), ''), [2], ['three cats']];
+        yield 'a value' => [['word: x' => 'word: z'], $line($kept(1), '1 finished stage of "inner" runs again, since what it is handed changed in "word"'), [1], ['two z', 'three cats']];
+        yield 'the value the first stage reads' => [["on: 'cats'" => "on: 'dogs'"], $line('', '2 finished stages of "inner" run again, since what it is handed changed in "on"'), [0], ['one dogs', 'two x', 'three cats']];
+        yield 'a value that says what another stage answers' => [["topic: 'cats'" => "topic: '{{none.output}}'"], $line($kept(2), ''), [2], ['three {{none.output}}']];
+        yield 'the file' => [["'one " => "'one more "], $line('', '2 finished stages of "inner" run again, since its file changed'), [0], ['one more cats', 'two x', 'three cats']];
+        yield 'the end of the file' => [["'two " => "'two more "], $line($kept(1), '1 finished stage of "inner" runs again, since its file changed'), [1], ['two more x', 'three cats']];
+    }
+
+    /**
+     * @dataProvider changedInside
+     * @param array<string, string> $change
+     * @param list<int> $carried
+     * @param list<string> $asked
+     */
+    public function testWhatChangedSinceIsToldAheadAsItWillBe(array $change, string $line, array $carried, array $asked): void
+    {
+        $inner = "  - {name: one, agent: coder, prompt: 'one {{on}}'}\n  - {name: two, agent: coder, prompt: 'two {{word}}'}\n  - {name: three, agent: coder, prompt: 'three {{topic}}'}\n";
+        $outer = $this->plan("  - {name: all, uses: inner, with: {on: 'cats', word: x, topic: 'cats'}}\n");
+        $this->included($inner);
+        $runId = $this->killedAt($outer, 'run three cats');
+        $this->asked();
+
+        $this->included(strtr($inner, $change));
+        $plan = strtr($outer, $change);
+        $preview = $this->engine()->resumePreview($runId, $this->plans()->fromYamlString($plan, 'plan'));
+        self::assertSame([$line, $carried], [$preview?->line(), $preview?->carriedInside]);
+        self::assertSame(WorkflowStatus::Completed, $this->resumePlan($runId, $plan)->status);
+        self::assertSame($asked, $this->asked());
+    }
+
+    /** A value is followed to the workflow included there. */
+    public function testAChangedValueIsFollowedTwoLevelsDown(): void
+    {
+        $this->included("  - {name: first, agent: coder, prompt: first}\n  - {name: deep, uses: deep, with: {word: 'a {{word}}'}}\n");
+        $this->included("  - {name: one, agent: coder, prompt: one}\n  - {name: two, agent: coder, prompt: 'two {{word}}'}\n  - {name: three, agent: coder, prompt: three}\n", 'deep');
+        $plan = static fn (string $word): string => "  - {name: all, uses: inner, with: {word: {$word}}}\n";
+        $runId = $this->killedAt($this->plan($plan('x')), 'run three');
+        $this->asked();
+
+        self::assertSame([1, 2], $this->engine()->resumePreview($runId)?->carriedInside);
+        $preview = $this->engine()->resumePreview($runId, $this->plans()->fromYamlString($this->plan($plan('z')), 'plan'));
+        self::assertSame([1], $preview?->carriedInside, 'the stage that hands it on starts over');
+        self::assertSame('0 of 1 stage carried; `all` resumes with 1 of 2 stages of "inner" finished; first live stage: `all` (what `deep` of "inner" had done runs again, since what it is handed changed in "word")', $preview->line());
+        self::assertSame(WorkflowStatus::Completed, $this->resumePlan($runId, $this->plan($plan('z')))->status);
+        self::assertSame(['one', 'two a z', 'three'], $this->asked());
+    }
+
+    /** @return iterable<string, array{string}> the first stage of the included workflow */
+    public static function nothingFinished(): iterable
+    {
+        yield 'a map' => ["  - {name: each, type: map, from: {glob: '*.txt'}, steps: [{name: work, prompt: 'work {{topic}} {{path}}'}]}\n"];
+        yield 'a parallel stage' => ["  - {name: both, type: parallel, agents: [{type: coder, name: l, prompt: 'work {{topic}} a.txt'}, {type: coder, name: r, prompt: 'work {{topic}} b.txt'}]}\n"];
+        yield 'a plain stage' => ["  - {name: one, agent: coder, prompt: 'work {{topic}} a.txt'}\n"];
+    }
+
+    /**
+     * Where every agent failed, no work is done twice with another value.
+     *
+     * @dataProvider nothingFinished
+     */
+    public function testAValueMayChangeWhereNothingInsideWasFinished(string $stage): void
+    {
+        file_put_contents($this->root . '/a.txt', '');
+        file_put_contents($this->root . '/b.txt', '');
+        $this->included($stage);
+        $this->answers = ['work' => AgentStatus::Failed];
+        $failed = $this->runPlan($this->plan("  - {name: all, uses: inner, with: {topic: '{{topic}}'}}\n"), ['topic' => 'cats']);
+        self::assertSame(WorkflowStatus::Failed, $failed->status);
+
+        self::assertNull($this->engine()->resumePreview($failed->workflowId, context: ['topic' => 'dogs'])?->refusal());
+        $this->answers = ['work cats b' => 'ok', 'work cats' => AgentStatus::Failed];
+        if (!str_contains($stage, 'name: one')) {
+            self::assertSame(WorkflowStatus::Failed, $this->resumePlan($failed->workflowId)->status);
+            self::assertStringContainsString('what `all` had done', (string) $this->engine()->resumePreview($failed->workflowId, context: ['topic' => 'dogs'])?->refusal(), 'now one is');
+        }
+    }
+
     public function testACaptureOfAFinishedStageInsideIsStillRead(): void
     {
         $this->included("  - {name: one, agent: coder, prompt: 'one', capture: true}\n  - {name: two, type: command, command: ['cat', '{{one.capture}}']}\n  - {name: three, agent: coder, prompt: 'three {{two.output}}'}\n");
