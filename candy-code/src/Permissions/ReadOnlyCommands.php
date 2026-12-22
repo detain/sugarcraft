@@ -1291,6 +1291,9 @@ final class ReadOnlyCommands
         string $cluster,
         string $listInCluster,
     ): bool {
+        if (preg_grep('/%\(signature/', $args) !== []) {
+            return false; // runs the signature program
+        }
         $listMode = false;
         $operand = false;
         $count = count($args);

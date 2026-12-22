@@ -296,6 +296,7 @@ final class ReadOnlyAutoAllowTest extends TestCase
             'composer validate https://evil.example/composer.json',
             'git remote show https://evil.example/x', 'git remote show ext::sh', 'git remote show ../x', 'git remote get-url --add x y',
             'git log --output=f', 'git log --out=f', 'git log --ext-diff', 'git log --show-signature', 'git log --format=%G?', 'git show --textconv x',
+            "git branch --format='%(signature)'",
             'git cat-file --filters HEAD:x', 'git grep -O./x foo', 'git grep -nO foo', 'git diff -Oorder', 'git config --file=/etc/x --list',
             'git config --blob=x --get y', 'git config --get a --ad b c', 'git log --no-such-option',
             'sort -o out f', 'sort -uo out f', 'sort --out=x f', 'sort --compress-program=./x f', 'sort -T /tmp f', 'sort --files0-from=x',
