@@ -29,7 +29,7 @@ candy-code/tests/Tools/ReviewBoardTest.php	17.239	25
 candy-code/tests/Host/SessionHostCommandsTest.php	17.146	31
 candy-code/tests/Commands/CustomCommandShellAndFileFormsTest.php	17.094	43
 candy-code/tests/Server/ServeStatusStopTest.php	16.438	7
-candy-code/tests/Workflows/CallPlanLimitsTest.php	16.100	25
+candy-code/tests/Workflows/CallPlanLimitsTest.php	16.100	26
 candy-code/tests/Support/ForkedChildExitConventionTest.php	15.833	4
 candy-code/tests/Host/SessionHostMailDrainTest.php	15.607	3
 candy-code/tests/Support/DescriptorInheritanceGuardTest.php	15.527	15
@@ -541,6 +541,7 @@ candy-code/tests/Host/Commands/ForkCommandTest.php	1.580	6
 candy-code/tests/Sessions/BackgroundAgentRunnerTest.php	1.579	7
 candy-code/tests/Protocol/ProtocolSchemaDriftTest.php	1.577	8
 candy-code/tests/Permissions/TaskGrantMemoHookOriginTest.php	1.564	8
+candy-code/tests/Permissions/GitRepositoriesTest.php	1.560	50
 candy-code/tests/Tools/BuiltIn/ReadBinaryScanTest.php	1.558	20
 candy-code/tests/Session/ExplicitResumeCrossProjectTest.php	1.536	5
 candy-code/tests/Tools/TaskToolArgumentScopedGrantTest.php	1.522	6
@@ -786,7 +787,7 @@ candy-code/tests/Agents/SessionArtifactRetentionTest.php	0.612	11
 candy-code/tests/ClaudeCodeMcpClientArgumentsShapeTest.php	0.604	3
 candy-code/tests/Tools/BuiltIn/GenerateImageTest.php	0.601	21
 candy-code/tests/Tools/BuiltIn/WriteTest.php	0.600	24
-candy-code/tests/Permissions/ReadOnlyAutoAllowTest.php	0.600	333
+candy-code/tests/Permissions/ReadOnlyAutoAllowTest.php	0.600	355
 candy-code/tests/Chat/FastCommandTest.php	0.598	18
 candy-code/tests/Background/ScheduleFactoryTest.php	0.593	14
 candy-code/tests/Chat/RenameInlineTest.php	0.587	23
@@ -900,8 +901,7 @@ candy-code/tests/Tools/ReadLedgerStalenessTest.php	0.405	20
 candy-code/tests/Support/ToolOutputSpillTest.php	0.400	16
 candy-code/tests/Background/LaneTailTest.php	0.400	6
 candy-code/tests/Host/Commands/LocalWorkflowRunTest.php	0.400	3
-tests/Permissions/ProjectLinksTest.php	0.4	51
-candy-code/tests/Permissions/ProjectLinksTest.php	0.4	51
+candy-code/tests/Permissions/ProjectLinksTest.php	0.4	105
 candy-code/tests/Chat/InterimNarrationKeptTest.php	0.395	4
 candy-code/tests/Agents/SystemPromptMemoTest.php	0.393	5
 candy-code/tests/Support/AtomicFileWriterTest.php	0.391	7
@@ -929,7 +929,6 @@ candy-code/tests/Tui/OverlayWidthTest.php	0.360	7
 candy-code/tests/App/MessagePickerMouseTest.php	0.353	9
 candy-code/tests/Chat/BackgroundPermissionRelayTest.php	0.351	23
 candy-code/tests/Permissions/GitIndexTest.php	0.350	16
-candy-code/tests/Permissions/GitRepositoriesTest.php	0.350	15
 candy-code/tests/Cli/SubcommandsMcpImportWriteTest.php	0.345	10
 candy-code/tests/Automation/WebhookDispatcherTest.php	0.345	15
 candy-code/tests/Renderer/AskUserModalLayoutTest.php	0.341	17

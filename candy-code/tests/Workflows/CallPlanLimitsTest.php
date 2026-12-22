@@ -195,6 +195,27 @@ final class CallPlanLimitsTest extends TestCase
         }
     }
 
+    /** A run whose process died in a stage: its agents start again, under the same lists, in the same session. */
+    public function testARunCutOffInAStageIsHeldToItsAuthorsListsWhenItGoesOn(): void
+    {
+        file_put_contents($this->root . '/.candy-code/workflows/ship.yaml', "name: ship\n" . self::ONE_STAGE);
+        $lead = RosterAgent::named('lead', self::LEAD);
+        $records = $this->root . '/user/.running/';
+
+        foreach ([['plan' => self::ONE_STAGE], ['workflow' => 'ship']] as $source) {
+            $result = $this->tool(new ScriptedProvider([new \RuntimeException('provider down')]), $lead, self::bash(), 'the-session')->execute($source);
+            preg_match('/plan-[0-9a-f]{8}-\d+/', $result->content(), $id);
+            $record = json_decode((string) file_get_contents($records . $id[0] . '.json'), true);
+            unset($record['pausedCleanly'], $record['pidStartedAt']);
+            $record = ['status' => 'running', 'pid' => 0, 'currentStage' => 'a', 'stagesCompleted' => 0, 'stageResults' => []] + $record;
+            file_put_contents($records . $id[0] . '.json', json_encode($record));
+
+            self::assertSame(isset($source['workflow']) ? self::TRIED : ['git log -1'], $this->resumed($id[0], $lead));
+            $stored = json_decode((string) file_get_contents($records . $id[0] . '.plan'), true);
+            self::assertSame([isset($source['workflow']), 'the-session'], [$stored['saved'], $stored['session']], 'the store keeps both');
+        }
+    }
+
     /** @return list<string> the commands that ran */
     private function resumed(string $runId, Agent $lead, ?string $token = null): array
     {
@@ -243,9 +264,9 @@ final class CallPlanLimitsTest extends TestCase
         return $script;
     }
 
-    private function tool(ScriptedProvider $provider, ?Agent $lead, Tool $bash): WorkflowTool
+    private function tool(ScriptedProvider $provider, ?Agent $lead, Tool $bash, ?string $session = null): WorkflowTool
     {
-        $engine = EngineBackend::new($provider, 'm')->withTools([$bash]);
+        $engine = EngineBackend::new($provider, 'm')->withTools([$bash])->withSessionId($session);
         if ($lead !== null) {
             [, $engine] = PrimaryAgent::apply($engine, $this->manager($bash), $lead);
         }

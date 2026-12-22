@@ -397,7 +397,7 @@ final class ReadOnlyCommands
      *
      * @param list<string> $words
      * @param list<bool>   $flags
-     * @param list<string> $directories
+     * @param array<int|string, string> $directories
      */
     private static function commandIsReadOnly(array $words, array $flags, ?string $projectRoot, bool $cdAnywhere, array &$directories): bool
     {
@@ -923,6 +923,7 @@ final class ReadOnlyCommands
      *
      * @param array<string, mixed>                                         $node
      * @param array<string, array{values: ?list<string>, optionSafe: bool, names: ?list<string>, listed?: ?ListedNames}> $scope
+     * @param array<int|string, string>                                    $directories
      */
     private static function simpleIsReadOnly(array $node, array $scope, ?string $projectRoot, bool $cdAnywhere, array &$directories): bool
     {
